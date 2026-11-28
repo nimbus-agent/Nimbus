@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795872536418,
+  "lastUpdate": 1795878814929,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "642223006b567db7899da72fdbbffd146991103c",
-          "message": "chore: release main (#1595)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.33.0</summary>\n\n##\n[7.33.0](https://github.com/nimbus-agent/Nimbus/compare/v7.32.2...v7.33.0)\n(2026-10-02)\n\n\n### Features\n\n* **oncall:** push the on-call brief when a P1 is assigned to you\n([#1592](https://github.com/nimbus-agent/Nimbus/issues/1592))\n([7a4feb5](https://github.com/nimbus-agent/Nimbus/commit/7a4feb5e79947b4e9a1b381bc84f7aa7409a282d))\n\n\n### Bug Fixes\n\n* **deps:** bump the devalue override to 5.9.4 for three new high\nadvisories ([#1593](https://github.com/nimbus-agent/Nimbus/issues/1593))\n([693f62b](https://github.com/nimbus-agent/Nimbus/commit/693f62ba1885418b3dfd57db9e619810c53f509a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-03T21:39:43+03:00",
-          "tree_id": "b23cbad3ab1e675e2f6ba35d7286fb2fe6340657",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/642223006b567db7899da72fdbbffd146991103c"
-        },
-        "date": 1791053580000,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 339.4941982000011,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 339.25733440000005,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 170.15851509999592,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dcb6e011f77870e823f75ac2df8620beeff877b7",
+          "message": "feat: Azure cost from a FOCUS Cost Management export (Phase 7, slice 12a) (#2210)\n\n## What changed\n- `[cost.azure] export = { account, container, path }` and `scopes`\n(parsed only; slice 12b reads them).\n- New companion service `azure_billing` (configured when the three\n`azure.*` Vault fields exist; shared grant on `azure`; cursor prefix\n`nimbus-azb1:`; D24 `cost-line-confined` names it). It reads a FOCUS\n\"cost and usage details\" CSV export from Blob Storage: per billing month\nthe newest run folder that has a `manifest.json`, the parts the manifest\nnames (gzip handled via `focusFileText`), `parseFocusCsv`, re-sourced to\n`azure_billing`, replaced per (`BillingAccountId`, month) on the days\nthe export covers (as 11a does). `azure_billing` was already in\n`CLOUD_SYNC_SOURCES`; the C4 per-day rule is covered by an acceptance\ntest.\n- `connectors/_lib/azure-token.ts`: client-credentials token over HTTPS\n(`fetchSameOriginOnly`, 60 s timeout, tenant id validated, token held in\nmemory for one run, never logged). Exports the `management` scope for\n12b.\n- `aws-billing-export.ts` now exports `exportText`, `monthGap`, `short`\nand a new `focusLinesFromText` (behaviour unchanged) so Azure reuses the\nwhole-period-or-nothing rules.\n\n## Owner rulings\n- No `az` CLI: `az login` accepts a client secret only on its command\nline\n(https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli-service-principal;\nwith azure-cli 2.89 stdin and `AZURE_CLIENT_SECRET` are not read).\nDirect HTTPS instead\n(https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-client-creds-grant-flow).\n- Blob requests: List Blobs\nhttps://learn.microsoft.com/en-us/rest/api/storageservices/list-blobs,\nGet Blob, `x-ms-version` header for OAuth:\nhttps://learn.microsoft.com/en-us/rest/api/storageservices/authorize-with-azure-active-directory.\nExport layout and manifest:\nhttps://learn.microsoft.com/en-us/azure/cost-management-billing/costs/tutorial-improved-exports.\n- **The service principal needs the Storage Blob Data Reader role on the\ncontainer** (stated in the docs and in the 401/403 gap text).\n- Slice 12b will call the Cost Management Query API over HTTPS with the\nmanagement-scope token instead of `az rest`.\n\n## Stated bounds\nManagement-group scope is unsupported for FOCUS exports (Microsoft).\nDocumentation-verified only (no live account). CSV only (Parquet is a\ngap). A run folder with no manifest is ignored; a date range spanning\ntwo months is not read. A month with any unreadable part/row, empty\nexport or row after today is a `month_gap` with no write. At most 200\nfiles per month, 256 MiB per blob, 100,000 listed blobs. `export.path`\nis `<directory>/<export-name>`.\n\n## Verification\n`bunx tsc --noEmit -p packages/gateway`, `bun run typecheck:tests`,\ntouched suites (config, connectors, sync, finops-options, cost views)\ngreen, `bun run preflight:fast` PASSED.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added support for syncing Azure Cost Management FOCUS exports from\nBlob Storage, with daily updates grouped by billing account.\n* Added Azure export and scope configuration, using existing Azure\nservice-principal credentials.\n* Azure billing data is integrated with cost imports, including rules to\navoid double-counting and replace covered periods.\n* **Documentation**\n* Added setup guidance, configuration details, sync behavior, limits,\nand known gaps for Azure cost exports.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-28T17:06:22+02:00",
+          "tree_id": "4cb32d6c2ec44116d40e28ffacaec15261229e07",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dcb6e011f77870e823f75ac2df8620beeff877b7"
+        },
+        "date": 1795878811268,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.6208380500022,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 181.93093245000017,
             "unit": "ms"
           }
         ]
