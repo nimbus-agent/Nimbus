@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795878814929,
+  "lastUpdate": 1795880827388,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "71a065156e342acf5b041f221b7eb5fa744d647e",
-          "message": "ci: accept two unpatched dev-tooling advisories through the advisory registry (#1599)\n\n## Summary\n\nSince 22:36 UTC on 2026-10-02, every Security run has failed the\nrequired `Dependency audit` check, so no PR can merge. At that time\nGitHub reviewed two HIGH npm advisories into the feed `bun audit` reads:\nGHSA-vfj7-8cjw-p6xm in `braces` and GHSA-ch52-4w7c-c8xp in\n`http-cache-semantics`. `main`'s lockfile carries both, and neither has\na patched release anywhere in its version graph. Both PR runs since then\n(#1596, #1597) failed on the blocking `bun audit` step. So did `main`'s\nnightly on 2026-10-03, which opened #1598.\n\nThis PR accepts both advisories in the existing registry,\n`scripts/structure-audit/accepted-advisories.ts`. Each row records a\nreachability proof, the upstream event that unblocks it, and a 30-day\nre-check date of 2026-11-02. The PR also lets the blocking step read\nthat registry. Until now only `audit:advisories` read it, so there was\nno way to accept a HIGH advisory that has no fix. The only choices were\na red required check on every PR or an id hardcoded in the workflow.\n\nIssue #1598 needs no manual action: the workflow's red-main reporter\nshuts it on the first green Security run on `main` after this merges.\n\n## The two advisories\n\n| Package | Advisory | Severity | Path | Why it is unreachable |\nUnblocked by |\n|---|---|---|---|---|---|\n| `braces` 3.0.3 | GHSA-vfj7-8cjw-p6xm / CVE-2026-93687. Stack\nexhaustion on deeply nested brace patterns, `<=3.0.3` | HIGH, CVSS 7.5 |\n`markdownlint-cli2`, a root devDependency, → `micromatch` → `braces`,\nalso via `globby` and via `globby` → `fast-glob` | Dev tooling only, and\n`bun audit --production` does not report it. braces expands glob\nPATTERNS, never file paths or Markdown. markdownlint-cli2 takes patterns\nonly from its argv, which `lint:markdown` leaves empty, and from\n`.markdownlint-cli2.jsonc`, which has seven static globs and no braces.\nThe worst case is a crashed lint step on a pattern someone committed. |\nA `braces` release outside `<=3.0.3`; a root `overrides` pin can take a\n3.x release the same day. Or markdownlint-cli2 dropping micromatch and\nglobby. |\n| `http-cache-semantics` 4.2.0 | GHSA-ch52-4w7c-c8xp / CVE-2026-93748.\n`max-stale` serves a security-zeroed shared-cache entry to another\nclient, `<=4.2.0` | HIGH, CVSS 7.5 | `astro` in the private\n`@nimbus/docs` workspace | Build-time only. No shipped package depends\non astro. astro imports it only in `dist/assets/build/remote.js`, which\ncalls `storable()` and `timeToLive()` and never `evaluateRequest()` or\n`satisfiesWithoutRevalidation()`, where the flaw is. The docs use only\nlocal images, configure no remote-image domains, and deploy as static\nfiles. | An `http-cache-semantics` release outside `<=4.2.0`; an\noverride can take a 4.x release the same day. Or astro dropping the\ndependency. |\n\nNo upgrade exists today. I checked the npm registry on 2026-10-03:\n\n- braces 3.0.3, micromatch 4.0.8, fast-glob 3.3.3, globby 16.2.4 and\nmarkdownlint-cli2 0.23.3 are all at their latest release, and\nmarkdownlint-cli2 pins globby and micromatch exactly.\n- http-cache-semantics 4.2.0 is the latest release. astro 7.3.5 and its\n7.4.0 betas all require `^4.2.0`.\n- GitHub lists no patched version for either advisory.\n\n## How acceptance works\n\n1. Each row in `accepted-advisories.ts` records:\n   - the exact GHSA id, package and severity;\n- why no fix exists, the reachability proof, and the event that unblocks\nit;\n   - `acceptedOn`, a `recheckBy` at most 92 days later, and an owner.\n2. Before it runs bun, the blocking step runs `bun\nscripts/structure-audit/advisory-ignore-args.ts`. That prints one\n`--ignore=<GHSA>` per open, well-formed row and nothing else. No\nadvisory id is typed into `security.yml`, and a test fails if one ever\nis.\n3. A row produces no argument if any of these is true:\n- it is past `recheckBy`. The row still counts on that date and lapses\nthe next day;\n- it breaks a row rule `audit:advisories` applies, or it is a duplicate;\n   - its id is not an exact GHSA id;\n   - its `acceptedOn` is later than tomorrow, UTC;\n   - another withheld row names the same GHSA.\n\nWhen a row is withheld, bun reports the advisory and the step fails. An\nacceptance therefore lapses on its own, and nobody has to remember to\nremove an ignore.\n4. If the registry cannot be loaded, the step fails without running bun.\n5. `audit:advisories` runs next, with no `--ignore`. It re-checks every\nlive advisory by package and by severity. If an accepted advisory is\nre-scored higher, or is reported against a package with no row, the job\nstill fails.\n\nTwo bun 1.3.14 behaviours shaped the design. I measured both and\nconfirmed them in bun's source:\n\n- `--ignore` matches a SUBSTRING of the advisory URL, so `--ignore=GHSA`\non its own silences every advisory.\n- bun ignores CVE ids, lowercase ids and comma-joined lists.\n\nSo the script emits only anchored, full GHSA ids, one argument each. The\ntransport-failure retry logic is unchanged.\n\nThe review also closed a gap that was already there. The 92-day cap is\ncounted from `acceptedOn`, so a row dated in the future could stay open\nfor years. That mattered little while the registry could only excuse\nadvisories below HIGH, but it would now apply to the blocking step. Both\nsteps now refuse an `acceptedOn` later than tomorrow, UTC; the one-day\nslack covers authors in time zones ahead of UTC.\n\n## Verification\n\n- **Real lockfile.** With the emitted arguments, `bun audit\n--audit-level high` exits 0. The arguments are exactly\n`--ignore=GHSA-vfj7-8cjw-p6xm` and `--ignore=GHSA-ch52-4w7c-c8xp`.\n- **Unrelated HIGH advisories still block.** I ran the workflow step as\nwritten against a scratch project with `braces@3.0.3`,\n`http-cache-semantics@4.2.0` and `lodash@4.17.20`. It failed on lodash's\ntwo HIGH advisories and passed over only the two accepted ones.\n- **The blocking step fails closed.** I ran the same step against\nscratch copies of the registry:\n  - an expired braces row: fails on bun's report for braces;\n- a malformed http-cache-semantics row: fails on bun's report for\nhttp-cache-semantics;\n  - a braces row dated 2027-01-01: fails on bun's report for braces;\n- a registry that cannot be loaded: fails with `Could not read the\naccepted-advisory registry`.\n- **Reachability.**\n  - Re-ran `bun why` for both packages.\n  - `bun audit --production --json` reports only http-cache-semantics.\n- astro's `remote.js` is the only installed file that references\nhttp-cache-semantics.\n- GitHub's advisory API gives `first_patched_version: null` for both,\nand `github_reviewed_at` 2026-10-02T22:36Z.\n- **Tests.** `bun test scripts/structure-audit`: 989 pass, 0 fail,\nincluding 26 new tests. 15 mutations were red-proved, among them:\n  - the workflow dropping the arguments, or joining them into one word;\n  - the workflow hardcoding an id;\n  - the future-date rule removed.\n- **Gates.** `bun run preflight:fast` passed all 34 gates. All of these\nexit 0:\n  - `bun run typecheck`, which covers all five advisory files;\n- `audit:doc-refs`, `audit:status-drift`, `audit:workflow-lint` and\n`lint:markdown`;\n- the networked `audit:advisories`: 2 live advisories, 2 accepted rows.\n\n  `security.yml` parses identically with js-yaml and Bun.YAML.\n- **Same bun build as CI.** CI's audit job resolves bun 1.3.14 at\n0d9b296a, the build these measurements used.\n\n## Caveats\n\n- **Both rows lapse after 2026-11-02.** From 2026-11-03 the required\ncheck goes red on the real advisories until someone re-judges or deletes\nthe rows. The nightly will open a new \"Security gate is red on main\"\nissue, which serves as the reminder.\n- **Step order matters.** Only `audit:advisories` catches a severity\nescalation of an accepted advisory, and it runs only because the\nblocking step passed. Keep the two steps in this order, with no `if:` on\nthe second.\n- **Conflicts with #1596 and #1597.**\n  - Both add entries at the top of `docs/CHANGELOG.md`.\n- #1596 also edits the same lines in `docs/testing.md`, `docs/README.md`\nand `docs/architecture.md`, plus the lines next to the one changed here\nin the nimbus-testing skill.\n\nBoth PRs are red until this one lands, so merge this first and rebase\nthem.\n- **Plain `bun audit` stays red locally, on purpose.** `bun run\naudit:high` and plain `bun audit --audit-level high` still report the\naccepted advisories and exit 1. No gate runs them.\n`.claude/commands/nimbus-commands.md` shows the command CI actually\nruns.\n- **No acceptance for non-GHSA advisories in the blocking step.**\n`audit:advisories` can accept one recorded by URL, but the blocking step\nnever passes it over. None exists today.\n- **Not changed here:**\n- The nimbus-testing skill still says \"Exactly one check gates the\nmerge\".\n- The \"Maintainer workflow\" section of `security-hardening.md` lists an\noutdated set of required checks. #1596 rewrites both.\n- `docs/structure-audit/ci-latency-baseline.json` still lists a job that\nno longer exists.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Security**\n* High- and critical-severity advisories without an available fix may be\ntemporarily accepted through a dated review process. Expired or invalid\nacceptances continue to block the audit.\n* Added temporary acceptances for advisories affecting `braces` and\n`http-cache-semantics`, with review deadlines.\n* A separate check continues to flag live advisories without a current\ndecision, regardless of severity.\n* **Documentation**\n* Updated security and testing guidance to explain advisory acceptance,\nreview deadlines, and how accepted advisories affect merge checks.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-03T19:10:09Z",
-          "tree_id": "f99bb61ff0f993641057df4f2f8f6cfd855c8a7e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/71a065156e342acf5b041f221b7eb5fa744d647e"
-        },
-        "date": 1791055353218,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 330.84165430000576,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 329.9363511499945,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 181.93093245000017,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "193368936a29cfb067a11d5384842fb5f4645e27",
+          "message": "feat: Azure Cost Management Query API as the fallback for Azure cost (Phase 7, slice 12b) (#2213)\n\nStacked on slice 12a (#2210, not merged yet): this PR's diff shows 12a's\ncommits until 12a merges, which is expected. The slice 12b change is the\nlast commit.\n\n## What changed\n- With no `[cost.azure] export`, each `scopes` entry is read from the\nCost Management Query API once a day (on by default, spec C2). New:\n`connectors/azure-cost-query.ts` (client + paged month read),\n`connectors/azure-billing-query-run.ts` (month loop and write),\n`finops/azure-query-lines.ts` (pure mapper, D48);\n`azure-billing-cost-sync.ts` routes to it.\n- Request: `POST\nhttps://management.azure.com/{scope}/providers/Microsoft.CostManagement/query?api-version=2026-06-01`\n(ActualCost, Custom period, Daily, Sum of `Cost`, grouped by ServiceName\nand ResourceGroupName). api-version is the current non-preview version\nof\nhttps://learn.microsoft.com/en-us/rest/api/cost-management/query/usage\n- `[cost.azure] scopes` now accepts only `/subscriptions/<guid>`,\n`.../resourceGroups/<name>` and\n`/providers/Microsoft.Billing/billingAccounts/<id>`; slashes are\nstripped before the URL is built (Antigravity advisory 10).\n- Lines: billing account = the scope, sub-account = the resource group,\nservice = the service name; one write per (scope, month).\n\n## Owner rulings\n- D10: no `az` CLI. The token comes from `_lib/azure-token.ts` with\n`AZURE_MANAGEMENT_SCOPE`, the call goes through `fetchSameOriginOnly`.\nThis overrides the plan's `az rest`.\n- 429: wait `x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after`\nseconds (60 when missing) once per run, then the month is retried next\nrun. A wait over 5 minutes is not taken.\n\n## Stated bounds\n- Aggregated grain only (day, service, resource group). QPU quotas (12\nper 10 s, 60 per min, 600 per hour per tenant,\nhttps://learn.microsoft.com/en-us/azure/cost-management-billing/costs/manage-automation)\nare documented.\n- Whole months only: unreadable row, 20-page cap, a nextLink that\nrepeats or leaves management.azure.com, or an empty answer for a month\nthat holds lines keeps the stored month and shows a gap. A missing\ncurrency column is a retry. A 401/403 gap names the Cost Management\nReader role.\n- Documentation-verified only (no live tenant). With an `export` set,\nscopes are not read.\n- Lane status docs (roadmap, CLAUDE.md, GEMINI.md) are not touched: 11b\n(#2208), 13 (#2209) and 12a (#2210) are all still open.\n\n## Verification\n`bun run preflight:fast` passes; `bunx tsc --noEmit -p\npackages/gateway`; `bun run typecheck:tests`; 43 tests in the touched\nsuites pass (new: `azure-billing-query.test.ts`,\n`azure-query-lines.test.ts`).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-28T15:39:15Z",
+          "tree_id": "38743df8d798e5fecaa887ab42105fc35dd0c13a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/193368936a29cfb067a11d5384842fb5f4645e27"
+        },
+        "date": 1795880822831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 184.0744717999989,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.6335177499972,
             "unit": "ms"
           }
         ]
