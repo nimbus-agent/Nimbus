@@ -1484,7 +1484,7 @@ Create a Cost Management export in Azure (Cost Management, Exports: **Cost and u
 ```toml
 [cost.azure]
 export = { account = "acmecost", container = "exports", path = "focus/monthly" }
-scopes = []   # parsed now; read by the Query API fallback (a later slice)
+scopes = []   # the Query API fallback: read only when no export is set
 ```
 
 | Key | Meaning |
@@ -1492,7 +1492,7 @@ scopes = []   # parsed now; read by the Query API fallback (a later slice)
 | `export.account` | The storage account name (3 to 24 lowercase letters and digits). |
 | `export.container` | The blob container name. |
 | `export.path` | The folder inside the container that holds the export's date-range folders: the export's storage directory plus its name (`<directory>/<export-name>`). |
-| `scopes` | Cost Management scope resource ids (at most 50). Parsed only. |
+| `scopes` | Cost Management scopes for the Query API fallback (at most 50): `/subscriptions/<guid>`, `/subscriptions/<guid>/resourceGroups/<name>` or `/providers/Microsoft.Billing/billingAccounts/<id>`. Read only when no `export` is set. |
 
 The gateway syncs once a day as source `azure_billing`, provider `azure`, with the `azure.tenant_id`, `azure.client_id` and `azure.client_secret` you stored for the Azure connector. It signs in over HTTPS (OAuth client credentials; the Azure CLI is not used and the secret never appears in a command line), lists `<path>/<YYYYMMDD-YYYYMMDD>/<run-id>/`, reads each billing month's newest run that has a `manifest.json`, downloads the parts the manifest lists (gzip is handled) and stores one line per day and grain under each file's `BillingAccountId`. A newer run replaces only the days its files cover.
 
@@ -1506,8 +1506,21 @@ Stated bounds:
 - **Whole periods only.** A run is used only when ALL its parts download and parse: the newest complete run of a month is read (up to the 5 newest are tried), so an older complete run is used when a newer one is partial; a part that cannot be downloaded, decoded or parsed, a row that cannot be read, an empty export or a row outside the period makes that month a gap when no run is complete and writes nothing; the stored month stays. At most 200 files per month, 256 MiB per file (the download is streamed and cancelled past the cap), 100,000 listed blobs.
 - **Monthly folders only.** A date-range folder that spans two months is not read; a month it would cover says `export folder <name> spans two months; use a monthly (month-to-date) export`.
 - **Sign-in and errors.** A 401 mid-run gets a new token once and the request is sent again. A request that never reaches the account (a wrong account name) is a gap naming the account; a 5xx or 429 is retried the next run; any other 4xx is a gap.
-- **No export:** the freshness line shows `Azure cost is not configured: set [cost.azure] export, or scopes`.
+- **No export and no scopes:** the freshness line shows `Azure cost is not configured: set [cost.azure] export, or scopes`.
 - **One source per provider, per day.** On each day the Azure sync has lines for, a `[cost.focus] dir` import's Azure lines of that day are set aside (`[cost] authoritative = { azure = "focus" }` chooses the file instead).
+
+#### The Query API fallback (`scopes`, no `export`)
+
+With no `export`, each scope in `scopes` is read from the Cost Management Query API once a day. It is on by default (it is free and only rate-limited), with the same service principal; **the service principal needs the Cost Management Reader role on each scope**, and a 401 or 403 shows as a gap saying so. A subscription, a resource group and a billing account are accepted (a leading or trailing slash is dropped); a management-group scope is not.
+
+Stated bounds:
+
+- **Aggregated grain only.** Lines are per day, service and resource group (billing account = the scope, sub-account = the resource group); there is no per-resource detail and no tags. Use an `export` for that.
+- **Quota-limited.** The Query API allows 12 QPU per 10 seconds, 60 per minute and 600 per hour per tenant, one QPU per month of data queried (Microsoft may change this). On a 429 the gateway waits the `x-ms-ratelimit-microsoft.costmanagement-qpu-retry-after` seconds once per run, at most 30; a longer header, or a missing one (taken as 60), is not slept through. After any 429 the remaining scopes are not queried that run and stay pending for the next one. A 401 drops the token once and repeats the request.
+- **Whole months only.** An unreadable row, more than 20 pages, a next-page link that leaves management.azure.com or does not advance, or an empty answer for a month that already holds lines makes that month a gap and writes nothing; that stated gap is asked again at most once a day (current month) or once a week (past month), so a month whose real total is zero settles without a daily quota cost. A missing currency column is a retry.
+- **Documentation-verified only** (api-version `2026-06-01` of Microsoft's Query reference); no live tenant was read.
+- **No overlapping scopes.** Scopes are lower-cased (Azure ids are case-insensitive), so two spellings of one scope are refused as a duplicate, and a scope inside another listed scope (a resource group of a listed subscription) is refused, naming both. **Do not list a subscription and the billing account that contains it:** that cannot be detected and the cost counts twice.
+- **When an `export` is set, `scopes` are not read.** The first export run clears each month the earlier query wrote for its scopes (the scopes stay recorded until the export has a clean run), so switching from the query to an export does not count a month twice. Switching back does not clear the export's lines.
 
 ### GCP cost from the BigQuery billing export (`[cost.gcp]`)
 

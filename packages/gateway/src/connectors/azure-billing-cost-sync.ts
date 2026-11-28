@@ -7,11 +7,13 @@
 // `azure-billing-export.ts`. The "account" of the month loop is the export location; the cost lines' billing
 // account is the FOCUS `BillingAccountId`. The service principal needs the Storage Blob Data Reader role on the
 // container. Per period and billing account the lines are written ONCE through `replaceCostLinesForMonth` (D24),
-// and only the days the export covers are replaced (as `aws_billing` does). Slice 12b adds the Query API fallback.
-import type { NimbusCostAzureConfig } from "../config/cost-azure-toml.ts";
+// and only the days the export covers are replaced (as `aws_billing` does). With no export, the scopes are read from the
+// Query API (slice 12b, `azure-billing-query-run.ts`).
+import { type NimbusCostAzureConfig, normaliseAzureScope } from "../config/cost-azure-toml.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import {
   COST_SYNC_CURSOR_PREFIXES,
+  type CostSyncCursor,
   decodeCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
@@ -32,6 +34,7 @@ import {
   listAzureExport,
   readAzureExportMonth,
 } from "./azure-billing-export.ts";
+import { runAzureQuery } from "./azure-billing-query-run.ts";
 import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -48,6 +51,8 @@ export type AzureBillingCostSyncableOptions = {
   readonly now?: () => number;
   readonly fetch?: AzureFetch;
   readonly client?: AzureBlobClient;
+  /** Test seam: the wait of a throttled Query API request. */
+  readonly sleep?: (ms: number) => Promise<void>;
 };
 
 type Group = { readonly account: string; readonly lines: CostLine[] };
@@ -83,6 +88,52 @@ function writeGroup(ctx: SyncContext, month: string, g: Group): CostMonthOutcome
   return null;
 }
 
+/** The cursor keys that are Query API scopes (everything but the export location and the configuration gap). */
+function queryScopesOf(prev: CostSyncCursor): string[] {
+  const keys = new Set([
+    ...Object.keys(prev.synced),
+    ...Object.keys(prev.gaps),
+    ...Object.keys(prev.pending),
+  ]);
+  return [...keys].filter((k) => k !== CONFIG_KEY && !k.startsWith("azure://"));
+}
+
+/**
+ * The owner switched from the Query API to an export: its lines carry other billing account ids (the scopes), so
+ * the export's write never replaces them and the month would count twice. Once the export has written `month`,
+ * the same month of every scope the query had recorded is cleared (the service's own source: D24 allows it).
+ */
+function clearQueryScopes(
+  ctx: SyncContext,
+  scopes: readonly string[],
+  month: string,
+): CostMonthOutcome | null {
+  try {
+    for (const billingAccountId of scopes) {
+      const target = { provider: AZURE_COST_PROVIDER, billingAccountId, month };
+      if (ctx.readOwnCostLinesForMonth(target).length > 0) ctx.replaceCostLinesForMonth(target, []);
+    }
+  } catch (e) {
+    ctx.logger.warn(
+      {
+        serviceId: AZURE_BILLING_SERVICE_ID,
+        month,
+        err: e instanceof Error ? e.message : String(e),
+      },
+      "azure_billing sync: the earlier Query API lines could not be cleared; retrying next run",
+    );
+    return { kind: "retry" };
+  }
+  return null;
+}
+
+/** A recorded day for a query scope that has none (it is kept only so the next export run clears it). */
+const EPOCH_DAY = "1970-01-01";
+
+/** The cursor key of an export location. */
+const exportKey = (e: { account: string; container: string; path: string }): string =>
+  `azure://${e.account}/${e.container}/${e.path}`;
+
 export function createAzureBillingCostSyncable(options: AzureBillingCostSyncableOptions): Syncable {
   return {
     serviceId: AZURE_BILLING_SERVICE_ID,
@@ -96,11 +147,9 @@ export function createAzureBillingCostSyncable(options: AzureBillingCostSyncable
         return syncPassCursorSuccess(t0, 0, cursor ?? encodeCostSyncCursor(PREFIX, prev0), 0);
       }
       const exportAt = cfg.export;
-      const where =
-        exportAt === null
-          ? null
-          : `azure://${exportAt.account}/${exportAt.container}/${exportAt.path}`;
-      const accounts = where === null ? [] : [where];
+      const where = exportAt === null ? null : exportKey(exportAt);
+      const scopes = [...new Set(cfg.scopes.flatMap((s) => normaliseAzureScope(s) ?? []))];
+      const accounts = where === null ? scopes : [where];
       const prev = decodeCostSyncCursor(PREFIX, cursor);
       const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
         const out: Record<string, T> = {};
@@ -121,15 +170,26 @@ export function createAzureBillingCostSyncable(options: AzureBillingCostSyncable
           }),
           0,
         );
-      if (exportAt === null) {
-        return idle({
-          [CONFIG_KEY]:
-            cfg.scopes.length > 0 ? AZURE_COST_GAPS.scopesOnly : AZURE_COST_GAPS.notConfigured,
-        });
+      if (exportAt === null && scopes.length === 0) {
+        return idle({ [CONFIG_KEY]: AZURE_COST_GAPS.notConfigured });
       }
       const creds = await azureCredentialsFor(ctx);
       // No credentials: nothing is read, and the gaps recorded earlier are kept, not cleared.
       if (creds === null) return idle(keep(prev.gaps));
+      if (exportAt === null) {
+        // The Query API fallback (on by default, C2): only when no export is set.
+        const fetchFn = options.fetch ?? fetchSameOriginOnly;
+        const q = await runAzureQuery({
+          ctx,
+          prev,
+          scopes,
+          nowMs: (options.now ?? Date.now)(),
+          tokens: createAzureTokenSource(creds, fetchFn),
+          fetch: fetchFn,
+          ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+        });
+        return syncPassCursorSuccess(t0, q.bytes, encodeCostSyncCursor(PREFIX, q.cursor), q.lines);
+      }
       // One token per run (held in memory only), shared by every request of it.
       const client =
         options.client ??
@@ -141,6 +201,7 @@ export function createAzureBillingCostSyncable(options: AzureBillingCostSyncable
           options.fetch ?? fetchSameOriginOnly,
         );
       const nowMs = (options.now ?? Date.now)();
+      const oldScopes = queryScopesOf(prev);
       let listing: Promise<ExportListing> | null = null;
       const listOnce = (): Promise<ExportListing> =>
         (listing ??= listAzureExport(client, exportAt.path));
@@ -174,12 +235,20 @@ export function createAzureBillingCostSyncable(options: AzureBillingCostSyncable
           if (refused !== null) return refused;
           written += g.lines.length;
         }
+        const cleared = clearQueryScopes(ctx, oldScopes, month);
+        if (cleared !== null) return cleared;
         return { kind: "ok", lines: written, bytes: 0 };
       });
+      // The earlier query scopes stay recorded until the export has a clean run (every month it needs written).
+      const here = exportKey(exportAt);
+      const clean =
+        own(run.cursor.pending, here) === undefined && own(run.cursor.gaps, here) === undefined;
+      const synced = { ...run.cursor.synced };
+      if (!clean) for (const k of oldScopes) synced[k] = own(prev.synced, k) ?? EPOCH_DAY;
       return syncPassCursorSuccess(
         t0,
         run.bytes,
-        encodeCostSyncCursor(PREFIX, run.cursor),
+        encodeCostSyncCursor(PREFIX, { ...run.cursor, synced }),
         run.lines,
       );
     },
