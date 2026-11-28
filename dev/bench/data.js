@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795882448512,
+  "lastUpdate": 1795884089553,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "84a335ecc6045b8fac0278113d599f103a514a85",
-          "message": "feat(oncall): post the pushed brief's headline to ChatOps (PR 2 of 3) (#1600)\n\nOn-call pushed brief, PR 2 of 3: the ChatOps sink. When the on-call push\nstores a brief for a new P1 assigned to you, a short headline now also\ngoes to the ChatOps notify channels of a configured namespace, so the\nteam working the incident sees what changed before it fired without\nanyone asking.\n\n## What ships\n\n- **Headline, three lines, escaped.** Severity and service, then the\nincident title; the last deployment before the alert, labelled \"timing\nonly, not a proven cause\"; then the agent command `@nimbus agent oncall\nincidentId=<id>` and the local `nimbus oncall pushed <id>`.\n- Every inserted value is collapsed to one line, capped at 200 code\npoints and Slack-escaped. A title cannot forge a second line, ping\n`<!channel>` or hide a link.\n- Bidi and zero-width format characters are removed. A blank title\nrenders as `(untitled)`.\n- **Volume mirrors the toast.** At most 3 headlines per run, newest\nfirst, then one summary post that lists up to 10 of the remaining ids.\nFailed rows post too.\n- **Destination is server-derived (I23).** `[oncall.push]\nchatops_namespace` names a namespace, and the policy's `notify` list for\nit supplies the channels. Empty means nothing is posted.\n- **Ledgered (I29).** A fourth `ChatPostKind`, `pushedBrief`, gives\n`method = 'chatops.pushedBrief'`. One row per channel is appended before\neach post, and an append failure posts nothing.\n- **Every outcome is recorded** in `delivery_json.chatops`:\n- `skipped` with `no [oncall.push] chatops_namespace`, `ChatOps not\nrunning`, or `namespace <ns> has no notify channels`\n  - `delivered`\n- `failed` with `… (delivery may be partial)`, or `could not render: …`\nwhen the headline itself could not be built\n  - `coalesced`\n- Nothing throws out of `deliver`, and a chat failure never stops the\ntoast.\n- The summary-failure reason is `summary post failed: <reason>`, and\nthat reason includes the partial-delivery suffix, which is accurate.\n\n## Boot race, closed in the push runtime\n\n`syncScheduler.start` runs before ChatOps boots, so a PagerDuty sync\nfinishing in that window would have recorded `ChatOps not running`, and\ndedup would never have reselected those incidents.\n- The push runtime now holds every run until `assemble.ts` calls\n`settleChatopsPoster` exactly once, on both branches: a poster when\nChatOps booted, `undefined` when it did not. Early runs wait instead of\ndropping.\n- **Rejected alternative:** moving the scheduler start to the end of\nassembly. That would change every connector's first-sync timing to\nprotect one consumer, and the next await-bearing boot step would reopen\nthe window.\n\n## I41: no ChatOps in a demo gateway, by construction\n\nA demo gateway stayed ChatOps-free only because its generated\n`nimbus.toml` has no `[chatops]` section. Since this PR makes a demo\npage reach a chat sink, that is now structural.\n- `BootPolicy.chatops` is false in demo, and `bootChatopsIntoAssembly`\nreturns before building anything.\n- Wiring, a static pin in `security-invariants.test.ts`, an in-process\ndemo assembly test and the docs land together.\n\n## Corrections found while planning\n\nThe earlier design used `@nimbus agent oncall incident=<id>`. The\n`oncall` agent's ChatOps parameter is `incidentId`, so every headline's\ncall to action would have been refused. The headline test round-trips\nthe rendered command through the real `parseAgentCommand`.\n\nNo new invariant, static rule, egress class, IPC method or migration.\nNotify posting stays Slack-only, which is existing behaviour. Headline\nonly: no full-brief option.\n\n## Verification\n\n- `bun run preflight:fast` is green, all 34 gates.\n- The touched suites pass 553/553: oncall-push, chatops, egress,\nassemble, demo-boot, demo, and the oncall/demo IPC tests.\n`security-invariants.test.ts` passes 246/246.\n- An integration test uses a real migrated DB, the real demo seed and\npage, the real runtime and sink, and a real `ReplyDispatcher` over the\nreal ledger appender, with two channels. It shows two\n`chatops.pushedBrief` rows, each written before its post. When the\nappend fails, nothing is posted.\n- Every new test was checked by reverting its fix and watching it fail.\n- Local Linux Docker verification was not run because the Docker daemon\nwas unavailable, so the Ubuntu CI leg is the first Linux run.\n\n## Deferred, recorded rather than dropped\n\n- An owner-facing warning when `chatops_namespace` is set but ChatOps is\noff, or the namespace has no notify channels. Today it shows only in\n`nimbus oncall pushed --json`.\n- An assembly-level test that drives a real P1 through the booted\nChatOps graph. The composed path is covered hop by hop, plus the\nintegration test.\n- Escaping the existing `@nimbus agent …` replies with the same\n`escapeSlackText`.\n- A desktop panel, which is PR 3.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* On-call pushed briefs can be sent to configured ChatOps notification\nchannels. Up to three newest incident headlines are posted, followed by\na summary for any remaining incidents.\n* Delivery outcomes and failures are reported in the command’s JSON\noutput and recorded in delivery history. Posts are skipped when no\nChatOps destination or notification channel is available.\n* Brief text is escaped for Slack, and demo gateways do not send ChatOps\nposts.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-04T05:13:30Z",
-          "tree_id": "525a70d43d281d509ef6fa96ac0098a0614e973d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/84a335ecc6045b8fac0278113d599f103a514a85"
-        },
-        "date": 1791091543467,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 209.9803959500017,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 208.33681255000192,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 255.36289000000178,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c3386276173d7e09e160b8886d4195d2dbc1d46f",
+          "message": "chore: release main (#2216)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.23.0</summary>\n\n##\n[11.23.0](https://github.com/nimbus-agent/Nimbus/compare/v11.22.0...v11.23.0)\n(2026-11-28)\n\n\n### Features\n\n* AWS Cost Explorer as an opt-in fallback for AWS cost (Phase 7, slice\n11b) ([#2208](https://github.com/nimbus-agent/Nimbus/issues/2208))\n([80facff](https://github.com/nimbus-agent/Nimbus/commit/80facffaa4f95291e7e6b64be634ee9b9103f740))\n* AWS cost from a FOCUS Data Export in S3, one source per provider\n(Phase 7, slice 11a)\n([#2204](https://github.com/nimbus-agent/Nimbus/issues/2204))\n([a0372ac](https://github.com/nimbus-agent/Nimbus/commit/a0372ac98644224c509fc0a78740207ab9945652))\n* Azure cost from a FOCUS Cost Management export (Phase 7, slice 12a)\n([#2210](https://github.com/nimbus-agent/Nimbus/issues/2210))\n([dcb6e01](https://github.com/nimbus-agent/Nimbus/commit/dcb6e011f77870e823f75ac2df8620beeff877b7))\n* Azure Cost Management Query API as the fallback for Azure cost (Phase\n7, slice 12b)\n([#2213](https://github.com/nimbus-agent/Nimbus/issues/2213))\n([1933689](https://github.com/nimbus-agent/Nimbus/commit/193368936a29cfb067a11d5384842fb5f4645e27))\n* Bitbucket Pipelines minutes as cost lines, and the connector on API\ntokens (Phase 7, slice 9)\n([#2205](https://github.com/nimbus-agent/Nimbus/issues/2205))\n([12bf66f](https://github.com/nimbus-agent/Nimbus/commit/12bf66fad30e2518ec328d841ec99a5aefe1da2c))\n* GCP cost from the BigQuery billing export (Phase 7, slice 13)\n([#2209](https://github.com/nimbus-agent/Nimbus/issues/2209))\n([242abda](https://github.com/nimbus-agent/Nimbus/commit/242abdafd562837ad05f5e24a720d5e83dca1143))\n* Jenkins agents priced from their cloud machine cost (Phase 7, slice\n15) ([#2215](https://github.com/nimbus-agent/Nimbus/issues/2215))\n([b282017](https://github.com/nimbus-agent/Nimbus/commit/b282017a6c28ad14957a9d112eb9cdd84201ec45))\n* Jenkins build minutes as cost lines at your agent rates (Phase 7,\nslice 10) ([#2211](https://github.com/nimbus-agent/Nimbus/issues/2211))\n([d02270e](https://github.com/nimbus-agent/Nimbus/commit/d02270eef6f89686e144a75f33fc7e51134743f0))\n* LaunchDarkly flag changes in nimbus cost why (Phase 7, slice 14)\n([#2203](https://github.com/nimbus-agent/Nimbus/issues/2203))\n([4625b9d](https://github.com/nimbus-agent/Nimbus/commit/4625b9dda4a972c01c430916d60b1c37de5daaab))\n\n\n### Bug Fixes\n\n* **gateway:** pin @nimbus-dev/connectors 0.23.2 (guarded requests,\nevery mail recipient scoped)\n([#2202](https://github.com/nimbus-agent/Nimbus/issues/2202))\n([667ce1b](https://github.com/nimbus-agent/Nimbus/commit/667ce1b07f0bc8b87fb849842f1a99ea82c2f795))\n* **gateway:** pin @nimbus-dev/connectors 0.23.4 (no credential leaves\nits origin)\n([#2207](https://github.com/nimbus-agent/Nimbus/issues/2207))\n([4c47669](https://github.com/nimbus-agent/Nimbus/commit/4c47669dabfa6ff6a52211950ab90fd4a5b2515e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-28T18:33:51+02:00",
+          "tree_id": "a4da885674edc644070e3b105dc4ee734c5aba5d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c3386276173d7e09e160b8886d4195d2dbc1d46f"
+        },
+        "date": 1795884084883,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.71281144999958,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.58288240000147,
             "unit": "ms"
           }
         ]
