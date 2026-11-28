@@ -37,6 +37,10 @@ export type CostSyncCursor = {
   readonly pending: Readonly<Record<string, readonly string[]>>;
   /** Slice 8: the fingerprint of the rates the stored lines were priced with (absent: none recorded). */
   readonly rates?: string;
+  /** Slice 11b: the AWS payer account id once resolved, reused by later runs (absent: none recorded). */
+  readonly payer?: string;
+  /** Slice 11b: month -> the UTC day a billed read of it failed for good; it is retried only after a back-off. */
+  readonly ceFailed?: Readonly<Record<string, string>>;
   /**
    * Slice 12b: `<account>|<YYYY-MM>` to the UTC day a cost query last came back EMPTY for a month that holds
    * stored lines (the stated gap is shown without asking again until the retry interval has passed).
@@ -106,6 +110,12 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
       ...(typeof rec["rates"] === "string" ? { rates: rec["rates"] } : {}),
       ...(Object.keys(stringMap(rec["emptyScan"])).length > 0
         ? { emptyScan: stringMap(rec["emptyScan"]) }
+        : {}),
+      ...(typeof rec["payer"] === "string" && /^\d{12}$/.test(rec["payer"])
+        ? { payer: rec["payer"] }
+        : {}),
+      ...(Object.keys(stringMap(rec["ceFailed"])).length > 0
+        ? { ceFailed: stringMap(rec["ceFailed"]) }
         : {}),
       ...(Object.keys(asRecord(rec["failedScan"])).length > 0
         ? { failedScan: failedScanMap(rec["failedScan"]) }
