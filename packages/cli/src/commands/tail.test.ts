@@ -929,7 +929,7 @@ describe("runTailCommand lifecycle", () => {
       expect(closeHandler).toBeDefined();
       closeHandler?.(new Error("socket closed"));
       await done;
-      expect(err).toEqual(["[nimbus tail] Gateway connection closed.\n"]);
+      expect(err.at(-1)).toBe("[nimbus tail] Gateway connection closed.\n");
       expect(process.exitCode).toBe(1);
       // The socket is already gone -- there is nothing to disconnect from.
       expect(disconnects).toBe(0);

@@ -16,7 +16,7 @@ These flags are accepted by most commands, which silently ignore any dash-argume
 
 | Flag | Description |
 |---|---|
-| `--help`, `-h` | Print command help and exit |
+| `--help`, `-h` | Print the command's usage and exit `0`, without contacting the Gateway and without doing anything: `nimbus <command> [subcommand] [args] --help` never connects, never writes (`nimbus index add <path> --help` registers nothing). One check in the CLI dispatcher covers every command and subcommand. A few commands with a longer usage of their own (`config`, `connector`, `db`, `query`, …) print that text for a leading `--help`. |
 | `--version`, `-v` | Print Nimbus version and exit |
 | `NO_COLOR` (env var, not a flag) | Disable ANSI colour output. There is no `--no-color` flag. |
 | `--json` | Machine-readable JSON output — **per-command**, not global. Only the commands whose Options table or examples list it change their output; anywhere else it is silently ignored (top level, `--json` only suppresses the interactive banner). |
@@ -31,7 +31,7 @@ reading the command's implementation:
    (pretty-printed, 2-space indent) — no banner, no table, no empty-state hint, no progress line. `nimbus <cmd> --json | jq` always works.
 2. **Diagnostics go to stderr.** Warnings, hints, and degradation notes are written to stderr, never
    mixed into the document.
-3. **Exit codes are unchanged by `--json`.** A command that exits `1` on a finding (e.g. `nimbus db verify`) still does so. A command that *fails* prints its error to stderr, exits non-zero, and emits **no JSON at all** — check the exit code, not the presence of output. This covers failures raised before the command can build a document at all, including the one most likely to bite a monitoring script: `nimbus status --json` against a **stale state file** whose socket has no listener. Connecting to the socket throws (`connect ENOENT` / `ECONNREFUSED`) before any JSON exists, so stdout stays empty and the process exits `1` — exactly as `nimbus status` without `--json` does. Do not expect a `running: false` document there.
+3. **Exit codes are unchanged by `--json`.** A command that exits `1` on a finding (e.g. `nimbus db verify`) still does so. A command that *fails* prints its error to stderr, exits non-zero, and emits **no JSON at all** — check the exit code, not the presence of output. This covers failures raised before the command can build a document at all, including the one most likely to bite a monitoring script: `nimbus status --json` against a **stale state file** whose socket has no listener. Connecting to the socket throws (`connect ENOENT` / `ECONNREFUSED`) before any JSON exists, so stdout stays empty and the process exits `1` — exactly as `nimbus status` without `--json` does. The error is the friendly `Gateway is not running. Start with: nimbus start` line, followed by the stale pid `gateway.json` names. Do not expect a `running: false` document there.
 4. **The shape is the gateway's own payload, unwrapped.** There is no `{ ok, data }` envelope: list commands emit a JSON array, single-result commands a JSON object, with the gateway's own field names. Pre-rendered human strings (the `formatted` blob some gateway methods return) are dropped rather than embedded.
 
 ---
@@ -378,8 +378,8 @@ Two "not running" cases, and they do **not** behave alike:
 
 - **No state file.** `running: false`, `error: null`, every other key `null`, exit `0`. Not an error.
 - **A stale state file whose socket has no listener.** The connect throws before the document can be
-  built, so **no JSON is emitted at all**: the connect error (`connect ENOENT` on a Windows named pipe,
-  `ECONNREFUSED` on a Unix socket) goes to stderr and the process exits `1`. This is `--json` obeying
+  built, so **no JSON is emitted at all**: the "Gateway is not running" line (naming the stale pid in `gateway.json`; not the raw `connect ENOENT` /
+  `ECONNREFUSED`) goes to stderr and the process exits `1`. This is `--json` obeying
   rule 3 of the contract above, and it matches what plain `nimbus status` does with the same stale
   file. `error` is populated only in the narrower case where the connection succeeded and the
   subsequent `gateway.ping` failed — a gateway that is listening but wedged, or one that dies
@@ -1312,7 +1312,7 @@ nimbus cost import --remove focus:0123456789abcdef
 |---|---|
 | `<file\|dir>` | A `.csv` file, or a directory whose `*.csv` files are imported (not recursive), oldest modification time first so the newest export of an overlapping period stands. When any file of the directory is not yet imported, every file of it is applied again in that order (already-imported ones included), so a new older file never overrides a newer one. A link is not followed. |
 | `--provider aws\|azure\|gcp` | The provider of rows whose `ProviderName` is empty. A row whose `ProviderName` names a different known provider is skipped with that reason. Without it, `ProviderName` decides (an unknown name becomes its own provider slug). |
-| `--dry-run` | Parse and count what would change; nothing is written. A directory is simulated as one run, so each file is counted against the files before it. |
+| `--dry-run` | Parse and count what would change; nothing is written. A directory is simulated as one run, so each file is counted against the files before it: a later file that covers a day an earlier one wrote for the same billing account replaces those lines, and the replaced ones are counted as `removed` for the later file (two exports of the same account and month overlap this way; a file read alone, or exports of different accounts, report `0 removed` on an empty index). |
 | `--remove <importId>` | Delete the lines of one import (`focus:<16 hex>`, printed by every import) and its entry in the import ledger, so the same file can be imported again. |
 | `--json` | Print the import report on one line. |
 
@@ -1941,6 +1941,8 @@ nimbus tail --filter sync
 nimbus tail --filter connector,hitl --json
 ```
 
+On start it writes `Following gateway events (Ctrl-C to stop)…` to **stderr** (stdout stays the event stream), so a quiet stream is not mistaken for a hang.
+
 **Options:**
 
 | Flag | Description |
@@ -2245,12 +2247,7 @@ nimbus deploy preflight --service payment-service --target-ref release/v2.14 --m
 
 **CI that cannot be evaluated is a gap, never a verdict change.** Jenkins records no branch, CircleCI no pass/fail signal (an errored pipeline still counts as a failure) and Bitbucket no CI runs at all, so for a service whose CI lives there the `failing_ci_runs` check reports a `ci_not_evaluable` gap beside its count. The count and the verdict are computed exactly as before; the gap only says the zero may mean "could not be checked".
 
-**An unknown service does not pass the gate.** If `--service <id>` matches neither
-`[metrics.dora.<id>]` nor `[ci.service.<id>]` in `nimbus.toml`, none of the three checks can run,
-so the verdict is **`warn`** with `unknown_service` on every check — `--mode block` exits 1. It is
-deliberately not `ok`: a typo'd or renamed service id is the most likely misconfiguration of a
-deploy gate, and the counts being zero means "nothing was checked", not "nothing was found". The
-same envelope is served over `GET /v1/preflight/deploy`, so the GitHub Action blocks too.
+**An unknown service is refused, never answered.** If `--service <id>` matches neither `[metrics.dora.<id>]` nor `[ci.service.<id>]` in `nimbus.toml`, none of the three checks can run, so the command prints `unknown service "<id>" — configured: <ids>; add [metrics.dora.<id>] or [ci.service.<id>] to nimbus.toml` to stderr, prints no verdict and exits 2 in every `--mode` (a typo'd or renamed service id is the likeliest misconfiguration of a deploy gate). `GET /v1/preflight/deploy` answers the same refusal as a 400 `{ "error": ... }`, which the GitHub Action treats as an unreachable gateway (it fails the step unless `allow-gateway-failure` is set). `nimbus metrics dora`, `nimbus stats` and `GET /v1/metrics/dora` refuse the same way.
 
 A first-party GitHub Action wraps `GET /v1/preflight/deploy` for use directly in workflows — see [`packages/github-actions/preflight-query/`](../packages/github-actions/preflight-query/).
 
@@ -4823,7 +4820,7 @@ Enterprise SSO/OIDC and SCIM provisioning for the Phase 6 federation layer (Slic
 
 ### `nimbus identity login`
 
-Start the OIDC device-code login flow. The Gateway prints a verification URL and a user code; open the URL in a browser and enter the code to complete sign-in. This is the default subcommand (`nimbus identity` with no argument runs `login`).
+Start the OIDC device-code login flow. The Gateway prints a verification URL and a user code; open the URL in a browser and enter the code to complete sign-in. It is never a default: a bare `nimbus identity` prints usage and exits `0`. On an install without an `[identity]` section, `nimbus identity status` (and the other subcommands) print `identity is not configured (add [identity] to nimbus.toml)` instead of a raw `Method not found`; `nimbus scim`, `chatops` and `tribal` do the same for `[scim]`, `[chatops]` and `[tribal]`.
 
 ```bash
 nimbus identity login
@@ -5087,7 +5084,7 @@ Precedence when multiple sinks are given: `--out` (file) > `--http` > `--to-peer
 
 ### `nimbus share list [--all]`
 
-List persisted share records (content hash, kind, creation time). `--all` includes expired records.
+List persisted share records (content hash, kind, creation time). `--all` includes expired records. With none, it prints `No shares.`.
 
 ```bash
 nimbus share list
@@ -5576,7 +5573,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
-| `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** rather than answered softly, because a series has nothing honest to place-hold |
+| `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
 | `GET /v1/openapi.json` | Machine-readable OpenAPI 3.1 schema for this API |
 | `GET /v1/people` | List people graph entries (`data` scope) |
 | `GET /v1/people/:id` | Get a single person record (`data` scope) |
@@ -5692,6 +5689,18 @@ nimbus index add /path/to/repo
 ```
 
 Output is `Registered blame root: <path>` for a new root, or `Already registered: <path>` if it was already present (idempotent).
+
+### `nimbus index list` / `nimbus index remove <path>`
+
+See and undo what `index add` registered. Both work on `registered-roots.json` in the config directory directly (no gateway needed): the gateway reads that file only when it starts, so a removal takes effect at the next `nimbus stop && nimbus start`, like an add does.
+
+```bash
+nimbus index list              # the registered roots, or "No registered roots."
+nimbus index list --json       # { "roots": [ ... ] }
+nimbus index remove /path/to/repo
+```
+
+`remove` accepts the path as you typed it or as `index add` printed it (a deleted folder is still removable) and fails with `No registered root matches <path>` when it is not registered. Roots declared as `[[filesystem.roots]]` in `nimbus.toml` are not in this file; edit the TOML to drop those.
 
 **Security:** `filesystem.ensureRoot` is CLI-only — the `filesystem` namespace is in `FORBIDDEN_OVER_LAN` (invariant I5), so a remote peer can never register an indexing root on your machine. A path that is not an existing directory, or lacks a `.git` entry, is rejected (this structurally rejects roots like `C:\` or `/`).
 
@@ -6077,7 +6086,7 @@ Plain `info <id>` for an installed extension starts no registry read. A local in
 
 ### `nimbus extension search <query> [--json]`
 
-Searches every added registry (`nimbus registry add`) for extensions whose id, name or publisher id contains `<query>`, case-insensitively. Each registry's freshly verified index is read concurrently; results are tagged with their registry and show the latest stable and beta versions. A registry that cannot be read does not fail the search: after the table, one line `registry <name>: <error>` is printed per such registry. The name shown is the newest version's name. The built-in official registry (`nimbus-official`) is not searched: it is not one of the registries you added, so `nimbus extension search readwise` finds nothing until you add a registry that carries it. Install an official extension by id instead.
+Searches every added registry (`nimbus registry add`) for extensions whose id, name or publisher id contains `<query>`, case-insensitively. Each registry's freshly verified index is read concurrently; results are tagged with their registry and show the latest stable and beta versions. A registry that cannot be read does not fail the search: after the table, one line `registry <name>: <error>` is printed per such registry. The name shown is the newest version's name. The built-in official registry (`nimbus-official`) is not searched: it is not one of the registries you added, so `nimbus extension search readwise` finds nothing until you add a registry that carries it. Install an official extension by id instead: when `nimbus extension install <name>` finds no registry carrying `<name>`, the error lists close ids from every registry it read, the official one included (`nimbus extension install readwise` answers `did you mean com.nimbus.readwise (nimbus-official)?`).
 
 A **Verified** column shows `✓ @<handle>` for a publisher Nimbus verified and `-` otherwise (`verifiedPublisher` in `--json`). **Verified publisher** (trust layer PR 3c, spec R6): shown exactly when the CURRENT Nimbus verification of the publisher lists the key that verified (or, for a registry entry, would verify) the code, and that key is not revoked here (a registry-carried revocation removes it only for that registry's copies). Nothing is refused or warned about beyond the label. The verification comes from the Nimbus trust feed (and the snapshot of it baked into each release), so a publisher shows as verified only once Nimbus has verified it there. A local-path install never carries the badge: its manifest signature does not bind its code (owner ruling 2026-10-27).
 
@@ -6573,7 +6582,7 @@ What the next feed carries (the same rule for `sign` and the `trust-sign` workfl
 
 ### `nimbus workflow save <name> --file <path>`
 
-Save a YAML script as a named reusable workflow pipeline. The **name is positional** and the file comes from the required `--file` flag; there is no `--name` flag. If the YAML declares a different `name:`, the CLI warns and saves under the name you passed.
+Save a YAML script as a named reusable workflow pipeline. The **name is positional** and the file comes from the required `--file` flag; there is no `--name` flag. If the file declares a different `name:`, the CLI warns (`file declares name "x"`) and saves under the name you passed. A file with no `name:` takes its name from the file name, and the note says so (`file has no name; "x" is its file name`).
 
 ```bash
 nimbus workflow save weekly-cleanup --file ./weekly-cleanup.yml
@@ -6949,7 +6958,7 @@ nimbus clip delete --all --yes
 
 ### `nimbus clip status`
 
-List all paired browser devices — shows each device's label, its token fingerprint (never the raw
+List all paired browser devices (under a `Paired browsers (label, fingerprint, scopes):` heading) — shows each device's label, its token fingerprint (never the raw
 token), and its granted scopes, plus whether research briefs are enabled.
 
 ```bash
@@ -7029,7 +7038,7 @@ nimbus vault delete github.pat
 
 ### `nimbus audit`
 
-Show the local audit log. Every action the agent takes — including every HITL decision — is recorded here before execution.
+Show the local audit log. Every action the agent takes — including every HITL decision — is recorded here before execution. Timestamps are **UTC** (the column header reads `Timestamp (UTC)`), unlike `nimbus schedule list`, which prints local time.
 
 ```bash
 nimbus audit
@@ -7279,7 +7288,7 @@ nimbus share create sess_abc123 --as-recipe --out ./recipe.json
 
 ### `nimbus share list [--all]`
 
-List share records in the local store. Without `--all`, expired shares are excluded.
+List share records in the local store. Without `--all`, expired shares are excluded. With none, it prints `No shares.`.
 
 ```bash
 nimbus share list

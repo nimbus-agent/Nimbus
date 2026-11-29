@@ -9,6 +9,7 @@ import {
 } from "../../shared/gha-io.ts";
 import { setOutput } from "./output.ts";
 import {
+  configErrorExitCode,
   decideExitCode,
   type Envelope,
   type PreflightMode,
@@ -98,7 +99,11 @@ async function fetchEnvelope(
   targetRef: string,
   maxFindings: number,
   timeoutMs: number,
-): Promise<{ status: "ok"; envelope: Envelope } | { status: "unreachable" }> {
+): Promise<
+  | { status: "ok"; envelope: Envelope }
+  | { status: "unreachable" }
+  | { status: "config_error"; message: string }
+> {
   const url = new URL("/v1/preflight/deploy", gatewayUrl);
   url.searchParams.set("service", service);
   url.searchParams.set("target_ref", targetRef);
@@ -107,6 +112,18 @@ async function fetchEnvelope(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal });
+    if (res.status === 400) {
+      // The gateway refused the request itself (e.g. `unknown service "x" — configured: …`).
+      const body = await res.text();
+      let message = body.slice(0, 500);
+      try {
+        const parsed = JSON.parse(body) as { error?: unknown };
+        if (typeof parsed.error === "string") message = parsed.error;
+      } catch {
+        /* keep the raw body */
+      }
+      return { status: "config_error", message };
+    }
     if (!res.ok) {
       const body = await res.text();
       emitAnnotation(
@@ -146,6 +163,14 @@ export async function main(): Promise<void> {
   const allowGatewayFailure = getBooleanInput("allow-gateway-failure");
 
   const fetched = await fetchEnvelope(gatewayUrl, service, targetRef, maxFindings, timeoutMs);
+
+  if (fetched.status === "config_error") {
+    emitAnnotation("error", `Nimbus preflight refused the request: ${fetched.message}`);
+    const code = configErrorExitCode(mode);
+    setOutput("verdict", code === 1 ? "block" : "ok");
+    setOutput("result-json", "{}");
+    process.exit(code);
+  }
 
   if (fetched.status === "unreachable") {
     const code = decideExitCode({

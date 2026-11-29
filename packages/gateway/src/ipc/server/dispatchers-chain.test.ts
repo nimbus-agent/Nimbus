@@ -291,7 +291,9 @@ describe("phase-4 team/metrics group — each namespace is answered by its own h
   });
 
   test("metrics.dora reaches the metrics handler for the named service", async () => {
-    const { ctx } = harness({ localIndex: freshIndex(), configDir: tempDir("disp-chain-dora-") });
+    const configDir = tempDir("disp-chain-dora-");
+    writeFileSync(join(configDir, "nimbus.toml"), '[metrics.dora.svc-a]\nrepos = ["github:a/a"]\n');
+    const { ctx } = harness({ localIndex: freshIndex(), configDir });
     const out = await tryDispatchPhase4Rpc(
       ctx,
       "metrics.dora",
@@ -301,16 +303,11 @@ describe("phase-4 team/metrics group — each namespace is answered by its own h
     expect(out).toMatchObject({ service: "svc-a" });
   });
 
-  test("deploy.preflight reads the service config from configDir — an unconfigured service warns", async () => {
+  test("deploy.preflight reads the service config from configDir — an unconfigured service is refused", async () => {
     const { ctx } = harness({ localIndex: freshIndex(), configDir: tempDir("disp-chain-pre-") });
-    const out = (await tryDispatchPhase4Rpc(
-      ctx,
-      "deploy.preflight",
-      { service: "api", target_ref: "main" },
-      "c1",
-    )) as { verdict: string; checks: Record<string, { gap?: string }> };
-    expect(out).toMatchObject({ service: "api", target_ref: "main", verdict: "warn" });
-    expect(out.checks["active_p1_incidents"]?.gap).toBe("unknown_service");
+    await expect(
+      tryDispatchPhase4Rpc(ctx, "deploy.preflight", { service: "api", target_ref: "main" }, "c1"),
+    ).rejects.toThrow(/unknown service "api"/);
   });
 
   test("deploy.preflight evaluates a service the configDir's nimbus.toml DOES configure", async () => {

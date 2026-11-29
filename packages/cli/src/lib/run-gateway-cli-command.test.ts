@@ -180,3 +180,39 @@ describe("REAL_GATEWAY_CLI_IO", () => {
     else expect(state).toBeUndefined();
   });
 });
+
+describe("runGatewayCliCommand — an optional feature that is not configured (P2-24)", () => {
+  const feature = { namespace: "identity", feature: "identity", section: "identity" };
+
+  test("a method-not-found for the feature's namespace reads as not configured", async () => {
+    const { io, failures } = harness();
+    await expect(
+      runGatewayCliCommand(["status"], {
+        parse: () => ({}),
+        dispatch: async () => {
+          throw new Error("Method not found: identity.status");
+        },
+        io,
+        optionalFeature: feature,
+      }),
+    ).rejects.toBeInstanceOf(Failed);
+    expect(failures).toEqual(["identity is not configured (add [identity] to nimbus.toml)"]);
+  });
+
+  test("any other failure, and another namespace's method-not-found, pass through unchanged", async () => {
+    for (const message of ["Method not found: scim.status", "boom"]) {
+      const { io, failures } = harness();
+      await expect(
+        runGatewayCliCommand(["status"], {
+          parse: () => ({}),
+          dispatch: async () => {
+            throw new Error(message);
+          },
+          io,
+          optionalFeature: feature,
+        }),
+      ).rejects.toThrow(message);
+      expect(failures).toEqual([]);
+    }
+  });
+});

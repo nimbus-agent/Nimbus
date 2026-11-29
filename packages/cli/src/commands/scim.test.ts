@@ -130,6 +130,21 @@ describe("runScim wrapper", () => {
     expect(err.join("")).toContain("Gateway is not running");
   });
 
+  it("method-not-found on scim.* reads as not configured (P2-24)", async () => {
+    const ipc: ScimIpc = {
+      call: async (): Promise<never> => {
+        throw new Error("Method not found: scim.status");
+      },
+      disconnect: async (): Promise<void> => {},
+    };
+    await expect(
+      runScim(["status"], {
+        readState: async () => ({ socketPath: "/tmp/x.sock" }),
+        connect: async () => ipc,
+      }),
+    ).rejects.toThrow("scim is not configured (add [scim] to nimbus.toml)");
+  });
+
   it("connects, dispatches, then disconnects on the happy path", async () => {
     const fake = makeFake([{ enabled: true }]);
     let disconnected = false;

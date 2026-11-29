@@ -218,7 +218,7 @@ describe("runShareCommand — list / prune / pubkey", () => {
     const { client, calls } = fakeClient({ shares: [] });
     await runShareCommand(client, { kind: "list", all: false });
     expect(calls[0]).toEqual({ method: "share.list", params: { includeExpired: false } });
-    expect(out.stdout).toBe("");
+    expect(out.stdout).toBe("No shares.\n");
   });
 
   test("prune reports the removed count", async () => {

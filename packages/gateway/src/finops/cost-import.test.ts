@@ -353,3 +353,58 @@ describe("importFocusPath", () => {
     expect(count()).toBe(0);
   });
 });
+
+describe("importFocusPath removed accounting (P2-14)", () => {
+  test("every FOCUS fixture, alone and as one folder, reports 0 removed on an empty index", () => {
+    for (const f of ["aws.csv", "azure.csv", "gcp.csv", "quoted.csv"]) {
+      const r = importFocusPath(db, join(FIXTURES, f), { dryRun: true, now: NOW });
+      expect(r.files[0]).toMatchObject({ status: "dry_run", removed: 0 });
+    }
+    const all = importFocusPath(db, FIXTURES, { dryRun: true, now: NOW });
+    expect(all.files.map((f) => f.removed)).toEqual([0, 0, 0, 0]);
+    expect(count()).toBe(0);
+  });
+
+  test("a folder dry run counts a later file's overlap on an earlier file's day as removed (P2-14 root cause)", () => {
+    // Two exports of ONE account and day in one folder: the later replaces the earlier's lines, so
+    // the later file honestly reports them removed. The shipped fixtures used to overlap this way
+    // (aws.csv and quoted.csv shared account 111111111111 on 2026-11-01), which read as a bug.
+    const row = (svc: string) =>
+      `1,111,USD,2026-11-01T00:00:00Z,2026-11-01T00:00:00Z,AWS,${svc}
+`;
+    const a = join(dir, "a.csv");
+    const b = join(dir, "b.csv");
+    writeFileSync(
+      a,
+      `${HEADER}
+${row("Amazon S3")}`,
+    );
+    writeFileSync(
+      b,
+      `${HEADER}
+${row("Amazon EC2")}`,
+    );
+    utimesSync(a, new Date(Date.UTC(2026, 10, 1)), new Date(Date.UTC(2026, 10, 1)));
+    utimesSync(b, new Date(Date.UTC(2026, 10, 2)), new Date(Date.UTC(2026, 10, 2)));
+    const r = importFocusPath(db, dir, { dryRun: true, now: NOW });
+    expect(r.files.map((f) => [f.name, f.inserted, f.removed])).toEqual([
+      ["a.csv", 1, 0],
+      ["b.csv", 1, 1],
+    ]);
+    expect(count()).toBe(0);
+  });
+
+  test("a re-export that drops a line reports exactly 1 removed, dry run and real", () => {
+    const p1 = join(dir, "a.csv");
+    const p2 = join(dir, "b.csv");
+    const row = (svc: string) => `1,111,USD,2026-11-01T00:00:00Z,2026-11-01T00:00:00Z,AWS,${svc}\n`;
+    writeFileSync(p1, `${HEADER}\n${row("Amazon S3")}${row("Amazon EC2")}`);
+    writeFileSync(p2, `${HEADER}\n${row("Amazon S3")}`);
+    importFocusPath(db, p1, { dryRun: false, now: NOW });
+    const dry = importFocusPath(db, p2, { dryRun: true, now: NOW });
+    expect(dry.files[0]).toMatchObject({ lines: 1, inserted: 0, unchanged: 1, removed: 1 });
+    const real = importFocusPath(db, p2, { dryRun: false, now: NOW });
+    expect(real.files[0]).toMatchObject({ removed: 1 });
+    expect(count()).toBe(1);
+  });
+});

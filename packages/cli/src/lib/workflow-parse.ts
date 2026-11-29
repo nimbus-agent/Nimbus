@@ -5,6 +5,8 @@ export type ParsedWorkflowFile = {
   name: string;
   description: string | null;
   stepsJson: string;
+  /** `file` when the document has a `name` key, `filename` when the name was derived from the file name. */
+  nameSource: "file" | "filename";
 };
 
 function asStepArray(v: unknown): unknown[] {
@@ -40,5 +42,10 @@ export function parseWorkflowFileContent(content: string, filePath: string): Par
   if (steps.length === 0) {
     throw new Error("Workflow file needs a non-empty steps array");
   }
-  return { name, description, stepsJson: JSON.stringify(steps) };
+  return {
+    name,
+    description,
+    stepsJson: JSON.stringify(steps),
+    nameSource: nameRaw === "" ? "filename" : "file",
+  };
 }

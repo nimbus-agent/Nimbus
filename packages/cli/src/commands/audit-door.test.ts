@@ -360,7 +360,7 @@ describe("the unfiltered nimbus audit output is unchanged", () => {
     await runAuditList(ipc.client, 50);
     expect(out.stdout).toBe(
       [
-        "Timestamp            Action                 Status            Reason",
+        "Timestamp (UTC)      Action                 Status            Reason",
         "-".repeat(75),
         "2023-11-14 22:13:20  file.delete            rejected          user-cancelled",
         "2023-11-14 22:14:20  email.send             approved          —",

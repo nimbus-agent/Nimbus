@@ -80,5 +80,6 @@ export async function runChatops(argv: string[]): Promise<void> {
     parse: parseChatopsArgs,
     dispatch: runChatopsCommand,
     io: REAL_GATEWAY_CLI_IO,
+    optionalFeature: { namespace: "chatops", feature: "chatops", section: "chatops" },
   });
 }

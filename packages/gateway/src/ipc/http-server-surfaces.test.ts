@@ -176,18 +176,29 @@ describe("GET /v1/items — an unparseable filter is ignored, never applied as n
 // ---------------------------------------------------------------------------
 
 describe("metrics / preflight reads — options reach the dispatcher", () => {
-  test("the injected clock stamps computed_at; with no config dir every service is unknown", async () => {
-    const base = serve({ nowMs: () => Date.UTC(2026, 0, 2) });
+  test("the injected clock stamps computed_at", async () => {
+    const base = serve(
+      { nowMs: () => Date.UTC(2026, 0, 2) },
+      { toml: '[metrics.dora.api]\nrepos = ["github:acme/api"]\n' },
+    );
     const res = await fetch(`${base}/v1/preflight/deploy?service=api&target_ref=main`);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as {
-      computed_at: string;
-      verdict: string;
-      checks: Record<string, { gap?: string }>;
-    };
+    const body = (await res.json()) as { computed_at: string };
     expect(body.computed_at).toBe("2026-01-02T00:00:00.000Z");
-    expect(body.verdict).toBe("warn");
-    expect(body.checks["failing_ci_runs"]?.gap).toBe("unknown_service");
+  });
+
+  test("with no config dir every service is unknown: a 400, not a confident answer (P2-22)", async () => {
+    const base = serve({ nowMs: () => Date.UTC(2026, 0, 2) });
+    for (const path of [
+      "/v1/preflight/deploy?service=api&target_ref=main",
+      "/v1/metrics/dora?service=api",
+    ]) {
+      const res = await fetch(`${base}${path}`);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toContain(
+        'unknown service "api" — none are configured',
+      );
+    }
   });
 
   test("a malformed nimbus.toml is the generic 500 — the parser's message is not echoed", async () => {

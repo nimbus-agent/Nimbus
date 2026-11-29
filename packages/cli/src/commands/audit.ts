@@ -42,7 +42,9 @@ export async function runAuditList(
     console.log(JSON.stringify(rows, null, 2));
     return;
   }
-  console.log(`${"Timestamp".padEnd(20)} ${"Action".padEnd(22)} ${"Status".padEnd(17)} Reason`);
+  console.log(
+    `${"Timestamp (UTC)".padEnd(20)} ${"Action".padEnd(22)} ${"Status".padEnd(17)} Reason`,
+  );
   console.log("-".repeat(75));
   for (const r of rows) {
     const ts = new Date(r.timestamp).toISOString().replace("T", " ").slice(0, 19);
@@ -111,7 +113,7 @@ export async function runAuditStanding(
     return;
   }
   console.log(
-    `${"Fired".padEnd(20)} ${"Rule".padEnd(20)} ${"Fire".padEnd(20)} ${"Action".padEnd(24)} Audit row`,
+    `${"Fired (UTC)".padEnd(20)} ${"Rule".padEnd(20)} ${"Fire".padEnd(20)} ${"Action".padEnd(24)} Audit row`,
   );
   console.log("-".repeat(96));
   for (const f of out.fires) {

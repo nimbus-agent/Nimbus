@@ -49,50 +49,19 @@ describe("nimbus metrics dora (e2e, in-process)", () => {
     db.close();
   });
 
-  // F24b: was `gap='no_repos'`. An id in neither [metrics.dora.<id>] nor [ci.service.<id>] is
-  // `unknown_service`; `no_repos` means the service EXISTS with no repos bound, which is what the
-  // other tests in this suite cover. The soft all-null envelope shape is unchanged.
-  test("returns null-everywhere envelope with gap='unknown_service' when the service is not configured", async () => {
+  // P2-22: an id in neither [metrics.dora.<id>] nor [ci.service.<id>] used to answer a null envelope
+  // (F24b) that read like a real result for a typo'd id. It is now refused, naming the known ids.
+  test("refuses a service that is not configured, naming the configured ids", async () => {
     const db = new Database(":memory:");
     runIndexedSchemaMigrations(db, TARGET_SCHEMA_VERSION);
 
-    const out = await dispatchMetricsRpc(
-      "metrics.dora",
-      { service: "unknown-svc", since: "30d" },
-      {
-        db,
-        loadConfig: () => new Map(),
-        nowMs: () => FIXTURE_NOW_MS,
-      },
-    );
-
-    if (out.kind !== "hit") throw new Error("expected hit");
-    const metrics = out.value.metrics;
-    expect(metrics.deployment_frequency).toEqual({
-      value: null,
-      unit: "deploys_per_day",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(metrics.lead_time_for_changes).toEqual({
-      value: null,
-      unit: "seconds_median",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(metrics.change_failure_rate).toEqual({
-      value: null,
-      unit: "ratio",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(metrics.mttr).toEqual({
-      value: null,
-      unit: "seconds_median",
-      sample: 0,
-      gap: "unknown_service",
-    });
-
+    await expect(
+      dispatchMetricsRpc(
+        "metrics.dora",
+        { service: "unknown-svc", since: "30d" },
+        { db, loadConfig: () => new Map(), nowMs: () => FIXTURE_NOW_MS },
+      ),
+    ).rejects.toThrow(/unknown service "unknown-svc"/);
     db.close();
   });
 });

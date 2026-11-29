@@ -270,7 +270,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DoraMetricsResult"
         "400":
-          description: Bad request (missing/invalid service, malformed since).
+          description: Bad request (missing service, malformed since) or an unknown service (an id in neither [metrics.dora.<id>] nor [ci.service.<id>]); the error names the configured ids.
 
   /v1/metrics/stats:
     get:
@@ -365,7 +365,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DeployPreflightResult"
         "400":
-          description: Bad request (missing/invalid service, target_ref, or max_findings).
+          description: Bad request (missing target_ref, invalid max_findings) or an unknown service (an id in neither [metrics.dora.<id>] nor [ci.service.<id>]); the error names the configured ids.
 
 components:
   schemas:
