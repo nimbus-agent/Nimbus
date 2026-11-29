@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { selectServiceMessages } from "../../agents/_lib/oncall-queries.ts";
+import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { ServiceConfig } from "../../metrics/dora-config.ts";
 import type { ChatLane, ChatMessageView, GapNote } from "../incident-record-types.ts";
 import { CHAT_CAP, CHAT_WINDOW_BEFORE_MS, codeUnitCompare, gap, oneLine } from "./caps.ts";
@@ -56,8 +56,7 @@ export function chatTermsFor(cfg: ServiceConfig): ChatTerms {
 }
 
 function hasChatConnector(db: Database): boolean {
-  const q = db.query("SELECT 1 AS n FROM sync_state WHERE connector_id = ? LIMIT 1");
-  return CHAT_SERVICES.some((s) => q.get(s) !== null);
+  return CHAT_SERVICES.some((s) => isConnectorConnected(db, s));
 }
 
 export type ChatResult = { readonly lane: ChatLane; readonly gaps: readonly GapNote[] };

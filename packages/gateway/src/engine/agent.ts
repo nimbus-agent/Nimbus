@@ -424,7 +424,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
         try {
           const db = deps.localIndex.getDatabase();
           const rows = db
-            .query(`SELECT DISTINCT connector_id FROM sync_state ORDER BY connector_id`)
+            .query("SELECT connector_id FROM sync_state WHERE configured != 0")
             .all() as Array<{ connector_id: string }>;
           const fromDb = rows
             .map((r) => r.connector_id)

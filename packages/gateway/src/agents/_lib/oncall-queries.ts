@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { connectedSyncTime } from "../../db/connector-connected.ts";
 
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import {
@@ -238,12 +239,9 @@ export function selectActiveIncidentsForPagerdutyServices(
  * {@link OncallSyncFreshness.reason}. `db/index-health.ts` splits them the same way.
  */
 export function readPagerdutySyncFreshness(db: Database, nowMs: number): OncallSyncFreshness {
-  const row = db
-    .query(`SELECT last_sync_at FROM sync_state WHERE connector_id = ? LIMIT 1`)
-    .get(PAGERDUTY_SERVICE) as { last_sync_at: number | null } | null;
+  const { connected, lastSyncMs: last } = connectedSyncTime(db, PAGERDUTY_SERVICE);
 
-  if (row === null) return { lastSyncMs: null, ageMs: null, reason: "no_sync_record" };
-  const last = row.last_sync_at;
+  if (!connected) return { lastSyncMs: null, ageMs: null, reason: "no_sync_record" };
   if (last === null || !Number.isFinite(last)) {
     return { lastSyncMs: null, ageMs: null, reason: "never_synced" };
   }

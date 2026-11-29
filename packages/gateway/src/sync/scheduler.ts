@@ -9,6 +9,7 @@ import {
 } from "../connectors/health.ts";
 import { isOnline } from "./connectivity.ts";
 import { isConnectorConfigured } from "./connector-configured.ts";
+import { reconcileConnectorSyncState, recordSuccessfulRun } from "./connector-sync-state.ts";
 import {
   type SchedulerStateRepository,
   type SchedulerStateRow,
@@ -363,6 +364,7 @@ export class SyncScheduler {
         }
       }
     }
+    void reconcileConnectorSyncState(this.db, this.connectors.keys(), this.ctx);
     void this.probeConnectivity();
     this.tickHandle = setInterval(() => {
       this.tick();
@@ -822,6 +824,7 @@ export class SyncScheduler {
     });
 
     transitionHealth(this.db, job.serviceId, { type: "sync_success" });
+    recordSuccessfulRun(this.db, job.serviceId, now);
 
     // No continuation when a force job for the service is already queued: it is picked first
     // (pump takes the queue front-first and continuations are unshifted), so queueing one would
@@ -860,8 +863,7 @@ export class SyncScheduler {
       this.settleJob(job, new Error("Unknown service"));
       return null;
     }
-    // This runs before `runJob`'s try, so a DB error here (e.g. SQLITE_FULL) must settle the job
-    // itself: unsettled, a `connector.sync` waiter would hang.
+    // Runs before `runJob`'s try: a DB error here (e.g. SQLITE_FULL) must settle the job itself.
     let row: SchedulerStateRow | null;
     try {
       if (job.clearCursor === true) {
@@ -878,7 +880,6 @@ export class SyncScheduler {
       this.settleJob(job, new Error("Missing scheduler state"));
       return null;
     }
-    // Only scheduled and continuation jobs reach these two, and they carry no waiters.
     if (row.paused === 1 && job.reason !== "force") {
       return null;
     }
@@ -989,9 +990,8 @@ export class SyncScheduler {
         this.ctx.extensionCredentialsFor,
         this.ctx.credentialFor,
       );
-      // The await above can yield while the service is unregistered (`extension remove`): stop
-      // before the egress row, the health transition (which would re-create a purged row) and
-      // `sync()`, settling force waiters exactly as the post-`sync()` checks do.
+      // The await can yield while the service is unregistered (`extension remove`): stop before
+      // the egress row, the health transition (re-creates a purged row) and `sync()`.
       if (this.wasWithdrawnMidRun(job, connector)) return;
       if (configured) {
         this.appendSyncEgress?.({
