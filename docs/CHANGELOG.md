@@ -18,6 +18,33 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-11-29: Fixes from a second manual test pass, on v11.23.0 (#2225, #2226, #2227, #2228, #2230; no new migration, invariant, IPC method, Tauri allowlist entry or HITL type).**
+  What changed, in five PRs:
+  - **Approvals with no terminal (#2230, owner ruling OR-P2-NOTTY).**
+    - Before this fix, `$null | nimbus egress prune` drew a `> Yes / No` menu nobody could answer. It waited until the gateway was killed and left no audit row. `nimbus exec` and `computer terminal` timed out after ~35 s and reported "denied by owner".
+    - Every approval only a person can give now checks for an interactive terminal (stdin and stdout) before anything is sent. With none it prints `<command> needs an interactive terminal for owner approval`, exits 2 and sends nothing. This covers `exec`, `computer`, `tool create|save`, `approvals approve` and `registry add`, plus `egress prune` and `extension install|update|downgrade|approve` when no scripted consent is in effect. A request that still reaches the CLI's prompt handler with no terminal is declined at once as the CLI's own `auto` answer.
+    - Every owner prompt now times out after one bound, 120 s (`util/owner-prompt-timeout.ts`). This includes the generic consent channel, which had none. A prompt nobody answered is audited and printed as `no answer (the prompt timed out)`, never as the owner's No (I4). Nothing runs on it.
+    - The consent `Details:` block shows one labelled fact per line, with epoch timestamps as dates. User-MCP calls and `connector.addMcp` keep the verbatim JSON line.
+    - The refusal exit codes are now ordinary: 2 for a usage error, a refusal or no terminal, 1 for a No or no answer. Before, `exec` used 126/127, `tool` 127 and `computer terminal` 110.
+  - **LLM failover (#2228, owner ruling OR-P2-FAILOVER).** With `prefer_local` and the local model down, `ask` now walks `[llm].route_priority` to the next available route, including a daemon that died after its availability probe. The answer says so: which provider was unreachable and which route answered. `explain last` records `fallbackFrom`, and the remote turn is in the egress ledger. When no route can answer, the error names each provider and why, instead of "check your network connection".
+  - **Upgrading while the gateway runs (#2225).** `install.ps1` used to copy the new `nimbus.exe` and then fail on the locked gateway, leaving a mixed-version install. It now stops processes running from the install directory first, and aborts with nothing changed if they cannot be stopped. It replaces every file all-or-nothing, with rollback, and lists `vec0.dll`. It does not restart the gateway.
+  - **CLI hygiene (#2226).**
+    - `--help` after any command prints that command's usage and exits 0 without contacting the gateway. `index add <path> --help` no longer registers the root.
+    - New `nimbus index list` and `index remove`.
+    - `identity`, `scim`, `chatops` and `tribal` say `<feature> is not configured` instead of a raw `Method not found`, and a bare `nimbus identity` prints usage instead of starting a login.
+    - After a crash, `status` prints "Gateway is not running" and the stale pid, not `connect ENOENT`.
+    - `extension install <short name>` suggests close ids, for example `com.nimbus.readwise`.
+    - Smaller fixes: the `audit` header says `(UTC)`, `share list` prints "No shares.", `clip status` has a heading, `workflow save` says when the name came from the file name, and `tail` prints a start line.
+  - **Data correctness (#2227).**
+    - `metrics.dora`, `metrics.stats` and `deploy.preflight` refuse an unknown service with the configured ids: HTTP 400, and the CLI exits 2. Before, they returned a confident `warn` or nulls. The first-party preflight Action treats that 400 as a configuration error, so a typo'd service cannot pass a deploy gate.
+    - `mcp-server --stdio` bounds its startup connect and declare at 5 s, so a gateway that accepts but never answers no longer wedges an editor's MCP process.
+    - The "1 removed" from `cost import --dry-run` was a fixture that shared an account and day with another, not a parse bug.
+  Stated bounds:
+  - Two findings are deferred: in-place `nimbus update` (P2-04, roadmap) and the first-party extension shown as "Unverified publisher" (P2-20, trust-feed operations outside this repo).
+  - A `prove` window spanning an older binary's boot marker still reads `indeterminate` (I29, kept by owner ruling).
+  - Federation consent keeps its own configurable timeout.
+  - A script that exits 1 or 2 itself cannot be told apart from a refusal by its exit code; stderr carries the reason.
+
 - **2026-11-29: Fixes from a manual test pass on v11.22.0 (#2217, #2218, #2219, #2220, #2221; no new migration, invariant, IPC method, Tauri allowlist entry or HITL type).**
   What changed, in five PRs:
   - **Embeddings on a database migrated without sqlite-vec (#2217).** An index upgraded while sqlite-vec could not load (ledger rows 6 and 30 read "sqlite-vec unavailable") never got `vec_items_384` / `vec_items_1536`. Every embed then failed, `nimbus status` showed "Embedding backfill: N / M" climbing past M, `nimbus index health` read 0% embedded, and every `search` / `ask` lost semantic ranking. The gateway and embedding worker now recreate the missing vec tables at boot (idempotent, no migration) and re-embed the affected chunks. The backfill counts only successful embeds, skips items that failed earlier in the pass, and aborts with the reason when a whole batch fails. Readiness reports `unavailable` with a reason when the tables are still missing. `nimbus db verify` fails (it was a false green) on a missing vec table and compares 384 and 1536 separately, and `db repair` matches vec references per dimension.
