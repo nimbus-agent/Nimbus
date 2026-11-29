@@ -2,6 +2,17 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [11.23.1](https://github.com/nimbus-agent/Nimbus/compare/v11.23.0...v11.23.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* ask falls back when file search is unavailable; llm status and workflow output polish ([#2218](https://github.com/nimbus-agent/Nimbus/issues/2218)) ([43d23e8](https://github.com/nimbus-agent/Nimbus/commit/43d23e807314de02cb91e855d4097f8be98b681f))
+* **cli:** prove --since window, mcp-server exits on stdin EOF, stale msi channel, nimbus test on scaffolded extensions ([#2219](https://github.com/nimbus-agent/Nimbus/issues/2219)) ([7656ff3](https://github.com/nimbus-agent/Nimbus/commit/7656ff3435447778aa378624d468bb992565f502))
+* **gateway:** honest synthesis provenance, glossary and decisions duplicates, demo decisions, memory reason ([#2221](https://github.com/nimbus-agent/Nimbus/issues/2221)) ([da990e8](https://github.com/nimbus-agent/Nimbus/commit/da990e85014930535c4b787f25216bba789b359d))
+* **gateway:** recreate missing sqlite-vec tables at boot and make the embedding backfill terminate ([#2217](https://github.com/nimbus-agent/Nimbus/issues/2217)) ([affa73d](https://github.com/nimbus-agent/Nimbus/commit/affa73d39ade53eb3de6a5a954199166ab1cd124))
+* **gateway:** write sync_state.last_sync_at, one connected predicate, reconcile sticky unconfigured errors ([#2220](https://github.com/nimbus-agent/Nimbus/issues/2220)) ([bf6c3e7](https://github.com/nimbus-agent/Nimbus/commit/bf6c3e76ae887364e728b36c9cac370f9d3b2a7f))
+
 ## [11.23.0](https://github.com/nimbus-agent/Nimbus/compare/v11.22.0...v11.23.0) (2026-11-28)
 
 
