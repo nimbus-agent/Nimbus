@@ -4,11 +4,13 @@ import { confirm, isCancel, text } from "@clack/prompts";
 
 import type { IPCClient } from "../ipc-client/index.ts";
 
-export function registerAgentChunkStdout(client: IPCClient): void {
+/** `onText` sees each chunk after it is written (a caller tracking whether the stream ended on a newline). */
+export function registerAgentChunkStdout(client: IPCClient, onText?: (text: string) => void): void {
   client.onNotification("agent.chunk", (params: unknown) => {
     const t = (params as { text?: string }).text;
     if (typeof t === "string" && t.length > 0) {
       process.stdout.write(t);
+      onText?.(t);
     }
   });
 }
@@ -282,7 +284,10 @@ export function registerDefaultConsentHandler(client: IPCClient): void {
   registerConsentFor(client, { kind: "prompt" });
 }
 
-export function registerInteractiveCliIpcHandlers(client: IPCClient): void {
+export function registerInteractiveCliIpcHandlers(
+  client: IPCClient,
+  onText?: (text: string) => void,
+): void {
   registerDefaultConsentHandler(client);
-  registerAgentChunkStdout(client);
+  registerAgentChunkStdout(client, onText);
 }

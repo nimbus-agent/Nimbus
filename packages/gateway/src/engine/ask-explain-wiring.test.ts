@@ -255,6 +255,79 @@ describe("recorder wiring (spec §4.2)", () => {
     );
   });
 
+  test("the plan_dispatch path records the classifier's resolved model route", async () => {
+    const r = new AskExplainRecorder();
+    await runAsk(
+      makeRunAskParams({
+        input: "find files named report",
+        explainRecorder: r,
+        omitConversationalAgent: true,
+        realClassifierRouter: {
+          responseText: JSON.stringify({
+            intent: "file_search",
+            entities: { pattern: "report*.md" },
+            requiresHITL: false,
+            confidence: 1,
+          }),
+          provider: "test-vendor",
+        },
+      }),
+    );
+    const last = r.last();
+    expect(last?.route).toBe("plan_dispatch");
+    expect(last?.modelRoute).toEqual({
+      provider: "test-vendor",
+      model: "classifier-test-model",
+      isLocal: false,
+    });
+  });
+
+  test("a planned tool that cannot be resolved falls back to the conversational answer with a disclosure", async () => {
+    const r = new AskExplainRecorder();
+    const chunks: string[] = [];
+    const params = makeRunAskParams({
+      input: "find files named report",
+      explainRecorder: r,
+      dispatcherThrows: "Tool not found",
+      classifyAs: {
+        intent: "file_search",
+        entities: { pattern: "report*.md" },
+        requiresHITL: false,
+        confidence: 1,
+      },
+    });
+    const out = await runAsk({
+      ...params,
+      stream: true,
+      sendChunk: (c: string) => {
+        chunks.push(c);
+      },
+    });
+    expect(out.reply).toContain("file search was unavailable");
+    expect(out.reply).toContain("filesystem_search_files");
+    expect(out.reply).toContain("agent reply");
+    expect(chunks.join("")).toContain("file search was unavailable");
+    expect(r.last()?.route).not.toBe("failed");
+  });
+
+  test("a Tool not found with no conversational path still fails as before", async () => {
+    await expect(
+      runAsk(
+        makeRunAskParams({
+          input: "find files named report",
+          dispatcherThrows: "Tool not found",
+          omitConversationalAgent: true,
+          classifyAs: {
+            intent: "file_search",
+            entities: { pattern: "report*.md" },
+            requiresHITL: false,
+            confidence: 1,
+          },
+        }),
+      ),
+    ).rejects.toThrow("Tool not found");
+  });
+
   test("a recorder that throws never changes runAsk's own success or failure", async () => {
     // Task 5 learned this the hard way over `recordExplainToolCall`: a diagnostic evaluated
     // unguarded can destroy the result it is describing. The controller's ruling: the same shape

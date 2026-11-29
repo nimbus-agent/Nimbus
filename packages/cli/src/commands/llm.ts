@@ -1,4 +1,5 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import { renderTable } from "../lib/table.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 // Mirrors gateway `llm/route-availability.ts`'s `RouteAvailability["reason"]` — kept as an
@@ -27,36 +28,6 @@ type RouteStatus = {
   contextWindow?: number;
 };
 
-// Total column widths INCLUDING the two-space gap `pad` appends when a value is short enough to
-// be padded, so the table's geometry is unchanged from before the gap existed.
-const COL_WIDTHS = {
-  routeId: 22,
-  provider: 10,
-  model: 20,
-  local: 7,
-  available: 26,
-  context: 8,
-};
-
-/**
- * A MINIMUM column width plus an unconditional gap.
- *
- * The gap is the point. Padding alone guarantees a minimum width, NOT a separator: at
- * `s.length >= width` the old version emitted the bare string and the next column began on the
- * very next character, so `ollama/llama3.2:latest` (exactly 22, the `routeId` width) rendered as
- * `ollama/llama3.2:latestollama`. Slice 2b's own flagship route, `anthropic/claude-sonnet-4-6`
- * (27), collides too, so the first vendor most people enable hits it.
- *
- * Widening the column is NOT the fix — it moves the cliff to the first longer model name, and
- * `ollama/hf.co/user/some-long-model` is already a supported route-id shape. A separator that
- * does not depend on the value's length has no cliff.
- */
-const COL_GAP = "  ";
-
-function pad(s: string, width: number): string {
-  return s.length >= width ? s + COL_GAP : s + " ".repeat(width - s.length);
-}
-
 // The two failure reasons have different fixes (start the daemon vs. pull the model) and must
 // stay distinguishable in the rendered text — never collapsed to a bare "unavailable".
 function availabilityText(route: RouteStatus): string {
@@ -73,30 +44,23 @@ function contextText(route: RouteStatus): string {
   return route.contextWindow === undefined ? "—" : String(route.contextWindow);
 }
 
+// Column widths come from the data (`renderTable`): a fixed width cannot fit the next longer model
+// name, and a separator that does not depend on the value's length has no cliff.
 function printRouteTable(routes: RouteStatus[]): void {
-  const header =
-    pad("Route", COL_WIDTHS.routeId) +
-    pad("Provider", COL_WIDTHS.provider) +
-    pad("Model", COL_WIDTHS.model) +
-    pad("Local", COL_WIDTHS.local) +
-    pad("Available", COL_WIDTHS.available) +
-    "Context";
-  const divider = "-".repeat(header.length);
-  console.log(header);
-  console.log(divider);
+  const lines = renderTable(
+    ["Route", "Provider", "Model", "Local", "Available", "Context"],
+    routes.map((route) => [
+      route.routeId,
+      route.providerId,
+      route.modelName || "—",
+      route.isLocal ? "yes" : "no",
+      availabilityText(route),
+      contextText(route),
+    ]),
+  );
+  for (const line of lines) console.log(line);
   if (routes.length === 0) {
     console.log("(no routes registered)");
-    return;
-  }
-  for (const route of routes) {
-    console.log(
-      pad(route.routeId, COL_WIDTHS.routeId) +
-        pad(route.providerId, COL_WIDTHS.provider) +
-        pad(route.modelName || "—", COL_WIDTHS.model) +
-        pad(route.isLocal ? "yes" : "no", COL_WIDTHS.local) +
-        pad(availabilityText(route), COL_WIDTHS.available) +
-        contextText(route),
-    );
   }
 }
 
@@ -119,7 +83,7 @@ function requireRoutesArray(res: unknown): unknown[] {
 }
 
 /**
- * Narrows one row for the TABLE renderer, which indexes fields: `pad()` calls `.length` on
+ * Narrows one row for the TABLE renderer, which indexes fields: `renderTable` reads `.length` of
  * `routeId`, so one malformed row is the same crash as a malformed envelope. Deliberately narrow
  * — the fields this renderer reads and nothing more; an unknown extra field is not an error, and
  * an absent `contextWindow` is normal (it renders as "—", never as a fabricated number).
