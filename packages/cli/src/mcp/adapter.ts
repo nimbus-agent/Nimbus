@@ -19,11 +19,9 @@ import {
   kitLabel,
 } from "./capture-tools.ts";
 import type { IpcCallable } from "./client-surface.ts";
-import { type ConnectionEnv, createDeps } from "./connection.ts";
-import { GatewayUnavailableError, isDisconnectError } from "./errors.ts";
+import { createDeps } from "./connection.ts";
 import {
   type AdapterDeps,
-  AGENT_TOOLS_UNSUPPORTED_MESSAGE,
   errorResult,
   jsonResult,
   runAgentClassifiedTool,
@@ -33,23 +31,16 @@ import {
 } from "./tool-runtime.ts";
 
 export type { ClosableClient, IpcCallable, NotifyingClient } from "./client-surface.ts";
-// `export … from`, not import-then-export: this name is a pure pass-through with no use anywhere
-// in this module, so importing it only to re-export it binds it locally for nothing (Sonar S7763).
-// The three value re-exports at the bottom of this block stay import-bound because they genuinely
-// ARE used here.
-export { GATEWAY_DOWN_MESSAGE } from "./errors.ts";
+// `export … from`, not import-then-export, for every pure pass-through: a name with no use in
+// this module is not bound locally just to re-export it (Sonar S7763). The declarations live in
+// `errors.ts` / `connection.ts` / `tool-runtime.ts` to keep `agent-tools.ts` free of a runtime
+// import back into this module; importers (and tests) keep reaching them through `adapter.ts`.
+// `createDeps` stays import-bound because this module calls it.
+export type { ConnectionEnv } from "./connection.ts";
+export { GATEWAY_DOWN_MESSAGE, GatewayUnavailableError, isDisconnectError } from "./errors.ts";
 export type { AdapterDeps, ToolResult, ToolSpec } from "./tool-runtime.ts";
-// The connection primitives live in `connection.ts` (this file may not grow); re-exported for importers.
-// Re-exported so existing importers (and tests) keep reaching these through `adapter.ts`. The
-// declarations themselves live in `errors.ts` / `client-surface.ts` / `tool-runtime.ts` to keep
-// `agent-tools.ts` free of a runtime import back into this module.
-export {
-  AGENT_TOOLS_UNSUPPORTED_MESSAGE,
-  type ConnectionEnv,
-  createDeps,
-  GatewayUnavailableError,
-  isDisconnectError,
-};
+export { AGENT_TOOLS_UNSUPPORTED_MESSAGE } from "./tool-runtime.ts";
+export { createDeps };
 
 const MCP_LIMIT_DEFAULT = 20;
 const MCP_LIMIT_MAX = 50;

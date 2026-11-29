@@ -13,7 +13,7 @@ export function unknownServiceMessage(
   service: string,
   configs: ReadonlyMap<string, ServiceConfig>,
 ): string {
-  const ids = [...configs.keys()].sort();
+  const ids = [...configs.keys()].sort((a, b) => a.localeCompare(b));
   const listed = ids.slice(0, MAX_LISTED_SERVICES).join(", ");
   const more =
     ids.length > MAX_LISTED_SERVICES ? ` (+${ids.length - MAX_LISTED_SERVICES} more)` : "";

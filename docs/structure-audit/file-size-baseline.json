@@ -65,7 +65,7 @@
     "packages/cli/src/lib/interactive-ipc-handlers.test.ts": 939,
     "packages/cli/src/mcp/adapter.coverage.test.ts": 1145,
     "packages/cli/src/mcp/adapter.test.ts": 1294,
-    "packages/cli/src/mcp/adapter.ts": 580,
+    "packages/cli/src/mcp/adapter.ts": 571,
     "packages/cli/src/mcp/capture-tools.test.ts": 572,
     "packages/cli/src/tui/App.lifecycle.test.tsx": 752,
     "packages/cli/src/tui/QueryInput.test.tsx": 646,
