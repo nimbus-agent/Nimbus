@@ -84,6 +84,16 @@ export function renderAnnotations(env: Envelope, mode: PreflightMode): Annotatio
   return out;
 }
 
+/**
+ * The gateway answered 400: the request is wrong (an unknown `service` — the gateway names the
+ * configured ones), not the gateway down. That fails the step in every mode except `off`, and
+ * `allow-gateway-failure` does NOT excuse it: that input covers an unreachable gateway, and a
+ * typo'd service id must never pass a deploy gate silently.
+ */
+export function configErrorExitCode(mode: PreflightMode): 0 | 1 {
+  return mode === "off" ? 0 : 1;
+}
+
 export function decideExitCode(args: {
   verdict: "ok" | "warn";
   mode: PreflightMode;

@@ -8,7 +8,7 @@ import {
   safeString,
   sanitizeEnvelope,
 } from "./main.ts";
-import { decideExitCode, type Envelope } from "./render.ts";
+import { configErrorExitCode, decideExitCode, type Envelope } from "./render.ts";
 
 describe("decideExitCode", () => {
   it("mode=warn, verdict=ok → 0", () => {
@@ -250,5 +250,15 @@ describe("sanitizeEnvelope", () => {
       },
     } as unknown as Envelope;
     expect(sanitizeEnvelope(raw).verdict).toBe("ok");
+  });
+});
+
+describe("configErrorExitCode (gateway answered 400: e.g. an unknown service)", () => {
+  it("fails the step in warn and block modes — allow-gateway-failure does not apply", () => {
+    expect(configErrorExitCode("warn")).toBe(1);
+    expect(configErrorExitCode("block")).toBe(1);
+  });
+  it("passes only when the check is switched off", () => {
+    expect(configErrorExitCode("off")).toBe(0);
   });
 });
