@@ -1,8 +1,8 @@
-import { resolve } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { runIndexHealth } from "./index-health-cmd.ts";
+import { runIndexAdd, runIndexRoots } from "./index-roots.ts";
 
 type ReembedSummary = {
   jobId: string;
@@ -532,25 +532,12 @@ async function runRegraph(args: string[]): Promise<void> {
   }
 }
 
-async function runIndexAdd(args: string[]): Promise<void> {
-  const raw = args[0];
-  if (raw === undefined || raw === "" || raw.startsWith("-")) {
-    throw new Error("Usage: nimbus index add <path>");
-  }
-  const path = resolve(raw);
-  const result = await withGatewayIpc((c) =>
-    c.call<{ path: string; added: boolean }>("filesystem.ensureRoot", { path }),
-  );
-  console.log(
-    result.added ? `Registered blame root: ${result.path}` : `Already registered: ${result.path}`,
-  );
-}
-
-function printIndexHelp(): void {
+export function printIndexHelp(): void {
   console.log(`nimbus index — local index maintenance (Gateway IPC)
 
 Usage:
   nimbus index add <path>            register a local git repo as a blame/index root
+  nimbus index list | remove <path>  list / unregister those roots (takes effect at next gateway start)
 
   nimbus index reembed --model <id>
                        [--item-type <key>]   ("service:type" exact, or "type" alone)
@@ -603,6 +590,10 @@ export async function runIndexCmd(args: string[]): Promise<void> {
   }
   if (sub === "add") {
     await runIndexAdd(tail);
+    return;
+  }
+  if (sub === "list" || sub === "remove") {
+    runIndexRoots(sub, tail);
     return;
   }
   if (sub === "reembed") {
