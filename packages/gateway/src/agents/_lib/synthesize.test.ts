@@ -12,7 +12,7 @@ import type { GlossaryBrief } from "./glossary-types.ts";
 import type { NegotiateBrief } from "./negotiate-types.ts";
 import type { OwnershipBrief } from "./ownership-types.ts";
 import type { SynthesisAttempt, SynthesisRunner } from "./synthesis-llm.ts";
-import { reservedExtractionFailed, synthesize } from "./synthesize.ts";
+import { reservedExtractionFailed, synthesize } from "./synthesize.test-helpers.ts";
 
 /** A `SynthesisRunner` whose `run()` always resolves to `attempt`, regardless of the prompt. */
 function fixedRunner(attempt: SynthesisAttempt): SynthesisRunner {

@@ -9,7 +9,7 @@ import {
 } from "../sources/source-catchup.ts";
 import { sourceTypesFor } from "../sources/source-kinds.ts";
 import { type SourceMapping, sourceFilterSql } from "../sources/source-mapping.ts";
-import { decisionRowId, mineCues } from "./cue-mining.ts";
+import { decisionRowId, mineableText, mineCues } from "./cue-mining.ts";
 import { computeConfidence, computePriority } from "./decision-confidence.ts";
 import { corroborate, hasAdrEvidence } from "./decision-corroborate.ts";
 import { type DecisionLlm, extractDecision } from "./decision-llm-adapter.ts";
@@ -220,7 +220,7 @@ function boundOr(value: number | undefined, fallback: number): number {
 }
 
 function scanText(r: ScanRow): string {
-  return `${r.title}. ${r.body ?? ""}`.trim();
+  return mineableText(r.title, r.body);
 }
 
 /**
@@ -381,7 +381,7 @@ function sentenceContext(db: Database, itemId: string): string {
     title: string;
     body: string | null;
   } | null;
-  return r === null ? "" : `${r.title}. ${r.body ?? ""}`.trim();
+  return r === null ? "" : mineableText(r.title, r.body);
 }
 
 /** Recompute evidence + confidence for one extracted row. */

@@ -28,7 +28,7 @@ export const INCIDENT_USAGE =
   `${DEBT_USAGE_LINE}\n` +
   `${FINDINGS_USAGE_LINE}\n` +
   "       nimbus incident postmortem <id> [--out <file>] [--template <file>] [--synthesize] | --push notion|confluence ...\n" +
-  "       nimbus incident update <id> [--audience stakeholders|engineers] [--out <file>] | --send slack:<c>|teams:<t>/<c> | --queued\n" +
+  "       nimbus incident update <id> [--audience stakeholders|engineers] [--version <n>] [--out <file>] [--force] [--synthesize] [--json] | --send slack:<c>|teams:<t>/<c> [--from <file>] | --queued\n" +
   `${RUNBOOK_USAGE_LINE}\n` +
   "  <id> is a record id (inc_...), a trigger item id (pagerduty:...), or the provider's own id.";
 

@@ -141,3 +141,26 @@ export function decisionRowId(sourceItemId: string, normalizedSentence: string):
   const digest = bytesToHex(blake3(encoder.encode(joined)));
   return digest.slice(0, 32);
 }
+
+/** A trailing `...` / `…` (a connector's display truncation), with the whitespace before it. */
+const ELLIPSIS_TAIL = /\s*(?:\.{3}|…)\s*$/u;
+
+function squash(s: string): string {
+  return s.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The text cues are mined from: the title, then the body — except when the title is only a
+ * truncated copy of the body. Connectors that title a message with its first ~80 characters plus
+ * `...` (the Slack shape) made `title. body` carry the SAME cue sentence twice, once cut short and
+ * once whole; each normalises differently, so each got its own `decision_record` row and the reader
+ * saw one decision as two (the second ending in `....`). A title that is a prefix of the body adds
+ * nothing the body does not say, so it is left out.
+ */
+export function mineableText(title: string, body: string | null): string {
+  const b = body?.trim() ?? "";
+  if (b === "") return `${title}. `.trim();
+  const t = squash(title.replace(ELLIPSIS_TAIL, ""));
+  if (t !== "" && squash(b).startsWith(t)) return b;
+  return `${title}. ${b}`.trim();
+}

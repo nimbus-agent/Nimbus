@@ -33,6 +33,13 @@ export const MEMORY_FORBIDDEN_CLIENT =
   "ERR_MEMORY_FORBIDDEN_CLIENT: episodic memory is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind";
 export const MEMORY_UNAVAILABLE =
   "ERR_MEMORY_UNAVAILABLE: episodic memory is not available on this gateway";
+/** Why `memory()` is undefined, named for the owner; the default message above when the context gives none. */
+export const MEMORY_UNAVAILABLE_DEMO =
+  "ERR_MEMORY_UNAVAILABLE: episodic memory is off on the demo gateway (demo mode never stores or recalls memory); run without --demo";
+export const MEMORY_UNAVAILABLE_NO_STORE =
+  "ERR_MEMORY_UNAVAILABLE: episodic memory is not attached because this gateway has no session memory store";
+export const MEMORY_UNAVAILABLE_SCHEMA =
+  "ERR_MEMORY_UNAVAILABLE: episodic memory needs index schema V107 or newer and this index is older; restart the gateway so it can migrate";
 export const MEMORY_BAD_PARAMS =
   "ERR_MEMORY_BAD_PARAMS: memory.forget takes { id: string } or { all: true }, and no other field";
 
@@ -42,6 +49,8 @@ export const MEMORY_LIST_LIMIT_MAX = 500;
 export interface MemoryRpcCtx {
   /** Absent on a demo gateway (I41) and when the session store was not attached. */
   readonly memory: () => EpisodicMemory | undefined;
+  /** The `ERR_MEMORY_UNAVAILABLE: ...` message to give when `memory()` is undefined. */
+  readonly unavailableMessage?: () => string;
 }
 
 export type MemoryListReply = {
@@ -55,7 +64,9 @@ export type MemoryListReply = {
 function memoryOf(ctx: MemoryRpcCtx, kind: ClientKind): EpisodicMemory {
   if (kind !== "cli" && kind !== "ui") throw new MemoryRpcError(-32000, MEMORY_FORBIDDEN_CLIENT);
   const m = ctx.memory();
-  if (m === undefined) throw new MemoryRpcError(-32000, MEMORY_UNAVAILABLE);
+  if (m === undefined) {
+    throw new MemoryRpcError(-32000, ctx.unavailableMessage?.() ?? MEMORY_UNAVAILABLE);
+  }
   return m;
 }
 

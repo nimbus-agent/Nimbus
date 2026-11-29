@@ -1,4 +1,10 @@
-import { dispatchMemoryRpc, MemoryRpcError } from "../../memory-rpc.ts";
+import {
+  dispatchMemoryRpc,
+  MEMORY_UNAVAILABLE_DEMO,
+  MEMORY_UNAVAILABLE_NO_STORE,
+  MEMORY_UNAVAILABLE_SCHEMA,
+  MemoryRpcError,
+} from "../../memory-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
 
@@ -8,6 +14,16 @@ import { RpcMethodError } from "../rpc-error.ts";
  * (I5) and absent from the Tauri allowlist (I7). The memory is the one the boot wiring attached to the session
  * store; a demo gateway has none, so both methods refuse there.
  */
+/**
+ * Why there is no memory, from the same three refusals `attachEpisodicMemory` makes in the same order:
+ * a demo root (I41), no session store, otherwise the index predates V107.
+ */
+function unavailableMessage(ctx: ServerCtx): string {
+  if (ctx.options.demo === true) return MEMORY_UNAVAILABLE_DEMO;
+  if (ctx.options.sessionMemoryStore === undefined) return MEMORY_UNAVAILABLE_NO_STORE;
+  return MEMORY_UNAVAILABLE_SCHEMA;
+}
+
 export async function tryDispatchMemoryRpc(
   ctx: ServerCtx,
   method: string,
@@ -19,7 +35,10 @@ export async function tryDispatchMemoryRpc(
     const out = await dispatchMemoryRpc(
       method,
       params,
-      { memory: () => ctx.options.sessionMemoryStore?.episodic },
+      {
+        memory: () => ctx.options.sessionMemoryStore?.episodic,
+        unavailableMessage: () => unavailableMessage(ctx),
+      },
       { kind: ctx.getClientKind(clientId) },
     );
     if (out.kind === "hit") return out.value;

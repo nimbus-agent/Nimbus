@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
 import { captureLlm, makeMemory, migratedDb } from "../../../memory/episodic.test-helpers.ts";
+import {
+  MEMORY_UNAVAILABLE_DEMO,
+  MEMORY_UNAVAILABLE_NO_STORE,
+  MEMORY_UNAVAILABLE_SCHEMA,
+} from "../../memory-rpc.ts";
 import type { ClientKind } from "../client-kind.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
@@ -42,6 +47,23 @@ describe("tryDispatchMemoryRpc", () => {
       );
       expect(e).toBeInstanceOf(RpcMethodError);
       expect((e as RpcMethodError).rpcCode).toBe(code);
+    }
+  });
+
+  test("names why memory is unavailable: demo root, then no session store, then the schema", async () => {
+    const cases: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+      [{ demo: true, sessionMemoryStore: {} }, MEMORY_UNAVAILABLE_DEMO],
+      [{}, MEMORY_UNAVAILABLE_NO_STORE],
+      [{ sessionMemoryStore: {} }, MEMORY_UNAVAILABLE_SCHEMA],
+    ];
+    for (const [options, message] of cases) {
+      const ctx = { options, getClientKind: () => "cli" } as unknown as ServerCtx;
+      const e = await tryDispatchMemoryRpc(ctx, "memory.list", {}, "c").then(
+        () => undefined,
+        (err: unknown) => err,
+      );
+      expect(e).toBeInstanceOf(RpcMethodError);
+      expect((e as RpcMethodError).message).toBe(message);
     }
   });
 });

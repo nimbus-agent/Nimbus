@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import type { IncidentUpdateBrief } from "../agents/_lib/incident-types.ts";
 import {
   UPDATE_LEAD_HEADING,
+  UPDATE_LEAD_MAX,
   UPDATE_LEAD_NONE,
 } from "../agents/_lib/incident-update-brief-render.ts";
 import { chatSafe, type UpdateAudience } from "../agents/_lib/incident-update-render.ts";
@@ -22,7 +23,7 @@ import { draftIncidentUpdate, type UpdateDraft } from "../incident-update/update
  * `incident/**` takes no runner (static D46(a)) and `incident-update/**` imports no model module (its pin).
  */
 
-export const LEAD_MAX = 600;
+export const LEAD_MAX = UPDATE_LEAD_MAX;
 
 export type SynthesizedUpdate = UpdateDraft & {
   /** The lead the model wrote and the owner is shown, or null when none was used. */
@@ -60,6 +61,18 @@ export function leadOf(markdown: string): string | null {
   return lead === "" ? null : lead;
 }
 
+/**
+ * What the owner is told. A model that returned the update untouched, or rewrote the facts and left
+ * the placeholder, wrote NO lead: say that (`no_lead`) rather than "used" or a bare "unchanged".
+ */
+function provenanceAfterLead(p: SynthesisProvenance, lead: string | null): SynthesisProvenance {
+  if (!p.attempted || lead !== null) return p;
+  if (p.used || p.reason === "unchanged") {
+    return { attempted: true, used: false, reason: "no_lead" };
+  }
+  return p;
+}
+
 export async function draftUpdateWithLead(deps: {
   readonly db: Database;
   readonly recordId: string;
@@ -84,6 +97,6 @@ export async function draftUpdateWithLead(deps: {
     ...draft,
     text: lead === null ? draft.text : `${lead}\n\n${draft.text}`,
     lead,
-    synthesis: out.provenance,
+    synthesis: provenanceAfterLead(out.provenance, lead),
   };
 }

@@ -172,6 +172,9 @@ function synthesisNote(r: DraftReply): string | undefined {
   if (r.lead !== null && r.lead !== undefined) {
     return `The first paragraph was written by ${safeText(s.model ?? "the model")}; read it before you send. Everything after it is the index's own text, unchanged.\n`;
   }
+  if (s.reason === "no_lead" || s.reason === "unchanged") {
+    return "The model did not write a lead paragraph; this is the deterministic update.\n";
+  }
   return `The model's lead was not used (${safeText(s.reason ?? "none written")}); this is the deterministic update.\n`;
 }
 
