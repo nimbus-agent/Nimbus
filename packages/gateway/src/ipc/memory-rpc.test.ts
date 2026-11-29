@@ -7,6 +7,7 @@ import {
   MEMORY_BAD_PARAMS,
   MEMORY_FORBIDDEN_CLIENT,
   MEMORY_UNAVAILABLE,
+  MEMORY_UNAVAILABLE_DEMO,
   MemoryRpcError,
 } from "./memory-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -83,6 +84,20 @@ describe("memory.* (owner kinds only, OR-S4-MEM)", () => {
   test("a gateway with no memory (a demo root) refuses", async () => {
     const e = await codeOf(call(undefined, "cli", "memory.list", {}));
     expect(e).toEqual({ code: -32000, message: MEMORY_UNAVAILABLE });
+  });
+
+  test("an unavailable memory names its reason when the context gives one", async () => {
+    const e = await codeOf(
+      dispatchMemoryRpc(
+        "memory.list",
+        {},
+        { memory: () => undefined, unavailableMessage: () => MEMORY_UNAVAILABLE_DEMO },
+        { kind: "cli" },
+      ),
+    );
+    expect(e.message).toBe(MEMORY_UNAVAILABLE_DEMO);
+    expect(e.message).toStartWith("ERR_MEMORY_UNAVAILABLE:");
+    expect(e.message).toContain("--demo");
   });
 
   test("forget removes one memory by its id, or every memory with { all: true }", async () => {
