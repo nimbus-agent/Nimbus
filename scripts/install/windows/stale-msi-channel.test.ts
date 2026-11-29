@@ -20,6 +20,15 @@ test("install.ps1 clears a stale User-scope msi channel marker, and only that va
   );
 });
 
+// An MSI product still registered over the same bin dir (seen live: a 6.0.1 MSI under an
+// install.ps1 11.22.0) keeps `nimbus update` on the msi channel, and uninstalling it later would
+// delete this installer's files — install.ps1 must warn rather than leave two owners silently.
+test("install.ps1 warns when an older Nimbus MSI is still registered", () => {
+  expect(src).toMatch(
+    /Get-ItemProperty -Path 'HKCU:\\Software\\Nimbus' -Name 'installed'[\s\S]{0,120}Write-Warning "An older Nimbus MSI is still registered/,
+  );
+});
+
 function extractFunction(name: string): string {
   const start = src.indexOf(`function ${name} {`);
   if (start === -1) throw new Error(`${name} not found in install.ps1`);

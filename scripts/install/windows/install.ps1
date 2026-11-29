@@ -316,9 +316,6 @@ function Test-NimbusSignature {
   return $false
 }
 
-# Preflight a cmdlet this script depends on, with an actionable message --
-# mirrors install.sh's require_cmd. Do not let the user see a raw
-# "term not recognized" error.
 # An old MSI install set NIMBUS_DISTRIBUTION_CHANNEL=msi in the User environment and does not always
 # clear it. This installer is a different channel, so that value is stale: left in place it makes
 # `nimbus update` tell the user to download an .msi. Only the exact value 'msi' is stale; any other
@@ -328,6 +325,9 @@ function Test-StaleMsiChannel {
   return ($null -ne $Value -and $Value -ieq 'msi')
 }
 
+# Preflight a cmdlet this script depends on, with an actionable message --
+# mirrors install.sh's require_cmd. Do not let the user see a raw
+# "term not recognized" error.
 function Assert-NimbusCommand {
   param([string]$Name)
   if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
@@ -628,6 +628,12 @@ public static extern IntPtr SendMessageTimeout(
   }
   if (Test-StaleMsiChannel $env:NIMBUS_DISTRIBUTION_CHANNEL) {
     Remove-Item Env:NIMBUS_DISTRIBUTION_CHANNEL -ErrorAction SilentlyContinue
+  }
+  # The MSI's own marker (scripts/windows/nimbus.wxs) means an MSI product is still registered for
+  # this bin directory. `nimbus update` keeps deferring to it, and uninstalling that MSI later would
+  # remove the files this installer just wrote — so say so instead of leaving two owners silently.
+  if ((Get-ItemProperty -Path 'HKCU:\Software\Nimbus' -Name 'installed' -ErrorAction SilentlyContinue).installed -eq 1) {
+    Write-Warning "An older Nimbus MSI is still registered (Apps & features > Nimbus). Uninstall it, then re-run this installer; until then 'nimbus update' treats this as an MSI install."
   }
 
   Write-Host ""
