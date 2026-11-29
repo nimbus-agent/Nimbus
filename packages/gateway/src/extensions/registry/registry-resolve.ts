@@ -121,6 +121,32 @@ export function bareTargets(deps: RegistryFetchDeps): {
   };
 }
 
+/**
+ * Ids close to what was typed, from the registries that were actually read this call (the built-in
+ * `nimbus-official` included when it was a target). A person who types `readwise` is told
+ * `com.nimbus.readwise` instead of a bare "not found" (P2-21). Display only: it never changes what
+ * installs, so it cannot widen what a typo resolves to.
+ */
+function closeIds(
+  read: { ok: readonly { reg: RegistryRow; index: RegistryIndex }[] },
+  id: string,
+): string[] {
+  const q = id.toLowerCase();
+  if (q === "") return [];
+  const out: string[] = [];
+  for (const { reg, index } of read.ok) {
+    for (const candidate of Object.keys(index.extensions)) {
+      const c = candidate.toLowerCase();
+      if (c.endsWith(`.${q}`) || c.includes(q)) out.push(`${candidate} (${reg.name})`);
+    }
+  }
+  return out.slice(0, 5);
+}
+
+function didYouMean(suggestions: readonly string[]): string {
+  return suggestions.length === 0 ? "" : `; did you mean ${suggestions.join(", ")}?`;
+}
+
 export type ResolvedEntry = {
   reg: RegistryRow;
   index: RegistryIndex;
@@ -175,7 +201,7 @@ export async function resolveRegistryEntry(
       "ERR_REGISTRY_NOT_FOUND",
       bare?.builtinSkippedForAirGap === true
         ? `no configured registry carries "${id}"; the official registry ${BUILTIN_REGISTRY_NAME} was not consulted because [llm] enforce_air_gap is on`
-        : `no registry carries "${id}"`,
+        : `no registry carries "${id}"${didYouMean(closeIds(read, id))}`,
     );
   }
   return { reg: found.reg, index: found.index, entry };

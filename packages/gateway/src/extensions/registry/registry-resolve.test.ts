@@ -155,6 +155,16 @@ describe("resolveRegistryEntry", () => {
       "ERR_REGISTRY_NOT_FOUND",
     );
   });
+
+  test("a short id that matches a carried id's last segment suggests the full id (P2-21)", async () => {
+    await addRegistry("alpha");
+    const e = await refusal(resolveRegistryEntry(deps(), "resolve", undefined));
+    expect(e.code).toBe("ERR_REGISTRY_NOT_FOUND");
+    expect(e.message).toContain(`did you mean ${ID} (alpha)?`);
+    // Nothing close: no suggestion, same message as before.
+    const none = await refusal(resolveRegistryEntry(deps(), "zzz-nothing", undefined));
+    expect(none.message).not.toContain("did you mean");
+  });
 });
 
 describe("bare resolution and the built-in registry under air gap (B31)", () => {
