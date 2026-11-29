@@ -11,16 +11,16 @@ import { readGatewayState } from "../lib/gateway-process.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import { NIMBUS_VERSION } from "../version.ts";
-import { AGENT_TOOL_SPECS, failBriefsForClient } from "./agent-tools.ts";
+import { AGENT_TOOL_SPECS } from "./agent-tools.ts";
 import {
   type CaptureToolSpec,
   type ClientLabel,
   captureToolsFor,
   kitLabel,
 } from "./capture-tools.ts";
-import { type IpcCallable, supportsClose } from "./client-surface.ts";
+import type { IpcCallable } from "./client-surface.ts";
+import { type ConnectionEnv, createDeps } from "./connection.ts";
 import { GatewayUnavailableError, isDisconnectError } from "./errors.ts";
-import { makeReconnectingClient } from "./reconnecting-client.ts";
 import {
   type AdapterDeps,
   AGENT_TOOLS_UNSUPPORTED_MESSAGE,
@@ -39,10 +39,17 @@ export type { ClosableClient, IpcCallable, NotifyingClient } from "./client-surf
 // ARE used here.
 export { GATEWAY_DOWN_MESSAGE } from "./errors.ts";
 export type { AdapterDeps, ToolResult, ToolSpec } from "./tool-runtime.ts";
+// The connection primitives live in `connection.ts` (this file may not grow); re-exported for importers.
 // Re-exported so existing importers (and tests) keep reaching these through `adapter.ts`. The
 // declarations themselves live in `errors.ts` / `client-surface.ts` / `tool-runtime.ts` to keep
 // `agent-tools.ts` free of a runtime import back into this module.
-export { AGENT_TOOLS_UNSUPPORTED_MESSAGE, GatewayUnavailableError, isDisconnectError };
+export {
+  AGENT_TOOLS_UNSUPPORTED_MESSAGE,
+  type ConnectionEnv,
+  createDeps,
+  GatewayUnavailableError,
+  isDisconnectError,
+};
 
 const MCP_LIMIT_DEFAULT = 20;
 const MCP_LIMIT_MAX = 50;
@@ -154,116 +161,6 @@ export function projectRankedItems(rows: unknown): Array<Record<string, unknown>
     return [];
   }
   return rows.map(projectRankedItem);
-}
-
-/** Injectable connection primitives so tests avoid real sockets. */
-export interface ConnectionEnv {
-  readState(): Promise<{ socketPath: string } | undefined>;
-  connect(socketPath: string): Promise<IpcCallable>;
-  /**
-   * Whether this connection targets a demo-rooted gateway (`CliPlatformPaths.demo === true`).
-   * Optional, defaulting to `false`, so every hand-built test `ConnectionEnv` stays valid — only
-   * `createProductionDeps()` sets it, from its paths resolver (the real one unless injected).
-   */
-  demo?: boolean;
-}
-
-export function createDeps(env: ConnectionEnv): AdapterDeps {
-  let cached: IpcCallable | null = null;
-  let connecting: Promise<IpcCallable> | null = null;
-  // Owner decision: a gateway that rejects `session.declareKind` as an unsupported method serves
-  // briefs it cannot attribute, so the agent tools are withdrawn and the nine read-only index tools
-  // — which were never ledgered and never claimed to be — keep working. Warning on stderr alone was
-  // not enough: editor-spawned MCP servers usually discard stderr, so the operator got unrecorded
-  // briefs while `nimbus prove` reported a clean scope.
-  let agentToolsDisabled = false;
-  const invalidate = (): void => {
-    cached = null;
-  };
-  const openConnection = async (): Promise<IpcCallable> => {
-    const state = await env.readState();
-    if (state === undefined) {
-      throw new GatewayUnavailableError({ demo: env.demo === true });
-    }
-    let raw: IpcCallable;
-    try {
-      raw = await env.connect(state.socketPath);
-    } catch {
-      throw new GatewayUnavailableError({ demo: env.demo === true });
-    }
-    const client = makeReconnectingClient(raw, invalidate);
-    // The `call`-failure hook above only fires when a call fails, and while awaiting a brief there
-    // is no call in flight — a solitary in-flight brief would otherwise sit out the full agent
-    // timeout after the gateway dies. `onClose` fires on an UNEXPECTED transport close only (never
-    // on an ordinary `disconnect()`), at most once per connection, which is what makes it safe to
-    // leave bound with no teardown path.
-    //
-    // The router is keyed on `client` (the wrapper) because that is what getClient() returns, while
-    // onClose lives on `raw`. Passing `raw` here would look up a key that was never inserted, miss
-    // silently, and leave every waiter to time out.
-    if (supportsClose(raw)) {
-      raw.onClose((err: Error) => {
-        failBriefsForClient(client, err);
-        invalidate();
-      });
-    }
-    // I29: identify this connection as MCP so the gateway records briefs served over it as egress.
-    // Best-effort — an older gateway without `session.declareKind` must not break the adapter.
-    try {
-      await client.call("session.declareKind", { kind: "mcp" });
-      agentToolsDisabled = false;
-    } catch (e) {
-      if (isDisconnectError(e)) {
-        // `client.call`'s own catch (inside `makeReconnectingClient`) already invalidated the
-        // cache and disconnected `raw` — this is a dead connection, not an old gateway. Printing
-        // the "upgrade the gateway" warning here would misdiagnose a transport drop as a missing
-        // RPC method, and re-caching `client` below would hand out a connection already known
-        // dead. Return it uncached instead: the caller's next real call on it fails with the same
-        // disconnect error and self-heals via `invalidate()` on the `getClient()` after that — the
-        // same path an ordinary mid-call disconnect already takes.
-        return client;
-      }
-      // Older gateway: it would still serve briefs, but it cannot attribute them, so nothing would
-      // reach the egress ledger. The agent tools are therefore withheld — see `agentToolsDisabled`
-      // above. The stderr warning is kept (it is the only place the full reason fits) but is no
-      // longer the sole signal, because an editor-spawned server's stderr usually goes nowhere.
-      // stderr is safe here: the MCP protocol channel is stdout.
-      agentToolsDisabled = true;
-      process.stderr.write(
-        "nimbus-mcp: gateway does not support session.declareKind; agent briefs served over MCP would NOT appear in the egress ledger, so the agent tools are DISABLED on this connection. The read-only index tools still work. Upgrade the gateway.\n",
-      );
-    }
-    cached = client;
-    return client;
-  };
-  return {
-    async getClient(): Promise<IpcCallable> {
-      if (cached !== null) {
-        return cached;
-      }
-      connecting ??= openConnection().finally(() => {
-        connecting = null;
-      });
-      return connecting;
-    },
-    agentToolsDisabledReason(): string | undefined {
-      return agentToolsDisabled ? AGENT_TOOLS_UNSUPPORTED_MESSAGE : undefined;
-    },
-    // Reused from `ConnectionEnv.demo` (see `createProductionDeps`, the initial-connect path
-    // above) — the SAME source, so the mid-connection-drop path in `runTool` never disagrees with
-    // the "gateway is unavailable" message the initial connect would have shown.
-    demo: env.demo === true,
-    async close(): Promise<void> {
-      // A connect still in flight is awaited first: dropping it would leave its socket open and
-      // the process alive. A failed connect has nothing to release.
-      const pending = connecting;
-      const client = pending === null ? cached : await pending.catch(() => null);
-      cached = null;
-      if (client !== null) {
-        await client.disconnect().catch(() => {});
-      }
-    },
-  };
 }
 
 /**

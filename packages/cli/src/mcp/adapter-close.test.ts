@@ -48,7 +48,7 @@ describe("createDeps().close", () => {
     expect(disconnects()).toBe(1);
   });
 
-  test("waits for a connect still in flight and releases that socket too", async () => {
+  test("ends a connect still in flight and releases that socket when it lands", async () => {
     const { raw, disconnects } = countingClient();
     let release: (() => void) | undefined;
     const deps = createDeps({
@@ -58,12 +58,14 @@ describe("createDeps().close", () => {
           release = () => resolve(raw);
         }),
     });
-    const inFlight = deps.getClient();
+    const inFlight = deps.getClient().catch((e: unknown) => e);
     await waitFor(() => release !== undefined);
-    const closing = deps.close?.();
+    // P2-26: close no longer waits for a connect that may never finish; the connect is abandoned
+    // (its caller sees "unavailable") and a socket that lands late is released, not leaked.
+    await deps.close?.();
+    expect(await inFlight).toBeInstanceOf(Error);
     release?.();
-    await inFlight;
-    await closing;
+    await waitFor(() => disconnects() === 1);
     expect(disconnects()).toBe(1);
   });
 
