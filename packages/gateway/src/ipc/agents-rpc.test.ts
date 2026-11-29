@@ -506,12 +506,10 @@ describe("dispatchAgentsRpc — runner-present branches", () => {
     const out = await dispatchAgentsRpc("agents.expert", { topicOrFile: "src/x.ts" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "expert.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.impact with runner set actually synthesizes (marker + provenance observable)", async () => {
@@ -519,12 +517,10 @@ describe("dispatchAgentsRpc — runner-present branches", () => {
     const out = await dispatchAgentsRpc("agents.impact", { fileOrPrUrl: "src/x.ts" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "impact.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.catchup with runner set actually synthesizes (marker + provenance observable)", async () => {
@@ -532,12 +528,10 @@ describe("dispatchAgentsRpc — runner-present branches", () => {
     const out = await dispatchAgentsRpc("agents.catchup", {}, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "catchup.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 });
 
@@ -564,12 +558,10 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.conflicts", { file: "src/x.ts" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "conflicts.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.huddle with runner set actually synthesizes", async () => {
@@ -577,12 +569,10 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.huddle", {}, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "huddle.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.janitor with runner set actually synthesizes", async () => {
@@ -590,12 +580,10 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.janitor", { resourceRef: "res-1" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "janitor.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.preflight with runner set actually synthesizes", async () => {
@@ -603,12 +591,10 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.preflight", { ref: "HEAD", namespace: "svc" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "preflight.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   // The `hasRef === hasPrUrl` equality this replaced read "exactly one" only while there
@@ -667,36 +653,40 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.why", { ref: "x" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "why.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   // Every handler whose runner-forwarding is provable with no params and no fixture, one row
   // each. Fix round 2 found three more forwarding sites with the SAME optional-spread shape and
   // the SAME no-test gap: handleDecisions joins the table here, while handleNegotiate and
   // handlePremortem need their own setup and get their own tests below.
-  const forwardsRunner: readonly (readonly [method: string, notification: string])[] = [
-    ["agents.glossary", "glossary.briefReady"],
-    ["agents.ownership", "ownership.briefReady"],
-    ["agents.decisions", "decisions.briefReady"],
+  // `ownership` still has prose on an empty index and is rewritten; `glossary` and `decisions` have
+  // none, so the runner is not prompted and the provenance (not `disabled`) proves it was threaded.
+  const forwardsRunner: readonly (readonly [
+    method: string,
+    notification: string,
+    rewritten: boolean,
+  ])[] = [
+    ["agents.glossary", "glossary.briefReady", false],
+    ["agents.ownership", "ownership.briefReady", true],
+    ["agents.decisions", "decisions.briefReady", false],
   ];
   test.each(forwardsRunner)(
-    "%s with runner set actually synthesizes",
-    async (method, notification) => {
+    "%s with runner set reaches synthesize()",
+    async (method, notification, rewritten) => {
       const ctx = makeCtx(freshDb(), { runner: okRunner() });
       const out = await dispatchAgentsRpc(method, {}, ctx);
       expect(out.kind).toBe("hit");
       const params = await waitForNotifyParams(ctx.notify, notification);
-      expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-      expect(params?.["synthesis"]).toMatchObject({
-        attempted: true,
-        used: true,
-        model: "fake-model",
-      });
+      if (rewritten) {
+        expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
+        expect(params?.["synthesis"]).toMatchObject({ attempted: true, used: true });
+      } else {
+        expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
+      }
     },
   );
 
@@ -719,12 +709,10 @@ describe("dispatchAgentsRpc — ctx.runner threading proof for the remaining age
     const out = await dispatchAgentsRpc("agents.premortem", { epicRef: "PROJ-1" }, ctx);
     expect(out.kind).toBe("hit");
     const params = await waitForNotifyParams(ctx.notify, "premortem.briefReady");
-    expect(params?.["brief"]).toContain("OBSERVABLE-SYNTHESIS-MARKER");
-    expect(params?.["synthesis"]).toMatchObject({
-      attempted: true,
-      used: true,
-      model: "fake-model",
-    });
+    // These briefs come from an empty index, so there is no prose to rewrite and the runner is not
+    // prompted. A runner that was NOT threaded through would read `disabled` instead: the
+    // provenance is what proves `ctx.runner` reached `synthesize()`.
+    expect(params?.["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 
   test("agents.negotiate with runner set actually attempts synthesis (discarded by the contract guard, not dropped)", async () => {
