@@ -32,8 +32,6 @@ export interface LaneStubOptions {
   throwOnPerformActuation?: boolean;
   /** Drives `lane.isAlive()`. Defaults to "always alive". */
   alive?: () => boolean;
-  /** Awaited inside `observe()`, so a test can interleave a close (or a second action) mid-flight. */
-  observeGate?: () => Promise<void>;
   /** Called on entry to, and exit from, every actuation — records interleaving. */
   trace?: (event: string) => void;
 }
@@ -64,7 +62,6 @@ export function laneStub(spy: Spy, opts: LaneStubOptions = {}): BrowserLane {
   return {
     observe: async () => {
       if (opts.throwOnObserve) throw new Error("driver: observe() failed");
-      if (opts.observeGate !== undefined) await opts.observeGate();
       return node;
     },
     currentOrigin: () => "https://example.com",
@@ -140,16 +137,12 @@ export interface TerminalStub extends TerminalLane {
   writes: string[];
 }
 
-export function terminalLaneStub(
-  spy: Spy,
-  opts: { alive?: () => boolean; throwOnWrite?: boolean } = {},
-): TerminalStub {
+export function terminalLaneStub(spy: Spy, opts: { alive?: () => boolean } = {}): TerminalStub {
   const writes: string[] = [];
   return {
     writes,
     write: async (bytes: string) => {
       spy.actuations += 1;
-      if (opts.throwOnWrite === true) throw new Error("shell write failed");
       writes.push(bytes);
       return { output: `out:${bytes}`, settled: "quiet" as const, truncated: false };
     },
