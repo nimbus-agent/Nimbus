@@ -102,6 +102,24 @@ export function skippedRoute(
   };
 }
 
+/**
+ * Wraps `onToken` so the router can tell whether an attempt already streamed to the consumer. A
+ * route that did must not be failed over: the next route's answer would follow the partial one
+ * the consumer has shown, while the returned text would be the next route's alone.
+ */
+export function watchStreaming<T extends { readonly onToken?: (token: string) => void }>(
+  opts: T,
+): { readonly opts: T; readonly streamed: () => boolean } {
+  const sink = opts.onToken;
+  if (sink === undefined) return { opts, streamed: () => false };
+  let streamed = false;
+  const onToken = (token: string): void => {
+    streamed = true;
+    sink(token);
+  };
+  return { opts: { ...opts, onToken }, streamed: () => streamed };
+}
+
 /** {@link failoverNote} for a `generate` result, or `undefined` when the first choice answered. */
 export function failoverNoteForResult(res: {
   readonly provider: string;

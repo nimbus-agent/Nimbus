@@ -1,6 +1,6 @@
 import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
 import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
-import { type SkippedRoute, skippedRoute } from "./route-failover.ts";
+import { type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
 import type {
   LlmGenerateOptions,
@@ -363,23 +363,28 @@ export class LlmRouter {
     // Routes passed over before one answered (down, key missing, call failed): the failover
     // disclosure on the result, and the provider list in a no-route error.
     const skipped: SkippedRoute[] = [];
+    // Shared with the overflow-fallback search, so a route IT passes over is disclosed too; once per route.
     const available = async (r: ModelRoute): Promise<boolean> => {
       const a = await this.checkRoute(r);
-      if (!a.available) skipped.push(skippedRoute(r, a.reason));
+      if (!a.available && !skipped.some((s) => s.routeId === r.routeId)) {
+        skipped.push(skippedRoute(r, a.reason));
+      }
       return a.available;
     };
 
     for await (const route of this.eligibleRoutes(opts.task, available)) {
-      const adjusted = await this.fitPromptOrFallback(opts, route);
+      const adjusted = await this.fitPromptOrFallback(opts, route, available);
       const target = adjusted.kind === "route" ? adjusted.route : route;
       if (attempted.has(target.routeId)) continue;
       attempted.add(target.routeId);
+      // A route that already streamed is not failed over: the next answer would follow a partial one.
+      const call = watchStreaming(adjusted.opts);
       try {
-        const out = await target.provider.generate(adjusted.opts);
+        const out = await target.provider.generate(call.opts);
         return skipped.length === 0 ? out : { ...out, failover: { skipped } };
       } catch (err) {
         lastError = err;
-        if (err instanceof LlmProviderError && err.kind === "transport") {
+        if (err instanceof LlmProviderError && err.kind === "transport" && !call.streamed()) {
           skipped.push(skippedRoute(target, "call_failed", err.message));
           this.availability.invalidate(target.provider.providerId); // do not trust a stale "up"
           continue; // Try the next destination.
@@ -406,6 +411,7 @@ export class LlmRouter {
   private async fitPromptOrFallback(
     opts: LlmGenerateOptions,
     route: ModelRoute,
+    isAvailable: (route: ModelRoute) => Promise<boolean>,
   ): Promise<
     | { kind: "opts"; opts: LlmGenerateOptions }
     | { kind: "route"; route: ModelRoute; opts: LlmGenerateOptions }
@@ -426,36 +432,29 @@ export class LlmRouter {
     if (opts.task === "summarisation" || opts.task === "classification") {
       return { kind: "opts", opts: truncated };
     }
-    // Defensive, not reachable through the public `generate()` path today: `selectRoute`
-    // already excludes non-local routes when air-gap is enforced (I6-adjacent posture), so
-    // `route` here is always local under air-gap. Kept because truncating a NON-local route's
-    // prompt would not fix the actual problem — the prompt would still leave the machine — so
-    // truncation is not an acceptable substitute for refusal in that case. A local overflowing
-    // route with no fitting fallback truncates instead (below), which the "local" half of this
-    // condition permits.
+    // Defensive, unreachable via `generate()` today (the walk already drops non-local routes under
+    // air-gap). Truncating a NON-local prompt would still send it off the machine, so that case is
+    // refused; a local overflowing route with no fitting fallback truncates instead (below).
     if (this.config.enforceAirGap && !route.provider.isLocal) {
       throw new Error(
         `Prompt exceeds provider context window and air-gap mode prevents remote fallback`,
       );
     }
-    const fallback = await this.findFallbackRoute(opts.task, estimatedTokens);
+    const fallback = await this.findFallbackRoute(opts.task, estimatedTokens, isAvailable);
     if (fallback !== undefined) {
       return { kind: "route", route: fallback, opts };
     }
     return { kind: "opts", opts: truncated };
   }
 
-  // Walks routes in priority order looking for the next one the overflowing prompt actually
-  // fits in — replaces the old literal `providerFor("remote")` lookup. Applies the SAME gates
-  // as `firstAvailableRoute` (air-gap, capability floor, availability), evaluated per candidate
-  // rather than against a pre-filtered pool, plus a context-fit check using the same threshold
-  // math as the overflow check above. A route with no declared `contextWindow` is eligible
-  // (fail-open, matching `meetsCapabilityFloor`'s treatment of an undisclosed `parameterCount`).
-  // The originally overflowing route is never explicitly excluded — it fails its own fit check
-  // here for the same reason it overflowed above, since both use the same threshold formula.
+  // The next route, in priority order, the overflowing prompt fits in. The SAME gates as the walk
+  // (air-gap, capability floor, availability through the walk's recording probe, so a route passed
+  // over here is disclosed too) plus a context fit with the overflow check's threshold; no declared
+  // `contextWindow` is eligible (fail-open). The overflowing route fails its own fit check here.
   private async findFallbackRoute(
     task: LlmTaskType,
     estimatedTokens: number,
+    isAvailable: (route: ModelRoute) => Promise<boolean>,
   ): Promise<ModelRoute | undefined> {
     for (const candidate of this.orderedRoutes(task)) {
       if (this.config.enforceAirGap && !candidate.provider.isLocal) continue;
@@ -465,7 +464,7 @@ export class LlmRouter {
         const limit = Math.floor(window * CONTEXT_OVERFLOW_THRESHOLD);
         if (estimatedTokens > limit) continue;
       }
-      if (await this.probeAvailable(candidate)) return candidate;
+      if (await isAvailable(candidate)) return candidate;
     }
     return undefined;
   }
