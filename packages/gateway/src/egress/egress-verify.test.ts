@@ -351,6 +351,50 @@ describe("proveWindow — the count is not a page", () => {
 });
 
 /**
+ * A bounded `--since` window (`nimbus prove --since 7d`) is covered by the last boot marker AT OR
+ * BEFORE `since` plus every marker booted inside the window — a long ledger with many markers must
+ * not read indeterminate just because the window is narrow.
+ */
+describe("proveWindow — a bounded window over a ledger with many boot markers", () => {
+  const DAY = 86_400_000;
+  const NOW = 100 * DAY;
+
+  function seedMarkersAndRows(): void {
+    for (let d = 1; d <= 90; d += 3) appendBootMarker(db, THIS_BINARY_COVERAGE, d * DAY);
+    appendEgressEntry(db, e({ timestamp: 95 * DAY }));
+    appendEgressEntry(db, e({ timestamp: 99 * DAY }));
+  }
+
+  test("a 7d window with an earlier marker before `since` is determinate and counts only its own rows", () => {
+    seedMarkersAndRows();
+    const out = proveWindow(db, { since: NOW - 7 * DAY, until: NOW });
+    expect(out.completeness.indeterminate).toBe(false);
+    expect(out.completeness.coverage).toEqual(THIS_BINARY_COVERAGE);
+    expect(out.completeness.outboundEgressEvents).toBe(2);
+    expect(out.rowsTotal).toBe(2);
+    expect(out.rows.every((r) => r.timestamp >= NOW - 7 * DAY)).toBe(true);
+  });
+
+  test("a window starting before the first marker is indeterminate (its start is unobserved)", () => {
+    seedMarkersAndRows();
+    const out = proveWindow(db, { since: DAY / 2, until: NOW });
+    expect(out.completeness.indeterminate).toBe(true);
+  });
+
+  test("a marker written by a different binary version before `since` makes the window indeterminate", () => {
+    // parseCoverage is deliberately strict (see egress-coverage.test.ts): a marker that does not
+    // parse claims nothing, so a window whose covering marker is such a row cannot be proven.
+    appendBootMarker(db, THIS_BINARY_COVERAGE, 1);
+    appendEgressEntry(
+      db,
+      e({ timestamp: 5, sourceType: "boot", method: "egress.boot", sourceId: "task=per-call" }),
+    );
+    const out = proveWindow(db, { since: 10, until: 20 });
+    expect(out.completeness.indeterminate).toBe(true);
+  });
+});
+
+/**
  * The SQL predicate in `countOutboundEgress` and the TypeScript predicate `isMarkerSourceType` are
  * two encodings of one rule. Asserting them against each other for EVERY member of the frozen
  * source-type union is what stops them drifting: adding a member to `MARKER_SOURCE_TYPES` without
