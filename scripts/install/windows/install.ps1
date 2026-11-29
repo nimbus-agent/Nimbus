@@ -335,6 +335,153 @@ function Assert-NimbusCommand {
   }
 }
 
+# Nimbus processes whose executable lives inside $InstallDir (the gateway, a CLI such as a TUI
+# session, the sandbox helper and its children). Windows will not let a running image be
+# overwritten, so each of these has to be gone before any file is replaced. This script's own
+# process is excluded. A process whose path cannot be read is ignored (it cannot be a Nimbus
+# binary we are able to stop anyway).
+function Get-NimbusInstallProcesses {
+  param([string]$InstallDir)
+  $prefix = $InstallDir.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+  return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+  })
+}
+
+function Wait-NimbusProcessExit {
+  param([string]$InstallDir, [int]$TimeoutSec)
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  do {
+    $left = @(Get-NimbusInstallProcesses -InstallDir $InstallDir)
+    if ($left.Count -eq 0) { return $left }
+    Start-Sleep -Milliseconds 250
+  } while ((Get-Date) -lt $deadline)
+  return @(Get-NimbusInstallProcesses -InstallDir $InstallDir)
+}
+
+# Stops every Nimbus process running from $InstallDir BEFORE the first file is touched.
+# Order: `nimbus stop` through the already-installed CLI (graceful: the gateway drains and removes
+# its state file), a bounded wait, then -- only after saying so -- Stop-Process -Force on whatever
+# is left. If something still holds the install dir, this THROWS, and the caller has not copied
+# anything yet. Returns an object whose GatewayWasRunning drives the "start it again" note.
+function Stop-NimbusForInstall {
+  param([string]$InstallDir, [int]$GraceSec = 20, [int]$ForceSec = 10)
+  $running = @(Get-NimbusInstallProcesses -InstallDir $InstallDir)
+  $result = [pscustomobject]@{ GatewayWasRunning = $false; Stopped = 0 }
+  if ($running.Count -eq 0) { return $result }
+  $result.GatewayWasRunning = [bool]($running | Where-Object { $_.ProcessName -ieq 'nimbus-gateway' })
+  $pids = ($running | ForEach-Object { $_.Id }) -join ', '
+  Write-Host "Nimbus is running (pid $pids); stopping it before the upgrade..."
+
+  $cli = Join-Path $InstallDir "nimbus.exe"
+  if ($result.GatewayWasRunning -and (Test-Path -LiteralPath $cli)) {
+    # Native stderr is a terminating error on 5.1 under EAP=Stop; the exit code is not what we
+    # trust here anyway -- the wait below is.
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { & $cli stop *>$null } catch { Write-Verbose "nimbus stop failed: $_" } finally { $ErrorActionPreference = $previous }
+  }
+  $left = @(Wait-NimbusProcessExit -InstallDir $InstallDir -TimeoutSec $GraceSec)
+  if ($left.Count -gt 0) {
+    $leftPids = ($left | ForEach-Object { "$($_.ProcessName) pid $($_.Id)" }) -join ', '
+    Write-Warning "Nimbus did not exit within $GraceSec s ($leftPids); stopping it forcibly. In-flight work in that process is lost."
+    foreach ($p in $left) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+    $left = @(Wait-NimbusProcessExit -InstallDir $InstallDir -TimeoutSec $ForceSec)
+  }
+  if ($left.Count -gt 0) {
+    $leftPids = ($left | ForEach-Object { "$($_.ProcessName) pid $($_.Id)" }) -join ', '
+    throw "Nimbus is still running ($leftPids) and could not be stopped. Run 'nimbus stop' (or end those processes), then re-run this installer. Nothing was changed."
+  }
+  $result.Stopped = $running.Count
+  return $result
+}
+
+# Exclusive per-install-dir lock: a lock file opened with no sharing and deleted on close, so a
+# second installer for the same directory fails here, before it touches any file, and a crashed
+# installer leaves no stale lock (the OS closes the handle). Dispose the returned stream to release.
+function Lock-NimbusInstallDir {
+  param([string]$InstallDir)
+  $path = Join-Path $InstallDir ".nimbus-install.lock"
+  try {
+    return New-Object System.IO.FileStream(
+      $path,
+      [System.IO.FileMode]::OpenOrCreate,
+      [System.IO.FileAccess]::ReadWrite,
+      [System.IO.FileShare]::None,
+      1,
+      [System.IO.FileOptions]::DeleteOnClose)
+  } catch {
+    throw "Another Nimbus installer is using $InstallDir right now. Wait for it to finish, then re-run this installer. Nothing was changed."
+  }
+}
+
+# All-or-nothing replacement of the files in $Files (an ordered dictionary: file name in
+# $InstallDir -> source path). Phase 1 stages every source beside its target as "<name>.new"; a
+# failure there deletes the staged copies and throws with the install untouched. Phase 2 renames
+# each existing target to "<name>.old" and the staged copy into place; a failure there puts every
+# target back from its ".old" and throws, so the install is never part new, part old. A locked
+# target fails the rename in phase 2 (no share-delete), which is the case this guards. The ".old"
+# files are deleted only after every swap succeeded.
+function Install-NimbusFilesAtomic {
+  param([string]$InstallDir, $Files)
+  # Every failure below must be terminating even when a caller runs with a laxer preference.
+  $ErrorActionPreference = "Stop"
+  $names = @($Files.Keys)
+  foreach ($n in $names) {
+    foreach ($ext in '.new', '.old') {
+      Remove-Item -LiteralPath (Join-Path $InstallDir ($n + $ext)) -Force -ErrorAction SilentlyContinue
+    }
+  }
+  try {
+    foreach ($n in $names) {
+      Copy-Item -LiteralPath $Files[$n] -Destination (Join-Path $InstallDir ($n + '.new')) -Force
+    }
+  } catch {
+    foreach ($n in $names) { Remove-Item -LiteralPath (Join-Path $InstallDir ($n + '.new')) -Force -ErrorAction SilentlyContinue }
+    throw "Could not stage the new Nimbus files ($($_.Exception.Message)). Nothing was changed."
+  }
+  $swapped = @()
+  try {
+    foreach ($n in $names) {
+      $dest = Join-Path $InstallDir $n
+      $had = Test-Path -LiteralPath $dest
+      $entry = [pscustomobject]@{ Name = $n; Had = $had; Placed = $false }
+      $swapped += $entry
+      if ($had) { Move-Item -LiteralPath $dest -Destination ($dest + '.old') -Force }
+      Move-Item -LiteralPath ($dest + '.new') -Destination $dest -Force
+      $entry.Placed = $true
+    }
+  } catch {
+    $reason = $_.Exception.Message
+    # Every recovery step is checked: a file can be held open again by the time we roll back (a CLI
+    # started after its swap -- Windows will not delete a mapped executable), and claiming "restored"
+    # over a mixed-version directory is exactly the failure this function exists to prevent.
+    $unrestored = @()
+    foreach ($s in $swapped) {
+      $dest = Join-Path $InstallDir $s.Name
+      try {
+        if ($s.Placed) { Remove-Item -LiteralPath $dest -Force }
+        if ($s.Had -and (Test-Path -LiteralPath ($dest + '.old'))) {
+          Move-Item -LiteralPath ($dest + '.old') -Destination $dest -Force
+        }
+      } catch {
+        $unrestored += "$($s.Name) ($($_.Exception.Message))"
+      }
+    }
+    foreach ($n in $names) { Remove-Item -LiteralPath (Join-Path $InstallDir ($n + '.new')) -Force -ErrorAction SilentlyContinue }
+    if ($unrestored.Count -gt 0) {
+      # Keep every remaining .old backup: it is the only copy of the previous version.
+      throw ("Could not replace the Nimbus files ($reason), and the rollback is INCOMPLETE for: " +
+        ($unrestored -join '; ') + ". The previous versions are kept as '<name>.old' in $InstallDir. " +
+        "Close every Nimbus process (nimbus stop), then re-run this installer.")
+    }
+    throw "Could not replace the Nimbus files ($reason). The previous install was restored; nothing was changed."
+  }
+  foreach ($n in $names) {
+    Remove-Item -LiteralPath (Join-Path $InstallDir ($n + '.old')) -Force -ErrorAction SilentlyContinue
+  }
+}
+
 function Resolve-LatestTag {
   # Follow the /releases/latest redirect. No GitHub API: unauthenticated it is
   # 60 req/hour per IP, shared across CI runners.
@@ -549,8 +696,18 @@ try {
       "than producing one that cannot run any connector.")
   }
 
+  # sqlite-vec loadable extension. The gateway looks for it beside its own executable, so it has to
+  # be installed into the same directory. Optional: absent on an unsupported platform, which
+  # disables semantic memory and nothing else.
+  $Vec0Src = @(
+    (Join-Path $BinaryRoot "vec0.dll"),
+    (Join-Path $BinaryRoot "bin\vec0.dll")
+  ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+
   Write-Host "About to install Nimbus:"
-  Write-Host "  Binaries: $NimbusSrc, $GatewaySrc, $HelperSrc"
+  $binaryList = @($NimbusSrc, $GatewaySrc, $HelperSrc)
+  if ($Vec0Src) { $binaryList += $Vec0Src }
+  Write-Host "  Binaries: $($binaryList -join ', ')"
   Write-Host "  -> into:  $InstallDir"
   Write-Host "  Update User PATH (registry: HKCU\Environment)"
 
@@ -568,25 +725,29 @@ try {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
   }
 
+  # One installer per install dir, held from before the stop through the swap and its cleanup
+  # (released in the finally below): two installers would share the '<name>.new' / '<name>.old'
+  # paths and could delete each other's staging files and backups.
+  $installLock = Lock-NimbusInstallDir -InstallDir $InstallDir
+
   if ((Test-Path (Join-Path $InstallDir "nimbus.exe")) -and -not $Yes) {
     $answer2 = Read-Host "Existing install detected. Overwrite? [y/N]"
     if ($answer2 -notmatch '^(y|yes)$') { Write-Host "Aborted."; exit 1 }
   }
 
-  Copy-Item -Path $NimbusSrc  -Destination (Join-Path $InstallDir "nimbus.exe")  -Force
-  Copy-Item -Path $GatewaySrc -Destination (Join-Path $InstallDir "nimbus-gateway.exe") -Force
-  Copy-Item -Path $HelperSrc  -Destination (Join-Path $InstallDir "nimbus-sandbox-helper.exe") -Force
+  # Windows will not overwrite a running executable, and copying file by file used to leave a new
+  # nimbus.exe beside the old gateway, helper and vec0.dll. So: stop anything running from the
+  # install dir first (nothing is touched if that is impossible), then replace every file
+  # all-or-nothing.
+  $stopResult = Stop-NimbusForInstall -InstallDir $InstallDir
 
-  # sqlite-vec loadable extension. The gateway looks for it beside its own executable, so it has to
-  # be installed into the same directory. Optional: absent on an unsupported platform, which
-  # disables semantic memory and nothing else.
-  $Vec0Src = @(
-    (Join-Path $BinaryRoot "vec0.dll"),
-    (Join-Path $BinaryRoot "bin\vec0.dll")
-  ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-  if ($Vec0Src) {
-    Copy-Item -Path $Vec0Src -Destination (Join-Path $InstallDir "vec0.dll") -Force
+  $installFiles = [ordered]@{
+    "nimbus.exe"                = $NimbusSrc
+    "nimbus-gateway.exe"        = $GatewaySrc
+    "nimbus-sandbox-helper.exe" = $HelperSrc
   }
+  if ($Vec0Src) { $installFiles["vec0.dll"] = $Vec0Src }
+  Install-NimbusFilesAtomic -InstallDir $InstallDir -Files $installFiles
 
   # Update User PATH via .NET API (avoids setx 1024-char truncation bug).
   $currentPath = [Environment]::GetEnvironmentVariable("PATH", "User")
@@ -641,7 +802,12 @@ public static extern IntPtr SendMessageTimeout(
   Write-Host ""
   Write-Host "OK: Nimbus installed."
   Write-Host "  Open a new shell, then run: nimbus --version"
+  if ($stopResult.GatewayWasRunning) {
+    Write-Host "  The Nimbus gateway was running and was stopped for the upgrade. It is NOT restarted"
+    Write-Host "  automatically: run 'nimbus start' to use the new version."
+  }
 } finally {
+  if ($installLock) { $installLock.Dispose() }
   if ($work -and (Test-Path $work)) {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
   }

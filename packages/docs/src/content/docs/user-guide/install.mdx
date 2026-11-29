@@ -229,9 +229,13 @@ yourself with `nimbus init` or `nimbus start`.
 
 ## Re-running the installer
 
-Both `install.sh` and `install.ps1` are **idempotent**. Run `nimbus stop` first: `install.sh`
-refuses, changing nothing, while a gateway is running from its directory. Running them again
-after a successful install:
+Both `install.sh` and `install.ps1` are **idempotent**. `install.sh` refuses, changing nothing,
+while a gateway is running from its directory, so run `nimbus stop` first. `install.ps1` stops
+Nimbus for you: it runs `nimbus stop`, waits up to 20 seconds, force-stops anything still running
+from the install directory (and says so), and aborts before changing anything if that fails. It then
+replaces every file all-or-nothing, restoring the previous files if one cannot be replaced. It does
+not restart the gateway: run `nimbus start` afterwards. Running them again after a successful
+install:
 
 - Detects the existing installation and upgrades binaries in place.
 - Does not create duplicate PATH entries (Linux/macOS: checks for the sentinel
