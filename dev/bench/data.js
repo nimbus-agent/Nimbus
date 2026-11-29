@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795981203837,
+  "lastUpdate": 1795985857498,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1c578cbbda71f4645726b5348050ccfab2d200bf",
-          "message": "fix(gateway): enforce the connector allowlist at the federated invoke gate, and route ChatOps writes through the write transport (#1615)\n\n## Summary\n\nTwo follow-ups from the 2026-10 maintenance sweep, both on paths that\nrun a connector tool off the mesh, where the mesh's policy filter never\nlooks.\n\n1. **The federated invoke gate now asks the org policy's connector\nallowlist (I22).** `answerFederatedInvoke` never consulted\n`[policy.connectors] allow`: a peer holding a grant on a team-vault\nentry ran its tool however the policy stood, because the anchor runs the\ntool in its own team-credentialed connector. This was the first of the\nthree gaps the I22 stated bounds recorded.\n2. **A connector write approved from ChatOps runs through the\nconnector-write transport.** The ChatOps executor dispatched an\nowner-approved connector write (warehouse/BI ∪ GitOps/ML) through the\nmesh alone. One naming no `mcpToolId` failed with \"tool not found\", and\none naming it ran with the personal credential, whatever\n`[connectors.<name>] credential` said. #1610 recorded this as a\nfollow-up.\n\n## What changed\n\n**Gate.** `InvokeGateCtx.isConnectorAllowed` is REQUIRED, and it is the\npolicy gate's own per-call predicate (`connectorAllowPredicate`). After\nthe grant check, the gate refuses unless every connector the invoke\ncould run a tool of is allowed, and it checks again after an approved\nquorum, since a bundle verified during the wait applies to that run too.\nA refusal audits `connector_blocked` and returns the same opaque\n`no_grant`. The gate asks about the entry's connector **and** the server\nthe peer's key belongs to (`serviceIdForToolKey`, the attribution the\nmesh's own filter uses). The anchor runs a peer's key exactly as the\nsession's client lists it, and the github spawner registers\n`github_actions` beside `github`. So a granted\n`github_actions_gha_run_list` on a `github` entry runs github_actions'\ntool, and asking only about the entry's connector would have let it\nthrough.\n\n**Wiring.** `bootFederationIntoIpcOpts` puts the boot predicate on the\nanchor's `teamVault`, `federation.invoke` hands it to the gate, and\n`ipc/server/options.ts` now types `teamVault` as\n`FederationRpcContext[\"teamVault\"]` rather than a copy.\n`bootChatopsIntoAssembly` wraps the ChatOps executor's real dispatcher\nin `createConnectorWriteDispatcher`, with the same `connectorWriteDeps`\nthat `gateway-main.ts` installs around `runAsk`'s dispatcher. `runAsk`\nplans no connector write, so `@nimbus run` is the first shipped surface\nwhose connector writes reach the transport. The e2e sink dispatcher is\nunchanged.\n\n**Docs.** `docs/SECURITY-INVARIANTS.md` (I22 consumers, stated bounds\ntwo instead of three, enforcement case (j), the I19 order),\n`docs/CHANGELOG.md`, and two `.claude/commands` skills.\n\n## Verification\n\n- `bun run typecheck`, `bun run typecheck:tests` (0 new) and `bun run\npreflight:fast`: all exit 0.\n- `bun test\npackages/gateway/src/{federation,ipc,chatops,teamvault,policy,connectors}\npackages/gateway/src/security-invariants.test.ts\npackages/gateway/test/integration/teamvault`: 7373 pass, 0 fail, 23\nskip, after merging `main`.\n- Every new check fails with its code reverted:\n- removing the pre-quorum or the post-quorum allowlist check fails its\nown gate test;\n- asking only about the entry's connector fails the sibling-key test,\nboth at the gate and through the real `federation.invoke` seam, whose\nsession is listed the way a real `MCPClient` lists it;\n  - a stand-in `() => true` in the RPC wiring fails the dispatch test;\n- stand-in predicates in `assemble.ts` fail I22 cases (f) and (j), and\nan unwrapped ChatOps dispatcher fails (j).\n- Adversarial review: a 22-agent workflow over four dimensions (the\ngate, the ChatOps wrap, test integrity, docs) found 16 candidates.\nIndependent skeptics refuted 9, including a claimed team-credential\nattribution problem for ChatOps writes and a claimed gap in the (j) pin.\nThe 7 upheld were all doc or comment inaccuracies, fixed here: a stale\n\"three paths\", a claim that `nimbus ask` approves connector writes, a\nCHANGELOG framing, three comments that omitted the sibling-key check,\nand a test comment.\n\n## Stated bounds, unchanged\n\n- ChatOps bot calls (`spawnChatopsBotToolAndCall`) are bounded by\n`[policy.chatops]` and I23, not by the connector allowlist.\n- The warehouse/BI list drains honour a runtime allowlist change only\nafter a restart.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T12:04:23+03:00",
-          "tree_id": "22fd8e6d783ffd36b1bccdce4a7b75ff5e746e64",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1c578cbbda71f4645726b5348050ccfab2d200bf"
-        },
-        "date": 1791191713407,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 252.738121150004,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 252.3969421000016,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.8256876499998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6136506743aeeeec718158873546875bdb190c58",
+          "message": "fix: person-only approvals refuse with no terminal, an unanswered prompt is audited as no answer, readable consent details (#2230)\n\nPass-2 manual-test findings P2-05 and P2-16 (both High), plus P2-17,\nP2-19, P2-10 and P2-18. Owner ruling OR-P2-NOTTY (2026-11-29): every\nperson-only approval checks for an interactive terminal before it sends\nanything. A prompt that is shown and never answered times out after one\nfixed bound and is audited as \"no answer\", never as \"denied by owner\".\n\n## What was wrong (reproduced live on 11.23.0)\n- **P2-05:** `$null | nimbus egress prune …` drew `> Yes / No` with no\nterminal behind it. It waited 653 s until the gateway was killed, with\nno timeout and no audit row.\n- **P2-16:** `nimbus exec` and `nimbus computer terminal` with no\nterminal timed out after ~35 s. They printed \"denied by owner\", and the\naudit row could not be told apart from a real No.\n- **P2-17:** approval commands handled \"no terminal\" four different\nways.\n- **P2-19:** the consent `Details:` line was a ~900-char JSON blob, and\n`egress.prune` showed an epoch instead of a date.\n- **P2-10 / P2-18:** refusals exited 126/127, the shell's \"not\nexecutable\" / \"not found\" codes, and 110.\n\n## Fix\n- **One terminal check, before anything is sent**\n(`cli/src/lib/owner-terminal.ts`). With no stdin+stdout TTY, these\ncommands print `<command> needs an interactive terminal for owner\napproval`, exit 2 and send nothing:\n- person-only: `exec`, `computer`, `tool create|save`, `approvals\napprove`, `registry add`;\n- and when no scripted consent (`--yes`, `--script-consent-source`,\n`NIMBUS_SCRIPT_CONSENT_SOURCE`) is in effect: `egress prune`, `extension\ninstall|update|downgrade|approve`. Scripted consent keeps working with\nno terminal.\n- **Backstop:** the CLI's consent prompt handler declines at once a\nrequest that still arrives with no terminal, as the CLI's own `auto`\nanswer. It never draws a menu nobody can answer and is never recorded as\na person's answer.\n- **One bound for every owner prompt**\n(`gateway/src/util/owner-prompt-timeout.ts`, 120 s). It covers the\ngeneric `consent.request` channel (which had no timeout at all), the\nexec and computer-use brokers, and toolgen. Federation consent keeps its\nown configurable `[federation_automation] consent_timeout_seconds`.\n- **Honest audit (I4):** a timed-out generic prompt rejects with the\nno-answer reason. The executor audits `rejected` with `hitlRejectReason:\n\"no answer (the prompt timed out)\"` and no `answerSource`. The exec and\ncomputer-use gates audit `outcome: \"no_answer\"` beside\n`denied_by_owner`, and the CLI prints `no answer (the prompt timed\nout)`. Nothing runs on either, and no path turns silence into\n`approved`.\n- **Readable consent details (P2-19):** one labelled line per fact,\nnested, with epoch-ms timestamp fields shown as ISO dates\n(`consent-details.ts`). No value is dropped. Control, bidi and newline\ncharacters are JSON-quoted as before, and list strings are always\nquoted, so `[\"a, b\"]` cannot read like `[\"a\",\"b\"]`. User-MCP calls (I42)\nand `connector.addMcp` (the exact command and args to be spawned) keep\nthe verbatim JSON line.\n- **Exit codes (P2-10/P2-18):** these commands now use 2 for a usage\nerror, a refusal or no terminal (nothing sent), and 1 for the owner's No\nor no answer. `nimbus exec` keeps 124/125 for its run limits. Owner\ndecision: shipped as a fix, not a breaking change, because `nimbus exec`\nis off by default and the old codes collided with the shell's own\nmeanings. `docs/cli-reference.md` states the new codes and the old ones.\n\n| Command | Was | Now |\n|---|---|---|\n| `exec`, denied | 126 | 1 |\n| `exec`, refused / usage | 127 | 2 |\n| `tool create`, no terminal | 127 | 2 |\n| `computer terminal`, denied | 110 | 1 |\n\n## Also in this PR (from review and CI)\n- **Tool generation and computer use:**\n- `tool create` and `tool save` record an unanswered prompt as\n`no_answer` too, and the CLI says so (exit 1). Create still revokes its\ncredentials.\n- The computer-use broker resolves a dropped connection as `no_answer`,\nnot a denial.\n- **Unambiguous details:**\n- a string that could read as another type (`\"false\"`, `\"null\"`, `\"12\"`,\n`\"[1]\"`, a date) is quoted;\n  - lists keep their brackets.\n- **Abandoned requests:** a consent request whose caller stopped waiting\nstill times out, but its rejection is marked handled, so it is never an\nunhandled rejection.\n- **Guards and tests:**\n  - the I4 guard asserts the audit CALLS;\n- the scripted-consent extension test asserts the gateway call it makes;\n- two unused computer-use stub options are gone, which keeps the moved\nhelper over the coverage floor;\n  - the `exec` consent step is its own phase function (Sonar S3776);\n  - test bidi characters are written as `‮` escapes.\n\n## Test plan\n- New tests:\n  - `owner-terminal` refusal and no-send for each command;\n- `consent-timeout.test.ts` (the generic channel times out, rejects as\nno-answer, and clears its timer on answer or disconnect);\n- an `i04-hitl-status` case: no answer is never `approved` and never\ncarries `answerSource: human`;\n- `consent-details.test.ts`, including the list-comma ambiguity and the\n`connector.addMcp` verbatim line;\n- the prompt-handler backstop\n(`interactive-ipc-handlers-no-tty.test.ts`);\n  - the exec and computer-use `no_answer` outcomes.\n- `bun run preflight:fast`: passed.\n- `bun test packages/gateway packages/cli --parallel` on Windows: the\nremaining failures are 5 s load timeouts or pass alone. A few fail the\nsame way on `main` on this machine (the I15 marker-folder test and\n`user-mcp-write-deps` see a `.git` above the temp dir).\n\nSecurity invariants: I4 gains its \"unanswered prompt\" paragraph in\n`docs/SECURITY-INVARIANTS.md`. No new invariant, migration, IPC method,\nTauri allowlist entry or HITL type. Part of the pass-2 fix batch; the\nCHANGELOG entry lands in the batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a `nimbus tool list` view showing saved and temporary tools,\napproved and credential hosts, and tool status without exposing\ncredential values.\n* Consent prompts now display structured details in a clearer, labeled\nformat, including readable dates for timestamp fields.\n* **Bug Fixes**\n* Owner approval prompts now share a two-minute timeout. Unanswered\nprompts are distinguished from explicit denials, with updated audit\noutcomes and CLI exit codes.\n* Commands requiring owner approval now refuse to proceed without an\ninteractive terminal, unless scripted consent is provided.\n* **Documentation**\n* Updated CLI reference and security guidance to describe terminal\nrequirements, timeout behavior, and approval exit codes.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-29T20:51:18Z",
+          "tree_id": "8faeca2cf674cb7b9698b0ad449effadcdb0c00f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6136506743aeeeec718158873546875bdb190c58"
+        },
+        "date": 1795985852566,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.38068059999787,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 181.46865044999757,
             "unit": "ms"
           }
         ]
