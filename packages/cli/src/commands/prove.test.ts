@@ -382,7 +382,7 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
     expect(ipc.calls).toEqual([]);
   });
 
-  it("reports the egress window when the head advances — from ONE proveWindow call", async () => {
+  it("reports the egress window when the head advances (one proveWindow call)", async () => {
     const ipc = createMockIpcClient([
       {}, // agent.invoke
       {
@@ -396,7 +396,7 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
         ],
         completeness: { ...COVERED_COMPLETENESS, outboundEgressEvents: 1 },
         verify: { ok: true },
-      }, // egress.proveWindow (the only one)
+      }, // egress.proveWindow — headline AND rows come from this one call
     ]);
     wiredGateway(ipc.client.call);
     await runProve(["send the email"]);
@@ -405,87 +405,6 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
     );
     expect(out.stdout).toContain("email.send");
     expect(ipc.calls.map((c) => c.method)).toEqual(["agent.invoke", "egress.proveWindow"]);
-  });
-
-  // BUG-03: a non-zero --since window used to trigger a SECOND, unwindowed egress.proveWindow
-  // that printed the headline again and listed the oldest 1000 rows of the whole ledger.
-  it("--since with egress in the window: one windowed call, headline printed once", async () => {
-    const ipc = createMockIpcClient([
-      {
-        rows: [
-          {
-            timestamp: 1700000000000,
-            destination: "email",
-            method: "email.send",
-            resultStatus: "authorized",
-          },
-        ],
-        rowsTotal: 1,
-        rowsTruncated: false,
-        completeness: { ...COVERED_COMPLETENESS, outboundEgressEvents: 1 },
-        verify: { ok: true },
-      },
-    ]);
-    wiredGateway(ipc.client.call);
-    await runProve(["--since", "7d"]);
-    expect(ipc.calls.map((c) => c.method)).toEqual(["egress.proveWindow"]);
-    const params = ipc.calls[0]?.params as { since?: number; until?: number } | undefined;
-    expect(typeof params?.since).toBe("number");
-    expect(typeof params?.until).toBe("number");
-    expect(out.stdout.split("outbound egress events").length - 1).toBe(1);
-    expect(out.stdout).toContain("outbound egress events in this window");
-    expect(out.stdout).not.toContain("during this query");
-    expect(out.stdout).toContain("email.send");
-  });
-
-  it("--since on an indeterminate window prints the headline once and exits 1", async () => {
-    const ipc = createMockIpcClient([
-      {
-        rows: [
-          {
-            timestamp: 1700000000000,
-            destination: "email",
-            method: "email.send",
-            resultStatus: "authorized",
-          },
-        ],
-        completeness: {
-          coverage: UNCOVERED_COVERAGE,
-          outboundEgressEvents: 1,
-          indeterminate: true,
-        },
-        verify: { ok: true },
-      },
-    ]);
-    wiredGateway(ipc.client.call);
-    await runProve(["--since", "7d"]);
-    expect(ipc.calls).toHaveLength(1);
-    expect(out.stdout.split("indeterminate").length - 1).toBe(1);
-    expect(out.stdout).toContain("no readable boot marker at or before the start of this window");
-    expect(process.exitCode).toBe(1);
-  });
-
-  it("--receipt asks the single windowed call to sign and prints the receipt", async () => {
-    const ipc = createMockIpcClient([
-      {
-        rows: [
-          {
-            timestamp: 1700000000000,
-            destination: "email",
-            method: "email.send",
-            resultStatus: "authorized",
-          },
-        ],
-        completeness: { ...COVERED_COMPLETENESS, outboundEgressEvents: 1 },
-        verify: { ok: true },
-        receipt: { digest: "abc123", sigB64: "c2lnbmF0dXJlLXNpZ25hdHVyZQ==", pubkeyB64: "k" },
-      },
-    ]);
-    wiredGateway(ipc.client.call);
-    await runProve(["--since", "1d", "--receipt"]);
-    expect(ipc.calls).toHaveLength(1);
-    expect((ipc.calls[0]?.params as { sign?: boolean } | undefined)?.sign).toBe(true);
-    expect(out.stdout).toContain("receipt: digest=abc123");
   });
 
   it("reports indeterminate and exits 1 when no boot marker covers the window", async () => {

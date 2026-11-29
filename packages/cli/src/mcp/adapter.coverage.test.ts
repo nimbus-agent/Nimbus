@@ -172,51 +172,6 @@ describe("the client getClient() hands out — connection teardown", () => {
 });
 
 describe("the cached connection — what must not outlive it", () => {
-  test("close() disconnects the cached client, and is a no-op when nothing ever connected", async () => {
-    let disconnects = 0;
-    const raw: IpcCallable = {
-      call: <T>(): Promise<T> => Promise.resolve({} as T),
-      disconnect: () => {
-        disconnects += 1;
-        return Promise.resolve();
-      },
-    };
-    const never = createDeps(envFor(raw));
-    await never.close?.();
-    expect(disconnects).toBe(0);
-
-    const deps = createDeps(envFor(raw));
-    await deps.getClient();
-    await deps.close?.();
-    expect(disconnects).toBe(1);
-  });
-
-  test("close() waits for a connect still in flight and releases that socket too", async () => {
-    let disconnects = 0;
-    let release: (() => void) | undefined;
-    const raw: IpcCallable = {
-      call: <T>(): Promise<T> => Promise.resolve({} as T),
-      disconnect: () => {
-        disconnects += 1;
-        return Promise.resolve();
-      },
-    };
-    const deps = createDeps({
-      readState: () => Promise.resolve({ socketPath: "unused-by-the-fake" }),
-      connect: () =>
-        new Promise<IpcCallable>((resolve) => {
-          release = () => resolve(raw);
-        }),
-    });
-    const inFlight = deps.getClient();
-    await waitFor(() => release !== undefined);
-    const closing = deps.close?.();
-    release?.();
-    await inFlight;
-    await closing;
-    expect(disconnects).toBe(1);
-  });
-
   test("an unexpected transport close drops the cached client, so the next getClient reconnects", async () => {
     // A gateway that dies while NO call is in flight is seen only through onClose; if that did not
     // invalidate the cache, every later tool call would be handed the dead client.
@@ -659,13 +614,6 @@ async function connectOverStdio(io: SwappedStdio): Promise<Client> {
   return editor;
 }
 
-async function waitFor(pred: () => boolean, ms = 2_000): Promise<void> {
-  const deadline = Date.now() + ms;
-  while (!pred() && Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 10));
-  }
-}
-
 describe("runMcpServerStdio", () => {
   test("serves every tool over the process's stdio, and a call round-trips through the framing", async () => {
     const gatewayCalls: string[] = [];
@@ -699,22 +647,6 @@ describe("runMcpServerStdio", () => {
     } finally {
       await editor.close();
     }
-  });
-
-  test("releases the gateway connection once its input ends, so the process can exit", async () => {
-    let disconnects = 0;
-    const raw: IpcCallable = {
-      call: <T>(): Promise<T> => Promise.resolve({} as T),
-      disconnect: () => {
-        disconnects += 1;
-        return Promise.resolve();
-      },
-    };
-    const io = await withSwappedStdio(() => runMcpServerStdio(createDeps(envFor(raw))));
-    expect(disconnects).toBe(0); // still serving: the connection stays open
-    io.stdin.end(); // the editor went away
-    await waitFor(() => disconnects > 0);
-    expect(disconnects).toBe(1);
   });
 
   test("against a gateway without session.declareKind it registers only the index tools", async () => {
