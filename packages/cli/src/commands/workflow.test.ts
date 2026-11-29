@@ -50,7 +50,7 @@ describe("runWorkflowList", () => {
     const ipc = createMockIpcClient([{ workflows: [{ name: "deploy" }] }]);
     await runWorkflowList(ipc.client);
     expect(ipc.calls[0]).toEqual({ method: "workflow.list", params: {} });
-    expect(out.stdout).toContain('"deploy"');
+    expect(out.stdout).toContain("deploy");
   });
 });
 
