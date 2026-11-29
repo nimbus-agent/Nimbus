@@ -396,6 +396,25 @@ function Stop-NimbusForInstall {
   return $result
 }
 
+# Exclusive per-install-dir lock: a lock file opened with no sharing and deleted on close, so a
+# second installer for the same directory fails here, before it touches any file, and a crashed
+# installer leaves no stale lock (the OS closes the handle). Dispose the returned stream to release.
+function Lock-NimbusInstallDir {
+  param([string]$InstallDir)
+  $path = Join-Path $InstallDir ".nimbus-install.lock"
+  try {
+    return New-Object System.IO.FileStream(
+      $path,
+      [System.IO.FileMode]::OpenOrCreate,
+      [System.IO.FileAccess]::ReadWrite,
+      [System.IO.FileShare]::None,
+      1,
+      [System.IO.FileOptions]::DeleteOnClose)
+  } catch {
+    throw "Another Nimbus installer is using $InstallDir right now. Wait for it to finish, then re-run this installer. Nothing was changed."
+  }
+}
+
 # All-or-nothing replacement of the files in $Files (an ordered dictionary: file name in
 # $InstallDir -> source path). Phase 1 stages every source beside its target as "<name>.new"; a
 # failure there deletes the staged copies and throws with the install untouched. Phase 2 renames
@@ -434,14 +453,28 @@ function Install-NimbusFilesAtomic {
     }
   } catch {
     $reason = $_.Exception.Message
+    # Every recovery step is checked: a file can be held open again by the time we roll back (a CLI
+    # started after its swap -- Windows will not delete a mapped executable), and claiming "restored"
+    # over a mixed-version directory is exactly the failure this function exists to prevent.
+    $unrestored = @()
     foreach ($s in $swapped) {
       $dest = Join-Path $InstallDir $s.Name
-      if ($s.Placed) { Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue }
-      if ($s.Had -and (Test-Path -LiteralPath ($dest + '.old'))) {
-        Move-Item -LiteralPath ($dest + '.old') -Destination $dest -Force -ErrorAction SilentlyContinue
+      try {
+        if ($s.Placed) { Remove-Item -LiteralPath $dest -Force }
+        if ($s.Had -and (Test-Path -LiteralPath ($dest + '.old'))) {
+          Move-Item -LiteralPath ($dest + '.old') -Destination $dest -Force
+        }
+      } catch {
+        $unrestored += "$($s.Name) ($($_.Exception.Message))"
       }
     }
     foreach ($n in $names) { Remove-Item -LiteralPath (Join-Path $InstallDir ($n + '.new')) -Force -ErrorAction SilentlyContinue }
+    if ($unrestored.Count -gt 0) {
+      # Keep every remaining .old backup: it is the only copy of the previous version.
+      throw ("Could not replace the Nimbus files ($reason), and the rollback is INCOMPLETE for: " +
+        ($unrestored -join '; ') + ". The previous versions are kept as '<name>.old' in $InstallDir. " +
+        "Close every Nimbus process (nimbus stop), then re-run this installer.")
+    }
     throw "Could not replace the Nimbus files ($reason). The previous install was restored; nothing was changed."
   }
   foreach ($n in $names) {
@@ -692,6 +725,11 @@ try {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
   }
 
+  # One installer per install dir, held from before the stop through the swap and its cleanup
+  # (released in the finally below): two installers would share the '<name>.new' / '<name>.old'
+  # paths and could delete each other's staging files and backups.
+  $installLock = Lock-NimbusInstallDir -InstallDir $InstallDir
+
   if ((Test-Path (Join-Path $InstallDir "nimbus.exe")) -and -not $Yes) {
     $answer2 = Read-Host "Existing install detected. Overwrite? [y/N]"
     if ($answer2 -notmatch '^(y|yes)$') { Write-Host "Aborted."; exit 1 }
@@ -769,6 +807,7 @@ public static extern IntPtr SendMessageTimeout(
     Write-Host "  automatically: run 'nimbus start' to use the new version."
   }
 } finally {
+  if ($installLock) { $installLock.Dispose() }
   if ($work -and (Test-Path $work)) {
     Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue
   }

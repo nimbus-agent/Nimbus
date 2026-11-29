@@ -200,3 +200,56 @@ $r = Stop-NimbusForInstall -InstallDir ${psq(install)}
     }
   },
 );
+
+// CodeRabbit on #2225: two installers for one directory share the .new/.old paths, so the
+// install section is serialised by an exclusive lock taken BEFORE the stop step.
+test("the install-dir lock is taken before the stop step and released in the finally", () => {
+  const lockCall = src.indexOf("$installLock = Lock-NimbusInstallDir -InstallDir $InstallDir");
+  const stopCall = src.indexOf("Stop-NimbusForInstall -InstallDir $InstallDir");
+  expect(lockCall).toBeGreaterThan(0);
+  expect(lockCall).toBeLessThan(stopCall);
+  expect(src).toMatch(/\} finally \{\s+if \(\$installLock\) \{ \$installLock\.Dispose\(\) \}/);
+});
+
+test.skipIf(skip)(
+  "a second installer cannot take the lock; it is free again once released",
+  async () => {
+    const root = mkdtempSync(join(tmpdir(), "nimbus-lock-"));
+    try {
+      const script = `${extractFunction("Lock-NimbusInstallDir")}
+$a = Lock-NimbusInstallDir -InstallDir ${psq(root)}
+$second = 'acquired'
+try { $b = Lock-NimbusInstallDir -InstallDir ${psq(root)}; $b.Dispose() } catch { $second = $_.Exception.Message }
+$a.Dispose()
+$existsAfter = Test-Path -LiteralPath (Join-Path ${psq(root)} '.nimbus-install.lock')
+$c = Lock-NimbusInstallDir -InstallDir ${psq(root)}; $c.Dispose()
+@{ second = $second; existsAfter = $existsAfter; third = 'acquired' } | ConvertTo-Json -Compress`;
+      const { out, code } = await runPs(script);
+      expect(code).toBe(0);
+      const r = JSON.parse(out.trim()) as { second: string; existsAfter: boolean; third: string };
+      expect(r.second).toContain("Another Nimbus installer is using");
+      expect(r.existsAfter).toBe(false); // deleted on close: a crashed installer leaves no stale lock
+      expect(r.third).toBe("acquired");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+// CodeRabbit on #2225: a recovery step can fail (a CLI started after its swap holds its image), so
+// the rollback must never claim "restored" then; it keeps the .old backups and says what is left.
+test("a failed rollback step is reported as incomplete and keeps the .old backups", () => {
+  const fn = extractFunction("Install-NimbusFilesAtomic");
+  expect(fn).toContain("$unrestored += ");
+  expect(fn).toContain("the rollback is INCOMPLETE for:");
+  expect(fn).toContain("The previous versions are kept as '<name>.old'");
+  // The recovery moves are no longer silenced.
+  expect(fn).not.toMatch(
+    /Move-Item -LiteralPath \(\$dest \+ '\.old'\) -Destination \$dest -Force -ErrorAction SilentlyContinue/,
+  );
+  // "restored" is claimed only on the path where every recovery step succeeded.
+  const incomplete = fn.indexOf("if ($unrestored.Count -gt 0)");
+  const restored = fn.indexOf("The previous install was restored");
+  expect(incomplete).toBeGreaterThan(0);
+  expect(restored).toBeGreaterThan(incomplete);
+});
