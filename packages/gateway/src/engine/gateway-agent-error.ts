@@ -98,11 +98,23 @@ export class GatewayAgentUnavailableError extends Error {
   override readonly name = "GatewayAgentUnavailableError";
   readonly reason: AgentUnavailableReason;
   readonly provider: AgentProviderName | undefined;
+  private readonly init: AgentUnavailableInit;
 
   constructor(init: AgentUnavailableInit = DEFAULT_AGENT_UNAVAILABLE_INIT) {
     super(buildAgentErrorMessage(init));
     this.reason = init.reason;
     this.provider = init.provider;
+    this.init = init;
+  }
+
+  /**
+   * The demo-root (I41) variant of a no-LLM refusal (`no_api_key`, or `no_route` keeping its named
+   * providers): the demo guidance never says "edit nimbus.toml" / "nimbus stop". Any other reason
+   * is returned unchanged.
+   */
+  asDemo(): GatewayAgentUnavailableError {
+    if (this.reason !== "no_api_key" && this.reason !== "no_route") return this;
+    return new GatewayAgentUnavailableError({ ...this.init, demo: true });
   }
 }
 
@@ -151,8 +163,14 @@ function buildAgentErrorMessage(init: AgentUnavailableInit): string {
       return init.detail === undefined || init.detail === ""
         ? `Could not reach ${provider}. Check your network connection.`
         : `No LLM route answered: ${init.detail}.`;
-    case "no_route":
-      return `${init.detail ?? "no LLM route is available"}. Run: nimbus llm status (shows each route).`;
+    case "no_route": {
+      // Still the no-LLM case every client keys on (NO_LLM_SENTINEL first), now naming what was
+      // down. On a demo root the demo guidance leads (never "edit nimbus.toml" / "nimbus stop").
+      const named = `${init.detail ?? "no LLM route is available"}. Run: nimbus llm status (shows each route).`;
+      return init.demo === true
+        ? `${DEMO_NO_LLM_CONFIGURED_MESSAGE}\n\n${named}`
+        : `${NO_LLM_SENTINEL} ${named}`;
+    }
     case "air_gap":
       return "Air-gap mode is on ([llm] enforce_air_gap = true), so the remote intent classifier was not called. Configure a local model ([llm] local_model with Ollama or llama.cpp) to answer without leaving the machine, or unset enforce_air_gap.";
     case "unknown":

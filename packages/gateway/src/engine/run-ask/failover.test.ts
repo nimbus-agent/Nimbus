@@ -8,7 +8,7 @@ import { LlmRegistry } from "../../llm/registry.ts";
 import { FAILOVER_NOTE_PREFIX } from "../../llm/route-failover.ts";
 import type { LlmRouter, LlmRouterConfig } from "../../llm/router.ts";
 import type { LlmGenerateResult, LlmProvider } from "../../llm/types.ts";
-import { agentErrorFromCaughtError } from "../gateway-agent-error.ts";
+import { agentErrorFromCaughtError, GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
 import { runConversationalAgent } from "../run-conversational-agent.ts";
 import { classifyIntentForAskWithLocalFallback } from "./classify.ts";
 import { withClassifierFailoverNote } from "./failover-note.ts";
@@ -194,5 +194,33 @@ describe("ask failover along [llm].route_priority (OR-P2-FAILOVER)", () => {
     );
     expect(again.reply).toBe(out.reply);
     expect(withClassifierFailoverNote(idle, route, { reply: "r" }).reply).toBe("r");
+  });
+});
+
+describe("the no-route refusal keeps the no-LLM guidance clients key on", () => {
+  const noRoute = (): GatewayAgentUnavailableError =>
+    new GatewayAgentUnavailableError({
+      reason: "no_route",
+      detail: "no LLM route is available: ollama (llama3.2) unreachable",
+    });
+
+  test("a real install: the sentinel first, then the named providers", () => {
+    const msg = noRoute().message;
+    expect(msg.startsWith("Nimbus needs an LLM for this command.")).toBe(true);
+    expect(msg).toContain("ollama (llama3.2) unreachable");
+    expect(msg).not.toContain("network connection");
+  });
+
+  test("a demo root: the demo guidance (never nimbus.toml / nimbus stop) plus the named providers", () => {
+    const msg = noRoute().asDemo().message;
+    expect(msg).toContain("Nimbus needs an LLM for this command. The demo does not configure one.");
+    expect(msg).toContain("ollama (llama3.2) unreachable");
+    expect(msg).not.toContain("nimbus.toml");
+    expect(msg).not.toContain("nimbus stop");
+  });
+
+  test("asDemo leaves an unrelated refusal unchanged", () => {
+    const e = new GatewayAgentUnavailableError({ reason: "rate_limited" });
+    expect(e.asDemo()).toBe(e);
   });
 });

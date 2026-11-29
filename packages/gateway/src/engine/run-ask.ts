@@ -801,10 +801,7 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
  * and a per-client swap had already missed three of those four.
  */
 function demoAwareAskError(p: RunAskParams, e: unknown): unknown {
-  if (isDemo(p) && e instanceof GatewayAgentUnavailableError && e.reason === "no_api_key") {
-    return new GatewayAgentUnavailableError({ reason: "no_api_key", demo: true });
-  }
-  return e;
+  return isDemo(p) && e instanceof GatewayAgentUnavailableError ? e.asDemo() : e;
 }
 
 /**
