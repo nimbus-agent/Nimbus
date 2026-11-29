@@ -1022,7 +1022,7 @@ describe("emitExpertBrief", () => {
     expect(notifications.some((n) => n.method === "expert.briefReady")).toBe(true);
   });
 
-  test("uses configured runner when ctx.runner is provided (non-undefined runner branch)", async () => {
+  test("a configured runner is not called for a brief with no prose to rewrite (non-undefined runner branch)", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     const notifications: Array<{ method: string; params: unknown }> = [];
@@ -1047,7 +1047,7 @@ describe("emitExpertBrief", () => {
     };
     await emitExpertBrief({ topicOrFile: "anything" }, ctx);
     await new Promise<void>((resolve) => setTimeout(resolve, 300));
-    expect(runnerCalled).toBe(true);
+    expect(runnerCalled).toBe(false);
     expect(notifications.some((n) => n.method === "expert.briefReady")).toBe(true);
   });
 

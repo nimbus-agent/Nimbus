@@ -1574,7 +1574,7 @@ describe("runPremortem", () => {
 
     expect(notifications).toHaveLength(1);
     const params = notifications[0]?.params as { brief: string };
-    expect(params.brief).toContain("# LLM-authored brief");
+    expect(params.brief).toContain("no prose to rewrite");
   });
 
   test("emitPremortemBrief notifies premortem.briefReady with markdown and typed findings", async () => {

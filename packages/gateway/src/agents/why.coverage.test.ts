@@ -398,7 +398,7 @@ describe("emitWhyBrief", () => {
     expect(ready["synthesis"]).toEqual({ attempted: false, reason: "disabled" });
   });
 
-  test("a supplied runner is actually used for the synthesis", async () => {
+  test("a supplied runner is not prompted for a brief with no prose (a miss), and the footer says so", async () => {
     const db = freshDb();
     seedIssue(db, Date.now());
     const prompts: string[] = [];
@@ -409,7 +409,8 @@ describe("emitWhyBrief", () => {
       },
     };
     const { ready } = await emitAndCapture(db, runner);
-    expect(prompts).toHaveLength(1);
-    expect(ready["synthesis"]).toEqual({ attempted: false, reason: "no_eligible_provider" });
+    expect(prompts).toHaveLength(0);
+    expect(ready["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
+    expect(String(ready["brief"])).toContain("no prose to rewrite");
   });
 });

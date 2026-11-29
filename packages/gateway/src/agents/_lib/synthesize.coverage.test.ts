@@ -10,12 +10,13 @@
  *   arm is driven through `synthesizeWithRendererForTest`; without it, deleting the
  *   `reservedExtractionFailed` call from `synthesizeInner` would leave every test green.
  */
-import { describe, expect, test } from "bun:test";
 
+import { describe, expect, test } from "bun:test";
 import type { SynthInput } from "./brief-kinds.ts";
 import type { ExpertBrief } from "./findings.ts";
 import type { RenderOpts } from "./render.ts";
 import type { SynthesisRunner } from "./synthesis-llm.ts";
+import { PROSE_LINE, renderWithProse, synthesizeWithProse } from "./synthesize.test-helpers.ts";
 import {
   deterministicRenderForTest,
   synthesize,
@@ -86,7 +87,7 @@ function ignoringOmitReserved(): {
 
 describe("synthesize — provider locality on a used rewrite", () => {
   test("a remote provider's rewrite is labelled remote in the footer and the provenance", async () => {
-    const out = await synthesize(EXPERT, { runner: runnerAnswering("claude-x", true) });
+    const out = await synthesizeWithProse(EXPERT, { runner: runnerAnswering("claude-x", true) });
     expect(out.markdown).toBe("# Expert brief, rewritten\n\n_Synthesized by claude-x (remote)._\n");
     expect(out.markdown).not.toContain("(local)");
     expect(out.provenance).toEqual({
@@ -98,7 +99,7 @@ describe("synthesize — provider locality on a used rewrite", () => {
   });
 
   test("a local provider's rewrite is labelled local", async () => {
-    const out = await synthesize(EXPERT, { runner: runnerAnswering("llama3", false) });
+    const out = await synthesizeWithProse(EXPERT, { runner: runnerAnswering("llama3", false) });
     expect(out.markdown).toBe("# Expert brief, rewritten\n\n_Synthesized by llama3 (local)._\n");
     expect(out.provenance).toEqual({ attempted: true, used: true, model: "llama3", remote: false });
   });
@@ -144,7 +145,7 @@ describe("synthesize — I31: a renderer that ignored omitReserved is never synt
     // honours the flag the very same call prompts once, and the Gaps block is re-attached.
     const { runner, prompts } = countingRunner();
 
-    const out = await synthesizeWithRendererForTest(GAPPED, { runner }, deterministicRenderForTest);
+    const out = await synthesizeWithRendererForTest(GAPPED, { runner }, renderWithProse);
 
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).not.toContain("## Gaps");
@@ -161,7 +162,13 @@ describe("synthesize — I31: a renderer that ignored omitReserved is never synt
     const { render } = ignoringOmitReserved();
     const { runner, prompts } = countingRunner();
 
-    const out = await synthesizeWithRendererForTest(EXPERT, { runner }, render);
+    const out = await synthesizeWithRendererForTest(
+      EXPERT,
+      { runner },
+      (b, o) => `${render(b, o)}
+
+${PROSE_LINE}`,
+    );
 
     expect(prompts).toHaveLength(1);
     expect(out.provenance).toEqual({
