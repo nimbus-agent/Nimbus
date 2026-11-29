@@ -1,0 +1,41 @@
+---
+title: Metabase
+description: Index Metabase dashboards. Read-only.
+---
+
+The Metabase connector indexes dashboard metadata into the local SQLite index and exposes read tools for dashboards. Read-only — there are no write tools.
+
+---
+
+## What's indexed
+
+- **Service id:** `metabase`
+- **Item types:** `metabase:dashboard`
+
+## Authenticate
+
+```bash
+nimbus vault set metabase.url      # your Metabase server URL, e.g. https://metabase.example.com
+nimbus vault set metabase.api_key  # your Metabase API key
+```
+
+Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`). Metabase has no universal SaaS host, so the server URL must be supplied explicitly.
+
+Create an API key in Metabase under **Settings → Admin → Authentication → API keys**.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `metabase_list` | List dashboards (optional `limit`, max 500, default 200). |
+| `metabase_get` | Fetch a single dashboard by integer `id`. |
+| `metabase_search` | Search dashboards by case-insensitive substring match on name and description. |
+
+## Write tools (HITL-gated)
+
+_No write tools — this connector is read-only._
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
