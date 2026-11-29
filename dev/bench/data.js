@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795966753161,
+  "lastUpdate": 1795967201215,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "64be8da89bec3bb5d6affd6ae5d9db5b3ca0f392",
-          "message": "test: make the federation tests pass when run alone on Windows (#1609)\n\n## Summary\n\n`bun test packages/gateway/src/federation/consent-broker.test.ts` and\n`bun test packages/gateway/src/federation/preflight-runner.test.ts` hung\nforever when run on their own on Windows: one core at 100%, no output,\nand the 30 s per-test timeout never fired. The federation directory hung\nas a whole, too. Both files now pass alone on Windows, on Linux, and on\nBun 1.4.2. No production behaviour changes.\n\n## What changed and why\n\n**Root cause.** Each hanging test awaited a promise that only a\ndeliberately unref'd production timer can settle:\n`FederationConsentBroker`'s TTL safety-net, and `runPreflightCommand`'s\nkill timer. On Windows, Bun 1.3.14 drives every JS timer through one\nlibuv timer, and it refs that timer only while some ref'd JS timer\nexists. Its promise wait also does not drain due timers itself, the way\nthe POSIX loop does. With nothing ref'd, every pass of libuv's loop\nreturns before its timer phase. The wait spins, and neither the unref'd\ntimer nor `bun test`'s own per-test timeout ever fires. On Linux, the\nsame Bun fires the timer in about 20 ms. Bun 1.4.2 on Windows no longer\nhangs; the likely upstream fix is oven-sh/bun#34478, first released in\n1.4.0. CI pins Bun 1.3. The files passed in combined runs only because\nan earlier file left a ref'd handle alive that kept the loop running.\n\n**The fix is in the tests.** A new helper, `awaitHoldingEventLoop` in\n`packages/gateway/src/testing/hold-event-loop.ts`, holds one ref'd\ninterval while the await is pending. The production timer stays unref'd\nand is still the only thing that settles the promise. The hold is\nreleased when the promise settles, and at the latest when the test ends,\nthrough `onTestFinished`. A test that times out therefore cannot leak\nthe hold into later tests, where it would hide the same hang.\n\n- `federation/consent-broker.test.ts`: the TTL test awaits through the\nhelper. A new test pins that the TTL timer stays unref'd, with `hasRef()\n=== false`, because the hold makes the TTL test pass with or without the\nunref.\n- `federation/preflight-runner.test.ts`: the timeout test awaits through\nthe helper. Its kill timer's unref is not pinned, because in production\nit changes nothing: the child that timer guards is a ref'd handle until\nit exits. With a real child and no hold, the unref'd 50 ms kill timer\nfired after 68 ms on Windows. The comment now says the hold stands in\nfor the real child's handle, which the fake child does not have.\n- `oncall-push/push-runtime.test.ts`: the 5 s guard in `nextLog()` was\nitself unref'd. A test whose logger was never called therefore hung on\nWindows instead of failing. The guard is now ref'd and cleared when the\nlogger answers.\n- `testing/hold-event-loop.test.ts` pins the helper. It settles a\npromise that only an unref'd timer resolves, and passes a rejection\nthrough unchanged. It holds exactly one ref'd interval while the promise\nis pending and releases it on either path. It also releases the interval\nwhen the test ends with the promise still pending.\n- The `nimbus-testing` skill documents the trap and the helper.\n\n**Corrected comments.** Ten comments said that a timer left pending, or\na running interval, hangs `bun test`; most of them said its teardown, on\nWindows. Measured on Bun 1.3.14 on both Windows and Linux, it does not.\nEach of these probe files exits in about 0.1 s: one that leaves a ref'd\n120 s timeout, one with a running interval, one with 105 pending 10 s\ntimers, and one leaving the real Exec, Share and Federation consent\nbrokers with a request pending. The `afterEach` `clear()` hooks stay,\nnow with the real reason: a ref'd timer left pending keeps the loop\nalive for every later test in the process, and that can hide the hang\nabove. Files: `util/consent-broker.ts`,\n`exec/exec-consent-broker.test.ts`,\n`share/share-consent-broker.test.ts`, the `computer-rpc`, `exec-rpc`,\n`toolgen-rpc` and `allowlist-resolves` tests under `ipc/`,\n`fleet/fleet-scheduler.ts`, `.claude/agents/nimbus-coverage-floor.md`\nand `.claude/agents/nimbus-preflight-guard.md`. Only comments change in\nthese files.\n\nThe two production files touched, `util/consent-broker.ts` and\n`fleet/fleet-scheduler.ts`, change comments only. There is no CHANGELOG\nentry, following earlier test-only hang fixes.\n\n## Verification\n\nWindows 11 and Bun 1.3.14 unless noted. Every hang check ran under a\nhard wall-clock cap.\n\n- **Before the fix:** `consent-broker.test.ts` and\n`preflight-runner.test.ts`, each run alone, HUNG at about 100% of one\ncore. Each file was killed in two runs, at 45 s and at 60 s. `bun test\npackages/gateway/src/federation` HUNG and was killed at 90 s.\n- **After the fix, each file alone:** `consent-broker` 4 pass,\n`preflight-runner` 7 pass, `hold-event-loop` 5 pass, `push-runtime` 16\npass. The three files that use the helper also pass alone on Linux under\nWSL with Bun 1.3.14, and on Windows with Bun 1.4.2.\n- `bun test packages/gateway/src/federation packages/gateway/src/testing\npackages/gateway/src/oncall-push packages/gateway/src/util\npackages/gateway/src/share\npackages/gateway/src/exec/exec-consent-broker.test.ts\npackages/gateway/src/fleet`: 908 pass, 0 fail, 79 files.\n- **The four `ipc` test files with corrected comments, each alone:** 26,\n11, 78 and 3 pass.\n- **Red-proofs.** Each change was restored byte-for-byte afterwards, and\neach hang was killed at a 15-20 s cap.\n- Replacing the helper with a pass-through, or unref'ing its interval,\nbrings the hang back in both federation files.\n  - Removing the production TTL `unref()` fails the new pin.\n  - Removing the `onTestFinished` release fails the new release test.\n- With the real helper, a test that times out while held was followed by\na test that bare-awaits an unref'd timer. Without the release, the\nsecond test passes in the same run, because the leaked hold masks its\nhang. With the release, it hangs, as it does when run alone.\n- With the logger call removed, `push-runtime.test.ts` run alone hung\nbefore its fix. It now fails after 5.0 s with \"logger was never called\nwithin 5s\".\n- **Every file alone:** each of the 1,839 test files under\n`packages/gateway`, `packages/cli` and `scripts` was run alone under a\n120-180 s cap. None hangs. That sweep ran before the helper gained its\n`onTestFinished` release; the three files that import the helper were\nre-run alone after it.\n- **Whole repo, one process:** `bun scripts/run-with-timeout.ts 2400 bun\ntest packages/gateway packages/cli scripts --timeout 60000`. This is the\ncommand the cross-platform CI legs run, with a longer cap. Result:\n27,109 pass, 95 skip, 0 fail, 1,839 files, 402 s. The git-ignored\nWindows sandbox helper was built first.\n- `bun run preflight:fast`: PASSED, all 34 gates. `bun run\ntypecheck:tests`: ok, 478 known errors baselined, 0 new.\n\n## Caveats\n\n- macOS was not checked. Bun's POSIX loop drains due timers on every\ntick, so macOS very likely behaves like Linux.\n- The helper works around a Bun 1.3 bug on Windows. Once CI moves to Bun\n1.4, the helper and the skill section can go.\n- `onTestFinished` throws at module scope and in a `describe` body, so\nthe helper must be called from a test or a hook. On that error the hold\nis released before the error reaches the caller.\n- Not fixed here: `packages/cli/src/commands/tui.test.tsx` and\n`packages/cli/src/commands/serve.test.ts` exit 1 when run alone, because\ntheir own teardown leaks `process.exitCode`. A fresh worktree also fails\nfour toolgen integration tests until the git-ignored sandbox helper is\nbuilt.\n- Several production timers stay ref'd because of this trap; their\ncomments say not to unref them. They are in `util/consent-broker.ts`,\n`engine/delegated-approval-broker.ts`,\n`engine/quorum/quorum-coordinator.ts`, `exec/exec-run.ts` and\n`computer-use/cu-lanes/terminal.ts`. That choice could be revisited with\nthe helper or on Bun 1.4; this PR does not change it.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Added coverage for asynchronous operations that depend on unreferenced\ntimers, including checks that temporary event-loop holds are released\nwhen operations settle or tests end.\n* Updated timer-related tests to verify pending requests and timeout\nbehavior across Windows and Bun 1.3 scenarios.\n* **Documentation**\n* Clarified how pending timers affect later tests and how to clean them\nup.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T07:00:29+03:00",
-          "tree_id": "994014380955afd893afd3919780d9f2d7c8643c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/64be8da89bec3bb5d6affd6ae5d9db5b3ca0f392"
-        },
-        "date": 1791176005667,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 315.1521666999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 315.74523035000675,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 260.18223900000083,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3b71f8d278717b5136b158c1547d3e8d3ed74741",
+          "message": "docs: changelog for the manual-test fix batch (#2217-#2221) (#2224)\n\nThe CHANGELOG entry for the batch of fixes from the manual test pass on\nv11.22.0: #2217, #2218, #2219, #2220 and #2221. All five are merged.\n\nPer the parallel-PR convention, the shared CHANGELOG entry lands in one\nPR after the batch. `docs/README.md` has no dated status line, and these\nare bug fixes, so the status summaries in `CLAUDE.md`, `GEMINI.md` and\n`docs/roadmap.md` stay accurate. Nothing else needs changing.\n\nDocs only: no code, tests or schema.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-29T15:36:05Z",
+          "tree_id": "9f7be3ef67035ff9708783a2eb86bc9e282edb4d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3b71f8d278717b5136b158c1547d3e8d3ed74741"
+        },
+        "date": 1795967196429,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 174.85137374999948,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 175.63509095000444,
             "unit": "ms"
           }
         ]
