@@ -114,7 +114,7 @@ export const DEFAULT_LOCAL_CONTEXT_TOKENS = 8192;
  * `[llm.local.<name>]` key, not a silent default — the default should not cost every `ask`
  * ~16 s and risk a half-finished answer.
  */
-const OLLAMA_DISABLE_THINKING = false;
+const OLLAMA_THINK = false;
 
 export class OllamaProvider implements LlmProvider {
   readonly providerId = "ollama" as const;
@@ -181,7 +181,7 @@ export class OllamaProvider implements LlmProvider {
       prompt: opts.prompt,
       system: opts.systemPrompt,
       stream: false,
-      think: OLLAMA_DISABLE_THINKING,
+      think: OLLAMA_THINK,
       options: {
         num_ctx: this.contextTokens,
         num_predict: opts.maxTokens ?? 2048,
@@ -212,7 +212,7 @@ export class OllamaProvider implements LlmProvider {
       prompt: opts.prompt,
       system: opts.systemPrompt,
       stream: true,
-      think: OLLAMA_DISABLE_THINKING,
+      think: OLLAMA_THINK,
       options: {
         num_ctx: this.contextTokens,
         num_predict: opts.maxTokens ?? 2048,

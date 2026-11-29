@@ -182,7 +182,13 @@ function defaultPath(env: PostmortemEnv, recordId: string): string {
 function synthesisNote(s: DraftReply["synthesis"]): string | undefined {
   if (s === null) return undefined;
   if (s.attempted === false) {
+    if (s.reason === "nothing_to_rewrite") {
+      return "There was no prose to rewrite, so no model was called; this is the deterministic draft.\n";
+    }
     return `No model was used (${safeText(s.reason ?? "unavailable")}); this is the deterministic draft.\n`;
+  }
+  if (s.reason === "unchanged") {
+    return "The model returned the draft unchanged, so nothing was rewritten; this is the deterministic draft.\n";
   }
   if (s.used === true) return `Prose sections rewritten by ${safeText(s.model ?? "the model")}.\n`;
   return `The model's rewrite was not used (${safeText(s.reason ?? "unknown")}); this is the deterministic draft.\n`;

@@ -5,7 +5,7 @@ import { requiredPhrases } from "./brief-contract.ts";
 import type { SynthInput } from "./brief-kinds.ts";
 import type { NegotiateBrief } from "./negotiate-types.ts";
 import type { SynthesisRunner } from "./synthesis-llm.ts";
-import { synthesize } from "./synthesize.ts";
+import { synthesizeWithProse as synthesize } from "./synthesize.test-helpers.ts";
 
 // NOTE the non-empty `gaps`. `## Gaps` is a RESERVED section: with `gaps: []` no reserved
 // block is produced, and the step-8 test below — which asserts `## Gaps` survives a terse

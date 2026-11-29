@@ -11,7 +11,15 @@ function fakeBrief(): ExpertBrief {
     latencyMs: 1,
     gaps: [],
     query: { topicOrFile: "x" },
-    ranked: [],
+    ranked: [
+      {
+        personId: "p1",
+        displayName: "Alice Chen",
+        score: 0.9,
+        confidence: "high",
+        evidence: [],
+      },
+    ],
   };
 }
 

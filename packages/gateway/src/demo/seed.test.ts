@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { runDecisions } from "../agents/decisions.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../config/filesystem-toml.ts";
+import { loadNimbusDecisionsFromConfigDir } from "../config/nimbus-toml/briefs-glossary-decisions.ts";
 import { loadNimbusServiceConfigsFromConfigDir } from "../config/nimbus-toml.ts";
 import { PR_META_VERSION } from "../connectors/pr-meta.ts";
 import { AnnotateError } from "../deployment/annotate.ts";
@@ -20,6 +22,7 @@ import {
 } from "../oncall-push/push-runtime.ts";
 import { NO_NOTIFIER_REASON } from "../oncall-push/push-sinks.ts";
 import { createUnimplementedNotifications } from "../platform/assemble.ts";
+import { BUILTIN_SOURCE_MAPPING } from "../sources/source-mapping.ts";
 import { buildAcmeCorpus } from "./corpus/acme.ts";
 import { DAY, type DemoPerson, MINUTE } from "./corpus/types.ts";
 import { DEMO_SEED_MARKER, DemoSeedRefusedError, fireDemoPage, seedDemoCorpus } from "./seed.ts";
@@ -62,6 +65,27 @@ function count(db: Database, sql: string, params: unknown[] = []): number {
 }
 
 describe("seedDemoCorpus", () => {
+  test("the seeded decisions clear the default [decisions].min_confidence and are not stored twice (BUG-14)", async () => {
+    const { db, configDir, dataDir } = fresh();
+    // `runDecisions` reads `Date.now()` for its window, so the corpus is seeded relative to now.
+    await seedDemoCorpus(db, { configDir, dataDir, nowMs: Date.now() });
+    const floor = loadNimbusDecisionsFromConfigDir(configDir).minConfidence;
+    const brief = await runDecisions(
+      { sinceMs: 90 * DAY },
+      {
+        db,
+        notify: () => {},
+        sessionId: "demo-seed-test",
+        mapping: BUILTIN_SOURCE_MAPPING,
+        defaultMinConfidence: floor,
+      },
+    );
+    expect(brief.entries.length).toBeGreaterThan(0);
+    // Two decisions in the corpus, one row each: a truncated title used to be mined as a second row.
+    expect(count(db, "SELECT COUNT(*) AS n FROM decision_record")).toBe(2);
+    expect(brief.entries.every((e) => !e.statement.endsWith("...."))).toBe(true);
+  });
+
   test("seeds people, items, blame, deployments, and writes the demo nimbus.toml + marker", async () => {
     const { db, configDir, dataDir } = fresh();
     const nowMs = 5 * DAY * 365;

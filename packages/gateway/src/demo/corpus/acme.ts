@@ -679,7 +679,7 @@ const SAM_TODAY_ISSUES: readonly DemoItem[] = [
   },
 ];
 
-/** Glossary (a term needs >= 3 source docs) and decisions (snippet extraction reads "decided"). */
+/** Glossary (>= 3 source docs per term) and decisions ("Decision:" cue scores over the 0.3 default floor). */
 const KNOWLEDGE_MESSAGES: readonly DemoItem[] = [
   message(
     "k1",
@@ -721,14 +721,14 @@ const KNOWLEDGE_MESSAGES: readonly DemoItem[] = [
     "payments-eng",
     "dana",
     -7 * DAY,
-    "We decided to keep the 8s retry ceiling and add a circuit breaker instead of raising it.",
+    "Decision: keep the 8s retry ceiling and add a circuit breaker instead of raising it.",
   ),
   message(
     "k7",
     "ledger",
     "omar",
     -6 * DAY,
-    "We decided to move ledger-worker to at-least-once delivery and dedupe on the idempotency key.",
+    "Decision: move ledger-worker to at-least-once delivery and dedupe on the idempotency key.",
   ),
 ];
 

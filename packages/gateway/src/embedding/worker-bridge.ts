@@ -283,7 +283,7 @@ class EmbeddingWorkerBridge implements EmbeddingRuntime {
       this.backfillRunning = false;
       if (rec["success"] === false) {
         this.logger.warn(
-          { msg: "embedding_backfill_failed" },
+          { msg: "embedding_backfill_failed", error: rec["error"] },
           "embedding backfill did not complete successfully",
         );
       }

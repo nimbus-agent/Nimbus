@@ -12,6 +12,8 @@ import { type RenderOpts, renderGaps } from "./render.ts";
 
 export const UPDATE_TEXT_HEADING = "## Update text";
 export const UPDATE_LEAD_HEADING = "## Lead";
+/** The longest lead (characters) the update keeps; the model is told the same bound. */
+export const UPDATE_LEAD_MAX = 600;
 /** The lead of a render nobody wrote: it never reaches the posted text. */
 export const UPDATE_LEAD_NONE = "_No lead written._";
 

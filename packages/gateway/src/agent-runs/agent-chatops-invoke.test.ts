@@ -278,7 +278,7 @@ describe("buildChatopsAgentInvoker", () => {
       router,
       timeoutMs: 5000,
     });
-    const r = await invoke("why", { ref: "x" });
+    const r = await invoke("ownership", {});
     expect(r).toMatchObject({ ok: true });
     if (r.ok) expect(r.markdown).toContain("CHATOPS-SUPPLIED-MARKER");
   });

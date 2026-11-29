@@ -5,6 +5,7 @@ import { dbRun } from "../db/write.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { readIndexedUserVersion, runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
+import { missingVecTables } from "../index/vec-tables-heal.ts";
 import { createHostActivity } from "../platform/host-activity.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { isAcceptableWorkerOrigin } from "../platform/worker-security.ts";
@@ -33,7 +34,15 @@ function setupDb(dbPath: string): Database {
     backupDir: join(dir, "backups"),
     dbPath,
   });
-  ensureSqliteVecForConnection(db, readIndexedUserVersion(db));
+  const userVersion = readIndexedUserVersion(db);
+  const vecLoaded = ensureSqliteVecForConnection(db, userVersion);
+  const missingVec = vecLoaded ? missingVecTables(db, userVersion) : [];
+  if (missingVec.length > 0) {
+    db.close();
+    throw new Error(
+      `sqlite-vec table(s) missing and could not be recreated: ${missingVec.join(", ")}`,
+    );
+  }
   dbRun(db, "PRAGMA foreign_keys = ON");
   return db;
 }

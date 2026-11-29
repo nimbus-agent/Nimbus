@@ -27,6 +27,50 @@ describe("I31 — disclosure integrity: a synthesized brief never says less than
     expect(out.markdown).toContain("I31-DISCLOSURE-SENTINEL");
   });
 
+  test("I31: the no-prompt and unchanged paths still ship every reserved section", async () => {
+    // BUG-08: a brief with no prose to rewrite is not sent to the model, and a model that returns
+    // the brief unchanged is discarded. Neither may cost the reader a disclosure.
+    const { synthesize } = await import("../agents/_lib/synthesize.ts");
+    const brief: ExpertBrief = {
+      kind: "expert",
+      agentVersion: 1,
+      generatedAt: 0,
+      latencyMs: 0,
+      gaps: [{ category: "empty_index", detail: "I31-NOTHING-TO-REWRITE-SENTINEL" }],
+      query: { topicOrFile: "src/x.ts" },
+      ranked: [],
+    };
+    let prompts = 0;
+    const runner = {
+      run: async (_prompt: string) => {
+        prompts += 1;
+        return { ok: true as const, markdown: "# Expert", model: "m", remote: false };
+      },
+    };
+    const skipped = await synthesize(brief, { runner });
+    expect(prompts).toBe(0);
+    expect(skipped.provenance).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
+    expect(skipped.markdown).toContain("I31-NOTHING-TO-REWRITE-SENTINEL");
+
+    const withFinding: ExpertBrief = {
+      ...brief,
+      ranked: [{ personId: "p", displayName: "Ann", score: 1, confidence: "high", evidence: [] }],
+    };
+    const { deterministicRenderForTest } = await import("../agents/_lib/synthesize.ts");
+    const echo = {
+      run: async (_prompt: string) => ({
+        ok: true as const,
+        markdown: deterministicRenderForTest(withFinding),
+        model: "m",
+        remote: false,
+      }),
+    };
+    const unchanged = await synthesize(withFinding, { runner: echo });
+    expect(unchanged.provenance).toMatchObject({ used: false, reason: "unchanged" });
+    expect(unchanged.markdown).toContain("I31-NOTHING-TO-REWRITE-SENTINEL");
+    expect(unchanged.markdown).not.toContain("Synthesized by");
+  });
+
   test("OR-10-8: the morning briefing never consults a model - no synthesis runner anywhere in its files", async () => {
     const files = [
       ...(await readDirFiles("packages/gateway/src/briefing")),

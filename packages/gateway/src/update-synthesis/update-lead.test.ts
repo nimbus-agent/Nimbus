@@ -137,3 +137,60 @@ describe("draftUpdateWithLead", () => {
     expect(out.synthesis.attempted).toBe(true);
   });
 });
+
+describe("draftUpdateWithLead: a model that wrote no lead says so (BUG-16)", () => {
+  test("a model that rewrites the facts but leaves the placeholder reports no_lead, not used", async () => {
+    const { db, recordId } = await seeded();
+    const plain = draftIncidentUpdate(db, recordId, { audience: "stakeholders", nowMs: 9_000_000 });
+    const out = await draftUpdateWithLead({
+      db,
+      recordId,
+      audience: "stakeholders",
+      nowMs: 9_000_000,
+      runner: runnerSaying("## Lead\n\n_No lead written._\n\n## Known so far\n\nReworded facts."),
+    });
+    expect(out.lead).toBeNull();
+    expect(out.text).toBe(plain.text);
+    expect(out.synthesis).toMatchObject({ attempted: true, used: false, reason: "no_lead" });
+  });
+
+  test("a model that hands back the draft unchanged also reports no_lead", async () => {
+    const { db, recordId } = await seeded();
+    const out = await draftUpdateWithLead({
+      db,
+      recordId,
+      audience: "engineers",
+      nowMs: 9_000_000,
+      runner: {
+        run: async (prompt) => {
+          // The prompt carries the deterministic body between its last two markers; echo it back.
+          const body = prompt.slice(prompt.indexOf("# Incident update"));
+          return { ok: true, markdown: body, model: "m1", remote: false };
+        },
+      },
+    });
+    expect(out.lead).toBeNull();
+    expect(out.synthesis).toMatchObject({ attempted: true, used: false });
+    expect(["no_lead", "unchanged"]).toContain((out.synthesis as { reason?: string }).reason ?? "");
+  });
+
+  test("the model is told to replace the placeholder with one paragraph within the lead bound", async () => {
+    const { db, recordId } = await seeded();
+    let seen = "";
+    await draftUpdateWithLead({
+      db,
+      recordId,
+      audience: "stakeholders",
+      nowMs: 9_000_000,
+      runner: {
+        run: async (prompt) => {
+          seen = prompt;
+          return { ok: false, reason: "provider_error" };
+        },
+      },
+    });
+    expect(seen).toContain("replace the placeholder _No lead written._");
+    expect(seen).toContain("ONE plain paragraph");
+    expect(seen).toContain(`at most ${String(LEAD_MAX)} characters`);
+  });
+});

@@ -52,6 +52,8 @@ const DISCARD_REASON_LABELS: Record<SynthesisDiscardReason, string> = {
   egress_append_failed: "the egress ledger could not be updated",
   contract_violation: "the rewrite dropped a required disclosure",
   empty_result: "the provider returned no usable text",
+  unchanged: "the model returned the brief unchanged",
+  no_lead: "the model wrote no lead paragraph",
 };
 
 /**
@@ -78,6 +80,17 @@ export function withDiscardedSynthesisFooter(
 export function withProvenanceFooter(markdown: string, model: string, remote: boolean): string {
   const locality = remote ? "remote" : "local";
   return `${markdown.trimEnd()}\n\n_Synthesized by ${model} (${locality})._\n`;
+}
+
+const NOTHING_TO_REWRITE_FOOTER =
+  "_Rendered deterministically — this brief has no prose to rewrite, so no synthesis was attempted._";
+
+/** Label the pre-call skip: the rewritable half of the brief held nothing but headings and notes. */
+export function withNothingToRewriteFooter(markdown: string): string {
+  return `${markdown.trimEnd()}
+
+${NOTHING_TO_REWRITE_FOOTER}
+`;
 }
 
 const RESERVED_EXTRACTION_FAILED_FOOTER =

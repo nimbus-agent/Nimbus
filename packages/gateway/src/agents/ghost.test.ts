@@ -425,9 +425,14 @@ describe("runGhost", () => {
     expect(res.sessionId).toBe("s-llm");
     await waitForNotify(() => events.some((e) => e.method === "ghost.briefReady"));
     expect(events.some((e) => e.method === "ghost.briefReady")).toBe(true);
-    // synthesize() calls opts.runner.run whenever opts.runner is defined (regardless of
-    // findings count) — verify the runner was actually invoked via the injected synthesizer.
-    expect(runnerCalls).toBeGreaterThanOrEqual(1);
+    // An empty ghost brief has no prose, so synthesize() does not prompt the injected runner and
+    // the brief goes out deterministic with the "nothing to rewrite" provenance.
+    expect(runnerCalls).toBe(0);
+    const ready = events.find((e) => e.method === "ghost.briefReady");
+    expect((ready?.params as { synthesis: unknown } | undefined)?.synthesis).toEqual({
+      attempted: false,
+      reason: "nothing_to_rewrite",
+    });
     db.close();
   });
 

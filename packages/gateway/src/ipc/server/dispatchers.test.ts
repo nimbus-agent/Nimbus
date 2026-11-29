@@ -351,9 +351,9 @@ describe("tryDispatchAgentsRpc", () => {
     const llmRegistry = makeLlmRegistry(fakeLocalOllamaProvider("SOCKET-SYNTHESIS-MARKER"));
     const { ctx, notifications } = makeCtx({ localIndex, llmRegistry });
 
-    await tryDispatchAgentsRpc(ctx, "agents.expert", { topicOrFile: "x" }, "test-client");
+    await tryDispatchAgentsRpc(ctx, "agents.ownership", {}, "test-client");
 
-    const params = await waitForNotification(notifications, "expert.briefReady");
+    const params = await waitForNotification(notifications, "ownership.briefReady");
     expect(params?.["brief"]).toContain("SOCKET-SYNTHESIS-MARKER");
     // The model name reported comes from LlmRouterConfig.localModel, not the provider's own
     // `modelUsed` — see LlmRouter.modelNameFor.
@@ -383,9 +383,9 @@ describe("tryDispatchAgentsRpc", () => {
     // config a fresh `nimbus init` install has, before anyone touches nimbus.toml.
     const { ctx, notifications } = makeCtx({ localIndex, llmRegistry });
 
-    await tryDispatchAgentsRpc(ctx, "agents.expert", { topicOrFile: "x" }, "test-client");
+    await tryDispatchAgentsRpc(ctx, "agents.ownership", {}, "test-client");
 
-    const params = await waitForNotification(notifications, "expert.briefReady");
+    const params = await waitForNotification(notifications, "ownership.briefReady");
     // "local" refuses a resolved REMOTE provider — no_eligible_provider, never "used".
     expect(params?.["synthesis"]).toMatchObject({
       attempted: false,

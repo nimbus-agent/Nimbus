@@ -273,7 +273,7 @@ describe("emitCatchupBrief", () => {
     expect(ready["synthesis"]).toEqual({ attempted: false, reason: "disabled" });
   });
 
-  test("a supplied runner is used for the synthesis", async () => {
+  test("a supplied runner is not prompted for an empty brief (nothing to rewrite)", async () => {
     const db = freshDb();
     let calls = 0;
     const runner: SynthesisRunner = {
@@ -283,7 +283,7 @@ describe("emitCatchupBrief", () => {
       },
     };
     const { ready } = await emitAndCapture(db, runner);
-    expect(calls).toBe(1);
-    expect(ready["synthesis"]).toEqual({ attempted: false, reason: "no_eligible_provider" });
+    expect(calls).toBe(0);
+    expect(ready["synthesis"]).toEqual({ attempted: false, reason: "nothing_to_rewrite" });
   });
 });

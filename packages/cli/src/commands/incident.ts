@@ -146,7 +146,13 @@ type SynthesizedReply = {
 /** The note under a model-assisted investigation: what the model did, or why this is the deterministic one. */
 function synthesisNote(s: SynthesizedReply["synthesis"]): string {
   if (s.attempted === false) {
+    if (s.reason === "nothing_to_rewrite") {
+      return "There was no prose to rewrite, so no model was called; this is the deterministic investigation.";
+    }
     return `No model was used (${stripTerminalText(s.reason ?? "unavailable")}); this is the deterministic investigation.`;
+  }
+  if (s.reason === "unchanged") {
+    return "The model returned the investigation unchanged, so nothing was rewritten; this is the deterministic investigation.";
   }
   if (s.used === true) {
     return `Prose sections rewritten by ${stripTerminalText(s.model ?? "the model")}. Actions, leads, gaps and freshness are the index's own.`;

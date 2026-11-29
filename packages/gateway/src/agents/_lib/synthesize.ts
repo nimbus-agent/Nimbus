@@ -1,5 +1,4 @@
 import type { NimbusPersonaToml } from "../../config/persona.ts";
-import { personaDirective } from "../../engine/persona.ts";
 import { wrapToolOutput } from "../../engine/tool-output-envelope.ts";
 import { contractViolations } from "./brief-contract.ts";
 import { assertNeverBrief, type SynthInput } from "./brief-kinds.ts";
@@ -45,9 +44,12 @@ import {
   withDeterministicFooter,
   withDiscardedSynthesisFooter,
   withNoEligibleProviderFooter,
+  withNothingToRewriteFooter,
   withProvenanceFooter,
   withReservedExtractionFailedFooter,
 } from "./synthesis-footers.ts";
+import { hasRewritableProse, unchangedFromDeterministic } from "./synthesis-guards.ts";
+import { synthesisInstructionsFor } from "./synthesis-instructions.ts";
 import {
   redactedErrorDetail,
   type SynthesisAttempt,
@@ -64,7 +66,9 @@ export type SynthesisDiscardReason =
   | "contract_violation"
   | "egress_append_failed"
   | "provider_error"
-  | "empty_result";
+  | "empty_result"
+  | "unchanged"
+  | "no_lead";
 
 /**
  * Why a synthesized rewrite was — or was not — used, reported on the `briefReady` notification
@@ -80,7 +84,14 @@ export type SynthesisDiscardReason =
  * `SynthesisAttempt` that still must not reach the reader as a brief.
  */
 export type SynthesisProvenance =
-  | { attempted: false; reason: "disabled" | "no_eligible_provider" | "reserved_extraction_failed" }
+  | {
+      attempted: false;
+      reason:
+        | "disabled"
+        | "no_eligible_provider"
+        | "reserved_extraction_failed"
+        | "nothing_to_rewrite";
+    }
   | { attempted: true; used: true; model: string; remote: boolean; persona?: NimbusPersonaToml }
   | {
       attempted: true;
@@ -214,7 +225,10 @@ export async function synthesize(
   brief: SynthInput,
   opts: SynthesizeOpts = {},
 ): Promise<SynthesisOutcome> {
-  const outcome = await synthesizeInner(brief, opts);
+  return withPersona(await synthesizeInner(brief, opts), opts);
+}
+
+function withPersona(outcome: SynthesisOutcome, opts: SynthesizeOpts): SynthesisOutcome {
   const persona = opts.runner?.persona;
   if (persona === undefined || !outcome.provenance.attempted) {
     return outcome;
@@ -232,12 +246,12 @@ export async function synthesize(
  * unit-tested on its own, but deleting its call would leave every test green. Production never
  * passes a renderer; `synthesize` uses the default.
  */
-export function synthesizeWithRendererForTest(
+export async function synthesizeWithRendererForTest(
   brief: SynthInput,
   opts: SynthesizeOpts,
   render: BriefRenderer,
 ): Promise<SynthesisOutcome> {
-  return synthesizeInner(brief, opts, render);
+  return withPersona(await synthesizeInner(brief, opts, render), opts);
 }
 
 async function synthesizeInner(
@@ -269,6 +283,16 @@ async function synthesizeInner(
     return {
       markdown: withReservedExtractionFailedFooter(deterministic),
       provenance: { attempted: false, reason: "reserved_extraction_failed" },
+    };
+  }
+
+  // Nothing for a model to rewrite (an empty window, a glossary list whose entries all sit in the
+  // reserved `## Terms`): do not prompt, and do not stamp a model's name on text it never touched.
+  // The model would only invent prose around the reserved blocks it is shown in the JSON.
+  if (!hasRewritableProse(body)) {
+    return {
+      markdown: withNothingToRewriteFooter(deterministic),
+      provenance: { attempted: false, reason: "nothing_to_rewrite" },
     };
   }
 
@@ -377,6 +401,15 @@ async function synthesizeInner(
 
   const reassembled = joinReserved(strippedBody, reservedBlocks);
 
+  // The model handed back what the deterministic render already says. Calling that "Synthesized
+  // by <model>" is a false provenance claim, so it is reported as discarded, not used.
+  if (unchangedFromDeterministic(deterministic, reassembled)) {
+    return {
+      markdown: withDiscardedSynthesisFooter(deterministic, "unchanged"),
+      provenance: { attempted: true, used: false, reason: "unchanged" },
+    };
+  }
+
   const violations = contractViolations(brief, reassembled);
   if (violations.length > 0) {
     return {
@@ -394,61 +427,4 @@ async function synthesizeInner(
     markdown: withProvenanceFooter(reassembled, attempt.model, attempt.remote),
     provenance: { attempted: true, used: true, model: attempt.model, remote: attempt.remote },
   };
-}
-
-/** Strip the leading `#`s off a reserved heading literal (`"## Gaps"` → `"Gaps"`) for prose. */
-function bareHeading(heading: string): string {
-  return heading.replace(/^#+\s*/, "");
-}
-
-/**
- * Join heading names into "`A`, `B`, or `C`" (Oxford-comma-free, matching this file's existing
- * prose style) — or just "`A`" for the common one-heading case (fourteen of sixteen kinds;
- * `glossary` reserves two and `negotiate` three).
- *
- * That parenthetical read "fourteen of fifteen" before `standup` landed, and was already wrong by
- * one: with fifteen kinds, `glossary` and `negotiate` left THIRTEEN reserving exactly one heading.
- * Derived from `RESERVED_HEADINGS_BY_KIND` rather than incremented, since bumping a number that
- * was never right just carries the error forward — which is what a mechanical fifteen-to-sixteen
- * sweep of this file's prose did on the first pass.
- */
-function formatHeadingList(names: readonly string[]): string {
-  const quoted = names.map((n) => `\`${n}\``);
-  if (quoted.length <= 1) return quoted.join("");
-  const last = quoted.at(-1) ?? "";
-  // No Oxford comma at two items: glossary reserves exactly two (`Terms`, `Gaps`) and read
-  // "a `Terms`, or `Gaps` section", which is not a sentence.
-  if (quoted.length === 2) return `${quoted[0] ?? ""} or ${last}`;
-  return `${quoted.slice(0, -1).join(", ")}, or ${last}`;
-}
-
-/**
- * The reserved-section instruction, derived from `reservedHeadingsFor(brief)` rather than a
- * single hardcoded sentence. Global text naming `Sources`/`Evidence not available from the
- * index` for every kind was a real regression (I31 fix-round): only `negotiate` reserves those
- * two — `RESERVED_HEADINGS_BY_KIND` is per-kind precisely so a kind that legitimately renders
- * its own `## Sources` (glossary's term-mode citation rows, `render.ts`) is not gagged by a
- * blanket instruction meant for a section it does not own. For every other kind this reduces
- * to exactly "Gaps".
- */
-function synthesisInstructionsFor(brief: SynthInput, persona?: NimbusPersonaToml): string {
-  const names = reservedHeadingsFor(brief).map(bareHeading);
-  const list = formatHeadingList(names);
-  const pronoun = names.length === 1 ? "it" : "them";
-  const lines = [
-    "You are presenting structured findings from a Nimbus built-in agent.",
-    "Rewrite the deterministic Markdown into a more readable brief.",
-    "Rules:",
-    "- Never invent evidence rows; only paraphrase or reorder what is already in the JSON.",
-    "- Keep all section headings.",
-    `- Do not write a ${list} section: ${names.length === 1 ? "it is" : "they are"} appended verbatim after your rewrite. The JSON still lists ${pronoun} so your prose does not contradict ${pronoun}.`,
-    "- If the JSON contains zero ranked findings, say so plainly; do not pad.",
-    "- Output Markdown only — no preamble, no code fences around the whole answer.",
-  ];
-  // Persona LAST, so a style directive can never be read as overriding a content rule above
-  // it. D6 guarantees no persona directive tells the model to omit anything, so this cannot
-  // weaken the reserved-heading rule regardless of position — the ordering is belt and braces.
-  const directive = personaDirective(persona);
-  if (directive !== "") lines.push("", `Style: ${directive}`);
-  return lines.join("\n");
 }

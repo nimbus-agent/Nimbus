@@ -243,16 +243,16 @@ export class EmbeddingWorkerCore {
   }
 
   private async runBackfill(pipeline: EmbeddingWorkerPipeline): Promise<void> {
-    let success = false;
     try {
       await pipeline.backfillAll((done, total) => {
         this.sendToMain({ type: "backfill_progress", done, total });
       });
-      success = true;
-    } catch {
-      /* best-effort */
+    } catch (err) {
+      // Best-effort, but never silent: the reason rides on `backfill_done` so the bridge can log it.
+      this.sendToMain({ type: "backfill_done", success: false, error: errMessage(err) });
+      return;
     }
-    this.sendToMain({ type: "backfill_done", success });
+    this.sendToMain({ type: "backfill_done", success: true });
   }
 
   private async runEmbedTexts(

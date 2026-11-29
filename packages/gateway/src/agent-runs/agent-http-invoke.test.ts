@@ -350,8 +350,8 @@ describe("buildAgentHttpInvoker — the synthesis runner (Task 6: production wir
     const router = fakeLocalRouter("HTTP-SUPPLIED-MARKER");
 
     const out = await buildAgentHttpInvoker({ db, runs, configDir, router })(
-      "why",
-      { ref: "x" },
+      "ownership",
+      {},
       "chrome",
     );
     if (!out.ok) throw new Error("unreachable");
@@ -368,8 +368,8 @@ describe("buildAgentHttpInvoker — the synthesis runner (Task 6: production wir
     const db = freshDb();
     const runs = makeRuns();
     const out = await buildAgentHttpInvoker({ db, runs, router: undefined })(
-      "why",
-      { ref: "x" },
+      "ownership",
+      {},
       "chrome",
     );
     if (!out.ok) throw new Error("unreachable");
@@ -385,8 +385,8 @@ describe("buildAgentHttpInvoker — the synthesis runner (Task 6: production wir
     const db = freshDb();
     const runs = makeRuns();
     const out = await buildAgentHttpInvoker({ db, runs, router: fakeRemoteRouter() })(
-      "why",
-      { ref: "x" },
+      "ownership",
+      {},
       "chrome",
     );
     if (!out.ok) throw new Error("unreachable");
