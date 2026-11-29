@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { isConnectorConnected } from "../../db/connector-connected.ts";
 import type { GapNote } from "./findings.ts";
 
 const ENTITY_TYPE_REMEDIATIONS: Readonly<Record<string, string>> = Object.freeze({
@@ -30,13 +31,10 @@ export function detectEmptyIndex(db: Database): GapNote | null {
 }
 
 export function detectMissingConnector(db: Database, service: string): GapNote | null {
-  const row = db
-    .query("SELECT 1 AS n FROM sync_state WHERE connector_id = ? LIMIT 1")
-    .get(service) as { n?: number } | null;
-  if (row !== null) return null;
+  if (isConnectorConnected(db, service)) return null;
   return {
     category: "missing_connector",
-    detail: `No sync_state row for service \`${service}\`.`,
+    detail: `Service \`${service}\` is not connected (no configured credential).`,
     remediation: `Run \`nimbus connector auth ${service}\` to register and sync.`,
   };
 }

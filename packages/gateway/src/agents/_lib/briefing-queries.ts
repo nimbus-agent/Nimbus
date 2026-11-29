@@ -6,6 +6,7 @@ import {
   type DueService,
   dueInstant,
 } from "../../briefing/briefing-due.ts";
+import { connectedSyncTime } from "../../db/connector-connected.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 import { selectActiveAssignedIncidents, selectAllActiveIncidents } from "./oncall-queries.ts";
@@ -581,13 +582,11 @@ export type ServiceFreshness = {
   readonly lastSyncMs: number | null;
 };
 
-/** A service is "connected" when it has a `sync_state` row; `lastSyncMs` is its `last_sync_at`. */
+/** "Connected" is `isConnectorConnected` (a row alone is not enough); `lastSyncMs` is `last_sync_at`. */
 export function serviceFreshness(db: Database, ids: readonly string[]): ServiceFreshness[] {
   const out: ServiceFreshness[] = [];
-  const q = db.query("SELECT last_sync_at FROM sync_state WHERE connector_id = ? LIMIT 1");
   for (const id of ids) {
-    const row = q.get(id) as { last_sync_at: number | null } | null;
-    out.push({ id, connected: row !== null, lastSyncMs: row?.last_sync_at ?? null });
+    out.push({ id, ...connectedSyncTime(db, id) });
   }
   return out;
 }

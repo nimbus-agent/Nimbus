@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { connectedSyncTime } from "../db/connector-connected.ts";
 
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import type { ActionEventKind } from "./action-links.ts";
@@ -347,11 +348,7 @@ export type InvestigateInput = {
 };
 
 function freshnessOf(db: Database): Investigation["freshness"] {
-  const q = db.query("SELECT last_sync_at FROM sync_state WHERE connector_id = ? LIMIT 1");
-  return FRESHNESS_SERVICES.map((service) => {
-    const row = q.get(service) as { last_sync_at: number | null } | null;
-    return { service, connected: row !== null, lastSyncMs: row?.last_sync_at ?? null };
-  });
+  return FRESHNESS_SERVICES.map((service) => ({ service, ...connectedSyncTime(db, service) }));
 }
 
 function relatedOf(db: Database, row: RecordRow): Investigation["relatedOpen"] {
