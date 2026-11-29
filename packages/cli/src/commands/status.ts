@@ -1,4 +1,5 @@
 import { IPCClient } from "../ipc-client/index.ts";
+import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
@@ -334,7 +335,17 @@ export async function runStatus(args: string[]): Promise<void> {
 
   const client = new IPCClient(state.socketPath);
   try {
-    await client.connect();
+    try {
+      await client.connect();
+    } catch {
+      // A state file whose socket nothing listens on: the gateway crashed or was killed. Say so
+      // in the words every other command uses, naming the stale pid, instead of the raw
+      // `connect ENOENT` pipe error (P2-15). Still a failure: exit 1, nothing on stdout.
+      throw new Error(
+        `${gatewayNotRunningMessage(paths.demo === true)}\n` +
+          `  gateway.json names pid ${String(state.pid)}, but nothing is listening on ${state.socketPath} (stale state file).`,
+      );
+    }
     await runStatusImpl(client, state, { wantDrift, verbose, json });
   } finally {
     await client.disconnect().catch(() => {});

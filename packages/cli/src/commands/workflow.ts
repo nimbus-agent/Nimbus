@@ -52,9 +52,11 @@ export async function runWorkflowSave(client: IPCClient, rest: string[]): Promis
   const content = readFileSync(file, "utf8");
   const parsed = parseWorkflowFileContent(content, file);
   if (parsed.name !== name) {
-    console.warn(
-      `Note: file declares name "${parsed.name}"; saving under CLI name "${name}" as requested.`,
-    );
+    const origin =
+      parsed.nameSource === "file"
+        ? `file declares name "${parsed.name}"`
+        : `file has no name; "${parsed.name}" is its file name`;
+    console.warn(`Note: ${origin}; saving under CLI name "${name}" as requested.`);
   }
   let desc: string | null = null;
   if (description !== undefined && description !== "") {

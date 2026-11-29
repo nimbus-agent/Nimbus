@@ -372,6 +372,10 @@ export async function runTailCommand(
   client.onNotification("connector.healthChanged", onEvent("connector.healthChanged"));
   client.onNotification("gateway.event", onEvent("gateway.event"));
 
+  // Follow-only streams are silent until an event arrives, which reads as a hang. Say so on
+  // stderr (stdout stays the event stream, so a pipe or `--json` consumer sees nothing extra).
+  deps.writeErr("Following gateway events (Ctrl-C to stop)…\n");
+
   await new Promise<void>((resolve) => {
     // Listeners are REMOVED on every exit path. `process` outlives this promise, so leaving them
     // attached leaks one handler per invocation — invisible for a one-shot CLI, a real leak for

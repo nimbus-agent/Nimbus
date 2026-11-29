@@ -786,7 +786,7 @@ describe("nimbus status --json", () => {
       },
     });
 
-    await expect(runStatus(["--json"])).rejects.toThrow("connect ENOENT");
+    await expect(runStatus(["--json"])).rejects.toThrow(/Gateway is not running/);
     expect(called).toBe(false);
     // Nothing on stdout — not a document, not a fragment, not a newline.
     expect(out.stdout).toBe("");
@@ -806,7 +806,7 @@ describe("nimbus status --json", () => {
       },
     });
 
-    await expect(runStatus([])).rejects.toThrow("connect ECONNREFUSED");
+    await expect(runStatus([])).rejects.toThrow(/Gateway is not running/);
     expect(out.stdout).toBe("");
     // The human "state exists but IPC failed" line belongs to the ping-failure
     // case, NOT to a stale state file — it is not printed here.
