@@ -182,7 +182,7 @@ export function deps(
     ...(assertLaunchable === undefined ? {} : { assertLaunchable }),
     ...(resolveBrowserPath === undefined ? {} : { resolveBrowserPath }),
     ...(openLane === undefined ? {} : { openLane }),
-    ...(lanes?.browser ?? {}),
+    ...lanes?.browser,
   };
   const terminal: CuTerminalSeams = {
     defaultShellId: "sh",
@@ -205,7 +205,7 @@ export function deps(
     }),
     assertLaunchable: () => null,
     openLane: async () => terminalLaneStub(spy),
-    ...(lanes?.terminal ?? {}),
+    ...lanes?.terminal,
   };
   const full: CuGateDeps = {
     config: { ...DEFAULT_NIMBUS_COMPUTER_USE_TOML, enabled: true, allowedLanes: ["browser"] },

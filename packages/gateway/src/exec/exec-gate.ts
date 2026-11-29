@@ -112,6 +112,31 @@ function audit(
 }
 
 /**
+ * Step 6 of {@link runExecution}: the owner's consent on the exact body and the resolved grants.
+ * Returns the refusal (audited) when the owner said No or nobody answered, `null` when approved.
+ * A prompt nobody answered is `no_answer`, never `denied_by_owner` (OR-P2-NOTTY, I4).
+ */
+async function ownerConsentPhase(
+  deps: ExecGateDeps,
+  input: ExecApprovalInput,
+): Promise<ExecGateOutcome | null> {
+  const verdict = await deps.requestApproval(input);
+  if (verdict === true || verdict === "approved") return null;
+  const logged = {
+    executionId: input.executionId,
+    runtime: input.runtime,
+    codeBody: input.codeBody,
+    grants: input.grants,
+  };
+  if (verdict === "no_answer") {
+    audit(deps, "rejected", "no_answer", { ...logged, reason: NO_ANSWER_REASON });
+    return { status: "no_answer" };
+  }
+  audit(deps, "rejected", "denied_by_owner", logged);
+  return { status: "denied" };
+}
+
+/**
  * The ONE path from user-supplied code to a running process (invariant I33, static rule D23).
  *
  * The ORDER is load-bearing. Every refusal that can be decided WITHOUT the owner happens before
@@ -224,7 +249,7 @@ export async function runExecution(
     };
 
     // 6. Owner consent on the exact body + the RESOLVED capability set.
-    const verdict = await deps.requestApproval({
+    const notApproved = await ownerConsentPhase(deps, {
       executionId,
       runtime: runtime.id,
       codeBody,
@@ -232,25 +257,7 @@ export async function runExecution(
       wallClockMs,
       cwd: req.cwd,
     });
-    if (verdict === "no_answer") {
-      audit(deps, "rejected", "no_answer", {
-        executionId,
-        runtime: runtime.id,
-        codeBody,
-        grants,
-        reason: NO_ANSWER_REASON,
-      });
-      return { status: "no_answer" };
-    }
-    if (verdict !== true && verdict !== "approved") {
-      audit(deps, "rejected", "denied_by_owner", {
-        executionId,
-        runtime: runtime.id,
-        codeBody,
-        grants,
-      });
-      return { status: "denied" };
-    }
+    if (notApproved !== null) return notApproved;
 
     approvedAt = codeBody;
 

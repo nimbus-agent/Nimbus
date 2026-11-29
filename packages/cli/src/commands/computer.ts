@@ -13,10 +13,7 @@ import {
   requireOwnerTerminal,
   type TtyState,
 } from "../lib/owner-terminal.ts";
-import {
-  type ParsedComputerTerminalArgs,
-  parseComputerTerminalArgs,
-} from "./computer-terminal-args.ts";
+import { parseComputerTerminalArgs } from "./computer-terminal-args.ts";
 
 /**
  * Distinct exit codes for the outcomes a wrapper script needs to tell apart, mirroring `exec.ts`'s
@@ -834,7 +831,10 @@ async function runComputerBrowser(args: string[], deps: RunComputerDeps): Promis
   }));
 }
 
-export { type ParsedComputerTerminalArgs, parseComputerTerminalArgs };
+export {
+  type ParsedComputerTerminalArgs,
+  parseComputerTerminalArgs,
+} from "./computer-terminal-args.ts";
 
 /**
  * `nimbus computer terminal` — opens a sandboxed shell session and watches it.

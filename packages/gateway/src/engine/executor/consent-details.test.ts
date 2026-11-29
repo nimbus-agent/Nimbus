@@ -53,12 +53,12 @@ describe("consentDetailsLines", () => {
     const out = text({
       note: "x\nType: forged",
       esc: "a\u001b[2Jb",
-      bidi: "a‮b",
+      bidi: "a\u202eb",
       "bad\nkey": "v",
     });
     expect(out.split("\n")).toHaveLength(5);
     expect(out).not.toContain("\u001b");
-    expect(out).not.toContain("‮");
+    expect(out).not.toContain("\u202e");
     expect(out).toContain('note: "x\\nType: forged"');
     expect(out).toContain('"bad\\nkey": v');
   });

@@ -40,9 +40,9 @@ describe("the owner-prompt bound", () => {
   test("an answer before the bound wins, and the late timer does nothing", async () => {
     const c = coordinator(60);
     const p = c.requestConsent("a", { requestId: "r1", prompt: "p" });
-    expect(c.handleRespond("a", { requestId: "r1", approved: true, answerSource: "human" })).toBe(
-      null,
-    );
+    expect(
+      c.handleRespond("a", { requestId: "r1", approved: true, answerSource: "human" }),
+    ).toBeNull();
     await expect(p).resolves.toEqual({ approved: true, answerSource: "human" });
     await new Promise((r) => setTimeout(r, 100));
     expect(c.pendingCount()).toBe(0);
