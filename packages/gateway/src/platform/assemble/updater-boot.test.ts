@@ -220,6 +220,10 @@ describe("wireUpdaterIntoIpc", () => {
     const f = fakeIpc();
     wireUpdaterIntoIpc(paths.configDir, f.ipc, logger, db);
     expect(f.updaters).toHaveLength(0);
+    // The reason names the env override, never "enabled = false in nimbus.toml" (the file says true).
+    expect(f.reasons).toEqual([
+      "self-update is off (NIMBUS_UPDATER_DISABLE=1 in the gateway's environment)",
+    ]);
   });
 
   it("builds no updater for a package-manager install (self-update is the manager's job)", () => {

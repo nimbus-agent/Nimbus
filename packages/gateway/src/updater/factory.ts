@@ -5,6 +5,7 @@ import {
 } from "@nimbus-dev/sdk";
 import type { Logger } from "pino";
 import type { NimbusUpdaterToml } from "../config/nimbus-toml.ts";
+import { processEnvGet } from "../platform/env-access.ts";
 import { readMsiInstalledMarker } from "../platform/msi-install-marker.ts";
 import { derivePlatformTarget } from "./platform-target.ts";
 import { loadUpdaterPublicKey } from "./public-key.ts";
@@ -56,7 +57,13 @@ export function createUpdaterFromConfig(args: CreateUpdaterFromConfigArgs): Upda
   };
 
   if (!updaterCfg.enabled) {
-    return unavailable("self-update is off ([updater] enabled = false in nimbus.toml)");
+    // `parseNimbusUpdaterToml` forces `enabled = false` for this env var whatever the file says,
+    // so name the actual cause rather than blaming nimbus.toml.
+    return unavailable(
+      processEnvGet("NIMBUS_UPDATER_DISABLE") === "1"
+        ? "self-update is off (NIMBUS_UPDATER_DISABLE=1 in the gateway's environment)"
+        : "self-update is off ([updater] enabled = false in nimbus.toml)",
+    );
   }
 
   const channel = effectiveChannel(
