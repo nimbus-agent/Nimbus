@@ -17,6 +17,23 @@ function coordinator(timeoutMs: number): ConsentCoordinatorImpl {
 }
 
 describe("the owner-prompt bound", () => {
+  test("a request nobody awaits times out without an unhandled rejection", async () => {
+    const c = coordinator(10);
+    let unhandled = 0;
+    const onUnhandled = (): void => {
+      unhandled += 1;
+    };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      void c.requestConsent("a", { requestId: "abandoned", prompt: "p" });
+      await new Promise((r) => setTimeout(r, 40));
+      expect(c.pendingCount()).toBe(0);
+      expect(unhandled).toBe(0);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
+  });
+
   test("is one fixed constant", () => {
     expect(OWNER_PROMPT_TIMEOUT_MS).toBe(120_000);
   });

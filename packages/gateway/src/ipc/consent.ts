@@ -198,7 +198,7 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
     confirmText: string | undefined,
     toResult: (answer: ConsentAnswer) => T,
   ): Promise<T> {
-    return new Promise<T>((resolveResult, reject) => {
+    const request = new Promise<T>((resolveResult, reject) => {
       const resolve = (answer: ConsentAnswer): void => {
         resolveResult(toResult(answer));
       };
@@ -261,6 +261,11 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
       // the broadcast above omits `prompt`. A no-op until wiring sets a notifier; never throws.
       notifyApprovalPending({ source: "executor", actionType });
     });
+    // A request whose caller stopped waiting (a dropped turn, an abandoned test) still times out
+    // after the owner-prompt bound; mark its rejection handled so that is never an unhandled
+    // rejection in whatever runs next. A caller that awaits `request` still receives it.
+    request.catch(() => {});
+    return request;
   }
 
   handleRespond(clientId: string, params: unknown): { code: number; message: string } | null {
