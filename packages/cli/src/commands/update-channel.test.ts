@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { readMsiInstalledMarker, resolveUpdateChannel } from "./update-channel.ts";
+import { readMsiInstalledMarker, regExePath, resolveUpdateChannel } from "./update-channel.ts";
 
 describe("resolveUpdateChannel", () => {
   it("honours msi when the MSI's registry marker corroborates it", () => {
@@ -61,6 +61,16 @@ describe("readMsiInstalledMarker", () => {
     // Linux/macOS have no `reg` (status null → false); on Windows the answer depends on whether an
     // old MSI left its key behind (a developer machine may have one), so only the shape is pinned.
     expect(typeof readMsiInstalledMarker("win32")).toBe("boolean");
+  });
+});
+
+describe("regExePath", () => {
+  it("is reg.exe under SystemRoot, then windir, then C:\\Windows — never a bare PATH name", () => {
+    expect(regExePath({ SystemRoot: String.raw`C:\Windows` })).toBe(
+      String.raw`C:\Windows\System32\reg.exe`,
+    );
+    expect(regExePath({ windir: String.raw`D:\Win` })).toBe(String.raw`D:\Win\System32\reg.exe`);
+    expect(regExePath({})).toBe(String.raw`C:\Windows\System32\reg.exe`);
   });
 });
 
