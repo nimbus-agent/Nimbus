@@ -631,7 +631,7 @@ public static extern IntPtr SendMessageTimeout(
   }
   # The MSI's own marker (scripts/windows/nimbus.wxs) means an MSI product is still registered for
   # this bin directory. `nimbus update` keeps deferring to it, and uninstalling that MSI later would
-  # remove the files this installer just wrote — so say so instead of leaving two owners silently.
+  # remove the files this installer just wrote -- so say so instead of leaving two owners silently.
   if ((Get-ItemProperty -Path 'HKCU:\Software\Nimbus' -Name 'installed' -ErrorAction SilentlyContinue).installed -eq 1) {
     Write-Warning "An older Nimbus MSI is still registered (Apps & features > Nimbus). Uninstall it, then re-run this installer; until then 'nimbus update' treats this as an MSI install."
   }
