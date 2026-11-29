@@ -123,8 +123,8 @@ export function bareTargets(deps: RegistryFetchDeps): {
 
 /**
  * Ids close to what was typed, from the registries that were actually read this call (the built-in
- * `nimbus-official` included when it was a target). A person who types `readwise` is told
- * `com.nimbus.readwise` instead of a bare "not found" (P2-21). Display only: it never changes what
+ * `nimbus-official` included when it was a target). A person who types a short name (`foo`) is told
+ * a full id such as `com.example.foo` instead of a bare "not found" (P2-21). Display only: it never changes what
  * installs, so it cannot widen what a typo resolves to.
  */
 function closeIds(
