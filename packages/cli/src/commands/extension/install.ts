@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { IPCClient } from "../../ipc-client/index.ts";
 import { registerConsentFor } from "../../lib/interactive-ipc-handlers.ts";
+import { requireProcessOwnerTerminal, scriptedConsentInEffect } from "../../lib/owner-terminal.ts";
 import { readLine } from "../../lib/read-line.ts";
 import { createIpcClient, INTERACTIVE_RPC_TIMEOUT_MS } from "../../lib/rpc-timeouts.ts";
 import { stripControl } from "../captures-format.ts";
@@ -162,6 +163,9 @@ async function runExtensionInstallFromRegistry(
   walk: InstallWalkDeps | undefined,
 ): Promise<void> {
   assertRegistryInstallFlags(args);
+  // OR-P2-NOTTY: the approval is a person's (this install never takes --yes), so with no interactive
+  // terminal and no scripted consent nothing is sent. Checked before the gateway is asked anything.
+  if (!requireProcessOwnerTerminal("nimbus extension install", scriptedConsentInEffect({}))) return;
   registerConsentFor(client, { kind: "prompt" });
   const params = registryInstallParams(args, id);
   const out = await client.call<{
@@ -238,10 +242,13 @@ export async function runExtensionInstall(
     }
   }
   const accept = hasFlag(args, "--yes") || hasFlag(args, "-y");
-  if (!accept && process.stdout.isTTY !== true) {
-    throw new Error(
-      "Refusing to install without confirmation in non-TTY mode. Pass --yes to proceed.",
-    );
+  if (
+    !requireProcessOwnerTerminal(
+      "nimbus extension install",
+      scriptedConsentInEffect({ yes: accept }),
+    )
+  ) {
+    return;
   }
   // The approval is the GATEWAY's HITL prompt (Non-Negotiable 2), raised over the resolved plan —
   // every package the install adds, the claimed publisher and the declared permissions — before
@@ -289,10 +296,13 @@ export async function runExtensionRehash(
     throw new Error("Usage: nimbus extension rehash <id> [--yes]");
   }
   const accept = hasFlag(args, "--yes") || hasFlag(args, "-y");
-  if (!accept && process.stdout.isTTY !== true) {
-    throw new Error(
-      "Refusing to rehash without confirmation in non-TTY mode. Pass --yes to proceed.",
-    );
+  if (
+    !requireProcessOwnerTerminal(
+      "nimbus extension rehash",
+      scriptedConsentInEffect({ yes: accept }),
+    )
+  ) {
+    return;
   }
   registerConsentFor(client, accept ? { kind: "auto", sourceLabel: "--yes" } : { kind: "prompt" });
   const out = await client.call<{ id: string; treeDigest: string; changed: boolean }>(

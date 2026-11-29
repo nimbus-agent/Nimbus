@@ -18,6 +18,7 @@ import type { EngineProposal, PlannedAction, RunbookStepRef } from "../types.ts"
 import { userMcpCallDetails, userMcpCallLines } from "../user-mcp-call-block.ts";
 import { addMcpWritePromptLines, userMcpWriteLines } from "../user-mcp-write-lines.ts";
 import { isUserMcpActionType, usesPromptText } from "./action-types.ts";
+import { consentDetailsLines } from "./consent-details.ts";
 
 const SENSITIVE_PAYLOAD_KEY = /(token|key|secret|password|credential|bearer|auth)/i;
 
@@ -362,7 +363,15 @@ function formatConsentPromptBody(
     lines.push("", ...userMcpWriteLines(userMcpWriteDirs, process.platform));
   }
   if (action.payload !== undefined && Object.keys(action.payload).length > 0) {
-    lines.push("", `Details: ${JSON.stringify(detailsLinePayload(action))}`);
+    // A user-MCP call (I42) and a user-MCP registration keep the verbatim JSON line: the owner
+    // approves the exact input or command. Every other action's details are labelled lines, one
+    // fact each, with an epoch shown as a date.
+    lines.push(
+      "",
+      ...(isUserMcpActionType(action.type) || action.type === "connector.addMcp"
+        ? [`Details: ${JSON.stringify(detailsLinePayload(action))}`]
+        : consentDetailsLines(detailsLinePayload(action))),
+    );
   }
   if (hasPlanText(action)) {
     // The plan is a purpose-built, escaped rendering: every package, its registry and publisher,

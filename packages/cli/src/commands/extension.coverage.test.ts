@@ -2,9 +2,9 @@ import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:tes
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
 import { isolatePlatformEnv } from "../../test/helpers/isolate-platform-env.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { decodeBase64 } from "../lib/extension-signing.ts";
@@ -295,6 +295,14 @@ describe("runExtension — offline subcommands", () => {
 });
 
 describe("update / downgrade — production output wiring", () => {
+  let restoreTty: () => void = () => {};
+  beforeEach(() => {
+    restoreTty = forceOwnerTty();
+  });
+  afterEach(() => {
+    restoreTty();
+  });
+
   test("update writes a failed apply and its hint to stderr (exit 1)", async () => {
     const ipc = createMockIpcClient([
       [

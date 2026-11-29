@@ -100,3 +100,26 @@ describe("I4 — the fourth status is reserved (Phase 10 SA1)", () => {
     expect(offenders).toEqual(["engine/executor.ts"]);
   });
 });
+
+describe("I4 — an unanswered prompt is a recorded refusal, never a person's answer (OR-P2-NOTTY)", () => {
+  test("the consent channel's timeout rejects through the executor's reason-recording arm, with no answerSource", async () => {
+    const consent = await read("packages/gateway/src/ipc/consent.ts");
+    // The timer settles a request by REJECTING with the no-answer reason; it never resolves an
+    // answer, so no `answerSource` can be recorded for a prompt nobody answered.
+    expect(consent).toContain("NO_ANSWER_REASON");
+    expect(consent).toMatch(/setTimeout\(\(\) => \{[\s\S]*?reject\(/);
+    expect(consent).not.toMatch(/setTimeout\(\(\) => \{[\s\S]{0,400}?resolve\(/);
+    const exec = await read("packages/gateway/src/engine/executor.ts");
+    expect(exec).toContain("record.hitlRejectReason = e.hitlAuditReason");
+  });
+
+  test("the owner-prompt bound is one constant the brokers share, and `no_answer` is audited apart from `denied_by_owner`", async () => {
+    const bound = await read("packages/gateway/src/util/owner-prompt-timeout.ts");
+    expect(bound).toContain("OWNER_PROMPT_TIMEOUT_MS = 120_000");
+    const assemble = await read("packages/gateway/src/platform/assemble.ts");
+    expect(assemble).toContain("execConsent.requestVerdict(input, OWNER_PROMPT_TIMEOUT_MS)");
+    expect(assemble).toContain("const ttlMs = OWNER_PROMPT_TIMEOUT_MS;");
+    expect(await read("packages/gateway/src/exec/exec-gate.ts")).toContain('"no_answer"');
+    expect(await read("packages/gateway/src/computer-use/cu-gate.ts")).toContain('"no_answer"');
+  });
+});

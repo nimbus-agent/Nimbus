@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { confirm, isCancel, text } from "@clack/prompts";
 
 import type { IPCClient } from "../ipc-client/index.ts";
+import { hasOwnerTerminal, processTty, type TtyState } from "./owner-terminal.ts";
 
 /** `onText` sees each chunk after it is written (a caller tracking whether the stream ended on a newline). */
 export function registerAgentChunkStdout(client: IPCClient, onText?: (text: string) => void): void {
@@ -32,14 +33,40 @@ function confirmTextOf(p: { confirmText?: unknown }): string | undefined {
   return typeof p.confirmText === "string" && p.confirmText.length > 0 ? p.confirmText : undefined;
 }
 
+/**
+ * Printed when a prompt reaches a process with no interactive terminal (OR-P2-NOTTY backstop): the
+ * request is declined at once, reported as the CLI's own `auto` answer, never as the owner's No.
+ */
+export const NO_TERMINAL_DECLINED_LINE =
+  "[consent] this action needs an interactive terminal for owner approval; declined without prompting. Run it in a terminal.\n";
+
+/**
+ * Answer the Gateway's `consent.request` by asking the person at this terminal.
+ *
+ * Backstop for OR-P2-NOTTY: commands check for a terminal before they send anything
+ * (`lib/owner-terminal.ts`); a request that still arrives with no terminal (stdin or stdout not a
+ * TTY) is declined immediately instead of drawing a menu nobody can answer. The check runs only
+ * with the real prompt functions: a caller that injects its own (`confirmFn`/`textFn`) answers.
+ */
 export function registerConsentPromptHandler(
   client: IPCClient,
   confirmFn: ConfirmFn = confirm,
   textFn: TextFn = text,
+  tty: TtyState = processTty(),
 ): void {
+  const realPrompts = confirmFn === confirm && textFn === text;
   client.onNotification("consent.request", async (params: unknown) => {
     const p = params as { requestId?: string; prompt?: string; confirmText?: unknown };
     if (typeof p.requestId !== "string") {
+      return;
+    }
+    if (realPrompts && !hasOwnerTerminal(tty)) {
+      process.stderr.write(NO_TERMINAL_DECLINED_LINE);
+      await client.call("consent.respond", {
+        requestId: p.requestId,
+        approved: false,
+        answerSource: "auto",
+      });
       return;
     }
     const message = typeof p.prompt === "string" ? p.prompt : "Approve action?";

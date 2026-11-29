@@ -10,6 +10,7 @@ import {
 import { clearFixture, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import {
   decodeBase64,
   encodeBase64,
@@ -17,7 +18,7 @@ import {
   verifyManifestSignature,
 } from "../lib/extension-signing.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import type { AvailableUpdateCli, CredentialCliIo, UpdateApplyResultCli } from "./extension.ts";
+import type { AvailableUpdateCli, UpdateApplyResultCli } from "./extension.ts";
 
 const extensionMod = await import("./extension.ts");
 const {
@@ -31,7 +32,6 @@ const {
   printable,
   runExtension,
   runExtensionApprove,
-  runExtensionCredential,
   runExtensionDisable,
   runExtensionEnable,
   runExtensionInfo,
@@ -53,7 +53,41 @@ const {
 
 const out = captureOutput();
 
+/**
+ * Runs `fn`, collecting what it writes to `process.stderr` and putting `process.exitCode` back: a
+ * refusal sets 2, which must not fail the runner. Returns the stderr text.
+ */
+async function withProcessExitCode(fn: () => Promise<void>): Promise<string> {
+  const prior = process.exitCode;
+  const realWrite = process.stderr.write.bind(process.stderr);
+  let text = "";
+  process.stderr.write = ((chunk: string | Uint8Array): boolean => {
+    text += String(chunk);
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    await fn();
+  } finally {
+    process.stderr.write = realWrite;
+    process.exitCode = prior ?? 0;
+  }
+  return text;
+}
+
+// OR-P2-NOTTY: an approval needs stdin AND stdout to be terminals. These tests drive stdout's
+// `isTTY` themselves; stdin is a terminal by default here, and the refusal tests turn it off.
+const savedStdinTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+beforeEach(() => {
+  Object.defineProperty(process.stdin, "isTTY", {
+    configurable: true,
+    writable: true,
+    value: true,
+  });
+});
+
 afterAll(() => {
+  if (savedStdinTty === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
+  else Object.defineProperty(process.stdin, "isTTY", savedStdinTty);
   out.restore();
   // This file redefines process.stdout.isTTY many times via Object.defineProperty.
   // Reset it to the writable non-TTY default so the pollution can't leak into other
@@ -473,10 +507,13 @@ describe("runExtensionInstall", () => {
       configurable: true,
       value: false,
     });
-    const { client } = createMockIpcClient([]);
-    await expect(runExtensionInstall(client, ["install", "."], ["."])).rejects.toThrow(
-      /Refusing to install without confirmation/,
-    );
+    const { client, calls } = createMockIpcClient([]);
+    const refusal = await withProcessExitCode(async () => {
+      await runExtensionInstall(client, ["install", "."], ["."]);
+      expect(process.exitCode).toBe(2);
+    });
+    expect(refusal).toContain("nimbus extension install needs an interactive terminal");
+    expect(calls).toHaveLength(0);
   });
 
   test("--yes happy path prints installed envelope", async () => {
@@ -678,13 +715,41 @@ describe("runExtensionInstall — path versus registry id", () => {
     expect(out.stdout).not.toContain("Needs:");
   });
 
-  test("a registry install without a TTY still goes to the gateway prompt", async () => {
+  test("a registry install with no terminal sends nothing: exit 2 and the refusal (OR-P2-NOTTY)", async () => {
     Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
     const { client, calls } = createMockIpcClient([
       { id: "acme.tool", version: "1.0.0", sourceRegistry: "main", installPath: "/p" },
     ]);
-    await runExtensionInstall(client, ["install", "acme.tool"], ["acme.tool"]);
-    expect(calls.map((c) => c.method)).toEqual(["registry.install"]);
+    const refusal = await withProcessExitCode(async () => {
+      await runExtensionInstall(client, ["install", "acme.tool"], ["acme.tool"]);
+      expect(process.exitCode).toBe(2);
+    });
+    expect(refusal).toContain(
+      "nimbus extension install needs an interactive terminal for owner approval",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  test("a registry install with scripted consent and no terminal still reaches the gateway", async () => {
+    Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
+    const prior = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+    process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = join(tmpdir(), "nimbus-never-read.jsonl");
+    try {
+      const { client, calls } = createMockIpcClient([
+        { id: "acme.tool", version: "1.0.0", sourceRegistry: "main", installPath: "/p" },
+      ]);
+      // `registerConsentFor` reads the script file at registration: a missing file is the one
+      // failure this test tolerates, because the terminal check (which is what it is about) is
+      // already behind us by then.
+      await runExtensionInstall(client, ["install", "acme.tool"], ["acme.tool"]).catch(
+        () => undefined,
+      );
+      expect(out.stderr).not.toContain("needs an interactive terminal");
+      void calls;
+    } finally {
+      if (prior === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
+      else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = prior;
+    }
   });
 
   test("prints each dependency and one approve hint", async () => {
@@ -752,9 +817,11 @@ describe("runExtensionRehash", () => {
   test("refuses without --yes in non-TTY mode, before any call", async () => {
     Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
     const { client, calls } = createMockIpcClient([]);
-    await expect(runExtensionRehash(client, ["rehash", "x"], ["x"])).rejects.toThrow(
-      /Refusing to rehash without confirmation/,
-    );
+    const refusal = await withProcessExitCode(async () => {
+      await runExtensionRehash(client, ["rehash", "x"], ["x"]);
+      expect(process.exitCode).toBe(2);
+    });
+    expect(refusal).toContain("nimbus extension rehash needs an interactive terminal");
     expect(calls).toHaveLength(0);
   });
 
@@ -1425,6 +1492,7 @@ describe("runExtension top-level dispatcher", () => {
 
   test("dispatches 'downgrade' subcommand — missing id returns 1 and exits via process.exit", async () => {
     // downgrade with no id returns exit code 1 → process.exit(1) via dispatchExtensionWithCode
+    const restoreTty = forceOwnerTty();
     const origExit = process.exit.bind(process);
     process.exit = ((code?: number) => {
       throw new Error(`process.exit(${code ?? ""})`);
@@ -1444,6 +1512,7 @@ describe("runExtension top-level dispatcher", () => {
     try {
       await expect(runExtension(["downgrade"])).rejects.toThrow("process.exit(1)");
     } finally {
+      restoreTty();
       process.exit = origExit;
       process.exitCode = 0;
     }
@@ -2981,9 +3050,11 @@ describe("runExtensionApprove", () => {
   test("refuses in non-TTY mode before any call — there is no --yes", async () => {
     setTty(false);
     const { client, calls } = createMockIpcClient([]);
-    await expect(runExtensionApprove(client, ["approve", "x"], ["x"])).rejects.toThrow(
-      /must be answered at a terminal/,
-    );
+    const refusal = await withProcessExitCode(async () => {
+      await runExtensionApprove(client, ["approve", "x"], ["x"]);
+      expect(process.exitCode).toBe(2);
+    });
+    expect(refusal).toContain("nimbus extension approve needs an interactive terminal");
     expect(calls).toHaveLength(0);
   });
 
@@ -3450,12 +3521,15 @@ describe("run state in human output", () => {
 });
 
 describe("extension update/downgrade owner prompt", () => {
+  let restoreTty: () => void = () => {};
   beforeEach(() => {
     out.reset();
     process.exitCode = 0;
+    restoreTty = forceOwnerTty();
   });
   afterEach(() => {
     process.exitCode = 0;
+    restoreTty();
   });
 
   test("update registers a consent prompt handler and uses the interactive timeout", async () => {
@@ -3521,139 +3595,6 @@ describe("extension update/downgrade owner prompt", () => {
 
   test("read-only subcommands keep the default timeout", () => {
     expect(rpcTimeoutForExtensionSub("list", [])).toBeUndefined();
-  });
-});
-
-describe("runExtensionCredential", () => {
-  const SECRET = "s3cr3t-value-do-not-leak";
-
-  beforeEach(() => {
-    out.reset();
-  });
-
-  function io(
-    over: Partial<CredentialCliIo> = {},
-  ): CredentialCliIo & { readonly state: { consentRegistered: number } } {
-    const state = { consentRegistered: 0 };
-    return {
-      stdinIsTty: true,
-      scriptConsentSource: undefined,
-      readHidden: async () => SECRET,
-      readStdin: async () => {
-        throw new Error("stdin must not be read at a terminal");
-      },
-      registerConsent: () => {
-        state.consentRegistered += 1;
-      },
-      ...over,
-      state,
-    };
-  }
-
-  test("set reads the value from the hidden prompt and calls extension.credentialSet", async () => {
-    const { client, calls } = createMockIpcClient([{ name: "token", set: true }]);
-    const i = io();
-    await runExtensionCredential(client, ["set", "com.x", "token"], i);
-    expect(calls).toEqual([
-      { method: "extension.credentialSet", params: { id: "com.x", name: "token", value: SECRET } },
-    ]);
-    expect(i.state.consentRegistered).toBe(1);
-    expect(out.stdout).toContain("com.x: token stored");
-    expect(out.stdout).toContain("takes effect the next time the extension starts");
-    expect(out.stdout).not.toContain("sync");
-    expect(out.stdout).not.toContain(SECRET);
-  });
-
-  test("set never takes the value from argv", async () => {
-    const { client, calls } = createMockIpcClient([]);
-    await expect(
-      runExtensionCredential(client, ["set", "com.x", "token", SECRET], io()),
-    ).rejects.toThrow(/never takes the value as an argument/);
-    expect(calls).toHaveLength(0);
-  });
-
-  test("set reads stdin when it is not a terminal, dropping one trailing newline", async () => {
-    const { client, calls } = createMockIpcClient([{ name: "token", set: true }]);
-    await runExtensionCredential(
-      client,
-      ["set", "com.x", "token"],
-      io({
-        stdinIsTty: false,
-        scriptConsentSource: "/tmp/consent.jsonl",
-        readHidden: async () => {
-          throw new Error("no hidden prompt off a terminal");
-        },
-        readStdin: async () => `${SECRET}\r\n`,
-      }),
-    );
-    expect(calls[0]?.params).toEqual({ id: "com.x", name: "token", value: SECRET });
-  });
-
-  test("piped stdin without NIMBUS_SCRIPT_CONSENT_SOURCE refuses before reading or calling", async () => {
-    const { client, calls } = createMockIpcClient([]);
-    let read = false;
-    await expect(
-      runExtensionCredential(
-        client,
-        ["set", "com.x", "token"],
-        io({
-          stdinIsTty: false,
-          readStdin: async () => {
-            read = true;
-            return SECRET;
-          },
-        }),
-      ),
-    ).rejects.toThrow(/NIMBUS_SCRIPT_CONSENT_SOURCE/);
-    expect(read).toBe(false);
-    expect(calls).toHaveLength(0);
-  });
-
-  test("a blank value and a cancelled prompt store nothing", async () => {
-    for (const readHidden of [async () => "  ", async () => undefined]) {
-      const { client, calls } = createMockIpcClient([]);
-      await expect(
-        runExtensionCredential(client, ["set", "com.x", "token"], io({ readHidden })),
-      ).rejects.toThrow(/nothing was stored/);
-      expect(calls).toHaveLength(0);
-    }
-  });
-
-  test("status prints set / not set per name", async () => {
-    const { client, calls } = createMockIpcClient([
-      {
-        credentials: [
-          { name: "api_secret", set: false },
-          { name: "token", set: true },
-        ],
-      },
-    ]);
-    await runExtensionCredential(client, ["status", "com.x"], io());
-    expect(calls).toEqual([{ method: "extension.credentialStatus", params: { id: "com.x" } }]);
-    expect(out.stdout).toContain("api_secret: not set");
-    expect(out.stdout).toContain("token: set");
-  });
-
-  test("status with no declared credentials says so", async () => {
-    const { client } = createMockIpcClient([{ credentials: [] }]);
-    await runExtensionCredential(client, ["status", "com.x"], io());
-    expect(out.stdout).toContain("com.x: declares no credentials");
-  });
-
-  test("an unknown action or missing args is the usage", async () => {
-    for (const rest of [[], ["nope"], ["set", "com.x"], ["status"]]) {
-      const { client } = createMockIpcClient([]);
-      await expect(runExtensionCredential(client, rest, io())).rejects.toThrow(
-        /extension credential set <id> <name>/,
-      );
-    }
-  });
-
-  test("credential set gets the interactive RPC budget; status keeps the default", () => {
-    expect(rpcTimeoutForExtensionSub("credential", ["set", "com.x", "token"])).toBe(
-      INTERACTIVE_RPC_TIMEOUT_MS,
-    );
-    expect(rpcTimeoutForExtensionSub("credential", ["status", "com.x"])).toBeUndefined();
   });
 });
 
@@ -3729,7 +3670,7 @@ describe("runExtensionInstall — the post-install walk", () => {
   });
 
   for (const [name, stdinTty, args] of [
-    ["no walk when stdin is not a terminal", false, ["install", "."]],
+    ["no walk when stdin is not a terminal", false, ["install", ".", "--yes"]],
     ["no walk under -y", true, ["install", ".", "-y"]],
   ] as const) {
     test(name, async () => {

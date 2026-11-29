@@ -8,7 +8,6 @@ import {
   handleActionBroadcast,
   handleEnvelopeBroadcast,
   parseComputerBrowserArgs,
-  parseComputerTerminalArgs,
   resolveOrigin,
   runComputer,
 } from "./computer.ts";
@@ -146,8 +145,11 @@ describe("cuOutcomeExitCode", () => {
     expect(cuOutcomeExitCode("something-new")).toBe(CU_EXIT_CODES.refused);
   });
 
-  test("CU_EXIT_CODES.refused deliberately shares 127 with exec's refused code — same meaning", () => {
-    expect(CU_EXIT_CODES.refused).toBe(127);
+  test("CU_EXIT_CODES: refused is 2 and a denial or no answer is 1, like every owner-approval command", () => {
+    expect(CU_EXIT_CODES.refused).toBe(2);
+    expect(CU_EXIT_CODES.deniedByOwner).toBe(1);
+    expect(CU_EXIT_CODES.noAnswer).toBe(1);
+    expect(cuOutcomeExitCode("no_answer")).toBe(CU_EXIT_CODES.noAnswer);
   });
 });
 
@@ -469,6 +471,7 @@ describe("runComputer orchestration — browser subcommand", () => {
       sink: { out: (s: string) => out.push(s), err: (s: string) => err.push(s) },
       setExitCode: (c: number) => codes.push(c),
       sleep: async () => {},
+      tty: () => ({ stdin: true, stdout: true }),
       // Captured, never attached to the real process: a listener left on `process` after a test
       // would change how the TEST RUNNER itself responds to Ctrl-C. `signal.fire()` raises it.
       onSignal: (handler: () => void) => {
@@ -949,45 +952,6 @@ describe("an unknown subcommand refuses with a usage message", () => {
 });
 
 describe("nimbus computer terminal", () => {
-  test("requires --cwd and resolves it to an absolute path CLIENT-side", () => {
-    expect(() => parseComputerTerminalArgs([])).toThrow(/--cwd is required/);
-    const p = parseComputerTerminalArgs(["--cwd", "."]);
-    expect(isAbsolute(p.cwd)).toBe(true);
-  });
-
-  test("rejects an unknown flag rather than ignoring it", () => {
-    expect(() => parseComputerTerminalArgs(["--cwd", ".", "--net"])).toThrow(/Unknown flag/);
-  });
-
-  test("rejects a flag with no value", () => {
-    expect(() => parseComputerTerminalArgs(["--cwd"])).toThrow(/requires a value/);
-  });
-
-  test("rejects a non-positive budget or timeout", () => {
-    expect(() => parseComputerTerminalArgs(["--cwd", ".", "--max-actions", "0"])).toThrow(
-      /positive integer/,
-    );
-    expect(() => parseComputerTerminalArgs(["--cwd", ".", "--timeout", "-1"])).toThrow(
-      /positive integer/,
-    );
-  });
-
-  test("carries --shell and the bounds through", () => {
-    const p = parseComputerTerminalArgs([
-      "--cwd",
-      ".",
-      "--shell",
-      "sh",
-      "--max-actions",
-      "7",
-      "--timeout",
-      "30",
-    ]);
-    expect(p.shellId).toBe("sh");
-    expect(p.maxActions).toBe(7);
-    expect(p.maxWallClockMs).toBe(30_000);
-  });
-
   test("the terminal envelope prompt shows the shell and the directory verbatim", () => {
     const s = formatEnvelopePrompt({
       lane: "terminal",
@@ -1051,6 +1015,7 @@ describe("nimbus computer terminal", () => {
       },
       setExitCode: () => {},
       sleep: async () => {},
+      tty: () => ({ stdin: true, stdout: true }),
       onSignal: () => () => {},
     };
     return runComputer(["nonsense"], deps).then(() => {
@@ -1107,6 +1072,7 @@ describe("runComputer orchestration — terminal subcommand", () => {
       sink: { out: (s: string) => out.push(s), err: (s: string) => err.push(s) },
       setExitCode: (c: number) => codes.push(c),
       sleep: async () => {},
+      tty: () => ({ stdin: true, stdout: true }),
       onSignal: (handler: () => void) => {
         signal.handlers.push(handler);
         return () => {

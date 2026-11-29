@@ -1,4 +1,5 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
+import { NO_ANSWER_REASON } from "../../util/owner-prompt-timeout.ts";
 import type { CuSession } from "../cu-session.ts";
 import { updateSessionState } from "../cu-store.ts";
 import type { CuLaneBase, CuLaneHandle } from "../cu-types.ts";
@@ -238,5 +239,25 @@ export async function evictExistingSession(
         reason:
           "superseded by a colliding session id before this entry reached its own termination",
       }),
+  });
+}
+
+/**
+ * The audit row for a refused session envelope: `denied_by_owner` for the owner's No, `no_answer`
+ * (with its reason) for a prompt that timed out unanswered (OR-P2-NOTTY). The gate decides; this
+ * only records, and both are `rejected`.
+ */
+export function recordEnvelopeRefusal(
+  deps: Pick<CuGateDeps, "db" | "now">,
+  sessionId: string,
+  lane: string,
+  verdict: "denied" | "no_answer",
+): void {
+  const silent = verdict === "no_answer";
+  appendSessionAudit(deps, sessionId, "rejected", {
+    outcome: silent ? "no_answer" : "denied_by_owner",
+    ...(silent ? { reason: NO_ANSWER_REASON } : {}),
+    sessionId,
+    lane,
   });
 }

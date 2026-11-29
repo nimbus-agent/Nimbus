@@ -200,7 +200,7 @@ describe("consentDisplayPayload — origin model (the desktop's details)", () =>
       payload: { a: 1 },
       origin: "model",
     });
-    expect(p).toContain('Details: {"a":1}');
+    expect(p).toContain("Details:\n  a: 1");
   });
 });
 

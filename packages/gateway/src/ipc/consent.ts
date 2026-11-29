@@ -1,6 +1,7 @@
 import type { AnswerSource } from "../engine/types.ts";
 import { REPORTED_ANSWER_SOURCES } from "../engine/types.ts";
 import { notifyApprovalPending } from "../util/approval-pending.ts";
+import { NO_ANSWER_REASON, OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import { emitGatewayEvent } from "./gateway-events.ts";
 import type { JsonRpcNotification } from "./jsonrpc.ts";
 
@@ -13,6 +14,9 @@ export class ConsentDisconnectedError extends Error {
     this.hitlAuditReason = hitlAuditReason;
   }
 }
+
+/** The message of the refusal a prompt nobody answered ends in (the executor's `reason`). */
+export const CONSENT_TIMED_OUT_MESSAGE = "the approval prompt timed out";
 
 export interface ConsentCoordinator {
   requestConsent(
@@ -132,6 +136,8 @@ type PendingConsent = {
   readonly resolve: (answer: ConsentAnswer) => void;
   readonly reject: (err: Error) => void;
   readonly clientId: string;
+  /** The TTL timer ({@link OWNER_PROMPT_TIMEOUT_MS}); cleared the instant the request settles. */
+  readonly timer: ReturnType<typeof setTimeout>;
   /** True for a type-to-confirm request: a missing `typed` then resolves as the empty string. */
   readonly confirm: boolean;
 };
@@ -145,7 +151,11 @@ export type ConsentSessionWriter = (notification: JsonRpcNotification) => void;
 export class ConsentCoordinatorImpl implements ConsentCoordinator {
   private readonly pending = new Map<string, PendingConsent>();
 
-  constructor(private readonly getWriter: (clientId: string) => ConsentSessionWriter | undefined) {}
+  constructor(
+    private readonly getWriter: (clientId: string) => ConsentSessionWriter | undefined,
+    /** Test seam; production always uses the one fixed owner-prompt bound. */
+    private readonly promptTimeoutMs: number = OWNER_PROMPT_TIMEOUT_MS,
+  ) {}
 
   requestConsent(
     clientId: string,
@@ -198,10 +208,20 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
         return;
       }
       const { requestId, prompt, details, actionType } = params;
+      // NB: not `unref`'d, for the reason `util/consent-broker.ts` gives (a Windows `bun test` trap).
+      // Silence is a refusal that is recorded as "no answer", never as the owner's No (OR-P2-NOTTY):
+      // the executor's disconnect arm audits `hitlRejectReason` and no `answerSource`.
+      const timer = setTimeout(() => {
+        if (this.pending.delete(requestId)) {
+          reject(new ConsentDisconnectedError(CONSENT_TIMED_OUT_MESSAGE, NO_ANSWER_REASON));
+          emitGatewayEvent("hitl.resolved", { requestId, approved: false, reason: "no answer" });
+        }
+      }, this.promptTimeoutMs);
       this.pending.set(requestId, {
         resolve,
         reject,
         clientId,
+        timer,
         confirm: confirmText !== undefined,
       });
       const notif: JsonRpcNotification = {
@@ -263,6 +283,7 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
       return { code: -32602, message: "Unknown or foreign consent request" };
     }
     this.pending.delete(o["requestId"]);
+    clearTimeout(entry.timer);
     // SA1 (spec § 6.1): the client reports where the answer came from. Absent (an older client) is
     // `unknown`; any other value than the three a client may report is malformed, and a malformed
     // reply is a DENIAL (fail closed). The request is settled either way, never left hanging.
@@ -291,6 +312,7 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
       const entry = this.pending.get(requestId);
       if (entry !== undefined) {
         this.pending.delete(requestId);
+        clearTimeout(entry.timer);
         entry.reject(new ConsentDisconnectedError());
         emitGatewayEvent("hitl.resolved", {
           requestId,
@@ -308,6 +330,7 @@ export class ConsentCoordinatorImpl implements ConsentCoordinator {
     // `.entries()`, not `.values()`: the key IS the requestId, and `hitl.resolved` is useless
     // without it. The existing loop discarded it because nothing needed it before.
     for (const [requestId, entry] of snapshot.entries()) {
+      clearTimeout(entry.timer);
       entry.reject(err);
       emitGatewayEvent("hitl.resolved", { requestId, approved: false, reason: message });
     }

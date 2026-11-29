@@ -4,6 +4,7 @@ import { appendAuditEntry } from "../db/audit-chain.ts";
 import { resolveRuntimeById } from "../exec/exec-runtimes.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import { artifactDigest } from "./toolgen-artifact.ts";
 import type { GeneratedToolHandle } from "./toolgen-client.ts";
 import type { ToolgenApprovalInput } from "./toolgen-consent-broker.ts";
@@ -21,7 +22,6 @@ import {
 } from "./toolgen-types.ts";
 
 const CAPABILITY = "tool_generation";
-const APPROVAL_TTL_MS = 120_000;
 
 /**
  * Reduce whatever the owner typed to the bare hostname the broker will compare against.
@@ -447,7 +447,7 @@ export async function createGeneratedTool(
         grounding: draft.grounding,
         initiator: "owner",
       },
-      APPROVAL_TTL_MS,
+      OWNER_PROMPT_TIMEOUT_MS,
     );
     if (!approved) {
       // A denial must not leave a credential behind under a toolId nothing will ever call again.

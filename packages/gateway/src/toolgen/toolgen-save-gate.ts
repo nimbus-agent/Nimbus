@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { NimbusToolGenerationToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { artifactDigest, canonicalArtifactBytes } from "./toolgen-artifact.ts";
 import type { ToolgenSaveApprovalInput } from "./toolgen-consent-broker.ts";
@@ -18,7 +19,7 @@ import {
 } from "./toolgen-types.ts";
 
 const CAPABILITY = "tool_generation";
-const APPROVAL_TTL_MS = 120_000;
+const APPROVAL_TTL_MS = OWNER_PROMPT_TIMEOUT_MS;
 
 export interface ToolgenSaveDeps {
   readonly db: Database;

@@ -10,6 +10,7 @@ import {
   type RecordedClientConstruction,
   setFixture,
 } from "../../test/helpers/cli-mocks.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 import type { CliPlatformPaths } from "../paths.ts";
 
@@ -180,6 +181,8 @@ describe("interactiveCommandDeps", () => {
     // base passes no consent choice, so that is the interactive prompt. A `consent: { kind: "auto" }`
     // here would approve every such request, for all three commands at once, without the owner
     // seeing it -- and the timeout assertion above would still pass.
+    // A person at a terminal (the prompt handler declines with none: OR-P2-NOTTY backstop).
+    const restoreTty = forceOwnerTty();
     const handlers = new Map<string, (params: unknown) => unknown>();
     const calls: Array<{ method: string; params: unknown }> = [];
     setFixture({
@@ -210,6 +213,7 @@ describe("interactiveCommandDeps", () => {
       });
     } finally {
       if (scripted !== undefined) process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = scripted;
+      restoreTty();
     }
 
     expect(calls).toEqual([
@@ -298,17 +302,12 @@ describe("interactiveCommandDeps", () => {
 describe("the commands built on the base answer with its prompt, over its budget", () => {
   const streams = createStreamCapture();
   let savedExitCode: typeof process.exitCode;
-  let savedIsTty: PropertyDescriptor | undefined;
+  let restoreTty: () => void = () => {};
 
   beforeEach(() => {
     savedExitCode = process.exitCode;
-    savedIsTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
-    // `nimbus tool` refuses a non-TTY stdin before it connects, so the approval path needs one.
-    Object.defineProperty(process.stdin, "isTTY", {
-      value: true,
-      configurable: true,
-      writable: true,
-    });
+    // These commands refuse with no interactive terminal (stdin AND stdout) before they connect.
+    restoreTty = forceOwnerTty();
     streams.stdoutChunks.length = 0;
     streams.stderrChunks.length = 0;
     streams.install();
@@ -316,8 +315,7 @@ describe("the commands built on the base answer with its prompt, over its budget
 
   afterEach(() => {
     streams.restore();
-    if (savedIsTty === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
-    else Object.defineProperty(process.stdin, "isTTY", savedIsTty);
+    restoreTty();
     // `?? 0`: Bun ignores `process.exitCode = undefined`, so restoring an unset code that way
     // would leave the code these commands set behind as the test runner's own.
     process.exitCode = savedExitCode ?? 0;

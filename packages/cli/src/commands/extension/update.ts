@@ -1,6 +1,11 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
 import { registerConsentFor } from "../../lib/interactive-ipc-handlers.ts";
 import {
+  OWNER_REFUSED_EXIT,
+  requireProcessOwnerTerminal,
+  scriptedConsentInEffect,
+} from "../../lib/owner-terminal.ts";
+import {
   signatureLabel,
   type VerifiedPublisherCli,
   verifiedPublisherCell,
@@ -258,6 +263,10 @@ export async function runExtensionUpdate(
   // The gateway raises the owner's HITL prompt (`extension.update`) over this connection; `--check`
   // only reads, so it never prompts and registers nothing.
   if (extensionUpdateApplies(args.slice(1))) {
+    // OR-P2-NOTTY: with no interactive terminal and no scripted consent nothing is sent.
+    if (!requireProcessOwnerTerminal("nimbus extension update", scriptedConsentInEffect({}))) {
+      return OWNER_REFUSED_EXIT;
+    }
     registerConsentFor(client, { kind: "prompt" });
   }
   return runExtensionUpdateWithCaller({

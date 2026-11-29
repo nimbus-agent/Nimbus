@@ -28,7 +28,7 @@ export interface EgressRpcCtx {
    * In production this MUST route through the fail-closed executor consent gate (I2).
    * Denied or timed-out → returns `false` → nothing is pruned (fail-closed).
    */
-  readonly requestPruneApproval: (beforeTs: number) => Promise<boolean>;
+  readonly requestPruneApproval: (beforeTs: number) => Promise<boolean | "no_answer">;
 }
 
 function optInt(params: unknown, key: string): number | undefined {
@@ -92,9 +92,11 @@ async function handleProveWindow(
 async function handlePrune(
   params: unknown,
   ctx: EgressRpcCtx,
-): Promise<{ approved: boolean; prunedCount: number }> {
+): Promise<{ approved: boolean; prunedCount: number; noAnswer?: true }> {
   const beforeTs = reqInt(params, "beforeTs");
   const approved = await ctx.requestPruneApproval(beforeTs);
+  // A prompt nobody answered is not the owner's No: `noAnswer` lets the client say so (OR-P2-NOTTY).
+  if (approved === "no_answer") return { approved: false, prunedCount: 0, noAnswer: true };
   if (!approved) return { approved: false, prunedCount: 0 };
   const { prunedCount } = pruneEgress(ctx.db, beforeTs, ctx.now());
   return { approved: true, prunedCount };

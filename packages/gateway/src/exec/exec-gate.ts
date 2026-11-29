@@ -5,6 +5,7 @@ import type { NimbusCodeExecutionToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { type ApprovalVerdict, NO_ANSWER_REASON } from "../util/owner-prompt-timeout.ts";
 import type { ExecApprovalInput } from "./exec-consent-broker.ts";
 import { buildExecPolicy, ExecPolicyError } from "./exec-policy.ts";
 import type { ExecResult } from "./exec-result.ts";
@@ -43,7 +44,11 @@ export interface ExecGateDeps {
   readonly runner: SandboxRunner;
   readonly config: NimbusCodeExecutionToml;
   readonly enforced: Pick<EnforcedPolicy, "capabilitiesDisabled">;
-  readonly requestApproval: (input: ExecApprovalInput) => Promise<boolean>;
+  /**
+   * `true`/`"approved"` approves; `false`/`"denied"` is the owner's No; `"no_answer"` is a prompt
+   * nobody answered in time (OR-P2-NOTTY): audited as such, never as `denied_by_owner`.
+   */
+  readonly requestApproval: (input: ExecApprovalInput) => Promise<boolean | ApprovalVerdict>;
   readonly db: Database;
   readonly readFile: (path: string) => string;
   readonly now: () => number;
@@ -53,6 +58,7 @@ export interface ExecGateDeps {
 export type ExecGateOutcome =
   | { readonly status: "ran"; readonly result: ExecResult }
   | { readonly status: "denied" }
+  | { readonly status: "no_answer" }
   | { readonly status: "refused"; readonly code: string };
 
 const CAPABILITY = "code_execution";
@@ -86,6 +92,7 @@ function digest(s: string): string {
  */
 type ExecOutcomeTag =
   | "denied_by_owner"
+  | "no_answer"
   | "refused_before_consent"
   | "executed"
   | "failed_after_approval";
@@ -217,7 +224,7 @@ export async function runExecution(
     };
 
     // 6. Owner consent on the exact body + the RESOLVED capability set.
-    const approved = await deps.requestApproval({
+    const verdict = await deps.requestApproval({
       executionId,
       runtime: runtime.id,
       codeBody,
@@ -225,7 +232,17 @@ export async function runExecution(
       wallClockMs,
       cwd: req.cwd,
     });
-    if (!approved) {
+    if (verdict === "no_answer") {
+      audit(deps, "rejected", "no_answer", {
+        executionId,
+        runtime: runtime.id,
+        codeBody,
+        grants,
+        reason: NO_ANSWER_REASON,
+      });
+      return { status: "no_answer" };
+    }
+    if (verdict !== true && verdict !== "approved") {
       audit(deps, "rejected", "denied_by_owner", {
         executionId,
         runtime: runtime.id,

@@ -1,5 +1,6 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
 import { registerConsentPromptHandler } from "../../lib/interactive-ipc-handlers.ts";
+import { requireProcessOwnerTerminal } from "../../lib/owner-terminal.ts";
 import { stripControl } from "../captures-format.ts";
 import { declaredName } from "../extension-audit.ts";
 import { hasFlag, takeFlagValue } from "./flags.ts";
@@ -102,11 +103,8 @@ export async function runExtensionApprove(
       "nimbus extension approve has no --yes: approving an extension to run must be answered by a person at a terminal.",
     );
   }
-  if (process.stdin.isTTY !== true || process.stdout.isTTY !== true) {
-    throw new Error(
-      "Refusing to approve running an extension in non-TTY mode: the approval must be answered at a terminal.",
-    );
-  }
+  // Person-only: no --yes and no scripted consent (the prompt handler below ignores the script env).
+  if (!requireProcessOwnerTerminal("nimbus extension approve")) return;
   // The prompt handler DIRECTLY, not `registerConsentFor({ kind: "prompt" })`: that one answers
   // from `NIMBUS_SCRIPT_CONSENT_SOURCE` when it is set, which would let an environment variable
   // approve running third-party code at a terminal — exactly what having no --yes rules out.

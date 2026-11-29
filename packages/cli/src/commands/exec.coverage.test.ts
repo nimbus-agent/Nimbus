@@ -64,6 +64,7 @@ describe("runExec orchestration", () => {
       sink: { out: (s) => out.push(s), err: (s) => err.push(s) },
       setExitCode: (c) => codes.push(c),
       cwd: () => join(tmpdir(), "nimbus-exec-cov-cwd"),
+      tty: () => ({ stdin: true, stdout: true }),
       ...over,
     };
     return { out, err, codes, calls, deps };
@@ -98,7 +99,7 @@ describe("runExec orchestration", () => {
     expect(h.codes).toEqual([EXEC_EXIT_CODES.refused]);
   });
 
-  test("with no deps, a bad argument is refused on stderr with exit 127 — nothing is run", async () => {
+  test("with no deps, a bad argument is refused on stderr with exit 2 — nothing is run", async () => {
     const restoreEnv = isolatePlatformEnv(join(tmpdir(), "nimbus-exec-cov-env-never-created"));
     const cap = createStreamCapture();
     const priorExitCode = process.exitCode;
@@ -109,7 +110,7 @@ describe("runExec orchestration", () => {
     } finally {
       cap.restore();
       restoreEnv();
-      // `?? 0`: Bun ignores `process.exitCode = undefined`, which would leave 127 behind.
+      // `?? 0`: Bun ignores `process.exitCode = undefined`, which would leave 2 behind.
       process.exitCode = priorExitCode ?? 0;
     }
     expect(cap.stderrChunks.join("")).toStartWith("Unknown flag: --allow-net\nUsage: nimbus exec");

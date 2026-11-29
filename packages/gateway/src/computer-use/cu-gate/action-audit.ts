@@ -93,6 +93,7 @@ export function hitlStatusForOutcome(
       // never be.
       return "not_required";
     case "denied_by_owner":
+    case "no_answer":
     case "refused_before_consent":
     case "refused_out_of_envelope":
     case "terminated_budget":
@@ -160,6 +161,7 @@ export function writeActionAudit(deps: Pick<CuGateDeps, "db" | "now">, f: Action
 const CU_OUTCOME_STRINGS: ReadonlySet<string> = new Set<CuOutcome>([
   "refused_before_consent",
   "denied_by_owner",
+  "no_answer",
   "actuated",
   "failed_after_approval",
   "refused_out_of_envelope",

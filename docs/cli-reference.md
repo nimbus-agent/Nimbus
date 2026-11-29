@@ -2531,7 +2531,7 @@ nimbus approvals --decline-all-from <label> [--json]
 
 `list` shows, oldest first, each waiting proposal: id, the agent's declared label marked `unverified`, action type, wave (`type-to-confirm` where the write needs a typed confirmation), age, time to expiry and the agent's one-line summary. Every agent-supplied string is escaped by the gateway and stripped of control characters again by the CLI. `show <id>` prints what the agent SENT (the verbatim input, invisible characters as escapes); the typed preview and the target's current state appear only when you approve. `<id>` approves in ONE step: the gateway runs the proposal on this terminal's own connection, so the executor's approval prompt (the typed preview, the target's current state, `Requested by: an outside agent (unverified)` and the UNVERIFIED proposer block) is asked here, and for a Wave 4 write you type the confirmation text exactly. It prints one line, the same as `captures accept` on an action: `[ok] executed <type> (<link>)`, `[rejected] not executed: <reason>` (the reason is the gateway's, for example a before-state guard; a plain decline prints `you declined the approval`), or `[failed] <code>`; exit 0 only for `executed`.
 
-Only a person can approve. `<id>` requires an interactive terminal on both stdin and stdout and checks it before it sends anything (without one it prints `nimbus approvals <id> requires an interactive terminal (TTY)` and exits 1 with no request made). `--yes`, `-y` and `--script-consent-source` are usage errors (exit 2) and `NIMBUS_SCRIPT_CONSENT_SOURCE` is ignored here; the gateway also turns any answer that did not come from a person (`--yes`, a script, an old client that reports no source) into a decline. The TTY check is the CLI's own guard, not the gateway's; the gateway cannot see a terminal. `approve` has no `--json` form because the prompt owns stdout. `--decline` rejects one proposal and `--decline-all-from <label>` rejects every waiting proposal whose declared label equals `<label>` (a CLI loop over list and decline; a proposal that arrives mid-run is not declined; none matching exits 0 and says so; any failed decline exits 1). A decline needs no terminal.
+Only a person can approve. `<id>` requires an interactive terminal on both stdin and stdout and checks it before it sends anything (without one it prints `nimbus approvals approve needs an interactive terminal for owner approval` and exits 2 with no request made). `--yes`, `-y` and `--script-consent-source` are usage errors (exit 2) and `NIMBUS_SCRIPT_CONSENT_SOURCE` is ignored here; the gateway also turns any answer that did not come from a person (`--yes`, a script, an old client that reports no source) into a decline. The TTY check is the CLI's own guard, not the gateway's; the gateway cannot see a terminal. `approve` has no `--json` form because the prompt owns stdout. `--decline` rejects one proposal and `--decline-all-from <label>` rejects every waiting proposal whose declared label equals `<label>` (a CLI loop over list and decline; a proposal that arrives mid-run is not declined; none matching exits 0 and says so; any failed decline exits 1). A decline needs no terminal.
 
 A proposal an agent queued before Phase 28 AD3b for a type you never approved for agents by name stays in the queue until its time runs out, but approving it is refused (`ERR_CAPTURE_ACTION_NOT_PROPOSABLE`, it stays waiting); decline it with `--decline`, or approve the type first with `nimbus connector writes enable <service> --door agent`. A write you approved for agents by name can be approved only through `nimbus approvals <id>`; its prompt is the model door's own (typed preview, current state, diff or plan, and the text you must type for a Wave 4 write), and if its definition changed while the prompt was open your answer is overruled and nothing is sent. A proposal's agent can poll only its own captures (`capture_status`), at most 3 proposed actions wait per agent connection, and a queued proposal raises a count-only toast ("N agent proposals waiting"). `nimbus captures accept <id>` on an action is an alias of `nimbus approvals <id>`. Exit codes: `0` done, `1` refused, declined or failed, `2` usage.
 
@@ -2709,29 +2709,32 @@ nimbus exec --file ./script.ts --allow-fs-write ./out --timeout 5000
 loopback — a script cannot reach the Gateway's own IPC socket or HTTP API. A
 request that asks for network is rejected, not silently downgraded.
 
+**Approved by a person only.** `nimbus exec` has no `--yes`, and
+`NIMBUS_SCRIPT_CONSENT_SOURCE` / `--script-consent-source` are ignored: the
+prompt is answered at a terminal. With no interactive terminal (stdin **and**
+stdout) it prints `nimbus exec needs an interactive terminal for owner approval`,
+exits `2` and sends nothing to the gateway, so no prompt is raised that nobody
+can see. A prompt that is shown and never answered times out after 120 seconds
+(the one bound every owner prompt shares) and is recorded as `no_answer`, not as
+a denial.
+
 **Exit codes.** A script's own exit code passes through unchanged. Control
-outcomes use the 124–127 band the shell already reserves for "the command did
-not run":
+outcomes:
 
 | Code | Meaning |
 | --- | --- |
 | *n* | The script exited with *n*. |
+| `1` | You denied the approval or cancelled the prompt (stderr: `execution denied`), or the prompt timed out unanswered (stderr: `no answer (the prompt timed out)`). The audit row says `denied_by_owner` or `no_answer`. |
+| `2` | Refused before consent: no interactive terminal, a usage error, disabled by config or org policy, unknown runtime, relative grant path, missing file, body over the size cap. |
 | `124` | Killed: wall-clock exceeded. |
 | `125` | Killed: output cap exceeded. |
-| `126` | You denied the approval, cancelled the prompt, or let it time out. |
-| `127` | Refused before consent — disabled by config or org policy, unknown runtime, relative grant path, missing file, body over the size cap. |
 
 **The distinction is not absolute, and this document will not pretend it is.** A
-script is free to `exit 126` itself, and nothing in the exit code can separate
-that from a denial. The band is chosen to make the collision unlikely rather
-than impossible — 124 is GNU `timeout`'s, 125 is `git bisect`'s, 126 and 127
-are the shell's found-but-not-executed and not-found. **stderr carries the
-unambiguous reason** in every control case, and is what a script should read
-when it needs certainty.
-
-There is no separate timeout code. The consent broker treats an unanswered
-prompt as a denial, so a timeout reports as one; a distinct code would be
-documented and unreachable.
+script is free to `exit 1` or `exit 2` itself, and nothing in the exit code can
+separate that from a denial or a refusal. **stderr carries the unambiguous
+reason** in every control case, and is what a script should read when it needs
+certainty. (Before this change a denial was `126` and a refusal `127`, the
+shell's "not executable" and "not found".)
 
 **The LLM cannot invoke this.** `nimbus exec` is owner-only in this release, so
 no indexed content can cause code to run. That bound is what makes a single
@@ -2861,10 +2864,10 @@ session.
 | Code | Meaning |
 | --- | --- |
 | `0` | The session closed cleanly — no close reason, or an owner-initiated `close`. |
-| `110` | The owner denied the session envelope. |
+| `1` | The owner denied the session envelope (stderr: `session denied by owner`), or the prompt timed out unanswered (stderr: `no answer (the prompt timed out)`; the audit outcome is `no_answer`). |
+| `2` | Refused: no interactive terminal (stdin and stdout; nothing is sent), bad arguments, disabled by config/org policy, an under-confined launch policy, or no Chromium-family browser found. The same code `nimbus exec` uses. |
 | `112` | Terminated: action budget exhausted. |
 | `113` | Terminated: wall-clock budget exhausted. |
-| `127` | Refused — bad arguments, disabled by config/org policy, an under-confined launch policy, or no Chromium-family browser found. Shared with `nimbus exec`'s `refused` code: same meaning, different command, deliberately. |
 | `130` | Interrupted (Ctrl-C). `128 + SIGINT`, the POSIX convention — the session was asked to close cleanly on the gateway. |
 
 **No pixels ever reach disk.** A screenshot capture is BLAKE3-digested and
@@ -3616,9 +3619,12 @@ connection, rather than treating a piped `y` as approval of code it never showed
 
 ```text
 $ echo y | nimbus tool create --description d --host api.example.com
-error: nimbus tool create needs an interactive TTY for owner approval.
+nimbus tool create needs an interactive terminal for owner approval
 There is no headless path: toolgen.create is LAN-forbidden and local-only.
 ```
+
+The check needs stdin **and** stdout to be terminals. It is the one rule every person-only approval
+follows (OR-P2-NOTTY); see [Owner approvals with no terminal](#owner-approvals-with-no-terminal).
 
 `toolgen.*` is LAN-forbidden in its entirety (`create` is RCE-class by definition, and
 `approvalRespond` is the local owner answering a prompt no peer may answer for them) and absent
@@ -3629,8 +3635,8 @@ from the Tauri allowlist (I7).
 | Code | Meaning |
 | --- | --- |
 | `0` | The tool was registered. |
-| `126` | The owner denied the approval prompt or let it time out. |
-| `127` | Refused before consent — disabled by config or org policy, a bad argument, non-TTY stdin, the session's tool budget spent, drafting failed the validation ladder twice (`ERR_TOOLGEN_DRAFT_INVALID`) or found no eligible model (`ERR_TOOLGEN_NO_DRAFT_MODEL`), or sandbox confinement failed (`ERR_TOOLGEN_CONFINEMENT_FAILED`). |
+| `1` | The owner denied the approval prompt or let it time out. |
+| `2` | Refused before consent — disabled by config or org policy, a bad argument, non-TTY stdin, the session's tool budget spent, drafting failed the validation ladder twice (`ERR_TOOLGEN_DRAFT_INVALID`) or found no eligible model (`ERR_TOOLGEN_NO_DRAFT_MODEL`), or sandbox confinement failed (`ERR_TOOLGEN_CONFINEMENT_FAILED`). |
 
 On `ERR_TOOLGEN_DRAFT_INVALID`, and only when the route that produced the failing draft was LOCAL,
 the CLI adds a hint: configure a larger local model (`[llm] min_reasoning_params`) or set
@@ -3679,7 +3685,7 @@ written to disk.
 | --- | --- |
 | `0` | `status: "executed"` — the tool ran and returned its result. |
 | `1` | `status: "failed"` — the tool ran and threw. This code means the tool EXECUTED; nothing that refuses before a spawn lands here. |
-| `127` | `status: "refused"` — refused before any spawn: the capability is off (config or org policy), the tool id does not name a SAVED tool (`ERR_TOOLGEN_NOT_SAVED` — includes a tool that was only ever `create`d, never `save`d; when a saved row exists but was skipped at load, the refusal's reason names its `disabledReason`), the input failed the gateway's own required-key check, the platform sandbox cannot confine the tool on this machine (`ERR_TOOLGEN_SANDBOX_DEGRADED` — e.g. the Windows helper is missing; the same code `tool create` refuses with, and asked before spawning so it is never recorded as a run that failed), or the saved artifact's signature no longer verifies (`ERR_TOOLGEN_SIGNATURE_INVALID` — tampered or corrupted since `save`). A `--input` that fails the CLIENT-SIDE JSON/object check exits `127` too: it is a usage error refused before the gateway is dialed at all, so it shares the code every other usage error gets rather than `1`, which would claim the tool ran. |
+| `2` | `status: "refused"` — refused before any spawn: the capability is off (config or org policy), the tool id does not name a SAVED tool (`ERR_TOOLGEN_NOT_SAVED` — includes a tool that was only ever `create`d, never `save`d; when a saved row exists but was skipped at load, the refusal's reason names its `disabledReason`), the input failed the gateway's own required-key check, the platform sandbox cannot confine the tool on this machine (`ERR_TOOLGEN_SANDBOX_DEGRADED` — e.g. the Windows helper is missing; the same code `tool create` refuses with, and asked before spawning so it is never recorded as a run that failed), or the saved artifact's signature no longer verifies (`ERR_TOOLGEN_SIGNATURE_INVALID` — tampered or corrupted since `save`). A `--input` that fails the CLIENT-SIDE JSON/object check exits `2` too: it is a usage error refused before the gateway is dialed at all, so it shares the code every other usage error gets rather than `1`, which would claim the tool ran. |
 
 **Org lockoff.** A signed `nimbus.policy.toml` can disable it fleet-wide:
 
@@ -5205,9 +5211,33 @@ nimbus egress verify
 # [ok]   egress chain integrity — 128 rows verified
 ```
 
+### Owner approvals with no terminal
+
+One rule covers every approval that only a person can give (OR-P2-NOTTY). Before anything is sent to
+the gateway the command checks for an interactive terminal (stdin **and** stdout are TTYs). With none
+it prints `<command> needs an interactive terminal for owner approval`, exits `2` and sends nothing,
+so no prompt is raised that nobody can see or answer. The commands that follow it:
+
+| Command | Scripted consent (`--yes`, `--script-consent-source`, `NIMBUS_SCRIPT_CONSENT_SOURCE`) |
+| --- | --- |
+| `nimbus exec`; `nimbus computer` (browser and terminal); `nimbus tool create` and `nimbus tool save`; `nimbus approvals <id>`; `nimbus extension approve` | Not accepted: a person only. The terminal check always applies. |
+| `nimbus egress prune`, `nimbus extension install` (registry), `extension update`, `extension downgrade` | Accepted via `NIMBUS_SCRIPT_CONSENT_SOURCE`; the terminal check is skipped when one is set. |
+| `nimbus extension install <path>`, `extension rehash` | `--yes` or `NIMBUS_SCRIPT_CONSENT_SOURCE` skips the check. |
+
+A prompt that IS shown and never answered is cut off after one fixed bound, **120 seconds**, shared by
+every owner prompt (the generic consent channel, code execution, computer-use, generated tools, shares).
+It is recorded as **no answer**, never as a denial: the audit row says `no_answer` (or the HITL reject
+reason `no answer (the prompt timed out)`), and the CLI prints `no answer (the prompt timed out)`
+instead of "denied by owner". A refusal or an unanswered prompt never approves anything. Exit codes for
+these commands: `2` for a usage error or a refusal that sent nothing, `1` for a denial or no answer.
+
+The prompt lists the details of an action as labelled lines, one fact per line (an epoch-millisecond
+timestamp such as `beforeTs` is shown as an ISO date), not as one JSON line. A user-MCP call keeps its
+verbatim JSON line, because there the exact input is what you approve.
+
 ### `nimbus egress prune (--before <ISO|epoch> | --older-than <duration>)`
 
-Trim old ledger rows under retention. This is the **sole** mutation of `egress_ledger` and is gated by the LOCAL owner's HITL approval (it prompts inline; deny removes nothing). Rather than rewriting the hash chain, prune writes a **continuing tombstone** so verification of the remaining chain still holds. Provide the cutoff in exactly one of two **mutually exclusive** forms — supplying both is an error:
+Trim old ledger rows under retention. This is the **sole** mutation of `egress_ledger` and is gated by the LOCAL owner's HITL approval (it prompts inline; deny removes nothing). With no interactive terminal and no scripted consent it prints `nimbus egress prune needs an interactive terminal for owner approval`, exits `2` and sends nothing; a prompt nobody answers within 120 seconds prints `[no answer] no answer (the prompt timed out) — nothing removed` and exits `1` (the audit row records the refusal as "no answer", not as a denial). The prompt shows the cutoff as an ISO date. Rather than rewriting the hash chain, prune writes a **continuing tombstone** so verification of the remaining chain still holds. Provide the cutoff in exactly one of two **mutually exclusive** forms — supplying both is an error:
 
 | Flag | Effect |
 | --- | --- |
