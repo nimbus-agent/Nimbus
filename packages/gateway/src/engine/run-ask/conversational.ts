@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { earliestHistoryMs, type PointInTimeFacts } from "../../index/item-history-at.ts";
+import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
 import { resolveAskStyle } from "../personalization.ts";
 import type { RunAskParams } from "../run-ask.ts";
@@ -72,6 +73,9 @@ export function noteConversationalOutcome(
       provider: result.modelMeta.provider,
       model: result.modelMeta.modelUsed,
       isLocal: result.modelMeta.isLocal,
+      ...(result.modelMeta.failover === undefined
+        ? {}
+        : { fallbackFrom: describeSkippedRoutes(result.modelMeta.failover.skipped) }),
     };
   }
   partial.route = conversationalExplainRoute(result.toolless, localContext);

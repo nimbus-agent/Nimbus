@@ -1,3 +1,5 @@
+import type { LlmFailover } from "./route-failover.ts";
+
 export type LlmTaskType = "classification" | "reasoning" | "summarisation" | "agent_step";
 
 export type ModelRoute = {
@@ -51,6 +53,8 @@ export type LlmGenerateResult = {
   modelUsed: string;
   isLocal: boolean;
   provider: string;
+  /** Set only when routes ahead of the answering one were down or failed. */
+  failover?: LlmFailover;
 };
 
 export type PullProgressChunk = {

@@ -42,6 +42,7 @@ import type { RunAskResult } from "./run-ask/empty-index.ts";
 import { countIndexedItems, emptyIndexGuidanceIfNeeded } from "./run-ask/empty-index.ts";
 import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
+import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
 import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
 import { runAskLog } from "./run-ask/log.ts";
 import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
@@ -782,15 +783,14 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   partial.stage = "model";
   const plan = planFromIntent(classified, p.paths);
   partial.route = { kind: "plan_dispatch", plan: describePlan(plan) };
-  // Distinct from "model": everything above this line is classification + plan construction, no
-  // connector or executor has been touched yet. A throw from `dispatchPlan` onward is a connector
-  // or executor failure, not a model failure, and must be reported as such (fix wave finding
-  // "IMPORTANT 3").
+  // Distinct from "model": above this line is classification + plan construction. A throw from
+  // `dispatchPlan` onward is a connector/executor failure, not a model failure (fix wave "IMPORTANT 3").
   partial.stage = "dispatch";
-  return await dispatchWithToolFallback(plan, partial, p, () => dispatchPlan(p, plan), {
+  const out = await dispatchWithToolFallback(plan, partial, p, () => dispatchPlan(p, plan), {
     canConverse: canUseConversation(p),
     answer: () => answerConversationally(p, partial),
   });
+  return withClassifierFailoverNote(p, classifierRoute, out);
 }
 
 /**

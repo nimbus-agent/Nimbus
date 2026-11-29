@@ -1,0 +1,118 @@
+/**
+ * What the router learned while walking the route list: which routes it passed over (and why)
+ * before one answered, or before it ran out. Pure data plus wording, so the router, the ask
+ * engine and the error mapper describe a failover the same way.
+ *
+ * Provider ids only, never a key, header or URL: this text reaches the answer, `explain last`
+ * and CLI stderr.
+ */
+
+export type SkippedRouteReason =
+  | "provider_unreachable"
+  | "model_absent"
+  | "not_configured"
+  | "call_failed";
+
+export type SkippedRoute = {
+  readonly routeId: string;
+  readonly providerId: string;
+  readonly modelName: string;
+  readonly isLocal: boolean;
+  readonly reason: SkippedRouteReason;
+  /** The failed call's message, for `call_failed` only. */
+  readonly detail?: string;
+};
+
+/** Carried on a successful `LlmGenerateResult` that did NOT come from the first choice. */
+export type LlmFailover = { readonly skipped: readonly SkippedRoute[] };
+
+/** What `NoLlmProviderError` carries: routes that were down, and remote routes air-gap held back. */
+export type NoRouteDetail = {
+  readonly skipped: readonly SkippedRoute[];
+  readonly airGapBlocked: readonly string[];
+};
+
+function phrase(reason: SkippedRouteReason, detail: string | undefined): string {
+  switch (reason) {
+    case "provider_unreachable":
+      return "unreachable";
+    case "model_absent":
+      return "reachable but the model is not pulled";
+    case "not_configured":
+      return "not configured (no API key)";
+    case "call_failed":
+      return detail === undefined || detail === ""
+        ? "request failed"
+        : `request failed (${detail})`;
+  }
+}
+
+/** `ollama (qwen3:14b, llama3.2:latest) unreachable; gemini not configured (no API key)`. */
+export function describeSkippedRoutes(skipped: readonly SkippedRoute[]): string {
+  const groups = new Map<string, { providerId: string; models: string[]; text: string }>();
+  for (const s of skipped) {
+    const text = phrase(s.reason, s.detail);
+    const key = `${s.providerId}\u0000${text}`;
+    const g = groups.get(key) ?? { providerId: s.providerId, models: [], text };
+    if (!g.models.includes(s.modelName)) g.models.push(s.modelName);
+    groups.set(key, g);
+  }
+  return [...groups.values()]
+    .map((g) => `${g.providerId} (${g.models.join(", ")}) ${g.text}`)
+    .join("; ");
+}
+
+/** The error text for "nothing could answer": names every provider that was down. */
+export function describeNoRoute(d: NoRouteDetail): string {
+  const parts: string[] = [];
+  if (d.skipped.length > 0) parts.push(describeSkippedRoutes(d.skipped));
+  if (d.airGapBlocked.length > 0) {
+    parts.push(`remote route ${d.airGapBlocked.join(", ")} blocked by air-gap mode`);
+  }
+  return `no LLM route is available: ${parts.join("; ")}`;
+}
+
+/**
+ * The one-line disclosure appended to an answer that came from a fallback route. Names what was
+ * down and what answered; says when the answer left the machine.
+ */
+export const FAILOVER_NOTE_PREFIX = "Note: LLM fallback — ";
+
+export function failoverNote(
+  skippedText: string,
+  answeredBy: { readonly provider: string; readonly model: string; readonly isLocal: boolean },
+): string {
+  const where = answeredBy.isLocal ? "locally" : "remotely (the prompt left this machine)";
+  return `${FAILOVER_NOTE_PREFIX}${skippedText}; answered ${where} by ${answeredBy.provider}/${answeredBy.model} from [llm].route_priority.`;
+}
+
+/** A route as recorded in a failover list; `call_failed` carries the failed call's message. */
+export function skippedRoute(
+  route: { routeId: string; modelName: string; provider: { providerId: string; isLocal: boolean } },
+  reason: SkippedRouteReason | "ok" | "provider_unreachable",
+  detail?: string,
+): SkippedRoute {
+  return {
+    routeId: route.routeId,
+    providerId: route.provider.providerId,
+    modelName: route.modelName,
+    isLocal: route.provider.isLocal,
+    reason: reason === "ok" ? "provider_unreachable" : reason,
+    ...(detail === undefined ? {} : { detail }),
+  };
+}
+
+/** {@link failoverNote} for a `generate` result, or `undefined` when the first choice answered. */
+export function failoverNoteForResult(res: {
+  readonly provider: string;
+  readonly modelUsed: string;
+  readonly isLocal: boolean;
+  readonly failover?: LlmFailover;
+}): string | undefined {
+  if (res.failover === undefined) return undefined;
+  return failoverNote(describeSkippedRoutes(res.failover.skipped), {
+    provider: res.provider,
+    model: res.modelUsed,
+    isLocal: res.isLocal,
+  });
+}

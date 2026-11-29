@@ -1,3 +1,4 @@
+import { describeSkippedRoutes } from "../../llm/route-failover.ts";
 import type { LlmRouter } from "../../llm/router.ts";
 import { GatewayAgentUnavailableError } from "../gateway-agent-error.ts";
 import { type ClassifiedIntent, type ClassifierEgressPolicy, classifyIntent } from "../router.ts";
@@ -40,6 +41,7 @@ export type ClassifyForAskResult = {
     readonly provider: string;
     readonly model: string;
     readonly isLocal: boolean;
+    readonly fallbackFrom?: string;
   };
   readonly classifierSkipReason?: string;
 };
@@ -71,6 +73,9 @@ export async function classifyIntentForAskWithLocalFallback(
               provider: res.provider,
               model: res.modelUsed,
               isLocal: res.isLocal,
+              ...(res.failover === undefined
+                ? {}
+                : { fallbackFrom: describeSkippedRoutes(res.failover.skipped) }),
             };
             return res;
           },
@@ -95,7 +100,12 @@ export async function classifyIntentForAskWithLocalFallback(
     // `air_gap` joins the two key-shaped reasons: all three mean "no remote classification is
     // going to happen", and the caller's recovery is identical — answer from the local index.
     // Without it, turning air-gap ON would turn a working local ask into a hard error.
-    if (e.reason !== "no_api_key" && e.reason !== "invalid_api_key" && e.reason !== "air_gap") {
+    if (
+      e.reason !== "no_api_key" &&
+      e.reason !== "invalid_api_key" &&
+      e.reason !== "air_gap" &&
+      e.reason !== "no_route"
+    ) {
       throw e;
     }
     runAskLog.warn(

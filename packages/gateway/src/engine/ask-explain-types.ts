@@ -86,6 +86,8 @@ export type BaseExplainRecord = {
     readonly provider: string;
     readonly model: string;
     readonly isLocal: boolean;
+    /** Set when a higher-priority route was down and this one answered (`describeSkippedRoutes`). */
+    readonly fallbackFrom?: string;
   };
   readonly classifier:
     | { readonly called: false; readonly reason: string }

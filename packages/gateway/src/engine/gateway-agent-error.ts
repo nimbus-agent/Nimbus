@@ -1,4 +1,5 @@
-import { NoLlmProviderError } from "../llm/provider-error.ts";
+import { AllRoutesFailedError, NoLlmProviderError } from "../llm/provider-error.ts";
+import { describeNoRoute, describeSkippedRoutes } from "../llm/route-failover.ts";
 
 export type AgentUnavailableReason =
   | "no_api_key"
@@ -12,6 +13,9 @@ export type AgentUnavailableReason =
   // configured and reachable — we refuse to use it. Callers that degrade to a local answer treat
   // this the same as a missing key, which is why it is a reason and not a thrown TypeError.
   | "air_gap"
+  // Routes exist but none could answer (a local daemon down, a key missing). `detail` names each
+  // provider (`describeNoRoute`), so the owner is not pointed at "your network".
+  | "no_route"
   | "unknown";
 
 /**
@@ -142,7 +146,13 @@ function buildAgentErrorMessage(init: AgentUnavailableInit): string {
       return `${provider} request failed.${detail}`;
     }
     case "network_error":
-      return `Could not reach ${provider}. Check your network connection.`;
+      // With a route list the failure names the providers; the network advice stays only for the
+      // provider-less shape, where nothing says what was unreachable.
+      return init.detail === undefined || init.detail === ""
+        ? `Could not reach ${provider}. Check your network connection.`
+        : `No LLM route answered: ${init.detail}.`;
+    case "no_route":
+      return `${init.detail ?? "no LLM route is available"}. Run: nimbus llm status (shows each route).`;
     case "air_gap":
       return "Air-gap mode is on ([llm] enforce_air_gap = true), so the remote intent classifier was not called. Configure a local model ([llm] local_model with Ollama or llama.cpp) to answer without leaving the machine, or unset enforce_air_gap.";
     case "unknown":
@@ -216,6 +226,25 @@ export function agentErrorFromHttpResponse(
  * holds the router) rather than read from config here: it only decides how an empty route table
  * is WORDED, exactly as `engine/router.ts`'s `classifierFailure` does for the classifier.
  */
+/**
+ * The owner-facing error for a router failure that names the providers involved, or `undefined`
+ * when `e` is not one (the caller keeps its own mapping). One mapper for the classifier
+ * (`engine/router.ts`) and the answer (`agentErrorFromCaughtError`), so they cannot disagree.
+ */
+export function routeFailureError(e: unknown): GatewayAgentUnavailableError | undefined {
+  if (e instanceof AllRoutesFailedError && e.skipped.length > 0) {
+    return new GatewayAgentUnavailableError({
+      reason: "network_error",
+      detail: describeSkippedRoutes(e.skipped),
+    });
+  }
+  const d = e instanceof NoLlmProviderError ? e.detail : undefined;
+  if (d !== undefined && (d.skipped.length > 0 || d.airGapBlocked.length > 0)) {
+    return new GatewayAgentUnavailableError({ reason: "no_route", detail: describeNoRoute(d) });
+  }
+  return undefined;
+}
+
 export function agentErrorFromCaughtError(
   e: unknown,
   provider?: AgentProviderName,
@@ -234,6 +263,8 @@ export function agentErrorFromCaughtError(
   // Under `enforce_air_gap` an empty route table usually means air-gap held every remote route
   // back, not that no key exists — "set an API key" would send the owner after a key they may
   // already have. `air_gap`'s message names the real cause and the local-model route.
+  const named = routeFailureError(e);
+  if (named !== undefined) return named;
   if (e instanceof NoLlmProviderError) {
     return new GatewayAgentUnavailableError({
       reason: context.enforceAirGap === true ? "air_gap" : "no_api_key",

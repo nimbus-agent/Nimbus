@@ -1,6 +1,6 @@
 import { LlmProviderError } from "../llm/provider-error.ts";
 import type { LlmGenerateOptions, LlmGenerateResult } from "../llm/types.ts";
-import { GatewayAgentUnavailableError } from "./gateway-agent-error.ts";
+import { GatewayAgentUnavailableError, routeFailureError } from "./gateway-agent-error.ts";
 import { extractFirstMarkdownFenceBody } from "./json-fence.ts";
 
 export type IntentClass = "file_search" | "file_organize" | "unknown";
@@ -155,6 +155,8 @@ const EMPTY_INTENT: ClassifiedIntent = {
  */
 function classifierFailure(e: unknown, enforceAirGap: boolean): GatewayAgentUnavailableError {
   if (e instanceof GatewayAgentUnavailableError) return e;
+  const named = routeFailureError(e);
+  if (named !== undefined) return named;
   if (e instanceof LlmProviderError) {
     if (e.kind === "auth") return new GatewayAgentUnavailableError({ reason: "invalid_api_key" });
     if (e.kind === "transport") {

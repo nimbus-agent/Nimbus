@@ -1,4 +1,5 @@
 // packages/gateway/src/llm/provider-error.ts
+import type { NoRouteDetail, SkippedRoute } from "./route-failover.ts";
 
 /**
  * Why a provider call failed, in the only distinction the router acts on.
@@ -105,9 +106,54 @@ export class LlmProviderError extends Error {
 export class NoLlmProviderError extends Error {
   override readonly name = "NoLlmProviderError";
   readonly task: string;
+  /**
+   * Which routes were passed over and why (a down daemon, a missing key) and which remote routes
+   * air-gap held back. Absent when no route was registered at all. The `message` above does NOT
+   * carry it; callers that word an owner-facing error read it through `describeNoRoute`.
+   */
+  readonly detail: NoRouteDetail | undefined;
 
-  constructor(task: string) {
+  constructor(task: string, detail?: NoRouteDetail) {
     super(`No LLM provider available for task: ${task}`);
     this.task = task;
+    this.detail = detail;
   }
+}
+
+/**
+ * The walk attempted at least one route and EVERY attempt failed transport-class. It is still an
+ * `LlmProviderError` of kind `transport` (same message as the last failure), so existing
+ * `instanceof` checks hold; `skipped` adds what `lastError` alone loses: every route passed over
+ * or tried, so the owner is told which providers were down, not just the last one's error.
+ */
+export class AllRoutesFailedError extends LlmProviderError {
+  readonly skipped: readonly SkippedRoute[];
+
+  constructor(last: LlmProviderError, skipped: readonly SkippedRoute[]) {
+    super(last.message, "transport", last.status);
+    this.skipped = skipped;
+  }
+}
+
+/**
+ * Runs a LOCAL provider's HTTP call so a connection failure reaches the router as a
+ * transport-class `LlmProviderError`. A daemon that dies between the availability probe and the
+ * call used to throw a bare `TypeError`/`Error`, which the walk treats as unclassified and so
+ * STOPPED on, instead of moving to the next route in `route_priority`.
+ */
+export async function asTransport<T>(providerId: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof LlmProviderError) throw e;
+    throw new LlmProviderError(
+      `${providerId}: ${e instanceof Error ? e.message : String(e)}`,
+      "transport",
+    );
+  }
+}
+
+/** An HTTP status from a local daemon, classified like a cloud adapter's (a 4xx stays a `request` failure). */
+export function httpFailure(message: string, status: number): LlmProviderError {
+  return new LlmProviderError(message, classifyHttpStatus(status), status);
 }
