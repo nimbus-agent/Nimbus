@@ -11,9 +11,8 @@
 
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { formatRepairReport, repairIndex } from "./repair.ts";
 import { buildMinimalDb, stampVersion } from "./repair.test-helpers.ts";
-
+import { formatRepairReport, repairIndex } from "./repair.ts";
 
 // ---------------------------------------------------------------------------
 // Suite 1 — clean index: no failures → outcomes: [], "clean" return
