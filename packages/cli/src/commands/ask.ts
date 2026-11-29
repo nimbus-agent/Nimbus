@@ -225,7 +225,12 @@ export async function runAsk(args: string[]): Promise<void> {
   await client.connect();
   // First frame: this turn is the owner's CLI (best-effort; see `declareCliClientKind`).
   await declareCliClientKind(client);
-  registerInteractiveCliIpcHandlers(client);
+  // The last streamed character: a stream that ends mid-line (the gateway's "_Note: ..._" footer
+  // carries no trailing newline) would leave the shell prompt on the same line.
+  let lastStreamedChar: string | undefined;
+  registerInteractiveCliIpcHandlers(client, (t) => {
+    lastStreamedChar = t.at(-1);
+  });
 
   try {
     // In a demo root, `connector auth`/`connector sync` are refused by the gateway (I41 clause 6)
@@ -255,6 +260,13 @@ export async function runAsk(args: string[]): Promise<void> {
       );
       process.exitCode = 1;
       return;
+    }
+    if (
+      invokeParams["stream"] === true &&
+      lastStreamedChar !== undefined &&
+      lastStreamedChar !== "\n"
+    ) {
+      process.stdout.write("\n");
     }
     if (
       invokeParams["stream"] !== true &&

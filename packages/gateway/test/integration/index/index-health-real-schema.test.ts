@@ -4,10 +4,15 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import pino from "pino";
 import { collectIndexHealth } from "../../../src/db/index-health.ts";
 import { upsertIndexedItem } from "../../../src/index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../../../src/index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../../src/index/migrations/runner.ts";
+import { ProviderRateLimiter } from "../../../src/sync/rate-limiter.ts";
+import { SyncScheduler } from "../../../src/sync/scheduler.ts";
+import { unboundSyncCapabilities } from "../../../src/sync/sync-capabilities.ts";
+import { createMemoryVault } from "../../../src/testing/bun-test-support.ts";
 
 /**
  * `collectIndexHealth` against the REAL migrated schema and the REAL write path.
@@ -72,6 +77,59 @@ describe("collectIndexHealth — real migrated schema", () => {
     // No sync_state row was written, so it is stale for that reason — fail-closed, and the report
     // says which reason rather than implying a threshold breach.
     expect(gh?.staleReason).toBe("no_sync_record");
+  });
+
+  it("a connector synced by the REAL scheduler is fresh, not 'never synced'", async () => {
+    // The hand-written `sync_state` fixtures elsewhere are why this shipped: no production path
+    // ever wrote `sync_state.last_sync_at`, so every real connector read "never synced STALE".
+    const now = Date.now();
+    upsertIndexedItem(db, {
+      service: "jira",
+      type: "ticket",
+      externalId: "9",
+      title: "t",
+      url: "https://example.com/9",
+      modifiedAt: now,
+      metadata: { a: 1 },
+      syncedAt: now,
+    });
+    const vault = createMemoryVault();
+    await vault.set("jira.api_token", "t");
+    const sched = new SyncScheduler(
+      {
+        ...unboundSyncCapabilities(),
+        db,
+        vault,
+        logger: pino({ level: "silent" }),
+        rateLimiter: new ProviderRateLimiter(),
+        sandboxCwd: tmpdir(),
+        credentialFor: () => ({ credential: "personal" }),
+        runTeamList: async () => [],
+        depth: "full",
+      },
+      {},
+      { isOnline: async () => true },
+    );
+    sched.register({
+      serviceId: "jira",
+      defaultIntervalMs: 60_000,
+      initialSyncDepthDays: 30,
+      sync: async () => ({
+        cursor: null,
+        itemsUpserted: 1,
+        itemsDeleted: 0,
+        hasMore: false,
+        durationMs: 0,
+      }),
+    });
+    await sched.forceSync("jira");
+    await sched.stop();
+    const jira = collectIndexHealth(db, { nowMs: Date.now() }).connectors.find(
+      (c) => c.service === "jira",
+    );
+    expect(jira?.stale).toBe(false);
+    expect(jira?.staleReason).toBeNull();
+    expect(jira?.lastSyncMs).not.toBeNull();
   });
 
   it("detects the modified_at ZERO sentinel the real write path produces", () => {
