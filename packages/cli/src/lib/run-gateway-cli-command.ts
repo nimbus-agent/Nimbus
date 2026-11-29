@@ -1,5 +1,10 @@
 import { IPCClient } from "../ipc-client/index.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import {
+  isNamespaceNotFound,
+  notConfiguredMessage,
+  type OptionalFeature,
+} from "./feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
 
@@ -40,6 +45,8 @@ export interface GatewayCliCommandSpec<Cmd, C extends GatewayCliClient> {
   readonly parse: (argv: string[]) => Cmd;
   readonly dispatch: (client: C, cmd: Cmd) => Promise<void>;
   readonly io: GatewayCliIo<C>;
+  /** When set, a "Method not found" for this feature's namespace reads as "not configured" (P2-24). */
+  readonly optionalFeature?: OptionalFeature;
 }
 
 /**
@@ -73,6 +80,12 @@ export async function runGatewayCliCommand<Cmd, C extends GatewayCliClient>(
   await client.connect();
   try {
     await spec.dispatch(client, cmd);
+  } catch (e) {
+    const feature = spec.optionalFeature;
+    if (feature !== undefined && isNamespaceNotFound(e, feature.namespace)) {
+      return spec.io.fail(notConfiguredMessage(feature));
+    }
+    throw e;
   } finally {
     // A disconnect failure must not mask the dispatch result — the command has
     // already done its work and reported it by the time this runs.

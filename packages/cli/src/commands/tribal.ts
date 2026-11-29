@@ -170,5 +170,6 @@ export async function runTribal(argv: string[]): Promise<void> {
     parse: parseTribalArgs,
     dispatch: runTribalCommand,
     io: REAL_GATEWAY_CLI_IO,
+    optionalFeature: { namespace: "tribal", feature: "tribal", section: "tribal" },
   });
 }
