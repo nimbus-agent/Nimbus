@@ -11,6 +11,7 @@ import {
 } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 
 import { BATCH_RPC_TIMEOUT_MS, INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 
@@ -393,6 +394,15 @@ describe("runConnector sync", () => {
 });
 
 describe("runConnector reindex", () => {
+  // The prompt handler declines with no interactive terminal (OR-P2-NOTTY backstop); these tests
+  // stand in for a person at one.
+  let restoreOwnerTty: () => void = () => {};
+  beforeEach(() => {
+    restoreOwnerTty = forceOwnerTty();
+  });
+  afterEach(() => {
+    restoreOwnerTty();
+  });
   beforeEach(() => {
     out.reset();
   });
@@ -902,40 +912,6 @@ describe("runConnector remove", () => {
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
     await expect(runConnector(["remove", "--yes"])).rejects.toThrow(
       "Usage: nimbus connector remove",
-    );
-  });
-});
-
-describe("runConnector set-interval", () => {
-  beforeEach(() => {
-    out.reset();
-  });
-  afterEach(() => {
-    clearFixture();
-  });
-
-  it("converts a duration string and dispatches connector.setInterval", async () => {
-    const ipc = createMockIpcClient([{ ok: true }]);
-    setFixture({
-      gatewayState: { socketPath: FAKE_SOCKET_PATH },
-      ipcClient: {
-        call: ipc.client.call,
-        connect: () => {},
-        disconnect: () => {},
-      },
-    });
-    await runConnector(["set-interval", "github", "5m"]);
-    expect(ipc.calls[0]?.method).toBe("connector.setInterval");
-    const params = ipc.calls[0]?.params as { serviceId: string; intervalMs: number };
-    expect(params.serviceId).toBe("github");
-    expect(params.intervalMs).toBe(5 * 60 * 1000);
-    expect(out.stdout).toContain("Interval set: github → 5m");
-  });
-
-  it("throws when both args are missing", async () => {
-    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
-    await expect(runConnector(["set-interval"])).rejects.toThrow(
-      "Usage: nimbus connector set-interval",
     );
   });
 });

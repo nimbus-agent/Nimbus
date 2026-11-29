@@ -302,7 +302,7 @@ describe("approvals show", () => {
 });
 
 describe("approvals approve", () => {
-  test("without a TTY on either end: exit 1, the message, and ZERO RPC calls", async () => {
+  test("without a TTY on either end: exit 2, the message, and ZERO RPC calls", async () => {
     for (const tty of [
       { stdin: false, stdout: false },
       { stdin: true, stdout: false },
@@ -311,9 +311,9 @@ describe("approvals approve", () => {
       const f = fake(() => ({ id: "cap_x", state: "executed" }));
       const o = sink();
       const code = await runApprovalsWith(f.client, { verb: "approve", id: "cap_x" }, o.s, tty, 1);
-      expect(code).toBe(1);
+      expect(code).toBe(2);
       expect(f.calls).toEqual([]);
-      expect(o.err.join("")).toContain("requires an interactive terminal");
+      expect(o.err.join("")).toContain("approvals approve needs an interactive terminal for owner");
     }
   });
 

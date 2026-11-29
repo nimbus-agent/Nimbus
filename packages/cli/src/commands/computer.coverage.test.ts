@@ -70,7 +70,7 @@ function harness(
   const codes: number[] = [];
   const calls: Array<{ method: string; params: unknown }> = [];
   const handlers = new Map<string, (params: unknown) => unknown>();
-  const signalHandlers: Array<() => void> = [];
+  const signalHandlers = new Set<() => void>();
   const notify: Notify = async (method, params) => handlers.get(method)?.(params);
   const client: ComputerClient = {
     onNotification: (method, handler) => {
@@ -96,11 +96,11 @@ function harness(
     sink: { out: (s) => out.push(s), err: (s) => err.push(s) },
     setExitCode: (c) => codes.push(c),
     sleep: async () => {},
+    tty: () => ({ stdin: true, stdout: true }),
     onSignal: (handler) => {
-      signalHandlers.push(handler);
+      signalHandlers.add(handler);
       return () => {
-        const i = signalHandlers.indexOf(handler);
-        if (i >= 0) signalHandlers.splice(i, 1);
+        signalHandlers.delete(handler);
       };
     },
     ...over(controls),

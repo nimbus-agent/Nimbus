@@ -73,32 +73,27 @@ describe("nimbus exec arg parsing", () => {
 });
 
 describe("exec exit codes", () => {
-  test("live in the shell-reserved 124-127 band, not where scripts put their own codes", () => {
-    // 10-14 was the obvious first choice and the wrong one: that is exactly where ordinary scripts
-    // put their own error codes, so `exit 10` would be indistinguishable from a denial. 124-127 is
-    // the band the shell already reserves for "the command did not run".
+  test("the run limits keep 124/125; refusals and the owner's answer use the ordinary 1 and 2", () => {
+    // 126/127 are the shell's "not executable" / "not found" and misled scripts (P2-18); every
+    // owner-approval command now uses 2 for a refusal and 1 for a No or an unanswered prompt.
     expect(EXEC_EXIT_CODES).toEqual({
       wallClock: 124,
       outputCap: 125,
-      denied: 126,
-      refused: 127,
+      denied: 1,
+      noAnswer: 1,
+      refused: 2,
     });
-    for (const c of Object.values(EXEC_EXIT_CODES)) {
-      expect(c).toBeGreaterThanOrEqual(124);
-      expect(c).toBeLessThanOrEqual(127);
-    }
   });
 
-  test("has NO timeout code, because no outcome can produce one", () => {
-    // The consent broker resolves false on TTL, so a timed-out approval IS a denial. A documented
-    // code for it would be unreachable -- the shape this repo has been bitten by before.
+  test("a prompt nobody answered is `no_answer` (exit 1), and the run has no `timeout` outcome", () => {
+    expect(exitCodeFor({ status: "no_answer" })).toBe(EXEC_EXIT_CODES.noAnswer);
     expect("timeout" in EXEC_EXIT_CODES).toBe(false);
     expect(exitCodeFor({ status: "timeout" })).toBe(EXEC_EXIT_CODES.refused);
   });
 
   test("maps every outcome to its documented exit code", () => {
-    expect(exitCodeFor({ status: "denied" })).toBe(126);
-    expect(exitCodeFor({ status: "refused", code: "ERR_EXEC_DISABLED" })).toBe(127);
+    expect(exitCodeFor({ status: "denied" })).toBe(1);
+    expect(exitCodeFor({ status: "refused", code: "ERR_EXEC_DISABLED" })).toBe(2);
     expect(
       exitCodeFor({ status: "ran", result: { exitCode: null, terminationReason: "wall_clock" } }),
     ).toBe(124);
@@ -119,8 +114,8 @@ describe("exec exit codes", () => {
 
   test("an unrecognised outcome is a refusal, not a success", () => {
     // Fail-closed: an unknown shape must never exit 0 and read as "it ran fine".
-    expect(exitCodeFor({ status: "ran" })).toBe(127);
-    expect(exitCodeFor({ status: "something-new" })).toBe(127);
+    expect(exitCodeFor({ status: "ran" })).toBe(2);
+    expect(exitCodeFor({ status: "something-new" })).toBe(2);
   });
 });
 
@@ -326,6 +321,7 @@ describe("runExec orchestration", () => {
       sink: { out: (s: string) => out.push(s), err: (s: string) => err.push(s) },
       setExitCode: (c: number) => codes.push(c),
       cwd: () => "/work",
+      tty: () => ({ stdin: true, stdout: true }),
       ...over,
     };
     return { out, err, codes, calls, notifier: () => notify, d: base as never };
@@ -339,6 +335,37 @@ describe("runExec orchestration", () => {
     expect((run.params as { cwd: string }).cwd).toBe("/work");
     expect(h.out.join("")).toBe("hi");
     expect(h.codes).toEqual([0]);
+  });
+
+  test("with no interactive terminal nothing is sent: exit 2, the refusal line, no connection (OR-P2-NOTTY)", async () => {
+    for (const tty of [
+      { stdin: false, stdout: true },
+      { stdin: true, stdout: false },
+      { stdin: false, stdout: false },
+    ]) {
+      const h = deps({ tty: () => tty });
+      await runExec(["--code", "console.log(1)"], h.d);
+      expect(h.err.join("")).toContain(
+        "nimbus exec needs an interactive terminal for owner approval",
+      );
+      expect(h.calls).toEqual([]);
+      expect(h.codes).toEqual([2]);
+    }
+  });
+
+  test("an unanswered prompt prints `no answer`, never `denied`, and exits 1", async () => {
+    const noAnswer = deps({
+      runWithClient: (async (fn: (c: unknown) => Promise<unknown>) =>
+        fn({
+          onNotification: () => {},
+          call: async () => ({ status: "no_answer" }),
+        })) as never,
+    });
+    await runExec(["--code", "console.log(1)"], noAnswer.d);
+    const text = noAnswer.err.join("");
+    expect(text).toContain("no answer (the prompt timed out)");
+    expect(text).not.toContain("denied");
+    expect(noAnswer.codes).toEqual([1]);
   });
 
   test("an ARG error never opens a connection, and exits refused", async () => {

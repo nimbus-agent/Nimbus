@@ -3,6 +3,7 @@ import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../en
 import type { ConnectorDispatcher } from "../../../engine/types.ts";
 import { buildStatus } from "../../admin-status-rpc.ts";
 import { dispatchClipRpc } from "../../clip-rpc.ts";
+import { CONSENT_TIMED_OUT_MESSAGE } from "../../consent.ts";
 import {
   DecisionsRpcError,
   dispatchDecisionsRpc,
@@ -175,7 +176,7 @@ export async function tryDispatchOwnershipRpc(
 function makePruneApproval(
   ctx: ServerCtx,
   clientId: string,
-): (beforeTs: number) => Promise<boolean> {
+): (beforeTs: number) => Promise<boolean | "no_answer"> {
   return async (beforeTs) => {
     const index = ctx.options.localIndex;
     if (index === undefined) return false;
@@ -194,7 +195,11 @@ function makePruneApproval(
       ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
     );
     const gate = await executor.gate({ type: "egress.prune", payload: { beforeTs } });
-    return gate === "proceed";
+    if (gate === "proceed") return true;
+    // A prompt that timed out unanswered is recorded as "no answer" by the executor; say so too.
+    return gate.status === "rejected" && gate.reason === CONSENT_TIMED_OUT_MESSAGE
+      ? "no_answer"
+      : false;
   };
 }
 

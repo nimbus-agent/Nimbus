@@ -1,4 +1,3 @@
-import { resolve } from "node:path";
 import {
   type AskOwner,
   interactiveCommandDeps,
@@ -6,19 +5,28 @@ import {
   type RespondToApproval,
   stringArrayOrEmpty,
 } from "../lib/approval-broadcast.ts";
+import {
+  NO_ANSWER_LINE,
+  OWNER_NOT_APPROVED_EXIT,
+  OWNER_REFUSED_EXIT,
+  processTty,
+  requireOwnerTerminal,
+  type TtyState,
+} from "../lib/owner-terminal.ts";
+import { parseComputerTerminalArgs } from "./computer-terminal-args.ts";
 
 /**
  * Distinct exit codes for the outcomes a wrapper script needs to tell apart, mirroring `exec.ts`'s
  * `EXEC_EXIT_CODES` reasoning.
  *
- * `refused` DELIBERATELY shares the value `127` with `EXEC_EXIT_CODES.refused` — that is not a
- * numbering collision to avoid, it is the same meaning reused: "this command did not run the thing
- * it was asked to run at all" (a bad argument, a session refused before consent, a transport
- * failure). The two commands are different processes, so nothing is ambiguous in practice; sharing
- * the value is a small, deliberate consistency, not an oversight.
+ * `refused` shares the value `2` with `EXEC_EXIT_CODES.refused` and every other owner-approval
+ * command (OR-P2-NOTTY): "this command did not run the thing it was asked to run at all" (a bad
+ * argument, no interactive terminal, a session refused before consent, a transport failure). It was
+ * 127, the shell's "command not found", which misleads a script.
  *
  * `deniedByOwner` covers `OpenSessionResult.status === "denied"` — the owner declined the session
- * envelope itself. This command no longer drives individual actions (see `runComputerBrowser`'s doc
+ * envelope itself — and `noAnswer` the same code for `status === "no_answer"`, a prompt nobody
+ * answered in time. They are told apart by the stderr line and the audit row, never by the code. This command no longer drives individual actions (see `runComputerBrowser`'s doc
  * comment for why), so a per-action `denied_by_owner`/`refused_out_of_envelope` outcome is not
  * something this file can ever observe directly; only the envelope-level denial is reachable here.
  *
@@ -28,10 +36,11 @@ import {
  * the gateway, never over this RPC.
  */
 export const CU_EXIT_CODES = {
-  deniedByOwner: 110,
+  deniedByOwner: OWNER_NOT_APPROVED_EXIT,
+  noAnswer: OWNER_NOT_APPROVED_EXIT,
   terminatedBudget: 112,
   terminatedWallClock: 113,
-  refused: 127,
+  refused: OWNER_REFUSED_EXIT,
   /**
    * `128 + SIGINT(2)`, the POSIX convention a shell reports for a Ctrl-C'd child. Deliberately the
    * conventional number rather than another value in this file's 11x block: a wrapper script asking
@@ -56,6 +65,8 @@ export function cuOutcomeExitCode(outcome: string): number {
       return 0;
     case "denied_by_owner":
       return CU_EXIT_CODES.deniedByOwner;
+    case "no_answer":
+      return CU_EXIT_CODES.noAnswer;
     case "terminated_budget":
       return CU_EXIT_CODES.terminatedBudget;
     case "terminated_wall_clock":
@@ -528,6 +539,8 @@ export interface RunComputerDeps {
    * the TEST RUNNER responds to Ctrl-C.
    */
   readonly onSignal: (handler: () => void) => () => void;
+  /** Which of stdin/stdout are terminals; injected so the no-terminal refusal is testable. */
+  readonly tty: () => TtyState;
 }
 
 /**
@@ -552,6 +565,7 @@ const defaultDeps: RunComputerDeps = {
   ...interactiveCommandDeps(),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   onSignal: onProcessInterrupt,
+  tty: processTty,
 };
 
 interface OpenSessionResultShape {
@@ -715,6 +729,18 @@ async function runComputerLaneSession<P>(
     return;
   }
 
+  // OR-P2-NOTTY: a computer-use session is approved by a person only, so with no interactive
+  // terminal nothing is sent and no prompt is raised.
+  if (
+    !requireOwnerTerminal(
+      "nimbus computer",
+      { err: deps.sink.err, setExitCode: deps.setExitCode },
+      { tty: deps.tty() },
+    )
+  ) {
+    return;
+  }
+
   try {
     let exitCode = 0;
     await deps.runWithClient(async (c) => {
@@ -739,6 +765,11 @@ async function runComputerLaneSession<P>(
       if (openResult.status === "denied") {
         deps.sink.err("nimbus: session denied by owner\n");
         exitCode = CU_EXIT_CODES.deniedByOwner;
+        return;
+      }
+      if (openResult.status === "no_answer") {
+        deps.sink.err(`nimbus: ${NO_ANSWER_LINE}\n`);
+        exitCode = CU_EXIT_CODES.noAnswer;
         return;
       }
       if (openResult.status === "refused") {
@@ -800,73 +831,10 @@ async function runComputerBrowser(args: string[], deps: RunComputerDeps): Promis
   }));
 }
 
-export interface ParsedComputerTerminalArgs {
-  readonly cwd: string;
-  readonly shellId?: string;
-  readonly maxActions?: number;
-  readonly maxWallClockMs?: number;
-}
-
-const TERMINAL_USAGE =
-  "Usage: nimbus computer terminal --cwd <dir> [--shell <id>] [--max-actions <n>] [--timeout <seconds>]";
-
-/**
- * Parse `nimbus computer terminal` argv.
- *
- * `--cwd` is REQUIRED and resolved CLIENT-side, for the reason `exec.ts` resolves its filesystem
- * grant paths here: the gateway's working directory is not the caller's, so a relative value would
- * be meaningless by the time it crossed IPC — and the gateway refuses a relative path outright
- * rather than resolving it against something the caller never saw.
- */
-export function parseComputerTerminalArgs(args: readonly string[]): ParsedComputerTerminalArgs {
-  let cwd: string | undefined;
-  let shellId: string | undefined;
-  let maxActions: number | undefined;
-  let maxWallClockMs: number | undefined;
-
-  for (let i = 0; i < args.length; i++) {
-    const flag = args[i];
-    const next = (): string => {
-      const v = args[++i];
-      if (v === undefined) throw new Error(`${flag} requires a value\n${TERMINAL_USAGE}`);
-      return v;
-    };
-    switch (flag) {
-      case "--cwd":
-        cwd = resolve(next());
-        break;
-      case "--shell":
-        shellId = next();
-        break;
-      case "--max-actions": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--max-actions must be a positive integer\n${TERMINAL_USAGE}`);
-        }
-        maxActions = n;
-        break;
-      }
-      case "--timeout": {
-        const n = Number.parseInt(next(), 10);
-        if (!Number.isFinite(n) || n <= 0) {
-          throw new Error(`--timeout must be a positive integer (seconds)\n${TERMINAL_USAGE}`);
-        }
-        maxWallClockMs = n * 1000;
-        break;
-      }
-      default:
-        throw new Error(`Unknown flag: ${flag}\n${TERMINAL_USAGE}`);
-    }
-  }
-
-  if (cwd === undefined) throw new Error(`--cwd is required\n${TERMINAL_USAGE}`);
-  return {
-    cwd,
-    ...(shellId === undefined ? {} : { shellId }),
-    ...(maxActions === undefined ? {} : { maxActions }),
-    ...(maxWallClockMs === undefined ? {} : { maxWallClockMs }),
-  };
-}
+export {
+  type ParsedComputerTerminalArgs,
+  parseComputerTerminalArgs,
+} from "./computer-terminal-args.ts";
 
 /**
  * `nimbus computer terminal` — opens a sandboxed shell session and watches it.

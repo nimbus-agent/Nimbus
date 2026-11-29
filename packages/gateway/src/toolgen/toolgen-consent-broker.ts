@@ -1,4 +1,5 @@
 import { ConsentBroker } from "../util/consent-broker.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
 import type { DraftGrounding } from "./toolgen-grounding.ts";
 import type { ToolInputSchema } from "./toolgen-types.ts";
 
@@ -74,3 +75,12 @@ export class ToolgenSaveConsentBroker extends ConsentBroker<ToolgenSaveApprovalI
 
 /** Process singleton shared by the IPC dispatcher and the save gate. */
 export const toolgenSaveConsent = new ToolgenSaveConsentBroker();
+
+/**
+ * How a toolgen gate asks the owner. A verdict, not a boolean: `no_answer` (the prompt timed out)
+ * is audited apart from the owner's No (I4, OR-P2-NOTTY). A bare boolean still means approve/deny.
+ */
+export type ToolgenApprover<TInput> = (
+  input: TInput,
+  ttlMs: number,
+) => Promise<boolean | ApprovalVerdict>;

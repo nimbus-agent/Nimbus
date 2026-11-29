@@ -188,6 +188,7 @@ import {
 } from "../toolgen/toolgen-types.ts";
 import type { TribalBoot } from "../tribal/tribal-boot.ts";
 import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
+import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import { createNimbusVault } from "../vault/factory.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
@@ -1153,8 +1154,7 @@ export async function assemblePlatformServices(
       get enforced() {
         return policyGate.enforced();
       },
-      requestApproval: (input) =>
-        execConsent.request(input, (ipcOpts.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000),
+      requestApproval: (input) => execConsent.requestVerdict(input, OWNER_PROMPT_TIMEOUT_MS),
       db,
       readFile: (p) => readFileSync(p, "utf8"),
       now: () => Date.now(),
@@ -1262,12 +1262,12 @@ export async function assemblePlatformServices(
     // they were actually granting went unshown. `switch` on a literal makes a third prompt kind a
     // compile error here instead.
     requestApproval: (input) => {
-      const ttlMs = (ipcOpts.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000;
+      const ttlMs = OWNER_PROMPT_TIMEOUT_MS;
       switch (input.promptKind) {
         case "envelope":
-          return cuEnvelopeConsent.requestFor(clientId, input, ttlMs);
+          return cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs);
         case "action":
-          return cuActionConsent.requestFor(clientId, input, ttlMs);
+          return cuActionConsent.requestVerdictFor(clientId, input, ttlMs);
         default: {
           const exhaustive: never = input;
           throw new Error(`unrecognised computer-use approval kind: ${String(exhaustive)}`);
@@ -1357,7 +1357,7 @@ export async function assemblePlatformServices(
     requestApproval: (sessionId, kind, sink, preview, redactionSet) =>
       shareConsent.request(
         { sessionId, kind, preview, redactionSet, sink },
-        (ipcOpts.federationConsentTimeoutSeconds ?? 30) * 1000 + 5000,
+        OWNER_PROMPT_TIMEOUT_MS,
       ),
     recordAudit: (entry) => appendAuditEntry(db, entry),
     respondApproval: (requestId, approved) => shareConsent.respond(requestId, approved),
@@ -1677,7 +1677,7 @@ export async function assemblePlatformServices(
       spawnGeneratedTool(envelope, toolgenBroker, dirname(envelope.scriptPath), () =>
         toolgenRegistry.markTerminated(envelope.artifact.toolId),
       ),
-    requestApproval: (input, ttlMs) => toolgenConsent.request(input, ttlMs),
+    requestApproval: (input, ttlMs) => toolgenConsent.requestVerdict(input, ttlMs),
     // The sequential per-host write loop and the every-host-attempted revoke live in
     // `assemble/toolgen-credential-wiring.ts`, beside the guarantees their docstrings state.
     bindCredentials: createBindToolCredentials(vault),
@@ -1699,7 +1699,7 @@ export async function assemblePlatformServices(
     },
     registry: toolgenRegistry,
     vault,
-    requestApproval: (input, ttlMs) => toolgenSaveConsent.request(input, ttlMs),
+    requestApproval: (input, ttlMs) => toolgenSaveConsent.requestVerdict(input, ttlMs),
     now: () => Date.now(),
   };
 

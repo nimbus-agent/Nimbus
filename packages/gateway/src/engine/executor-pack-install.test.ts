@@ -114,7 +114,7 @@ describe("pack.install consent", () => {
     const h = capture();
     await h.exec.execute({ type: "pack.install", payload: { packId: "pm", promptText: 5 } });
     expect(h.prompts[0]).toContain("Details:");
-    expect(h.prompts[0]).toContain('"packId":"pm"');
+    expect(h.prompts[0]).toContain("packId: pm");
   });
 
   test("another action type with a promptText payload still gets the generic Details line", async () => {

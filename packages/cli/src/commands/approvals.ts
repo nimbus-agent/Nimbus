@@ -8,6 +8,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { CliExit } from "../lib/cli-exit.ts";
 import { declareCliClientKind } from "../lib/declare-client-kind.ts";
+import { OWNER_REFUSED_EXIT, requireOwnerTerminal } from "../lib/owner-terminal.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
@@ -80,9 +81,6 @@ export function parseApprovalsArgs(argv: string[]): ApprovalsArgs | undefined {
 
 type Tty = { readonly stdin: boolean; readonly stdout: boolean };
 type Sink = { out(s: string): void; err(s: string): void };
-
-const TTY_REFUSAL =
-  "nimbus approvals <id> requires an interactive terminal (TTY): the approval prompt is answered by you, at this terminal. Nothing was sent to the gateway.";
 
 interface Proposal {
   id: string;
@@ -288,9 +286,15 @@ export async function runApprovalsWith(
 ): Promise<number> {
   // Fail closed and BEFORE any RPC: the gateway cannot see a terminal, so approving without one
   // would send a prompt nobody can answer honestly (piped stdin) or see (redirected stdout).
-  if (a.verb === "approve" && !(tty.stdin && tty.stdout)) {
-    sink.err(`${TTY_REFUSAL}\n`);
-    return 1;
+  if (
+    a.verb === "approve" &&
+    !requireOwnerTerminal(
+      "nimbus approvals approve",
+      { err: sink.err, setExitCode: () => {} },
+      { tty },
+    )
+  ) {
+    return OWNER_REFUSED_EXIT;
   }
   // The first frame on the connection: the gateway serves approvals only to a declared cli or ui.
   await declareCliClientKind(c);

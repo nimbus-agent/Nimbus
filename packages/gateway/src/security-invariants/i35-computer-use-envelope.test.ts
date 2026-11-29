@@ -481,8 +481,8 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     expect(dispatchers).toContain("dispatchComputerRpc(method, params, rpc, clientId)");
 
     const assemble = stripComments(await read("packages/gateway/src/platform/assemble.ts"));
-    expect(assemble).toContain("cuEnvelopeConsent.requestFor(clientId, input, ttlMs)");
-    expect(assemble).toContain("cuActionConsent.requestFor(clientId, input, ttlMs)");
+    expect(assemble).toContain("cuEnvelopeConsent.requestVerdictFor(clientId, input, ttlMs)");
+    expect(assemble).toContain("cuActionConsent.requestVerdictFor(clientId, input, ttlMs)");
     expect(assemble).toContain("cuEnvelopeConsent.setUnicast(");
     expect(assemble).toContain("cuActionConsent.setUnicast(");
     expect(assemble).not.toMatch(/cu(?:Envelope|Action)Consent\.setBroadcast\(/);

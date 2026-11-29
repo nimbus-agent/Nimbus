@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
+import { consentDetailsLines } from "./executor/consent-details.ts";
 import { consentDisplayPayload, NO_POLICY_OVERLAY, ToolExecutor } from "./executor.ts";
 import type { PlannedAction } from "./types.ts";
 
@@ -92,7 +93,7 @@ describe("extension.autoUpdate consent with the packages it adds", () => {
     const h = capture();
     await h.exec.execute(action);
     expect(h.prompts[0]).toBe(
-      `Action requires your approval\n\nType: extension.autoUpdate\n\nDetails: ${JSON.stringify(BASE_PAYLOAD)}\n\n${PLAN_TEXT}`,
+      `Action requires your approval\n\nType: extension.autoUpdate\n\n${consentDetailsLines(BASE_PAYLOAD).join("\n")}\n\n${PLAN_TEXT}`,
     );
   });
 
@@ -126,7 +127,7 @@ describe("extension.autoUpdate consent with the packages it adds", () => {
       type: "extension.autoUpdate",
       payload: { ...BASE_PAYLOAD, addedPackages: ADDED },
     });
-    expect(h.prompts[0]).toContain('"addedPackages"');
+    expect(h.prompts[0]).toContain("addedPackages:");
   });
 
   test("a downgrade's planText is not a plan: it stays in the Details line", async () => {
@@ -135,6 +136,6 @@ describe("extension.autoUpdate consent with the packages it adds", () => {
       type: "extension.downgrade",
       payload: { ...BASE_PAYLOAD, planText: PLAN_TEXT },
     });
-    expect(h.prompts[0]).toContain('"planText"');
+    expect(h.prompts[0]).toContain("planText:");
   });
 });

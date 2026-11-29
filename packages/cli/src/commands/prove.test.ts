@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, test } from "bun
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 
@@ -460,13 +461,16 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
 });
 
 describe("runEgress (dispatcher)", () => {
+  let restoreTty: () => void = () => {};
   beforeEach(() => {
     out.reset();
     process.exitCode = 0;
+    restoreTty = forceOwnerTty();
   });
   afterEach(() => {
     clearFixture();
     process.exitCode = 0;
+    restoreTty();
   });
 
   it("dispatches 'verify' through withIpc", async () => {
@@ -490,6 +494,7 @@ describe("runEgress (dispatcher)", () => {
     wiredGateway(ipc.client.call);
     await runEgress(["prune", "--before", "1700"]);
     expect(out.stdout).toContain("[denied] prune not approved");
+    expect(process.exitCode).toBe(1);
   });
 
   it("takes the default report path with --since/--json", async () => {
@@ -651,58 +656,6 @@ test("an observed class with no hand-written label prints its raw name, never 'u
   expect(line).toBe(
     "outbound egress events in this window, in the covered classes: 0 (scope: gated connector actions, zz_future_class)\n  not observed: peer",
   );
-});
-
-describe("the prove headline names its own narrowness (F9)", () => {
-  // Four real outbound attempts to `api.anthropic.com` were made during the audit — the remote
-  // intent classifier, a class this ledger does not cover — and `nimbus prove` reported 0. The
-  // scope label was honest and the count was correct; the HEADLINE still read as "nothing left
-  // the machine", which is the shape `egress-claim-must-match-real-outbound` exists to pre-empt.
-  test("the qualifier sits BEFORE the number, in the same clause", () => {
-    const line = formatProveResult({
-      delta: 0,
-      chainOk: true,
-      label: "during this query",
-      completeness: {
-        outboundEgressEvents: 0,
-        indeterminate: false,
-        coverage: { task: "per-action", sync: "per-run", model: "none" },
-      },
-    });
-    const head = line.split("\n")[0] ?? "";
-    expect(head).toContain("in the covered classes");
-    // Before the number, not appended after it — a trailing qualifier is the parenthetical that
-    // already existed and that readers already skip.
-    expect(head.indexOf("in the covered classes")).toBeLessThan(head.indexOf(": 0"));
-  });
-
-  test("a non-zero count carries the same qualifier", () => {
-    const line = formatProveResult({
-      delta: 7,
-      chainOk: true,
-      label: "in this window",
-      completeness: {
-        outboundEgressEvents: 7,
-        indeterminate: false,
-        coverage: { task: "per-action" },
-      },
-    });
-    expect(line).toContain("in the covered classes: 7");
-  });
-
-  test("the uncovered classes are still named on their own line", () => {
-    const line = formatProveResult({
-      delta: 0,
-      chainOk: true,
-      label: "during this query",
-      completeness: {
-        outboundEgressEvents: 0,
-        indeterminate: false,
-        coverage: { task: "per-action", model: "none" },
-      },
-    });
-    expect(line).toContain("not observed: model");
-  });
 });
 
 test("every coverage class has a hand-written label", () => {

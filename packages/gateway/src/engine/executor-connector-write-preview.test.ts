@@ -78,7 +78,7 @@ describe("the executor shows a connector write's typed preview", () => {
       payload: { mcpToolId: "gmail_message_send", input: { to: "x" } },
     });
     expect(h.prompts[0]).toBe(
-      'Action requires your approval\n\nType: gmail.message.send\n\nDetails: {"mcpToolId":"gmail_message_send","input":{"to":"x"}}',
+      "Action requires your approval\n\nType: gmail.message.send\n\nDetails:\n  mcpToolId: gmail_message_send\n  input:\n    to: x",
     );
   });
 
@@ -91,7 +91,7 @@ describe("the executor shows a connector write's typed preview", () => {
       payload: { channel: "C0123ABCD", text: "hi" },
     });
     expect(h.prompts[0]).toBe(
-      'Action requires your approval\n\nType: slack.message.post\n\nDetails: {"channel":"C0123ABCD","text":"hi"}',
+      "Action requires your approval\n\nType: slack.message.post\n\nDetails:\n  channel: C0123ABCD\n  text: hi",
     );
     expect(h.details[0]?.["kind"]).toBeUndefined();
   });
@@ -118,7 +118,7 @@ describe("the executor shows a connector write's typed preview", () => {
       payload: { mcpToolId: "looker_other_tool", input: { datagroupId: "dg1" } },
     });
     expect(h.prompts[0]).toBe(
-      'Action requires your approval\n\nType: looker.datagroup.trigger\n\nDetails: {"mcpToolId":"looker_other_tool","input":{"datagroupId":"dg1"}}',
+      "Action requires your approval\n\nType: looker.datagroup.trigger\n\nDetails:\n  mcpToolId: looker_other_tool\n  input:\n    datagroupId: dg1",
     );
     expect(h.details[0]?.["kind"]).toBeUndefined();
   });

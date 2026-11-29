@@ -6,6 +6,7 @@ import {
   type RecordedClientConstruction,
   setFixture,
 } from "../../test/helpers/cli-mocks.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 import { createStreamCapture } from "../../test/helpers/stream-capture.ts";
 
 // Imported AFTER cli-mocks, so the gateway these tests could reach is the in-process fake.
@@ -26,15 +27,17 @@ describe("runTool with its PRODUCTION deps -- the TTY guard reads the real stdin
   // Every client the production deps build: a refusal must open no connection at all.
   const constructions: RecordedClientConstruction[] = [];
   let savedExitCode: typeof process.exitCode;
-  let savedIsTty: PropertyDescriptor | undefined;
+  let restoreTty: () => void = () => {};
 
+  /** Stdin AND stdout together: the guard needs both (OR-P2-NOTTY). */
   function setStdinTty(value: boolean): void {
-    Object.defineProperty(process.stdin, "isTTY", { value, configurable: true, writable: true });
+    restoreTty();
+    restoreTty = forceOwnerTty(value);
   }
 
   beforeEach(async () => {
     savedExitCode = process.exitCode;
-    savedIsTty = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    restoreTty = forceOwnerTty(false);
     // These tests run with the production deps, so first prove the gateway they could reach is the
     // fake: were the real `readGatewayState` in play this would read the developer's own state file
     // and fail the equality -- before any test got as far as dialing that gateway.
@@ -64,8 +67,7 @@ describe("runTool with its PRODUCTION deps -- the TTY guard reads the real stdin
 
   afterEach(() => {
     streams.restore();
-    if (savedIsTty === undefined) Reflect.deleteProperty(process.stdin, "isTTY");
-    else Object.defineProperty(process.stdin, "isTTY", savedIsTty);
+    restoreTty();
     // `?? 0`, not the saved value alone: Bun ignores `process.exitCode = undefined`, so restoring
     // an unset code that way would leak this file's 127 into the runner's own exit status.
     process.exitCode = savedExitCode ?? 0;
@@ -82,7 +84,7 @@ describe("runTool with its PRODUCTION deps -- the TTY guard reads the real stdin
     expect(constructions).toEqual([]);
     expect(process.exitCode).toBe(TOOL_EXIT_CODES.refused);
     expect(streams.stderrChunks.join("")).toBe(
-      `error: nimbus tool ${sub} needs an interactive TTY for owner approval.\n` +
+      `nimbus tool ${sub} needs an interactive terminal for owner approval\n` +
         `There is no headless path: toolgen.${sub} is LAN-forbidden and local-only.\n`,
     );
     expect(streams.stdoutChunks).toEqual([]);

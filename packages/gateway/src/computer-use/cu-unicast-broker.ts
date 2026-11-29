@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 
 import { notifyApprovalPending } from "../util/approval-pending.ts";
+import type { ApprovalVerdict } from "../util/owner-prompt-timeout.ts";
 
 /** Writes one notification to one connection; `false` when that connection is not live. */
 export type UnicastNotify = (clientId: string, method: string, params: unknown) => boolean;
@@ -21,7 +22,7 @@ export type CuAnswerFrom = {
 
 interface Pending {
   readonly clientId: string;
-  readonly resolve: (approved: boolean) => void;
+  readonly resolve: (verdict: ApprovalVerdict) => void;
   readonly timer: ReturnType<typeof setTimeout>;
 }
 
@@ -40,19 +41,28 @@ export class CuUnicastConsentBroker<TInput extends object> {
    * live (nobody else is asked instead), and `false` after `ttlMs` when nobody answers (fail closed).
    */
   requestFor(clientId: string, input: TInput, ttlMs: number): Promise<boolean> {
+    return this.requestVerdictFor(clientId, input, ttlMs).then((v) => v === "approved");
+  }
+
+  /**
+   * Like {@link requestFor}, but silence is `no_answer` rather than a denial (OR-P2-NOTTY): a TTL
+   * expiry. A connection that is not live, or went away, is still a plain denial (nobody was shown
+   * or could answer the prompt, and nobody else is asked instead).
+   */
+  requestVerdictFor(clientId: string, input: TInput, ttlMs: number): Promise<ApprovalVerdict> {
     const requestId = randomUUID();
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ApprovalVerdict>((resolve) => {
       // NB: not `unref`'d, for the reason `util/consent-broker.ts` gives (a Windows `bun test` trap).
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        resolve(false);
+        resolve("no_answer");
       }, ttlMs);
       this.pending.set(requestId, { clientId, resolve, timer });
       const sent = this.notify(clientId, this.requestMethod, { requestId, ...input });
       if (!sent) {
         this.pending.delete(requestId);
         clearTimeout(timer);
-        resolve(false);
+        resolve("denied");
         return;
       }
       notifyApprovalPending({ source: "broker", method: this.requestMethod });
@@ -69,17 +79,17 @@ export class CuUnicastConsentBroker<TInput extends object> {
     if (entry?.clientId !== from.clientId) return false;
     this.pending.delete(requestId);
     clearTimeout(entry.timer);
-    entry.resolve(approved === true && from.answerSource === "human");
+    entry.resolve(approved === true && from.answerSource === "human" ? "approved" : "denied");
     return true;
   }
 
-  /** A connection went away: every prompt it was asked is a denial now (nobody else is asked). */
+  /** A connection went away: every prompt it was asked is `no_answer` now (nobody else is asked). The owner never said No, so it is not a denial (OR-P2-NOTTY, I4). */
   onClientDisconnect(clientId: string): void {
     for (const [requestId, entry] of this.pending) {
       if (entry.clientId !== clientId) continue;
       this.pending.delete(requestId);
       clearTimeout(entry.timer);
-      entry.resolve(false);
+      entry.resolve("no_answer");
     }
   }
 
@@ -91,7 +101,7 @@ export class CuUnicastConsentBroker<TInput extends object> {
   clear(): void {
     for (const entry of this.pending.values()) {
       clearTimeout(entry.timer);
-      entry.resolve(false);
+      entry.resolve("denied");
     }
     this.pending.clear();
   }

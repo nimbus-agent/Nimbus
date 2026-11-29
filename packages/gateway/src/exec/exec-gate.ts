@@ -5,6 +5,7 @@ import type { NimbusCodeExecutionToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import type { SandboxRunner } from "../platform/sandbox/sandbox-runner.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { type ApprovalVerdict, NO_ANSWER_REASON } from "../util/owner-prompt-timeout.ts";
 import type { ExecApprovalInput } from "./exec-consent-broker.ts";
 import { buildExecPolicy, ExecPolicyError } from "./exec-policy.ts";
 import type { ExecResult } from "./exec-result.ts";
@@ -43,7 +44,11 @@ export interface ExecGateDeps {
   readonly runner: SandboxRunner;
   readonly config: NimbusCodeExecutionToml;
   readonly enforced: Pick<EnforcedPolicy, "capabilitiesDisabled">;
-  readonly requestApproval: (input: ExecApprovalInput) => Promise<boolean>;
+  /**
+   * `true`/`"approved"` approves; `false`/`"denied"` is the owner's No; `"no_answer"` is a prompt
+   * nobody answered in time (OR-P2-NOTTY): audited as such, never as `denied_by_owner`.
+   */
+  readonly requestApproval: (input: ExecApprovalInput) => Promise<boolean | ApprovalVerdict>;
   readonly db: Database;
   readonly readFile: (path: string) => string;
   readonly now: () => number;
@@ -53,6 +58,7 @@ export interface ExecGateDeps {
 export type ExecGateOutcome =
   | { readonly status: "ran"; readonly result: ExecResult }
   | { readonly status: "denied" }
+  | { readonly status: "no_answer" }
   | { readonly status: "refused"; readonly code: string };
 
 const CAPABILITY = "code_execution";
@@ -86,6 +92,7 @@ function digest(s: string): string {
  */
 type ExecOutcomeTag =
   | "denied_by_owner"
+  | "no_answer"
   | "refused_before_consent"
   | "executed"
   | "failed_after_approval";
@@ -102,6 +109,31 @@ function audit(
     actionJson: JSON.stringify({ outcome, ...payload }),
     timestamp: deps.now(),
   });
+}
+
+/**
+ * Step 6 of {@link runExecution}: the owner's consent on the exact body and the resolved grants.
+ * Returns the refusal (audited) when the owner said No or nobody answered, `null` when approved.
+ * A prompt nobody answered is `no_answer`, never `denied_by_owner` (OR-P2-NOTTY, I4).
+ */
+async function ownerConsentPhase(
+  deps: ExecGateDeps,
+  input: ExecApprovalInput,
+): Promise<ExecGateOutcome | null> {
+  const verdict = await deps.requestApproval(input);
+  if (verdict === true || verdict === "approved") return null;
+  const logged = {
+    executionId: input.executionId,
+    runtime: input.runtime,
+    codeBody: input.codeBody,
+    grants: input.grants,
+  };
+  if (verdict === "no_answer") {
+    audit(deps, "rejected", "no_answer", { ...logged, reason: NO_ANSWER_REASON });
+    return { status: "no_answer" };
+  }
+  audit(deps, "rejected", "denied_by_owner", logged);
+  return { status: "denied" };
 }
 
 /**
@@ -217,7 +249,7 @@ export async function runExecution(
     };
 
     // 6. Owner consent on the exact body + the RESOLVED capability set.
-    const approved = await deps.requestApproval({
+    const notApproved = await ownerConsentPhase(deps, {
       executionId,
       runtime: runtime.id,
       codeBody,
@@ -225,15 +257,7 @@ export async function runExecution(
       wallClockMs,
       cwd: req.cwd,
     });
-    if (!approved) {
-      audit(deps, "rejected", "denied_by_owner", {
-        executionId,
-        runtime: runtime.id,
-        codeBody,
-        grants,
-      });
-      return { status: "denied" };
-    }
+    if (notApproved !== null) return notApproved;
 
     approvedAt = codeBody;
 
