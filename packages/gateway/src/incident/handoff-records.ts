@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { connectedSyncTime } from "../db/connector-connected.ts";
 
 import { codeUnitCompare } from "./lanes/caps.ts";
 import { TRIGGER_SERVICES } from "./trigger-sources.ts";
@@ -133,11 +134,7 @@ function readRetriggered(db: Database, opts: HandoffRecordsOptions): Set<string>
 }
 
 function freshnessRows(db: Database): HandoffRecords["freshness"] {
-  const q = db.query("SELECT last_sync_at FROM sync_state WHERE connector_id = ? LIMIT 1");
-  return TRIGGER_SERVICES.map((service) => {
-    const row = q.get(service) as { last_sync_at: number | null } | null;
-    return { service, connected: row !== null, lastSyncMs: row?.last_sync_at ?? null };
-  });
+  return TRIGGER_SERVICES.map((service) => ({ service, ...connectedSyncTime(db, service) }));
 }
 
 /** The record lists of one window, and what could not be placed in them. */

@@ -15,6 +15,7 @@ function freshDb(): Database {
   return db;
 }
 
+import { transitionHealth } from "../../connectors/health.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 
 function withSchema(db: Database): Database {
@@ -47,6 +48,15 @@ describe("detectMissingConnector", () => {
     const note = detectMissingConnector(db, "pagerduty");
     expect(note?.category).toBe("missing_connector");
     expect(note?.detail).toMatch(/pagerduty/);
+  });
+
+  test("a configured=0 row (an unconfigured connector's scheduler row) is still missing", () => {
+    const db = withSchema(freshDb());
+    transitionHealth(db, "pagerduty", { type: "not_configured" });
+    expect(detectMissingConnector(db, "pagerduty")?.category).toBe("missing_connector");
+    transitionHealth(db, "pagerduty", { type: "configured" });
+    transitionHealth(db, "pagerduty", { type: "sync_success" });
+    expect(detectMissingConnector(db, "pagerduty")).toBeNull();
   });
 
   test("returns null when the service is registered", () => {

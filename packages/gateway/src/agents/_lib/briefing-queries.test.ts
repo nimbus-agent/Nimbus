@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
 import { dayRange } from "../../briefing/briefing-day.ts";
+import { transitionHealth } from "../../connectors/health.ts";
 import {
   markSynced,
   seedGoogleEvent,
@@ -463,6 +463,17 @@ describe("serviceFreshness", () => {
       { id: "gmail", connected: true, lastSyncMs: NOW - 4 * 60_000 },
       { id: "outlook", connected: true, lastSyncMs: null },
       { id: "slack", connected: false, lastSyncMs: null },
+    ]);
+  });
+
+  test("a configured=0 row the scheduler created is NOT connected, whatever time it carries", () => {
+    transitionHealth(db, "pagerduty", { type: "not_configured" });
+    transitionHealth(db, "slack", { type: "persistent_error", error: "boom" });
+    db.run("UPDATE sync_state SET last_sync_at = ? WHERE connector_id = 'pagerduty'", [NOW]);
+    expect(serviceFreshness(db, ["pagerduty", "slack"])).toEqual([
+      { id: "pagerduty", connected: false, lastSyncMs: null },
+      // configured but failing is still connected
+      { id: "slack", connected: true, lastSyncMs: null },
     ]);
   });
 });
