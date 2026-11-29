@@ -120,6 +120,9 @@ function renderAnnotations(env, mode) {
   }
   return out;
 }
+function configErrorExitCode(mode) {
+  return mode === "off" ? 0 : 1;
+}
 function decideExitCode(args) {
   if (args.unreachable) {
     if (args.allowGatewayFailure)
@@ -183,6 +186,16 @@ async function fetchEnvelope(gatewayUrl, service, targetRef, maxFindings, timeou
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { signal: controller.signal });
+    if (res.status === 400) {
+      const body = await res.text();
+      let message = body.slice(0, 500);
+      try {
+        const parsed = JSON.parse(body);
+        if (typeof parsed.error === "string")
+          message = parsed.error;
+      } catch {}
+      return { status: "config_error", message };
+    }
     if (!res.ok) {
       const body = await res.text();
       emitAnnotation("warning", `Gateway returned ${res.status} for /v1/preflight/deploy: ${body.slice(0, 200)}`);
@@ -214,17 +227,24 @@ async function main() {
   const timeoutMs = getIntInput("timeout-ms", 1e4);
   const allowGatewayFailure = getBooleanInput("allow-gateway-failure");
   const fetched = await fetchEnvelope(gatewayUrl, service, targetRef, maxFindings, timeoutMs);
+  if (fetched.status === "config_error") {
+    emitAnnotation("error", `Nimbus preflight refused the request: ${fetched.message}`);
+    const code2 = configErrorExitCode(mode);
+    setOutput("verdict", code2 === 1 ? "block" : "ok");
+    setOutput("result-json", "{}");
+    process.exit(code2);
+  }
   if (fetched.status === "unreachable") {
-    const code = decideExitCode({
+    const code2 = decideExitCode({
       verdict: "ok",
       mode,
       unreachable: true,
       allowGatewayFailure
     });
     const nonBlockVerdict = mode === "off" ? "ok" : "warn";
-    setOutput("verdict", code === 1 ? "block" : nonBlockVerdict);
+    setOutput("verdict", code2 === 1 ? "block" : nonBlockVerdict);
     setOutput("result-json", "{}");
-    process.exit(code);
+    process.exit(code2);
   }
   const env = sanitizeEnvelope(fetched.envelope);
   writeJobSummary(renderJobSummary(env));
@@ -249,11 +269,11 @@ if (__require.main == __require.module) {
   await main();
 }
 export {
-  getBooleanInput,
-  getInput,
-  getIntInput,
-  main,
-  parseMode,
+  sanitizeEnvelope,
   safeString,
-  sanitizeEnvelope
+  parseMode,
+  main,
+  getIntInput,
+  getInput,
+  getBooleanInput
 };

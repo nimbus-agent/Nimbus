@@ -183,24 +183,15 @@ describe("runDeployCli — dispatcher", () => {
     expect(out).toContain('"service": "svc"');
   });
 
-  // F24a, end to end: the exact shape the gateway now returns for a service that is not in
-  // nimbus.toml — verdict `warn`, zero counts, `unknown_service` on all three checks — must
-  // BLOCK. Before the fix this envelope carried `verdict: "ok"` and the gate exited 0, so a
-  // typo'd or renamed service id let a deploy through silently. This is the assertion that
-  // fails if the fail-open is ever reintroduced at either end.
-  it("blocks on an unknown service: --mode block exits non-zero on an unknown_service warn", async () => {
-    const envelope = {
-      service: "totally-made-up",
-      target_ref: "main",
-      verdict: "warn" as const,
-      computed_at: "2026-05-22T00:00:00Z",
-      checks: {
-        active_p1_incidents: { count: 0, findings: [], gap: "unknown_service" },
-        failing_ci_runs: { count: 0, findings: [], gap: "unknown_service" },
-        merge_conflicts: { count: 0, findings: [], gap: "unknown_service" },
-      },
-    };
-    const mock = createMockIpcClient([envelope]);
+  // P2-22: the gateway now REFUSES a service id that is in neither [metrics.dora.<id>] nor
+  // [ci.service.<id>] (it used to answer a `warn` envelope). The CLI relays the refusal, prints no
+  // verdict, and exits 2 in every mode, so --mode block still cannot let a typo'd id through.
+  it("relays an unknown-service refusal: stderr names it, no verdict is printed, exit 2", async () => {
+    const mock = createMockIpcClient([
+      new Error(
+        'unknown service "totally-made-up" — configured: checkout; add [metrics.dora.totally-made-up] or [ci.service.totally-made-up] to nimbus.toml',
+      ),
+    ]);
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
     await expect(
       runDeployCli([
@@ -212,10 +203,10 @@ describe("runDeployCli — dispatcher", () => {
         "--mode",
         "block",
       ]),
-    ).rejects.toThrow(/process\.exit/);
-    const out = stdoutChunks.join("");
-    expect(out).toContain("[warn]");
-    expect(out).toContain("unknown_service");
+    ).rejects.toThrow("process.exit(2)");
+    expect(stderrChunks.join("")).toContain('unknown service "totally-made-up"');
+    expect(stderrChunks.join("")).toContain("configured: checkout");
+    expect(stdoutChunks.join("")).not.toContain("[warn]");
   });
 
   it("triggers the block-exit branch when --mode block AND verdict warn", async () => {

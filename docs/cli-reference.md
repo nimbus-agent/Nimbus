@@ -1312,7 +1312,7 @@ nimbus cost import --remove focus:0123456789abcdef
 |---|---|
 | `<file\|dir>` | A `.csv` file, or a directory whose `*.csv` files are imported (not recursive), oldest modification time first so the newest export of an overlapping period stands. When any file of the directory is not yet imported, every file of it is applied again in that order (already-imported ones included), so a new older file never overrides a newer one. A link is not followed. |
 | `--provider aws\|azure\|gcp` | The provider of rows whose `ProviderName` is empty. A row whose `ProviderName` names a different known provider is skipped with that reason. Without it, `ProviderName` decides (an unknown name becomes its own provider slug). |
-| `--dry-run` | Parse and count what would change; nothing is written. A directory is simulated as one run, so each file is counted against the files before it. |
+| `--dry-run` | Parse and count what would change; nothing is written. A directory is simulated as one run, so each file is counted against the files before it: a later file that covers a day an earlier one wrote for the same billing account replaces those lines, and the replaced ones are counted as `removed` for the later file (two exports of the same account and month overlap this way; a file read alone, or exports of different accounts, report `0 removed` on an empty index). |
 | `--remove <importId>` | Delete the lines of one import (`focus:<16 hex>`, printed by every import) and its entry in the import ledger, so the same file can be imported again. |
 | `--json` | Print the import report on one line. |
 
@@ -2247,12 +2247,7 @@ nimbus deploy preflight --service payment-service --target-ref release/v2.14 --m
 
 **CI that cannot be evaluated is a gap, never a verdict change.** Jenkins records no branch, CircleCI no pass/fail signal (an errored pipeline still counts as a failure) and Bitbucket no CI runs at all, so for a service whose CI lives there the `failing_ci_runs` check reports a `ci_not_evaluable` gap beside its count. The count and the verdict are computed exactly as before; the gap only says the zero may mean "could not be checked".
 
-**An unknown service does not pass the gate.** If `--service <id>` matches neither
-`[metrics.dora.<id>]` nor `[ci.service.<id>]` in `nimbus.toml`, none of the three checks can run,
-so the verdict is **`warn`** with `unknown_service` on every check — `--mode block` exits 1. It is
-deliberately not `ok`: a typo'd or renamed service id is the most likely misconfiguration of a
-deploy gate, and the counts being zero means "nothing was checked", not "nothing was found". The
-same envelope is served over `GET /v1/preflight/deploy`, so the GitHub Action blocks too.
+**An unknown service is refused, never answered.** If `--service <id>` matches neither `[metrics.dora.<id>]` nor `[ci.service.<id>]` in `nimbus.toml`, none of the three checks can run, so the command prints `unknown service "<id>" — configured: <ids>; add [metrics.dora.<id>] or [ci.service.<id>] to nimbus.toml` to stderr, prints no verdict and exits 2 in every `--mode` (a typo'd or renamed service id is the likeliest misconfiguration of a deploy gate). `GET /v1/preflight/deploy` answers the same refusal as a 400 `{ "error": ... }`, which the GitHub Action treats as an unreachable gateway (it fails the step unless `allow-gateway-failure` is set). `nimbus metrics dora`, `nimbus stats` and `GET /v1/metrics/dora` refuse the same way.
 
 A first-party GitHub Action wraps `GET /v1/preflight/deploy` for use directly in workflows — see [`packages/github-actions/preflight-query/`](../packages/github-actions/preflight-query/).
 
@@ -5548,7 +5543,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
-| `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** rather than answered softly, because a series has nothing honest to place-hold |
+| `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
 | `GET /v1/openapi.json` | Machine-readable OpenAPI 3.1 schema for this API |
 | `GET /v1/people` | List people graph entries (`data` scope) |
 | `GET /v1/people/:id` | Get a single person record (`data` scope) |

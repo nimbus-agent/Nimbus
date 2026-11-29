@@ -42,41 +42,30 @@ describe("metrics-rpc", () => {
     expect(result.service).toBe("payment-service");
   });
 
-  // F24b: these four slots reported `no_repos` — "the service exists and has no repos bound" —
-  // for a service that was never defined at all. `unknown_service` is the fact. The soft-envelope
-  // SHAPE is unchanged and still deliberate; only the label moved.
-  it("gaps unknown_service, not no_repos, when the service id has no config", async () => {
-    const out = await dispatchMetricsRpc(
+  // P2-22 (was F24b's soft null envelope): an id with no config is refused, listing the configured
+  // ids, so a typo reads as a typo and not as a service with no data.
+  it("refuses an unknown service and names the configured ids", async () => {
+    const { config } = await seedPaymentServiceFixture(db);
+    const err: unknown = await dispatchMetricsRpc(
       "metrics.dora",
       { service: "unknown", since: "30d" },
-      { db, loadConfig: () => new Map(), nowMs: () => FIXTURE_NOW_MS },
+      { db, loadConfig: () => new Map([[config.serviceId, config]]), nowMs: () => FIXTURE_NOW_MS },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MetricsRpcError);
+    expect((err as MetricsRpcError).rpcCode).toBe(-32602);
+    expect((err as MetricsRpcError).message).toBe(
+      'unknown service "unknown" — configured: payment-service; add [metrics.dora.unknown] or [ci.service.unknown] to nimbus.toml',
     );
-    if (out.kind !== "hit") throw new Error("expected hit");
-    const m = out.value.metrics;
-    expect(m.deployment_frequency).toEqual({
-      value: null,
-      unit: "deploys_per_day",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(m.lead_time_for_changes).toEqual({
-      value: null,
-      unit: "seconds_median",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(m.change_failure_rate).toEqual({
-      value: null,
-      unit: "ratio",
-      sample: 0,
-      gap: "unknown_service",
-    });
-    expect(m.mttr).toEqual({
-      value: null,
-      unit: "seconds_median",
-      sample: 0,
-      gap: "unknown_service",
-    });
+  });
+
+  it("says so when no service is configured at all", async () => {
+    await expect(
+      dispatchMetricsRpc(
+        "metrics.dora",
+        { service: "unknown", since: "30d" },
+        { db, loadConfig: () => new Map(), nowMs: () => FIXTURE_NOW_MS },
+      ),
+    ).rejects.toThrow(/unknown service "unknown" — none are configured/);
   });
 
   it("rejects array params with -32602", async () => {
