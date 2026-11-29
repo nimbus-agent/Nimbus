@@ -8,7 +8,16 @@ import "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 
 const mod = await import("./test.ts");
-const { MANIFEST, getTestScript, loadAndValidateManifest, parseTestArgs, runTest } = mod;
+const {
+  MANIFEST,
+  getTestScript,
+  isLegacyConnectorManifest,
+  loadAndValidateManifest,
+  parseTestArgs,
+  resolveBunCommand,
+  runTest,
+} = mod;
+const { buildExtensionScaffoldFiles } = await import("./scaffold-extension.ts");
 
 const realChildProcessMod = await import("node:child_process");
 const realSpawn = realChildProcessMod.spawn;
@@ -250,5 +259,71 @@ describe("runTest spawn path (mocked node:child_process)", () => {
   it("rejects when the test subprocess errors", async () => {
     mockSpawnEmitting("error", new Error("spawn failed"));
     await expect(runTest([tmpDir])).rejects.toThrow(/spawn failed/);
+  });
+});
+
+function writeScaffold(dir: string, name: string, publisher: string | undefined): void {
+  for (const f of buildExtensionScaffoldFiles(name, publisher, process.platform, dir)) {
+    const target = join(dir, ...f.path);
+    mkdirSync(join(target, ".."), { recursive: true });
+    writeFileSync(target, f.content, "utf8");
+  }
+}
+
+// BUG-18: `nimbus scaffold extension` writes the current manifest shape, and `nimbus test` used to
+// validate it against the OLD connector contract ("displayName is required", ...).
+describe("runTest on a freshly scaffolded extension", () => {
+  let tmpDir: string;
+  beforeEach(() => {
+    out.reset();
+    tmpDir = mkdtempSync(join(tmpdir(), "nimbus-test-scaffold-"));
+  });
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  });
+
+  it("passes manifest validation (no package test script run)", async () => {
+    writeScaffold(tmpDir, "demo_ext", undefined);
+    // Drop the scaffold's own test script so this exercises the manifest check only.
+    writeFileSync(join(tmpDir, "package.json"), JSON.stringify({ name: "x" }), "utf8");
+    await runTest([tmpDir]);
+    expect(out.stdout).toContain("Extension contract OK");
+  });
+
+  it("passes with --publisher too (named but not yet signed)", async () => {
+    writeScaffold(tmpDir, "demo_ext", "acme");
+    writeFileSync(join(tmpDir, "package.json"), JSON.stringify({ name: "x" }), "utf8");
+    await runTest([tmpDir]);
+    expect(out.stdout).toContain("Extension contract OK");
+  });
+
+  it("still rejects a current-shape manifest that breaks the registry rules", async () => {
+    writeFileSync(join(tmpDir, MANIFEST), JSON.stringify({ id: "x", version: "" }), "utf8");
+    await expect(runTest([tmpDir])).rejects.toThrow(/nimbus.extension.json: .*id and version/);
+    expect(out.stdout).not.toContain("Extension contract OK");
+  });
+
+  it("decides the manifest shape by its fields", () => {
+    expect(isLegacyConnectorManifest({ id: "x", displayName: "X" })).toBe(true);
+    expect(isLegacyConnectorManifest({ id: "x", hitlRequired: [] })).toBe(true);
+    expect(isLegacyConnectorManifest({ id: "x", version: "1", entry: "a.js" })).toBe(false);
+  });
+});
+
+describe("resolveBunCommand", () => {
+  it("uses the running executable when it is Bun", () => {
+    expect(resolveBunCommand("/usr/bin/bun", () => null)).toBe("/usr/bin/bun");
+    const winBun = "C:\\tools\\bun.exe";
+    expect(resolveBunCommand(winBun, () => null)).toBe(winBun);
+  });
+  it("finds bun on PATH when running as the compiled nimbus binary", () => {
+    expect(resolveBunCommand("/opt/nimbus/nimbus", () => "/usr/local/bin/bun")).toBe(
+      "/usr/local/bin/bun",
+    );
+  });
+  it("says so plainly when bun is not installed", () => {
+    expect(() => resolveBunCommand("/opt/nimbus/nimbus", () => null)).toThrow(
+      /Bun is required .* not found on PATH/,
+    );
   });
 });

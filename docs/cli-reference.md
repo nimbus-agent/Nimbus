@@ -2339,7 +2339,7 @@ nimbus mcp-server --stdio --agent <name>   # the same, labelling what this agent
 agent's server entry. Captures and proposals from that server are then labelled `<name>` instead of the name the
 agent declares, and `nimbus approvals` shows the label as `<name> (--agent)` rather than `<name> (declared)`. The
 label is UNVERIFIED either way: any program that can start `nimbus mcp-server` can pass any name, and Nimbus decides
-nothing by it. A missing or malformed value, `--agent` given twice, or `--agent` without `--stdio` is a usage error
+nothing by it. `--stdio` exits by itself once the editor closes stdin (it releases its gateway connection). A missing or malformed value, `--agent` given twice, or `--agent` without `--stdio` is a usage error
 (exit code 2) and the server does not start.
 
 The server speaks both MCP protocol eras on one process: a client of revision `2026-07-28` (no handshake) and a
@@ -5132,7 +5132,7 @@ nimbus prove "open a GitHub issue for the flaky test" --receipt
 # receipt: digest=… sig=…
 ```
 
-The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago.
+The first positional non-flag argument is the query; flags may appear in any position. `--since <dur>` is a window, never the query: with no query, `nimbus prove --since 7d` reports the ledger window that starts that long ago, as one headline (`… in this window …`) and that window's rows, from a single `egress.proveWindow` call. A window is provable only when a readable boot marker at or before its start covers it: `--since 1h` right after a gateway boot, or a window whose covering marker was written by a different binary version, prints `indeterminate` and exits `1`.
 
 ### `nimbus prove --by-proposer [--since <dur>] [--proposer <label> | --proposer=<label>] [--json]`
 
@@ -6411,7 +6411,7 @@ nimbus scaffold extension petstore --from-openapi https://example.com/openapi.js
 
 ### `nimbus test`
 
-Run contract tests for an extension against the `@nimbus-dev/sdk` manifest contract, followed by the extension's own `bun test` suite.
+Validate an extension's `nimbus.extension.json`, followed by the extension's own `bun test` suite. The manifest is checked with the parser `nimbus extension install` and the registry use (so a `nimbus scaffold extension` package passes as scaffolded; a `--publisher` package is checked without its signature, which is added at publish time); a manifest in the older connector shape (`displayName`, `hitlRequired`, `minNimbusVersion` or `runtime`) is checked against the `@nimbus-dev/sdk` contract instead. The tests run under Bun: from the compiled `nimbus` binary, `bun` must be on PATH, and a missing one is reported plainly.
 
 ```bash
 nimbus test                     # In extension root directory
@@ -7186,7 +7186,7 @@ The harness writes a structured `HistoryLine` per surface/run to `history.jsonl`
 
 ### `nimbus update`
 
-Check for a Nimbus software update. The apply path is designed to download the release, verify it against an Ed25519 signature, and hand it to a platform installer — but **no platform installer ships yet**, so on a direct (non-package-manager) install `nimbus update` / `nimbus update --yes` currently refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything, prints a manual-download hint, and exits `1`. Nothing is downloaded, nothing is installed, and no audit row is written. Use `nimbus update --check` to see whether a newer release exists, then download it manually. On a package-manager install (Homebrew, Scoop, …) `nimbus update` prints that channel's upgrade command instead.
+Check for a Nimbus software update. The apply path is designed to download the release, verify it against an Ed25519 signature, and hand it to a platform installer — but **no platform installer ships yet**, so on a direct (non-package-manager) install `nimbus update` / `nimbus update --yes` currently refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything, prints a manual-download hint, and exits `1`. Nothing is downloaded, nothing is installed, and no audit row is written. Use `nimbus update --check` to see whether a newer release exists, then download it manually. On a package-manager install (Homebrew, Scoop, …) `nimbus update` prints that channel's upgrade command instead. On Windows the `msi` channel marker (`NIMBUS_DISTRIBUTION_CHANNEL=msi`) is honoured only while the MSI's own `HKCUSoftwareNimbus` `installed` value is present; a stale marker left by an old MSI no longer redirects an `install.ps1` install, and `install.ps1` removes it from the User environment.
 
 ```bash
 nimbus update --check               # Print current vs. latest version; exit 1 if update available, 0 if current
