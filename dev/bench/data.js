@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795957133203,
+  "lastUpdate": 1795957788924,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "131d0af0227f03773de7ef518fa0ba3ee9eab9ec",
-          "message": "chore: release main (#1601)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.34.0</summary>\n\n##\n[7.34.0](https://github.com/nimbus-agent/Nimbus/compare/v7.33.0...v7.34.0)\n(2026-10-04)\n\n\n### Features\n\n* **oncall:** post the pushed brief's headline to ChatOps (PR 2 of 3)\n([#1600](https://github.com/nimbus-agent/Nimbus/issues/1600))\n([84a335e](https://github.com/nimbus-agent/Nimbus/commit/84a335ecc6045b8fac0278113d599f103a514a85))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-04T16:21:46+03:00",
-          "tree_id": "618c7c765ee7218b763845bb170a80cd1a2556e9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/131d0af0227f03773de7ef518fa0ba3ee9eab9ec"
-        },
-        "date": 1791121414582,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.5681645000004,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.1328612000005,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.95578975000245,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "bf6c3e76ae887364e728b36c9cac370f9d3b2a7f",
+          "message": "fix(gateway): write sync_state.last_sync_at, one connected predicate, reconcile sticky unconfigured errors (#2220)\n\nThree connector-state bugs from a manual test pass on v11.22.0, all\nconfirmed on the tester's real database (upgraded from v7.10.1). That DB\nhad 106 `sync_state` rows, **zero** of them with `last_sync_at`, while\n`scheduler_state.last_sync_at` held the real sync times. It also had\n`configured = 0` rows for PagerDuty and Jira, and `configured = 1,\nhealth_state = 'error'` rows for Snowflake and Outlook.\n\n## The bugs\n- **BUG-12.** `sync_state.last_sync_at` had no production writer; only\nthe demo seed and tests wrote it. So `nimbus index health` showed `LAST\nSYNC: never STALE` for every connector, freshness 0%, confidence 0/100.\n- **BUG-04.** \"Connected\" meant \"a `sync_state` row exists\". But the\nscheduler creates a `configured = 0` row for every\nregistered-but-unconfigured connector. So `nimbus incident list` said\n\"Connected: pagerduty, jira, sentry…\", `nimbus briefing status` listed\napple, outlook, slack and others as connected, and `briefing now` said\n\"github never synced\".\n- **BUG-05.** Connectors a v7-era scheduler failed five times sit at\n`scheduler_state.status = 'error'`. They are never dispatched, so they\nnever reach the configured probe, and `nimbus doctor` exits 1 on a\nhealthy install.\n\n## Fix (no migration, invariant or allowlist change)\n- **Single writer:** `sync/connector-sync-state.ts`.\n- `recordSuccessfulRun`, on the scheduler's success path, stamps a\nconfigured connector and clears the stamp on an unconfigured no-op run,\nso unconfigured never reads as fresh.\n- A boot backfill copies `scheduler_state.last_sync_at` into configured\nrows that have no stamp. It is idempotent and never overwrites an\nexisting value.\n- **One \"connected\" predicate:** `db/connector-connected.ts`, a row with\n`configured != 0`. A configured connector that is failing still counts\nas \"connected but failing\". It is used by the briefing sources, gap\nnotes, the incident chat lane, investigate and handoff freshness,\non-call freshness and the agent's `listConnectors`. The file lives in\n`db/` because D45/D46(a) keep briefing and incident code out of\n`connectors/`.\n- **Sticky-error reconcile at scheduler start:** each `status = 'error'`\nrow is probed with the real `isConnectorConfigured`.\n- No credential: the row goes to `not_configured` and its scheduler\nstate is reset.\n- Configured: left exactly as is, so expired credentials stay errors and\nnothing is auto-retried.\n- **`doctor`:** already treats `not_configured` as `[warn]`. The\nreconcile is what fixes the exit code, and a new test pins it.\n\n## Test plan\n- New `sync/connector-sync-state.test.ts` (11 tests). It drives the\n**real** `SyncScheduler` and `transitionHealth` rather than\nhand-inserted `sync_state` rows, which is how this shipped undetected. A\nmutation check confirms the write-through tests fail without the call.\n- New `doctor-not-configured.test.ts`. Extended\n`briefing-queries.test.ts`, `gap-notes.test.ts`, and the real-schema\n`index-health` integration test (a real scheduler success → fresh).\n- Sweep of agents, incident, sync, db, engine, federation, platform,\npreflight, statuspage, integration/index, the negotiate e2e and CLI\ndoctor: 6633 pass, 0 fail.\n- `bun run preflight:fast`: passed.\n\nPart of a batch; the CHANGELOG, README and status lines for the batch\nland in its last PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-29T13:01:30Z",
+          "tree_id": "9e41201a4ef0a4378c27566be9d95a67c8ac48cb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/bf6c3e76ae887364e728b36c9cac370f9d3b2a7f"
+        },
+        "date": 1795957784825,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.26627284999813,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.95471175000057,
             "unit": "ms"
           }
         ]
