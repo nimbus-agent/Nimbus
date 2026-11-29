@@ -12,8 +12,7 @@ bun run build
 nimbus test .
 ```
 
-`nimbus test` validates the manifest against the `@nimbus-dev/sdk` contract and
-then runs the package's own `bun test`.
+`nimbus test` validates `nimbus.extension.json` with the same parser `nimbus extension install` and the registry use (a manifest in the older connector shape is checked against the `@nimbus-dev/sdk` contract instead), then runs the package's own `bun test`. The tests run under Bun: a source checkout uses its own, the compiled `nimbus` binary looks for `bun` on your PATH and says so if it is missing. A package scaffolded with `--publisher` is checked without its signature, which comes at publish time.
 
 ## Sign it first if it has a publisher
 

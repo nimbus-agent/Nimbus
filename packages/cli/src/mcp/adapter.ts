@@ -18,14 +18,9 @@ import {
   captureToolsFor,
   kitLabel,
 } from "./capture-tools.ts";
-import {
-  type ClosableClient,
-  type IpcCallable,
-  type NotifyingClient,
-  supportsClose,
-  supportsNotifications,
-} from "./client-surface.ts";
+import { type IpcCallable, supportsClose } from "./client-surface.ts";
 import { GatewayUnavailableError, isDisconnectError } from "./errors.ts";
+import { makeReconnectingClient } from "./reconnecting-client.ts";
 import {
   type AdapterDeps,
   AGENT_TOOLS_UNSUPPORTED_MESSAGE,
@@ -173,63 +168,6 @@ export interface ConnectionEnv {
   demo?: boolean;
 }
 
-/**
- * Wrap a raw client so a transport-dead call invalidates the cache, forcing the next getClient to
- * reconnect.
- *
- * The wrapper is what `getClient()` hands out, so it is also what every consumer sees — and the
- * agent tools need `onNotification` to receive `<agent>.briefReady`. A wrapper that forwarded only
- * `call`/`disconnect` would leave `supportsNotifications` false on the ONLY object the tools ever
- * touch, and all eleven agent tools would report an incapable transport on a perfectly healthy
- * connection.
- *
- * So EVERY handler-registration method is forwarded, symmetrically and conditionally — a wrapper
- * that silently lacks a capability its raw client has is the whole bug class, and forwarding only
- * the one member that happens to be needed today just relocates it one call site away. Conditional
- * rather than required, so a `ConnectionEnv.connect` implementation with none of them still yields
- * a usable client for the request/response tools.
- */
-function makeReconnectingClient(raw: IpcCallable, invalidate: () => void): IpcCallable {
-  const wrapper: IpcCallable & Partial<NotifyingClient> & Partial<ClosableClient> = {
-    async call<T>(method: string, params?: unknown): Promise<T> {
-      try {
-        return await raw.call<T>(method, params);
-      } catch (e) {
-        if (isDisconnectError(e)) {
-          // `wrapper`, never `raw` — the brief router is keyed on what getClient() returned.
-          failBriefsForClient(wrapper, e);
-          invalidate();
-          void raw.disconnect().catch(() => {});
-        }
-        throw e;
-      }
-    },
-    disconnect(): Promise<void> {
-      return raw.disconnect();
-    },
-  };
-  if (supportsNotifications(raw)) {
-    wrapper.onNotification = (method: string, handler: (params: unknown) => void): void => {
-      raw.onNotification(method, handler);
-    };
-    const rawOff = raw.offNotification;
-    if (rawOff !== undefined) {
-      wrapper.offNotification = (method: string, handler: (params: unknown) => void): void => {
-        rawOff.call(raw, method, handler);
-      };
-    }
-  }
-  if (supportsClose(raw)) {
-    wrapper.onClose = (handler: (err: Error) => void): void => {
-      raw.onClose(handler);
-    };
-    wrapper.offClose = (handler: (err: Error) => void): void => {
-      raw.offClose(handler);
-    };
-  }
-  return wrapper;
-}
-
 export function createDeps(env: ConnectionEnv): AdapterDeps {
   let cached: IpcCallable | null = null;
   let connecting: Promise<IpcCallable> | null = null;
@@ -315,6 +253,16 @@ export function createDeps(env: ConnectionEnv): AdapterDeps {
     // above) — the SAME source, so the mid-connection-drop path in `runTool` never disagrees with
     // the "gateway is unavailable" message the initial connect would have shown.
     demo: env.demo === true,
+    async close(): Promise<void> {
+      // A connect still in flight is awaited first: dropping it would leave its socket open and
+      // the process alive. A failed connect has nothing to release.
+      const pending = connecting;
+      const client = pending === null ? cached : await pending.catch(() => null);
+      cached = null;
+      if (client !== null) {
+        await client.disconnect().catch(() => {});
+      }
+    },
   };
 }
 
@@ -713,17 +661,23 @@ export async function runMcpServerStdio(deps: AdapterDeps): Promise<void> {
   const input = process.stdin;
   const output = process.stdout;
   // Not awaited: this resolves once the server is serving, as it always has. The process then
-  // lives for as long as its stdin does.
+  // lives for as long as its stdin does, and no longer: when the input ends the gateway connection
+  // is released, because an open IPC socket would otherwise keep the process alive after the
+  // editor has gone.
   void serveStdio(server, {
     input,
     write: (line) => {
       output.write(line);
     },
-  }).catch((e: unknown) => {
-    // stderr is safe: the protocol channel is stdout.
-    process.stderr.write(
-      `nimbus-mcp: the MCP connection failed: ${e instanceof Error ? e.message : String(e)}\n`,
-    );
-    process.exitCode = 1;
-  });
+  })
+    .catch((e: unknown) => {
+      // stderr is safe: the protocol channel is stdout.
+      process.stderr.write(
+        `nimbus-mcp: the MCP connection failed: ${e instanceof Error ? e.message : String(e)}\n`,
+      );
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await deps.close?.().catch(() => {});
+    });
 }

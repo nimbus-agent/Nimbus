@@ -142,7 +142,7 @@ export function formatProveResult(input: {
   if (!input.chainOk || input.completeness.indeterminate) {
     const why = !input.chainOk
       ? "the egress chain is unverifiable"
-      : "no boot marker covers this window, so nothing recorded what was being observed";
+      : "no readable boot marker at or before the start of this window covers it, so nothing recorded what was being observed";
     return `indeterminate — cannot prove zero egress: ${why}`;
   }
   const observed = Object.entries(input.completeness.coverage)
@@ -277,12 +277,41 @@ export async function runEgressVerify(client: IPCClient): Promise<void> {
   }
 }
 
+/** The signed receipt, when one was asked for — printed for a zero-egress window too (that IS the proof). */
+function printReceipt(out: ProveResult): void {
+  if (out.receipt !== undefined) {
+    console.log(`receipt: digest=${out.receipt.digest} sig=${out.receipt.sigB64.slice(0, 16)}…`);
+  }
+}
+
+/** The window's row listing, its truncation note and the signed receipt (when one was asked for). */
+function printWindowRows(out: ProveResult): void {
+  for (const r of out.rows) {
+    const ts = new Date(r.timestamp).toISOString().replace("T", " ").slice(0, 19);
+    console.log(`  ${ts}  ${r.method.padEnd(28)} ${r.resultStatus}`);
+  }
+  if (out.rowsTruncated === true) {
+    // The COUNT above is exact for the whole window; only this listing is a page. Saying so keeps
+    // the listing from reading as the complete set of what left.
+    console.log(
+      `  … showing the oldest ${String(out.rows.length)} of ${String(out.rowsTotal ?? out.rows.length)} rows in this window (the count above covers all of them)`,
+    );
+  }
+  printReceipt(out);
+}
+
 export async function runEgressReport(
   client: IPCClient,
-  opts: { since?: number | undefined; json?: boolean; sign?: boolean },
+  opts: {
+    since?: number | undefined;
+    until?: number | undefined;
+    json?: boolean;
+    sign?: boolean;
+  },
 ): Promise<void> {
   const params: Record<string, unknown> = {};
   if (opts.since !== undefined) params["since"] = opts.since;
+  if (opts.until !== undefined) params["until"] = opts.until;
   if (opts.sign === true) params["sign"] = true;
   const out = await client.call<ProveResult>("egress.proveWindow", params);
   if (opts.json === true) {
@@ -313,20 +342,7 @@ export async function runEgressReport(
     // covers this window — the count cannot be trusted. An unprovable window must not exit 0.
     process.exitCode = 1;
   }
-  for (const r of out.rows) {
-    const ts = new Date(r.timestamp).toISOString().replace("T", " ").slice(0, 19);
-    console.log(`  ${ts}  ${r.method.padEnd(28)} ${r.resultStatus}`);
-  }
-  if (out.rowsTruncated === true) {
-    // The COUNT above is exact for the whole window; only this listing is a page. Saying so keeps
-    // the listing from reading as the complete set of what left.
-    console.log(
-      `  … showing the oldest ${String(out.rows.length)} of ${String(out.rowsTotal ?? out.rows.length)} rows in this window (the count above covers all of them)`,
-    );
-  }
-  if (out.receipt !== undefined) {
-    console.log(`receipt: digest=${out.receipt.digest} sig=${out.receipt.sigB64.slice(0, 16)}…`);
-  }
+  printWindowRows(out);
 }
 
 /** `nimbus prove "<query>"` — snapshot a time window around the query, print the egress delta. */
@@ -368,27 +384,29 @@ export async function runProve(args: string[]): Promise<void> {
     // it. This command does not — and structurally cannot, without a correlation id threaded
     // through the executor and stored per row — prove that the counted egress was CAUSED BY this
     // query, only that authorized, non-marker egress was appended during the time this query ran.
-    const window = await client.call<ProveResult>("egress.proveWindow", { since, until });
+    // ONE call: the same window answers the headline AND the row listing below. (A second,
+    // unwindowed call used to re-query the whole ledger, print a second headline and list the
+    // oldest 1000 rows of all time.)
+    const params: Record<string, unknown> = { since, until };
+    if (sign) params["sign"] = true;
+    const window = await client.call<ProveResult>("egress.proveWindow", params);
     const delta = window.completeness.outboundEgressEvents;
     console.log(
       formatProveResult({
         delta,
         completeness: window.completeness,
         chainOk: window.verify.ok,
-        // `delta` is the authorized, non-marker row count for the [since, until] window this query
-        // ran in — the same counting rule `runEgressReport` uses below, just windowed narrower.
-        label: "during this query",
+        // `delta` is the authorized, non-marker row count for the [since, until] window. With a
+        // query that window is the time the query ran; with only `--since` there is no query.
+        label: hasQuery ? "during this query" : "in this window",
       }),
     );
     if (window.verify.ok === false || window.completeness.indeterminate) {
       process.exitCode = 1;
     }
-    if (delta !== 0) {
-      // Prints a SEPARATE report scoped "in this window" (the whole-ledger/--since total, with its
-      // own row table) — deliberately a different label from the line above, since it is a
-      // different number over a different scope.
-      await runEgressReport(client, { json: false, sign });
-    }
+    // The listing only when something left; the signed receipt either way (a zero window is the proof).
+    if (delta !== 0) printWindowRows(window);
+    else printReceipt(window);
   }, INTERACTIVE_RPC_TIMEOUT_MS);
 }
 

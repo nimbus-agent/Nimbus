@@ -11,6 +11,8 @@ export interface IPCServer {
   setAgentInvokeHandler(handler: AgentInvokeHandler | undefined): void;
   setWorkflowRunHandler(handler: WorkflowRunHandler | undefined): void;
   setUpdater(updater: Updater): void;
+  /** Why no updater was built (shown by `ERR_UPDATER_NOT_CONFIGURED`). */
+  setUpdaterUnavailableReason(reason: string): void;
   broadcast(method: string, params: Record<string, unknown>): void;
   /**
    * Write one notification to ONE live connection (the computer-use prompts, I35 OR-MCU-2). `false`

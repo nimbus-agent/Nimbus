@@ -49,6 +49,13 @@ export interface AdapterDeps {
    * `--demo` user is told to restart the demo gateway, never the real one.
    */
   demo?: boolean;
+  /**
+   * Release the gateway connection this deps object opened (the cached client and any connect still
+   * in flight). Optional for the same reason as the members above. `runMcpServerStdio` calls it once
+   * its input ends: an open IPC socket keeps the event loop alive, so without it the process
+   * outlives the editor's stdin.
+   */
+  close?(): Promise<void>;
 }
 
 export interface ToolSpec {

@@ -156,11 +156,13 @@ type FakeIpc = {
   ipc: ReturnType<typeof createIpcServer>;
   broadcasts: Array<{ name: string; payload: unknown }>;
   updaters: unknown[];
+  reasons: string[];
 };
 
 function fakeIpc(): FakeIpc {
   const broadcasts: FakeIpc["broadcasts"] = [];
   const updaters: unknown[] = [];
+  const reasons: string[] = [];
   const ipc = {
     broadcast: (name: string, payload: unknown) => {
       broadcasts.push({ name, payload });
@@ -168,8 +170,11 @@ function fakeIpc(): FakeIpc {
     setUpdater: (u: unknown) => {
       updaters.push(u);
     },
+    setUpdaterUnavailableReason: (r: string) => {
+      reasons.push(r);
+    },
   } as unknown as ReturnType<typeof createIpcServer>;
-  return { ipc, broadcasts, updaters };
+  return { ipc, broadcasts, updaters, reasons };
 }
 
 async function until(cond: () => boolean, ms = 5_000): Promise<void> {
@@ -205,6 +210,7 @@ describe("wireUpdaterIntoIpc", () => {
     const f = fakeIpc();
     wireUpdaterIntoIpc(paths.configDir, f.ipc, logger, db);
     expect(f.updaters).toHaveLength(0);
+    expect(f.reasons).toEqual(["self-update is off ([updater] enabled = false in nimbus.toml)"]);
   });
 
   it("builds no updater when NIMBUS_UPDATER_DISABLE=1, whatever the file says", () => {
@@ -214,15 +220,23 @@ describe("wireUpdaterIntoIpc", () => {
     const f = fakeIpc();
     wireUpdaterIntoIpc(paths.configDir, f.ipc, logger, db);
     expect(f.updaters).toHaveLength(0);
+    // The reason names the env override, never "enabled = false in nimbus.toml" (the file says true).
+    expect(f.reasons).toEqual([
+      "self-update is off (NIMBUS_UPDATER_DISABLE=1 in the gateway's environment)",
+    ]);
   });
 
   it("builds no updater for a package-manager install (self-update is the manager's job)", () => {
     const paths = pathsFor(false);
     writeToml(paths.configDir, ["[updater]", "enabled = true"].join("\n"));
-    processEnvSet("NIMBUS_DISTRIBUTION_CHANNEL", "msi");
+    // Not "msi": that channel is corroborated by the MSI registry marker, which differs per machine
+    // (factory.test.ts covers both msi arms through its probe seam).
+    processEnvSet("NIMBUS_DISTRIBUTION_CHANNEL", "homebrew");
     const f = fakeIpc();
     wireUpdaterIntoIpc(paths.configDir, f.ipc, logger, db);
     expect(f.updaters).toHaveLength(0);
+    expect(f.reasons).toHaveLength(1);
+    expect(f.reasons[0]).toContain("brew");
   });
 
   it("hands the updater to the server and makes no request when check_on_startup is off", async () => {

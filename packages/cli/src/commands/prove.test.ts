@@ -207,8 +207,9 @@ describe("runEgressReport", () => {
       },
       // biome-ignore lint/suspicious/noExplicitAny: fake client
     }) as any;
-    await runEgressReport(c, { json: false, since: 123 });
+    await runEgressReport(c, { json: false, since: 123, until: 456 });
     expect((c.calls[0]?.params as { since?: number } | undefined)?.since).toBe(123);
+    expect((c.calls[0]?.params as { until?: number } | undefined)?.until).toBe(456);
     // `runEgressReport` is the `nimbus egress`/`--since` whole-window (or --since-windowed) total,
     // never a per-query delta — it must be labeled "in this window", NOT "during this query" (the
     // label `runProve` uses for its own, different, head-count-diff number). Pinned so the two
@@ -381,14 +382,9 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
     expect(ipc.calls).toEqual([]);
   });
 
-  it("reports the egress window when the head advances", async () => {
+  it("reports the egress window when the head advances (one proveWindow call)", async () => {
     const ipc = createMockIpcClient([
       {}, // agent.invoke
-      {
-        rows: [],
-        completeness: { ...COVERED_COMPLETENESS, outboundEgressEvents: 1 },
-        verify: { ok: true },
-      }, // egress.proveWindow (runProve's own window check)
       {
         rows: [
           {
@@ -400,7 +396,7 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
         ],
         completeness: { ...COVERED_COMPLETENESS, outboundEgressEvents: 1 },
         verify: { ok: true },
-      }, // egress.proveWindow (via runEgressReport, since delta !== 0)
+      }, // egress.proveWindow — headline AND rows come from this one call
     ]);
     wiredGateway(ipc.client.call);
     await runProve(["send the email"]);
@@ -408,7 +404,7 @@ describe("runProve (dispatcher through withConsentIpc)", () => {
       "outbound egress events during this query, in the covered classes: 1",
     );
     expect(out.stdout).toContain("email.send");
-    expect(ipc.calls.map((c) => c.method)).toContain("egress.proveWindow");
+    expect(ipc.calls.map((c) => c.method)).toEqual(["agent.invoke", "egress.proveWindow"]);
   });
 
   it("reports indeterminate and exits 1 when no boot marker covers the window", async () => {

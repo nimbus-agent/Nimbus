@@ -258,7 +258,19 @@ describe("dispatchUpdaterRpc", () => {
     await expectRpcError(
       dispatchUpdaterRpc("updater.getStatus", {}, { updater: undefined }),
       -32602,
-      /ERR_UPDATER_NOT_CONFIGURED/,
+      /ERR_UPDATER_NOT_CONFIGURED: updater service not initialised/,
+    );
+  });
+
+  test("no updater names the recorded reason", async () => {
+    await expectRpcError(
+      dispatchUpdaterRpc(
+        "updater.checkNow",
+        {},
+        { updater: undefined, unavailableReason: "Installed via the Windows installer — x" },
+      ),
+      -32602,
+      /^ERR_UPDATER_NOT_CONFIGURED: Installed via the Windows installer — x$/,
     );
   });
 });
