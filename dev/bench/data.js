@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795959248654,
+  "lastUpdate": 1795959941277,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "88e161a279ac8e5e7ab8f54c68f17c4fe8ed0861",
-          "message": "feat(ui): On-call page for pushed briefs (PR 3 of 3) (#1604)\n\nOn-call pushed brief, PR 3 of 3: the desktop panel. The desktop app\ngains an **On-call** page where pushed briefs appear the moment the\ngateway stores them, can be read in full, and show where each one was\ndelivered. This completes the pushed-brief workstream.\n\n## Desktop (`packages/ui`)\n\n- **`/oncall` page:**\n- On the left, a list of pushed briefs: title (or the incident id),\nservice, status and age.\n- On the right, the selected brief's markdown, shown verbatim as\npreformatted text. It is a React text child only: no renderer, no\n`dangerouslySetInnerHTML`, no link detection, no CSP change.\n- A delivery strip shows each sink's outcome and reason. A `chatops:\nskipped` misconfiguration is now visible.\n- A failed row shows its failure code and the `nimbus oncall pushed <id>\n--retry` command. There is **no retry button**.\n- **Live updates:** one `OncallBriefsProvider`, mounted in the root\nlayout, owns the single `oncall.pushedList` query and the single\nsubscription to the existing `oncall.briefPushed` gateway event, with a\n60 s poll as the backstop. The sidebar and the page share it.\n- **Sidebar:** a new \"On-call\" entry with an unread dot. The dot is\ndriven by a persisted, forward-only `lastSeenPushedAt`, and it carries a\nhidden accessible label.\n- **States:** push off, identity unresolved, no briefs, RPC error and\npruned, each with the same wording the CLI uses.\n  - The page keeps showing its last data when a later call fails.\n- Auto-select never re-selects a pruned brief, whichever ids were\npruned.\n\n## Gateway and CLI\n\n- `oncall.pushedList` and `oncall.pushedGet` rows gain `service`. It is\nresolved by the same helper as the PR 2 ChatOps headline (the mapped\nNimbus service, then the PagerDuty service id), so Slack and the desktop\nalways agree.\n- The list reads the incident title and service in **one** LEFT JOIN, so\nthere is no per-row query. The `json_extract` there is guarded by\n`json_valid`, because one malformed `item.metadata` row would otherwise\nfail the whole list.\n- `nimbus oncall pushed list` prints `[service]` when it is known. Lines\nwithout a service are unchanged.\n\n## I7: renderer allowlist, 105 to 107\n\n- `oncall.pushedList` and `oncall.pushedGet` are added. Both are\nread-only.\n- `oncall.pushedRetry` stays CLI-only, because it starts an agent run on\nthe owner's behalf.\n- All three are named on both sides: a Rust test, and a TS pin that also\ngreps the Rust assertions.\n- The `allowlist-resolves` test now serves the `oncall` namespace.\n- The ledger and the skill docs were re-derived, and every present-tense\n\"still 105\" was removed.\n- The `oncall` namespace stays LAN-forbidden.\n\n## Contract\n\nA gateway test drives the REAL `oncall.pushedList`, `oncall.pushedGet`\nand `oncall.briefPushed` over real demo rows, and requires the committed\n`packages/ui/test/fixtures/oncall-pushed.json` to have the same shape.\nThe desktop tests run on that file, so a gateway rename fails on both\nsides. This is the cross-package binding the desktop's connector panel\nlacked.\n\nNo new invariant, egress class, IPC method or migration.\n\n## Verification\n\n- `bun run preflight:fast`: all 34 gates green.\n- Gateway, IPC, security-invariants and CLI suites: 2660 tests, 0\nfailures.\n- UI vitest: 572 tests passing, with 90.9% line and 82.0% branch\ncoverage (the floor is 80 and 75).\n- `cargo test allowlist`: 31 passed, including\n`allowlist_oncall_reads_only` and `allowlist_is_alphabetized`.\n- Every new test was checked by reverting its fix and watching it fail.\n- A regression in the auto-select loop guard now fails fast in tests\ninstead of hanging the run.\n- `verify:docker` was not run locally, so the Ubuntu CI leg is the first\nLinux run.\n\n## Not in this PR\n\n- A `nimbus doctor` warning when ChatOps is configured but cannot post.\n- Escaping the existing `@nimbus agent` ChatOps replies.\n- Copy-to-clipboard buttons, which need a Tauri clipboard permissions\ndecision best made app-wide.\n- A markdown renderer.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n- **New Features**\n- Added a desktop On-call page to browse pushed incident briefs, view\ndelivery outcomes and brief details, and receive live updates.\n- Added a navigation indicator for unseen briefs and service names in\nbrief lists.\n- Enabled read-only On-call list and detail views in the desktop app;\nretry remains CLI-only.\n- **Documentation**\n- Updated product status, usage guidance, security notes, and changelog\nto reflect the shipped On-call experience.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-04T20:00:23Z",
-          "tree_id": "577e6312d831990668debd37f4955e6e6d5f49d1",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/88e161a279ac8e5e7ab8f54c68f17c4fe8ed0861"
-        },
-        "date": 1791144790710,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 218.77641414999562,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 219.52790870000172,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 259.48619465000263,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "da990e85014930535c4b787f25216bba789b359d",
+          "message": "fix(gateway): honest synthesis provenance, glossary and decisions duplicates, demo decisions, memory reason (#2221)\n\nFixes from a manual test pass on v11.22.0 with local `qwen3:14b`\nsynthesis (`[agents] synthesis = \"local\"`). BUG-08 and BUG-07 were\nreproduced live.\n\nNote: the tester's diagnosis (qwen3 thinking tokens) is false.\n`think:false` is already sent and pinned by a test. This PR only renames\nthe misleading `OLLAMA_DISABLE_THINKING` to `OLLAMA_THINK`.\n\n## BUG-08 / BUG-16a: \"_Synthesized by qwen3:14b (local)._\" on briefs the\nmodel did not change\n`used: true` only meant \"the model returned contract-passing text\", so\nempty or echoed briefs were stamped. For example, `nimbus decisions\n--since 90d` and `changelog --since 30d` took 0.0–0.3 s and carried the\nstamp. New `agents/_lib/synthesis-guards.ts` adds two checks:\n- **Pre-call.** If the rewritable body (reserved sections excluded) is\nonly headings, blanks and italic notes, the model is not prompted, and\nprovenance is `{attempted:false, reason:\"nothing_to_rewrite\"}`.\n- **Post-call.** If the reassembled rewrite equals the deterministic\nrender (whitespace- and italic-insensitive), provenance is\n`{attempted:true, used:false, reason:\"unchanged\"}`.\n- **I31.** Neither path can make a brief say less, because both ship the\ndeterministic render. The I31 doc entry is updated in the same commit,\nwith a new enforcement test that both paths still ship every reserved\nsection.\n- **CLI.** `incident investigate/postmortem --synthesize` print an\nhonest line instead of \"Prose sections rewritten by …\".\n\n## BUG-16b\n`incident update --synthesize` now instructs the model to replace `_No\nlead written._` with one paragraph of at most 600 characters (shared\n`UPDATE_LEAD_MAX`). It reports `no_lead` when the model did not write\none.\n\n## BUG-17(1)\nThe `nimbus incident` usage line for `update` lists every flag. A drift\ntest pins it against `UPDATE_USAGE`.\n\n## BUG-07: `nimbus glossary` lists every term twice\n- **Duplication.** List mode gave the model a body of just `# Glossary`,\nand it wrote its own term list above the reserved `## Terms`. The\npre-call guard now skips that call.\n- **Case and separator variants.** `quick-ask` / `Quick Ask` are\ncollapsed on read (`glossary/glossary-collapse.ts`, using the existing\nbut unwired `separatorFoldedKey`). Stored rows are not merged.\n\n## BUG-14: demo decisions show \"0 found\", plus a real duplicate-row bug\n- **Duplicate rows, affects real users.** The decisions pass mined\n`${title}. ${body}`, and Slack-style titles are a truncated prefix of\nthe body, so each decision was stored twice. `mineableText()` drops such\na title. Existing duplicates clear with `nimbus decisions --rebuild`.\n- **Demo.** The two demo decisions open with a `Decision:` cue and score\nabout 0.31, over the default 0.3 floor (they were 0.21).\n\n## BUG-15\n`memory.*` now says why episodic memory is unavailable (demo gateway, no\nsession store, or schema below V107), keeping the\n`ERR_MEMORY_UNAVAILABLE:` prefix.\n\n## Test plan\n- New: `synthesis-guards` behaviour in the `synthesize*` and I31 tests,\n`incident-usage-drift.test.ts`, `glossary-collapse.test.ts`, the\ndecisions dedupe and `demo/seed.test.ts` regressions (the latter fails\nwithout the corpus change), and `memory-rpc.test.ts`.\n- Existing runner tests that fed an empty-state brief to a fake runner\nnow expect `nothing_to_rewrite`. The socket, HTTP and ChatOps runner\nproofs use `ownership`, which has prose on an empty index.\n- `bun test` over agents, glossary, decisions, demo, update-synthesis,\nipc, security-invariants, llm and the CLI commands: 13247 pass, 1 fail.\nThe failure is the I15 behavioural write-grant test, which fails\nidentically on clean `main` on this machine, so it is environmental.\n- `bun run preflight:fast`: passed.\n\nNo migration, invariant or allowlist change. Part of a batch; the\nCHANGELOG, README and status lines land in a follow-up docs PR once the\nbatch merges.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-29T13:38:08Z",
+          "tree_id": "1d1d9e2948ba56fd0536749db5adcf45c12d9264",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/da990e85014930535c4b787f25216bba789b359d"
+        },
+        "date": 1795959937350,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.57531034999937,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.34028639999923,
             "unit": "ms"
           }
         ]
