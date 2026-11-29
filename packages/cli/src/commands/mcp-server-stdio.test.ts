@@ -93,3 +93,40 @@ describe("mcp-server --stdio stdout hygiene", () => {
     }
   }, 20_000);
 });
+
+describe("mcp-server --stdio lifetime", () => {
+  it("exits on its own once stdin reaches EOF (the editor went away)", async () => {
+    const proc = Bun.spawn(["bun", CLI_ENTRY, "mcp-server", "--stdio"], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, NIMBUS_QUIET: "1" },
+    });
+    let exited = false;
+    void proc.exited.then(() => {
+      exited = true;
+    });
+    try {
+      proc.stdin.write(
+        rpcLine({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: MCP_PROTOCOL_VERSION,
+            capabilities: {},
+            clientInfo: { name: "eof-test", version: "0" },
+          },
+        }),
+      );
+      await proc.stdin.flush();
+      await proc.stdin.end();
+      // Before the fix an open gateway IPC connection kept the process alive indefinitely.
+      await waitUntil(() => exited, 10_000);
+      expect(exited).toBe(true);
+    } finally {
+      if (!exited) proc.kill();
+      await proc.exited;
+    }
+  }, 20_000);
+});

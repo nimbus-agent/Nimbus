@@ -315,6 +315,16 @@ export function createDeps(env: ConnectionEnv): AdapterDeps {
     // above) — the SAME source, so the mid-connection-drop path in `runTool` never disagrees with
     // the "gateway is unavailable" message the initial connect would have shown.
     demo: env.demo === true,
+    async close(): Promise<void> {
+      // A connect still in flight is awaited first: dropping it would leave its socket open and
+      // the process alive. A failed connect has nothing to release.
+      const pending = connecting;
+      const client = pending === null ? cached : await pending.catch(() => null);
+      cached = null;
+      if (client !== null) {
+        await client.disconnect().catch(() => {});
+      }
+    },
   };
 }
 
@@ -713,17 +723,23 @@ export async function runMcpServerStdio(deps: AdapterDeps): Promise<void> {
   const input = process.stdin;
   const output = process.stdout;
   // Not awaited: this resolves once the server is serving, as it always has. The process then
-  // lives for as long as its stdin does.
+  // lives for as long as its stdin does, and no longer: when the input ends the gateway connection
+  // is released, because an open IPC socket would otherwise keep the process alive after the
+  // editor has gone.
   void serveStdio(server, {
     input,
     write: (line) => {
       output.write(line);
     },
-  }).catch((e: unknown) => {
-    // stderr is safe: the protocol channel is stdout.
-    process.stderr.write(
-      `nimbus-mcp: the MCP connection failed: ${e instanceof Error ? e.message : String(e)}\n`,
-    );
-    process.exitCode = 1;
-  });
+  })
+    .catch((e: unknown) => {
+      // stderr is safe: the protocol channel is stdout.
+      process.stderr.write(
+        `nimbus-mcp: the MCP connection failed: ${e instanceof Error ? e.message : String(e)}\n`,
+      );
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await deps.close?.().catch(() => {});
+    });
 }
