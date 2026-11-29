@@ -319,6 +319,15 @@ function Test-NimbusSignature {
 # Preflight a cmdlet this script depends on, with an actionable message --
 # mirrors install.sh's require_cmd. Do not let the user see a raw
 # "term not recognized" error.
+# An old MSI install set NIMBUS_DISTRIBUTION_CHANNEL=msi in the User environment and does not always
+# clear it. This installer is a different channel, so that value is stale: left in place it makes
+# `nimbus update` tell the user to download an .msi. Only the exact value 'msi' is stale; any other
+# channel marker (winget, scoop, ...) belongs to somebody else and is left alone.
+function Test-StaleMsiChannel {
+  param([AllowNull()][string]$Value)
+  return ($null -ne $Value -and $Value -ieq 'msi')
+}
+
 function Assert-NimbusCommand {
   param([string]$Name)
   if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
@@ -609,6 +618,16 @@ public static extern IntPtr SendMessageTimeout(
     } catch {
       Write-Warning "Could not broadcast environment change (likely Constrained Language Mode). PATH was updated successfully -- open a new shell to pick it up."
     }
+  }
+
+  # Drop a stale channel marker left by an old MSI install (see Test-StaleMsiChannel), from the
+  # registry (User scope) and from this process.
+  if (Test-StaleMsiChannel ([Environment]::GetEnvironmentVariable("NIMBUS_DISTRIBUTION_CHANNEL", "User"))) {
+    [Environment]::SetEnvironmentVariable("NIMBUS_DISTRIBUTION_CHANNEL", $null, "User")
+    Write-Host "Removed stale NIMBUS_DISTRIBUTION_CHANNEL=msi (left by an old MSI install) from your User environment."
+  }
+  if (Test-StaleMsiChannel $env:NIMBUS_DISTRIBUTION_CHANNEL) {
+    Remove-Item Env:NIMBUS_DISTRIBUTION_CHANNEL -ErrorAction SilentlyContinue
   }
 
   Write-Host ""

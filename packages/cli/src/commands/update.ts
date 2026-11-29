@@ -1,12 +1,9 @@
 import { homedir } from "node:os";
-import {
-  channelUpgradeHint,
-  type DistributionChannel,
-  resolveDistributionChannel,
-} from "@nimbus-dev/sdk";
+import { channelUpgradeHint, type DistributionChannel } from "@nimbus-dev/sdk";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { resolveUpdateChannel } from "./update-channel.ts";
 
 export type UpdateArgs = { mode: "check" | "apply"; yes: boolean };
 
@@ -152,7 +149,7 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
   // withGatewayIpc() call, so the managed path still opens no IPC connection.
   const args = parseUpdateArgs(argv);
 
-  const channel = opts.channel === undefined ? resolveDistributionChannel() : opts.channel;
+  const channel = opts.channel === undefined ? resolveUpdateChannel() : opts.channel;
   if (channel !== null) {
     console.log(channelUpgradeHint(channel));
     process.exitCode = 0;
