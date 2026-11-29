@@ -8,7 +8,8 @@
  * It is DISPLAY text for the local owner's terminal and must stay as safe as the JSON it replaces:
  * `JSON.stringify` could not forge a line, move the cursor or reorder a line, so a string that has a
  * control character, a newline or a bidi override is JSON-quoted here and then has what JSON leaves
- * raw replaced. A plain string is shown as it is; a string inside a list is always quoted. User-MCP
+ * raw replaced. A plain word is shown as it is; a string that could read as another type ("false", "null", "1",
+ * "[1]", "{}", a date) is quoted, and so is every string inside a list, which is bracketed. User-MCP
  * calls (I42) and a user-MCP server registration (`connector.addMcp`: the exact command and args
  * that will be spawned) keep the verbatim JSON line: the owner approves the exact input.
  */
@@ -31,9 +32,26 @@ function quoted(s: string): string {
   return JSON.stringify(s).replace(UNSAFE_AFTER_JSON, "?");
 }
 
+/** `true`, `false` and `null` are the words a boolean or a null prints as. */
+const LITERAL_WORD = /^(?:true|false|null)$/;
+/** A string that opens like a date prints like an epoch-millisecond field does. */
+const DATE_LIKE = /^\d{4}-\d{2}-\d{2}/;
+
+/**
+ * Whether a string, printed bare, could be read as a value of another type: a boolean, null, a
+ * number, a date, or a list or object (`[1]`, `{}`). Such a string is quoted so `{a:"false"}` and
+ * `{a:false}` cannot render alike. A plain word ("nimbus", "api.example.com") stays bare.
+ */
+function readsAsAnotherType(s: string): boolean {
+  if (LITERAL_WORD.test(s) || DATE_LIKE.test(s)) return true;
+  if (s.trim() !== "" && !Number.isNaN(Number(s))) return true;
+  return s.startsWith("[") || s.startsWith("{");
+}
+
 function plainOrQuoted(s: string): string {
   if (s === "") return '""';
-  return NEEDS_QUOTING.test(s) ? quoted(s) : s;
+  if (NEEDS_QUOTING.test(s) || s !== s.trim() || readsAsAnotherType(s)) return quoted(s);
+  return s;
 }
 
 function keyLabel(k: string): string {
@@ -70,10 +88,11 @@ function valueLines(key: string, shown: string, v: unknown, depth: number, pad: 
   if (depth >= MAX_DEPTH) return [`${label} ${quoted(JSON.stringify(v) ?? "undefined")}`];
   if (Array.isArray(v)) {
     if (v.length === 0) return [`${label} []`];
-    // A string element is always JSON-quoted, so `["a, b"]` and `["a", "b"]` cannot read alike.
+    // A string element is always JSON-quoted, so `["a, b"]` and `["a", "b"]` cannot read alike, and
+    // the list is bracketed, so `{a:[1]}` and `{a:1}` cannot either.
     const scalars = v.map((e) => (typeof e === "string" ? quoted(e) : scalarText(key, e)));
     if (scalars.every((s): s is string => s !== undefined))
-      return [`${label} ${scalars.join(", ")}`];
+      return [`${label} [${scalars.join(", ")}]`];
     return [
       label,
       ...v.flatMap((e, i) => valueLines(key, `item ${String(i + 1)}`, e, depth + 1, pad + INDENT)),

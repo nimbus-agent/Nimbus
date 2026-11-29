@@ -4,10 +4,10 @@ import { appendAuditEntry } from "../db/audit-chain.ts";
 import { resolveRuntimeById } from "../exec/exec-runtimes.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
+import { NO_ANSWER_REASON, OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import { artifactDigest } from "./toolgen-artifact.ts";
 import type { GeneratedToolHandle } from "./toolgen-client.ts";
-import type { ToolgenApprovalInput } from "./toolgen-consent-broker.ts";
+import type { ToolgenApprovalInput, ToolgenApprover } from "./toolgen-consent-broker.ts";
 import type { DraftedTool } from "./toolgen-draft.ts";
 import type { ToolgenRegistry } from "./toolgen-registry.ts";
 import { assertSafeToolId } from "./toolgen-script-store.ts";
@@ -78,7 +78,7 @@ export interface ToolgenGateDeps {
   readonly writeScript: (toolId: string, source: string) => Promise<string>;
   /** Bound closure over the PAL runner + cwd (Task 12's `spawnGeneratedTool`). */
   readonly spawn: (envelope: ToolgenEnvelope) => Promise<GeneratedToolHandle>;
-  readonly requestApproval: (input: ToolgenApprovalInput, ttlMs: number) => Promise<boolean>;
+  readonly requestApproval: ToolgenApprover<ToolgenApprovalInput>;
   /**
    * Persist the caller-supplied credentials under the NEW toolId and return the hosts that now have
    * one. Called BEFORE the approval prompt, so `credentialHosts` in the artifact is a real answer to
@@ -121,6 +121,7 @@ export interface ToolgenGateDeps {
 export type ToolgenOutcome =
   | { readonly status: "registered"; readonly toolId: string }
   | { readonly status: "denied" }
+  | { readonly status: "no_answer" }
   | {
       readonly status: "refused";
       readonly code: string;
@@ -136,6 +137,7 @@ export type ToolgenOutcome =
 
 type OutcomeTag =
   | "denied_by_owner"
+  | "no_answer"
   | "refused_before_consent"
   | "registered"
   | "failed_after_approval";
@@ -435,7 +437,7 @@ export async function createGeneratedTool(
     };
 
     // 8. Owner approves the VERBATIM artifact.
-    approved = await deps.requestApproval(
+    const verdict = await deps.requestApproval(
       {
         toolId,
         toolName: artifact.toolName,
@@ -449,30 +451,28 @@ export async function createGeneratedTool(
       },
       OWNER_PROMPT_TIMEOUT_MS,
     );
+    approved = verdict === true || verdict === "approved";
     if (!approved) {
+      const silent = verdict === "no_answer";
       // A denial must not leave a credential behind under a toolId nothing will ever call again.
-      // Guarded via `safeRevokeCredentials` -- see its docstring for why an unguarded revoke here
-      // could take out the `audit()` call below with it. Revokes the ATTEMPTED set, not
-      // `bindCredentials`'s return value -- see {@link CredentialCleanup}.
+      // Guarded (`safeRevokeCredentials`) so a revoke failure cannot skip the `audit()` below; revokes
+      // the ATTEMPTED set, not `bindCredentials`'s return -- see {@link CredentialCleanup}.
       const revokeFailed = await revokeIfBound(deps, toolId, cleanup);
-      audit(deps, "rejected", "denied_by_owner", {
+      audit(deps, "rejected", silent ? "no_answer" : "denied_by_owner", {
+        ...(silent ? { reason: NO_ANSWER_REASON } : {}),
         // Only present when the revoke FAILED -- see `revokeFailureField`.
         ...revokeFailureField(revokeFailed),
         toolId,
         body,
         hosts,
-        // Present on a DENIAL too, not only on `registered`. This is the row an auditor reads to
-        // answer "was a secret written for a tool that never registered?" — and since
-        // `bindCredentials` runs at step 7, BEFORE consent, the answer can be yes. The revoke above
-        // is what undoes it; this field is what makes the attempt visible if the revoke failed
-        // (it is swallowed by `safeRevokeCredentials` by design). Harmless to omit while binding
-        // was a no-op stub; not harmless now.
+        // Present on a DENIAL too: credentials bind BEFORE consent, so this row is what shows an
+        // auditor a secret was written for a tool that never registered (the revoke above undoes it).
         credentialHosts: cleanup.attemptedHosts,
         draftAttempts: draft.attempts,
         draftGrounding: draft.grounding,
         draftLocality: draft.locality,
       });
-      return { status: "denied" };
+      return silent ? { status: "no_answer" } : { status: "denied" };
     }
 
     // 9. Only now does anything reach the filesystem or spawn.

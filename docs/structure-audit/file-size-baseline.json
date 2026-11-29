@@ -26,7 +26,7 @@
     "packages/cli/src/commands/extension-publish.ts": 596,
     "packages/cli/src/commands/extension-registry-cmds.test.ts": 661,
     "packages/cli/src/commands/extension-update.test.ts": 506,
-    "packages/cli/src/commands/extension.test.ts": 4005,
+    "packages/cli/src/commands/extension.test.ts": 3983,
     "packages/cli/src/commands/fleet.test.ts": 911,
     "packages/cli/src/commands/fleet.ts": 557,
     "packages/cli/src/commands/glossary.test.ts": 851,

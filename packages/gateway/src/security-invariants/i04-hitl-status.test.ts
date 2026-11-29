@@ -119,7 +119,22 @@ describe("I4 — an unanswered prompt is a recorded refusal, never a person's an
     const assemble = await read("packages/gateway/src/platform/assemble.ts");
     expect(assemble).toContain("execConsent.requestVerdict(input, OWNER_PROMPT_TIMEOUT_MS)");
     expect(assemble).toContain("const ttlMs = OWNER_PROMPT_TIMEOUT_MS;");
-    expect(await read("packages/gateway/src/exec/exec-gate.ts")).toContain('"no_answer"');
-    expect(await read("packages/gateway/src/computer-use/cu-gate.ts")).toContain('"no_answer"');
+    // Assert the CALL that records it, not the bare string: a type member or a comment naming
+    // "no_answer" would satisfy a plain `toContain`.
+    expect(await read("packages/gateway/src/exec/exec-gate.ts")).toMatch(
+      /audit\(deps, "rejected", "no_answer", /,
+    );
+    expect(await read("packages/gateway/src/computer-use/cu-gate.ts")).toMatch(
+      /return answer === "no_answer" \? "no_answer" : "denied_by_owner";/,
+    );
+    expect(await read("packages/gateway/src/toolgen/toolgen-gate.ts")).toMatch(
+      /audit\(deps, "rejected", silent \? "no_answer" : "denied_by_owner", /,
+    );
+    expect(await read("packages/gateway/src/toolgen/toolgen-save-gate.ts")).toMatch(
+      /audit\(deps, toolId, "no_answer", /,
+    );
+    // The production bindings take the verdict API, so a timeout cannot collapse to `false`.
+    expect(assemble).toContain("toolgenConsent.requestVerdict(input, ttlMs)");
+    expect(assemble).toContain("toolgenSaveConsent.requestVerdict(input, ttlMs)");
   });
 });

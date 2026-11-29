@@ -37,7 +37,7 @@ describe("consentDetailsLines", () => {
         "  publisher:",
         "    id: nimbus",
         "    badge: Unverified publisher",
-        '  hosts: "a.example", "b.example"',
+        '  hosts: ["a.example", "b.example"]',
         "  none: []",
         "  nothing: {}",
         "  rows:",
@@ -74,7 +74,44 @@ describe("consentDetailsLines", () => {
 
   test("a list element holding a comma cannot read like two elements", () => {
     expect(text({ args: ["a, b"] })).not.toBe(text({ args: ["a", "b"] }));
-    expect(text({ args: ["a, b"] })).toBe('Details:\n  args: "a, b"');
+    expect(text({ args: ["a, b"] })).toBe('Details:\n  args: ["a, b"]');
+  });
+});
+
+describe("consentDetailsLines — two different payloads never render alike", () => {
+  test("a string that reads as another type is quoted, so it differs from the real value", () => {
+    for (const [str, real] of [
+      ["false", false],
+      ["true", true],
+      ["null", null],
+      ["1", 1],
+      ["1.5", 1.5],
+      ["0x10", 16],
+      ["2016-12-01T14:00:46.409Z", 1_480_600_846_409],
+    ] as const) {
+      expect(text({ a: str })).not.toBe(text({ a: real }));
+    }
+    expect(text({ a: "false" })).toBe('Details:\n  a: "false"');
+    expect(text({ a: "[1]" })).not.toBe(text({ a: [1] }));
+    expect(text({ a: "{}" })).not.toBe(text({ a: {} }));
+    expect(text({ a: "[]" })).not.toBe(text({ a: [] }));
+  });
+
+  test("plain words and hosts stay bare, so the common prompt stays readable", () => {
+    expect(text({ id: "nimbus", host: "api.example.com", v: "1.2.3-beta" })).toBe(
+      "Details:\n  id: nimbus\n  host: api.example.com\n  v: 1.2.3-beta",
+    );
+  });
+
+  test("a scalar array is bracketed, so [1] differs from 1", () => {
+    expect(text({ a: [1] })).not.toBe(text({ a: 1 }));
+    expect(text({ a: [1] })).toBe("Details:\n  a: [1]");
+    expect(text({ a: [1, "x", null, true] })).toBe('Details:\n  a: [1, "x", null, true]');
+    expect(text({ a: ["x"] })).not.toBe(text({ a: "x" }));
+  });
+
+  test("leading or trailing whitespace is not invisible", () => {
+    expect(text({ a: " x" })).not.toBe(text({ a: "x" }));
   });
 });
 

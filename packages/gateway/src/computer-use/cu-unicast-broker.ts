@@ -83,13 +83,13 @@ export class CuUnicastConsentBroker<TInput extends object> {
     return true;
   }
 
-  /** A connection went away: every prompt it was asked is a denial now (nobody else is asked). */
+  /** A connection went away: every prompt it was asked is `no_answer` now (nobody else is asked). The owner never said No, so it is not a denial (OR-P2-NOTTY, I4). */
   onClientDisconnect(clientId: string): void {
     for (const [requestId, entry] of this.pending) {
       if (entry.clientId !== clientId) continue;
       this.pending.delete(requestId);
       clearTimeout(entry.timer);
-      entry.resolve("denied");
+      entry.resolve("no_answer");
     }
   }
 

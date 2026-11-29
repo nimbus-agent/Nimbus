@@ -97,16 +97,27 @@ describe("CuUnicastConsentBroker", () => {
     expect(b.respondFrom(id, true, { clientId: "owner", answerSource: "human" })).toBe(false);
   });
 
-  test("a connection that goes away settles its own prompts as denials, and only its own", async () => {
+  test("a connection that goes away settles its own prompts as no_answer (never a denial), and only its own", async () => {
     const { b } = make(new Set(["owner", "other"]));
     const mine = b.requestFor("owner", { what: "click" }, 60_000);
     const theirs = b.requestFor("other", { what: "type" }, 60_000);
+    const mineVerdict = b.requestVerdictFor("owner", { what: "scroll" }, 60_000);
     b.onClientDisconnect("owner");
     expect(await mine).toBe(false);
+    expect(await mineVerdict).toBe("no_answer");
     expect(b.pendingIds()).toHaveLength(1);
     const id = b.pendingIds()[0] ?? "";
     expect(b.respondFrom(id, true, { clientId: "other", answerSource: "human" })).toBe(true);
     expect(await theirs).toBe(true);
+  });
+
+  test("an explicit owner No stays denied, and a disconnect after it changes nothing", async () => {
+    const { b } = make();
+    const p = b.requestVerdictFor("owner", { what: "click" }, 60_000);
+    const id = b.pendingIds()[0] ?? "";
+    b.respondFrom(id, false, { clientId: "owner", answerSource: "human" });
+    b.onClientDisconnect("owner");
+    expect(await p).toBe("denied");
   });
 
   test("clear() settles every pending prompt as a denial", async () => {

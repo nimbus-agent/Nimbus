@@ -9,6 +9,7 @@ import {
   hasOwnerTerminal,
   OWNER_NOT_APPROVED_EXIT,
   OWNER_REFUSED_EXIT,
+  ownerNoLine,
   requireOwnerTerminal,
 } from "../lib/owner-terminal.ts";
 import { renderToolList, type ToolListEntry, toToolListEntry } from "./tool-list.ts";
@@ -402,7 +403,7 @@ export interface OutcomeSink {
  */
 export function exitCodeForTool(outcome: ToolOutcomeShape): number {
   if (outcome.status === "registered") return 0;
-  if (outcome.status === "denied") return TOOL_EXIT_CODES.denied;
+  if (outcome.status === "denied" || outcome.status === "no_answer") return TOOL_EXIT_CODES.denied;
   return TOOL_EXIT_CODES.refused;
 }
 
@@ -415,8 +416,8 @@ export function renderToolOutcome(outcome: ToolOutcomeShape, sink: OutcomeSink):
     sink.out(`Tool registered: ${outcome.toolId ?? "(unknown id)"}\n`);
     return;
   }
-  if (outcome.status === "denied") {
-    sink.err("nimbus: tool registration denied\n");
+  if (outcome.status === "denied" || outcome.status === "no_answer") {
+    sink.err(ownerNoLine(outcome.status, "tool registration denied"));
     return;
   }
   sink.err(`nimbus: refused (${outcome.code ?? "unknown"})\n`);
@@ -785,10 +786,8 @@ export interface ToolSaveOutcomeShape {
 
 /**
  * Map a `toolgen.save` outcome to a process exit code. `already_saved` and `repaired` are BOTH
- * success -- neither made a fresh consent decision (`toolgen-save-gate.ts`'s `hitlStatusFor`
- * docstring), but from the owner's point of view nothing went wrong either time: the tool is
- * durably saved either way. An unrecognised status maps to `refused`, never 0, matching
- * `exitCodeForTool`'s identical rule.
+ * success (no fresh consent decision, but the tool is durably saved). An unrecognised status maps
+ * to `refused`, never 0, matching `exitCodeForTool`.
  */
 export function exitCodeForSave(outcome: ToolSaveOutcomeShape): number {
   if (
@@ -798,7 +797,7 @@ export function exitCodeForSave(outcome: ToolSaveOutcomeShape): number {
   ) {
     return 0;
   }
-  if (outcome.status === "denied") return TOOL_EXIT_CODES.denied;
+  if (outcome.status === "denied" || outcome.status === "no_answer") return TOOL_EXIT_CODES.denied;
   return TOOL_EXIT_CODES.refused;
 }
 
@@ -822,7 +821,8 @@ export function renderToolSaveOutcome(outcome: ToolSaveOutcomeShape, sink: Outco
       );
       return;
     case "denied":
-      sink.err("nimbus: tool save denied\n");
+    case "no_answer":
+      sink.err(ownerNoLine(outcome.status, "tool save denied"));
       return;
     default:
       sink.err(`nimbus: save refused (${outcome.code ?? "unknown"})\n`);

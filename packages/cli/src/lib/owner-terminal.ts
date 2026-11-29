@@ -22,6 +22,11 @@ export const OWNER_NOT_APPROVED_EXIT = 1;
 /** What the CLI prints for a prompt that was shown and never answered (never "denied by owner"). */
 export const NO_ANSWER_LINE = "no answer (the prompt timed out)";
 
+/** The stderr line for a refused owner approval: `denied` for an owner "No", else {@link NO_ANSWER_LINE}. */
+export const ownerNoLine = (status: string, denied: string): string =>
+  `nimbus: ${status === "no_answer" ? NO_ANSWER_LINE : denied}
+`;
+
 /** Which of stdin and stdout are terminals. */
 export interface TtyState {
   readonly stdin: boolean;

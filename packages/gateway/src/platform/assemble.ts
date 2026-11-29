@@ -1677,7 +1677,7 @@ export async function assemblePlatformServices(
       spawnGeneratedTool(envelope, toolgenBroker, dirname(envelope.scriptPath), () =>
         toolgenRegistry.markTerminated(envelope.artifact.toolId),
       ),
-    requestApproval: (input, ttlMs) => toolgenConsent.request(input, ttlMs),
+    requestApproval: (input, ttlMs) => toolgenConsent.requestVerdict(input, ttlMs),
     // The sequential per-host write loop and the every-host-attempted revoke live in
     // `assemble/toolgen-credential-wiring.ts`, beside the guarantees their docstrings state.
     bindCredentials: createBindToolCredentials(vault),
@@ -1699,7 +1699,7 @@ export async function assemblePlatformServices(
     },
     registry: toolgenRegistry,
     vault,
-    requestApproval: (input, ttlMs) => toolgenSaveConsent.request(input, ttlMs),
+    requestApproval: (input, ttlMs) => toolgenSaveConsent.requestVerdict(input, ttlMs),
     now: () => Date.now(),
   };
 

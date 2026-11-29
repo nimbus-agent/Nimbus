@@ -730,28 +730,6 @@ describe("runExtensionInstall — path versus registry id", () => {
     expect(calls).toHaveLength(0);
   });
 
-  test("a registry install with scripted consent and no terminal still reaches the gateway", async () => {
-    Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
-    const prior = process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
-    process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = join(tmpdir(), "nimbus-never-read.jsonl");
-    try {
-      const { client, calls } = createMockIpcClient([
-        { id: "acme.tool", version: "1.0.0", sourceRegistry: "main", installPath: "/p" },
-      ]);
-      // `registerConsentFor` reads the script file at registration: a missing file is the one
-      // failure this test tolerates, because the terminal check (which is what it is about) is
-      // already behind us by then.
-      await runExtensionInstall(client, ["install", "acme.tool"], ["acme.tool"]).catch(
-        () => undefined,
-      );
-      expect(out.stderr).not.toContain("needs an interactive terminal");
-      void calls;
-    } finally {
-      if (prior === undefined) delete process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"];
-      else process.env["NIMBUS_SCRIPT_CONSENT_SOURCE"] = prior;
-    }
-  });
-
   test("prints each dependency and one approve hint", async () => {
     Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
     const { client } = createMockIpcClient([

@@ -192,15 +192,22 @@ describe("saveGeneratedTool — a denial writes nothing", () => {
     expect(rows[0]?.hitl_status).toBe("rejected");
   });
 
-  test("an approval TIMEOUT is treated as a denial", async () => {
-    // The gate itself only ever sees the boolean `requestApproval` resolves to — it cannot
-    // distinguish an explicit "no" from a TTL fail-closed timeout, by design (I2's frozen-set
-    // philosophy applied here: a gate must not need to know WHY consent was withheld). The TTL
-    // mechanic itself is proven at the broker layer, in
-    // `toolgen-consent-broker.test.ts`'s "resolves FALSE on TTL expiry" tests for
-    // `ToolgenSaveConsentBroker`.
-    const d = deps({ requestApproval: async () => false });
+  test("an unanswered prompt is audited no_answer, never denied_by_owner (OR-P2-NOTTY, I4)", async () => {
+    const d = deps({ requestApproval: async () => "no_answer" });
+    expect(await saveGeneratedTool({ toolId: "t1" }, d as never)).toEqual({ status: "no_answer" });
+    expect(getSavedTool(d.db, "t1")).toBeNull();
+    expect(existsSync(savedToolDir(d.configDir, "t1"))).toBe(false);
+    const rows = auditRows(d.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.hitl_status).toBe("rejected");
+    expect(rows[0]?.action_json).toContain('"outcome":"no_answer"');
+    expect(rows[0]?.action_json).not.toContain("denied_by_owner");
+  });
+
+  test("an explicit No stays denied_by_owner", async () => {
+    const d = deps({ requestApproval: async () => "denied" });
     expect(await saveGeneratedTool({ toolId: "t1" }, d as never)).toEqual({ status: "denied" });
+    expect(auditRows(d.db)[0]?.action_json).toContain("denied_by_owner");
   });
 });
 
