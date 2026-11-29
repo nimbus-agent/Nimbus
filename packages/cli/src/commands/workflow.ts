@@ -7,10 +7,24 @@ import { registerInteractiveCliIpcHandlers } from "../lib/interactive-ipc-handle
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { parseWorkflowFileContent } from "../lib/workflow-parse.ts";
+import { formatRunSummary, formatWorkflowList } from "./workflow-format.ts";
 
-export async function runWorkflowList(client: IPCClient): Promise<void> {
+/** `workflow list [--json]`: a table by default (never the stored steps), the gateway's payload with `--json`. */
+export async function runWorkflowList(client: IPCClient, rest: string[] = []): Promise<void> {
+  const tail = [...rest];
+  const json = hasFlag(tail, "--json");
   const out = await client.call<{ workflows: unknown }>("workflow.list", {});
-  console.log(JSON.stringify(out, undefined, 2));
+  if (json) {
+    console.log(JSON.stringify(out, undefined, 2));
+    return;
+  }
+  for (const line of formatWorkflowList(out.workflows)) console.log(line);
+}
+
+/** After a run: `--json` keeps the raw result, otherwise one summary line (raw JSON if it is no run result). */
+function printRunResult(out: unknown, asJson: boolean): void {
+  const summary = asJson ? undefined : formatRunSummary(out);
+  console.log(summary === undefined ? `\n${JSON.stringify(out, undefined, 2)}` : `\n${summary}`);
 }
 
 export async function runWorkflowDelete(client: IPCClient, rest: string[]): Promise<void> {
@@ -75,18 +89,19 @@ export async function runWorkflowUnschedule(client: IPCClient, rest: string[]): 
 export const WORKFLOW_SAVE_USAGE =
   'Usage: nimbus workflow save <name> --file <path> [--description text] [--schedule "<cron>" [--tz <IANA zone>]]';
 
-export const WORKFLOW_RESUME_USAGE = "Usage: nimbus workflow resume <runId> [--discard]";
+export const WORKFLOW_RESUME_USAGE = "Usage: nimbus workflow resume <runId> [--discard] [--json]";
 
 export async function runWorkflowRun(client: IPCClient, rest: string[]): Promise<void> {
   const name = rest[0]?.trim() ?? "";
   const tail = rest.slice(1);
   if (name === "") {
     throw new Error(
-      "Usage: nimbus workflow run <name> [--dry-run] [--no-ttv] [--agent nimbus|devops|research]",
+      "Usage: nimbus workflow run <name> [--dry-run] [--no-ttv] [--json] [--agent nimbus|devops|research]",
     );
   }
   const dryRun = hasFlag(tail, "--dry-run");
   const noTtv = hasFlag(tail, "--no-ttv");
+  const json = hasFlag(tail, "--json");
   const agentArg = shiftFlag(tail, "--agent");
   let agent: string | undefined;
   if (agentArg !== undefined && agentArg !== "") {
@@ -129,7 +144,8 @@ export async function runWorkflowRun(client: IPCClient, rest: string[]): Promise
     runPayload["agent"] = agent;
   }
   const out = await client.call("workflow.run", runPayload);
-  console.log(`\n${JSON.stringify(out, undefined, 2)}`);
+  // A dry run keeps the JSON: its error text sends users to inspect `hitlActions` there.
+  printRunResult(out, json || dryRun);
 }
 
 /**
@@ -140,6 +156,7 @@ export async function runWorkflowRun(client: IPCClient, rest: string[]): Promise
 export async function runWorkflowResume(client: IPCClient, rest: string[]): Promise<void> {
   const tail = [...rest];
   const discard = hasFlag(tail, "--discard");
+  const json = hasFlag(tail, "--json");
   const runId = tail.find((a) => !a.startsWith("--"))?.trim() ?? "";
   if (runId === "") throw new Error(WORKFLOW_RESUME_USAGE);
   // The prompt of a resumed write step reaches this terminal, exactly as `workflow run`'s does.
@@ -149,8 +166,7 @@ export async function runWorkflowResume(client: IPCClient, rest: string[]): Prom
     runId,
     ...(discard ? { discard: true } : {}),
   });
-  console.log(`
-${JSON.stringify(out, undefined, 2)}`);
+  printRunResult(out, json);
 }
 
 export const WORKFLOW_EXPORT_USAGE =
@@ -271,7 +287,7 @@ export async function runWorkflowCli(args: string[]): Promise<void> {
   const rest = args.slice(1);
 
   if (sub === "list" || sub === "") {
-    await withGatewayIpc((c) => runWorkflowList(c));
+    await withGatewayIpc((c) => runWorkflowList(c, rest));
     return;
   }
   if (sub === "delete") {
@@ -315,6 +331,6 @@ export async function runWorkflowCli(args: string[]): Promise<void> {
   }
 
   throw new Error(
-    "Usage: nimbus workflow list | save <name> --file <path> [--schedule <cron>] | export <name> --out <file> | import <file> | unschedule <name> | run <name> | resume <runId> [--discard] | delete <name>",
+    "Usage: nimbus workflow list [--json] | save <name> --file <path> [--schedule <cron>] | export <name> --out <file> | import <file> | unschedule <name> | run <name> [--json] | resume <runId> [--discard] [--json] | delete <name>",
   );
 }

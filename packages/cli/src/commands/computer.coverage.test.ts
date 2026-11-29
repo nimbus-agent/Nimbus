@@ -439,10 +439,9 @@ describe("runComputer sessions / close", () => {
       ],
     }));
     await runComputer(["sessions"], h.deps);
-    expect(h.out).toEqual([
-      "s-open  browser  open  actions=2\n",
-      "s-done  terminal  closed  actions=5  (terminated_budget)\n",
-    ]);
+    expect(h.out.join("")).toBe(
+      "s-open  browser  open  actions=2\ns-done  terminal  closed  actions=5  (terminated_budget)\n",
+    );
     expect(h.calls).toEqual([{ method: "computer.sessionStatus", params: {} }]);
     expect(h.codes).toEqual([]);
   });
