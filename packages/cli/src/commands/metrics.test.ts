@@ -250,6 +250,18 @@ describe("runMetricsCli", () => {
     expect(stderrChunks.join("")).toContain("Malformed");
   });
 
+  it("relays an unknown-service refusal and prints no envelope (P2-22)", async () => {
+    const mock = createMockIpcClient([
+      new Error(
+        'unknown service "svc" — configured: checkout; add [metrics.dora.svc] or [ci.service.svc] to nimbus.toml',
+      ),
+    ]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await expect(runMetricsCli(["dora", "--service", "svc"])).rejects.toThrow("process.exit(2)");
+    expect(stderrChunks.join("")).toContain('unknown service "svc"');
+    expect(stdoutChunks.join("")).toBe("");
+  });
+
   it("exits 2 on IPC error", async () => {
     const mock = createMockIpcClient([new Error("ipc down")]);
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });

@@ -79,7 +79,7 @@ describe("metrics.dora — since", () => {
   test("an hour window converts at 3,600,000 ms per hour", async () => {
     const out = await dispatchMetricsRpc(
       "metrics.dora",
-      { service: "unknown-svc", since: "12h" },
+      { service: "checkout-web", since: "12h" },
       ctx,
     );
     expect(out.kind).toBe("hit");
@@ -143,7 +143,7 @@ describe("the clock", () => {
   test("with no nowMs injected, both methods read the wall clock", async () => {
     const wallCtx: MetricsRpcContext = { db, loadConfig: ctx.loadConfig };
     const before = Date.now();
-    const dora = await dispatchMetricsRpc("metrics.dora", { service: "unknown-svc" }, wallCtx);
+    const dora = await dispatchMetricsRpc("metrics.dora", { service: "checkout-web" }, wallCtx);
     const stats = await dispatchMetricsRpc(
       "metrics.stats",
       { ...STATS, service: "checkout-web" },

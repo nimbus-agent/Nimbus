@@ -16,7 +16,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { planNothing } from "../../../test/helpers/empty-update-plan.ts";
@@ -558,12 +558,12 @@ describe("tryDispatchMetricsRpc — body with configDir", () => {
     const db = trackedDb();
     const localIndex = new LocalIndex(db);
     const tmp = mkdtempSync(join(tmpdir(), "nimbus-metrics-"));
+    writeFileSync(join(tmp, "nimbus.toml"), '[metrics.dora.svc-a]\nrepos = ["github:acme/a"]\n');
     const ctx = makeCtx({ localIndex, configDir: tmp });
     const out = (await tryDispatchMetricsRpc(ctx, "metrics.dora", {
       service: "svc-a",
       since: "7d",
     })) as Record<string, unknown>;
-    expect(out).toBeDefined();
     expect(out["service"]).toBe("svc-a");
   });
 

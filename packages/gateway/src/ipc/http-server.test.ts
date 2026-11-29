@@ -546,12 +546,12 @@ describe("startReadOnlyHttpServer — simple read-only routes", () => {
     expect(body.error).toContain("service");
   });
 
-  it("GET /v1/metrics/dora returns a 200 unconfigured envelope for an unknown service", async () => {
+  it("GET /v1/metrics/dora refuses an unknown service with a 400 naming the configured ids (P2-22)", async () => {
     const res = await fetch(`http://127.0.0.1:${handle!.port}/v1/metrics/dora?service=github`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { service: string; metrics: Record<string, unknown> };
-    expect(body.service).toBe("github");
-    expect(body.metrics).toBeDefined();
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string };
+    expect(body.error).toContain('unknown service "github"');
+    expect(body.error).toContain("[ci.service.github]");
   });
 
   it("GET /v1/metrics/dora returns 400 on a malformed since (MetricsRpcError → 400)", async () => {
@@ -595,16 +595,16 @@ describe("startReadOnlyHttpServer — simple read-only routes", () => {
     expect(typeof body.error).toBe("string");
   });
 
-  it("GET /v1/preflight/deploy returns a 200 unconfigured envelope that verdicts warn for an unknown service", async () => {
+  it("GET /v1/preflight/deploy refuses an unknown service with a 400 instead of a confident verdict (P2-22)", async () => {
     const res = await fetch(
       `http://127.0.0.1:${handle!.port}/v1/preflight/deploy?service=github&target_ref=main&max_findings=5`,
     );
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as { service: string; verdict: string };
-    expect(body.service).toBe("github");
-    // F24a: the HTTP route shares `dispatchPreflightRpc`, so an unknown service verdicts `warn`
-    // here too. This is the route the first-party GitHub Action calls.
-    expect(body.verdict).toBe("warn");
+    // The route the first-party GitHub Action calls: a non-2xx there is "gateway unreachable", which
+    // fails the gate unless the workflow opted into allow-gateway-failure.
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error?: string; verdict?: string };
+    expect(body.verdict).toBeUndefined();
+    expect(body.error).toContain('unknown service "github"');
   });
 });
 

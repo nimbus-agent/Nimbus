@@ -61,16 +61,6 @@ describe("preflight-rpc: deploy.preflight", () => {
     expect(failing.value.risk?.verdict_escalated).toBe(false);
   });
 
-  it("an unknown service has no risk block", async () => {
-    const out = await dispatchPreflightRpc(
-      "deploy.preflight",
-      { service: "ghost", target_ref: "main" },
-      { db, loadConfig: () => new Map(), nowMs: () => PREFLIGHT_FIXTURE_NOW_MS },
-    );
-    if (out.kind !== "hit") throw new Error("expected hit");
-    expect("risk" in out.value).toBe(false);
-  });
-
   it("returns a configured envelope for a fixture-seeded service", async () => {
     const { config } = await seedPaymentServicePreflightFixture(db);
     const out = await dispatchPreflightRpc(
@@ -87,46 +77,25 @@ describe("preflight-rpc: deploy.preflight", () => {
     expect(out.value.verdict).toBe("warn");
   });
 
-  // F24a: an unknown service must NOT verdict `ok`. `nimbus deploy preflight --mode block`
-  // blocks on `warn` alone (`commands/deploy.ts`), and the first-party Action's `safeVerdict`
-  // coerces every value that is not literally "warn" to "ok" — so a third verdict value would
-  // be silently downgraded by an already-published Action. "warn" is therefore the only value
-  // that fails closed in every consumer, old and new; the `unknown_service` gap on all three
-  // checks carries the reason.
-  //
-  // This assertion is the INVERSE of the one it replaces, which pinned `verdict: "ok"` for an
-  // unconfigured service. That was the fail-open contract, asserted; it is changed on purpose.
-  it("verdicts `warn` with an unknown_service gap when the service has no config", async () => {
-    const out = await dispatchPreflightRpc(
+  // P2-22 (was F24a's warn envelope): an unknown service is refused, so a typo'd id can neither pass
+  // nor look like a risky-but-evaluated deploy. The error names the configured ids.
+  it("refuses an unknown service and names the configured ids", async () => {
+    const { config } = await seedPaymentServicePreflightFixture(db);
+    const err: unknown = await dispatchPreflightRpc(
       "deploy.preflight",
       { service: "unknown", target_ref: "main" },
       {
         db,
-        loadConfig: () => new Map(),
+        loadConfig: () => new Map([[config.serviceId, config]]),
         nowMs: () => PREFLIGHT_FIXTURE_NOW_MS,
       },
+    ).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(PreflightRpcError);
+    expect((err as PreflightRpcError).rpcCode).toBe(-32602);
+    expect((err as PreflightRpcError).message).toBe(
+      'unknown service "unknown" — configured: payment-service; add [metrics.dora.unknown] or [ci.service.unknown] to nimbus.toml',
     );
-    if (out.kind !== "hit") throw new Error("expected hit");
-    expect(out.value.verdict).toBe("warn");
-    expect(out.value.checks.active_p1_incidents.gap).toBe("unknown_service");
-    expect(out.value.checks.failing_ci_runs.gap).toBe("unknown_service");
-    expect(out.value.checks.merge_conflicts.gap).toBe("unknown_service");
   });
-
-  // The count half: a `warn` from an unknown service must still carry zero findings, so a
-  // reader cannot mistake "could not evaluate" for "found three problems".
-  it("reports zero counts and no findings for an unknown service", async () => {
-    const out = await dispatchPreflightRpc(
-      "deploy.preflight",
-      { service: "unknown", target_ref: "main" },
-      { db, loadConfig: () => new Map(), nowMs: () => PREFLIGHT_FIXTURE_NOW_MS },
-    );
-    if (out.kind !== "hit") throw new Error("expected hit");
-    expect(out.value.checks.active_p1_incidents.count).toBe(0);
-    expect(out.value.checks.failing_ci_runs.findings).toEqual([]);
-    expect(out.value.checks.merge_conflicts.count).toBe(0);
-  });
-
   it("rejects array params with -32602", async () => {
     await expect(
       dispatchPreflightRpc("deploy.preflight", [{ service: "x", target_ref: "main" }], {

@@ -8,6 +8,7 @@ import {
   type StatsSeries,
 } from "../metrics/stats.ts";
 import { StatsBucketError } from "../metrics/stats-buckets.ts";
+import { unknownServiceMessage } from "../metrics/unknown-service.ts";
 
 export class MetricsRpcError extends Error {
   readonly rpcCode: number;
@@ -99,32 +100,11 @@ function requireStatsParams(params: unknown): {
   };
 }
 
-/**
- * `metrics.dora` answers an unconfigured service softly, with a fixed set of four all-null metric
- * slots, where `metrics.stats` refuses (see the comment in `dispatchMetricsRpc` below). That
- * asymmetry is about SHAPE and is kept: `dora` has four fixed slots it can place-hold, `stats`
- * has a series whose bucket count and unit depend on config it does not have.
- *
- * What changed (F24b) is the gap LABEL. These slots used to report `no_repos`, which states that
- * the service exists and has no repositories bound — a different and much more fixable-looking
- * problem than "this service key was never defined". A reader, or an agent calling the
- * `getDoraMetrics` MCP tool, would go looking for repos to bind to a service that does not exist.
- * `DoraGap` now carries `unknown_service`, and the renderer prints whatever gap it is handed.
- */
-function unconfiguredEnvelope(service: string, sinceMs: number, nowMs: number): DoraMetricsResult {
-  const placeholder = (unit: string) =>
-    ({ value: null, unit, sample: 0, gap: "unknown_service" as const }) as const;
-  return {
-    service,
-    since_ms: sinceMs,
-    computed_at: new Date(nowMs).toISOString(),
-    metrics: {
-      deployment_frequency: placeholder("deploys_per_day"),
-      lead_time_for_changes: placeholder("seconds_median"),
-      change_failure_rate: placeholder("ratio"),
-      mttr: placeholder("seconds_median"),
-    },
-  };
+/** The configured service, or a -32602 refusal naming the configured ids (P2-22). */
+function requireServiceConfig(service: string, configs: Map<string, ServiceConfig>): ServiceConfig {
+  const cfg = configs.get(service);
+  if (cfg === undefined) throw new MetricsRpcError(-32602, unknownServiceMessage(service, configs));
+  return cfg;
 }
 
 type MetricsRpcOutcome = { kind: "miss" } | { kind: "hit"; value: DoraMetricsResult | StatsSeries };
@@ -137,19 +117,7 @@ function computeMetricsRpc(
   if (method === "metrics.stats") {
     const { service, metric, windowMs, bucketMs } = requireStatsParams(params);
     const nowMs = (ctx.nowMs ?? (() => Date.now()))();
-    const cfg = ctx.loadConfig().get(service);
-    if (cfg === undefined) {
-      // Deliberate asymmetry with `metrics.dora` below, which answers an unconfigured service
-      // with a soft all-null envelope: `dora` returns a FIXED set of four metric slots that
-      // can be filled with `no_repos` placeholders, while `stats` returns a series whose
-      // shape (bucket count, unit) depends on config it does not have — so there is nothing
-      // honest to place-hold, and a typo'd `--service` must say so rather than render 13
-      // empty buckets that look like real thin data. Behaviour kept as-is; recorded, not fixed.
-      throw new MetricsRpcError(
-        -32602,
-        `unknown service '${service}' — add [metrics.dora.${service}] or [ci.service.${service}] to nimbus.toml`,
-      );
-    }
+    const cfg = requireServiceConfig(service, ctx.loadConfig());
     try {
       return {
         kind: "hit",
@@ -164,11 +132,7 @@ function computeMetricsRpc(
   const { service, since } = requireDoraParams(params);
   const sinceMs = parseSinceToMs(since);
   const nowMs = (ctx.nowMs ?? (() => Date.now()))();
-  const configMap = ctx.loadConfig();
-  const cfg = configMap.get(service);
-  if (cfg === undefined) {
-    return { kind: "hit", value: unconfiguredEnvelope(service, sinceMs, nowMs) };
-  }
+  const cfg = requireServiceConfig(service, ctx.loadConfig());
   return { kind: "hit", value: computeDoraMetrics(ctx.db, cfg, nowMs, sinceMs) };
 }
 
