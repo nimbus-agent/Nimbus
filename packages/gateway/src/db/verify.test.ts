@@ -97,7 +97,7 @@ describe("verifyIndex — vec_rowid_mismatch true-mismatch path", () => {
     const result = verifyIndex(db, LocalIndex.SCHEMA_VERSION);
     const vec = result.findings.find((f) => f.label === "vec_rowid_mismatch");
     expect(vec?.status).toBe("fail");
-    expect(vec?.detail).toMatch(/vec rows.*embedding_chunk rows/);
+    expect(vec?.detail).toMatch(/vec_items_384 rows.*embedding_chunk rows/);
   });
 });
 

@@ -184,68 +184,36 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
   }
 
   /**
-   * Embed one fetched batch with bounded concurrency. A per-item failure is
-   * logged and swallowed (the item stays un-embedded and is retried by the
-   * caller's drain loop on the next pass), matching the prior sequential
-   * behaviour — only the in-flight count is now capped at `backfillConcurrency`.
+   * Embed one fetched batch with bounded concurrency. A per-item failure is logged and recorded in
+   * `failed` (the caller's drain loop excludes it for the rest of THIS pass, so a permanently failing
+   * item cannot be re-selected forever); only successes are counted via `reportOne`. Only the
+   * in-flight count is capped at `backfillConcurrency`.
    */
-  private async embedBatch(rows: readonly IndexedItem[], reportOne: () => void): Promise<void> {
+  private async embedBatch(
+    rows: readonly IndexedItem[],
+    failed: Map<string, string>,
+    reportOne: () => void,
+  ): Promise<void> {
     await mapWithConcurrency(rows, this.backfillConcurrency, async (row) => {
       try {
         await this.embedItem(row);
       } catch (err) {
         this.logger?.warn({ err, itemId: row.id }, "embedding backfill item failed");
+        failed.set(row.id, err instanceof Error ? err.message : String(err));
+        return;
       }
       reportOne();
     });
   }
 
   async backfillAll(onProgress?: (done: number, total: number) => void): Promise<void> {
-    const model = this.embedder.model;
-    const totalRow = this.db
-      .query(
-        `SELECT COUNT(*) AS c FROM item i WHERE NOT EXISTS (
-           SELECT 1 FROM embedding_chunk c
-           WHERE c.item_id = i.id AND c.model = ?
-         ) AND ${notEmbeddingExcludedSql("i", !this.embedder.isLocal)}`,
-      )
-      .get(model) as { c: number };
-    const total = totalRow.c;
-    let done = 0;
-    const reportOne = (): void => {
-      done += 1;
-      onProgress?.(done, total);
-    };
-
-    while (true) {
-      // Before the SELECT, not after it: a paused gate must not hold a page of rows for however
-      // long the machine stays on battery, and re-reading them on resume costs one query.
-      if (this.backfillGate !== undefined && !(await this.backfillGate())) return;
-      const rows = this.db
-        .query(
-          `SELECT i.id AS id, i.service AS service, i.type AS type,
-                  i.title AS title, i.body_preview AS body_preview
-           FROM item i WHERE NOT EXISTS (
-             SELECT 1 FROM embedding_chunk c
-             WHERE c.item_id = i.id AND c.model = ?
-           ) AND ${notEmbeddingExcludedSql("i", !this.embedder.isLocal)}
-           ORDER BY i.modified_at DESC
-           LIMIT ?`,
-        )
-        .all(model, this.backfillBatchSize) as IndexedItem[];
-
-      if (rows.length === 0) {
-        break;
-      }
-      await this.embedBatch(rows, reportOne); // NOSONAR S9382: drain loop - each page is the items still un-embedded, so it exists only after the previous batch is written
-    }
+    await this.drain("", [], onProgress);
   }
 
   async backfillForRoutingKeys(
     scope: { in: readonly string[] } | { notIn: readonly string[] },
     onProgress?: (done: number, total: number) => void,
   ): Promise<void> {
-    const model = this.embedder.model;
     const keys = "in" in scope ? scope.in : scope.notIn;
     if (keys.length === 0) {
       if ("in" in scope) {
@@ -255,42 +223,71 @@ export class SqliteEmbeddingPipeline implements EmbeddingPipeline {
     }
     const placeholders = keys.map(() => "?").join(",");
     const op = "in" in scope ? "IN" : "NOT IN";
-    const filter = `AND (i.service || ':' || i.type) ${op} (${placeholders})`;
+    await this.drain(
+      `AND (i.service || ':' || i.type) ${op} (${placeholders})`,
+      [...keys],
+      onProgress,
+    );
+  }
 
-    const totalRow = this.db
-      .query(
-        `SELECT COUNT(*) AS c FROM item i WHERE NOT EXISTS (
+  /**
+   * The one backfill loop. `done` counts SUCCESSFUL embeds, so it never exceeds `total` (clamped
+   * for items that arrive mid-pass). An item that fails is excluded from the rest of the pass; a
+   * batch in which EVERY item failed aborts the pass by throwing — the failure is systematic (a
+   * missing vec table, a dead provider), and swallowing it would report a clean pass that embedded
+   * nothing.
+   */
+  private async drain(
+    filter: string,
+    filterParams: readonly string[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<void> {
+    const model = this.embedder.model;
+    const base = `FROM item i WHERE NOT EXISTS (
            SELECT 1 FROM embedding_chunk c
            WHERE c.item_id = i.id AND c.model = ?
-         ) AND ${notEmbeddingExcludedSql("i", !this.embedder.isLocal)} ${filter}`,
-      )
-      .get(model, ...keys) as { c: number };
+         ) AND ${notEmbeddingExcludedSql("i", !this.embedder.isLocal)} ${filter}`;
+    const totalRow = this.db.query(`SELECT COUNT(*) AS c ${base}`).get(model, ...filterParams) as {
+      c: number;
+    };
     const total = totalRow.c;
     let done = 0;
     const reportOne = (): void => {
       done += 1;
-      onProgress?.(done, total);
+      onProgress?.(done, Math.max(total, done));
     };
+    const failed = new Map<string, string>();
 
     while (true) {
+      // Before the SELECT, not after it: a paused gate must not hold a page of rows for however
+      // long the machine stays on battery, and re-reading them on resume costs one query.
       if (this.backfillGate !== undefined && !(await this.backfillGate())) return;
       const rows = this.db
         .query(
           `SELECT i.id AS id, i.service AS service, i.type AS type,
                   i.title AS title, i.body_preview AS body_preview
-           FROM item i WHERE NOT EXISTS (
-             SELECT 1 FROM embedding_chunk c
-             WHERE c.item_id = i.id AND c.model = ?
-           ) AND ${notEmbeddingExcludedSql("i", !this.embedder.isLocal)} ${filter}
+           ${base} AND i.id NOT IN (SELECT value FROM json_each(?))
            ORDER BY i.modified_at DESC
            LIMIT ?`,
         )
-        .all(model, ...keys, this.backfillBatchSize) as IndexedItem[];
+        .all(
+          model,
+          ...filterParams,
+          JSON.stringify([...failed.keys()]),
+          this.backfillBatchSize,
+        ) as IndexedItem[];
 
       if (rows.length === 0) {
         break;
       }
-      await this.embedBatch(rows, reportOne); // NOSONAR S9382: drain loop - each page is the items still un-embedded, so it exists only after the previous batch is written
+      const failedBefore = failed.size;
+      await this.embedBatch(rows, failed, reportOne); // NOSONAR S9382: drain loop - each page is the items still un-embedded, so it exists only after the previous batch is written
+      if (failed.size - failedBefore === rows.length) {
+        const firstError = failed.values().next().value ?? "unknown error";
+        throw new Error(
+          `embedding backfill aborted: all ${String(rows.length)} items in a batch failed (${firstError})`,
+        );
+      }
     }
   }
 }

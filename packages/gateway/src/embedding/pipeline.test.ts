@@ -492,7 +492,7 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
       db,
       embedder: flakyEmbedder,
       logger: spyLogger,
-      backfillBatchSize: 1,
+      backfillBatchSize: 2,
     });
 
     const progress: Array<[number, number]> = [];
@@ -604,7 +604,7 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
       db,
       embedder: flakyEmbedder,
       logger: spyLogger,
-      backfillBatchSize: 1,
+      backfillBatchSize: 2,
     });
 
     const progress: Array<[number, number]> = [];
