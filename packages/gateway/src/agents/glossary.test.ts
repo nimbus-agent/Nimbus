@@ -429,3 +429,15 @@ describe("reads under an excluding mapping", () => {
     expect((await runGlossary({ term: "Shared Name" }, ctx())).entries[0]?.term).toBe("AAA");
   });
 });
+
+test("list mode shows a term written two ways (quick-ask / quick ask) once, keeping the other spelling as a synonym", async () => {
+  seed("quick-ask", { score: 5 });
+  seed("quick ask", { score: 4 });
+  seed("slo", { score: 2 });
+  const brief = await runGlossary({}, ctx());
+  expect(brief.entries.map((e) => e.term)).toEqual(["QUICK-ASK", "SLO"]);
+  expect(brief.entries[0]?.synonyms).toContain("QUICK ASK");
+  // Asking for the other spelling by name still resolves.
+  const byName = await runGlossary({ term: "quick ask" }, ctx());
+  expect(byName.mode).toBe("term");
+});

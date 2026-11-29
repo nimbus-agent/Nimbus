@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
-
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
+import { collapseSeparatorVariants } from "../glossary/glossary-collapse.ts";
 import { loadGlossaryCandidates } from "../glossary/glossary-extract.ts";
 import {
   countByStatus,
@@ -42,6 +42,8 @@ export type GlossaryContext = {
 };
 
 const DEFAULT_LIMIT = 50;
+/** Extra rows read so folding `quick-ask` and `Quick Ask` into one row cannot shorten the page. */
+const LIST_VARIANT_HEADROOM = 25;
 
 function toEntry(t: GlossaryTerm): GlossaryEntry {
   return {
@@ -226,11 +228,16 @@ export async function runGlossary(
     // outer `counts` variable above — a second sub-task recomputing it was
     // dead code, its result never decoded. Matches term mode's earlier fix.
     const tasks: SubTask[] = [
-      subAgent(() => listVisibleConsolidated(ctx.db, limit, sets, { recomputeStats: true })),
+      // Over-fetch so collapsing separator variants (`quick-ask` / `Quick Ask`) cannot shorten the page.
+      subAgent(() =>
+        listVisibleConsolidated(ctx.db, limit + LIST_VARIANT_HEADROOM, sets, {
+          recomputeStats: true,
+        }),
+      ),
     ];
     const results = await coordinator.run(tasks);
     const terms = decode<GlossaryTerm[]>(results[0]?.text, []);
-    entries = terms.map(toEntry);
+    entries = collapseSeparatorVariants(terms).slice(0, limit).map(toEntry);
     mode = "list";
     const gaps = buildGaps(ctx.db, sets, counts, passState.lastPassAt, entries.length, truncation);
     return {
