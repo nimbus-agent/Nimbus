@@ -120,6 +120,16 @@ describe("the overflow-fallback search discloses the routes it passes over", () 
     ]);
   });
 
+  test("a search that finds no fallback discloses nothing: the route it probed is BEHIND the answer", async () => {
+    // `a` answers with a truncated prompt; `b` was only examined as a possible redirect.
+    const r = router(["a", "b"]);
+    r.registerRoute(provider("a", true, answer("a")), "m-a", { contextWindow: 8192 });
+    r.registerRoute(provider("b", false, answer("b")), "m-b", { contextWindow: 32_768 });
+    const out = await r.generate({ task: "agent_step", prompt: LONG });
+    expect(out.provider).toBe("a");
+    expect(out.failover).toBeUndefined();
+  });
+
   test("a route the search and the walk both pass over is recorded once", async () => {
     const err = await build(transport("c"))
       .generate({ task: "agent_step", prompt: LONG })

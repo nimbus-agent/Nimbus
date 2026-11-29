@@ -1,6 +1,6 @@
 import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
 import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
-import { type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
+import { addSkipped, type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
 import type {
   LlmGenerateOptions,
@@ -354,27 +354,27 @@ export class LlmRouter {
   async generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
     let lastError: unknown;
     // Route ids already INVOKED, not merely visited. `fitPromptOrFallback` can redirect an
-    // overflowing prompt onto a DIFFERENT route than the one the walk is currently on, and that
-    // route is still ahead in the walk — so without this the same destination is called twice for
-    // one prompt: two real outbound requests and two `egress_ledger` rows, the second buying
-    // nothing. The rule above earns one row per DISTINCT destination attempted; this keeps that
-    // true.
+    // overflowing prompt onto a route still ahead in the walk; without this that destination is
+    // called twice for one prompt (two outbound requests, two `egress_ledger` rows, the second
+    // buying nothing). The rule above earns one row per DISTINCT destination attempted.
     const attempted = new Set<string>();
     // Routes passed over before one answered (down, key missing, call failed): the failover
     // disclosure on the result, and the provider list in a no-route error.
     const skipped: SkippedRoute[] = [];
-    // Shared with the overflow-fallback search, so a route IT passes over is disclosed too; once per route.
-    const available = async (r: ModelRoute): Promise<boolean> => {
-      const a = await this.checkRoute(r);
-      if (!a.available && !skipped.some((s) => s.routeId === r.routeId)) {
-        skipped.push(skippedRoute(r, a.reason));
-      }
-      return a.available;
-    };
+    // Passed-over routes, once each; the overflow search's count only when it redirects (below).
+    const probeInto =
+      (list: SkippedRoute[]) =>
+      async (r: ModelRoute): Promise<boolean> => {
+        const a = await this.checkRoute(r);
+        if (!a.available) addSkipped(list, skippedRoute(r, a.reason));
+        return a.available;
+      };
 
-    for await (const route of this.eligibleRoutes(opts.task, available)) {
-      const adjusted = await this.fitPromptOrFallback(opts, route, available);
+    for await (const route of this.eligibleRoutes(opts.task, probeInto(skipped))) {
+      const searched: SkippedRoute[] = [];
+      const adjusted = await this.fitPromptOrFallback(opts, route, probeInto(searched));
       const target = adjusted.kind === "route" ? adjusted.route : route;
+      if (adjusted.kind === "route") addSkipped(skipped, ...searched); // behind `route` otherwise
       if (attempted.has(target.routeId)) continue;
       attempted.add(target.routeId);
       // A route that already streamed is not failed over: the next answer would follow a partial one.
@@ -448,8 +448,8 @@ export class LlmRouter {
   }
 
   // The next route, in priority order, the overflowing prompt fits in. The SAME gates as the walk
-  // (air-gap, capability floor, availability through the walk's recording probe, so a route passed
-  // over here is disclosed too) plus a context fit with the overflow check's threshold; no declared
+  // (air-gap, capability floor, availability through a recording probe; `generate` discloses those
+  // records only if this redirects) plus a context fit with the overflow check's threshold; no declared
   // `contextWindow` is eligible (fail-open). The overflowing route fails its own fit check here.
   private async findFallbackRoute(
     task: LlmTaskType,

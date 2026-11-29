@@ -102,6 +102,13 @@ export function skippedRoute(
   };
 }
 
+/** Appends each entry whose route is not yet in `list`: a route passed over twice is listed once. */
+export function addSkipped(list: SkippedRoute[], ...entries: readonly SkippedRoute[]): void {
+  for (const e of entries) {
+    if (!list.some((s) => s.routeId === e.routeId)) list.push(e);
+  }
+}
+
 /**
  * Wraps `onToken` so the router can tell whether an attempt already streamed to the consumer. A
  * route that did must not be failed over: the next route's answer would follow the partial one
