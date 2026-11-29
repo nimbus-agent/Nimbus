@@ -9,14 +9,21 @@ export const MSI_MARKER_VALUE = "installed";
  * True when the MSI's own registry marker (`HKCU\Software\Nimbus` `installed` = 1) is present.
  * Windows only; anything that goes wrong reads as "not installed by the MSI".
  */
-export function readMsiInstalledMarker(platform: string = process.platform): boolean {
+/** Runs `reg` and returns its exit status and stdout; injectable so a test needs no registry. */
+export type RegQuery = (args: readonly string[]) => { status: number | null; stdout: string };
+
+const realRegQuery: RegQuery = (args) => {
+  const res = spawnSync("reg", [...args], { encoding: "utf8", windowsHide: true, timeout: 5_000 });
+  return { status: res.status, stdout: res.stdout ?? "" };
+};
+
+export function readMsiInstalledMarker(
+  platform: string = process.platform,
+  regQuery: RegQuery = realRegQuery,
+): boolean {
   if (platform !== "win32") return false;
   try {
-    const res = spawnSync("reg", ["query", MSI_MARKER_KEY, "/v", MSI_MARKER_VALUE], {
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 5_000,
-    });
+    const res = regQuery(["query", MSI_MARKER_KEY, "/v", MSI_MARKER_VALUE]);
     if (res.status !== 0) return false;
     return /\binstalled\s+REG_DWORD\s+0x1\b/i.test(res.stdout);
   } catch {
