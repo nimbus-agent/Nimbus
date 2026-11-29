@@ -180,7 +180,7 @@ export function formatAuditDoorListing(a: AuditDoorArgs, listing: AuditDoorListi
     );
   } else {
     lines.push(
-      `${"Timestamp".padEnd(20)} ${"Action".padEnd(28)} ${"Status".padEnd(17)} ${"Capture".padEnd(36)} Label / reason`,
+      `${"Timestamp (UTC)".padEnd(20)} ${"Action".padEnd(28)} ${"Status".padEnd(17)} ${"Capture".padEnd(36)} Label / reason`,
       "-".repeat(110),
     );
   }

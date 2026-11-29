@@ -22,7 +22,10 @@ export function formatStatus(
   devices: Array<{ label: string; fingerprint: string; scopes: readonly string[] }>,
 ): string {
   if (devices.length === 0) return "No clipper tokens registered.";
-  return devices.map((d) => `  ${d.label}\t${d.fingerprint}\t${d.scopes.join(",")}`).join("\n");
+  return [
+    "Paired browsers (label, fingerprint, scopes):",
+    ...devices.map((d) => `  ${d.label}\t${d.fingerprint}\t${d.scopes.join(",")}`),
+  ].join("\n");
 }
 
 /**

@@ -97,8 +97,10 @@ import {
   runWorkflowFromFile,
   runWow,
 } from "./commands/index.ts";
+import { printIndexHelp } from "./commands/index-cmd.ts";
 import { classifyTopLevelError } from "./lib/cli-exit.ts";
 import { createCliFileLogger } from "./lib/cli-logger.ts";
+import { commandUsageText, shouldInterceptHelp } from "./lib/command-help.ts";
 import { demoBannerLine, readDemoSeedMarker } from "./lib/demo-banner.ts";
 import { applyDemoFlag } from "./lib/demo-flag.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "./paths.ts";
@@ -212,6 +214,15 @@ const COMMAND_HANDLERS: Readonly<Record<string, CommandHandler>> = {
 const HELP_ALIASES = new Set(["help", "--help", "-h"]);
 const VERSION_ALIASES = new Set(["--version", "-v", "version"]);
 
+function isKnownCommand(command: string): boolean {
+  return (
+    Object.hasOwn(COMMAND_HANDLERS, command) ||
+    command === "bench" ||
+    command === "fleet" ||
+    command === "eval"
+  );
+}
+
 async function dispatchCommand(command: string, args: string[]): Promise<void> {
   if (VERSION_ALIASES.has(command)) {
     console.log(NIMBUS_VERSION);
@@ -219,6 +230,14 @@ async function dispatchCommand(command: string, args: string[]): Promise<void> {
   }
   if (HELP_ALIASES.has(command)) {
     printHelp();
+    return;
+  }
+  // `--help` / `-h` anywhere after a known command prints its usage and ends here: no gateway
+  // connection, no action, exit 0 (P2-01, P2-06). Handled before ANY handler runs so no command
+  // can dial the gateway or write first.
+  if (isKnownCommand(command) && shouldInterceptHelp(command, args)) {
+    if (command === "index") printIndexHelp();
+    else console.log(commandUsageText(command));
     return;
   }
   if (command === "bench") {

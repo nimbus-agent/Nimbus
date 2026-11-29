@@ -175,6 +175,10 @@ async function runShareList(c: ShareIpc, all: boolean): Promise<void> {
   const { shares } = await c.call<{ shares: ShareRecordRow[] }>("share.list", {
     includeExpired: all,
   });
+  if (shares.length === 0) {
+    console.log("No shares.");
+    return;
+  }
   for (const row of shares) {
     console.log(`${row.contentHash}  ${row.kind}  ${new Date(row.createdAt).toISOString()}`);
   }

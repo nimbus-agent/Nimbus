@@ -135,10 +135,21 @@ export async function runIdentityCommand(client: IdentityIpc, cmd: IdentityComma
   }
 }
 
+const IDENTITY_USAGE =
+  "Usage: nimbus identity <login|status|logout|bind <email> <peerId>|unbind <peerId>|list-bindings <email>>\n" +
+  "  login   starts an OIDC device-code sign-in; run it explicitly.";
+
 export async function runIdentity(argv: string[]): Promise<void> {
+  // A bare `nimbus identity` used to start the sign-in flow. Starting a login is an action: it is
+  // named, never a default (P2-24).
+  if (argv.length === 0) {
+    console.log(IDENTITY_USAGE);
+    return;
+  }
   await runGatewayCliCommand(argv, {
     parse: parseIdentityArgs,
     dispatch: runIdentityCommand,
     io: REAL_GATEWAY_CLI_IO,
+    optionalFeature: { namespace: "identity", feature: "identity", section: "identity" },
   });
 }

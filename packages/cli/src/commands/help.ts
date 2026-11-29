@@ -16,8 +16,7 @@
  * `HIDDEN_FROM_HELP` allow-list. Add a command to the registry without adding it here and that
  * test names it.
  */
-export function printHelp(): void {
-  console.log(`Nimbus CLI — local-first gateway client
+export const HELP_TEXT = `Nimbus CLI — local-first gateway client
 
 Usage:
   nimbus <command> [options]        Add --help after a command for its own flags.
@@ -49,7 +48,8 @@ AGENTS — read-only briefs over the local index
   nimbus why <ref>                   Why a line, file or PR is the way it is — six evidence lanes
   nimbus owners <path>               Who WROTE this code, from git blame (not an approval list)
   nimbus janitor <resource>          Is this cloud resource still in use, and what breaks if I delete it
-  nimbus glossary [<term>]           The team's own terminology, mined from the local index
+  nimbus glossary [<term>] [--limit <n>] [--json] [--refresh | --rebuild [--yes]]
+                              The team's own terminology, mined from the local index
   nimbus decisions [--since 90d]     Decisions buried in chat and docs, corroborated against the graph
   nimbus pre-mortem <epic>           Risk brief for a Jira epic or a Linear project (linear:<project>)
   nimbus pre-review <pr-url>         Lint-plus checks for a PR from this repo's merged history and your own reviews
@@ -217,5 +217,8 @@ Environment (optional):
   OPENAI_API_KEY              OpenAI embeddings when nimbus.toml [embedding] provider = "openai"
 
 Full reference: docs/cli-reference.md
-`);
+`;
+
+export function printHelp(): void {
+  console.log(HELP_TEXT);
 }

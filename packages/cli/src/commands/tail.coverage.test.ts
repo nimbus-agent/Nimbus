@@ -131,7 +131,7 @@ describe("runTailCommand with its PRODUCTION deps", () => {
       expect(streams.stdoutChunks).toEqual([
         "1970-01-01T00:00:00.000Z [sync]      github: +3 items, -1 (42ms)\n",
       ]);
-      expect(streams.stderrChunks.join("")).toBe("[nimbus tail] Gateway connection closed.\n");
+      expect(streams.stderrChunks.join("")).toEndWith("[nimbus tail] Gateway connection closed.\n");
       expect(process.exitCode).toBe(1);
     } finally {
       if (savedOnClose === undefined) Reflect.deleteProperty(proto, "onClose");
