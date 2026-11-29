@@ -1,4 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
+import { asTransport, httpFailure } from "./provider-error.ts";
 import type { LlmGenerateOptions, LlmGenerateResult, LlmModelInfo, LlmProvider } from "./types.ts";
 
 type LlamaCppCompletionResponse = {
@@ -45,7 +46,11 @@ export class LlamaCppProvider implements LlmProvider {
     ]);
   }
 
-  async generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
+  generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
+    return asTransport("llamacpp", () => this.generateOnce(opts));
+  }
+
+  private async generateOnce(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
     const body = {
       prompt: opts.systemPrompt ? `${opts.systemPrompt}\n\n${opts.prompt}` : opts.prompt,
       n_predict: opts.maxTokens ?? 2048,
@@ -58,7 +63,7 @@ export class LlamaCppProvider implements LlmProvider {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!resp.ok) throw new Error(`llama.cpp generate HTTP ${resp.status}`);
+    if (!resp.ok) throw httpFailure(`llama.cpp generate HTTP ${resp.status}`, resp.status);
     const data = (await resp.json()) as LlamaCppCompletionResponse;
     const text = typeof data.content === "string" ? data.content : "";
     return {

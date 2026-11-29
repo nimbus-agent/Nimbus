@@ -1,4 +1,5 @@
 import { isLoopbackBaseUrl } from "./base-url-locality.ts";
+import { asTransport, httpFailure } from "./provider-error.ts";
 import type {
   LlmGenerateOptions,
   LlmGenerateResult,
@@ -169,10 +170,9 @@ export class OllamaProvider implements LlmProvider {
   }
 
   async generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
-    if (opts.stream === true) {
-      return this.generateStream(opts);
-    }
-    return this.generateBatch(opts);
+    return asTransport("ollama", () =>
+      opts.stream === true ? this.generateStream(opts) : this.generateBatch(opts),
+    );
   }
 
   private async generateBatch(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
@@ -194,7 +194,7 @@ export class OllamaProvider implements LlmProvider {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!resp.ok) throw new Error(`Ollama generate HTTP ${resp.status}`);
+    if (!resp.ok) throw httpFailure(`Ollama generate HTTP ${resp.status}`, resp.status);
     const data = (await resp.json()) as OllamaGenerateChunk;
     return {
       text: typeof data.response === "string" ? data.response : "",
@@ -225,7 +225,7 @@ export class OllamaProvider implements LlmProvider {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(120_000),
     });
-    if (!resp.ok) throw new Error(`Ollama stream HTTP ${resp.status}`);
+    if (!resp.ok) throw httpFailure(`Ollama stream HTTP ${resp.status}`, resp.status);
 
     const reader = resp.body?.getReader();
     if (reader === undefined) throw new Error("No response body");

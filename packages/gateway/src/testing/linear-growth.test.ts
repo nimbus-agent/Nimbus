@@ -44,17 +44,20 @@ test("one stalled trial at the largest size does not fail a linear curve", () =>
   expect(timings[timings.length - 1]).toBeLessThan(40);
 });
 
-test("a quadratic curve still fails", () => {
+test("a clearly super-linear curve still fails", () => {
   expect(() =>
     expectLinearGrowth({
       sizes: SIZES,
       repeats: 1,
       perSizeCeilingMs: 10_000,
-      // Sized so the SMALLEST size is ~1 ms, twice the 0.5 ms baseline floor, leaving the largest
-      // ~64x past it. Smaller and the floor flattens the curve, so this would pass for the wrong
-      // reason (observed at n * n / 400: 0.05 ms -> 3.1 ms, a "ratio" of 6).
+      // n^2.5 (~181x over three doublings), not an ideal quadratic (64x): the bound is 32, so a
+      // quadratic leaves only 2x of headroom, and one contended window over the smallest size's
+      // short trials took exactly that on the Linux coverage leg (1.74 ms -> 47.7 ms, a "ratio"
+      // of 27, so nothing threw). 181x leaves ~5.6x. Sized so the SMALLEST size is ~1 ms, above the
+      // 0.5 ms baseline floor; smaller and the floor flattens the curve, so this would pass for the
+      // wrong reason (observed at n * n / 400: 0.05 ms -> 3.1 ms, a "ratio" of 6).
       makeCall: (n) => () => {
-        linearWork((n * n) / 20);
+        linearWork(Math.round(n ** 2.5 / 660));
       },
     }),
   ).toThrow();

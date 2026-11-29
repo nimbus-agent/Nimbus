@@ -4,6 +4,7 @@ import type { NimbusPersonaToml } from "../config/persona.ts";
 import { Config } from "../config.ts";
 import type { PointInTimeFacts } from "../index/item-history-at.ts";
 import { pointInTimeDisclosure } from "../index/item-history-at.ts";
+import { failoverNoteForResult } from "../llm/route-failover.ts";
 import type { LlmRouter } from "../llm/router.ts";
 import type { LlmGenerateResult } from "../llm/types.ts";
 import { drainPointInTimeFacts } from "./agent-request-context.ts";
@@ -360,7 +361,12 @@ async function runTurn(
  * they render came from chunks and never from the returned string.
  */
 function appendDeterministicDisclosures<
-  T extends { reply: string; toolless: boolean; stepBudgetExhausted?: StepBudgetExhausted },
+  T extends {
+    reply: string;
+    toolless: boolean;
+    stepBudgetExhausted?: StepBudgetExhausted;
+    modelMeta?: LlmGenerateResult;
+  },
 >(res: T, p: RunConversationalAgentParams): T {
   const lines = drainNegationDisclosures();
   // F21: the tool-less path records nothing, so an EMPTY `lines` there is ambiguous — the
@@ -395,6 +401,10 @@ function appendDeterministicDisclosures<
   if (res.stepBudgetExhausted !== undefined) {
     lines.push(stepBudgetExhaustedLine(res.stepBudgetExhausted.cap));
   }
+  // A lower `route_priority` route answered because a higher one was down: say so, built from the router's record.
+  const fallbackNote =
+    res.modelMeta === undefined ? undefined : failoverNoteForResult(res.modelMeta);
+  if (fallbackNote !== undefined) lines.push(fallbackNote);
   if (lines.length === 0) {
     return res;
   }

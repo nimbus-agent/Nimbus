@@ -1,5 +1,6 @@
-import { LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
-import { RouteAvailabilityProbe } from "./route-availability.ts";
+import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
+import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
+import { addSkipped, type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
 import type {
   LlmGenerateOptions,
@@ -18,14 +19,10 @@ export type LlmRouterConfig = {
   minReasoningParams: number;
   enforceAirGap: boolean;
   /**
-   * An explicit, human-authored ordering of route ids (`"<provider>/<model>"`) to try
-   * first, before the normal preferLocal-driven ordering. An entry that no longer
-   * resolves to a registered route is skipped. Nothing throws on the way here: config
-   * load never rejects a bad entry (a throw in the `[llm]` parser is swallowed by
-   * `loadTomlSection`'s bare catch, which would silently revert the WHOLE section,
-   * `enforce_air_gap` included), so `platform/assemble.ts` warn-logs and DROPS an
-   * unresolvable entry before this config is built, and boot continues. Routes not named
-   * here still follow, ordered by `preferLocal` — see `orderedRoutes`.
+   * An explicit ordering of route ids (`"<provider>/<model>"`) to try first, before the
+   * preferLocal ordering. `platform/assemble.ts` warn-logs and DROPS an unresolvable entry before
+   * this config is built (a throw in the `[llm]` parser would revert the WHOLE section,
+   * `enforce_air_gap` included). Unnamed routes still follow — see `orderedRoutes`.
    */
   readonly routePriority?: readonly string[];
   /**
@@ -39,9 +36,7 @@ export type LlmRouterConfig = {
    * stale pin should degrade to a working answer, not an outage — the pin can only choose among
    * routes that are already registered and already ledgered, so it cannot widen egress.
    *
-   * `ReadonlyMap` because `config` is `private readonly` here; the constructor copies this into
-   * a private MUTABLE map so a future `setTaskPin(task, routeId)` (runtime re-pinning, e.g. from
-   * `nimbus llm use`) can write without touching this immutable config object.
+   * `ReadonlyMap`: the constructor copies it into a private MUTABLE map for `setTaskPin`.
    */
   readonly taskPins?: ReadonlyMap<LlmTaskType, string>;
 };
@@ -90,15 +85,10 @@ function byPreference(routes: readonly ModelRoute[], preferLocal: boolean): Mode
 export class LlmRouter {
   private readonly routeMap = new Map<string, ModelRoute>();
   private readonly config: LlmRouterConfig;
-  // A single long-lived probe shared across every walk this router performs, so its
-  // per-provider-INSTANCE cache (see `RouteAvailabilityProbe`) actually amortizes repeated
-  // checks within the TTL. Injected — not constructed here — so `LlmRegistry` can hold its
-  // own reference and `invalidate()` after a successful pull, and so a caller needing
-  // different TTLs has a seam rather than `mock.module`.
+  // One long-lived probe shared by every walk (its per-provider-INSTANCE cache amortizes checks
+  // within the TTL). Injected so `LlmRegistry` can `invalidate()` it after a pull.
   private readonly availability: RouteAvailabilityProbe;
-  // A private MUTABLE copy of `config.taskPins`, seeded once here. `orderedRoutes` reads THIS
-  // map, never `this.config.taskPins` directly, so a future `setTaskPin` can write a runtime pin
-  // without needing write access to the immutable `config` field.
+  // A private MUTABLE copy of `config.taskPins`; `orderedRoutes` reads THIS, never `config`.
   private readonly taskPins: Map<LlmTaskType, string>;
 
   constructor(
@@ -126,20 +116,9 @@ export class LlmRouter {
   /**
    * Re-pins `task` to `routeId` for the lifetime of this router instance (`nimbus llm use`).
    *
-   * Writes the private MUTABLE `taskPins` map seeded from `config.taskPins` at construction,
-   * never `this.config` itself — `config` is `private readonly` and `taskPins` on it is a
-   * `ReadonlyMap`, by design (see the field doc on `LlmRouterConfig.taskPins`): the config
-   * object stays an immutable snapshot of what booted, and only the router's own copy moves.
-   * Persisting the pin so it survives a restart is the CALLER's job (`ipc/llm-rpc.ts`'s
-   * `handleLlmUse` writes `[llm.tasks]` in `nimbus.toml` before calling this) — this method
-   * only ever makes the CURRENTLY RUNNING router honour it immediately, without a restart.
-   *
-   * Deliberately takes `routeId` on faith: `orderedRoutes` already fails open on a pin that
-   * does not resolve to a registered route (falls through to normal ordering), so this method
-   * does not need its own copy of that check. The caller that DOES need a fail-closed check —
-   * "refuse to persist a pin that can never apply" — is `handleLlmUse`, which validates via
-   * `routeFor()` before writing anything, deliberately unlike this method and unlike the
-   * read-time fail-open above.
+   * Writes the router's own MUTABLE `taskPins` copy, never the immutable `config`. Persisting the
+   * pin is the CALLER's job (`ipc/llm-rpc.ts` `handleLlmUse`, which validates via `routeFor()`
+   * first); `routeId` is taken on faith because `orderedRoutes` fails open on an unresolvable pin.
    */
   setTaskPin(task: LlmTaskType, routeId: string): void {
     this.taskPins.set(task, routeId);
@@ -152,11 +131,8 @@ export class LlmRouter {
   /**
    * Whether `[llm] enforce_air_gap` is set.
    *
-   * Mirrors {@link prefersLocal}, and the distinction between the two is the whole point:
-   * `preferLocal` is a PREFERENCE and is allowed to fall back to a remote provider, while this is
-   * a REFUSAL. `selectProvider` already honours it by skipping every non-local provider; this
-   * accessor exists so paths that do NOT go through the router — `engine/router.ts`
-   * `classifyIntent` is the one that mattered — can be held to the same rule.
+   * Unlike {@link prefersLocal} (a PREFERENCE that may fall back to remote) this is a REFUSAL; it
+   * lets paths that do NOT go through the router be held to the same rule.
    */
   enforcesAirGap(): boolean {
     return this.config.enforceAirGap;
@@ -336,26 +312,32 @@ export class LlmRouter {
     return byPreference(all, preferLocal);
   }
 
-  // Route-level availability: the daemon is reachable AND `route.modelName` is among the
-  // models it currently reports (via the shared `RouteAvailabilityProbe`) — not just
-  // "the daemon answered". `RouteAvailabilityProbe.check` already catches internally,
-  // so this catch is defense-in-depth, preserving the pre-existing catch-to-false.
+  // Route-level availability: the daemon is reachable AND reports `route.modelName`.
   private async probeAvailable(route: ModelRoute): Promise<boolean> {
+    return (await this.checkRoute(route)).available;
+  }
+
+  private async checkRoute(route: ModelRoute): Promise<RouteAvailability> {
     try {
-      return (await this.availability.check(route)).available;
+      return await this.availability.check(route);
     } catch {
-      return false; // treat availability check failure as unavailable
+      return { available: false, reason: "provider_unreachable" }; // a failed check is unavailable
     }
+  }
+
+  /** Remote routes air-gap holds back: named in the no-route error so the owner learns why. */
+  private airGapBlockedRoutes(): string[] {
+    if (!this.config.enforceAirGap) return [];
+    return this.routes()
+      .filter((r) => !r.provider.isLocal)
+      .map((r) => r.routeId);
   }
 
   /**
    * Walks the task's priority order, trying each eligible route until one answers.
    *
-   * This used to resolve ONE route and call it, with no try/catch — tolerable while every route
-   * was local, because the availability probe genuinely predicted reachability. Cloud adapters
-   * answer availability OFFLINE (slice 2b §7.4), so a remote route reports available whatever the
-   * network is doing, and a single-shot call would turn "no internet" into a hard failure even
-   * with a healthy local model next in line. The roadmap row this serves promises local FALLBACK.
+   * Cloud adapters answer availability OFFLINE (slice 2b §7.4), and a local daemon can die after its
+   * probe, so one resolved route is not enough: a transport failure moves on to the next.
    *
    * The retry rule is deliberately NARROW: only a TRANSPORT-class failure continues the walk. An
    * auth- or request-class failure fails identically at the next vendor, so retrying would send
@@ -364,31 +346,47 @@ export class LlmRouter {
    * non-retryable for the same reason: retrying is the action that costs egress, so it is what has
    * to be earned.
    *
-   * ONE PROMPT CAN PRODUCE N LEDGER ROWS across N destinations, and that is CORRECT — each row
-   * records a real outbound request. Do not "deduplicate" them; a ledger that collapsed them would
-   * under-report egress. They appear naturally, one per attempt, because each attempt goes through
-   * its own wrapped provider.
+   * ONE PROMPT CAN PRODUCE N LEDGER ROWS across N destinations, and that is CORRECT (each row is
+   * a real outbound request; never deduplicate). A result that did not come from the first choice
+   * carries `failover` (what was passed over), so the ask can disclose it; when nothing answers,
+   * the error names every provider that was down.
    */
   async generate(opts: LlmGenerateOptions): Promise<LlmGenerateResult> {
     let lastError: unknown;
     // Route ids already INVOKED, not merely visited. `fitPromptOrFallback` can redirect an
-    // overflowing prompt onto a DIFFERENT route than the one the walk is currently on, and that
-    // route is still ahead in the walk — so without this the same destination is called twice for
-    // one prompt: two real outbound requests and two `egress_ledger` rows, the second buying
-    // nothing. The rule above earns one row per DISTINCT destination attempted; this keeps that
-    // true.
+    // overflowing prompt onto a route still ahead in the walk; without this that destination is
+    // called twice for one prompt (two outbound requests, two `egress_ledger` rows, the second
+    // buying nothing). The rule above earns one row per DISTINCT destination attempted.
     const attempted = new Set<string>();
+    // Routes passed over before one answered (down, key missing, call failed): the failover
+    // disclosure on the result, and the provider list in a no-route error.
+    const skipped: SkippedRoute[] = [];
+    // Passed-over routes, once each; the overflow search's count only when it redirects (below).
+    const probeInto =
+      (list: SkippedRoute[]) =>
+      async (r: ModelRoute): Promise<boolean> => {
+        const a = await this.checkRoute(r);
+        if (!a.available) addSkipped(list, skippedRoute(r, a.reason));
+        return a.available;
+      };
 
-    for await (const route of this.eligibleRoutes(opts.task, (r) => this.probeAvailable(r))) {
-      const adjusted = await this.fitPromptOrFallback(opts, route);
+    for await (const route of this.eligibleRoutes(opts.task, probeInto(skipped))) {
+      const searched: SkippedRoute[] = [];
+      const adjusted = await this.fitPromptOrFallback(opts, route, probeInto(searched));
       const target = adjusted.kind === "route" ? adjusted.route : route;
+      if (adjusted.kind === "route") addSkipped(skipped, ...searched); // behind `route` otherwise
       if (attempted.has(target.routeId)) continue;
       attempted.add(target.routeId);
+      // A route that already streamed is not failed over: the next answer would follow a partial one.
+      const call = watchStreaming(adjusted.opts);
       try {
-        return await target.provider.generate(adjusted.opts);
+        const out = await target.provider.generate(call.opts);
+        return skipped.length === 0 ? out : { ...out, failover: { skipped } };
       } catch (err) {
         lastError = err;
-        if (err instanceof LlmProviderError && err.kind === "transport") {
+        if (err instanceof LlmProviderError && err.kind === "transport" && !call.streamed()) {
+          skipped.push(skippedRoute(target, "call_failed", err.message));
+          this.availability.invalidate(target.provider.providerId); // do not trust a stale "up"
           continue; // Try the next destination.
         }
         throw err; // Auth, request, or unclassified: the next vendor cannot do better.
@@ -399,7 +397,13 @@ export class LlmRouter {
     // a fallback redirect has still tried something, and must report THAT failure rather than the
     // misleading "no provider available".
     if (attempted.size === 0) {
-      throw new NoLlmProviderError(opts.task);
+      throw new NoLlmProviderError(opts.task, {
+        skipped,
+        airGapBlocked: this.airGapBlockedRoutes(),
+      });
+    }
+    if (lastError instanceof LlmProviderError && lastError.kind === "transport") {
+      throw new AllRoutesFailedError(lastError, skipped);
     }
     throw lastError;
   }
@@ -407,6 +411,7 @@ export class LlmRouter {
   private async fitPromptOrFallback(
     opts: LlmGenerateOptions,
     route: ModelRoute,
+    isAvailable: (route: ModelRoute) => Promise<boolean>,
   ): Promise<
     | { kind: "opts"; opts: LlmGenerateOptions }
     | { kind: "route"; route: ModelRoute; opts: LlmGenerateOptions }
@@ -427,36 +432,29 @@ export class LlmRouter {
     if (opts.task === "summarisation" || opts.task === "classification") {
       return { kind: "opts", opts: truncated };
     }
-    // Defensive, not reachable through the public `generate()` path today: `selectRoute`
-    // already excludes non-local routes when air-gap is enforced (I6-adjacent posture), so
-    // `route` here is always local under air-gap. Kept because truncating a NON-local route's
-    // prompt would not fix the actual problem — the prompt would still leave the machine — so
-    // truncation is not an acceptable substitute for refusal in that case. A local overflowing
-    // route with no fitting fallback truncates instead (below), which the "local" half of this
-    // condition permits.
+    // Defensive, unreachable via `generate()` today (the walk already drops non-local routes under
+    // air-gap). Truncating a NON-local prompt would still send it off the machine, so that case is
+    // refused; a local overflowing route with no fitting fallback truncates instead (below).
     if (this.config.enforceAirGap && !route.provider.isLocal) {
       throw new Error(
         `Prompt exceeds provider context window and air-gap mode prevents remote fallback`,
       );
     }
-    const fallback = await this.findFallbackRoute(opts.task, estimatedTokens);
+    const fallback = await this.findFallbackRoute(opts.task, estimatedTokens, isAvailable);
     if (fallback !== undefined) {
       return { kind: "route", route: fallback, opts };
     }
     return { kind: "opts", opts: truncated };
   }
 
-  // Walks routes in priority order looking for the next one the overflowing prompt actually
-  // fits in — replaces the old literal `providerFor("remote")` lookup. Applies the SAME gates
-  // as `firstAvailableRoute` (air-gap, capability floor, availability), evaluated per candidate
-  // rather than against a pre-filtered pool, plus a context-fit check using the same threshold
-  // math as the overflow check above. A route with no declared `contextWindow` is eligible
-  // (fail-open, matching `meetsCapabilityFloor`'s treatment of an undisclosed `parameterCount`).
-  // The originally overflowing route is never explicitly excluded — it fails its own fit check
-  // here for the same reason it overflowed above, since both use the same threshold formula.
+  // The next route, in priority order, the overflowing prompt fits in. The SAME gates as the walk
+  // (air-gap, capability floor, availability through a recording probe; `generate` discloses those
+  // records only if this redirects) plus a context fit with the overflow check's threshold; no declared
+  // `contextWindow` is eligible (fail-open). The overflowing route fails its own fit check here.
   private async findFallbackRoute(
     task: LlmTaskType,
     estimatedTokens: number,
+    isAvailable: (route: ModelRoute) => Promise<boolean>,
   ): Promise<ModelRoute | undefined> {
     for (const candidate of this.orderedRoutes(task)) {
       if (this.config.enforceAirGap && !candidate.provider.isLocal) continue;
@@ -466,7 +464,7 @@ export class LlmRouter {
         const limit = Math.floor(window * CONTEXT_OVERFLOW_THRESHOLD);
         if (estimatedTokens > limit) continue;
       }
-      if (await this.probeAvailable(candidate)) return candidate;
+      if (await isAvailable(candidate)) return candidate;
     }
     return undefined;
   }

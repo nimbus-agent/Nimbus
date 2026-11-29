@@ -1212,19 +1212,19 @@ describe("SyncScheduler — one-shot history floor", () => {
 describe("SyncScheduler records whether a run had a credential at all (F6/F13)", () => {
   afterEach(() => setGatewayEventBroadcast(undefined));
 
+  // For tests counting `sync()` calls after `forceSync`: each finished job's `.finally` re-runs
+  // `tick()`, and at 10 ms a slow runner finds the next run due right behind the forced one.
+  const FORCE_ONLY_MS = 3_600_000;
   /**
    * ~90 registered syncables short-circuit to a network-free no-op when unconfigured, and the
-   * scheduler recorded `sync_success` after every run regardless. So a connector nobody had set
-   * up ended up with `healthy` and a fresh `lastSyncAt` — which is what `getConnectorStatus`
-   * served to a model, and what `nimbus doctor` and `connector list` showed a human.
-   *
-   * `isConnectorConfigured` was already computed here, for the I29 egress gate, ~10 lines above
-   * the site that lied.
+   * scheduler recorded `sync_success` after every run regardless, so a connector nobody set up
+   * showed `healthy` and a fresh `lastSyncAt` to `getConnectorStatus`, `nimbus doctor` and
+   * `connector list`. `isConnectorConfigured` was already computed here, for the I29 egress gate.
    */
-  function syncableNamed(serviceId: string, onRun: () => void): Syncable {
+  function syncableNamed(serviceId: string, onRun: () => void, intervalMs = 10): Syncable {
     return {
       serviceId,
-      defaultIntervalMs: 10,
+      defaultIntervalMs: intervalMs,
       initialSyncDepthDays: 30,
       async sync(): Promise<SyncResult> {
         onRun();
@@ -1374,7 +1374,7 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
     };
     let runs = 0;
     const sched = new SyncScheduler(ctx, {});
-    sched.register(syncableNamed("ext_a_b", () => (runs += 1)));
+    sched.register(syncableNamed("ext_a_b", () => (runs += 1), FORCE_ONLY_MS));
 
     await vault.set("ext.ext_a_b.token", "  ");
     await sched.forceSync("ext_a_b");
@@ -1405,7 +1405,7 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
       const egress: Array<{ destination: string; method: string }> = [];
       let runs = 0;
       const sched = new SyncScheduler(ctx, {}, { appendSyncEgress: (r) => egress.push(r) });
-      sched.register(syncableNamed("snowflake", () => (runs += 1)));
+      sched.register(syncableNamed("snowflake", () => (runs += 1), FORCE_ONLY_MS));
       await sched.forceSync("snowflake");
       await sched.stop();
 
@@ -1439,7 +1439,7 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
       const ctx = testContext(db);
       let runs = 0;
       const sched = new SyncScheduler(ctx, {});
-      sched.register(syncableNamed("snowflake", () => (runs += 1)));
+      sched.register(syncableNamed("snowflake", () => (runs += 1), FORCE_ONLY_MS));
       await sched.forceSync("snowflake");
       expect(runs).toBe(0);
 

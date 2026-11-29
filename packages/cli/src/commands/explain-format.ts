@@ -1,6 +1,5 @@
 /**
- * Renderer + wire-shape narrowing for `nimbus explain last`. Pure — it takes a validated record
- * and returns a string, so the output can be tested without a socket.
+ * Renderer + wire-shape narrowing for `nimbus explain last`. Pure: a validated record in, a string out.
  *
  * The wire shape is re-declared here rather than imported: `packages/cli` reaches the gateway over
  * IPC only and never imports gateway source (a repo dependency rule). The gateway-side type is
@@ -75,6 +74,7 @@ export type ModelRoute = {
   readonly provider: string;
   readonly model: string;
   readonly isLocal: boolean;
+  readonly fallbackFrom?: string;
 };
 
 export type ClassifierVerdict =
@@ -96,8 +96,7 @@ export type Truncation = {
 };
 
 /**
- * What the primary search actually did. OPTIONAL on the wire: a gateway that predates it sends no
- * such field, and the report then falls back to the candidates' scoring formula.
+ * What the primary search did. OPTIONAL on the wire: an older gateway sends none (renderer falls back).
  */
 export type PrimaryRetrieval = {
   readonly vectorRanked: boolean;
@@ -331,6 +330,7 @@ function parseModelRouteValue(v: unknown, where: string): ModelRoute {
     provider: str(v["provider"], `${where}.provider`),
     model: str(v["model"], `${where}.model`),
     isLocal: bool(v["isLocal"], `${where}.isLocal`),
+    ...(typeof v["fallbackFrom"] === "string" ? { fallbackFrom: v["fallbackFrom"] } : {}),
   };
 }
 
@@ -464,7 +464,7 @@ function fmtTimestamp(ms: number): string {
 
 function renderModelRoute(m: ModelRoute | undefined): string {
   if (m === undefined) return "no model route was resolved";
-  return `${m.provider} / ${m.model} (${m.isLocal ? "local" : "remote"})`;
+  return `${m.provider} / ${m.model} (${m.isLocal ? "local" : "remote"})${m.fallbackFrom === undefined ? "" : ` — fallback, ${m.fallbackFrom}`}`;
 }
 
 function renderClassifier(c: ClassifierVerdict): string {
