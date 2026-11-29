@@ -405,6 +405,8 @@ nimbus ask "What caused the payment-service alert — what deployed recently?"
 nimbus ask "Summarise everything that happened across my projects this week"
 ```
 
+A streamed answer always ends with a newline, so the shell prompt never lands on the same line as the answer's last line (the CLI adds one when the stream stops mid-line, for instance after the `_Note: this answer was given N indexed items..._` footer). When the question is read as a file search and the filesystem connector cannot start, `nimbus ask` answers from your indexed data instead of failing, and says so in a one-line note (`file search was unavailable`).
+
 **Computer use (`--computer <session-id>`, owner rulings OR-MCU-1/2):** lets the model drive a computer-use session you opened with `nimbus computer` (see `nimbus computer` below). Every prompt for that session, each actuating step included, comes to the terminal running `nimbus computer`, not this one, and only a person's answer there counts. Terminal only (the desktop cannot drive computer-use); not with `--at`. The turn always goes to the tool-calling agent (never a planned action), and it fails with an explicit error, rather than answering without the session, when the session is not open in this gateway, on a demo gateway, or when the turn would be answered by the local model (`[llm] prefer_local` or `enforce_air_gap`), which has no tools.
 
 **Point-in-time mode (`--at <time>`, Phase 10 IC1):** answers as the index stood at that time, for post-incident questions such as "what PRs were open for payment-service at 09:00 yesterday?". Accepted forms: `2026-11-11T09:00Z` (with a zone or offset), `2026-11-11T09:00` and `2026-11-11` (in the gateway's time zone), `yesterday-09:00`, `today-14:30` and `-2h` (units `s`, `m`, `h`, `d`, `w`). An instant in the future, before 2000 or unreadable is refused. Existence and the tracked state keys (status, state, severity, urgency, assignee, merged, draft, due date) are reconstructed from item history, which begins at the upgrade; **titles and bodies are as of now**, and the answer ends with a deterministic block that says so, names where history starts when it begins after T, and counts the items it could not place (`## Gaps`) and therefore does not show. The turn uses only the index: it is answered conversationally (never as a planned action), may not read live connectors or the graph, and is never offered a write. A point-in-time ask is not streamed. A gateway that predates `--at` makes the command print an error and exit 1, and its reply is neither shown nor stored in a `--session`, because its answer is from current data. A time-travel turn neither reads nor writes session history, and the command withholds `resolvePerson` (the people graph has no time axis).
@@ -2782,7 +2784,7 @@ nimbus computer close <session-id>
 | --- | --- |
 | `browser --origin <o>...` | Open a browser-lane session. Repeatable `--origin` builds the navigate allowlist (at least one required); repeatable `--script-origin` builds the SEPARATE allowlist for script-initiated `fetch`/XHR/`WebSocket` requests (default empty). `--max-actions <n>` / `--timeout <seconds>` clamp the session's action and wall-clock budgets. Every origin is canonicalised client-side and REFUSED — never widened — if it carries a path, query, fragment, userinfo, or a trailing-dot hostname. |
 | `terminal --cwd <dir>` | Open a terminal-lane session: a sandboxed shell in `<dir>`, which is resolved client-side and is the shell's ONLY filesystem grant. `--shell <id>` names a registry shell (`sh` on POSIX, `cmd` on Windows) — an id, never an argv; omit it for the platform default. `--max-actions <n>` / `--timeout <seconds>` clamp the budgets. |
-| `sessions` | List known sessions: id, lane, open/closed, actions used, close reason. |
+| `sessions` | List known sessions: id, lane, open/closed, actions used, close reason. Prints `No computer-use sessions.` when there are none. |
 | `close <session-id>` | End a session early. |
 
 **`nimbus computer browser` is a passive listener, not a driver.** It opens the
@@ -5302,6 +5304,8 @@ capability floor, not something this command renders per row.
 |----------|-------------|
 | `--json` | Emit machine-readable JSON instead of the table |
 
+Each column is as wide as its longest value plus a two-space gap, so a long route id such as `ollama/llama3.2:latest` never pushes the later columns out of line.
+
 **Example — table:**
 
 ```text
@@ -6598,8 +6602,11 @@ A `write` input is `{ const: <json> }` or `{ from: <an earlier query label>, col
 List saved workflow pipelines.
 
 ```bash
-nimbus workflow list
+nimbus workflow list           # a table: name, steps, schedule, source, updated
+nimbus workflow list --json    # the gateway payload, including each workflow's stored steps
 ```
+
+The table never prints the stored steps (a saved workflow can run to hundreds of kilobytes); `--json` prints them, and is what a script should parse.
 
 ---
 
@@ -6646,7 +6653,7 @@ nimbus workflow unschedule weekly-cleanup
 
 ---
 
-### `nimbus workflow resume <runId> [--discard]`
+### `nimbus workflow resume <runId> [--discard] [--json]`
 
 Continue a scheduled run that stopped at a write step no standing rule covered (Phase 10 SA4). The gateway told you when it stopped: one OS notification, "Workflow <name> is waiting for you: step <label> needs your approval", and `nimbus schedule list` prints this exact command. Resume runs from the blocked step **on your terminal with the normal prompt** (a standing rule you have since created may cover it); it re-runs the workflow's declared queries first, so it acts on what matches now, not on what matched when the run stopped. The blocked run is finished as `abandoned` and the continuation is a new run that records `resumedFrom`. `--discard` abandons the blocked run, runs nothing, and lets scheduling continue.
 
@@ -6678,7 +6685,10 @@ Run a named workflow pipeline. Same engine and same flags as [`nimbus run`](#nim
 nimbus workflow run weekly-cleanup
 nimbus workflow run weekly-cleanup --dry-run    # Preview only
 nimbus workflow run weekly-cleanup --no-ttv     # Preview first, abort if any step is flagged HITL; otherwise run
+nimbus workflow run weekly-cleanup --json       # Raw JSON result instead of the one-line summary
 ```
+
+The steps stream as they run; after them a real run prints one summary line (`Workflow run done: 3 steps, 3 ok, 0 failed (run <id>)`). `--dry-run` and `--json` print the full JSON result, and a dry run's `hitlActions` are only visible there. `nimbus workflow resume <runId>` prints the same summary line, and takes `--json` as well.
 
 ---
 

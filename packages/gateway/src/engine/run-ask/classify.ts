@@ -35,6 +35,12 @@ async function classifyIntentForAsk(
 export type ClassifyForAskResult = {
   readonly classified: ClassifiedIntent;
   readonly classifierDestination?: string;
+  /** The route the classifier call resolved, set only from a real `generate` round-trip. */
+  readonly classifierRoute?: {
+    readonly provider: string;
+    readonly model: string;
+    readonly isLocal: boolean;
+  };
   readonly classifierSkipReason?: string;
 };
 
@@ -52,6 +58,7 @@ export async function classifyIntentForAskWithLocalFallback(
   // widening `classifyIntent`'s own exported return type, which has its own tests and is not
   // this function's to change.
   let classifierDestination: string | undefined;
+  let classifierRoute: ClassifyForAskResult["classifierRoute"];
   const policy: ClassifierEgressPolicy = {
     enforceAirGap: router?.enforcesAirGap() ?? false,
     generate:
@@ -60,6 +67,11 @@ export async function classifyIntentForAskWithLocalFallback(
         : async (opts) => {
             const res = await router.generate(opts);
             classifierDestination = res.provider;
+            classifierRoute = {
+              provider: res.provider,
+              model: res.modelUsed,
+              isLocal: res.isLocal,
+            };
             return res;
           },
   };
@@ -70,6 +82,7 @@ export async function classifyIntentForAskWithLocalFallback(
     return {
       classified,
       ...(classifierDestination === undefined ? {} : { classifierDestination }),
+      ...(classifierRoute === undefined ? {} : { classifierRoute }),
     };
   } catch (e) {
     if (

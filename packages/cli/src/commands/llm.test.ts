@@ -304,6 +304,42 @@ describe("column separation at and beyond the column width", () => {
   }
 });
 
+describe("column alignment from the data", () => {
+  beforeEach(() => {
+    out.reset();
+  });
+
+  it("starts every column at the same offset on every row, however long the route ids", async () => {
+    const base = { providerId: "p", modelName: "m", isLocal: true, available: true, reason: "ok" };
+    const ipc = createMockIpcClient([
+      {
+        routes: [
+          { ...base, routeId: "ollama/llama3.2:latest", providerId: "ollama" },
+          {
+            ...base,
+            routeId: "gemini/gemini-3.5-flash",
+            providerId: "gemini",
+            modelName: "gemini-3.5-flash",
+          },
+        ],
+      },
+    ]);
+    await runLlmStatusImpl(ipc.client, { json: false });
+    const lines = out.stdout.split("\n");
+    const header = lines.find((l) => l.startsWith("Route")) ?? "";
+    const rows = lines.filter((l) => l.startsWith("ollama/") || l.startsWith("gemini/"));
+    expect(rows).toHaveLength(2);
+    for (const col of ["Provider", "Model", "Local", "Available", "Context"]) {
+      const at = header.indexOf(col);
+      for (const row of rows) {
+        // The cell starts at the header's offset and the character before it is a gap.
+        expect(row[at - 1]).toBe(" ");
+        expect(row[at]).not.toBe(" ");
+      }
+    }
+  });
+});
+
 describe("an availability reason this build does not know", () => {
   beforeEach(() => {
     out.reset();
