@@ -22,38 +22,46 @@ export type RepairReport = {
 function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
-    const orphans = db
-      .query(
-        `SELECT v.rowid FROM vec_items_384 v
-         WHERE v.rowid NOT IN (SELECT vec_rowid FROM embedding_chunk)`,
-      )
-      .all() as Array<{ rowid: number }>;
-
-    if (orphans.length === 0) {
-      return { action, status: "skipped", detail: "no orphaned vec rows" };
+    let total = 0;
+    for (const table of ["vec_items_384", "vec_items_1536"]) {
+      const exists = db
+        .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+        .get(table);
+      if (exists === null) {
+        continue;
+      }
+      const orphans = db
+        .query(
+          `SELECT v.rowid FROM ${table} v
+           WHERE v.rowid NOT IN (SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL)`,
+        )
+        .all() as Array<{ rowid: number }>;
+      const ids = orphans.map((r) => r.rowid);
+      total += ids.length;
+      db.transaction(() => {
+        const BATCH = 999;
+        for (let i = 0; i < ids.length; i += BATCH) {
+          const slice = ids.slice(i, i + BATCH);
+          const placeholders = slice.map(() => "?").join(",");
+          dbRun(
+            db,
+            `DELETE FROM ${table} WHERE rowid IN (${placeholders})`,
+            slice as Parameters<Database["run"]>[1],
+          );
+        }
+      })();
     }
 
-    const ids = orphans.map((r) => r.rowid);
-
-    db.transaction(() => {
-      const BATCH = 999;
-      for (let i = 0; i < ids.length; i += BATCH) {
-        const slice = ids.slice(i, i + BATCH);
-        const placeholders = slice.map(() => "?").join(",");
-        dbRun(
-          db,
-          `DELETE FROM vec_items_384 WHERE rowid IN (${placeholders})`,
-          slice as Parameters<Database["run"]>[1],
-        );
-      }
-    })();
+    if (total === 0) {
+      return { action, status: "skipped", detail: "no orphaned vec rows" };
+    }
 
     dbRun(db, `UPDATE scheduler_state SET cursor = NULL`);
 
     return {
       action,
       status: "applied",
-      detail: `deleted ${String(ids.length)} orphaned vec row(s); reset all sync cursors`,
+      detail: `deleted ${String(total)} orphaned vec row(s); reset all sync cursors`,
     };
   } catch (err) {
     return {

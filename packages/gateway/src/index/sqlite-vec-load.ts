@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import pino from "pino";
 import { load as loadSqliteVec } from "sqlite-vec";
 import { ensureFullSqlite, sidecarFilename } from "../platform/sqlite-runtime.ts";
+import { healVecTables } from "./vec-tables-heal.ts";
 
 /**
  * Re-exported, not redefined. Both are per-OS filename logic, so they belong in the PAL — and
@@ -169,16 +170,31 @@ export function isVecLoaded(db: Database): boolean {
   }
 }
 
+/** Connections whose vec tables were verified present (or recreated), so the check runs once each. */
+const vecTablesVerified = new WeakSet<Database>();
+
+/**
+ * True when sqlite-vec is loaded on `db`. Also self-heals the vec0 tables (once per connection):
+ * a database migrated while sqlite-vec was unavailable never got them, so a loaded extension alone
+ * does not mean semantic search can work. See `healVecTables`.
+ */
 export function ensureSqliteVecForConnection(db: Database, indexedUserVersion: number): boolean {
   if (indexedUserVersion < 6) {
     return true;
   }
+  let loaded = true;
   try {
     db.query("SELECT vec_version()").get();
-    return true;
   } catch {
-    return tryLoadSqliteVec(db);
+    loaded = tryLoadSqliteVec(db);
   }
+  if (loaded && !vecTablesVerified.has(db)) {
+    const outcome = healVecTables(db, indexedUserVersion);
+    if (outcome.missing.length === 0) {
+      vecTablesVerified.add(db);
+    }
+  }
+  return loaded;
 }
 
 export function tryLoadFromSidecar(

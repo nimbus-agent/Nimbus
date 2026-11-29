@@ -134,7 +134,7 @@ describe("EmbeddingWorkerCore", () => {
 
     expect(postsOfType(posts, "ready")).toHaveLength(1);
     expect(postsOfType(posts, "backfill_done")).toEqual([
-      { type: "backfill_done", success: false },
+      { type: "backfill_done", success: false, error: "backfill boom" },
     ]);
   });
 

@@ -1,6 +1,11 @@
 import type { Database } from "bun:sqlite";
 import { dbRun } from "./write.ts";
 
+const VEC_DIM_TABLES = [
+  { table: "vec_items_384", dims: 384, sinceVersion: 6 },
+  { table: "vec_items_1536", dims: 1536, sinceVersion: 30 },
+] as const;
+
 export type FindingStatus = "ok" | "fail";
 
 export type VerifyFinding = {
@@ -61,37 +66,70 @@ function checkFts5Consistency(db: Database): VerifyFinding {
   }
 }
 
+function vecIsLoaded(db: Database): boolean {
+  try {
+    db.query("SELECT vec_version()").get();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function scalarCount(db: Database, sql: string, ...params: number[]): number {
+  const row = db.query(sql).get(...params) as { c: number } | undefined;
+  return row?.c ?? 0;
+}
+
+/** Per-dimension: the vec0 table row count must equal the embedding_chunk rows of that dimension. */
 function checkVecRowidAlignment(db: Database): VerifyFinding {
   const label = "vec_rowid_mismatch";
-  const vecExists = tableExists(db, "vec_items_384");
-  const chunkExists = tableExists(db, "embedding_chunk");
-
-  if (!vecExists || !chunkExists) {
+  if (!tableExists(db, "embedding_chunk")) {
     return { label, status: "ok", detail: "vec tables not present, skipped" };
   }
 
   try {
-    const vecRow = db.query("SELECT COUNT(*) as c FROM vec_items_384").get() as
-      | { c: number }
-      | undefined;
-    const chunkRow = db.query("SELECT COUNT(*) as c FROM embedding_chunk").get() as
-      | { c: number }
-      | undefined;
-
-    const vecCount = vecRow?.c ?? 0;
-    const chunkCount = chunkRow?.c ?? 0;
-
-    if (vecCount === chunkCount) {
-      return { label, status: "ok" };
+    const uvRow = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
+    const uv = uvRow?.user_version ?? 0;
+    const problems: string[] = [];
+    let checked = 0;
+    for (const { table, dims, sinceVersion } of VEC_DIM_TABLES) {
+      if (!tableExists(db, table)) {
+        // Only a failure when the schema says the table must exist AND sqlite-vec is usable AND
+        // there is something to embed: otherwise the table is legitimately absent (sqlite-vec never
+        // loaded on this host, or an empty index).
+        if (
+          uv >= sinceVersion &&
+          vecIsLoaded(db) &&
+          tableExists(db, "item") &&
+          scalarCount(db, "SELECT COUNT(*) AS c FROM item") > 0
+        ) {
+          problems.push(
+            `${table} is missing although sqlite-vec is loadable (embeddings cannot be stored)`,
+          );
+        }
+        continue;
+      }
+      checked += 1;
+      const vecCount = scalarCount(db, `SELECT COUNT(*) AS c FROM ${table}`);
+      const chunkCount = scalarCount(
+        db,
+        "SELECT COUNT(*) AS c FROM embedding_chunk WHERE dims = ?",
+        dims,
+      );
+      if (vecCount !== chunkCount) {
+        const diff = vecCount - chunkCount;
+        const sign = diff > 0 ? "+" : "";
+        problems.push(
+          `${String(vecCount)} ${table} rows, ${String(chunkCount)} ${String(dims)}-dim embedding_chunk rows (${sign}${String(diff)})`,
+        );
+      }
     }
-
-    const diff = vecCount - chunkCount;
-    const sign = diff > 0 ? "+" : "";
-    return {
-      label,
-      status: "fail",
-      detail: `${String(vecCount)} vec rows, ${String(chunkCount)} embedding_chunk rows (${sign}${String(diff)})`,
-    };
+    if (problems.length > 0) {
+      return { label, status: "fail", detail: problems.join("; ") };
+    }
+    return checked === 0
+      ? { label, status: "ok", detail: "vec tables not present, skipped" }
+      : { label, status: "ok" };
   } catch (err) {
     return {
       label,

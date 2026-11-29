@@ -492,7 +492,7 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
       db,
       embedder: flakyEmbedder,
       logger: spyLogger,
-      backfillBatchSize: 1,
+      backfillBatchSize: 2,
     });
 
     const progress: Array<[number, number]> = [];
@@ -502,6 +502,15 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
 
     // The warn was called for the failing item
     expect(warnMessages.length).toBeGreaterThanOrEqual(1);
+    // done counts successes only and never exceeds total; the failed item stays un-embedded
+    expect(progress.at(-1)).toEqual([1, 2]);
+    expect(
+      (
+        db
+          .query("SELECT COUNT(*) AS c FROM embedding_chunk WHERE item_id = 'github:bad1'")
+          .get() as { c: number }
+      ).c,
+    ).toBe(0);
     // At least one item succeeded in being embedded
     const c = (db.query("SELECT COUNT(*) AS c FROM embedding_chunk").get() as { c: number }).c;
     expect(c).toBeGreaterThanOrEqual(1);
@@ -604,7 +613,7 @@ describe.skipIf(!VEC_AVAILABLE)("SqliteEmbeddingPipeline — dim awareness", () 
       db,
       embedder: flakyEmbedder,
       logger: spyLogger,
-      backfillBatchSize: 1,
+      backfillBatchSize: 2,
     });
 
     const progress: Array<[number, number]> = [];
