@@ -97,6 +97,7 @@ export function wireUpdaterIntoIpc(
     emit: (name, payload) => ipc.broadcast(name, payload ?? {}),
     logger: syncLogger,
     recordUpdateEvent: buildUpdateAuditRecorder(db, syncLogger),
+    onUnavailable: (reason) => ipc.setUpdaterUnavailableReason(reason),
   });
   if (updater !== undefined) {
     ipc.setUpdater(updater);

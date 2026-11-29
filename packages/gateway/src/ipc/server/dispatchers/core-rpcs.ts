@@ -129,7 +129,10 @@ export async function tryDispatchUpdaterRpc(
     return phase4RpcSkipped;
   }
   try {
-    return await dispatchUpdaterRpc(method, params, { updater: ctx.options.updater });
+    return await dispatchUpdaterRpc(method, params, {
+      updater: ctx.options.updater,
+      unavailableReason: ctx.options.updaterUnavailableReason,
+    });
   } catch (e) {
     if (e instanceof UpdaterRpcError) {
       throw new RpcMethodError(e.rpcCode, e.message);

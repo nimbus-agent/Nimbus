@@ -100,4 +100,19 @@ describe("runProve --since (no query)", () => {
     expect((ipc.calls[0]?.params as { sign?: boolean } | undefined)?.sign).toBe(true);
     expect(out.stdout).toContain("receipt: digest=abc123");
   });
+
+  it("--receipt prints the receipt for a zero-egress window too (that is the proof)", async () => {
+    wired([
+      {
+        rows: [],
+        completeness: { ...COVERED, outboundEgressEvents: 0 },
+        verify: { ok: true },
+        receipt: { digest: "zero000", sigB64: "c2lnbmF0dXJlLXNpZ25hdHVyZQ==", pubkeyB64: "k" },
+      },
+    ]);
+    await runProve(["--since", "1d", "--receipt"]);
+    expect(out.stdout).toContain("in the covered classes: 0");
+    expect(out.stdout).toContain("receipt: digest=zero000");
+    expect(out.stdout).not.toContain("showing the oldest");
+  });
 });

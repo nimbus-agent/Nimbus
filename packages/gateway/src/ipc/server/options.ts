@@ -114,6 +114,8 @@ export type CreateIpcServerOptions = {
   llmRegistry?: LlmRegistry;
   voiceService?: VoiceService;
   updater?: Updater;
+  /** Set by the boot wiring when no updater was built; `updater.*` names it in the refusal. */
+  updaterUnavailableReason?: string;
   lanServer?: LanServer;
   lanPairingWindow?: PairingWindow;
   profileManager?: ProfileManager;

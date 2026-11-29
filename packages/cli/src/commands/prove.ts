@@ -277,6 +277,13 @@ export async function runEgressVerify(client: IPCClient): Promise<void> {
   }
 }
 
+/** The signed receipt, when one was asked for — printed for a zero-egress window too (that IS the proof). */
+function printReceipt(out: ProveResult): void {
+  if (out.receipt !== undefined) {
+    console.log(`receipt: digest=${out.receipt.digest} sig=${out.receipt.sigB64.slice(0, 16)}…`);
+  }
+}
+
 /** The window's row listing, its truncation note and the signed receipt (when one was asked for). */
 function printWindowRows(out: ProveResult): void {
   for (const r of out.rows) {
@@ -290,9 +297,7 @@ function printWindowRows(out: ProveResult): void {
       `  … showing the oldest ${String(out.rows.length)} of ${String(out.rowsTotal ?? out.rows.length)} rows in this window (the count above covers all of them)`,
     );
   }
-  if (out.receipt !== undefined) {
-    console.log(`receipt: digest=${out.receipt.digest} sig=${out.receipt.sigB64.slice(0, 16)}…`);
-  }
+  printReceipt(out);
 }
 
 export async function runEgressReport(
@@ -399,7 +404,9 @@ export async function runProve(args: string[]): Promise<void> {
     if (window.verify.ok === false || window.completeness.indeterminate) {
       process.exitCode = 1;
     }
+    // The listing only when something left; the signed receipt either way (a zero window is the proof).
     if (delta !== 0) printWindowRows(window);
+    else printReceipt(window);
   }, INTERACTIVE_RPC_TIMEOUT_MS);
 }
 

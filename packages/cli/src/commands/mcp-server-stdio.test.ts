@@ -102,10 +102,27 @@ describe("mcp-server --stdio lifetime", () => {
       stderr: "pipe",
       env: { ...process.env, NIMBUS_QUIET: "1" },
     });
+    // Widened on purpose: assigned in the `exited` callback, which TS control flow cannot see.
+    let exitCode = null as number | null;
     let exited = false;
-    void proc.exited.then(() => {
+    void proc.exited.then((code) => {
+      exitCode = code;
       exited = true;
     });
+    const reader = proc.stdout.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    const pump = (async () => {
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          if (value !== undefined) buf += decoder.decode(value, { stream: true });
+        }
+      } catch {
+        /* reader canceled on teardown */
+      }
+    })();
     try {
       proc.stdin.write(
         rpcLine({
@@ -120,13 +137,26 @@ describe("mcp-server --stdio lifetime", () => {
         }),
       );
       await proc.stdin.flush();
+      // The server must actually be serving before stdin ends: a child that died at startup
+      // would also "exit", and must not pass as a clean EOF shutdown.
+      await waitUntil(() => buf.includes("\n"), 10_000);
+      const init = JSON.parse(buf.slice(0, buf.indexOf("\n"))) as {
+        id?: number;
+        result?: { serverInfo?: { name?: string } };
+      };
+      expect(init.id).toBe(1);
+      expect(init.result?.serverInfo?.name).toBe("nimbus");
+      expect(exited).toBe(false);
+
       await proc.stdin.end();
       // Before the fix an open gateway IPC connection kept the process alive indefinitely.
       await waitUntil(() => exited, 10_000);
       expect(exited).toBe(true);
+      expect(exitCode).toBe(0);
     } finally {
       if (!exited) proc.kill();
       await proc.exited;
+      await pump;
     }
-  }, 20_000);
+  }, 30_000);
 });

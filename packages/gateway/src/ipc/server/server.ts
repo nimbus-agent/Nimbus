@@ -255,6 +255,9 @@ export function createIpcServer(
     setUpdater(updater: Updater): void {
       options.updater = updater;
     },
+    setUpdaterUnavailableReason(reason: string): void {
+      options.updaterUnavailableReason = reason;
+    },
     broadcast(method: string, params: Record<string, unknown>): void {
       broadcastNotification(method, params);
     },

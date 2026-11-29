@@ -3,7 +3,7 @@ import { type DistributionChannel, resolveDistributionChannel } from "@nimbus-de
 import type { Logger } from "pino";
 import type { NimbusUpdaterToml } from "../config/nimbus-toml.ts";
 import { DEFAULT_NIMBUS_UPDATER_TOML } from "../config/nimbus-toml.ts";
-import { createUpdaterFromConfig } from "./factory.ts";
+import { createUpdaterFromConfig, effectiveChannel } from "./factory.ts";
 import type { UpdaterOptions } from "./updater.ts";
 
 const noopLogger = {
@@ -101,6 +101,72 @@ describe("createUpdaterFromConfig", () => {
       _channelOverride: "homebrew",
     });
     expect(result).toBeUndefined();
+  });
+
+  test("a stale msi channel with no MSI marker still builds the updater (matches the CLI's rule)", () => {
+    const updaterCfg: NimbusUpdaterToml = { ...DEFAULT_NIMBUS_UPDATER_TOML, enabled: true };
+    const stale = createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg,
+      _channelOverride: "msi",
+      _msiInstalledOverride: () => false,
+    });
+    expect(stale).toBeDefined();
+    const live = createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg,
+      _channelOverride: "msi",
+      _msiInstalledOverride: () => true,
+    });
+    expect(live).toBeUndefined();
+  });
+
+  test("every 'no updater' outcome reports a reason the RPC can show", () => {
+    const reasons: string[] = [];
+    const onUnavailable = (r: string): void => {
+      reasons.push(r);
+    };
+    const on = { ...DEFAULT_NIMBUS_UPDATER_TOML, enabled: true };
+    createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg: { ...on, enabled: false },
+      onUnavailable,
+    });
+    createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg: on,
+      _channelOverride: "msi",
+      _msiInstalledOverride: () => true,
+      onUnavailable,
+    });
+    createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg: on,
+      _forceUnsupported: true,
+      onUnavailable,
+    });
+    expect(reasons).toHaveLength(3);
+    expect(reasons[0]).toContain("[updater] enabled = false");
+    expect(reasons[1]).toContain(".msi");
+    expect(reasons[2]).toContain("no self-update build");
+    // A built updater reports nothing.
+    const built: string[] = [];
+    createUpdaterFromConfig({ ...baseArgs, updaterCfg: on, onUnavailable: (r) => built.push(r) });
+    expect(built).toEqual([]);
+  });
+
+  test("effectiveChannel corroborates only msi; other channels pass through unprobed", () => {
+    let probed = 0;
+    const probe = (): boolean => {
+      probed += 1;
+      return false;
+    };
+    expect(effectiveChannel("homebrew", probe)).toBe("homebrew");
+    expect(effectiveChannel(null, probe)).toBeNull();
+    expect(probed).toBe(0);
+    expect(effectiveChannel("msi", probe)).toBeNull();
+    expect(effectiveChannel("msi", () => true)).toBe("msi");
+    expect(probed).toBe(1);
   });
 
   test("resolver returns null for a plain install path (default behavior unchanged)", () => {

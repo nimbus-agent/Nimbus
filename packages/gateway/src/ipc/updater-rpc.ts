@@ -18,6 +18,8 @@ export class UpdaterRpcError extends Error {
 
 export interface UpdaterRpcContext {
   updater: Updater | undefined;
+  /** Why there is no updater, when the boot wiring recorded one. */
+  unavailableReason?: string | undefined;
 }
 
 /** `updater.checkNow`: an unreachable manifest becomes `ERR_UPDATER_MANIFEST_UNREACHABLE`. */
@@ -59,7 +61,7 @@ export async function dispatchUpdaterRpc(
   if (!ctx.updater) {
     throw new UpdaterRpcError(
       -32602,
-      "ERR_UPDATER_NOT_CONFIGURED: updater service not initialised",
+      `ERR_UPDATER_NOT_CONFIGURED: ${ctx.unavailableReason ?? "updater service not initialised"}`,
     );
   }
   switch (method) {
