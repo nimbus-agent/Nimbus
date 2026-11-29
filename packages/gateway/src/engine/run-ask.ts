@@ -44,6 +44,7 @@ import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
 import { runAskLog } from "./run-ask/log.ts";
+import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
 import {
   formatResultSummary,
   loadRecentConversationHistory,
@@ -740,15 +741,10 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     return empty;
   }
 
-  // Two modes force the conversational route, through ONE helper so they cannot drift (the same lesson
-  // as `answerConversationally`): devil's advocate (prose) and a point-in-time question (`--at`, which
-  // must never reach plan dispatch or a live connector read).
-  //
-  // Devil's-advocate mode answers in prose, so it routes conversationally REGARDLESS of intent.
-  // Plan dispatch has no argument to make — it executes a plan — so without this the flag would
-  // silently do nothing for every query the classifier reads as an action, i.e. for a subset the
-  // user cannot predict. The classifier is skipped entirely rather than called and ignored: its
-  // verdict cannot change the route here, and it costs an LLM round-trip.
+  // Devil's advocate (prose) and a point-in-time question (`--at`, never a plan or a live connector
+  // read) force the conversational route REGARDLESS of intent, through ONE helper so they cannot
+  // drift. The classifier is skipped rather than called and ignored: its verdict cannot change the
+  // route and it costs an LLM round-trip.
   const forcedReason = forcedConversationalReason(p);
   if (forcedReason !== undefined) {
     partial.classifier = { called: false, reason: forcedReason };
@@ -760,7 +756,7 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     return await answerConversationally(p, partial);
   }
 
-  const { classified, classifierDestination, classifierSkipReason } =
+  const { classified, classifierDestination, classifierSkipReason, classifierRoute } =
     await classifyIntentForAskWithLocalFallback(p);
   partial.classifier =
     classifierDestination === undefined
@@ -782,6 +778,7 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     return await answerConversationally(p, partial);
   }
 
+  if (classifierRoute !== undefined) partial.modelRoute = classifierRoute;
   partial.stage = "model";
   const plan = planFromIntent(classified, p.paths);
   partial.route = { kind: "plan_dispatch", plan: describePlan(plan) };
@@ -790,7 +787,10 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
   // or executor failure, not a model failure, and must be reported as such (fix wave finding
   // "IMPORTANT 3").
   partial.stage = "dispatch";
-  return await dispatchPlan(p, plan);
+  return await dispatchWithToolFallback(plan, partial, p, () => dispatchPlan(p, plan), {
+    canConverse: canUseConversation(p),
+    answer: () => answerConversationally(p, partial),
+  });
 }
 
 /**
