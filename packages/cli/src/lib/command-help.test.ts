@@ -3,7 +3,12 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { commandHelpLines, commandUsageText, isHelpRequest } from "./command-help.ts";
+import {
+  commandHelpLines,
+  commandUsageText,
+  isHelpRequest,
+  shouldInterceptHelp,
+} from "./command-help.ts";
 
 describe("isHelpRequest", () => {
   it("sees --help and -h anywhere before a bare --", () => {
@@ -28,6 +33,51 @@ describe("commandHelpLines", () => {
 
   it("falls back to a generic line for a command with no block", () => {
     expect(commandUsageText("mcp-server")).toContain("nimbus mcp-server");
+  });
+
+  it("collects continuation lines, ends the block at a non-indented line, and escapes the name", () => {
+    const text = [
+      "Commands:",
+      "  nimbus a.b run <x>   does a thing",
+      "            continued description",
+      "  nimbus other         something else",
+      "            not ours",
+      "  nimbus a.b",
+      "  nimbus axb           must not match a.b (dot is literal)",
+      "  nimbus a.b…",
+    ].join("\n");
+    expect(commandHelpLines("a.b", text)).toEqual([
+      "  nimbus a.b run <x>   does a thing",
+      "            continued description",
+      "  nimbus a.b",
+      "  nimbus a.b…",
+    ]);
+    expect(commandHelpLines("missing", text)).toEqual([]);
+  });
+
+  it("wraps a real block in the usage header and the reference footer", () => {
+    const text = commandUsageText("tail");
+    expect(text.startsWith("Usage:\n  nimbus tail")).toBe(true);
+    expect(text).toContain("Full reference: docs/cli-reference.md");
+    expect(text).not.toContain("(see the full reference)");
+  });
+});
+
+describe("shouldInterceptHelp", () => {
+  it("does nothing without a help flag", () => {
+    expect(shouldInterceptHelp("index", ["add", "/p"])).toBe(false);
+    expect(shouldInterceptHelp("connector", ["--", "--help"])).toBe(false);
+  });
+
+  it("leaves a leading --help to a command that answers it itself", () => {
+    expect(shouldInterceptHelp("connector", ["--help"])).toBe(false);
+  });
+
+  it("intercepts every other position and every unlisted command", () => {
+    expect(shouldInterceptHelp("connector", ["list", "--help"])).toBe(true);
+    expect(shouldInterceptHelp("connector", ["-h"])).toBe(true);
+    expect(shouldInterceptHelp("index", ["--help"])).toBe(true);
+    expect(shouldInterceptHelp("index", ["add", "/p", "-h"])).toBe(true);
   });
 });
 
