@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795967621052,
+  "lastUpdate": 1795972192130,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "475735ee7c9d54dca0b9d5a605506f420cd20d58",
-          "message": "fix(cli): make --format plain's underscore-italic pass linear (#1608)\n\n## Summary\n\n`nimbus changelog`, `standup` and `oncall` with `--format plain` ran\nevery line of a brief through the underscore-italic regex\n`/(?<!\\w)_(?!\\s)(.+?)(?<!\\s)_(?!\\w)/g`. That regex is quadratic on a\nline of `_` that can open a run but never close one: a line repeating `\n_a` took 2.4 s at 30 KB, 9.2 s at 60 KB and over 40 s at 120 KB, four\ntimes as long per doubling. The pass is now a hand-written linear scan\nwhose output is identical to the regex's for every input, and the same\n120 KB line takes about 3 ms. Nothing else in `packages/cli/src/format/`\nis super-linear. Slack mode never ran this pass and is unchanged.\n\n## What changed and why\n\n- **`packages/cli/src/format/slack-markdown.ts`**: the regex is replaced\nby `stripUnderscoreItalic`, a scan built like the link-title fix\n`scanLink` from #1603. An `_` with no word character before it and a\nnon-space after it can open a run. When a space precedes it or a word\ncharacter follows it, it can never close one, so the regex scanned the\nrest of the line from every such `_` before trying the next. Whether an\n`_` can close never depends on where its run opened. So once an attempt\nreaches a line terminator or the end of the text without a closer, no\n`_` before that point can start a run either, and the scan resumes past\nit instead of retrying each one. Each class check uses the regex's own\nescapes, `\\w`, `\\s` and `.`, against one UTF-16 code unit, so class\nmembership, line terminators and surrogate halves match exactly. The doc\ncomment on those three regexes says to keep them as escapes rather than\nhand-written sets, and why. `stripUnderscoreItalic` is exported only so\nits test can call it directly.\n- **`packages/cli/src/format/slack-markdown.test.ts`**: the old regex\nstays in the test file as the oracle, and the scan is compared with it:\n- on all 488,281 strings of up to eight characters over the five classes\nthe pattern tells apart;\n- on every UTF-16 code unit at each of the five places the pattern reads\none: before the opener, right after it, inside the content, before the\ncloser and after it. That is 327,680 strings in about 0.15 s. It tests\nthe premise that the five stand-ins above represent every code unit\ninstead of assuming it;\n- on 20,000 seeded pseudo-random strings drawn from real members of each\nclass, including U+00A0, U+2028, U+2029, the BOM, U+180E, a non-BMP\ncharacter and a lone surrogate;\n- on 37 hand-picked edge cases: the start and end of the string,\nadjacent underscores, CRLF, an opener at the end of a line, a closer at\nthe end of the string, and nesting with bold and single-asterisk italic.\n\nEight literal pins go through `toPlainText`. Four time-bounded tests\nhold 120 KB inputs under 1 s: three single-line shapes and one made of\nfour stretches that each end in `\\r`. They also guard the scan's two\nskips, which no output comparison can see, since a scan that retried\nevery `_` would return the same text, quadratically.\n- **`docs/CHANGELOG.md`**: a dated 2026-10-04 entry at the top of\nPost-Phase-6 deliveries. It supersedes the quality-sweep entry's note\nthat this pass was still quadratic, without rewriting that entry.\n\n**Audit of the rest of `packages/cli/src/format/`.** The bold pattern,\nboth single-asterisk italic patterns, strikethrough, the link scan, the\nheading, table-row and delimiter-cell patterns, the cell split and the\nunescape pass were timed on 66 adversarial shapes at 15, 30, 60 and 120\nKB, in both modes. Before the fix, 8 of the 132 shape-and-mode rows grew\nabout four times per doubling, all of them plain-mode underscore shapes.\nAfter it, all 660 runs, over five layouts, grew linearly. The layouts\nwere one line, four lines, 1 KB lines, and stretches separated by CR or\nby U+2028. The slowest run took 11 ms at 120 KB. The module has no\ninline-code, list or blockquote pass.\n\n## Verification\n\n- `bun test packages/cli/src/format`: 88 pass, 0 fail.\n- `bun test packages/cli/src/format\npackages/cli/src/commands/_agent-brief-cli.test.ts\npackages/cli/src/commands/changelog.test.ts\npackages/cli/src/commands/standup.test.ts\npackages/cli/src/commands/oncall.test.ts\npackages/cli/src/commands/oncall-pushed.test.ts\npackages/cli/src/commands/oncall-pushed.coverage.test.ts`: 202 pass, 0\nfail across 7 files.\n- `bun run preflight:fast`: PASSED, all 34 gates.\n- `bun run typecheck:tests`: ok, 478 known errors baselined, 0 new.\n- `bunx biome check packages/cli/src/format/`: no issues. `bunx\nmarkdownlint-cli2 docs/CHANGELOG.md`: 0 issues.\n\nRed-proofs. Each mutation was restored byte-for-byte and checked with\n`git diff --quiet`:\n\n- With the old regex put back, all four new time tests fail against the\n1 s bound: 40 to 53 s on the three single-line shapes and about 10 s on\nthe four CR-separated stretches. The three existing link time tests\nstill pass.\n- Seven behaviour-changing mutations of the scan each fail the\nequivalence tests: starting the closer search one unit early, abandoning\nthe rest of the text at a line terminator, treating CR, U+2028 or U+2029\nas content, a narrowed whitespace set, a closer lookahead one character\noff, resuming at the closer instead of past it, and dropping the\nopener's no-space check.\n- Removing either skip leaves the output identical, so the equivalence\ntests stay green, but it fails the matching time test. Without the\nline-terminator skip the CR-stretch test fails, and without the\nend-of-text skip the three single-line tests fail.\n- Three class-set mutants each fail the per-code-unit test and nothing\nelse, 87 pass and 1 fail: a hand-written `\\s` that leaves out U+1680,\nU+2000 to U+200A, U+202F and U+205F; a `\\s` that adds U+0085; and a `.`\nthat also refuses U+0085. Making one of that test's five shapes ignore\nits code unit fails its non-vacuity check.\n\n## Caveats\n\n- The timings come from a Windows development machine, partly measured\nwhile it was under other load.\n- The whole `bun test packages/cli/src` suite and the full `bun run\npreflight` were not run locally. The change is confined to pure string\nfunctions in one module, and no test mocks that module.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Performance**\n* Plain-text formatting processes underscore italics more efficiently,\nincluding lines with unmatched underscores.\n* **Formatting**\n* Underscore-italic results remain consistent with the previous behavior\nacross tested inputs.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T09:02:04+03:00",
-          "tree_id": "44cf31a513cb6aaf91a71512671b7fdbe8026723",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/475735ee7c9d54dca0b9d5a605506f420cd20d58"
-        },
-        "date": 1791181404561,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 299.36833350000563,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 298.66331900001313,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.2000656000011,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d",
+          "message": "fix(install): stop a running gateway and replace files all-or-nothing on Windows upgrade (#2225)\n\nPass-2 manual-test findings P2-23 (High) and P2-02.\n\n## P2-23: upgrading while the gateway runs left a mixed-version install\nReproduced live: running `install.ps1 -FromRelease 11.23.0 -Yes` with\nthe gateway up copied the new `nimbus.exe`. It then failed on the locked\n`nimbus-gateway.exe` with a raw `Copy-Item` error, and never copied the\nhelper or `vec0.dll`. In a real upgrade that leaves a new CLI next to an\nold gateway, with no message.\n\n- **Stop first.** `Stop-NimbusForInstall` runs before any file is\ntouched. It finds processes whose executable is in the install dir and\nruns `nimbus stop` through the installed CLI. It waits up to 20 s, then\nwarns and stops what is left forcibly. If anything still runs, it aborts\nwith `Run 'nimbus stop' … Nothing was changed.`\n- **All-or-nothing copy.** `Install-NimbusFilesAtomic` stages every file\nas `<name>.new`, then swaps each through a `<name>.old` rename. If any\nstep fails, it restores the previous files and throws. `.old` files are\nremoved only after every swap succeeds.\n- **No auto-restart.** If the gateway was running, the installer says so\nand tells you to run `nimbus start`. It never launches long-lived\nprocesses, matching `install.sh`.\n- **`install.sh` unchanged.** It already refuses while a gateway runs\nfrom the target dir.\n\n## P2-02\nThe \"About to install\" summary lists `vec0.dll` when it ships.\n\n## Test plan\n- New `scripts/install/windows/running-upgrade.test.ts` (7 tests):\n- Static ordering: the stop runs before the swap, and no binary\n`Copy-Item` runs before the stop.\n- The abort and restart messages are present, and `vec0.dll` is listed.\n- Atomic copy in a temp dir, including a missing source and a locked\ntarget that rolls back.\n- The stop step against a fake `nimbus-gateway.exe`. Cleanup is by pid,\nnever by image name.\n- `install.ps1` parses with 0 errors under `pwsh` and Windows\nPowerShell, and is still ASCII-only.\n- `bun test scripts/install`: 52 pass, 23 skip. 1 fail: the PS 5.1\ngpg-stderr test in `install-remote-windows.test.ts`, which fails the\nsame way on `main` on this machine.\n- `bun run preflight:fast`: passed.\n\nDocs: the install page's \"Re-running the installer\" paragraph. Part of\nthe pass-2 fix batch; the CHANGELOG entry lands in the batch's docs PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* The Windows installer now stops Nimbus processes running from the\ninstallation directory before replacing files. If they cannot be\nstopped, installation aborts without changing files.\n* If file replacement fails, the installer restores the previous files.\nStaging failures also leave the installation unchanged.\n* **Documentation**\n* Clarified that the Windows installer does not restart the gateway; run\n`nimbus start` afterward if needed. The `install.sh` installer also\nleaves files unchanged when a gateway is running from its installation\ndirectory.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-29T16:58:27Z",
+          "tree_id": "4b9893358cfd0ed10e1a2741d067c51244cbb0bb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d"
+        },
+        "date": 1795972184972,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 266.5115789999978,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 267.6996870500021,
             "unit": "ms"
           }
         ]
