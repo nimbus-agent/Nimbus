@@ -23,7 +23,12 @@ function repairVecOrphans(db: Database): RepairOutcome {
   const action: RepairAction = "vec_orphan_delete";
   try {
     let total = 0;
-    for (const table of ["vec_items_384", "vec_items_1536"]) {
+    // Each vec table allocates its own rowids, so a row is referenced only by a chunk of the SAME
+    // dimension: a 384 chunk's vec_rowid says nothing about vec_items_1536.
+    for (const [table, dims] of [
+      ["vec_items_384", 384],
+      ["vec_items_1536", 1536],
+    ] as const) {
       const exists = db
         .query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
         .get(table);
@@ -33,9 +38,11 @@ function repairVecOrphans(db: Database): RepairOutcome {
       const orphans = db
         .query(
           `SELECT v.rowid FROM ${table} v
-           WHERE v.rowid NOT IN (SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL)`,
+           WHERE v.rowid NOT IN (
+             SELECT vec_rowid FROM embedding_chunk WHERE vec_rowid IS NOT NULL AND dims = ?
+           )`,
         )
-        .all() as Array<{ rowid: number }>;
+        .all(dims) as Array<{ rowid: number }>;
       const ids = orphans.map((r) => r.rowid);
       total += ids.length;
       db.transaction(() => {
