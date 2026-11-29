@@ -877,7 +877,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     });
   }, 60_000);
 
-  test("nimbus approvals <id> with no terminal exits 1 and sends nothing to the gateway", async () => {
+  test("nimbus approvals <id> with no terminal exits 2 and sends nothing to the gateway", async () => {
     const id = await propose("no-tty", "e2e-queue-agent");
     // Point the CLI at THIS gateway through a throwaway data dir that holds only its state file.
     const home = mkdtempSync(join(tmpdir(), "nimbus-approvals-cli-"));
@@ -922,8 +922,8 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
         env,
       });
       const [stderr, code] = await Promise.all([new Response(p.stderr).text(), p.exited]);
-      expect(code).toBe(1);
-      expect(stderr).toContain("requires an interactive terminal");
+      expect(code).toBe(2);
+      expect(stderr).toContain("needs an interactive terminal for owner approval");
       // No approve reached the gateway: the proposal still waits.
       expect(await agent.call("capture.state", { id })).toMatchObject({ state: "proposed" });
       const owner = await openConnection("cli", "human");
