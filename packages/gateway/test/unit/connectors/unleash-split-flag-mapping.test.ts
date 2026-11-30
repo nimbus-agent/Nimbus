@@ -57,6 +57,21 @@ describe("mapUnleashFeatureToItem", () => {
     expect(mapUnleashFeatureToItem({ type: "release" }, UCTX)).toBeNull();
     expect(mapUnleashFeatureToItem("x", UCTX)).toBeNull();
   });
+
+  test("updated_at comes only from changedAtMs, never lastSeenAt or createdAt; environments sorted", () => {
+    const raw = {
+      name: "f",
+      createdAt: "2026-01-01T00:00:00Z",
+      lastSeenAt: "2026-11-29T00:00:00Z",
+      environments: [{ name: "production" }, { name: "dev" }, { enabled: true }, "x"],
+    };
+    expect(mapUnleashFeatureToItem(raw, UCTX)?.metadata).toMatchObject({
+      updated_at: null,
+      environments: ["dev", "production"],
+    });
+    const changedAtMs = new Map([["f", 99]]);
+    expect(mapUnleashFeatureToItem(raw, { ...UCTX, changedAtMs })?.metadata["updated_at"]).toBe(99);
+  });
 });
 
 describe("mapSplitToItem", () => {
@@ -86,6 +101,18 @@ describe("mapSplitToItem", () => {
     expect(mapSplitToItem({ name: "s", tags: {} }, SCTX)?.metadata["tags"]).toEqual([]);
     expect(mapSplitToItem({ description: "d" }, SCTX)).toBeNull();
     expect(mapSplitToItem(null, SCTX)).toBeNull();
+  });
+
+  test("writes updated_at and environments from changes, null and [] without", () => {
+    const changes = new Map([["s", { updatedAtMs: 5, environments: ["Prod"] }]]);
+    const row = mapSplitToItem({ name: "s", creationTime: 1 }, { ...SCTX, changes });
+    expect(row?.metadata).toMatchObject({ updated_at: 5, environments: ["Prod"] });
+    // The change time never moves modifiedAt (creation time, as before).
+    expect(row?.modifiedAt).toBe(1);
+    expect(mapSplitToItem({ name: "s" }, SCTX)?.metadata).toMatchObject({
+      updated_at: null,
+      environments: [],
+    });
   });
 });
 

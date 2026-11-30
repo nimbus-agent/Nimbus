@@ -1,3 +1,4 @@
+import type { FlagChange } from "./flag-change.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
@@ -5,6 +6,8 @@ export interface SplitMappingContext {
   readonly workspaceId: string;
   readonly workspaceName: string;
   readonly syncedAt: number;
+  /** Per split name: the latest per-environment `lastUpdateTime` and the environments it has. */
+  readonly changes?: ReadonlyMap<string, FlagChange>;
 }
 
 /** No canonical URL: Split's web app routes by organisation and environment ids the list lacks. */
@@ -31,7 +34,8 @@ function nameOf(v: unknown): string | null {
 
 /**
  * One split (feature flag) DEFINITION from `GET /splits/ws/{workspaceId}`: name, description,
- * traffic type, tags, rollout status and creation time. Per-environment treatments, rules and the
+ * traffic type, tags, rollout status and creation time, plus the latest `lastUpdateTime` across its
+ * environments as `updated_at` (from `ctx.changes`). Per-environment treatments, rules and the
  * killed state are not indexed (they are read live with `split_definition_get`).
  */
 export function mapSplitToItem(raw: unknown, ctx: SplitMappingContext): SplitMappedRow | null {
@@ -54,6 +58,8 @@ export function mapSplitToItem(raw: unknown, ctx: SplitMappingContext): SplitMap
     workspace_id: ctx.workspaceId,
     workspace_name: ctx.workspaceName,
     created_at: createdAtMs,
+    updated_at: ctx.changes?.get(name)?.updatedAtMs ?? null,
+    environments: ctx.changes?.get(name)?.environments ?? [],
   };
 
   return {

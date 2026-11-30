@@ -104,6 +104,8 @@ export type ConnectorMeshSyncableOptions = {
   briefingSnapshotIntervalMinutes?: () => number;
   /** `[finops] max_series`, read per sync (Phase 10 FO2); absent means 500. */
   finops?: FinopsSyncOptions;
+  /** `[ci.service.*] feature_flags`, read per sync, for Unleash's bound-flag change times. */
+  flagBindings?: Parameters<typeof registerFlagSyncables>[2];
 };
 
 export function registerConnectorMeshSyncables(
@@ -111,6 +113,7 @@ export function registerConnectorMeshSyncables(
   connectorMesh: LazyConnectorMesh,
   options: ConnectorMeshSyncableOptions,
 ): void {
+  const phase3 = () => connectorMesh.ensurePhase3BundleRunning();
   const snapshotInterval =
     options.briefingSnapshotIntervalMinutes === undefined
       ? {}
@@ -338,17 +341,9 @@ export function registerConnectorMeshSyncables(
       ensureSonarqubeMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  syncScheduler.register(
-    createSemgrepSyncable({
-      ensureSemgrepMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createWizSyncable({
-      ensureWizMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  registerFlagSyncables(syncScheduler, () => connectorMesh.ensurePhase3BundleRunning());
+  syncScheduler.register(createSemgrepSyncable({ ensureSemgrepMcpRunning: phase3 }));
+  syncScheduler.register(createWizSyncable({ ensureWizMcpRunning: phase3 }));
+  registerFlagSyncables(syncScheduler, phase3, options.flagBindings);
   syncScheduler.register(
     createArgocdSyncable({
       ensureArgocdMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),

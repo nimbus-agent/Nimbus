@@ -14,13 +14,15 @@ export async function connectorFetch(
   url: string,
   init: RequestInit = {},
   fetchFn: FetchFn = globalThis.fetch as FetchFn,
+  /** What a failure log names instead of `url`, when the URL carries a key (a Flagsmith environment key). */
+  logUrl: string = url,
 ): Promise<FetchOutcome> {
   await ctx.rateLimiter.acquire(serviceId);
   const res = await fetchFn(url, init);
   const text = await res.text();
   const bytes = text.length;
   if (!res.ok) {
-    ctx.logger.warn({ serviceId, status: res.status, url }, "connector fetch failed");
+    ctx.logger.warn({ serviceId, status: res.status, url: logUrl }, "connector fetch failed");
     return { kind: "http_error", bytes, status: res.status };
   }
   try {

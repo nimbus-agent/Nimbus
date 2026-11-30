@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import pino from "pino";
 import {
   createSplitSyncable,
+  SPLIT_MAX_ENVIRONMENTS,
   SPLIT_MAX_PAGES_PER_WORKSPACE,
   SPLIT_MAX_WORKSPACES,
 } from "../../../src/connectors/split-sync.ts";
@@ -29,6 +30,12 @@ interface FakeConfig {
   workspacesRaw?: string;
   /** Answer a workspace's split pages with this HTTP status. */
   splitsStatusFor?: Record<string, number>;
+  /** `GET /environments/ws/{ws}` bodies by workspace id (absent: 404). */
+  environmentsByWorkspace?: Record<string, unknown>;
+  /** Per-environment definitions by `<ws>/<envId>`; a number answers with that HTTP status. */
+  definitionsByEnv?: Record<string, unknown[] | number>;
+  /** Requests whose path matches are rejected (a network failure), never answered. */
+  rejectPath?: RegExp;
 }
 
 interface Harness {
@@ -68,6 +75,28 @@ function startHarness(config: FakeConfig): Harness {
           totalCount: config.workspaces.length,
         });
       }
+      const envList = /^\/internal\/api\/v2\/environments\/ws\/([^/]+)$/.exec(u.pathname);
+      if (envList !== null) {
+        const body = config.environmentsByWorkspace?.[decodeURIComponent(envList[1] ?? "")];
+        return body === undefined ? new Response("nf", { status: 404 }) : Response.json(body);
+      }
+      const defs = /^\/internal\/api\/v2\/splits\/ws\/([^/]+)\/environments\/([^/]+)$/.exec(
+        u.pathname,
+      );
+      if (defs !== null) {
+        const key = `${decodeURIComponent(defs[1] ?? "")}/${decodeURIComponent(defs[2] ?? "")}`;
+        const all = config.definitionsByEnv?.[key];
+        if (all === undefined) return new Response("nf", { status: 404 });
+        if (typeof all === "number") return new Response("error", { status: all });
+        const offset = Number(u.searchParams.get("offset") ?? "0");
+        const limit = Number(u.searchParams.get("limit") ?? "20");
+        return Response.json({
+          objects: all.slice(offset, offset + limit),
+          offset,
+          limit,
+          totalCount: all.length,
+        });
+      }
       const m = /^\/internal\/api\/v2\/splits\/ws\/([^/]+)$/.exec(u.pathname);
       if (m !== null) {
         const wsId = decodeURIComponent(m[1] ?? "");
@@ -91,11 +120,13 @@ function startHarness(config: FakeConfig): Harness {
   const vault = createMockVault();
   const originalFetch = globalThis.fetch;
   const fakeBase = `http://${server.hostname}:${String(server.port)}`;
-  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
-    originalFetch(
-      requestUrl(input).replace("https://api.split.io", fakeBase),
-      init,
-    )) as typeof fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = requestUrl(input);
+    if (config.rejectPath?.test(new URL(url).pathname) === true) {
+      return Promise.reject(new TypeError("network down"));
+    }
+    return originalFetch(url.replace("https://api.split.io", fakeBase), init);
+  }) as typeof fetch;
   return {
     vault,
     db,
@@ -128,6 +159,15 @@ function split(name: string, over: Record<string, unknown> = {}): Record<string,
     tags: [{ name: "checkout" }, { name: "beta" }],
     ...over,
   };
+}
+
+function metaOf(h: Harness, externalId: string): Record<string, unknown> {
+  const row = h.db
+    .query<{ metadata: string }, [string]>(
+      "SELECT metadata FROM item WHERE service = 'split' AND external_id = ?",
+    )
+    .get(externalId);
+  return JSON.parse(row?.metadata ?? "{}") as Record<string, unknown>;
 }
 
 const syncable = () => createSplitSyncable({ ensureSplitMcpRunning: async () => {} });
@@ -261,7 +301,7 @@ describe("split-sync against a Bun.serve fake Admin API", () => {
     });
     await h.vault.set("split.api_key", "fake-split-key");
     expect((await syncable().sync(h.ctx, null)).itemsUpserted).toBe(1);
-    const bad = h.requests.filter((r) => r.path.endsWith("/ws-bad"));
+    const bad = h.requests.filter((r) => r.path.endsWith("/splits/ws/ws-bad"));
     expect(bad).toHaveLength(1);
   });
 
@@ -273,5 +313,104 @@ describe("split-sync against a Bun.serve fake Admin API", () => {
     const result = await syncable().sync(h.ctx, null);
     expect(result.itemsUpserted).toBe(0);
     expect(result.cursor?.startsWith("nimbus-split1:")).toBe(true);
+  });
+  test("reads each environment's definitions and records the latest lastUpdateTime per split", async () => {
+    h = startHarness({
+      workspaces: [{ id: "ws1", name: "W" }],
+      splitsByWorkspace: { ws1: [split("checkout"), split("idle")] },
+      environmentsByWorkspace: {
+        ws1: [
+          { id: "e1", name: "Production" },
+          { id: "e2", name: "Staging" },
+        ],
+      },
+      definitionsByEnv: {
+        "ws1/e1": [{ name: "checkout", lastUpdateTime: 1000 }],
+        "ws1/e2": [{ name: "checkout", lastUpdateTime: 3000 }],
+      },
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    expect((await syncable().sync(h.ctx, null)).itemsUpserted).toBe(2);
+    for (const r of h.requests) expect(r.auth).toBe("Bearer fake-split-key");
+    const defPage = h.requests.find((r) => r.path.endsWith("/environments/e1"));
+    expect(defPage?.search.get("limit")).toBe("50");
+    expect(metaOf(h, "ws1:checkout")).toMatchObject({
+      updated_at: 3000,
+      environments: ["Production", "Staging"],
+    });
+    // A split with no definition in any environment has no recorded change time.
+    expect(metaOf(h, "ws1:idle")).toMatchObject({ updated_at: null, environments: [] });
+  });
+
+  test("a failing environment list leaves updated_at null and still indexes the split", async () => {
+    h = startHarness({
+      workspaces: [{ id: "ws1", name: "W" }],
+      splitsByWorkspace: { ws1: [split("checkout")] },
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    expect((await syncable().sync(h.ctx, null)).itemsUpserted).toBe(1);
+    expect(metaOf(h, "ws1:checkout")).toMatchObject({ updated_at: null, environments: [] });
+  });
+
+  test("a failing environment page keeps the times other environments gave", async () => {
+    h = startHarness({
+      workspaces: [{ id: "ws1", name: "W" }],
+      splitsByWorkspace: { ws1: [split("checkout")] },
+      environmentsByWorkspace: { ws1: { objects: [{ id: "e1", name: "Prod" }, { id: "e2" }] } },
+      definitionsByEnv: { "ws1/e1": 500, "ws1/e2": [{ name: "checkout", lastUpdateTime: 7 }] },
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    await syncable().sync(h.ctx, null);
+    // An environment with no name is named by its id.
+    expect(metaOf(h, "ws1:checkout")).toMatchObject({ updated_at: 7, environments: ["e2"] });
+  });
+
+  test("environments past SPLIT_MAX_ENVIRONMENTS are not read; a non-numeric time is ignored", async () => {
+    const envs = Array.from({ length: SPLIT_MAX_ENVIRONMENTS + 1 }, (_, i) => ({
+      id: `e${String(i)}`,
+      name: `E${String(i)}`,
+    }));
+    h = startHarness({
+      workspaces: [{ id: "ws1", name: "W" }],
+      splitsByWorkspace: { ws1: [split("checkout")] },
+      environmentsByWorkspace: { ws1: envs },
+      definitionsByEnv: {
+        "ws1/e0": [{ name: "checkout", lastUpdateTime: "soon" }],
+        [`ws1/e${String(SPLIT_MAX_ENVIRONMENTS)}`]: [{ name: "checkout", lastUpdateTime: 9 }],
+      },
+    });
+    await h.vault.set("split.api_key", "fake-split-key");
+    await syncable().sync(h.ctx, null);
+    const read = h.requests.filter((r) => /\/environments\/e\d+$/.test(r.path));
+    expect(read).toHaveLength(SPLIT_MAX_ENVIRONMENTS);
+    expect(metaOf(h, "ws1:checkout")).toMatchObject({ updated_at: null, environments: ["E0"] });
+  });
+
+  test("a rejected change-time request never stops split indexing", async () => {
+    for (const rejectPath of [/\/environments\/ws\//, /\/environments\/e1$/]) {
+      h?.cleanup();
+      h = startHarness({
+        workspaces: [
+          { id: "ws1", name: "W" },
+          { id: "ws2", name: "V" },
+        ],
+        splitsByWorkspace: { ws1: [split("checkout")], ws2: [split("later")] },
+        environmentsByWorkspace: {
+          ws1: [
+            { id: "e1", name: "P" },
+            { id: "e2", name: "S" },
+          ],
+        },
+        definitionsByEnv: { "ws1/e2": [{ name: "checkout", lastUpdateTime: 5 }] },
+        rejectPath,
+      });
+      await h.vault.set("split.api_key", "fake-split-key");
+      expect((await syncable().sync(h.ctx, null)).itemsUpserted).toBe(2);
+    }
+    // The last run rejected only e1: e2's time still counts.
+    expect(metaOf(h as Harness, "ws1:checkout")).toMatchObject({
+      updated_at: 5,
+      environments: ["S"],
+    });
   });
 });

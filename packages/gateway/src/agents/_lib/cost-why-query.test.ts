@@ -249,11 +249,11 @@ describe("selectCostChangeContext", () => {
     function flag(
       project: string,
       key: string,
-      updatedAt: number | null,
+      updatedAt: number | string | null,
       opts: { service?: string; envs?: string[]; modifiedAt?: number } = {},
     ): void {
       item({
-        id: `ld-${project}-${key}`,
+        id: `${opts.service ?? "launchdarkly"}-${project}-${key}`,
         type: "feature_flag",
         service: opts.service ?? "launchdarkly",
         externalId: `${project}:${key}`,
@@ -261,9 +261,9 @@ describe("selectCostChangeContext", () => {
         meta: { key, environments: opts.envs ?? ["production", "test"], updated_at: updatedAt },
       });
       if (opts.modifiedAt !== undefined)
-        db.run("UPDATE item SET modified_at = ? WHERE external_id = ?", [
+        db.run("UPDATE item SET modified_at = ? WHERE id = ?", [
           opts.modifiedAt,
-          `${project}:${key}`,
+          `${opts.service ?? "launchdarkly"}-${project}-${key}`,
         ]);
     }
     function withFlags(
@@ -339,22 +339,72 @@ describe("selectCostChangeContext", () => {
       expect(ctx?.flagsTruncated).toBe(3);
     });
 
-    test("non-LaunchDarkly bindings show a stated gap once per service and list nothing", () => {
-      flag("web", "a", SPIKE, { service: "unleash" });
+    test("lists bound Unleash, Split and Flagsmith flags beside LaunchDarkly, newest first", () => {
+      flag("web", "ld", SPIKE);
+      flag("web", "un", SPIKE + HOUR, { service: "unleash", envs: ["production"] });
+      flag("ws", "sp", SPIKE + 2 * HOUR, { service: "split", envs: ["Prod"] });
+      flag("7", "fs", SPIKE + 3 * HOUR, { service: "flagsmith", envs: ["Development"] });
       const ctx = run([
+        { service: "launchdarkly", project: "web", flag: null },
         { service: "unleash", project: "web", flag: null },
-        { service: "unleash", project: "web", flag: "a" },
+        { service: "split", project: "ws", flag: "sp" },
+        { service: "flagsmith", project: "7", flag: null },
+      ]);
+      expect(ctx?.flags.map((f) => [f.service, f.key])).toEqual([
+        ["flagsmith", "fs"],
+        ["split", "sp"],
+        ["unleash", "un"],
+        ["launchdarkly", "ld"],
+      ]);
+      expect(ctx?.flags[1]).toEqual({
+        service: "split",
+        key: "sp",
+        name: "Flag sp",
+        changedAtMs: SPIKE + 2 * HOUR,
+        environments: ["Prod"],
+      });
+    });
+
+    test("a binding matches only its own service", () => {
+      flag("web", "a", SPIKE, { service: "unleash" });
+      const ctx = run([{ service: "split", project: "web", flag: null }]);
+      expect(ctx?.flags).toEqual([]);
+      expect(ctx?.gaps.some((g) => g.includes("no recorded change time"))).toBe(false);
+    });
+
+    test("bound flags with no recorded change time are counted, not listed", () => {
+      flag("web", "a", null, { service: "unleash" });
+      flag("web", "b", "soon", { service: "unleash" });
+      flag("web", "c", SPIKE, { service: "unleash" });
+      flag("web", "d", null, { service: "split" });
+      const one = run([{ service: "unleash", project: "web", flag: "a" }]);
+      expect(one?.flags).toEqual([]);
+      expect(one?.gaps).toContain("1 bound flag has no recorded change time");
+      const ctx = run([{ service: "unleash", project: "web", flag: null }]);
+      expect(ctx?.flags.map((f) => f.key)).toEqual(["c"]);
+      expect(ctx?.gaps).toContain("2 bound flags have no recorded change time");
+    });
+
+    test("an item whose metadata is not JSON counts as no recorded change time", () => {
+      flag("web", "a", SPIKE, { service: "unleash" });
+      db.run("UPDATE item SET metadata = ? WHERE id = ?", ["{not json", "unleash-web-a"]);
+      const ctx = run([{ service: "unleash", project: "web", flag: null }]);
+      expect(ctx?.flags).toEqual([]);
+      expect(ctx?.gaps).toContain("1 bound flag has no recorded change time");
+    });
+
+    test("a Flagsmith binding adds the override sentence; others do not; the LaunchDarkly-only gap is gone", () => {
+      const others = run([
+        { service: "unleash", project: "web", flag: null },
         { service: "split", project: "ws", flag: null },
       ]);
-      expect(ctx?.flags).toEqual([]);
-      expect(ctx?.gaps).toContain(
-        "flag changes are recorded for LaunchDarkly only; unleash bindings show no changes",
+      expect(others?.gaps.some((g) => g.includes("LaunchDarkly only"))).toBe(false);
+      expect(others?.gaps.some((g) => g.startsWith("Flagsmith"))).toBe(false);
+      expect(others?.gaps).toContain("only the latest change of each flag is known");
+      const fs = run([{ service: "flagsmith", project: "7", flag: null }]);
+      expect(fs?.gaps).toContain(
+        "Flagsmith segment and identity overrides are not read, and a Flagsmith time can be when a change was authored or versioned rather than when it took effect",
       );
-      expect(ctx?.gaps).toContain(
-        "flag changes are recorded for LaunchDarkly only; split bindings show no changes",
-      );
-      expect(ctx?.gaps.filter((g) => g.includes("unleash"))).toHaveLength(1);
-      expect(ctx?.gaps).not.toContain("only the latest change of each flag is known");
     });
 
     test("a LaunchDarkly binding beside another service keeps the latest-change line", () => {
