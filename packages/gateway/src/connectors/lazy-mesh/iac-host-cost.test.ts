@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { withCostContext } from "./iac-host-cost.ts";
-import type { IacHost } from "./iac-runner-types.ts";
+import type { IacHost } from "./iac-runner.ts";
 
 function host(): IacHost & { calls: string[] } {
   const calls: string[] = [];

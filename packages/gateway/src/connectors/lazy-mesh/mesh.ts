@@ -16,7 +16,7 @@ import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
-import { type IacCostContext, withCostContext } from "./iac-runner/iac-host-cost.ts";
+import { type IacCostContext, withCostContext } from "./iac-host-cost.ts";
 import { type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
 import { LAZY_MESH } from "./keys.ts";
 import type { LazyConnectorMeshOptions } from "./mesh/ctor-args.ts";

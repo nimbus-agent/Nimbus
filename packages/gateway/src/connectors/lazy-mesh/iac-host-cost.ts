@@ -1,8 +1,8 @@
 // Phase 8 S5b: attaches the owner's cost-history reader to the IaC host the dispatcher settles
 // Terraform plans through, without touching `iac-runner.ts` (at its size-baseline ceiling).
 
-import type { PlanResource } from "../../connector-writes/iac-plan-preview.ts";
-import type { IacHost } from "./iac-runner-types.ts";
+import type { PlanResource } from "../connector-writes/iac-plan-preview.ts";
+import type { IacHost } from "./iac-runner.ts";
 
 export type IacCostContext = (resources: readonly PlanResource[]) => string | undefined;
 

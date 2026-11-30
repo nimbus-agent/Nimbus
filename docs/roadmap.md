@@ -1715,7 +1715,7 @@ Cross-cutting UX improvements that apply to every agent surface the project ship
 
 - [ ] **Data FinOps attribution** [NEW] *(moved from Phase 7 on 2026-11-27, owner ruling of 2026-11-26 in the Cost Pack spec)* *(moved from Phase 10 on 2026-11-23, owner ruling 12)* — correlate Snowflake, BigQuery and Databricks query cost with the notebook, Airflow task, dbt run or user that triggered it, from the local index.
 - [ ] **Further FinOps and sustainability connectors** [NEW] *(moved from Phase 7 on 2026-11-27, owner ruling of 2026-11-26 in the Cost Pack spec)* *(moved from Phase 10 on 2026-11-23, owner ruling 13)* — CloudHealth (VMware Tanzu), Flexera/Spot, Cloud Carbon Footprint, Climatiq and Watershed, feeding the cost series and the SRE loop's lower-carbon recommendations.
-- [ ] **Cost in the approval** [NEW] *(moved from Phase 7 on 2026-11-27, owner ruling of 2026-11-26 in the Cost Pack spec)* — the infrastructure apply preview shows the plan's cost change.
+- [ ] **Cost in the approval** [NEW] *(moved from Phase 7 on 2026-11-27, owner ruling of 2026-11-26 in the Cost Pack spec)* — the infrastructure apply preview shows the plan's cost change. *Progress (2026-11-30, Phase 8 S5b): the default — the owner's own cost history beside each service the plan changes, never a delta (owner ruling P8-4 as revised: cost lines hold no per-resource cost) — ships as the `Cost context` Prepared field; the Infracost opt-in for a real delta stays open.*
 
 <a id="phase-8-stretch"></a>
 

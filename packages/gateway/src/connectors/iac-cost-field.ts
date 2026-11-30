@@ -4,7 +4,7 @@
 // renderer. A reader that throws costs the owner the field, never the approval.
 
 import type { SettledWrite } from "../engine/bound-write-capabilities.ts";
-import type { IacCostContext } from "./lazy-mesh/iac-runner/iac-host-cost.ts";
+import type { IacCostContext } from "./lazy-mesh/iac-host-cost.ts";
 
 export const COST_CONTEXT_LABEL = "Cost context";
 

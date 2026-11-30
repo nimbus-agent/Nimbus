@@ -17,7 +17,7 @@ import type { UserMcpConnectorRow } from "../../user-mcp-store.ts";
 import type { WriteDirDeps } from "../../write-dir-rules.ts";
 import type { CreateExtensionClient } from "../extension-slot.ts";
 import type { ExtensionSlotSource } from "../extension-slot-source.ts";
-import type { IacCostContext } from "../iac-runner/iac-host-cost.ts";
+import type { IacCostContext } from "../iac-host-cost.ts";
 import type { IacRunnerDeps } from "../iac-runner.ts";
 import type { DailyNoteGrantDeps } from "../obsidian-daily-note-grant.ts";
 import type { ObsidianGrantLedgerStore } from "../obsidian-grant-ledger.ts";
