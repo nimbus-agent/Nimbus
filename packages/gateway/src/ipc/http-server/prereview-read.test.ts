@@ -133,6 +133,18 @@ describe("POST /v1/prereview", () => {
     expect(res.headers.get("allow")).toBe("POST");
   });
 
+  test("an unexpected failure is a JSON 500, never Bun's error page", async () => {
+    const db = seeded();
+    db.close();
+    const res = await handlePrereviewRead(
+      post(JSON.stringify({ url: prUrl("acme/app", 100) })),
+      db,
+      OPTS,
+    );
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe("prereview_failed");
+  });
+
   test("is not on the write allowlist", () => {
     expect(WRITE_ROUTE_ALLOWLIST.some((r) => r.endsWith(" /v1/prereview"))).toBe(false);
   });

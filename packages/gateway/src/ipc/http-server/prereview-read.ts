@@ -59,6 +59,8 @@ export async function handlePrereviewRead(
         MISS_STATUS[e.reason],
       );
     }
-    throw e;
+    // Anything else (a SQLite read failure) is the gateway's problem, not the caller's: a plain JSON
+    // 500, never Bun's default error page, which in development shows stack traces and file paths.
+    return json({ error: "prereview_failed" }, 500);
   }
 }
