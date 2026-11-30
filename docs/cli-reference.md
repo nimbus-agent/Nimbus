@@ -1876,6 +1876,17 @@ A LaunchDarkly flag is stale when it is on in every environment and unchanged fo
 stale_after_days = 90
 ```
 
+### `nimbus services list|show`
+
+Your services, from the local index only (Phase 8 S1d-1): every service declared in `nimbus.toml` (`[ci.service.<id>]` / `[metrics.dora.<id>]`), and every Backstage Component found in a `catalog-info.yaml` of a fetched repository.
+
+```bash
+nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|catalog-info|CODEOWNERS] [--limit N] [--json]
+nimbus services show <id> [--json]
+```
+
+Each owner is printed with where it came from: a `catalog-info.yaml` Component's `spec.owner` first, else the catch-all rules of the repository's CODEOWNERS. A declared service whose repositories have not been fetched yet shows `— (CODEOWNERS not fetched)`, not "none"; the repository files are fetched by the GitHub and GitLab syncs (at most every six hours per repository), and the list ends with how many declared services are still waiting. `--owned-by` matches case-insensitively, by a full owner (`group:default/payments-team`, `@acme/payments`) or a Backstage ref's name (`payments-team`). `--declared` lists only `nimbus.toml` services; `--source` only services with a field from that source. A list cut by `--limit` says `showing N of M`. `show` of an unknown id exits 1.
+
 ### `nimbus statuspage draft`
 
 A static status page generated from the local index, for you to review and publish. It writes ONE local HTML file and does nothing else: no upload, no network, no connector call, no model, no HITL action. Publishing is your act.

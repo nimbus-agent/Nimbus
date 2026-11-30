@@ -24,6 +24,15 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reason:
       "boundRepoUrns reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
   },
+  // ── servicecatalog/service-view.ts (Phase 8 S1d-1) ───────────────────────────────────────
+  {
+    file: "packages/gateway/src/servicecatalog/service-view.ts",
+    key: "service",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "declaredDrafts reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
+  },
   // ── prreview/ ────────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/prreview/prreview-build.ts",
