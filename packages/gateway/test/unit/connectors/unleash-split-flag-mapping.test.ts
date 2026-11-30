@@ -87,6 +87,18 @@ describe("mapSplitToItem", () => {
     expect(mapSplitToItem({ description: "d" }, SCTX)).toBeNull();
     expect(mapSplitToItem(null, SCTX)).toBeNull();
   });
+
+  test("writes updated_at and environments from changes, null and [] without", () => {
+    const changes = new Map([["s", { updatedAtMs: 5, environments: ["Prod"] }]]);
+    const row = mapSplitToItem({ name: "s", creationTime: 1 }, { ...SCTX, changes });
+    expect(row?.metadata).toMatchObject({ updated_at: 5, environments: ["Prod"] });
+    // The change time never moves modifiedAt (creation time, as before).
+    expect(row?.modifiedAt).toBe(1);
+    expect(mapSplitToItem({ name: "s" }, SCTX)?.metadata).toMatchObject({
+      updated_at: null,
+      environments: [],
+    });
+  });
 });
 
 describe("unleashSyncRoot (the connector's URL rule)", () => {
