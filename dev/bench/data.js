@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796033184842,
+  "lastUpdate": 1796034968559,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a00d70d8cc0bda237379f7a1eddb9babee2c47f7",
-          "message": "fix(deps): override @modelcontextprotocol client/core/server to the patched 2.2 line (#1624)\n\n## Summary\n\nGHSA-6qxp-vccf-f47h / CVE-2026-104850 is a high-severity advisory\npublished 2026-10-06. The MCP TypeScript SDK OAuth client could send\ncredentials to an authorization server chosen by the MCP server. It\naffects `@modelcontextprotocol/client` >=2.0.0 <2.2.0. It turned the\nrequired `Dependency audit` and `Trivy vulnerability scan` checks red on\n`main` and on every open PR.\n\n`@mastra/mcp` 2.1.2 is its latest release, and it pins EXACT\n`@modelcontextprotocol/{client,core,node,server}` 2.0.0. No upgrade\nwithin the declared ranges fixes it, so the fix is a root `overrides`\npin.\n\n## Versions\n\n| package | before | after |\n| --- | --- | --- |\n| `@modelcontextprotocol/client` | 2.0.0 | **2.2.0** (depends on core\n2.2.0 exactly) |\n| `@modelcontextprotocol/core` | 2.0.0 | **2.2.0** |\n| `@modelcontextprotocol/server` | 2.0.0 | **2.2.0** (depends on core\n2.2.0 exactly) |\n| `@modelcontextprotocol/node` | 2.0.0 | 2.0.0, unchanged |\n| `@modelcontextprotocol/ext-apps` | 2.0.3 | 2.0.3, unchanged |\n\n`@modelcontextprotocol/node` is deliberately not overridden. It has no\n2.2 release, and 2.1.1 peers `server ^2.3.0`, which conflicts with the\n2.2 line. node 2.0.0 does not depend on `core` at all, its `server\n^2.0.0` peer is met by 2.2.0, and it is outside the advisory range.\n`ext-apps` peers `^2.0.0` on client/core/server, which is also met.\nAfter `bun install --force` exactly ONE copy each of client, core and\nserver is installed, all 2.2.0, per `ls node_modules/.bun | grep\n'^@modelcontextprotocol+'`.\n\nNo workspace manifest declares any of these packages directly.\n`packages/cli` declares only the separate v1\n`@modelcontextprotocol/sdk`, which is untouched.\n\n## Verification, Windows 11 dev machine\n\n- The CI `bun audit` step reproduced, `bun audit --audit-level high`\nplus the `advisory-ignore-args.ts` ignores: **exit 0**, with no\n`@modelcontextprotocol/*` finding.\n- `bun run audit:override-drift`: OK.\n- `bun test packages/gateway packages/cli scripts`, the exact CI command\nin one process: **27523 pass, 95 skip, 0 fail**, 27618 tests across 1849\nfiles in 427.6s. That suite includes the lazy-mesh and chatops tests\nthat drive real MCP clients through `@mastra/mcp`.\n- `bun run typecheck`: clean. `bun run typecheck:tests`: ok, 478\nbaselined, 0 new.\n- `bun run preflight:fast`: PASSED.\n- `bun run build`: exit 0. The gateway compiles with `bun build\n--compile` into `nimbus-gateway.exe`, and the CLI and docs build too.\n\n## Not fixed here: `audit:advisories` is still red\n\n`Dependency audit` runs `bun audit` first, and its failure hid the next\nstep. With `bun audit` green, `bun run audit:advisories` fails on four\nLOW/MODERATE advisories. Those are unrelated to this change and are\npresent on `main` too:\n\n- `katex` GHSA-238p-pmpm-9mq7, low. The fix is 0.18.2, but\n`micromark-extension-math` requires `^0.16`.\n- `postcss-selector-parser` GHSA-rj75-hqrm-r3gf, moderate. The fix is\n7.1.6, but `postcss-nested` requires `^6.1.1`.\n- `smol-toml` GHSA-r4xh-jqrq-34v2, moderate. 1.9.0 is published, but\n`markdownlint-cli2` pins 1.8.0 exactly.\n- `sprintf-js` GHSA-hp3w-g68c-fv3c, moderate. No patched release exists,\nsince <=1.1.3 is affected and 1.1.3 is the latest.\n\nEach needs an override or a dated row in `accepted-advisories.ts`. That\nis an owner decision, so this PR does not make one. The required check\nstays red until those are handled, either here or in a follow-up.\n\n## Follow-up\n\nDrop the three `@modelcontextprotocol/*` overrides once `@mastra/mcp`\nships a release whose pins are at or above the fixed 2.2.0 line.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated the versions of internal components used by the app. This\nupdate does not add or remove user-facing features, and no changes to\nthe app’s visible behavior are included.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-07T16:06:13Z",
-          "tree_id": "b9b2c938dab0c4182ee04b8869d272cd4eb70f85",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a00d70d8cc0bda237379f7a1eddb9babee2c47f7"
-        },
-        "date": 1791389929096,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 362.05049214999525,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 350.51176780000316,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 206.56208260000275,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "1139424449@qq.com",
+            "name": "sakaintp",
+            "username": "sakaintp"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8ef2edda3136e0027fe59145921735ad106bb468",
+          "message": "fix(gateway): request Jenkins fullName in job trees (#2254)\n\n## Summary\n\n- Request Jenkins' case-sensitive `fullName` field at all four levels of\nthe jobs API tree.\n- Add a regression test with a fake response that only exposes\n`fullName` when all four levels request it, preserving distinct paths\nfor same-named folder jobs.\n\n## Related Issue\n\nCloses #2212\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue)\n- [ ] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [ ] `bun run typecheck` passes with zero errors — **not completed\nlocally: `tsc` exceeded the machine's 2 GiB cgroup limit and was killed\nbefore reporting diagnostics; CI must verify this**\n- [ ] `bun run lint` passes (Biome — format + lint) — **the two changed\nfiles pass targeted Biome; full-repository lint is left to CI**\n- [ ] All existing tests pass (`bun test`) — **141 focused Jenkins tests\npass; full repository suite is left to CI**\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n\n## Testing\n\nLinux, Bun 1.4.2:\n\n- The new regression and corrected tree assertion both failed against\nunchanged main, returning `['build', 'build']` instead of the\nfolder-qualified paths.\n- `bun test\npackages/gateway/test/unit/connectors/jenkins-api-jobs.test.ts\npackages/gateway/test/unit/connectors/jenkins-sync.test.ts\npackages/gateway/src/connectors/jenkins-sync.test.ts\npackages/gateway/src/connectors/jenkins-sync.coverage.test.ts\npackages/gateway/src/connectors/jenkins-cost-sync.test.ts\npackages/gateway/src/connectors/jenkins-cost-sync.branches.test.ts\npackages/gateway/src/config/cost-jenkins-toml.test.ts`: **141 pass, 0\nfail**.\n- Biome check of the two changed files: passed.\n- `git diff --check`: passed.\n- `bun run preflight:fast` and the Gateway-only `tsc --noEmit` were\nattempted under the required 2 GiB cgroup; TypeScript was OOM-killed. No\ntypecheck success is claimed.\n\n## Notes for Reviewers\n\nThe maintainer assigned #2212 and confirmed this implementation plan in\nthe issue. No live Jenkins or paid model API was used; the test\nsimulates Jenkins' requested-field filtering. AI assistance was used for\ninvestigation, implementation, tests, and this PR description; the issue\nand timeline, final diff, and reported test results were checked against\nthe actual checkout.",
+          "timestamp": "2026-11-30T10:27:56Z",
+          "tree_id": "dc2ad007b710ded48c933d0729204b964ff65b49",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8ef2edda3136e0027fe59145921735ad106bb468"
+        },
+        "date": 1796034962739,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 198.3615523499995,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.24298494999783,
             "unit": "ms"
           }
         ]
