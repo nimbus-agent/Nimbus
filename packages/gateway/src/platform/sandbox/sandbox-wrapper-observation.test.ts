@@ -80,10 +80,15 @@ function startWrapper(dir: string, mode: WrapperMode, observed = false, network:
   return { wrapper, ready };
 }
 
+/**
+ * Waits for the child's ready file to hold its word. Existing is not enough: `writeFileSync` creates
+ * the file empty before writing, and a signal sent in that gap kills the child mid-write.
+ */
 async function waitForFile(path: string): Promise<void> {
   const deadline = Date.now() + 30_000;
-  while (!existsSync(path) && Date.now() < deadline) await Bun.sleep(20);
-  expect(existsSync(path)).toBe(true);
+  const written = (): boolean => existsSync(path) && readFileSync(path, "utf8") !== "";
+  while (!written() && Date.now() < deadline) await Bun.sleep(20);
+  expect(written()).toBe(true);
 }
 
 /**
