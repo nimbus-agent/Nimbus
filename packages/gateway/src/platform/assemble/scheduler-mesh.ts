@@ -49,6 +49,7 @@ import { runOwnershipPass } from "../../ownership/ownership-pass.ts";
 import { createOwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import { runPremortemPass } from "../../premortem/premortem-pass.ts";
 import { createPremortemRefresher } from "../../premortem/premortem-refresh.ts";
+import { createSchedulerCatalogRefresher } from "../../servicecatalog/catalog-refresh.ts";
 import { sourceMappingFor } from "../../sources/source-mapping.ts";
 import { configuredForgeHosts } from "../../sync/fetch-host-boundary.ts";
 import { SyncScheduler } from "../../sync/scheduler.ts";
@@ -251,6 +252,7 @@ export async function createSchedulerWithMesh(
   // the blame indexer over the merged set, so `git_blame_line` holds rows for registered
   // roots too; passing the TOML roots alone would leave every path under a registered root
   // unowned AND erase, on every pass, the ownership of any service that root binds.
+  const catalogRefresher = createSchedulerCatalogRefresher(paths.configDir, db, syncLogger);
   const ownershipCfg = loadNimbusOwnershipFromConfigDir(paths.configDir);
   const ownershipRefresher = ownershipCfg.enabled
     ? createOwnershipRefresher({
@@ -377,6 +379,7 @@ export async function createSchedulerWithMesh(
       decisionsRefresher?.trigger();
       premortemRefresher?.trigger();
       ownershipRefresher?.trigger();
+      catalogRefresher.trigger();
     },
     // I29/D22(b): the scheduled-sync closure around the `sync` egress class's shared appender —
     // one of FIVE production callers of `recordSyncEgress` (the other four: `sync/targeted-fetch.ts`,

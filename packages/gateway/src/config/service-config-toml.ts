@@ -348,6 +348,12 @@ function accumulateServiceTables(
       currentId = resolveServiceTableId(trimmed, tablePrefix, blockLabel, accum);
       continue;
     }
+    // An unclosed `[<prefix><id>` is not a header, so it would be skipped and its keys attached to
+    // the previous table or dropped — silently losing the service. Reject it like any malformed
+    // block (the service catalog relies on a throw, never a quietly shorter service list).
+    if (trimmed.startsWith(tablePrefix)) {
+      throw new Error(`[${blockLabel}.*]: unclosed table header: ${trimmed}`);
+    }
     if (currentId !== undefined) {
       applyServiceConfigLine(trimmed, currentId, blockLabel, accum);
     }
