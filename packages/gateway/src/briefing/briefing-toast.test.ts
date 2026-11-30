@@ -11,6 +11,7 @@ const ZERO: BriefingCounts = {
   ticketsDue: 0,
   unreadMail: 0,
   unreadChat: 0,
+  staleFlags: 0,
 };
 
 describe("briefingToastText", () => {
@@ -23,6 +24,7 @@ describe("briefingToastText", () => {
       ticketsDue: 4,
       unreadMail: 2,
       unreadChat: 1,
+      staleFlags: 0,
     });
     expect(t.title).toBe("Nimbus briefing");
     expect(t.body).toBe(
@@ -55,6 +57,7 @@ describe("briefingToastText", () => {
         ticketsDue: pick(i * 5 + 1),
         unreadMail: Math.random() * 20 - 5,
         unreadChat: Math.floor(Math.random() * 30),
+        staleFlags: 0,
       };
       const body = briefingToastText(counts).body;
       expect(body).toMatch(re);

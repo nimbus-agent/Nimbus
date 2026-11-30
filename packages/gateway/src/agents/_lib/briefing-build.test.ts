@@ -33,6 +33,7 @@ function input(over: Partial<BriefingBuildInput> = {}): BriefingBuildInput {
     sections: ALL,
     selfPersonId: "p1",
     serviceConfigs: [],
+    staleAfterDays: 90,
     ...over,
   };
 }
@@ -194,6 +195,7 @@ describe("buildMorningBriefing", () => {
       ticketsDue: 1,
       unreadMail: 1,
       unreadChat: 1,
+      staleFlags: 0,
     });
     const byName = Object.fromEntries(b.sections.map((s) => [s.section, s]));
     expect(byName["calendar"]?.rows).toHaveLength(2);

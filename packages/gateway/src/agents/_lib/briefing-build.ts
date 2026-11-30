@@ -1,5 +1,6 @@
 import { dateKeyInZone, dayRange } from "../../briefing/briefing-day.ts";
 import { type OncallShiftView, queryOncallNow } from "../../index/oncall-now-query.ts";
+import { FLAGS_CAP, flagsSection } from "./briefing-flags-section.ts";
 import {
   type CalendarEntry,
   selectCalendarDay,
@@ -50,12 +51,13 @@ export const CAPS = {
   tickets: 25,
   mail: 10,
   chat: 10,
+  flags: FLAGS_CAP,
 } as const;
 
 export const CHAT_UNAVAILABLE_TEXT =
   "Unread Slack threads are not available yet: Slack read markers are not indexed in this version.";
 
-const EMPTY_COUNTS: BriefingCounts = {
+export const EMPTY_COUNTS: BriefingCounts = {
   meetings: 0,
   onCallShifts: 0,
   incidents: 0,
@@ -63,6 +65,7 @@ const EMPTY_COUNTS: BriefingCounts = {
   ticketsDue: 0,
   unreadMail: 0,
   unreadChat: 0,
+  staleFlags: 0,
 };
 
 // ---- calendar ----------------------------------------------------------------------------------
@@ -423,6 +426,7 @@ const BUILDERS: Readonly<Record<BriefingSectionBlock["section"], (ctx: Ctx) => S
   tickets: ticketsSection,
   mail: mailSection,
   chat: chatSection,
+  flags: flagsSection,
 };
 
 export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {

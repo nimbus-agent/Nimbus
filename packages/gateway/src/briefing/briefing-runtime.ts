@@ -9,6 +9,7 @@ import {
   loadNimbusBriefingFromConfigDir,
   type NimbusBriefingToml,
 } from "../config/briefing-toml.ts";
+import { DEFAULT_NIMBUS_FLAGS_TOML, loadNimbusFlagsFromConfigDir } from "../config/flags-toml.ts";
 import { loadServiceConfigsOrEmpty } from "../config/service-configs.ts";
 import type { BriefingReadyPayload } from "../ipc/gateway-events.ts";
 import type { ToastOutcome } from "../platform/notifications/notifications-runtime.ts";
@@ -113,6 +114,11 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
       const cfg = loadConfig();
       const tz = effectiveBriefingZone(cfg);
       const selfPersonId = await deps.resolveSelf();
+      const staleAfterDays = (
+        deps.configDir === undefined
+          ? DEFAULT_NIMBUS_FLAGS_TOML
+          : loadNimbusFlagsFromConfigDir(deps.configDir)
+      ).staleAfterDays;
       const serviceConfigs = loadServiceConfigsOrEmpty(deps.configDir, warn).map((c) => ({
         serviceId: c.serviceId,
         pagerdutyServices: c.pagerdutyServices,
@@ -130,6 +136,7 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
               sections: cfg.sections,
               selfPersonId,
               serviceConfigs,
+              staleAfterDays,
               ...(deps.readUnreadChat === undefined ? {} : { readUnreadChat: deps.readUnreadChat }),
             }),
           retentionDays: () => cfg.retentionDays,
