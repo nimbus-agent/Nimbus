@@ -1,3 +1,4 @@
+import type { FlagChange } from "./flag-change.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -7,6 +8,8 @@ export interface FlagsmithMappingContext {
   readonly projectName: string;
   readonly tagMap: Record<number, string>;
   readonly syncedAt: number;
+  /** Per feature id: the latest environment feature-state `updated_at` and its environments. */
+  readonly changes?: ReadonlyMap<number, FlagChange>;
 }
 
 export type FlagsmithMappedRow = MappedRow<"flagsmith", "feature_flag", string>;
@@ -66,6 +69,8 @@ export function mapFlagsmithFeatureToItem(
   const tags = resolveTags(row["tags"], ctx.tagMap);
   const ownerCount = Array.isArray(row["owners"]) ? row["owners"].length : 0;
   const createdAtMs = parseIsoMs(row["created_date"]);
+  const featureId = row["id"];
+  const change = typeof featureId === "number" ? ctx.changes?.get(featureId) : undefined;
 
   const modifiedAt = createdAtMs ?? ctx.syncedAt;
   const canonicalUrl = featureUrl(ctx.apiBase, ctx.projectId);
@@ -84,6 +89,8 @@ export function mapFlagsmithFeatureToItem(
     project_id: ctx.projectId,
     project_name: ctx.projectName,
     created_at: createdAtMs,
+    updated_at: change?.updatedAtMs ?? null,
+    environments: change?.environments ?? [],
     canonical_url: canonicalUrl,
   };
 

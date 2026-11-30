@@ -11,16 +11,20 @@ import type { Database } from "bun:sqlite";
 import {
   distinctPrServiceColumns,
   type FeatureFlagBinding,
+  type FeatureFlagService,
   type ServiceConfig,
 } from "../../metrics/dora-config.ts";
 import { findServiceEntity, ownersOf } from "../../ownership/ownership-store.ts";
-import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 
 const DAY_MS = 86_400_000;
 export const COST_WHY_MAX_DEPLOYS = 10;
 export const COST_WHY_MAX_OWNERS = 3;
 export const COST_WHY_MAX_FLAGS = 10;
 export const COST_WHY_FLAG_LATEST_ONLY = "only the latest change of each flag is known";
+export const COST_WHY_FLAGSMITH_OVERRIDES =
+  "Flagsmith segment and identity overrides are not read, and a Flagsmith time can be when a change was authored or versioned rather than when it took effect";
+export const COST_WHY_FLAG_UNKNOWN = (n: number): string =>
+  `${String(n)} bound ${n === 1 ? "flag has" : "flags have"} no recorded change time`;
 export const COST_WHY_FLAG_NO_ENV_TIMES =
   "per-environment flag change times are not recorded; the environments listed are those the flag has";
 
@@ -47,7 +51,7 @@ export interface CostChangeDeploy {
 }
 
 export interface CostChangeFlag {
-  readonly service: string;
+  readonly service: FeatureFlagService;
   readonly key: string;
   readonly name: string;
   /** The flag item's own `metadata.updated_at` (the source's last change). */
@@ -169,44 +173,74 @@ function selectDeploys(db: Database, serviceId: string, fromMs: number, toMs: nu
 
 const deployMsOf = (r: DeployRow): number => r.finished_at_ms ?? r.started_at_ms;
 
-type FlagRow = { external_id: string; title: string; metadata: string; updated_at: number };
+type FlagRow = {
+  service: FeatureFlagService;
+  external_id: string;
+  title: string;
+  metadata: string;
+  updated_at: number;
+};
 
-/** LaunchDarkly flag items matching a binding whose own last change is in the window; newest first. */
+/** One `(service AND external_id)` clause per binding: `<project>:<flag>`, or the `<project>:` prefix by `substr`, never `LIKE`. */
+function bindingClauses(bindings: readonly FeatureFlagBinding[]): {
+  sql: string;
+  params: (string | number)[];
+} {
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+  for (const b of bindings) {
+    if (b.flag === null) {
+      const prefix = `${b.project}:`;
+      clauses.push("(i.service = ? AND substr(i.external_id, 1, ?) = ?)");
+      params.push(b.service, prefix.length, prefix);
+    } else {
+      clauses.push("(i.service = ? AND i.external_id = ?)");
+      params.push(b.service, `${b.project}:${b.flag}`);
+    }
+  }
+  return { sql: clauses.join(" OR "), params };
+}
+
+/** Bound flag items whose own last change is in the window; newest first. */
 function selectFlags(
   db: Database,
   bindings: readonly FeatureFlagBinding[],
   fromMs: number,
   toMs: number,
 ): FlagRow[] {
-  const ld = bindings.filter((b) => b.service === "launchdarkly");
-  if (ld.length === 0) return [];
-  const clauses: string[] = [];
-  const params: (string | number)[] = [];
-  for (const b of ld) {
-    if (b.flag === null) {
-      const prefix = `${b.project}:`;
-      clauses.push("substr(i.external_id, 1, ?) = ?");
-      params.push(prefix.length, prefix);
-    } else {
-      clauses.push("i.external_id = ?");
-      params.push(`${b.project}:${b.flag}`);
-    }
-  }
-  // lane-census: scope=feature_flag service=launchdarkly
+  const bound = bindingClauses(bindings);
+  // lane-census: scope=feature_flag service=launchdarkly,unleash,split,flagsmith
   return db
     .query(
-      `SELECT i.external_id AS external_id, i.title AS title, i.metadata AS metadata,
-              json_extract(i.metadata, '$.updated_at') AS updated_at
+      `SELECT i.service AS service, i.external_id AS external_id, i.title AS title,
+              i.metadata AS metadata, json_extract(i.metadata, '$.updated_at') AS updated_at
          FROM item i
-        WHERE i.service = 'launchdarkly' AND i.type = 'feature_flag'
+        WHERE i.type = 'feature_flag'
           AND json_valid(i.metadata)
           AND json_type(i.metadata, '$.updated_at') IN ('integer', 'real')
           AND json_extract(i.metadata, '$.updated_at') >= ?
           AND json_extract(i.metadata, '$.updated_at') < ?
-          AND (${clauses.join(" OR ")})
-        ORDER BY updated_at DESC, i.external_id ASC`,
+          AND (${bound.sql})
+        ORDER BY updated_at DESC, i.service ASC, i.external_id ASC`,
     )
-    .all(fromMs, toMs, ...params) as FlagRow[];
+    .all(fromMs, toMs, ...bound.params) as FlagRow[];
+}
+
+/** Bound flag items with no recorded change time (missing, `null`, not a number, or unreadable metadata). */
+function countUnknownFlags(db: Database, bindings: readonly FeatureFlagBinding[]): number {
+  const bound = bindingClauses(bindings);
+  const row = db
+    .query(
+      `SELECT COUNT(*) AS n
+         FROM item i
+        WHERE i.type = 'feature_flag'
+          AND (NOT json_valid(i.metadata)
+               OR json_type(i.metadata, '$.updated_at') IS NULL
+               OR json_type(i.metadata, '$.updated_at') NOT IN ('integer', 'real'))
+          AND (${bound.sql})`,
+    )
+    .get(...bound.params) as { n: number } | null;
+  return row?.n ?? 0;
 }
 
 function flagContext(
@@ -219,27 +253,25 @@ function flagContext(
   const max = input.maxFlags ?? COST_WHY_MAX_FLAGS;
   const flags = rows.slice(0, max).map((r) => {
     const meta = metaRecord(r.metadata);
-    // lane-census: scope=feature_flag service=launchdarkly
+    // lane-census: scope=feature_flag service=launchdarkly,unleash,split,flagsmith
     const envs = Array.isArray(meta["environments"])
       ? meta["environments"].filter((e): e is string => typeof e === "string")
       : [];
     // lane-census: scope=feature_flag service=launchdarkly
     return {
-      service: "launchdarkly",
+      service: r.service,
       key: str(meta["key"]) ?? r.external_id.slice(r.external_id.indexOf(":") + 1),
       name: r.title,
       changedAtMs: r.updated_at,
       environments: envs,
     };
   });
-  const gaps = [
-    ...new Set(cfg.featureFlags.filter((b) => b.service !== "launchdarkly").map((b) => b.service)),
-  ]
-    .sort(codeUnitCompare)
-    .map((s) => `flag changes are recorded for LaunchDarkly only; ${s} bindings show no changes`);
-  if (cfg.featureFlags.some((b) => b.service === "launchdarkly"))
-    gaps.push(COST_WHY_FLAG_LATEST_ONLY);
+  const gaps = [COST_WHY_FLAG_LATEST_ONLY];
   if (flags.length > 0) gaps.push(COST_WHY_FLAG_NO_ENV_TIMES);
+  const unknown = countUnknownFlags(db, cfg.featureFlags);
+  if (unknown > 0) gaps.push(COST_WHY_FLAG_UNKNOWN(unknown));
+  if (cfg.featureFlags.some((b) => b.service === "flagsmith"))
+    gaps.push(COST_WHY_FLAGSMITH_OVERRIDES);
   return { flags, flagsTruncated: Math.max(0, rows.length - max), gaps };
 }
 
