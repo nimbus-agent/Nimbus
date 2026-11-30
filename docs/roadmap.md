@@ -1708,8 +1708,8 @@ Cross-cutting UX improvements that apply to every agent surface the project ship
 
 #### Wave 7 — Contextual Surfaces *(HTTP reads for the browser extension)*
 
-- [ ] **Pre-review over HTTP** [NEW] — a read-only external agent route `POST /v1/agents/prereview` under the `agents` token scope, for the browser extension's pull-request pages; no write, nothing posted.
-- [ ] **Incident records over HTTP** [NEW] — design-first: an HTTP read route for incident records (scope to be decided) for the browser extension's alert pages.
+- [x] **Pre-review over HTTP** [NEW] — a read-only route for the browser extension's pull-request pages; no write, nothing posted. ✅ 2026-11-30 (Phase 8 S3), **narrower in placement than this row's first wording, deliberately:** `POST /v1/prereview` under its own `prereview` clip scope, not `/v1/agents/prereview` under `agents`, because the brief quotes the owner's own past review text and the `agents.*` names also reach the MCP agent tools and ChatOps; a read over POST like `/v1/clips/related`, so it is off the I13 write allowlist, and it answers synchronously (the brief is deterministic, no model).
+- [x] **Incident records over HTTP** [NEW] — an HTTP read route for incident records for the browser extension's alert pages. ✅ 2026-11-30 (Phase 8 S3): `GET /v1/incidents?url=<alert page URL>` under the `data` scope (a record summarises index rows `data` already reaches), resolved through the shared URL ladder, so an ambiguous URL answers `409` with candidates rather than a guess. The IPC `incident.get` owner gate is unchanged.
 
 #### Cost rows (moved from Phase 7)
 
