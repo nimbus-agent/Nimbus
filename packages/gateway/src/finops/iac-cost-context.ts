@@ -68,7 +68,7 @@ function averages(
 
 /** A total at or under half a cent (credits included) is never printed as a price. */
 function amountText(a: { currency: string; perDay: number }): string {
-  return a.perDay < 0.005
+  return a.perDay <= 0.005
     ? `under 0.01 ${a.currency}/day net of credits`
     : `${a.perDay.toFixed(2)} ${a.currency}/day`;
 }
@@ -77,7 +77,7 @@ function historyText(lines: readonly CostLine[], key: CostServiceKey): string {
   const days = daysWithData(lines, key.provider);
   const avg = averages(lines, key, days);
   if (avg.length === 0) return "no history";
-  if (avg.every((a) => a.perDay < 0.005)) return avg.map(amountText).join(", ");
+  if (avg.every((a) => a.perDay <= 0.005)) return avg.map(amountText).join(", ");
   return `your spend averages ${avg.map(amountText).join(", ")} over ${String(days)} day${days === 1 ? "" : "s"} with cost data`;
 }
 

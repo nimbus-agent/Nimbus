@@ -173,4 +173,11 @@ describe("iacCostContext", () => {
     expect(text).toContain("custom_thing_9 +3 more (no history)");
     expect(text).not.toContain("custom_thing_10");
   });
+
+  test("exactly half a cent a day is also not printed as a price", () => {
+    seed("aws", "AWS Lambda", ["2026-11-30"], 0.005);
+    expect(iacCostContext(db, [r("aws_lambda_function", "create")], NOW)).toContain(
+      "under 0.01 USD/day net of credits",
+    );
+  });
 });
