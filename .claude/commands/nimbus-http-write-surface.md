@@ -97,6 +97,8 @@ Every accepted write goes through this pipeline in `dispatchWriteRoute`:
 6. **Route handler** — currently `dispatchDeploymentRpc("deployment.annotate", parsed, …)`. The handler writes its own success audit (do **not** double-write).
 7. **Rejection audit** — any non-2xx path calls `recordRejection(ctx, { tokenFingerprint, resultCode, reason, … })`, which appends a `deployment.annotation_rejected` row via `appendAuditEntry` (BLAKE3-chained, tamper-evident). The audit write is best-effort — wrapped in `try { … } catch { /* silent */ }` so a corrupted chain or full disk **cannot** fingerprint the rejection path.
 
+**Reads over POST are not writes.** `POST /v1/clips/related` and `POST /v1/prereview` (Phase 8 S3) are bearer-authed READS: `http-server.ts` routes them before `handleWrite`, they use the read-only handle, and they are NOT on `WRITE_ROUTE_ALLOWLIST` (I13 forbids read routes there). Their scope lives in `HTTP_ROUTE_AUTH` (`http-route-auth.ts`) and is enforced by `requireScopedSurface`; a new one also gets a row in `http-read-gates.test.ts`'s `SCOPED_ROUTES`.
+
 ## Forbidden Categories
 
 These can **never** become HTTP write surfaces, no matter the bearer auth quality:

@@ -5571,6 +5571,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
+| `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed or the item has no record (`no_incident_record`), `409` with `candidates` when the URL is ambiguous (`data` scope) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
 | `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
@@ -5578,6 +5579,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/people` | List people graph entries (`data` scope) |
 | `GET /v1/people/:id` | Get a single person record (`data` scope) |
 | `GET /v1/preflight/deploy` | Pre-deploy check: active P1 incidents, failing CI, merge conflicts |
+| `POST /v1/prereview` | A READ over POST, body `{ "url": "<PR URL>" }`: the same deterministic pre-review `nimbus pre-review` prints, as `{ markdown, brief }`; a miss answers `404` (`not_indexed`), `409` (`ambiguous`), `422` (`not_a_pr`) or `400` (`unresolvable_url`). Needs the `prereview` scope, which no token gains without the owner granting it, because the brief quotes your own past review text. Not on the write allowlist |
 
 **Write endpoints** — the complete `WRITE_ROUTE_ALLOWLIST` (invariant `I13`); every write not on this list is rejected:
 
@@ -6915,6 +6917,8 @@ as `pair --scopes` above and replaces the label's scope set entirely (it is not 
 
 This is how a client paired before scopes existed picks up `agents`/`resolve`/`fetch` once a route
 consumes them, or how you narrow an over-broad grant without disrupting the device's existing token.
+The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data` and `prereview`
+(`POST /v1/prereview`, since Phase 8 S3; never granted to a legacy token).
 
 ```bash
 nimbus clip scopes work-chrome --set clip,briefs,agents
