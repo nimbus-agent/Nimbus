@@ -65,7 +65,7 @@ describe("the observation channel's variables", () => {
 
   it("are wrapper-only, so the wrapper strips them from the child", () => {
     // `isSandboxWrapperOnlyEnv` takes no platform: one answer for every OS, by construction. The
-    // child-side proof is the spawned wrapper in network-observation-writer.test.ts, on every OS.
+    // child-side proof is the spawned wrapper in sandbox-wrapper-observation.test.ts, on every OS.
     expect(isSandboxWrapperOnlyEnv(SANDBOX_OBSERVATION_FILE_ENV)).toBe(true);
     expect(isSandboxWrapperOnlyEnv(SANDBOX_OBSERVATION_LABEL_ENV)).toBe(true);
     expect(isSandboxWrapperOnlyEnv("NIMBUS_SANDBOX_HELPER_PATH")).toBe(true);
