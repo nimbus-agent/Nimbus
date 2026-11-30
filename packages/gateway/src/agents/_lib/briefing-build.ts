@@ -25,7 +25,7 @@ import {
   timeLabel,
   txt,
 } from "./briefing-section-kit.ts";
-import { SECTION_SERVICES, serviceFreshness } from "./briefing-sources.ts";
+import { SECTION_SERVICES, sectionApplies, serviceFreshness } from "./briefing-sources.ts";
 import type {
   BriefingBrief,
   BriefingBuildInput,
@@ -435,6 +435,7 @@ export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
   const blocks: BriefingSectionBlock[] = [];
   let counts = EMPTY_COUNTS;
   for (const section of input.sections) {
+    if (!sectionApplies(input.db, section)) continue;
     const out = BUILDERS[section](ctx);
     blocks.push(out.block);
     counts = { ...counts, ...out.counts };

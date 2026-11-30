@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { buildMorningBriefing } from "../agents/_lib/briefing-build.ts";
-import { SECTION_SERVICES, serviceFreshness } from "../agents/_lib/briefing-sources.ts";
+import {
+  SECTION_SERVICES,
+  sectionApplies,
+  serviceFreshness,
+} from "../agents/_lib/briefing-sources.ts";
 import type { ChatUnreadReader } from "../agents/_lib/briefing-types.ts";
 import { nextFire } from "../automation/cron.ts";
 import {
@@ -222,10 +226,12 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
         lastCandidateCount: scanState.candidates,
         lastNoticeCount: scanState.noticed,
       },
-      sources: cfg.sections.map((section) => ({
-        section,
-        services: serviceFreshness(deps.db, SECTION_SERVICES[section]),
-      })),
+      sources: cfg.sections
+        .filter((section) => sectionApplies(deps.db, section))
+        .map((section) => ({
+          section,
+          services: serviceFreshness(deps.db, SECTION_SERVICES[section]),
+        })),
       toastDelivers: deps.toastDelivers(),
       demo: deps.demo,
     };

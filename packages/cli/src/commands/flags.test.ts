@@ -101,6 +101,35 @@ describe("runFlagsWith", () => {
     expect(text).toContain("1 stale · 0 fresh · 1 not judged (split 1) · 0 no change time");
   });
 
+  test("a cut list says how many it shows", async () => {
+    const s = sink();
+    await runFlagsWith(
+      { call: async () => ({ ...LIST, flags: LIST.flags.slice(0, 1), matched: 2 }) },
+      { kind: "list", stale: false, limit: 1, json: false },
+      s.sink,
+    );
+    expect(s.out.join("")).toContain("showing 1 of 2; use --limit for more");
+  });
+
+  test("an empty index says no flags are indexed, not 'no flags match'", async () => {
+    const s = sink();
+    await runFlagsWith(
+      {
+        call: async () => ({
+          flags: [],
+          matched: 0,
+          report: { stale: 0, fresh: 0, unverifiable: 0, cannotJudge: {}, archived: 0 },
+          staleAfterDays: 90,
+        }),
+      },
+      { kind: "list", stale: true, json: false },
+      s.sink,
+    );
+    const text = s.out.join("");
+    expect(text).toContain("No feature flags are indexed");
+    expect(text).not.toContain("0 stale");
+  });
+
   test("--json passes the result through", async () => {
     const s = sink();
     await runFlagsWith(

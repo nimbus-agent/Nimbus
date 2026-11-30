@@ -55,6 +55,8 @@ export type FlagView = {
 
 export type FlagsListResult = {
   readonly flags: readonly FlagView[];
+  /** How many flags matched before `limit` cut the list. */
+  readonly matched: number;
   readonly report: {
     readonly stale: number;
     readonly fresh: number;
@@ -183,6 +185,7 @@ function handleList(params: unknown, ctx: FlagsRpcCtx): FlagsListResult {
       : undefined;
   return {
     flags: views.slice(0, limit),
+    matched: views.length,
     report,
     staleAfterDays: days,
     ...(note === undefined ? {} : { note }),

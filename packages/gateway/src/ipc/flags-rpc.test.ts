@@ -84,6 +84,12 @@ describe("flags.list", () => {
     expect(r.flags.map((f) => f.service)).toEqual(["unleash"]);
   });
 
+  test("matched counts every flag before the limit", async () => {
+    const r = (await call("flags.list", { limit: 1 }, seed())) as FlagsListResult;
+    expect(r.flags).toHaveLength(1);
+    expect(r.matched).toBe(4);
+  });
+
   test("rejects unknown params and a bad limit", async () => {
     await expect(call("flags.list", { nope: 1 }, seed())).rejects.toBeInstanceOf(FlagsRpcError);
     await expect(call("flags.list", { limit: 0 }, seed())).rejects.toBeInstanceOf(FlagsRpcError);

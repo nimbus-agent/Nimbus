@@ -31,3 +31,16 @@ export function serviceFreshness(db: Database, ids: readonly string[]): ServiceF
   }
   return out;
 }
+
+/**
+ * Sections that appear only once one of their sources is connected (Phase 8 S2a). Feature-flag
+ * connectors are niche: without one, `flags` is left out of the brief, its gaps, `briefing.status`
+ * sources and `nimbus doctor`, rather than nagging every user who never uses one.
+ */
+export const AUTOMATIC_SECTIONS: ReadonlySet<keyof typeof SECTION_SERVICES> = new Set(["flags"]);
+
+/** False only for an automatic section none of whose sources is connected. */
+export function sectionApplies(db: Database, section: keyof typeof SECTION_SERVICES): boolean {
+  if (!AUTOMATIC_SECTIONS.has(section)) return true;
+  return serviceFreshness(db, SECTION_SERVICES[section]).some((r) => r.connected);
+}

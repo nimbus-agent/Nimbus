@@ -39,6 +39,7 @@ type FlagView = {
 };
 type ListResult = {
   flags: FlagView[];
+  matched?: number;
   report: {
     stale: number;
     fresh: number;
@@ -113,11 +114,27 @@ function renderList(r: ListResult, sink: FlagsSink): void {
     sink.out(`${clean(r.note)}\n`);
     return;
   }
+  const rep = r.report;
+  const indexed =
+    rep.stale +
+    rep.fresh +
+    rep.unverifiable +
+    rep.archived +
+    Object.values(rep.cannotJudge).reduce((a, b) => a + b, 0);
+  if (indexed === 0) {
+    sink.out(
+      "No feature flags are indexed (connect launchdarkly, flagsmith, split or unleash, then sync).\n",
+    );
+    return;
+  }
   if (r.flags.length > 0) {
     sink.out("KEY\tVERDICT\tLAST CHANGE\n");
     for (const f of r.flags) {
       const verdict = f.rules.length > 0 ? `${f.verdict}: ${f.rules.join(", ")}` : f.verdict;
       sink.out(`${clean(`${f.service}:${f.key}`)}\t${verdict}\t${isoDay(f.updatedAt)}\n`);
+    }
+    if (r.matched !== undefined && r.matched > r.flags.length) {
+      sink.out(`showing ${String(r.flags.length)} of ${String(r.matched)}; use --limit for more\n`);
     }
   } else {
     sink.out("No flags match.\n");

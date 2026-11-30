@@ -1675,7 +1675,7 @@ Text from the index (a title, a sender) is stripped of control characters before
 | `[briefing] enabled` | `false` | |
 | `[briefing] schedule` | `"30 8 * * 1-5"` | a five-field cron expression that cannot fire more often than hourly |
 | `[briefing] tz` | the machine's zone | an IANA zone |
-| `[briefing] sections` | all seven | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`; the order is the order shown |
+| `[briefing] sections` | all eight | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor` |
 | `[briefing] retention_days` | `30` | 1 to 365 |
 | `[briefing] snapshot_interval_minutes` | `15` | 5 to 240 |
 | `[briefing.deadlines] enabled` | `false` | independent of `[briefing] enabled` |

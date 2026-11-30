@@ -52,11 +52,11 @@ function section(b: ReturnType<typeof buildMorningBriefing>) {
 }
 
 describe("briefing flags section", () => {
-  test("no flag connector is not connected, never 'No stale flags.'", () => {
-    const s = section(buildMorningBriefing(input()));
-    expect(s.rows).toEqual([]);
-    expect(s.emptyText).not.toBe("No stale flags.");
-    expect(s.emptyText).toContain("No source is connected");
+  test("with no flag connector the section is omitted: no block, no gap", () => {
+    const b = buildMorningBriefing(input());
+    expect(b.sections.some((x) => x.section === "flags")).toBe(false);
+    expect(JSON.stringify(b.gaps)).not.toContain("flags");
+    expect(b.counts.staleFlags).toBe(0);
   });
 
   test("a stale LaunchDarkly flag is one row naming its rule", () => {
