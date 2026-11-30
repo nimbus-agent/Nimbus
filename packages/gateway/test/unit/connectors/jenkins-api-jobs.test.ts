@@ -10,8 +10,25 @@ import {
 describe("JENKINS_JOBS_API_TREE", () => {
   test("matches the depth-4 tree spec used by nimbus-mcp-jenkins", () => {
     expect(JENKINS_JOBS_API_TREE).toBe(
-      "jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url]]]]",
+      "jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url]]]]",
     );
+  });
+
+  test("preserves folder paths when Jenkins only returns requested fields", () => {
+    const jobs = [
+      { name: "build", path: "team-a/build" },
+      { name: "build", path: "team-b/build" },
+    ];
+    const response = jobs.map(({ name, path }) => {
+      const node: JenkinsApiJobNode = { name };
+      if ((JENKINS_JOBS_API_TREE.match(/fullName/g) || []).length === 4) {
+        node.fullName = path;
+      }
+      return node;
+    });
+    const out: { fullName: string; url?: string }[] = [];
+    flattenJenkinsApiJobs(response, out);
+    expect(out.map((node) => node.fullName)).toEqual(["team-a/build", "team-b/build"]);
   });
 });
 

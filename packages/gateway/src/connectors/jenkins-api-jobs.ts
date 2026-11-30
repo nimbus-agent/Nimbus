@@ -1,5 +1,5 @@
 export const JENKINS_JOBS_API_TREE =
-  "jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url,jobs[name,fullname,url]]]]";
+  "jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url,jobs[name,fullName,url]]]]";
 
 export type JenkinsApiJobNode = {
   name?: string;
