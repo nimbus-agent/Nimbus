@@ -29,6 +29,7 @@ export { runExec } from "./exec.ts";
 export { runExpertCli } from "./expert.ts";
 export { runExplainCmd } from "./explain.ts";
 export { runExtension } from "./extension.ts";
+export { runFlagsCommand } from "./flags.ts";
 export { runFleet } from "./fleet.ts";
 export { runGhostCli } from "./ghost.ts";
 export { runGlossaryCommand } from "./glossary.ts";

@@ -73,6 +73,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `statuspage.model` (Phase 17): the page model behind `nimbus statuspage draft`. It restates the owner's
   // open incidents, on-call shifts and DORA scorecard, and is CLI-only (the owner decides what to publish).
   "statuspage",
+  // `flags.list` / `flags.show` (Phase 8 S2a): the owner's feature flags and which are stale, from the local index.
+  // CLI-only; a peer has no reason to enumerate the owner's flag inventory.
+  "flags",
   // `cost.anomalies` and `cost.waste` (Phase 10 FinOps) - the WHOLE namespace. Daily spend per cloud service, team and
   // account, and the owner's waste candidates, restate the owner's cost index; a peer with a legitimate question has `federation.ask`.
   "cost",

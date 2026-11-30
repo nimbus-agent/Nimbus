@@ -44,6 +44,7 @@ function brief(over: Partial<BriefingBrief> = {}): BriefingBrief {
       ticketsDue: 0,
       unreadMail: 0,
       unreadChat: 0,
+      staleFlags: 0,
     },
     freshness: [{ section: "Calendar", text: "google_calendar 4 min ago" }],
     ...over,

@@ -24,6 +24,8 @@ export type BriefingCounts = {
   readonly ticketsDue: number;
   readonly unreadMail: number;
   readonly unreadChat: number;
+  /** Stale feature flags (Phase 8 S2a). */
+  readonly staleFlags: number;
 };
 
 /** One piece of a row. `text` is builder-authored; `link` and `plain` are indexed (untrusted) text. */
@@ -88,4 +90,6 @@ export type BriefingBuildInput = BriefingDeps & {
   /** The owner's person id, or `null` when it could not be resolved. */
   readonly selfPersonId: string | null;
   readonly serviceConfigs: readonly OncallServiceBinding[];
+  /** `[flags] stale_after_days` (Phase 8 S2a), read per run. */
+  readonly staleAfterDays: number;
 };

@@ -566,6 +566,7 @@ file is the authority for its method set.
 | `memory.*` | `list`, `forget` | `ipc/memory-rpc.ts` | long-term episodic memory (I61) |
 | `cost.*` | `anomalies`, `waste`, `import`, `importRemove`, `products`, `internal`, `why`, `rulesCheck`, `reportList`, `reportRender`, `reportSchedule` | `ipc/cost-rpc.ts` (+ `cost-import-rpc.ts`, `cost-views-rpc.ts`, `cost-why-rpc.ts`, `cost-report-rpc.ts`, `cost-report-schedule-rpc.ts`) | Cost reads from the local index (and FOCUS imports); `import`/`importRemove`/`reportSchedule` serve `cli` only (and refuse in a demo), the rest `cli`/`ui`; the namespace is LAN-forbidden |
 | `statuspage.*` | `model` | `ipc/statuspage-rpc.ts` | `nimbus statuspage draft` data; CLI only |
+| `flags.*` | `list`, `show` | `ipc/flags-rpc.ts` | `nimbus flags` (Phase 8 S2a): indexed flags + the stale rule; CLI only, LAN-forbidden |
 | `scheduling.*` | `ask`, `respond` | `ipc/scheduling-rpc.ts` | federated free/busy scheduling (I17 (b)); `respond` is the local owner approving a peer's request |
 | `trust.*` | `status`, `refresh` | `ipc/trust-rpc.ts` | the Nimbus trust feed snapshot |
 | `demo.*` | `seed`, `firePage` | `ipc/demo-rpc.ts` | claimed only by a demo-rooted gateway (I41) |

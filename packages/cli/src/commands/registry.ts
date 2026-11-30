@@ -72,6 +72,7 @@ export const COMMAND_NAMES = [
   "standup",
   "oncall",
   "statuspage",
+  "flags",
   "briefing",
   "memory",
   "incident",
