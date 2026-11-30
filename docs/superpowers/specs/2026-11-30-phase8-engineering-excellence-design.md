@@ -248,7 +248,7 @@ by recent change, 4-metric DORA snapshot, stale flag count, open-incident count,
 ## 6. Constraints
 
 All seven non-negotiables; no new invariant is expected (every slice reuses an existing door:
-I53/D39–D41 for flag writes, I13 for HTTP routes, I29 for Infracost egress, I54 for the preview).
+I53/D39–D41 for flag writes, the scoped clip-token read pipeline and I45 for the two HTTP reads, I29 for Infracost egress, I54 for the preview).
 If a slice does need one, the triple rule applies. New files under 500 lines; schema migrations per
 `nimbus-db-migrations` (current V110). Connector work follows the two-repo rule: the gateway pin moves
 only in a gateway PR.
@@ -269,4 +269,4 @@ round 1: three binding findings (pre-review auth, incident-route scope, Infracos
 fixed in § 5 S3/S5; non-binding: scorecard roadmap note (done at S1d), Statsig bound wording,
 synchronous pre-review (adopted), two-PR staging (§ 7). Round 2: one binding finding (pre-review is a
 read POST, so off the I13 write allowlist, like `/v1/clips/related`), fixed; non-binding route-key /
-`ApiScope` / `canConfine` fallback notes adopted.
+`ApiScope` / `canConfine` fallback notes adopted. Round 3: **APPROVED** (2026-11-30); its one wording note (§ 6) applied.
