@@ -101,8 +101,10 @@ function build(
         return over.revokeThrows === true ? Promise.reject(new Error("helper")) : Promise.resolve();
       },
     }),
-    // The gateway's own PATH and home are not what these cases are about.
-    userMcpWriteDirDeps: { pathEntries: [], appDataDirs: [], homeDir: join(root, "home") },
+    // The gateway's own PATH and home are not what these cases are about. Home is the temp root,
+    // so the walk for markers ABOVE stops there and never reads the machine's real folders (a
+    // developer's ~/.vscode sits above the temp dir).
+    userMcpWriteDirDeps: { pathEntries: [], appDataDirs: [], homeDir: root },
     ...(over.canConfine === "absent" ? {} : { userMcpCanConfine: over.canConfine ?? (() => null) }),
   });
   meshes.push(mesh);

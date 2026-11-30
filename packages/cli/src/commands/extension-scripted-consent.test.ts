@@ -25,6 +25,8 @@ beforeEach(() => {
   restoreTty = forceOwnerTty(false);
   priorEnv = process.env[ENV];
   priorExit = process.exitCode;
+  // Another file in the same process may have left a failing exit code; each case starts from 0.
+  process.exitCode = 0;
   // The no-terminal guard writes through process.stderr.write, not console.error: capture the raw
   // stream so a refusal cannot go unseen.
   rawStderr = "";
