@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796059172723,
+  "lastUpdate": 1796065143238,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e1850af265e2ac81053fea2b0826ed2091286d32",
-          "message": "fix(user-mcp): per-server dispatch listing, no sync.run egress rows, bounded Windows boot revoke (#1629)\n\n## Summary\n\nThree follow-ups to the user MCP work in #1623.\n\n### List only the action's own server\nBefore this change, dispatching an `mcp_*` action listed the whole lazy\nmesh to find one tool, which spawned every connector.\n\n- The dispatcher now lists only that server, through the mesh's\nper-server `listUserMcpTools`.\n- The I42 mismatch check now also runs before any listing. The expected\nkey is derived from `action.type` alone (I3). A payload `mcpToolId` that\nnames a different key is refused before anything spawns.\n- The post-resolution check is unchanged.\n- Under a non-`mcp_*` action type, dispatch takes the unchanged\nwhole-mesh path, where the existing post-check still refuses a user-MCP\nkey.\n- A server whose `user_mcp_connector` row is gone resolves to nothing\nand cannot be dispatched, even while its process is still alive.\n- The per-server listing now waits for the Windows boot-revoke gate, the\nsame way the whole-mesh listing does.\n\n### No `sync.run` egress row for a registered user MCP server\n- `recordSyncEgress` writes no row when the destination is a registered\nuser MCP id. \"Registered\" is derived inside the appender: an `mcp_` id\nthat has a `user_mcp_connector` row.\n- An `mcp_*` id with no row still appends a row.\n- A store read error throws and aborts the run, so the check fails\nclosed.\n- Stated bound, added to the I29 text in CLAUDE.md, GEMINI.md,\n`docs/SECURITY-INVARIANTS.md` and `docs/sandbox.md`: a user MCP server's\nown `--net` traffic is not ledgered by Nimbus. It leaves through the\nper-host grant the owner approved at registration. Only the `mcp_*` tool\ncalls the owner approves are ledgered, at the executor.\n\n### A 15 s deadline per Windows boot-revoke helper call\n- Each call is an async spawn with its own 15 000 ms deadline, killed if\nit misses it, instead of the ambiguous `spawnSync` timeout.\n- A timeout counts as failure: a warning is logged, no marker is\nwritten, and the next boot retries.\n- The pass stops at the first timeout and marks the remaining ids as\nfailed. Otherwise a hung helper would block tool listings for about 90 ×\n15 s.\n- Stated bound: each call re-applies the data directory's ACL across its\nwhole subtree. On a very large or antivirus-scanned data directory, a\ncall can legitimately take longer than 15 s. In that case the revoke\nnever completes, and every boot waits out one deadline. The next pass\nrepairs any half-propagated subtree, so nothing is left damaged.\n\n### Behaviour change\nA user-MCP action with no `payload.mcpToolId` now fails with\n`ERR_USER_MCP_ACTION_MISMATCH` instead of \"Tool not found\". Neither\noutcome ran the tool, and the only production caller always sends the\nid.\n\n## Test plan\n- [x] Each change has new tests that assert call counts and row counts,\nand each new test was proven red by reverting its fix:\n- (a) the per-server listing is called once and the whole-mesh listing\nzero times; a mismatched key is refused before listing;\n- (b) a user-MCP scheduler run writes 0 rows, while a configured\nconnector still writes 1;\n- (c) a helper that never exits produces no marker, a warning, and\nresolves within the injected deadline.\n- [x] The I22 (j) source pin in `security-invariants.test.ts` is updated\nfor the ChatOps dispatcher's new mesh client.\n- [x] The touched suites pass on Linux (WSL, Bun matching CI): 427/427.\n- [x] `typecheck` and `preflight:fast` pass.\n- [x] An independent review found nothing blocking. Its three doc and\ncomment points are fixed in the last commit.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-08T06:36:18+03:00",
-          "tree_id": "5ba4ba8b14e13319ab6270406bae68ccb59c6762",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e1850af265e2ac81053fea2b0826ed2091286d32"
-        },
-        "date": 1791432746785,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 361.05170850000246,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 364.9142152999942,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 186.22910475000498,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "be43971a3a4f31586a6d37a1cafb1d593964ee67",
+          "message": "feat(gateway): pre-review and incident records over HTTP for the browser extension (Phase 8 S3) (#2260)\n\nPhase 8 (Engineering Excellence), slice S3 (Wave 7): pre-review and\nincident records over HTTP for the browser extension.\n\n- **`POST /v1/prereview`** with body `{ \"url\": \"<PR URL>\" }` returns `{\nmarkdown, brief }`, the same deterministic pre-review `nimbus\npre-review` prints.\n- It needs a **new clip scope, `prereview`**. That scope is absent from\n`LEGACY_SCOPES`, so a token gains it only when the owner grants it. The\nreason is that the brief quotes the owner's own past review text, which\nthe IPC `prreview.run` serves only to the owner's CLI and desktop.\n- It is a read over POST like `/v1/clips/related`. It is routed after\nthe I45 host guard and before the I13 write dispatcher, and it is not on\n`WRITE_ROUTE_ALLOWLIST`.\n- Misses map to `404 not_indexed`, `409 ambiguous`, `422 not_a_pr` and\n`400 unresolvable_url`. Any method other than POST gets `405`.\n- **`GET /v1/incidents?url=<alert page URL>`** returns the assembled\nincident record, under the existing `data` scope. A record summarises\nindex rows that `data` already reaches.\n- The URL goes through the shared `resolveItemByUrl` ladder, so an\nambiguous URL answers `409` with candidates rather than a guess.\n- Other outcomes: `404 not_a_trigger`, `404 not_assembled`, a JSON `500\nrecord_unreadable` on a corrupt stored record, and `405` for any method\nother than GET.\n- Neither route writes (both use the read-only `query_only` handle),\nappends an egress row or reaches a model. The IPC owner gates on\n`prreview.run` and `incident.get` are unchanged.\n- The `SCOPED_ROUTES` gate table moved to\n`ipc/__fixtures__/scoped-read-routes.ts`. `http-read-gates.test.ts` is\nbaselined over 500 lines and may not grow; its baseline is lowered from\n881 to 693.\n- Docs updated: `SECURITY-INVARIANTS` (I13 read-POST list, pipeline\norder), architecture (HTTP API row), `cli-reference` (route table, eight\nscopes), roadmap (both Wave 7 rows ✅), CHANGELOG, `nimbus clip` help,\nand the `nimbus-http-write-surface` skill.\n\nThe spec placed the pre-review route at `/v1/agents/prereview` under the\n`agents` scope. It moved because the `agents.*` names also reach the MCP\nagent tools and ChatOps. Antigravity review found this.\n\nReview:\n- The plan was approved by Antigravity.\n- A fresh whole-branch review found two Important issues: one shared 404\nreason, and scope-list drift. Both are fixed, and so are three findings\nit filed as minor: the JSON.parse guard, the architecture row, and the\n409 test.\n- Deferred minors:\n  - the response lacks `triggerItemId` / `matchKind` / `checkedAtMs`\n  - there is no rate limit on pre-review (matches `/v1/clips/related`)\n  - a duplicated `data_disabled` responder\n\nTests: `ipc`, `clips`, `security-invariants` and `cli/commands` pass\n11342, 0 fail, and `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an HTTP endpoint for generating a pre-review brief from a URL.\nAccess requires a token with the `prereview` scope.\n* Added an HTTP endpoint for retrieving an incident record by URL.\nAccess requires the `data` scope; ambiguous matches return candidate\nresults.\n* **Documentation**\n* Updated the CLI reference and product documentation with the new\nendpoints, access requirements, and response behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T18:50:51Z",
+          "tree_id": "107521e9ba008836256f50b669d943fbae33d80b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/be43971a3a4f31586a6d37a1cafb1d593964ee67"
+        },
+        "date": 1796065138920,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.20400900000277,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.74497505000326,
             "unit": "ms"
           }
         ]
