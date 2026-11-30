@@ -18,7 +18,7 @@ import {
   upsertGraphEntityNamespaced,
   upsertGraphRelation,
 } from "../graph/relationship-graph.ts";
-import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
+import { deleteItemByPrimaryKey, itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 
 export const SERVICE_ITEM_TYPE = "service";
@@ -169,6 +169,31 @@ function projectOne(
   return { written, linked: linkBoundNodes(db, c, catalogNode, nowMs) };
 }
 
+/**
+ * Drops the item of every service no longer declared and marks its node `declared: false`. The node
+ * itself stays: the ownership pass may own it, and other writers' edges may point at it.
+ */
+function removeUndeclared(db: Database, keep: ReadonlySet<string>, nowMs: number): number {
+  const rows = db
+    .query("SELECT id, external_id FROM item WHERE service = ? AND type = ?")
+    .all(SERVICE, SERVICE_ITEM_TYPE) as { id: string; external_id: string }[];
+  let removed = 0;
+  for (const row of rows) {
+    if (keep.has(row.external_id)) continue;
+    deleteItemByPrimaryKey(db, row.id, nowMs);
+    upsertGraphEntityNamespaced(db, {
+      type: "service",
+      externalId: row.external_id,
+      label: row.external_id.slice("service:".length),
+      service: SERVICE,
+      writer: "catalog",
+      metadata: { declared: false, sources: [] },
+    });
+    removed++;
+  }
+  return removed;
+}
+
 export function projectDeclaredServices(
   db: Database,
   configs: readonly ServiceConfig[],
@@ -184,6 +209,8 @@ export function projectDeclaredServices(
       else unchanged++;
       linked += r.linked;
     }
-    return { written, unchanged, removed: 0, linked };
+    const keep = new Set(configs.map((c) => serviceExternalId(c.serviceId)));
+    const removed = removeUndeclared(db, keep, nowMs);
+    return { written, unchanged, removed, linked };
   })();
 }

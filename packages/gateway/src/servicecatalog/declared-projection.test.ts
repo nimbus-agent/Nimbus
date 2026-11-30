@@ -7,7 +7,7 @@ import {
   readEntityMetadata,
   upsertGraphEntityNamespaced,
 } from "../graph/relationship-graph.ts";
-import { itemPrimaryKey } from "../index/item-store.ts";
+import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
@@ -148,5 +148,46 @@ describe("projectDeclaredServices", () => {
     expect(graphRelationExists(db, sentryNode, catalogNode, "belongs_to")).toBe(true);
     expect(graphRelationExists(db, openapiNode, catalogNode, "belongs_to")).toBe(true);
     expect(second.linked).toBe(2);
+  });
+
+  test("removes a service no longer declared", () => {
+    projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW);
+    const s = projectDeclaredServices(db, [PAYMENTS], NOW + 1000);
+    expect(s.removed).toBe(1);
+    expect(itemRow(db, "search")).toBeNull();
+    expect(readEntityMetadata(nodeMetadata(db, "service:search"), "catalog")).toEqual({
+      declared: false,
+      sources: [],
+    });
+  });
+
+  test("re-adding restores", () => {
+    projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW);
+    projectDeclaredServices(db, [PAYMENTS], NOW + 1000);
+    projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW + 2000);
+    expect(itemRow(db, "search")?.type).toBe("service");
+    expect(readEntityMetadata(nodeMetadata(db, "service:search"), "catalog")).toEqual({
+      declared: true,
+      sources: ["nimbus.toml"],
+    });
+  });
+
+  test("does not touch other nimbus items", () => {
+    upsertIndexedItem(db, {
+      service: "nimbus",
+      type: "glossary_term",
+      externalId: "glossary:cdr",
+      title: "CDR",
+      bodyPreview: "Change Data Record",
+      modifiedAt: NOW,
+      syncedAt: NOW,
+    });
+    projectDeclaredServices(db, [PAYMENTS], NOW);
+    projectDeclaredServices(db, [], NOW + 1000);
+    const glossary = db
+      .query("SELECT 1 FROM item WHERE id = ?")
+      .get(itemPrimaryKey("nimbus", "glossary:cdr"));
+    expect(glossary).not.toBeNull();
+    expect(itemRow(db, "payments")).toBeNull();
   });
 });
