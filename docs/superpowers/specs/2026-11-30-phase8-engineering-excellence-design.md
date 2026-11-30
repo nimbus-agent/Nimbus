@@ -93,7 +93,7 @@ excellence`** last.
 ### S1 — Wave 1: service catalog & ownership
 
 **S1a — declared services as items (gateway only).** Project each `ServiceConfig` into a `service`
-item (service `nimbus`, `externalId` = service id) on config load / reload, so a service is
+item (service `nimbus`, `externalId` = `service:<id>`) on config load / reload, so a service is
 searchable and linkable like any other item. `ServiceConfig` stays the source of truth for every
 existing consumer; the item is a projection, never read back into config.
 
@@ -123,12 +123,16 @@ row if wanted).
 annotation), `service → dashboard` (Datadog/Grafana annotations), `service --owned_by--> team`,
 `component --part_of--> system`.
 
-**Graph (builder-check Q1, my call).** Every catalog service also upserts one canonical graph
-entity `type: "service"`, writer `catalog`, external id `catalog:service:<id>`. It does not replace
-the ad-hoc OpenAPI/Sentry service entities; it links to them (`same_as`) when a declared binding
-names them (`sentry_projects`, an OpenAPI service name equal to the id). `nimbus impact`, `owners`
-and the ownership agent read the canonical entity; `team` likewise becomes a graph entity with
-`service --owned_by--> team`.
+**Graph (builder-check Q1, my call; corrected at planning 2026-11-30).** The canonical declared
+service node already exists: the ownership pass writes `type: "service"`, external id
+`service:<id>`, service `nimbus`, namespace `ownership` (`ownership/ownership-pass.ts` ~L445, L731),
+but only for services bound to a tracked repo. The catalog writes the **same** entity under a new
+`catalog` metadata namespace (`EntityMetadataWriter` gains `"catalog"`; `service` is already
+co-owned), so every declared service has a node even with ownership disabled. It links the ad-hoc
+Sentry (`sentry:<project>`) and OpenAPI (`openapi:service:<id>`) service entities to it with the
+existing `belongs_to` relation type — `graph_relation.type` is FK-constrained, and reusing an existing
+type keeps S1a migration-free. `team` becomes a graph entity in S1b/S1c with
+`service --owned_by--> team` (that slice adds the relation type).
 
 **Merge.** Items from all sources for the same id merge into one service view; per field the order
 is declared `nimbus.toml` > Backstage server > `catalog-info.yaml` > `CODEOWNERS`. Each field
