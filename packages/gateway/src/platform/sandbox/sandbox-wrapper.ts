@@ -283,13 +283,21 @@ export async function runSandboxWrapper(
   // `spawn`, so the writer stays unstarted, its `close` below writes nothing, and no run is counted.
   // On Windows and macOS the connection poller starts here too, and marks the run observed before
   // file 0 is written, so every file of the run says so.
+  // `exit` also proves a start: Bun queues it AHEAD of `spawn` when the child has already exited
+  // inside `Bun.spawn` (seen on loaded macOS runners), and the exit handler below never returns, so
+  // the run starts there too. A failed spawn emits `error` first, which exits before `exit` does.
   let poller: ConnectionPoller | null = null;
-  child.once("spawn", () => {
+  let started = false;
+  let failed = false;
+  const onStarted = (): void => {
+    if (started || failed) return;
+    started = true;
     if (writer !== null && openSource !== null) {
       poller = observeConnections(openSource, policy, child, writer, deps);
     }
     writer?.start();
-  });
+  };
+  child.once("spawn", onStarted);
 
   // The final window is written from the process's `exit`, which every way out reaches: the child's
   // exit below and the signal handlers. It must run AFTER the forwarder session closes, since
@@ -302,6 +310,7 @@ export async function runSandboxWrapper(
   // The poller stops first: its last, synchronous poll reports into the writer before `process.exit`
   // runs the writer's `close`, so a connection still open at the end reaches the final file.
   child.on("exit", (code, signal) => {
+    onStarted();
     poller?.stop();
     process.exit(signal === null ? (code ?? 1) : 128 + signalNumber(signal));
   });
@@ -316,6 +325,7 @@ export async function runSandboxWrapper(
     });
   }
   child.on("error", (err) => {
+    failed = true;
     fatal(`child spawn failed: ${err.message}`);
   });
 

@@ -16,6 +16,9 @@
  * the platform's opener throws, as a failed dynamic import would; with `poll-start-fail` the source
  * opens but starting the poller throws, and the source's `close` writes `<ready>.closed`.
  *
+ * With `exit-first` (alone or as `poll-exit-first`) the child's `spawn` event is never delivered, as
+ * when Bun queues a fast child's `exit` ahead of its `spawn`: the run must still be counted.
+ *
  * Test-only: it confines nothing and must never be reachable from production code.
  */
 import { type ChildProcess, spawn } from "node:child_process";
@@ -37,10 +40,12 @@ import {
 const ready = process.argv[2];
 const mode = process.argv[3];
 const stay = mode === "stay";
+const exitFirst = mode === "exit-first" || mode === "poll-exit-first";
 /** With `argv[4]` `observed` the stand-in says the child runs behind a forwarder, as Linux would. */
 const observed = process.argv[4] === "observed";
 const polled =
   mode === "poll" ||
+  mode === "poll-exit-first" ||
   mode === "poll-fail" ||
   mode === "poll-load-fail" ||
   mode === "poll-start-fail";
@@ -57,6 +62,13 @@ const childScript = [
 let childExited = false;
 let childPid = 0;
 
+/** Swallows the child's `spawn` event, so the wrapper sees only its `exit`. */
+function dropSpawnEvent(child: ChildProcess): void {
+  const emit = child.emit.bind(child);
+  child.emit = ((event: string | symbol, ...args: unknown[]) =>
+    event === "spawn" ? false : emit(event, ...args)) as ChildProcess["emit"];
+}
+
 const standIn: SandboxRunner = {
   platform: polled ? "win32" : "linux",
   spawn(cmd: string, args: string[], opts: SandboxSpawnOptions): ChildProcess {
@@ -72,6 +84,7 @@ const standIn: SandboxRunner = {
       childExited = true;
     });
     childPid = child.pid ?? 0;
+    if (exitFirst) dropSpawnEvent(child);
     if (polled) return child;
     // Reported from an exit listener registered here, inside `spawn`, exactly as the forwarder
     // session reports a relay still open when it closes: the wrapper's writer must close after it.
