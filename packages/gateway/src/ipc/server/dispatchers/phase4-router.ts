@@ -53,6 +53,7 @@ import { tryDispatchMigrationRpc } from "./migration-rpcs.ts";
 import {
   tryDispatchBriefingRpc,
   tryDispatchCostRpc,
+  tryDispatchFlagsRpc,
   tryDispatchIacDriftRpc,
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,
@@ -173,6 +174,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchFleetRpc,
   tryDispatchOncallNowRpc,
   tryDispatchStatuspageRpc,
+  tryDispatchFlagsRpc,
   tryDispatchCostRpc,
   tryDispatchOncallPushRpc,
   tryDispatchBriefingRpc,

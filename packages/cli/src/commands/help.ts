@@ -64,6 +64,7 @@ AGENTS — read-only briefs over the local index
   nimbus incident list [--cascade]|show <id>|timeline <id> [--version N] [--json]|investigate <id> [--live] [--json]  Incident records the gateway assembled from the local index, with the timeline, the live cascade and an index-only investigation (no model, nothing leaves the machine); --live also reads Sentry now, through the gate and the egress ledger
   nimbus incident remediate <id> [--pick N]|undo <act_id>|advisory on|off|status  The engine proposes remediations with evidence and a reversibility label; YOU run one (needs a terminal), undo a reversible one, or switch advisory mode
   nimbus statuspage draft [--out <file>]   A static status page (incidents, on call, DORA) written locally for you to review and publish
+  nimbus flags list [--stale] [--service <id>]   Your indexed feature flags, and which are stale ([flags] stale_after_days)
 
 AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mesh
   nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
