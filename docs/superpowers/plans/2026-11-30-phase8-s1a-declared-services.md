@@ -115,7 +115,7 @@ Expected: FAIL — module not found.
   - `export interface CatalogRefresher { trigger(): void; stop(): void }`
   - `export function createCatalogRefresher(deps: CatalogRefresherDeps): CatalogRefresher`
   - `export const CATALOG_DEBOUNCE_MS = 5_000`
-  - `export function createSchedulerCatalogRefresher(configDir: string, db: Database, logger: Logger): CatalogRefresher` — the production wiring (raw loader, `projectDeclaredServices(db, c, Date.now())`, `onError` → `logger.warn`), which also calls `trigger()` once before returning (the boot pass). `Logger` is the type `scheduler-mesh.ts`'s `syncLogger` already has.
+  - `export function createSchedulerCatalogRefresher(configDir: string, db: Database, logger: Logger, debounceMs: number = CATALOG_DEBOUNCE_MS): CatalogRefresher` — the production wiring (raw loader, `projectDeclaredServices(db, c, Date.now())`, `onError` → `logger.warn({ err }, "service catalog projection skipped: …")`), which also calls `trigger()` once before returning (the boot pass). `Logger` is the type `scheduler-mesh.ts`'s `syncLogger` already has.
 
 Shutdown (pinned, Antigravity plan review): the refresher is **not** registered in `sidecarStops`. The pass scheduler's debounce timer is `unref`'d (`util/pass-scheduler.ts` L21) so it never holds the process open, and the projection is one synchronous transaction, so it cannot be interrupted midway; a debounce that fires after the DB has closed throws into `onError` and is logged. `stop()` stays on the interface for tests.
 
