@@ -96,8 +96,26 @@ export function findDirectoryEntity(
   return findEntity(db, "directory", `dir:${repoRoot}:${relPath}`);
 }
 
+/**
+ * A service node that only the Phase 8 service catalog wrote: it carries a `catalog` namespace and
+ * no `ownership` one, so it names a DECLARED service no repository binds. Every other `service:<id>`
+ * node (including a legacy row with no namespaced metadata) keeps counting as bound, as before.
+ */
+function isCatalogOnly(metadata: string | null): boolean {
+  return (
+    readEntityMetadata(metadata, "catalog") !== null &&
+    readEntityMetadata(metadata, "ownership") === null
+  );
+}
+
 export function findServiceEntity(db: Database, serviceId: string): OwnershipEntity | null {
-  return findEntity(db, "service", `service:${serviceId}`);
+  const row = db
+    .query(
+      "SELECT id, label, metadata FROM graph_entity WHERE type = 'service' AND external_id = ?",
+    )
+    .get(`service:${serviceId}`) as { id: string; label: string; metadata: string | null } | null;
+  if (row === null || isCatalogOnly(row.metadata)) return null;
+  return { id: row.id, label: row.label, counts: parseCounts(row.metadata) };
 }
 
 /** Owners of one target, ranked. Ties break on external id ascending, matching the writer. */
@@ -170,12 +188,18 @@ export function serviceForItemEntity(db: Database, itemEntityId: string): string
   return row === null ? null : row.id;
 }
 
-/** Every service the last pass bound, sorted for a stable brief. */
+/**
+ * Every service the last pass bound, sorted for a stable brief: `service:<id>` nodes that are not
+ * catalog-only. Not every `service` node: the catalog writes one per declared service, and
+ * the symbol graph writes Sentry and OpenAPI service nodes, none of which a repository binds.
+ */
 export function listBoundServices(db: Database): string[] {
   const rows = db
-    .query("SELECT label FROM graph_entity WHERE type = 'service' ORDER BY label ASC")
-    .all() as Array<{ label: string }>;
-  return rows.map((r) => r.label);
+    .query(
+      "SELECT label, metadata FROM graph_entity WHERE type = 'service' AND external_id LIKE 'service:%' ORDER BY label ASC",
+    )
+    .all() as Array<{ label: string; metadata: string | null }>;
+  return rows.filter((r) => !isCatalogOnly(r.metadata)).map((r) => r.label);
 }
 
 const EMPTY_COVERAGE: OwnershipCoverage = {
