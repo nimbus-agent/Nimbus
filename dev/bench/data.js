@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796032671326,
+  "lastUpdate": 1796033184842,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7c33cf51c4b9a5d9f3119c0cd2b4912e6227d722",
-          "message": "chore: release main (#1621)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.36.0</summary>\n\n##\n[7.36.0](https://github.com/nimbus-agent/Nimbus/compare/v7.35.1...v7.36.0)\n(2026-10-05)\n\n\n### Features\n\n* **doctor:** warn when the on-call push cannot reach ChatOps\n([#1618](https://github.com/nimbus-agent/Nimbus/issues/1618))\n([f560d92](https://github.com/nimbus-agent/Nimbus/commit/f560d929382731ad6f2bc98a4d63953fa17f1c32))\n\n\n### Bug Fixes\n\n* **chatops:** escape every Slack-bound post at the wire\n([#1617](https://github.com/nimbus-agent/Nimbus/issues/1617))\n([2e76680](https://github.com/nimbus-agent/Nimbus/commit/2e76680d8e7a15519630b0f3543be0177703817a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-05T18:31:23Z",
-          "tree_id": "c448cdd52ac13a35ab6de3fbffdba9aff75bd1c8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7c33cf51c4b9a5d9f3119c0cd2b4912e6227d722"
-        },
-        "date": 1791225889547,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 340.5426218499982,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 345.2705407499969,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 188.7677178500002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "67bc1dcaeadcb4ebc668410193fad33ddedc5cb2",
+          "message": "chore: release main (#2256)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.24.0</summary>\n\n##\n[11.24.0](https://github.com/nimbus-agent/Nimbus/compare/v11.23.2...v11.24.0)\n(2026-11-30)\n\n\n### Features\n\n* flag change times for Unleash, Split and Flagsmith in nimbus cost why\n(Phase 7) ([#2255](https://github.com/nimbus-agent/Nimbus/issues/2255))\n([0602feb](https://github.com/nimbus-agent/Nimbus/commit/0602feb1bedaf61a0909b5e73abbb6e262d994a4))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-30T09:57:42Z",
+          "tree_id": "addd13d21838c7c1edfbaee77d13e85687aab585",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/67bc1dcaeadcb4ebc668410193fad33ddedc5cb2"
+        },
+        "date": 1796033179787,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.87196465000343,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 206.56208260000275,
             "unit": "ms"
           }
         ]
