@@ -181,9 +181,12 @@ Recorded as a scope note in the roadmap.
   as `data`. Holding a token is the owner gesture: clip tokens mint only in an owner-opened pairing
   window (I30). The handler calls `buildPrereviewBrief` directly (the IPC `isOwnerKind` gate stays
   untouched for socket callers) and answers **synchronously** with `{ markdown, brief }` — the build
-  is deterministic with no model, so the `{runId}` + poll contract would only add latency. Entry in
-  `ipc/http-route-auth.ts`, I13 allowlist, `audit:status-drift` I13 list. Read-only, nothing posted,
-  no egress row.
+  is deterministic with no model, so the `{runId}` + poll contract would only add latency. It is a
+  **bearer-authed read route** like `POST /v1/clips/related` (`ipc/http-server.ts` ~L283): it
+  branches off before `dispatchWriteRoute`, runs on the read-only handle, and is **not** on
+  `WRITE_ROUTE_ALLOWLIST` or the I13 list (I13 forbids read POSTs there; Antigravity round 2).
+  Scope checked via a new `ROUTE_KEY_PREREVIEW` in `ipc/http-route-auth.ts`; `prereview` is added to
+  the clip `ApiScope` union. Read-only, nothing posted, no egress row.
 - **Incident records:** `GET /v1/incidents?url=<alert page URL>` resolves the indexed incident whose
   `item.url` equals the given URL (normalised; *Q6, my call* — `assemble.ts` reads `url`; several
   matches → newest by `modified_at`, the count disclosed) and returns the existing read-only incident
@@ -225,8 +228,8 @@ states attribution coverage (`% of spend attributed`) and names unattributed spe
     read from the Vault (`infracost.api_key`) and passed only in that child's scoped env
     (`extensionProcessEnv`, I1); never written to disk or logs. One egress-ledger row is appended
     before the spawn (I29; append failure → no spawn, default block shown). If the sandbox cannot
-    confine the profile on this OS (`canConfine`), the opt-in refuses with that reason rather than
-    run unconfined. The I15 doc's write-exception list gains no entry (the profile writes nothing). A failure falls
+    confine the profile on this OS (`canConfine`), no egress row is written, nothing spawns, and the
+    preview shows the default local block with that reason — never an unconfined run. The I15 doc's write-exception list gains no entry (the profile writes nothing). A failure falls
     back to the default estimator with the reason printed.
   - The cost block is computed by the gateway from the same hashed plan (I54); it is informational
     and never changes what is approved.
@@ -264,4 +267,6 @@ Builder check (2026-11-30): 10 questions; 9 settled as builder calls marked *my 
 (no per-resource cost in the stored lines) went to the owner, who chose context-not-delta. Antigravity
 round 1: three binding findings (pre-review auth, incident-route scope, Infracost sandboxing), all
 fixed in § 5 S3/S5; non-binding: scorecard roadmap note (done at S1d), Statsig bound wording,
-synchronous pre-review (adopted), two-PR staging (§ 7).
+synchronous pre-review (adopted), two-PR staging (§ 7). Round 2: one binding finding (pre-review is a
+read POST, so off the I13 write allowlist, like `/v1/clips/related`), fixed; non-binding route-key /
+`ApiScope` / `canConfine` fallback notes adopted.
