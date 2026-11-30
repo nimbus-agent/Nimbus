@@ -9,17 +9,29 @@ afterEach(() => {
   limit.MAX_QUERY_CACHE_SIZE = original;
 });
 
-/** Runs `n` distinct `db.query()` statements, then reports whether `close(true)` succeeds. */
+/**
+ * Runs `n` distinct `db.query()` statements, then reports whether `close(true)` succeeds. The
+ * statements are held, as a caller's closure would: an unreferenced uncached one may be freed by a
+ * garbage collection first, which is why the leak shows only sometimes in a real run.
+ */
 function closesAfter(n: number): string {
   const db = new Database(":memory:");
   db.run("CREATE TABLE t (a)");
-  for (let i = 0; i < n; i++) db.query(`SELECT a + ${String(i)} FROM t`).get();
+  const held: unknown[] = [];
+  for (let i = 0; i < n; i++) {
+    const stmt = db.query(`SELECT a + ${String(i)} FROM t`);
+    stmt.get();
+    held.push(stmt);
+  }
   try {
     db.close(true);
     return "closed";
   } catch (e) {
-    db.close(false);
+    for (const stmt of held) (stmt as { finalize(): void }).finalize();
+    db.close(true);
     return String(e);
+  } finally {
+    held.length = 0;
   }
 }
 
