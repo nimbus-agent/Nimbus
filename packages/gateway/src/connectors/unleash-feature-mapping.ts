@@ -1,3 +1,4 @@
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { MappedRow } from "./mapped-row.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -7,6 +8,11 @@ export interface UnleashMappingContext {
   readonly projectId: string;
   readonly projectName: string;
   readonly syncedAt: number;
+  /**
+   * Per flag name: the newest change event's time from `GET /api/admin/events/{name}` (read only
+   * for bound flags), or `null`. Never `lastSeenAt` (last use) or `createdAt`.
+   */
+  readonly changedAtMs?: ReadonlyMap<string, number | null>;
 }
 
 export type UnleashMappedRow = MappedRow<"unleash", "feature_flag", string>;
@@ -16,6 +22,18 @@ const MAX_TAGS = 50;
 
 function parseIsoMs(v: unknown): number | null {
   return typeof v === "string" && Number.isFinite(Date.parse(v)) ? Date.parse(v) : null;
+}
+
+/** The environment names on a project's feature list row, sorted. */
+function environmentNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const out: string[] = [];
+  for (const e of value) {
+    const row = asRecord(e);
+    const name = row === undefined ? undefined : stringField(row, "name");
+    if (name !== undefined && name !== "") out.push(name);
+  }
+  return [...new Set(out)].sort(codeUnitCompare);
 }
 
 function tagLabels(value: unknown): string[] {
@@ -68,6 +86,8 @@ export function mapUnleashFeatureToItem(
     project_name: ctx.projectName,
     created_at: createdAtMs,
     last_seen_at: lastSeenAtMs,
+    updated_at: ctx.changedAtMs?.get(name) ?? null,
+    environments: environmentNames(row["environments"]),
     canonical_url: canonicalUrl,
   };
 

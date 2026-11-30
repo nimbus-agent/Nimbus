@@ -2,6 +2,13 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [11.24.0](https://github.com/nimbus-agent/Nimbus/compare/v11.23.2...v11.24.0) (2026-11-30)
+
+
+### Features
+
+* flag change times for Unleash, Split and Flagsmith in nimbus cost why (Phase 7) ([#2255](https://github.com/nimbus-agent/Nimbus/issues/2255)) ([0602feb](https://github.com/nimbus-agent/Nimbus/commit/0602feb1bedaf61a0909b5e73abbb6e262d994a4))
+
 ## [11.23.2](https://github.com/nimbus-agent/Nimbus/compare/v11.23.1...v11.23.2) (2026-11-30)
 
 

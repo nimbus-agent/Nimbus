@@ -6,6 +6,7 @@ import {
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
+import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
 import { mapFlagsmithFeatureToItem } from "./flagsmith-feature-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -15,6 +16,13 @@ const CURSOR_PREFIX = "nimbus-flagsmith1:";
 const DEFAULT_API_BASE = "https://api.flagsmith.com";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_PROJECT = 20;
+/**
+ * Environments per project, and feature-state pages per environment (Flagsmith serves 10 states a
+ * page), read for change times: at most 200 extra requests a project under Flagsmith's 60-a-minute
+ * limit. A feature past either cap has no recorded change time.
+ */
+export const FLAGSMITH_MAX_ENVIRONMENTS = 10;
+export const FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT = 20;
 
 type FlagsmithCursorV1 = { pass: number };
 
@@ -43,10 +51,16 @@ async function loadCreds(ctx: SyncContext): Promise<FlagsmithCreds | null> {
   };
 }
 
-function fsGet(ctx: SyncContext, creds: FlagsmithCreds, path: string) {
-  return connectorFetch(ctx, SERVICE_ID, `${creds.apiBase}/api/v1${path}`, {
-    headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" },
-  });
+/** `logPath`, when given, is what a failure log names instead of `path` (it carries no key). */
+function fsGet(ctx: SyncContext, creds: FlagsmithCreds, path: string, logPath: string = path) {
+  return connectorFetch(
+    ctx,
+    SERVICE_ID,
+    `${creds.apiBase}/api/v1${path}`,
+    { headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" } },
+    undefined,
+    `${creds.apiBase}/api/v1${logPath}`,
+  );
 }
 
 function extractArray(parsed: unknown): unknown[] {
@@ -119,6 +133,93 @@ function extractFeaturesPage(parsed: unknown): { features: unknown[]; hasNext: b
   return { features, hasNext };
 }
 
+interface FlagsmithEnvironment {
+  readonly apiKey: string;
+  readonly name: string;
+}
+
+/** A page-number list's next page exists while `next` is set (a bare array is one page). */
+function hasNextPage(parsed: unknown): boolean {
+  const next = asRecord(parsed)?.["next"];
+  return next !== null && next !== undefined;
+}
+
+async function listEnvironments(
+  ctx: SyncContext,
+  creds: FlagsmithCreds,
+  projectId: number,
+): Promise<{ envs: FlagsmithEnvironment[]; bytes: number }> {
+  const envs: FlagsmithEnvironment[] = [];
+  let bytes = 0;
+  for (
+    let page = 1;
+    envs.length < FLAGSMITH_MAX_ENVIRONMENTS && page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT;
+    page += 1
+  ) {
+    const params = new URLSearchParams({ project: String(projectId), page: String(page) });
+    const read = () => fsGet(ctx, creds, `/environments/?${params.toString()}`);
+    const outcome = await optionalRead(read); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
+    bytes += outcome.bytes;
+    if (outcome.kind !== "ok") break;
+    for (const e of extractArray(outcome.parsed)) {
+      const row = asRecord(e);
+      const apiKey = row === undefined ? undefined : stringField(row, "api_key");
+      if (row === undefined || apiKey === undefined || apiKey === "") continue;
+      const name = stringField(row, "name");
+      // An unnamed environment is skipped: its only other label is its key, which is never stored.
+      if (name === undefined || name === "") continue;
+      envs.push({ apiKey, name });
+      if (envs.length === FLAGSMITH_MAX_ENVIRONMENTS) break;
+    }
+    if (!hasNextPage(outcome.parsed)) break;
+  }
+  return { envs, bytes };
+}
+
+/**
+ * Per feature id, the latest `updated_at` of its environment-default feature state across the
+ * project's environments (`/environments/{api_key}/featurestates/`, which serves the live states
+ * with feature versioning on or off). Identity and segment overrides are not counted; a failing
+ * call leaves the affected features without a time. The environment key is never logged (the
+ * failure log names `<key>`) and never stored (an unnamed environment is skipped).
+ */
+async function readChanges(
+  ctx: SyncContext,
+  creds: FlagsmithCreds,
+  projectId: number,
+): Promise<{ changes: Map<number, FlagChange>; bytes: number }> {
+  const changes = new Map<number, FlagChange>();
+  const listed = await listEnvironments(ctx, creds, projectId);
+  let bytes = listed.bytes;
+  for (const env of listed.envs) {
+    const base = `/environments/${encodeURIComponent(env.apiKey)}/featurestates/`;
+    for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
+      const query = `?page=${String(page)}`;
+      const logged = `/environments/<key>/featurestates/${query}`;
+      const outcome = await optionalRead(() => fsGet(ctx, creds, `${base}${query}`, logged)); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
+      bytes += outcome.bytes;
+      if (outcome.kind !== "ok") break;
+      for (const s of extractArray(outcome.parsed)) {
+        const row = asRecord(s);
+        if (row === undefined) continue;
+        const feature = row["feature"];
+        const override =
+          (row["identity"] ?? null) !== null || (row["feature_segment"] ?? null) !== null;
+        if (typeof feature !== "number" || override) continue;
+        const at = row["updated_at"];
+        recordFlagChange(
+          changes,
+          feature,
+          env.name,
+          typeof at === "string" ? Date.parse(at) : null,
+        );
+      }
+      if (!hasNextPage(outcome.parsed)) break;
+    }
+  }
+  return { changes, bytes };
+}
+
 function upsertFeatures(
   ctx: SyncContext,
   creds: FlagsmithCreds,
@@ -126,6 +227,7 @@ function upsertFeatures(
   tagMap: Record<number, string>,
   features: readonly unknown[],
   now: number,
+  changes: ReadonlyMap<number, FlagChange>,
 ): number {
   return upsertMapped(ctx, features, (f) =>
     mapFlagsmithFeatureToItem(f, {
@@ -134,6 +236,7 @@ function upsertFeatures(
       projectName: project.name,
       tagMap,
       syncedAt: now,
+      changes,
     }),
   );
 }
@@ -162,6 +265,8 @@ async function syncProjectFeatures(
   const tagsOutcome = await fsGet(ctx, creds, tagsPath(project.id));
   bytes += tagsOutcome.bytes;
   const tagMap = tagsOutcome.kind === "ok" ? extractTagMap(tagsOutcome.parsed) : {};
+  const read = await readChanges(ctx, creds, project.id);
+  bytes += read.bytes;
 
   for (let page = 1; page <= MAX_PAGES_PER_PROJECT; page += 1) {
     const outcome = await fsGet(ctx, creds, featuresPath(project.id, page));
@@ -170,7 +275,7 @@ async function syncProjectFeatures(
       break;
     }
     const { features, hasNext } = extractFeaturesPage(outcome.parsed);
-    upserted += upsertFeatures(ctx, creds, project, tagMap, features, now);
+    upserted += upsertFeatures(ctx, creds, project, tagMap, features, now, read.changes);
     if (!hasNext || features.length < PAGE_SIZE) {
       break;
     }
