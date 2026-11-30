@@ -47,13 +47,13 @@
 
 Item shape (pinned):
 - `service: "nimbus"`, `type: "service"`, `externalId: service:<id>`, `title: <id>`, `url: null`.
-- `body`: one line per non-empty binding, in this order, so FTS finds a service by any bound name: `Service <id>`, `Repos: <provider>:<providerId>, …`, `PagerDuty: …`, `Sentry: …`, `Argo CD: …`, `Feature flags: <service>:<project>[:<flag>], …`, `Depends on: …`, `Chat aliases: …`.
-- `metadata`: `{ source: "nimbus.toml", repos: string[] (urns), pagerduty_services, sentry_projects, argocd_apps, feature_flags: string[], depends_on, chat_aliases, content_hash: string }`; `content_hash` = SHA-256 hex of the JSON of every other metadata field.
+- `body`: one line per non-empty binding, in this order, so FTS finds a service by any bound name: `Service <id>`, `Repos: <provider>:<providerId>, …`, `PagerDuty: …`, `Sentry: …`, `Argo CD: …`, `Feature flags: <service>:<project>[:<flag>], …`, `JSM tags: …`, `Data models: …`, `Depends on: …`, `Chat aliases: …`.
+- `metadata`: `{ source: "nimbus.toml", repos: string[] (urns), pagerduty_services, sentry_projects, argocd_apps, feature_flags: string[], jsm_alert_tags, data_models, depends_on, chat_aliases, content_hash: string }`; `content_hash` = SHA-256 hex of the JSON of every other metadata field, serialised with keys in sorted order (arrays keep their config order).
 - `modifiedAt` and `syncedAt` = `nowMs` when written.
 
 Graph shape (pinned):
 - `upsertGraphEntityNamespaced(db, { type: "service", externalId: service:<id>, label: <id>, service: "nimbus", writer: "catalog", metadata: { declared: true, sources: ["nimbus.toml"] } })`.
-- For each `sentryProjects` slug: if the entity `(service, "sentry:<slug>")` exists, `upsertGraphRelation(db, <sentryNode>, <catalogNode>, "belongs_to", nowMs)`. If `(service, "openapi:service:<id>")` exists, link it the same way. Never create a stub node.
+- For each `sentryProjects` slug: if the entity `(service, "sentry:<slug>")` exists, `upsertGraphRelation(db, <sentryNode>, <catalogNode>, "belongs_to", nowMs)`. If `(service, "openapi:service:<id>")` exists, link it the same way. Never create a stub node. `linked` counts every link asserted this call whose source node exists (re-assertions included), not only newly inserted edges.
 
 - [ ] **Step 1: Write the failing tests** in `declared-projection.test.ts`, on an in-memory DB migrated with `runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION)` (the setup `ownership/ownership-pass.test.ts` ~L177 uses):
   - `projects one service item per config` — two configs (`payments` with repo `github:acme/pay` and sentry `pay-api`; `search` with no bindings) → `item` rows `nimbus:service:payments`-keyed via `itemPrimaryKey("nimbus","service:payments")`, `type = 'service'`, body contains `Repos: github:acme/pay` and `Sentry: pay-api`; summary `{ written: 2, unchanged: 0, removed: 0 }`.
@@ -106,8 +106,7 @@ Expected: FAIL — module not found.
 **Files:**
 - Create: `packages/gateway/src/servicecatalog/catalog-refresh.ts`
 - Test: `packages/gateway/src/servicecatalog/catalog-refresh.test.ts`
-- Modify: `packages/gateway/src/platform/assemble/scheduler-mesh.ts` (construct + trigger after `ownershipRefresher?.trigger()` at ~L379; ≤ 4 net lines; file must stay ≤ 499)
-- Modify: `packages/gateway/src/platform/assemble/scheduler-mesh-opts.ts` only if the refresher must be returned for shutdown (mirror `ownershipRefresher`'s `stop()` registration in `sidecarStops`).
+- Modify: `packages/gateway/src/platform/assemble/scheduler-mesh.ts` — exactly **3 net lines** (495 → 498): one import of `createSchedulerCatalogRefresher`, one construction line, one `catalogRefresher.trigger();` after `ownershipRefresher?.trigger()` (~L379). Nothing is returned from it and `platform/assemble.ts` is not touched.
 
 **Interfaces:**
 - Consumes: `projectDeclaredServices` (Task 1/2), `createPassScheduler` (`util/pass-scheduler.ts`, the same way `ownership/ownership-refresh.ts` uses it), `loadNimbusServiceConfigsFromConfigDir` (`config/nimbus-toml.ts`).
@@ -116,6 +115,9 @@ Expected: FAIL — module not found.
   - `export interface CatalogRefresher { trigger(): void; stop(): void }`
   - `export function createCatalogRefresher(deps: CatalogRefresherDeps): CatalogRefresher`
   - `export const CATALOG_DEBOUNCE_MS = 5_000`
+  - `export function createSchedulerCatalogRefresher(configDir: string, db: Database, logger: Logger): CatalogRefresher` — the production wiring (raw loader, `projectDeclaredServices(db, c, Date.now())`, `onError` → `logger.warn`), which also calls `trigger()` once before returning (the boot pass). `Logger` is the type `scheduler-mesh.ts`'s `syncLogger` already has.
+
+Shutdown (pinned, Antigravity plan review): the refresher is **not** registered in `sidecarStops`. The pass scheduler's debounce timer is `unref`'d (`util/pass-scheduler.ts` L21) so it never holds the process open, and the projection is one synchronous transaction, so it cannot be interrupted midway; a debounce that fires after the DB has closed throws into `onError` and is logged. `stop()` stays on the interface for tests.
 
 Semantics (pinned): `loadConfigs` is the RAW loader, which throws on a malformed block. A throw goes to `onError` and the pass makes **no** projection call — never the degrade-to-empty loader, which would delete every service item (Review Focus 1). In production `onError` logs a warning naming the config error.
 
@@ -123,9 +125,10 @@ Semantics (pinned): `loadConfigs` is the RAW loader, which throws on a malformed
   - `runs the projection with loaded configs` — trigger, await the debounce (inject `debounceMs: 0`) → `project` called once with the configs.
   - `a loader throw skips the projection` — `loadConfigs` throws → `project` never called, `onError` called once with the error.
   - `stop refuses later runs` — `stop()` then `trigger()` → `project` not called.
+  - `scheduler factory runs a boot pass` — `createSchedulerCatalogRefresher` on a temp config dir holding one `[ci.service.payments]` block and a migrated in-memory DB → after the debounce, a `service:payments` item exists. (Set the debounce via an optional fourth `debounceMs` param defaulting to `CATALOG_DEBOUNCE_MS`, passed `0` here.)
 - [ ] **Step 2: Run to confirm failure** — `bun test packages/gateway/src/servicecatalog/catalog-refresh.test.ts`; Expected: FAIL (module not found).
-- [ ] **Step 3: Implement** `createCatalogRefresher`, then wire it in `scheduler-mesh.ts`: construct with `loadConfigs: () => [...loadNimbusServiceConfigsFromConfigDir(paths.configDir).values()]`, `project: (c) => projectDeclaredServices(db, c, Date.now())`, `onError` → `syncLogger.warn`; call `trigger()` once at construction (boot) and after `ownershipRefresher?.trigger()` in the post-sync hook; register `stop()` with shutdown like the ownership refresher. On a demo gateway it runs too (local writes only, I41-safe) — no special case.
-- [ ] **Step 4: Run to confirm pass** — the new test file, plus `bun test packages/gateway/src/platform/assemble` → all PASS; `bun run audit:file-size` → PASS.
+- [ ] **Step 3: Implement** `createCatalogRefresher` and `createSchedulerCatalogRefresher`, then add the three lines to `scheduler-mesh.ts`: `const catalogRefresher = createSchedulerCatalogRefresher(paths.configDir, db, syncLogger);` and the post-sync `catalogRefresher.trigger();`. On a demo gateway it runs too (local writes only, I41-safe) — no special case.
+- [ ] **Step 4: Run to confirm pass** — the new test file (now including the factory test), plus `bun test packages/gateway/src/platform/assemble` → all PASS; `bun run audit:file-size` → PASS.
 - [ ] **Step 5: Commit** — `feat(gateway): refresh service items at boot and after each sync (Phase 8 S1a)`
 
 ---
