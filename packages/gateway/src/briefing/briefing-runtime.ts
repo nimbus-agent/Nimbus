@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { buildMorningBriefing } from "../agents/_lib/briefing-build.ts";
-import { SECTION_SERVICES, serviceFreshness } from "../agents/_lib/briefing-queries.ts";
+import { SECTION_SERVICES, serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import type { ChatUnreadReader } from "../agents/_lib/briefing-types.ts";
 import { nextFire } from "../automation/cron.ts";
 import {

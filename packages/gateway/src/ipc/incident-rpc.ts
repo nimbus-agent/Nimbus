@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { serviceFreshness } from "../agents/_lib/briefing-queries.ts";
+import { serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import { renderCascadeSection } from "../agents/_lib/incident-render.ts";
 import { renderInvestigation } from "../agents/_lib/investigation-render.ts";
 import { scanDebt } from "../debt/debt-scan.ts";
