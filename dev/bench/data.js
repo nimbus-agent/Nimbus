@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796069021616,
+  "lastUpdate": 1796075702345,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "40e296b6ef69013a62abebc0e65288439cb6649f",
-          "message": "chore: release main (#1626)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.37.0</summary>\n\n##\n[7.37.0](https://github.com/nimbus-agent/Nimbus/compare/v7.36.1...v7.37.0)\n(2026-10-08)\n\n\n### Features\n\n* **user-mcp:** let the model call opted-in user MCP tools for the local\nowner ([#1628](https://github.com/nimbus-agent/Nimbus/issues/1628))\n([fee3b25](https://github.com/nimbus-agent/Nimbus/commit/fee3b2552287d381ee7ae5085e62430bd76163d5))\n* **user-mcp:** run user MCP servers confined, with owner-approved\ngrants ([#1623](https://github.com/nimbus-agent/Nimbus/issues/1623))\n([7797aa1](https://github.com/nimbus-agent/Nimbus/commit/7797aa17b178229afd8f68348ab745b7c96f1bb0))\n\n\n### Bug Fixes\n\n* prove the installed binary's claims in install-smoke and retract the\ndark ones from the docs\n([#1627](https://github.com/nimbus-agent/Nimbus/issues/1627))\n([d40fbcd](https://github.com/nimbus-agent/Nimbus/commit/d40fbcd9cf23eeed2f7fdcce8572147c2d454332))\n* **user-mcp:** per-server dispatch listing, no sync.run egress rows,\nbounded Windows boot revoke\n([#1629](https://github.com/nimbus-agent/Nimbus/issues/1629))\n([e1850af](https://github.com/nimbus-agent/Nimbus/commit/e1850af265e2ac81053fea2b0826ed2091286d32))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-08T08:34:52+03:00",
-          "tree_id": "a4349387b6a4af4e460050934c660d7a869305c6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/40e296b6ef69013a62abebc0e65288439cb6649f"
-        },
-        "date": 1791438472042,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 323.32803395000155,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 323.8953004999959,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.71202470000026,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ae30ae8aa5c4c4c99073c929af7f8b2855d84803",
+          "message": "feat(gateway): cost context in the Terraform approval (Phase 8 S5b) (#2264)\n\nPhase 8 (Engineering Excellence), slice S5b: cost context in the\nTerraform approval. It implements the default half of the spec row \"Cost\nin the approval\", under owner ruling P8-4 as revised: show context,\nnever a dollar change.\n\nApproving `iac_terraform_apply` or `iac_terraform_destroy` now shows a\n`Cost context` line under `Prepared:`. It lists each cloud service the\nplan changes resources in, beside your average daily spend on that\nservice. For example: `EC2 (3 created): your spend averages 41.00\nUSD/day over 30 days with cost data — history only, not this plan's\ncost`.\n\nHow the figure is computed:\n- The average is taken over the provider's days that have cost data in\nthe last 30 days.\n- It uses the same source selection as `nimbus cost`\n(`gatherCostViewInput`, with `[cost] authoritative` and FOCUS days set\naside), so a FOCUS import that overlaps a cloud billing sync is not\ncounted twice.\n- A service with no cost lines shows `no history`, never 0.\n- A total at or under half a cent shows `under 0.01 … net of credits`.\n- Resource types the table cannot place are listed as `unmapped`, at\nmost 10.\n\nHow it is built:\n- `renderPlanPreview` exposes `PlanPreview.resources`. This is derived\ndata only: the rendered `text` and `sha256` are byte-identical, so I54\nholds, and a pinned hash test covers it.\n- `finops/iac-cost-services.ts` holds the Terraform-type-to-service\ntable (longest prefix wins). `finops/iac-cost-context.ts` renders the\nline.\n- `connectors/iac-cost-field.ts` appends the field to the settled plan\nand strips the resource list before the plan leaves the gateway. A\nreader that throws loses only the field.\n- The reader reaches the dispatcher through the mesh option\n`iacCostContext` and `withCostContext`\n(`connectors/lazy-mesh/iac-host-cost.ts`), wired in `scheduler-mesh.ts`.\n`iac-runner.ts` is untouched; it is at its size ceiling.\n- `scheduler-mesh.ts` gave its ownership-refresher construction to\n`platform/assemble/ownership-boot.ts`, a pure move, to stay under the\n500-line cap.\n\nThere is no schema change, invariant, IPC method, HITL type or Tauri\nallowlist change. The Infracost opt-in for a real dollar change is not\nbuilt yet.\n\nReview:\n- Antigravity approved the plan in round 2.\n- A fresh whole-branch review confirmed the security shape: `resources`\ndoes not leave the gateway on any path, the hash is unchanged, a failing\nreader is contained, and D24 and D48 are respected.\n- It found two Important issues, both fixed with tests that failed\nfirst:\n  - double counting when a FOCUS import overlaps a cloud billing sync;\n  - a short history diluted by dividing by 30.\n- Two findings it filed as minor are also fixed: a net-zero total read\nas a price, and the uncapped unmapped list.\n- Deferred minors:\n  - provisional recent days are included;\n- \"your spend\" spans all of the provider's accounts (stated in the\nCHANGELOG);\n  - the registry strip call site is covered by typecheck only;\n  - all providers' lines are read;\n  - a test cast in `mesh-iac-stop.test.ts`;\n  - gaps in the type table.\n\nTests: finops, connectors, `platform/assemble` and `engine/iac` pass\n11270, 0 fail; typecheck is clean; `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Terraform apply and destroy approvals now include optional historical\ncost context for affected cloud services, based on available cost data\nfrom the previous 30 days. Services without matching history are marked\n“no history,” and unrecognized resource types may be listed.\n* This context reflects past spending, not an estimate of the plan’s\ncost. If cost data cannot be read, the approval proceeds without the\ncontext.\n* **Documentation**\n* Updated guidance to explain how approval cost context is displayed and\ninterpreted.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T21:47:35Z",
+          "tree_id": "71c0bd58c5357ea37eac9fa9e6ed5910e8bdd07f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ae30ae8aa5c4c4c99073c929af7f8b2855d84803"
+        },
+        "date": 1796075698322,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.65293464999922,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.19099594999935,
             "unit": "ms"
           }
         ]
