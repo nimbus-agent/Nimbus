@@ -1,6 +1,7 @@
 // Phase 8 S5b: the `Cost context` field of a Terraform apply or destroy approval (owner ruling P8-4,
 // revised: context, never a dollar delta). For each cloud service the plan changes resources in, the
-// owner's own average daily spend on that service over the last 30 whole UTC days, from `cost_line`.
+// owner's own average daily spend on that service, per day with cost data in the last 30 whole UTC
+// days, from the cost lines the cost views use (same source selection, so nothing is counted twice).
 // It prices nothing: the cost lines hold spend per service and day, not per resource, so no figure
 // here is this plan's cost, and the text says so. A mapped service with no lines reads `no history`
 // (never 0), and a type with no mapping is listed as unmapped. Read-only; never part of the hashed
@@ -9,12 +10,14 @@
 import type { Database } from "bun:sqlite";
 
 import type { PlanResource } from "../connectors/connector-writes/iac-plan-preview.ts";
-import { readCostLines } from "./cost-line-store.ts";
+import type { CostLine } from "./cost-line.ts";
+import { type CostViewConfig, gatherCostViewInput } from "./cost-view-input.ts";
 import { type CostServiceKey, costServiceForType } from "./iac-cost-services.ts";
 
 const DAY_MS = 86_400_000;
 const WINDOW_DAYS = 30;
 const SUFFIX = " — history only, not this plan's cost";
+const UNMAPPED_SHOWN = 10;
 
 const ACTION_WORDS: readonly (readonly [PlanResource["action"], string])[] = [
   ["create", "created"],
@@ -35,10 +38,22 @@ function changeText(counts: ReadonlyMap<PlanResource["action"], number>): string
     .join(", ");
 }
 
-/** Average daily spend per currency for one service, or `[]` when it has no lines in the window. */
+/** The days that hold any cost line of `provider` in the window: the denominator of an average. */
+function daysWithData(lines: readonly CostLine[], provider: string): number {
+  const days = new Set<string>();
+  for (const l of lines) if (l.provider === provider) days.add(l.chargeDay);
+  return days.size;
+}
+
+/**
+ * Average daily spend per currency for one service over the provider's days with data, or `[]`
+ * when the service has no lines. Dividing by those days, not by 30, keeps a short history from
+ * reading as a fraction of its real rate.
+ */
 function averages(
-  lines: ReturnType<typeof readCostLines>,
+  lines: readonly CostLine[],
   key: CostServiceKey,
+  days: number,
 ): { currency: string; perDay: number }[] {
   const names = new Set(key.serviceNames.map((n) => n.toLowerCase()));
   const sums = new Map<string, number>();
@@ -48,7 +63,29 @@ function averages(
   }
   return [...sums]
     .sort(([a], [b]) => (a < b ? -1 : 1))
-    .map(([currency, total]) => ({ currency, perDay: total / WINDOW_DAYS }));
+    .map(([currency, total]) => ({ currency, perDay: total / Math.max(1, days) }));
+}
+
+/** A total at or under half a cent (credits included) is never printed as a price. */
+function amountText(a: { currency: string; perDay: number }): string {
+  return a.perDay < 0.005
+    ? `under 0.01 ${a.currency}/day net of credits`
+    : `${a.perDay.toFixed(2)} ${a.currency}/day`;
+}
+
+function historyText(lines: readonly CostLine[], key: CostServiceKey): string {
+  const days = daysWithData(lines, key.provider);
+  const avg = averages(lines, key, days);
+  if (avg.length === 0) return "no history";
+  if (avg.every((a) => a.perDay < 0.005)) return avg.map(amountText).join(", ");
+  return `your spend averages ${avg.map(amountText).join(", ")} over ${String(days)} day${days === 1 ? "" : "s"} with cost data`;
+}
+
+function unmappedText(unmapped: readonly string[]): string {
+  const shown = unmapped.slice(0, UNMAPPED_SHOWN).join(", ");
+  const more =
+    unmapped.length > UNMAPPED_SHOWN ? ` +${String(unmapped.length - UNMAPPED_SHOWN)} more` : "";
+  return `unmapped: ${shown}${more} (no history)`;
 }
 
 function groupResources(resources: readonly PlanResource[]): {
@@ -74,10 +111,16 @@ function groupResources(resources: readonly PlanResource[]): {
   return { groups: [...byLabel.values()], unmapped };
 }
 
+/**
+ * `view` is the `[cost]` config the cost views use: the same source selection (`[cost] authoritative`,
+ * a FOCUS import set aside on days a cloud billing sync covers) applies here, so this figure agrees
+ * with `nimbus cost` and an overlapping import is never counted twice.
+ */
 export function iacCostContext(
   db: Database,
   resources: readonly PlanResource[],
   nowMs: number,
+  view: CostViewConfig,
 ): string | undefined {
   if (resources.length === 0) return undefined;
   const { groups, unmapped } = groupResources(resources);
@@ -89,18 +132,19 @@ export function iacCostContext(
   const lines =
     groups.length === 0
       ? []
-      : readCostLines(db, {
-          fromDay: dayString(today - WINDOW_DAYS * DAY_MS),
-          toDay: dayString(today - DAY_MS),
-        });
-  const parts = groups.map((g) => {
-    const avg = averages(lines, g.key);
-    const history =
-      avg.length === 0
-        ? "no history"
-        : `your spend averages ${avg.map((a) => `${a.perDay.toFixed(2)} ${a.currency}/day`).join(", ")} over the last ${String(WINDOW_DAYS)} days`;
-    return `${g.key.label} (${changeText(g.counts)}): ${history}`;
-  });
-  if (unmapped.length > 0) parts.push(`unmapped: ${unmapped.join(", ")} (no history)`);
+      : gatherCostViewInput(
+          db,
+          view,
+          {
+            fromDay: dayString(today - WINDOW_DAYS * DAY_MS),
+            toDay: dayString(today - DAY_MS),
+            label: "the last 30 days",
+          },
+          nowMs,
+        ).lines;
+  const parts = groups.map(
+    (g) => `${g.key.label} (${changeText(g.counts)}): ${historyText(lines, g.key)}`,
+  );
+  if (unmapped.length > 0) parts.push(unmappedText(unmapped));
   return `${parts.join("; ")}${SUFFIX}`;
 }

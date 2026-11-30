@@ -6,6 +6,7 @@ import {
 } from "../../automation/watcher-engine.ts";
 import { loadNimbusAnomalyFromConfigDir } from "../../config/anomaly-toml.ts";
 import { loadNimbusBriefingFromConfigDir } from "../../config/briefing-toml.ts";
+import { loadNimbusCostFromConfigDir } from "../../config/cost-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../../config/filesystem-toml.ts";
 import { loadNimbusIncidentScribeFromConfigDir } from "../../config/incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "../../config/incident-toml.ts";
@@ -380,7 +381,8 @@ export async function createSchedulerWithMesh(
     // D3a: the owner's approved Kubernetes (context, namespace) pairs (V86), read fresh for every child.
     k8sGrants: () => getK8sGrants(db),
     // Phase 8 S5b: the owner's cost history beside a Terraform plan's services (read per approval).
-    iacCostContext: (resources) => iacCostContext(db, resources, Date.now()),
+    iacCostContext: (resources) =>
+      iacCostContext(db, resources, Date.now(), loadNimbusCostFromConfigDir(paths.configDir)),
     isConnectorAllowed,
     ...(filesystemSpawnGate === undefined ? {} : { filesystemSpawnGate }),
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),

@@ -6,7 +6,11 @@ import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import type { CostLine } from "./cost-line.ts";
 import { replaceCostLines } from "./cost-line-store.ts";
-import { iacCostContext } from "./iac-cost-context.ts";
+import { iacCostContext as context } from "./iac-cost-context.ts";
+
+const VIEW = { rules: [], authoritative: {}, error: null };
+const iacCostContext = (d: Database, res: readonly PlanResource[], now: number) =>
+  context(d, res, now, VIEW);
 
 // 2026-12-01T12:00Z: the window is the 30 whole UTC days 2026-11-01 .. 2026-11-30.
 const NOW = Date.UTC(2026, 11, 1, 12);
@@ -25,6 +29,7 @@ function seed(
   days: readonly string[],
   amount: number,
   currency = "USD",
+  source = "focus",
 ): void {
   const byPeriod = new Map<string, string[]>();
   for (const d of days) {
@@ -33,7 +38,7 @@ function seed(
   }
   for (const [period, ds] of byPeriod) {
     const key = {
-      source: "focus",
+      source,
       provider,
       billingAccountId: `${provider}-${currency}-${serviceName}`,
       billingPeriod: period,
@@ -87,7 +92,9 @@ describe("iacCostContext", () => {
         [r("aws_instance", "create"), r("aws_instance", "create"), r("aws_ebs_volume", "create")],
         NOW,
       ),
-    ).toBe(`EC2 (3 created): your spend averages 41.00 USD/day over the last 30 days${SUFFIX}`);
+    ).toBe(
+      `EC2 (3 created): your spend averages 41.00 USD/day over 30 days with cost data${SUFFIX}`,
+    );
   });
 
   test("a mapped service with no lines says no history, never 0", () => {
@@ -114,7 +121,7 @@ describe("iacCostContext", () => {
         NOW,
       ),
     ).toBe(
-      `S3 (2 destroyed): your spend averages 3.00 USD/day over the last 30 days; EC2 (1 updated): no history${SUFFIX}`,
+      `S3 (2 destroyed): your spend averages 3.00 USD/day over 30 days with cost data; EC2 (1 updated): no history${SUFFIX}`,
     );
   });
 
@@ -136,5 +143,34 @@ describe("iacCostContext", () => {
     expect(iacCostContext(db, [r("aws_dynamodb_table", "create")], NOW)).toContain(
       "3.00 EUR/day, 3.00 USD/day",
     );
+  });
+
+  test("a short history is averaged over its own days, and says how many", () => {
+    seed("aws", "Amazon Elastic Compute Cloud", ["2026-11-28", "2026-11-29", "2026-11-30"], 300);
+    expect(iacCostContext(db, [r("aws_instance", "create")], NOW)).toBe(
+      `EC2 (1 created): your spend averages 300.00 USD/day over 3 days with cost data${SUFFIX}`,
+    );
+  });
+
+  test("a FOCUS import overlapping a cloud billing sync is not counted twice", () => {
+    seed("aws", "Amazon Elastic Compute Cloud", NOVEMBER, 41, "USD", "focus");
+    seed("aws", "Amazon Elastic Compute Cloud", NOVEMBER, 41, "USD", "aws_billing");
+    expect(iacCostContext(db, [r("aws_instance", "create")], NOW)).toContain(
+      "averages 41.00 USD/day",
+    );
+  });
+
+  test("a net-zero or negative total never reads as a price", () => {
+    seed("aws", "AWS Lambda", NOVEMBER, -2);
+    expect(iacCostContext(db, [r("aws_lambda_function", "create")], NOW)).toContain(
+      "Lambda (1 created): under 0.01 USD/day net of credits",
+    );
+  });
+
+  test("the unmapped list is capped at 10 with a count of the rest", () => {
+    const many = Array.from({ length: 13 }, (_, i) => r(`custom_thing_${String(i)}`, "create"));
+    const text = iacCostContext(db, many, NOW) ?? "";
+    expect(text).toContain("custom_thing_9 +3 more (no history)");
+    expect(text).not.toContain("custom_thing_10");
   });
 });
