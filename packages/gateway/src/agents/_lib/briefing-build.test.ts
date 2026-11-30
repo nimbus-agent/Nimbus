@@ -10,13 +10,8 @@ import {
   setSnapshot,
 } from "../../testing/briefing-fixtures.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
-import {
-  ageLabel,
-  buildMorningBriefing,
-  CAPS,
-  CHAT_UNAVAILABLE_TEXT,
-  timeLabel,
-} from "./briefing-build.ts";
+import { buildMorningBriefing, CAPS, CHAT_UNAVAILABLE_TEXT } from "./briefing-build.ts";
+import { ageLabel, timeLabel } from "./briefing-section-kit.ts";
 import type { BriefingBuildInput, ChatUnreadReader } from "./briefing-types.ts";
 
 const NOW = Date.UTC(2026, 10, 12, 8, 30);
@@ -38,6 +33,7 @@ function input(over: Partial<BriefingBuildInput> = {}): BriefingBuildInput {
     sections: ALL,
     selfPersonId: "p1",
     serviceConfigs: [],
+    staleAfterDays: 90,
     ...over,
   };
 }
@@ -199,6 +195,7 @@ describe("buildMorningBriefing", () => {
       ticketsDue: 1,
       unreadMail: 1,
       unreadChat: 1,
+      staleFlags: 0,
     });
     const byName = Object.fromEntries(b.sections.map((s) => [s.section, s]));
     expect(byName["calendar"]?.rows).toHaveLength(2);

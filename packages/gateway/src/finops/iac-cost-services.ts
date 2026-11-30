@@ -133,11 +133,11 @@ const PREFIXES: readonly (readonly [string, CostServiceKey])[] = [
   ["google_container_", GKE],
 ];
 
+/** The table longest prefix first, so the first match is the longest (no overlap check per call). */
+const BY_LENGTH: readonly (readonly [string, CostServiceKey])[] = [...PREFIXES].sort(
+  (a, b) => b[0].length - a[0].length,
+);
+
 export function costServiceForType(terraformType: string): CostServiceKey | undefined {
-  let best: readonly [string, CostServiceKey] | undefined;
-  for (const entry of PREFIXES) {
-    if (!terraformType.startsWith(entry[0])) continue;
-    if (best === undefined || entry[0].length > best[0].length) best = entry;
-  }
-  return best?.[1];
+  return BY_LENGTH.find(([prefix]) => terraformType.startsWith(prefix))?.[1];
 }

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildRecordKindFixtures } from "../../incident/__fixtures__/data-brief.ts";
 import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
 import type { SynthInput } from "./brief-kinds.ts";
+import { EMPTY_COUNTS } from "./briefing-build.ts";
 import type { BriefingBrief } from "./briefing-types.ts";
 import type { ChangelogBrief } from "./changelog-types.ts";
 import type { DecisionsBrief } from "./decisions-types.ts";
@@ -453,15 +454,7 @@ const BRIEFING: BriefingBrief = {
       emptyText: "No meetings today.",
     },
   ],
-  counts: {
-    meetings: 0,
-    onCallShifts: 0,
-    incidents: 0,
-    reviews: 0,
-    ticketsDue: 0,
-    unreadMail: 0,
-    unreadChat: 0,
-  },
+  counts: EMPTY_COUNTS,
   freshness: [{ section: "Calendar", text: "FRESHNESS-SENTINEL" }],
 };
 

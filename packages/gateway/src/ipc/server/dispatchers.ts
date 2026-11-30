@@ -48,6 +48,7 @@ export { tryDispatchMigrationRpc } from "./dispatchers/migration-rpcs.ts";
 export {
   tryDispatchBriefingRpc,
   tryDispatchCostRpc,
+  tryDispatchFlagsRpc,
   tryDispatchIacDriftRpc,
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,

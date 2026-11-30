@@ -1675,7 +1675,7 @@ Text from the index (a title, a sender) is stripped of control characters before
 | `[briefing] enabled` | `false` | |
 | `[briefing] schedule` | `"30 8 * * 1-5"` | a five-field cron expression that cannot fire more often than hourly |
 | `[briefing] tz` | the machine's zone | an IANA zone |
-| `[briefing] sections` | all seven | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`; the order is the order shown |
+| `[briefing] sections` | all eight | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor` |
 | `[briefing] retention_days` | `30` | 1 to 365 |
 | `[briefing] snapshot_interval_minutes` | `15` | 5 to 240 |
 | `[briefing.deadlines] enabled` | `false` | independent of `[briefing] enabled` |
@@ -1859,6 +1859,22 @@ A runbook cannot set approval behaviour (`approve`, `auto`, `yes`, `standing`, `
 **Bounds.** A record is a snapshot at its version's assembly time; the chat lane is a literal phrase match; the change lane covers GitHub pull requests only (a GitLab or Bitbucket repository gets a gap); Monte Carlo, Bigeye and Jira Service Management reply shapes are checked against documentation only; and a deployment is "the last deployment before the alert", timing only, never a proven cause.
 
 ---
+
+### `nimbus flags list|show`
+
+Your indexed feature flags, and which are stale, from the local index only (Phase 8 S2a).
+
+```bash
+nimbus flags list [--stale] [--service <id>] [--environment <env>] [--limit N] [--json]
+nimbus flags show <service:key | key> [--json]
+```
+
+A LaunchDarkly flag is stale when it is on in every environment and unchanged for `[flags] stale_after_days` (default 90, valid 1–3650), or marked temporary and as old; an Unleash flag when Unleash marks it stale. Flagsmith and Split flags are listed as not judged (their per-environment state is not indexed yet), and a LaunchDarkly flag with no change time as unverifiable; the report line after a list of flags counts both. Two answers carry no report line: a service that binds no flags prints that note instead, and an index with no flags at all says no feature flags are indexed (and which connectors provide them). A list cut by `--limit` says `showing N of M`. `--service` reads the service's `[ci.service.<id>] feature_flags` binding: an unknown id exits 1, and a service that binds no flags says so. `show` of an unknown key exits 1; a bare key that two services share asks for `<service>:<key>`. Stale flags also appear in the morning briefing (`[briefing] sections`, id `flags`).
+
+```toml
+[flags]
+stale_after_days = 90
+```
 
 ### `nimbus statuspage draft`
 

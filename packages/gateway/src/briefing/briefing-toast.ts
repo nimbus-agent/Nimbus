@@ -29,6 +29,7 @@ export function briefingToastText(counts: BriefingCounts): ToastText {
     part(counts.ticketsDue, "ticket due or overdue", "tickets due or overdue"),
     part(counts.unreadMail, "unread mail thread", "unread mail threads"),
     part(counts.unreadChat, "unread chat thread", "unread chat threads"),
+    part(counts.staleFlags, "stale flag", "stale flags"),
     whole(counts.onCallShifts) > 0 ? "on call today" : null,
   ].filter((p): p is string => p !== null);
   return {

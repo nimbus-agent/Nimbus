@@ -1,6 +1,7 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
 import { BriefingRpcError, dispatchBriefingRpc } from "../../briefing-rpc.ts";
 import { CostRpcError, dispatchCostRpc } from "../../cost-rpc.ts";
+import { dispatchFlagsRpc, FlagsRpcError } from "../../flags-rpc.ts";
 import { dispatchIacDriftRpc, IacDriftRpcError } from "../../iac-drift-rpc.ts";
 import { dispatchIncidentRpc, IncidentRpcError, isOwnerKind } from "../../incident-rpc.ts";
 import { dispatchIncidentUpdateRpc } from "../../incident-update-rpc.ts";
@@ -450,6 +451,32 @@ export async function tryDispatchPrereviewRpc(
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof PrereviewRpcError) throw new RpcMethodError(e.rpcCode, e.message);
+    throw e;
+  }
+  return phase4RpcSkipped;
+}
+
+/**
+ * `flags.list` / `flags.show` (Phase 8 S2a) - the indexed feature flags and the stale rule, from the local
+ * index and `[flags]` / `[ci.service.*]` in nimbus.toml (read per call). CLI-only: LAN-forbidden by the `flags`
+ * namespace entry (I5) and absent from the Tauri allowlist (I7).
+ */
+export async function tryDispatchFlagsRpc(
+  ctx: ServerCtx,
+  method: string,
+  params: unknown,
+): Promise<unknown> {
+  if (!method.startsWith("flags.") || ctx.options.localIndex === undefined) {
+    return phase4RpcSkipped;
+  }
+  try {
+    const out = await dispatchFlagsRpc(method, params, {
+      db: ctx.options.localIndex.getDatabase(),
+      ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
+    });
+    if (out.kind === "hit") return out.value;
+  } catch (e) {
+    if (e instanceof FlagsRpcError) throw new RpcMethodError(e.rpcCode, e.message);
     throw e;
   }
   return phase4RpcSkipped;

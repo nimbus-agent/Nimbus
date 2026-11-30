@@ -18,9 +18,9 @@ import {
   selectReviews,
   selectTickets,
   selectUnreadMail,
-  serviceFreshness,
   ticketDueAt,
 } from "./briefing-queries.ts";
+import { serviceFreshness } from "./briefing-sources.ts";
 
 const NOW = Date.UTC(2026, 10, 12, 8, 30); // 2026-11-12 08:30 UTC
 const DAY = dayRange(NOW, "UTC");

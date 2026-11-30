@@ -1,6 +1,10 @@
 import type { Database } from "bun:sqlite";
 import { buildMorningBriefing } from "../agents/_lib/briefing-build.ts";
-import { SECTION_SERVICES, serviceFreshness } from "../agents/_lib/briefing-queries.ts";
+import {
+  SECTION_SERVICES,
+  sectionApplies,
+  serviceFreshness,
+} from "../agents/_lib/briefing-sources.ts";
 import type { ChatUnreadReader } from "../agents/_lib/briefing-types.ts";
 import { nextFire } from "../automation/cron.ts";
 import {
@@ -9,6 +13,7 @@ import {
   loadNimbusBriefingFromConfigDir,
   type NimbusBriefingToml,
 } from "../config/briefing-toml.ts";
+import { DEFAULT_NIMBUS_FLAGS_TOML, loadNimbusFlagsFromConfigDir } from "../config/flags-toml.ts";
 import { loadServiceConfigsOrEmpty } from "../config/service-configs.ts";
 import type { BriefingReadyPayload } from "../ipc/gateway-events.ts";
 import type { ToastOutcome } from "../platform/notifications/notifications-runtime.ts";
@@ -113,6 +118,11 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
       const cfg = loadConfig();
       const tz = effectiveBriefingZone(cfg);
       const selfPersonId = await deps.resolveSelf();
+      const staleAfterDays = (
+        deps.configDir === undefined
+          ? DEFAULT_NIMBUS_FLAGS_TOML
+          : loadNimbusFlagsFromConfigDir(deps.configDir)
+      ).staleAfterDays;
       const serviceConfigs = loadServiceConfigsOrEmpty(deps.configDir, warn).map((c) => ({
         serviceId: c.serviceId,
         pagerdutyServices: c.pagerdutyServices,
@@ -130,6 +140,7 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
               sections: cfg.sections,
               selfPersonId,
               serviceConfigs,
+              staleAfterDays,
               ...(deps.readUnreadChat === undefined ? {} : { readUnreadChat: deps.readUnreadChat }),
             }),
           retentionDays: () => cfg.retentionDays,
@@ -215,10 +226,12 @@ export function createBriefingRuntime(deps: BriefingRuntimeDeps): BriefingRuntim
         lastCandidateCount: scanState.candidates,
         lastNoticeCount: scanState.noticed,
       },
-      sources: cfg.sections.map((section) => ({
-        section,
-        services: serviceFreshness(deps.db, SECTION_SERVICES[section]),
-      })),
+      sources: cfg.sections
+        .filter((section) => sectionApplies(deps.db, section))
+        .map((section) => ({
+          section,
+          services: serviceFreshness(deps.db, SECTION_SERVICES[section]),
+        })),
       toastDelivers: deps.toastDelivers(),
       demo: deps.demo,
     };

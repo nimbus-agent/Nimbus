@@ -282,6 +282,16 @@ describe("status", () => {
     expect(s.sources[1]?.services.every((x) => !x.connected)).toBe(true);
   });
 
+  test("flags is an automatic section: absent from sources until a flag connector is connected", () => {
+    const cfg = () =>
+      parseNimbusTomlBriefing('[briefing]\nenabled = true\nsections = ["mail", "flags"]\n');
+    const before = createBriefingRuntime(deps({ loadConfig: cfg })).status();
+    expect(before.sources.map((x) => x.section)).toEqual(["mail"]);
+    markSynced(db, "launchdarkly", NOW - 60_000);
+    const after = createBriefingRuntime(deps({ loadConfig: cfg })).status();
+    expect(after.sources.map((x) => x.section)).toEqual(["mail", "flags"]);
+  });
+
   test("nextFireMs across a DST change keeps the local hour; disabled has none", () => {
     const rt = createBriefingRuntime(
       deps({
