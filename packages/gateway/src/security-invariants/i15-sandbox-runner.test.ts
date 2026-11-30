@@ -403,7 +403,7 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
                 iacWorkdirs: () => [],
                 envVar: () => undefined,
               }),
-              homeDir: join(root, "home"),
+              homeDir: root, // the marker walk stops here, never at the machine's real ~/.vscode
             },
             canConfine: () => {
               calls.push("canConfine");
