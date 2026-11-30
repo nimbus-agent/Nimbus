@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796044669455,
+  "lastUpdate": 1796059172723,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d40fbcd9cf23eeed2f7fdcce8572147c2d454332",
-          "message": "fix: prove the installed binary's claims in install-smoke and retract the dark ones from the docs (#1627)\n\n## Summary\n\nMake what the docs say match what the shipped binary does, and make the\ninstall smoke prove the parts that were never exercised.\n\n**Install-smoke now proves, on the Unix and Windows install legs:**\n- **Vector search** is loaded: `nimbus doctor` must print `[ok] Vector\nsearch`. On macOS it must also name the `libsqlite3.dylib` beside the\ninstalled gateway, so the runner's Homebrew SQLite cannot satisfy it.\n`doctor` now appends that path to the line when it installed a full\nSQLite. The local install stages never contained the sqlite-vec sidecar\nat all; they do now.\n- **The HTTP API** serves `GET /v1/openapi.json` with `NIMBUS_HTTP_PORT`\nset.\n- **The admin console** is embedded: `/admin` returns 401 without a\nbearer, then 200 with the console's title and `/admin/main.js` once the\ndeployment token is set. The roadmap row saying `/admin` returned 503 on\ninstalled binaries was out of date and is corrected.\n- **A bundled connector answers:** a new\n`scripts/release/connector-handshake-smoke.ts` spawns `nimbus-gateway\n__nimbus-connector github`, runs `initialize` then `tools/list`, and\nfails unless the server identifies as `nimbus-github` and lists at least\none tool. A refusal, crash or timeout fails it, unlike the existing boot\nsmoke. The `GITHUB_PAT` variable name is pinned by a unit test that\nreads the installed connector source.\n\n**Docs subtraction, each checked against the code:**\n- **Voice** is retracted everywhere: nothing ever constructs the voice\nservice, so `voice.*` was never served. The docs-site page, the\narchitecture section, README and cli-reference claims, and the diagram's\n\"Voice\" are removed, and `nimbus doctor` no longer checks voice\nprerequisites for a feature that cannot run.\n- **Extensions** are installed, verified and listed but never executed;\nREADME, cli-reference and the extension-author walkthrough now say so.\n- **The desktop app is not released:** nine docs-site pages,\ncli-reference and README now say so and give the CLI path.\n- **OS notifications** do not exist; the README table row is removed.\n\n**Drift scanner:** the allowlist-size audit now also checks\n`.claude/commands/nimbus-tauri-allowlist.md`'s two count statements\nagainst the Rust assertion. Adding the contributor docs to the\ninvariant-range scan, as the old spec proposed, would have checked\nnothing: they contain none of the patterns it looks for.\n\n## Verification\n- `bun run preflight:fast`, `audit:doc-refs`, `audit:status-drift`,\n`audit:workflow-lint`, `audit:svg-assets`, `lint:markdown`, and the docs\nsite build all pass.\n- Targeted tests pass: doctor-core, connector-handshake-smoke,\ncheck-status-drift.\n- The handshake script was run against a locally compiled gateway, and\ngithub answered with 14 tools.\n- The four install-smoke assertions run for the first time in this PR's\nCI.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Clarified that voice features, the desktop app, OS notifications, and\nextension execution are not currently available.\n* Updated setup and feature guides to reflect current CLI workflows,\nincluding connector management and querying.\n* **Improvements**\n* `nimbus doctor` now reports vector-search status and, when available,\nSQLite runtime details.\n* Release checks now verify installed-binary behavior for vector search,\nOpenAPI, admin access, and connector handshakes.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n## Two fixes the new install checks surfaced\n\n- **IPC replies were truncated over the Unix socket\n(`ipc/server/queued-socket-writer.ts`).** Bun's raw `socket.write()`\nreturns how many bytes the kernel accepted and sends nothing more. The\nserver ignored that number, so a reply larger than the free send buffer\nlost its tail and its newline, and the client waited until it timed out.\nOn macOS (8 KiB buffer), that is why `nimbus doctor`'s `diag.snapshot`\nhung. On Linux, any reply over about 200 KiB was cut the same way.\nRed-proven on Linux: 219,264 of 4,194,305 bytes arrived. Writes now go\nthrough a per-socket queue that Bun's `drain` handler flushes in order.\nThe queue slices by bytes, so a character that spans two writes arrives\nintact. Stated bound: the LAN server and client (`ipc/lan-server.ts`,\n`ipc/lan-client.ts`) have the same unchecked write pattern and are not\nchanged here.\n- **A false SQLite warning on every healthy macOS start\n(`platform/sqlite-runtime.ts`).** Bun throws \"SQLite already loaded\"\nwhenever a second realm, such as the embedding worker, installs the\nlibrary, even though the install worked. That throw is now probed: if\nextensions load, it is logged at debug. Any other throw is still\nreported as an error.\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-08T06:35:53+03:00",
-          "tree_id": "d2271df29867c80816dc865e08ce9f8d5e9680c8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d40fbcd9cf23eeed2f7fdcce8572147c2d454332"
-        },
-        "date": 1791431260969,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 303.3390065499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 304.71030335000466,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 174.96333550000128,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "159504cab24f6e55ddd56dca315606cf0fd05746",
+          "message": "feat(gateway): index declared services as service items (Phase 8 S1a) (#2259)\n\nPhase 8 (Engineering Excellence), slice S1a: every service declared in\n`nimbus.toml` becomes a searchable `service` item, and its graph node\n`service:<id>` carries a `catalog` namespace.\n\nWhat changes:\n- `servicecatalog/declared-projection.ts` projects each\n`[metrics.dora.<id>]` / `[ci.service.<id>]` into an item (`service =\n'nimbus'`, `type = 'service'`). The body lists every binding (repos,\nPagerDuty, Sentry, Argo CD, flags, JSM tags, data models, depends-on,\nchat aliases), so full-text search finds a service by any bound name.\n- An unchanged config rewrites no item, thanks to a `content_hash`. A\nchanged one rewrites the item and drops its stale `embedding_chunk` rows\nso it is re-embedded.\n- The same node the ownership pass writes (`service:<id>`) gains a\n`catalog` namespace. Existing Sentry (`sentry:<slug>`) and OpenAPI\n(`openapi:service:<id>`) service nodes are linked with the existing\n`belongs_to` type, so there is no migration and the schema stays V110.\n- Each pass diffs the catalog's `service -> service:<id>` links against\nthe config. An unbound slug or a removed service loses its link, and a\nkept link keeps its `created_at`.\n- A removed service loses its item. Its node stays (other writers may\nown it) and is marked `declared: false`.\n- `servicecatalog/catalog-refresh.ts` runs the projection at boot and\nafter every connector sync (debounced, single-flight; 3 lines in\n`scheduler-mesh.ts`).\n- It uses the RAW config loader, so a malformed service block skips the\npass and leaves existing items in place.\n  - The degrade-to-empty loader would read as \"every service removed\".\n- `ownership/ownership-store.ts`: a catalog-only node (a `catalog`\nnamespace and no `ownership` one) is no longer counted as a bound\nservice.\n- So `nimbus owners --service <id>` still says \"does not name a bound\nservice\" for a declared service no repository binds.\n- `listBoundServices` now counts only `service:<id>` nodes. Before this\nchange it also listed Sentry and OpenAPI service nodes.\n\nNo IPC method, CLI command, invariant, HITL type or Tauri allowlist\nchange.\n\nStated bounds:\n- A `nimbus.toml` edit applies at the next sync or restart, because\nthere is no config-reload hook.\n- A malformed block warns on each sync cycle until it is fixed.\n\nReview:\n- The design spec and plan were approved by Antigravity; they are kept\non the `dev/asaf/phase8-design` branch and never land on main.\n- A fresh whole-branch review found two Important issues: the owners gap\nwas suppressed, and links were never retracted. Both are fixed with\ntests that failed first.\n- Three findings filed as minor were also fixed: stale vectors, a docs\nclaim, and an end-to-end malformed-config test (mutation-checked).\n- Deferred minors:\n  - the content hash excludes a body-format version\n  - the warning repeats every cycle\n  - a comment placement in `scheduler-mesh.ts`\n  - no reload hook\n\nTests: `servicecatalog`, `ownership`, `agents` and `graph` pass\n1666/1666; typecheck is clean; `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Declared services are now searchable and connected to matching Sentry\nand OpenAPI services when those records exist.\n  * The service catalog refreshes at startup and after connector syncs.\n* **Bug Fixes**\n* Ownership results now exclude declared services that aren’t bound to\nrepository ownership data.\n* Invalid service configuration no longer removes existing catalog\nentries.\n* **Documentation**\n* Updated the changelog, architecture guide, roadmap, and file map with\nservice catalog details.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T17:11:41Z",
+          "tree_id": "9b7e5d0b5561b05cc9181c9e09c54fe6071bc37c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/159504cab24f6e55ddd56dca315606cf0fd05746"
+        },
+        "date": 1796059168760,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.88025684999758,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 186.22910475000498,
             "unit": "ms"
           }
         ]
