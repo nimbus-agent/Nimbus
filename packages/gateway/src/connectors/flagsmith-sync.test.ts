@@ -125,7 +125,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(makeProjectsResponse(projectList), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([{ id: 10, label: "core" }]), { status: 200 });
       }
       // features
@@ -153,7 +153,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
         // Bare array — extractArray short-circuits at Array.isArray
         return new Response(JSON.stringify([proj(5, "BareArray")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response(makeFeaturesPage([feat("flag-a")], false), { status: 200 });
@@ -176,7 +176,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
           status: 200,
         });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response(makeFeaturesPage([feat("flag-b")], false), { status: 200 });
@@ -197,7 +197,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
         // Object with "items" key, no "results" key
         return new Response(JSON.stringify({ items: [proj(7, "ItemsKey")] }), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response(makeFeaturesPage([feat("flag-c")], false), { status: 200 });
@@ -241,7 +241,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
           status: 200,
         });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response(makeFeaturesPage([feat("skip-test")], false), { status: 200 });
@@ -263,7 +263,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
         // Row with no numeric id → skipped; valid row follows
         return new Response(JSON.stringify([{ name: "NoId" }, proj(9, "HasId")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response(makeFeaturesPage([feat("id-test")], false), { status: 200 });
@@ -283,7 +283,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(11, "TagSkip")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         // Primitive entries + valid tag
         return new Response(JSON.stringify(["bad-entry", { id: 20, label: "valid-tag" }]), {
           status: 200,
@@ -308,7 +308,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(12, "BadTags")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(
           JSON.stringify([
             { label: "no-id" }, // missing id → skipped
@@ -392,7 +392,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(13, "TagFail")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response("Forbidden", { status: 403 });
       }
       // features — 1 feature with a tag id that won't resolve (tagMap is empty)
@@ -418,7 +418,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(14, "PaginateStop")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       // features endpoint — first call returns < PAGE_SIZE items but hasNext=true
@@ -445,7 +445,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(15, "PaginateEnd")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       pagesFetched++;
@@ -467,7 +467,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(16, "FeatErr")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       return new Response("Service Unavailable", { status: 503 });
@@ -488,7 +488,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(17, "MapNull")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       // One feature with no "name" field → mapFlagsmithFeatureToItem returns null
@@ -513,7 +513,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(18, "NoResults")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       // Response has no "results" key → features = []
@@ -534,7 +534,7 @@ describeWithFetchRestore("flagsmith-sync", () => {
       if (u.endsWith("/projects/")) {
         return new Response(JSON.stringify([proj(20, "P20"), proj(21, "P21")]), { status: 200 });
       }
-      if (u.includes("/tags/")) {
+      if (u.includes("/tags/") || u.includes("/environments/")) {
         return new Response(makeTagsResponse([]), { status: 200 });
       }
       if (u.includes("/projects/20/")) {

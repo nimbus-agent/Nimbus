@@ -20,8 +20,12 @@ const PAGE_SIZE = 50;
 /** Pages per workspace (1,000 splits, the connector's search bound) and workspaces per pass. */
 export const SPLIT_MAX_PAGES_PER_WORKSPACE = 20;
 export const SPLIT_MAX_WORKSPACES = 50;
-/** Environments per workspace whose definitions are read for change times. */
-export const SPLIT_MAX_ENVIRONMENTS = 20;
+/**
+ * Environments per workspace whose definitions are read for change times: with the page cap, at
+ * most 200 extra requests a workspace under Split's 60-a-minute limit. A split past the caps has no
+ * recorded change time.
+ */
+export const SPLIT_MAX_ENVIRONMENTS = 10;
 
 type SplitCursorV1 = { pass: number };
 
