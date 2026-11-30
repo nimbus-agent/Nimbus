@@ -399,13 +399,11 @@ describe("selectCostChangeContext", () => {
         { service: "split", project: "ws", flag: null },
       ]);
       expect(others?.gaps.some((g) => g.includes("LaunchDarkly only"))).toBe(false);
-      expect(others?.gaps).not.toContain(
-        "Flagsmith segment and identity override changes are not included",
-      );
+      expect(others?.gaps.some((g) => g.startsWith("Flagsmith"))).toBe(false);
       expect(others?.gaps).toContain("only the latest change of each flag is known");
       const fs = run([{ service: "flagsmith", project: "7", flag: null }]);
       expect(fs?.gaps).toContain(
-        "Flagsmith segment and identity override changes are not included",
+        "Flagsmith segment and identity overrides are not read, and a Flagsmith time can be when a change was authored or versioned rather than when it took effect",
       );
     });
 

@@ -51,10 +51,16 @@ async function loadCreds(ctx: SyncContext): Promise<FlagsmithCreds | null> {
   };
 }
 
-function fsGet(ctx: SyncContext, creds: FlagsmithCreds, path: string) {
-  return connectorFetch(ctx, SERVICE_ID, `${creds.apiBase}/api/v1${path}`, {
-    headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" },
-  });
+/** `logPath`, when given, is what a failure log names instead of `path` (it carries no key). */
+function fsGet(ctx: SyncContext, creds: FlagsmithCreds, path: string, logPath: string = path) {
+  return connectorFetch(
+    ctx,
+    SERVICE_ID,
+    `${creds.apiBase}/api/v1${path}`,
+    { headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" } },
+    undefined,
+    `${creds.apiBase}/api/v1${logPath}`,
+  );
 }
 
 function extractArray(parsed: unknown): unknown[] {
@@ -145,7 +151,11 @@ async function listEnvironments(
 ): Promise<{ envs: FlagsmithEnvironment[]; bytes: number }> {
   const envs: FlagsmithEnvironment[] = [];
   let bytes = 0;
-  for (let page = 1; envs.length < FLAGSMITH_MAX_ENVIRONMENTS; page += 1) {
+  for (
+    let page = 1;
+    envs.length < FLAGSMITH_MAX_ENVIRONMENTS && page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT;
+    page += 1
+  ) {
     const params = new URLSearchParams({ project: String(projectId), page: String(page) });
     const outcome = await fsGet(ctx, creds, `/environments/?${params.toString()}`); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
     bytes += outcome.bytes;
@@ -154,7 +164,10 @@ async function listEnvironments(
       const row = asRecord(e);
       const apiKey = row === undefined ? undefined : stringField(row, "api_key");
       if (row === undefined || apiKey === undefined || apiKey === "") continue;
-      envs.push({ apiKey, name: stringField(row, "name") ?? apiKey });
+      const name = stringField(row, "name");
+      // An unnamed environment is skipped: its only other label is its key, which is never stored.
+      if (name === undefined || name === "") continue;
+      envs.push({ apiKey, name });
       if (envs.length === FLAGSMITH_MAX_ENVIRONMENTS) break;
     }
     if (!hasNextPage(outcome.parsed)) break;
@@ -166,7 +179,8 @@ async function listEnvironments(
  * Per feature id, the latest `updated_at` of its environment-default feature state across the
  * project's environments (`/environments/{api_key}/featurestates/`, which serves the live states
  * with feature versioning on or off). Identity and segment overrides are not counted; a failing
- * call leaves the affected features without a time. The environment key is never logged.
+ * call leaves the affected features without a time. The environment key is never logged (the
+ * failure log names `<key>`) and never stored (an unnamed environment is skipped).
  */
 async function readChanges(
   ctx: SyncContext,
@@ -179,7 +193,9 @@ async function readChanges(
   for (const env of listed.envs) {
     const base = `/environments/${encodeURIComponent(env.apiKey)}/featurestates/`;
     for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
-      const outcome = await fsGet(ctx, creds, `${base}?page=${String(page)}`); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
+      const query = `?page=${String(page)}`;
+      const logged = `/environments/<key>/featurestates/${query}`;
+      const outcome = await fsGet(ctx, creds, `${base}${query}`, logged); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
       bytes += outcome.bytes;
       if (outcome.kind !== "ok") break;
       for (const s of extractArray(outcome.parsed)) {

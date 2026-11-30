@@ -22,7 +22,7 @@ export const COST_WHY_MAX_OWNERS = 3;
 export const COST_WHY_MAX_FLAGS = 10;
 export const COST_WHY_FLAG_LATEST_ONLY = "only the latest change of each flag is known";
 export const COST_WHY_FLAGSMITH_OVERRIDES =
-  "Flagsmith segment and identity override changes are not included";
+  "Flagsmith segment and identity overrides are not read, and a Flagsmith time can be when a change was authored or versioned rather than when it took effect";
 export const COST_WHY_FLAG_UNKNOWN = (n: number): string =>
   `${String(n)} bound ${n === 1 ? "flag has" : "flags have"} no recorded change time`;
 export const COST_WHY_FLAG_NO_ENV_TIMES =
