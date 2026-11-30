@@ -243,4 +243,22 @@ describeWithFetchRestore("flagsmith-sync change times", () => {
     expect(metaOf(db, "7:search")).toMatchObject({ updated_at: null, environments: [] });
     db.close();
   });
+
+  test("a rejected change-time request never stops feature indexing", async () => {
+    for (const reject of ["/api/v1/environments/", "/featurestates/"]) {
+      const db = createMemoryIndexDb();
+      const inner: Route = (u) => {
+        if (u.pathname === "/api/v1/environments/") return envList({ api_key: "k1", name: "P" });
+        return undefined;
+      };
+      serve(inner, []);
+      const served = globalThis.fetch;
+      globalThis.fetch = (async (input: SyncTestFetchParams[0]) => {
+        if (urlFromFetchInput(input).includes(reject)) throw new TypeError("network down");
+        return served(input);
+      }) as typeof fetch;
+      expect(await run(db)).toBe(2);
+      db.close();
+    }
+  });
 });

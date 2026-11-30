@@ -34,6 +34,8 @@ interface FakeConfig {
   environmentsByWorkspace?: Record<string, unknown>;
   /** Per-environment definitions by `<ws>/<envId>`; a number answers with that HTTP status. */
   definitionsByEnv?: Record<string, unknown[] | number>;
+  /** Requests whose path matches are rejected (a network failure), never answered. */
+  rejectPath?: RegExp;
 }
 
 interface Harness {
@@ -118,11 +120,13 @@ function startHarness(config: FakeConfig): Harness {
   const vault = createMockVault();
   const originalFetch = globalThis.fetch;
   const fakeBase = `http://${server.hostname}:${String(server.port)}`;
-  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) =>
-    originalFetch(
-      requestUrl(input).replace("https://api.split.io", fakeBase),
-      init,
-    )) as typeof fetch;
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+    const url = requestUrl(input);
+    if (config.rejectPath?.test(new URL(url).pathname) === true) {
+      return Promise.reject(new TypeError("network down"));
+    }
+    return originalFetch(url.replace("https://api.split.io", fakeBase), init);
+  }) as typeof fetch;
   return {
     vault,
     db,
@@ -380,5 +384,33 @@ describe("split-sync against a Bun.serve fake Admin API", () => {
     const read = h.requests.filter((r) => /\/environments\/e\d+$/.test(r.path));
     expect(read).toHaveLength(SPLIT_MAX_ENVIRONMENTS);
     expect(metaOf(h, "ws1:checkout")).toMatchObject({ updated_at: null, environments: ["E0"] });
+  });
+
+  test("a rejected change-time request never stops split indexing", async () => {
+    for (const rejectPath of [/\/environments\/ws\//, /\/environments\/e1$/]) {
+      h?.cleanup();
+      h = startHarness({
+        workspaces: [
+          { id: "ws1", name: "W" },
+          { id: "ws2", name: "V" },
+        ],
+        splitsByWorkspace: { ws1: [split("checkout")], ws2: [split("later")] },
+        environmentsByWorkspace: {
+          ws1: [
+            { id: "e1", name: "P" },
+            { id: "e2", name: "S" },
+          ],
+        },
+        definitionsByEnv: { "ws1/e2": [{ name: "checkout", lastUpdateTime: 5 }] },
+        rejectPath,
+      });
+      await h.vault.set("split.api_key", "fake-split-key");
+      expect((await syncable().sync(h.ctx, null)).itemsUpserted).toBe(2);
+    }
+    // The last run rejected only e1: e2's time still counts.
+    expect(metaOf(h as Harness, "ws1:checkout")).toMatchObject({
+      updated_at: 5,
+      environments: ["S"],
+    });
   });
 });

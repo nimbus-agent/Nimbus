@@ -6,7 +6,7 @@ import {
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { type FlagChange, recordFlagChange } from "./flag-change.ts";
+import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
 import { mapFlagsmithFeatureToItem } from "./flagsmith-feature-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -157,7 +157,8 @@ async function listEnvironments(
     page += 1
   ) {
     const params = new URLSearchParams({ project: String(projectId), page: String(page) });
-    const outcome = await fsGet(ctx, creds, `/environments/?${params.toString()}`); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
+    const read = () => fsGet(ctx, creds, `/environments/?${params.toString()}`);
+    const outcome = await optionalRead(read); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") break;
     for (const e of extractArray(outcome.parsed)) {
@@ -195,7 +196,7 @@ async function readChanges(
     for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
       const query = `?page=${String(page)}`;
       const logged = `/environments/<key>/featurestates/${query}`;
-      const outcome = await fsGet(ctx, creds, `${base}${query}`, logged); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
+      const outcome = await optionalRead(() => fsGet(ctx, creds, `${base}${query}`, logged)); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
       bytes += outcome.bytes;
       if (outcome.kind !== "ok") break;
       for (const s of extractArray(outcome.parsed)) {

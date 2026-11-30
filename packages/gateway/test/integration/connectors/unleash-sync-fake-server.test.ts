@@ -364,4 +364,34 @@ describe("unleash-sync against a Bun.serve fake Admin API", () => {
     await got.find((s) => s.serviceId === "unleash")?.sync(h.ctx, null);
     expect(eventPaths(h).map((r) => r.path)).toEqual(["/api/admin/events/checkout"]);
   });
+
+  test("a rejected events request leaves that flag null and indexing continues", async () => {
+    h = startHarness({
+      projects: [
+        { id: "web", name: "Web" },
+        { id: "api", name: "Api" },
+      ],
+      featuresByProject: { web: [feature("bad"), feature("good")], api: [feature("later")] },
+      eventsByFeature: {
+        good: { version: 1, events: [ev("feature-updated", "2026-11-23T00:00:00Z")] },
+      },
+    });
+    await connect(h);
+    const real = globalThis.fetch;
+    globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url.endsWith("/api/admin/events/bad")) return Promise.reject(new TypeError("down"));
+      return real(input, init);
+    }) as typeof fetch;
+    try {
+      const result = await syncable(() => [
+        { service: "unleash", project: "web", flag: null },
+      ]).sync(h.ctx, null);
+      expect(result.itemsUpserted).toBe(3);
+    } finally {
+      globalThis.fetch = real;
+    }
+    expect(metaOf(h.db, "web:bad")["updated_at"]).toBeNull();
+    expect(metaOf(h.db, "web:good")["updated_at"]).toBe(Date.parse("2026-11-23T00:00:00Z"));
+  });
 });

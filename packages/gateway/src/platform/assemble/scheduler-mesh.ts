@@ -458,16 +458,17 @@ export async function createSchedulerWithMesh(
   const briefingSnapshotIntervalMinutes = (): number =>
     loadNimbusBriefingFromConfigDir(paths.configDir).snapshotIntervalMinutes;
   const finops = finopsSyncOptions(paths.configDir);
+  const flagBindings = () =>
+    loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
+      (c) => c.featureFlags,
+    );
   if (syncEnabled) {
     registerConnectorMeshSyncables(policyFilteredRegistrar, connectorMesh, {
       pagerdutyMaxPagesPerSync: pagerdutyCfg.maxPagesPerSync,
       workdayConfig: workdayCfg,
       briefingSnapshotIntervalMinutes,
       finops,
-      flagBindings: () =>
-        loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
-          (c) => c.featureFlags,
-        ),
+      flagBindings,
     });
     registerUserMcpSyncablesFromDatabase(db, policyFilteredRegistrar, connectorMesh);
     syncScheduler.start();

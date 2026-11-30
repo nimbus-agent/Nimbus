@@ -7,6 +7,7 @@ import {
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
+import { optionalRead } from "./flag-change.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 import { mapUnleashFeatureToItem } from "./unleash-feature-mapping.ts";
@@ -207,7 +208,8 @@ export function createUnleashSyncable(options: UnleashSyncableOptions): Syncable
         for (const name of boundNames(features, project.id, bindings)) {
           if (lookups === UNLEASH_MAX_EVENT_LOOKUPS) break;
           lookups += 1;
-          const events = await unGet(ctx, creds, `/events/${encodeURIComponent(name)}`); // NOSONAR S9382: one bound flag at a time through the shared Unleash rate limiter; capped at UNLEASH_MAX_EVENT_LOOKUPS a pass
+          const read = () => unGet(ctx, creds, `/events/${encodeURIComponent(name)}`);
+          const events = await optionalRead(read); // NOSONAR S9382: one bound flag at a time through the shared Unleash rate limiter; capped at UNLEASH_MAX_EVENT_LOOKUPS a pass
           totalBytes += events.bytes;
           changedAtMs.set(name, events.kind === "ok" ? newestChange(events.parsed) : null);
         }

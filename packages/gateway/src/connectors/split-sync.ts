@@ -4,9 +4,9 @@ import {
   syncPassCursorSuccess,
 } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
-import { connectorFetch } from "./_lib/fetch-outcome.ts";
+import { connectorFetch, type FetchOutcome } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
-import { type FlagChange, recordFlagChange } from "./flag-change.ts";
+import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { mapSplitToItem } from "./split-flag-mapping.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -74,11 +74,12 @@ async function walkPages(
   apiKey: string,
   pathFor: (offset: number) => string,
   onPage: (objects: unknown[]) => void,
+  get: (path: string) => Promise<FetchOutcome> = (path) => splitGet(ctx, apiKey, path),
 ): Promise<number> {
   let bytes = 0;
   let seen = 0;
   for (let page = 0; page < SPLIT_MAX_PAGES_PER_WORKSPACE; page += 1) {
-    const outcome = await splitGet(ctx, apiKey, pathFor(page * PAGE_SIZE)); // NOSONAR S9382: page by page through the shared Split rate limiter, until a short page or the total
+    const outcome = await get(pathFor(page * PAGE_SIZE)); // NOSONAR S9382: page by page through the shared Split rate limiter, until a short page or the total
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") break;
     const objects = objectsOf(outcome.parsed);
@@ -120,7 +121,8 @@ async function readChanges(
 ): Promise<{ changes: Map<string, FlagChange>; bytes: number }> {
   const changes = new Map<string, FlagChange>();
   const wsPath = encodeURIComponent(ws.id);
-  const envs = await splitGet(ctx, apiKey, `/environments/ws/${wsPath}`);
+  const optionalGet = (path: string) => optionalRead(() => splitGet(ctx, apiKey, path));
+  const envs = await optionalGet(`/environments/ws/${wsPath}`);
   let bytes = envs.bytes;
   if (envs.kind !== "ok") return { changes, bytes };
   for (const env of extractEnvironments(envs.parsed)) {
@@ -134,7 +136,7 @@ async function readChanges(
       }
     };
     // One environment at a time through the shared Split rate limiter; capped at SPLIT_MAX_ENVIRONMENTS.
-    bytes += await walkPages(ctx, apiKey, (o) => `${base}?${pageParams(o)}`, record); // NOSONAR S9382
+    bytes += await walkPages(ctx, apiKey, (o) => `${base}?${pageParams(o)}`, record, optionalGet); // NOSONAR S9382
   }
   return { changes, bytes };
 }
