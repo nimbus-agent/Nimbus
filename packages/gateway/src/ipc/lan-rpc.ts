@@ -76,6 +76,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `flags.list` / `flags.show` (Phase 8 S2a): the owner's feature flags and which are stale, from the local index.
   // CLI-only; a peer has no reason to enumerate the owner's flag inventory.
   "flags",
+  // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
+  // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
+  "services",
   // `cost.anomalies` and `cost.waste` (Phase 10 FinOps) - the WHOLE namespace. Daily spend per cloud service, team and
   // account, and the owner's waste candidates, restate the owner's cost index; a peer with a legitimate question has `federation.ask`.
   "cost",

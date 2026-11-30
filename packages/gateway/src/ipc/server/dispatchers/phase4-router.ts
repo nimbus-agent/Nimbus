@@ -67,6 +67,7 @@ import {
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
+import { tryDispatchServicesRpc } from "./services-rpcs.ts";
 import {
   tryDispatchAdminRpc,
   tryDispatchClipRpc,
@@ -175,6 +176,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchOncallNowRpc,
   tryDispatchStatuspageRpc,
   tryDispatchFlagsRpc,
+  tryDispatchServicesRpc,
   tryDispatchCostRpc,
   tryDispatchOncallPushRpc,
   tryDispatchBriefingRpc,

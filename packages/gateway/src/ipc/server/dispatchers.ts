@@ -70,6 +70,7 @@ export {
   tryDispatchRegistryRpc,
   tryDispatchTrustRpc,
 } from "./dispatchers/platform-rpcs.ts";
+export { tryDispatchServicesRpc } from "./dispatchers/services-rpcs.ts";
 export {
   tryDispatchAdminRpc,
   tryDispatchClipRpc,

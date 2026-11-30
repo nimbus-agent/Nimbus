@@ -61,6 +61,19 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     }
   });
 
+  test("I5: the services namespace is refused over LAN by a WHOLE-namespace `services` entry (Phase 8 S1d-1)", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"services",\s*$/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["services.list", "services.show"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
+  });
+
   test("I5: oncall.now is refused over LAN by the WHOLE-namespace `oncall` entry (MB3)", async () => {
     const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
     // A later narrowing of the namespace entry to per-method entries must be a deliberate edit.
