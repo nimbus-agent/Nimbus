@@ -93,11 +93,15 @@ export function parseServicesArgs(argv: readonly string[]): ServicesArgs | undef
   return { kind: "list", ...acc, json };
 }
 
+const NO_OWNER_REASON: Readonly<Record<string, string>> = {
+  "not fetched": "CODEOWNERS not fetched",
+  "fetch failed": "repo files could not be fetched",
+  "unsupported provider": "CODEOWNERS is read only from GitHub and GitLab",
+};
+
 function ownerCell(v: ServiceView): string {
   const first = v.owners[0];
-  if (first === undefined) {
-    return v.codeowners === "not fetched" ? "— (CODEOWNERS not fetched)" : "— (none)";
-  }
+  if (first === undefined) return `— (${NO_OWNER_REASON[v.codeowners] ?? "none"})`;
   const more = v.owners.length > 1 ? ` +${String(v.owners.length - 1)}` : "";
   return `${first.value} (${first.source})${more}`;
 }
@@ -132,7 +136,10 @@ function renderShow(v: ServiceView, sink: ServicesSink): void {
     `service: ${v.id} (${v.declared ? "declared" : "catalog-info only"})`,
     `sources: ${v.sources.join(", ")}`,
   ];
-  if (v.owners.length === 0) lines.push("owner: none");
+  if (v.owners.length === 0) {
+    const why = NO_OWNER_REASON[v.codeowners];
+    lines.push(why === undefined ? "owner: none" : `owner: none (${why})`);
+  }
   for (const o of v.owners) lines.push(`owner: ${o.value} (${o.source})`);
   if (v.system !== null) lines.push(`system: ${v.system.value} (${v.system.source})`);
   if (v.lifecycle !== null) lines.push(`lifecycle: ${v.lifecycle.value} (${v.lifecycle.source})`);

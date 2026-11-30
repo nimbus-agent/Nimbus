@@ -40,8 +40,13 @@ export type ServiceView = {
   readonly owners: readonly Sourced<string>[];
   readonly system: Sourced<string> | null;
   readonly lifecycle: Sourced<string> | null;
-  /** `not fetched`: none of its repos has fetched files yet; `found`: one has a CODEOWNERS. */
-  readonly codeowners: "found" | "none" | "not fetched";
+  /**
+   * `found`: one of its repos has a CODEOWNERS; `none`: its repos were fetched and have none (or it
+   * binds no repo); `fetch failed`: every fetch of its repos failed (the detail is a note); `not
+   * fetched`: a GitHub/GitLab repo of it has no fetched files yet; `unsupported provider`: its repos are
+   * all on providers whose files are not fetched (Bitbucket, ...). Never read the last three as unowned.
+   */
+  readonly codeowners: "found" | "none" | "fetch failed" | "not fetched" | "unsupported provider";
   readonly notes: readonly string[];
 };
 
@@ -64,7 +69,8 @@ type RepoFacts = {
     lifecycle: string | null;
   }[];
   readonly errors: readonly string[];
-  readonly fetched: boolean;
+  readonly state: "ok" | "failed" | "absent" | "unsupported";
+  readonly failDetail: string | null;
   readonly codeownersRules: readonly CodeownersRule[] | null;
 };
 
@@ -91,7 +97,8 @@ function declaredDrafts(db: Database): Map<string, Draft> {
     } catch {
       // An unreadable row still lists the service, with no repos.
     }
-    out.set(id, {
+    // Keyed lower-cased, as Component names are matched; the declared spelling is what is shown.
+    out.set(id.toLowerCase(), {
       id,
       declared: true,
       repos,
@@ -128,7 +135,15 @@ function repoFacts(db: Database, urn: string): RepoFacts {
       .filter((e) => e.kind === "Component")
       .map((e) => ({ name: e.name, owner: e.owner, system: e.system, lifecycle: e.lifecycle })),
     errors: parsed.errors,
-    fetched: rows.length > 0,
+    state:
+      provider !== "github" && provider !== "gitlab"
+        ? "unsupported"
+        : rows.length === 0
+          ? "absent"
+          : rows.every((r) => r.status === "error")
+            ? "failed"
+            : "ok",
+    failDetail: rows.find((r) => r.status === "error")?.detail ?? null,
     codeownersRules: owners?.content == null ? null : parseCodeowners(owners.content).rules,
   };
 }
@@ -164,6 +179,9 @@ export function buildServiceViews(db: Database): ServiceView[] {
   for (const [urn, f] of facts) {
     const binders = [...declared.values()].filter((d) => d.repos.includes(urn));
     for (const e of f.errors) for (const d of binders) d.notes.push(`${urn}: ${e}`);
+    if (f.state === "failed") {
+      for (const d of binders) d.notes.push(`${urn}: ${f.failDetail ?? "fetch failed"}`);
+    }
     for (const c of f.components) {
       const id = c.name.toLowerCase();
       const named = declared.get(id);
@@ -205,13 +223,17 @@ export function buildServiceViews(db: Database): ServiceView[] {
   );
 }
 
+function codeownersState(repos: readonly RepoFacts[]): ServiceView["codeowners"] {
+  if (repos.some((f) => f.codeownersRules !== null)) return "found";
+  if (repos.length === 0 || repos.some((f) => f.state === "ok")) return "none";
+  if (repos.some((f) => f.state === "failed")) return "fetch failed";
+  if (repos.some((f) => f.state === "absent")) return "not fetched";
+  return "unsupported provider";
+}
+
 function toView(d: Draft, facts: ReadonlyMap<string, RepoFacts>): ServiceView {
   const repoFactsOf = d.repos.map((u) => facts.get(u)).filter((f) => f !== undefined);
-  const codeowners: ServiceView["codeowners"] = repoFactsOf.some((f) => f.codeownersRules !== null)
-    ? "found"
-    : repoFactsOf.some((f) => f.fetched)
-      ? "none"
-      : "not fetched";
+  const codeowners = codeownersState(repoFactsOf);
   const sources: ServiceSource[] = d.declared ? ["nimbus.toml"] : [];
   if (d.fromCatalog) sources.push("catalog-info");
   let owners: Sourced<string>[] = d.catalogOwners.map((value) => ({
@@ -240,11 +262,22 @@ function toView(d: Draft, facts: ReadonlyMap<string, RepoFacts>): ServiceView {
   };
 }
 
-/** `group:default/payments-team` → `payments-team`; a `@handle` has no shorter name. */
-function namePart(owner: string): string | null {
-  if (owner.startsWith("@")) return null;
-  const tail = owner.slice(owner.indexOf(":") + 1);
-  return tail.slice(tail.lastIndexOf("/") + 1);
+/**
+ * An owner in one comparable form: a CODEOWNERS `@handle` (or e-mail) as written; a Backstage entity
+ * ref `[kind:][namespace/]name` expanded with Backstage's defaults for an owner (`group`, `default`),
+ * so `payments-team`, `group:payments-team` and `group:default/payments-team` are one owner and
+ * `user:default/payments-team` another. Lower-cased.
+ */
+function canonicalOwner(owner: string): string {
+  const o = owner.trim().toLowerCase();
+  if (o.startsWith("@") || o.includes("@")) return o;
+  const colon = o.indexOf(":");
+  const kind = colon < 0 ? "group" : o.slice(0, colon);
+  const rest = colon < 0 ? o : o.slice(colon + 1);
+  const slash = rest.indexOf("/");
+  const namespace = slash < 0 ? "default" : rest.slice(0, slash);
+  const name = slash < 0 ? rest : rest.slice(slash + 1);
+  return `${kind}:${namespace}/${name}`;
 }
 
 export function filterServiceViews(
@@ -255,14 +288,11 @@ export function filterServiceViews(
     readonly source?: ServiceSource;
   },
 ): ServiceView[] {
-  const q = f.ownedBy?.trim().toLowerCase();
+  const q = f.ownedBy === undefined ? undefined : canonicalOwner(f.ownedBy);
   return views.filter((v) => {
     if (f.declared !== undefined && v.declared !== f.declared) return false;
     if (f.source !== undefined && !v.sources.includes(f.source)) return false;
     if (q === undefined) return true;
-    return v.owners.some((o) => {
-      const value = o.value.toLowerCase();
-      return value === q || namePart(value) === q;
-    });
+    return v.owners.some((o) => canonicalOwner(o.value) === q);
   });
 }

@@ -224,6 +224,52 @@ describe("buildServiceViews", () => {
   });
 });
 
+describe("review fixes", () => {
+  test("a repo whose fetch failed is fetch failed, with the detail as a note, never none", () => {
+    declareServices(["pay", [gh("acme/pay")]]);
+    recordRepoFiles(db, "github:acme/pay", [
+      {
+        path: "CODEOWNERS",
+        status: "error",
+        content: null,
+        sizeBytes: null,
+        detail: "repository not found or not accessible",
+        fetchedAt: 1,
+      },
+    ]);
+    const v = byId(buildServiceViews(db), "pay");
+    expect(v?.codeowners).toBe("fetch failed");
+    expect(v?.notes).toContain("github:acme/pay: repository not found or not accessible");
+  });
+
+  test("a Bitbucket-only service is unsupported provider, not not fetched", () => {
+    declareServices(["web", [{ provider: "bitbucket", providerId: "acme/web" }]]);
+    expect(byId(buildServiceViews(db), "web")?.codeowners).toBe("unsupported provider");
+  });
+
+  test("a mixed-case declared id absorbs its Component and keeps its spelling", () => {
+    declareServices(["Payments", [gh("acme/mono")]], ["web", [gh("acme/mono")]]);
+    files("github:acme/mono", { "catalog-info.yaml": component("payments", "team-p") });
+    const views = buildServiceViews(db);
+    expect(views.map((v) => v.id)).toEqual(["Payments", "web"]);
+    expect(byId(views, "Payments")?.owners).toEqual([{ value: "team-p", source: "catalog-info" }]);
+  });
+
+  test("owned-by compares Backstage refs by kind, namespace and name, defaulting group and default", () => {
+    declareServices(["a", [gh("acme/a")]], ["b", [gh("acme/b")]], ["c", [gh("acme/c")]]);
+    files("github:acme/a", { "catalog-info.yaml": component("a", "payments-team") });
+    files("github:acme/b", { "catalog-info.yaml": component("b", "user:default/payments-team") });
+    files("github:acme/c", { "catalog-info.yaml": component("c", "group:other/payments-team") });
+    const views = buildServiceViews(db);
+    const ids = (ownedBy: string) => filterServiceViews(views, { ownedBy }).map((v) => v.id);
+    expect(ids("group:default/payments-team")).toEqual(["a"]);
+    expect(ids("group:payments-team")).toEqual(["a"]);
+    expect(ids("payments-team")).toEqual(["a"]);
+    expect(ids("user:payments-team")).toEqual(["b"]);
+    expect(ids("group:other/payments-team")).toEqual(["c"]);
+  });
+});
+
 describe("filterServiceViews", () => {
   function seeded(): ServiceView[] {
     declareServices(

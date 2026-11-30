@@ -176,6 +176,31 @@ describe("runServicesWith", () => {
     );
   });
 
+  test("show of a service whose repos are not fetched says so on the owner line", async () => {
+    const s = sink();
+    await runServicesWith(ipc({ service: WEB }), { kind: "show", id: "web", json: false }, s.sink);
+    expect(s.out.join("")).toContain("owner: none (CODEOWNERS not fetched)\n");
+  });
+
+  test("list states for a failed fetch and an unsupported provider", async () => {
+    const s = sink();
+    await runServicesWith(
+      ipc({
+        services: [
+          { ...OPS, id: "f", codeowners: "fetch failed" },
+          { ...OPS, id: "u", codeowners: "unsupported provider" },
+        ],
+        matched: 2,
+        notFetched: 0,
+      }),
+      { kind: "list", declared: false, json: false },
+      s.sink,
+    );
+    const text = s.out.join("");
+    expect(text).toContain("f\t— (repo files could not be fetched)\t");
+    expect(text).toContain("u\t— (CODEOWNERS is read only from GitHub and GitLab)\t");
+  });
+
   test("show --json and an unknown id", async () => {
     const s = sink();
     await runServicesWith(ipc({ service: PAY }), { kind: "show", id: "pay", json: true }, s.sink);
