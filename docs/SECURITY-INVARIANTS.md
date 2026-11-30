@@ -1294,6 +1294,8 @@ The store is in `RULE_ANCHORS`. Stated bounds: a text scan, so a dynamically com
 (as D33(b)); `iterateGlob` skips `-sql.ts` files, so the real scan never visits the DDL file; no invariant
 is added or retired.
 
+**Phase 8 S1b extension, rule `repo-file-confined`** (`checkRepoFileConfinement`). The fetched repository files `repo_file` (V111) are written only by `servicecatalog/repo-file-store.ts` (and its DDL file `index/repo-file-v111-sql.ts`): a write verb on the table anywhere else is a violation, and the store's two mutators (`recordRepoFiles`, `pruneRepoFilesExcept`) may be named only in the store and in `sync/repo-file-capabilities.ts`, which binds them to the GitHub and GitLab syncs' own repositories (`recordOwnRepoFiles`, `pruneUnboundRepoFiles`). Stated bound: a text scan, so a dynamically composed table name evades it.
+
 **Phase 7 Cost Pack extension, rule `cost-line-confined`** (`checkCostLineConfinement`). The normalised
 cost lines `cost_line` and their import ledger `cost_import` (V109) are written only by
 `finops/cost-line-store.ts` (and its DDL file `index/cost-line-v109-sql.ts`): a write verb on either table
