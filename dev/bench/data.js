@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796022405079,
+  "lastUpdate": 1796032671326,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "f560d929382731ad6f2bc98a4d63953fa17f1c32",
-          "message": "feat(doctor): warn when the on-call push cannot reach ChatOps (#1618)\n\n`nimbus doctor` now warns when the on-call pushed brief cannot reach\nChatOps. Before this, a pushed brief's ChatOps outcome was visible only\nin `nimbus oncall pushed --json`, so a namespace that could never post\nfailed silently.\n\n## Two checks, because they fail differently\n\n1. **A namespace is set but ChatOps is not running.** This is known up\nfront. `oncall.pushedList` now returns `chatops: { namespace, posting\n}`, where `namespace` is null when unset and `posting` comes from the\npush runtime's settled poster. Doctor warns and names both fixes: enable\n`[chatops]`, or clear `[oncall.push] chatops_namespace`.\n2. **The namespace has no `notify` channels in the org policy.** That is\nonly learned when a post resolves to zero channels, so doctor reads it\nfrom the newest pushed brief's `delivery.chatops` via one\n`oncall.pushedGet` call, made only when push is enabled. It quotes the\nrecorded reason.\n\nAn unset namespace is the intended \"no chat sink\" configuration and is\nnever warned about. When everything posts, the `[ok]` line names the\nnamespace. An older gateway, which omits the field or the method, keeps\ndoctor quiet.\n\n## Tests\n\n- **RPC:** the `chatops` field when unset, when bound, and when not\nrunning. Existing exact-shape expectations are updated.\n- **Contract:** the gateway-validated fixture\n`packages/ui/test/fixtures/oncall-pushed.json` was regenerated. The\ncontract test failed on the new field before regeneration, so the drift\nguard works.\n- **Desktop:** the type gains an optional `chatops` field, and the UI\ntests pass.\n- **Doctor:**\n- ChatOps not running gives exit 1 and names the namespace and both\nfixes;\n  - a namespace that is posting gives an `[ok]` line naming it;\n  - an unset namespace stays silent;\n- a no-notify-channels newest brief gives exit 1 and quotes the reason;\n  - a delivered, malformed or missing newest brief adds no warning.\n- `bun run preflight:fast` is green, and the CLI, gateway IPC and\noncall-push suites pass (7,028 tests).\n\nNo new invariant, egress class, IPC method or migration. Docs:\narchitecture.md (the oncall-push section), cli-reference.md and the\nCHANGELOG.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T18:03:26Z",
-          "tree_id": "f11a887289fe63aad569978d3fee1b2f95770dce",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/f560d929382731ad6f2bc98a4d63953fa17f1c32"
-        },
-        "date": 1791223866491,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 211.8436688999969,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 213.95535780000026,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 269.55120699999895,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0602feb1bedaf61a0909b5e73abbb6e262d994a4",
+          "message": "feat: flag change times for Unleash, Split and Flagsmith in nimbus cost why (Phase 7) (#2255)\n\n## Summary\n\nPhase 7 follow-up to slice 14 (owner ruling D8): `nimbus cost why` now\nlists bound Unleash, Split and Flagsmith flag changes the way it already\nlists LaunchDarkly's. No schema change, invariant, IPC method, HITL type\nor egress row.\n\n- **Split:** `metadata.updated_at` is the latest `lastUpdateTime` across\nthe workspace's environments (`GET /environments/ws/{ws}`, then `GET\n/splits/ws/{ws}/environments/{env}`).\n- **Flagsmith:** `metadata.updated_at` is the latest environment-default\nfeature-state `updated_at` across the project's environments (`GET\n/api/v1/environments/?project=`, then `GET\n/api/v1/environments/{key}/featurestates/`).\n- Flagsmith's source serves the live states from this route with feature\nversioning on or off.\n- The environment key is never logged (`connectorFetch` gains a log-safe\nURL) and never stored (an unnamed environment is skipped).\n- **Unleash:** `metadata.updated_at` is the newest change event from\n`GET /api/admin/events/{flag}`. It is read **only for flags under an\n`unleash:` binding** (owner ruling 2026-11-30), with the bindings passed\nin through `registerFlagSyncables`. `lastSeenAt` (last use) is never\nused.\n- **`cost why`:**\n  - It selects all four services by binding.\n- A bound flag with no recorded time is counted in a `Gap:` line, never\nlisted.\n  - The \"LaunchDarkly only\" gap is gone.\n- A Flagsmith binding adds the gap that overrides are not read and that\na time can be an authoring or versioning time.\n\n## Stated bounds\n\n- Split and Flagsmith read at most 10 environments, and Flagsmith at\nmost 20 pages of 10 states per environment. Unleash looks up at most 200\nbound flags a pass.\n- All three vendors are limited to 60 requests a minute, so the caps\nkeep this to at most 200 extra requests a workspace, project or pass.\n- A failed environment call drops only that environment. A failed\nUnleash call leaves that flag without a time for that sync.\n- GCP's FOCUS export was checked on 2026-11-30 and is still Preview.\nThat roadmap row stays open, and only a dated note was added to it.\n\n## Also in this PR\n\n- The CLAUDE.md and GEMINI.md Phase 7 status line was stale (11b, 12a,\n12b and 15 had shipped) and is now corrected.\n- `assemble-sync-registrations.ts` went from 558 to 553 lines, and its\nsize baseline is lowered to match.\n\n## Review\n\n- The design and plan were approved by Antigravity with 7 fixes, all\napplied.\n- A fresh whole-branch review found 1 Important and 8 Minor findings:\n- Fixed: the Important (the key in the failure log) and four of the\nMinors (the key used as an environment name, an unbounded environment\nlist, an inaccurate Flagsmith gap sentence, and the CHANGELOG's failure\nwording). Each code fix has a test that failed first.\n- Deferred: the CLI text line doesn't name the flag's service; a\ntransient failure clears a known time until the next sync; the\nmalformed-config warning's wording; Unleash Enterprise release-plan\nevents are unverified.\n\n## Test plan\n\n- [x] `bun run preflight:fast` green\n- [x] New and updated tests: `flag-change.test.ts`,\n`flagsmith-sync-change-times.test.ts`, the Split and Unleash fake-server\ntests, `unleash-split-flag-mapping.test.ts`, `cost-why-query.test.ts`;\nthe cost-why RPC and CLI tests\n- [x] `bun test packages/gateway/src/platform` (wiring)\n- [x] `audit:lane-census --check`, `audit:file-size`, `audit:doc-refs`,\n`audit:status-drift`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Cost-change reports now include recorded flag-change times for\nservices connected through Unleash, Split, and Flagsmith, alongside\nLaunchDarkly.\n* Reports indicate when change times are unavailable and note that only\nthe latest recorded change is shown.\n* **Documentation**\n* Updated the CLI reference, changelog, and roadmap with provider\ncoverage and known limitations, including the GCP FOCUS export’s preview\nstatus.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T09:50:09Z",
+          "tree_id": "113ae317be0a1d7580866244a947249c9fe1c819",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0602feb1bedaf61a0909b5e73abbb6e262d994a4"
+        },
+        "date": 1796032667115,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.57572974999985,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 188.7677178500002,
             "unit": "ms"
           }
         ]
