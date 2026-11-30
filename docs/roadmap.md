@@ -1672,8 +1672,8 @@ Independent of Waves 1–2; can ship in parallel. Critical: write tools are prod
 - [ ] **Flagsmith** (open source; self-hostable) — flags, environments, segments; `feature_flag` item type; read-only; `flag.toggle` HITL — **read side (features) shipped in [Phase 5](#phase-5--the-extended-surface-) on 2026-05-24, and the feature-state write in [Phase 9.7](#phase-97--connector-write-enablement-the-acting-roster) Wave 3; what remains here, to be confirmed when this row is picked up: environments and segments as indexed items.**
 - [ ] **Unleash** (open source; self-hostable) — toggles, strategies, gradual rollouts; read-only; `toggle.update` HITL
 - [ ] **Statsig** — feature gates, dynamic configs, experiments; read-only; `gate.update`, `experiment.publish` HITL
-- [ ] **Stale flag watcher** — fires on flags at 100% rollout > N days (default 90); surfaces in the morning briefing
-- [ ] **`nimbus flags list / show`** — CLI surface; supports `--stale`, `--service`, `--environment`
+- [x] **Stale flag watcher** — fires on flags at 100% rollout > N days (default 90); surfaces in the morning briefing ✅ 2026-11-30 (Phase 8 S2a), **built differently, by owner ruling P8-6:** a built-in briefing section rather than a watcher (staleness is the absence of change, and watchers fire on change), and the rule runs only where the index holds the data — LaunchDarkly on in every environment and unchanged for `[flags] stale_after_days`, or marked temporary and as old; Unleash's own `stale` marker. No connector indexes a served rollout percentage, so "100% rollout" became "on in every environment". Flagsmith and Split flags are counted as not judged until their per-environment state is indexed (a later S2 slice).
+- [x] **`nimbus flags list / show`** — CLI surface; supports `--stale`, `--service`, `--environment` ✅ 2026-11-30 (Phase 8 S2a): `nimbus flags list [--stale] [--service <id>] [--environment <env>] [--limit N] [--json]` and `nimbus flags show <service:key | key>`, from the local index; every list ends with what the stale rule could not judge.
 
 #### Wave 4 — Shared Knowledge Graph + Automation Library + `nimbus excellence`
 

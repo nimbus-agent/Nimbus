@@ -1860,6 +1860,22 @@ A runbook cannot set approval behaviour (`approve`, `auto`, `yes`, `standing`, `
 
 ---
 
+### `nimbus flags list|show`
+
+Your indexed feature flags, and which are stale, from the local index only (Phase 8 S2a).
+
+```bash
+nimbus flags list [--stale] [--service <id>] [--environment <env>] [--limit N] [--json]
+nimbus flags show <service:key | key> [--json]
+```
+
+A LaunchDarkly flag is stale when it is on in every environment and unchanged for `[flags] stale_after_days` (default 90, valid 1–3650), or marked temporary and as old; an Unleash flag when Unleash marks it stale. Flagsmith and Split flags are listed as not judged (their per-environment state is not indexed yet), and a LaunchDarkly flag with no change time as unverifiable; the line after every list counts both. `--service` reads the service's `[ci.service.<id>] feature_flags` binding: an unknown id exits 1, and a service that binds no flags says so. `show` of an unknown key exits 1; a bare key that two services share asks for `<service>:<key>`. Stale flags also appear in the morning briefing (`[briefing] sections`, id `flags`).
+
+```toml
+[flags]
+stale_after_days = 90
+```
+
 ### `nimbus statuspage draft`
 
 A static status page generated from the local index, for you to review and publish. It writes ONE local HTML file and does nothing else: no upload, no network, no connector call, no model, no HITL action. Publishing is your act.

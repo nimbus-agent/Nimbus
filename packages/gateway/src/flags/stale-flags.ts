@@ -48,12 +48,17 @@ export type FlagsReport = {
 
 /** A flag's own last change, or null when the connector recorded none. */
 export function flagUpdatedAt(row: FlagRow): number | null {
+  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash
   const v = row.metadata["updated_at"];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 function isArchived(row: FlagRow): boolean {
-  return row.metadata["archived"] === true || row.metadata["is_archived"] === true;
+  // lane-census: scope=feature_flag service=launchdarkly,unleash
+  const archived = row.metadata["archived"] === true;
+  // lane-census: scope=feature_flag service=flagsmith
+  const isArchived = row.metadata["is_archived"] === true;
+  return archived || isArchived;
 }
 
 function onEverywhere(envStates: unknown): boolean {
@@ -67,8 +72,12 @@ function judgeLaunchDarkly(row: FlagRow, nowMs: number, staleAfterDays: number):
   if (updatedAt === null) return { kind: "unverifiable" };
   if (updatedAt > nowMs - staleAfterDays * DAY_MS) return { kind: "fresh" };
   const rules: StaleRule[] = [];
-  if (onEverywhere(row.metadata["env_states"])) rules.push("on-everywhere-unchanged");
-  if (row.metadata["temporary"] === true) rules.push("launchdarkly-temporary");
+  // lane-census: scope=feature_flag service=launchdarkly
+  const envStates = row.metadata["env_states"];
+  // lane-census: scope=feature_flag service=launchdarkly
+  const temporary = row.metadata["temporary"] === true;
+  if (onEverywhere(envStates)) rules.push("on-everywhere-unchanged");
+  if (temporary) rules.push("launchdarkly-temporary");
   return rules.length === 0 ? { kind: "fresh" } : { kind: "stale", rules };
 }
 
@@ -78,6 +87,7 @@ export function judgeFlag(row: FlagRow, nowMs: number, staleAfterDays: number): 
     case "launchdarkly":
       return judgeLaunchDarkly(row, nowMs, staleAfterDays);
     case "unleash":
+      // lane-census: scope=feature_flag service=unleash
       return row.metadata["stale"] === true
         ? { kind: "stale", rules: ["unleash-stale"] }
         : { kind: "fresh" };
@@ -166,6 +176,7 @@ export function selectFlagRows(
   if (filter.environment === undefined) return out;
   const env = filter.environment;
   return out.filter((r) => {
+    // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash
     const envs = r.metadata["environments"];
     return Array.isArray(envs) && envs.includes(env);
   });

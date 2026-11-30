@@ -109,6 +109,7 @@ function warnOf(ctx: FlagsRpcCtx): (m: string) => void {
 }
 
 function toView(row: FlagRow, verdict: FlagVerdict): FlagView {
+  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash
   const envs = row.metadata["environments"];
   return {
     id: row.id,
