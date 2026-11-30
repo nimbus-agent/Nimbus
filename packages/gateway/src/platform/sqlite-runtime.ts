@@ -67,7 +67,6 @@ import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { dirname, join, posix as posixPath, win32 as winPath } from "node:path";
 import { getLoadablePath } from "sqlite-vec";
-import { type QueryCacheLimit, raiseQueryCacheLimit } from "./sqlite-query-cache.ts";
 
 /**
  * Plain `process.stderr.write`, not pino, and not `console` (which `noConsole` forbids in gateway
@@ -484,8 +483,6 @@ export const DEFAULT_FULL_SQLITE_DEPS: FullSqliteDeps = {
 export function ensureFullSqlite(
   deps: FullSqliteDeps = DEFAULT_FULL_SQLITE_DEPS,
 ): FullSqliteStatus {
-  // Every call, not memoised: cheap, and it holds even if something reset the limit.
-  raiseQueryCacheLimit(Database as unknown as QueryCacheLimit);
   cached ??= installFullSqlite(deps);
   return cached;
 }
