@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
-import { githubRepoFileFetcher, gitlabRepoFileFetcher } from "./repo-file-fetchers.ts";
+import {
+  githubRepoFileFetcher,
+  githubRepoProbe,
+  gitlabRepoFileFetcher,
+  gitlabRepoProbe,
+} from "./repo-file-fetchers.ts";
 
 type Reply = {
   status: number;
@@ -173,5 +178,48 @@ describe("gitlabRepoFileFetcher", () => {
       },
     });
     expect(await f("g/pay", "catalog-info.yaml")).toEqual({ kind: "over_cap", sizeBytes: 99_999 });
+  });
+});
+
+describe("repository probes and binary content", () => {
+  test("github probe: 404 is not_found, 200 is ok", async () => {
+    const s = stub({ "https://api.github.com/repos/acme/pay": { status: 200, body: { id: 1 } } });
+    const probe = githubRepoProbe({
+      restRoot: GH,
+      pat: "tok",
+      fetchImpl: s.impl,
+      rateLimitCheck: () => {},
+    });
+    expect(await probe("acme/pay")).toBe("ok");
+    expect(await probe("acme/gone")).toBe("not_found");
+  });
+
+  test("gitlab probe: 404 is not_found, 200 is ok", async () => {
+    const API = "https://gitlab.com/api/v4";
+    const s = stub({ [`${API}/projects/g%2Fpay`]: { status: 200, body: { id: 1 } } });
+    const probe = gitlabRepoProbe({ apiBase: API, pat: "tok", fetchImpl: s.impl });
+    expect(await probe("g/pay")).toBe("ok");
+    expect(await probe("g/gone")).toBe("not_found");
+  });
+
+  test("content with a NUL byte is an error, not text", async () => {
+    const s = stub({
+      [`${GH}/repos/acme/pay/contents/CODEOWNERS`]: {
+        status: 200,
+        body: {
+          type: "file",
+          size: 3,
+          encoding: "base64",
+          content: b64(`a${String.fromCharCode(0)}b`),
+        },
+      },
+    });
+    const f = githubRepoFileFetcher({
+      restRoot: GH,
+      pat: "tok",
+      fetchImpl: s.impl,
+      rateLimitCheck: () => {},
+    });
+    expect(await f("acme/pay", "CODEOWNERS")).toEqual({ kind: "error", detail: "binary content" });
   });
 });

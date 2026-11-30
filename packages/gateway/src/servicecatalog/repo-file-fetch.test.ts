@@ -107,4 +107,26 @@ describe("runRepoFilePass", () => {
     expect(h.recorded[0]?.urn).toBe("gitlab:g/p");
     expect(h.recorded[0]?.rows.map((r) => r.path)).toContain(".gitlab/CODEOWNERS");
   });
+
+  test("every path 404 and the repo itself 404: error rows, never 'no CODEOWNERS'", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    await runRepoFilePass({ ...h.deps(["acme/gone"]), probeRepo: async () => "not_found" });
+    const rows = h.recorded[0]?.rows ?? [];
+    expect(rows.every((r) => r.status === "error" && r.detail === "repository not found or not accessible")).toBe(true);
+  });
+
+  test("every path 404 but the repo exists: missing rows stand", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    await runRepoFilePass({ ...h.deps(["acme/pay"]), probeRepo: async () => "ok" });
+    expect((h.recorded[0]?.rows ?? []).every((r) => r.status === "missing")).toBe(true);
+  });
+
+  test("an invalid repository id is never requested", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    await runRepoFilePass(h.deps(["a/b/../../user", "a/b?x", "acme/pay"]));
+    expect(h.asked.some((a) => a.startsWith("a/b"))).toBe(false);
+    const bad = h.recorded.filter((r) => r.urn.startsWith("github:a/b"));
+    expect(bad).toHaveLength(2);
+    expect(bad.every((r) => r.rows.every((x) => x.detail === "invalid repository id"))).toBe(true);
+  });
 });

@@ -22,7 +22,7 @@ import {
 } from "./_lib/gitlab/events.ts";
 import { syncGitlabPipelinesForIndexedProjects } from "./_lib/gitlab/pipelines.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
-import { gitlabRepoFileFetcher } from "./repo-file-fetchers.ts";
+import { gitlabRepoFileFetcher, gitlabRepoProbe } from "./repo-file-fetchers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "gitlab";
@@ -214,6 +214,7 @@ async function runGitlabRepoFilePassBestEffort(
   apiBase: string,
   now: number,
 ): Promise<void> {
+  const gitlab = { apiBase, pat, fetchImpl: (url: string, init?: RequestInit) => fetch(url, init) };
   try {
     await runRepoFilePass({
       provider: "gitlab",
@@ -221,7 +222,8 @@ async function runGitlabRepoFilePassBestEffort(
       nowMs: now,
       tryAcquire: () => ctx.rateLimiter.tryAcquire(SERVICE_ID),
       record: (urn, rows) => ctx.recordOwnRepoFiles(urn, rows),
-      fetch: gitlabRepoFileFetcher({ apiBase, pat, fetchImpl: (url, init) => fetch(url, init) }),
+      fetch: gitlabRepoFileFetcher(gitlab),
+      probeRepo: gitlabRepoProbe(gitlab),
     });
     ctx.pruneUnboundRepoFiles();
   } catch (err) {

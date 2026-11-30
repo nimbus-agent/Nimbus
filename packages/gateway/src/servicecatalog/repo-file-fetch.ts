@@ -47,7 +47,36 @@ export type RepoFilePassDeps = {
   readonly record: (repoUrn: string, rows: readonly Omit<RepoFileRow, "repoUrn">[]) => void;
   readonly tryAcquire: () => Promise<boolean>;
   readonly nowMs: number;
+  /**
+   * Asked only when every path came back 404: a private repo the token cannot see, a renamed or a
+   * mistyped one also 404s on every path, and must not read as "has no CODEOWNERS".
+   */
+  readonly probeRepo?: (providerId: string) => Promise<"ok" | "not_found">;
 };
+
+const SEGMENT = /^[A-Za-z0-9_.-]+$/;
+
+/** `owner/name` (GitHub) or `group[/subgroup…]/project` (GitLab); no `.`/`..` segment, no query. */
+export function isValidRepoId(provider: RepoProvider, providerId: string): boolean {
+  const segs = providerId.split("/");
+  if (provider === "github" ? segs.length !== 2 : segs.length < 2) return false;
+  return segs.every((s) => SEGMENT.test(s) && s !== "." && s !== "..");
+}
+
+function rowsWithError(
+  provider: RepoProvider,
+  detail: string,
+  nowMs: number,
+): Omit<RepoFileRow, "repoUrn">[] {
+  return REPO_FILE_PATHS[provider].map((path) => ({
+    path,
+    status: "error" as const,
+    content: null,
+    sizeBytes: null,
+    detail,
+    fetchedAt: nowMs,
+  }));
+}
 
 function toRow(path: string, f: FetchedFile, nowMs: number): Omit<RepoFileRow, "repoUrn"> {
   switch (f.kind) {
@@ -110,10 +139,22 @@ export async function runRepoFilePass(
   let fetchedRepos = 0;
   for (let i = 0; i < batch.length; i++) {
     const providerId = batch[i] as string;
+    const urn = `${deps.provider}:${providerId}`;
+    if (!isValidRepoId(deps.provider, providerId)) {
+      deps.record(urn, rowsWithError(deps.provider, "invalid repository id", deps.nowMs));
+      fetchedRepos++;
+      continue;
+    }
     // A RateLimitError / UnauthenticatedError from the fetcher propagates: the pass stops there.
-    const rows = await fetchRepo(deps, providerId);
+    let rows = await fetchRepo(deps, providerId);
     if (rows === undefined) return { fetchedRepos, skippedForBudget: batch.length - i };
-    deps.record(`${deps.provider}:${providerId}`, rows);
+    if (deps.probeRepo !== undefined && rows.every((r) => r.status === "missing")) {
+      if (!(await deps.tryAcquire())) return { fetchedRepos, skippedForBudget: batch.length - i };
+      if ((await deps.probeRepo(providerId)) === "not_found") {
+        rows = rowsWithError(deps.provider, "repository not found or not accessible", deps.nowMs);
+      }
+    }
+    deps.record(urn, rows);
     fetchedRepos++;
   }
   return { fetchedRepos, skippedForBudget: 0 };

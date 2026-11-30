@@ -12,7 +12,7 @@ import {
   pullFilesUrl,
   throwGithubRateLimitErrorIfApplicable,
 } from "./github-rest-support.ts";
-import { githubRepoFileFetcher } from "./repo-file-fetchers.ts";
+import { githubRepoFileFetcher, githubRepoProbe } from "./repo-file-fetchers.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const SERVICE_ID = "github";
@@ -84,6 +84,13 @@ async function runRepoFilePassBestEffort(
   now: number,
   base: GithubBase,
 ): Promise<void> {
+  const github = {
+    restRoot: base.restRoot,
+    pat,
+    fetchImpl: (url: string, init?: RequestInit) => fetch(url, init),
+    rateLimitCheck: (res: Response) =>
+      throwGithubRateLimitErrorIfApplicable(ctx, res, "repository file"),
+  };
   try {
     await runRepoFilePass({
       provider: "github",
@@ -91,12 +98,8 @@ async function runRepoFilePassBestEffort(
       nowMs: now,
       tryAcquire: () => ctx.rateLimiter.tryAcquire(SERVICE_ID),
       record: (urn, rows) => ctx.recordOwnRepoFiles(urn, rows),
-      fetch: githubRepoFileFetcher({
-        restRoot: base.restRoot,
-        pat,
-        fetchImpl: (url, init) => fetch(url, init),
-        rateLimitCheck: (res) => throwGithubRateLimitErrorIfApplicable(ctx, res, "repository file"),
-      }),
+      fetch: githubRepoFileFetcher(github),
+      probeRepo: githubRepoProbe(github),
     });
     ctx.pruneUnboundRepoFiles();
   } catch (err) {

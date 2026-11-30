@@ -35,6 +35,9 @@ function decodeFileBody(body: unknown, requireFileType: boolean): FetchedFile {
   }
   try {
     const content = UTF8.decode(Buffer.from(o["content"], "base64"));
+    // Valid UTF-8 is not yet text: a NUL byte marks binary content.
+    if (content.includes(String.fromCharCode(0)))
+      return { kind: "error", detail: "binary content" };
     return { kind: "found", content, sizeBytes: size };
   } catch {
     return { kind: "error", detail: "not UTF-8 text" };
@@ -114,5 +117,52 @@ export function gitlabRepoFileFetcher(deps: {
     if (res.status === 404) return { kind: "missing" };
     if (!res.ok) return { kind: "error", detail: `HTTP ${String(res.status)}` };
     return decodeFileBody(await jsonOf(res), false);
+  };
+}
+
+/** Whether a GitHub repository is reachable with this token: `GET /repos/{id}`, 404 = not found. */
+export function githubRepoProbe(deps: {
+  readonly restRoot: string;
+  readonly pat: string;
+  readonly fetchImpl: FetchImpl;
+  readonly rateLimitCheck: (res: Response) => void;
+}): (providerId: string) => Promise<"ok" | "not_found"> {
+  return async (providerId) => {
+    const res = await get(
+      `${deps.restRoot}/repos/${providerId}`,
+      {
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        Authorization: `Bearer ${deps.pat}`,
+      },
+      deps.fetchImpl,
+    );
+    if ("failed" in res) return "ok";
+    if (res.status === 401) throw new UnauthenticatedError("GitHub repository: 401");
+    deps.rateLimitCheck(res);
+    return res.status === 404 ? "not_found" : "ok";
+  };
+}
+
+/** Whether a GitLab project is reachable with this token: `GET /projects/{id}`, 404 = not found. */
+export function gitlabRepoProbe(deps: {
+  readonly apiBase: string;
+  readonly pat: string;
+  readonly fetchImpl: FetchImpl;
+}): (providerId: string) => Promise<"ok" | "not_found"> {
+  return async (providerId) => {
+    const res = await get(
+      `${deps.apiBase}/projects/${encodeURIComponent(providerId)}`,
+      { "PRIVATE-TOKEN": deps.pat },
+      deps.fetchImpl,
+    );
+    if ("failed" in res) return "ok";
+    if (res.status === 429) {
+      throw new RateLimitError(
+        retryAfterDateFromHeader(res.headers.get("retry-after"), 60),
+        "GitLab project: rate limited (429)",
+      );
+    }
+    return res.status === 404 ? "not_found" : "ok";
   };
 }
