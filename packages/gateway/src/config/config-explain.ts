@@ -10,6 +10,7 @@ import { loadNimbusBriefingFromConfigDir } from "./briefing-toml.ts";
 import { CONFIG_ENV_OVERRIDES, isPolicyConstrainedPath } from "./config-env-overrides.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "./filesystem-toml.ts";
 import { loadNimbusCostFromConfigDir, loadNimbusFinopsFromConfigDir } from "./finops-toml.ts";
+import { loadNimbusFlagsFromConfigDir } from "./flags-toml.ts";
 import {
   type FleetJobChecker,
   loadNimbusFleetFromConfigDir,
@@ -104,6 +105,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   finops: loadNimbusFinopsFromConfigDir,
   "federation.preflight": loadNimbusPreflightFromConfigDir,
   "filesystem.roots": loadNimbusFilesystemRootsFromConfigDir,
+  flags: loadNimbusFlagsFromConfigDir,
   fleet: loadNimbusFleetFromConfigDir,
   glossary: loadNimbusGlossaryFromConfigDir,
   "glossary.terms": loadGlossaryManualFromConfigDir,
