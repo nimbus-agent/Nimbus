@@ -13,7 +13,9 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 
+import { dbRun } from "../db/write.ts";
 import {
+  deleteGraphRelation,
   deterministicGraphEntityId,
   upsertGraphEntityNamespaced,
   upsertGraphRelation,
@@ -115,37 +117,74 @@ function nodeExists(db: Database, id: string): boolean {
   return db.query("SELECT 1 FROM graph_entity WHERE id = ?").get(id) !== null;
 }
 
-/** Links each existing Sentry / OpenAPI service node to the declared node. Returns links asserted. */
-function linkBoundNodes(
-  db: Database,
-  c: ServiceConfig,
-  catalogNode: string,
-  nowMs: number,
-): number {
+/** `from` -> `to` key of one catalog link. Graph entity ids are hex SHA-256, so `|` cannot occur in one. */
+function linkKey(from: string, to: string): string {
+  return `${from}|${to}`;
+}
+
+/**
+ * The links this config wants: each existing Sentry / OpenAPI service node -> the declared node.
+ * A node that does not exist yet is skipped (no stub); it is linked on the first pass after it does.
+ */
+function desiredLinks(db: Database, c: ServiceConfig, catalogNode: string): string[] {
   const candidates = [
     ...c.sentryProjects.map((slug) => `sentry:${slug}`),
     `openapi:service:${c.serviceId}`,
   ];
-  let linked = 0;
+  const out: string[] = [];
   for (const externalId of candidates) {
     const from = deterministicGraphEntityId("service", externalId);
-    if (!nodeExists(db, from)) continue;
-    upsertGraphRelation(db, from, catalogNode, "belongs_to", nowMs);
-    linked++;
+    if (nodeExists(db, from)) out.push(linkKey(from, catalogNode));
   }
-  return linked;
+  return out;
+}
+
+/**
+ * Makes the catalog's links exactly `desired`. The catalog owns every `service -> service:<id>`
+ * `belongs_to` edge (no other writer emits one: the ownership pass links `repo -> service`, the
+ * symbol graph links `error_issue -> service` and `api_endpoint -> service` with `targets`), so an
+ * edge of that shape not in `desired` is a binding the owner removed. A kept edge is not rewritten,
+ * so its `created_at` stays the time it was first linked.
+ */
+function syncLinks(db: Database, desired: ReadonlySet<string>, nowMs: number): void {
+  const existing = db
+    .query(
+      `SELECT r.from_id AS from_id, r.to_id AS to_id
+         FROM graph_relation r
+         JOIN graph_entity f ON f.id = r.from_id
+         JOIN graph_entity t ON t.id = r.to_id
+        WHERE r.type = 'belongs_to' AND f.type = 'service'
+          AND t.type = 'service' AND t.external_id LIKE 'service:%'`,
+    )
+    .all() as { from_id: string; to_id: string }[];
+  const have = new Set<string>();
+  for (const e of existing) {
+    const key = linkKey(e.from_id, e.to_id);
+    have.add(key);
+    if (!desired.has(key)) deleteGraphRelation(db, e.from_id, e.to_id, "belongs_to");
+  }
+  for (const key of desired) {
+    if (have.has(key)) continue;
+    const [from, to] = key.split("|") as [string, string];
+    upsertGraphRelation(db, from, to, "belongs_to", nowMs);
+  }
 }
 
 function projectOne(
   db: Database,
   c: ServiceConfig,
   nowMs: number,
-): { written: boolean; linked: number } {
+): { written: boolean; links: string[] } {
   const externalId = serviceExternalId(c.serviceId);
   const meta = bindingMetadata(c);
   const hash = contentHash(meta);
   const written = storedHash(db, itemPrimaryKey(SERVICE, externalId)) !== hash;
   if (written) {
+    // The body changed, so its vectors describe the old bindings: drop them and let the embedding
+    // backfill (which embeds items with no chunk) re-embed the new body.
+    dbRun(db, "DELETE FROM embedding_chunk WHERE item_id = ?", [
+      itemPrimaryKey(SERVICE, externalId),
+    ]);
     upsertIndexedItem(db, {
       service: SERVICE,
       type: SERVICE_ITEM_TYPE,
@@ -166,7 +205,7 @@ function projectOne(
     writer: "catalog",
     metadata: { declared: true, sources: [SOURCE] },
   });
-  return { written, linked: linkBoundNodes(db, c, catalogNode, nowMs) };
+  return { written, links: desiredLinks(db, c, catalogNode) };
 }
 
 /**
@@ -202,15 +241,16 @@ export function projectDeclaredServices(
   return db.transaction((): ProjectionSummary => {
     let written = 0;
     let unchanged = 0;
-    let linked = 0;
+    const desired = new Set<string>();
     for (const c of configs) {
       const r = projectOne(db, c, nowMs);
       if (r.written) written++;
       else unchanged++;
-      linked += r.linked;
+      for (const link of r.links) desired.add(link);
     }
     const keep = new Set(configs.map((c) => serviceExternalId(c.serviceId)));
     const removed = removeUndeclared(db, keep, nowMs);
-    return { written, unchanged, removed, linked };
+    syncLinks(db, desired, nowMs);
+    return { written, unchanged, removed, linked: desired.size };
   })();
 }

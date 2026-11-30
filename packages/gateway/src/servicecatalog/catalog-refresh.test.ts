@@ -95,4 +95,41 @@ describe("createSchedulerCatalogRefresher", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  test("a malformed nimbus.toml leaves existing service items in place", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-catalog-bad-"));
+    try {
+      const toml = join(dir, "nimbus.toml");
+      writeFileSync(
+        toml,
+        `[ci.service.payments]
+repos = ["github:acme/payments"]
+`,
+        "utf8",
+      );
+      const db = new Database(":memory:");
+      runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+      const r = createSchedulerCatalogRefresher(dir, db, pino({ level: "silent" }), 0);
+      await tick(50);
+      // An unknown key makes the real loader throw (it rejects unknown keys in a service block).
+      writeFileSync(
+        toml,
+        `[ci.service.payments]
+repos = ["github:acme/payments"]
+not_a_key = 1
+`,
+        "utf8",
+      );
+      r.trigger();
+      await tick(50);
+      const row = db
+        .query("SELECT type FROM item WHERE id = ?")
+        .get(itemPrimaryKey("nimbus", "service:payments")) as { type: string } | null;
+      expect(row?.type).toBe("service");
+      r.stop();
+      db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

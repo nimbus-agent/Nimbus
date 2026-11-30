@@ -6,6 +6,7 @@ import {
   graphRelationExists,
   readEntityMetadata,
   upsertGraphEntityNamespaced,
+  upsertGraphRelation,
 } from "../graph/relationship-graph.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
@@ -189,5 +190,107 @@ describe("projectDeclaredServices", () => {
       .get(itemPrimaryKey("nimbus", "glossary:cdr"));
     expect(glossary).not.toBeNull();
     expect(itemRow(db, "payments")).toBeNull();
+  });
+
+  describe("link retraction", () => {
+    function sentryNode(slug: string): string {
+      return upsertGraphEntityNamespaced(db, {
+        type: "service",
+        externalId: `sentry:${slug}`,
+        label: slug,
+        service: "sentry",
+        writer: "symbols",
+        metadata: {},
+      });
+    }
+    const catalog = (id: string) => deterministicGraphEntityId("service", `service:${id}`);
+
+    test("unbinding a slug removes the link", () => {
+      const node = sentryNode("pay-api");
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      expect(graphRelationExists(db, node, catalog("payments"), "belongs_to")).toBe(true);
+      projectDeclaredServices(db, [{ ...PAYMENTS, sentryProjects: [] }], NOW + 1000);
+      expect(graphRelationExists(db, node, catalog("payments"), "belongs_to")).toBe(false);
+    });
+
+    test("moving a slug to another service moves the link", () => {
+      const node = sentryNode("pay-api");
+      projectDeclaredServices(db, [PAYMENTS, SEARCH], NOW);
+      projectDeclaredServices(
+        db,
+        [
+          { ...PAYMENTS, sentryProjects: [] },
+          { ...SEARCH, sentryProjects: ["pay-api"] },
+        ],
+        NOW + 1000,
+      );
+      expect(graphRelationExists(db, node, catalog("payments"), "belongs_to")).toBe(false);
+      expect(graphRelationExists(db, node, catalog("search"), "belongs_to")).toBe(true);
+    });
+
+    test("removing a service removes its links", () => {
+      const node = sentryNode("pay-api");
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      projectDeclaredServices(db, [], NOW + 1000);
+      expect(graphRelationExists(db, node, catalog("payments"), "belongs_to")).toBe(false);
+    });
+
+    test("an unchanged link keeps its created_at", () => {
+      const node = sentryNode("pay-api");
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      projectDeclaredServices(db, [PAYMENTS], NOW + 1000);
+      const row = db
+        .query(
+          "SELECT created_at FROM graph_relation WHERE from_id = ? AND to_id = ? AND type = 'belongs_to'",
+        )
+        .get(node, catalog("payments")) as { created_at: number } | null;
+      expect(row?.created_at).toBe(NOW);
+    });
+
+    test("leaves repo -> service belongs_to edges alone", () => {
+      const repo = upsertGraphEntityNamespaced(db, {
+        type: "repo",
+        externalId: "github:acme/pay",
+        label: "acme/pay",
+        service: "github",
+        writer: "ownership",
+        metadata: {},
+      });
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      upsertGraphRelation(db, repo, catalog("payments"), "belongs_to", NOW);
+      projectDeclaredServices(db, [], NOW + 1000);
+      expect(graphRelationExists(db, repo, catalog("payments"), "belongs_to")).toBe(true);
+    });
+  });
+
+  describe("embedding freshness", () => {
+    const itemId = itemPrimaryKey("nimbus", "service:payments");
+    function seedChunk(): void {
+      db.run(
+        `INSERT INTO embedding_chunk (item_id, chunk_index, chunk_text, vec_rowid, model, dims, embedded_at)
+         VALUES (?, 0, 'old', 1, 'm', 384, ?)`,
+        [itemId, NOW],
+      );
+    }
+    const chunks = (): number =>
+      (
+        db.query("SELECT COUNT(*) AS n FROM embedding_chunk WHERE item_id = ?").get(itemId) as {
+          n: number;
+        }
+      ).n;
+
+    test("a changed binding drops the stale vectors", () => {
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      seedChunk();
+      projectDeclaredServices(db, [{ ...PAYMENTS, pagerdutyServices: ["PXYZ"] }], NOW + 1000);
+      expect(chunks()).toBe(0);
+    });
+
+    test("an unchanged config keeps the vectors", () => {
+      projectDeclaredServices(db, [PAYMENTS], NOW);
+      seedChunk();
+      projectDeclaredServices(db, [PAYMENTS], NOW + 1000);
+      expect(chunks()).toBe(1);
+    });
   });
 });
