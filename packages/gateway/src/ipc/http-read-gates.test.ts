@@ -40,6 +40,7 @@ import {
   ROUTE_KEY_EGRESS_LIST,
   ROUTE_KEY_EGRESS_PROVE,
   ROUTE_KEY_EGRESS_VERIFY,
+  ROUTE_KEY_INCIDENTS_GET,
   ROUTE_KEY_ITEM_GET,
   ROUTE_KEY_ITEMS_LIST,
   ROUTE_KEY_ITEMS_RESOLVE,
@@ -158,7 +159,7 @@ type ScopedRoute = {
   readonly admitted:
     | { readonly status: 200 }
     | { readonly status: 404; readonly runMiss: true }
-    /** The route's own body validation (the shared `{}` body names no URL), not the gate's. */
+    /** The route's own validation (no URL in the `{}` body or the query), not the gate's. */
     | { readonly status: 400 };
 };
 
@@ -298,6 +299,14 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
     path: "/v1/prereview",
     scope: "prereview",
     disabled: { text: "Not Found" },
+    admitted: { status: 400 },
+  },
+  {
+    routeKey: ROUTE_KEY_INCIDENTS_GET,
+    method: "GET",
+    path: "/v1/incidents",
+    scope: "data",
+    disabled: DATA_DISABLED,
     admitted: { status: 400 },
   },
   {

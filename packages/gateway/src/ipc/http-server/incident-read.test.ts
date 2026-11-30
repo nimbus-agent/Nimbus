@@ -1,0 +1,131 @@
+import type { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
+import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
+import { upsertIncidentRecord } from "../../incident/incident-store.ts";
+import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
+import { createSeededTokenVault } from "../test-token-vault.ts";
+import { handleIncidentRead } from "./incident-read.ts";
+import type { ReadOnlyHttpServerOptions } from "./options.ts";
+
+const DATA = "data-token-0123456789abcdef0123456789abcdef0123";
+const PRE = "prereview-token-0123456789abcdef0123456789abcdef";
+const ALERT = "https://acme.pagerduty.com/incidents/PD1";
+const NOW = 1_800_000_000_000;
+
+const OPTS: ReadOnlyHttpServerOptions = {
+  clipsVault: createSeededTokenVault(
+    JSON.stringify({
+      data: { token: DATA, scopes: ["data"] },
+      pre: { token: PRE, scopes: ["prereview"] },
+    }),
+  ),
+};
+
+const dbs: Database[] = [];
+afterEach(() => {
+  for (const d of dbs.splice(0)) d.close();
+});
+
+function item(d: Database, externalId: string, url: string, type = "incident"): string {
+  upsertIndexedItem(d, {
+    service: "pagerduty",
+    type,
+    externalId,
+    title: `Item ${externalId}`,
+    url,
+    modifiedAt: NOW,
+    syncedAt: NOW,
+  });
+  return itemPrimaryKey("pagerduty", externalId);
+}
+
+function seeded(): Database {
+  const d = createMemoryIndexDb();
+  dbs.push(d);
+  const id = item(d, "PD1", ALERT);
+  const record = buildRecord({ itemId: id });
+  upsertIncidentRecord(d, {
+    record,
+    markdown: "md",
+    recordSha256: "h1",
+    citedServices: [record.trigger.service],
+    nowMs: NOW,
+  });
+  return d;
+}
+
+function get(query: string, token = DATA, method = "GET"): [Request, URL] {
+  const url = new URL(`http://127.0.0.1/v1/incidents${query}`);
+  return [new Request(url.href, { method, headers: { authorization: `Bearer ${token}` } }), url];
+}
+
+async function call(d: Database, query: string, token?: string, method?: string) {
+  const [req, url] = get(query, token, method);
+  return handleIncidentRead(req, url, d, OPTS);
+}
+
+describe("GET /v1/incidents?url=", () => {
+  test("serves the record to a data-scoped token", async () => {
+    const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as {
+      id: string;
+      version: number;
+      record: { trigger: { itemId: string } };
+      markdown: string;
+    };
+    expect(body.id).toMatch(/^inc_/);
+    expect(body.version).toBe(1);
+    expect(body.record.trigger.itemId).toBe(itemPrimaryKey("pagerduty", "PD1"));
+    expect(body.markdown).toBe("md");
+  });
+
+  test("refuses a token without data", async () => {
+    const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, PRE);
+    expect(res.status).toBe(403);
+  });
+
+  test("missing url is 400", async () => {
+    const res = await call(seeded(), "");
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toBe("invalid_request");
+  });
+
+  test("unindexed url is 404 not_indexed", async () => {
+    const res = await call(
+      seeded(),
+      `?url=${encodeURIComponent("https://acme.pagerduty.com/incidents/NOPE")}`,
+    );
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { reason: string }).reason).toBe("not_indexed");
+  });
+
+  test("indexed non-trigger item is 404 no_incident_record", async () => {
+    const d = seeded();
+    item(d, "PD2", "https://acme.pagerduty.com/incidents/PD2");
+    const res = await call(
+      d,
+      `?url=${encodeURIComponent("https://acme.pagerduty.com/incidents/PD2")}`,
+    );
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { reason: string }).reason).toBe("no_incident_record");
+  });
+
+  test("an ambiguous url is 409 with candidates", async () => {
+    const d = seeded();
+    item(d, "PD1-dup", ALERT, "alert");
+    const res = await call(d, `?url=${encodeURIComponent(ALERT)}`);
+    expect(res.status).toBe(409);
+    const body = (await res.json()) as { error: string; candidates: unknown[] };
+    expect(body.error).toBe("ambiguous");
+    expect(body.candidates.length).toBe(2);
+  });
+
+  test("POST is 405 and never reaches the write dispatcher", async () => {
+    const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, DATA, "POST");
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("GET");
+  });
+});

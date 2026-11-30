@@ -23,6 +23,7 @@ import {
   handleEgressVerify,
   PROVE_RATE_LIMIT,
 } from "./http-server/egress-reads.ts";
+import { handleIncidentRead } from "./http-server/incident-read.ts";
 import {
   handleDeployPreflight,
   handleMetricsDora,
@@ -288,6 +289,7 @@ export function startReadOnlyHttpServer(
       }
       // POST /v1/prereview — the same: a scoped read (Phase 8 S3); any other method answers 405.
       if (url.pathname === "/v1/prereview") return handlePrereviewRead(req, db, opts);
+      if (url.pathname === "/v1/incidents") return handleIncidentRead(req, url, db, opts);
       const authedGet = await tryBearerAuthedGet(req, url, db, opts, proveRateLimiter);
       if (authedGet !== null) return authedGet;
       // All writes (deployment POST + SCIM POST/PATCH/DELETE + policy PUT) → the single I13 dispatcher.
