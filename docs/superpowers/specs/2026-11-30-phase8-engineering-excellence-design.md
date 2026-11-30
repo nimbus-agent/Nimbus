@@ -98,7 +98,8 @@ item (service `nimbus`, `externalId` = `service:<id>`) on config load / reload, 
 searchable and linkable like any other item. `ServiceConfig` stays the source of truth for every
 existing consumer; the item is a projection, never read back into config.
 
-**S1b — repo-file fetch (both repos).** A read-only "fetch these named files at the default branch"
+**S1b — repo-file fetch (gateway only; corrected at planning 2026-11-30).** Gateway sync never calls connector MCP tools: GitHub/GitLab sync talk to the REST APIs directly (e.g. the PR changed-files pass, `prfiles/pr-file-fetch.ts`, `github-sync.ts` `runPrFilePassBestEffort`), so the fetch below is a bounded per-tick pass inside the GitHub and GitLab syncs, not a new connector tool, and S1b needs no `nimbus-mcp-servers` release. The rest of this paragraph describes the tool shape it originally assumed; read "tool" as "sync pass".
+**(original text)** A read-only "fetch these named files at the default branch"
 tool on the GitHub and GitLab connectors (`nimbus-mcp-servers`), called by gateway sync for each
 repo bound to a declared service (and, after S1c, each repo a Backstage entity names). Fixed path
 allowlist: `CODEOWNERS`, `.github/CODEOWNERS`, `docs/CODEOWNERS`, `catalog-info.yaml`,
