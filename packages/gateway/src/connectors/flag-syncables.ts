@@ -1,3 +1,4 @@
+import type { FeatureFlagBinding } from "../metrics/dora-config.ts";
 import type { Syncable } from "../sync/types.ts";
 import { createFlagsmithSyncable } from "./flagsmith-sync.ts";
 import { createLaunchdarklySyncable } from "./launchdarkly-sync.ts";
@@ -12,6 +13,8 @@ import { createUnleashSyncable } from "./unleash-sync.ts";
 export function registerFlagSyncables(
   scheduler: { register(syncable: Syncable): void },
   ensurePhase3BundleRunning: () => Promise<void>,
+  /** The `feature_flags` bindings, for Unleash's per-flag change times (absent: none read). */
+  flagBindings?: () => readonly FeatureFlagBinding[],
 ): void {
   scheduler.register(
     createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: ensurePhase3BundleRunning }),
@@ -19,6 +22,11 @@ export function registerFlagSyncables(
   scheduler.register(
     createFlagsmithSyncable({ ensureFlagsmithMcpRunning: ensurePhase3BundleRunning }),
   );
-  scheduler.register(createUnleashSyncable({ ensureUnleashMcpRunning: ensurePhase3BundleRunning }));
+  scheduler.register(
+    createUnleashSyncable({
+      ensureUnleashMcpRunning: ensurePhase3BundleRunning,
+      ...(flagBindings === undefined ? {} : { flagBindings }),
+    }),
+  );
   scheduler.register(createSplitSyncable({ ensureSplitMcpRunning: ensurePhase3BundleRunning }));
 }

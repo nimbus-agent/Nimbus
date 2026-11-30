@@ -464,6 +464,10 @@ export async function createSchedulerWithMesh(
       workdayConfig: workdayCfg,
       briefingSnapshotIntervalMinutes,
       finops,
+      flagBindings: () =>
+        loadServiceConfigsOrEmpty(paths.configDir, (m) => syncLogger.warn(m)).flatMap(
+          (c) => c.featureFlags,
+        ),
     });
     registerUserMcpSyncablesFromDatabase(db, policyFilteredRegistrar, connectorMesh);
     syncScheduler.start();
