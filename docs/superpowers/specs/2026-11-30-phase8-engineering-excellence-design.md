@@ -172,15 +172,25 @@ Recorded as a scope note in the roadmap.
 
 ### S3 — Wave 7: contextual HTTP reads
 
-- **Pre-review:** `POST /v1/agents/prereview` under the `agents` token scope, `{runId}` + poll like
-  the other external agent routes. *(Q7, my call)* prereview joins `AGENTS_RPC_HANDLERS` as
-  `agents.prereview` (inherits the external-agent contract, catalog and fleet entries; `prreview.run`
-  stays as an alias for existing callers); I13 allowlist
-  and I7/I45 unchanged otherwise. Read-only, nothing posted.
+- **Pre-review (revised after Antigravity binding #1).** `prreview.run` is owner-only
+  (`isOwnerKind`, `ipc/prreview-rpc.ts`) because the brief quotes the owner's own past review text.
+  It therefore does **not** join `AGENTS_RPC_HANDLERS`: `EXTERNAL_AGENT_NAMES` also feeds the MCP
+  agent tools and ChatOps, where a shared channel would read that text. Instead a dedicated
+  `POST /v1/prereview` route under a **new `prereview` clip scope**, absent from `LEGACY_SCOPES` so
+  the owner grants it deliberately (`nimbus clip scopes <label> --set …,prereview`), the same pattern
+  as `data`. Holding a token is the owner gesture: clip tokens mint only in an owner-opened pairing
+  window (I30). The handler calls `buildPrereviewBrief` directly (the IPC `isOwnerKind` gate stays
+  untouched for socket callers) and answers **synchronously** with `{ markdown, brief }` — the build
+  is deterministic with no model, so the `{runId}` + poll contract would only add latency. Entry in
+  `ipc/http-route-auth.ts`, I13 allowlist, `audit:status-drift` I13 list. Read-only, nothing posted,
+  no egress row.
 - **Incident records:** `GET /v1/incidents?url=<alert page URL>` resolves the indexed incident whose
   `item.url` equals the given URL (normalised; *Q6, my call* — `assemble.ts` reads `url`; several
   matches → newest by `modified_at`, the count disclosed) and returns the existing read-only incident
-  assembly (`IncidentRecordV1`). 404 when no match. Read scope; no write; I57(a) unchanged.
+  assembly (`IncidentRecordV1`). 404 when no match. Scope (binding #2): the existing **`data`** clip scope — an incident record is
+  raw index content, the same class as `GET /v1/items/{id}`; registered in `ipc/http-route-auth.ts`
+  and off `HTTP_ROUTES`/`openapi/v1.yaml` like every other clip-scoped read. No write, no egress
+  row; I57(a) unchanged.
 
 ### S4 — Data FinOps attribution
 
@@ -206,8 +216,17 @@ states attribution coverage (`% of spend attributed`) and names unattributed spe
     your EC2 spend averages $41/day`. It never prints a dollar change. A resource type with no
     mapped cloud service, or a service with no cost lines, prints `no history`. The Terraform
     resource-type → cloud-service map is a small static table (builder's call on its shape).
-  - Opt-in `[iac] cost_estimator = "infracost"`: run the local `infracost` binary on the plan JSON;
-    its pricing API call is an egress-ledger row (I29) and its key lives in the Vault. A failure falls
+  - Opt-in `[iac] cost_estimator = "infracost"` (revised after binding #3): runs only **after** the
+    plan has settled and been hashed, on a copy of that exact plan JSON, so plan purity (I54) is
+    untouched and the cost block is informational. `infracost` is third-party code, so it runs as a
+    sandboxed child through the same sandbox runner as every iac child (I15 / D10), under a new
+    per-run `iac-cost` profile: no credentials but its own key, read access to the plan copy only,
+    network limited to the Infracost pricing host on 443 (Linux via the I50 forwarder). Its key is
+    read from the Vault (`infracost.api_key`) and passed only in that child's scoped env
+    (`extensionProcessEnv`, I1); never written to disk or logs. One egress-ledger row is appended
+    before the spawn (I29; append failure → no spawn, default block shown). If the sandbox cannot
+    confine the profile on this OS (`canConfine`), the opt-in refuses with that reason rather than
+    run unconfined. The I15 doc's write-exception list gains no entry (the profile writes nothing). A failure falls
     back to the default estimator with the reason printed.
   - The cost block is computed by the gateway from the same hashed plan (I54); it is informational
     and never changes what is approved.
@@ -236,4 +255,13 @@ only in a gateway PR.
 Item-type names beyond `service`/`team`/`component`/`experiment`; relation type names; storage shape
 for CODEOWNERS rules; YAML parser choice (must pass `audit:js-licenses`); URL normalisation rules for
 the incident route; exact BigQuery on-demand price source (must be local config, not fetched);
-per-slice PR boundaries.
+per-slice PR boundaries — except that every connector change is two PRs: `nimbus-mcp-servers`
+first (publish), then the gateway pin + sync/parse/graph wiring.
+
+## 8. Review record
+
+Builder check (2026-11-30): 10 questions; 9 settled as builder calls marked *my call* above; Q8
+(no per-resource cost in the stored lines) went to the owner, who chose context-not-delta. Antigravity
+round 1: three binding findings (pre-review auth, incident-route scope, Infracost sandboxing), all
+fixed in § 5 S3/S5; non-binding: scorecard roadmap note (done at S1d), Statsig bound wording,
+synchronous pre-review (adopted), two-PR staging (§ 7).
