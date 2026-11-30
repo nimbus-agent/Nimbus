@@ -15,6 +15,15 @@ import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
 export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
+  // ── sync/repo-file-capabilities.ts (Phase 8 S1b) ─────────────────────────────────────────
+  {
+    file: "packages/gateway/src/sync/repo-file-capabilities.ts",
+    key: "service",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "boundRepoUrns reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
+  },
   // ── prreview/ ────────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/prreview/prreview-build.ts",

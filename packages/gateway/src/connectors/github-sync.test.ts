@@ -15,13 +15,12 @@ import {
   syncTestContext,
   urlFromFetchInput,
 } from "./connector-sync-test-helpers.ts";
+import { pullFilesUrl, throwGithubRateLimitErrorIfApplicable } from "./github-rest-support.ts";
 import {
   createGithubSyncable,
   extractPrMetadataForIndex,
   processEvent,
-  pullFilesUrl,
   selectPrEnrichCandidates,
-  throwGithubRateLimitErrorIfApplicable,
   upsertPr,
 } from "./github-sync.ts";
 import { type CanonicalPrKey, PR_EMITTED_KEYS, PR_META_VERSION } from "./pr-meta.ts";
