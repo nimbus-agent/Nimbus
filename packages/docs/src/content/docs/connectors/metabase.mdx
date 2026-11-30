@@ -19,9 +19,7 @@ nimbus vault set metabase.url      # your Metabase server URL, e.g. https://meta
 nimbus vault set metabase.api_key  # your Metabase API key
 ```
 
-Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`). Metabase has no universal SaaS host, so the server URL must be supplied explicitly.
-
-Create an API key in Metabase under **Settings → Admin → Authentication → API keys**.
+Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`).
 
 ## Read tools (no HITL)
 
