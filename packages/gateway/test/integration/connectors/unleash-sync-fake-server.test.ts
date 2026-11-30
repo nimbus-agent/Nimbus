@@ -7,8 +7,8 @@ import {
   UNLEASH_MAX_EVENT_LOOKUPS,
   UNLEASH_MAX_FEATURES_PER_PROJECT,
 } from "../../../src/connectors/unleash-sync.ts";
-import type { FeatureFlagBinding } from "../../../src/metrics/dora-config.ts";
 import { LocalIndex } from "../../../src/index/local-index.ts";
+import type { FeatureFlagBinding } from "../../../src/metrics/dora-config.ts";
 import { ProviderRateLimiter } from "../../../src/sync/rate-limiter.ts";
 import { buildSyncCapabilities } from "../../../src/sync/sync-capabilities.ts";
 import type { Syncable, SyncContext } from "../../../src/sync/types.ts";
