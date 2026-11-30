@@ -6,6 +6,7 @@ import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
@@ -18,6 +19,7 @@ import {
 } from "./item-history.ts";
 import { itemPrimaryKey } from "./item-key.ts";
 import { runTrackedItemWrite } from "./item-write-tracking.ts";
+import { escapeLikeLiteral, webOriginUrlLikePattern } from "./like-pattern.ts";
 import { deleteSchemaHistoryForService } from "./schema-history.ts";
 
 export { itemPrimaryKey } from "./item-key.ts";
@@ -332,6 +334,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);
     deleteCostLinesBySource(db, service);
+    deleteRepoFilesForProvider(db, service);
   })();
 }
 
@@ -448,20 +451,6 @@ export function listDistinctMetadataValues(
   return out;
 }
 
-/** Escapes backslash, `%` and `_` so a value is matched literally by `LIKE ? ESCAPE '\'`. */
-export function escapeLikeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, String.raw`\$&`);
-}
-
-/**
- * The bound `LIKE` pattern (for `url LIKE ? ESCAPE '\'`) that matches every URL on `webOrigin`
- * (`https://host[:port]`). The trailing `/` is part of the pattern, so `https://ghe.example.com`
- * never matches `https://ghe.example.com.evil.test/...`.
- */
-export function webOriginUrlLikePattern(webOrigin: string): string {
-  return `${escapeLikeLiteral(webOrigin)}/%`;
-}
-
 /**
  * `listDistinctMetadataValues`, restricted to rows whose `url` is on `webOrigin`. A row with a NULL
  * `url` never matches (fail closed): this feeds loops that turn indexed rows into outbound
@@ -496,3 +485,6 @@ export function listDistinctMetadataValuesForOrigin(
   }
   return out;
 }
+
+// Moved to `./like-pattern.ts` (Phase 8 S1b, size cap); re-exported for existing importers.
+export { escapeLikeLiteral, webOriginUrlLikePattern };

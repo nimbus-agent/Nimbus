@@ -7,7 +7,7 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // Rule `repo-file-confined`. A WRITE verb on `repo_file` may appear only in the store
 // (`servicecatalog/repo-file-store.ts`) and the V111 DDL file. Its two mutators are named only in the
 // store and in `sync/repo-file-capabilities.ts`, which binds them to the GitHub and GitLab syncs' own
-// repositories. Reads are unrestricted. Stated bound: a text scan, so a dynamically composed table name
+// repositories; the erasure `deleteRepoFilesForProvider` only in the store and the two owner erasures. Reads are unrestricted. Stated bound: a text scan, so a dynamically composed table name
 // evades it; the store's being the only writer is the real defense.
 const SRC = "packages/gateway/src/";
 const STORE = `${SRC}servicecatalog/repo-file-store.ts`;
@@ -21,6 +21,11 @@ const WRITE_RE =
 const NAME_RULES: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
   { re: /\brecordRepoFiles\b/g, allowed: [STORE, CAPS] },
   { re: /\bpruneRepoFilesExcept\b/g, allowed: [STORE, CAPS] },
+  // The two owner erasures (`nimbus data delete`; `connector remove` via `deleteAllItemsForService`).
+  {
+    re: /\bdeleteRepoFilesForProvider\b/g,
+    allowed: [STORE, `${SRC}index/item-store.ts`, `${SRC}commands/data-delete.ts`],
+  },
 ];
 
 function scanFile(f: FileEntry, out: Violation[]): void {

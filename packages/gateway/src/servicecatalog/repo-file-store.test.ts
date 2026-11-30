@@ -1,9 +1,10 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-
+import { deleteAllItemsForService } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
+  deleteRepoFilesForProvider,
   lastFetchedAt,
   pruneRepoFilesExcept,
   readRepoFiles,
@@ -124,5 +125,36 @@ describe("repo-file store", () => {
     expect(pruneRepoFilesExcept(db, new Set([URN]))).toBe(1);
     expect(readRepoFiles(db, "gitlab:g/p")).toEqual([]);
     expect(readRepoFiles(db, URN)).toHaveLength(1);
+  });
+
+  test("an owner erasure of a provider drops that provider's rows only", () => {
+    const row = {
+      path: "CODEOWNERS",
+      status: "missing" as const,
+      content: null,
+      sizeBytes: null,
+      detail: null,
+      fetchedAt: 1,
+    };
+    recordRepoFiles(db, URN, [row]);
+    recordRepoFiles(db, "gitlab:g/p", [row]);
+    expect(deleteRepoFilesForProvider(db, "github")).toBe(1);
+    expect(readRepoFiles(db, URN)).toEqual([]);
+    expect(readRepoFiles(db, "gitlab:g/p")).toHaveLength(1);
+    expect(deleteRepoFilesForProvider(db, "slack")).toBe(0);
+  });
+
+  test("connector removal erases the provider's repo files", () => {
+    const row = {
+      path: "CODEOWNERS",
+      status: "found" as const,
+      content: "* a@b.c",
+      sizeBytes: 7,
+      detail: null,
+      fetchedAt: 1,
+    };
+    recordRepoFiles(db, URN, [row]);
+    deleteAllItemsForService(db, "github");
+    expect(readRepoFiles(db, URN)).toEqual([]);
   });
 });

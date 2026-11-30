@@ -45,7 +45,11 @@ describe("repo_file is written only by its store (Phase 8 S1b, V111)", () => {
   }
 
   test("a mutator named outside the store and the capability binding is refused", () => {
-    for (const call of ["recordRepoFiles(db, u, r);", "pruneRepoFilesExcept(db, k);"]) {
+    for (const call of [
+      "recordRepoFiles(db, u, r);",
+      "pruneRepoFilesExcept(db, k);",
+      "deleteRepoFilesForProvider(db, s);",
+    ]) {
       const v = checkRepoFileConfinement(withBad(`${SRC}connectors/gitlab-sync.ts`, call));
       expect(v).toHaveLength(1);
     }

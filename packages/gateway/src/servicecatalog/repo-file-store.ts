@@ -86,3 +86,15 @@ export function pruneRepoFilesExcept(db: Database, keepRepoUrns: ReadonlySet<str
   }
   return removed;
 }
+
+/**
+ * An owner erasure of a GitHub or GitLab connector (`nimbus data delete`, `connector remove`): every
+ * fetched file of that provider's repositories goes with it. A no-op for any other service.
+ */
+export function deleteRepoFilesForProvider(db: Database, service: string): number {
+  if (service !== "github" && service !== "gitlab") return 0;
+  return dbRun(db, "DELETE FROM repo_file WHERE substr(repo_urn, 1, ?) = ?", [
+    service.length + 1,
+    `${service}:`,
+  ]).changes;
+}
