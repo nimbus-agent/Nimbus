@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796020352732,
+  "lastUpdate": 1796022405079,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2e76680d8e7a15519630b0f3543be0177703817a",
-          "message": "fix(chatops): escape every Slack-bound post at the wire (#1617)\n\nEvery Slack-bound ChatOps post is now escaped at the wire. Before this,\nonly the on-call pushed headline escaped Slack's control characters.\n`@nimbus agent` briefs, `ask` answers, approval cards and tribal\nsuggestions all carry text from the private index into a shared channel\nunescaped:\n- an indexed title like `DB down <!channel>` pinged the whole channel;\n- `<https://evil|Rollback docs>` rendered as a link whose label hid its\ntarget.\n\n## What changed\n\n- **One escape point.** `chatops/escape-outbound.ts` gains\n`toWireText(platform, text)`: Slack gets `&`, `<` and `>` as entities;\nTeams text is unchanged, since an entity there would render as literal\ntext. It is applied inside `egress/chatops-egress.ts`'s\n`buildLedgeredChatPosts`, the one decorator every post passes through\n(D17), so every current and future consumer is covered with no\ncooperation from its caller.\n- **The I29 byte count is now the wire byte count.** The escape runs\nBEFORE the ledger append, so `payload_summary` records the bytes that\nactually leave. Escaping in the transport, as first proposed, would have\nrecorded the pre-escape length.\n- **No double escaping.** The on-call headline (`push-headline.ts`)\ndrops its own escape and keeps only its single-line normalisation. Its\ntests now assert the wire form, escaped exactly once (no `&amp;lt;`).\n- Nothing Nimbus sends uses Slack markup on purpose (checked for `<@`,\n`<!`, `<#` and links), so escaping everything removes nothing intended.\n\n**Known effect:** an agent brief truncated to the 3,000-byte chat budget\ncan grow slightly after escaping, since `&` becomes five bytes. That is\nfar under Slack's limit.\n\n## Tests\n\n- `toWireText`: Slack is escaped and Teams is unchanged.\n- The ledger wrapper:\n  - a hostile Slack agent brief reaches the transport escaped;\n  - the ledger's byte count equals the escaped length;\n  - Teams text passes through untouched.\n  - Red-proved by reverting the wrapper change.\n- `chatops-boot` and the real-gateway ChatOps e2e now assert the wire\nform of an ordinary reply (`approved &amp; executed`), which shows the\nescape reaches every reply path, not just briefs.\n- `bun run preflight:fast` is green. The full gateway, CLI and scripts\nsuite passes, except the toolgen tests that need the locally unbuilt\nsandbox helper (CI builds it).\n\nNo new invariant, egress class, IPC method or migration. Docs: the\nCHANGELOG, the `buildLedgeredChatPosts` entry in SECURITY-INVARIANTS\n(I29), and the oncall ChatOps paragraph in architecture.md.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Slack messages now escape `&`, `<` and `>` before being sent; Teams\nmessages remain unchanged.\n* Headline text is escaped once when sent to Slack, avoiding double\nescaping.\n* Message byte counts now reflect the escaped text sent to the\nconnector. Escaping may cause a brief to exceed the 3,000-byte chat\nbudget.\n* **Documentation**\n* Updated the changelog and technical documentation to describe outbound\nmessage escaping and byte-count behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T17:26:00Z",
-          "tree_id": "f7abac7f20799b721efffe1eb4919cbb8ae07e1c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2e76680d8e7a15519630b0f3543be0177703817a"
-        },
-        "date": 1791221886277,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 352.48785229999777,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 352.1277721499988,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.7370468499983,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aa010cf8a6a942ba352d5d4e5164aeeb1b7a2418",
+          "message": "docs: changelog for the test-health follow-ups (#2234, #2235) (#2236)\n\nDocs only: the changelog entry for #2234 and #2235.\n\nThis PR first carried a code change: raising `bun:sqlite`'s\n`MAX_QUERY_CACHE_SIZE` so `db.close()` would release the database file.\nThat change is withdrawn.\n\n- **Why it looked needed:** seven integration tests failed `EBUSY` on\nevery local Windows run. On Bun **1.3.14**, `db.query()` caches 20\nstatements per connection, and `close()` does not finalize the uncached\nones past that, so the file stays open.\n- **Why it isn't:** CI and the release build use Bun **1.4**. Its\n`bun:sqlite` marks every `query()` statement as owned by the database,\nand native `close()` finalizes all of them (`src/js/bun/sqlite.ts` at\n`bun-v1.4.5`). The change's own premise test failed on all three CI legs\nfor exactly that reason.\n\nSo the shipped binary never had the leak. The remedy for a 1.3 dev\nmachine is upgrading Bun, which the changelog entry records as \"not a\nbug\".\n\nThe #2234 explanation was re-checked against Bun 1.4.5's\n`node/child_process.ts`. `spawn` is still queued after `Bun.spawn`\nreturns, while `exit` is queued from `onExit`, so the reordering it\nfixes is real on 1.4.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T06:55:57Z",
+          "tree_id": "80f0ac0de00aa766252b3dc5ae20e403628aa16f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aa010cf8a6a942ba352d5d4e5164aeeb1b7a2418"
+        },
+        "date": 1796022399612,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 274.5537888999967,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 269.55120699999895,
             "unit": "ms"
           }
         ]
