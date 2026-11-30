@@ -1,0 +1,239 @@
+# Phase 8 — Engineering Excellence: design
+
+Date: 2026-11-30 · Branch: `dev/asaf/phase8-design` (this file never lands on `main`; its durable
+content moves to `docs/architecture.md`, `docs/roadmap.md`, `docs/cli-reference.md` and
+`docs/CHANGELOG.md` as each slice ships).
+
+Scope is the owner ruling of 2026-11-30 (`docs/roadmap.md` § Phase 8 § Structure): Wave 1, Wave 3,
+`nimbus excellence`, Wave 7's two HTTP routes, and the three cost rows. Stretch rows and the rows
+moved to Phase 19 § Wave 5 are out of scope.
+
+## 1. Intent
+
+Owner goal (OR-ECO-1): **more users, one engineer at a time.** Phase 8 gives one engineer a local,
+queryable view of the services they work on — who owns what, which flags are stale, how the service
+is doing — without requiring an internal developer portal, and makes Phases 12 and 13 possible by
+giving them `service` / `team` items to attribute findings to.
+
+**Success:** an engineer with only `nimbus.toml` and their repos runs `nimbus services` and sees
+their services with owners; `nimbus ask "who owns src/billing/retry.ts?"` answers from the index;
+`nimbus flags --stale` lists flags worth deleting; `nimbus excellence` gives a one-screen brief.
+
+**Anti-goals (a failure even if it "works"):**
+
+- A catalog that is empty unless you run Backstage.
+- Any number rendered as `0` that was never measured (house honesty rule; `negotiate`, `stats`).
+- A stale-flag or cost figure presented as exact when it is a heuristic or estimate.
+- Breaking any consumer of today's `nimbus.toml` service ids (DORA, `stats`, pre-mortem, preflight,
+  on-call, incident engine).
+- An outbound call that is not in the egress ledger, or not the user's opt-in.
+
+## 2. Current state (verified 2026-11-30 against `b8933dfbc`)
+
+- A "service" today is a hand-written `[metrics.dora.<id>]` / `[ci.service.<id>]` block
+  (`config/service-config-toml.ts`, type `ServiceConfig` in `metrics/dora-config.ts`) with bindings:
+  repos, PagerDuty, JSM tags, Sentry, data models, `dependsOn`, chat aliases, Argo CD apps,
+  `feature_flags` (`<launchdarkly|unleash|split|flagsmith>:<project>[:<flag>]`). There is no indexed
+  `service` / `team` / `component` item and no Backstage code.
+- `service` already exists as a **graph entity** type (not an item type): ad-hoc ones are minted by
+  `graph/graph-populator.ts` from OpenAPI specs (`openapi:service:<name>`, ~L501) and Sentry projects
+  (`<service>:<project>`, ~L1056), and the S1 ownership graph has `person --owns--> service`.
+- A local `[[filesystem.roots]]` workspace is already linked to its forge repo by the ownership pass
+  (`workspace --tracks_remote--> repo`, `ownership/repo-remote.ts`), so file → repository resolves
+  today.
+- Ownership today is git-blame-derived (S1, V51, `ownership/`, `nimbus owners`). The `ownership`
+  brief discloses "no CODEOWNERS and no on-call rotation" (`agents/_lib/brief-disclosures.ts`).
+- No connector reads arbitrary repo files (no CODEOWNERS / `catalog-info.yaml` fetch).
+- Flag connectors (LaunchDarkly, Flagsmith, Split, Unleash) index `feature_flag` items. None records
+  a served rollout percentage: LaunchDarkly records per-env on/off (`env_states`), `temporary`,
+  maintainer; Flagsmith `default_enabled`; Split `rollout_status`; Unleash its own `stale` boolean.
+  Phase 7 added flag change times for Unleash, Split and Flagsmith (#2255).
+- Pre-review exists locally (`prreview/`, `ipc/prreview-rpc.ts`, dispatched from
+  `ipc/server/dispatchers/ops-rpcs.ts`), not under the `agents.*` namespace, not over HTTP.
+- Incident assembly exists (`incident/assemble.ts` `assembleOne`, read-only per I57(a)).
+- The Terraform apply preview is `connectors/connector-writes/iac-plan-preview.ts` (pure, I54).
+- Snowflake, BigQuery, Databricks, Airflow and dbt connectors exist; none reads query history or
+  query cost. No pricing substrate exists; the Cost Pack holds the user's own billing lines
+  (`finops/cost-line-store.ts`).
+
+## 3. Decisions (owner, 2026-11-30 brainstorm)
+
+| # | Decision |
+| --- | --- |
+| P8-1 | Services come from **layered sources**: `nimbus.toml` (declared), repo files (`CODEOWNERS`, `catalog-info.yaml`), and an optional Backstage server. Merge by service id; a declared `nimbus.toml` value always wins; every field records its source. |
+| P8-2 | Wave 1 build order: index declared services → repo-file fetch → Backstage connector → `code_symbol → service → team` lookup + `nimbus services`. |
+| P8-3 | Stale flag = **vendor-native heuristic** (option B): on in every environment and unchanged for N days (default 90), plus Unleash's `stale` and LaunchDarkly's `temporary` as inputs; each result names the rule that fired. No rollout-percentage fetch. |
+| P8-4 | Cost in the approval: **local context from the user's own billing history by default** (resource types beside each cloud service's average daily spend; no dollar delta — revised after builder-check Q8); **Infracost as opt-in** for a real delta (egress-ledgered; API key in the Vault). |
+| P8-5 | All five FinOps/sustainability connectors (CloudHealth, Flexera/Spot, Cloud Carbon Footprint, Climatiq, Watershed) **gate Phase 8**. |
+
+## 4. Approaches considered
+
+**Service source (P8-1).** (a) Backstage-only — matches the roadmap row literally, but most single
+engineers run no Backstage, so the catalog would be empty for them; rejected against the goal.
+(b) `nimbus.toml`-only — no new connectors, but no owners/teams beyond what the user types.
+(c) **Layered** (chosen) — `catalog-info.yaml` *is* Backstage's entity format, so one parser serves
+the repo file and the server API; the marginal cost over (a) is the repo-file fetch.
+
+**Stale flags (P8-3).** (a) True served percentage — extend all four connectors to fetch targeting
+rules; one extra call per flag per sync, two-repo work, and LaunchDarkly segment-targeted rules do
+not reduce to one number. (b) **Vendor-native heuristic** (chosen) — no new API load; matches each
+vendor's own notion of staleness; disclosed as a heuristic.
+
+**Cost in the approval (P8-4).** (a) Infracost — per-resource accurate, but pricing comes from
+Infracost's cloud API (egress + key). (b) **Own-history context** (chosen as default) — fully local; the
+stored cost lines carry no per-resource cost, so it shows spend context, never a delta. (c) A bundled
+public price table — a real offline number, rejected for its maintenance load and staleness. Both, with (a) opt-in.
+
+## 5. Slices
+
+Order: **S1 Wave 1** first (S6 reads it). **S2 Wave 3, S3 Wave 7, S4 data FinOps, S5 FinOps
+connectors + cost in the approval** are independent of S1 and of each other. **S6 `nimbus
+excellence`** last.
+
+### S1 — Wave 1: service catalog & ownership
+
+**S1a — declared services as items (gateway only).** Project each `ServiceConfig` into a `service`
+item (service `nimbus`, `externalId` = service id) on config load / reload, so a service is
+searchable and linkable like any other item. `ServiceConfig` stays the source of truth for every
+existing consumer; the item is a projection, never read back into config.
+
+**S1b — repo-file fetch (both repos).** A read-only "fetch these named files at the default branch"
+tool on the GitHub and GitLab connectors (`nimbus-mcp-servers`), called by gateway sync for each
+repo bound to a declared service (and, after S1c, each repo a Backstage entity names). Fixed path
+allowlist: `CODEOWNERS`, `.github/CODEOWNERS`, `docs/CODEOWNERS`, `catalog-info.yaml`,
+`catalog-info.yml`. Size cap per file; files are parsed in the gateway, never sent to a model.
+*(Q3, my call)* The tool takes `repo` + a path list and returns one status per path: `found` (with
+content), `missing`, or `over_cap`. It runs at sync time on the repo's existing sync cadence; results
+land in a new table keyed by (repo, path) with `status` and `fetched_at`. A repo never fetched has no
+row, so "no CODEOWNERS" and "not fetched yet" stay distinguishable and briefs say which. Each
+connector change is a two-PR sequence (mcp-servers publish, then the gateway pin).
+
+- `CODEOWNERS` → path-pattern → owner (user or team handle) rules, stored per repo.
+- `catalog-info.yaml` → Backstage entities (`Component`, `API`, `System`, `Resource`, `Group`) through
+  the shared entity parser (below). Multi-document YAML supported; unknown kinds ignored and counted.
+
+**S1c — Backstage connector (both repos).** Read-only connector over the Backstage catalog API
+(`/api/catalog/entities`), self-hosted base URL + token in the Vault. Same shared entity parser.
+`catalog.entity.update` HITL write is **not** in this slice (new connectors start read-only; a later
+row if wanted).
+
+**Shared entity parser.** One pure module maps a Backstage entity (from a file or the API) to
+`service` / `component` / `team` items plus relations: `service → repository` (from
+`github.com/project-slug` / `backstage.io/source-location`), `service → on-call` (PagerDuty
+annotation), `service → dashboard` (Datadog/Grafana annotations), `service --owned_by--> team`,
+`component --part_of--> system`.
+
+**Graph (builder-check Q1, my call).** Every catalog service also upserts one canonical graph
+entity `type: "service"`, writer `catalog`, external id `catalog:service:<id>`. It does not replace
+the ad-hoc OpenAPI/Sentry service entities; it links to them (`same_as`) when a declared binding
+names them (`sentry_projects`, an OpenAPI service name equal to the id). `nimbus impact`, `owners`
+and the ownership agent read the canonical entity; `team` likewise becomes a graph entity with
+`service --owned_by--> team`.
+
+**Merge.** Items from all sources for the same id merge into one service view; per field the order
+is declared `nimbus.toml` > Backstage server > `catalog-info.yaml` > `CODEOWNERS`. Each field
+carries `source`. A Backstage entity matches a declared service by explicit name equality, or by a
+`nimbus.toml` key `catalog_ref = "component:default/payments"` (new optional key) when names differ.
+A Backstage-only or file-only service is listed by default, marked by source.
+*(Q2, my call)* Each source writes its own item; the merged view is computed at **read time** (no
+materialised merged row, so no rewrite-on-every-sync). A Backstage-only service's id is its entity
+`metadata.name` lower-cased; its namespace/kind is kept as `catalog_ref`. Two non-declared sources
+with the same name merge; a declared id always absorbs a same-named catalog entity.
+
+**S1d — `code_symbol → service → team` + `nimbus services`.** Resolution: file path → repository →
+service (via the service's bound repos; within a monorepo, by `catalog-info.yaml` location or a
+`nimbus.toml` `paths = [...]` glob, new optional key) → team (service owner). For the file-level
+owner, CODEOWNERS' last-matching rule. *(Q4)* file → repository uses the existing
+`workspace --tracks_remote--> repo` edge. *(Q5, my call)* In a repo bound to several services, a file
+matching no service's `paths` (or several) resolves to **ambiguous**, listing the candidates — never
+the first service. `nimbus ask "who owns <file>?"` reaches it through an agent
+tool; the `ownership` brief gains a CODEOWNERS lane and its disclosure is corrected.
+`nimbus services list [--owned-by <team>] [--declared] [--source <src>] [--json]`,
+`nimbus services show <id>` (every field with its source). `--scorecard-status` is **dropped**:
+scorecards came from Cortex/OpsLevel/Port, now long-tail; Backstage has no scorecard entity.
+Recorded as a scope note in the roadmap.
+
+### S2 — Wave 3: feature flags
+
+- **Reads (both repos):** LaunchDarkly segments + `experiment` item type; Flagsmith environments +
+  segments as items; **Statsig** new read-only connector (gates, dynamic configs, experiments →
+  `feature_flag` / `experiment`). Split and Unleash: confirm the read side is complete; change times
+  already shipped.
+- **Writes:** three rows through the existing write-row table and doors (I53/D39–D41): LaunchDarkly
+  environment override, LaunchDarkly kill switch, Split kill switch. Previews show environment first,
+  before/after state, segments affected. Statsig writes (`gate.update`, `experiment.publish`) are
+  **not** built — recorded as a stated bound.
+- **Stale-flag watcher:** a watcher condition evaluated over indexed `feature_flag` items per P8-3;
+  threshold `[flags] stale_after_days` (default 90). Fires into the morning briefing. Each hit names
+  its rule (`on-everywhere-unchanged`, `unleash-stale`, `launchdarkly-temporary`). A flag with no
+  change time is **not** stale (unknown ≠ old) and is counted as unverifiable.
+- **`nimbus flags list|show`** with `--stale`, `--service <id>` (via the service's `feature_flags`
+  binding), `--environment <env>`, `--json`.
+
+### S3 — Wave 7: contextual HTTP reads
+
+- **Pre-review:** `POST /v1/agents/prereview` under the `agents` token scope, `{runId}` + poll like
+  the other external agent routes. *(Q7, my call)* prereview joins `AGENTS_RPC_HANDLERS` as
+  `agents.prereview` (inherits the external-agent contract, catalog and fleet entries; `prreview.run`
+  stays as an alias for existing callers); I13 allowlist
+  and I7/I45 unchanged otherwise. Read-only, nothing posted.
+- **Incident records:** `GET /v1/incidents?url=<alert page URL>` resolves the indexed incident whose
+  `item.url` equals the given URL (normalised; *Q6, my call* — `assemble.ts` reads `url`; several
+  matches → newest by `modified_at`, the count disclosed) and returns the existing read-only incident
+  assembly (`IncidentRecordV1`). 404 when no match. Read scope; no write; I57(a) unchanged.
+
+### S4 — Data FinOps attribution
+
+Read-only query-history reads that carry cost: Snowflake `ACCOUNT_USAGE.QUERY_HISTORY` (+ warehouse
+metering for credit cost), BigQuery `INFORMATION_SCHEMA.JOBS` (bytes billed → on-demand price),
+Databricks `system.billing.usage`. Attribution key, in order: dbt / Airflow query tags or job labels
+→ notebook / job id → executing user. Surfaced in `nimbus cost why` and the cost series; every brief
+states attribution coverage (`% of spend attributed`) and names unattributed spend, never drops it.
+
+### S5 — FinOps connectors + cost in the approval
+
+- **Five read-only connectors (both repos):** CloudHealth, Flexera/Spot, Cloud Carbon Footprint,
+  Climatiq, Watershed. Cost ones feed the cost series through the existing cost-line contract
+  (`finops/cost-item-contract.ts`); carbon ones add a carbon series (kgCO2e per service/day) feeding
+  the SRE loop's lower-carbon recommendations. Where an API requires an enterprise contract, the
+  connector still ships and the requirement is a stated bound in its docs.
+- **Cost in the approval (P8-4):** the iac apply preview gains a `Cost:` block.
+  - Default (owner, 2026-11-30, after builder-check Q8): **context, not a delta.** Cost lines hold
+    daily spend per cloud service with no per-resource breakdown or resource counts
+    (`finops/cost-item-contract.ts`), so no per-resource price can be derived. The block lists the
+    plan's created/replaced/destroyed resource types grouped by cloud service, beside that service's
+    average daily spend from the user's cost lines (last 30 days), e.g. `creates 3 aws_instance —
+    your EC2 spend averages $41/day`. It never prints a dollar change. A resource type with no
+    mapped cloud service, or a service with no cost lines, prints `no history`. The Terraform
+    resource-type → cloud-service map is a small static table (builder's call on its shape).
+  - Opt-in `[iac] cost_estimator = "infracost"`: run the local `infracost` binary on the plan JSON;
+    its pricing API call is an egress-ledger row (I29) and its key lives in the Vault. A failure falls
+    back to the default estimator with the reason printed.
+  - The cost block is computed by the gateway from the same hashed plan (I54); it is informational
+    and never changes what is approved.
+
+### S6 — `nimbus excellence`
+
+Built-in read-only agent per `nimbus-agent-patterns`: parallel lanes over service catalog, DORA
+(existing calculators), flags (counts + stale), recent deploys/incidents. `--service <id>` |
+`--team <name>`; emits `agents.excellence.briefReady`; joins the agent catalog and the external agent
+surfaces. A lane with no data reads "could not be computed".
+*(Q9, my call)* "Recent change" = merged PRs + deploys in the window per service, via the service's
+bound repos and deploy bindings (the same joins `nimbus stats` uses); with S1 only partly built it
+covers declared services only and says so. Acceptance per roadmap: top 3 services
+by recent change, 4-metric DORA snapshot, stale flag count, open-incident count, under 15 s.
+
+## 6. Constraints
+
+All seven non-negotiables; no new invariant is expected (every slice reuses an existing door:
+I53/D39–D41 for flag writes, I13 for HTTP routes, I29 for Infracost egress, I54 for the preview).
+If a slice does need one, the triple rule applies. New files under 500 lines; schema migrations per
+`nimbus-db-migrations` (current V110). Connector work follows the two-repo rule: the gateway pin moves
+only in a gateway PR.
+
+## 7. Left to the builder
+
+Item-type names beyond `service`/`team`/`component`/`experiment`; relation type names; storage shape
+for CODEOWNERS rules; YAML parser choice (must pass `audit:js-licenses`); URL normalisation rules for
+the incident route; exact BigQuery on-demand price source (must be local config, not fetched);
+per-slice PR boundaries.
