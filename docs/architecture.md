@@ -2036,7 +2036,10 @@ Phase 6 (Team) is ✅ complete (2026-06-18); its subsystems live under `packages
 ## Spine S2 Subsystems — Local Compute Fleet
 
 Since 2026-11-26 the phase number is the build order (the earlier Sequencing Spine overlay is retired; S1 to S4 are
-shipped records) — see [`roadmap.md`](./roadmap.md). S1 (Local Brain) made the local index answerable and
+shipped records) — see [`roadmap.md`](./roadmap.md). On 2026-11-30 the planned phases were reordered and
+renumbered ([`roadmap.md` § Build order](./roadmap.md#build-order)): Desktop Distribution is now Phase 9,
+Compliance Receipts 11, Security Engineering 12 and the AI Engineering Loop 13; no subsystem described
+here moved. S1 (Local Brain) made the local index answerable and
 shipped the egress ledger, the fourteen read-only agents and the answer-quality set; those live in
 the sections above. **S2 (Local Compute Fleet)** makes local compute *usable*: six capabilities
 that let the gateway run code, drive a browser or a shell, understand media, author its own tools,
@@ -4670,7 +4673,7 @@ Every structural defense Nimbus relies on is documented as a **security invarian
 
 This pairing exists because the B1 audit (Phase 4 internal audit, 2026-04-25) found that several defenses (`extensionProcessEnv`, `checkLanMethodAllowed`, the `<tool_output>` envelope) were **defined in code but had zero production callers** — orphaned helpers that documentation continued to claim as active. The invariants file + enforcement test are how that gap is prevented from recurring: if a defense has no caller, the test fails.
 
-B1 produced 78 unique findings (no Critical) across 8 trust surfaces; all High and Medium items have been closed. Two Low findings remain — Tauri-native file picker for `data.import` (S4-F6) and the profile-switch broadcast refactor (S4-F8) — deferred to Phase 18 alongside the desktop release vehicle; the third (updater production wiring, S6-F1) closed in `v0.1.0`. They are tracked in [`docs/roadmap.md`](./roadmap.md#security-audit-follow-ups-b1). The audit summary, Vault threat surface, LAN trust model, and acknowledged residual risks live in [`docs/SECURITY.md`](./SECURITY.md#security-audits).
+B1 produced 78 unique findings (no Critical) across 8 trust surfaces; all High and Medium items have been closed. Two Low findings remain — Tauri-native file picker for `data.import` (S4-F6) and the profile-switch broadcast refactor (S4-F8) — deferred to Phase 9 alongside the desktop release vehicle; the third (updater production wiring, S6-F1) closed in `v0.1.0`. They are tracked in [`docs/roadmap.md`](./roadmap.md#security-audit-follow-ups-b1). The audit summary, Vault threat surface, LAN trust model, and acknowledged residual risks live in [`docs/SECURITY.md`](./SECURITY.md#security-audits).
 
 A new structural defense lands as a *triple*: the production wiring, an entry in the invariants file, and an assertion in the test. If any of the three is missing, the defense is not yet real.
 
