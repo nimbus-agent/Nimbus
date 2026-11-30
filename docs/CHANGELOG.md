@@ -18,6 +18,11 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-11-30: Follow-ups from the manual test passes: one real bug behind a macOS-only test failure, and three test fixes (#2234, #2235; no new migration, invariant, IPC method, Tauri allowlist entry or HITL type).**
+  - **A sandboxed run that left no observation record (#2234).** Bun queues a child's `exit` ahead of its `spawn` event when the child has already exited inside `Bun.spawn`, as a loaded macOS runner shows. The sandbox wrapper started its network observation writer, and the Windows/macOS connection poller, only on `spawn`, so such a run wrote no file. Exit now also starts the run. Stated bound: a poller started at exit polls before the declared names resolve, so a connection to a declared host is kept as `unmatched <ip>:<port>`. Recorded, never dropped. This was the macOS-only first-attempt failure that the CI retry hid. The spawned-wrapper tests moved to `platform/sandbox/sandbox-wrapper-observation.test.ts`, and their ready-file wait now waits for content, not existence (a SIGTERM race).
+  - **Test fixes (#2235).** Two write-grant tests gave a fake home that was not above their temp directory, so the marker walk (`connectors/write-dir-rules.ts`) climbed to the machine's real `~/.vscode` and refused a clean folder. A CLI scripted-consent test inherited another file's `process.exitCode`.
+  - **Not a bug: seven integration tests that fail `EBUSY` on a dev machine still on Bun 1.3.x.** Bun 1.3's `db.query()` caches 20 statements per connection, and `db.close()` does not finalize the uncached ones past that, so the file stays open. Bun 1.4, which CI and the release build use, finalizes every `query()` statement on close. The remedy is upgrading the local Bun to 1.4; no code change was made.
+
 - **2026-11-29: Fixes from a second manual test pass, on v11.23.0 (#2225, #2226, #2227, #2228, #2230; no new migration, invariant, IPC method, Tauri allowlist entry or HITL type).**
   What changed, in five PRs:
   - **Approvals with no terminal (#2230, owner ruling OR-P2-NOTTY).**
