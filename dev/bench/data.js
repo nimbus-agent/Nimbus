@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796034968559,
+  "lastUpdate": 1796044669455,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a54723afb0e4e9e63577254740ac960689935140",
-          "message": "chore: release main (#1625)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.36.1</summary>\n\n##\n[7.36.1](https://github.com/nimbus-agent/Nimbus/compare/v7.36.0...v7.36.1)\n(2026-10-07)\n\n\n### Bug Fixes\n\n* **deps:** override\n[@modelcontextprotocol](https://github.com/modelcontextprotocol)\nclient/core/server to the patched 2.2 line\n([#1624](https://github.com/nimbus-agent/Nimbus/issues/1624))\n([a00d70d](https://github.com/nimbus-agent/Nimbus/commit/a00d70d8cc0bda237379f7a1eddb9babee2c47f7))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-07T20:14:10+03:00",
-          "tree_id": "e258d510656bd233c24dea590ccf24eee3dcf71e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a54723afb0e4e9e63577254740ac960689935140"
-        },
-        "date": 1791394077396,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 335.6491787000006,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 335.0944926000011,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.24298494999783,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b8933dfbcb4fafd5b672d53a9f51bd810e3855a6",
+          "message": "docs: reorder and renumber the planned phases; trim Phase 8 to the single-engineer core (#2258)\n\nOwner ruling of 2026-11-30. The goal stays more users, one engineer at a\ntime, and the phase number stays the build order, so the planned phases\nare renumbered.\n\n## New order\n\n| # | Phase | Was |\n|---|---|---|\n| 8 | Engineering Excellence, trimmed | 8 |\n| 9 | **Desktop Distribution** | 18 |\n| 11 | **Compliance Receipts** | 12 |\n| 12 | Security Engineering | 9 |\n| 13 | AI Engineering Loop | 11 |\n| 14 | Agent Evolution / AI v2 | 13 |\n| 15 | Vertical Personas | 14 |\n| 16 | Sovereign Mesh | 15 |\n| 18 | Mobile Companion | 16 |\n\n## Content changes\n\n- **Phase 8** closes on Backstage and the `code_symbol → service → team`\nlookup, the feature-flag rows, `nimbus excellence`, the two HTTP routes\nfor the browser extension, and the three cost rows.\n- Team-shaped rows (the four DORA vendors, DevEx surveys, the SLO\nforecaster, the privacy contract test, the cross-team dependency graph,\nthe team policy library) move to a new **Phase 19 § Wave 5**, with their\nacceptance criteria.\n  - The other single-engineer rows move to Phase 8 Stretch.\n  - Cortex, OpsLevel and Port join the long-tail community extensions.\n- **Phase 11, Compliance Receipts:** the dependency list is rewritten.\nThe SOC2 pilot needs only shipped substrate (the audit chain, the egress\nledger, signed extensions and their provenance) plus EAF, which is built\ninside the phase. The `eu-ai-act` framework moves to Phase 13 Wave 4,\nwhich owns the model-weight evidence it needs.\n- **Phases 12 and 13** close on their built-in agents and the connectors\nthose agents need; the rest of each vendor roster is\ncommunity-extension-leaning.\n- Nothing is deleted (OR-ECO-5).\n\n## Mechanics\n\n- The phase sections in `roadmap.md` are physically reordered to match\nthe numbers.\n- Every moved heading keeps its earlier `<a id>` anchors and carries a\n*formerly* note.\n- `(now Phase N)` pointers are updated; `formerly` notes and dated\nhistory are left as they were.\n- Links to the renamed headings point at the new slugs.\n- Bare references written in an older numbering, some of them already\nstale before this PR, were fixed by meaning, for example \"Phase 11\nbiometric\" → Phase 16.\n- The roadmap gains an owner-rulings block for 2026-11-30, a two-column\n\"was\" build-order table, and a rewritten status table.\n\n## Other files\n\n- `CLAUDE.md` and `GEMINI.md`: the status line.\n- `docs/README.md`: the phase table, the desktop pointers, and the Phase\n7 row, which was stale (it said Planned).\n- `docs/architecture.md`: a renumber note and the B1 desktop pointer.\n- `docs/SECURITY.md`, `docs/schema-reference.md`,\n`docs/release/manual-smoke-desktop.md`, the feature-request issue\ntemplate, one comment in `policy/types.ts`.\n- `docs/CHANGELOG.md`: a new entry.\n- `docs/cli-reference.md` needed nothing: it mentions none of the\nrenumbered phases.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `audit:doc-refs` and `audit:status-drift` pass.\n- A local anchor check found every in-page `#phase-…` link resolving.\nThe only misses it reported also exist on `main`; most are false\npositives from the check itself.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the roadmap and related references to reflect the revised\nphase sequence, including Desktop Distribution in Phase 9, Compliance\nReceipts in Phase 11, Security Engineering in Phase 12, and the AI\nEngineering Loop in Phase 13.\n* Narrowed Phase 8’s scope; team-oriented work is now planned for Phase\n19 or Stretch.\n  * Updated feature-request phase options and phase-status references.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T13:11:00Z",
+          "tree_id": "9589ec41fc30d4133b5e0b30e836b6696753fd75",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b8933dfbcb4fafd5b672d53a9f51bd810e3855a6"
+        },
+        "date": 1796044665424,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.01081740000262,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 174.96333550000128,
             "unit": "ms"
           }
         ]
