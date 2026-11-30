@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796015002702,
+  "lastUpdate": 1796018323999,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d17799d2ae326c53afabe1fcbd0f272d8ecf8097",
-          "message": "chore: release main (#1612)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.35.1</summary>\n\n##\n[7.35.1](https://github.com/nimbus-agent/Nimbus/compare/v7.35.0...v7.35.1)\n(2026-10-05)\n\n\n### Bug Fixes\n\n* **cli:** make --format plain's underscore-italic pass linear\n([#1608](https://github.com/nimbus-agent/Nimbus/issues/1608))\n([475735e](https://github.com/nimbus-agent/Nimbus/commit/475735ee7c9d54dca0b9d5a605506f420cd20d58))\n* **deps:** bump the bundled connectors to 0.2.2 and drop the nodemailer\noverride ([#1606](https://github.com/nimbus-agent/Nimbus/issues/1606))\n([58ad04f](https://github.com/nimbus-agent/Nimbus/commit/58ad04fad78a7c7f3c79f8602b41e7798fc05b62))\n* **deps:** bundle connectors 0.2.4, and name the right Workday task in\nthe auth help\n([#1614](https://github.com/nimbus-agent/Nimbus/issues/1614))\n([d25fbea](https://github.com/nimbus-agent/Nimbus/commit/d25fbea19f8d3042e68ec17eeacf5d3b96b962a9))\n* **gateway:** enforce the connector allowlist at the federated invoke\ngate, and route ChatOps writes through the write transport\n([#1615](https://github.com/nimbus-agent/Nimbus/issues/1615))\n([1c578cb](https://github.com/nimbus-agent/Nimbus/commit/1c578cbbda71f4645726b5348050ccfab2d200bf))\n* **gateway:** refuse connector writes and code-executing connector\ntools at the federated invoke gate (I26)\n([#1607](https://github.com/nimbus-agent/Nimbus/issues/1607))\n([eeb5245](https://github.com/nimbus-agent/Nimbus/commit/eeb5245bf3237abb4cf9e70407cddc1e527583ac))\n* **gateway:** resolve bare connector tool ids on the caller's own MCP\nserver ([#1610](https://github.com/nimbus-agent/Nimbus/issues/1610))\n([3e41d5b](https://github.com/nimbus-agent/Nimbus/commit/3e41d5b34c216d74e63c83473525718633f93210))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-05T13:21:26+03:00",
-          "tree_id": "7e676879b3169c41565c41e85fa1873be10d08fe",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d17799d2ae326c53afabe1fcbd0f272d8ecf8097"
-        },
-        "date": 1791196573304,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 336.7239921500004,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 340.33415085001144,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 175.61520165000292,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "00daa22ed3a9614563d907cc42e3a360b5e2c7a1",
+          "message": "test: keep the write-dir marker walk inside the temp root; reset a leaked exit code (#2235)\n\n## Problem\n\nTwo write-grant tests fail on any developer machine that has a `.vscode`\n(or `.git`, `.idea`, …) folder directly in the home folder. CI passes\nbecause its runners have none.\n\n- `security-invariants/i15-sandbox-runner.test.ts`: \"behavioural: the\nreal rule refuses a directory that holds a marker folder and grants a\nclean one\"\n- `connectors/lazy-mesh/mesh-user-mcp-write-grant.test.ts`: four cases\nin \"the spawn preparation of a user MCP server with a write directory\"\n\nThe write-directory rule refuses a directory with a marker folder above\nit (`write-dir-rules.ts` `markerAbove`). The walk stops at the home\nfolder by design: a `~/.vscode` is profile clutter, not a workspace.\nBoth tests set `homeDir` to `<temp root>/home`, which is not above the\ntemp directory. So the walk climbed past the fake home and out of the\ntemp root to the real `C:\\Users\\<user>`, found `~/.vscode`, and refused\nthe clean directory as \"inside a Git repository, a vault or an editor\nworkspace\".\n\n## Fix\n\nTests only. `homeDir` is now the test's own temp root, so the walk stops\ninside the folder the test owns and never reads the machine's real\nfolders. Production behaviour is unchanged.\n\n## Verification\n\nOn a machine with `~/.vscode`: before the fix, 1 + 4 failures. After it,\nthe I15 suite, all of `connectors/lazy-mesh/` and the write-dir tests\npass (1089 tests).\n## Also: a leaked exit code (CLI)\n\n`packages/cli/src/commands/extension-scripted-consent.test.ts` (added in\n#2230) saved and restored `process.exitCode` but never cleared it. When\nan earlier file in the same `bun test` process had left it at 2, the \"is\nnot refused\" case failed even though the install reached the gateway\nwith no refusal line. Each case now starts from 0. The whole\n`packages/cli` suite passes locally (6953 tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T05:51:22Z",
+          "tree_id": "415519114f533a1a79af3b5f021bd4be18392ecf",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/00daa22ed3a9614563d907cc42e3a360b5e2c7a1"
+        },
+        "date": 1796018319717,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.6612355499974,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.9836588000031,
             "unit": "ms"
           }
         ]
