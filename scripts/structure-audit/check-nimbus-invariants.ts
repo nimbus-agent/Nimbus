@@ -92,6 +92,7 @@ export {
   checkSharePublishConfinement,
   checkTribalKbWriteInvariant,
 } from "./invariants/policy-chatops-writes.ts";
+export { checkRepoFileConfinement } from "./invariants/repo-file.ts";
 export { assertScanIsMeaningful, RULE_ANCHORS } from "./invariants/rule-anchors.ts";
 export { checkSchemaHistoryConfinement } from "./invariants/schema-history.ts";
 export {
