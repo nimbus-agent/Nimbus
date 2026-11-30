@@ -65,6 +65,7 @@ AGENTS — read-only briefs over the local index
   nimbus incident remediate <id> [--pick N]|undo <act_id>|advisory on|off|status  The engine proposes remediations with evidence and a reversibility label; YOU run one (needs a terminal), undo a reversible one, or switch advisory mode
   nimbus statuspage draft [--out <file>]   A static status page (incidents, on call, DORA) written locally for you to review and publish
   nimbus flags list [--stale] [--service <id>]   Your indexed feature flags, and which are stale ([flags] stale_after_days)
+  nimbus services list [--owned-by <team>]|show <id>   Your services (nimbus.toml, catalog-info.yaml, CODEOWNERS), each owner with its source
 
 AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mesh
   nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
