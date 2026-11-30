@@ -5563,7 +5563,7 @@ nimbus serve --port 7474        # Default port: 7474
 
 **Endpoints:**
 
-The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id` and `/v1/audit` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
+The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id`, `/v1/audit` and `/v1/incidents` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
 
 | Endpoint | Description |
 |---|---|
@@ -5571,6 +5571,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
+| `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`data` scope) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
 | `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
@@ -5578,6 +5579,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/people` | List people graph entries (`data` scope) |
 | `GET /v1/people/:id` | Get a single person record (`data` scope) |
 | `GET /v1/preflight/deploy` | Pre-deploy check: active P1 incidents, failing CI, merge conflicts |
+| `POST /v1/prereview` | A READ over POST, body `{ "url": "<PR URL>" }`: the same deterministic pre-review `nimbus pre-review` prints, as `{ markdown, brief }`; a miss answers `404` (`not_indexed`), `409` (`ambiguous`), `422` (`not_a_pr`) or `400` (`unresolvable_url`). Needs the `prereview` scope, which no token gains without the owner granting it, because the brief quotes your own past review text. Not on the write allowlist |
 
 **Write endpoints** — the complete `WRITE_ROUTE_ALLOWLIST` (invariant `I13`); every write not on this list is rejected:
 
@@ -6869,7 +6871,7 @@ nimbus people link person:abc123 person:def456
 Open a browser-extension pairing session and print the one-time code **plus the gateway URL** to enter in the extension's Options page. The code expires after 2 minutes. `--label` gives the paired device a human-readable name; if omitted the gateway assigns one.
 
 `--scopes` sets what the minted token is allowed to reach. It takes a comma-separated list drawn
-from seven names:
+from eight names:
 
 | Scope | Unlocks |
 |---|---|
@@ -6879,7 +6881,8 @@ from seven names:
 | `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
 | `fetch` | The targeted fetch-on-miss write: `POST /v1/items/fetch` — makes an outbound request through a configured connector, so it is a separate scope from `resolve`'s purely local reads |
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
-| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
+| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, `GET /v1/audit`, and `GET /v1/incidents?url=` (the incident record behind an alert page, since Phase 8 S3) (public until 2026-10-19; never granted to an older token automatically) |
+| `prereview` | `POST /v1/prereview`: the PR pre-review, which quotes your own past review text (Phase 8 S3; never granted to an older token automatically) |
 
 If `--scopes` is omitted, the minted token is granted `clip,briefs` — the two surfaces that shipped
 before scopes existed. **A client paired before this change holds exactly `clip,briefs` and gains
@@ -6915,6 +6918,8 @@ as `pair --scopes` above and replaces the label's scope set entirely (it is not 
 
 This is how a client paired before scopes existed picks up `agents`/`resolve`/`fetch` once a route
 consumes them, or how you narrow an over-broad grant without disrupting the device's existing token.
+The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data` and `prereview`
+(`POST /v1/prereview`, since Phase 8 S3; never granted to a legacy token).
 
 ```bash
 nimbus clip scopes work-chrome --set clip,briefs,agents

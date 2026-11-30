@@ -28,6 +28,8 @@ export const ROUTE_KEY_EGRESS_HEAD = "GET /v1/egress/head";
 export const ROUTE_KEY_EGRESS_VERIFY = "GET /v1/egress/verify";
 export const ROUTE_KEY_EGRESS_PROVE = "GET /v1/egress/prove";
 export const ROUTE_KEY_ITEMS_LIST = "GET /v1/items";
+export const ROUTE_KEY_PREREVIEW = "POST /v1/prereview";
+export const ROUTE_KEY_INCIDENTS_GET = "GET /v1/incidents";
 export const ROUTE_KEY_ITEM_GET = "GET /v1/items/*";
 export const ROUTE_KEY_PEOPLE_LIST = "GET /v1/people";
 export const ROUTE_KEY_PERSON_GET = "GET /v1/people/*";
@@ -133,6 +135,13 @@ export const HTTP_ROUTE_AUTH: Readonly<Record<string, RouteAuth>> = Object.freez
   [ROUTE_KEY_PEOPLE_LIST]: { kind: "clip", scope: "data" },
   [ROUTE_KEY_PERSON_GET]: { kind: "clip", scope: "data" },
   [ROUTE_KEY_AUDIT_LIST]: { kind: "clip", scope: "data" },
+  // PR pre-review (Phase 8 S3): a READ over POST, like `/v1/clips/related` — it branches off before
+  // the I13 write dispatcher and is not on WRITE_ROUTE_ALLOWLIST. Its own `prereview` scope, not
+  // `agents`, because the brief quotes the owner's own past review text (see `clips/api-scopes.ts`).
+  [ROUTE_KEY_PREREVIEW]: { kind: "clip", scope: "prereview" },
+  // The incident record behind an alert page (Phase 8 S3). `data`, because a record summarises index
+  // rows `data` already reaches (`GET /v1/items/<id>`); the IPC `incident.get` owner gate stays.
+  [ROUTE_KEY_INCIDENTS_GET]: { kind: "clip", scope: "data" },
 
   // --- Writes. Keys are the `ROUTE_*` constant VALUES from http-write-routes.ts, verbatim.
   // Note `{id}`, not `:id` — copied from source, not guessed.
@@ -215,7 +224,9 @@ export type ClipReadRouteKey =
   | typeof ROUTE_KEY_ITEM_GET
   | typeof ROUTE_KEY_PEOPLE_LIST
   | typeof ROUTE_KEY_PERSON_GET
-  | typeof ROUTE_KEY_AUDIT_LIST;
+  | typeof ROUTE_KEY_AUDIT_LIST
+  | typeof ROUTE_KEY_PREREVIEW
+  | typeof ROUTE_KEY_INCIDENTS_GET;
 
 export type ClipScopeVerdict =
   | { readonly ok: true }
