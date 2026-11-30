@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1795985857498,
+  "lastUpdate": 1796015002702,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d25fbea19f8d3042e68ec17eeacf5d3b96b962a9",
-          "message": "fix(deps): bundle connectors 0.2.4, and name the right Workday task in the auth help (#1614)\n\n## Summary\n\n`@nimbus-dev/connectors` moves from 0.2.2 to 0.2.4, the two releases the\n2026-10 maintenance follow-ups produced in\nnimbus-agent/nimbus-mcp-servers (#51, #53, #54, #55), with the same\ndependencies. The gateway binary bundles the package, so this is what\nputs those fixes into Nimbus. The changes that apply inside the gateway:\n\n- Every caller-supplied value that reaches a CLI is checked at the\ntool's schema: a leading `-` for every CLI (`aws`, `azure` and `iac`\nchecked nothing before, and kubectl and gcloud took pod, deployment,\nservice and cluster names unchecked), plus the values `aws` and `az`\nwould replace by a file's contents.\n- On Windows, the spawn refuses an argument holding a `cmd.exe`\nmetacharacter when the CLI that would start is a batch file (`az.cmd`,\n`gcloud.cmd`).\n- `iac_terraform_plan`/`apply`/`destroy` and `iac_cloudformation_deploy`\nwork: real terraform and AWS CLI refused every call of all four (`-chdir\nDIR`, `--template-body`).\n\nThe consent kit's fixes (write budget, audit-log serialisation, client\nnotifications) and the Windows `Path` spelling fix apply only to\nstandalone use: inside the gateway the kit is a pass-through and every\nconnector gets its search path as `PATH` (`extensions/spawn-env.ts`).\n`docs/CHANGELOG.md` has the full entry.\n\nAlso here: `nimbus connector auth workday`'s help now names what the\nWorkday client needs for the flow the gateway runs: the Authorization\nCode Grant, the redirect URI `http://127.0.0.1:<port>/oauth/callback`,\nand `--port` to listen on that port. It no longer names a Workday task:\nGoogle Cloud's Workday guide registers an authorization-code client with\n\"Register API Client for Integrations\". The CHANGELOG's Workday entry no\nlonger says client credentials.\n\n## Verification\n\n- `bun run preflight:fast`: exit 0, which includes\n`audit:connector-version-skew`.\n- `bun test\npackages/gateway/src/{connectors,federation,share,auth,ipc/connector-rpc-handlers}\npackages/gateway/test/integration/connectors`: 4692 pass, 0 fail, 2\nskip. This includes the write and code-execution sync guards against the\ninstalled 0.2.4 package, and the namespacing integration test, which\nlists tools from real connector processes.\n- `bun.lock` changes only the package entry: version and integrity.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T12:44:29+03:00",
-          "tree_id": "e7eb4030053938b9994e630d08acef58206991de",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d25fbea19f8d3042e68ec17eeacf5d3b96b962a9"
-        },
-        "date": 1791194191147,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 324.4881220499992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 324.39404664999455,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 181.46865044999757,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f0c4c94201a2df91fb9fccd9809eefb61f2eaebc",
+          "message": "docs: changelog for the pass-2 manual-test fix batch (#2225-#2228, #2230) (#2231)\n\nThe `docs/CHANGELOG.md` entry for the second manual-test pass (on\nv11.23.0). It covers the five fix PRs: #2225 (upgrading while the\ngateway runs), #2226 (CLI hygiene), #2227 (data correctness), #2228 (LLM\nfailover, OR-P2-FAILOVER) and #2230 (approvals with no terminal,\nOR-P2-NOTTY).\n\nIt records the stated bounds too:\n- deferred: P2-04, in-place `nimbus update`, and P2-20, the first-party\n\"Unverified publisher\";\n- the I29 `indeterminate` window;\n- failover only before the first streamed token;\n- federation consent keeps its own timeout;\n- a script that exits 1 or 2 itself cannot be told apart from a refusal\nby its exit code.\n\nDocs only. `lint:markdown` and `audit:doc-refs` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Added a changelog entry covering owner approvals without a terminal,\nincluding relevant exit codes and a 120-second prompt timeout.\n* The entry clarifies consent details and when LLM route failover can\noccur, and documents safer Windows installation with rollback.\n* It also notes CLI help and command updates, HTTP 400 responses for\nunknown services, a 5-second MCP startup limit, and deferred or known\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T04:56:20Z",
+          "tree_id": "6236abfd406cd54f7851e0f4d70b5ae8cc2c034e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f0c4c94201a2df91fb9fccd9809eefb61f2eaebc"
+        },
+        "date": 1796014998614,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.41935965000047,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 175.61520165000292,
             "unit": "ms"
           }
         ]
