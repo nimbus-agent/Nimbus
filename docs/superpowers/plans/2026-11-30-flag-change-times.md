@@ -115,3 +115,13 @@
 - [ ] **Step 3: Implement.** `selectFlags` builds one clause per binding: `(i.service = ? AND <existing external_id clause>)` over `i.type = 'feature_flag'` (drop the fixed `i.service = 'launchdarkly'`), selecting `i.service`; a second query with the same clauses counts bound items whose `updated_at` is not an integer/real. `COST_WHY_FLAG_LATEST_ONLY` applies whenever any binding exists. Update the `lane-census` comments to the four services and run `bun run audit:lane-census` (all four writers now emit `updated_at` and `environments`).
 - [ ] **Step 4: Run** Step 2, `bun test packages/gateway/src/ipc packages/cli/src/commands` (cost-why RPC and CLI render), then `bun run preflight:fast` and `bun run audit:doc-refs`; expected PASS.
 - [ ] **Step 5: Commit** `feat(gateway): nimbus cost why lists Unleash, Split and Flagsmith flag changes`, then open the PR `feat: flag change times for Unleash, Split and Flagsmith in nimbus cost why (Phase 7)` with auto-merge.
+
+## Antigravity review fixes (2026-11-30, APPROVED WITH FIXES; all seven verified and binding)
+
+1. Task 2: `flagsmith-sync.test.ts` (baselined 554) has fetch stubs whose fallback branch counts every other URL as a feature page; the new `/environments/` calls break `pagesFetched` assertions. Fix those stubs while reclaiming lines in the same file so it stays ≤ 554.
+2. Task 3: `scheduler-mesh.ts` is 490 lines (limit 500): the `flagBindings` wiring uses the existing imports and `(m) => syncLogger.warn(m)`, in at most 4 lines.
+3. Task 4: the unknown-time count must not lose rows where `json_type` is NULL: predicate `(json_type(i.metadata, '$.updated_at') IS NULL OR json_type(i.metadata, '$.updated_at') NOT IN ('integer','real'))` (an invalid `metadata` counts as unknown too), with no window filter.
+4. Task 4: `FlagRow` gains `service: FeatureFlagService`; the mapped flag uses `service: r.service`.
+5. Task 3: add a `registerFlagSyncables` test that the `flagBindings` it receives reaches the Unleash syncable (an events request happens for a bound flag).
+6. Task 3: `unleash-feature-mapping.ts` imports `codeUnitCompare` from `../util/code-unit-compare.ts`.
+7. Review Focus additions, each pinned by a test in its task: the Flagsmith override sentence appears only with a Flagsmith binding (T4); the LaunchDarkly-only gap is gone (T4); no events request for an unbound Unleash flag (T3); the environment caps `SPLIT_MAX_ENVIRONMENTS`, `FLAGSMITH_MAX_ENVIRONMENTS` and `FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT` stop requests (T1, T2).
