@@ -1,0 +1,110 @@
+import { describe, expect, test } from "bun:test";
+
+import { RateLimitError, UnauthenticatedError } from "../sync/types.ts";
+import {
+  type FetchedFile,
+  REPO_FILE_PATHS,
+  REPO_FILE_REPOS_PER_TICK,
+  runRepoFilePass,
+} from "./repo-file-fetch.ts";
+import type { RepoFileRow } from "./repo-file-store.ts";
+
+type Recorded = { urn: string; rows: readonly Omit<RepoFileRow, "repoUrn">[] };
+
+function harness(answer: (repo: string, path: string) => FetchedFile | Error, tokens = 1000) {
+  const recorded: Recorded[] = [];
+  const asked: string[] = [];
+  let left = tokens;
+  return {
+    recorded,
+    asked,
+    deps: (due: readonly string[]) => ({
+      provider: "github" as const,
+      due,
+      nowMs: 42,
+      tryAcquire: async () => left-- > 0,
+      record: (urn: string, rows: readonly Omit<RepoFileRow, "repoUrn">[]) =>
+        recorded.push({ urn, rows }),
+      fetch: async (repo: string, path: string) => {
+        asked.push(`${repo}:${path}`);
+        const a = answer(repo, path);
+        if (a instanceof Error) throw a;
+        return a;
+      },
+    }),
+  };
+}
+
+describe("runRepoFilePass", () => {
+  test("records every allowlisted path of each due repo with its status", async () => {
+    const h = harness((_r, path) =>
+      path === "CODEOWNERS"
+        ? { kind: "found", content: "* @a", sizeBytes: 4 }
+        : path === "catalog-info.yaml"
+          ? { kind: "over_cap", sizeBytes: 90_000 }
+          : path === "docs/CODEOWNERS"
+            ? { kind: "error", detail: "not a file" }
+            : { kind: "missing" },
+    );
+    const out = await runRepoFilePass(h.deps(["acme/pay"]));
+    expect(out).toEqual({ fetchedRepos: 1, skippedForBudget: 0 });
+    expect(h.recorded).toHaveLength(1);
+    expect(h.recorded[0]?.urn).toBe("github:acme/pay");
+    const byPath = Object.fromEntries((h.recorded[0]?.rows ?? []).map((r) => [r.path, r]));
+    expect(Object.keys(byPath).sort()).toEqual([...REPO_FILE_PATHS.github].sort());
+    expect(byPath["CODEOWNERS"]).toEqual({
+      path: "CODEOWNERS",
+      status: "found",
+      content: "* @a",
+      sizeBytes: 4,
+      detail: null,
+      fetchedAt: 42,
+    });
+    expect(byPath["catalog-info.yaml"]?.status).toBe("over_cap");
+    expect(byPath["catalog-info.yaml"]?.content).toBeNull();
+    expect(byPath["docs/CODEOWNERS"]?.detail).toBe("not a file");
+  });
+
+  test("at most three repos per tick, in the order given", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    const out = await runRepoFilePass(h.deps(["a/1", "a/2", "a/3", "a/4", "a/5"]));
+    expect(out.fetchedRepos).toBe(REPO_FILE_REPOS_PER_TICK);
+    expect(h.recorded.map((r) => r.urn)).toEqual(["github:a/1", "github:a/2", "github:a/3"]);
+  });
+
+  test("no tokens: nothing recorded, the budget skip is counted", async () => {
+    const h = harness(() => ({ kind: "missing" }), 0);
+    const out = await runRepoFilePass(h.deps(["a/1", "a/2"]));
+    expect(h.recorded).toEqual([]);
+    expect(out.skippedForBudget).toBe(2);
+  });
+
+  test("running out mid-repo records no partial repo", async () => {
+    const h = harness(() => ({ kind: "missing" }), REPO_FILE_PATHS.github.length + 2);
+    const out = await runRepoFilePass(h.deps(["a/1", "a/2"]));
+    expect(h.recorded.map((r) => r.urn)).toEqual(["github:a/1"]);
+    expect(out).toEqual({ fetchedRepos: 1, skippedForBudget: 1 });
+  });
+
+  test("a rate limit mid-repo stops the pass and is rethrown; earlier repos stay", async () => {
+    const h = harness((repo) =>
+      repo === "a/2" ? new RateLimitError(new Date(0)) : { kind: "missing" },
+    );
+    await expect(runRepoFilePass(h.deps(["a/1", "a/2", "a/3"]))).rejects.toBeInstanceOf(
+      RateLimitError,
+    );
+    expect(h.recorded.map((r) => r.urn)).toEqual(["github:a/1"]);
+  });
+
+  test("an unauthenticated error is rethrown", async () => {
+    const h = harness(() => new UnauthenticatedError("bad token"));
+    await expect(runRepoFilePass(h.deps(["a/1"]))).rejects.toBeInstanceOf(UnauthenticatedError);
+  });
+
+  test("gitlab reads its own allowlist", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    await runRepoFilePass({ ...h.deps(["g/p"]), provider: "gitlab" });
+    expect(h.recorded[0]?.urn).toBe("gitlab:g/p");
+    expect(h.recorded[0]?.rows.map((r) => r.path)).toContain(".gitlab/CODEOWNERS");
+  });
+});
