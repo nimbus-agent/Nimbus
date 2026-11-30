@@ -253,9 +253,11 @@ function flagContext(
   const max = input.maxFlags ?? COST_WHY_MAX_FLAGS;
   const flags = rows.slice(0, max).map((r) => {
     const meta = metaRecord(r.metadata);
+    // lane-census: scope=feature_flag service=launchdarkly,unleash,split,flagsmith
     const envs = Array.isArray(meta["environments"])
       ? meta["environments"].filter((e): e is string => typeof e === "string")
       : [];
+    // lane-census: scope=feature_flag service=launchdarkly
     return {
       service: r.service,
       key: str(meta["key"]) ?? r.external_id.slice(r.external_id.indexOf(":") + 1),
