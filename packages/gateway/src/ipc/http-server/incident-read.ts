@@ -9,6 +9,7 @@
 import type { Database } from "bun:sqlite";
 
 import { getByTriggerItem } from "../../incident/incident-store.ts";
+import { isTriggerPair } from "../../incident/trigger-sources.ts";
 import { resolveItemByUrl } from "../../index/resolve-by-url.ts";
 import { ROUTE_KEY_INCIDENTS_GET } from "../http-route-auth.ts";
 import { json, requireScopedSurface } from "./_shared.ts";
@@ -45,23 +46,40 @@ export async function handleIncidentRead(
     }
     return json({ error: "not_found", reason: resolved.reason }, 404);
   }
+  if (!isTriggerPair(resolved.item.service, resolved.item.type)) {
+    return json(
+      {
+        error: "not_found",
+        reason: "not_a_trigger",
+        detail:
+          "this item is not a PagerDuty incident, JSM alert, Sentry issue or data-quality item",
+      },
+      404,
+    );
+  }
   const row = getByTriggerItem(db, resolved.item.id);
   if (row === null) {
     return json(
       {
         error: "not_found",
-        reason: "no_incident_record",
-        detail: "this item has no assembled incident record",
+        reason: "not_assembled",
+        detail: "this incident has no assembled record yet",
       },
       404,
     );
+  }
+  let record: unknown;
+  try {
+    record = JSON.parse(row.record_json);
+  } catch {
+    return json({ error: "record_unreadable" }, 500);
   }
   return json({
     id: row.id,
     version: row.version,
     status: row.status,
     assembledAtMs: row.assembled_at_ms,
-    record: JSON.parse(row.record_json) as unknown,
+    record,
     markdown: row.markdown,
   });
 }

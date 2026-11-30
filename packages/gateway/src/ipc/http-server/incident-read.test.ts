@@ -102,7 +102,23 @@ describe("GET /v1/incidents?url=", () => {
     expect(((await res.json()) as { reason: string }).reason).toBe("not_indexed");
   });
 
-  test("indexed non-trigger item is 404 no_incident_record", async () => {
+  test("an indexed item that is not an incident trigger is 404 not_a_trigger", async () => {
+    const d = seeded();
+    upsertIndexedItem(d, {
+      service: "github",
+      type: "pr",
+      externalId: "acme/app#5",
+      title: "A PR",
+      url: "https://github.com/acme/app/pull/5",
+      modifiedAt: NOW,
+      syncedAt: NOW,
+    });
+    const res = await call(d, `?url=${encodeURIComponent("https://github.com/acme/app/pull/5")}`);
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { reason: string }).reason).toBe("not_a_trigger");
+  });
+
+  test("a trigger with no assembled record is 404 not_assembled", async () => {
     const d = seeded();
     item(d, "PD2", "https://acme.pagerduty.com/incidents/PD2");
     const res = await call(
@@ -110,7 +126,15 @@ describe("GET /v1/incidents?url=", () => {
       `?url=${encodeURIComponent("https://acme.pagerduty.com/incidents/PD2")}`,
     );
     expect(res.status).toBe(404);
-    expect(((await res.json()) as { reason: string }).reason).toBe("no_incident_record");
+    expect(((await res.json()) as { reason: string }).reason).toBe("not_assembled");
+  });
+
+  test("an unreadable stored record is a JSON 500, never a stack trace", async () => {
+    const d = seeded();
+    d.run("UPDATE incident_record SET record_json = '{not json'");
+    const res = await call(d, `?url=${encodeURIComponent(ALERT)}`);
+    expect(res.status).toBe(500);
+    expect(((await res.json()) as { error: string }).error).toBe("record_unreadable");
   });
 
   test("an ambiguous url is 409 with candidates", async () => {

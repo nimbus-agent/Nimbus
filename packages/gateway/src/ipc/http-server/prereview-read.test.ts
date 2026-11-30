@@ -95,6 +95,23 @@ describe("POST /v1/prereview", () => {
     }
   });
 
+  test("an ambiguous URL is 409", async () => {
+    const db = seeded();
+    const url = prUrl("acme/app", 100);
+    upsertIndexedItem(db, {
+      service: "gitlab",
+      type: "pr",
+      externalId: "mirror!100",
+      title: "A mirror of the same PR",
+      url,
+      modifiedAt: NOW,
+      syncedAt: NOW,
+    });
+    const res = await handlePrereviewRead(post(JSON.stringify({ url })), db, OPTS);
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { reason: string }).reason).toBe("ambiguous");
+  });
+
   test("rejects a non-object body", async () => {
     const arr = await handlePrereviewRead(post("[]"), seeded(), OPTS);
     expect(arr.status).toBe(400);
