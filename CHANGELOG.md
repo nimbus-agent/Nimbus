@@ -2,6 +2,18 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [11.23.2](https://github.com/nimbus-agent/Nimbus/compare/v11.23.1...v11.23.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* **cli:** consistent --help, index list/remove, honest status and not-configured messages ([#2226](https://github.com/nimbus-agent/Nimbus/issues/2226)) ([380f333](https://github.com/nimbus-agent/Nimbus/commit/380f33307721e49bd0488b5de21ced484f320d60))
+* **gateway:** ask fails over along route_priority, says so, and names the unreachable provider ([#2228](https://github.com/nimbus-agent/Nimbus/issues/2228)) ([1644620](https://github.com/nimbus-agent/Nimbus/commit/16446203e553566e9c2a5ce3b3c10504d69b90ff))
+* **gateway:** count a sandboxed run whose exit arrives before its spawn event ([#2234](https://github.com/nimbus-agent/Nimbus/issues/2234)) ([0a8ac0d](https://github.com/nimbus-agent/Nimbus/commit/0a8ac0d94e274d2bbb5124d7d82cde9a02bf2c9d))
+* **install:** stop a running gateway and replace files all-or-nothing on Windows upgrade ([#2225](https://github.com/nimbus-agent/Nimbus/issues/2225)) ([2e22bfa](https://github.com/nimbus-agent/Nimbus/commit/2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d))
+* person-only approvals refuse with no terminal, an unanswered prompt is audited as no answer, readable consent details ([#2230](https://github.com/nimbus-agent/Nimbus/issues/2230)) ([6136506](https://github.com/nimbus-agent/Nimbus/commit/6136506743aeeeec718158873546875bdb190c58))
+* refuse unknown services on DORA/preflight, bound the MCP startup connect, non-overlapping FOCUS fixtures ([#2227](https://github.com/nimbus-agent/Nimbus/issues/2227)) ([7a066e6](https://github.com/nimbus-agent/Nimbus/commit/7a066e63c71219fe963c2e8d1c4c35f8c2328d1b))
+
 ## [11.23.1](https://github.com/nimbus-agent/Nimbus/compare/v11.23.0...v11.23.1) (2026-11-29)
 
 
