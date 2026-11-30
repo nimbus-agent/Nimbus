@@ -29,6 +29,7 @@ import {
   handleMetricsStats,
 } from "./http-server/metrics-reads.ts";
 import type { ReadOnlyHttpServerOptions } from "./http-server/options.ts";
+import { handlePrereviewRead } from "./http-server/prereview-read.ts";
 import {
   handleItemsResolve,
   handleItemsResolveFile,
@@ -285,6 +286,8 @@ export function startReadOnlyHttpServer(
       if (req.method === "POST" && url.pathname === "/v1/clips/related") {
         return handleClipRelated(req, db, opts);
       }
+      // POST /v1/prereview — the same: a scoped read (Phase 8 S3); any other method answers 405.
+      if (url.pathname === "/v1/prereview") return handlePrereviewRead(req, db, opts);
       const authedGet = await tryBearerAuthedGet(req, url, db, opts, proveRateLimiter);
       if (authedGet !== null) return authedGet;
       // All writes (deployment POST + SCIM POST/PATCH/DELETE + policy PUT) → the single I13 dispatcher.

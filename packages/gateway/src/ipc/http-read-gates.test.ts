@@ -47,6 +47,7 @@ import {
   ROUTE_KEY_ITEMS_RESOLVE_IDS,
   ROUTE_KEY_PEOPLE_LIST,
   ROUTE_KEY_PERSON_GET,
+  ROUTE_KEY_PREREVIEW,
   ROUTE_KEY_SERVICES_RESOLVE,
 } from "./http-route-auth.ts";
 import {
@@ -82,7 +83,7 @@ function seededVault(): NimbusVault {
     JSON.stringify({
       full: {
         token: FULL_TOKEN,
-        scopes: ["clip", "briefs", "agents", "resolve", "fetch", "egress", "data"],
+        scopes: ["clip", "briefs", "agents", "resolve", "fetch", "egress", "data", "prereview"],
       },
       narrow: { token: NARROW_TOKEN, scopes: ["fetch"] },
     }),
@@ -154,7 +155,11 @@ type ScopedRoute = {
   /** The route's own answer when its surface is not mounted: a named JSON 404, or bare text. */
   readonly disabled: { readonly json: Record<string, string> } | { readonly text: string };
   /** What an in-scope token reaches on a fully mounted server: past the gate, into the route. */
-  readonly admitted: { readonly status: 200 } | { readonly status: 404; readonly runMiss: true };
+  readonly admitted:
+    | { readonly status: 200 }
+    | { readonly status: 404; readonly runMiss: true }
+    /** The route's own body validation (the shared `{}` body names no URL), not the gate's. */
+    | { readonly status: 400 };
 };
 
 const RESOLVE_DISABLED = { json: { error: "resolve_disabled" } };
@@ -286,6 +291,14 @@ const SCOPED_ROUTES: readonly ScopedRoute[] = [
     scope: "data",
     disabled: DATA_DISABLED,
     admitted: { status: 200 },
+  },
+  {
+    routeKey: ROUTE_KEY_PREREVIEW,
+    method: "POST",
+    path: "/v1/prereview",
+    scope: "prereview",
+    disabled: { text: "Not Found" },
+    admitted: { status: 400 },
   },
   {
     routeKey: ROUTE_KEY_BRIEF_GET,

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { API_SCOPES, isApiScope, LEGACY_SCOPES } from "./api-scopes.ts";
 
 describe("api-scopes", () => {
-  test("the vocabulary is exactly the seven scopes, in declaration order", () => {
+  test("the vocabulary is exactly the eight scopes, in declaration order", () => {
     expect([...API_SCOPES]).toEqual([
       "clip",
       "briefs",
@@ -11,6 +11,7 @@ describe("api-scopes", () => {
       "fetch",
       "egress",
       "data",
+      "prereview",
     ]);
   });
 
