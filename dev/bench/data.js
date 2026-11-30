@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796018323999,
+  "lastUpdate": 1796018718668,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5445c59e9ed2a2282e57d4c7d7de8d87f5866b78",
-          "message": "refactor(ui): use optional chains in the on-call brief detail (#1616)\n\n## Summary\n\nClears the two Sonar issues open on `main`, both S6582 (prefer an\noptional chain), in `packages/ui/src/components/oncall/BriefDetail.tsx`\nfrom #1604:\n\n- `got !== undefined && got.brief === null` → `got?.brief === null`,\nwhich is false when `got` is undefined, as before.\n- `got === undefined || got.brief === null || got.brief.incidentId !==\nincidentId` → `got?.brief?.incidentId !== incidentId`, which is true\nwhen either is missing, since `incidentId` is a string. TypeScript still\nnarrows `got.brief` to non-null after the early return.\n\nWith these two, every one of the eight repositories has no open Sonar\nissue on `main`.\n\n## Verification\n\n`bun run typecheck` and `bun run preflight:fast`: exit 0. `bunx vitest\nrun test/pages/Oncall.test.tsx test/hooks/useOncallBriefs.test.ts` in\n`packages/ui`: 26 pass, covering the loading, pruned and failed-brief\nstates.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Prevented errors when brief data is missing by keeping the loading\nstate visible until the data is available.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T18:37:58+03:00",
-          "tree_id": "897cc5e96cfc7a6ad03e76649ae7e0bd91bc8d14",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5445c59e9ed2a2282e57d4c7d7de8d87f5866b78"
-        },
-        "date": 1791215445838,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 329.6184739500022,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 330.12392955000104,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.9836588000031,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0a8ac0d94e274d2bbb5124d7d82cde9a02bf2c9d",
+          "message": "fix(gateway): count a sandboxed run whose exit arrives before its spawn event (#2234)\n\n## Problem\n\nOn macOS, the spawned-wrapper tests in\n`network-observation-writer.test.ts` failed on the first attempt in five\nof seven CI runs of #2228. The CI retry hid every one. Each failure was\nthe same: the wrapper exited 0 and its directory held **no** observation\nfile, even though the child had run (its ready file existed).\n\nThe cause is in Bun 1.3.14's `node:child_process`, not in the test.\n`ChildProcess.spawn` queues `emit(\"spawn\")` with `process.nextTick`\nafter `Bun.spawn` returns. The `onExit` callback queues the `exit`\nhandler with `process.nextTick` too. When the child has already exited\ninside `Bun.spawn`, `exit` is queued **first**. The sandbox wrapper\nstarted its observation writer, and on Windows/macOS its connection\npoller, only in the `spawn` handler. Its `exit` handler calls\n`process.exit`, so the `spawn` handler never ran. The writer stayed\nunstarted and its `close` wrote nothing.\n\nThis is a real bug, not only a test problem: a sandboxed extension that\nexits quickly could leave no record of its run or of its connections.\n\n## Fix\n\n`packages/gateway/src/platform/sandbox/sandbox-wrapper.ts`: the start\nstep (poller, then `writer.start()`) is one idempotent `onStarted`, run\nfrom `spawn` **and** from `exit`. A failed spawn emits `error` before\n`exit`, and its handler sets a flag and exits with 2, so a failed spawn\nstill counts no run.\n\nStated bound: when the start happens at exit, the poller's single last\npoll runs before the declared names have resolved (that lookup is\nasynchronous). A connection to a declared host is then kept verbatim as\n`unmatched <ip>:<port>`: recorded, never dropped. The test pins this.\n\n## Tests\n\n- The fixture gains `exit-first` / `poll-exit-first` modes that swallow\nthe child's `spawn` event. Two new tests (forwarder path and poller\npath) fail against the old wrapper and pass now.\n- The spawned-wrapper tests move to\n`sandbox-wrapper-observation.test.ts`, so\n`network-observation-writer.test.ts` drops to 453 lines and leaves the\nfile-size baseline. The `docs/SECURITY-INVARIANTS.md` and\n`sandbox-policy.test.ts` references are repointed.\n- The sandbox suite passes locally (Windows), and `preflight:fast`\npasses. The changelog entry is batched with the other test-health\nfollow-ups.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved network activity observation for sandboxed processes that\nexit before their startup event is received. Observation now starts at\nmost once, and failed process launches do not start it.\n* **Tests**\n* Added coverage for observation during quick exits, platform-specific\npolling, and startup failures. These checks help ensure network activity\nrecords remain accurate across supported scenarios.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-11-30T05:57:11Z",
+          "tree_id": "ba662b4c2001bdbbaa014b1d2a40834562b26778",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0a8ac0d94e274d2bbb5124d7d82cde9a02bf2c9d"
+        },
+        "date": 1796018714199,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.3797891999995,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.5522662000003,
             "unit": "ms"
           }
         ]
