@@ -1,0 +1,95 @@
+import { describe, expect, test } from "bun:test";
+
+import { parseCatalogInfo } from "./catalog-info.ts";
+
+const TWO = `apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: payments
+  annotations:
+    github.com/project-slug: acme/pay
+    pagerduty.com/service-id: PXYZ
+    pagerduty.com/integration-key: secret-ish
+    unrelated/key: x
+spec:
+  type: service
+  lifecycle: production
+  owner: group:default/payments-team
+  system: billing
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: payments-team
+  namespace: platform
+spec:
+  type: team
+---
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: ignored
+`;
+
+describe("parseCatalogInfo", () => {
+  test("reads Components and Groups, keeps only the annotations S1c/S1d read", () => {
+    const { entities, errors } = parseCatalogInfo(TWO);
+    expect(errors).toEqual([]);
+    expect(entities).toEqual([
+      {
+        kind: "Component",
+        name: "payments",
+        namespace: "default",
+        owner: "group:default/payments-team",
+        system: "billing",
+        lifecycle: "production",
+        type: "service",
+        annotations: { "github.com/project-slug": "acme/pay", "pagerduty.com/service-id": "PXYZ" },
+      },
+      {
+        kind: "Group",
+        name: "payments-team",
+        namespace: "platform",
+        owner: null,
+        system: null,
+        lifecycle: null,
+        type: "team",
+        annotations: {},
+      },
+    ]);
+  });
+
+  test("empty documents are skipped, not errors", () => {
+    expect(parseCatalogInfo("---\n# nothing\n---\n").errors).toEqual([]);
+  });
+
+  test("a custom tag is an error, never code", () => {
+    const { entities, errors } = parseCatalogInfo("x: !!js/function 'function(){}'\n");
+    expect(entities).toEqual([]);
+    expect(errors.length).toBe(1);
+  });
+
+  test("invalid YAML is an error, never a throw", () => {
+    expect(parseCatalogInfo("a: [unclosed\n").errors.length).toBe(1);
+  });
+
+  test("an alias bomb returns promptly", () => {
+    const bomb = `a: &a ["x","x","x","x","x","x","x","x","x"]\nb: &b [*a,*a,*a,*a,*a,*a,*a,*a,*a]\nc: &c [*b,*b,*b,*b,*b,*b,*b,*b,*b]\nd: &d [*c,*c,*c,*c,*c,*c,*c,*c,*c]\ne: [*d,*d,*d,*d,*d,*d,*d,*d,*d]\n`;
+    const t0 = performance.now();
+    parseCatalogInfo(bomb);
+    expect(performance.now() - t0).toBeLessThan(1000);
+  });
+
+  test("deep nesting is an error entry, not a crash", () => {
+    const deep = `${"[".repeat(20_000)}${"]".repeat(20_000)}\n`;
+    expect(() => parseCatalogInfo(deep)).not.toThrow();
+  });
+
+  test("at most 100 documents are read", () => {
+    const doc = "apiVersion: backstage.io/v1alpha1\nkind: System\nmetadata:\n  name: s\n";
+    const many = Array.from({ length: 101 }, () => doc).join("---\n");
+    const { entities, errors } = parseCatalogInfo(many);
+    expect(entities).toHaveLength(100);
+    expect(errors.some((e) => e.includes("100"))).toBe(true);
+  });
+});
