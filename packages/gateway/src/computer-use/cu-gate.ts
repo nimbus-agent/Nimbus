@@ -1,4 +1,5 @@
 import type { CuLane, NimbusComputerUseToml } from "../config/nimbus-toml.ts";
+import { normalizeVerdict } from "../util/owner-prompt-timeout.ts";
 import { performActuation } from "./cu-actuate.ts";
 import { classifyBrowserAction, classifyTerminalAction } from "./cu-classify.ts";
 import type { CuEnvelopeApprovalInput } from "./cu-consent-broker.ts";
@@ -20,6 +21,7 @@ import {
   finalizeSession,
   type LiveSession,
   laneBase,
+  recordEnvelopeRefusal,
   safeAppendSessionAudit,
 } from "./cu-gate/live-sessions.ts";
 import { type PreparedLane, prepareLane } from "./cu-gate/prepare-lane.ts";
@@ -216,16 +218,12 @@ export async function openSession(
     });
 
     // (c) Owner approves the envelope — verbatim lane, target, full origin list, budgets.
-    const approved = await deps.requestApproval(
-      buildEnvelopePrompt(prepared, sessionId, { maxActions, maxWallClockMs }),
-    );
-    if (!approved) {
-      appendSessionAudit(deps, sessionId, "rejected", {
-        outcome: "denied_by_owner",
-        sessionId,
-        lane: req.lane,
-      });
-      return { status: "denied" };
+    const verdict = await deps
+      .requestApproval(buildEnvelopePrompt(prepared, sessionId, { maxActions, maxWallClockMs }))
+      .then(normalizeVerdict);
+    if (verdict !== "approved") {
+      recordEnvelopeRefusal(deps, sessionId, req.lane, verdict);
+      return { status: verdict };
     }
 
     approvedEnvelope = envelope;
@@ -714,7 +712,7 @@ async function approveThisAction(
   // I35 (OR-MCU-2): the prompt goes to the connection that OPENED the session (its open-time
   // channel), never to whoever is acting now: a caller that can reach `computer.act` (or a model
   // turn bound to the session) cannot receive, and so cannot answer, its own prompt.
-  const approved = await ctx.openDeps.requestApproval({
+  const raw = await ctx.openDeps.requestApproval({
     promptKind: "action",
     sessionId: req.sessionId,
     seq: ctx.seq,
@@ -726,9 +724,10 @@ async function approveThisAction(
     maxActions: session.envelope.maxActions,
     modelDescription: ctx.modelDescription,
   });
-  if (!approved) {
+  const answer = normalizeVerdict(raw);
+  if (answer !== "approved") {
     audit.stage = "done";
-    return "denied_by_owner";
+    return answer === "no_answer" ? "no_answer" : "denied_by_owner";
   }
   audit.consentGranted = true;
   if (!ctx.stillLive()) {

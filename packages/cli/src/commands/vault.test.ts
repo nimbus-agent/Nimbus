@@ -8,6 +8,7 @@ import {
 } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { createMockIpcClient } from "../../test/helpers/mock-ipc-client.ts";
+import { forceOwnerTty } from "../../test/helpers/owner-tty.ts";
 
 import type { SecretInputIo } from "../lib/secret-input.ts";
 
@@ -347,6 +348,15 @@ describe("runVault (dispatcher)", () => {
 });
 
 describe("runVault — the Gateway's HITL gate (F16)", () => {
+  // The prompt handler declines with no interactive terminal (OR-P2-NOTTY backstop); these tests
+  // stand in for a person at one.
+  let restoreOwnerTty: () => void = () => {};
+  beforeEach(() => {
+    restoreOwnerTty = forceOwnerTty();
+  });
+  afterEach(() => {
+    restoreOwnerTty();
+  });
   beforeEach(() => {
     out.reset();
   });

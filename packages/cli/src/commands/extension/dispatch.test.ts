@@ -122,11 +122,27 @@ describe("runExtension routing: the rest of the gateway-backed groups", () => {
 
   test("approve is routed to its own module, which refuses a non-terminal; --network is not refused first", async () => {
     gatewayWithReplies(() => ({ ok: true }));
-    for (const args of [
-      ["approve", "acme.notes"],
-      ["approve", "acme.notes", "--network", "none"],
-    ]) {
-      await expect(runExtension(args)).rejects.toThrow(/non-TTY mode/);
+    const priorCode = process.exitCode;
+    const realWrite = process.stderr.write.bind(process.stderr);
+    let err = "";
+    process.stderr.write = ((c: string | Uint8Array): boolean => {
+      err += String(c);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      for (const args of [
+        ["approve", "acme.notes"],
+        ["approve", "acme.notes", "--network", "none"],
+      ]) {
+        err = "";
+        process.exitCode = 0;
+        await runExtension(args);
+        expect(err).toContain("nimbus extension approve needs an interactive terminal");
+        expect(process.exitCode).toBe(2);
+      }
+    } finally {
+      process.stderr.write = realWrite;
+      process.exitCode = priorCode ?? 0;
     }
   });
 });

@@ -6,29 +6,37 @@ import {
   type RespondToApproval,
   stringArrayOrEmpty,
 } from "../lib/approval-broadcast.ts";
+import {
+  NO_ANSWER_LINE,
+  OWNER_NOT_APPROVED_EXIT,
+  OWNER_REFUSED_EXIT,
+  processTty,
+  requireOwnerTerminal,
+  type TtyState,
+} from "../lib/owner-terminal.ts";
 
 /**
- * Control outcomes, in the 124–127 band the shell already reserves for "the command did not run":
- * 124 is GNU `timeout`'s kill code, 125 is `git bisect`'s "cannot test", and 126/127 mean found-but-
- * not-executed and not-found. A script's own exit code passes through unchanged.
+ * Control outcomes. The two RUN limits stay in the 124-125 band the shell reserves for "the command
+ * did not finish normally" (124 is GNU `timeout`'s kill code, 125 is `git bisect`'s "cannot test");
+ * a script's own exit code passes through unchanged. The refusals and the owner's answer use the
+ * ordinary codes every other owner-approval command uses (OR-P2-NOTTY): 2 for a usage error, a
+ * gateway refusal or no interactive terminal (nothing was sent), 1 for the owner's "No" and for a
+ * prompt nobody answered. 126/127 are the shell's "not executable" / "not found" and mislead scripts.
  *
- * The collision is real and cannot be designed away: a script is free to `exit 126` itself, and
- * nothing in-band can distinguish that from a denial. Picking this band minimises it — 10–14, the
- * obvious first choice, sits exactly where ordinary scripts put their own error codes — and
- * `docs/cli-reference.md` states the residual ambiguity plainly rather than promising a distinction
- * that does not exist. stderr carries the unambiguous reason in every control case.
+ * The collision with a script that exits 1 or 2 itself cannot be designed away; stderr carries the
+ * unambiguous reason in every control case, and `docs/cli-reference.md` says so.
  *
- * There is deliberately no `timeout` entry. `ExecGateOutcome` has no timeout variant: the consent
- * broker resolves `false` on TTL, so a timed-out approval IS a denial and reports as one. A code
- * for it would be documented and unreachable.
+ * `noAnswer` is the same code as `denied` but a different stderr line and a different audit row
+ * ("no answer", never "denied by owner").
  *
  * Changing any value is a breaking change for anything scripting `nimbus exec`.
  */
 export const EXEC_EXIT_CODES = {
   wallClock: 124,
   outputCap: 125,
-  denied: 126,
-  refused: 127,
+  denied: OWNER_NOT_APPROVED_EXIT,
+  noAnswer: OWNER_NOT_APPROVED_EXIT,
+  refused: OWNER_REFUSED_EXIT,
 } as const;
 
 export interface ParsedExecArgs {
@@ -139,6 +147,7 @@ export function exitCodeFor(outcome: ExecOutcomeShape): number {
   // A timed-out approval arrives here as "denied" -- the broker resolves false on TTL -- so there
   // is no separate timeout branch to write.
   if (outcome.status === "denied") return EXEC_EXIT_CODES.denied;
+  if (outcome.status === "no_answer") return EXEC_EXIT_CODES.noAnswer;
   if (outcome.status === "refused") return EXEC_EXIT_CODES.refused;
   const r = outcome.result;
   if (outcome.status !== "ran" || r === undefined) return EXEC_EXIT_CODES.refused;
@@ -171,6 +180,7 @@ export function renderOutcome(outcome: ExecOutcomeShape, sink: OutcomeSink): voi
   }
   if (outcome.status === "refused") sink.err(`nimbus: refused (${outcome.code ?? "unknown"})\n`);
   if (outcome.status === "denied") sink.err("nimbus: execution denied\n");
+  if (outcome.status === "no_answer") sink.err(`nimbus: ${NO_ANSWER_LINE}\n`);
 }
 
 export interface ExecApprovalPrompt {
@@ -274,6 +284,8 @@ export interface RunExecDeps {
   readonly sink: OutcomeSink;
   readonly setExitCode: (code: number) => void;
   readonly cwd: () => string;
+  /** Which of stdin/stdout are terminals; injected so the no-terminal refusal is testable. */
+  readonly tty: () => TtyState;
 }
 
 const defaultDeps: RunExecDeps = {
@@ -281,6 +293,7 @@ const defaultDeps: RunExecDeps = {
   // rather than the 30s default -- which is what the shared base connects with.
   ...interactiveCommandDeps(),
   cwd: () => process.cwd(),
+  tty: processTty,
 };
 
 export async function runExec(args: string[], deps: RunExecDeps = defaultDeps): Promise<void> {
@@ -290,6 +303,18 @@ export async function runExec(args: string[], deps: RunExecDeps = defaultDeps): 
   } catch (e) {
     deps.sink.err(`${e instanceof Error ? e.message : String(e)}\n`);
     deps.setExitCode(EXEC_EXIT_CODES.refused);
+    return;
+  }
+
+  // OR-P2-NOTTY: execution is approved by a person only (no --yes, no scripted consent), so with no
+  // interactive terminal nothing is sent and no prompt is raised.
+  if (
+    !requireOwnerTerminal(
+      "nimbus exec",
+      { err: deps.sink.err, setExitCode: deps.setExitCode },
+      { tty: deps.tty() },
+    )
+  ) {
     return;
   }
 

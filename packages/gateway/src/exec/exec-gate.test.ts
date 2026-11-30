@@ -278,6 +278,18 @@ describe("runExecution (I33)", () => {
     expect(payload["codeBody"]).toBe("console.log(1)");
   });
 
+  test("an unanswered prompt is `no_answer`: refused, audited rejected, never denied_by_owner", async () => {
+    const { deps } = makeDeps({ requestApproval: async () => "no_answer" });
+    const out = await runExecution(REQ, deps);
+    expect(out).toEqual({ status: "no_answer" });
+    const rows = auditRows(deps.db);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.hitl_status).toBe("rejected");
+    const payload = JSON.parse(rows[0]?.action_json ?? "{}") as Record<string, unknown>;
+    expect(payload["outcome"]).toBe("no_answer");
+    expect(payload["reason"]).toBe("no answer (the prompt timed out)");
+  });
+
   test("appends exactly one code.execute audit row on refusal, naming the reason", async () => {
     const { deps } = makeDeps({ config: { ...CONFIG, enabled: false } });
     await runExecution(REQ, deps);

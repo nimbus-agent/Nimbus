@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { NimbusComputerUseToml } from "../../config/nimbus-toml.ts";
 import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
+import type { ApprovalVerdict } from "../../util/owner-prompt-timeout.ts";
 import type { CuActionApprovalInput, CuEnvelopeApprovalInput } from "../cu-consent-broker.ts";
 import type {
   BrowserLane,
@@ -52,6 +53,7 @@ export type OpenSessionRequest = OpenBrowserSessionRequest | OpenTerminalSession
 export type OpenSessionResult =
   | { readonly status: "open"; readonly sessionId: string }
   | { readonly status: "denied" }
+  | { readonly status: "no_answer" }
   | { readonly status: "refused"; readonly code: string };
 
 export type CloseSessionResult = { readonly status: "closed" } | { readonly status: "not_found" };
@@ -92,7 +94,8 @@ export interface CuRunDeps {
   readonly enforced: Pick<EnforcedPolicy, "capabilitiesDisabled">;
   readonly requestApproval: (
     input: CuEnvelopeApprovalInput | CuActionApprovalInput,
-  ) => Promise<boolean>;
+    // `"no_answer"`: the prompt timed out unanswered (OR-P2-NOTTY); a refusal, recorded as such.
+  ) => Promise<boolean | ApprovalVerdict>;
   readonly db: Database;
 }
 

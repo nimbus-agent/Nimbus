@@ -2,9 +2,10 @@ import type { Database } from "bun:sqlite";
 import type { NimbusToolGenerationToml } from "../config/nimbus-toml.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import type { EnforcedPolicy } from "../policy/policy-gate.ts";
+import { NO_ANSWER_REASON, OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { artifactDigest, canonicalArtifactBytes } from "./toolgen-artifact.ts";
-import type { ToolgenSaveApprovalInput } from "./toolgen-consent-broker.ts";
+import type { ToolgenApprover, ToolgenSaveApprovalInput } from "./toolgen-consent-broker.ts";
 import { signArtifact } from "./toolgen-keypair.ts";
 import type { ToolgenRegistry } from "./toolgen-registry.ts";
 import { getSavedTool, insertSavedTool, repairDisabledSavedTool } from "./toolgen-saved-repo.ts";
@@ -18,7 +19,7 @@ import {
 } from "./toolgen-types.ts";
 
 const CAPABILITY = "tool_generation";
-const APPROVAL_TTL_MS = 120_000;
+const APPROVAL_TTL_MS = OWNER_PROMPT_TIMEOUT_MS;
 
 export interface ToolgenSaveDeps {
   readonly db: Database;
@@ -28,7 +29,7 @@ export interface ToolgenSaveDeps {
   readonly enforced?: Pick<EnforcedPolicy, "capabilitiesDisabled"> | undefined;
   readonly registry: ToolgenRegistry;
   readonly vault: NimbusVault;
-  readonly requestApproval: (input: ToolgenSaveApprovalInput, ttlMs: number) => Promise<boolean>;
+  readonly requestApproval: ToolgenApprover<ToolgenSaveApprovalInput>;
   readonly now: () => number;
 }
 
@@ -37,6 +38,8 @@ export type ToolgenSaveOutcome =
   | { readonly status: "already_saved"; readonly toolId: string }
   | { readonly status: "repaired"; readonly toolId: string }
   | { readonly status: "denied" }
+  // The prompt timed out unanswered (OR-P2-NOTTY): a refusal, audited as `no_answer`.
+  | { readonly status: "no_answer" }
   | { readonly status: "refused"; readonly code: string };
 
 type SaveOutcomeTag =
@@ -44,6 +47,7 @@ type SaveOutcomeTag =
   | "saved"
   | "repaired"
   | "denied_by_owner"
+  | "no_answer"
   | "refused_before_consent"
   | "failed_after_approval";
 
@@ -67,6 +71,7 @@ function hitlStatusFor(outcome: SaveOutcomeTag): "approved" | "rejected" | "not_
     case "repaired":
       return "not_required";
     case "denied_by_owner":
+    case "no_answer":
     case "refused_before_consent":
       return "rejected";
     default: {
@@ -253,8 +258,13 @@ export async function saveGeneratedTool(
     // DIFFERENT approved bytes under the same toolId both require it: widening a standing approval
     // to bytes nobody approved is exactly the escalation this gate exists to prevent (spec § 6.1).
     if (existing.kind !== "disabled_match") {
-      approved = await deps.requestApproval(buildApprovalInput(artifact), APPROVAL_TTL_MS);
+      const verdict = await deps.requestApproval(buildApprovalInput(artifact), APPROVAL_TTL_MS);
+      approved = verdict === true || verdict === "approved";
       if (!approved) {
+        if (verdict === "no_answer") {
+          audit(deps, toolId, "no_answer", { digest, reason: NO_ANSWER_REASON });
+          return { status: "no_answer" };
+        }
         audit(deps, toolId, "denied_by_owner", { digest });
         return { status: "denied" };
       }

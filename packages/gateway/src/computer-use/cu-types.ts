@@ -100,6 +100,8 @@ export type CuActionClass = "observing" | "actuating";
 export type CuOutcome =
   | "refused_before_consent"
   | "denied_by_owner"
+  /** The approval prompt timed out unanswered (OR-P2-NOTTY): a refusal, but not the owner's No. */
+  | "no_answer"
   | "actuated"
   | "failed_after_approval"
   | "refused_out_of_envelope"

@@ -5,18 +5,25 @@ import {
   type RespondToApproval,
   stringArrayOrEmpty,
 } from "../lib/approval-broadcast.ts";
+import {
+  hasOwnerTerminal,
+  OWNER_NOT_APPROVED_EXIT,
+  OWNER_REFUSED_EXIT,
+  ownerNoLine,
+  requireOwnerTerminal,
+} from "../lib/owner-terminal.ts";
+import { renderToolList, type ToolListEntry, toToolListEntry } from "./tool-list.ts";
 
 /**
- * Control outcomes, in the SAME 124-127 shell-reserved band `exec.ts`'s `EXEC_EXIT_CODES` uses, and
- * for the identical reason: 126/127 are the shell's own found-but-not-executed / not-found codes, so
- * picking them here (rather than a fresh 10-14 range that ordinary scripts would use for their own
- * errors) minimises collision with anything this command itself might one day emit. There is no
+ * Control outcomes: the ordinary codes every owner-approval command uses (OR-P2-NOTTY). There is no
  * `wallClock`/`outputCap` pair here -- a tool registration has no running-script phase to bound, only
- * "the owner approved it" (`denied` when they didn't) or "it never got that far" (`refused`).
+ * "the owner approved it" (`denied` (1) when they didn't) or "it never got that far" (`refused` (2):
+ * a usage error, no interactive terminal, a gateway refusal). They were 126/127, the shell's
+ * "not executable" / "not found", which misleads a script.
  */
 export const TOOL_EXIT_CODES = {
-  denied: 126,
-  refused: 127,
+  denied: OWNER_NOT_APPROVED_EXIT,
+  refused: OWNER_REFUSED_EXIT,
 } as const;
 
 /** One `--credential <host>=<token>` binding, parsed but never rendered back to the terminal. */
@@ -396,7 +403,7 @@ export interface OutcomeSink {
  */
 export function exitCodeForTool(outcome: ToolOutcomeShape): number {
   if (outcome.status === "registered") return 0;
-  if (outcome.status === "denied") return TOOL_EXIT_CODES.denied;
+  if (outcome.status === "denied" || outcome.status === "no_answer") return TOOL_EXIT_CODES.denied;
   return TOOL_EXIT_CODES.refused;
 }
 
@@ -409,8 +416,8 @@ export function renderToolOutcome(outcome: ToolOutcomeShape, sink: OutcomeSink):
     sink.out(`Tool registered: ${outcome.toolId ?? "(unknown id)"}\n`);
     return;
   }
-  if (outcome.status === "denied") {
-    sink.err("nimbus: tool registration denied\n");
+  if (outcome.status === "denied" || outcome.status === "no_answer") {
+    sink.err(ownerNoLine(outcome.status, "tool registration denied"));
     return;
   }
   sink.err(`nimbus: refused (${outcome.code ?? "unknown"})\n`);
@@ -650,8 +657,21 @@ const defaultDeps: RunToolDeps = {
   // `toolgen.create` / `toolgen.save` can block on the owner answering the approval prompt -- the
   // reason this command needs the shared base's interactive budget rather than the 30s default.
   ...interactiveCommandDeps(),
-  isInteractiveTty: () => process.stdin.isTTY === true,
+  isInteractiveTty: () => hasOwnerTerminal(),
 };
+
+/** The shared no-terminal refusal (OR-P2-NOTTY): nothing is sent, exit 2. */
+function requireTerminal(command: string, method: string, deps: RunToolDeps): boolean {
+  const interactive = deps.isInteractiveTty();
+  return requireOwnerTerminal(
+    command,
+    { err: deps.sink.err, setExitCode: deps.setExitCode },
+    {
+      tty: { stdin: interactive, stdout: interactive },
+      hint: `There is no headless path: ${method} is LAN-forbidden and local-only.`,
+    },
+  );
+}
 
 /** Narrows an `unknown` IPC response to a keyed record. */
 function asRecord(v: unknown): Record<string, unknown> {
@@ -668,12 +688,7 @@ async function runCreateCmd(
   // LAN-forbidden and local-only (§ 9.2 of the design spec) -- there is no headless path, by
   // design, because a piped "y" must never be able to approve model-authored code that then runs
   // with the owner's credentials.
-  if (!deps.isInteractiveTty()) {
-    deps.sink.err("error: nimbus tool create needs an interactive TTY for owner approval.\n");
-    deps.sink.err("There is no headless path: toolgen.create is LAN-forbidden and local-only.\n");
-    deps.setExitCode(TOOL_EXIT_CODES.refused);
-    return;
-  }
+  if (!requireTerminal("nimbus tool create", "toolgen.create", deps)) return;
 
   try {
     const outcome = await deps.runWithClient(async (c) => {
@@ -703,84 +718,7 @@ async function runCreateCmd(
   }
 }
 
-/** One `toolgen.list` entry, mirroring the gateway's `toListEntry` wire shape. Never a credential. */
-export interface ToolListEntry {
-  readonly toolId: string;
-  readonly toolName: string;
-  readonly description: string;
-  readonly approvedHosts: readonly string[];
-  readonly credentialHosts: readonly string[];
-  readonly approvedAt: number;
-  /** Whether this is a PERSISTED tool (survives a gateway restart) vs an ephemeral one. */
-  readonly saved: boolean;
-  /** A saved tool whose credentialed hosts have no CURRENT Vault binding -- true after every
-   * restart until the owner re-binds with `nimbus tool credential set` (spec § 8.3/8.4). Always
-   * `false` for an ephemeral tool. */
-  readonly needsCredentials: boolean;
-  /** Why a SAVED tool is not currently loadable (`signature_mismatch`, `pubkey_rotated`, ...) --
-   * `null` for a healthy saved tool and for every ephemeral one. */
-  readonly disabledReason: string | null;
-}
-
-function toToolListEntry(raw: unknown): ToolListEntry | undefined {
-  const r = asRecord(raw);
-  const toolId = typeof r["toolId"] === "string" ? r["toolId"] : undefined;
-  const toolName = typeof r["toolName"] === "string" ? r["toolName"] : undefined;
-  const description = typeof r["description"] === "string" ? r["description"] : undefined;
-  if (toolId === undefined || toolName === undefined || description === undefined) {
-    return undefined;
-  }
-  const approvedAt = typeof r["approvedAt"] === "number" ? r["approvedAt"] : 0;
-  return {
-    toolId,
-    toolName,
-    description,
-    approvedHosts: stringArrayOrEmpty(r["approvedHosts"]),
-    credentialHosts: stringArrayOrEmpty(r["credentialHosts"]),
-    approvedAt,
-    // Malformed/absent degrades to the SAFER, less-alarming reading for each field: not saved,
-    // not needing a credential, no disabled reason -- an older or malformed gateway response must
-    // not manufacture a health warning nobody sent.
-    saved: r["saved"] === true,
-    needsCredentials: r["needsCredentials"] === true,
-    disabledReason: typeof r["disabledReason"] === "string" ? r["disabledReason"] : null,
-  };
-}
-
-/**
- * The one-line health annotation a listed tool carries, or the empty string when it is healthy.
- * Disabled outranks needs-credentials: a disabled tool cannot run whatever its credentials say, so
- * naming the recoverable problem first would point the reader at the wrong fix.
- */
-function healthSuffix(e: ToolListEntry): string {
-  if (e.disabledReason !== null) return `  [DISABLED: ${e.disabledReason}]`;
-  if (e.needsCredentials) return "  [needs credentials -- nimbus tool credential set]";
-  return "";
-}
-
-/**
- * Render `nimbus tool list`'s plain-text form. Never renders a credential VALUE — the wire shape
- * this reads from carries only host names for `credentialHosts`, never a token/header/password.
- */
-export function renderToolList(entries: readonly ToolListEntry[]): string {
-  if (entries.length === 0) {
-    return "No active generated tools.\n";
-  }
-  return `${entries
-    .map((e) => {
-      const approvedAt = new Date(e.approvedAt);
-      const when = Number.isFinite(approvedAt.getTime())
-        ? approvedAt.toISOString()
-        : `unknown (${String(e.approvedAt)})`;
-      const kind = e.saved ? "saved" : "ephemeral";
-      const health = healthSuffix(e);
-      return (
-        `  ${e.toolId}  ${e.toolName} — ${e.description}  (${kind})${health}\n` +
-        `      hosts: ${list(e.approvedHosts)}  credential hosts: ${list(e.credentialHosts)}  approved: ${when}`
-      );
-    })
-    .join("\n")}\n`;
-}
+export { renderToolList, type ToolListEntry };
 
 async function runListCmd(
   parsed: Extract<ParsedToolArgs, { sub: "list" }>,
@@ -848,10 +786,8 @@ export interface ToolSaveOutcomeShape {
 
 /**
  * Map a `toolgen.save` outcome to a process exit code. `already_saved` and `repaired` are BOTH
- * success -- neither made a fresh consent decision (`toolgen-save-gate.ts`'s `hitlStatusFor`
- * docstring), but from the owner's point of view nothing went wrong either time: the tool is
- * durably saved either way. An unrecognised status maps to `refused`, never 0, matching
- * `exitCodeForTool`'s identical rule.
+ * success (no fresh consent decision, but the tool is durably saved). An unrecognised status maps
+ * to `refused`, never 0, matching `exitCodeForTool`.
  */
 export function exitCodeForSave(outcome: ToolSaveOutcomeShape): number {
   if (
@@ -861,7 +797,7 @@ export function exitCodeForSave(outcome: ToolSaveOutcomeShape): number {
   ) {
     return 0;
   }
-  if (outcome.status === "denied") return TOOL_EXIT_CODES.denied;
+  if (outcome.status === "denied" || outcome.status === "no_answer") return TOOL_EXIT_CODES.denied;
   return TOOL_EXIT_CODES.refused;
 }
 
@@ -885,7 +821,8 @@ export function renderToolSaveOutcome(outcome: ToolSaveOutcomeShape, sink: Outco
       );
       return;
     case "denied":
-      sink.err("nimbus: tool save denied\n");
+    case "no_answer":
+      sink.err(ownerNoLine(outcome.status, "tool save denied"));
       return;
     default:
       sink.err(`nimbus: save refused (${outcome.code ?? "unknown"})\n`);
@@ -950,12 +887,7 @@ async function runSaveCmd(
 ): Promise<void> {
   // Same posture as create: `toolgen.save` is LAN-forbidden and local-only, and a STANDING
   // approval is not something a piped "y" may ever grant.
-  if (!deps.isInteractiveTty()) {
-    deps.sink.err("error: nimbus tool save needs an interactive TTY for owner approval.\n");
-    deps.sink.err("There is no headless path: toolgen.save is LAN-forbidden and local-only.\n");
-    deps.setExitCode(TOOL_EXIT_CODES.refused);
-    return;
-  }
+  if (!requireTerminal("nimbus tool save", "toolgen.save", deps)) return;
 
   try {
     const outcome = await deps.runWithClient(async (c) => {

@@ -1,10 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { notifyApprovalPending } from "./approval-pending.ts";
+import type { ApprovalVerdict } from "./owner-prompt-timeout.ts";
 
 export type ConsentBroadcast = (method: string, params: unknown) => void;
 
 interface Pending {
-  resolve: (approved: boolean) => void;
+  resolve: (verdict: ApprovalVerdict) => void;
   timer: ReturnType<typeof setTimeout>;
 }
 
@@ -28,15 +29,20 @@ export class ConsentBroker<TInput extends object> {
   }
 
   request(input: TInput, ttlMs: number): Promise<boolean> {
+    return this.requestVerdict(input, ttlMs).then((v) => v === "approved");
+  }
+
+  /** Like {@link request}, but a TTL expiry is `no_answer`, not a denial (OR-P2-NOTTY). */
+  requestVerdict(input: TInput, ttlMs: number): Promise<ApprovalVerdict> {
     const requestId = randomUUID();
-    return new Promise<boolean>((resolve) => {
+    return new Promise<ApprovalVerdict>((resolve) => {
       // NB: do NOT call `timer.unref()`. An awaited promise that settles from an `unref`'d timer
       // makes `bun test` spin forever on Windows (a known runtime trap). The gateway is long-lived
       // so the bounded TTL timer holding the loop is harmless, and `clear()` cancels timers on
       // shutdown — `respond()` clears the timer the instant the owner answers.
       const timer = setTimeout(() => {
         this.pending.delete(requestId);
-        resolve(false);
+        resolve("no_answer");
       }, ttlMs);
       this.pending.set(requestId, { resolve, timer });
       this.broadcast(this.requestMethod, { requestId, ...input });
@@ -52,7 +58,7 @@ export class ConsentBroker<TInput extends object> {
     if (entry === undefined) return false;
     this.pending.delete(requestId);
     clearTimeout(entry.timer);
-    entry.resolve(approved);
+    entry.resolve(approved ? "approved" : "denied");
     return true;
   }
 

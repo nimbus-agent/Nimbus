@@ -1,5 +1,10 @@
 import type { IPCClient } from "../../ipc-client/index.ts";
 import { registerConsentFor } from "../../lib/interactive-ipc-handlers.ts";
+import {
+  OWNER_REFUSED_EXIT,
+  requireProcessOwnerTerminal,
+  scriptedConsentInEffect,
+} from "../../lib/owner-terminal.ts";
 import { hasFlag, stripFlags, takeFlagValue } from "./flags.ts";
 import {
   type AutoUpdateIpcCaller,
@@ -60,6 +65,11 @@ export async function runExtensionDowngradeWithCaller(
 }
 
 export async function runExtensionDowngrade(client: IPCClient, args: string[]): Promise<number> {
+  // OR-P2-NOTTY: a downgrade is approved by a person (or scripted consent), never by a prompt
+  // nobody can see. `--json` or not, nothing is sent without one of them.
+  if (!requireProcessOwnerTerminal("nimbus extension downgrade", scriptedConsentInEffect({}))) {
+    return OWNER_REFUSED_EXIT;
+  }
   registerConsentFor(client, { kind: "prompt" });
   return runExtensionDowngradeWithCaller({
     args: args.slice(1),

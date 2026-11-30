@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
+import { consentDetailsLines } from "./executor/consent-details.ts";
 import { consentDisplayPayload, NO_POLICY_OVERLAY, ToolExecutor } from "./executor.ts";
 import type { PlannedAction } from "./types.ts";
 
@@ -51,7 +52,7 @@ describe("extension.install consent with a plan", () => {
     };
     await h.exec.execute(action);
     expect(h.prompts[0]).toBe(
-      `Action requires your approval\n\nType: extension.install\n\nDetails: ${JSON.stringify(BASE_PAYLOAD)}\n\n${PLAN_TEXT}`,
+      `Action requires your approval\n\nType: extension.install\n\n${consentDetailsLines(BASE_PAYLOAD).join("\n")}\n\n${PLAN_TEXT}`,
     );
     expect(JSON.stringify(h.details[0])).not.toContain("planText");
     expect(consentDisplayPayload(action)).toEqual(BASE_PAYLOAD);
@@ -65,14 +66,14 @@ describe("extension.install consent with a plan", () => {
     const h = capture();
     await h.exec.execute({ type: "extension.install", payload: BASE_PAYLOAD });
     expect(h.prompts[0]).toBe(
-      `Action requires your approval\n\nType: extension.install\n\nDetails: ${JSON.stringify(BASE_PAYLOAD)}`,
+      `Action requires your approval\n\nType: extension.install\n\n${consentDetailsLines(BASE_PAYLOAD).join("\n")}`,
     );
   });
 
   test("a non-string planText stays in the Details line", async () => {
     const h = capture();
     await h.exec.execute({ type: "extension.install", payload: { ...BASE_PAYLOAD, planText: 5 } });
-    expect(h.prompts[0]).toContain('"planText":5');
+    expect(h.prompts[0]).toContain("planText: 5");
   });
 });
 
@@ -99,7 +100,7 @@ describe("extension.install consent with a Needs block", () => {
     await h.exec.execute(action);
     expect(consentDisplayPayload(action)).toEqual(BASE_PAYLOAD);
     expect(h.prompts[0]).toBe(
-      `Action requires your approval\n\nType: extension.install\n\nDetails: ${JSON.stringify(BASE_PAYLOAD)}\n\n${NEEDS}`,
+      `Action requires your approval\n\nType: extension.install\n\n${consentDetailsLines(BASE_PAYLOAD).join("\n")}\n\n${NEEDS}`,
     );
     expect(JSON.stringify(h.details[0])).not.toContain("connectorRequirements");
     expect(h.auditJson).toHaveLength(1);
@@ -113,6 +114,6 @@ describe("extension.install consent with a Needs block", () => {
       type: "extension.install",
       payload: { ...BASE_PAYLOAD, connectorRequirements: [] },
     });
-    expect(h.prompts[0]).toContain('"connectorRequirements":[]');
+    expect(h.prompts[0]).toContain("connectorRequirements: []");
   });
 });

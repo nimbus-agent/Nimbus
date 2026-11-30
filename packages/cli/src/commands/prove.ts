@@ -1,4 +1,10 @@
 import type { IPCClient } from "../ipc-client/index.ts";
+import {
+  NO_ANSWER_LINE,
+  OWNER_NOT_APPROVED_EXIT,
+  requireProcessOwnerTerminal,
+  scriptedConsentInEffect,
+} from "../lib/owner-terminal.ts";
 import { parseSinceDurationToMs } from "../lib/parse-since.ts";
 import { INTERACTIVE_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
@@ -426,15 +432,25 @@ export async function runEgress(args: string[]): Promise<void> {
     // (e.g. `nimbus egress prune --older-than 30d`); the two are mutually exclusive. The owner-HITL
     // gate prompts inline (registerConsentPromptHandler) — deny → nothing removed.
     const beforeTs = resolvePruneBeforeTs(rest, Date.now());
+    // OR-P2-NOTTY: with no interactive terminal and no scripted consent nothing is sent, so no
+    // prompt (cursor on Yes) is raised that nobody can answer.
+    if (!requireProcessOwnerTerminal("nimbus egress prune", scriptedConsentInEffect({}))) return;
     await withConsentIpc(async (c) => {
-      const out = await c.call<{ approved: boolean; prunedCount: number }>("egress.prune", {
-        beforeTs,
-      });
+      const out = await c.call<{ approved: boolean; prunedCount: number; noAnswer?: boolean }>(
+        "egress.prune",
+        { beforeTs },
+      );
+      if (out.approved) {
+        console.log(`[ok] pruned ${String(out.prunedCount)} egress rows (tombstone written)`);
+        return;
+      }
+      // A prompt nobody answered is not the owner's No: say so, and still remove nothing.
       console.log(
-        out.approved
-          ? `[ok] pruned ${String(out.prunedCount)} egress rows (tombstone written)`
+        out.noAnswer === true
+          ? `[no answer] ${NO_ANSWER_LINE} — nothing removed`
           : "[denied] prune not approved — nothing removed",
       );
+      process.exitCode = OWNER_NOT_APPROVED_EXIT;
     }, INTERACTIVE_RPC_TIMEOUT_MS);
     return;
   }

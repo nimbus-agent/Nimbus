@@ -85,6 +85,15 @@ describe("dispatchEgressRpc", () => {
     expect(dv.approved).toBe(false);
     expect(dv.prunedCount).toBe(0);
   });
+  test("egress.prune: an unanswered prompt reports noAnswer, not a denial (OR-P2-NOTTY)", async () => {
+    const out = await dispatchEgressRpc(
+      "egress.prune",
+      { beforeTs: 9999 },
+      ctx({ requestPruneApproval: async () => "no_answer" }),
+    );
+    const v = (out as { kind: "hit"; value: Record<string, unknown> }).value;
+    expect(v).toEqual({ approved: false, prunedCount: 0, noAnswer: true });
+  });
   test("egress.prune with approval prunes and reports the count", async () => {
     const out = await dispatchEgressRpc("egress.prune", { beforeTs: 9999 }, ctx());
     const v = (out as { kind: "hit"; value: { prunedCount: number; approved: boolean } }).value;

@@ -1832,7 +1832,7 @@ describe("the install prompt states whether the publisher is verified (R6, trust
     const r = await askedFor("nimbus-install-badge-text-", { vouch: true });
     const text = formatConsentPrompt({ type: "extension.install", payload: { ...r } });
     expect(text).toContain("Verified publisher: @test-dev (verified 2026-10-20)");
-    expect(text).toContain('"verifiedPublisher":{"github":"test-dev"');
+    expect(text).toContain("  verifiedPublisher:\n    github: test-dev");
   });
 });
 
