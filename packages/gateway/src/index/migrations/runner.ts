@@ -837,6 +837,8 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
 ];
 
+export { RESOLVE_KEY_BACKFILL_CHUNK };
+
 /**
  * The highest `toVersion` across every registered step — i.e. the schema version a fresh
  * database ends up at after every step runs. `local-index.ts`'s `CURRENT_SCHEMA_VERSION` must
@@ -848,8 +850,6 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
  * `runner.test.ts`'s drift-guard test. Does not expose `apply`, so a caller cannot use this to
  * run steps out of band — it is read-only version bookkeeping.
  */
-export { RESOLVE_KEY_BACKFILL_CHUNK };
-
 export function maxRegisteredIndexedSchemaVersion(): number {
   return INDEXED_SCHEMA_STEPS.reduce((max, step) => Math.max(max, step.toVersion), 0);
 }

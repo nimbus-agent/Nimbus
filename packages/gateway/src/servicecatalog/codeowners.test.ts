@@ -53,6 +53,49 @@ describe("parseCodeowners", () => {
   });
 });
 
+describe("GitLab sections", () => {
+  const TEXT = String.raw`* @everyone
+[Docs] @docs-team
+*.md
+/docs/ @doc-writers
+[Backend][2] @backend
+/src/ @api
+^[Optional] @opt
+/src/legacy/
+`;
+  const { rules } = parseCodeowners(TEXT);
+
+  test("a section rule without owners inherits the section's default owners", () => {
+    expect(ownersForPath(rules, "README.md")).toEqual(["@everyone", "@docs-team"]);
+  });
+
+  test("the last match of each section is combined across sections", () => {
+    expect(ownersForPath(rules, "src/api.ts")).toEqual(["@everyone", "@api"]);
+    expect(ownersForPath(rules, "src/legacy/x.md")).toEqual([
+      "@everyone",
+      "@docs-team",
+      "@api",
+      "@opt",
+    ]);
+  });
+
+  test("a repeated section name merges into one section (case-insensitive)", () => {
+    const r = parseCodeowners(
+      ["[docs] @a", "*.md", "[DOCS] @b", "/guide/"].join(String.fromCharCode(10)),
+    ).rules;
+    expect(ownersForPath(r, "guide/x.md")).toEqual(["@b"]);
+  });
+});
+
+describe("escaped spaces", () => {
+  test("a backslash-escaped space stays in the pattern", () => {
+    const { rules } = parseCodeowners(String.raw`/my\ file.txt @a`);
+    expect(rules[0]?.pattern).toBe("/my file.txt");
+    expect(rules[0]?.owners).toEqual(["@a"]);
+    expect(ownersForPath(rules, "my file.txt")).toEqual(["@a"]);
+  });
+});
+
 describe("ownersForPath (last matching rule wins)", () => {
   const { rules } = parseCodeowners(GH_EXAMPLE);
   test.each([

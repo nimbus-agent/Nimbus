@@ -112,7 +112,11 @@ describe("runRepoFilePass", () => {
     const h = harness(() => ({ kind: "missing" }));
     await runRepoFilePass({ ...h.deps(["acme/gone"]), probeRepo: async () => "not_found" });
     const rows = h.recorded[0]?.rows ?? [];
-    expect(rows.every((r) => r.status === "error" && r.detail === "repository not found or not accessible")).toBe(true);
+    expect(
+      rows.every(
+        (r) => r.status === "error" && r.detail === "repository not found or not accessible",
+      ),
+    ).toBe(true);
   });
 
   test("every path 404 but the repo exists: missing rows stand", async () => {

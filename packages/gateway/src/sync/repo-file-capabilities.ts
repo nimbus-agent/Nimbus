@@ -5,7 +5,7 @@
 // so no config is read here.
 
 import type { Database } from "bun:sqlite";
-
+import { REPO_FILE_REFRESH_MS } from "../servicecatalog/repo-file-fetch.ts";
 import {
   lastFetchedAt,
   pruneRepoFilesExcept,
@@ -14,7 +14,6 @@ import {
 } from "../servicecatalog/repo-file-store.ts";
 
 const REPO_FILE_SERVICES: ReadonlySet<string> = new Set(["github", "gitlab"]);
-const REFRESH_MS = 6 * 3_600_000;
 
 export interface RepoFileSyncCapabilities {
   /** Provider ids of this provider's bound repos that are due (never fetched first, then oldest). */
@@ -60,7 +59,7 @@ export function buildRepoFileSyncCapabilities(
       for (const urn of boundRepoUrns(db)) {
         if (!urn.startsWith(prefix)) continue;
         const at = lastFetchedAt(db, urn);
-        if (at !== null && nowMs - at < REFRESH_MS) continue;
+        if (at !== null && nowMs - at < REPO_FILE_REFRESH_MS) continue;
         due.push({ id: urn.slice(prefix.length), at: at ?? Number.NEGATIVE_INFINITY });
       }
       return due.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((d) => d.id);
