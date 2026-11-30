@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseFlagsArgs, runFlagsWith } from "./flags.ts";
+import { CliExit } from "../lib/cli-exit.ts";
+import { parseFlagsArgs, runFlagsCommand, runFlagsWith } from "./flags.ts";
 
 function sink() {
   const out: string[] = [];
@@ -184,5 +185,102 @@ describe("runFlagsWith", () => {
     );
     expect(code).toBe(1);
     expect(s.err.join("")).toContain("no indexed flag");
+  });
+
+  test("show prints the flag, and --json wraps it", async () => {
+    const flag = { service: "launchdarkly", key: "proj:old", verdict: "stale" };
+    const plain = sink();
+    expect(
+      await runFlagsWith(
+        { call: async () => ({ flag }) },
+        { kind: "show", key: "launchdarkly:proj:old", json: false },
+        plain.sink,
+      ),
+    ).toBe(0);
+    expect(JSON.parse(plain.out.join(""))).toEqual(flag);
+    const json = sink();
+    await runFlagsWith(
+      { call: async () => ({ flag }) },
+      { kind: "show", key: "k", json: true },
+      json.sink,
+    );
+    expect(JSON.parse(json.out.join(""))).toEqual({ flag });
+  });
+
+  test("list passes every filter to the gateway", async () => {
+    const calls: unknown[] = [];
+    await runFlagsWith(
+      {
+        call: async (m, p) => {
+          calls.push([m, p]);
+          return LIST;
+        },
+      },
+      { kind: "list", stale: true, service: "payments", environment: "prod", limit: 5, json: true },
+      sink().sink,
+    );
+    expect(calls).toEqual([
+      ["flags.list", { stale: true, service: "payments", environment: "prod", limit: 5 }],
+    ]);
+  });
+
+  test("a filter that matches nothing says so, with the report line", async () => {
+    const s = sink();
+    await runFlagsWith(
+      { call: async () => ({ ...LIST, flags: [], matched: 0 }) },
+      { kind: "list", stale: false, environment: "nowhere", json: false },
+      s.sink,
+    );
+    const text = s.out.join("");
+    expect(text).toContain("No flags match.");
+    expect(text).toContain("1 stale");
+  });
+
+  test("a non-Error rejection is still reported", async () => {
+    const s = sink();
+    const code = await runFlagsWith(
+      {
+        call: async () => {
+          throw "socket closed";
+        },
+      },
+      { kind: "show", key: "k", json: false },
+      s.sink,
+    );
+    expect(code).toBe(1);
+    expect(s.err.join("")).toContain("socket closed");
+  });
+});
+
+describe("parseFlagsArgs edge cases", () => {
+  test("a value flag with no value, or another flag as its value, is rejected", () => {
+    expect(parseFlagsArgs(["list", "--service"])).toBeUndefined();
+    expect(parseFlagsArgs(["list", "--environment", "--stale"])).toBeUndefined();
+    expect(parseFlagsArgs(["list", "--limit", "0"])).toBeUndefined();
+  });
+
+  test("show rejects extra arguments and a flag as its key", () => {
+    expect(parseFlagsArgs(["show", "a", "b"])).toBeUndefined();
+    expect(parseFlagsArgs(["show", "--stale"])).toBeUndefined();
+    expect(parseFlagsArgs(["show", "a", "--json"])).toEqual({ kind: "show", key: "a", json: true });
+  });
+
+  test("an unknown subcommand is rejected", () => {
+    expect(parseFlagsArgs(["remove", "x"])).toBeUndefined();
+  });
+
+  test("runFlagsCommand: bad arguments print the usage and exit 1 without a gateway", async () => {
+    const writes: string[] = [];
+    const orig = process.stderr.write.bind(process.stderr);
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      writes.push(String(chunk));
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      await expect(runFlagsCommand(["nope"])).rejects.toBeInstanceOf(CliExit);
+    } finally {
+      process.stderr.write = orig;
+    }
+    expect(writes.join("")).toContain("Usage: nimbus flags list");
   });
 });
