@@ -403,7 +403,9 @@ describe("I15 — SandboxRunner is intrinsic to every extension spawn", () => {
                 iacWorkdirs: () => [],
                 envVar: () => undefined,
               }),
-              homeDir: join(root, "home"),
+              // Home is the temp root, so the walk for markers ABOVE stops there and never reads
+              // the machine's real folders (a developer's ~/.vscode sits above the temp dir).
+              homeDir: root,
             },
             canConfine: () => {
               calls.push("canConfine");
