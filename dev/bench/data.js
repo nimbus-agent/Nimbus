@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796018718668,
+  "lastUpdate": 1796020352732,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e54cf3330e0622b4ca51d52e8236ae45d641acc2",
-          "message": "test(release): the demo-tour check accepts only oncall pushed (#1619)\n\nThe release demo-tour check now accepts only `oncall pushed` as the\nfirst step.\n\n`scripts/release/assert-demo-tour.ts` judges a published binary's\n`nimbus demo` output (`released-install-smoke.yml`). While the on-call\npushed brief rolled out, the weekly run judged the LATEST release with\n`main`'s script, so the first step accepted two forms:\n- `oncall pushed`;\n- the older `oncall --incident pagerduty:PDEMO412`, which that release\nstill printed.\n\nEvery release since v7.33.0 prints `oncall pushed`, so the old form is\nnow a failure, as the script's own comment said to do.\n\n## Changes\n\n- `COMMANDS` is a plain `string[]` again. The alternatives branch and\nits `OR` message are gone.\n- **A new real fixture.**\n`scripts/release/fixtures/demo-tour-capture.txt` is a fresh, real\n`nimbus demo` capture from the published **v7.35.0** Windows binary. It\nwas taken non-TTY, with spinner frames, the same way as the original,\nand the zip's SHA256 was checked against the release's `SHA256SUMS`. It\nran with `LOCALAPPDATA`/`APPDATA` pointed at a temp sandbox, so no real\ninstall was touched; the demo gateway was stopped with `nimbus demo\nreset` and the sandbox deleted.\n- **Masking.** Machine paths are masked exactly as before: `<demo-root>`\nand the truncated spinner `<path>`. No username, host name or sandbox\npath remains.\n- **Tests.** The three transition tests are replaced:\n- a premise check that the capture prints `oncall pushed` and not the\nold form;\n- a test that the old `--incident` first step now fails, naming the one\naccepted form. It is red-proved against the previous script, which\naccepts it.\n\nAll 33 tests in the file pass on the new capture, including every\nsection anchor and the locality-panel zero-egress line. `bun run\npreflight:fast` is green.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-05T19:32:15+03:00",
-          "tree_id": "f561b8f96830531b0eb7ec877b65d4aac987257e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e54cf3330e0622b4ca51d52e8236ae45d641acc2"
-        },
-        "date": 1791218894577,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 382.32327179999555,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 378.19512920001216,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.5522662000003,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b30b99f68603d3a60c4c3c9a8c235cc0473cf9a5",
+          "message": "chore: release main (#2233)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>11.23.2</summary>\n\n##\n[11.23.2](https://github.com/nimbus-agent/Nimbus/compare/v11.23.1...v11.23.2)\n(2026-11-30)\n\n\n### Bug Fixes\n\n* **cli:** consistent --help, index list/remove, honest status and\nnot-configured messages\n([#2226](https://github.com/nimbus-agent/Nimbus/issues/2226))\n([380f333](https://github.com/nimbus-agent/Nimbus/commit/380f33307721e49bd0488b5de21ced484f320d60))\n* **gateway:** ask fails over along route_priority, says so, and names\nthe unreachable provider\n([#2228](https://github.com/nimbus-agent/Nimbus/issues/2228))\n([1644620](https://github.com/nimbus-agent/Nimbus/commit/16446203e553566e9c2a5ce3b3c10504d69b90ff))\n* **gateway:** count a sandboxed run whose exit arrives before its spawn\nevent ([#2234](https://github.com/nimbus-agent/Nimbus/issues/2234))\n([0a8ac0d](https://github.com/nimbus-agent/Nimbus/commit/0a8ac0d94e274d2bbb5124d7d82cde9a02bf2c9d))\n* **install:** stop a running gateway and replace files all-or-nothing\non Windows upgrade\n([#2225](https://github.com/nimbus-agent/Nimbus/issues/2225))\n([2e22bfa](https://github.com/nimbus-agent/Nimbus/commit/2e22bfa1f5db46f4d0137590ac2bcd08e5f4591d))\n* person-only approvals refuse with no terminal, an unanswered prompt is\naudited as no answer, readable consent details\n([#2230](https://github.com/nimbus-agent/Nimbus/issues/2230))\n([6136506](https://github.com/nimbus-agent/Nimbus/commit/6136506743aeeeec718158873546875bdb190c58))\n* refuse unknown services on DORA/preflight, bound the MCP startup\nconnect, non-overlapping FOCUS fixtures\n([#2227](https://github.com/nimbus-agent/Nimbus/issues/2227))\n([7a066e6](https://github.com/nimbus-agent/Nimbus/commit/7a066e63c71219fe963c2e8d1c4c35f8c2328d1b))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-11-30T08:24:46+02:00",
+          "tree_id": "2cc9c398d314c74735ddaf74a6a0f91f72c161df",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b30b99f68603d3a60c4c3c9a8c235cc0473cf9a5"
+        },
+        "date": 1796020348106,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 184.59950305,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.7370468499983,
             "unit": "ms"
           }
         ]
