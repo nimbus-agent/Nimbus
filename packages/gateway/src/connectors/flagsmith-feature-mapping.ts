@@ -94,7 +94,8 @@ export function mapFlagsmithFeatureToItem(
     created_at: createdAtMs,
     updated_at: change?.updatedAtMs ?? null,
     environments: change?.environments ?? [],
-    ...(envStates === undefined ? {} : { env_states: envStates }),
+    // Undefined (omitted by JSON) unless every environment's state was read.
+    env_states: envStates,
     canonical_url: canonicalUrl,
   };
 

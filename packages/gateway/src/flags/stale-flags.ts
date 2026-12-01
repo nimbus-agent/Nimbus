@@ -55,13 +55,13 @@ export type FlagsReport = {
 
 /** A flag's own last change, or null when the connector recorded none. */
 export function flagUpdatedAt(row: FlagRow): number | null {
-  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash,statsig
+  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash
   const v = row.metadata["updated_at"];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 function isArchived(row: FlagRow): boolean {
-  // lane-census: scope=feature_flag service=launchdarkly,unleash,statsig
+  // lane-census: scope=feature_flag service=launchdarkly,unleash
   const archived = row.metadata["archived"] === true;
   // lane-census: scope=feature_flag service=flagsmith
   const isArchived = row.metadata["is_archived"] === true;
@@ -109,10 +109,12 @@ function judgeFlagsmith(row: FlagRow, nowMs: number, staleAfterDays: number): Fl
 
 /** Statsig (S2b): its own `STALE` verdict on a gate; no per-environment state to judge otherwise. */
 function judgeStatsig(row: FlagRow): FlagVerdict {
-  // lane-census: scope=feature_flag service=statsig
-  if (row.metadata["kind"] !== "gate") return { kind: "not_applicable" };
-  // lane-census: scope=feature_flag service=statsig
-  return row.metadata["statsig_type"] === "STALE"
+  // lane-census: scope=feature_flag
+  const kind = row.metadata["kind"];
+  // lane-census: scope=feature_flag
+  const lifecycle = row.metadata["statsig_type"];
+  if (kind !== "gate") return { kind: "not_applicable" };
+  return lifecycle === "STALE"
     ? { kind: "stale", rules: ["statsig-stale"] }
     : { kind: "cannot_judge", reason: "no_environment_state" };
 }
