@@ -7,12 +7,11 @@ import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
 import { createAthenaSyncable } from "../connectors/athena-sync.ts";
 import { createAwsSyncable } from "../connectors/aws-sync.ts";
 import { createAzureSyncable } from "../connectors/azure-sync.ts";
-import { createBackstageSyncable } from "../connectors/backstage-sync.ts";
-import { createBigeyeSyncable } from "../connectors/bigeye-sync.ts";
 import { createBigquerySyncable } from "../connectors/bigquery-sync.ts";
 import { createBitbucketSyncable } from "../connectors/bitbucket-sync.ts";
 import { createBitriseSyncable } from "../connectors/bitrise-sync.ts";
 import { createCanvaSyncable } from "../connectors/canva-sync.ts";
+import { registerCatalogAndQualitySyncables } from "../connectors/catalog-syncables.ts";
 import { createCircleciSyncable } from "../connectors/circleci-sync.ts";
 import { createCloudLoggingSyncable } from "../connectors/cloud-logging-sync.ts";
 import { createCloudwatchSyncable } from "../connectors/cloudwatch-sync.ts";
@@ -61,7 +60,6 @@ import { createMercurySyncable } from "../connectors/mercury-sync.ts";
 import { createMetabaseSyncable } from "../connectors/metabase-sync.ts";
 import { createMiroSyncable } from "../connectors/miro-sync.ts";
 import { createMlflowSyncable } from "../connectors/mlflow-sync.ts";
-import { createMonteCarloSyncable } from "../connectors/monte-carlo-sync.ts";
 import { createNetlifySyncable } from "../connectors/netlify-sync.ts";
 import { createNewrelicSyncable } from "../connectors/newrelic-sync.ts";
 import { createNotionSyncable } from "../connectors/notion-sync.ts";
@@ -548,8 +546,6 @@ export function registerConnectorMeshSyncables(
       ensureGreatExpectationsMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  syncScheduler.register(createMonteCarloSyncable());
-  syncScheduler.register(createBigeyeSyncable());
-  syncScheduler.register(createBackstageSyncable());
+  registerCatalogAndQualitySyncables(syncScheduler);
   registerFinopsSyncables(syncScheduler, options.finops);
 }
