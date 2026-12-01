@@ -52,6 +52,14 @@ async function isGcpCredentialConfigured(vault: NimbusVault): Promise<boolean> {
 
 const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
 
+/** Phase 8 S4c: `databricks_usage` reads the Databricks connector's host and token, both needed. */
+async function isDatabricksConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["host", "token"] as const).map((k) => readConnectorSecret(vault, "databricks", k)),
+  );
+  return values.every(nonBlank);
+}
+
 /** Phase 8 S4b: `snowflake_usage` signs its JWT from all three key-pair keys. */
 async function isSnowflakeKeyPairConfigured(vault: NimbusVault): Promise<boolean> {
   const values = await Promise.all(
@@ -222,6 +230,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   gcp_billing: isGcpCredentialConfigured,
   bigquery_jobs: isGcpCredentialConfigured,
   snowflake_usage: isSnowflakeKeyPairConfigured,
+  databricks_usage: isDatabricksConfigured,
   snowflake: isSnowflakeMcpConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,

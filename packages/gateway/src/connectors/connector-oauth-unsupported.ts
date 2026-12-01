@@ -20,6 +20,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   gcp_billing: "uses the same GCP credentials as gcp",
   bigquery_jobs: "uses the same GCP credentials as gcp",
   snowflake_usage: "uses the Snowflake key pair stored by nimbus connector auth snowflake",
+  databricks_usage: "uses the same Databricks host and token as databricks",
   bitbucket: "uses an Atlassian API token (app passwords are deprecated)",
   bitbucket_billing: "uses the same credential as bitbucket",
   jenkins_billing: "uses the same credential as jenkins",

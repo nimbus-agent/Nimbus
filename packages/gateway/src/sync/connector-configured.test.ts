@@ -295,6 +295,7 @@ describe("isConnectorConfigured", () => {
         "gcp_billing",
         "bigquery_jobs",
         "snowflake_usage",
+        "databricks_usage",
         "bigquery",
         "athena",
         "cloudwatch",

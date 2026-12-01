@@ -27,6 +27,7 @@ import {
   windowOf,
 } from "./cost-views-rpc.ts";
 import { costWhyAttribution } from "./cost-why-attribution.ts";
+import { costWhyDatabricksAttribution } from "./cost-why-attribution-databricks.ts";
 import { costWhySnowflakeAttribution } from "./cost-why-attribution-snowflake.ts";
 
 /**
@@ -143,7 +144,7 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
     excludedSources: [...both.excludedSources],
     notes: [...both.notes],
     context,
-    // A refused cost config applies no rules, so no target holds BigQuery or Snowflake cost: no block.
+    // A refused cost config applies no rules, so no target holds BigQuery, Snowflake or Databricks cost: no block.
     attribution:
       cfg.error === null
         ? [
@@ -160,6 +161,13 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
               target,
               range,
               snowflake: cfg.snowflake,
+            }),
+            ...costWhyDatabricksAttribution(ctx.db, {
+              lines: both.lines,
+              rules,
+              target,
+              range,
+              databricks: cfg.databricks,
             }),
           ]
         : [],

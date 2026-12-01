@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  databricks_usage: m(
+    "Databricks usage attribution",
+    "cloud",
+    "Which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (never money)",
+  ),
   snowflake_usage: m(
     "Snowflake usage attribution",
     "cloud",
