@@ -151,7 +151,11 @@ export function parseCodeowners(
 function globSegment(pattern: string, segment: string): boolean {
   const seg = Array.from(segment);
   let reach = new Set<number>([0]);
+  let prev = "";
   for (const ch of pattern) {
+    // A run of `*` matches exactly what one `*` does; the extra ones are skipped, not expanded.
+    if (ch === "*" && prev === "*") continue;
+    prev = ch;
     const next = new Set<number>();
     if (ch === "*") {
       // Every position from the smallest reachable one on: expanded once, not once per position.
