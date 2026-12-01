@@ -34,12 +34,12 @@ Every failure becomes the field's reason; the approval itself never changes.
 
 ## Infracost facts (v0.10.51 source, `internal/config/config.go`, `cmd/infracost/run.go`, `internal/apiclient/pricing.go`, `internal/vcs/metadata.go`)
 
-- **Configuration:** every setting is read through `envconfig` with the `INFRACOST_` prefix:
+- **Configuration:** settings are read through `envconfig` with the `INFRACOST_` prefix, except `INFRACOST_DISABLE_ENVFILE`, which `loadDotEnv()` reads directly with `os.Getenv`:
   - `API_KEY`, `SKIP_UPDATE_CHECK`, `NO_COLOR`;
   - `ENABLE_CLOUD`, `ENABLE_CLOUD_UPLOAD`, `ENABLE_DASHBOARD` (default false);
   - `PRICING_CACHE_DISABLED`, `USAGE_API_ENDPOINT` (default empty);
   - `INFRACOST_DISABLE_ENVFILE`.
-- **Hosts:** the default pricing host is `https://pricing.api.infracost.io`, and every run also POSTs one `/event` (version, OS and CI environment) to that same host. Dashboard upload happens only when cloud upload is explicitly enabled. The usage API is called only when `USAGE_API_ENDPOINT` is set.
+- **Hosts:** the default pricing host is `https://pricing.api.infracost.io`, and every run also POSTs one `/event` to that same host, carrying the CLI version, the OS, resource-type counts (supported, unsupported, no-price), the unpriced component names, and the project name (pinned to `plan` by `--project-name plan`). Dashboard upload happens only when cloud upload is explicitly enabled. The usage API is called only when `USAGE_API_ENDPOINT` is set.
 - **The plan file:** it is not uploaded. Per Infracost's FAQ and the run path, the CLI extracts the cost-relevant parameters and queries prices.
 - **Git:** VCS metadata is read in-process with go-git (no `git` child), so the default Linux seccomp filter suffices (`iacProfile` stays unset).
 - **Newer docs:** they describe a different `infracost scan` product with `INFRACOST_CLI_AUTHENTICATION_TOKEN`. That product is out of scope (stated bound). The output's `version` field must be `"0.2"` (the v0.10 JSON schema), else the reason is `unsupported Infracost output (version <v>); Nimbus supports the v0.10 CLI`.
@@ -61,10 +61,14 @@ Every failure becomes the field's reason; the approval itself never changes.
 3. **The exact plan JSON.** In `connectors/registry.ts`'s `settle`, `ctx.showPlan` is wrapped. The wrapper keeps the `planJson` string of the reply whose `planSha256` the settler verified: the last successful reply (`settleTerraformPlan` calls `show` once per settle). The settle step writes no file. If no string was captured, the field says so.
 4. **Scrubbing** (pure, new `connectors/iac-plan-scrub.ts`, `scrubPlanForPricing(planJson: string): string | null`):
    - Kept top-level keys: `format_version`, `terraform_version`, `planned_values`, `resource_changes`, `prior_state`, `configuration`. Dropped: `variables`, `output_changes`, `checks`, and every other top-level key.
-   - `planned_values`: `outputs` dropped; `root_module` and, recursively, every `child_modules[]` entry: each `resources[].values` masked by its `sensitive_values`.
-   - `prior_state`: `prior_state.values.outputs` dropped; `prior_state.values.root_module` and its `child_modules[]` recursion masked the same way.
-   - `resource_changes[]`: `change.before`/`change.after` masked by `before_sensitive`/`after_sensitive`.
-   - `configuration` (carries no masks, so it is ALLOWLISTED and every literal removed): keep only `configuration.root_module`. Each module keeps only `resources` and `module_calls`. A resource keeps only `address`, `mode`, `type`, `name`, `provider_config_key`, `schema_version` and a scrubbed `expressions`. A module call keeps only `source`, a scrubbed `expressions` and a recursively scrubbed `module`. Everything else is dropped: `provider_config`, `variables`, `outputs`, `checks`, `provisioners`, `count_expression`, `for_each_expression`, `depends_on`, and any future field. Scrubbing an `expressions` value walks objects and arrays at every depth and keeps only `references` arrays of strings; every `constant_value`, and every other leaf, is removed.
+   - `planned_values` is allowlisted to `root_module` only. In it and, recursively, every `child_modules[]` entry, each `resources[].values` is masked by its `sensitive_values`.
+   - `prior_state` is allowlisted to `{ format_version, terraform_version, values }`, and `values` to `root_module` only, with its `child_modules[]` recursion masked the same way.
+   - `resource_changes[]` entries are allowlisted to `address`, `module_address`, `mode`, `type`, `name`, `index`, `provider_name` and `change`. `change` is allowlisted to `actions`, `before`, `after`, `after_unknown`, `before_sensitive` and `after_sensitive`; `before` and `after` are masked by their sensitive trees. Everything else is dropped, including `generated_config` (raw HCL for imports, unmasked), `importing`, `before_identity`, `after_identity`, `replace_paths` and any future field.
+   - `configuration` (carries no masks, so it is ALLOWLISTED and every literal removed): keep only `configuration.root_module`. Each module keeps only `resources` and `module_calls`. A resource keeps only `address`, `mode`, `type`, `name`, `provider_config_key`, `schema_version` and a scrubbed `expressions`. A module call keeps only a scrubbed `expressions` and a recursively scrubbed `module`. `source` is dropped too: it can embed URL credentials, and Infracost fetches no modules for a plan JSON. Everything else is dropped: `provider_config`, `variables`, `outputs`, `checks`, `provisioners`, `count_expression`, `for_each_expression`, `depends_on`, and any future field. Scrubbing an `expressions` value works like this:
+     - a `constant_value` key is dropped WHOLE, without recursing into it, so a literal object such as `{ "references": ["secret"] }` cannot survive;
+     - a `references` key keeps its value only when it is an array of strings;
+     - any other key whose value is an object or array is recursed (nested blocks);
+     - every other leaf is removed.
    - Mask rules:
      - a mask of `true` nulls the whole value; `undefined` or `false` leaves it;
      - an array mask against an array value, or a plain-object mask against a plain-object value, recurses, indexing object masks only through `Object.hasOwn`;
@@ -82,7 +86,7 @@ Every failure becomes the field's reason; the approval itself never changes.
    - **Run directory:** `join(dirname(paths.sandboxDir), "iac-cost-runs", runId)` (beside `iac-runs`, as `iacRootFor` in `iac-roots.ts`; `PlatformPaths` has no `cacheDir`) with two subdirectories:
      - `plan/` holds the scrubbed `plan.json`, written 0600, and is read-only to the child;
      - `home/` is empty and is the child's `cwd`, `HOME`, `XDG_CONFIG_HOME`, `XDG_CACHE_HOME`, `USERPROFILE`, `APPDATA` and `LOCALAPPDATA`.
-     - The run directory is removed in `finally` (success, failure and timeout).
+     - The run directory is removed in `finally` (success, failure and timeout) with `rmSync(…, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 })`, as in `iac-settle.ts`; a Windows grant-release race can hold it briefly.
      - Each run first removes sibling run directories older than 10 minutes, so crash leftovers do not linger.
    - **Policy:**
      - `network: ["pricing.api.infracost.io"]` (443);
@@ -123,7 +127,7 @@ Every failure becomes the field's reason; the approval itself never changes.
 7. **Attaching it.**
    - `IacHost` (`connectors/lazy-mesh/iac-runner/iac-runner-types.ts`) gains an optional `infracost?(planJson: string): Promise<InfracostResult>`.
    - `withCostContext` in `iac-host-cost.ts` becomes `withCostReaders(host, { costContext, infracost, costEstimator })` (same delegation). It returns `host` unchanged only when all three are `undefined`.
-   - `withInfracostField(settled, planJson, host.infracost)` in `connectors/iac-infracost-field.ts` appends the field after S5b's `Cost context` and swallows a throw into a reason field.
+   - `withInfracostField(settled, planJson, host.infracost)` in `connectors/iac-infracost-field.ts` appends the field after S5b's `Cost context` and swallows a throw into a reason field. With `host.infracost` undefined (a demo gateway, or a mesh without a sandbox runner), it returns `settled` unchanged, like `withCostField`.
    - `IacHost` also gains `costEstimator?()` (decision 2).
    - **Threading:** the runner handle `iacInfracost: { run, killAll }` (not a bare function) AND `iacCostEstimator: () => "history" | "infracost"` go through `connectors/lazy-mesh/mesh/ctor-args.ts` and `connectors/lazy-mesh/mesh.ts` (both `LazyConnectorMesh` and `createLazyConnectorMesh`'s inline options type), as `iacCostContext` does; both are stored on `LazyConnectorMesh`, `iacHost()` passes them to `withCostReaders(this.iacRunner, { costContext, infracost: iacInfracost?.run, costEstimator: iacCostEstimator })`, and `disconnect()` calls `killAll()`.
    - **Sandbox runner:** `SchedulerWithMeshOpts` (`platform/assemble/scheduler-mesh-opts.ts`) takes the `sandboxRunner` in place of `userMcpCanConfine`; `scheduler-mesh.ts` derives `userMcpCanConfine` from it. `platform/assemble.ts` changes one line for one line (net-zero). `test/helpers/scheduler-mesh-harness.ts` (which passes `userMcpCanConfine: () => null` to `scheduler-mesh.test.ts`) passes a fake runner instead.
@@ -154,9 +158,8 @@ Every failure becomes the field's reason; the approval itself never changes.
 
 **Files:**
 - `config/iac-toml.ts` (+ test), `config/config-explain.ts` (net-zero);
-- `egress/iac-cost-egress.ts` (+ test), `egress/egress-source-type.ts` (+ a rationale line) + `egress/egress-source-type.test.ts` (the pinned fifteen-member array becomes sixteen; `isMarkerSourceType("iac_cost") === false`), `egress/egress-coverage.ts` (`iac_cost: "none"`) + `egress-coverage.test.ts`, `cli/src/commands/prove.ts` label + `prove.test.ts`'s mirrored `CLASSES`;
+- `egress/iac-cost-egress.ts` (+ test), `egress/egress-source-type.ts` (+ a rationale line) + `egress/egress-source-type.test.ts` (the pinned fifteen-member array becomes sixteen; `isMarkerSourceType("iac_cost") === false`), `egress/egress-coverage.ts` (`iac_cost: "none"`) + `egress-coverage.test.ts`, `cli/src/commands/prove.ts` label + `prove.test.ts`'s mirrored `CLASSES` (the file is baselined at 668: net-zero, or the check moves to a new sibling test file); `egress/egress-boot-marker.test.ts` (its `RICH_COVERAGE: CoverageVector`, the pinned serialized `sourceId`, the merged `coverageForWindow` object, and the all-classes coverage string gain `iac_cost`);
 - `connectors/iac-plan-scrub.ts` (+ test);
-- 
 - `scripts/structure-audit/invariants/spawn-vault-db-identity.ts` (`PLATFORM_VAULT_KEYS`), `audit/format-audit-payload.ts` (+ test).
 
 - [ ] Tests first:
@@ -175,6 +178,10 @@ Every failure becomes the field's reason; the approval itself never changes.
     - `resource_changes` not an array, or a `child_modules` that is not an array → null;
     - bad JSON → null.
   - The scrubber's fail-closed cases:
+    - `generated_config`, `importing`, `after_identity` and an unknown `change` key are gone;
+    - `"constant_value": { "references": ["secret"] }` leaves no `secret`;
+    - `module_calls.<name>.source` is gone;
+    - an unknown top-level key under `planned_values` or `prior_state.values` is gone;
     - a mask/value container mismatch, or a scalar mask `"true"` → value nulled;
     - a `__proto__`-keyed mask is not matched;
     - `count_expression`, `for_each_expression`, `checks` and an unknown future field in `configuration` are gone;
@@ -219,6 +226,7 @@ Every failure becomes the field's reason; the approval itself never changes.
     - each field;
     - null past/diff → total only;
     - null total → reason;
+    - a negative diff `"-42.50"` prints `-$42.50/month`, never `$-42.50` or `+-42.50`;
     - non-USD;
     - unsupported resources;
     - version other than `0.2` → reason;
@@ -234,7 +242,7 @@ Every failure becomes the field's reason; the approval itself never changes.
 - `connectors/lazy-mesh/mesh/ctor-args.ts`, `connectors/lazy-mesh/mesh.ts`;
 - `platform/assemble/scheduler-mesh-opts.ts`, `platform/assemble/scheduler-mesh.ts`, `platform/assemble.ts` (net-zero) (+ the mesh wiring test);
 - `test/helpers/scheduler-mesh-harness.ts`; new sibling test files beside the baselined `registry.test.ts` and `mesh.test.ts`;
-- `egress-coverage.ts` raise to `per-run` + `egress-coverage.test.ts` + `i29-egress-ledger.test.ts`.
+- `egress-coverage.ts` raise to `per-run` + `egress-coverage.test.ts` + `i29-egress-ledger.test.ts` + `egress/egress-boot-marker.test.ts` (the pinned `THIS_BINARY_COVERAGE` serialization) + `iac-host-cost.test.ts` (the `withCostReaders` rename).
 
 - [ ] Tests first:
   - With `history`: no field and no runner call. Likewise for `driftCheck`, a refresh-only row and a no-change plan.
@@ -276,3 +284,4 @@ Every failure becomes the field's reason; the approval itself never changes.
 - Non-binding suggestions taken: the one-shot I15 note, the run directories beside `iac-runs` with a sweep, the 8 MiB cap, the static-rule traps written into the steps, the D22 row, `killAll` on shutdown, the `ico-` pattern, the hex run id, and the two-line config-explain offset.
 - Round 2 (Antigravity, CHANGES REQUIRED): five binding findings applied: (1) the scrubber covers `child_modules`, `prior_state.values`, and strips `configuration` literals (`provider_config`, module variables/outputs, provisioners, every `constant_value`), with a depth cap and shape fail-closed; (2) the run root is `dirname(paths.sandboxDir)/iac-cost-runs` (no `cacheDir`); (3) a per-approval `costEstimator()` on the host and a `{ run, killAll }` handle through the mesh; (4) the change gate is captured before `withCostField`; (5) the baselined test files and `scheduler-mesh-harness.ts`. Non-binding taken: `--project-name plan` and an accurate run-event summary, the `ico-` lookarounds + generator, `installEnv` naming, the near-ceiling notes, stderr drained, `Object.hasOwn`, the variable count.
 - Round 3 (Antigravity, CHANGES REQUIRED): three binding findings applied: (1) `configuration` is allowlisted (`root_module` → `resources`/`module_calls` structural fields + `references`-only expressions at any depth), the mask/value mismatch and scalar masks fail closed with `Object.hasOwn`, depth caps on every recursion, a wider shape fail-closed list; (2) `costEstimator` threaded through `withCostReaders`, `ctor-args.ts`, `mesh.ts`; (3) `egress-source-type.test.ts` in Task 1. Non-binding taken: args local for D10-spawn, the D22 row in Task 2, the run-event wording, `prove.test.ts`, the `changeCount` gate, the requirements sibling dropped.
+- Round 4 (Antigravity, CHANGES REQUIRED): two binding findings applied: (1) `resource_changes[].change`, `planned_values` and `prior_state.values` are allowlisted (`generated_config`, `importing` and identities dropped), and `constant_value` is dropped whole, never walked; (2) `egress-boot-marker.test.ts` is in Tasks 1 and 3, and `prove.test.ts` is noted as baselined. Non-binding taken: the envfile and run-event facts, `source` dropped, the stale wording, `iac-host-cost.test.ts`, the undefined-runner return, the retrying `rmSync`, the negative-diff test.
