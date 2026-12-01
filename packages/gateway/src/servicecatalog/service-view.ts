@@ -125,10 +125,9 @@ function declaredDrafts(db: Database): Map<string, Draft> {
     let repos: string[] = [];
     let catalogRef: string | null = null;
     try {
-      const meta = JSON.parse(r.metadata ?? "{}") as Record<string, unknown>;
-      const raw = meta["repos"];
+      const raw = (JSON.parse(r.metadata ?? "{}") as Record<string, unknown>)["repos"];
       if (Array.isArray(raw)) repos = raw.filter((u): u is string => typeof u === "string");
-      const ref = meta["catalog_ref"];
+      const ref = (JSON.parse(r.metadata ?? "{}") as Record<string, unknown>)["catalog_ref"];
       if (typeof ref === "string") catalogRef = normalizeCatalogRef(ref);
     } catch {
       // An unreadable row still lists the service, with no repos.

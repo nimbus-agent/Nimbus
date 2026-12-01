@@ -1883,11 +1883,11 @@ stale_after_days = 90
 Your services, from the local index only (Phase 8 S1d-1): every service declared in `nimbus.toml` (`[ci.service.<id>]` / `[metrics.dora.<id>]`), and every Backstage Component found in a `catalog-info.yaml` of a fetched repository.
 
 ```bash
-nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|catalog-info|CODEOWNERS] [--limit N] [--json]
+nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|backstage|catalog-info|CODEOWNERS] [--limit N] [--json]
 nimbus services show <id> [--json]
 ```
 
-Each owner is printed with where it came from: a `catalog-info.yaml` Component's `spec.owner` first, else the catch-all rules of the repository's CODEOWNERS. A declared service whose repositories have not been fetched yet shows `— (CODEOWNERS not fetched)`, not "none" (an unreachable repository shows `— (repo files could not be fetched)` with the reason in `show`, and a Bitbucket-only service `— (CODEOWNERS is read only from GitHub and GitLab)`); the repository files are fetched by the GitHub and GitLab syncs (at most every six hours per repository), and the list ends with how many declared services are still waiting. `--owned-by` matches case-insensitively; a Backstage group can be named in full (`group:default/payments-team`) or short (`payments-team`, read as `group:default/payments-team`), a user as `user:<name>`, and a CODEOWNERS owner exactly as written (`@acme/payments`). `--declared` lists only `nimbus.toml` services; `--source` only services with a field from that source. A list cut by `--limit` says `showing N of M`. `show` of an unknown id exits 1.
+Each owner is printed with where it came from: a Backstage server's Component (`nimbus connector auth backstage`, Phase 8 S1c) first, then a `catalog-info.yaml` Component's `spec.owner`, else the catch-all rules of the repository's CODEOWNERS. A declared service whose repositories have not been fetched yet shows `— (CODEOWNERS not fetched)`, not "none" (an unreachable repository shows `— (repo files could not be fetched)` with the reason in `show`, and a Bitbucket-only service `— (CODEOWNERS is read only from GitHub and GitLab)`); the repository files are fetched by the GitHub and GitLab syncs (at most every six hours per repository), and the list ends with how many declared services are still waiting. `--owned-by` matches case-insensitively; a Backstage group can be named in full (`group:default/payments-team`) or short (`payments-team`, read as `group:default/payments-team`), a user as `user:<name>`, and a CODEOWNERS owner exactly as written (`@acme/payments`). `--declared` lists only `nimbus.toml` services; `--source` only services with a field from that source. A list cut by `--limit` says `showing N of M`. `show` of an unknown id exits 1. A Backstage Component is matched to a declared service by `catalog_ref = "[kind:][namespace/]name"` in `[ci.service.<id>]` / `[metrics.dora.<id>]` (kind defaults to `component`, namespace to `default`), else by name for a service with no `catalog_ref`; `show` prints `catalog_ref:`. A Backstage-only Component is its own service, named `<namespace>/<name>` when its name is taken.
 
 ### `nimbus statuspage draft`
 
@@ -3880,6 +3880,7 @@ nimbus connector auth iac            # IaC CLIs (enable flag)
 # Observability / incident
 nimbus connector auth pagerduty      # API token; --username <email> (or env NIMBUS_PAGERDUTY_FROM_EMAIL) = a PagerDuty user's e-mail, the From header of incident writes
 nimbus connector auth grafana        # URL + API token
+nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https or http to this machine; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL
 nimbus connector auth newrelic       # API key + account id
 nimbus connector auth datadog        # API key + app key + site
