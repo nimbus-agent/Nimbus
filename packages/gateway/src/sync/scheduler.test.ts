@@ -1444,6 +1444,8 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
       expect(runs).toBe(0);
 
       await ctx.vault.set("snowflake.account", "acct");
+      // Since Phase 8 S4b the MCP connector also needs its own token.
+      await ctx.vault.set("snowflake.oauth_token", "t");
       await sched.forceSync("snowflake");
       await sched.stop();
       expect(runs).toBe(1);

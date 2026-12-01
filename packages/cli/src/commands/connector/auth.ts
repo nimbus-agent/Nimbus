@@ -149,6 +149,7 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     "sentry",
     "newrelic",
     "datadog",
+    "snowflake",
   ]);
   if (vaultPatServices.has(res.serviceId)) {
     console.log("Credential: stored in the OS vault (no OAuth scopes).");

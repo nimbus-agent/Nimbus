@@ -13,6 +13,7 @@ import {
   applySentryConnectorAuth,
   applyStatsigConnectorAuth,
 } from "./auth-appliers-observability.ts";
+import { applySnowflakeConnectorAuth } from "./auth-appliers-snowflake.ts";
 import {
   applyBitbucketConnectorAuth,
   applyCircleciConnectorAuth,
@@ -88,6 +89,14 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
+  snowflake: (p, f) =>
+    applySnowflakeConnectorAuth(p, {
+      ...(f.snowflakeAccount === undefined ? {} : { account: f.snowflakeAccount }),
+      ...(f.username === undefined ? {} : { user: f.username }),
+      ...(f.snowflakePrivateKeyFile === undefined
+        ? {}
+        : { privateKeyFile: f.snowflakePrivateKeyFile }),
+    }),
   sentry: (p, f) => {
     const seFlags: { sentryOrg?: string; sentryUrl?: string } = {};
     if (f.sentryOrg !== undefined) {

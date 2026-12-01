@@ -28,6 +28,7 @@ export const COST_SYNC_SERVICES: ReadonlySet<string> = new Set([
   "azure_billing",
   "gcp_billing",
   "bigquery_jobs",
+  "snowflake_usage",
 ]);
 
 export interface CostSyncCapabilities {

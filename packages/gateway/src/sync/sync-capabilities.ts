@@ -81,6 +81,7 @@ export const SHARED_CREDENTIAL_GRANTS = {
   azure_billing: ["azure"],
   gcp_billing: ["gcp"],
   bigquery_jobs: ["gcp"],
+  snowflake_usage: ["snowflake"],
   athena: ["aws"],
   cloudwatch: ["aws"],
   sagemaker: ["aws"],

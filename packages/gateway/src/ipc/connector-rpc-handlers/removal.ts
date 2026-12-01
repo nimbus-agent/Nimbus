@@ -5,7 +5,10 @@ import {
   MICROSOFT_CONNECTOR_SERVICES,
   normalizeConnectorServiceId,
 } from "../../connectors/connector-catalog.ts";
-import { clearConnectorVaultSecretKeys } from "../../connectors/connector-secrets-manifest.ts";
+import {
+  clearConnectorVaultSecretKeys,
+  clearSnowflakeUsageVaultKeys,
+} from "../../connectors/connector-secrets-manifest.ts";
 import {
   ALL_GOOGLE_OAUTH_VAULT_KEYS,
   clearOAuthVaultIfProviderUnused,
@@ -93,6 +96,7 @@ function unregisterConnectorFromSyncScheduler(
     syncScheduler.unregister("gcp_billing");
     syncScheduler.unregister("bigquery_jobs");
   }
+  if (id === "snowflake") syncScheduler.unregister("snowflake_usage");
   syncScheduler.unregister(id);
 }
 
@@ -118,6 +122,8 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
     itemsDeleted += localIndex.removeConnectorIndexData("gcp_billing");
     itemsDeleted += localIndex.removeConnectorIndexData("bigquery_jobs");
   }
+  // Phase 8 S4b: the Snowflake usage lines go with the Snowflake connector (its keys are in snowflake's manifest).
+  if (id === "snowflake") itemsDeleted += localIndex.removeConnectorIndexData("snowflake_usage");
   itemsDeleted += localIndex.removeConnectorIndexData(id);
   return itemsDeleted;
 }
@@ -214,6 +220,7 @@ export async function handleConnectorRemove(
     if (normalizedBuiltin !== null) {
       vaultKeys.push(...(await clearConnectorVaultSecretKeys(vault, normalizedBuiltin)));
     }
+    if (id === "snowflake_usage") vaultKeys.push(...(await clearSnowflakeUsageVaultKeys(vault)));
   } catch (removeErr) {
     await restoreGoogleAndMicrosoftOAuthBackups(vault, googleOAuthBackup, microsoftOAuthBackup);
     throw removeErr;
@@ -239,6 +246,8 @@ export async function resumePendingRemovals(
       if (normalizedBuiltin !== null) {
         await clearConnectorVaultSecretKeys(vault, normalizedBuiltin); // NOSONAR S9382: sequential by design - each pending removal completes (index, OAuth, secrets, intent) before the next one's provider-unused check
       }
+      if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
+      if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
       clearRemoveIntent(db, serviceId);
       completed.push(serviceId);
     } catch {

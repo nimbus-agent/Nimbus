@@ -50,6 +50,31 @@ async function isGcpCredentialConfigured(vault: NimbusVault): Promise<boolean> {
   return auth !== null && (project?.trim() ?? "") !== "";
 }
 
+const nonBlank = (v: string | null | undefined): boolean => v != null && v.trim() !== "";
+
+/** Phase 8 S4b: `snowflake_usage` signs its JWT from all three key-pair keys. */
+async function isSnowflakeKeyPairConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["account", "user", "private_key"] as const).map((k) =>
+      readConnectorSecret(vault, "snowflake", k),
+    ),
+  );
+  return values.every(nonBlank);
+}
+
+/**
+ * The MCP `snowflake` connector needs the account and its own token (`oauth_token` or `key_pair_jwt`); the key pair
+ * `snowflake_usage` stores (S4b) also writes the account, so the any-key rule would call it configured on that alone.
+ */
+async function isSnowflakeMcpConfigured(vault: NimbusVault): Promise<boolean> {
+  const [account, oauth, jwt] = await Promise.all(
+    (["account", "oauth_token", "key_pair_jwt"] as const).map((k) =>
+      readConnectorSecret(vault, "snowflake", k),
+    ),
+  );
+  return nonBlank(account) && (nonBlank(oauth) || nonBlank(jwt));
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
@@ -196,6 +221,8 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.
   gcp_billing: isGcpCredentialConfigured,
   bigquery_jobs: isGcpCredentialConfigured,
+  snowflake_usage: isSnowflakeKeyPairConfigured,
+  snowflake: isSnowflakeMcpConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };
