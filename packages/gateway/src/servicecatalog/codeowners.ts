@@ -147,22 +147,32 @@ export function parseCodeowners(
   return { rules, skipped };
 }
 
+/** After a `*`: every position from the smallest reachable one on, expanded once, not once per position. */
+function starStep(reach: ReadonlySet<number>, length: number): Set<number> {
+  const next = new Set<number>();
+  for (let k = Math.min(...reach); k <= length; k++) next.add(k);
+  return next;
+}
+
+/** After a literal character or `?`: the positions one past a match. */
+function charStep(reach: ReadonlySet<number>, seg: readonly string[], ch: string): Set<number> {
+  const next = new Set<number>();
+  for (const j of reach) {
+    if (j < seg.length && (ch === "?" || seg[j] === ch)) next.add(j + 1);
+  }
+  return next;
+}
+
 /** `*` (any run inside a segment) and `?` (one character) against one path segment, by code point. */
 function globSegment(pattern: string, segment: string): boolean {
   const seg = Array.from(segment);
   let reach = new Set<number>([0]);
+  let prev = "";
   for (const ch of pattern) {
-    const next = new Set<number>();
-    if (ch === "*") {
-      // Every position from the smallest reachable one on: expanded once, not once per position.
-      for (let k = Math.min(...reach); k <= seg.length; k++) next.add(k);
-      reach = next;
-      continue;
-    }
-    for (const j of reach) {
-      if (j < seg.length && (ch === "?" || seg[j] === ch)) next.add(j + 1);
-    }
-    reach = next;
+    // A run of `*` matches exactly what one `*` does; the extra ones are skipped, not expanded.
+    if (ch === "*" && prev === "*") continue;
+    prev = ch;
+    reach = ch === "*" ? starStep(reach, seg.length) : charStep(reach, seg, ch);
     if (reach.size === 0) return false;
   }
   return reach.has(seg.length);

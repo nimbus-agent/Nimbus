@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { createTool } from "@mastra/core/tools";
 
 import { asRecord } from "../connectors/unknown-record.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { findDirectoryEntity, findFileEntity, ownersOf } from "../ownership/ownership-store.ts";
-import { resolveOwnershipPath } from "../ownership/ownership-target.ts";
+import { directoryOnDisk, resolveOwnershipPath } from "../ownership/ownership-target.ts";
 import { lookupFileOwner } from "../servicecatalog/file-owner-lookup.ts";
 import { withheld } from "./oncall-now-tool.ts";
 
@@ -38,6 +39,7 @@ export function createWhoOwnsTool(deps: {
   readonly localIndex: LocalIndex;
   readonly roots: () => readonly string[];
   readonly exists?: (p: string) => boolean;
+  readonly isDirectory?: (p: string) => boolean | null;
 }) {
   return createTool({
     id: "who_owns",
@@ -58,7 +60,11 @@ export function createWhoOwnsTool(deps: {
         const db = deps.localIndex.getDatabase();
         const file = findFileEntity(db, resolved.repoRoot, resolved.relPath);
         const entity = file ?? findDirectoryEntity(db, resolved.repoRoot, resolved.relPath);
-        const kind = file === null ? "directory" : "file";
+        // The filesystem decides file or directory; blame covers only some files (ignore globs).
+        const onDisk = (deps.isDirectory ?? directoryOnDisk)(
+          join(resolved.repoRoot, resolved.relPath),
+        );
+        const kind = (onDisk ?? file === null) ? "directory" : "file";
         const a = lookupFileOwner(db, resolved.repoRoot, resolved.relPath, kind);
         const authorship = (entity === null ? [] : ownersOf(db, entity.id))
           .slice(0, AUTHORSHIP_TOP)

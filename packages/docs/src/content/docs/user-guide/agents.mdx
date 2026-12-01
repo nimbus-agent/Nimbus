@@ -261,7 +261,9 @@ For a file or directory, a separate **CODEOWNERS** section shows the owners
 the repository's CODEOWNERS assigns (with the rule's line), or says why there
 is no answer — not fetched yet, no CODEOWNERS, no matching rule, a repository
 no declared service lists — and the service line names the service's owners.
-`nimbus ask "who owns <file>?"` uses the same lookup.
+`nimbus ask "who owns <file>?"` uses the same lookup, through the `who_owns` tool, which is
+offered only when a remote model vendor is configured: with `[llm].prefer_local` the local
+router has no tools, so `nimbus ask` cannot reach this lookup and `nimbus owners` is the way.
 
 ```bash
 nimbus owners

@@ -94,6 +94,7 @@ describe("CODEOWNERS in nimbus owners", () => {
       owners: ["@acme/payments", "@alice"],
       file: ".github/CODEOWNERS",
       line: 2,
+      lines: [2],
     });
     const text = renderOwnership(brief);
     expect(text).toContain("### CODEOWNERS — .github/CODEOWNERS");
@@ -248,5 +249,30 @@ describe("final review fixes (render)", () => {
     expect(renderOwnership(brief)).toContain(
       "### Rolls up to one of several services: alpha, beta (the repository is bound to more than one)",
     );
+  });
+});
+
+describe("PR review fixes (owners)", () => {
+  test("a file with no blame entity is still matched as a file (filesystem kind)", async () => {
+    await seed(["* @all", "/src/* @payments"].join(NL));
+    const brief = await runOwnership(
+      { path: "src/new.ts" },
+      ctx(),
+      alwaysExists,
+      (p) => !p.endsWith(".ts"),
+    );
+    expect(brief.codeowners).toMatchObject({ status: "found", owners: ["@payments"] });
+  });
+
+  test("several contributing lines render as lines", () => {
+    expect(
+      codeownersLine({
+        status: "found",
+        owners: ["@all", "@docs"],
+        file: "CODEOWNERS",
+        line: 3,
+        lines: [1, 3],
+      }),
+    ).toBe("@all, @docs (CODEOWNERS lines 1, 3)");
   });
 });

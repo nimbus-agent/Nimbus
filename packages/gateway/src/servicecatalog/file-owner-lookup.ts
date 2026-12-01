@@ -19,7 +19,10 @@ export type CodeownersAnswer =
       readonly status: "found";
       readonly owners: readonly string[];
       readonly file: string;
+      /** The deciding rule's line (the last contributing section's, or the unowning rule's). */
       readonly line: number;
+      /** Every contributing section's rule line, in section order (one entry for GitHub). */
+      readonly lines: readonly number[];
     }
   | { readonly status: "no_match"; readonly file: string }
   | { readonly status: "fetch_failed"; readonly detail: string }
@@ -89,7 +92,9 @@ function codeownersFor(db: Database, repoUrn: string, relPath: string): Codeowne
     match.owners.length > 0 && lastContributing >= 0
       ? (match.lines[lastContributing] as number)
       : (match.lines[match.lines.length - 1] as number);
-  return { status: "found", owners: match.owners, file: file.path, line };
+  const contributing = match.lines.filter((_, i) => match.contributed[i] === true);
+  const lines = match.owners.length > 0 && contributing.length > 0 ? contributing : [line];
+  return { status: "found", owners: match.owners, file: file.path, line, lines };
 }
 
 /** A service in the service view (matched case-insensitively, shown as declared), with its owners. */
