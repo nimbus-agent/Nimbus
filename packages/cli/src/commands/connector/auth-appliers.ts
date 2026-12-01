@@ -5,6 +5,7 @@ import {
   applyIacConnectorAuth,
   applyKubernetesConnectorAuth,
 } from "./auth-appliers-cloud.ts";
+import { applyCloudhealthConnectorAuth } from "./auth-appliers-cloudhealth.ts";
 import {
   applyBackstageConnectorAuth,
   applyDatadogConnectorAuth,
@@ -89,6 +90,7 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
+  cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
   snowflake: (p, f) =>
     applySnowflakeConnectorAuth(p, {
       ...(f.snowflakeAccount === undefined ? {} : { account: f.snowflakeAccount }),

@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  cloudhealth: m(
+    "CloudHealth",
+    "cloud",
+    "AWS cost lines from your CloudHealth daily cost report, per account and service",
+  ),
   databricks_usage: m(
     "Databricks usage attribution",
     "cloud",

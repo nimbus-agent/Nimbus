@@ -30,6 +30,7 @@ export const COST_SYNC_SERVICES: ReadonlySet<string> = new Set([
   "bigquery_jobs",
   "snowflake_usage",
   "databricks_usage",
+  "cloudhealth",
 ]);
 
 export interface CostSyncCapabilities {

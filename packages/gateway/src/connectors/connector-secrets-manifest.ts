@@ -34,6 +34,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   bigquery_jobs: [],
   snowflake_usage: [],
   databricks_usage: [],
+  cloudhealth: ["cloudhealth.api_key"],
   // API token pair first; `username` + `app_password` are the deprecated fallback (Atlassian removed app passwords 2026-07-28).
   bitbucket: [
     "bitbucket.email",

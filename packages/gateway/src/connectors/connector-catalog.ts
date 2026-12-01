@@ -27,6 +27,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "bigquery_jobs",
   "snowflake_usage",
   "databricks_usage",
+  "cloudhealth",
   "gitlab",
   "bitbucket",
   "bitbucket_billing",
@@ -186,6 +187,7 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   bigquery_jobs: 24 * 60 * MIN1,
   snowflake_usage: 24 * 60 * MIN1,
   databricks_usage: 24 * 60 * MIN1,
+  cloudhealth: 24 * 60 * MIN1,
   gitlab: MIN1,
   bitbucket: MIN1,
   // Phase 7 slice 9: Bitbucket Pipelines minutes, daily.

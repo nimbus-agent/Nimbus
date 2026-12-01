@@ -3,6 +3,7 @@
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { pickBitbucketCredential } from "./bitbucket-credential.ts";
+import { cloudhealthProbe } from "./cloudhealth-credential-probe.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
@@ -113,6 +114,7 @@ export const FULL_CREDENTIAL_PROBES: Partial<
   >
 > = {
   snowflake: snowflakeProbe,
+  cloudhealth: cloudhealthProbe,
 };
 
 export function hasCredentialProbe(serviceId: ConnectorServiceId): boolean {

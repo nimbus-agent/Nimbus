@@ -30,6 +30,7 @@ describe("registerFinopsSyncables", () => {
       "github_billing",
       "openai_billing",
       "anthropic_billing",
+      "cloudhealth",
       "gitlab_billing",
       "bitbucket_billing",
       "jenkins_billing",

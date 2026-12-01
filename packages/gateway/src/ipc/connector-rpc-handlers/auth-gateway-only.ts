@@ -3,6 +3,7 @@
 // Snowflake key-pair auth for usage attribution (S4b). One map, so `auth.ts` (baselined) takes one entry.
 
 import { connectorAuthBackstage } from "./auth-backstage.ts";
+import { connectorAuthCloudhealth } from "./auth-cloudhealth.ts";
 import { connectorAuthSnowflake } from "./auth-snowflake.ts";
 import { connectorAuthStatsig } from "./auth-statsig.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
@@ -11,8 +12,10 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   readonly backstage: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly statsig: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly snowflake: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+  readonly cloudhealth: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
 } = {
   backstage: connectorAuthBackstage,
   statsig: connectorAuthStatsig,
   snowflake: connectorAuthSnowflake,
+  cloudhealth: connectorAuthCloudhealth,
 };
