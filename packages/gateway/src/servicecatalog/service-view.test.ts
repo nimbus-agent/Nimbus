@@ -323,7 +323,14 @@ describe("S1b review: dialect-aware CODEOWNERS", () => {
         detail: null,
         fetchedAt: 1,
       },
-      { path: "CODEOWNERS", status: "found", content: "* @root", sizeBytes: 7, detail: null, fetchedAt: 1 },
+      {
+        path: "CODEOWNERS",
+        status: "found",
+        content: "* @root",
+        sizeBytes: 7,
+        detail: null,
+        fetchedAt: 1,
+      },
     ]);
     const v = byId(buildServiceViews(db), "pay");
     expect(v?.owners).toEqual([]);
