@@ -19,9 +19,8 @@ describe("cloudhealthProbe (Phase 8 S5a-4)", () => {
     const f = fetcher(() => new Response(JSON.stringify({ links: {} }), { status: 200 }));
     expect(await cloudhealthProbe({ api_key: "k-123" }, f.fetch)).toEqual({ kind: "valid" });
     expect(f.seen[0]?.url).toBe("https://chapi.cloudhealthtech.com/olap_reports");
-    expect((f.seen[0]?.init?.headers as Record<string, string>)["Authorization"]).toBe(
-      "Bearer k-123",
-    );
+    const headers = (f.seen[0]?.init?.headers ?? {}) as Record<string, string>;
+    expect(headers["Authorization"]).toBe("Bearer k-123");
     expect(f.seen[0]?.init?.redirect).toBe("manual");
   });
 
