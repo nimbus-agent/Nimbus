@@ -25,6 +25,7 @@ import {
   handleOncall,
   handleStandup,
 } from "./agents-rpc/handlers-core.ts";
+import { handleExcellence } from "./agents-rpc/handlers-excellence.ts";
 import {
   handleConflicts,
   handleGhost,
@@ -55,6 +56,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.changelog": handleChangelog,
   "agents.standup": handleStandup,
   "agents.oncall": handleOncall,
+  "agents.excellence": handleExcellence,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
   "agents.huddle": handleHuddle,
@@ -188,6 +190,9 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // builds a dossier on every indexed person, nightly, unattended", which no current consent surface
   // covers. No sweep enumerator returns person-shaped subjects, and this stays deferred for that reason.
   "agents.negotiate": "deferred",
+  // Phase 8 S6: a pure read, but a fleet digest needs an extractor and `fleet-digest-extractors.ts`
+  // is at its file-size cap; deferred until that file is split.
+  "agents.excellence": "deferred",
   "agents.catchup": "eligible",
   // Eligible, and the identity question is what makes that a real decision rather than a
   // default. A fleet run is unattended, so `resolveSelfPerson`'s git leg spawns `git config

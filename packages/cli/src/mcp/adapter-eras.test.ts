@@ -42,7 +42,7 @@ const RECORDED = JSON.parse(
 ) as ListedTool[];
 
 /** Tools added after the record was made. Each is listed here by name, on purpose. */
-const ADDED_SINCE_THE_RECORD: readonly string[] = [];
+const ADDED_SINCE_THE_RECORD: readonly string[] = ["getServiceExcellence"];
 
 const UNUSED_DEPS: AdapterDeps = {
   getClient: () => Promise.reject(new Error("tools/list reaches no gateway")),
@@ -139,7 +139,7 @@ describe("tools/list equals what the upstream MCP SDK 1.32.0 listed", () => {
       ({ execution: _execution, ...rest }) => rest,
     );
     expect(RECORDED.every((t) => t.execution !== undefined)).toBe(true);
-    expect(listed).toEqual(expected);
+    expect(listed.filter((t) => !ADDED_SINCE_THE_RECORD.includes(t.name))).toEqual(expected);
   });
 });
 

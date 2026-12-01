@@ -56,7 +56,7 @@ test("no agent tool exposes a timeout parameter to the calling model", () => {
   }
 });
 
-test("all eleven async agents are registered, and preflight is not", () => {
+test("all twelve async agents are registered, and preflight is not", () => {
   const names = AGENT_TOOL_SPECS.map((s) => s.name).sort();
   expect(names).toEqual(
     [
@@ -70,6 +70,7 @@ test("all eleven async agents are registered, and preflight is not", () => {
       "getCatchup",
       "getGlossary",
       "getPeerContext",
+      "getServiceExcellence",
       "getTeamHuddle",
     ].sort(),
   );
@@ -391,6 +392,12 @@ const AGENTS_RPC_ACCEPTED_KEYS: ReadonlyArray<{
     method: "agents.huddle",
     accepted: ["sinceMs", "namespace", "namespaces"],
     args: { namespace: "team" },
+  },
+  {
+    tool: "getServiceExcellence",
+    method: "agents.excellence",
+    accepted: ["service", "team", "windowDays"],
+    args: { service: "pay", team: "@acme/pay", windowDays: 14 },
   },
   {
     tool: "findOwners",

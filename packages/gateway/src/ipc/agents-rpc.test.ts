@@ -1031,8 +1031,8 @@ describe("dispatchAgentsRpc — agents.negotiate", () => {
 });
 
 describe("the externally-invokable agent set", () => {
-  test("the external agent set is exactly twelve and excludes the six", () => {
-    expect(EXTERNAL_AGENT_NAMES).toHaveLength(12);
+  test("the external agent set is exactly thirteen and excludes the six", () => {
+    expect(EXTERNAL_AGENT_NAMES).toHaveLength(13);
     for (const excluded of [
       "preflight",
       "premortem",
@@ -1047,15 +1047,15 @@ describe("the externally-invokable agent set", () => {
   });
 
   test("resolveExternalAgentMethod does not resolve prototype keys", () => {
-    expect(resolveExternalAgentMethod("constructor")).toBeNull();
-    expect(resolveExternalAgentMethod("toString")).toBeNull();
+    for (const k of ["constructor", "toString"]) expect(resolveExternalAgentMethod(k)).toBeNull();
   });
 
-  test("is exactly the twelve asynchronous, non-preflight, non-premortem agents", () => {
+  test("is exactly the thirteen asynchronous, non-preflight, non-premortem agents", () => {
     expect([...EXTERNAL_AGENT_NAMES]).toEqual([
       "catchup",
       "conflicts",
       "decisions",
+      "excellence",
       "expert",
       "ghost",
       "glossary",

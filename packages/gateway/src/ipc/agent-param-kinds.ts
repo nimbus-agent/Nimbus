@@ -46,6 +46,7 @@ export const AGENT_PARAM_KINDS: Readonly<Record<string, Readonly<Record<string, 
     // This map is a COERCION table, not a validator; the requirement lives in `agents-rpc.ts`
     // with every other bound, exactly as this file's own doc comment says.
     oncall: Object.freeze({ incidentId: "string", service: "string", sinceMs: "number" }),
+    excellence: Object.freeze({ service: "string", team: "string", windowDays: "number" }),
     ownership: Object.freeze({ path: "string", service: "string" }),
     why: Object.freeze({ ref: "string", line: "number", prUrl: "string" }),
     glossary: Object.freeze({ term: "string", limit: "number" }),

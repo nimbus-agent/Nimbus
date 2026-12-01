@@ -251,6 +251,26 @@ const DEFS: readonly AgentToolDef[] = [
     build: (a) => withOptional({}, { path: optStr(a, "path"), service: optStr(a, "service") }),
   },
   {
+    tool: "getServiceExcellence",
+    agent: "excellence",
+    description:
+      "How the declared services are doing, read from the local index: the top 3 by recent change (merged PRs + deploys) with a DORA snapshot each, stale feature flags and open incidents. Pass `service` for one declared service or `team` for the services an owner owns (not both); `windowDays` is 1..90 (default 30). Every metric that cannot be measured says why instead of showing 0.",
+    schema: {
+      service: z.string().min(1).max(MAX_SERVICE_LEN).optional(),
+      team: z.string().min(1).max(256).optional(),
+      windowDays: z.number().int().min(1).max(90).optional(),
+    },
+    build: (a) =>
+      withOptional(
+        {},
+        {
+          service: optStr(a, "service"),
+          team: optStr(a, "team"),
+          windowDays: optNum(a, "windowDays"),
+        },
+      ),
+  },
+  {
     tool: "checkResourceUsage",
     agent: "janitor",
     description:
