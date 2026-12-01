@@ -7,6 +7,7 @@
  * fact — put such code in `core.ts` or `../mesh.ts`, which are gated normally.
  */
 import type { Database } from "bun:sqlite";
+import type { IacCostEstimator } from "../../../config/iac-toml.ts";
 import type { PlatformPaths } from "../../../platform/paths.ts";
 import type { SandboxPolicy } from "../../../platform/sandbox/sandbox-policy.ts";
 import type { AppContainerGrantRevoker } from "../../../platform/sandbox/win32-grant-revoke.ts";
@@ -17,6 +18,7 @@ import type { UserMcpConnectorRow } from "../../user-mcp-store.ts";
 import type { WriteDirDeps } from "../../write-dir-rules.ts";
 import type { CreateExtensionClient } from "../extension-slot.ts";
 import type { ExtensionSlotSource } from "../extension-slot-source.ts";
+import type { IacCostRunner } from "../iac-cost-runner.ts";
 import type { IacCostContext } from "../iac-host-cost.ts";
 import type { IacRunnerDeps } from "../iac-runner.ts";
 import type { DailyNoteGrantDeps } from "../obsidian-daily-note-grant.ts";
@@ -75,6 +77,10 @@ export interface LazyConnectorMeshOptions {
   iacRunnerDeps?: Partial<IacRunnerDeps>;
   /** Phase 8 S5b: the owner's cost history for a Terraform plan's resources, shown in the approval. */
   iacCostContext?: IacCostContext;
+  /** Phase 8 S5c: the sandboxed Infracost runner (`run` per approval, `killAll` at disconnect). */
+  iacInfracost?: Pick<IacCostRunner, "run" | "killAll">;
+  /** Phase 8 S5c: the owner's `[iac] cost_estimator`, read per approval. */
+  iacCostEstimator?: () => IacCostEstimator;
   /**
    * The sandbox runner's answer for a user MCP write-directory policy (`canConfine`). Absent
    * means it cannot be asked, and a server with a write directory is then never spawned.

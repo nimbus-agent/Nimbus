@@ -41,7 +41,7 @@ describe("boot marker", () => {
     expect(rows[0]?.sourceType).toBe("boot");
     expect(rows[0]?.method).toBe("egress.boot");
     expect(rows[0]?.sourceId).toBe(
-      "browser=per-run;chatops=per-call;http=per-call;iac_cost=none;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call",
+      "browser=per-run;chatops=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call",
     );
     // The marker participates in the chain like any other row.
     expect(verifyEgressChain(db).ok).toBe(true);
@@ -68,7 +68,7 @@ describe("boot marker", () => {
       peer: "none",
       registry: "per-call",
       tool: "per-call", // both non-none
-      iac_cost: "none", // the covering marker does not claim it
+      iac_cost: "per-run", // the covering marker's per-run is weaker than rich's per-call
     });
   });
 

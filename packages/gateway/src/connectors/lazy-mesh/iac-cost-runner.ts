@@ -8,7 +8,7 @@
 //   scrub the plan → resolve the binary → read the key → build the policy → `canConfine`
 // then: sweep stale run dirs → append the egress row (I29; a failure means no spawn) → write the
 // scrubbed copy → start the child (I1 env) → bound time and output → parse → remove the run dir.
-// The key reaches only the child's env: never a file, a reason, a log or the egress row.
+// The key reaches only the child's environment, never a file, a reason, a log or the egress row.
 import type { Database } from "bun:sqlite";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";

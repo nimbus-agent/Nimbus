@@ -38,7 +38,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;http=per-call;iac_cost=none;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -87,8 +87,8 @@ describe("coverage vector", () => {
       // reachable caller: `toolgen/toolgen-client.ts`'s `spawnGeneratedTool` wires
       // `ToolgenBroker.handleFetch` onto the spawned tool's stdio protocol.
       tool: "per-call",
-      // "none" until the Infracost runner is wired into the approval (Phase 8 S5c).
-      iac_cost: "none",
+      // "per-run", raised with the Infracost runner's wiring into the approval (Phase 8 S5c).
+      iac_cost: "per-run",
     });
   });
 
@@ -211,7 +211,7 @@ describe("coverage vector", () => {
       peer: "none",
       registry: "per-call",
       tool: "per-call", // both per-call
-      iac_cost: "none", // this binary does not claim it yet
+      iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
     });
   });
 

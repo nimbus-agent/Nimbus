@@ -16,7 +16,7 @@ import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
-import { type IacCostContext, withCostContext } from "./iac-host-cost.ts";
+import { type IacCostContext, withCostReaders } from "./iac-host-cost.ts";
 import { type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
 import { LAZY_MESH } from "./keys.ts";
 import type { LazyConnectorMeshOptions } from "./mesh/ctor-args.ts";
@@ -65,6 +65,8 @@ export class LazyConnectorMesh extends MeshExtensions {
   protected readonly spawnContext: MeshSpawnContext;
   private readonly iacRunner: IacRunner;
   private readonly iacCostContext: IacCostContext | undefined;
+  private readonly iacInfracost: LazyConnectorMeshOptions["iacInfracost"];
+  private readonly iacCostEstimator: LazyConnectorMeshOptions["iacCostEstimator"];
   private readonly iacPathDeps: IacPathDeps;
   protected readonly extensionSlots: ExtensionSlots;
 
@@ -121,6 +123,8 @@ export class LazyConnectorMesh extends MeshExtensions {
     const listRowsNow = (): readonly UserMcpConnectorRow[] => this.listUserMcpConnectors();
     this.iacPathDeps = buildIacPathDeps(paths, platform, listRowsNow);
     this.iacCostContext = options?.iacCostContext;
+    this.iacInfracost = options?.iacInfracost;
+    this.iacCostEstimator = options?.iacCostEstimator;
     this.iacRunner = new IacRunner({
       paths,
       vault,
@@ -151,7 +155,11 @@ export class LazyConnectorMesh extends MeshExtensions {
 
   /** The iac runner, for the dispatcher's bound-write capabilities (D2). */
   iacHost(): IacHost {
-    return withCostContext(this.iacRunner, this.iacCostContext);
+    return withCostReaders(this.iacRunner, {
+      costContext: this.iacCostContext,
+      infracost: this.iacInfracost?.run,
+      costEstimator: this.iacCostEstimator,
+    });
   }
 
   /** The filesystem facts the `enable iac` directory rule reads. */
@@ -318,6 +326,8 @@ export class LazyConnectorMesh extends MeshExtensions {
     this.extensionSlots.markAllStopped();
     // The IaC runner's per-run children are not in a slot: stop it too (kills them and waits, frees).
     const iacStopped = this.iacRunner.stop().catch(() => undefined);
+    // Phase 8 S5c: the one-shot Infracost children are not the runner's either.
+    this.iacInfracost?.killAll();
     await Promise.all(Array.from(this.lazySlots.keys(), (key) => this.stopLazyClient(key)));
     await iacStopped;
     try {
@@ -352,6 +362,8 @@ export function createLazyConnectorMesh(
     iacGrants?: () => IacGrants;
     k8sGrants?: () => readonly K8sGrant[];
     iacCostContext?: IacCostContext;
+    iacInfracost?: NonNullable<LazyConnectorMeshOptions["iacInfracost"]>;
+    iacCostEstimator?: NonNullable<LazyConnectorMeshOptions["iacCostEstimator"]>;
   },
 ): Promise<LazyConnectorMesh> {
   return Promise.try(() => new LazyConnectorMesh(paths, vault, options));

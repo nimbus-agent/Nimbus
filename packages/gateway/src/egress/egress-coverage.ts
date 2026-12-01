@@ -235,9 +235,10 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // an MCP client on either end (see that file's docstring for why). Per this file's own rule,
   // never ahead of that landing.
   tool: "per-call",
-  // Lands at "none" (Phase 8 S5c): `recordIacCostEgress` has no production caller until the
-  // Infracost runner is wired into the approval. Raised in that commit, never ahead of it.
-  iac_cost: "none",
+  // RAISED from "none" (Phase 8 S5c) in the commit that wired `recordIacCostEgress`'s one caller,
+  // `connectors/lazy-mesh/iac-cost-runner.ts`, into the Terraform approval. `per-run`: one row stands
+  // for every pricing request (and the one run event) a single `infracost breakdown` makes.
+  iac_cost: "per-run",
 };
 
 /**

@@ -556,21 +556,21 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // `recordToolEgress` its production caller — `toolgen/toolgen-broker.ts`'s brokered-fetch
     // handler, wired onto the spawned tool's stdio protocol by `toolgen-client.ts`'s
     // `spawnGeneratedTool`. Per this file's own rule, never ahead of that landing (I39).
-    // `registry` is the NINTH non-`none` class, `per-call`, RAISED in the same commit that gave
-    // `recordRegistryEgress` its production caller, `extensions/registry/registry-fetch.ts`, the
-    // one function that fetches registry bytes (static D22(h)).
-    // `peer`/`session` stay `none` until THEIR appenders land — raising an
-    // entry without a landed appender behind it is a review moment, not a test to re-bank. (An
-    // earlier version of this comment pointed to an `EgressCompleteness.tier` #1057 note in
-    // `egress/egress-verify.ts` for whoever landed the fifth class to read; that field existed and
-    // was removed in #1057 per `docs/CHANGELOG.md`'s 2026-08-11 entry — "`EgressCompleteness.tier`
-    // is gone; the coverage vector is the only claim" — so the pointer was stale, not fictional, and
-    // there was nothing left in that file to settle or re-defer.)
+    // `registry` (NINTH, `per-call`) and `iac_cost` (TENTH, `per-run`, Phase 8 S5c) were each RAISED in
+    // the commit that gave their appender its one production caller: `registry-fetch.ts` (D22(h)),
+    // `connectors/lazy-mesh/iac-cost-runner.ts` (D22 iac-cost).
+    // `peer`/`session` stay `none` until THEIR appenders land — raising an entry without a landed
+    // appender behind it is a review moment, not a test to re-bank. (An earlier version of this
+    // comment pointed to an `EgressCompleteness.tier` #1057 note in `egress/egress-verify.ts` for
+    // whoever landed the fifth class to read; that field existed and was removed in #1057 per
+    // `docs/CHANGELOG.md`'s 2026-08-11 entry ("the coverage vector is the only claim"), so the
+    // pointer was stale, not fictional, and there was nothing left there to settle or re-defer.)
     const claimed = COVERAGE_CLASSES.filter((c) => THIS_BINARY_COVERAGE[c] !== "none");
     expect([...claimed].sort()).toEqual([
       "browser",
       "chatops",
       "http",
+      "iac_cost",
       "mcp",
       "model",
       "registry",
