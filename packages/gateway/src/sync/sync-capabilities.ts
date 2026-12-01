@@ -43,6 +43,11 @@ import {
   type CostSyncCapabilities,
   refusingCostSyncCapabilities,
 } from "./cost-sync-capabilities.ts";
+import {
+  buildRepoFileSyncCapabilities,
+  type RepoFileSyncCapabilities,
+  refusingRepoFileSyncCapabilities,
+} from "./repo-file-capabilities.ts";
 
 /**
  * What a syncable may reach, in place of the raw `vault` and `db` handles it holds today.
@@ -90,7 +95,8 @@ function grantsFor(serviceId: ConnectorServiceId): readonly ConnectorServiceId[]
 }
 
 export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServiceId>
-  extends CostSyncCapabilities {
+  extends CostSyncCapabilities,
+    RepoFileSyncCapabilities {
   /**
    * Resolves `<serviceId>.<keyName>` against the vault. A syncable cannot name another service's
    * key: the prefix is applied here, not by the caller. The key TYPE stays service-specific, so
@@ -343,6 +349,8 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     },
     // The cost capabilities (Phase 7, static D24 `cost-line-confined`), each bound to this service.
     ...buildCostSyncCapabilities(deps.db, serviceId),
+    // The repo-file capabilities (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only.
+    ...buildRepoFileSyncCapabilities(deps.db, serviceId),
     replaceItemSet: (type, keepExternalIds, opts) =>
       replaceItemSetRows(deps.db, serviceId, type, keepExternalIds, opts),
     setChatReadMarkers: (markers, opts) => {
@@ -394,6 +402,7 @@ export function buildLocalOnlySyncCapabilities(
     // The db members above are bound to "github"; a local-only syncable must not inherit its snapshot.
     replaceWorkSnapshot: () => noCredentials("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(noCredentials),
+    ...refusingRepoFileSyncCapabilities(noCredentials),
     replaceItemSet: () => noCredentials("replaceItemSet"),
     setChatReadMarkers: () => noCredentials("setChatReadMarkers"),
   };
@@ -428,6 +437,7 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     pruneBlameForFile: () => refuse("pruneBlameForFile"),
     replaceWorkSnapshot: () => refuse("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(refuse),
+    ...refusingRepoFileSyncCapabilities(refuse),
     replaceItemSet: () => refuse("replaceItemSet"),
     setChatReadMarkers: () => refuse("setChatReadMarkers"),
     upsertItem: () => refuse("upsertItem"),

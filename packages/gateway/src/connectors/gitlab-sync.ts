@@ -1,6 +1,7 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { PR_FILES_PAGE_SIZE, runPrFilePass } from "../prfiles/pr-file-fetch.ts";
 import { mapGitlabMrFiles } from "../prfiles/pr-file-mapping.ts";
+import { runRepoFilePass } from "../servicecatalog/repo-file-fetch.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
@@ -21,6 +22,7 @@ import {
 } from "./_lib/gitlab/events.ts";
 import { syncGitlabPipelinesForIndexedProjects } from "./_lib/gitlab/pipelines.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
+import { gitlabRepoFileFetcher, gitlabRepoProbe } from "./repo-file-fetchers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "gitlab";
@@ -201,6 +203,39 @@ export function mrDiffsUrl(
 }
 
 /**
+ * The repo-file pass (Phase 8 S1b): CODEOWNERS and catalog-info.yaml of the GitLab repos declared
+ * services bind. Best effort like the MR changed-file pass below: a rate limit penalises the limiter
+ * and propagates; a 401/403 is an `error` row (no GitLab path maps a status to a credential failure);
+ * anything else warns. Then the rows of repos no declared service binds any more are dropped.
+ */
+async function runGitlabRepoFilePassBestEffort(
+  ctx: SyncContext,
+  pat: string,
+  apiBase: string,
+  now: number,
+): Promise<void> {
+  const gitlab = { apiBase, pat, fetchImpl: (url: string, init?: RequestInit) => fetch(url, init) };
+  try {
+    await runRepoFilePass({
+      provider: "gitlab",
+      due: ctx.repoFileDue(now),
+      nowMs: now,
+      tryAcquire: () => ctx.rateLimiter.tryAcquire(SERVICE_ID),
+      record: (urn, rows) => ctx.recordOwnRepoFiles(urn, rows),
+      fetch: gitlabRepoFileFetcher(gitlab),
+      probeRepo: gitlabRepoProbe(gitlab),
+    });
+    ctx.pruneUnboundRepoFiles();
+  } catch (err) {
+    if (err instanceof RateLimitError) {
+      ctx.rateLimiter.penalise("gitlab", Math.max(1000, err.retryAfter.getTime() - Date.now()));
+      throw err;
+    }
+    ctx.logger.warn({ service: SERVICE_ID }, "repo-file pass failed (non-fatal)");
+  }
+}
+
+/**
  * Mirrors `github-sync.ts`'s `runPrFilePassBestEffort` — same try/catch, same rethrow of
  * `RateLimitError`, same warn. GitLab MRs key as `<pathWithNamespace>!<iid>`, and a group path may
  * itself contain slashes, so the iid is parsed from AFTER the LAST `!`, not the first.
@@ -317,6 +352,7 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
       );
 
       await runGitlabPrFilePassBestEffort(ctx, pat, apiBase, Date.now());
+      await runGitlabRepoFilePassBestEffort(ctx, pat, apiBase, Date.now());
 
       const durationMs = Math.round(performance.now() - t0);
       return {

@@ -7,7 +7,6 @@ import { computeAuditRowHash } from "../../db/audit-chain.ts";
 import { vacuumAndGzip } from "../../db/vacuum-gzip.ts";
 import { readJournalMode } from "../../db/writable-pragmas.ts";
 import { dbExec, dbRun, dbStmtRun } from "../../db/write.ts";
-import { canonicalizeUrl } from "../../util/url-canonical.ts";
 import {
   CAPTURE_DOOR_V97_COUNT_SQL,
   CAPTURE_DOOR_V97_PROBE_SQL,
@@ -104,6 +103,7 @@ import { PR_COMMIT_RELATION_V27_SEED_SQL } from "../pr-commit-relation-v27-sql.t
 import { PREMORTEM_V53_SQL } from "../premortem-v53-sql.ts";
 import { QUERY_LATENCY_V14_SQL } from "../query-latency-v14-sql.ts";
 import { REGISTRY_LIVENESS_V80_SQL } from "../registry-liveness-v80-sql.ts";
+import { REPO_FILE_V111_SQL } from "../repo-file-v111-sql.ts";
 import { RESOLVE_KEY_V52_SQL } from "../resolve-key-v52-sql.ts";
 import { SCHEDULER_V2_MIGRATION_SQL } from "../scheduler-schema-sql.ts";
 import {
@@ -150,6 +150,7 @@ import {
   migrateIndexedV105ToV106,
   migrateIndexedV109ToV110,
 } from "./column-steps.ts";
+import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -381,61 +382,6 @@ function backfillAuditChain(db: Database): void {
       prev = row;
     }
   } finally {
-    update.finalize();
-  }
-}
-
-/**
- * Chunk size for the V52 backfill. Bounds MEMORY, not transaction size: the whole step runs inside
- * one `db.transaction` (see `applySchemaStep`), so there is deliberately NO commit per chunk.
- * Committing per chunk would leave `resolve_key` half-populated with `PRAGMA user_version` already
- * advanced — an index that resolves some URLs and not others, invisible until a user asks why one
- * PR resolves and another does not.
- *
- * Exported so the multi-chunk test in runner.test.ts cannot drift from the real value.
- */
-export const RESOLVE_KEY_BACKFILL_CHUNK = 5_000;
-
-function backfillResolveKey(db: Database): void {
-  const select = db.prepare(
-    `SELECT id, url, canonical_url FROM item
-     WHERE resolve_key IS NULL AND (url IS NOT NULL OR canonical_url IS NOT NULL)
-     ORDER BY id ASC LIMIT ?`,
-  );
-  const update = db.prepare(`UPDATE item SET resolve_key = ? WHERE id = ?`);
-  // Both statements come from db.prepare() and MUST be finalized: bun:sqlite only auto-releases the
-  // db.query() cache, so an unfinalized handle makes a later db.close() a silent no-op (#969).
-  try {
-    for (;;) {
-      const rows = select.all(RESOLVE_KEY_BACKFILL_CHUNK) as Array<{
-        id: string;
-        url: string | null;
-        canonical_url: string | null;
-      }>;
-      if (rows.length === 0) {
-        break;
-      }
-      for (const r of rows) {
-        const raw = r.canonical_url ?? r.url;
-        // The WHERE clause already excludes both-NULL rows; this narrows the type.
-        if (raw === null) {
-          continue;
-        }
-        dbStmtRun(update, canonicalizeUrl(raw), r.id);
-      }
-      // Deliberately NO OFFSET: the WHERE clause filters on `resolve_key IS NULL`, and this loop
-      // WRITES that column, so the candidate set shrinks by exactly the rows just updated. The next
-      // unprocessed rows are therefore always back at the front of an unfiltered LIMIT-only query.
-      // An OFFSET here would compound two shrinks — the set shrinking under it AND the offset
-      // advancing on top of that — and silently skip roughly half the rows past the first chunk
-      // boundary (a real defect this migration shipped with once; see runner.test.ts's
-      // "multi-chunk" test for the failure trace).
-      if (rows.length < RESOLVE_KEY_BACKFILL_CHUNK) {
-        break;
-      }
-    }
-  } finally {
-    select.finalize();
     update.finalize();
   }
 }
@@ -888,7 +834,10 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(107, 108, SCHEMA_HISTORY_V108_DESCRIPTION, SCHEMA_HISTORY_V108_SQL),
   simpleStep(108, 109, "cost lines (Phase 7, the Cost Pack)", COST_LINE_V109_SQL),
   { fromVersion: 109, toVersion: 110, apply: migrateIndexedV109ToV110 },
+  simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
 ];
+
+export { RESOLVE_KEY_BACKFILL_CHUNK };
 
 /**
  * The highest `toVersion` across every registered step — i.e. the schema version a fresh
