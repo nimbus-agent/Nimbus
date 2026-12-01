@@ -189,4 +189,32 @@ describe("Split per-environment rollout state (Phase 8 S2d)", () => {
     });
     expect(meta("a")).toMatchObject({ env_rollout: {}, env_rollout_complete: false });
   });
+
+  test("agreeing duplicate copies keep their state; a nameless environment is keyed by its id", async () => {
+    const meta = await run({ envs: [{ id: "e1" }], defs: { e1: [on("a"), on("a")] } });
+    expect(meta("a")).toMatchObject({
+      env_rollout: { "e1 (e1)": { killed: false, single: "on" } },
+      env_rollout_complete: true,
+    });
+  });
+
+  test("an unreadable totalCount on a definition page is incomplete", async () => {
+    for (const totalCount of ["5", -1]) {
+      const meta = await run({
+        envs: { objects: [{ id: "e1", name: "P" }] },
+        defs: { e1: { raw: { objects: [on("a")], totalCount } } },
+      });
+      expect(meta("a")["env_rollout_complete"]).toBe(false);
+    }
+  });
+
+  test("a definition with no readable change time gives no state there", async () => {
+    const { lastUpdateTime: _drop, ...noTime } = on("a");
+    const meta = await run({
+      envs: twoEnvs,
+      defs: { e1: [noTime], e2: [on("a", 5)] },
+      splits: ["a"],
+    });
+    expect(meta("a")).toMatchObject({ env_rollout_complete: false, updated_at: 5 });
+  });
 });

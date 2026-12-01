@@ -155,7 +155,9 @@ function recordState(
   key: string,
   def: unknown,
 ) {
-  const state = splitEnvState(def);
+  // No readable change time here means the split's age is unknown in this environment: no state.
+  const at = asRecord(def)?.["lastUpdateTime"];
+  const state = typeof at === "number" && Number.isFinite(at) ? splitEnvState(def) : null;
   const perEnv = slots.get(name) ?? new Map<string, Slot>();
   slots.set(name, perEnv);
   const prev = perEnv.get(key);

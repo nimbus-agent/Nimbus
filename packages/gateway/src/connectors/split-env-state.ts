@@ -25,12 +25,30 @@ function list(v: unknown): readonly unknown[] | typeof BAD {
   return Array.isArray(v) ? v : BAD;
 }
 
+/** The fields a treatment row may carry; another one could be targeting this reducer does not read. */
+const TREATMENT_FIELDS: ReadonlySet<string> = new Set([
+  "name",
+  "configurations",
+  "description",
+  "keys",
+  "segments",
+]);
+/** Definition fields read above; a different field whose name suggests targeting makes the state unknown. */
+const HANDLED_FIELDS: ReadonlySet<string> = new Set([
+  "prerequisites",
+  "rules",
+  "defaultRule",
+  "trafficAllocation",
+]);
+const TARGETING_NAME = /segment|prerequisite|whitelist|target|rule|allocation/i;
+
 /** Whether some treatment is whitelisted to keys or segments; BAD when one cannot be read. */
 function whitelisted(treatments: readonly unknown[]): boolean | typeof BAD {
   let found = false;
   for (const t of treatments) {
     const row = asRecord(t);
     if (row === undefined) return BAD;
+    if (Object.keys(row).some((k) => !TREATMENT_FIELDS.has(k))) return BAD;
     const keys = list(row["keys"]);
     const segments = list(row["segments"]);
     if (keys === BAD || segments === BAD) return BAD;
@@ -62,6 +80,8 @@ export function splitEnvState(def: unknown): SplitEnvState | null {
   const killed = row["killed"];
   if (typeof killed !== "boolean") return null;
   if (killed) return { killed: true, single: null };
+  // Fail closed on targeting this reducer cannot see (Split's schema is not fully published).
+  if (Object.keys(row).some((k) => TARGETING_NAME.test(k) && !HANDLED_FIELDS.has(k))) return null;
   // Every optional list is validated before any early answer, so a malformed later field is never masked.
   const prerequisites = list(row["prerequisites"]);
   const treatments = list(row["treatments"]);

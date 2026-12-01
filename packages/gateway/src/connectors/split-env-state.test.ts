@@ -81,11 +81,33 @@ describe("splitEnvState", () => {
           { treatment: "off", size: 101 },
         ],
       }),
+      // Targeting under a key this reducer does not read is never ignored (review I1).
+      rolled({ treatments: [{ name: "on", largeSegments: ["big"] }, { name: "off" }] }),
+      rolled({ largeSegmentWhitelist: [] }),
+      rolled({ prerequisiteFlags: [{ flagName: "x" }] }),
+      rolled({ targetingRules: [] }),
       // A malformed later field is not masked by an earlier non-empty list.
       rolled({ rules: [{}], treatments: "bad" }),
     ]) {
       expect(splitEnvState(def)).toBeNull();
     }
+  });
+
+  test("fields that carry no targeting are ignored", () => {
+    const def = rolled({
+      name: "a",
+      environment: { id: "e1", name: "P" },
+      trafficType: { name: "user" },
+      defaultTreatment: "off",
+      baselineTreatment: "off",
+      creationTime: 1,
+      lastUpdateTime: 2,
+      lastTrafficReceivedAt: 3,
+      flagSets: [],
+      impressionsDisabled: false,
+      treatments: [{ name: "on", configurations: "{}", description: "d" }, { name: "off" }],
+    });
+    expect(splitEnvState(def)).toEqual({ killed: false, single: "on" });
   });
 
   test("envKey names the environment and keeps its id", () => {
