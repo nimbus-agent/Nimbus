@@ -86,4 +86,38 @@ describe("warehouseAttribution", () => {
     expect(text).toContain("75% to dbt or Airflow, 0% only to a user, 25% unattributed");
     expect(text).toContain("(no user)");
   });
+
+  test("the largest keys by their real size (small keys are never ordered by name); shares sum to 100", () => {
+    const GIB = 1 / 1024;
+    const a = warehouseAttribution(
+      jobs([
+        ["user:aa@example.test", "user", "on_demand", GIB],
+        ["user:bb@example.test", "user", "on_demand", 2 * GIB],
+        ["user:cc@example.test", "user", "on_demand", 3 * GIB],
+      ]),
+      6.25,
+    );
+    expect(a.top.map((t) => t.key)).toEqual([
+      "user:cc@example.test",
+      "user:bb@example.test",
+      "user:aa@example.test",
+    ]);
+    const three = warehouseAttribution(
+      jobs([
+        ["dbt:m", "dbt", "on_demand", 1],
+        ["user:u@example.test", "user", "on_demand", 1],
+        ["", "none", "on_demand", 1],
+      ]),
+      6.25,
+    );
+    const s = three.onDemand.shares;
+    expect(
+      s === null
+        ? 0
+        : Math.round(s.pipeline * 100) +
+            Math.round(s.userOnly * 100) +
+            Math.round(s.unattributed * 100),
+    ).toBe(100);
+    expect(attributionText(a, ["p-project"]).join(String.fromCharCode(10))).toContain("6 GiB");
+  });
 });

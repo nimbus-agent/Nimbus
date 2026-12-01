@@ -9,9 +9,11 @@ import { BIGQUERY_JOBS_SOURCE } from "../finops/bigquery-jobs-lines.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import { readCostLines } from "../finops/cost-line-store.ts";
 import { allocate, type CostRule } from "../finops/cost-rules.ts";
+import { COST_SYNC_CURSOR_PREFIXES, decodeCostSyncCursor } from "../finops/cost-source-gaps.ts";
 import type { CostWindow } from "../finops/cost-views.ts";
 import { type CostTarget, matchesTarget } from "../finops/cost-why.ts";
 import { attributionText, warehouseAttribution } from "../finops/warehouse-attribution.ts";
+import { loadSchedulerState } from "../sync/scheduler-store.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 export interface CostWhyAttributionInput {
@@ -55,10 +57,18 @@ export function costWhyAttribution(db: Database, input: CostWhyAttributionInput)
     sources: [BIGQUERY_JOBS_SOURCE],
   }).filter((l) => l.subAccountId !== null && scope.has(l.subAccountId));
   const read = new Set(jobs.map((l) => l.subAccountId));
+  // The sync's own reasons (no project id, a refused read, the byte cap, a month it could not read) come first: a
+  // project that once synced can keep stale lines, and a missing read is never blamed on the region by guess.
+  const synced = decodeCostSyncCursor(
+    COST_SYNC_CURSOR_PREFIXES.bigquery_jobs,
+    loadSchedulerState(db, BIGQUERY_JOBS_SOURCE)?.cursor ?? null,
+  ).gaps;
   for (const p of projects) {
-    if (!read.has(p)) {
+    const reason = Object.hasOwn(synced, p) ? synced[p] : undefined;
+    if (reason !== undefined) gaps.push(`Gap: ${p}: ${reason}`);
+    else if (!read.has(p)) {
       gaps.push(
-        `Gap: no BigQuery jobs read for ${p} in region ${input.bigquery.region} (check [cost.bigquery] region)`,
+        `Gap: no BigQuery query jobs read for ${p} in region ${input.bigquery.region} (storage-only cost, or check [cost.bigquery] region)`,
       );
     }
   }

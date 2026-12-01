@@ -5,7 +5,9 @@ import { DEFAULT_COST_BIGQUERY_CONFIG } from "../config/cost-bigquery-toml.ts";
 import { bigqueryJobsLines } from "../finops/bigquery-jobs-lines.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import { replaceCostLines } from "../finops/cost-line-store.ts";
+import { COST_SYNC_CURSOR_PREFIXES, encodeCostSyncCursor } from "../finops/cost-source-gaps.ts";
 import { LocalIndex } from "../index/local-index.ts";
+import { setSchedulerCursor, upsertSchedulerRegistration } from "../sync/scheduler-store.ts";
 import { costWhyAttribution } from "./cost-why-attribution.ts";
 
 let db: Database;
@@ -99,7 +101,7 @@ describe("costWhyAttribution", () => {
       expect.stringContaining("BigQuery queries in analytics-prod ("),
       expect.stringContaining("1 TiB"),
       expect.stringContaining("dbt:model.a"),
-      "Gap: no BigQuery jobs read for other-proj in region us (check [cost.bigquery] region)",
+      "Gap: no BigQuery query jobs read for other-proj in region us (storage-only cost, or check [cost.bigquery] region)",
     ]);
   });
 
@@ -114,7 +116,30 @@ describe("costWhyAttribution", () => {
     );
     const empty = run([bill("quiet-proj")], ["quiet-proj"]);
     expect(empty).toEqual([
-      "Gap: no BigQuery jobs read for quiet-proj in region us (check [cost.bigquery] region)",
+      "Gap: no BigQuery query jobs read for quiet-proj in region us (storage-only cost, or check [cost.bigquery] region)",
     ]);
+  });
+
+  test("the sync's own gap is named, not a region guess; an earlier read still shows, with the gap", () => {
+    upsertSchedulerRegistration(db, "bigquery_jobs", 86_400_000, Date.now(), false);
+    const cursor = (gaps: Record<string, string>) =>
+      encodeCostSyncCursor(COST_SYNC_CURSOR_PREFIXES.bigquery_jobs, {
+        gaps,
+        synced: {},
+        pending: {},
+      });
+    const denied = "BigQuery refused the jobs read (needs bigquery.jobs.listAll)";
+    setSchedulerCursor(db, "bigquery_jobs", cursor({ "quiet-proj": denied }));
+    expect(run([bill("quiet-proj")], ["quiet-proj"])).toEqual([`Gap: quiet-proj: ${denied}`]);
+    storeJobs("analytics-prod", [["dbt:model_a", "dbt", 1]]);
+    setSchedulerCursor(
+      db,
+      "bigquery_jobs",
+      cursor({ "analytics-prod": denied, "not-in-scope": "x" }),
+    );
+    const text = run([bill("analytics-prod")], ["analytics-prod"]);
+    expect(text).toContain(`Gap: analytics-prod: ${denied}`);
+    expect(text.join(String.fromCharCode(10))).toContain("dbt:model_a");
+    expect(text.join(String.fromCharCode(10))).not.toContain("not-in-scope");
   });
 });

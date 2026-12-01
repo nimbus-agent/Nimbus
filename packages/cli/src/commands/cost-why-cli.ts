@@ -236,9 +236,7 @@ function renderText(r: WhyResult, sink: CostWhySink): number {
     renderCurrencyCaveats(r, c, sink);
   }
   for (const ctx of r.context) renderContext(ctx, sink);
-  for (const line of r.attribution ?? [])
-    sink.out(`${clean(line)}
-`);
+  for (const line of r.attribution ?? []) sink.out(`${clean(line)}\n`);
   renderFooter(r, sink);
   return 0;
 }

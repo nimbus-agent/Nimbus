@@ -47,15 +47,28 @@ function tierOf(kind: string): keyof AttributionShares {
   return kind === "user" ? "userOnly" : "unattributed";
 }
 
+/** Whole-percent shares by largest remainder, so the three always sum to exactly 100%. */
 function sharesOf(
   byTier: Record<keyof AttributionShares, number>,
   total: number,
 ): AttributionShares | null {
   if (total <= 0) return null;
+  const tiers = ["pipeline", "userOnly", "unattributed"] as const;
+  const exact = tiers.map((t) => (byTier[t] / total) * 100);
+  const whole = exact.map((x) => Math.floor(x));
+  let left = 100 - whole.reduce((a, b) => a + b, 0);
+  const order = exact
+    .map((x, i) => ({ i, rem: x - Math.floor(x) }))
+    .sort((a, b) => b.rem - a.rem || a.i - b.i);
+  for (const o of order) {
+    if (left <= 0) break;
+    whole[o.i] = (whole[o.i] as number) + 1;
+    left -= 1;
+  }
   return {
-    pipeline: round2(byTier.pipeline / total),
-    userOnly: round2(byTier.userOnly / total),
-    unattributed: round2(byTier.unattributed / total),
+    pipeline: (whole[0] as number) / 100,
+    userOnly: (whole[1] as number) / 100,
+    unattributed: (whole[2] as number) / 100,
   };
 }
 
@@ -83,24 +96,25 @@ export function warehouseAttribution(
   }
   const tibTotal = tib.pipeline + tib.userOnly + tib.unattributed;
   const slotTotal = slots.pipeline + slots.userOnly + slots.unattributed;
-  const top = [...keys.values()]
-    .map((k) => ({
-      key: k.key,
-      kind: k.kind,
-      pricing: k.pricing,
-      tib: k.pricing === "on_demand" ? round2(k.q) : 0,
-      usd: k.pricing === "on_demand" ? round2(k.q * pricePerTib) : 0,
-      slotHours: k.pricing === "reservation" ? round2(k.q) : 0,
-    }))
-    .sort(
-      (a, b) =>
-        b.tib - a.tib || b.slotHours - a.slotHours || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-    )
-    .slice(0, ATTRIBUTION_TOP_KEYS);
+  const ordered = [...keys.values()].sort(
+    (x, y) =>
+      (y.pricing === "on_demand" ? y.q : 0) - (x.pricing === "on_demand" ? x.q : 0) ||
+      (y.pricing === "reservation" ? y.q : 0) - (x.pricing === "reservation" ? x.q : 0) ||
+      (x.key < y.key ? -1 : Number(x.key > y.key)),
+  );
+  // Ordered by the real amounts (on-demand bytes first, then slot time), never by a rounded value.
+  const top = ordered.slice(0, ATTRIBUTION_TOP_KEYS).map((k) => ({
+    key: k.key,
+    kind: k.kind,
+    pricing: k.pricing,
+    tib: k.pricing === "on_demand" ? Math.round(k.q * 1e6) / 1e6 : 0,
+    usd: k.pricing === "on_demand" ? round2(k.q * pricePerTib) : 0,
+    slotHours: k.pricing === "reservation" ? round2(k.q) : 0,
+  }));
   return {
     pricePerTib,
     onDemand: {
-      tib: round2(tibTotal),
+      tib: Math.round(tibTotal * 1e6) / 1e6,
       usd: round2(tibTotal * pricePerTib),
       shares: sharesOf(tib, tibTotal),
     },
@@ -110,6 +124,9 @@ export function warehouseAttribution(
 }
 
 const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
+/** Under 1 TiB in whole GiB (a small team's keys would all read "0 TiB"), else TiB to two places. */
+const size = (tib: number): string =>
+  tib < 1 ? `${String(Math.round(tib * 1024))} GiB` : `${String(Math.round(tib * 100) / 100)} TiB`;
 const sharesText = (s: AttributionShares): string =>
   `${pct(s.pipeline)} to dbt or Airflow, ${pct(s.userOnly)} only to a user, ${pct(s.unattributed)} unattributed`;
 
@@ -120,7 +137,7 @@ export function attributionText(a: WarehouseAttribution, projects: readonly stri
   out.push(
     a.onDemand.shares === null
       ? "  no on-demand bytes billed"
-      : `  ${String(a.onDemand.tib)} TiB, about $${a.onDemand.usd.toFixed(2)}: ${sharesText(a.onDemand.shares)}`,
+      : `  ${size(a.onDemand.tib)}, about $${a.onDemand.usd.toFixed(2)}: ${sharesText(a.onDemand.shares)}`,
   );
   if (a.reservation.shares !== null) {
     out.push(
@@ -130,7 +147,7 @@ export function attributionText(a: WarehouseAttribution, projects: readonly stri
   for (const t of a.top) {
     out.push(
       t.pricing === "on_demand"
-        ? `  ${t.key}: ${String(t.tib)} TiB, about $${t.usd.toFixed(2)}`
+        ? `  ${t.key}: ${size(t.tib)}, about $${t.usd.toFixed(2)}`
         : `  ${t.key}: ${String(t.slotHours)} slot-hours (reservation)`,
     );
   }

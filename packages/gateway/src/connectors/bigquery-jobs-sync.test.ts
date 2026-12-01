@@ -196,6 +196,25 @@ describe("the bigquery_jobs sync", () => {
     expect(Object.keys(cur.failedScan ?? {})).toEqual(["analytics-prod"]);
   });
 
+  test("a failed scan is not rescanned the same day: no request, the back-off reason instead", async () => {
+    const bad = bigquery(() => ({ rows: [["DAY", "x", "notebook", "on_demand", "1", "0"]] }));
+    const first = await run(bad, { ...CFG, projects: ["analytics-prod"] });
+    const again = bigquery(() => ({ rows: [] }));
+    const second = await run(again, { ...CFG, projects: ["analytics-prod"] }, first.cursor);
+    expect(again.posted).toEqual([]);
+    expect(decodeCostSyncCursor(PREFIX, second.cursor).gaps["analytics-prod"]).toContain(
+      "the next billed scan runs on",
+    );
+  });
+
+  test("a project removed from the list leaves nothing in the cursor", async () => {
+    await vault.delete("gcp.project_id");
+    const b = bigquery(() => ({ rows: [] }));
+    const first = await run(b);
+    const second = await run(b, { ...CFG, projects: ["dbt-dev-one"] }, first.cursor);
+    expect(Object.keys(decodeCostSyncCursor(PREFIX, second.cursor).gaps)).toEqual(["dbt-dev-one"]);
+  });
+
   test("no projects (or a refused cost config): no request and no gap", async () => {
     for (const cfg of [{ ...CFG, projects: [] }, null]) {
       const b = bigquery(() => ({ rows: [] }));

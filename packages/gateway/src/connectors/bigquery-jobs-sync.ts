@@ -193,11 +193,25 @@ export function createBigqueryJobsSyncable(options: BigqueryJobsSyncableOptions)
         }
         return out;
       };
+      /** A cursor map kept only for the projects still listed (a removed project leaves nothing behind). */
+      const listed = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
+        const out: Record<string, T> = {};
+        for (const p of cfg.projects) {
+          const v = own(m, p);
+          if (v !== undefined) out[p] = v;
+        }
+        return out;
+      };
       const idle = (gaps: Record<string, string>): SyncResult =>
         syncPassCursorSuccess(
           t0,
           0,
-          encodeCostSyncCursor(PREFIX, { ...prev, gaps, failedScan: keepFailed() }),
+          encodeCostSyncCursor(PREFIX, {
+            gaps: listed(gaps),
+            synced: listed(prev.synced),
+            pending: listed(prev.pending),
+            failedScan: keepFailed(),
+          }),
           0,
         );
       const auth = resolveGcpAuth(

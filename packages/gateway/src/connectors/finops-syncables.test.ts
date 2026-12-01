@@ -36,6 +36,7 @@ describe("registerFinopsSyncables", () => {
       "aws_billing",
       "azure_billing",
       "gcp_billing",
+      "bigquery_jobs",
     ]);
   });
 
@@ -49,6 +50,7 @@ describe("registerFinopsSyncables", () => {
       "aws_billing",
       "azure_billing",
       "gcp_billing",
+      "bigquery_jobs",
     ]) {
       const r = await byId.get(id)?.sync(ctx, null);
       expect(r?.itemsUpserted ?? 0).toBe(0);
