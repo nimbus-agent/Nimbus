@@ -242,7 +242,7 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
-  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift) and the Linear project set", () => {
+  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set and the Backstage catalog", () => {
     expect(REPLACE_ITEM_SET_TYPES).toEqual({
       google_calendar: ["event"],
       outlook: ["event"],
@@ -250,6 +250,7 @@ describe("replaceItemSetRows — refusals", () => {
       jira: ["oncall_shift"],
       vantage: ["cost_recommendation"],
       linear: ["project"],
+      backstage: ["catalog_entity"],
     });
   });
 });
