@@ -55,7 +55,7 @@ Every failure becomes the field's reason; the approval itself never changes.
      - the estimator is `infracost`;
      - `ctx.driftCheck !== true` (the unattended drift check discards fields);
      - the row is not `*_refresh_only`;
-     - the settled plan has at least one resource change, read as `hasChanges = (settled.plan?.resources?.length ?? 0) > 0` BEFORE `withCostField` runs (`withCostField` strips `resources` from the returned plan).
+     - the settled plan has at least one resource change, read as `(settled.plan?.changeCount ?? 0) > 0`, which `withCostField` preserves (it strips only `resources`), so the order of the two field steps does not matter.
    - The estimator is read per approval through a live predicate on the host: `IacHost.costEstimator?(): "history" | "infracost"`, wired in `scheduler-mesh.ts` to `() => loadNimbusIacFromConfigDir(paths.configDir).costEstimator` (like `iacCostContext`). An absent predicate means `history`.
    - In every other case there is no runner call, no egress row and no field.
 3. **The exact plan JSON.** In `connectors/registry.ts`'s `settle`, `ctx.showPlan` is wrapped. The wrapper keeps the `planJson` string of the reply whose `planSha256` the settler verified: the last successful reply (`settleTerraformPlan` calls `show` once per settle). The settle step writes no file. If no string was captured, the field says so.
@@ -64,9 +64,13 @@ Every failure becomes the field's reason; the approval itself never changes.
    - `planned_values`: `outputs` dropped; `root_module` and, recursively, every `child_modules[]` entry: each `resources[].values` masked by its `sensitive_values`.
    - `prior_state`: `prior_state.values.outputs` dropped; `prior_state.values.root_module` and its `child_modules[]` recursion masked the same way.
    - `resource_changes[]`: `change.before`/`change.after` masked by `before_sensitive`/`after_sensitive`.
-   - `configuration` (carries no masks, so literals are removed, not masked): `configuration.provider_config` dropped; in `root_module` and recursively in every `module_calls.<name>.module`: `variables`, `outputs` and each resource's `provisioners` dropped, and every `expressions` object (resources' and `module_calls.<name>.expressions`, at any depth) keeps only `references` — every `constant_value` is removed.
-   - Mask rules: a mask of `true` nulls the whole value; an object or array mask recurses; a missing mask leaves the value; past depth 32 (as `iac-plan-attrs.ts` `MAX_DEPTH`) the value is nulled (fail closed as sensitive).
-   - Fail closed → `null` (reason `the plan could not be prepared for Infracost`, no egress, no spawn) on: bad JSON; a non-object root; `resource_changes` present and not an array, or a non-object entry; a `planned_values`, `prior_state`, `root_module`, `child_modules`, `resources` or `module_calls` of an unexpected shape.
+   - `configuration` (carries no masks, so it is ALLOWLISTED and every literal removed): keep only `configuration.root_module`. Each module keeps only `resources` and `module_calls`. A resource keeps only `address`, `mode`, `type`, `name`, `provider_config_key`, `schema_version` and a scrubbed `expressions`. A module call keeps only `source`, a scrubbed `expressions` and a recursively scrubbed `module`. Everything else is dropped: `provider_config`, `variables`, `outputs`, `checks`, `provisioners`, `count_expression`, `for_each_expression`, `depends_on`, and any future field. Scrubbing an `expressions` value walks objects and arrays at every depth and keeps only `references` arrays of strings; every `constant_value`, and every other leaf, is removed.
+   - Mask rules:
+     - a mask of `true` nulls the whole value; `undefined` or `false` leaves it;
+     - an array mask against an array value, or a plain-object mask against a plain-object value, recurses, indexing object masks only through `Object.hasOwn`;
+     - any other pairing with a non-null value nulls the value (fail closed as sensitive): a container mismatch, or a non-boolean scalar mask such as `"true"` or `1`.
+   - Depth: every recursion (masks, `child_modules`, `module_calls`, `expressions`) is capped at 32, as `iac-plan-attrs.ts` `MAX_DEPTH`. Past the cap, a mask walk nulls the value, and a structural walk (modules, expressions) makes the whole scrub return `null`.
+   - Fail closed → `null` (reason `the plan could not be prepared for Infracost`, no egress, no spawn) on: bad JSON; a non-object root; `resource_changes` present and not an array, or a non-object entry; a `planned_values`, `prior_state`, `prior_state.values`, `configuration`, `root_module`, `child_modules`, `resources` (or a non-object entry) or `module_calls` (or a non-object `module_calls.<name>` or its `module`) of an unexpected shape; a `resource_changes[]` entry with a missing or non-object `change`.
    - Stated bound: non-sensitive resource attributes and topology still reach the child. On macOS (port 443 to any host) and Windows (internet on/off) the platform cannot pin the child to Infracost's host; on Linux the I50 forwarder does.
 5. **The child** (`connectors/lazy-mesh/iac-cost-runner.ts`, exported `createIacCostRunner(deps)` returning `{ run(planJson): Promise<InfracostResult>; killAll(): void }`):
    - **Run id:** 16 hex characters from `randomBytes(8)`; the policy id is `com.nimbus.iac-cost.<runId>` (short enough for an AppContainer profile name).
@@ -92,7 +96,7 @@ Every failure becomes the field's reason; the approval itself never changes.
      - source type `iac_cost`;
      - destination `pricing.api.infracost.io`;
      - method `infracost.breakdown`;
-     - payload summary `price lookups for scrubbed plan resources; one run event (CLI version, OS, resource-type counts)` (never plan content). `--project-name plan` keeps the run directory path (and so the OS user name) out of the run event.
+     - payload summary `price lookups for scrubbed plan resources; one run event (CLI version, OS, resource-type and unpriced-component counts)` (never plan content). `--project-name plan` keeps the run directory path (and so the OS user name) out of the run event.
      - It throws on failure, and the runner returns `egress ledger unavailable` with no spawn.
    - **Spawn:** `runner.spawn(binary, ["breakdown", "--path", <run>/plan/plan.json, "--project-name", "plan", "--format", "json", "--no-color"], { policy, env, cwd: <run>/home, stdio: ["ignore", "pipe", "pipe"], releaseGrantsOnExit: true })`.
      - `env` is `extensionProcessEnv({...})` with:
@@ -101,7 +105,7 @@ Every failure becomes the field's reason; the approval itself never changes.
        - `INFRACOST_ENABLE_CLOUD=false`, `INFRACOST_ENABLE_CLOUD_UPLOAD=false`, `INFRACOST_ENABLE_DASHBOARD=false`;
        - `INFRACOST_PRICING_CACHE_DISABLED=true`, `INFRACOST_DISABLE_ENVFILE=true`;
        - the home variables.
-     - `extensionProcessEnv(` stays within 6 lines of `runner.spawn(` (D10-spawn); `env:` starts with it (i01).
+     - `args` is built in a local before the call, so `extensionProcessEnv(` sits within the 5 lines after `runner.spawn(` (D10-spawn scans forward only); `env:` starts with it (i01).
      - No `windowsHide`: `SandboxSpawnOptions` has none, and `win32.ts` hides the window.
    - **Bounds:**
      - stdout is capped at 8 MiB (plans up to 4 MiB per `iac-limits.ts`);
@@ -118,19 +122,19 @@ Every failure becomes the field's reason; the approval itself never changes.
    - A currency other than USD is printed by its code. A non-zero unsupported-resource count is named.
 7. **Attaching it.**
    - `IacHost` (`connectors/lazy-mesh/iac-runner/iac-runner-types.ts`) gains an optional `infracost?(planJson: string): Promise<InfracostResult>`.
-   - `withCostContext` in `iac-host-cost.ts` becomes `withCostReaders(host, { costContext, infracost })` (same delegation).
+   - `withCostContext` in `iac-host-cost.ts` becomes `withCostReaders(host, { costContext, infracost, costEstimator })` (same delegation). It returns `host` unchanged only when all three are `undefined`.
    - `withInfracostField(settled, planJson, host.infracost)` in `connectors/iac-infracost-field.ts` appends the field after S5b's `Cost context` and swallows a throw into a reason field.
    - `IacHost` also gains `costEstimator?()` (decision 2).
-   - **Threading:** the runner handle `iacInfracost: { run, killAll }` (not a bare function) goes through `connectors/lazy-mesh/mesh/ctor-args.ts` and `connectors/lazy-mesh/mesh.ts` (both `LazyConnectorMesh` and `createLazyConnectorMesh`'s inline options type), as `iacCostContext` does; `iacHost()` exposes `infracost` (= `run`) and `costEstimator`, and `disconnect()` calls `killAll()`.
+   - **Threading:** the runner handle `iacInfracost: { run, killAll }` (not a bare function) AND `iacCostEstimator: () => "history" | "infracost"` go through `connectors/lazy-mesh/mesh/ctor-args.ts` and `connectors/lazy-mesh/mesh.ts` (both `LazyConnectorMesh` and `createLazyConnectorMesh`'s inline options type), as `iacCostContext` does; both are stored on `LazyConnectorMesh`, `iacHost()` passes them to `withCostReaders(this.iacRunner, { costContext, infracost: iacInfracost?.run, costEstimator: iacCostEstimator })`, and `disconnect()` calls `killAll()`.
    - **Sandbox runner:** `SchedulerWithMeshOpts` (`platform/assemble/scheduler-mesh-opts.ts`) takes the `sandboxRunner` in place of `userMcpCanConfine`; `scheduler-mesh.ts` derives `userMcpCanConfine` from it. `platform/assemble.ts` changes one line for one line (net-zero). `test/helpers/scheduler-mesh-harness.ts` (which passes `userMcpCanConfine: () => null` to `scheduler-mesh.test.ts`) passes a fake runner instead.
    - `scheduler-mesh.ts` builds the runner with `db`, the vault, the sandbox runner and `paths`. It builds no runner when `paths.demo === true` (I41) or `opts.sandboxRunner === undefined`.
 8. **Static rules and tests:**
    - **D43(d):** the `com.nimbus.iac-` allowlist gains `iac-cost-runner.ts` (rule + `SECURITY-INVARIANTS.md` D43 text + its test, same commit).
-   - **New D22 confinement row:** `recordIacCostEgress` may be named only in `egress/iac-cost-egress.ts` and `connectors/lazy-mesh/iac-cost-runner.ts`, like D22(c)/(f)/(h) (rule + doc + test).
+   - **New D22 confinement row** (lands in Task 2 with `iac-cost-runner.ts`, its `RULE_ANCHORS` path, since `assertScanIsMeaningful` needs the file on disk): `recordIacCostEgress` may be named only in `egress/iac-cost-egress.ts` and `connectors/lazy-mesh/iac-cost-runner.ts`, like D22(c)/(f)/(h) (rule + doc + test).
    - **D25:** the spawn lives under `lazy-mesh/`.
    - **PLATFORM_VAULT_KEYS** gains `infracost.api_key`.
    - **`SENSITIVE_VALUE_PATTERNS`:** `audit/format-audit-payload.ts` gains the Infracost key shape `/(?<![A-Za-z0-9])ico-[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g` with its matching `GENERATORS` entry in `format-audit-payload.test.ts` (defense in depth).
-   - **Baselined test files never grow:** new tests go in new files: `check-nimbus-invariants.test.ts` (8387), `registry.test.ts` (1102), `mesh.test.ts` (697) and `connector-requirements.test.ts` get siblings (`d22-iac-cost.test.ts`-style names next to each); `i29-egress-ledger.test.ts` (1107) gets its one-entry change net-zero.
+   - **Baselined test files never grow:** new tests go in new files: `check-nimbus-invariants.test.ts` (8387), `registry.test.ts` (1102) and `mesh.test.ts` (697) get siblings (`d22-iac-cost.test.ts`-style names next to each); `i29-egress-ledger.test.ts` (1107) gets its one-entry change net-zero.
    - **Near-ceiling files:** `scheduler-mesh.ts` (447), `prove.ts` (461), `registry.ts` (436): if an edit would cross 500, the new logic moves to a new file.
    - **I29 coverage:** `iac_cost` is inserted in `COVERAGE_CLASSES` in alphabetical order (between `http` and `mcp`) and in `ALL_NONE_COVERAGE`, as `"none"` in Task 1. It is raised to `"per-run"` in `THIS_BINARY_COVERAGE` only in Task 3, the commit that wires the production caller (`egress-coverage.ts`'s sequencing rule; one run may make several batched pricing requests behind one row).
      - Same commits: `egress/egress-coverage.test.ts`, `security-invariants/i29-egress-ledger.test.ts`'s pinned `claimed` array (baselined at 1107: net-zero, one comment line saved), and `packages/cli/src/commands/prove.ts` `COVERAGE_CLASS_LABELS`.
@@ -150,9 +154,9 @@ Every failure becomes the field's reason; the approval itself never changes.
 
 **Files:**
 - `config/iac-toml.ts` (+ test), `config/config-explain.ts` (net-zero);
-- `egress/iac-cost-egress.ts` (+ test), `egress/egress-source-type.ts`, `egress/egress-coverage.ts` (`iac_cost: "none"`) + `egress-coverage.test.ts`, `cli/src/commands/prove.ts` label;
+- `egress/iac-cost-egress.ts` (+ test), `egress/egress-source-type.ts` (+ a rationale line) + `egress/egress-source-type.test.ts` (the pinned fifteen-member array becomes sixteen; `isMarkerSourceType("iac_cost") === false`), `egress/egress-coverage.ts` (`iac_cost: "none"`) + `egress-coverage.test.ts`, `cli/src/commands/prove.ts` label + `prove.test.ts`'s mirrored `CLASSES`;
 - `connectors/iac-plan-scrub.ts` (+ test);
-- the D22 confinement row (rule + doc + test);
+- 
 - `scripts/structure-audit/invariants/spawn-vault-db-identity.ts` (`PLATFORM_VAULT_KEYS`), `audit/format-audit-payload.ts` (+ test).
 
 - [ ] Tests first:
@@ -170,12 +174,19 @@ Every failure becomes the field's reason; the approval itself never changes.
     - a mask past depth 32 → value nulled;
     - `resource_changes` not an array, or a `child_modules` that is not an array → null;
     - bad JSON → null.
+  - The scrubber's fail-closed cases:
+    - a mask/value container mismatch, or a scalar mask `"true"` → value nulled;
+    - a `__proto__`-keyed mask is not matched;
+    - `count_expression`, `for_each_expression`, `checks` and an unknown future field in `configuration` are gone;
+    - a nested block `expressions` array keeps only `references`;
+    - 33 nested `module_calls` → null;
+    - a non-object `prior_state.values` or `change` → null.
   - The `ico-` pattern is redacted.
 - [ ] Implement; pass; commit.
 
 ### Task 2: The runner and its parser
 
-**Files:** `connectors/lazy-mesh/iac-cost-runner.ts` (+ tests in new files), `connectors/iac-infracost-parse.ts` (+ test), the D43(d) allowlist (rule, doc, test).
+**Files:** `connectors/lazy-mesh/iac-cost-runner.ts` (+ tests in new files), `connectors/iac-infracost-parse.ts` (+ test), the D43(d) allowlist (rule, doc, test), the new D22 confinement row (rule + `RULE_ANCHORS` + doc + a new sibling test file).
 
 - [ ] Tests first. Fakes: `SandboxRunner`, vault and egress, plus an injected `resolveBinary`, timers and platform.
   - **Refusals, each with no egress and no spawn:**
@@ -264,3 +275,4 @@ Every failure becomes the field's reason; the approval itself never changes.
   7. The default seccomp filter, justified by go-git running in-process; exit 159 maps to a reason.
 - Non-binding suggestions taken: the one-shot I15 note, the run directories beside `iac-runs` with a sweep, the 8 MiB cap, the static-rule traps written into the steps, the D22 row, `killAll` on shutdown, the `ico-` pattern, the hex run id, and the two-line config-explain offset.
 - Round 2 (Antigravity, CHANGES REQUIRED): five binding findings applied: (1) the scrubber covers `child_modules`, `prior_state.values`, and strips `configuration` literals (`provider_config`, module variables/outputs, provisioners, every `constant_value`), with a depth cap and shape fail-closed; (2) the run root is `dirname(paths.sandboxDir)/iac-cost-runs` (no `cacheDir`); (3) a per-approval `costEstimator()` on the host and a `{ run, killAll }` handle through the mesh; (4) the change gate is captured before `withCostField`; (5) the baselined test files and `scheduler-mesh-harness.ts`. Non-binding taken: `--project-name plan` and an accurate run-event summary, the `ico-` lookarounds + generator, `installEnv` naming, the near-ceiling notes, stderr drained, `Object.hasOwn`, the variable count.
+- Round 3 (Antigravity, CHANGES REQUIRED): three binding findings applied: (1) `configuration` is allowlisted (`root_module` → `resources`/`module_calls` structural fields + `references`-only expressions at any depth), the mask/value mismatch and scalar masks fail closed with `Object.hasOwn`, depth caps on every recursion, a wider shape fail-closed list; (2) `costEstimator` threaded through `withCostReaders`, `ctor-args.ts`, `mesh.ts`; (3) `egress-source-type.test.ts` in Task 1. Non-binding taken: args local for D10-spawn, the D22 row in Task 2, the run-event wording, `prove.test.ts`, the `changeCount` gate, the requirements sibling dropped.
