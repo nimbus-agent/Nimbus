@@ -165,6 +165,13 @@ describe("the Snowflake usage sync", () => {
     expect(novBindings?.["2"]?.value).toBe("2026-11-20T00:00:00Z");
   });
 
+  test("an unquoted lowercase warehouse and role are sent as Snowflake stores them (uppercase)", async () => {
+    const sf = snowflake(() => ({ rows: [] }));
+    await sync(sf.fetch, { ...CFG, warehouse: "cost_wh", role: "cost_reader" }).sync(ctx(), null);
+    expect(sf.posted[0]?.body).toMatchObject({ warehouse: "COST_WH", role: "COST_READER" });
+    expect(sf.posted[0]?.body["parameters"]).toEqual({ TIMEZONE: "UTC" });
+  });
+
   test("a JWT is minted per run", async () => {
     const sf = snowflake(() => ({ rows: [] }));
     await sync(sf.fetch, CFG, NOW).sync(ctx(), null);

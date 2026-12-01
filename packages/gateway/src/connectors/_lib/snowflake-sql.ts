@@ -211,7 +211,7 @@ export async function runSnowflakeStatement(
       warehouse: args.warehouse,
       ...(args.role === undefined ? {} : { role: args.role }),
       bindings,
-      parameters: { TIMEZONE: "UTC", TIMESTAMP_LTZ_INPUT_FORMAT: "AUTO" },
+      parameters: { TIMEZONE: "UTC" },
     },
   );
   if (first === null) return { kind: "retry" };

@@ -26,6 +26,15 @@ export interface CostWhySnowflakeInput {
   readonly snowflake?: NimbusCostSnowflakeConfig;
 }
 
+/**
+ * A FOCUS import keeps an unknown provider name as its slug (`Snowflake Inc.` → `snowflake-inc`), and Vantage names it
+ * `snowflake`; the stored ids are not rewritten, so the whole family is matched here.
+ */
+const isSnowflakeProvider = (provider: string): boolean => {
+  const p = provider.toLowerCase();
+  return p === "snowflake" || p.startsWith("snowflake-");
+};
+
 const NOT_CONFIGURED =
   "Gap: this Snowflake cost is not attributed; set [cost.snowflake] warehouse and run nimbus connector auth snowflake to read which dbt model, Airflow task, query tag or user used its credits";
 
@@ -37,7 +46,7 @@ export function costWhySnowflakeAttribution(db: Database, input: CostWhySnowflak
     l.chargeDay >= input.range.fromDay && l.chargeDay <= input.range.toDay;
   const billed = input.lines.some(
     (l) =>
-      l.provider.toLowerCase() === "snowflake" &&
+      isSnowflakeProvider(l.provider) &&
       inRange(l) &&
       matchesTarget(allocate(l, input.rules), input.target),
   );

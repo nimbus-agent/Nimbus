@@ -88,6 +88,30 @@ describe("cost why: the Snowflake block", () => {
     expect(run([], undefined)).toEqual([]);
   });
 
+  test("a FOCUS provider id of the Snowflake family (snowflake-inc, snowflake-computing-inc) triggers the block", () => {
+    for (const provider of ["snowflake-inc", "snowflake-computing-inc", "Snowflake"]) {
+      const rules = [{ index: 1, match: { provider }, set: { service: "warehouse" } }];
+      const out = costWhySnowflakeAttribution(db, {
+        lines: [bill(provider)],
+        rules,
+        target,
+        range: RANGE,
+        snowflake: DEFAULT_COST_SNOWFLAKE_CONFIG,
+      });
+      expect(out).toHaveLength(1);
+    }
+    const other = [{ index: 1, match: { provider: "snowflakes" }, set: { service: "warehouse" } }];
+    expect(
+      costWhySnowflakeAttribution(db, {
+        lines: [bill("snowflakes")],
+        rules: other,
+        target,
+        range: RANGE,
+        snowflake: DEFAULT_COST_SNOWFLAKE_CONFIG,
+      }),
+    ).toEqual([]);
+  });
+
   test("Snowflake cost with no [cost.snowflake] warehouse: one gap line", () => {
     expect(run([bill()], DEFAULT_COST_SNOWFLAKE_CONFIG)).toEqual([
       "Gap: this Snowflake cost is not attributed; set [cost.snowflake] warehouse and run nimbus connector auth snowflake to read which dbt model, Airflow task, query tag or user used its credits",

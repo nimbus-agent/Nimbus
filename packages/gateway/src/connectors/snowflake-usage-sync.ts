@@ -277,7 +277,9 @@ export function createSnowflakeUsageSyncable(options: SnowflakeUsageSyncableOpti
         },
         host,
         jwt,
-        cfg: { ...cfg, warehouse },
+        // The SQL API's warehouse and role fields are case-sensitive, and an unquoted identifier (the only kind
+        // `[cost.snowflake]` accepts) is stored uppercase.
+        cfg: { ...cfg, warehouse: warehouse.toUpperCase(), role: cfg.role?.toUpperCase() ?? null },
         nowMs,
         today: new Date(nowMs).toISOString().slice(0, 10),
         failedScan: keep(prev.failedScan ?? {}),

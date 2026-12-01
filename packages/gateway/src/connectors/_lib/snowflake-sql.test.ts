@@ -99,7 +99,7 @@ describe("runSnowflakeStatement", () => {
         "1": { type: "TEXT", value: "2026-11-01T00:00:00Z" },
         "2": { type: "TEXT", value: "2026-12-01T00:00:00Z" },
       },
-      parameters: { TIMEZONE: "UTC", TIMESTAMP_LTZ_INPUT_FORMAT: "AUTO" },
+      parameters: { TIMEZONE: "UTC" },
     });
   });
 
