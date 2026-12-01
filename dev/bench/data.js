@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796139434799,
+  "lastUpdate": 1796167764043,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "3ad654f074c9f9767e905b192883b2ec52172e3b",
-          "message": "chore: release main (#1643)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.41.0</summary>\n\n##\n[7.41.0](https://github.com/nimbus-agent/Nimbus/compare/v7.40.0...v7.41.0)\n(2026-10-10)\n\n\n### Features\n\n* **telemetry:** measure agent invocation latency p50/p95\n([#1641](https://github.com/nimbus-agent/Nimbus/issues/1641))\n([082311b](https://github.com/nimbus-agent/Nimbus/commit/082311bbeaccc495dcdd920a62d4e8540eba1fac))\n* **updater:** refuse apply without an installer, audit apply phases,\ncache last check\n([#1639](https://github.com/nimbus-agent/Nimbus/issues/1639))\n([749656c](https://github.com/nimbus-agent/Nimbus/commit/749656cae8b73485f90778b682b4e6dd36348cc3))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-10T09:58:58+03:00",
-          "tree_id": "55a98c00ffda3795ae448279b09a8a8b1f25a9ea",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/3ad654f074c9f9767e905b192883b2ec52172e3b"
-        },
-        "date": 1791616748277,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 348.71295520000206,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 348.0098012499904,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.95548340000533,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a908523894836b7af427265518aede60f72ef031",
+          "message": "fix(deps): patch ws and record the tar and minimatch advisories (#2281)\n\nThree advisories published on 2026-12-01 turned the required `Dependency\naudit` check red for every PR (it passed on `main` at 18:42 UTC that\nday).\n\n## ws: fixed\n\nGHSA-37g9-w4hg-h9qr (high, memory exhaustion through unbounded automatic\npongs).\n\n- `ws` 7.5.13 → 7.5.14 (via `react-devtools-core`, dev, under `ink`).\n- `ws` 8.22.0 → 8.23.1 (via `@mastra/core`).\n\nBoth moves stay inside the dependents' existing ranges. This is a\nlockfile-only change: the two `bun.lock` entries, with npm's integrity\nhashes. `bun install --frozen-lockfile` accepts it. (`bun update ws`\nwould have added a root dependency instead.)\n\n## tar: accepted until 2026-12-31\n\nGHSA-25mm-r35j-6hgm (high): `UnpackSync` never completes after a failing\nentry.\n\n- **Why there is no simple fix:** the first fixed version is tar 8.0.0,\nwhich rewrites the entry API (`ReadEntry` loses `resume()`, `WriteEntry`\nloses `stat`). Moving to it means rewriting the extension package\nextractor (`extensions/package-extract.ts`), `db/tar-bundle.ts` and\nregistry-format's `inspect`/`pack`, plus their tests. That is its own\nchange.\n- **Why it is not reachable:** every production tar call is async and\nawaited. No caller uses `sync: true` or a `*Sync` class.\n- **What I did:** added a dated row to\n`scripts/structure-audit/accepted-advisories.ts` with that reachability\nnote.\n\n## minimatch: accepted until 2026-12-31\n\nGHSA-c859-jr93-m5j4 (moderate, `minimatch.escape()`).\n\n- It is dev-only, with the same dependents as the existing\nGHSA-g3hv-75wg-m249 row: test-exclude, glob and Stryker. Each needs a\nmajor bump to take a fix.\n- It sits beside that row with the same reasoning.\n\n**Owner note:** the two new rows carry your name as owner, as the\nregistry requires. The tar 8 migration should be scheduled before\n2026-12-31.\n\n## Checks\n\n- `bun run preflight:fast`: PASS.\n- `bun audit --audit-level high` with the registry's ignores: clean.\n- `audit:advisories`: OK.\n- `audit:js-licenses`: OK.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T23:18:46Z",
+          "tree_id": "01e35d7db12e282ddac784829cdf2d236e092367",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a908523894836b7af427265518aede60f72ef031"
+        },
+        "date": 1796167758165,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 260.97476564999926,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 260.6974051500034,
             "unit": "ms"
           }
         ]
