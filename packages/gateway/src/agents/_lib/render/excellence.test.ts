@@ -25,7 +25,7 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
             id: "pay",
             kind: "active",
             prs: 12,
-            prGap: null,
+            prGap: "incomplete_merge_data",
             deploys: null,
             deployGap: "ci_not_evaluable",
             total: 12,
@@ -47,9 +47,14 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
               unit: "deploys_per_day",
               gap: "ci_not_evaluable",
             },
-            { name: "lead time", value: 26.5, unit: "hours", gap: "low_sample" },
+            { name: "lead time", value: 95_400, unit: "seconds_median", gap: "low_sample" },
             { name: "change failure rate", value: 0.1, unit: "ratio", gap: null },
-            { name: "time to restore", value: null, unit: "hours", gap: "no_pagerduty_mapping" },
+            {
+              name: "time to restore",
+              value: null,
+              unit: "seconds_median",
+              gap: "no_pagerduty_mapping",
+            },
           ],
         },
       ],
@@ -65,14 +70,16 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
         notApplicable: 0,
         staleKeys: ["launchdarkly:web:old-checkout", "statsig:gate:beta"],
         unsynced: ["unleash"],
+        zeroRows: ["statsig"],
         unboundServices: ["web"],
       },
     },
     incidents: {
       ok: true,
       value: [
-        { id: "pay", kind: "count", open: 3, capped: false },
+        { id: "pay", kind: "count", open: 3, capped: false, unsynced: [] },
         { id: "web", kind: "no_bindings" },
+        { id: "ledger", kind: "unsynced", sources: ["pagerduty"] },
       ],
     },
     ...over,
@@ -84,17 +91,21 @@ describe("renderExcellence", () => {
     const md = renderExcellence(brief());
     expect(md).toContain("# Excellence · all declared services");
     expect(md).toContain("ledger (catalog only)");
-    expect(md).toContain("1. pay — 12 merged PRs, deploys not measured (ci_not_evaluable)");
+    expect(md).toContain(
+      "1. pay — 12 merged PRs (incomplete_merge_data), deploys not measured (ci_not_evaluable)",
+    );
     expect(md).toContain("web — no merged PRs or deploys recorded in the window");
-    expect(md).toContain("deployment frequency: not measured (ci_not_evaluable)");
-    expect(md).toContain("lead time: 26.5 hours (low_sample)");
-    expect(md).toContain("change failure rate: 0.1 ratio");
+    expect(md).toContain("pay — deployment frequency: not measured (ci_not_evaluable)");
+    expect(md).toContain("pay — lead time: 26.5 h median (low_sample)");
+    expect(md).toContain("pay — change failure rate: 10%");
+    expect(md).toContain("0 bound statsig flags indexed");
+    expect(md).toContain("ledger — pagerduty not synced");
     expect(md).toContain("2 stale, 5 fresh, 1 not judged");
     expect(md).toContain("unleash not synced");
     expect(md).toContain("web binds no feature flags");
     expect(md).toContain("pay — 3 open");
     expect(md).toContain("web — no incident bindings");
-    expect(md).not.toMatch(/deploys: 0|0 open/);
+    expect(md).not.toMatch(/0 deploys|0 open/);
   });
 
   test("a lane that could not be computed says so with its reason", () => {
@@ -126,6 +137,7 @@ describe("renderExcellence", () => {
             notApplicable: 0,
             staleKeys: [],
             unsynced: [],
+            zeroRows: [],
             unboundServices: [],
           },
         },
@@ -145,6 +157,7 @@ describe("renderExcellence", () => {
             notApplicable: 1,
             staleKeys: [],
             unsynced: [],
+            zeroRows: [],
             unboundServices: [],
           },
         },
@@ -159,7 +172,20 @@ describe("renderExcellence", () => {
     expect(contractViolations(b, md)).toEqual([]);
     const anchors = requiredPhrases(b).flatMap((d) => d.anchors);
     expect(anchors).toContain("incidents could not be computed: no incident data");
-    expect(anchors).toContain("deployment frequency: not measured (ci_not_evaluable)");
+    expect(anchors).toContain("pay — deployment frequency: not measured (ci_not_evaluable)");
+    const whole = requiredPhrases(brief()).flatMap((d) => d.anchors);
+    expect(contractViolations(brief(), renderExcellence(brief()))).toEqual([]);
+    for (const a of [
+      "1. pay — 12 merged PRs (incomplete_merge_data), deploys not measured (ci_not_evaluable)".slice(
+        3,
+      ),
+      "web binds no feature flags",
+      "web — no incident bindings",
+      "ledger — pagerduty not synced",
+      "0 bound statsig flags indexed",
+    ]) {
+      expect(whole).toContain(a);
+    }
     expect(anchors).toContain("unleash not synced");
     const dropped = md.replace(
       "incidents could not be computed: no incident data",

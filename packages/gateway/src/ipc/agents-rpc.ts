@@ -137,6 +137,11 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * running the gateway, posted where the room can read it. Unlike `changelog`'s, this exclusion is
  * not waiting on a sequencing decision — an external surface for this brief needs a way to
  * establish WHO IS ASKING first, which is a different feature.
+ *
+ * `agents.excellence` (Phase 8 S6) is NOT here, by the plan's decision: it reads no person-scoped
+ * data beyond the owners `ownership` already exposes externally, and the spec names the ChatOps
+ * `@nimbus excellence` shortcut as its point, so `changelog`'s settle-on-one-consumer reason is
+ * answered by shipping its typed brief, its I31 disclosures and the MCP schema together.
  */
 const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.preflight",

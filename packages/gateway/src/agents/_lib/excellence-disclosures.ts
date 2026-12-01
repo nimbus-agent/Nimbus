@@ -1,11 +1,13 @@
 // Phase 8 S6: the lines of the excellence brief a synthesis must not drop (I31) — the lanes that
-// could not be computed, every DORA gap (beside a measured value too), a half of recent change that
-// was not measured, and every flag provider that is not synced. One builder, called by the renderer
-// (which emits exactly these lines) and by `brief-contract.ts` (which requires their anchors), so the
-// guard can neither require a line the brief never rendered nor miss one it did.
+// could not be computed, every recent-change row with a gap or that is not measurable, every DORA
+// gap (beside a measured value too), flag providers not synced or matching no rows, services that bind
+// no flags, and incident rows with no bindings or unsynced sources. One builder of the LINE TEXT,
+// called by the renderer (which emits exactly these lines) and by `brief-contract.ts` (which requires
+// them). Every section line starts with its service id, so one service's line cannot stand in for
+// another's.
 
 import type { Disclosure } from "./brief-disclosures.ts";
-import type { DoraMetricRow, ExcellenceBrief } from "./excellence-types.ts";
+import type { ChangeRow, DoraMetricRow, ExcellenceBrief, IncidentRow } from "./excellence-types.ts";
 
 export const EXCELLENCE_SECTIONS = {
   change: "Recent change",
@@ -27,15 +29,87 @@ function num(n: number): string {
   return Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
 }
 
+/** `computeDoraMetrics`'s units, made readable. */
+function valueText(value: number, unit: string): string {
+  if (unit === "seconds_median") return `${num(value / 3600)} h median`;
+  if (unit === "ratio") return `${num(value * 100)}%`;
+  if (unit === "deploys_per_day") return `${num(value)} per day`;
+  return `${num(value)} ${unit}`;
+}
+
 /** One DORA metric line, value and gap together (a measured value can carry a gap). */
 export function doraMetricText(m: DoraMetricRow): string {
   if (m.value === null) return `${m.name}: not measured (${m.gap ?? "no data"})`;
-  const v = `${m.name}: ${num(m.value)} ${m.unit}`;
+  const v = `${m.name}: ${valueText(m.value, m.unit)}`;
   return m.gap === null ? v : `${v} (${m.gap})`;
+}
+
+export function doraLine(id: string, m: DoraMetricRow): string {
+  return `${id} — ${doraMetricText(m)}`;
+}
+
+function half(what: string, v: number | null, gap: string | null): string {
+  if (v === null) return `${what} not measured (${gap ?? "no data"})`;
+  return gap === null ? `${String(v)} ${what}` : `${String(v)} ${what} (${gap})`;
+}
+
+/** One recent-change line; a count keeps its gap, and an unmeasured half is never 0. */
+export function changeLine(r: ChangeRow): string {
+  if (r.kind === "quiet") return `${r.id} — no merged PRs or deploys recorded in the window`;
+  if (r.kind === "not_measurable") return `${r.id} — change not measurable (${r.gaps.join(", ")})`;
+  return `${r.id} — ${half("merged PRs", r.prs, r.prGap)}, ${half("deploys", r.deploys, r.deployGap)}`;
+}
+
+export function incidentLine(r: IncidentRow): string {
+  if (r.kind === "no_bindings") return `${r.id} — no incident bindings`;
+  if (r.kind === "unsynced") return `${r.id} — ${r.sources.join(", ")} not synced`;
+  const count = `${r.id} — ${r.capped ? "200+" : String(r.open)} open`;
+  return r.unsynced.length === 0 ? count : `${count} (${r.unsynced.join(", ")} not synced)`;
 }
 
 export function laneFailureText(lane: LaneKey, reason: string): string {
   return `${LANE_LABEL[lane]} could not be computed: ${reason}`;
+}
+
+function section(heading: string, text: string): Disclosure {
+  return { scope: { kind: "section", heading }, line: text, anchors: [text] };
+}
+
+function changeDisclosures(b: ExcellenceBrief): Disclosure[] {
+  if (!b.change.ok) return [];
+  return b.change.value.rows
+    .filter(
+      (r) =>
+        r.kind === "not_measurable" ||
+        (r.kind === "active" && (r.prGap !== null || r.deployGap !== null)),
+    )
+    .map((r) => section(EXCELLENCE_SECTIONS.change, changeLine(r)));
+}
+
+function doraDisclosures(b: ExcellenceBrief): Disclosure[] {
+  if (!b.dora.ok) return [];
+  return b.dora.value.flatMap((s) =>
+    s.metrics
+      .filter((m) => m.gap !== null)
+      .map((m) => section(EXCELLENCE_SECTIONS.dora, doraLine(s.id, m))),
+  );
+}
+
+function flagDisclosures(b: ExcellenceBrief): Disclosure[] {
+  if (!b.flags.ok || b.flags.value.kind !== "counts") return [];
+  const f = b.flags.value;
+  return [
+    ...f.unsynced.map((p) => `${p} not synced`),
+    ...f.zeroRows.map((p) => `0 bound ${p} flags indexed`),
+    ...f.unboundServices.map((s) => `${s} binds no feature flags`),
+  ].map((t) => section(EXCELLENCE_SECTIONS.flags, t));
+}
+
+function incidentDisclosures(b: ExcellenceBrief): Disclosure[] {
+  if (!b.incidents.ok) return [];
+  return b.incidents.value
+    .filter((r) => r.kind !== "count" || r.unsynced.length > 0)
+    .map((r) => section(EXCELLENCE_SECTIONS.incidents, incidentLine(r)));
 }
 
 export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[] {
@@ -47,46 +121,11 @@ export function excellenceDisclosures(b: ExcellenceBrief): readonly Disclosure[]
       out.push({ scope: { kind: "preamble" }, line: `_${text}_`, anchors: [text] });
     }
   }
-  if (b.change.ok) {
-    for (const r of b.change.value.rows) {
-      if (r.kind !== "active") continue;
-      for (const [what, gap, v] of [
-        ["merged PRs", r.prGap, r.prs],
-        ["deploys", r.deployGap, r.deploys],
-      ] as const) {
-        if (v === null) {
-          const text = `${what} not measured (${gap ?? "no data"})`;
-          out.push({
-            scope: { kind: "section", heading: EXCELLENCE_SECTIONS.change },
-            line: text,
-            anchors: [text],
-          });
-        }
-      }
-    }
-  }
-  if (b.dora.ok) {
-    for (const s of b.dora.value) {
-      for (const m of s.metrics) {
-        if (m.gap === null) continue;
-        const text = doraMetricText(m);
-        out.push({
-          scope: { kind: "section", heading: EXCELLENCE_SECTIONS.dora },
-          line: text,
-          anchors: [text],
-        });
-      }
-    }
-  }
-  if (b.flags.ok && b.flags.value.kind === "counts") {
-    for (const p of b.flags.value.unsynced) {
-      const text = `${p} not synced`;
-      out.push({
-        scope: { kind: "section", heading: EXCELLENCE_SECTIONS.flags },
-        line: text,
-        anchors: [text],
-      });
-    }
-  }
-  return out;
+  return [
+    ...out,
+    ...changeDisclosures(b),
+    ...doraDisclosures(b),
+    ...flagDisclosures(b),
+    ...incidentDisclosures(b),
+  ];
 }

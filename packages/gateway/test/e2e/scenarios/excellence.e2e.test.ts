@@ -82,7 +82,8 @@ describe("nimbus excellence (e2e, in-process)", () => {
     }
     expect(brief).toContain("1. payments — 1 merged PRs");
     expect(brief).toContain("web — no merged PRs or deploys recorded in the window");
-    expect(brief).toContain("### payments");
+    expect(brief).toContain("- payments — time to restore: not measured (no_pagerduty_mapping)");
+    expect(brief).toContain("1. payments — 1 merged PRs, 0 deploys (no_deployment_data)");
     expect(brief).toContain("no feature flags are bound to these services");
     expect(brief).toContain("incidents could not be computed: no incident data");
   });

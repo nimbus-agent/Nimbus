@@ -3,6 +3,7 @@
 // `--service` is refused with -32602 before the brief starts, because `emitBriefWithSynthesis`
 // reports failures only as `excellence.briefError`.
 
+import { matchDeclaredService } from "../../agents/_lib/excellence-queries.ts";
 import { emitExcellenceBrief } from "../../agents/excellence.ts";
 import {
   DEFAULT_NIMBUS_FLAGS_TOML,
@@ -32,8 +33,7 @@ export async function handleExcellence(
   const input = requireExcellenceParams(params);
   const serviceConfigs = agentServiceConfigs(ctx, "agents.excellence");
   if (input.service !== undefined) {
-    const want = input.service.toLowerCase();
-    if (!serviceConfigs.some((c) => c.serviceId.toLowerCase() === want)) {
+    if (matchDeclaredService(serviceConfigs, input.service) === undefined) {
       throw new AgentsRpcError(
         -32602,
         `agents.excellence: "${input.service}" is not a declared service (declared services only: [ci.service.<id>] / [metrics.dora.<id>])`,

@@ -46,6 +46,8 @@ describe("dispatchAgentsRpc — agents.excellence", () => {
     expect(seen[0]?.method).toBe("excellence.briefReady");
     const brief = seen[0]?.params as { brief: string };
     expect(brief.brief).toContain("# Excellence · all declared services");
+    expect(brief.brief).toContain("- checkout");
+    expect(brief.brief).not.toContain("no declared service is in scope");
   });
 
   test("refuses service and team together", async () => {

@@ -45,25 +45,52 @@ export type Scope = {
   readonly declared: readonly ServiceConfig[];
 };
 
-/** The services in scope: one `--service`, a `--team`'s (by owner), or every service. */
+/** The declared config `--service` names: an exact id first, else the one case-insensitive match. */
+export function matchDeclaredService(
+  configs: readonly ServiceConfig[],
+  id: string,
+): ServiceConfig | undefined {
+  const exact = configs.find((c) => c.serviceId === id);
+  if (exact !== undefined) return exact;
+  const want = id.toLowerCase();
+  const loose = configs.filter((c) => c.serviceId.toLowerCase() === want);
+  return loose.length === 1 ? loose[0] : undefined;
+}
+
+/**
+ * The services in scope: one `--service`, a `--team`'s (by owner), or every service. "Declared" is
+ * the LIVE config the handler validated against, never the projected view (refreshed only at boot and
+ * after a sync): a just-declared service is in scope with no owners yet, and a service removed from
+ * `nimbus.toml` whose only source was the toml is gone.
+ */
 export function resolveScope(
   db: Database,
   configs: readonly ServiceConfig[],
   q: { readonly service: string | null; readonly team: string | null },
 ): Scope {
-  const views = buildServiceViews(db);
-  let inScope = views;
+  const declaredIds = new Set(configs.map((c) => c.serviceId));
+  const views = buildServiceViews(db).filter(
+    (v) => declaredIds.has(v.id) || v.sources.some((src) => src !== "nimbus.toml"),
+  );
+  let inViews = views;
+  let declared: readonly ServiceConfig[] = configs;
   if (q.service !== null) {
-    const want = q.service.toLowerCase();
-    inScope = views.filter((v) => v.id.toLowerCase() === want);
+    const c = matchDeclaredService(configs, q.service);
+    declared = c === undefined ? [] : [c];
+    inViews = views.filter((v) => v.id === c?.serviceId);
   } else if (q.team !== null) {
-    inScope = filterServiceViews(views, { ownedBy: q.team });
+    inViews = filterServiceViews(views, { ownedBy: q.team });
+    const ids = new Set(inViews.map((v) => v.id));
+    declared = configs.filter((c) => ids.has(c.serviceId));
   }
-  const ids = new Set(inScope.filter((v) => v.declared).map((v) => v.id));
-  return {
-    services: inScope.map((v) => ({ id: v.id, declared: v.declared, owners: v.owners })),
-    declared: configs.filter((c) => ids.has(c.serviceId)),
-  };
+  const seen = new Set(inViews.map((v) => v.id));
+  const services: ExcellenceService[] = [
+    ...inViews.map((v) => ({ id: v.id, declared: declaredIds.has(v.id), owners: v.owners })),
+    ...declared
+      .filter((c) => !seen.has(c.serviceId))
+      .map((c) => ({ id: c.serviceId, declared: true, owners: [] })),
+  ];
+  return { services, declared };
 }
 
 function changeRow(db: Database, cfg: ServiceConfig, now: number, windowMs: number): ChangeRow {
@@ -76,14 +103,14 @@ function changeRow(db: Database, cfg: ServiceConfig, now: number, windowMs: numb
       id: cfg.serviceId,
       kind: "active",
       prs: prSample > 0 ? prSample : prGap !== null && UNMEASURABLE.has(prGap) ? null : 0,
-      prGap: prSample > 0 ? null : prGap,
+      prGap,
       deploys:
         deploy.sample > 0
           ? deploy.sample
           : deploy.gap !== null && UNMEASURABLE.has(deploy.gap)
             ? null
             : 0,
-      deployGap: deploy.sample > 0 ? null : deploy.gap,
+      deployGap: deploy.gap,
       total: prSample + deploy.sample,
     };
   }
@@ -147,11 +174,9 @@ export function flagsLane(
   const rows = selectFlagRows(db, { bindings });
   const providers = [...new Set(bindings.map((b) => b.service))].sort();
   const withRows = new Set(rows.map((r) => r.service));
-  const unsynced = providers.filter((p) => {
-    if (withRows.has(p)) return false;
-    const f = serviceFreshness(db, [p])[0];
-    return f === undefined || !f.connected || f.lastSyncMs === null;
-  });
+  const empty = providers.filter((p) => !withRows.has(p));
+  const unsynced = empty.filter((p) => !isSynced(db, p));
+  const zeroRows = empty.filter((p) => !unsynced.includes(p));
   if (rows.length === 0 && unsynced.length === providers.length) {
     throw new Error(`${unsynced.join(", ")} not synced`);
   }
@@ -165,30 +190,47 @@ export function flagsLane(
     notApplicable: report.notApplicable,
     staleKeys: report.stale.slice(0, STALE_KEYS_SHOWN).map((s) => `${s.service}:${s.externalId}`),
     unsynced,
+    zeroRows,
     unboundServices: declared.filter((c) => c.featureFlags.length === 0).map((c) => c.serviceId),
   };
 }
 
-function hasIncidentBindings(c: ServiceConfig): boolean {
-  return (
-    c.pagerdutyServices.length > 0 ||
-    c.jsmAlertTags.length > 0 ||
-    c.sentryProjects.length > 0 ||
-    c.dataModels.length > 0
-  );
+function isSynced(db: Database, connector: string): boolean {
+  const f = serviceFreshness(db, [connector])[0];
+  return f !== undefined && f.connected && f.lastSyncMs !== null;
+}
+
+/** The incident sources a service binds, each with the connector(s) that feed it. */
+function incidentSources(c: ServiceConfig): { label: string; connectors: string[] }[] {
+  const out: { label: string; connectors: string[] }[] = [];
+  if (c.pagerdutyServices.length > 0) out.push({ label: "pagerduty", connectors: ["pagerduty"] });
+  if (c.jsmAlertTags.length > 0) out.push({ label: "jira", connectors: ["jira"] });
+  if (c.sentryProjects.length > 0) out.push({ label: "sentry", connectors: ["sentry"] });
+  if (c.dataModels.length > 0) {
+    out.push({ label: "montecarlo/bigeye", connectors: ["montecarlo", "bigeye"] });
+  }
+  return out;
 }
 
 export function incidentsLane(db: Database, declared: readonly ServiceConfig[]): IncidentRow[] {
   const any = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get();
   if (any === null) throw new Error("no incident data");
   return declared.map((c) => {
-    if (!hasIncidentBindings(c)) return { id: c.serviceId, kind: "no_bindings" };
+    const sources = incidentSources(c);
+    if (sources.length === 0) return { id: c.serviceId, kind: "no_bindings" };
+    const unsynced = sources
+      .filter((src) => !src.connectors.some((id) => isSynced(db, id)))
+      .map((src) => src.label);
+    if (unsynced.length === sources.length) {
+      return { id: c.serviceId, kind: "unsynced", sources: unsynced };
+    }
     const open = listRecords(db, { open: true, service: c.serviceId, limit: INCIDENT_CAP + 1 });
     return {
       id: c.serviceId,
       kind: "count",
       open: Math.min(open.length, INCIDENT_CAP),
       capped: open.length > INCIDENT_CAP,
+      unsynced,
     };
   });
 }

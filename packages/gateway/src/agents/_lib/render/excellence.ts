@@ -1,10 +1,12 @@
 import {
-  doraMetricText,
+  changeLine,
+  doraLine,
   EXCELLENCE_SECTIONS,
   excellenceDisclosures,
+  incidentLine,
   laneFailureText,
 } from "../excellence-disclosures.ts";
-import type { ChangeRow, ExcellenceBrief, FlagsSummary, IncidentRow } from "../excellence-types.ts";
+import type { ExcellenceBrief, FlagsSummary } from "../excellence-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { assembleBrief } from "./_shared.ts";
 
@@ -21,20 +23,6 @@ function servicesSection(b: ExcellenceBrief): string[] {
     return `- ${s.id}${tag}${owners === "" ? "" : ` — ${owners}`}`;
   });
   return ["## Services", "", ...(rows.length === 0 ? ["_No services in scope._"] : rows), ""];
-}
-
-function changeLine(r: ChangeRow): string {
-  if (r.kind === "quiet") return `${r.id} — no merged PRs or deploys recorded in the window`;
-  if (r.kind === "not_measurable") return `${r.id} — change not measurable (${r.gaps.join(", ")})`;
-  const prs =
-    r.prs === null
-      ? `merged PRs not measured (${r.prGap ?? "no data"})`
-      : `${String(r.prs)} merged PRs`;
-  const deploys =
-    r.deploys === null
-      ? `deploys not measured (${r.deployGap ?? "no data"})`
-      : `${String(r.deploys)} deploys`;
-  return `${r.id} — ${prs}, ${deploys}`;
 }
 
 function changeSection(b: ExcellenceBrief): string[] {
@@ -57,12 +45,8 @@ function doraSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.dora}`, ""];
   if (!b.dora.ok) return [...head, laneFailureText("dora", b.dora.reason), ""];
   if (b.dora.value.length === 0) return [...head, "_No ranked service to measure._", ""];
-  const body = b.dora.value.flatMap((s) => [
-    `### ${s.id}`,
-    ...s.metrics.map((m) => doraMetricText(m)),
-    "",
-  ]);
-  return [...head, ...body];
+  const body = b.dora.value.flatMap((s) => s.metrics.map((m) => `- ${doraLine(s.id, m)}`));
+  return [...head, ...body, ""];
 }
 
 function flagsLines(f: FlagsSummary): string[] {
@@ -78,6 +62,7 @@ function flagsLines(f: FlagsSummary): string[] {
     head,
     ...f.staleKeys.map((k) => `- stale: ${k}`),
     ...f.unsynced.map((p) => `${p} not synced`),
+    ...f.zeroRows.map((p) => `0 bound ${p} flags indexed`),
     ...f.unboundServices.map((s) => `${s} binds no feature flags`),
   ];
 }
@@ -86,11 +71,6 @@ function flagsSection(b: ExcellenceBrief): string[] {
   const head = [`## ${EXCELLENCE_SECTIONS.flags}`, ""];
   if (!b.flags.ok) return [...head, laneFailureText("flags", b.flags.reason), ""];
   return [...head, ...flagsLines(b.flags.value), ""];
-}
-
-function incidentLine(r: IncidentRow): string {
-  if (r.kind === "no_bindings") return `${r.id} — no incident bindings`;
-  return `${r.id} — ${r.capped ? "200+" : String(r.open)} open`;
 }
 
 function incidentsSection(b: ExcellenceBrief): string[] {

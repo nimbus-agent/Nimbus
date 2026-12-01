@@ -53,13 +53,24 @@ export type FlagsSummary =
       readonly staleKeys: readonly string[];
       /** Bound flag providers that returned no rows and are not synced. */
       readonly unsynced: readonly string[];
+      /** Bound flag providers that are synced but whose bindings matched no rows. */
+      readonly zeroRows: readonly string[];
       /** Scoped declared services that bind no feature flags. */
       readonly unboundServices: readonly string[];
     };
 
 export type IncidentRow =
-  | { readonly id: string; readonly kind: "count"; readonly open: number; readonly capped: boolean }
-  | { readonly id: string; readonly kind: "no_bindings" };
+  | {
+      readonly id: string;
+      readonly kind: "count";
+      readonly open: number;
+      readonly capped: boolean;
+      /** Bound incident sources not synced (the count covers the others). */
+      readonly unsynced: readonly string[];
+    }
+  | { readonly id: string; readonly kind: "no_bindings" }
+  /** Every incident source the service binds is unsynced: no count is honest. */
+  | { readonly id: string; readonly kind: "unsynced"; readonly sources: readonly string[] };
 
 export type ExcellenceBrief = {
   readonly kind: "excellence";

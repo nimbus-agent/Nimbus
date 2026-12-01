@@ -84,9 +84,13 @@ function flag(
   );
 }
 
-function setup(configs: ServiceConfig[]) {
+function synced(db: Database, connector: string): void {
+  db.run("INSERT INTO sync_state (connector_id, last_sync_at) VALUES (?, ?)", [connector, NOW]);
+}
+
+function setup(configs: ServiceConfig[], projected: ServiceConfig[] = configs) {
   const db = createMemoryIndexDb();
-  projectDeclaredServices(db, configs, NOW);
+  projectDeclaredServices(db, projected, NOW);
   const run = (input: Parameters<typeof runExcellence>[0] = {}) =>
     runExcellence(input, {
       db,
@@ -160,10 +164,11 @@ describe("runExcellence", () => {
     ]);
     const none = await s.run();
     expect(none.incidents).toEqual({ ok: false, reason: "no incident data" });
+    synced(s.db, "pagerduty");
     for (let i = 0; i < 200; i++) incident(s.db, "pay");
     let b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
-      { id: "pay", kind: "count", open: 200, capped: false },
+      { id: "pay", kind: "count", open: 200, capped: false, unsynced: [] },
       { id: "web", kind: "no_bindings" },
     ]);
     incident(s.db, "pay");
@@ -173,6 +178,7 @@ describe("runExcellence", () => {
       kind: "count",
       open: 200,
       capped: true,
+      unsynced: [],
     });
   });
 
@@ -201,7 +207,63 @@ describe("runExcellence", () => {
     expect(b.incidents.ok).toBe(true);
   });
 
-  test("a team owning only catalog-only services: catalog listed, other lanes say declared only", async () => {
+  test("the scope is the live config: a just-declared service is in scope, a removed one is gone", async () => {
+    const s = setup([cfg("pay", ["acme/pay"])], [cfg("old", ["acme/old"])]);
+    const b = await s.run();
+    expect(b.services).toEqual([{ id: "pay", declared: true, owners: [] }]);
+    expect(b.change.ok && b.change.value.rows.map((r) => r.id)).toEqual(["pay"]);
+    expect((await s.run({ service: "pay" })).services.map((v) => v.id)).toEqual(["pay"]);
+  });
+
+  test("a measured count keeps its gap, and ties rank by id", async () => {
+    const s = setup([cfg("b", ["acme/b"]), cfg("a", ["acme/a"])]);
+    pr(s.db, "p1", "acme/a", NOW - DAY);
+    pr(s.db, "p2", "acme/b", NOW - DAY);
+    const b = await s.run();
+    expect(b.change.ok && b.change.value.top).toEqual(["a", "b"]);
+    const row = b.change.ok ? b.change.value.rows.find((r) => r.id === "a") : undefined;
+    expect(row).toMatchObject({
+      kind: "active",
+      prs: 1,
+      deploys: 0,
+      deployGap: "no_deployment_data",
+    });
+  });
+
+  test("incidents: a bound source never synced is not a count of 0", async () => {
+    const s = setup([
+      cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"] }),
+      cfg("web", ["acme/web"], { sentryProjects: ["web"] }),
+    ]);
+    synced(s.db, "sentry");
+    incident(s.db, "web");
+    const b = await s.run();
+    expect(b.incidents.ok && b.incidents.value).toEqual([
+      { id: "pay", kind: "unsynced", sources: ["pagerduty"] },
+      { id: "web", kind: "count", open: 1, capped: false, unsynced: [] },
+    ]);
+  });
+
+  test("flags: a synced provider whose binding matched no rows is named", async () => {
+    const s = setup([
+      cfg("pay", ["acme/pay"], {
+        featureFlags: [
+          { service: "launchdarkly" as const, project: "web", flag: null },
+          { service: "statsig" as const, project: "nope", flag: null },
+        ],
+      }),
+    ]);
+    synced(s.db, "statsig");
+    flag(s.db, "web:old", { prod: true }, NOW - 200 * DAY);
+    const b = await s.run();
+    expect(b.flags.ok && b.flags.value).toMatchObject({
+      kind: "counts",
+      zeroRows: ["statsig"],
+      unsynced: [],
+    });
+  });
+
+  test("a team owning nothing: no services, and the lanes say declared only", async () => {
     const s = setup([cfg("pay", ["acme/pay"])]);
     const b = await s.run({ team: "nobody" });
     expect(b.services).toEqual([]);
