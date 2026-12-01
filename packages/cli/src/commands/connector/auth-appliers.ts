@@ -11,6 +11,7 @@ import {
   applyGrafanaConnectorAuth,
   applyNewrelicConnectorAuth,
   applySentryConnectorAuth,
+  applyStatsigConnectorAuth,
 } from "./auth-appliers-observability.ts";
 import {
   applyBitbucketConnectorAuth,
@@ -86,6 +87,7 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   iac: (p, f) => applyIacConnectorAuth(p, f.enable),
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
+  statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
   sentry: (p, f) => {
     const seFlags: { sentryOrg?: string; sentryUrl?: string } = {};
     if (f.sentryOrg !== undefined) {

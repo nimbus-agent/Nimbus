@@ -53,7 +53,7 @@ import {
   parseServiceArg,
   registerAtlassianApiConnectorAuth,
 } from "../connector-rpc-shared.ts";
-import { connectorAuthBackstage } from "./auth-backstage.ts";
+import { GATEWAY_ONLY_AUTH_HANDLERS } from "./auth-gateway-only.ts";
 import {
   authSuccess,
   registerAndSucceed,
@@ -848,7 +848,7 @@ const PAT_CONNECTOR_AUTH_HANDLERS: Partial<Record<ConnectorServiceId, PatConnect
   gcp: (c) => connectorAuthGcp(c.rec, c.vault, c.localIndex),
   iac: (c) => connectorAuthIac(c.rec, c.vault, c.localIndex),
   grafana: (c) => connectorAuthGrafana(c.rec, c.vault, c.localIndex),
-  backstage: connectorAuthBackstage,
+  ...GATEWAY_ONLY_AUTH_HANDLERS,
   sentry: (c) => connectorAuthSentry(c.rec, c.vault, c.localIndex),
   newrelic: (c) => connectorAuthNewrelic(c.rec, c.vault, c.localIndex),
   datadog: (c) => connectorAuthDatadog(c.rec, c.vault, c.localIndex),

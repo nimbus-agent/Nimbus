@@ -19,15 +19,19 @@ import type { BriefingRow } from "./briefing-types.ts";
 
 export const FLAGS_CAP = 10;
 
-function unjudgedNotes(
+export function unjudgedNotes(
   cannotJudge: Readonly<Record<string, number>>,
   unverifiable: number,
 ): string[] {
   const notes: string[] = [];
   const cannot = Object.values(cannotJudge).reduce((a, b) => a + b, 0);
   if (cannot > 0) {
+    const by = Object.entries(cannotJudge)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([service, n]) => `${service} ${String(n)}`)
+      .join(", ");
     notes.push(
-      `${String(cannot)} Flagsmith/Split flag(s) could not be judged: their per-environment state is not indexed yet.`,
+      `${String(cannot)} flag(s) could not be judged (${by}): no per-environment state or vendor verdict is indexed for them.`,
     );
   }
   if (unverifiable > 0) {

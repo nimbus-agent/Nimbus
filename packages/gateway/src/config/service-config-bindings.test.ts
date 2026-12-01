@@ -83,6 +83,19 @@ for (const { header, parse } of BLOCKS) {
       expect(() => parse(table(header, body))).toThrow(/feature_flags entry/);
     });
 
+    test("a Statsig binding names a kind, not a project: gate or dynamic_config, with an optional id", () => {
+      const cfg = parse(
+        table(header, 'feature_flags = ["statsig:gate", "statsig:dynamic_config:pricing"]'),
+      ).get("payments");
+      expect(cfg?.featureFlags).toEqual([
+        { service: "statsig", project: "gate", flag: null },
+        { service: "statsig", project: "dynamic_config", flag: "pricing" },
+      ]);
+      expect(() => parse(table(header, 'feature_flags = ["statsig:payments:checkout"]'))).toThrow(
+        /statsig:<gate\|dynamic_config>\[:<id>\]/,
+      );
+    });
+
     test("a comma inside a quoted chat alias is part of the alias", () => {
       const cfg = parse(table(header, 'chat_aliases = ["checkout,prod", "web"]')).get("payments");
       expect(cfg?.chatAliases).toEqual(["checkout,prod", "web"]);

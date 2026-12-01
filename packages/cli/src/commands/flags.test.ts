@@ -284,3 +284,57 @@ describe("parseFlagsArgs edge cases", () => {
     expect(writes.join("")).toContain("Usage: nimbus flags list");
   });
 });
+
+const ipcOf = (result: unknown) => ({ call: async () => result });
+
+test("an index holding only Statsig dynamic configs lists them, and the empty hint names statsig", async () => {
+  const s = sink();
+  const view = {
+    id: "statsig:dynamic_config:c1",
+    service: "statsig",
+    key: "dynamic_config:c1",
+    title: "c1",
+    url: null,
+    environments: [],
+    updatedAt: null,
+    verdict: "not_applicable",
+    rules: [],
+  };
+  await runFlagsWith(
+    ipcOf({
+      flags: [view],
+      matched: 1,
+      report: {
+        stale: 0,
+        fresh: 0,
+        unverifiable: 0,
+        cannotJudge: {},
+        archived: 0,
+        notApplicable: 1,
+      },
+      staleAfterDays: 90,
+    }),
+    { kind: "list", stale: false, json: false },
+    s.sink,
+  );
+  expect(s.out.join("")).toContain("statsig:dynamic_config:c1\tnot_applicable\t");
+  const e = sink();
+  await runFlagsWith(
+    ipcOf({
+      flags: [],
+      matched: 0,
+      report: {
+        stale: 0,
+        fresh: 0,
+        unverifiable: 0,
+        cannotJudge: {},
+        archived: 0,
+        notApplicable: 0,
+      },
+      staleAfterDays: 90,
+    }),
+    { kind: "list", stale: false, json: false },
+    e.sink,
+  );
+  expect(e.out.join("")).toContain("connect launchdarkly, flagsmith, split, unleash or statsig");
+});

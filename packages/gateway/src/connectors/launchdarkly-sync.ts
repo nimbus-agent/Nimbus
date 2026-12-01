@@ -7,6 +7,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { mapLaunchDarklyFlagToItem } from "./launchdarkly-flag-mapping.ts";
+import { type LdProjectEnvironments, runLaunchdarklySegmentPass } from "./launchdarkly-segments.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -24,6 +25,8 @@ function pass1Cursor(): string {
 
 export type LaunchdarklySyncableOptions = {
   ensureLaunchdarklyMcpRunning: () => Promise<void>;
+  /** Phase 8 S2b: also read segments and experiments (production registration sets it). */
+  catalog?: boolean;
 };
 
 interface LaunchdarklyCreds {
@@ -121,22 +124,29 @@ async function syncProjectFlags(
   creds: LaunchdarklyCreds,
   projectKey: string,
   now: number,
-): Promise<{ upserted: number; bytes: number }> {
+): Promise<{ upserted: number; bytes: number; envs: LdProjectEnvironments }> {
   let upserted = 0;
   let bytes = 0;
+  let complete = false;
   for (let page = 0; page < MAX_PAGES_PER_PROJECT; page += 1) {
     const outcome = await ldGet(ctx, creds, flagsPath(projectKey, page * PAGE_SIZE));
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
       break;
     }
+    // A page without an `items` array is a failure, never a short (complete) page.
+    if (!Array.isArray(asRecord(outcome.parsed)?.["items"])) {
+      break;
+    }
     const flags = extractItems(outcome.parsed);
     upserted += upsertFlags(ctx, creds, projectKey, flags, now);
     if (flags.length < PAGE_SIZE) {
+      complete = true;
       break;
     }
   }
-  return { upserted, bytes };
+  const envs = { key: projectKey, flagsComplete: complete };
+  return { upserted, bytes, envs };
 }
 
 export function createLaunchdarklySyncable(options: LaunchdarklySyncableOptions): Syncable {
@@ -162,13 +172,30 @@ export function createLaunchdarklySyncable(options: LaunchdarklySyncableOptions)
 
       const now = Date.now();
       let totalUpserted = 0;
+      let totalDeleted = 0;
+      const projects: LdProjectEnvironments[] = [];
       for (const projectKey of resolved.keys) {
         const result = await syncProjectFlags(ctx, creds, projectKey, now); // NOSONAR S9382: one project at a time through the shared LaunchDarkly rate limiter - each project paginates its flags (until a short page) and the project list is uncapped
         totalUpserted += result.upserted;
         totalBytes += result.bytes;
+        projects.push(result.envs);
+      }
+      // Phase 8 S2b: segments and experiments, an optional pass that never fails the flag sync.
+      if (options.catalog === true) {
+        const catalog = await runLaunchdarklySegmentPass(ctx, {
+          base: creds.baseUrl,
+          token: creds.token,
+          projects,
+        });
+        totalUpserted += catalog.upserted;
+        totalDeleted += catalog.deleted;
+        totalBytes += catalog.bytes;
       }
 
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      return {
+        ...syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted),
+        itemsDeleted: totalDeleted,
+      };
     },
   };
 }

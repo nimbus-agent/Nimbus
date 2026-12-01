@@ -14,7 +14,7 @@ export const SECTION_SERVICES = {
   tickets: ["jira", "linear", "github"],
   mail: ["gmail", "outlook"],
   chat: ["slack"],
-  flags: ["launchdarkly", "flagsmith", "split", "unleash"],
+  flags: ["launchdarkly", "flagsmith", "split", "unleash", "statsig"],
 } as const;
 
 export type ServiceFreshness = {

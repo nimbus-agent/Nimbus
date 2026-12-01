@@ -6,14 +6,14 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 595,
-    "writes": 146,
-    "unmatchedItemReads": 75,
-    "totalAbsence": 28,
-    "partialCoverage": 47,
+    "reads": 598,
+    "writes": 149,
+    "unmatchedItemReads": 77,
+    "totalAbsence": 29,
+    "partialCoverage": 48,
     "ambiguousReadCount": 10,
     "parameterizedReads": 37,
-    "nonItemReads": 10,
+    "nonItemReads": 12,
     "unscopedReads": 10,
     "annotationErrors": 0
   },
@@ -1136,7 +1136,7 @@
       "kind": "metadata-key",
       "value": "environments",
       "file": "packages/gateway/src/ipc/flags-rpc.ts",
-      "line": 115
+      "line": 116
     },
     {
       "table": "item",
@@ -1864,56 +1864,77 @@
       "kind": "type",
       "value": "feature_flag",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 152
+      "line": 196
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "updated_at",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 52
+      "line": 59
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "archived",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 58
+      "line": 65
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "is_archived",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 60
+      "line": 67
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "env_states",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 76
+      "line": 83
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "temporary",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 78
+      "line": 85
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "env_states",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 94
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "kind",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 113
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "statsig_type",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 115
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "stale",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 91
+      "line": 133
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "environments",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 180
+      "line": 224
     },
     {
       "table": "item",
@@ -4313,7 +4334,7 @@
         "repos"
       ],
       "file": "packages/gateway/src/connectors/backstage-sync.ts",
-      "line": 231
+      "line": 238
     },
     {
       "service": "bigeye",
@@ -4747,6 +4768,13 @@
     },
     {
       "service": "flagsmith",
+      "itemType": "__UNRESOLVED__",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/flagsmith-catalog.ts",
+      "line": 40
+    },
+    {
+      "service": "flagsmith",
       "itemType": "feature_flag",
       "metadataKeys": [
         "name",
@@ -4762,10 +4790,11 @@
         "created_at",
         "updated_at",
         "environments",
+        "env_states",
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/flagsmith-feature-mapping.ts",
-      "line": 97
+      "line": 102
     },
     {
       "service": "flux",
@@ -5187,6 +5216,13 @@
       ],
       "file": "packages/gateway/src/connectors/launchdarkly-flag-mapping.ts",
       "line": 96
+    },
+    {
+      "service": "launchdarkly",
+      "itemType": "__UNRESOLVED__",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
+      "line": 157
     },
     {
       "service": "lever",
@@ -5933,6 +5969,13 @@
       ],
       "file": "packages/gateway/src/connectors/stackoverflow-question-mapping.ts",
       "line": 132
+    },
+    {
+      "service": "statsig",
+      "itemType": "__UNRESOLVED__",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/statsig-sync.ts",
+      "line": 217
     },
     {
       "service": "storybook",
@@ -6825,6 +6868,25 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "kind",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 113,
+      "matchState": "partial",
+      "partialCoverage": [
+        "launchdarkly"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "statsig_type",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 115,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "start_ms",
       "file": "packages/gateway/src/federation/_lib/free-busy-read.ts",
       "line": 105,
@@ -7270,7 +7332,7 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 96
+      "line": 100
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
@@ -7400,17 +7462,17 @@
   "nonItemReads": [
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 101,
+      "line": 118,
       "value": "name"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 104,
+      "line": 121,
       "value": "annotations"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 115,
+      "line": 132,
       "value": "namespace"
     },
     {
@@ -7432,6 +7494,16 @@
       "file": "packages/gateway/src/connectors/flux-resource-mapping.ts",
       "line": 60,
       "value": "creationTimestamp"
+    },
+    {
+      "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
+      "line": 77,
+      "value": "includedCount"
+    },
+    {
+      "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
+      "line": 80,
+      "value": "excludedCount"
     },
     {
       "file": "packages/gateway/src/connectors/slack-sync.ts",

@@ -66,6 +66,7 @@ export type Provider =
   | "openai_billing"
   | "anthropic_billing"
   | "backstage"
+  | "statsig"
   | "gcp_billing"
   | "bigquery_jobs"
   | "opencost"
@@ -170,6 +171,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   openai_billing: { requestsPerMinute: 10, burstSize: 3 },
   anthropic_billing: { requestsPerMinute: 1, burstSize: 5 },
   backstage: { requestsPerMinute: 60, burstSize: 10 },
+  statsig: { requestsPerMinute: 60, burstSize: 10 },
   // One query, a few polls and result pages per month read; BigQuery REST allows far more.
   gcp_billing: { requestsPerMinute: 30, burstSize: 5 },
   bigquery_jobs: { requestsPerMinute: 30, burstSize: 5 },
