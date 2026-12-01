@@ -68,7 +68,7 @@ function takeListFlag(argv: readonly string[], i: number, acc: ListFlags): numbe
     acc.source = s;
   } else if (a === "--limit") {
     const n = Number(v);
-    if (!Number.isInteger(n) || n < 1) return -1;
+    if (!Number.isInteger(n) || n < 1 || n > 1000) return -1;
     acc.limit = n;
   } else return -1;
   return i + 1;

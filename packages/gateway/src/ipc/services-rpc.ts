@@ -125,7 +125,10 @@ function handleShow(
   const id = optText("services.show", p, "id");
   if (id === undefined) throw bad("services.show: id is required");
   const want = id.toLowerCase();
-  return { service: buildServiceViews(ctx.db).find((v) => v.id.toLowerCase() === want) ?? null };
+  const views = buildServiceViews(ctx.db);
+  // The exact id first: two declared ids may differ only by case.
+  const exact = views.find((v) => v.id === id);
+  return { service: exact ?? views.find((v) => v.id.toLowerCase() === want) ?? null };
 }
 
 export async function dispatchServicesRpc(
