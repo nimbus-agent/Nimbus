@@ -6,8 +6,11 @@
 //   not changed for N days; stale `launchdarkly-temporary` when the flag is marked temporary and
 //   has not changed for N days. With no change time it is `unverifiable`, never fresh.
 // - Unleash contributes its own judgement, the `stale` marker.
-// - Split indexes no per-environment state yet, and Flagsmith only when every environment was read (S2b), so their flags are `cannot_judge` and
-//   counted, never reported as fresh, however old.
+// - Flagsmith (S2b) and Split (S2d) are judged only when every environment was read in full; until
+//   then their flags are `cannot_judge` and counted, never reported as fresh, however old. Split has
+//   treatments, not on/off: stale `split-single-treatment` when every environment serves one and the
+//   same treatment to everyone (including `off`) and nothing changed for N days; stale
+//   `split-killed-everywhere` when it is killed in every environment and as old.
 // - An archived flag is excluded entirely.
 // Pure apart from `selectFlagRows`, which only reads.
 
@@ -22,7 +25,9 @@ export type StaleRule =
   | "on-everywhere-unchanged"
   | "launchdarkly-temporary"
   | "unleash-stale"
-  | "statsig-stale";
+  | "statsig-stale"
+  | "split-single-treatment"
+  | "split-killed-everywhere";
 
 export type FlagRow = {
   readonly id: string;
@@ -119,6 +124,41 @@ function judgeStatsig(row: FlagRow): FlagVerdict {
     : { kind: "cannot_judge", reason: "no_environment_state" };
 }
 
+type SplitState = { readonly killed: boolean; readonly single: string | null };
+
+/** `env_rollout`'s values, or null when it is not a non-empty record of readable states. */
+function splitStates(v: unknown): SplitState[] | null {
+  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
+  const out: SplitState[] = [];
+  for (const s of Object.values(v as Record<string, unknown>)) {
+    if (s === null || typeof s !== "object") return null;
+    const { killed, single } = s as { killed?: unknown; single?: unknown };
+    if (typeof killed !== "boolean") return null;
+    if (single !== null && (typeof single !== "string" || single === "")) return null;
+    out.push({ killed, single });
+  }
+  return out.length > 0 ? out : null;
+}
+
+/** Split (S2d): judged from its per-environment rollout state, only when that state is complete. */
+function judgeSplit(row: FlagRow, nowMs: number, staleAfterDays: number): FlagVerdict {
+  // lane-census: scope=feature_flag service=split
+  const complete = row.metadata["env_rollout_complete"];
+  // lane-census: scope=feature_flag service=split
+  const rollout = row.metadata["env_rollout"];
+  const states = complete === true ? splitStates(rollout) : null;
+  if (states === null) return { kind: "cannot_judge", reason: "no_environment_state" };
+  const updatedAt = flagUpdatedAt(row);
+  if (updatedAt === null) return { kind: "unverifiable" };
+  if (updatedAt > nowMs - staleAfterDays * DAY_MS) return { kind: "fresh" };
+  const first = states[0]?.single ?? null;
+  if (first !== null && states.every((st) => !st.killed && st.single === first)) {
+    return { kind: "stale", rules: ["split-single-treatment"] };
+  }
+  if (states.every((st) => st.killed)) return { kind: "stale", rules: ["split-killed-everywhere"] };
+  return { kind: "fresh" };
+}
+
 export function judgeFlag(row: FlagRow, nowMs: number, staleAfterDays: number): FlagVerdict {
   if (isArchived(row)) return { kind: "archived" };
   switch (row.service) {
@@ -128,6 +168,8 @@ export function judgeFlag(row: FlagRow, nowMs: number, staleAfterDays: number): 
       return judgeFlagsmith(row, nowMs, staleAfterDays);
     case "statsig":
       return judgeStatsig(row);
+    case "split":
+      return judgeSplit(row, nowMs, staleAfterDays);
     case "unleash":
       // lane-census: scope=feature_flag service=unleash
       return row.metadata["stale"] === true
