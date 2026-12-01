@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796075702345,
+  "lastUpdate": 1796085366892,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "814f470b84f3057e0798136d30291517c9c9f12a",
-          "message": "fix(lan): never drop the tail of a large federation frame (#1630)\n\n## Summary\n\nThis is the follow-up #1627 named as a stated bound. The LAN server\n(`ipc/lan-server.ts`) and client (`ipc/lan-client.ts`) wrote with Bun's\nraw `socket.write()`. That call sends only what the kernel accepts at\nthat moment and drops the rest. A federation frame larger than the free\nsend buffer therefore reached the peer cut short, and the peer's frame\nreader waited until the exchange timed out. An encrypted federation RPC\ncan be up to `MAX_ENCRYPTED_FRAME` (4 MiB), so large federated requests\nand replies were exposed.\n\nBoth sides now write through the queued socket writer from #1627\n(`ipc/server/queued-socket-writer.ts`), and Bun's `drain` handler\nflushes it:\n\n- **Server:** each connection's session data carries a writer. Every\nframe write goes through it, and so do all 14 `socket.end()` calls. The\nserver ends the socket right after writing a `pair_err`/`hello_err`\nframe, and a bare `end()` would discard whatever the writer still had\nqueued.\n- **Client:** sockets carry no per-connection data, so a `WeakMap` holds\none writer per outbound socket. Both connect paths flush it on `drain`.\n- **Writer:** it gains `writeBytes`, for the length-prefixed binary\nframes, and an `end()` that waits until the queue is empty before ending\nthe socket. A write after `end()` is dropped.\n\nNo new invariant, no migration, no egress class. I5 is unaffected:\n`checkLanMethodAllowed` and the frame guards run exactly as before, and\nonly how the bytes leave changed.\n\n## Test plan\n\n- [x] Client, real loopback TCP: a 3 MiB request frame reaches the peer\nwhole.\n  - Red on Linux with the old write: the exchange times out after 20 s.\n  - Green with the fix.\n- Windows passes either way. Its loopback accepted the whole write,\nwhich is why this was never seen on a Windows machine.\n- [x] Server, using the existing fake-socket harness with a 5-byte write\ncapacity: the sealed reply is finished on drain and decrypts.\n  - Red with the old write.\n  - Green with the fix.\n- [x] Writer unit tests:\n  - `writeBytes` keeps byte order when mixed with string writes;\n  - `end()` waits for queued bytes and ends the socket exactly once;\n  - `end()` with nothing queued ends immediately.\n- [x] On Linux (WSL, Bun matching CI), 744 tests pass, 0 fail. They\ncover the LAN suites, the IPC server suites, and the federation,\nteamvault and `lan-rpc` integration tests, including the two- and\nthree-gateway runs over real sockets.\n- [x] `typecheck` and `preflight:fast` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Large requests and replies now transmit reliably, even when a\nconnection can accept only part of the data at a time.\n* Connections remain open until queued response data has been sent,\npreventing incomplete or unreadable replies.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-08T09:01:52+03:00",
-          "tree_id": "908d705d714ce0f75fca21456266fb36049e6b79",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/814f470b84f3057e0798136d30291517c9c9f12a"
-        },
-        "date": 1791440144224,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 205.73286235000523,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 203.5060325000042,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 184.19099594999935,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "74aa4d5995ac34af6b1cc6765f363a75e7894dff",
+          "message": "chore(deps): recheck the three accepted dev-tool advisories (2026-12-01) (#2267)\n\n`Dependency audit` went red on every PR on 2026-12-01: the glob\n(GHSA-3g3m-2fjr-6pw4) and minimatch (GHSA-g3hv-75wg-m249) acceptances\nreached their `recheckBy` of 2026-11-30, and katex (GHSA-238p-pmpm-9mq7)\nreaches its recheck date today.\n\nI re-judged all three against the npm registry today. In each case the\nunblock condition is still unmet:\n\n- **glob:** test-exclude 8.0.0 takes glob ^13.0.6, but\nbabel-plugin-istanbul 8.0.0 (latest) still requires test-exclude ^7.0.1.\n- **minimatch:** @stryker-mutator/core 10.1.1 (latest) still pins\n~10.2.4, and test-exclude 8.0.0 still requires ^10.2.2.\n- **katex:** micromark-extension-math 3.1.0 is still the latest and\nrequires katex ^0.16.0; markdownlint 0.42.2 and markdownlint-cli2 0.24.2\nstill pin it.\n\nReachability is unchanged: all three are reached only through dev\ntooling, and nothing that ships contains any of them. Each row records\ntoday's check, and every `recheckBy` moves to 2026-12-31.\n\n`bun run audit:advisories`: OK (3 live advisories, all accounted for).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T00:25:08Z",
+          "tree_id": "5195211624e86302e9ce69df272cf3510d4de3bb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/74aa4d5995ac34af6b1cc6765f363a75e7894dff"
+        },
+        "date": 1796085360963,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 262.96070055000035,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 262.5918069499974,
             "unit": "ms"
           }
         ]
