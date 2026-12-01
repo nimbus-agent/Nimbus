@@ -15,6 +15,23 @@ import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
 export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
+  // ── flags/stale-flags.ts (Phase 8 S2b, Statsig) ──────────────────────────────────────────
+  {
+    file: "packages/gateway/src/flags/stale-flags.ts",
+    key: "kind",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
+  },
+  {
+    file: "packages/gateway/src/flags/stale-flags.ts",
+    key: "statsig_type",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
+  },
   // ── sync/repo-file-capabilities.ts (Phase 8 S1b) ─────────────────────────────────────────
   {
     file: "packages/gateway/src/sync/repo-file-capabilities.ts",

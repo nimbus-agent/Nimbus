@@ -79,7 +79,7 @@ describe("briefing flags section", () => {
     const s = section(buildMorningBriefing(input()));
     expect(s.rows).toEqual([]);
     expect(s.emptyText).toBeNull();
-    expect(s.notes.join(" ")).toContain("2 Flagsmith/Split flag(s) could not be judged");
+    expect(s.notes.join(" ")).toContain("2 flag(s) could not be judged (split 2)");
   });
 
   test("nothing stale and nothing un-judgeable reads 'No stale flags.'", () => {

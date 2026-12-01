@@ -9,6 +9,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   github_billing: "uses the same PAT as github",
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",
+  statsig: "uses a Statsig Console API key (read-only access to gates, configs and experiments)",
   backstage: "uses a Backstage API token and your instance's base URL (read-only catalog access)",
   anthropic_billing:
     "uses an Anthropic organization admin key (Vault only; read for the cost report alone)",

@@ -83,6 +83,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "Anthropic's daily organization cost report, per workspace and model",
   ),
+  statsig: m(
+    "Statsig",
+    "feature-flags",
+    "Statsig feature gates, dynamic configs and experiments (read-only)",
+  ),
   backstage: m(
     "Backstage",
     "code",

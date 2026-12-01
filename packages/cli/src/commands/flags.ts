@@ -46,6 +46,7 @@ type ListResult = {
     unverifiable: number;
     cannotJudge: Record<string, number>;
     archived: number;
+    notApplicable?: number;
   };
   staleAfterDays: number;
   note?: string;
@@ -120,10 +121,11 @@ function renderList(r: ListResult, sink: FlagsSink): void {
     rep.fresh +
     rep.unverifiable +
     rep.archived +
+    (rep.notApplicable ?? 0) +
     Object.values(rep.cannotJudge).reduce((a, b) => a + b, 0);
   if (indexed === 0) {
     sink.out(
-      "No feature flags are indexed (connect launchdarkly, flagsmith, split or unleash, then sync).\n",
+      "No feature flags are indexed (connect launchdarkly, flagsmith, split, unleash or statsig, then sync).\n",
     );
     return;
   }

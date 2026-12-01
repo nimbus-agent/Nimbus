@@ -1,0 +1,14 @@
+// The `connector.auth` handlers of the gateway-only read connectors (no MCP server), each in its own
+// file: Backstage (Phase 8 S1c) and Statsig (S2b). One map, so `auth.ts` (baselined) takes one entry.
+
+import { connectorAuthBackstage } from "./auth-backstage.ts";
+import { connectorAuthStatsig } from "./auth-statsig.ts";
+import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
+
+export const GATEWAY_ONLY_AUTH_HANDLERS: {
+  readonly backstage: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+  readonly statsig: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+} = {
+  backstage: connectorAuthBackstage,
+  statsig: connectorAuthStatsig,
+};
