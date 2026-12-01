@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseCatalogInfo } from "./catalog-info.ts";
+import { entityOf, parseCatalogInfo } from "./catalog-info.ts";
 
 const TWO = `apiVersion: backstage.io/v1alpha1
 kind: Component
@@ -45,6 +45,7 @@ describe("parseCatalogInfo", () => {
         lifecycle: "production",
         type: "service",
         annotations: { "github.com/project-slug": "acme/pay", "pagerduty.com/service-id": "PXYZ" },
+        repos: ["github:acme/pay"],
       },
       {
         kind: "Group",
@@ -55,6 +56,7 @@ describe("parseCatalogInfo", () => {
         lifecycle: null,
         type: "team",
         annotations: {},
+        repos: [],
       },
     ]);
   });
@@ -91,5 +93,62 @@ describe("parseCatalogInfo", () => {
     const { entities, errors } = parseCatalogInfo(many);
     expect(entities).toHaveLength(100);
     expect(errors.some((e) => e.includes("100"))).toBe(true);
+  });
+});
+
+describe("entityOf (API entities, Phase 8 S1c)", () => {
+  const component = (annotations: Record<string, string>, extra: Record<string, unknown> = {}) => ({
+    apiVersion: "backstage.io/v1alpha1",
+    kind: "Component",
+    metadata: { name: "pay", namespace: "payments", annotations },
+    spec: { owner: "group:payments-team", type: "service", lifecycle: "production" },
+    ...extra,
+  });
+
+  test("an API Component: namespace, owner and its repos from the three annotations, once each", () => {
+    const r = entityOf(
+      component({
+        "github.com/project-slug": "acme/pay",
+        "backstage.io/source-location": "url:https://github.com/acme/pay/tree/main/",
+      }),
+    );
+    expect(r).toMatchObject({
+      kind: "entity",
+      entity: {
+        name: "pay",
+        namespace: "payments",
+        owner: "group:payments-team",
+        repos: ["github:acme/pay"],
+      },
+    });
+  });
+
+  test("source-location: a .git suffix and a GitLab subgroup", () => {
+    const gh = entityOf(
+      component({ "backstage.io/source-location": "url:https://github.com/acme/pay.git" }),
+    );
+    expect(gh).toMatchObject({ entity: { repos: ["github:acme/pay"] } });
+    const gl = entityOf(
+      component({
+        "backstage.io/source-location": "url:https://gitlab.com/acme/platform/pay/-/tree/main/",
+        "gitlab.com/project-slug": "acme/platform/pay",
+      }),
+    );
+    expect(gl).toMatchObject({ entity: { repos: ["gitlab:acme/platform/pay"] } });
+    const other = entityOf(
+      component({ "backstage.io/source-location": "url:https://bitbucket.org/a/b/" }),
+    );
+    expect(other).toMatchObject({ entity: { repos: [] } });
+  });
+
+  test("no metadata.name is an error; a Location is ignored; a non-object is an error", () => {
+    expect(entityOf({ ...component({}), metadata: {} })).toEqual({
+      kind: "error",
+      error: "Component without metadata.name",
+    });
+    expect(
+      entityOf({ apiVersion: "backstage.io/v1alpha1", kind: "Location", metadata: { name: "x" } }),
+    ).toEqual({ kind: "ignored" });
+    expect(entityOf("nope")).toEqual({ kind: "error", error: "not an object" });
   });
 });
