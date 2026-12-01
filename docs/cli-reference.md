@@ -1871,7 +1871,7 @@ nimbus flags list [--stale] [--service <id>] [--environment <env>] [--limit N] [
 nimbus flags show <service:key | key> [--json]
 ```
 
-A LaunchDarkly flag is stale when it is on in every environment and unchanged for `[flags] stale_after_days` (default 90, valid 1–3650), or marked temporary and as old; an Unleash flag when Unleash marks it stale. Flagsmith and Split flags are listed as not judged (their per-environment state is not indexed yet), and a LaunchDarkly flag with no change time as unverifiable; the report line after a list of flags counts both. Two answers carry no report line: a service that binds no flags prints that note instead, and an index with no flags at all says no feature flags are indexed (and which connectors provide them). A list cut by `--limit` says `showing N of M`. `--service` reads the service's `[ci.service.<id>] feature_flags` binding: an unknown id exits 1, and a service that binds no flags says so. `show` of an unknown key exits 1; a bare key that two services share asks for `<service>:<key>`. Stale flags also appear in the morning briefing (`[briefing] sections`, id `flags`).
+A LaunchDarkly flag is stale when it is on in every environment and unchanged for `[flags] stale_after_days` (default 90, valid 1–3650), or marked temporary and as old; an Unleash flag when Unleash marks it stale; a Flagsmith flag on in every environment and as old (once its per-environment state is indexed, Phase 8 S2b); a Statsig gate when Statsig marks it `STALE` (rule `statsig-stale`). A Statsig dynamic config is listed as `not_applicable` and never judged. Flagsmith and Split flags are listed as not judged (their per-environment state is not indexed yet), and a LaunchDarkly flag with no change time as unverifiable; the report line after a list of flags counts both. Two answers carry no report line: a service that binds no flags prints that note instead, and an index with no flags at all says no feature flags are indexed (and which connectors provide them). A list cut by `--limit` says `showing N of M`. `--service` reads the service's `[ci.service.<id>] feature_flags` binding: an unknown id exits 1, and a service that binds no flags says so. `show` of an unknown key exits 1; a bare key that two services share asks for `<service>:<key>`. Stale flags also appear in the morning briefing (`[briefing] sections`, id `flags`).
 
 ```toml
 [flags]
@@ -3880,6 +3880,7 @@ nimbus connector auth iac            # IaC CLIs (enable flag)
 # Observability / incident
 nimbus connector auth pagerduty      # API token; --username <email> (or env NIMBUS_PAGERDUTY_FROM_EMAIL) = a PagerDuty user's e-mail, the From header of incident writes
 nimbus connector auth grafana        # URL + API token
+nimbus connector auth statsig        # --token <console_api_key> (or NIMBUS_STATSIG_API_KEY); read-only gates, configs and experiments; Vault key statsig.api_key
 nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https or http to this machine; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL
 nimbus connector auth newrelic       # API key + account id
