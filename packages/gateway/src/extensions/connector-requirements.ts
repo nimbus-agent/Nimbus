@@ -8,7 +8,10 @@ import {
   oauthUnsupportedDetail,
   UNBUNDLED_CONNECTOR_IDS,
 } from "../connectors/connector-catalog.ts";
-import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
+import {
+  CONNECTOR_VAULT_SECRET_KEYS,
+  requiredSecretKeysFor,
+} from "../connectors/connector-secrets-manifest.ts";
 import {
   type ExtensionManifestReader,
   parseCredentials,
@@ -284,6 +287,11 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
  * `connector auth` itself names when it refuses the service).
  */
 function tokenConnectorFix(target: ConnectorServiceId): string[] {
+  // `connector auth snowflake` stores only the usage-attribution key pair (Phase 8 S4b): the MCP connector a
+  // requirement names is still connected by its own keys (the manifest minus the optional key pair).
+  if (target === "snowflake") {
+    return (requiredSecretKeysFor(target) ?? []).map((k) => `nimbus vault set ${k}`);
+  }
   if (connectorAuthUnavailableMessage(target) === null) {
     return [
       `nimbus connector auth ${target} ${TOKEN_CONNECTOR_AUTH_FLAGS[target] ?? "--token <token>"}`,

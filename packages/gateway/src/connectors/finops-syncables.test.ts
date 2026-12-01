@@ -37,6 +37,7 @@ describe("registerFinopsSyncables", () => {
       "azure_billing",
       "gcp_billing",
       "bigquery_jobs",
+      "snowflake_usage",
     ]);
   });
 
@@ -51,6 +52,7 @@ describe("registerFinopsSyncables", () => {
       "azure_billing",
       "gcp_billing",
       "bigquery_jobs",
+      "snowflake_usage",
     ]) {
       const r = await byId.get(id)?.sync(ctx, null);
       expect(r?.itemsUpserted ?? 0).toBe(0);

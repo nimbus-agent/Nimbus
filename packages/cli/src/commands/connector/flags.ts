@@ -29,6 +29,9 @@ export type ConnectorFlags = {
   datadogApiKey?: string;
   datadogAppKey?: string;
   datadogSite?: string;
+  /** Snowflake key pair (Phase 8 S4b). */
+  snowflakeAccount?: string;
+  snowflakePrivateKeyFile?: string;
 };
 
 function takeFlagValue(q: string[], flagLabel: string): string {
@@ -137,6 +140,11 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
   "--datadog-api-key": makeTrimmedAssign("--datadog-api-key", "datadogApiKey"),
   "--datadog-app-key": makeTrimmedAssign("--datadog-app-key", "datadogAppKey"),
   "--datadog-site": makeTrimmedAssign("--datadog-site", "datadogSite"),
+  "--account": makeTrimmedAssign("--account", "snowflakeAccount"),
+  "--user": (q, t) => {
+    t.username = takeNonEmptyTrimmed(q, "--user");
+  },
+  "--private-key-file": makeTrimmedAssign("--private-key-file", "snowflakePrivateKeyFile"),
 };
 
 export function parseFlags(args: string[]): ConnectorFlags {

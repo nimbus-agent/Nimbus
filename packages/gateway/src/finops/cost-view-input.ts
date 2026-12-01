@@ -75,7 +75,10 @@ function chooseSources(
  * money is already on a billing source's lines, so they never reach a cost view: `gatherCostViewInput` drops them
  * from the lines, freshness, currencies and gaps it reads. `cost why`'s attribution block reads them on its own.
  */
-export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set(["bigquery_jobs"]);
+export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
+  "bigquery_jobs",
+  "snowflake_usage",
+]);
 
 export const CLOUD_SYNC_SOURCES: ReadonlySet<string> = new Set([
   "aws_billing",

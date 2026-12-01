@@ -32,6 +32,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.
   gcp_billing: [],
   bigquery_jobs: [],
+  snowflake_usage: [],
   // API token pair first; `username` + `app_password` are the deprecated fallback (Atlassian removed app passwords 2026-07-28).
   bitbucket: [
     "bitbucket.email",
@@ -203,7 +204,14 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // Snowflake (Tier-3 no-row-data warehouse). Uses OAuth token or key-pair JWT
   // for auth against the Snowflake SQL REST API. Indexes schema/table metadata
   // (column names + tags, row-count estimates) only — NEVER row data.
-  snowflake: ["snowflake.account", "snowflake.oauth_token", "snowflake.key_pair_jwt"],
+  snowflake: [
+    "snowflake.account",
+    "snowflake.oauth_token",
+    "snowflake.key_pair_jwt",
+    // Phase 8 S4b: the key pair `snowflake_usage` signs its own JWT with (never the MCP connector's).
+    "snowflake.user",
+    "snowflake.private_key",
+  ],
   // Tableau (Tier-3 no-row-data BI). Uses a Personal Access Token (PAT name +
   // secret) against the Tableau REST API. Indexes dashboards/views as metadata
   // only — NEVER row data or underlying cell values.
@@ -288,6 +296,8 @@ export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly s
   // Only the URL makes OpenCost or Kubecost "configured".
   opencost: ["opencost.token", "opencost.cluster", "opencost.aggregate"],
   kubecost: ["kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
+  // The MCP connector needs the account plus a token; the key pair is `snowflake_usage`'s (Phase 8 S4b).
+  snowflake: ["snowflake.user", "snowflake.private_key"],
 };
 
 /** The manifest keys a credential for `service` must hold: the full list minus the optional keys. */
@@ -307,4 +317,22 @@ export async function clearConnectorVaultSecretKeys(
   const keys = CONNECTOR_VAULT_SECRET_KEYS[id];
   await Promise.all(keys.map((k) => vault.delete(k)));
   return [...keys];
+}
+
+/**
+ * Phase 8 S4b: removing `snowflake_usage` deletes the key pair it signs with, and the account too unless the MCP
+ * `snowflake` connector still holds a token (it shares the account). Its own manifest list is empty (a companion), so
+ * without this its keys would stay and boot would register it again.
+ */
+export async function clearSnowflakeUsageVaultKeys(vault: NimbusVault): Promise<string[]> {
+  const removed = ["snowflake.user", "snowflake.private_key"];
+  await Promise.all(removed.map((k) => vault.delete(k)));
+  const tokens = await Promise.all(
+    ["snowflake.oauth_token", "snowflake.key_pair_jwt"].map((k) => vault.get(k)),
+  );
+  if (!tokens.some((t) => t !== null && t.trim() !== "")) {
+    await vault.delete("snowflake.account");
+    removed.push("snowflake.account");
+  }
+  return removed;
 }

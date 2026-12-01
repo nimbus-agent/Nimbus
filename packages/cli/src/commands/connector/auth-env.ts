@@ -61,6 +61,9 @@ export type ConnectorAuthParams = {
   /** Jira: the Atlassian cloud id the Operations alert tools need; optional on a cloud site. */
   cloudId?: string;
   apiBaseUrl?: string;
+  /** Snowflake key pair (Phase 8 S4b): the account identifier and the PEM read from --private-key-file. */
+  snowflakeAccount?: string;
+  snowflakePrivateKey?: string;
   kubeconfigPath?: string;
   context?: string;
   discordOptIn?: boolean;

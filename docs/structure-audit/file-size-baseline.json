@@ -248,7 +248,7 @@
     "packages/gateway/src/extensions/auto-update-orchestrate.test.ts": 810,
     "packages/gateway/src/extensions/auto-update-rpc.test.ts": 1588,
     "packages/gateway/src/extensions/auto-update-rpc.ts": 714,
-    "packages/gateway/src/extensions/connector-requirements.test.ts": 551,
+    "packages/gateway/src/extensions/connector-requirements.test.ts": 550,
     "packages/gateway/src/extensions/dependency-graph.test.ts": 655,
     "packages/gateway/src/extensions/eval/eval-role.test.ts": 658,
     "packages/gateway/src/extensions/eval/eval-runtime.test.ts": 903,

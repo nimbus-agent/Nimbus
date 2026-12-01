@@ -66,7 +66,12 @@ CircleCI: --token (personal API token) or env NIMBUS_CIRCLECI_API_TOKEN / CIRCLE
   );
   console.log(`Kubernetes: --kubeconfig <path> [--context <name>] or env NIMBUS_KUBECONFIG / KUBECONFIG (vault keys kubernetes.kubeconfig, optional kubernetes.context). Indexes cluster deployments.
 
-Most other token / API-key connectors (stripe, vercel, snowflake, elasticsearch, …) have no auth flow:
+Snowflake usage attribution: --account <account identifier> --user <name> --private-key-file <unencrypted RSA key>
+  (vault keys snowflake.account, snowflake.user, snowflake.private_key; the user needs the SNOWFLAKE.USAGE_VIEWER
+  database role and USAGE on the [cost.snowflake] warehouse). The MCP snowflake connector still needs its own
+  snowflake.oauth_token or snowflake.key_pair_jwt (nimbus vault set).
+
+Most other token / API-key connectors (stripe, vercel, elasticsearch, …) have no auth flow:
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.
 

@@ -6,6 +6,7 @@ import { pickBitbucketCredential } from "./bitbucket-credential.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
+import { snowflakeProbe } from "./snowflake-credential-probe.ts";
 
 /**
  * Bounds the single probe request. Without it `nimbus connector auth` — an
@@ -101,8 +102,23 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
 };
 
 /** True exactly when `runCredentialProbe(serviceId, …)` would make an outbound request. */
+/**
+ * Probes that are a whole exchange rather than one GET (Phase 8 S4b: Snowflake mints a JWT and POSTs a statement).
+ * Each never throws and never passes reply text on.
+ */
+export const FULL_CREDENTIAL_PROBES: Partial<
+  Record<
+    ConnectorServiceId,
+    (creds: Record<string, string>, fetchFn: FetchFn) => Promise<ProbeVerdict>
+  >
+> = {
+  snowflake: snowflakeProbe,
+};
+
 export function hasCredentialProbe(serviceId: ConnectorServiceId): boolean {
-  return CREDENTIAL_PROBES[serviceId] !== undefined;
+  return (
+    CREDENTIAL_PROBES[serviceId] !== undefined || FULL_CREDENTIAL_PROBES[serviceId] !== undefined
+  );
 }
 
 const SCOPE_TOKEN = /^[a-z0-9_:-]+$/;
@@ -186,6 +202,10 @@ export async function runCredentialProbe(
   creds: Record<string, string>,
   fetchFn: FetchFn = globalThis.fetch as FetchFn,
 ): Promise<ProbeVerdict | null> {
+  const full = FULL_CREDENTIAL_PROBES[serviceId];
+  if (full !== undefined) {
+    return full(creds, fetchFn);
+  }
   const probe = CREDENTIAL_PROBES[serviceId];
   if (probe === undefined) {
     return null;
