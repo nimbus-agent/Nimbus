@@ -276,6 +276,7 @@ function ownershipBrief(over: Partial<OwnershipBrief>): OwnershipBrief {
     target: null,
     parentDirectory: null,
     service: null,
+    codeowners: null,
     coverage: {
       lastPassAt: T0,
       lastDurationMs: 10,
@@ -310,7 +311,7 @@ describe("renderOwnership", () => {
           ownersAboveFloor: 4,
           truncated: true,
         }),
-        service: { id: "checkout" },
+        service: { id: "checkout", owners: [] },
       }),
     );
     expect(md).toContain("(4 of 9 contributor(s) clear the share floor; showing top 2)");

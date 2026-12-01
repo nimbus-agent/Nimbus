@@ -376,6 +376,7 @@ const OWNERSHIP_FIXTURE: OwnershipBrief = {
   target: null,
   parentDirectory: null,
   service: null,
+  codeowners: null,
   coverage: {
     lastPassAt: null,
     lastDurationMs: 0,

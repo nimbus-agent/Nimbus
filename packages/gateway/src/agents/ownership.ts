@@ -13,9 +13,9 @@ import {
   ownersOf,
   readOwnershipCoverage,
   serviceForItemEntity,
-  serviceForRoot,
 } from "../ownership/ownership-store.ts";
 import { resolveOwnershipPath } from "../ownership/ownership-target.ts";
+import { lookupFileOwner, serviceWithOwners } from "../servicecatalog/file-owner-lookup.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote } from "./_lib/findings.ts";
 import type {
@@ -175,9 +175,10 @@ function buildGaps(args: {
   gaps.push({
     category: "missing_relation_emit",
     detail:
-      "Blame measures who wrote lines, not who is accountable. There is no CODEOWNERS and no " +
-      "on-call rotation in the index, and reviewer data (`reviewed` edges from GitHub PR " +
-      "reviews) is not factored into this ranking — so this is authorship-derived ownership.",
+      "Blame measures who wrote lines, not who is accountable. CODEOWNERS and on-call rotations " +
+      "are not factored into this ranking (CODEOWNERS is shown separately when indexed), and " +
+      "reviewer data (`reviewed` edges from GitHub PR reviews) is not either — so this is " +
+      "authorship-derived ownership.",
     remediation: "Treat the ranking as a starting point for who to ask, not as an approval list.",
   });
 
@@ -290,8 +291,16 @@ export async function runOwnership(
         findDirectoryEntity(ctx.db, resolved.repoRoot, parent),
       );
     }),
-    // Lane 3 — the service this root rolls up to.
-    subAgent(() => (resolved === null ? null : { id: serviceForRoot(ctx.db, resolved.repoRoot) })),
+    // Lane 3 — the path's CODEOWNERS answer and the service it rolls up to (with the service's
+    // owners), or, for a service query, that service's owners.
+    subAgent(() => {
+      if (requestedService !== null) {
+        return { codeowners: null, service: serviceWithOwners(ctx.db, requestedService) };
+      }
+      if (resolved === null) return null;
+      const a = lookupFileOwner(ctx.db, resolved.repoRoot, resolved.relPath);
+      return { codeowners: a.codeowners, service: a.service };
+    }),
     // Lane 4 — coverage + the bound-service list.
     subAgent(() => ({
       coverage: readOwnershipCoverage(ctx.db),
@@ -302,7 +311,10 @@ export async function runOwnership(
 
   const target = decode<OwnershipTargetView | null>(results[0]?.text, null);
   const parentDirectory = decode<OwnershipTargetView | null>(results[1]?.text, null);
-  const svc = decode<{ id: string | null } | null>(results[2]?.text, null);
+  const lane3 = decode<Pick<OwnershipBrief, "codeowners" | "service"> | null>(
+    results[2]?.text,
+    null,
+  );
   // An all-zero literal, not `readOwnershipCoverage(ctx.db)`: that fallback argument is
   // evaluated eagerly on every call (redundant DB read on the success path), and if lane 4
   // failed because the DB is unhealthy, the fallback read would throw too.
@@ -350,7 +362,8 @@ export async function runOwnership(
     query: { path: requestedPath, service: requestedService, itemUrl: requestedItemUrl },
     target,
     parentDirectory,
-    service: svc?.id === null || svc?.id === undefined ? null : { id: svc.id },
+    service: lane3?.service ?? null,
+    codeowners: lane3?.codeowners ?? null,
     coverage: lane4.coverage,
   };
 }

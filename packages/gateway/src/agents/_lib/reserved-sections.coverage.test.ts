@@ -307,6 +307,7 @@ const OWNERSHIP: OwnershipBrief = {
   target: null,
   parentDirectory: null,
   service: null,
+  codeowners: null,
   coverage: {
     lastPassAt: null,
     lastDurationMs: 0,

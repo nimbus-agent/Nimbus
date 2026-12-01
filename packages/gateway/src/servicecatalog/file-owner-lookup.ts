@@ -68,12 +68,17 @@ function codeownersFor(db: Database, repoUrn: string, relPath: string): Codeowne
   return { status: "found", owners: match.owners, file: file.path, line };
 }
 
+/** A service in the service view (matched case-insensitively, shown as declared), with its owners. */
+export function serviceWithOwners(db: Database, id: string): FileOwnerAnswer["service"] {
+  const want = id.toLowerCase();
+  const view = buildServiceViews(db).find((v) => v.id.toLowerCase() === want);
+  return view === undefined ? null : { id: view.id, owners: view.owners };
+}
+
 function serviceFor(db: Database, repoRoot: string): FileOwnerAnswer["service"] {
   const id = serviceForRoot(db, repoRoot);
   if (id === null) return null;
-  const want = id.toLowerCase();
-  const view = buildServiceViews(db).find((v) => v.id.toLowerCase() === want);
-  return { id, owners: view?.owners ?? [] };
+  return serviceWithOwners(db, id) ?? { id, owners: [] };
 }
 
 /** `repoRoot` / `relPath` as `resolveOwnershipPath` returns them; a `\` in `relPath` is a separator. */
