@@ -48,6 +48,22 @@ const isObj = (v: unknown): v is Obj => v !== null && typeof v === "object" && !
 const str = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 
 const SLUG = /^[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+$/;
+/** A GitHub repository is exactly `<owner>/<name>`, and these first segments are pages, not owners. */
+const GITHUB_SLUG = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const GITHUB_NON_OWNERS: ReadonlySet<string> = new Set([
+  "orgs",
+  "enterprises",
+  "settings",
+  "sponsors",
+  "marketplace",
+  "apps",
+  "topics",
+]);
+
+function githubUrn(slug: string): string | null {
+  const owner = slug.split("/")[0] ?? "";
+  return GITHUB_SLUG.test(slug) && !GITHUB_NON_OWNERS.has(owner) ? `github:${slug}` : null;
+}
 
 /** `url:https://github.com/<o>/<r>/…` or `url:https://gitlab.com/<group>/…/<project>/-/…` → a repo URN. */
 function repoFromSourceLocation(loc: string): string | null {
@@ -60,7 +76,7 @@ function repoFromSourceLocation(loc: string): string | null {
   }
   const parts = u.pathname.split("/").filter((p) => p !== "");
   if (u.hostname === "github.com" && parts.length >= 2) {
-    return `github:${parts[0] as string}/${(parts[1] as string).replace(/\.git$/, "")}`;
+    return githubUrn(`${parts[0] as string}/${(parts[1] as string).replace(/\.git$/, "")}`);
   }
   if (u.hostname === "gitlab.com") {
     const end = parts.indexOf("-");
@@ -76,7 +92,8 @@ function reposOf(annotations: Readonly<Record<string, string>>): string[] {
     if (urn !== null && !out.includes(urn)) out.push(urn);
   };
   const gh = annotations["github.com/project-slug"];
-  if (gh !== undefined && SLUG.test(gh)) add(`github:${gh}`);
+  const ghUrn = gh === undefined ? null : githubUrn(gh);
+  if (ghUrn !== null) add(ghUrn);
   const gl = annotations["gitlab.com/project-slug"];
   if (gl !== undefined && SLUG.test(gl)) add(`gitlab:${gl}`);
   const loc = annotations["backstage.io/source-location"];
