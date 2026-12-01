@@ -18,19 +18,28 @@ export function unavailable(reason: string): InfracostResult {
 function decimal(v: unknown): number | null | undefined {
   if (v === null) return null;
   if (typeof v !== "string" || !DECIMAL.test(v)) return undefined;
-  return Number(v);
+  const n = Number(v);
+  return Number.isFinite(n) ? n : undefined;
 }
 
-function money(currency: string, n: number): string {
+/** The magnitude with its currency (`$12.00`, `EUR 12.00`). */
+function magnitude(currency: string, n: number): string {
   const abs = Math.abs(n).toFixed(2);
   return currency === "USD" ? `$${abs}` : `${currency} ${abs}`;
 }
 
+/** An amount keeping its sign (`-$12.00` for a credit). */
+function money(currency: string, n: number): string {
+  return `${n < 0 ? "-" : ""}${magnitude(currency, n)}`;
+}
+
+/** A difference, always signed exactly once (`+$20.50`, `-$42.50`). */
 function signed(currency: string, n: number): string {
-  return `${n < 0 ? "-" : "+"}${money(currency, n)}`;
+  return `${n < 0 ? "-" : "+"}${magnitude(currency, n)}`;
 }
 
 function safeVersion(v: unknown): string {
+  if (typeof v !== "string" && typeof v !== "number") return "unknown";
   return String(v)
     .replaceAll(/[^\w.-]/g, "")
     .slice(0, 20);

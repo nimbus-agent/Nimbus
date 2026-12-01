@@ -81,8 +81,11 @@ describe("shutdown and leftovers", () => {
     const runner = createIacCostRunner(h.deps(sb));
     const pending = runner.run(PLAN);
     while (live === undefined) await new Promise((r) => setTimeout(r, 2));
-    runner.killAll();
+    const killed = runner.killAll();
     expect((live as SpawnCall).child.signals).toEqual(["SIGKILL"]);
+    // CodeRabbit: shutdown waits for the run's cleanup, so its run dir is gone when killAll settles.
+    await killed;
+    expect(readdirSync(h.runRoot)).toEqual([]);
     expect((await pending).kind).toBe("unavailable");
     expect(await runner.run(PLAN)).toEqual({
       kind: "unavailable",

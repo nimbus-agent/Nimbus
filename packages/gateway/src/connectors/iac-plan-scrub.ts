@@ -231,10 +231,15 @@ function providerConfig(v: unknown, variables: unknown): Obj {
       const fullName = p["full_name"];
       if (typeof fullName === "string" && FULL_NAME_RE.test(fullName))
         ident.push(["full_name", fullName]);
+      // A `var.` reference names a variable of the provider's OWN module; only root variables are in the plan.
+      const scope =
+        typeof p["module_address"] === "string" && p["module_address"] !== ""
+          ? undefined
+          : variables;
       const exprs = isObj(p["expressions"]) ? p["expressions"] : {};
       const kept: Array<[string, unknown]> = [];
       for (const rk of REGION_KEYS) {
-        const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], variables) : undefined;
+        const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], scope) : undefined;
         if (value !== undefined) kept.push([rk, { constant_value: value }]);
       }
       return [key, { ...Object.fromEntries(ident), expressions: Object.fromEntries(kept) }];

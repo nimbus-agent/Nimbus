@@ -41,7 +41,7 @@ test("iacHost carries the Infracost reader and reads the estimator per call", as
         seen.push(json);
         return { kind: "estimate", text: "monthly $1.00" };
       },
-      killAll: () => undefined,
+      killAll: async () => undefined,
     },
     iacCostEstimator: () => estimator,
   });
@@ -54,18 +54,22 @@ test("iacHost carries the Infracost reader and reads the estimator per call", as
   await mesh.disconnect();
 });
 
-test("disconnect kills live Infracost children", async () => {
+test("disconnect kills live Infracost children and waits for their cleanup", async () => {
   let kills = 0;
+  let cleaned = false;
   const mesh = meshIn({
     iacInfracost: {
       run: async () => ({ kind: "unavailable", reason: "x" }),
-      killAll: () => {
+      killAll: async () => {
         kills += 1;
+        await new Promise((r) => setTimeout(r, 20));
+        cleaned = true;
       },
     },
   });
   await mesh.disconnect();
   expect(kills).toBe(1);
+  expect(cleaned).toBe(true);
 });
 
 test("without the options the host has no Infracost reader", async () => {

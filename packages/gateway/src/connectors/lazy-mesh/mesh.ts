@@ -327,9 +327,10 @@ export class LazyConnectorMesh extends MeshExtensions {
     // The IaC runner's per-run children are not in a slot: stop it too (kills them and waits, frees).
     const iacStopped = this.iacRunner.stop().catch(() => undefined);
     // Phase 8 S5c: the one-shot Infracost children are not the runner's either.
-    this.iacInfracost?.killAll();
+    const infracostStopped = this.iacInfracost?.killAll().catch(() => undefined);
     await Promise.all(Array.from(this.lazySlots.keys(), (key) => this.stopLazyClient(key)));
     await iacStopped;
+    await infracostStopped;
     try {
       await this.filesystem.disconnect();
     } catch {

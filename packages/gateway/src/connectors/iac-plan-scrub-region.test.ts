@@ -84,3 +84,21 @@ describe("provider region survives the scrub", () => {
     expect(scrubPlanForPricing(JSON.stringify(providerConfig("x" as never)))).toBeNull();
   });
 });
+
+test("CodeRabbit: a child-module provider's var. region is not resolved from the root variables", () => {
+  const out = scrub(
+    providerConfig(
+      {
+        "module.eu:aws": {
+          name: "aws",
+          module_address: "module.eu",
+          expressions: { region: { references: ["var.region"] } },
+        },
+      },
+      { region: { value: "us-east-1" } },
+    ),
+  );
+  expect((out["configuration"] as Record<string, unknown>)["provider_config"]).toEqual({
+    "module.eu:aws": { name: "aws", module_address: "module.eu", expressions: {} },
+  });
+});

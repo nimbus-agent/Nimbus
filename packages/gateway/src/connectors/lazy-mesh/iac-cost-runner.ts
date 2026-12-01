@@ -55,7 +55,7 @@ export interface IacCostRunnerDeps {
 export interface IacCostRunner {
   run(planJson: string): Promise<InfracostResult>;
   /** Kills every live child and refuses later runs (gateway shutdown). */
-  killAll(): void;
+  killAll(): Promise<void>;
 }
 
 function defaultResolveBinary(): string | undefined {
@@ -237,7 +237,9 @@ export function createIacCostRunner(deps: IacCostRunnerDeps): IacCostRunner {
     }
   };
 
-  const run = async (planJson: string): Promise<InfracostResult> => {
+  const inflight = new Set<Promise<InfracostResult>>();
+
+  const runOnce = async (planJson: string): Promise<InfracostResult> => {
     if (stopping) return unavailable("the gateway is stopping");
     const scrubbed = scrubPlanForPricing(planJson);
     if (scrubbed === null) return unavailable("the plan could not be prepared for Infracost");
@@ -285,9 +287,19 @@ export function createIacCostRunner(deps: IacCostRunnerDeps): IacCostRunner {
     }
   };
 
-  const killAll = (): void => {
+  /** Every run is tracked until it has removed its run directory. */
+  const run = (planJson: string): Promise<InfracostResult> => {
+    const p = runOnce(planJson);
+    inflight.add(p);
+    void p.finally(() => inflight.delete(p));
+    return p;
+  };
+
+  /** Kills live children and settles once every in-flight run has finished its cleanup. */
+  const killAll = async (): Promise<void> => {
     stopping = true;
     for (const child of live) child.kill("SIGKILL");
+    await Promise.allSettled([...inflight]);
   };
 
   return { run, killAll };

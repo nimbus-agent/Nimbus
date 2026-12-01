@@ -103,4 +103,17 @@ describe("parseInfracostOutput (Phase 8 S5c)", () => {
       "estimate",
     );
   });
+
+  test("CodeRabbit: an overflowing decimal, a negative total and an object version are handled", () => {
+    expect(parseInfracostOutput(out({ totalMonthlyCost: "9".repeat(400) })).kind).toBe(
+      "unavailable",
+    );
+    expect(
+      parseInfracostOutput(out({ totalMonthlyCost: "-12", pastTotalMonthlyCost: null })),
+    ).toEqual({ kind: "estimate", text: `monthly -$12.00, ${TAIL}` });
+    expect(parseInfracostOutput(out({ version: { toString: null } }))).toEqual({
+      kind: "unavailable",
+      reason: "unsupported Infracost output (version unknown); Nimbus supports the v0.10 CLI",
+    });
+  });
 });
