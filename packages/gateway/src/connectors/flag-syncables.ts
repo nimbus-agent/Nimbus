@@ -17,7 +17,10 @@ export function registerFlagSyncables(
   flagBindings?: () => readonly FeatureFlagBinding[],
 ): void {
   scheduler.register(
-    createLaunchdarklySyncable({ ensureLaunchdarklyMcpRunning: ensurePhase3BundleRunning }),
+    createLaunchdarklySyncable({
+      ensureLaunchdarklyMcpRunning: ensurePhase3BundleRunning,
+      catalog: true,
+    }),
   );
   scheduler.register(
     createFlagsmithSyncable({ ensureFlagsmithMcpRunning: ensurePhase3BundleRunning }),
