@@ -99,7 +99,7 @@ describe("CODEOWNERS in nimbus owners", () => {
     expect(text).toContain("### CODEOWNERS — .github/CODEOWNERS");
     expect(text).toContain("@acme/payments, @alice (CODEOWNERS line 2)");
     expect(text.indexOf("### CODEOWNERS")).toBeGreaterThan(text.indexOf("### Owners"));
-    expect(brief.service?.id).toBe("checkout");
+    expect(brief.service).toMatchObject({ id: "checkout" });
   });
 
   test("a path whose repo files are not fetched says so", async () => {
@@ -160,7 +160,14 @@ describe("codeownersLine (pinned)", () => {
     [{ status: "not_fetched" }, "not fetched yet (the GitHub or GitLab sync fetches it)"],
     [{ status: "fetch_failed", detail: "HTTP 500" }, "could not be fetched: HTTP 500"],
     [{ status: "unsupported_provider" }, "CODEOWNERS is fetched only from GitHub and GitLab"],
-    [{ status: "no_repo" }, "this root tracks no GitHub or GitLab repository"],
+    [
+      { status: "no_repo" },
+      "no GitHub or GitLab repository is known for this root (the ownership pass binds an origin of the form owner/name)",
+    ],
+    [
+      { status: "not_bound" },
+      "not fetched: CODEOWNERS is fetched only for repositories a declared service lists",
+    ],
   ] as [CodeownersAnswer, string][])("%o", (answer, line) => {
     expect(codeownersLine(answer)).toBe(line);
   });
@@ -208,6 +215,38 @@ describe("the service line", () => {
       ),
     ).toContain(
       "### Rolls up to service: pay — owners group:default/payments-team (catalog-info), @sre (CODEOWNERS)",
+    );
+  });
+});
+
+describe("final review fixes (render)", () => {
+  test("an ambiguous service lists the candidates", () => {
+    const brief = {
+      kind: "ownership",
+      agentVersion: 1,
+      generatedAt: NOW,
+      latencyMs: 0,
+      gaps: [],
+      query: { path: "a.ts", service: null, itemUrl: null },
+      target: null,
+      parentDirectory: null,
+      service: { ambiguous: ["alpha", "beta"] },
+      codeowners: null,
+      coverage: {
+        lastPassAt: null,
+        lastDurationMs: 0,
+        rootsTotal: 0,
+        rootsCovered: 0,
+        rootsWithRemote: 0,
+        filesCovered: 0,
+        filesExcluded: 0,
+        servicesBound: 0,
+        ownersEmitted: 0,
+        entitiesReaped: 0,
+      },
+    } as const satisfies OwnershipBrief;
+    expect(renderOwnership(brief)).toContain(
+      "### Rolls up to one of several services: alpha, beta (the repository is bound to more than one)",
     );
   });
 });

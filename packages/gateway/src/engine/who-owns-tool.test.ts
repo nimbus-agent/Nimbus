@@ -132,3 +132,11 @@ describe("who_owns", () => {
     expect(await run(tool, { path: "src/a.ts" })).toEqual({ refused: "no indexed roots" });
   });
 });
+
+test("who_owns on a directory uses the directory's authorship and matches it as a directory", async () => {
+  const localIndex = await seeded();
+  const tool = createWhoOwnsTool({ localIndex, roots: () => [ROOT], exists: alwaysExists });
+  const r = await run(tool, { path: "src" });
+  expect((r["authorship"] as unknown[]).length).toBeGreaterThan(0);
+  expect(r["codeowners"]).toMatchObject({ status: "found", owners: ["@acme/payments", "docs"] });
+});

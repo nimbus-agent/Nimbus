@@ -158,7 +158,8 @@ describe("lookupFileOwner", () => {
     expect(lookupFileOwner(db, ROOT, "a.ts").codeowners).toEqual({ status: "no_file" });
   });
 
-  test("not_fetched when the repo has no repo_file rows", () => {
+  test("not_fetched when a declared service lists the repo and it has no repo_file rows", () => {
+    declareService("pay", "acme/pay");
     track("github:acme/pay");
     expect(lookupFileOwner(db, ROOT, "a.ts").codeowners).toEqual({ status: "not_fetched" });
   });
@@ -267,5 +268,46 @@ describe("ownersForPathWithLines", () => {
       lines: [1, 4],
       contributed: [true, false],
     });
+  });
+});
+
+describe("final review fixes", () => {
+  test("a directory is matched as a directory: a trailing-slash rule owns it", () => {
+    track("github:acme/pay");
+    recordRepoFiles(db, "github:acme/pay", [
+      row("CODEOWNERS", "found", ["* @team", "/src/ @acme/payments"].join(NL)),
+    ]);
+    expect(lookupFileOwner(db, ROOT, "src", "directory").codeowners).toMatchObject({
+      status: "found",
+      owners: ["@acme/payments"],
+      line: 2,
+    });
+  });
+
+  test("a repo no declared service lists is not_bound, not not_fetched", () => {
+    track("github:acme/tool");
+    expect(lookupFileOwner(db, ROOT, "a.ts").codeowners).toEqual({ status: "not_bound" });
+  });
+
+  test("a repo bound to several services is ambiguous, never the first", () => {
+    track("github:acme/mono", "alpha");
+    const r = upsertGraphEntityNamespaced(db, {
+      writer: "ownership",
+      metadata: {},
+      type: "repo",
+      externalId: "github:acme/mono",
+      label: "acme/mono",
+      service: "github",
+    });
+    const s = upsertGraphEntityNamespaced(db, {
+      writer: "ownership",
+      metadata: {},
+      type: "service",
+      externalId: "service:beta",
+      label: "beta",
+      service: "nimbus",
+    });
+    upsertGraphRelation(db, r, s, "belongs_to", NOW);
+    expect(lookupFileOwner(db, ROOT, "a.ts").service).toEqual({ ambiguous: ["alpha", "beta"] });
   });
 });

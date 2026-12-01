@@ -62,12 +62,14 @@ export function codeownersLine(a: CodeownersAnswer): string {
       return "the repository has no CODEOWNERS";
     case "not_fetched":
       return "not fetched yet (the GitHub or GitLab sync fetches it)";
+    case "not_bound":
+      return "not fetched: CODEOWNERS is fetched only for repositories a declared service lists";
     case "fetch_failed":
       return `could not be fetched: ${a.detail}`;
     case "unsupported_provider":
       return "CODEOWNERS is fetched only from GitHub and GitLab";
     default:
-      return "this root tracks no GitHub or GitLab repository";
+      return "no GitHub or GitLab repository is known for this root (the ownership pass binds an origin of the form owner/name)";
   }
 }
 
@@ -81,6 +83,9 @@ function renderCodeowners(a: CodeownersAnswer | null): string[] {
 }
 
 function serviceLine(s: NonNullable<OwnershipBrief["service"]>): string {
+  if ("ambiguous" in s) {
+    return `### Rolls up to one of several services: ${s.ambiguous.join(", ")} (the repository is bound to more than one)`;
+  }
   const head = `### Rolls up to service: ${s.id}`;
   if (s.owners.length === 0) return head;
   const list = s.owners.map((o) => `${o.value} (${o.source})`).join(", ");

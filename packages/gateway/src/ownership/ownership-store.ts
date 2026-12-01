@@ -163,6 +163,26 @@ export function serviceForRoot(db: Database, repoRoot: string): string | null {
 }
 
 /**
+ * Every service the root's repository is bound to (the `serviceForRoot` walk without its `LIMIT 1`),
+ * so a caller can tell one service from several instead of taking the first.
+ */
+export function servicesForRoot(db: Database, repoRoot: string): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT s.label AS id
+         FROM graph_entity w
+         JOIN graph_relation tr ON tr.from_id = w.id AND tr.type = 'tracks_remote'
+         JOIN graph_entity rp   ON rp.id = tr.to_id  AND rp.type = 'repo'
+         JOIN graph_relation bt ON bt.from_id = rp.id AND bt.type = 'belongs_to'
+         JOIN graph_entity s    ON s.id = bt.to_id   AND s.type = 'service'
+        WHERE w.type = 'workspace' AND w.external_id = ?
+        ORDER BY s.label ASC`,
+    )
+    .all(`filesystem:${repoRoot}`) as { id: string }[];
+  return rows.map((r) => r.id);
+}
+
+/**
  * The repository a filesystem root tracks, as its `<provider>:<id>` URN (the repo entity's external id,
  * the key `repo_file` uses; its label is only `owner/name`). Type-scoped like `serviceForRoot`.
  */

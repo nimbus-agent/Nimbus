@@ -253,9 +253,15 @@ many roots and files it covered, and which services it bound.
 **Read this before you trust the ranking: this is authorship-derived
 ownership, not accountability.** It answers *who wrote these lines*, from
 `git blame` — never *who is responsible for approving a change to them*.
-There is no CODEOWNERS file, no code-review data, and no on-call rotation
-anywhere in the local index. Treat the result as a starting point for who to
-ask, not an approval list — and every brief repeats this, not just this page.
+CODEOWNERS, code-review data and on-call rotations are not factored into the
+ranking. Treat it as a starting point for who to ask, not an approval list —
+and every brief repeats this, not just this page.
+
+For a file or directory, a separate **CODEOWNERS** section shows the owners
+the repository's CODEOWNERS assigns (with the rule's line), or says why there
+is no answer — not fetched yet, no CODEOWNERS, no matching rule, a repository
+no declared service lists — and the service line names the service's owners.
+`nimbus ask "who owns <file>?"` uses the same lookup.
 
 ```bash
 nimbus owners

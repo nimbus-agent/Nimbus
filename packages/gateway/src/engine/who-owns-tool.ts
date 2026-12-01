@@ -3,7 +3,7 @@ import { createTool } from "@mastra/core/tools";
 
 import { asRecord } from "../connectors/unknown-record.ts";
 import type { LocalIndex } from "../index/local-index.ts";
-import { findFileEntity, ownersOf } from "../ownership/ownership-store.ts";
+import { findDirectoryEntity, findFileEntity, ownersOf } from "../ownership/ownership-store.ts";
 import { resolveOwnershipPath } from "../ownership/ownership-target.ts";
 import { lookupFileOwner } from "../servicecatalog/file-owner-lookup.ts";
 import { withheld } from "./oncall-now-tool.ts";
@@ -14,9 +14,11 @@ const AUTHORSHIP_TOP = 3;
 
 const NOTE =
   "Report this result as it is. codeowners.status says what CODEOWNERS knows: found (owners, [] " +
-  "meaning explicitly unowned), no_match, no_file, not_fetched, fetch_failed, unsupported_provider " +
-  "or no_repo; only found names owners, and the others are not 'nobody owns it'. authorship is who " +
-  "wrote the lines (git blame), not who is accountable.";
+  "meaning explicitly unowned), no_match, no_file, not_fetched, fetch_failed, unsupported_provider, " +
+  "not_bound or no_repo; only found names owners, and the others are not 'nobody owns it'. " +
+  "authorship is who wrote the lines (git blame), not who is accountable. An owner written as an " +
+  "e-mail address is shortened to the part before the @, so it is not a handle. service.ambiguous " +
+  "lists every service the repository is bound to: say it is one of them, never pick one.";
 
 function pathArg(input: unknown): string | undefined {
   const raw = asRecord(input)?.["path"];
@@ -54,9 +56,11 @@ export function createWhoOwnsTool(deps: {
         const resolved = resolveOwnershipPath(roots, path, deps.exists ?? existsSync);
         if (resolved === null) return { refused: "path is outside every indexed root" };
         const db = deps.localIndex.getDatabase();
-        const a = lookupFileOwner(db, resolved.repoRoot, resolved.relPath);
         const file = findFileEntity(db, resolved.repoRoot, resolved.relPath);
-        const authorship = (file === null ? [] : ownersOf(db, file.id))
+        const entity = file ?? findDirectoryEntity(db, resolved.repoRoot, resolved.relPath);
+        const kind = file === null ? "directory" : "file";
+        const a = lookupFileOwner(db, resolved.repoRoot, resolved.relPath, kind);
+        const authorship = (entity === null ? [] : ownersOf(db, entity.id))
           .slice(0, AUTHORSHIP_TOP)
           .map((o) => ({ label: withheld(o.label), share: o.share }));
         return {
@@ -66,8 +70,8 @@ export function createWhoOwnsTool(deps: {
               ? { ...a.codeowners, owners: a.codeowners.owners.map(withheld) }
               : a.codeowners,
           service:
-            a.service === null
-              ? null
+            a.service === null || "ambiguous" in a.service
+              ? a.service
               : {
                   id: a.service.id,
                   owners: a.service.owners.map((o) => ({ ...o, value: withheld(o.value) })),

@@ -298,7 +298,9 @@ export async function runOwnership(
         return { codeowners: null, service: serviceWithOwners(ctx.db, requestedService) };
       }
       if (resolved === null) return null;
-      const a = lookupFileOwner(ctx.db, resolved.repoRoot, resolved.relPath);
+      const isFile = findFileEntity(ctx.db, resolved.repoRoot, resolved.relPath) !== null;
+      const kind = isFile ? "file" : "directory";
+      const a = lookupFileOwner(ctx.db, resolved.repoRoot, resolved.relPath, kind);
       return { codeowners: a.codeowners, service: a.service };
     }),
     // Lane 4 — coverage + the bound-service list.

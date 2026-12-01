@@ -9,7 +9,7 @@
 
 import type { Database } from "bun:sqlite";
 
-import { repoUrnForRoot, serviceForRoot } from "../ownership/ownership-store.ts";
+import { repoUrnForRoot, servicesForRoot } from "../ownership/ownership-store.ts";
 import { effectiveCodeowners, ownersForPathWithLines, parseCodeowners } from "./codeowners.ts";
 import { type RepoFileRow, readRepoFiles } from "./repo-file-store.ts";
 import { buildServiceViews, type Sourced } from "./service-view.ts";
@@ -23,14 +23,36 @@ export type CodeownersAnswer =
     }
   | { readonly status: "no_match"; readonly file: string }
   | { readonly status: "fetch_failed"; readonly detail: string }
-  | { readonly status: "no_file" | "not_fetched" | "unsupported_provider" | "no_repo" };
+  | {
+      readonly status: "no_file" | "not_fetched" | "not_bound" | "unsupported_provider" | "no_repo";
+    };
+
+/** One service, or several when the root's repository is bound to more than one (never the first). */
+export type ServiceAnswer =
+  | { readonly id: string; readonly owners: readonly Sourced<string>[] }
+  | { readonly ambiguous: readonly string[] };
 
 export type FileOwnerAnswer = {
   readonly repoUrn: string | null;
   readonly relPath: string;
   readonly codeowners: CodeownersAnswer;
-  readonly service: { readonly id: string; readonly owners: readonly Sourced<string>[] } | null;
+  readonly service: ServiceAnswer | null;
 };
+
+/** Whether a declared service lists this repo URN (the only repos whose files the syncs fetch). */
+function declaredBinds(db: Database, repoUrn: string): boolean {
+  const rows = db
+    .query("SELECT metadata FROM item WHERE service = 'nimbus' AND type = 'service'")
+    .all() as { metadata: string | null }[];
+  return rows.some((r) => {
+    try {
+      const repos = (JSON.parse(r.metadata ?? "{}") as Record<string, unknown>)["repos"];
+      return Array.isArray(repos) && repos.includes(repoUrn);
+    } catch {
+      return false;
+    }
+  });
+}
 
 const CODEOWNERS_NAME = /(^|\/)CODEOWNERS$/;
 
@@ -42,7 +64,9 @@ function codeownersFor(db: Database, repoUrn: string, relPath: string): Codeowne
   const provider = repoUrn.slice(0, repoUrn.indexOf(":"));
   if (provider !== "github" && provider !== "gitlab") return { status: "unsupported_provider" };
   const rows = readRepoFiles(db, repoUrn);
-  if (rows.length === 0) return { status: "not_fetched" };
+  if (rows.length === 0) {
+    return { status: declaredBinds(db, repoUrn) ? "not_fetched" : "not_bound" };
+  }
   const firstError = rows.find((r) => r.status === "error");
   if (firstError !== undefined && rows.every((r) => r.status === "error")) {
     return { status: "fetch_failed", detail: unreadableDetail(firstError) };
@@ -69,26 +93,40 @@ function codeownersFor(db: Database, repoUrn: string, relPath: string): Codeowne
 }
 
 /** A service in the service view (matched case-insensitively, shown as declared), with its owners. */
-export function serviceWithOwners(db: Database, id: string): FileOwnerAnswer["service"] {
+export function serviceWithOwners(
+  db: Database,
+  id: string,
+): { readonly id: string; readonly owners: readonly Sourced<string>[] } | null {
   const want = id.toLowerCase();
   const view = buildServiceViews(db).find((v) => v.id.toLowerCase() === want);
   return view === undefined ? null : { id: view.id, owners: view.owners };
 }
 
-function serviceFor(db: Database, repoRoot: string): FileOwnerAnswer["service"] {
-  const id = serviceForRoot(db, repoRoot);
-  if (id === null) return null;
+function serviceFor(db: Database, repoRoot: string): ServiceAnswer | null {
+  const ids = servicesForRoot(db, repoRoot);
+  const [id] = ids;
+  if (id === undefined) return null;
+  if (ids.length > 1) return { ambiguous: ids };
   return serviceWithOwners(db, id) ?? { id, owners: [] };
 }
 
-/** `repoRoot` / `relPath` as `resolveOwnershipPath` returns them; a `\` in `relPath` is a separator. */
-export function lookupFileOwner(db: Database, repoRoot: string, relPath: string): FileOwnerAnswer {
+/**
+ * `repoRoot` / `relPath` as `resolveOwnershipPath` returns them; a `\` in `relPath` is a separator. A
+ * directory is matched as a directory (`src/`), so a trailing-slash rule such as `/src/` owns it.
+ */
+export function lookupFileOwner(
+  db: Database,
+  repoRoot: string,
+  relPath: string,
+  kind: "file" | "directory" = "file",
+): FileOwnerAnswer {
   const rel = relPath.replaceAll("\\", "/");
   const repoUrn = repoUrnForRoot(db, repoRoot);
+  const matchPath = kind === "directory" && rel !== "" && !rel.endsWith("/") ? `${rel}/` : rel;
   return {
     repoUrn,
     relPath: rel,
-    codeowners: repoUrn === null ? { status: "no_repo" } : codeownersFor(db, repoUrn, rel),
+    codeowners: repoUrn === null ? { status: "no_repo" } : codeownersFor(db, repoUrn, matchPath),
     service: serviceFor(db, repoRoot),
   };
 }
