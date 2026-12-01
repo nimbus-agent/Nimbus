@@ -148,6 +148,25 @@ describe("runDatabricksStatement", () => {
     expect(stuck.sent.at(-1)?.url).toContain("/cancel");
   });
 
+  test("rows with no chunk count (or a zero one) are inconsistent: a gap, never an empty month", async () => {
+    const noCounts = scripted([
+      {
+        status: 200,
+        body: {
+          statement_id: "01ef-abc",
+          status: { state: "SUCCEEDED" },
+          manifest: { schema: { columns: COLUMNS } },
+          result: { data_array: [["2026-11-03", "1"]] },
+        },
+      },
+    ]);
+    expect(await run(noCounts.deps)).toMatchObject({ kind: "month_gap", scanned: true });
+    const zero = scripted([
+      done([["2026-11-03", "1"]], { total_row_count: 0, total_chunk_count: 0 }),
+    ]);
+    expect(await run(zero.deps)).toMatchObject({ kind: "month_gap", scanned: true });
+  });
+
   test("an empty result with a chunk count but no data_array is ok when the total is 0", async () => {
     const s = scripted([
       {

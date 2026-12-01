@@ -123,6 +123,24 @@ describe("cost why: the Databricks block", () => {
     ]);
   });
 
+  test("only the host the sync now reads is shown; a read month with no usage says so", () => {
+    storeUsage();
+    const cursorFor = (host: string) =>
+      encodeCostSyncCursor(COST_SYNC_CURSOR_PREFIXES.databricks_usage, {
+        gaps: {},
+        synced: { [host]: "2026-11" },
+        pending: {},
+      });
+    upsertSchedulerRegistration(db, "databricks_usage", 86_400_000, Date.now(), false);
+    // The host changed from HOST to another one; HOST's earlier lines are not shown again.
+    setSchedulerCursor(db, "databricks_usage", cursorFor("dbc-2.cloud.databricks.com"));
+    expect(run([bill()], "databricks")).toEqual([
+      "Gap: dbc-2.cloud.databricks.com: no Databricks usage recorded in last 14 days",
+    ]);
+    setSchedulerCursor(db, "databricks_usage", cursorFor(HOST));
+    expect(run([bill()], "databricks")[0]).toStartWith(`Databricks DBUs in ${HOST}`);
+  });
+
   test("the sync's gaps are shown, the refused-host one included", () => {
     upsertSchedulerRegistration(db, "databricks_usage", 86_400_000, Date.now(), false);
     setSchedulerCursor(

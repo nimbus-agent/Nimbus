@@ -165,6 +165,9 @@ async function readResult(
   const chunks = count(manifest?.["total_chunk_count"]);
   if (total === null || chunks === null || chunks > DATABRICKS_MAX_CHUNKS) return unreadable;
   const collected: unknown[] = [];
+  const firstData = recordAt(first, "result")?.["data_array"];
+  // Rows with no (or a zero) chunk count contradict the manifest: never read as an empty month.
+  if (chunks === 0 && Array.isArray(firstData) && firstData.length > 0) return unreadable;
   if (chunks > 0) {
     const data = recordAt(first, "result")?.["data_array"];
     // An empty result may carry a chunk with no `data_array`; only a NON-empty one must have rows.

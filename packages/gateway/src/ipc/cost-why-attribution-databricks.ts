@@ -60,13 +60,21 @@ export function costWhyDatabricksAttribution(
     toDay: input.range.toDay,
     sources: [DATABRICKS_USAGE_SOURCE],
   });
-  const gaps = decodeCostSyncCursor(
+  const cursor = decodeCostSyncCursor(
     COST_SYNC_CURSOR_PREFIXES.databricks_usage,
     loadSchedulerState(db, DATABRICKS_USAGE_SOURCE)?.cursor ?? null,
-  ).gaps;
-  const hosts = [...new Set([...usage.map((l) => l.billingAccountId), ...Object.keys(gaps)])].sort(
-    codeUnitCompare,
   );
+  const gaps = cursor.gaps;
+  // The cursor holds only the host the sync reads now (a changed host leaves its old lines behind, and the billing
+  // tables are account-wide, so both would show the same usage); with no cursor yet, the stored lines decide.
+  const current = new Set([
+    ...Object.keys(cursor.synced),
+    ...Object.keys(gaps),
+    ...Object.keys(cursor.pending),
+  ]);
+  const hosts = (
+    current.size > 0 ? [...current] : [...new Set(usage.map((l) => l.billingAccountId))]
+  ).sort(codeUnitCompare);
   if (hosts.length === 0) {
     return [
       `Gap: no Databricks usage read yet for [cost.databricks] warehouse_id ${cfg.warehouseId}`,
@@ -78,7 +86,13 @@ export function costWhyDatabricksAttribution(
     const reason = Object.hasOwn(gaps, host) ? gaps[host] : undefined;
     if (reason !== undefined) gapLines.push(`Gap: ${host}: ${reason}`);
     const mine = usage.filter((l) => l.billingAccountId === host);
-    if (mine.length === 0) continue;
+    if (mine.length === 0) {
+      // Read (or refused, named above), but with no usage in the range: say so, never "not read yet".
+      if (reason === undefined) {
+        gapLines.push(`Gap: ${host}: no Databricks usage recorded in ${input.range.label}`);
+      }
+      continue;
+    }
     const workspaces = [...new Set(mine.map((l) => l.subAccountId ?? ""))].sort(codeUnitCompare);
     out.push(...databricksAttributionText(databricksAttribution(mine), host, workspaces));
   }

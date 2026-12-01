@@ -176,14 +176,14 @@ describe("the Databricks usage sync", () => {
     expect(d.posted).toEqual([]);
     const gaps = decodeCostSyncCursor(PREFIX, r.cursor).gaps;
     expect(gaps).toEqual({ databricks: DATABRICKS_USAGE_GAPS.badHost });
-    expect(String(r.cursor)).not.toContain("dapi");
+    expect(JSON.stringify(decodeCostSyncCursor(PREFIX, r.cursor))).not.toContain("dapi");
   });
 
   test("an unreadable row leaves its month unwritten; the token is in no cursor", async () => {
     const d = databricks(() => ({ rows: [["DAY", "1", "x", "cluster", "S", "1", null]] }));
     const r = await sync(d.fetch).sync(ctx(), null);
     expect(readCostLines(db, ALL)).toEqual([]);
-    expect(String(r.cursor)).not.toContain("dapi-secret");
+    expect(JSON.stringify(decodeCostSyncCursor(PREFIX, r.cursor))).not.toContain("dapi-secret");
     expect(JSON.stringify(decodeCostSyncCursor(PREFIX, r.cursor).gaps)).toContain(
       "could not be read",
     );
