@@ -72,6 +72,11 @@ function parsePage(text: string): Page {
   }
   const info = isObj(body["pageInfo"]) ? body["pageInfo"] : {};
   const next = info["nextCursor"];
+  // An absent (or null) cursor ends the read; any other non-string is a page we cannot trust, and
+  // reading it as "last page" would prune everything after it.
+  if (next !== undefined && next !== null && typeof next !== "string") {
+    throw new Error("backstage: response is not a catalog page");
+  }
   return {
     items: body["items"],
     nextCursor: typeof next === "string" && next !== "" ? next : null,
@@ -219,6 +224,8 @@ export function createBackstageSyncable(options: BackstageSyncOptions = {}): Syn
       // refusing, and a custom apiVersion would read as "every entity is gone".
       if (c.truncated === undefined && c.rows.length === 0) c.truncated = "empty catalog";
       if (c.truncated === undefined && c.malformed > 0) c.truncated = "unreadable entities";
+      // An entity skipped for size is still in the catalog: pruning would delete its stored row.
+      if (c.truncated === undefined && c.oversized > 0) c.truncated = "oversized entities";
       if (c.truncated !== undefined) {
         ctx.logger.warn(
           { serviceId: SERVICE_ID, truncated: c.truncated },

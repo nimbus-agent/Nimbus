@@ -141,6 +141,16 @@ describe("entityOf (API entities, Phase 8 S1c)", () => {
     expect(other).toMatchObject({ entity: { repos: [] } });
   });
 
+  test("a GitHub repo is exactly owner/name: org pages, an empty name and a deeper slug are not repos", () => {
+    for (const annotations of [
+      { "backstage.io/source-location": "url:https://github.com/orgs/acme/teams" },
+      { "backstage.io/source-location": "url:https://github.com/acme/.git" },
+      { "github.com/project-slug": "a/b/c" },
+    ]) {
+      expect(entityOf(component(annotations))).toMatchObject({ entity: { repos: [] } });
+    }
+  });
+
   test("no metadata.name is an error; a Location is ignored; a non-object is an error", () => {
     expect(entityOf({ ...component({}), metadata: {} })).toEqual({
       kind: "error",

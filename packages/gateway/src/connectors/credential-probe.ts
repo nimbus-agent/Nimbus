@@ -167,6 +167,20 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
  * carry the request URL, which for jenkins/jira embeds the Vault-stored
  * `base_url`.
  */
+async function isCatalogPage(res: Response): Promise<boolean> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+  try {
+    const body = (await res.json()) as unknown;
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      Array.isArray((body as { items?: unknown }).items)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function runCredentialProbe(
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
@@ -193,6 +207,10 @@ export async function runCredentialProbe(
     const verdict = verdictForProbeResponse(res.status);
     if (verdict.kind === "valid" && serviceId === "github") {
       return { kind: "valid", scopes: parseOAuthScopes(res.headers.get("x-oauth-scopes")) };
+    }
+    // A host that answers 200 with an HTML fallback is not a catalog: unconfirmed, never valid.
+    if (verdict.kind === "valid" && serviceId === "backstage" && !(await isCatalogPage(res))) {
+      return { kind: "unconfirmed" };
     }
     return verdict;
   } catch {
