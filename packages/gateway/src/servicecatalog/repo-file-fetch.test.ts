@@ -136,13 +136,17 @@ describe("runRepoFilePass", () => {
 });
 
 describe("an unknown probe answer (review fix)", () => {
-  test("every path 404 and the probe cannot tell: nothing is recorded, the repo stays due", async () => {
+  test("every path 404 and the probe cannot tell: error rows (never missing), so the queue moves on", async () => {
     const h = harness(() => ({ kind: "missing" }));
     const r = await runRepoFilePass({
       ...h.deps(["acme/pay", "acme/web"]),
       probeRepo: async (id) => (id === "acme/pay" ? "unknown" : "ok"),
     });
-    expect(h.recorded.map((x) => x.urn)).toEqual(["github:acme/web"]);
-    expect(r.fetchedRepos).toBe(1);
+    expect(h.recorded.map((x) => x.urn)).toEqual(["github:acme/pay", "github:acme/web"]);
+    const pay = h.recorded[0]?.rows ?? [];
+    expect(
+      pay.every((x) => x.status === "error" && x.detail === "repository could not be checked"),
+    ).toBe(true);
+    expect(r.fetchedRepos).toBe(2);
   });
 });

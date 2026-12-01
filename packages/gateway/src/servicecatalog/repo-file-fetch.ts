@@ -154,8 +154,11 @@ export async function runRepoFilePass(
     if (deps.probeRepo !== undefined && rows.every((r) => r.status === "missing")) {
       if (!(await deps.tryAcquire())) return { fetchedRepos, skippedForBudget: batch.length - i };
       const probe = await deps.probeRepo(providerId);
-      if (probe === "unknown") continue;
-      if (probe === "not_found") {
+      // An unknown answer is an error row, never `missing`: recording it advances the repo's fetch
+      // time, so a repo whose probe keeps failing cannot hold the front of the queue every tick.
+      if (probe === "unknown") {
+        rows = rowsWithError(deps.provider, "repository could not be checked", deps.nowMs);
+      } else if (probe === "not_found") {
         rows = rowsWithError(deps.provider, "repository not found or not accessible", deps.nowMs);
       }
     }
