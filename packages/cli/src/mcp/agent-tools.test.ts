@@ -44,8 +44,7 @@ test("the brief timeout defaults to 60s and honours NIMBUS_MCP_TIMEOUT_MS", () =
 });
 
 test("agentTimeoutMs reads process.env when no env is passed", () => {
-  // Exercises the default-parameter arm. NIMBUS_MCP_TIMEOUT_MS is not set in the test env, so the
-  // default applies; asserting the value would couple the test to an ambient variable.
+  // The default-parameter arm; asserting its value would couple the test to an ambient variable.
   expect(agentTimeoutMs()).toBeGreaterThan(0);
 });
 
@@ -176,8 +175,7 @@ test("two agent calls on one client share a single router", async () => {
 });
 
 test("a transport that cannot deliver notifications is reported, not left to time out", async () => {
-  // The only code path that can tell an operator the transport itself is incapable. Without it the
-  // waiter never settles and the 60 s timeout blames the agent.
+  // Without this the waiter never settles and the 60 s timeout blames the agent.
   const client: IpcCallable = {
     async call<T>(): Promise<T> {
       return { sessionId: "s1" } as T;
@@ -298,8 +296,7 @@ test("absent optionals are omitted and wrong-typed required args degrade to empt
   await specFor("findOwners").run(deps, {});
   expect(calls[0]?.params).toEqual({ topicOrFile: "" });
   expect(calls[1]?.params).toEqual({});
-  // toStrictEqual, not toEqual: this repo's toEqual ignores undefined-valued keys, so
-  // { path: undefined } would pass here even if `build` leaked one instead of omitting it.
+  // toStrictEqual: toEqual ignores undefined keys, so a leaked { path: undefined } would pass.
   expect(calls[2]?.params).toStrictEqual({});
 });
 

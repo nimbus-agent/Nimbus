@@ -105,7 +105,7 @@ describe("renderExcellence", () => {
     expect(md).toContain("web binds no feature flags");
     expect(md).toContain("pay — 3 open");
     expect(md).toContain("web — no incident bindings");
-    expect(md).not.toMatch(/0 deploys|0 open/);
+    expect(md).not.toMatch(/\b0 deploys\b|\b0 open\b/);
   });
 
   test("a lane that could not be computed says so with its reason", () => {

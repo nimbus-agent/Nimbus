@@ -68,7 +68,7 @@ describe("nimbus excellence (e2e, in-process)", () => {
       await new Promise<void>((r) => setTimeout(r, 20));
     }
     expect(seen.map((s) => s.method)).toEqual(["excellence.briefReady"]);
-    const { brief } = seen[0]?.params as { brief: string };
+    const brief = (seen[0]?.params as { brief: string } | undefined)?.brief ?? "";
 
     for (const heading of [
       "# Excellence · all declared services",

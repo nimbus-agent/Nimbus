@@ -197,7 +197,7 @@ export function flagsLane(
 
 function isSynced(db: Database, connector: string): boolean {
   const f = serviceFreshness(db, [connector])[0];
-  return f !== undefined && f.connected && f.lastSyncMs !== null;
+  return f?.connected === true && f.lastSyncMs !== null;
 }
 
 /** The incident sources a service binds, each with the connector(s) that feed it. */
@@ -213,8 +213,8 @@ function incidentSources(c: ServiceConfig): { label: string; connectors: string[
 }
 
 export function incidentsLane(db: Database, declared: readonly ServiceConfig[]): IncidentRow[] {
-  const any = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get();
-  if (any === null) throw new Error("no incident data");
+  const anyRecord = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get();
+  if (anyRecord === null) throw new Error("no incident data");
   return declared.map((c) => {
     const sources = incidentSources(c);
     if (sources.length === 0) return { id: c.serviceId, kind: "no_bindings" };
