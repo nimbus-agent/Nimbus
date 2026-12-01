@@ -211,23 +211,48 @@ export function ownersForPath(
   rules: readonly CodeownersRule[],
   path: string,
 ): readonly string[] | undefined {
+  return ownersForPathWithLines(rules, path)?.owners;
+}
+
+/**
+ * `ownersForPath` with the deciding rule's line for each section that matched, in section order, and
+ * whether that section contributed owners (an exclusion, or a rule with no owners, did not).
+ */
+export function ownersForPathWithLines(
+  rules: readonly CodeownersRule[],
+  path: string,
+):
+  | {
+      readonly owners: readonly string[];
+      readonly lines: readonly number[];
+      readonly contributed: readonly boolean[];
+    }
+  | undefined {
   const order: string[] = [];
   for (const r of rules) if (!order.includes(r.section)) order.push(r.section);
-  const winner = new Map<string, readonly string[]>();
+  const winner = new Map<string, CodeownersRule>();
   for (const r of rules) {
-    if (r.exclude === true && matches(r.glob ?? r.pattern, path)) winner.set(r.section, []);
+    if (r.exclude === true && !winner.has(r.section) && matches(r.glob ?? r.pattern, path)) {
+      winner.set(r.section, r);
+    }
   }
   for (let i = rules.length - 1; i >= 0; i--) {
     const r = rules[i] as CodeownersRule;
     if (winner.has(r.section) || r.exclude === true) continue;
-    if (matches(r.glob ?? r.pattern, path)) winner.set(r.section, r.owners);
+    if (matches(r.glob ?? r.pattern, path)) winner.set(r.section, r);
   }
   if (winner.size === 0) return undefined;
-  const out: string[] = [];
+  const owners: string[] = [];
+  const lines: number[] = [];
+  const contributed: boolean[] = [];
   for (const section of order) {
-    for (const o of winner.get(section) ?? []) if (!out.includes(o)) out.push(o);
+    const w = winner.get(section);
+    if (w === undefined) continue;
+    for (const o of w.owners) if (!owners.includes(o)) owners.push(o);
+    lines.push(w.line);
+    contributed.push(w.exclude !== true && w.owners.length > 0);
   }
-  return out;
+  return { owners, lines, contributed };
 }
 
 const SEARCH_ORDER: Readonly<Record<CodeownersProvider, readonly string[]>> = {

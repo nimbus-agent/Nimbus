@@ -163,6 +163,25 @@ export function serviceForRoot(db: Database, repoRoot: string): string | null {
 }
 
 /**
+ * The repository a filesystem root tracks, as its `<provider>:<id>` URN (the repo entity's external id,
+ * the key `repo_file` uses; its label is only `owner/name`). Type-scoped like `serviceForRoot`.
+ */
+export function repoUrnForRoot(db: Database, repoRoot: string): string | null {
+  const row = db
+    .query(
+      `SELECT rp.external_id AS urn
+         FROM graph_entity w
+         JOIN graph_relation tr ON tr.from_id = w.id AND tr.type = 'tracks_remote'
+         JOIN graph_entity rp   ON rp.id = tr.to_id  AND rp.type = 'repo'
+        WHERE w.type = 'workspace' AND w.external_id = ?
+        ORDER BY rp.external_id ASC
+        LIMIT 1`,
+    )
+    .get(`filesystem:${repoRoot}`) as { urn: string } | null;
+  return row === null ? null : row.urn;
+}
+
+/**
  * The service an indexed item rolls up to: `item --belongs_to--> repo --belongs_to--> service`.
  *
  * The sibling of `serviceForRoot` above, entered from an item rather than a filesystem
