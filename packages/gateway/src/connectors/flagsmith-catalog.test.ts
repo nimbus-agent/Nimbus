@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 
 import {
   createMemoryIndexDb,
@@ -8,6 +8,13 @@ import {
   urlFromFetchInput,
 } from "./connector-sync-test-helpers.ts";
 import { createFlagsmithSyncable } from "./flagsmith-sync.ts";
+
+// Every test here replaces globalThis.fetch; restore it so later files in the same process
+// (the HTTP-server tests) reach real local servers, not this fake.
+const ORIGINAL_FETCH = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = ORIGINAL_FETCH;
+});
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 
