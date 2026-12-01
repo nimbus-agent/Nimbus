@@ -40,7 +40,6 @@ export {
   checkWorkflowImportConfinement,
 } from "./invariants/briefing-incident-workflow-toolgen.ts";
 export { checkCostLineConfinement } from "./invariants/cost-line.ts";
-export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkBoundCapabilities,
   checkDriftCheckConfined,
@@ -56,6 +55,7 @@ export {
   checkTrustTableConfinement,
 } from "./invariants/extension-grants-eval.ts";
 export { checkFreeBusyConfinement } from "./invariants/free-busy.ts";
+export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkConnectorSpawnIsHidden,
   checkFleetClientKindConfinement,
