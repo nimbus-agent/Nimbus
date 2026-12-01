@@ -1,5 +1,6 @@
 import type { FlagChange } from "./flag-change.ts";
 import type { MappedRow } from "./mapped-row.ts";
+import type { SplitEnvState } from "./split-env-state.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export interface SplitMappingContext {
@@ -8,7 +9,16 @@ export interface SplitMappingContext {
   readonly syncedAt: number;
   /** Per split name: the latest per-environment `lastUpdateTime` and the environments it has. */
   readonly changes?: ReadonlyMap<string, FlagChange>;
+  /** Phase 8 S2d: per split name, its state in each read environment and whether that set is complete. */
+  readonly rollout?: ReadonlyMap<string, SplitRollout>;
 }
+
+export type SplitRollout = {
+  /** Keyed `"<environment name> (<id>)"` (`envKey`). */
+  readonly states: Readonly<Record<string, SplitEnvState>>;
+  /** True only when every environment of the workspace was read in full and gave this split a state. */
+  readonly complete: boolean;
+};
 
 /** No canonical URL: Split's web app routes by organisation and environment ids the list lacks. */
 export type SplitMappedRow = MappedRow<"split", "feature_flag", null>;
@@ -35,8 +45,9 @@ function nameOf(v: unknown): string | null {
 /**
  * One split (feature flag) DEFINITION from `GET /splits/ws/{workspaceId}`: name, description,
  * traffic type, tags, rollout status and creation time, plus the latest `lastUpdateTime` across its
- * environments as `updated_at` (from `ctx.changes`). Per-environment treatments, rules and the
- * killed state are not indexed (they are read live with `split_definition_get`).
+ * environments as `updated_at` (from `ctx.changes`) and, since Phase 8 S2d, its reduced state per
+ * environment as `env_rollout` / `env_rollout_complete` (from `ctx.rollout`; `split-env-state.ts`).
+ * Treatments, rules and configurations themselves are not indexed (`split_definition_get` reads them).
  */
 export function mapSplitToItem(raw: unknown, ctx: SplitMappingContext): SplitMappedRow | null {
   const row = asRecord(raw);
@@ -60,6 +71,8 @@ export function mapSplitToItem(raw: unknown, ctx: SplitMappingContext): SplitMap
     created_at: createdAtMs,
     updated_at: ctx.changes?.get(name)?.updatedAtMs ?? null,
     environments: ctx.changes?.get(name)?.environments ?? [],
+    env_rollout: ctx.rollout?.get(name)?.states ?? {},
+    env_rollout_complete: ctx.rollout?.get(name)?.complete ?? false,
   };
 
   return {

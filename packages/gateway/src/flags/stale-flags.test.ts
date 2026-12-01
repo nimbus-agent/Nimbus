@@ -82,7 +82,7 @@ describe("judgeFlag", () => {
     });
   });
 
-  test("Flagsmith and Split cannot be judged, however old", () => {
+  test("Flagsmith and Split without per-environment state cannot be judged, however old", () => {
     for (const m of [
       row("flagsmith", { default_enabled: true, updated_at: ago(365) }),
       row("split", { updated_at: ago(365) }),

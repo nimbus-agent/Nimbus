@@ -6,7 +6,7 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 598,
+    "reads": 600,
     "writes": 149,
     "unmatchedItemReads": 77,
     "totalAbsence": 29,
@@ -1864,77 +1864,91 @@
       "kind": "type",
       "value": "feature_flag",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 196
+      "line": 238
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "updated_at",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 59
+      "line": 64
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "archived",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 65
+      "line": 70
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "is_archived",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 67
+      "line": 72
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "env_states",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 83
+      "line": 88
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "temporary",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 85
+      "line": 90
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "env_states",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 94
+      "line": 99
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "kind",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 113
+      "line": 118
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "statsig_type",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 115
+      "line": 120
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "env_rollout_complete",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 146
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "env_rollout",
+      "file": "packages/gateway/src/flags/stale-flags.ts",
+      "line": 148
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "stale",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 133
+      "line": 175
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "environments",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 224
+      "line": 266
     },
     {
       "table": "item",
@@ -5925,10 +5939,12 @@
         "workspace_name",
         "created_at",
         "updated_at",
-        "environments"
+        "environments",
+        "env_rollout",
+        "env_rollout_complete"
       ],
       "file": "packages/gateway/src/connectors/split-flag-mapping.ts",
-      "line": 65
+      "line": 78
     },
     {
       "service": "stackoverflow",
@@ -6870,7 +6886,7 @@
       "kind": "metadata-key",
       "value": "kind",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 113,
+      "line": 118,
       "matchState": "partial",
       "partialCoverage": [
         "launchdarkly"
@@ -6881,7 +6897,7 @@
       "kind": "metadata-key",
       "value": "statsig_type",
       "file": "packages/gateway/src/flags/stale-flags.ts",
-      "line": 115,
+      "line": 120,
       "matchState": "unmatched"
     },
     {
