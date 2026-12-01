@@ -107,7 +107,7 @@ Every failure becomes the field's reason; the approval itself never changes.
      - wall clock is 60 s: SIGTERM, then SIGKILL after 3 s;
      - stderr is discarded except its length (it can echo the plan);
      - exit 159 on Linux → `Infracost was stopped by the Linux sandbox (seccomp)`.
-   - **Shutdown:** live children are tracked, and `killAll()` is called when the IaC host is disposed (the mesh's shutdown path), so a macOS `sandbox-exec` child cannot outlive the gateway.
+   - **Shutdown:** live children are tracked, and `killAll()` is called from `LazyConnectorMesh.disconnect()` beside `this.iacRunner.stop()` (`mesh.ts`), and `run` refuses after it (`the gateway is stopping`), so a macOS `sandbox-exec` child cannot outlive the gateway. This design branch predates S5b; every path is checked against `origin/main`.
 6. **Parsing** (pure, `connectors/iac-infracost-parse.ts`):
    - It requires `version === "0.2"` and reads `currency`, `totalMonthlyCost`, `pastTotalMonthlyCost` and `diffTotalMonthlyCost` (decimal strings or null), plus `summary.totalUnsupportedResources`.
    - A non-zero exit, bad JSON, an unsupported version, a null or missing `totalMonthlyCost`, or a non-decimal value is a reason, never a guessed number.
