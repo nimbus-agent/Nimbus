@@ -70,6 +70,7 @@ export { runScim } from "./scim.ts";
 export { runSearch } from "./search.ts";
 export { runSecurity } from "./security.ts";
 export { runServe } from "./serve.ts";
+export { runServicesCommand } from "./services.ts";
 export { runSession } from "./session.ts";
 export { runShare, runVerifyShare } from "./share.ts";
 export { runStandupCommand } from "./standup.ts";
