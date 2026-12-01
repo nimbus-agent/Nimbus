@@ -380,7 +380,7 @@ test("emitNegotiateBrief routes through a configured LLM", async () => {
             // fails the contract — which is the whole point of the change.
             "_counts cover items active in the window; the index records last-modified, not created. Two lanes sit outside it: decisions and ownership._",
             "## Ownership",
-            "- authorship-derived ownership, not formal accountability; there is no CODEOWNERS and no on-call rotation in the index",
+            "- authorship-derived ownership, not formal accountability; CODEOWNERS and on-call rotations are not factored into it",
             "## Decisions",
             "- some decisions have no indexed author and are not counted",
           ].join("\n\n"),

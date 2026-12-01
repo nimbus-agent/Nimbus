@@ -109,7 +109,6 @@ describe("untrusted brief content cannot break extraction", () => {
       remote: false,
     });
     const out = await synthesize(HOSTILE_GLOSSARY, { runner });
-
     // Synthesis ran — it was not refused by a false extraction failure.
     expect(out.provenance).toMatchObject({ attempted: true, used: true });
     // The real gap note survived, exactly once.
@@ -307,6 +306,7 @@ const OWNERSHIP: OwnershipBrief = {
   target: null,
   parentDirectory: null,
   service: null,
+  codeowners: null,
   coverage: {
     lastPassAt: null,
     lastDurationMs: 0,
