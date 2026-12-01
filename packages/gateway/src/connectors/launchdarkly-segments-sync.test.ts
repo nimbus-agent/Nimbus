@@ -94,7 +94,7 @@ describeWithFetchRestore("LaunchDarkly sync → segment pass", () => {
     const failing = setup(500);
     failing.serve([]);
     await sync.sync(ok.ctx, null);
-    expect(ok.segments().length).toBe(2);
+    expect(ok.segments()).toHaveLength(2);
   });
 });
 

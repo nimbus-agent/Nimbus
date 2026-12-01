@@ -182,10 +182,10 @@ describe("statsig sync — pages and requests", () => {
       if (!url.pathname.endsWith("/gates")) return json({ data: [] });
       return json({ data: url.searchParams.get("page") === "1" ? full : [{ id: "tail" }] });
     });
-    expect(s.urls.filter((u) => u.pathname.endsWith("/gates")).length).toBe(2);
-    expect(s.rows("feature_flag").length).toBe(STATSIG_PAGE_SIZE + 1);
+    expect(s.urls.filter((u) => u.pathname.endsWith("/gates"))).toHaveLength(2);
+    expect(s.rows("feature_flag")).toHaveLength(STATSIG_PAGE_SIZE + 1);
     // An empty page without pagination ends each other list after one request.
-    expect(s.urls.filter((u) => u.pathname.endsWith("/experiments")).length).toBe(1);
+    expect(s.urls.filter((u) => u.pathname.endsWith("/experiments"))).toHaveLength(1);
   });
 
   test("an empty-string nextPage ends the list", async () => {
@@ -196,7 +196,7 @@ describe("statsig sync — pages and requests", () => {
         pagination: { nextPage: "" },
       }),
     );
-    expect(s.urls.filter((u) => u.pathname.endsWith("/gates")).length).toBe(1);
+    expect(s.urls.filter((u) => u.pathname.endsWith("/gates"))).toHaveLength(1);
     expect(s.rows("feature_flag").map((r) => r.id)).toEqual(["gate:g1"]);
   });
 

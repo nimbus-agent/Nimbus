@@ -112,9 +112,9 @@ describe("flagsmith catalog pass — segment pages", () => {
     const h = harness();
     await h.run(() => ok({ results: [{ id: 99 }], next: null }));
     const r = await h.run((page) => ok({ results: [{ id: 100 + page }], next: "more" }));
-    expect(h.paths.length).toBe(1 + FLAGSMITH_SEGMENT_MAX_PAGES);
+    expect(h.paths).toHaveLength(1 + FLAGSMITH_SEGMENT_MAX_PAGES);
     expect(h.rows("segment").map((x) => x.id)).toContain("1:99");
-    expect(h.rows("segment").length).toBe(1 + FLAGSMITH_SEGMENT_MAX_PAGES);
+    expect(h.rows("segment")).toHaveLength(1 + FLAGSMITH_SEGMENT_MAX_PAGES);
     expect(r.deleted).toBe(0);
     expect(r.bytes).toBe(10 * FLAGSMITH_SEGMENT_MAX_PAGES);
   });

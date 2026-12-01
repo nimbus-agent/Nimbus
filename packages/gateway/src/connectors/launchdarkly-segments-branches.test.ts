@@ -193,7 +193,7 @@ describe("launchdarkly segment pass — environments and pages", () => {
     );
     const segmentReads = h.seen.filter((u) => u.pathname === "/api/v2/segments/web/production");
     // One read from the first run, then the capped run's pages.
-    expect(segmentReads.length).toBe(1 + LD_CATALOG_MAX_PAGES);
+    expect(segmentReads).toHaveLength(1 + LD_CATALOG_MAX_PAGES);
     expect(h.rows("segment").map((x) => x.id)).toContain("web:production:old");
     expect(r.deleted).toBe(0);
     expect(r.upserted).toBe(LD_CATALOG_PAGE_SIZE * LD_CATALOG_MAX_PAGES);
