@@ -5222,7 +5222,7 @@
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 148
+      "line": 157
     },
     {
       "service": "lever",
@@ -5975,7 +5975,7 @@
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/statsig-sync.ts",
-      "line": 214
+      "line": 217
     },
     {
       "service": "storybook",
@@ -7497,12 +7497,12 @@
     },
     {
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 71,
+      "line": 77,
       "value": "includedCount"
     },
     {
       "file": "packages/gateway/src/connectors/launchdarkly-segments.ts",
-      "line": 72,
+      "line": 80,
       "value": "excludedCount"
     },
     {
