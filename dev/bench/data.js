@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796108972578,
+  "lastUpdate": 1796116803268,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b79be42fd29a712ba647c6bb493aa2af8cbd78cf",
-          "message": "chore: release main (#1636)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.39.0</summary>\n\n##\n[7.39.0](https://github.com/nimbus-agent/Nimbus/compare/v7.38.0...v7.39.0)\n(2026-10-09)\n\n\n### Features\n\n* **index:** the lane census is an enforced gate (index lane A3)\n([#1635](https://github.com/nimbus-agent/Nimbus/issues/1635))\n([672ef16](https://github.com/nimbus-agent/Nimbus/commit/672ef168bf20305cb00884d22cf756bbd2758263))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-09T13:27:17+03:00",
-          "tree_id": "4083d2a5604691215b1b43909aeb6c3ed8032a5c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b79be42fd29a712ba647c6bb493aa2af8cbd78cf"
-        },
-        "date": 1791542418171,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 332.6460382499969,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 333.28934645000226,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.03602625000386,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5a35fd2b3d541d94a542c19f75d5117d8ba7cd53",
+          "message": "feat(gateway): feature-flag reads — segments, experiments, environments, Flagsmith state and Statsig (Phase 8 S2b) (#2273)\n\nPhase 8, Engineering Excellence, slice S2b: the feature-flag reads the\nstale-flag rule needs, beyond the flags themselves.\n\n## What you can do now\n\n- LaunchDarkly **segments and experiments**, and Flagsmith\n**environments and segments**, are indexed with your flags, so `nimbus\nask` and search see them.\n- Flagsmith flags now carry their on/off state **per environment**, so\nthe briefing's stale-flag check judges them like LaunchDarkly's (on\neverywhere and unchanged past `[flags] stale_after_days`).\n- `nimbus connector auth statsig --token <console-key>` connects\n**Statsig** (new read-only, gateway-only connector). Its gates and\ndynamic configs appear in `nimbus flags`; a gate Statsig itself marks\nstale is reported as stale; its experiments are indexed.\n- `nimbus flags` reports a `notApplicable` count (Statsig dynamic\nconfigs have no on/off to judge), and the briefing's cannot-judge note\nnames the services and counts.\n\n## Stated bounds\n\nRead-only. No segment member is stored. At most 10 environments a\nproject and 10 pages a list; a read that fails or is cut short never\ndeletes anything. Split's per-environment state is a later slice (S2d).\n\n**S2c ruling:** the spec's flag writes are already the Phase 9.7 rows\n`launchdarkly_flag_toggle`, `launchdarkly_flag_rollout_set` and\n`split_kill`; no new write row. A preview that does not list the\naffected segments is a stated bound.\n\nNo schema change, IPC method, invariant or HITL type. The Statsig probe\nappends its egress row before the request (I29) and uses the same-origin\nfetch, like GitHub and Backstage.\n\n## Review fixes (final whole-branch review)\n\n- Flagsmith requests had no timeout; each now carries a 30 s signal.\n- One failing Statsig list (404/5xx) stopped all three; failures are now\nper list, the run is not pruned, and `truncated` names `<list> unread`.\n- Deletions from the catalog pass are reported in `itemsDeleted`.\n- An LD flag page without an `items` array no longer counts as complete.\n- After the merge with main: the Flagsmith and LaunchDarkly catalog\ntests replaced `globalThis.fetch` without restoring it, which broke\nevery later HTTP-server test in a full `bun test` run (187 failures).\nBoth now restore it after each test.\n- Tests added for the CLI Statsig auth applier (coverage floor).\n\n## Deferred minors\n\n- LD experiments are re-probed every run on a plan without\nExperimentation (log noise).\n- Flagsmith environment rows use `modifiedAt = now`; items of a vanished\nproject are never pruned; `env_states` is keyed by environment name, so\nduplicate names collide.\n\n## Verification\n\n`bun run preflight:fast` passes. Full `bun test packages/gateway/src\npackages/cli/src`: 43766 pass, 1 fail (`eval-role-listing`, which fails\nin every full run on main-based branches and passes alone).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added read-only Statsig indexing for feature gates, dynamic configs,\nand experiments, with API-key authentication and automatic sync.\n* Expanded LaunchDarkly indexing to include segments and experiments,\nand Flagsmith indexing to include environments, segments, and\nper-environment flag states.\n* Added stale-flag reporting for Flagsmith and Statsig, with clearer\ncounts for flags that cannot be judged or are not applicable.\n* **Documentation**\n* Updated connector setup, CLI guidance, architecture notes, and the\nfeature-flag roadmap.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T09:08:45Z",
+          "tree_id": "e9cf97499ec6f82d81d9d3daf2f5bd9db4e7f070",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5a35fd2b3d541d94a542c19f75d5117d8ba7cd53"
+        },
+        "date": 1796116797329,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 270.5472737000015,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 269.9941328000001,
             "unit": "ms"
           }
         ]
