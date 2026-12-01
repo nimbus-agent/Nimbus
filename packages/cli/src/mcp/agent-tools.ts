@@ -22,8 +22,8 @@ const MAX_SERVICE_LEN = 64;
 
 /**
  * How long to wait for a brief. The default is 60 s rather than the CLI's 30 s because the
- * federation-touching agents (`getPeerContext`, `getTeamHuddle`) wait on paired peers, not just the
- * local index.
+ * federation-touching agents (`getPeerContext`, `getTeamHuddle`, `checkResourceUsage`) wait on paired
+ * peers, not just the local index.
  *
  * Configurable by environment because MCP clients impose their own transport timeouts and those
  * differ per editor: an operator whose client gives up sooner wants this lower, so the tool returns
@@ -274,7 +274,7 @@ const DEFS: readonly AgentToolDef[] = [
     tool: "checkResourceUsage",
     agent: "janitor",
     description:
-      "Answer 'is this cloud resource still in use, and what breaks if I delete it?' — cross-references a resource against indexed code, config and deploys.",
+      "Ask paired teammates' gateways whether their Nimbus has mentioned a cloud resource, and how recently — a hint for whether it is still in use. Reaches the network beyond this machine.",
     schema: { resourceRef: z.string() },
     build: (a) => ({ resourceRef: str(a, "resourceRef") }),
   },

@@ -47,7 +47,6 @@ AGENTS — read-only briefs over the local index
   nimbus impact <file-or-PR-url>     Reverse-dependency blast radius across services / pipelines
   nimbus why <ref>                   Why a line, file or PR is the way it is — six evidence lanes
   nimbus owners <path>               Who WROTE this code, from git blame (not an approval list)
-  nimbus janitor <resource>          Is this cloud resource still in use, and what breaks if I delete it
   nimbus glossary [<term>] [--limit <n>] [--json] [--refresh | --rebuild [--yes]]
                               The team's own terminology, mined from the local index
   nimbus decisions [--since 90d]     Decisions buried in chat and docs, corroborated against the graph
@@ -72,6 +71,7 @@ AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mes
   nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
   nimbus ghost <file>                Ambient teammate context for a file, from paired peers
   nimbus huddle                      Team-scoped briefing across paired peers
+  nimbus janitor <resource>          Is this cloud resource still in use by a teammate
   nimbus preflight <ref> --namespace <ns>   Ask downstream owners to verify your candidate ref
 
 CONNECTORS & INDEX

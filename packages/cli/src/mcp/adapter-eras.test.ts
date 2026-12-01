@@ -44,6 +44,17 @@ const RECORDED = JSON.parse(
 /** Tools added after the record was made. Each is listed here by name, on purpose. */
 const ADDED_SINCE_THE_RECORD: readonly string[] = ["getServiceExcellence"];
 
+/**
+ * Tools whose description changed after the record was made, with the description they carry now.
+ * Listed by name, like an added tool, so a changed description is a decision someone made and not
+ * drift: the record itself is never regenerated.
+ */
+const REDESCRIBED_SINCE_THE_RECORD: Readonly<Record<string, string>> = {
+  // It asks paired teammates' gateways; it never cross-referenced code, config or deploys.
+  checkResourceUsage:
+    "Ask paired teammates' gateways whether their Nimbus has mentioned a cloud resource, and how recently — a hint for whether it is still in use. Reaches the network beyond this machine.",
+};
+
 const UNUSED_DEPS: AdapterDeps = {
   getClient: () => Promise.reject(new Error("tools/list reaches no gateway")),
 };
@@ -136,11 +147,25 @@ describe("tools/list equals what the upstream MCP SDK 1.32.0 listed", () => {
     // `execution` is the one member not carried over: upstream added `taskSupport: "forbidden"` to
     // every tool, a statement about a tasks feature this server does not have in either era.
     const expected = RECORDED.filter((t) => !ADDED_SINCE_THE_RECORD.includes(t.name)).map(
-      ({ execution: _execution, ...rest }) => rest,
+      ({ execution: _execution, ...rest }) => {
+        const now = REDESCRIBED_SINCE_THE_RECORD[rest.name];
+        return now === undefined ? rest : { ...rest, description: now };
+      },
     );
     expect(RECORDED.every((t) => t.execution !== undefined)).toBe(true);
     expect(listed.filter((t) => !ADDED_SINCE_THE_RECORD.includes(t.name))).toEqual(expected);
   });
+});
+
+describe("descriptions changed since the record", () => {
+  test.each(Object.entries(REDESCRIBED_SINCE_THE_RECORD))(
+    "%s is a recorded tool whose description really changed",
+    (name, now) => {
+      const recorded = RECORDED.find((t) => t.name === name);
+      expect(recorded).toBeDefined();
+      expect(recorded?.description).not.toBe(now);
+    },
+  );
 });
 
 describe("one server, both eras", () => {
