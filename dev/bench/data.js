@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796102814218,
+  "lastUpdate": 1796108972578,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "672ef168bf20305cb00884d22cf756bbd2758263",
-          "message": "feat(index): the lane census is an enforced gate (index lane A3) (#1635)\n\nThis is the third and last PR for the index lane contract (pre-S3 item\nA), after #1632 (writers) and #1634 (readers). It turns `bun run\naudit:lane-census` from a report that always exits 0 into an enforced\ngate. Before switching it on, I had all 149 reads the census could not\nverify classified by hand. That turned up gaps no user was ever told\nabout, and this PR fixes all of them, as agreed.\n\n## The gate\n\n`audit:lane-census --check` now runs in `preflight:fast` and in\n`_structure.yml`. It covers every production SQL read of an `item` type,\nplus every SQL `json_extract` read and every `meta[...]`/`metadata[...]`\nread of a metadata key. Each such read has to do one of three things:\n\n- **Match a writer:** some connector writer emits that key for that item\ntype and service.\n- **Carry a verified annotation:** `// lane-census:\nscope=<type>[,<type>] [service=<id>[,<id>]]`.\n  - The annotation covers the statement that follows it.\n  - Placing one above an `if` / `for` / `try` block is refused.\n- It only supplies a type to a read whose SQL has none; one that\ncontradicts the SQL's own type is an error.\n- **Be exempted:** an entry in\n`scripts/structure-audit/lane-census/exemptions.ts`.\n- There are 29 at ship, in five categories: disclosed, legacy, not-item,\nby-design, census-blind.\n- Each entry declares exactly how many reads it covers, so adding or\nremoving a read of an exempted key fails the gate.\n  - An exemption that covers nothing fails too.\n\n`--check` never writes files. The plain command still regenerates the\nartifact.\n\n## Census fixes\n\n- **Assignments are writes:** `meta[\"k\"] = v` counts as a write, not a\nread.\n- **Fewer false reads:** test-helper files are skipped, and reads of\nvendor objects (k8s ObjectMeta, Slack/Zendesk pagination, SCIM) are\nreported separately instead of being gated.\n- **More writes seen:** writer resolution now follows spreads, metadata\nbuilt by function calls (including the `mergeForwardPrStats(…,\nextractPrMetadataForIndex(…))` wrapper), mutators in the same file\n(`putIfNonEmpty(meta, \"k\")`), loops over literal arrays, and `clips/`.\n- **Contract keys count:** the A1 tables `CI_RUN_EMITTED_KEYS` and\n`PR_EMITTED_KEYS` are treated as writer emissions.\n\n## User-visible fixes\n\n- **PR `number` is now canonical** on GitHub, GitLab (from `iid`) and\nBitbucket (from `id`), so `why` and the PR subject no longer show `#?`.\n- `PR_META_VERSION` goes to 2, so stored rows are now pending rebody. To\nbackfill, run `nimbus index rebody --service github`, then `--service\ngitlab`, then `--service bitbucket`.\n  - The demo corpus PRs carry it too.\n- **GitLab issue rows** carry `number` and `repo`.\n- **DORA lead time** has two new gaps:\n- `incomplete_merge_data`: a merged PR with no merge time. Previously a\nmerged Bitbucket PR was dropped silently and an all-Bitbucket service\nreported `no_deployment_data`.\n- `pr_labels_unavailable`: a measured PR with no labels array, so\n`excludePrLabels` could not be applied to it.\n  - Both are added to the OpenAPI enums.\n- **`nimbus pre-mortem`**: a measured review drag now names the forges\nwhose merged PRs were left out of either the cohort median or the repo\nmedian.\n- **`nimbus standup`**: Slack activity counts Slack messages only.\nDiscord messages were being counted under the \"Slack\" heading.\n- **Service identity**: the GitLab `project` and Jenkins `jobName` match\nrules are removed. No writer could ever satisfy them, so behaviour does\nnot change.\n\n## Review notes\n\n- **Review process:** each of the 13 tasks had its own review, followed\nby one review of the whole branch.\n- That final review found that an annotation could override a read's own\nSQL type, which let a new dead query pass. That is fixed and covered by\na test.\n- It also found that the docs overclaimed coverage. The wording is\ncorrected and the uncovered read shapes are now listed.\n- **Red-proof:** changing preflight's `'$.workflow_name'` back to the\npre-A1 key `'$.workflowName'` makes `--check` exit 1.\n- **Stated limits:** the gate does not detect these reads:\n- reads through an interpolated SQL fragment, a `jsonPath` passed as a\nparameter, or string concatenation\n  - accessor-helper reads (`stringField(meta, \"k\")` and similar)\n  - dotted reads (`meta.k`)\n  - reads on any other variable name\n\nSeparately, two writers the census cannot see are exempted as\n`census-blind`.\n- **Known follow-ups:**\n- Teach the census the conditional-spread and ternary writer shapes,\nplus helper and dotted reads.\n  - Check `service=` against the statement's own service filter.\n- The comma rule that ends an annotation's span ignores `<…>`, so a\nmulti-line `db.query<A, B>(` call can end a span early. No annotated\nsite has this shape today.\n- Rebody of filesystem `git_commit` rows beyond 40 commits, inherited\nfrom A1.\n- **Not a breaking change:** OpenAPI enums only gained values, and no\nuser action is required apart from the optional rebody backfill.\n\n## Verification\n\n- `bun test packages/gateway packages/cli scripts`: 28,033 pass, 97\nskip, 2 fail. Both failures are in\n`scripts/install/install-remote-windows.test.ts`: on this Windows dev\nbox the real `install.ps1` run hangs and is killed during user-PATH\ncleanup (exit 143). They also fail when run alone, and this branch\ntouches no installer file, so the CI Windows leg is the check for them.\n- `bun run preflight:fast`: passed, including the new\n`audit:lane-census` gate (`ok (29 exemptions)`).\n\nNo migration, no new invariant, no new egress class.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Pull request numbers are now consistently recorded across GitHub,\nGitLab, and Bitbucket.\n* DORA lead-time metrics now report when merge data or configured\npull-request labels are unavailable, with clearer precedence when\nmultiple gaps apply.\n* Review-drag summaries identify forges with pull requests excluded due\nto missing timestamps.\n* Standup activity counts now include Slack messages and threads only;\nDiscord messages are excluded.\n* **Documentation**\n* Updated metric and standup references to explain data gaps and\nactivity-counting rules.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-09T09:38:03Z",
-          "tree_id": "f5cdd1a98af97a0349c7061daa118571fdb889ad",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/672ef168bf20305cb00884d22cf756bbd2758263"
-        },
-        "date": 1791539468836,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 332.2206604999974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 331.89874264999963,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 290.2427404500064,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7bd3077819a58fb4869d89c4d564f51035cba116",
+          "message": "feat: Backstage as a service source, and catalog_ref (Phase 8 S1c) (#2271)\n\nPhase 8 S1c adds an optional, read-only Backstage connector and the\n`catalog_ref` key.\n\n**What you can do now:**\n- `nimbus connector auth backstage --api-base <url> --token <token>`\nconnects a self-hosted Backstage. The base URL must be https, or http to\nthis machine. The token is probed against the catalog before it is\nstored, with one egress row first (I29).\n- Every hour, the catalog's Components, Systems and Groups are indexed\nas `backstage:catalog_entity` items, through the same entity mapping\n`catalog-info.yaml` uses (`entityOf`).\n- `nimbus services` merges Backstage between `nimbus.toml` and\n`catalog-info.yaml`, field by field. `--source backstage` filters by it.\n- `catalog_ref = \"[kind:][namespace/]name\"` in `[ci.service.<id>]` ties\na declared service to a differently named entity, and `show` prints it.\n- A Component no declared service claims becomes its own service, with\nits repositories. It is named `<namespace>/<name>` when its name is\ntaken.\n\n**Gateway-only:** gateway syncs call REST directly, so there is no\n`nimbus-mcp-servers` release, as for `openai_billing`.\n\n**Never empties the catalog.** Every page is read and validated before\nanything is written. Nothing is pruned when:\n- the request fails, returns a 401, 403 or 429, or the body is not `{\nitems }`;\n- the run was cut short by a repeated cursor, the 10-page cap or the\n5,000-entity cap;\n- the read came back empty, which is what Backstage's permission\nframework returns to a narrowed token;\n- the read held an entity that could not be parsed.\n\nIn those cases the sync logs why and reports `SyncResult.truncated`.\n\n**Refactors to respect baselined files:**\n- `auth.ts`'s shared `verifyBeforeStore` / `registerAndSucceed` tail\nmoved verbatim to `auth-verify.ts`, and the I29 test and docs now point\nthere.\n- `safeBase` moved to `connectors/safe-base-url.ts`, shared with\nJenkins, which now also refuses userinfo, a query or a fragment.\n- `connectors/catalog-syncables.ts` registers Monte Carlo, Bigeye and\nBackstage.\n\n**Final review (opus), all fixed test-first:**\n- The I29 test still pointed at `auth.ts` after the move. This was\nCritical; it would have turned CI red.\n- The probe followed redirects with the token.\n- Stale I29 wiring references in docs and comments.\n- Truncation surfaced nowhere.\n- An empty or unreadable read would prune everything.\n- `safeBase` accepted a bare `?` or `#`.\n\n**Deferred minors:**\n- `modifiedAt` is set to now on every hourly upsert.\n- Jenkins's gap text for the new refusals.\n- An HTML 200 to the probe reads as verified.\n- `bytesTransferred` counts UTF-16 units.\n\n**Not built:** the `catalog.entity.update` write, and fetching\nrepository files for repositories only Backstage names.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a read-only Backstage catalog source with hourly synchronization\nof components, systems, and groups.\n* Backstage service details can include ownership, system, lifecycle,\nrepository, and catalog reference information.\n* Added `backstage` as a source for `nimbus services`, including\n`catalog_ref` matching and display.\n* Added Backstage connector authentication using an instance URL and API\ntoken.\n* **Bug Fixes**\n* Improved URL validation and same-origin request safeguards for\nconnector connections.\n* Incomplete or invalid Backstage catalog reads no longer prune\npreviously synced items.\n* **Documentation**\n* Updated connector setup, service-source, and architecture\ndocumentation.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T07:02:13Z",
+          "tree_id": "beceec7950c8a88361832d588b2b633d0303fd9a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7bd3077819a58fb4869d89c4d564f51035cba116"
+        },
+        "date": 1796108968828,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.17512010000047,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.03602625000386,
             "unit": "ms"
           }
         ]
