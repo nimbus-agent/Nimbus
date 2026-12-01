@@ -46,7 +46,7 @@ in `nimbus briefing`.
 sections = ["calendar", "tickets", "mail"]
 ```
 
-The choices are `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat` and `flags` (stale feature flags; it only appears once a LaunchDarkly, Flagsmith, Split or Unleash connector is connected). A section
+The choices are `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat` and `flags` (stale feature flags; it only appears once a LaunchDarkly, Flagsmith, Split, Statsig or Unleash connector is connected; a Split flag is stale when it serves one treatment to everyone, or is killed, in every environment, unchanged for `[flags] stale_after_days`). A section
 whose service is not connected says so under **Gaps** instead of looking empty, and **Data freshness**
 shows how old each source is.
 

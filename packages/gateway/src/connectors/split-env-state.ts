@@ -1,7 +1,7 @@
 // Phase 8 S2d: one Split environment's definition reduced to what the stale rule needs. Split evaluates
 // `killed`, then prerequisites, per-treatment whitelists, traffic allocation, targeting rules and last
 // the default rule; a split serves ONE treatment to everyone only when nothing before the default rule
-// applies and the default rule is a single 100% bucket. Anything this cannot read is `null` (unknown),
+// applies and the default rule is a single 100% bucket. Whatever this cannot read is `null` (unknown),
 // never a state: P8-3, unknown is not old.
 
 import { asRecord } from "./unknown-record.ts";
@@ -25,18 +25,18 @@ function list(v: unknown): readonly unknown[] | typeof BAD {
   return Array.isArray(v) ? v : BAD;
 }
 
-/** Whether any treatment is whitelisted to keys or segments; BAD when one cannot be read. */
+/** Whether some treatment is whitelisted to keys or segments; BAD when one cannot be read. */
 function whitelisted(treatments: readonly unknown[]): boolean | typeof BAD {
-  let any = false;
+  let found = false;
   for (const t of treatments) {
     const row = asRecord(t);
     if (row === undefined) return BAD;
     const keys = list(row["keys"]);
     const segments = list(row["segments"]);
     if (keys === BAD || segments === BAD) return BAD;
-    if (keys.length > 0 || segments.length > 0) any = true;
+    if (keys.length > 0 || segments.length > 0) found = true;
   }
-  return any;
+  return found;
 }
 
 /** The single treatment of a default rule, null for a split rule, BAD when it cannot be read. */
