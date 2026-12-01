@@ -553,8 +553,7 @@ describe("no-runner labelling", () => {
     // It used to, and that was unactionable: both production callers of
     // `dispatchAgentsRpc` omit `runner`, so every built-in brief takes this path no matter
     // what `[llm]` says. Confirmed live — with `local_model` + `prefer_local` set and
-    // Ollama running (a config `nimbus ask` used successfully), `nimbus why` still
-    // printed the old text.
+    // Ollama running (a config `nimbus ask` used successfully), `nimbus why` still printed it.
     const out = await synthesize(EXPERT_FIXTURE);
     expect(out.markdown).not.toMatch(/configure an LLM/i);
     expect(out.markdown).toContain("regardless of");
