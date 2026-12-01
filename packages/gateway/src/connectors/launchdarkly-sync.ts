@@ -128,7 +128,6 @@ async function syncProjectFlags(
   let upserted = 0;
   let bytes = 0;
   let complete = false;
-  const environments = new Set<string>();
   for (let page = 0; page < MAX_PAGES_PER_PROJECT; page += 1) {
     const outcome = await ldGet(ctx, creds, flagsPath(projectKey, page * PAGE_SIZE));
     bytes += outcome.bytes;
@@ -141,17 +140,12 @@ async function syncProjectFlags(
     }
     const flags = extractItems(outcome.parsed);
     upserted += upsertFlags(ctx, creds, projectKey, flags, now);
-    for (const f of flags) {
-      for (const env of Object.keys(asRecord(asRecord(f)?.["environments"]) ?? {})) {
-        environments.add(env);
-      }
-    }
     if (flags.length < PAGE_SIZE) {
       complete = true;
       break;
     }
   }
-  const envs = { key: projectKey, environments: [...environments], flagsComplete: complete };
+  const envs = { key: projectKey, flagsComplete: complete };
   return { upserted, bytes, envs };
 }
 

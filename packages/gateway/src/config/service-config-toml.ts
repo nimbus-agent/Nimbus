@@ -143,6 +143,13 @@ function parseFeatureFlagBinding(entry: string, label: string): FeatureFlagBindi
         `each part matching ${String(FLAG_PART_PATTERN)}`,
     );
   }
+  // A Statsig Console key is one project, so its stored ids are gate:<id> / dynamic_config:<id>: the
+  // binding's second part is that kind, or the binding could match no row (and say nothing).
+  if (service === "statsig" && project !== "gate" && project !== "dynamic_config") {
+    throw new Error(
+      `${label}.feature_flags entry '${entry}': a Statsig binding is statsig:<gate|dynamic_config>[:<id>]`,
+    );
+  }
   return { service: service as FeatureFlagService, project, flag: flag ?? null };
 }
 

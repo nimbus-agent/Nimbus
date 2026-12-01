@@ -147,9 +147,12 @@ async function fetchPage(key: string, list: ListName, page: number, fetchImpl?: 
   if (!Array.isArray(data)) throw new Error("statsig: response is not a list page");
   const pagination = asRecord(root?.["pagination"]);
   const next = pagination?.["nextPage"];
+  // With a pagination object, nextPage alone decides (Statsig does not promise full pages); a short
+  // page ends the read only when there is no pagination object at all.
   const last =
-    data.length < STATSIG_PAGE_SIZE ||
-    (pagination !== undefined && (next === null || next === undefined || next === ""));
+    pagination === undefined
+      ? data.length < STATSIG_PAGE_SIZE
+      : next === null || next === undefined || next === "";
   return { data, last, bytes: text.length };
 }
 

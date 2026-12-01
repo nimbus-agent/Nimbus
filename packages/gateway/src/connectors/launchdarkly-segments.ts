@@ -25,8 +25,6 @@ type FetchFn = (input: string | URL, init?: RequestInit) => Promise<Response>;
 
 export type LdProjectEnvironments = {
   readonly key: string;
-  /** The environment keys seen in the project's flag summaries. */
-  readonly environments: readonly string[];
   /** The project's flag pages read without an error or the page cap. */
   readonly flagsComplete: boolean;
 };
@@ -49,6 +47,11 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strings = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
 
+/** Member keys of `includedContexts` / `excludedContexts` entries (each `{ contextKind, values }`): counted, never stored. */
+function contextTargets(v: unknown): number {
+  return arr(v).reduce<number>((n, t) => n + arr(asRecord(t)?.["values"]).length, 0);
+}
+
 function segmentRow(raw: unknown, project: string, env: string): Row | null {
   const r = asRecord(raw);
   const key = r === undefined ? undefined : stringField(r, "key");
@@ -68,8 +71,12 @@ function segmentRow(raw: unknown, project: string, env: string): Row | null {
       environment_key: env,
       tags: strings(r["tags"]),
       unbounded,
-      included_count: unbounded ? (num(meta["includedCount"]) ?? 0) : arr(r["included"]).length,
-      excluded_count: unbounded ? (num(meta["excludedCount"]) ?? 0) : arr(r["excluded"]).length,
+      included_count: unbounded
+        ? (num(meta["includedCount"]) ?? 0)
+        : arr(r["included"]).length + contextTargets(r["includedContexts"]),
+      excluded_count: unbounded
+        ? (num(meta["excludedCount"]) ?? 0)
+        : arr(r["excluded"]).length + contextTargets(r["excludedContexts"]),
       rule_count: arr(r["rules"]).length,
       created_at: created,
       updated_at: updated,
@@ -183,19 +190,45 @@ const KINDS: readonly Kind[] = [
   },
 ];
 
+type ProjectEnvs = { readonly keys: readonly string[]; readonly complete: boolean };
+
+/**
+ * The project's environments from its own list (not from its flags, which miss every environment of
+ * a project whose flags are all archived). Complete only when the list read in full, every entry had
+ * a key and there were at most LD_CATALOG_MAX_ENVIRONMENTS of them.
+ */
+async function projectEnvironments(
+  ctx: SyncContext,
+  deps: LdSegmentPassDeps,
+  key: string,
+): Promise<ProjectEnvs & { bytes: number }> {
+  const list = await readList(ctx, deps, `/projects/${encodeURIComponent(key)}/environments`);
+  const keys = list.items.flatMap((e) => {
+    const k = asRecord(e)?.["key"];
+    return typeof k === "string" && k !== "" ? [k] : [];
+  });
+  const complete =
+    list.complete &&
+    keys.length === list.items.length &&
+    keys.length <= LD_CATALOG_MAX_ENVIRONMENTS;
+  return {
+    keys: [...keys].sort().slice(0, LD_CATALOG_MAX_ENVIRONMENTS),
+    complete,
+    bytes: list.bytes,
+  };
+}
+
 async function syncKind(
   ctx: SyncContext,
   deps: LdSegmentPassDeps,
   project: LdProjectEnvironments,
+  projectEnvs: ProjectEnvs,
   kind: Kind,
   now: number,
 ): Promise<{ upserted: number; deleted: number; bytes: number }> {
-  const envs = [...project.environments].sort().slice(0, LD_CATALOG_MAX_ENVIRONMENTS);
+  const envs = projectEnvs.keys;
   const rows: Row[] = [];
-  let complete =
-    project.flagsComplete &&
-    project.environments.length > 0 &&
-    project.environments.length <= LD_CATALOG_MAX_ENVIRONMENTS;
+  let complete = project.flagsComplete && projectEnvs.complete && envs.length > 0;
   let bytes = 0;
   for (const env of envs) {
     const list = await readList(ctx, deps, kind.path(project.key, env)); // NOSONAR S9382: one environment at a time through the shared LaunchDarkly rate limiter
@@ -224,8 +257,10 @@ export async function runLaunchdarklySegmentPass(
   const now = Date.now();
   const total = { upserted: 0, deleted: 0, bytes: 0 };
   for (const project of deps.projects) {
+    const envs = await projectEnvironments(ctx, deps, project.key); // NOSONAR S9382: sequential through the shared rate limiter
+    total.bytes += envs.bytes;
     for (const kind of KINDS) {
-      const r = await syncKind(ctx, deps, project, kind, now); // NOSONAR S9382: sequential through the shared rate limiter
+      const r = await syncKind(ctx, deps, project, envs, kind, now); // NOSONAR S9382: sequential through the shared rate limiter
       total.upserted += r.upserted;
       total.deleted += r.deleted;
       total.bytes += r.bytes;
