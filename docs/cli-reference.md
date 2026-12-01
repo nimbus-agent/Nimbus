@@ -3880,7 +3880,7 @@ nimbus connector auth iac            # IaC CLIs (enable flag)
 # Observability / incident
 nimbus connector auth pagerduty      # API token; --username <email> (or env NIMBUS_PAGERDUTY_FROM_EMAIL) = a PagerDuty user's e-mail, the From header of incident writes
 nimbus connector auth grafana        # URL + API token
-nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https or http to this machine; Vault keys backstage.base_url, backstage.token
+nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https, or http only to `localhost`, `127.0.0.1` or `[::1]`; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL
 nimbus connector auth newrelic       # API key + account id
 nimbus connector auth datadog        # API key + app key + site
