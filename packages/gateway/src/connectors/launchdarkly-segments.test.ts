@@ -198,11 +198,15 @@ describe("runLaunchdarklySegmentPass", () => {
   });
 
   test("an incomplete flag read, no environments, or more than 10 environments prune nothing", async () => {
-    for (const projects of [
-      project(["production"], false),
-      project([]),
-      project(Array.from({ length: 11 }, (_, i) => `env${String(i).padStart(2, "0")}`)),
-    ]) {
+    const eleven = Array.from({ length: 11 }, (_, i) => `env${String(i).padStart(2, "0")}`);
+    // Each case serves its own environment list: one environment with an incomplete flag read,
+    // none at all, and eleven (over the cap). Every list but the empty one is read.
+    const cases: { flagsComplete: boolean; envs: string[] }[] = [
+      { flagsComplete: false, envs: ["production"] },
+      { flagsComplete: true, envs: [] },
+      { flagsComplete: true, envs: eleven },
+    ];
+    for (const c of cases) {
       const h = harness();
       const seed = catalogRoute({ production: [segment("a")], env00: [segment("a")] }, {});
       await runLaunchdarklySegmentPass(h.ctx, {
@@ -211,13 +215,16 @@ describe("runLaunchdarklySegmentPass", () => {
         projects: project(["production", "env00"]),
         fetchFn: h.fetchWith(seed),
       });
-      const empty = catalogRoute({}, {});
+      const before = h.seen.length;
+      const second = catalogRoute(Object.fromEntries(c.envs.map((e) => [e, []])), {});
       const out = await runLaunchdarklySegmentPass(h.ctx, {
         base: BASE,
         token: "t",
-        projects,
-        fetchFn: h.fetchWith(empty),
+        projects: project(c.envs, c.flagsComplete),
+        fetchFn: h.fetchWith(second),
       });
+      const segmentReads = h.seen.slice(before).filter((r) => r.url.includes("/segments/"));
+      expect(segmentReads.length > 0).toBe(c.envs.length > 0);
       expect(out.deleted).toBe(0);
       expect(h.rows("segment")).toHaveLength(2);
     }
