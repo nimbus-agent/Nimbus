@@ -135,6 +135,34 @@ describe("runDatabricksStatement", () => {
     expect(never.sent.at(-1)?.url).toBe(`${ORIGIN}/api/2.0/sql/statements/01ef-abc/cancel`);
   });
 
+  test("a warehouse still starting (PENDING) gets its own longer budget; RUNNING keeps 12 polls", async () => {
+    const cold = scripted([
+      ...Array.from({ length: 40 }, () => state("PENDING")),
+      done([["2026-11-03", "1"]]),
+    ]);
+    expect((await run(cold.deps)).kind).toBe("ok");
+    expect(cold.slept).toHaveLength(40);
+    const stuck = scripted([state("PENDING")]);
+    expect(await run(stuck.deps)).toMatchObject({ kind: "month_gap", scanned: true });
+    expect(stuck.slept).toHaveLength(120);
+    expect(stuck.sent.at(-1)?.url).toContain("/cancel");
+  });
+
+  test("an empty result with a chunk count but no data_array is ok when the total is 0", async () => {
+    const s = scripted([
+      {
+        status: 200,
+        body: {
+          statement_id: "01ef-abc",
+          status: { state: "SUCCEEDED" },
+          manifest: { schema: { columns: COLUMNS }, total_row_count: 0, total_chunk_count: 1 },
+          result: { row_count: 0 },
+        },
+      },
+    ]);
+    expect(await run(s.deps)).toEqual({ kind: "ok", rows: [] });
+  });
+
   test("later chunks are read from 1 at the top-level data_array, and the total is checked", async () => {
     const ok = scripted([
       done([["2026-11-03", "1"]], { total_row_count: 2, total_chunk_count: 2 }),

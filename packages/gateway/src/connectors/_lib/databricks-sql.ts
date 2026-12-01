@@ -13,6 +13,11 @@ import type { SyncContext } from "../../sync/types.ts";
 import type { CostMonthOutcome } from "../cost-month-sync.ts";
 
 export const DATABRICKS_MAX_POLLS = 12;
+/**
+ * Polls while the statement is PENDING (a stopped Pro or Classic warehouse is still starting, which takes minutes):
+ * 10 minutes at the poll delay, counted apart from the RUNNING polls so a cold start never cancels a daily run.
+ */
+export const DATABRICKS_MAX_PENDING_POLLS = 120;
 export const DATABRICKS_POLL_DELAY_MS = 5_000;
 export const DATABRICKS_MAX_CHUNKS = 64;
 const ID_RE = /^[A-Za-z0-9-]{1,128}$/;
@@ -162,8 +167,9 @@ async function readResult(
   const collected: unknown[] = [];
   if (chunks > 0) {
     const data = recordAt(first, "result")?.["data_array"];
-    if (!Array.isArray(data)) return unreadable;
-    collected.push(...(data as unknown[]));
+    // An empty result may carry a chunk with no `data_array`; only a NON-empty one must have rows.
+    if (!Array.isArray(data) && total > 0) return unreadable;
+    if (Array.isArray(data)) collected.push(...(data as unknown[]));
   }
   const id = first["statement_id"];
   for (let n = 1; n < chunks; n++) {
@@ -208,11 +214,12 @@ async function settle(
   call: DatabricksCall,
   args: DatabricksStatementArgs,
   body: Body | null,
-): Promise<Rows | DatabricksFail | "running"> {
+): Promise<Rows | DatabricksFail | "pending" | "running"> {
   const st = stateOf(body);
   if (st === "SUCCEEDED" && body !== null) return readResult(ctx, deps, call, args, body);
   if (st === "FAILED" || st === "CANCELED" || st === "CLOSED") return failedState(call, body, st);
-  if (st === "PENDING" || st === "RUNNING") return "running";
+  if (st === "PENDING") return "pending";
+  if (st === "RUNNING") return "running";
   return scanned({ kind: "retry" });
 }
 
@@ -234,17 +241,21 @@ export async function runDatabricksStatement(
   if (first === null) return { kind: "retry" };
   if (first.status !== 200) return httpFailure(ctx, call, first);
   const now = await settle(ctx, deps, call, args, first.body);
-  if (now !== "running") return now;
+  if (now !== "running" && now !== "pending") return now;
   const id = first.body?.["statement_id"];
   if (typeof id !== "string" || !ID_RE.test(id)) return scanned({ kind: "retry" });
   const statementUrl = `${args.origin}/api/2.0/sql/statements/${id}`;
-  for (let poll = 0; poll < DATABRICKS_MAX_POLLS; poll++) {
+  let running = 0;
+  let pending = 0;
+  while (running < DATABRICKS_MAX_POLLS && pending < DATABRICKS_MAX_PENDING_POLLS) {
     await deps.sleep(DATABRICKS_POLL_DELAY_MS); // NOSONAR S9382: each poll waits for the statement
     const r = await send(ctx, deps, call, statementUrl, args.token); // NOSONAR S9382: each poll depends on the previous
     if (r === null) return scanned({ kind: "retry" });
     if (r.status !== 200) return scanned(httpFailure(ctx, call, r));
     const next = await settle(ctx, deps, call, args, r.body);
-    if (next !== "running") return next;
+    if (next === "pending") pending += 1;
+    else if (next === "running") running += 1;
+    else return next;
   }
   await send(ctx, deps, call, `${statementUrl}/cancel`, args.token, {});
   return scanned({

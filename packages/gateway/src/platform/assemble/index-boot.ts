@@ -226,8 +226,6 @@ export async function ensureGithubCircleCiSchedulerCompanions(
       Date.now(),
     );
   }
-  // Phase 8 S4b: Snowflake usage attribution, while the key pair is stored (removal deletes it, so a removed
-  // companion stays removed); idle until `[cost.snowflake] warehouse`.
   // Phase 8 S4c: Databricks usage attribution while the Databricks connector is configured; idle until
   // `[cost.databricks] warehouse_id`.
   if (await isConnectorConfigured(vault, "databricks_usage")) {
@@ -237,6 +235,8 @@ export async function ensureGithubCircleCiSchedulerCompanions(
       Date.now(),
     );
   }
+  // Phase 8 S4b: Snowflake usage attribution, while the key pair is stored (removal deletes it, so a removed
+  // companion stays removed); idle until `[cost.snowflake] warehouse`.
   if (await isConnectorConfigured(vault, "snowflake_usage")) {
     localIndex.ensureConnectorSchedulerRegistration(
       "snowflake_usage",
