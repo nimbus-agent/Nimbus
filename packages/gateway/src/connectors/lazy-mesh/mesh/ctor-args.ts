@@ -17,6 +17,7 @@ import type { UserMcpConnectorRow } from "../../user-mcp-store.ts";
 import type { WriteDirDeps } from "../../write-dir-rules.ts";
 import type { CreateExtensionClient } from "../extension-slot.ts";
 import type { ExtensionSlotSource } from "../extension-slot-source.ts";
+import type { IacCostContext } from "../iac-host-cost.ts";
 import type { IacRunnerDeps } from "../iac-runner.ts";
 import type { DailyNoteGrantDeps } from "../obsidian-daily-note-grant.ts";
 import type { ObsidianGrantLedgerStore } from "../obsidian-grant-ledger.ts";
@@ -72,6 +73,8 @@ export interface LazyConnectorMeshOptions {
   k8sGrants?: () => readonly K8sGrant[];
   /** Test seam: overrides of the IaC runner's dependencies. */
   iacRunnerDeps?: Partial<IacRunnerDeps>;
+  /** Phase 8 S5b: the owner's cost history for a Terraform plan's resources, shown in the approval. */
+  iacCostContext?: IacCostContext;
   /**
    * The sandbox runner's answer for a user MCP write-directory policy (`canConfine`). Absent
    * means it cannot be asked, and a server with a write directory is then never spawned.

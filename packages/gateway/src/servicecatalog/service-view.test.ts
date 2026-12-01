@@ -310,3 +310,31 @@ describe("filterServiceViews", () => {
     expect(filterServiceViews(views, { source: "CODEOWNERS" }).map((v) => v.id)).toEqual(["web"]);
   });
 });
+
+describe("S1b review: dialect-aware CODEOWNERS", () => {
+  test("an unreadable higher-priority CODEOWNERS is fetch failed, never a lower file or none", () => {
+    declareServices(["pay", [gh("acme/pay")]]);
+    recordRepoFiles(db, "github:acme/pay", [
+      {
+        path: ".github/CODEOWNERS",
+        status: "over_cap",
+        content: null,
+        sizeBytes: 99_999,
+        detail: null,
+        fetchedAt: 1,
+      },
+      { path: "CODEOWNERS", status: "found", content: "* @root", sizeBytes: 7, detail: null, fetchedAt: 1 },
+    ]);
+    const v = byId(buildServiceViews(db), "pay");
+    expect(v?.owners).toEqual([]);
+    expect(v?.codeowners).toBe("fetch failed");
+  });
+
+  test("a GitLab repo's CODEOWNERS is read in GitLab's dialect", () => {
+    declareServices(["pay", [{ provider: "gitlab", providerId: "g/pay" }]]);
+    files("gitlab:g/pay", { CODEOWNERS: ["[Core] @core", "*"].join(NL) });
+    expect(byId(buildServiceViews(db), "pay")?.owners).toEqual([
+      { value: "@core", source: "CODEOWNERS" },
+    ]);
+  });
+});

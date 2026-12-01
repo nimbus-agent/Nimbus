@@ -16,6 +16,7 @@ import type { LazyDrainTracker } from "./drain.ts";
 import { defaultCreateExtensionClient, ExtensionSlots } from "./extension-slot.ts";
 import type { ExtensionSlotSource } from "./extension-slot-source.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
+import { type IacCostContext, withCostContext } from "./iac-host-cost.ts";
 import { type IacHost, IacRunner, routeIacTools } from "./iac-runner.ts";
 import { LAZY_MESH } from "./keys.ts";
 import type { LazyConnectorMeshOptions } from "./mesh/ctor-args.ts";
@@ -63,6 +64,7 @@ export class LazyConnectorMesh extends MeshExtensions {
   private readonly firstPartyListing: Readonly<Record<string, FirstPartyListingEntry>>;
   protected readonly spawnContext: MeshSpawnContext;
   private readonly iacRunner: IacRunner;
+  private readonly iacCostContext: IacCostContext | undefined;
   private readonly iacPathDeps: IacPathDeps;
   protected readonly extensionSlots: ExtensionSlots;
 
@@ -118,6 +120,7 @@ export class LazyConnectorMesh extends MeshExtensions {
     };
     const listRowsNow = (): readonly UserMcpConnectorRow[] => this.listUserMcpConnectors();
     this.iacPathDeps = buildIacPathDeps(paths, platform, listRowsNow);
+    this.iacCostContext = options?.iacCostContext;
     this.iacRunner = new IacRunner({
       paths,
       vault,
@@ -148,7 +151,7 @@ export class LazyConnectorMesh extends MeshExtensions {
 
   /** The iac runner, for the dispatcher's bound-write capabilities (D2). */
   iacHost(): IacHost {
-    return this.iacRunner;
+    return withCostContext(this.iacRunner, this.iacCostContext);
   }
 
   /** The filesystem facts the `enable iac` directory rule reads. */
@@ -348,6 +351,7 @@ export function createLazyConnectorMesh(
     extensionSpawnGate?: Promise<void>;
     iacGrants?: () => IacGrants;
     k8sGrants?: () => readonly K8sGrant[];
+    iacCostContext?: IacCostContext;
   },
 ): Promise<LazyConnectorMesh> {
   return Promise.try(() => new LazyConnectorMesh(paths, vault, options));

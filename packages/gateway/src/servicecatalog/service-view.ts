@@ -72,6 +72,8 @@ type RepoFacts = {
   readonly state: "ok" | "failed" | "absent" | "unsupported";
   readonly failDetail: string | null;
   readonly codeownersRules: readonly CodeownersRule[] | null;
+  /** A CODEOWNERS the forge would read failed to fetch or was over the cap (S1b: no fallback past it). */
+  readonly codeownersUnreadable: boolean;
 };
 
 const CATCH_ALL: ReadonlySet<string> = new Set(["*", "/*", "**", "/**", "/"]);
@@ -112,6 +114,20 @@ function declaredDrafts(db: Database): Map<string, Draft> {
   return out;
 }
 
+const CODEOWNERS_PATHS: ReadonlySet<string> = new Set([
+  ".github/CODEOWNERS",
+  "CODEOWNERS",
+  "docs/CODEOWNERS",
+  ".gitlab/CODEOWNERS",
+]);
+
+/** Some CODEOWNERS location holds an unreadable row (the caller has already found no effective file). */
+function codeownersBlocked(rows: readonly RepoFileRow[]): boolean {
+  return rows.some(
+    (r) => CODEOWNERS_PATHS.has(r.path) && (r.status === "error" || r.status === "over_cap"),
+  );
+}
+
 function catalogFile(rows: readonly RepoFileRow[]): RepoFileRow | undefined {
   for (const path of ["catalog-info.yaml", "catalog-info.yml"]) {
     const row = rows.find((r) => r.path === path && r.status === "found" && r.content !== null);
@@ -126,10 +142,8 @@ function repoFacts(db: Database, urn: string): RepoFacts {
   const cat = catalogFile(rows);
   const parsed =
     cat?.content == null ? { entities: [], errors: [] } : parseCatalogInfo(cat.content);
-  const owners =
-    provider === "github" || provider === "gitlab"
-      ? effectiveCodeowners(rows, provider)
-      : undefined;
+  const forge = provider === "github" || provider === "gitlab" ? provider : null;
+  const owners = forge === null ? undefined : effectiveCodeowners(rows, forge);
   return {
     components: parsed.entities
       .filter((e) => e.kind === "Component")
@@ -144,7 +158,11 @@ function repoFacts(db: Database, urn: string): RepoFacts {
             ? "failed"
             : "ok",
     failDetail: rows.find((r) => r.status === "error")?.detail ?? null,
-    codeownersRules: owners?.content == null ? null : parseCodeowners(owners.content).rules,
+    codeownersRules:
+      forge === null || owners?.content == null
+        ? null
+        : parseCodeowners(owners.content, forge).rules,
+    codeownersUnreadable: forge !== null && owners === undefined && codeownersBlocked(rows),
   };
 }
 
@@ -152,7 +170,7 @@ function repoFacts(db: Database, urn: string): RepoFacts {
 function catchAllOwners(rules: readonly CodeownersRule[]): readonly string[] {
   const catchAll = rules
     .filter((r) => CATCH_ALL.has(r.pattern))
-    .map((r) => ({ ...r, pattern: "*" }));
+    .map(({ glob: _glob, ...r }) => ({ ...r, pattern: "*" }));
   return ownersForPath(catchAll, "x") ?? [];
 }
 
@@ -225,6 +243,7 @@ export function buildServiceViews(db: Database): ServiceView[] {
 
 function codeownersState(repos: readonly RepoFacts[]): ServiceView["codeowners"] {
   if (repos.some((f) => f.codeownersRules !== null)) return "found";
+  if (repos.some((f) => f.codeownersUnreadable)) return "fetch failed";
   if (repos.length === 0 || repos.some((f) => f.state === "ok")) return "none";
   if (repos.some((f) => f.state === "failed")) return "fetch failed";
   if (repos.some((f) => f.state === "absent")) return "not fetched";

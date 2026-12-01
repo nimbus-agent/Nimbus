@@ -6,6 +6,7 @@ import {
 } from "../../automation/watcher-engine.ts";
 import { loadNimbusAnomalyFromConfigDir } from "../../config/anomaly-toml.ts";
 import { loadNimbusBriefingFromConfigDir } from "../../config/briefing-toml.ts";
+import { loadNimbusCostFromConfigDir } from "../../config/cost-toml.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "../../config/filesystem-toml.ts";
 import { loadNimbusIncidentScribeFromConfigDir } from "../../config/incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "../../config/incident-toml.ts";
@@ -13,7 +14,6 @@ import {
   loadNimbusAutomationFromConfigDir,
   loadNimbusDecisionsFromConfigDir,
   loadNimbusGlossaryFromConfigDir,
-  loadNimbusOwnershipFromConfigDir,
   loadNimbusPagerdutyFromConfigDir,
   loadNimbusPremortemFromConfigDir,
 } from "../../config/nimbus-toml.ts";
@@ -37,30 +37,28 @@ import { recordSyncEgress } from "../../egress/sync-egress.ts";
 import { resolveRuntimeById } from "../../exec/exec-runtimes.ts";
 import { createExtensionSlotSource } from "../../extensions/extension-runtime.ts";
 import { buildExtensionRunGrantEnv } from "../../extensions/run-grant-env.ts";
+import { iacCostContext } from "../../finops/iac-cost-context.ts";
 import { rebuildGlossary, runGlossaryPass } from "../../glossary/glossary-extract.ts";
 import { createGlossaryRefresher } from "../../glossary/glossary-refresh.ts";
 import { createIncidentEngine } from "../../incident/incident-engine.ts";
 import { readSyncTelemetrySeed, recordSyncScore } from "../../incident/sync-anomaly-findings.ts";
 import { createIncidentScribe } from "../../incident-update/scribe.ts";
-import { gitAwareRootPaths, loadRegisteredRoots } from "../../index/registered-roots-store.ts";
+import { loadRegisteredRoots } from "../../index/registered-roots-store.ts";
 import { emitGatewayEvent, type WatcherFiredPayload } from "../../ipc/gateway-events.ts";
 import { assembleOncallPushRuntime } from "../../oncall-push/push-runtime.ts";
-import { runOwnershipPass } from "../../ownership/ownership-pass.ts";
-import { createOwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import { runPremortemPass } from "../../premortem/premortem-pass.ts";
 import { createPremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import { createSchedulerCatalogRefresher } from "../../servicecatalog/catalog-refresh.ts";
 import { sourceMappingFor } from "../../sources/source-mapping.ts";
-import { configuredForgeHosts } from "../../sync/fetch-host-boundary.ts";
 import { SyncScheduler } from "../../sync/scheduler.ts";
 import { createSyncAnomalyDetector, SYNC_WINDOW } from "../../watcher/anomaly-notifier.ts";
 import { registerConnectorMeshSyncables } from "../assemble-sync-registrations.ts";
 import { bootPolicyFor } from "../demo-boot.ts";
 import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
-import { loadServiceConfigsOrDegrade } from "./boot-misc.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
+import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
 
 /**
@@ -237,60 +235,8 @@ export async function createSchedulerWithMesh(
       })
     : undefined;
 
-  // Ownership graph (S1 Local Brain). Construction itself is gated on `[ownership].enabled`,
-  // mirroring decisionsRefresher above — a disabled pass leaves `ownershipRefresher` unset
-  // rather than idling. `runPass` re-reads BOTH the git-aware filesystem roots and the service
-  // configs on every invocation, never captures them: `runOwnershipPass` clears every
-  // `person --owns--> service` edge each pass and re-emits only what is reachable from
-  // `opts.roots`, so a partial/stale root set would silently erase ownership for every
-  // service the omitted roots would have bound (see that function's doc comment). Re-reading
-  // per pass also means a `[[filesystem.roots]]` or service-config edit — or a fresh
-  // `nimbus index add` — takes effect without a gateway restart.
-  //
-  // The root set MUST span BOTH sources: the `[[filesystem.roots]]` TOML blocks and the
-  // CLI-registered roots in `registered-roots.json`. `registerFilesystemRootSyncables` runs
-  // the blame indexer over the merged set, so `git_blame_line` holds rows for registered
-  // roots too; passing the TOML roots alone would leave every path under a registered root
-  // unowned AND erase, on every pass, the ownership of any service that root binds.
   const catalogRefresher = createSchedulerCatalogRefresher(paths.configDir, db, syncLogger);
-  const ownershipCfg = loadNimbusOwnershipFromConfigDir(paths.configDir);
-  const ownershipRefresher = ownershipCfg.enabled
-    ? createOwnershipRefresher({
-        debounceMs: ownershipCfg.debounceMs,
-        runPass: async () => {
-          // A GitHub Enterprise Server clone only becomes a `repo` entity (and so a forge
-          // coordinate `resolve-file` can find) once its host is known; read fresh per pass.
-          const extraForgeHosts = await configuredForgeHosts(vault);
-          const roots = gitAwareRootPaths(
-            loadNimbusFilesystemRootsFromConfigDir(paths.configDir),
-            loadRegisteredRoots(paths.configDir),
-          );
-          const serviceRepoUrns = new Map<string, readonly string[]>();
-          // M-1 (see `loadServiceConfigsOrDegrade`): the raw loader THROWS on any
-          // malformed `[metrics.dora.*]`/`[ci.service.*]` block. Unwrapped, one typo
-          // in an unrelated DORA section would abort every pass — taking file and
-          // directory ownership, which need no service config at all, down with it.
-          // Degrade to zero bindings instead: the service rollup is skipped, code
-          // ownership still lands.
-          for (const [serviceId, svc] of loadServiceConfigsOrDegrade(paths.configDir, syncLogger)) {
-            serviceRepoUrns.set(
-              serviceId,
-              svc.repos.map((u) => `${u.provider}:${u.providerId}`),
-            );
-          }
-          return runOwnershipPass(db, {
-            nowMs: Date.now(),
-            roots,
-            config: ownershipCfg,
-            serviceRepoUrns,
-            extraForgeHosts,
-          });
-        },
-        onError: (err) => {
-          syncLogger.warn({ err }, "ownership derivation pass failed");
-        },
-      })
-    : undefined;
+  const ownershipRefresher = createSchedulerOwnershipRefresher(paths, vault, db, syncLogger);
 
   // Incident engine (Phase 10 IC3, I57 (a)): assembles incident records from the local index after a sync.
   // Its deps carry no dispatcher, executor, egress sink or model, so a pass can read and store only.
@@ -434,6 +380,9 @@ export async function createSchedulerWithMesh(
     iacGrants: () => getIacGrants(db),
     // D3a: the owner's approved Kubernetes (context, namespace) pairs (V86), read fresh for every child.
     k8sGrants: () => getK8sGrants(db),
+    // Phase 8 S5b: the owner's cost history beside a Terraform plan's services (read per approval).
+    iacCostContext: (resources) =>
+      iacCostContext(db, resources, Date.now(), loadNimbusCostFromConfigDir(paths.configDir)),
     isConnectorAllowed,
     ...(filesystemSpawnGate === undefined ? {} : { filesystemSpawnGate }),
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),

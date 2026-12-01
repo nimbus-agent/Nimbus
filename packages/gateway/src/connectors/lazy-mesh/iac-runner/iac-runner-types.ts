@@ -6,6 +6,7 @@ import type { PlatformPaths } from "../../../platform/paths.ts";
 import type { AppContainerGrantRevoker } from "../../../platform/sandbox/win32-grant-revoke.ts";
 import type { NimbusVault } from "../../../vault/nimbus-vault.ts";
 import type { IacGrants, IacPathDeps } from "../../connector-writes/iac-grants.ts";
+import type { PlanResource } from "../../connector-writes/iac-plan-preview.ts";
 import type { K8sGrant } from "../../connector-writes/k8s-grants.ts";
 import type { KubeFs } from "../../connector-writes/kubeconfig-facts.ts";
 import type { IacChildSpawner } from "./iac-child.ts";
@@ -73,4 +74,6 @@ export interface IacHost {
   ): { readonly stagingDir: string; readonly approvedRoot: string } | undefined;
   /** The API server `host:port` the owner approved for exactly this (context, namespace), or `undefined`. */
   k8sServerFor?(context: string, namespace: string): string | undefined;
+  /** Phase 8 S5b: the owner's cost history for a plan's resources (`withCostContext`), or none. */
+  costContext?(resources: readonly PlanResource[]): string | undefined;
 }

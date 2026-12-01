@@ -134,3 +134,15 @@ describe("runRepoFilePass", () => {
     expect(bad.every((r) => r.rows.every((x) => x.detail === "invalid repository id"))).toBe(true);
   });
 });
+
+describe("an unknown probe answer (review fix)", () => {
+  test("every path 404 and the probe cannot tell: nothing is recorded, the repo stays due", async () => {
+    const h = harness(() => ({ kind: "missing" }));
+    const r = await runRepoFilePass({
+      ...h.deps(["acme/pay", "acme/web"]),
+      probeRepo: async (id) => (id === "acme/pay" ? "unknown" : "ok"),
+    });
+    expect(h.recorded.map((x) => x.urn)).toEqual(["github:acme/web"]);
+    expect(r.fetchedRepos).toBe(1);
+  });
+});
