@@ -122,7 +122,7 @@ export function resolveCostTarget(
   };
 }
 
-function matchesTarget(a: CostAllocation, t: CostTarget): boolean {
+export function matchesTarget(a: CostAllocation, t: CostTarget): boolean {
   if (a.unassignedReason !== null) return false;
   return t.kind === "product" ? a.product === t.name : a.service === t.name;
 }

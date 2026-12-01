@@ -70,6 +70,13 @@ function chooseSources(
 }
 
 /** The cloud billing syncs (C4): each reads a cloud's own export or cost API, the same bill a FOCUS file holds. */
+/**
+ * Phase 8 S4a: sources of quantity-only ATTRIBUTION lines (which pipeline or user ran a warehouse's queries). Their
+ * money is already on a billing source's lines, so they never reach a cost view: `gatherCostViewInput` drops them
+ * from the lines, freshness, currencies and gaps it reads. `cost why`'s attribution block reads them on its own.
+ */
+export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set(["bigquery_jobs"]);
+
 export const CLOUD_SYNC_SOURCES: ReadonlySet<string> = new Set([
   "aws_billing",
   "azure_billing",
@@ -119,7 +126,9 @@ export function gatherCostViewInput(
   range: CostWindow,
   nowMs: number,
 ): CostViewInput {
-  const raw = readCostLines(db, { fromDay: range.fromDay, toDay: range.toDay });
+  const raw = readCostLines(db, { fromDay: range.fromDay, toDay: range.toDay }).filter(
+    (l) => !ATTRIBUTION_SOURCES.has(l.source),
+  );
   const adapted = adaptCostAllocationItems(db, range);
   const all: CostLine[] = [...raw, ...adapted.lines];
   const excluded: Excluded[] = [];
@@ -142,9 +151,12 @@ export function gatherCostViewInput(
     cfg.error === null ? (cfg.jenkins?.agentCost ?? []) : [],
   );
   const lines = split.lines;
-  const lastDays = readCostLineFreshness(db);
+  const lastDays = readCostLineFreshness(db).filter((d) => !ATTRIBUTION_SOURCES.has(d.source));
   if (adapted.lastDay !== null) lastDays.push({ source: VANTAGE_SOURCE, lastDay: adapted.lastDay });
-  const currencies = new Set([...readCostLineCurrencies(db), ...adapted.currencies]);
+  const currencies = new Set([
+    ...readCostLineCurrencies(db, ATTRIBUTION_SOURCES),
+    ...adapted.currencies,
+  ]);
   const notes = [
     ...(adapted.supersededDays > 0
       ? [
@@ -165,6 +177,8 @@ export function gatherCostViewInput(
     notes,
     configError: cfg.error,
     presentDays: new Set(all.map((l) => l.chargeDay)),
-    sourceGaps: readCostSourceGaps(db),
+    sourceGaps: new Map(
+      [...readCostSourceGaps(db)].filter(([source]) => !ATTRIBUTION_SOURCES.has(source)),
+    ),
   };
 }

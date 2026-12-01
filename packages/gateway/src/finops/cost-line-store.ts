@@ -444,10 +444,16 @@ export function pruneCostLinesBefore(db: Database, cutoffDay: string): number {
 }
 
 /** Every currency the stored lines use (a zero-cost window is shown in these). */
-export function readCostLineCurrencies(db: Database): string[] {
+/** The currencies in the store; `excludeSources` leaves out sources whose lines carry no money (S4a). */
+export function readCostLineCurrencies(
+  db: Database,
+  excludeSources: ReadonlySet<string> = new Set(),
+): string[] {
+  const out =
+    excludeSources.size === 0 ? "" : ` WHERE source NOT IN (${placeholders(excludeSources.size)})`;
   return (
-    db.query("SELECT DISTINCT currency FROM cost_line ORDER BY currency").all() as {
-      currency: string;
-    }[]
+    db
+      .query(`SELECT DISTINCT currency FROM cost_line${out} ORDER BY currency`)
+      .all(...excludeSources) as { currency: string }[]
   ).map((r) => r.currency);
 }
