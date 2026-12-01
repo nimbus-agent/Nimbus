@@ -50,7 +50,7 @@ An aggregator's copy of a bill is never added to a cloud's own.
   - `limit: 100000`.
 - **Response:** `{ rows: [{ dimensions: {…}, metrics: {…}, timestamp }] }`.
 - **Currency:** `GET /bill-analysis/orgs/<org>/settings/currency_code` with `Api-Version: 0.1` returns `{ id, value }`, where `value` is the code.
-- **Unknown:** the exact `vendor` strings (handled by the alias map), the `timestamp` format beyond a date-time prefix, and pagination beyond `limit`.
+- **Unknown:** the exact `vendor` strings (handled by the alias map), the `timestamp` format beyond a date-time prefix, pagination beyond `limit`, and whether two metrics in one `costs/aggregated` request are accepted. The templates send one per request; a 400 fails closed as a gap.
 
 ## Global Constraints
 
@@ -70,7 +70,7 @@ An aggregator's copy of a bill is never added to a cloud's own.
      - else the highest-precedence aggregator present is kept, and each other one is excluded with `another cost platform (<kept>) already reports this provider (set [cost] authoritative to choose)`.
    - Excluded sources are sorted with `codeUnitCompare`. Today's Vantage tests stay unchanged and pass.
 2. **Provider canonicalisation.**
-   - `focus-csv.ts`'s `PROVIDER_ALIASES` and `providerSlug` move to a new `finops/provider-alias.ts` (`canonicalProvider(name): string | null`, where `null` means empty). `focus-csv.ts` imports them, with behaviour unchanged.
+   - `focus-csv.ts`'s `PROVIDER_ALIASES` (as a `Map`, so `constructor` never hits `Object.prototype`) and `providerSlug` move to a new `finops/provider-alias.ts` (`canonicalProvider(name): string | null`, where `null` means empty). `focus-csv.ts` imports them, with behaviour unchanged.
    - Both connectors map their provider through it. An empty provider skips the row and leaves the month unwritten.
 3. **Accounts: one write scope per connector, never per account.**
    - `billingAccountId` is the connector's scope: `cloudhealth` for CloudHealth (one API key = one org); the org id for Flexera.
@@ -80,19 +80,30 @@ An aggregator's copy of a bill is never added to a cloud's own.
    - CloudHealth: `cost` → `billedCost`, `effectiveCost: null`, currency `USD` (stated bound: the API reports no currency).
    - Flexera: `cost_nonamortized_unblended_adj` → `billedCost` and `cost_amortized_unblended_adj` → `effectiveCost`, currency from `settings/currency_code`. A missing or non-ISO code is a gap.
    - Both are `priced: true`.
+   - **Grain merge:** both mappers sum `billedCost` (and Flexera's `effectiveCost`) across lines sharing `(provider, chargeDay, costLineGrainHash(line))`, as `focus-csv.ts` and `cost-bucket-map.ts` do. Two display names mapping to one grain, or two vendor strings aliasing to one provider, would otherwise trip `cost_line`'s UNIQUE grain constraint and drop the month. `subAccountName` is not in the grain; the first non-null name is kept.
+   - **Future days:** a line dated after today (UTC) makes its month a `month_gap` before any write (`ingestSyncedCostLines` throws on it), as `aws-billing-cost-sync.ts` does.
+   - **Cursor fields:** `CostSyncCursor` and `decodeCostSyncCursor` in `finops/cost-source-gaps.ts` gain two optional fields:
+     - `fullMonths?: string[]` (CloudHealth): months written in full;
+     - `providersByScope?: Record<string, Record<string, string[]>>` (Flexera): org id → month → providers.
+     - Decoding checks `Object.hasOwn`, refuses a `__proto__` key, requires month keys to match `MONTH_RE`, requires provider strings to be non-empty, and caps sizes (24 months, 16 providers). A malformed field is dropped, never thrown.
 5. **CloudHealth** (`cloudhealth`).
    - **Credentials:** Vault key `cloudhealth.api_key`, set with `nimbus connector auth cloudhealth --token <key>`. A gateway-only handler lives in `GATEWAY_ONLY_AUTH_HANDLERS` via `auth-cloudhealth.ts`.
    - **Probe:** in `FULL_CREDENTIAL_PROBES` (`connectors/cloudhealth-credential-probe.ts`), `GET /olap_reports` through `fetchSameOriginOnly`. It expects a 200 with a JSON object body; 401/403 means rejected, and anything else is unconfirmed.
    - **Sync** (`connectors/cloudhealth-sync.ts`, daily interval):
      - One request: `GET /olap_reports/cost/history?interval=daily&dimensions[]=time&dimensions[]=AWS-Account&dimensions[]=AWS-Service-Category&measures[]=cost&collapse_null_arrays=1`, with no time filter, so it returns the report's daily window.
    - **Parse** (pure, `finops/cloudhealth-lines.ts`):
-     - `dimensions` must be exactly three one-key objects named `time`, `AWS-Account`, `AWS-Service-Category`, in that order, else a gap naming what was found.
+     - `dimensions` must be exactly three one-key objects named `time`, `AWS-Account`, `AWS-Service-Category`, in that order, else a gap naming what was found. `time` is non-empty, and every account and service member has a non-empty string `label`.
+     - `data.length === time.length`. Each non-null inner array's length matches the account or service member count, else a gap.
      - Each time member's `label` must be `YYYY-MM-DD`, else a gap (`CloudHealth daily labels are not dates: <first label>`).
-     - `data[t][a][s]` is a one-element array (the `cost` measure), a number, or `null`. A `null` at any level means no cost; any other leaf is a gap.
+     - `data[t][a][s]` is a one-element array holding a finite number or `null` (the `cost` measure), a bare finite number, or `null`. A `null` (or `[null]`) at any level means no cost; any other leaf is a gap.
      - Lines are dated by the time label, with provider `aws`. Azure and GCP reports are a stated bound.
-   - **Months:**
-     - A month is written only when the report's days cover it from day 1 through the last day reported, or the month's end.
-     - A month the window covers only partly keeps its last write. It gets a `month_gap`: `CloudHealth's daily report no longer reaches the start of <month>; its last full read is kept`.
+   - **Months** (the report's day set `D`, after the parser):
+     - Any label after today (UTC) → gap, and nothing is written.
+     - A PAST month (`month < currentMonth`) is written only when `D` holds every calendar day `01..lastDay`. The write replaces the whole month, so a tail-truncated report must never overwrite stored days.
+     - The CURRENT month is written only when `D` holds every day `01..lastReported`, contiguously, with `lastReported <= today`.
+     - A partly covered month already in `fullMonths` is skipped silently: its full read stands, and the rolling window's leading month is not a gap.
+     - A partly covered month never written in full gets a `month_gap`: `CloudHealth's daily window starts on <first day>, so <month> could not be read in full`, or, for a missing tail, `CloudHealth's daily report ends on <last day>, before <month> closed`.
+     - A month written in full is added to `fullMonths` (pruned to the last 24).
      - The current month is re-read daily (CloudHealth restates until the month closes).
    - **Errors:**
      - 401/403 → the access gap `run nimbus connector auth cloudhealth --token <key> again`;
@@ -106,7 +117,9 @@ An aggregator's copy of a bill is never added to a cloud's own.
      - `--org-id` must match `/^[A-Za-z0-9_-]{1,64}$/` and `--region` must be `us|eu|au`. Both are checked before any probe or write.
    - **Writing keys:** the keys are written with rollback (the `writeKeys` pattern of `auth-snowflake.ts`). With no `--region`, any stored `flexera.region` is deleted.
    - **Configured check:** `DERIVED_CONFIGURED_CHECKS` requires both `flexera.refresh_token` and `flexera.org_id`.
-   - **Probe:** in `FULL_CREDENTIAL_PROBES` (`connectors/flexera-credential-probe.ts`), behind `verifyBeforeStore`. It does the token exchange, then `GET settings/currency_code`; a 2xx with a string `value` confirms.
+   - **Probe:** in `FULL_CREDENTIAL_PROBES` (`connectors/flexera-credential-probe.ts`), behind `verifyBeforeStore`, each request with `AbortSignal.timeout(PROBE_TIMEOUT_MS)`:
+     - the token exchange: 400/401 → `rejected`, 2xx with a string `access_token` → continue, anything else → `unconfirmed`;
+     - then `GET settings/currency_code`: 2xx with an ISO-4217 `value` (`/^[A-Z]{3}$/`) → `valid`; 401 → `rejected`; 403 → `unconfirmed` (Flexera's own templates tolerate 403 there); anything else → `unconfirmed`.
    - **Token** (`connectors/_lib/flexera-token.ts`):
      - `exchangeFlexeraToken(fetch, region, refreshToken)` returns `{ accessToken } | { gap: string }`. It sends a form body, holds the token in memory only, and calls through `fetchSameOriginOnly`.
      - 400/401 → `the Flexera refresh token was refused; run nimbus connector auth flexera again`. The body is never read into the message.
@@ -124,10 +137,19 @@ An aggregator's copy of a bill is never added to a cloud's own.
         - `filter: null`, `limit: 100000`.
    - **Parse** (pure, `finops/flexera-lines.ts`):
      - `rows` must be an array, with fewer than 100000 entries; exactly 100000 is treated as truncated → `month_gap`.
-     - Each row's `timestamp` must start with `YYYY-MM-DD` inside the month.
-     - The dimensions must be strings, the metrics finite numbers.
+     - Each row's `timestamp` must start with `YYYY-MM-DD` inside the month and not after today (UTC).
+     - `vendor` and `service` must be non-empty trimmed strings, with `canonicalProvider(vendor) !== null`.
+     - `vendor_account` and `vendor_account_name` may be `string | null | undefined`: blank or missing → `null`, any other type → a bad row (as `nullableId` in `cost-bucket-map.ts`). Org-level charges such as support, credits and tax carry no account.
+     - Both metrics must be finite numbers.
      - Every row of the month is mapped before any provider is written. One bad row leaves the whole month unwritten.
-   - **Writes:** rows are grouped by canonical provider, with one `replaceCostLinesForMonth` per provider. A provider the cursor recorded for that month but absent now is written `[]` (restatement removes it).
+   - **Writes:** rows are grouped by canonical provider, with one `replaceCostLinesForMonth` per provider. A provider recorded in `providersByScope[orgId][month]` but absent now is written `[]` (restatement removes it).
+   - **Cursor updates** happen per write, never per month:
+     - a successful non-empty write adds the provider;
+     - a successful `[]` clear removes it;
+     - a failed clear keeps it, to retry next run.
+     - The returned cursor carries the map even when the month returns `retry`. Keying by org id means a re-auth to another org never clears the old org's providers through the new one.
+   - **Pre-flight, memoised:** steps 1–3 (token, currency, billing centres) run lazily through a memoised `once()` inside `runCostAccounts`'s month fetch, so a 429, 5xx or network retry keeps `prev.gaps`, `prev.synced` and `prev.pending` (the `aws-billing-cost-sync.ts` pattern).
+   - **The token form body** is built with `URLSearchParams`.
    - **Errors:** 400 → gap naming the status (there is no fallback granularity); 401/403 → access gap; 429/5xx → retry.
    - **Cursor:** prefix `nimbus-flx1:` with, per month, the providers written.
 7. **Registration** (each connector, at every site `snowflake` touched, minus `SHARED_CREDENTIAL_GRANTS`, which neither needs):
@@ -161,10 +183,11 @@ An aggregator's copy of a bill is never added to a cloud's own.
 
 ### Task 1: The overlap rule and provider canonicalisation (S5a-4a)
 
-**Files:** `finops/provider-alias.ts` (+ test), `finops/focus-csv.ts` (import), `finops/cost-view-input.ts`, `finops/cost-view-aggregators.test.ts` (new).
+**Files:** `finops/provider-alias.ts` (+ test), `finops/focus-csv.ts` (import), `finops/cost-view-input.ts`, `finops/cost-view-aggregators.test.ts` (new), `finops/cost-source-gaps.ts` (the two cursor fields + a new sibling test file).
 
 - [ ] Tests first:
-  - `canonicalProvider` maps `Amazon Web Services`, `AWS`, `Microsoft Azure`, `Google Cloud` and `GCP` correctly, and returns null for an empty or whitespace name.
+  - `canonicalProvider` maps `Amazon Web Services`, `AWS`, `Microsoft Azure`, `Google Cloud` and `GCP` correctly, returns null for an empty or whitespace name, and maps `constructor` to the slug `constructor`.
+  - The cursor codec round-trips `fullMonths` and `providersByScope`, and drops a `__proto__` key, a bad month key or an oversized map.
   - Overlap cases:
     - raw + aggregator → aggregator excluded;
     - CloudHealth + Flexera only → CloudHealth kept, Flexera named;
@@ -191,8 +214,14 @@ An aggregator's copy of a bill is never added to a cloud's own.
     - a non-numeric leaf → gap;
     - lines carry `billingAccountId: "cloudhealth"` and the account in `subAccountId`.
   - **Months:**
-    - a fully covered month is written in one call;
-    - a partly covered month is not written and gets the named `month_gap`.
+    - a fully covered past month is written in one call and joins `fullMonths`;
+    - a past month missing its last two days is not written (stored days survive) and gets the tail gap;
+    - an interior missing day → not written;
+    - the current month covered `01..yesterday` is written;
+    - a label after today → gap and nothing written;
+    - the leading partial month already in `fullMonths` → no write, no gap;
+    - the same month never written → the window gap;
+    - two services sharing a label merge into one line.
   - **Errors:** 401 → access gap; 503 → retry.
   - **The probe:**
     - Bearer header;
@@ -227,7 +256,13 @@ An aggregator's copy of a bill is never added to a cloud's own.
     - billing centres keep only top-level ones;
     - the request body is exactly as decision 6;
     - 100000 rows → `month_gap`;
-    - a bad timestamp → the month unwritten;
+    - a bad timestamp or one after today → the month unwritten;
+    - an empty `service` → the month unwritten;
+    - a null `vendor_account` → a line with `subAccountId: null`;
+    - two `vendor` strings aliasing to `aws` on one grain → merged;
+    - a failed `[]` clear keeps the provider in the cursor, and the cursor survives a `retry`;
+    - a 429 on month 2 keeps month 1's gaps and synced state;
+    - the probe's verdict table;
     - providers are canonicalised;
     - a provider absent on restatement is written `[]`;
     - the currency comes from `settings/currency_code`, and a missing one → gap.
@@ -255,3 +290,4 @@ An aggregator's copy of a bill is never added to a cloud's own.
   5. The registration list was corrected (`TOKEN_CONNECTOR_AUTH_FLAGS` for both, `GATEWAY_ONLY_AUTH_HANDLERS`, `FULL_CREDENTIAL_PROBES`, the CLI flags, `DERIVED_CONFIGURED_CHECKS`, no `SHARED_CREDENTIAL_GRANTS`).
   6. Precise steps: RPC params, the money mapping, error classes, the interval, files per task.
 - **Non-binding taken:** sorted exclusions, the `COST_SERVICE_IDS` note, the removal test for the optional key, and the CloudHealth USD bound. The month-level fallback was dropped instead of documented.
+- Round 2 (Antigravity, CHANGES REQUIRED): four binding findings applied: (1) CloudHealth coverage needs every contiguous day (whole month for a past month), refuses future labels, skips a leading partial month already read in full, and gives honest gap text; (2) both mappers merge colliding grains; (3) the cursor codec gains `fullMonths` and `providersByScope` (by org), Flexera updates providers per write and keeps the map on retry, and future rows are refused; (4) Flexera accepts null accounts and refuses an empty vendor or service. Non-binding taken: the probe verdict table and timeouts, the two-metrics unknown, `URLSearchParams`, the memoised pre-flight, CloudHealth shape checks, the `Map` alias lookup. D11: Vault access goes through the connector-secret helpers.
