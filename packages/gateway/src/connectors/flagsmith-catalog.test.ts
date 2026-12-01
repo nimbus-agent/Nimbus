@@ -219,6 +219,34 @@ describeWithFetchRestore("Flagsmith catalog pass (Phase 8 S2b)", () => {
       expect(s.rows("feature_flag")[0]?.meta["env_states"]).toBeUndefined();
     }
   });
+
+  test("two environments with the same name never collapse into one state", async () => {
+    const s = setup();
+    s.serve({
+      envs: [env(5, "Production"), env(7, "Production")],
+      states: {
+        "key-5": { results: [state(10, false)], next: null },
+        "key-7": { results: [state(10, true)], next: null },
+      },
+      segments: [],
+    });
+    await s.sync();
+    expect(s.rows("feature_flag")[0]?.meta["env_states"]).toBeUndefined();
+  });
+
+  test("an environment list that never ends stops at ten pages and is incomplete", async () => {
+    const s = setup();
+    s.serve({
+      envs: { results: [env(5, "Production")], next: "more" },
+      states: onBoth,
+      segments: [],
+    });
+    await s.sync();
+    expect(s.urls.filter((u) => u.includes("/api/v1/environments/?")).length).toBeLessThanOrEqual(
+      10,
+    );
+    expect(s.rows("feature_flag")[0]?.meta["env_states"]).toBeUndefined();
+  });
 });
 
 test("without catalog: true the sync reads no segment", async () => {

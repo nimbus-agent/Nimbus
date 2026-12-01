@@ -79,6 +79,10 @@ function catalogRoute(
   return (url) => {
     const o = override?.(url);
     if (o !== undefined) return o;
+    if (url.pathname === "/api/v2/projects/web/environments") {
+      const keys = [...new Set([...Object.keys(segs), ...Object.keys(exps)])];
+      return json({ items: keys.map((key) => ({ key })), totalCount: keys.length });
+    }
     const seg = /^\/api\/v2\/segments\/([^/]+)\/([^/]+)$/.exec(url.pathname);
     if (seg !== null) return json({ items: segs[seg[2] as string] ?? [], totalCount: 0 });
     const exp = /^\/api\/v2\/projects\/([^/]+)\/environments\/([^/]+)\/experiments$/.exec(
@@ -89,9 +93,8 @@ function catalogRoute(
   };
 }
 
-const project = (environments: string[], flagsComplete = true) => [
-  { key: "web", environments, flagsComplete },
-];
+/** The environments now come from the route's tables; the argument documents the case. */
+const project = (_environments: string[], flagsComplete = true) => [{ key: "web", flagsComplete }];
 
 describe("runLaunchdarklySegmentPass", () => {
   test("indexes segments and experiments of every environment, with the mapped fields", async () => {

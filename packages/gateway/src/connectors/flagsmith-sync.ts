@@ -24,6 +24,8 @@ const MAX_PAGES_PER_PROJECT = 20;
  */
 export const FLAGSMITH_MAX_ENVIRONMENTS = 10;
 export const FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT = 20;
+/** Pages of one project's environment list (the stated ten-page bound per list). */
+export const FLAGSMITH_MAX_ENVIRONMENT_LIST_PAGES = 10;
 
 type FlagsmithCursorV1 = { pass: number };
 
@@ -173,7 +175,7 @@ async function listEnvironments(
   const envs: FlagsmithEnvironment[] = [];
   let bytes = 0;
   let seen = 0;
-  for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
+  for (let page = 1; page <= FLAGSMITH_MAX_ENVIRONMENT_LIST_PAGES; page += 1) {
     const params = new URLSearchParams({ project: String(projectId), page: String(page) });
     const read = () => fsGet(ctx, creds, `/environments/?${params.toString()}`);
     const outcome = await optionalRead(read); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
@@ -188,6 +190,8 @@ async function listEnvironments(
     if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) {
       return { envs, complete: seen === envs.length, bytes };
     }
+    // Past the cap the list can never be complete: stop reading pages.
+    if (seen > FLAGSMITH_MAX_ENVIRONMENTS) return { envs, complete: false, bytes };
   }
   return { envs, complete: false, bytes };
 }
@@ -261,7 +265,9 @@ async function readChanges(
   }
   // A flag's `env_states` only when every environment was read in full and gave it a boolean.
   const envStates = new Map<number, Record<string, boolean>>();
-  if (statesComplete) {
+  // States are keyed by environment name; two environments with one name would collapse into one.
+  const names = new Set(listed.envs.map((e) => e.name));
+  if (statesComplete && names.size === listed.envs.length) {
     for (const [feature, states] of enabled) {
       if (listed.envs.every((e) => typeof states[e.name] === "boolean"))
         envStates.set(feature, states);

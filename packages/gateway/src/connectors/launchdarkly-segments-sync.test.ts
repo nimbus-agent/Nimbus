@@ -46,6 +46,9 @@ function setup(flagsStatus: number) {
           })
         : json({}, flagsStatus);
     }
+    if (url.pathname === "/api/v2/projects/web/environments") {
+      return json({ items: [{ key: "production" }], totalCount: 1 });
+    }
     if (url.pathname === "/api/v2/segments/web/production") {
       return json({ items: segmentsServed.map((key) => ({ key, name: key })) });
     }
@@ -90,7 +93,7 @@ describeWithFetchRestore("LaunchDarkly sync → segment pass", () => {
     await sync.sync(ok.ctx, null);
     const failing = setup(500);
     failing.serve([]);
-    await sync.sync(ok.ctx, null).catch(() => undefined);
+    await sync.sync(ok.ctx, null);
     expect(ok.segments().length).toBe(2);
   });
 });
