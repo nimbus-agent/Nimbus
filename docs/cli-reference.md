@@ -2139,7 +2139,7 @@ nimbus huddle --namespace project:zurich --json
 
 ### `nimbus janitor`
 
-Answer "is this cloud resource still in use, and what breaks if I delete it?" — cross-references a resource against indexed deployments, dashboards, alerts, and on-call rotations, and reports how long it has been idle.
+Answer "is this cloud resource still in use by a teammate?" — asks each paired teammate's gateway whether its index mentions the resource, and how recently, and proposes a cleanup only when every teammate answered and none mentioned it inside the window. It does not look at the cloud provider, and it does not read your own index — your own notes and tickets are the likeliest to mention the very resource you are about to clean up. A teammate that cannot be asked, or answers with an error or something unreadable, is a gap, never "not seen".
 
 ```bash
 nimbus janitor arn:aws:s3:::legacy-reports
@@ -2154,12 +2154,12 @@ nimbus janitor legacy-reports --allow-gaps --json
 |---|---|
 | `--idle-days <n>` | Idle threshold in days (default: 14); must be a positive integer |
 | `--cleanup <action.type>` | Propose a cleanup action of this type. The action still passes the local owner's HITL gate before it executes — the brief itself never deletes anything |
-| `--allow-gaps` | Report a verdict even when some evidence lanes are missing (default: an incomplete sweep is called out rather than concluded from) |
+| `--allow-gaps` | Report a verdict from the teammates who did answer, even when some could not be asked or answered unreadably (default: any gap withholds the proposal) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** the idle verdict with its evidence, the referencing surfaces found, and — when `--cleanup` is given — the proposed action awaiting consent.
+**Output (Markdown):** one verdict — idle across N teammates (with the `--cleanup` command when given), still in use (each teammate who mentioned it, and how many days ago), proposal withheld, or no teammate's answer to go on — followed by a `## Gaps` section naming every teammate that could not be used, and why.
 
-**Read-only until approved:** the brief itself makes no writes; any `--cleanup` action is gated by HITL (invariant `I24`).
+**Read-only until approved:** the brief itself makes no writes; any `--cleanup` action is an ordinary `nimbus run` write, gated by HITL like every write (invariant `I2`).
 
 ---
 
@@ -2432,8 +2432,8 @@ than restated.
 `assessImpact`, `findConflicts`, `findDecisions`, `getGlossary`, `findOwners`,
 `checkResourceUsage`, `getPeerContext`, `getTeamHuddle`. Each starts an `agents.*` run and returns the markdown
 brief plus its typed findings once the matching `briefReady` notification arrives; the
-wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext` and
-`getTeamHuddle` reach paired peers across the federation mesh, not just this machine.
+wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext`,
+`getTeamHuddle` and `checkResourceUsage` reach paired peers across the federation mesh, not just this machine.
 
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
 back as `relatesTo` and can tell a captured note from indexed source data.
