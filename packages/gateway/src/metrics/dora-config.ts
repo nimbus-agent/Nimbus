@@ -44,7 +44,7 @@ export type ServiceConfig = {
   readonly catalogRef: string | null;
 };
 
-export type FeatureFlagService = "launchdarkly" | "unleash" | "split" | "flagsmith";
+export type FeatureFlagService = "launchdarkly" | "unleash" | "split" | "flagsmith" | "statsig";
 export interface FeatureFlagBinding {
   readonly service: FeatureFlagService;
   /** The project (workspace for Split). */

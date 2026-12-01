@@ -179,9 +179,7 @@ describe("statsig sync", () => {
       await s.run(
         s.lists({ gates: page([gate("g1")]), dynamic_configs: page([]), experiments: page([]) }),
       );
-      await expect(s.run(bad)).rejects.toThrow(
-        "statsig: response is not a list page",
-      );
+      await expect(s.run(bad)).rejects.toThrow("statsig: response is not a list page");
       expect(s.rows("feature_flag").map((x) => x.id)).toEqual(["gate:g1"]);
     }
   });

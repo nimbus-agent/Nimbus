@@ -63,6 +63,7 @@ export type FlagsListResult = {
     readonly unverifiable: number;
     readonly cannotJudge: Readonly<Record<string, number>>;
     readonly archived: number;
+    readonly notApplicable: number;
   };
   readonly staleAfterDays: number;
   readonly note?: string;
@@ -174,6 +175,7 @@ function handleList(params: unknown, ctx: FlagsRpcCtx): FlagsListResult {
     unverifiable: full.unverifiable,
     cannotJudge: full.cannotJudge,
     archived: full.archived,
+    notApplicable: full.notApplicable,
   };
   const views =
     staleOnly === true

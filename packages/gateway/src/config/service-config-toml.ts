@@ -117,6 +117,7 @@ const WHITESPACE_PATTERN = /\s/;
 const ARGOCD_APP_PATTERN = /^[a-z0-9][a-z0-9.-]{0,252}$/;
 
 const FLAG_SERVICES: ReadonlySet<string> = new Set([
+  "statsig",
   "launchdarkly",
   "unleash",
   "split",
@@ -138,7 +139,7 @@ function parseFeatureFlagBinding(entry: string, label: string): FeatureFlagBindi
     (flag !== undefined && !FLAG_PART_PATTERN.test(flag))
   ) {
     throw new Error(
-      `${label}.feature_flags entry '${entry}' must be <launchdarkly|unleash|split|flagsmith>:<project>[:<flag>], ` +
+      `${label}.feature_flags entry '${entry}' must be <launchdarkly|unleash|split|flagsmith|statsig>:<project>[:<flag>], ` +
         `each part matching ${String(FLAG_PART_PATTERN)}`,
     );
   }

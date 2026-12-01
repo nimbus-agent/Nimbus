@@ -18,7 +18,11 @@ import { bindingClauses } from "./flag-bindings.ts";
 
 const DAY_MS = 86_400_000;
 
-export type StaleRule = "on-everywhere-unchanged" | "launchdarkly-temporary" | "unleash-stale";
+export type StaleRule =
+  | "on-everywhere-unchanged"
+  | "launchdarkly-temporary"
+  | "unleash-stale"
+  | "statsig-stale";
 
 export type FlagRow = {
   readonly id: string;
@@ -34,7 +38,9 @@ export type FlagVerdict =
   | { readonly kind: "fresh" }
   | { readonly kind: "unverifiable" }
   | { readonly kind: "cannot_judge"; readonly reason: "no_environment_state" }
-  | { readonly kind: "archived" };
+  | { readonly kind: "archived" }
+  /** A Statsig dynamic config: a value, not an on/off flag, so never judged and never counted. */
+  | { readonly kind: "not_applicable" };
 
 export type StaleFlag = FlagRow & { readonly rules: readonly StaleRule[] };
 
@@ -44,17 +50,18 @@ export type FlagsReport = {
   readonly unverifiable: number;
   readonly cannotJudge: Readonly<Record<string, number>>;
   readonly archived: number;
+  readonly notApplicable: number;
 };
 
 /** A flag's own last change, or null when the connector recorded none. */
 export function flagUpdatedAt(row: FlagRow): number | null {
-  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash
+  // lane-census: scope=feature_flag service=launchdarkly,flagsmith,split,unleash,statsig
   const v = row.metadata["updated_at"];
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
 function isArchived(row: FlagRow): boolean {
-  // lane-census: scope=feature_flag service=launchdarkly,unleash
+  // lane-census: scope=feature_flag service=launchdarkly,unleash,statsig
   const archived = row.metadata["archived"] === true;
   // lane-census: scope=feature_flag service=flagsmith
   const isArchived = row.metadata["is_archived"] === true;
@@ -81,11 +88,44 @@ function judgeLaunchDarkly(row: FlagRow, nowMs: number, staleAfterDays: number):
   return rules.length === 0 ? { kind: "fresh" } : { kind: "stale", rules };
 }
 
+/** Flagsmith (S2b): judged only with a complete per-environment state; else it cannot be judged. */
+function judgeFlagsmith(row: FlagRow, nowMs: number, staleAfterDays: number): FlagVerdict {
+  // lane-census: scope=feature_flag service=flagsmith
+  const envStates = row.metadata["env_states"];
+  const values =
+    envStates !== null && typeof envStates === "object" && !Array.isArray(envStates)
+      ? Object.values(envStates as Record<string, unknown>)
+      : [];
+  if (values.length === 0 || !values.every((v) => typeof v === "boolean")) {
+    return { kind: "cannot_judge", reason: "no_environment_state" };
+  }
+  const updatedAt = flagUpdatedAt(row);
+  if (updatedAt === null) return { kind: "unverifiable" };
+  if (updatedAt > nowMs - staleAfterDays * DAY_MS) return { kind: "fresh" };
+  return onEverywhere(envStates)
+    ? { kind: "stale", rules: ["on-everywhere-unchanged"] }
+    : { kind: "fresh" };
+}
+
+/** Statsig (S2b): its own `STALE` verdict on a gate; no per-environment state to judge otherwise. */
+function judgeStatsig(row: FlagRow): FlagVerdict {
+  // lane-census: scope=feature_flag service=statsig
+  if (row.metadata["kind"] !== "gate") return { kind: "not_applicable" };
+  // lane-census: scope=feature_flag service=statsig
+  return row.metadata["statsig_type"] === "STALE"
+    ? { kind: "stale", rules: ["statsig-stale"] }
+    : { kind: "cannot_judge", reason: "no_environment_state" };
+}
+
 export function judgeFlag(row: FlagRow, nowMs: number, staleAfterDays: number): FlagVerdict {
   if (isArchived(row)) return { kind: "archived" };
   switch (row.service) {
     case "launchdarkly":
       return judgeLaunchDarkly(row, nowMs, staleAfterDays);
+    case "flagsmith":
+      return judgeFlagsmith(row, nowMs, staleAfterDays);
+    case "statsig":
+      return judgeStatsig(row);
     case "unleash":
       // lane-census: scope=feature_flag service=unleash
       return row.metadata["stale"] === true
@@ -119,16 +159,18 @@ export function buildFlagsReport(
   let fresh = 0;
   let unverifiable = 0;
   let archived = 0;
+  let notApplicable = 0;
   for (const row of rows) {
     const v = judgeFlag(row, nowMs, staleAfterDays);
     if (v.kind === "stale") stale.push({ ...row, rules: v.rules });
     else if (v.kind === "fresh") fresh++;
     else if (v.kind === "unverifiable") unverifiable++;
     else if (v.kind === "archived") archived++;
+    else if (v.kind === "not_applicable") notApplicable++;
     else cannotJudge[row.service] = (cannotJudge[row.service] ?? 0) + 1;
   }
   stale.sort(staleOrder);
-  return { stale, fresh, unverifiable, cannotJudge, archived };
+  return { stale, fresh, unverifiable, cannotJudge, archived, notApplicable };
 }
 
 function parseMetadata(raw: string | null): Record<string, unknown> {
