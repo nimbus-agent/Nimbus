@@ -44,7 +44,7 @@ function stripComment(line: string): string {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i] as string;
     if (ch === BACKSLASH && line[i + 1] === "#") {
-      out += BACKSLASH + "#";
+      out += `${BACKSLASH}#`;
       i++;
       continue;
     }

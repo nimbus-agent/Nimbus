@@ -203,8 +203,12 @@ describe("forge dialects (review fixes)", () => {
     expect(ownersForPath(gl(["internal/README.md @docs"]), "internal/README.md")).toEqual([
       "@docs",
     ]);
-    expect(ownersForPath(gh(["internal/README.md @docs"]), "docs/internal/README.md")).toBeUndefined();
-    expect(ownersForPath(gl(["/internal/README.md @docs"]), "docs/internal/README.md")).toBeUndefined();
+    expect(
+      ownersForPath(gh(["internal/README.md @docs"]), "docs/internal/README.md"),
+    ).toBeUndefined();
+    expect(
+      ownersForPath(gl(["/internal/README.md @docs"]), "docs/internal/README.md"),
+    ).toBeUndefined();
   });
 
   test("the pattern keeps its written form (only matching changes)", () => {
@@ -236,10 +240,7 @@ describe("effectiveCodeowners falls back only after a confirmed absence", () => 
   test("an unreadable higher-priority file is not skipped", () => {
     for (const bad of ["error", "over_cap"] as const) {
       expect(
-        effectiveCodeowners(
-          [row(".github/CODEOWNERS", bad), row("CODEOWNERS", "found")],
-          "github",
-        ),
+        effectiveCodeowners([row(".github/CODEOWNERS", bad), row("CODEOWNERS", "found")], "github"),
       ).toBeUndefined();
     }
   });

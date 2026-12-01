@@ -233,7 +233,12 @@ describe("a probe that cannot tell (review fix)", () => {
 
   test("github: a failed request or an unexpected status is unknown, never ok", async () => {
     for (const fetchImpl of [failing, status503]) {
-      const probe = githubRepoProbe({ restRoot: GH, pat: "tok", fetchImpl, rateLimitCheck: () => {} });
+      const probe = githubRepoProbe({
+        restRoot: GH,
+        pat: "tok",
+        fetchImpl,
+        rateLimitCheck: () => {},
+      });
       expect(await probe("acme/pay")).toBe("unknown");
     }
   });
