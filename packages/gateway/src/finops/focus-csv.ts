@@ -119,17 +119,26 @@ export interface FocusParseOptions {
   readonly importId: string;
 }
 
-const PROVIDER_ALIASES: Readonly<Record<string, FocusProvider>> = {
+/**
+ * Provider names by their slug (`providerSlug`), so spacing and punctuation never split one provider in two. Phase 8
+ * S4b adds Snowflake, whose spend reaches Nimbus only through a FOCUS import or Vantage; `--provider` stays
+ * aws | azure | gcp.
+ */
+const PROVIDER_ALIASES: Readonly<Record<string, string>> = {
   aws: "aws",
-  "amazon web services": "aws",
+  "amazon-web-services": "aws",
   amazon: "aws",
   azure: "azure",
   microsoft: "azure",
-  "microsoft azure": "azure",
+  "microsoft-azure": "azure",
   gcp: "gcp",
   google: "gcp",
-  "google cloud": "gcp",
-  "google cloud platform": "gcp",
+  "google-cloud": "gcp",
+  "google-cloud-platform": "gcp",
+  snowflake: "snowflake",
+  "snowflake-inc": "snowflake",
+  "snowflake-computing": "snowflake",
+  "snowflake-computing-inc": "snowflake",
 };
 
 function providerSlug(name: string): string {
@@ -147,7 +156,8 @@ function resolveProvider(
   forced: FocusProvider | undefined,
 ): { provider: string } | { reason: string } {
   const trimmed = name.trim();
-  const known = PROVIDER_ALIASES[trimmed.toLowerCase()];
+  const slug = providerSlug(trimmed);
+  const known = Object.hasOwn(PROVIDER_ALIASES, slug) ? PROVIDER_ALIASES[slug] : undefined;
   if (forced !== undefined) {
     if (known !== undefined && known !== forced) {
       return { reason: `ProviderName ${trimmed} is not --provider ${forced}` };
@@ -155,7 +165,6 @@ function resolveProvider(
     return { provider: forced };
   }
   if (known !== undefined) return { provider: known };
-  const slug = providerSlug(trimmed);
   if (slug === "") return { reason: "ProviderName is empty; pass --provider aws|azure|gcp" };
   return { provider: slug };
 }
