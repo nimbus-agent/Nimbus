@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796129857547,
+  "lastUpdate": 1796132488614,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "082311bbeaccc495dcdd920a62d4e8540eba1fac",
-          "message": "feat(telemetry): measure agent invocation latency p50/p95 (#1641)\n\nPre-S3 item C3. The two telemetry keys `agent_invocation_latency_p50_ms`\nand `agent_invocation_latency_p95_ms` were always `0`, because nothing\nmeasured agent latency (roadmap row 318: \"agent invocation histograms\nremain `0` until instrumented\"). They now carry real values.\n\n## What changes\n\n- **New `telemetry/agent-latency.ts` (`AgentLatencyRecorder`).** It\nkeeps an in-memory ring of the last 1440 agent-invocation durations, in\nms. Nothing is persisted, so an empty window after a restart reports\n`0`/`0`, the old value. A sample is only a number: no agent name, input\nor session id.\n- It is built once in `assemble.ts` and passed in where needed. There is\nno module-level singleton.\n- **What is timed:**\n- **`runAsk`, every call, success and throw.** This covers `nimbus ask`,\n`agent.invoke` and the ChatOps read path. It is the same set of calls\n`nimbus explain last` records.\n- **`agents.*` briefs, from dispatch to their first\n`briefReady`/`briefError`.** This is measured at `dispatchAgentsRpc`.\nStatic rule D22(d) already forces every brief through that one function,\nso it is the only seam there is; `emitBriefWithSynthesis` has 17\ncallers. The socket, HTTP and ChatOps-agent paths all use it.\n- **`buildTelemetryPreview` takes the two percentiles.** Both callers\nsupply them: the opt-in flush POST and `telemetry.preview`/`getStatus`.\n- **The interpolated-percentile helper moved to\n`util/interpolated-percentile.ts`.** `db/latency-ring-buffer.ts` imports\nit from there, so the code is not duplicated.\n- **Docs:** roadmap row 318 reworded to say what ships, plus\n`cli-reference.md`, `packages/docs` `telemetry.mdx`, and a CHANGELOG\nentry.\n\n## Rulings and their costs\n\n1. **\"Histograms\" means the two existing percentile keys.** There is no\nnew payload key and no Prometheus histogram type, and\n`TELEMETRY_TOP_LEVEL_KEYS` and `assertTelemetryPayloadSafe` are\nunchanged. Cost: no distribution beyond p50/p95.\n2. **Fleet runs and on-call push briefs are not timed.** They reach\n`dispatchAgentsRpc` without the recorder, because unattended runs would\nskew a user-facing latency figure. Also not recorded:\n   - `agents.whyPeek`, which is synchronous and emits no brief;\n   - a dispatch refused by parameter validation.\n3. **Values are lost on restart.** The ring lives in memory only, so a\nrestarted gateway reports `0` until new invocations arrive. This mirrors\nthe query-latency ring's in-memory side.\n\n## Verification\n\n- `bun run typecheck` ✅. `bun run preflight:fast` ✅, including jscpd,\n`audit:invariants` (D22(d)), `audit:lane-census` and `typecheck:tests`.\n- New tests, each seen failing first:\n  - the recorder and the percentile helper;\n  - `runAsk` timing on success and on throw;\n  - `agents-rpc` brief timing for ready and for error;\n- `collector`, the flush POST, and the two diagnostics cases\n(`telemetry.preview` and `getStatus`);\n- ChatOps forwarding in `assemble.test.ts`, proved red by temporarily\nremoving the forwarding.\n- `bun test packages/gateway packages/cli scripts`: **28,110 pass, 0\nfail.** The sandbox helper was built.\n`scripts/install/install-remote-windows.test.ts` was excluded because it\nhangs on this Windows box (environmental).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T08:25:25+03:00",
-          "tree_id": "1d25bb9ecf2733b27c9eaeabd64946fb15eacc9e",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/082311bbeaccc495dcdd920a62d4e8540eba1fac"
-        },
-        "date": 1791610667452,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 334.17534605000253,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 337.3896826500044,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 178.71913844999435,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f215bdc7a78d526d8cf5bcb9f1caf7515e44521c",
+          "message": "feat(gateway): Split flags judged from their per-environment state (Phase 8 S2d) (#2277)\n\nPhase 8, Engineering Excellence, slice S2d: Split feature flags are\njudged stale from their per-environment state.\n\n## What changes\n\n- **Rollout state:** the Split sync now records each environment's\nrollout state (`env_rollout`, `env_rollout_complete`). The new pure\nmodule `connectors/split-env-state.ts` (`splitEnvState`) reads it from\nthe split definitions.\n- **Partial reads:**\n- `walkPages` and `extractEnvironments` report whether they read\neverything.\n- A copy of a definition that disagrees with another poisons that\nenvironment's slot, and so does a change time that is not finite.\n  - A partial read never produces a verdict.\n- **Fails closed:** a treatment row with an unread field, or a targeting\nfield the code does not handle, gives no state, never a guess.\n- **Two new stale rules** in `flags/stale-flags.ts` (`judgeSplit`):\n- `split-single-treatment`: every environment serves one treatment to\neveryone.\n  - `split-killed-everywhere`: the split is killed in every environment.\n\n## Tests\n\n- `split-env-state.test.ts`\n- `test/integration/connectors/split-sync-env-state.test.ts`\n- `flags/stale-flags-split.test.ts`\n\nThe final review's fixes (fail closed on unread targeting fields and an\nunknown change time) are included. This branch is rebuilt on main after\nS6 (#2274): its four S2d commits are cherry-picked, and the index-lane\ncensus is regenerated.\n\n## Test plan\n\n- `bun run preflight:fast` passes.\n- `bun test packages/gateway packages/cli scripts` (CI's paths) passes\napart from the known local Windows failures: PowerShell/gpg install\ntests, integration EBUSY temp-dir locks, the optional bench, and\n`eval-role-listing`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Split flags now appear in stale-flag checks in `nimbus flags` and the\nmorning briefing when their environment data can be fully verified.\n* A Split flag is considered stale if it has not changed within the\nconfigured age and either serves the same treatment to everyone across\nenvironments or is killed in every environment.\n* Flags with incomplete environment data or targeting rules are not\njudged as stale.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T13:33:37Z",
+          "tree_id": "c2b1c7df54d61a378f418bcaa3a97b8a14909a5a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f215bdc7a78d526d8cf5bcb9f1caf7515e44521c"
+        },
+        "date": 1796132484339,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.4534521000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 188.95342270000054,
             "unit": "ms"
           }
         ]
