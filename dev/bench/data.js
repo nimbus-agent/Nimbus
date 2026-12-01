@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796085366892,
+  "lastUpdate": 1796090988340,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "49977cb92e704a529ae3a1ce931fccc65c9afd36",
-          "message": "chore: release main (#1631)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.37.1</summary>\n\n##\n[7.37.1](https://github.com/nimbus-agent/Nimbus/compare/v7.37.0...v7.37.1)\n(2026-10-08)\n\n\n### Bug Fixes\n\n* **lan:** never drop the tail of a large federation frame\n([#1630](https://github.com/nimbus-agent/Nimbus/issues/1630))\n([814f470](https://github.com/nimbus-agent/Nimbus/commit/814f470b84f3057e0798136d30291517c9c9f12a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-08T06:35:38Z",
-          "tree_id": "6eff2138ee4f92343070a1e7c61c3dcab9b3a736",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/49977cb92e704a529ae3a1ce931fccc65c9afd36"
-        },
-        "date": 1791441926346,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 266.26283479999984,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 265.57603525001105,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 262.5918069499974,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a29bf2ecddd089e8eb2784b1aa448bdc97947e75",
+          "message": "feat(gateway): fetch CODEOWNERS and catalog-info.yaml for declared services (Phase 8 S1b) (#2265)\n\nPhase 8 (Engineering Excellence), slice S1b: fetch `CODEOWNERS` and\n`catalog-info.yaml` for the repositories declared services bind, and\nparse them. This slice only adds the data and the parsers; S1c/S1d build\nthe services, teams and the \"who owns this file?\" views on top of it.\n\n**What changes**\n- **Fetching during sync.**\n- Covers every GitHub or GitLab repository a `nimbus.toml` service\nbinds. Bound repositories are read from the `service` items, so sync\nreads no config.\n- Requests only a fixed allowlist from the default branch: `CODEOWNERS`\nin each forge's documented locations, plus `catalog-info.yaml` / `.yml`.\n  - Limits:\n    - three repos per tick;\n    - one awaited rate-limit token per request;\n    - each repo at most every 6 hours;\n    - a repo is recorded only when all of its paths were fetched.\n  - The GitHub pass runs on both the 200 and the 304 path.\n- **`repo_file` (schema V111).**\n- One row per (repo, path), with status `found` / `missing` / `over_cap`\n(over 64 KiB; content never stored) / `error`.\n- A repo that was never fetched has no row, so \"no CODEOWNERS\" and \"not\nfetched yet\" stay distinguishable.\n- When every path returns 404, one probe of the repository itself\ndecides between `missing` and \"repository not found or not accessible\",\nso a private, renamed or mistyped repo never reads as \"has no\nCODEOWNERS\".\n- An invalid repo id is never requested. Binary (NUL) or non-UTF-8\ncontent is an error. Error details are fixed strings, never request\nmessages, which could carry the Vault-stored API base.\n- **Who can write it.**\n- Written only by `servicecatalog/repo-file-store.ts` (new static rule\n`repo-file-confined`).\n- Sync reaches it through bound capabilities: `repoFileDue`,\n`recordOwnRepoFiles`, `pruneUnboundRepoFiles`.\n- Both owner erasures, `nimbus data delete` and connector removal, drop\nthat provider's rows. Rows of unbound repos are pruned.\n- **Auth handling.** A GitHub 401 is the sync's `UnauthenticatedError`.\nA GitLab 401/403 is an `error` row, because GitLab side passes never\nfeed credential health.\n- **Parsers.**\n  - `servicecatalog/codeowners.ts`:\n- GitHub and GitLab semantics: last match wins, and GitLab sections each\npick their own last match, with section default owners, combined across\nsections;\n    - escaped spaces;\n    - `docs/*` matches direct children only;\n    - a segment-walker matcher that never builds a regex from a pattern;\n    - `effectiveCodeowners` picks the file in each forge's search order.\n  - `servicecatalog/catalog-info.ts`:\n    - `js-yaml` with `CORE_SCHEMA`;\n    - 100-document cap;\n- only the Backstage kinds and annotations later slices read; a\nPagerDuty integration key is never kept;\n    - every failure becomes an error entry, never a throw.\n- **Pure moves to respect the size caps** (behaviour unchanged):\n- `github-sync.ts` gave its PR-file pass and REST helpers to\n`github-side-passes.ts` / `github-rest-support.ts`;\n- `index/migrations/runner.ts` gave the V52 backfill to\n`resolve-key-backfill.ts`;\n- `item-store.ts` gave its LIKE helpers to `like-pattern.ts`\n(re-exported);\n  - the sync-capability names list moved to a fixture.\n\nNo invariant, IPC method, CLI command or HITL type. The fetches are part\nof the sync run, which is already egress-ledgered (I29).\n\n**Review**\n- The plan was approved by Antigravity in round 3. The spec was\ncorrected at planning: gateway sync calls forge REST directly, so no\nconnector-package release is needed.\n- A fresh whole-branch review found three Important issues, all fixed\nwith tests that failed first:\n  - erasure left fetched files behind;\n  - an unreachable repo read as \"no CODEOWNERS\";\n  - GitLab sections were flattened.\n- Five minors were also fixed: escaped spaces, NUL content, repo id\nvalidation, a docstring placement and a duplicated constant.\n- Deferred minors:\n  - a GitLab file body is read fully before the size check;\n  - rate-limit tokens are taken per path, not per repo;\n  - a cosmetic error label.\n\n**Tests:** `servicecatalog`, `sync`, `connectors`, `index`, `commands`\nand the static invariants pass 12037, 0 fail. `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* GitHub and GitLab syncs fetch allowlisted `CODEOWNERS` and\n`catalog-info.yaml` files from repositories linked to declared services.\nUp to three repositories are processed per sync tick, with each\nrepository refreshed no more than once every six hours.\n* Added support for parsing catalog metadata and CODEOWNERS rules.\nParsed information is not yet displayed in app views.\n* **Documentation**\n* Updated schema, architecture, roadmap, changelog, and security\ndocumentation to describe repository-file indexing and its current\nlimitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T02:02:07Z",
+          "tree_id": "7f8d4115f45388aaa45b1bae0b025d5c2a4629e6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a29bf2ecddd089e8eb2784b1aa448bdc97947e75"
+        },
+        "date": 1796090984388,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.1070351999975,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.57277805000268,
             "unit": "ms"
           }
         ]
