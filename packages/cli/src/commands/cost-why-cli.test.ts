@@ -376,3 +376,24 @@ describe("runCostWhyWith: a fall, bare pull requests and the footer notes", () =
     expect(s.err).toBe("nimbus cost why: socket closed\n");
   });
 });
+
+describe("runCostWhyWith: the BigQuery attribution block (Phase 8 S4a)", () => {
+  test("prints the gateway's lines after the context, control characters stripped; absent prints nothing", async () => {
+    const k = sink();
+    const esc = String.fromCharCode(27);
+    const lines = [
+      "BigQuery queries in analytics-prod (estimated at $6.25/TiB on demand, not added to the totals):",
+      `  dbt:model.a${esc}[31m: 1 TiB, about $6.25`,
+    ];
+    const args = { target: "checkout", period: "14d", json: false };
+    await runCostWhyWith(fake({ ...WHY, attribution: lines }), args, k.sink);
+    expect(k.s.out).toContain(
+      `BigQuery queries in analytics-prod (estimated at $6.25/TiB on demand, not added to the totals):\n`,
+    );
+    expect(k.s.out).toContain("dbt:model.a");
+    expect(k.s.out).not.toContain(esc);
+    const old = sink();
+    await runCostWhyWith(fake(WHY), args, old.sink);
+    expect(old.s.out).not.toContain("BigQuery queries");
+  });
+});

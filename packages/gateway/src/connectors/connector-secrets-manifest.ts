@@ -31,6 +31,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   azure_billing: [],
   // Phase 7 slice 13: the GCP cost sync reads the shared `gcp.*` credentials through its grant.
   gcp_billing: [],
+  bigquery_jobs: [],
   // API token pair first; `username` + `app_password` are the deprecated fallback (Atlassian removed app passwords 2026-07-28).
   bitbucket: [
     "bitbucket.email",

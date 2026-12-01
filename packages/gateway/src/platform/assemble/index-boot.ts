@@ -219,6 +219,12 @@ export async function ensureGithubCircleCiSchedulerCompanions(
       defaultSyncIntervalMsForService("gcp_billing"),
       Date.now(),
     );
+    // Phase 8 S4a: BigQuery query attribution, idle until `[cost.bigquery] projects`.
+    localIndex.ensureConnectorSchedulerRegistration(
+      "bigquery_jobs",
+      defaultSyncIntervalMsForService("bigquery_jobs"),
+      Date.now(),
+    );
   }
   const cciTok = await readConnectorSecret(vault, "circleci", "api_token");
   localIndex.ensureCircleciSchedulerCompanionIfNeeded({

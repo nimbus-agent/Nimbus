@@ -26,6 +26,7 @@ import {
   requireOwner,
   windowOf,
 } from "./cost-views-rpc.ts";
+import { costWhyAttribution } from "./cost-why-attribution.ts";
 
 /**
  * `cost.why` and `cost.rulesCheck` (Phase 7, the Cost Pack, slice 2). Reads of the local index only: no network,
@@ -54,6 +55,8 @@ export type CostWhyResult = CostWhy & {
   readonly excludedSources: CostViewResult["excludedSources"];
   readonly notes: string[];
   readonly context: CostChangeContext[];
+  /** Phase 8 S4a: which dbt model, Airflow task or user ran the target's BigQuery queries (an estimate; text lines). */
+  readonly attribution: string[];
 };
 
 function targetParam(p: Record<string, unknown>): string {
@@ -139,6 +142,17 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
     excludedSources: [...both.excludedSources],
     notes: [...both.notes],
     context,
+    // A refused cost config applies no rules, so no target holds BigQuery cost: no block.
+    attribution:
+      cfg.error === null
+        ? costWhyAttribution(ctx.db, {
+            lines: both.lines,
+            rules,
+            target,
+            range,
+            bigquery: cfg.bigquery,
+          })
+        : [],
   };
 }
 

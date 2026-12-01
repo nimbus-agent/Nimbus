@@ -195,6 +195,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   azure_billing: hasAzureCredentials,
   // Phase 7 slice 13: configured whenever GCP credentials exist; a missing `[cost.gcp]` shows as a stated gap.
   gcp_billing: isGcpCredentialConfigured,
+  bigquery_jobs: isGcpCredentialConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };
