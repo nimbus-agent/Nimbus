@@ -1880,7 +1880,7 @@ stale_after_days = 90
 
 ### `nimbus services list|show`
 
-Your services, from the local index only (Phase 8 S1d-1): every service declared in `nimbus.toml` (`[ci.service.<id>]` / `[metrics.dora.<id>]`), and every Backstage Component found in a `catalog-info.yaml` of a fetched repository.
+Your services, from the local index only (Phase 8 S1d-1, S1c): every service declared in `nimbus.toml` (`[ci.service.<id>]` / `[metrics.dora.<id>]`), every Component from a connected Backstage server, and every Backstage Component found in a `catalog-info.yaml` of a fetched repository.
 
 ```bash
 nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|backstage|catalog-info|CODEOWNERS] [--limit N] [--json]

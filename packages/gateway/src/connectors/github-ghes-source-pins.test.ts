@@ -134,7 +134,9 @@ describe("GHES source pins", () => {
       expect(text, rel).not.toMatch(/\bfetchImpl\(/);
     }
     const probe = read("connectors/credential-probe.ts");
-    expect(probe).toMatch(/serviceId === "github"\s*\?\s*await fetchSameOriginOnly\(/);
+    expect(probe).toMatch(
+      /serviceId === "github" \|\| serviceId === "backstage"\s*\?\s*await fetchSameOriginOnly\(/,
+    );
   });
 
   test("github_actions reads the base as a SHARED secret, not its own", () => {

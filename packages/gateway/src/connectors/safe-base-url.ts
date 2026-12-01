@@ -14,7 +14,8 @@ export function safeBase(raw: string): { root: string; host: string } | null {
   } catch {
     return null;
   }
-  if (base.username !== "" || base.password !== "" || base.search !== "" || base.hash !== "") {
+  // `raw` too: `new URL("https://h/?").search` is "", so a bare `?` or `#` would pass the URL check.
+  if (base.username !== "" || base.password !== "" || raw.includes("?") || raw.includes("#")) {
     return null;
   }
   const ok =

@@ -214,6 +214,17 @@ export function createBackstageSyncable(options: BackstageSyncOptions = {}): Syn
         throw new Error("backstage: base URL must be https (http only to this machine)");
       }
       const c = await collect(base.root, token, ctx, options.fetchImpl);
+      // A complete read that came back empty, or with entities `entityOf` could not read, does not
+      // prune: Backstage's permission framework filters a narrowed token's results to `[]` rather than
+      // refusing, and a custom apiVersion would read as "every entity is gone".
+      if (c.truncated === undefined && c.rows.length === 0) c.truncated = "empty catalog";
+      if (c.truncated === undefined && c.malformed > 0) c.truncated = "unreadable entities";
+      if (c.truncated !== undefined) {
+        ctx.logger.warn(
+          { serviceId: SERVICE_ID, truncated: c.truncated },
+          "backstage: run not pruned",
+        );
+      }
       const now = Date.now();
       const deleted = ctx.writeBatch(() => {
         for (const { entity: e, metadata } of c.rows) {

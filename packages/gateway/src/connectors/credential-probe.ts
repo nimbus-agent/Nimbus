@@ -174,11 +174,11 @@ export async function runCredentialProbe(
       headers: req.headers,
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     };
-    // GitHub's probe can target an owner-typed enterprise host, so it never follows a redirect off
-    // that origin (the PAT is in the request). The other probes keep the default behaviour: none of
+    // GitHub's and Backstage's probes target an owner-typed host, so they never follow a redirect off
+    // that origin (the token is in the request). The other probes keep the default behaviour: none of
     // them has been verified to tolerate manual redirects.
     const res =
-      serviceId === "github"
+      serviceId === "github" || serviceId === "backstage"
         ? await fetchSameOriginOnly(req.url, init, fetchFn)
         : await fetchFn(req.url, init);
     const verdict = verdictForProbeResponse(res.status);

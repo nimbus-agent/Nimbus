@@ -272,7 +272,7 @@ export function bootResolveFetchableIntoHttpSidecar(deps: {
  * of the class's five appenders, since `media-pass.ts` hands that one closure to both
  * `multimodal/cloud-url-resolver.ts` (the credentialed byte-URL resolve round-trip) and
  * `multimodal/cloud-bytes.ts` (the byte-fetch attempt itself), neither of which is a targeted item
- * fetch. The FIFTH appender, `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes`,
+ * fetch. The FIFTH appender, `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes`,
  * calls `recordSyncEgress` directly rather than through a closure this file assembles.
  */
 export function bootTargetedFetchIntoHttpSidecar(deps: {
