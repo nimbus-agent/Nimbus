@@ -40,6 +40,7 @@ export {
   checkWorkflowImportConfinement,
 } from "./invariants/briefing-incident-workflow-toolgen.ts";
 export { checkCostLineConfinement } from "./invariants/cost-line.ts";
+export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkBoundCapabilities,
   checkDriftCheckConfined,
