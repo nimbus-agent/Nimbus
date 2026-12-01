@@ -17,13 +17,11 @@ import {
 } from "./_shared.ts";
 import { requireExcellenceParams } from "./params-people.ts";
 
+/** `[flags] stale_after_days` (the loader itself falls back to the default on a missing or invalid value). */
 function staleAfterDays(ctx: AgentsRpcContext): number {
-  if (ctx.configDir === undefined) return DEFAULT_NIMBUS_FLAGS_TOML.staleAfterDays;
-  try {
-    return loadNimbusFlagsFromConfigDir(ctx.configDir).staleAfterDays;
-  } catch {
-    return DEFAULT_NIMBUS_FLAGS_TOML.staleAfterDays;
-  }
+  return ctx.configDir === undefined
+    ? DEFAULT_NIMBUS_FLAGS_TOML.staleAfterDays
+    : loadNimbusFlagsFromConfigDir(ctx.configDir).staleAfterDays;
 }
 
 export async function handleExcellence(

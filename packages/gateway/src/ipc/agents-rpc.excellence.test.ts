@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
+import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { dispatchAgentsRpc } from "./agents-rpc.ts";
@@ -71,5 +71,39 @@ describe("dispatchAgentsRpc — agents.excellence", () => {
 
   test("a declared service matches case-insensitively", async () => {
     expect((await call({ service: "CHECKOUT" }).out).kind).toBe("hit");
+  });
+
+  test("with no config directory nothing is declared, and the brief says so", async () => {
+    const seen: { method: string; params: unknown }[] = [];
+    const ctx = {
+      db: freshDb(),
+      notify: (method: string, p: unknown) => seen.push({ method, params: p }),
+    };
+    expect((await dispatchAgentsRpc("agents.excellence", {}, ctx)).kind).toBe("hit");
+    for (let i = 0; i < 50 && seen.length === 0; i++) await Bun.sleep(10);
+    expect(seen[0]?.method).toBe("excellence.briefReady");
+    expect((seen[0]?.params as { brief: string }).brief).toContain("No services in scope");
+  });
+
+  test("a synthesis runner is handed to the brief; when it has no provider the deterministic brief stands", async () => {
+    const seen: { method: string; params: unknown }[] = [];
+    let asked = 0;
+    const runner: SynthesisRunner = {
+      run: async () => {
+        asked += 1;
+        return { ok: false, reason: "no_eligible_provider" };
+      },
+    };
+    const ctx = {
+      db: freshDb(),
+      notify: (method: string, p: unknown) => seen.push({ method, params: p }),
+      configDir: configDir(DECLARED),
+      runner,
+    };
+    expect((await dispatchAgentsRpc("agents.excellence", {}, ctx)).kind).toBe("hit");
+    for (let i = 0; i < 50 && seen.length === 0; i++) await Bun.sleep(10);
+    expect(asked).toBe(1);
+    expect(seen[0]?.method).toBe("excellence.briefReady");
+    expect((seen[0]?.params as { brief: string }).brief).toContain("- checkout");
   });
 });
