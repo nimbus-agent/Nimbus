@@ -4,6 +4,10 @@ import {
   type NimbusCostAzureConfig,
 } from "../config/cost-azure-toml.ts";
 import {
+  DEFAULT_COST_BIGQUERY_CONFIG,
+  type NimbusCostBigqueryConfig,
+} from "../config/cost-bigquery-toml.ts";
+import {
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
 } from "../config/cost-bitbucket-toml.ts";
@@ -20,6 +24,7 @@ import type { Syncable } from "../sync/types.ts";
 import { createAnthropicCostSyncable } from "./anthropic-cost-sync.ts";
 import { createAwsBillingCostSyncable } from "./aws-billing-cost-sync.ts";
 import { createAzureBillingCostSyncable } from "./azure-billing-cost-sync.ts";
+import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
 import { createGcpBillingCostSyncable } from "./gcp-billing-cost-sync.ts";
 import { createGithubBillingCostSyncable } from "./github-billing-cost-sync.ts";
@@ -47,6 +52,8 @@ export type FinopsSyncOptions = {
   readonly azure?: () => NimbusCostAzureConfig | null;
   /** `[cost.gcp]` (slice 13); absent or no export_table means no GCP cost sync. */
   readonly gcp?: () => NimbusCostGcpConfig | null;
+  /** `[cost.bigquery]` (Phase 8 S4a); absent or no projects means no BigQuery job attribution. */
+  readonly bigquery?: () => NimbusCostBigqueryConfig | null;
 };
 
 /**
@@ -87,5 +94,10 @@ export function registerFinopsSyncables(
   );
   scheduler.register(
     createGcpBillingCostSyncable({ gcp: finops?.gcp ?? (() => DEFAULT_COST_GCP_CONFIG) }),
+  );
+  scheduler.register(
+    createBigqueryJobsSyncable({
+      bigquery: finops?.bigquery ?? (() => DEFAULT_COST_BIGQUERY_CONFIG),
+    }),
   );
 }

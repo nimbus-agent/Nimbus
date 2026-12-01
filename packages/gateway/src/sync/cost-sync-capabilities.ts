@@ -27,6 +27,7 @@ export const COST_SYNC_SERVICES: ReadonlySet<string> = new Set([
   "aws_billing",
   "azure_billing",
   "gcp_billing",
+  "bigquery_jobs",
 ]);
 
 export interface CostSyncCapabilities {

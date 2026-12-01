@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  bigquery_jobs: m(
+    "BigQuery query attribution",
+    "cloud",
+    "Which dbt model, Airflow task or user ran your BigQuery queries (TiB billed per job, never money)",
+  ),
   bitbucket: m("Bitbucket", "code", "Atlassian's Git code hosting service"),
   bitbucket_billing: m(
     "Bitbucket Pipelines minutes",
