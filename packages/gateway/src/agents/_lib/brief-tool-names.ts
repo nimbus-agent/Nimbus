@@ -24,6 +24,7 @@ export const TOOL_NAME_BY_KIND: Readonly<Record<SynthInput["kind"], string>> = {
   changelog: "agents.changelog",
   standup: "agents.standup",
   oncall: "agents.oncall",
+  excellence: "agents.excellence",
   // Never sent anywhere: the briefing calls `synthesize` with no runner (OR-10-8), so no tool envelope exists.
   briefing: "agents.briefing",
   // Never sent anywhere either: an incident record is rendered with no runner (OR-10-8, I57 (a)).

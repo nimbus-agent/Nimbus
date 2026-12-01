@@ -71,7 +71,7 @@ describe("buildCatalogList", () => {
   test("lists every agent with visible from the snapshot", () => {
     const { db } = setup();
     const r = buildCatalogList({ ...EXTRAS, db, snapshot: snapshotOf('hide = ["decisions"]') });
-    expect(r.agents).toHaveLength(17);
+    expect(r.agents).toHaveLength(18);
     expect(r.agents.find((a) => a.name === "decisions")?.visible).toBe(false);
     expect(r.agents.find((a) => a.name === "oncall")?.visible).toBe(true);
     expect(r.visibility.basis).toBe("all");

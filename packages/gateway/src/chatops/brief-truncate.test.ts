@@ -319,6 +319,7 @@ describe("drift guard: every external agent name's real disclosures survive trun
     impact: "impact",
     janitor: "janitor",
     oncall: "oncall",
+    excellence: "excellence",
     ownership: "ownership",
     why: "why",
   });

@@ -20,6 +20,7 @@ import {
   renderChangelog,
   renderConflict,
   renderDecisions,
+  renderExcellence,
   renderExpert,
   renderGhost,
   renderGlossary,
@@ -163,6 +164,8 @@ function deterministicRender(brief: SynthInput, opts?: RenderOpts): string {
       return renderStandup(brief, opts);
     case brief.kind === "oncall":
       return renderOncall(brief, opts);
+    case brief.kind === "excellence":
+      return renderExcellence(brief, opts);
     case brief.kind === "briefing":
       return renderBriefing(brief, opts);
     case brief.kind === "incident":
