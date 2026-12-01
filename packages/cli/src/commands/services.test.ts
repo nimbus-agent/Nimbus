@@ -74,7 +74,7 @@ describe("parseServicesArgs", () => {
     for (const argv of [
       [],
       ["nope"],
-      ["list", "--source", "backstage"],
+      ["list", "--source", "cortex"],
       ["list", "--limit", "0"],
       ["list", "--owned-by"],
       ["list", "--wat"],
@@ -228,4 +228,25 @@ describe("runServicesWith", () => {
 
 test("runServicesCommand prints usage and exits 1 on bad input", async () => {
   await expect(runServicesCommand(["nope"])).rejects.toBeInstanceOf(CliExit);
+});
+
+describe("Backstage (Phase 8 S1c)", () => {
+  test("--source backstage parses", () => {
+    expect(parseServicesArgs(["list", "--source", "backstage"])).toEqual({
+      kind: "list",
+      declared: false,
+      source: "backstage",
+      json: false,
+    });
+  });
+
+  test("show prints the catalog_ref", async () => {
+    const s = sink();
+    await runServicesWith(
+      ipc({ service: { ...PAY, catalogRef: "component:default/pay-v2" } }),
+      { kind: "show", id: "pay", json: false },
+      s.sink,
+    );
+    expect(s.out.join("")).toContain("catalog_ref: component:default/pay-v2\n");
+  });
 });

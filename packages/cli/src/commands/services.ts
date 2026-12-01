@@ -9,10 +9,10 @@ import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export const SERVICES_USAGE =
-  "Usage: nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|catalog-info|CODEOWNERS] [--limit N] [--json]\n" +
+  "Usage: nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|backstage|catalog-info|CODEOWNERS] [--limit N] [--json]\n" +
   "       nimbus services show <id> [--json]";
 
-const SOURCES = ["nimbus.toml", "catalog-info", "CODEOWNERS"] as const;
+const SOURCES = ["nimbus.toml", "backstage", "catalog-info", "CODEOWNERS"] as const;
 type Source = (typeof SOURCES)[number];
 
 export type ServicesArgs =
@@ -43,6 +43,7 @@ type ServiceView = {
   owners: Sourced[];
   system: Sourced | null;
   lifecycle: Sourced | null;
+  catalogRef?: string | null;
   codeowners: string;
   notes: string[];
 };
@@ -143,6 +144,7 @@ function renderShow(v: ServiceView, sink: ServicesSink): void {
   for (const o of v.owners) lines.push(`owner: ${o.value} (${o.source})`);
   if (v.system !== null) lines.push(`system: ${v.system.value} (${v.system.source})`);
   if (v.lifecycle !== null) lines.push(`lifecycle: ${v.lifecycle.value} (${v.lifecycle.source})`);
+  if (v.catalogRef != null) lines.push(`catalog_ref: ${v.catalogRef}`);
   for (const r of v.repos) lines.push(`repo: ${r}`);
   lines.push(`codeowners: ${v.codeowners}`);
   for (const n of v.notes) lines.push(`note: ${n}`);

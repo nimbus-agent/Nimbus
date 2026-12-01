@@ -98,7 +98,7 @@ describe("services.list", () => {
       { ownedBy: "" },
       { ownedBy: 3 },
       { declared: "yes" },
-      { source: "backstage" },
+      { source: "cortex" },
       { limit: 0 },
       { limit: 1001 },
       { limit: 1.5 },

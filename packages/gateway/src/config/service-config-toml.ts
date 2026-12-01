@@ -10,6 +10,7 @@ import {
   parseDoraRepoUrn,
   type ServiceConfig,
 } from "../metrics/dora-config.ts";
+import { normalizeCatalogRef } from "../servicecatalog/catalog-ref.ts";
 import { assertLayersReadable, layeredConfigText } from "./layered-config.ts";
 import {
   isTableHeader,
@@ -35,6 +36,7 @@ const SERVICE_CONFIG_KNOWN_KEYS: ReadonlySet<string> = new Set([
   "chat_aliases",
   "argocd_apps",
   "feature_flags",
+  "catalog_ref",
 ]);
 
 function materializeDeployWorkflowPattern(
@@ -173,6 +175,15 @@ function materializeBindingList(
  * IC4's cascade reads it, IC2 only stores it). A dangling `depends_on` target is not an error here: the two
  * tables are merged later, and the merge warns.
  */
+/** `catalog_ref = "[kind:][namespace/]name"` (Phase 8 S1c), normalized; absent is null. */
+function materializeCatalogRef(kv: Record<string, string>, label: string): string | null {
+  const raw = kv["catalog_ref"];
+  if (raw === undefined) return null;
+  const ref = normalizeCatalogRef(parseString(raw));
+  if (ref === null) throw new Error(`${label}.catalog_ref must be [kind:][namespace/]name`);
+  return ref;
+}
+
 function materializeBindings(
   kv: Record<string, string>,
   blockLabel: string,
@@ -186,9 +197,11 @@ function materializeBindings(
   | "chatAliases"
   | "argocdApps"
   | "featureFlags"
+  | "catalogRef"
 > {
   const label = `[${blockLabel}.${serviceId}]`;
   return {
+    catalogRef: materializeCatalogRef(kv, label),
     jsmAlertTags: materializeBindingList(kv, "jsm_alert_tags", label, (tag) => {
       if (tag.length > MAX_JSM_TAG_CHARS) {
         throw new Error(
