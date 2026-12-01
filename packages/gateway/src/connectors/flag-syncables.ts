@@ -23,7 +23,10 @@ export function registerFlagSyncables(
     }),
   );
   scheduler.register(
-    createFlagsmithSyncable({ ensureFlagsmithMcpRunning: ensurePhase3BundleRunning }),
+    createFlagsmithSyncable({
+      ensureFlagsmithMcpRunning: ensurePhase3BundleRunning,
+      catalog: true,
+    }),
   );
   scheduler.register(
     createUnleashSyncable({

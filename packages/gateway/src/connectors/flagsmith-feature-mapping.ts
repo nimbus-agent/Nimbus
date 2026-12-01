@@ -10,6 +10,8 @@ export interface FlagsmithMappingContext {
   readonly syncedAt: number;
   /** Per feature id: the latest environment feature-state `updated_at` and its environments. */
   readonly changes?: ReadonlyMap<number, FlagChange>;
+  /** Per feature id: on/off per environment name, present only when every environment was read (S2b). */
+  readonly envStates?: ReadonlyMap<number, Readonly<Record<string, boolean>>>;
 }
 
 export type FlagsmithMappedRow = MappedRow<"flagsmith", "feature_flag", string>;
@@ -71,6 +73,7 @@ export function mapFlagsmithFeatureToItem(
   const createdAtMs = parseIsoMs(row["created_date"]);
   const featureId = row["id"];
   const change = typeof featureId === "number" ? ctx.changes?.get(featureId) : undefined;
+  const envStates = typeof featureId === "number" ? ctx.envStates?.get(featureId) : undefined;
 
   const modifiedAt = createdAtMs ?? ctx.syncedAt;
   const canonicalUrl = featureUrl(ctx.apiBase, ctx.projectId);
@@ -91,6 +94,7 @@ export function mapFlagsmithFeatureToItem(
     created_at: createdAtMs,
     updated_at: change?.updatedAtMs ?? null,
     environments: change?.environments ?? [],
+    ...(envStates === undefined ? {} : { env_states: envStates }),
     canonical_url: canonicalUrl,
   };
 

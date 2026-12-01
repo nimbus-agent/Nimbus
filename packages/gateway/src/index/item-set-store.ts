@@ -21,6 +21,7 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   backstage: ["catalog_entity"],
   // Phase 8 S2b: a project's segments and experiments, pruned per project only after a complete read.
   launchdarkly: ["segment", "experiment"],
+  flagsmith: ["environment", "segment"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */

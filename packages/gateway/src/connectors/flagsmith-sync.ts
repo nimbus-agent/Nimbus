@@ -7,6 +7,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { type FlagChange, optionalRead, recordFlagChange } from "./flag-change.ts";
+import { runFlagsmithCatalogPass } from "./flagsmith-catalog.ts";
 import { mapFlagsmithFeatureToItem } from "./flagsmith-feature-mapping.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -32,6 +33,8 @@ function pass1Cursor(): string {
 
 export type FlagsmithSyncableOptions = {
   ensureFlagsmithMcpRunning: () => Promise<void>;
+  /** Phase 8 S2b: also index environments and segments (production registration sets it). */
+  catalog?: boolean;
 };
 
 interface FlagsmithCreds {
@@ -136,6 +139,15 @@ function extractFeaturesPage(parsed: unknown): { features: unknown[]; hasNext: b
 interface FlagsmithEnvironment {
   readonly apiKey: string;
   readonly name: string;
+  readonly id: number | null;
+  readonly description: string | null;
+}
+
+/** A list page's rows: a bare array (Flagsmith v1) or `{ results: [...] }`; anything else is null. */
+function pageRows(parsed: unknown): unknown[] | null {
+  if (Array.isArray(parsed)) return parsed;
+  const results = asRecord(parsed)?.["results"];
+  return Array.isArray(results) ? results : null;
 }
 
 /** A page-number list's next page exists while `next` is set (a bare array is one page). */
@@ -144,36 +156,51 @@ function hasNextPage(parsed: unknown): boolean {
   return next !== null && next !== undefined;
 }
 
+/**
+ * The project's environments (at most FLAGSMITH_MAX_ENVIRONMENTS). `complete` is true only when every
+ * page read and validated, the list ended within the cap, and no environment was skipped (an unnamed
+ * or keyless one) — the condition for pruning environments and for writing `env_states`.
+ */
 async function listEnvironments(
   ctx: SyncContext,
   creds: FlagsmithCreds,
   projectId: number,
-): Promise<{ envs: FlagsmithEnvironment[]; bytes: number }> {
+): Promise<{ envs: FlagsmithEnvironment[]; complete: boolean; bytes: number }> {
   const envs: FlagsmithEnvironment[] = [];
   let bytes = 0;
-  for (
-    let page = 1;
-    envs.length < FLAGSMITH_MAX_ENVIRONMENTS && page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT;
-    page += 1
-  ) {
+  let seen = 0;
+  for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
     const params = new URLSearchParams({ project: String(projectId), page: String(page) });
     const read = () => fsGet(ctx, creds, `/environments/?${params.toString()}`);
     const outcome = await optionalRead(read); // NOSONAR S9382: page by page through the shared Flagsmith rate limiter, until FLAGSMITH_MAX_ENVIRONMENTS
     bytes += outcome.bytes;
-    if (outcome.kind !== "ok") break;
-    for (const e of extractArray(outcome.parsed)) {
-      const row = asRecord(e);
-      const apiKey = row === undefined ? undefined : stringField(row, "api_key");
-      if (row === undefined || apiKey === undefined || apiKey === "") continue;
-      const name = stringField(row, "name");
-      // An unnamed environment is skipped: its only other label is its key, which is never stored.
-      if (name === undefined || name === "") continue;
-      envs.push({ apiKey, name });
-      if (envs.length === FLAGSMITH_MAX_ENVIRONMENTS) break;
+    const rows = outcome.kind === "ok" ? pageRows(outcome.parsed) : null;
+    if (rows === null) return { envs, complete: false, bytes };
+    for (const e of rows) {
+      seen += 1;
+      const env = environmentOf(e);
+      if (env !== null && envs.length < FLAGSMITH_MAX_ENVIRONMENTS) envs.push(env);
     }
-    if (!hasNextPage(outcome.parsed)) break;
+    if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) {
+      return { envs, complete: seen === envs.length, bytes };
+    }
   }
-  return { envs, bytes };
+  return { envs, complete: false, bytes };
+}
+
+function environmentOf(e: unknown): FlagsmithEnvironment | null {
+  const row = asRecord(e);
+  const apiKey = row === undefined ? undefined : stringField(row, "api_key");
+  if (row === undefined || apiKey === undefined || apiKey === "") return null;
+  const name = stringField(row, "name");
+  // An unnamed environment is skipped: its only other label is its key, which is never stored.
+  if (name === undefined || name === "") return null;
+  return {
+    apiKey,
+    name,
+    id: numberField(row, "id") ?? null,
+    description: stringField(row, "description") ?? null,
+  };
 }
 
 /**
@@ -187,25 +214,32 @@ async function readChanges(
   ctx: SyncContext,
   creds: FlagsmithCreds,
   projectId: number,
-): Promise<{ changes: Map<number, FlagChange>; bytes: number }> {
+): Promise<ProjectChanges> {
   const changes = new Map<number, FlagChange>();
   const listed = await listEnvironments(ctx, creds, projectId);
   let bytes = listed.bytes;
+  const enabled = new Map<number, Record<string, boolean>>();
+  let statesComplete = listed.complete && listed.envs.length > 0;
   for (const env of listed.envs) {
+    let envComplete = false;
     const base = `/environments/${encodeURIComponent(env.apiKey)}/featurestates/`;
     for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
       const query = `?page=${String(page)}`;
       const logged = `/environments/<key>/featurestates/${query}`;
       const outcome = await optionalRead(() => fsGet(ctx, creds, `${base}${query}`, logged)); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
       bytes += outcome.bytes;
-      if (outcome.kind !== "ok") break;
-      for (const s of extractArray(outcome.parsed)) {
+      const rows = outcome.kind === "ok" ? pageRows(outcome.parsed) : null;
+      if (rows === null) break;
+      for (const s of rows) {
         const row = asRecord(s);
         if (row === undefined) continue;
         const feature = row["feature"];
         const override =
           (row["identity"] ?? null) !== null || (row["feature_segment"] ?? null) !== null;
         if (typeof feature !== "number" || override) continue;
+        if (typeof row["enabled"] === "boolean") {
+          enabled.set(feature, { ...enabled.get(feature), [env.name]: row["enabled"] });
+        }
         const at = row["updated_at"];
         recordFlagChange(
           changes,
@@ -214,11 +248,31 @@ async function readChanges(
           typeof at === "string" ? Date.parse(at) : null,
         );
       }
-      if (!hasNextPage(outcome.parsed)) break;
+      if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) {
+        envComplete = true;
+        break;
+      }
+    }
+    statesComplete &&= envComplete;
+  }
+  // A flag's `env_states` only when every environment was read in full and gave it a boolean.
+  const envStates = new Map<number, Record<string, boolean>>();
+  if (statesComplete) {
+    for (const [feature, states] of enabled) {
+      if (listed.envs.every((e) => typeof states[e.name] === "boolean"))
+        envStates.set(feature, states);
     }
   }
-  return { changes, bytes };
+  return { changes, envStates, envs: listed.envs, envsComplete: listed.complete, bytes };
 }
+
+type ProjectChanges = {
+  changes: Map<number, FlagChange>;
+  envStates: Map<number, Record<string, boolean>>;
+  envs: FlagsmithEnvironment[];
+  envsComplete: boolean;
+  bytes: number;
+};
 
 function upsertFeatures(
   ctx: SyncContext,
@@ -227,7 +281,7 @@ function upsertFeatures(
   tagMap: Record<number, string>,
   features: readonly unknown[],
   now: number,
-  changes: ReadonlyMap<number, FlagChange>,
+  read: ProjectChanges,
 ): number {
   return upsertMapped(ctx, features, (f) =>
     mapFlagsmithFeatureToItem(f, {
@@ -236,7 +290,8 @@ function upsertFeatures(
       projectName: project.name,
       tagMap,
       syncedAt: now,
-      changes,
+      changes: read.changes,
+      envStates: read.envStates,
     }),
   );
 }
@@ -258,6 +313,7 @@ async function syncProjectFeatures(
   creds: FlagsmithCreds,
   project: FlagsmithProject,
   now: number,
+  catalog: boolean,
 ): Promise<{ upserted: number; bytes: number }> {
   let upserted = 0;
   let bytes = 0;
@@ -275,10 +331,22 @@ async function syncProjectFeatures(
       break;
     }
     const { features, hasNext } = extractFeaturesPage(outcome.parsed);
-    upserted += upsertFeatures(ctx, creds, project, tagMap, features, now, read.changes);
+    upserted += upsertFeatures(ctx, creds, project, tagMap, features, now, read);
     if (!hasNext || features.length < PAGE_SIZE) {
       break;
     }
+  }
+  if (catalog) {
+    const c = await runFlagsmithCatalogPass(ctx, {
+      get: (path) => fsGet(ctx, creds, path),
+      project,
+      environments: read.envs.flatMap((e) =>
+        e.id === null ? [] : [{ id: e.id, name: e.name, description: e.description }],
+      ),
+      environmentsComplete: read.envsComplete && read.envs.every((e) => e.id !== null),
+    });
+    upserted += c.upserted;
+    bytes += c.bytes;
   }
   return { upserted, bytes };
 }
@@ -307,7 +375,13 @@ export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Sync
       const now = Date.now();
       let totalUpserted = 0;
       for (const project of resolved.projects) {
-        const result = await syncProjectFeatures(ctx, creds, project, now); // NOSONAR S9382: one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped
+        const result = await syncProjectFeatures(
+          ctx,
+          creds,
+          project,
+          now,
+          options.catalog === true,
+        ); // NOSONAR S9382: one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped
         totalUpserted += result.upserted;
         totalBytes += result.bytes;
       }
