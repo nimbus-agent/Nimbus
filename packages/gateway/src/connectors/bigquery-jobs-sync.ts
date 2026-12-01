@@ -117,7 +117,8 @@ type MonthDeps = {
 
 /** One project's month: the query, the mapped lines, the write; a failed scan is recorded for the back-off. */
 async function syncMonth(m: MonthDeps, project: string, month: string): Promise<CostMonthOutcome> {
-  const failed = (m.failedScan[project] ??= {});
+  const failed = m.failedScan[project] ?? {};
+  m.failedScan[project] = failed;
   const failedDay = own(failed, month);
   if (!scanDue(failedDay, month, m.today)) {
     return {
