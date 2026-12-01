@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796097700723,
+  "lastUpdate": 1796100232914,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "351572970cf90b541a1addcc98930aeef0a72c7a",
-          "message": "feat(index): readers answer from the contract and disclose what they cannot (index lane A2) (#1634)\n\nSecond of three PRs for the index lane contract, pre-S3 item A. #1632\nmade every CI, PR and git-commit writer emit one canonical metadata\nshape. This PR moves the remaining readers onto that shape and makes\nthem say when the index cannot answer, rather than reporting a clean\nzero. It also fixes four writer defects that A1's review found.\n\n## User-visible changes\n\n- **`ci_not_evaluable`** is a new gap. It never changes a verdict and no\ncount moves.\n- **`nimbus deploy preflight`** reports it on `failing_ci_runs` when the\nservice is bound to a CI provider the check cannot judge: Jenkins\nrecords no branch, CircleCI has no pass/fail signal, and Bitbucket has\nno CI runs at all.\n- **DORA** reports it for CircleCI and Bitbucket on deploy frequency,\nlead time and change failure rate.\n- One helper, `metrics/ci-evaluability.ts`, derives both lists from A1's\ncontract tables, so the two cannot drift apart.\n- **`nimbus stats pr-merges`** counts GitLab merges beside GitHub ones.\n- A new gap, `incomplete_merge_data`, is reported whenever a GitLab or\nBitbucket repo is bound.\n- `github_only_merge_data` is no longer emitted. It stays in the type\nand in the OpenAPI enum, so a consumer that matches on it does not\nbreak.\n- **`nimbus pre-mortem`** names the forge whose pull requests have no\ntiming data, and why. A still-open GitHub PR is not told to re-sync.\n- **`nimbus negotiate`** discloses how many authored PRs have a known\nmerge status: \"merge status known for N/M\".\n- **`nimbus expert`**'s commit-authorship lane read an item type no\nwriter ever produced. It now reads local git commits from `gitAware`\nfilesystem roots. When there are none, or none has a resolved author, it\nreports a `missing_entity_type` or `missing_user_identity` gap.\n- **`nimbus oncall`**'s change-lane gap now names the real limit: only\nthe GitHub connector records the merge commit that the deployment-to-PR\nmatch needs.\n\n## Writer fixes\n\n- `merged` is no longer written when a PR's state is unknown.\n- A GitLab merge request is credited to its author, taken from the\n`opened` event or a targeted fetch, never to whoever last approved or\nmerged it. Existing rows lose a wrongly credited author until the real\none is known.\n- A CI run synced while still running is rewritten once it finishes,\nusing the run lists each sync already fetches, so no request is added.\n- Preflight and DORA match on the canonical `head_sha`. They fall back\nto the raw `headSha` key only for rows written before A1, which have no\n`meta_v`.\n\n## Review notes\n\n- Every `ci_run`, `pr` and `git_commit` row a test inserts now gets its\nmetadata from the real writer mapper. The exceptions are deliberate\nlegacy or defensive shapes, and each says so in a comment.\n- No DORA expected number changed, and the payment-service preflight\nenvelope is unchanged.\n- The final review caught one regression the plan would have shipped.\nGitLab's events API only returns the user's own events, so a merge\nrequest the user only reviewed never gets a state. Leaving those rows\nunversioned would have kept `nimbus index rebody` re-syncing GitLab\nforever, the same trap A1 avoided for `ci_run`. They are now versioned,\nand a test shows they are not counted as pending.\n- OpenAPI enums only gained values: `ci_not_evaluable` on the preflight,\nDORA and stats gap enums, and `incomplete_merge_data` on stats. No user\naction is required, so this is not a breaking change.\n- The lane census rose from 88 to 94 unmatched reads. Every new entry is\na read of a key that a writer emits through the A1 builders, which the\ncensus cannot see yet. PR A3 teaches it the contract tables and turns it\ninto a gate.\n\n## Verification\n\n- `bun test packages/gateway packages/cli scripts`, the exact CI paths:\n27,942 pass, 97 skip, 0 fail.\n- `bun run preflight:fast` passes. That covers typecheck,\n`typecheck:tests`, Biome, markdown lint and every static audit,\nincluding boundaries, invariants and doc refs.\n- `audit:platform-test-gaps`: 34 changed test files, and every test in\nthem runs on win32.\n\nNo migration, no new invariant, no new egress class.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Merge reporting includes GitLab merge requests with available\ntimestamps and discloses incomplete merge data where timestamps are\nunavailable.\n* Negotiation summaries show merge-status coverage when some authored\npull requests have unknown merge status.\n* Preflight and DORA reports disclose when bound CI providers cannot be\nevaluated, without changing findings or verdicts.\n* Expert reports use locally indexed commits as authorship evidence, and\npre-mortem reports explain provider-specific review-timing gaps.\n\n* **Bug Fixes**\n* In-progress CI runs are refreshed on later syncs, and GitLab\nmerge-request authorship is more accurately preserved.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-09T03:41:56Z",
-          "tree_id": "ed2179a33413b57c3aec44a04b1a056f06d2ebd6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/351572970cf90b541a1addcc98930aeef0a72c7a"
-        },
-        "date": 1791517913794,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 256.1472959999981,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 261.19091584999984,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.66124775000026,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2cec5b4846cbf775ccee3408f4e14597c0606d4b",
+          "message": "feat: who owns this file — CODEOWNERS and the service's team in nimbus owners and nimbus ask (Phase 8 S1d-2) (#2270)\n\nPhase 8 S1d-2: \"who owns this file?\", answered from local data.\n\n**What you can do now:**\n- `nimbus owners <file or directory>` shows a new `### CODEOWNERS`\nsection after the blame ranking: the owners the repository's CODEOWNERS\nassigns, with the rule's line, read in the forge's own dialect.\n- The `Rolls up to service` line now names that service's owners and\nwhere each came from.\n- When there is no CODEOWNERS answer it says why, never \"unowned\":\n  - no matching rule, or explicitly unowned;\n  - the repository has no CODEOWNERS;\n  - not fetched yet;\n- a repository no declared service lists, whose files are never fetched;\n  - could not be fetched;\n  - a Bitbucket repository;\n  - no repository known for the root.\n- A repository bound to several services lists them all instead of\nnaming the first (spec Q5).\n- `nimbus ask \"who owns <file>?\"` answers from the same lookup through\nthe new read-only `who_owns` tool.\n- The blame ranking is unchanged. Its note, and negotiate's disclosure,\nnow say CODEOWNERS and on-call rotations are not factored into the\nranking, instead of \"there is no CODEOWNERS\".\n\n**How:**\n- `servicecatalog/file-owner-lookup.ts` resolves path → root →\nrepository (`repoUrnForRoot`, the repo entity's `external_id`) →\neffective CODEOWNERS, via `ownersForPathWithLines`. It then finds the\nservice (`servicesForRoot`) and that service's owners from the S1d-1\nservice view.\n- `who_owns` is wrapped by `wrapToolForLlm` (I11), withheld at a point\nin time, and has no HITL type. It shortens e-mail addresses to the part\nbefore the @, as `oncall_now` does, and its note tells the model so. It\nis offered only where the Mastra agent runs, i.e. with a remote model\nvendor, again like `oncall_now`.\n- To make room in baselined files, the agents' constant instruction text\nmoved verbatim to `engine/agent-tool-guidance.ts`. `gateway-main.ts` is\nunchanged in length.\n\n**Ruling:** no `team` graph nodes yet. Nothing traverses teams; a later\nslice can add them from the same lookup.\n\n**Final review (opus), all fixed test-first:**\n- A directory was matched as a file.\n- `not_fetched` promised a fetch that would never happen for an unbound\nrepository; it is now `not_bound`.\n- `no_repo` overstated what is known.\n- The docs omitted the remote-vendor bound.\n- Two docs still said there is no CODEOWNERS.\n- (Found myself, spec Q5) a repository bound to several services picked\nthe first.\n\n**Deferred minors:**\n- A multi-section GitLab answer cites only one rule line.\n- The fetch-failed detail picks the first unreadable row in path order,\nnot search order.\n- The demo-tour capture fixture still holds the old note text; nothing\npins it.\n- A file with no blame entity is matched as a directory.\n\n**Not built yet:** the `paths = [...]` key that would resolve a monorepo\nfile to one of several services.\n\n`bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus owners` now reports matching CODEOWNERS rules and service\nowners for files and directories, including when ownership is\nunavailable or ambiguous.\n* `nimbus ask` can answer file ownership questions using the same\nlookup, with authorship information where available.\n* **Documentation**\n* Updated command guidance, architecture notes, and release\ndocumentation to describe the ownership lookup and clarify that\nauthorship-based rankings do not incorporate CODEOWNERS, review, or\non-call data.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T04:35:21Z",
+          "tree_id": "1d8f37205d0588fefbe5be0c6aa7eddfdc625f44",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2cec5b4846cbf775ccee3408f4e14597c0606d4b"
+        },
+        "date": 1796100228730,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.89382754999897,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.7922617500015,
             "unit": "ms"
           }
         ]
