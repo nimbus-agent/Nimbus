@@ -80,6 +80,7 @@ export const SHARED_CREDENTIAL_GRANTS = {
   aws_billing: ["aws"],
   azure_billing: ["azure"],
   gcp_billing: ["gcp"],
+  bigquery_jobs: ["gcp"],
   athena: ["aws"],
   cloudwatch: ["aws"],
   sagemaker: ["aws"],

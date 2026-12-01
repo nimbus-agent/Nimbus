@@ -89,7 +89,10 @@ function unregisterConnectorFromSyncScheduler(
   if (id === "jenkins") syncScheduler.unregister("jenkins_billing");
   if (id === "aws") syncScheduler.unregister("aws_billing");
   if (id === "azure") syncScheduler.unregister("azure_billing");
-  if (id === "gcp") syncScheduler.unregister("gcp_billing");
+  if (id === "gcp") {
+    syncScheduler.unregister("gcp_billing");
+    syncScheduler.unregister("bigquery_jobs");
+  }
   syncScheduler.unregister(id);
 }
 
@@ -111,7 +114,10 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
   // Phase 7 slice 12a: the Azure cost lines go with the Azure connector.
   if (id === "azure") itemsDeleted += localIndex.removeConnectorIndexData("azure_billing");
   // Phase 7 slice 13: the GCP cost lines go with the GCP connector.
-  if (id === "gcp") itemsDeleted += localIndex.removeConnectorIndexData("gcp_billing");
+  if (id === "gcp") {
+    itemsDeleted += localIndex.removeConnectorIndexData("gcp_billing");
+    itemsDeleted += localIndex.removeConnectorIndexData("bigquery_jobs");
+  }
   itemsDeleted += localIndex.removeConnectorIndexData(id);
   return itemsDeleted;
 }
