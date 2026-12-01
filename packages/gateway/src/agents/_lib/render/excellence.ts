@@ -21,7 +21,8 @@ function servicesSection(b: ExcellenceBrief): string[] {
   const rows = b.services.map((s) => {
     const owners = s.owners.map((o) => `${o.value} (${o.source})`).join(", ");
     const tag = s.declared ? "" : " (catalog only)";
-    return `- ${s.id}${tag}${owners === "" ? "" : ` — ${owners}`}`;
+    const ownerText = owners === "" ? "" : ` — ${owners}`;
+    return `- ${s.id}${tag}${ownerText}`;
   });
   return ["## Services", "", ...(rows.length === 0 ? ["_No services in scope._"] : rows), ""];
 }

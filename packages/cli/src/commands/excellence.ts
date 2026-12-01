@@ -64,9 +64,11 @@ export function fetchExcellenceBrief(params: ExcellenceFetchParams) {
 /** Testability seam (no `mock.module`). */
 export type ExcellenceCommandDeps = { fetchBrief: typeof fetchExcellenceBrief };
 
+const DEFAULT_EXCELLENCE_DEPS: ExcellenceCommandDeps = { fetchBrief: fetchExcellenceBrief };
+
 export async function runExcellenceCommand(
   args: string[],
-  deps: ExcellenceCommandDeps = { fetchBrief: fetchExcellenceBrief },
+  deps: ExcellenceCommandDeps = DEFAULT_EXCELLENCE_DEPS,
 ): Promise<void> {
   const parsed = parseExcellenceArgs(args);
   const params: ExcellenceFetchParams = { windowDays: parsed.windowDays };

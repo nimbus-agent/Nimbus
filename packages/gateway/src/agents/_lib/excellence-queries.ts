@@ -93,6 +93,18 @@ export function resolveScope(
   return { services, declared };
 }
 
+/** Code-unit order (the default `.sort()` order), stated explicitly. */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+/** A lane's count: the sample when there is one, else null when unmeasurable, else 0. */
+function countOrNull(sample: number, gap: string | null): number | null {
+  if (sample > 0) return sample;
+  return gap !== null && UNMEASURABLE.has(gap) ? null : 0;
+}
+
 function changeRow(db: Database, cfg: ServiceConfig, now: number, windowMs: number): ChangeRow {
   const prPoint = computeStatsSeries(db, cfg, "pr-merges", now, windowMs, windowMs).points[0];
   const deploy = deploymentFrequency(db, cfg, now, windowMs);
@@ -102,14 +114,9 @@ function changeRow(db: Database, cfg: ServiceConfig, now: number, windowMs: numb
     return {
       id: cfg.serviceId,
       kind: "active",
-      prs: prSample > 0 ? prSample : prGap !== null && UNMEASURABLE.has(prGap) ? null : 0,
+      prs: countOrNull(prSample, prGap),
       prGap,
-      deploys:
-        deploy.sample > 0
-          ? deploy.sample
-          : deploy.gap !== null && UNMEASURABLE.has(deploy.gap)
-            ? null
-            : 0,
+      deploys: countOrNull(deploy.sample, deploy.gap),
       deployGap: deploy.gap,
       total: prSample + deploy.sample,
     };
@@ -132,7 +139,7 @@ export function changeLane(
   const rows = declared.map((c) => changeRow(db, c, now, windowMs));
   const top = rows
     .flatMap((r) => (r.kind === "active" ? [r] : []))
-    .sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .sort((a, b) => b.total - a.total || compareCodeUnits(a.id, b.id))
     .slice(0, 3)
     .map((r) => r.id);
   return { rows, top };
@@ -172,7 +179,7 @@ export function flagsLane(
   const bindings = declared.flatMap((c) => c.featureFlags);
   if (bindings.length === 0) return { kind: "unbound" };
   const rows = selectFlagRows(db, { bindings });
-  const providers = [...new Set(bindings.map((b) => b.service))].sort();
+  const providers = [...new Set(bindings.map((b) => b.service))].sort(compareCodeUnits);
   const withRows = new Set(rows.map((r) => r.service));
   const empty = providers.filter((p) => !withRows.has(p));
   const unsynced = empty.filter((p) => !isSynced(db, p));
@@ -184,10 +191,10 @@ export function flagsLane(
   const emptyBindings = declared.flatMap((c) =>
     c.featureFlags
       .filter((b) => withRows.has(b.service) && selectFlagRows(db, { bindings: [b] }).length === 0)
-      .map(
-        (b) =>
-          `${c.serviceId}: ${b.service}:${b.project}${b.flag === null ? "" : `:${b.flag}`} matches no indexed flag`,
-      ),
+      .map((b) => {
+        const flag = b.flag === null ? "" : `:${b.flag}`;
+        return `${c.serviceId}: ${b.service}:${b.project}${flag} matches no indexed flag`;
+      }),
   );
   const report = buildFlagsReport(rows, now, staleAfterDays);
   return {
