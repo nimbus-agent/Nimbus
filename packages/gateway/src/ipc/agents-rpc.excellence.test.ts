@@ -82,7 +82,9 @@ describe("dispatchAgentsRpc — agents.excellence", () => {
     expect((await dispatchAgentsRpc("agents.excellence", {}, ctx)).kind).toBe("hit");
     for (let i = 0; i < 50 && seen.length === 0; i++) await Bun.sleep(10);
     expect(seen[0]?.method).toBe("excellence.briefReady");
-    expect((seen[0]?.params as { brief: string }).brief).toContain("No services in scope");
+    expect((seen[0]?.params as { brief: string } | undefined)?.brief).toContain(
+      "No services in scope",
+    );
   });
 
   test("a synthesis runner is handed to the brief; when it has no provider the deterministic brief stands", async () => {
@@ -104,6 +106,6 @@ describe("dispatchAgentsRpc — agents.excellence", () => {
     for (let i = 0; i < 50 && seen.length === 0; i++) await Bun.sleep(10);
     expect(asked).toBe(1);
     expect(seen[0]?.method).toBe("excellence.briefReady");
-    expect((seen[0]?.params as { brief: string }).brief).toContain("- checkout");
+    expect((seen[0]?.params as { brief: string } | undefined)?.brief).toContain("- checkout");
   });
 });
