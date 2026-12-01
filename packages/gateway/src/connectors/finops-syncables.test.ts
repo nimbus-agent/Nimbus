@@ -38,6 +38,7 @@ describe("registerFinopsSyncables", () => {
       "gcp_billing",
       "bigquery_jobs",
       "snowflake_usage",
+      "databricks_usage",
     ]);
   });
 
@@ -53,6 +54,7 @@ describe("registerFinopsSyncables", () => {
       "gcp_billing",
       "bigquery_jobs",
       "snowflake_usage",
+      "databricks_usage",
     ]) {
       const r = await byId.get(id)?.sync(ctx, null);
       expect(r?.itemsUpserted ?? 0).toBe(0);

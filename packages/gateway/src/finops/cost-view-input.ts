@@ -78,6 +78,7 @@ function chooseSources(
 export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
   "bigquery_jobs",
   "snowflake_usage",
+  "databricks_usage",
 ]);
 
 export const CLOUD_SYNC_SOURCES: ReadonlySet<string> = new Set([

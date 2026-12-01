@@ -25,6 +25,7 @@ export const COST_SYNC_CURSOR_PREFIXES = Object.freeze({
   gcp_billing: "nimbus-gcb1:",
   bigquery_jobs: "nimbus-bqj1:",
   snowflake_usage: "nimbus-sfu1:",
+  databricks_usage: "nimbus-dbu1:",
 } as const);
 export type CostSyncServiceId = keyof typeof COST_SYNC_CURSOR_PREFIXES;
 

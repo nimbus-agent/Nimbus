@@ -33,6 +33,7 @@ describe("[cost] config", () => {
       gcp: { exportTables: [], maxBytesBilled: 53_687_091_200 },
       bigquery: { projects: [], region: "us", pricePerTib: 6.25, maxBytesBilled: 53_687_091_200 },
       snowflake: { warehouse: null, role: null, creditPriceUsd: null },
+      databricks: { warehouseId: null },
       gitlab: { groups: [], ratePerMinute: null, currency: "USD", runnerRates: [] },
       bitbucket: { workspaces: [], ratePerMinute: null, currency: "USD", sizeRates: [] },
       jenkins: {

@@ -97,6 +97,7 @@ function unregisterConnectorFromSyncScheduler(
     syncScheduler.unregister("bigquery_jobs");
   }
   if (id === "snowflake") syncScheduler.unregister("snowflake_usage");
+  if (id === "databricks") syncScheduler.unregister("databricks_usage");
   syncScheduler.unregister(id);
 }
 
@@ -124,6 +125,8 @@ function removeConnectorIndexEntries(localIndex: LocalIndex, id: string): number
   }
   // Phase 8 S4b: the Snowflake usage lines go with the Snowflake connector (its keys are in snowflake's manifest).
   if (id === "snowflake") itemsDeleted += localIndex.removeConnectorIndexData("snowflake_usage");
+  // Phase 8 S4c: the Databricks usage lines go with the Databricks connector.
+  if (id === "databricks") itemsDeleted += localIndex.removeConnectorIndexData("databricks_usage");
   itemsDeleted += localIndex.removeConnectorIndexData(id);
   return itemsDeleted;
 }
@@ -248,6 +251,7 @@ export async function resumePendingRemovals(
       }
       if (serviceId === "snowflake_usage") await clearSnowflakeUsageVaultKeys(vault); // NOSONAR S9382: sequential by design, as above
       if (serviceId === "snowflake") localIndex.removeConnectorIndexData("snowflake_usage");
+      if (serviceId === "databricks") localIndex.removeConnectorIndexData("databricks_usage");
       clearRemoveIntent(db, serviceId);
       completed.push(serviceId);
     } catch {

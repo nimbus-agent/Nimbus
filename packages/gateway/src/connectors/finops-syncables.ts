@@ -11,6 +11,10 @@ import {
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
 } from "../config/cost-bitbucket-toml.ts";
+import {
+  DEFAULT_COST_DATABRICKS_CONFIG,
+  type NimbusCostDatabricksConfig,
+} from "../config/cost-databricks-toml.ts";
 import { DEFAULT_COST_GCP_CONFIG, type NimbusCostGcpConfig } from "../config/cost-gcp-toml.ts";
 import {
   DEFAULT_COST_GITLAB_CONFIG,
@@ -30,6 +34,7 @@ import { createAwsBillingCostSyncable } from "./aws-billing-cost-sync.ts";
 import { createAzureBillingCostSyncable } from "./azure-billing-cost-sync.ts";
 import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
+import { createDatabricksUsageSyncable } from "./databricks-usage-sync.ts";
 import { createGcpBillingCostSyncable } from "./gcp-billing-cost-sync.ts";
 import { createGithubBillingCostSyncable } from "./github-billing-cost-sync.ts";
 import { createGitlabCostSyncable } from "./gitlab-cost-sync.ts";
@@ -61,6 +66,8 @@ export type FinopsSyncOptions = {
   readonly bigquery?: () => NimbusCostBigqueryConfig | null;
   /** `[cost.snowflake]` (Phase 8 S4b); absent or no warehouse means no Snowflake usage attribution. */
   readonly snowflake?: () => NimbusCostSnowflakeConfig | null;
+  /** `[cost.databricks]` (Phase 8 S4c); absent or no warehouse_id means no Databricks usage attribution. */
+  readonly databricks?: () => NimbusCostDatabricksConfig | null;
 };
 
 /**
@@ -110,6 +117,11 @@ export function registerFinopsSyncables(
   scheduler.register(
     createSnowflakeUsageSyncable({
       snowflake: finops?.snowflake ?? (() => DEFAULT_COST_SNOWFLAKE_CONFIG),
+    }),
+  );
+  scheduler.register(
+    createDatabricksUsageSyncable({
+      databricks: finops?.databricks ?? (() => DEFAULT_COST_DATABRICKS_CONFIG),
     }),
   );
 }
