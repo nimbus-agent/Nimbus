@@ -106,7 +106,7 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * (`method='media.resolveByteUrl'`; the Drive arm needs no round-trip and appends nothing);
  * `multimodal/cloud-bytes.ts`'s `appendEgress` appends one row per cloud media byte-fetch ATTEMPT
  * (`method='media.fetchBytes'`; a retry appends again), each of which alone would also be
- * `per-call`; and `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes` appends one
+ * `per-call`; and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` appends one
  * row (`method='connector.credentialProbe'`, destination = the service id) before the pre-store
  * credential probe `nimbus connector auth` sends to github/gitlab/bitbucket/jira/jenkins, also
  * `per-call` alone. So ONE Photos/OneDrive candidate contributes TWO rows, because it makes two real

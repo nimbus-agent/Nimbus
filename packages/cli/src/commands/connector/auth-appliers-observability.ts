@@ -20,6 +20,25 @@ export function applyGrafanaConnectorAuth(
   p.personalAccessToken = tok;
 }
 
+export function applyBackstageConnectorAuth(
+  p: ConnectorAuthParams,
+  token: string | undefined,
+  apiBase: string | undefined,
+): void {
+  const base = apiBase?.trim() || firstEnvTrimmed(["NIMBUS_BACKSTAGE_URL", "BACKSTAGE_URL"]);
+  const tok = token?.trim() || firstEnvTrimmed(["NIMBUS_BACKSTAGE_TOKEN", "BACKSTAGE_TOKEN"]);
+  if (base === "") {
+    throw new Error(
+      "Backstage requires base URL: nimbus connector auth backstage --api-base https://backstage.example/ --token <token>",
+    );
+  }
+  if (tok === "") {
+    throw new Error("Backstage requires a token (--token or NIMBUS_BACKSTAGE_TOKEN)");
+  }
+  p.apiBaseUrl = stripTrailingSlashes(base);
+  p.personalAccessToken = tok;
+}
+
 export function applySentryConnectorAuth(
   p: ConnectorAuthParams,
   token: string | undefined,

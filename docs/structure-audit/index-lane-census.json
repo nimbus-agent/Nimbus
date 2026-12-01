@@ -6,8 +6,8 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 594,
-    "writes": 145,
+    "reads": 595,
+    "writes": 146,
     "unmatchedItemReads": 75,
     "totalAbsence": 28,
     "partialCoverage": 47,
@@ -79,35 +79,42 @@
       "kind": "type",
       "value": "belongs_to",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 156
+      "line": 159
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 156
+      "line": 159
     },
     {
       "table": "graph_entity",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 157
+      "line": 160
     },
     {
       "table": "item",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
-      "line": 45
+      "line": 48
     },
     {
       "table": "item",
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/service-view.ts",
-      "line": 88
+      "line": 118
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "catalog_entity",
+      "file": "packages/gateway/src/servicecatalog/service-view.ts",
+      "line": 228
     },
     {
       "table": "item",
@@ -4294,6 +4301,21 @@
       "line": 87
     },
     {
+      "service": "backstage",
+      "itemType": "catalog_entity",
+      "metadataKeys": [
+        "kind",
+        "namespace",
+        "name",
+        "owner",
+        "system",
+        "lifecycle",
+        "repos"
+      ],
+      "file": "packages/gateway/src/connectors/backstage-sync.ts",
+      "line": 231
+    },
+    {
       "service": "bigeye",
       "itemType": "data_quality_test",
       "metadataKeys": [
@@ -6462,7 +6484,7 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
-      "line": 45,
+      "line": 48,
       "matchState": "unmatched"
     },
     {
@@ -6470,7 +6492,7 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/service-view.ts",
-      "line": 88,
+      "line": 118,
       "matchState": "unmatched"
     },
     {
@@ -7236,7 +7258,7 @@
     },
     {
       "file": "packages/gateway/src/servicecatalog/declared-projection.ts",
-      "line": 217
+      "line": 220
     },
     {
       "file": "packages/gateway/src/ownership/ownership-store.ts",
@@ -7248,7 +7270,7 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 94
+      "line": 96
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
@@ -7340,7 +7362,7 @@
     },
     {
       "file": "packages/gateway/src/agents/ownership.ts",
-      "line": 205
+      "line": 206
     },
     {
       "file": "packages/gateway/src/agents/standup-queries.ts",
@@ -7378,17 +7400,17 @@
   "nonItemReads": [
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 50,
+      "line": 101,
       "value": "name"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 53,
+      "line": 104,
       "value": "annotations"
     },
     {
       "file": "packages/gateway/src/servicecatalog/catalog-info.ts",
-      "line": 62,
+      "line": 115,
       "value": "namespace"
     },
     {

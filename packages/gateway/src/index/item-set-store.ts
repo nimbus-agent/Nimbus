@@ -17,6 +17,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   vantage: ["cost_recommendation"],
   // Phase 10 PM2: the complete Linear project listing is the whole set (archived included).
   linear: ["project"],
+  // Phase 8 S1c: a complete Backstage catalog read is the whole entity set.
+  backstage: ["catalog_entity"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */

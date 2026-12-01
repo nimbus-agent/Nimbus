@@ -65,7 +65,7 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * appends nothing there), `multimodal/cloud-bytes.ts`'s `fetchCloudBytes` (one row per FETCH
  * ATTEMPT, `method` `media.fetchBytes`, before each cloud byte-fetch of a Drive/Photos/OneDrive
  * artifact — a retried request appends again, since a retry really does dispatch a fresh outbound
- * request), and `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes` (one row,
+ * request), and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` (one row,
  * `method='connector.credentialProbe'`, destination = the service id, before the pre-store
  * credential probe that `nimbus connector auth` — and local-auth adoption — sends to
  * github/gitlab/bitbucket/jira/jenkins; a service with no probe makes no request and appends

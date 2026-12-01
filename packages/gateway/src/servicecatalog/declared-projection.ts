@@ -49,6 +49,7 @@ type BindingMetadata = {
   readonly data_models: readonly string[];
   readonly depends_on: readonly string[];
   readonly chat_aliases: readonly string[];
+  readonly catalog_ref?: string;
 };
 
 function bindingMetadata(c: ServiceConfig): BindingMetadata {
@@ -65,6 +66,8 @@ function bindingMetadata(c: ServiceConfig): BindingMetadata {
     data_models: c.dataModels,
     depends_on: c.dependsOn,
     chat_aliases: c.chatAliases,
+    // Omitted when null, so the content hash (and every stored row) of a service without one is unchanged.
+    ...(c.catalogRef === null ? {} : { catalog_ref: c.catalogRef }),
   };
 }
 

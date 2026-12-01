@@ -515,7 +515,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // serves TWO more callers: `multimodal/cloud-url-resolver.ts`'s append before the credentialed
     // byte-URL resolve round-trip and `multimodal/cloud-bytes.ts`'s per-attempt cloud byte-fetch
     // append. A later commit added a FIFTH caller directly, with no closure of its own:
-    // `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes`, before the pre-store
+    // `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes`, before the pre-store
     // credential probe — so the class has FIVE callers behind one appender. None changes the
     // `per-run` granularity, since none is weaker than the scheduler's already-weakest shape.)
     // `model` is now the FIFTH non-`none` class, backed by FOUR appenders: the route-table
@@ -834,7 +834,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
         },
       });
       expect(atProbe).toBe(1);
-      const src = await read("packages/gateway/src/ipc/connector-rpc-handlers/auth.ts");
+      const src = await read("packages/gateway/src/ipc/connector-rpc-handlers/auth-verify.ts");
       expect(src).toMatch(/method: "connector\.credentialProbe"/);
     } finally {
       db.close();

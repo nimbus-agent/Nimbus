@@ -42,10 +42,8 @@ import {
   readConnectorSecret,
   writeConnectorSecret,
 } from "../../connectors/connector-vault.ts";
-import { hasCredentialProbe, runCredentialProbe } from "../../connectors/credential-probe.ts";
 import { normaliseGithubApiBase } from "../../connectors/github-api-base.ts";
 import { isPagerdutyFromEmail } from "../../connectors/pagerduty-from-email.ts";
-import { recordSyncEgress } from "../../egress/sync-egress.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import { stripTrailingSlashes } from "../../string/strip-trailing-slashes.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -55,7 +53,13 @@ import {
   parseServiceArg,
   registerAtlassianApiConnectorAuth,
 } from "../connector-rpc-shared.ts";
-import { registerConnectorWithCompanions } from "./auth-register.ts";
+import { connectorAuthBackstage } from "./auth-backstage.ts";
+import {
+  authSuccess,
+  registerAndSucceed,
+  verifyBeforeStore,
+  verifyBeforeStoreWithScopes,
+} from "./auth-verify.ts";
 import type {
   ConnectorRpcHandlerContext,
   ConnectorRpcHit,
@@ -119,39 +123,6 @@ function oauthRedirectPortFromRec(rec: Record<string, unknown> | undefined): num
   return undefined;
 }
 
-type VerifiedState = "verified" | "unverified" | null;
-
-function authSuccess(
-  id: ConnectorServiceId,
-  verified: VerifiedState = null,
-  scopes: readonly string[] = [],
-): ConnectorRpcHit {
-  return {
-    kind: "hit",
-    value: {
-      ok: true,
-      serviceId: id,
-      scopesGranted: [...scopes],
-      verified,
-    },
-  };
-}
-
-/**
- * The tail a PAT/secret handler ends on once its Vault writes are done: register the service's
- * sync schedule at its default interval, then report success. Callers reach it only AFTER their
- * writes, and so after any `verifyBeforeStore` probe — a rejected credential registers nothing.
- * github registers two services on one timestamp and keeps its own tail.
- */
-function registerAndSucceed(
-  localIndex: LocalIndex,
-  id: ConnectorServiceId,
-  verified: VerifiedState = null,
-): ConnectorRpcHit {
-  registerConnectorWithCompanions(localIndex, id);
-  return authSuccess(id, verified);
-}
-
 /**
  * Store an OPTIONAL setting, or delete it when the caller's normalized `value` is `""` (left out,
  * blank, or normalized away), so a setting dropped on re-auth does not linger from an earlier one.
@@ -167,65 +138,6 @@ async function writeOrDeleteConnectorSecret<S extends ConnectorServiceId>(
   } else {
     await writeConnectorSecret(vault, serviceId, keyName, value);
   }
-}
-
-/**
- * Probe `creds` BEFORE anything is written, and clear a stuck `unauthenticated`
- * health state when — and only when — the provider confirms the credential.
- *
- * Ordering is the contract: probing in-hand credentials before the first
- * `writeConnectorSecret` is what makes "nothing was stored" true, and is what
- * stops a typo'd token clobbering a working stored one. Throwing here aborts the
- * handler before any write.
- *
- * I29: when the service HAS a probe, one `sync`-class egress row (`connector.credentialProbe`,
- * destination = the service id) is appended BEFORE the request. An append failure throws, so the
- * probe never runs and nothing is stored — the same fail-closed shape as every other appender. A
- * service with no probe makes no request and appends nothing.
- */
-async function verifyBeforeStoreWithScopes(
-  ctx: ConnectorRpcHandlerContext,
-  serviceId: ConnectorServiceId,
-  creds: Record<string, string>,
-): Promise<{ readonly state: VerifiedState; readonly scopes: readonly string[] }> {
-  if (hasCredentialProbe(serviceId)) {
-    const append =
-      ctx.appendProbeEgress ??
-      ((id: ConnectorServiceId): void => {
-        recordSyncEgress(ctx.localIndex.getDatabase(), {
-          destination: id,
-          method: "connector.credentialProbe",
-          now: Date.now(),
-        });
-      });
-    append(serviceId);
-  }
-  const probe = ctx.runCredentialProbe ?? runCredentialProbe;
-  const verdict = await probe(serviceId, creds);
-  if (verdict === null) {
-    return { state: null, scopes: [] };
-  }
-  if (verdict.kind === "rejected") {
-    // Names the service and the status ONLY. A provider body or request URL can
-    // carry the credential or the Vault-stored base_url.
-    throw new ConnectorRpcError(
-      -32602,
-      `${serviceId} rejected the credential (HTTP ${String(verdict.httpStatus)}). Nothing was stored.`,
-    );
-  }
-  if (verdict.kind === "valid") {
-    ctx.localIndex.markConnectorReauthenticated(serviceId);
-    return { state: "verified", scopes: verdict.scopes ?? [] };
-  }
-  return { state: "unverified", scopes: [] };
-}
-
-async function verifyBeforeStore(
-  ctx: ConnectorRpcHandlerContext,
-  serviceId: ConnectorServiceId,
-  creds: Record<string, string>,
-): Promise<VerifiedState> {
-  return (await verifyBeforeStoreWithScopes(ctx, serviceId, creds)).state;
 }
 
 /**
@@ -936,6 +848,7 @@ const PAT_CONNECTOR_AUTH_HANDLERS: Partial<Record<ConnectorServiceId, PatConnect
   gcp: (c) => connectorAuthGcp(c.rec, c.vault, c.localIndex),
   iac: (c) => connectorAuthIac(c.rec, c.vault, c.localIndex),
   grafana: (c) => connectorAuthGrafana(c.rec, c.vault, c.localIndex),
+  backstage: connectorAuthBackstage,
   sentry: (c) => connectorAuthSentry(c.rec, c.vault, c.localIndex),
   newrelic: (c) => connectorAuthNewrelic(c.rec, c.vault, c.localIndex),
   datadog: (c) => connectorAuthDatadog(c.rec, c.vault, c.localIndex),

@@ -77,6 +77,11 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
       Accept: "application/json",
     },
   }),
+  // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
+  backstage: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
+    headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
+  }),
   jenkins: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/json`,
     headers: {
@@ -153,6 +158,20 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
  * carry the request URL, which for jenkins/jira embeds the Vault-stored
  * `base_url`.
  */
+async function isCatalogPage(res: Response): Promise<boolean> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+  try {
+    const body = (await res.json()) as unknown;
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      Array.isArray((body as { items?: unknown }).items)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export async function runCredentialProbe(
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
@@ -169,16 +188,20 @@ export async function runCredentialProbe(
       headers: req.headers,
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     };
-    // GitHub's probe can target an owner-typed enterprise host, so it never follows a redirect off
-    // that origin (the PAT is in the request). The other probes keep the default behaviour: none of
+    // GitHub's and Backstage's probes target an owner-typed host, so they never follow a redirect off
+    // that origin (the token is in the request). The other probes keep the default behaviour: none of
     // them has been verified to tolerate manual redirects.
     const res =
-      serviceId === "github"
+      serviceId === "github" || serviceId === "backstage"
         ? await fetchSameOriginOnly(req.url, init, fetchFn)
         : await fetchFn(req.url, init);
     const verdict = verdictForProbeResponse(res.status);
     if (verdict.kind === "valid" && serviceId === "github") {
       return { kind: "valid", scopes: parseOAuthScopes(res.headers.get("x-oauth-scopes")) };
+    }
+    // A host that answers 200 with an HTML fallback is not a catalog: unconfirmed, never valid.
+    if (verdict.kind === "valid" && serviceId === "backstage" && !(await isCatalogPage(res))) {
+      return { kind: "unconfirmed" };
     }
     return verdict;
   } catch {

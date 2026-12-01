@@ -331,7 +331,7 @@ export async function createSchedulerWithMesh(
     // one of FIVE production callers of `recordSyncEgress` (the other four: `sync/targeted-fetch.ts`,
     // wired below in this file; `multimodal/cloud-url-resolver.ts` + `multimodal/cloud-bytes.ts`,
     // which share one closure wired by `multimodal/build-media-pass-deps.ts`; and
-    // `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes`, called directly before
+    // `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes`, called directly before
     // the pre-store credential probe) — appending one `sync` row per paginated RUN, before
     // `connector.sync(...)` in `runJob`. Kept synchronous (`recordSyncEgress` returns `undefined`,
     // never a Promise) so a throw here aborts the run before any outbound call, matching the

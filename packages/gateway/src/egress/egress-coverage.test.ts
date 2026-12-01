@@ -52,7 +52,7 @@ describe("coverage vector", () => {
     // per CALL, `multimodal/cloud-url-resolver.ts` appends once before the credentialed round-trip
     // that resolves a Photos/OneDrive byte URL, `multimodal/cloud-bytes.ts` appends once per
     // cloud byte-fetch ATTEMPT — so one Photos candidate contributes two rows for its two real
-    // requests — and `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes` appends
+    // requests — and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` appends
     // once before the pre-store credential probe sent to github/gitlab/bitbucket/jira/jenkins.
     // The vector reports the weakest of the five, matching how `weakestCoverage` merges
     // markers from different binaries. `model` is per-call and now backed by FOUR appenders: the
