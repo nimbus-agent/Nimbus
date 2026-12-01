@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796116803268,
+  "lastUpdate": 1796122208858,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0cf3df04ebf9d11e729813394561325b59637a7f",
-          "message": "feat(user-mcp): org-policy lock-off and I11 wrapping for model-offered tools; prove I38 end to end (#1637)\n\nPre-S3 cleanup, item D. Three leftovers from S2 and the user-MCP work:\nI38 proven end to end, an org-policy lock-off for the model's access to\nuser-MCP tools, and I11 coverage for the server-supplied text the model\nreads before it calls one of those tools.\n\n## 1. I38 is exercised through a real agent\n\nNew `packages/gateway/test/integration/fleet/fleet-i38-composed.test.ts`\nruns the built-in `changelog` agent through the real fleet invoker\n(`buildFleetInvoker` with the default `dispatchAgentsRpc`), the real\nsynthesis runner, and a fake remote vendor added through a real\n`LlmRegistry.addRoute`, so `wrapLedgeredProvider` ledgers it. The config\nsets `[agents] synthesis = \"allow-remote\"`; without it the test would\npass for the wrong reason.\n\n- **`allow_remote = false`:** zero remote calls, zero `model` ledger\nrows, a deterministic brief, and `fleetRemoteWithheld` on its\nprovenance.\n- **`allow_remote = true`, budget 1:** exactly one remote call and one\n`model` row, with the budget spent.\n\nThe \"not through a real agent\" bound is gone from I38's docs.\nSeparately, I38's docs said the remote-call disclosure was per run only.\nA per-brief disclosure (`fleetRemoteWithheld`) already exists, so that\nwording is corrected in SECURITY-INVARIANTS, CLAUDE.md/GEMINI.md,\nschema-reference.md and the comments in `security-invariants.test.ts`.\n\n## 2. Org-policy lock-off: `user_mcp_model_access`\n\n`[policy.capabilities.ai_v2] user_mcp_model_access = false` is the\nseventh `AI_V2_CAPABILITIES` name, resolved through I22's\n`EnforcedPolicy.capabilitiesDisabled`.\n\n- **Where it's enforced:** at the tool source in `gateway-main.ts`,\nthrough the new `connectors/user-mcp-model-capability.ts`. When it's\nlocked off, no `--model` server is listed and the model is offered\nnothing on any path.\n- **Fail-closed:** if the policy accessor is absent, nothing is offered\neither.\n- **When it's read:** once per turn, so a turn already running keeps its\ntool list.\n- **Not affected:** the owner's own `connector call`, since that is the\nowner acting, not the model.\n- **Tests:** an I22 test and an I42 test in\n`security-invariants.test.ts`, plus `policy/types.test.ts` (6 → 7).\n\n## 3. I11 for user-MCP tool descriptions and input schemas\n\n- **Description:** wrapped in `<tool_description\nserver=\"…\">…</tool_description>`.\n- The server attribute is escaped, and a forged closer is escaped the\nway `wrapToolOutput` escapes `</tool_output>`; `escapeEnvelopeClosers`\nnow covers both tags.\n  - The \"treat as data\" prefix sits outside the block.\n- The cap is applied before the closer is appended, so the cap can never\nremove it.\n- **Input schema:** rebuilt from a structural-keyword allowlist (new\n`engine/user-mcp-input-schema.ts`).\n- Prose (`description`/`title`) is escaped and capped at 200 characters.\n- `examples`, `default`, `$comment`, `x-*`, `$ref`/`$defs` and any\nunknown keyword are dropped.\n- `format` survives only as a known format name, and `required` keeps\nonly declared names.\n  - Size bounds: depth 16, 1000 nodes, 32 KiB.\n- The `$schema` dialect is kept, and a draft-07 tuple is translated to\n2020-12.\n- **Validation is never stricter than the listing's own validator:**\n  - An object that leaves `additionalProperties` unset is emitted open.\n- An object that dropped a key its listing accepted (a\n`patternProperties` key, or a property name over 128 characters) is\nopened even when the listing closed it.\n- Tests compare the listing's validator with the rebuilt one for both\ncases, including nested ones.\n- **Stated bounds:**\n- `enum`/`const` values, property names and `pattern` (≤ 500 characters)\nreach the model verbatim. The real ceiling on raw schema text the model\ncan read is therefore the 32 KiB cap, not the 1000-character description\ncap.\n  - A delimited description is still prose the model reads.\n\n## Rulings I made\n\n- **Item 3, first fix round:** the round also covered four cheap,\nsecurity-relevant minors: a looser closer regex, a doc escape, a real\ncap-edge test, and the disclosure wording. Bounded in code where it was\ncheap (the `format` allowlist, filtering `required`); everything else is\nstated as a bound. *If wrong:* a slightly larger round.\n- **Assembly pass:** stale doc lines were fixed (docs/sandbox.md,\nroadmap, architecture.md), the capability constant now `satisfies` the\nunion, and two optional sanitiser tightenings went in (a closed draft-07\ntuple, a `__proto__` property). *If wrong:* a small extra diff.\n- **The whole-branch review found the rebuilt schema refused undeclared\nkeys that main accepted.** I reversed an earlier \"state it\" ruling:\nunset `additionalProperties` is now emitted as `true`, and the\n\"stricter\" disclosures were removed. *If wrong:* none; this matches the\nJSON Schema default and main.\n- **Deferred:** `KNOWN_FORMATS` includes format names that Ajv doesn't\nregister, which logs noise. This was there before this branch. *If\nwrong:* console noise per turn.\n- **Residual from the final re-review, decided by you:** the\npatternProperties / over-long-name case is fixed in code (982ed43e)\nrather than disclosed.\n\n## Verification\n\n- `bun test packages/gateway packages/cli scripts`: 28,079 pass, 97\nskip, 0 fail. `scripts/install/install-remote-windows.test.ts` was left\nout because its real `install.ps1` run hangs on this Windows dev box, an\nenvironmental problem; this branch touches no installer file, so the CI\nWindows leg covers it.\n- `bun run preflight:fast`: passed. `bun run typecheck`: clean.\n- Red-proof for the last fix: the four new schema cases fail against the\nprevious commit and pass now.\n\nThere is no migration and no new egress class. No invariant is new: I11,\nI22, I38 and I42 are each extended, with docs and enforcement tests in\nthe same commits. This is not a breaking change: the policy name is new\nand optional.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-09T19:40:32Z",
-          "tree_id": "0f6ab32ebd08ba8f19cf43af74f479aac30a5c77",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0cf3df04ebf9d11e729813394561325b59637a7f"
-        },
-        "date": 1791575616676,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 379.33538660000085,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 369.8657679499891,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 269.9941328000001,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0a29cb0be4ab095dd8e15d2d9667142cf0a339a8",
+          "message": "feat(gateway): which dbt model, Airflow task or user ran your BigQuery spend (Phase 8 S4a) (#2275)\n\nPhase 8, Engineering Excellence, slice S4a: which dbt model, Airflow\ntask or user ran your BigQuery query spend.\n\n## What you can do now\n\nSet `[cost.bigquery] projects` (and optionally `region`,\n`price_per_tib`, `max_bytes_billed`). Once a day the new companion sync\n`bigquery_jobs` (same `gcp.*` credentials as the GCP connector) reads\neach listed project's `INFORMATION_SCHEMA.JOBS` for the month and stores\nonly aggregates per day and attribution key: TiB billed (on demand) or\nslot-hours (reservation). No query text, job id or table name.\n\n`nimbus cost why <target>` then adds, for the target's BigQuery cost, a\nblock: the share of its query bytes billed run by a dbt model or Airflow\ntask, only by a user, and unattributed (named, never dropped), the\nlargest keys, and an estimate at the on-demand price that is **never\nadded to the totals** (the bill is already on the GCP billing lines).\nAttribution order: dbt model (`node_id` label with\n`query-comment.job-label`), Airflow task (`airflow-dag`/`airflow-task`),\ndbt run (`dbt_invocation_id`), user, none.\n\n## How double counting is prevented\n\nThe jobs are quantity-only cost lines (`priced: false`, `billedCost` 0),\nand `ATTRIBUTION_SOURCES` drops them at the one boundary every cost view\nreads through (`gatherCostViewInput`: lines, freshness, currencies,\nsource gaps). `cost-view-attribution-isolation.test.ts` pins that every\nview is identical with and without them, including a non-USD account.\n\n## Stated bounds\n\nBigQuery only (Snowflake S4b and Databricks S4c are next); one region\nfor all listed projects; no notebook or job tier (a BigQuery query is\nitself the job); the estimate uses the list price you set; reservation\njobs are slot-time shares, never priced; not added to the cost series;\nwhen cost rules split one project across targets, each target shows the\nwhole project's attribution (the heading names it).\nDocumentation-verified only (no live BigQuery run).\n\nAlso: the BigQuery query runner moved from `gcp-billing-query.ts` to\n`connectors/_lib/bq-query.ts`; `gcp_billing`'s requests and messages are\nunchanged (its tests are untouched). No schema change, IPC method,\ninvariant or HITL type.\n\n## Review fixes (final whole-branch review)\n\n- The FinOps registration test listed 12 syncables; `bigquery_jobs` is\nthe 13th.\n- `cost why` now shows the sync's own reason (no project id, a refused\nread, the byte cap, an unreadable month) instead of guessing the region.\n- The largest keys sort by real size (not a rounded value); shares use\nlargest remainder and sum to 100%; amounts under 1 TiB show in GiB.\n- The cursor is pruned to the listed projects; a second-run back-off\ntest; the D24 list in SECURITY-INVARIANTS; docs wording.\n\n## Rulings\n\n- A month with zero jobs is written (it replaces the month with\nnothing): JOBS is authoritative for the project.\n- The heading names only projects whose jobs were read; a listed project\nwith none gets its own Gap line.\n- Project ids follow GCP's 6..30 lowercase rule; domain-scoped ids are\nrefused (closed SQL alphabet).\n\n## Deferred minors\n\n- `IFNULL(labels, [])` and the lowercase `location` value are\ndocumentation-verified, not run against live BigQuery.\n\n## Verification\n\n`bun run preflight:fast` passes. `bun test packages/gateway/src\npackages/cli/src packages/gateway/test/unit`: 46082 pass, 2 fail\n(`eval-role-listing`, `statement-finalization`, both known and\nunrelated). `bun test scripts`: 3247 pass, 5 fail (local PowerShell/gpg\ninstaller tests, failing identically without this change).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T10:38:52Z",
+          "tree_id": "62a828b32ddcb04d2c16a420ac76c35fd44c4ccb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0a29cb0be4ab095dd8e15d2d9667142cf0a339a8"
+        },
+        "date": 1796122203597,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 279.14898639999956,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 281.6416170999968,
             "unit": "ms"
           }
         ]
