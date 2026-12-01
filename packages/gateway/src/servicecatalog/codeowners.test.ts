@@ -245,3 +245,36 @@ describe("effectiveCodeowners falls back only after a confirmed absence", () => 
     }
   });
 });
+
+describe("review round 3", () => {
+  const NL3 = String.fromCharCode(10);
+  test("an owner token that is not @handle or e-mail is dropped", () => {
+    for (const p of ["github", "gitlab"] as const) {
+      const { rules } = parseCodeowners("/path/* @group bare_word @user a@b.co", p);
+      expect(rules[0]?.owners).toEqual(["@group", "@user", "a@b.co"]);
+    }
+    const { rules } = parseCodeowners(["[Docs] @docs bare", "*.md"].join(NL3), "gitlab");
+    expect(rules[0]?.owners).toEqual(["@docs"]);
+  });
+
+  test("GitLab: a path without a trailing slash matches that path only, not what is beneath it", () => {
+    const gl = parseCodeowners(["* @global", "/docs @docs"].join(NL3), "gitlab").rules;
+    expect(ownersForPath(gl, "docs/a.ts")).toEqual(["@global"]);
+    expect(ownersForPath(gl, "docs")).toEqual(["@docs"]);
+    const gh = parseCodeowners(["* @global", "/docs @docs"].join(NL3), "github").rules;
+    expect(ownersForPath(gh, "docs/a.ts")).toEqual(["@docs"]);
+    const glDir = parseCodeowners(["* @global", "/docs/ @docs"].join(NL3), "gitlab").rules;
+    expect(ownersForPath(glDir, "docs/x/a.ts")).toEqual(["@docs"]);
+  });
+});
+
+test("many long wildcard rules stay within pattern-times-path work", () => {
+  const text = Array.from({ length: 100 }, () => `${"*".repeat(500)}b @x`).join(
+    String.fromCharCode(10),
+  );
+  const { rules } = parseCodeowners(text, "github");
+  const t0 = performance.now();
+  expect(ownersForPath(rules, "a".repeat(200))).toBeUndefined();
+  expect(ownersForPath(rules, `${"x/".repeat(60)}a`)).toBeUndefined();
+  expect(performance.now() - t0).toBeLessThan(1000);
+});

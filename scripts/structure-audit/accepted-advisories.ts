@@ -94,13 +94,13 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     package: "katex",
     severity: "low",
     noFixReason:
-      "The fix is katex 0.18.2, outside every installed dependent's range. The advisory (CWE-807) covers >=0.11.0 <0.18.2 and 0.16.47 is installed. The only dependent, micromark-extension-math 3.1.0 (latest), requires katex ^0.16.0, which a 0.x minor bump leaves; markdownlint 0.41.1 (latest) pins micromark-extension-math 3.1.0 exactly, and markdownlint-cli2 0.23.3 (latest, already installed) pins markdownlint 0.41.1 exactly. An override to 0.18.x would force a breaking 0.x minor under a library that declares it does not support it. Checked against the npm registry on 2026-10-07, and again on 2026-11-03: micromark-extension-math 3.1.0 is still the latest and still requires katex ^0.16.0, and the newer markdownlint 0.42.0 and markdownlint-cli2 0.24.0 still pin micromark-extension-math 3.1.0 exactly, so nothing upstream takes the fix yet.",
+      "The fix is katex 0.18.2, outside every installed dependent's range. The advisory (CWE-807) covers >=0.11.0 <0.18.2 and 0.16.47 is installed. The only dependent, micromark-extension-math 3.1.0 (latest), requires katex ^0.16.0, which a 0.x minor bump leaves; markdownlint 0.41.1 (latest) pins micromark-extension-math 3.1.0 exactly, and markdownlint-cli2 0.23.3 (latest, already installed) pins markdownlint 0.41.1 exactly. An override to 0.18.x would force a breaking 0.x minor under a library that declares it does not support it. Checked against the npm registry on 2026-10-07, and again on 2026-11-03: micromark-extension-math 3.1.0 is still the latest and still requires katex ^0.16.0, and the newer markdownlint 0.42.0 and markdownlint-cli2 0.24.0 still pin micromark-extension-math 3.1.0 exactly, so nothing upstream takes the fix yet. Rechecked 2026-12-01: micromark-extension-math 3.1.0 is still the latest (katex ^0.16.0), markdownlint 0.42.2 and markdownlint-cli2 0.24.2 still pin it.",
     reachability:
       "Dev tooling only; nothing that ships contains it. `bun pm why katex`: the sole chain is the root devDependency markdownlint-cli2 > markdownlint > micromark-extension-math. No packages/* workspace depends on it, `bun audit --production` does not report it, and neither the compiled gateway nor the CLI binary contains the katex library. The flaw lets an ALREADY-EXISTING prototype pollution bypass katex's `trust` restriction when it renders math. markdownlint only parses Markdown to lint it, over the repository's own committed docs, and renders nothing for anyone; the input is our own files, not an attacker's.",
     unblockedBy:
       "micromark-extension-math, or markdownlint replacing it, accepts katex >=0.18.2, and markdownlint-cli2 ships a release that takes it. A root `overrides` pin can then follow. Either way `bun audit` stops reporting it, and audit:advisories then fails on this row as stale until the row is deleted.",
     acceptedOn: "2026-10-07",
-    recheckBy: "2026-12-01",
+    recheckBy: "2026-12-31",
     owner: "asafgolombek",
   },
   // Two MODERATE advisories that turned `Dependency audit` red on `main` on 2026-10-31, with
@@ -111,13 +111,13 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     package: "glob",
     severity: "moderate",
     noFixReason:
-      "The advisory covers >=9.0.0 <=14.0.1 and 10.5.0 is installed. Its only dependent, test-exclude 7.0.2, requires glob ^10.4.1, so a fixed glob is a major above what it accepts, and overriding a major under the coverage instrumenter risks the coverage gate for no reachable benefit.",
+      "The advisory covers >=9.0.0 <=14.0.1 and 10.5.0 is installed. Its only dependent, test-exclude 7.0.2, requires glob ^10.4.1, so a fixed glob is a major above what it accepts, and overriding a major under the coverage instrumenter risks the coverage gate for no reachable benefit. Rechecked 2026-12-01: test-exclude 8.0.0 takes glob ^13.0.6, but babel-plugin-istanbul 8.0.0 (latest) still requires test-exclude ^7.0.1, so nothing we install takes it yet.",
     reachability:
       "Dev-only: `bun why glob` gives the sole chain nimbus > babel-plugin-istanbul > test-exclude > glob. The flaw needs a caller that passes an AbortSignal to stop a traversal, and test-exclude's two glob calls pass none. Its patterns are this repository's own coverage config, run in CI over this repository's own tree.",
     unblockedBy:
       "test-exclude releases with a fixed glob and babel-plugin-istanbul takes it. Either way `bun audit` stops reporting this and the row must be deleted.",
     acceptedOn: "2026-10-31",
-    recheckBy: "2026-11-30",
+    recheckBy: "2026-12-31",
     owner: "asafgolombek",
   },
   {
@@ -125,13 +125,13 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     package: "minimatch",
     severity: "moderate",
     noFixReason:
-      "The advisory covers <11.0.1, and 10.2.6 and 9.0.9 are installed. Their dependents pin below the fix: @stryker-mutator/core 10.0.0 requires ~10.2.4, test-exclude requires ^10.2.2, and glob 10.5.0 requires ^9.0.4, so a fix needs each of them to move a major.",
+      "The advisory covers <11.0.1, and 10.2.6 and 9.0.9 are installed. Their dependents pin below the fix: @stryker-mutator/core 10.0.0 requires ~10.2.4, test-exclude requires ^10.2.2, and glob 10.5.0 requires ^9.0.4, so a fix needs each of them to move a major. Rechecked 2026-12-01: @stryker-mutator/core 10.1.1 (latest) still requires ~10.2.4 and test-exclude 8.0.0 still ^10.2.2.",
     reachability:
       "Dev-only: `bun why minimatch` gives only babel-plugin-istanbul > test-exclude and glob, and @stryker-mutator/core. The denial of service needs a hostile pattern. Every pattern these tools match comes from this repository's own coverage and mutation config, not from any user or network input, and the worst case is a slow developer or CI run.",
     unblockedBy:
       "@stryker-mutator/core and test-exclude release with minimatch >=11.0.1, and glob with them. Either way `bun audit` stops reporting this and the row must be deleted.",
     acceptedOn: "2026-10-31",
-    recheckBy: "2026-11-30",
+    recheckBy: "2026-12-31",
     owner: "asafgolombek",
   },
 ];

@@ -32,6 +32,8 @@ export type CodeownersRule = {
   readonly exclude?: boolean;
   /** The pattern in the GitHub (gitignore) form the matcher evaluates, when it differs. */
   readonly glob?: string;
+  /** GitLab, no trailing slash: the pattern names that path only, never what is beneath it. */
+  readonly exact?: boolean;
 };
 
 const MAX_RULES = 5_000;
@@ -74,6 +76,11 @@ function tokens(line: string): string[] {
   return out;
 }
 
+/** An owner is `@user`, `@group/sub`, `@@role` or an e-mail; any other word is ignored, as the forges do. */
+function isOwnerToken(t: string): boolean {
+  return t.startsWith("@") || /^[^@\s]+@[^@\s]+$/.test(t);
+}
+
 // A GitLab section header: `[Name]`, `^[Name]` (optional), `[Name][2]` (approvals), default owners after.
 const SECTION_HEADER = /^\^?\[([^\]]+)\](?:\[\d+\])?\s*(.*)$/;
 
@@ -110,7 +117,7 @@ export function parseCodeowners(
     const header = provider === "gitlab" ? SECTION_HEADER.exec(raw) : null;
     if (header !== null) {
       section = (header[1] as string).trim().toLowerCase();
-      defaults = tokens(header[2] ?? "");
+      defaults = tokens(header[2] ?? "").filter(isOwnerToken);
       continue;
     }
     const [first, ...owners] = tokens(raw);
@@ -126,13 +133,15 @@ export function parseCodeowners(
       continue;
     }
     const glob = provider === "gitlab" ? gitlabGlob(pattern) : undefined;
+    const valid = owners.filter(isOwnerToken);
     rules.push({
       pattern,
-      owners: exclude ? [] : owners.length === 0 && section !== "" ? defaults : owners,
+      owners: exclude ? [] : owners.length === 0 && section !== "" ? defaults : valid,
       line: n + 1,
       section,
       ...(exclude ? { exclude: true } : {}),
       ...(glob === undefined ? {} : { glob }),
+      ...(provider === "gitlab" && !pattern.endsWith("/") ? { exact: true } : {}),
     });
   }
   return { rules, skipped };
@@ -144,12 +153,14 @@ function globSegment(pattern: string, segment: string): boolean {
   let reach = new Set<number>([0]);
   for (const ch of pattern) {
     const next = new Set<number>();
+    if (ch === "*") {
+      // Every position from the smallest reachable one on: expanded once, not once per position.
+      for (let k = Math.min(...reach); k <= seg.length; k++) next.add(k);
+      reach = next;
+      continue;
+    }
     for (const j of reach) {
-      if (ch === "*") {
-        for (let k = j; k <= seg.length; k++) next.add(k);
-      } else if (j < seg.length && (ch === "?" || seg[j] === ch)) {
-        next.add(j + 1);
-      }
+      if (j < seg.length && (ch === "?" || seg[j] === ch)) next.add(j + 1);
     }
     reach = next;
     if (reach.size === 0) return false;
@@ -162,11 +173,12 @@ function anchoredReach(pat: readonly string[], segs: readonly string[]): Set<num
   let reach = new Set<number>([0]);
   for (const ps of pat) {
     const next = new Set<number>();
-    for (const j of reach) {
-      if (ps === "**") {
-        for (let k = j; k <= segs.length; k++) next.add(k);
-      } else if (j < segs.length && globSegment(ps, segs[j] as string)) {
-        next.add(j + 1);
+    if (ps === "**") {
+      // Zero or more segments from the smallest reachable position, expanded once.
+      for (let k = Math.min(...reach); k <= segs.length; k++) next.add(k);
+    } else {
+      for (const j of reach) {
+        if (j < segs.length && globSegment(ps, segs[j] as string)) next.add(j + 1);
       }
     }
     reach = next;
@@ -175,7 +187,7 @@ function anchoredReach(pat: readonly string[], segs: readonly string[]): Set<num
   return reach;
 }
 
-function matches(pattern: string, path: string): boolean {
+function matches(pattern: string, path: string, exact = false): boolean {
   let p = pattern;
   const dirOnly = p.endsWith("/");
   if (dirOnly) p = p.slice(0, -1);
@@ -186,7 +198,9 @@ function matches(pattern: string, path: string): boolean {
   if (!anchored) {
     // One segment, any depth: the file itself, or a directory above it.
     for (let i = 0; i < segs.length; i++) {
-      if (globSegment(p, segs[i] as string) && (!dirOnly || i < segs.length - 1)) return true;
+      const last = i === segs.length - 1;
+      if (exact && !last) continue;
+      if (globSegment(p, segs[i] as string) && (!dirOnly || !last)) return true;
     }
     return false;
   }
@@ -195,7 +209,7 @@ function matches(pattern: string, path: string): boolean {
   const childrenOnly = !dirOnly && pat[pat.length - 1] === "*";
   for (const k of anchoredReach(pat, segs)) {
     if (k === segs.length && !dirOnly) return true;
-    if (k > 0 && k < segs.length && !childrenOnly) return true;
+    if (k > 0 && k < segs.length && !childrenOnly && !exact) return true;
   }
   return false;
 }
@@ -215,12 +229,14 @@ export function ownersForPath(
   for (const r of rules) if (!order.includes(r.section)) order.push(r.section);
   const winner = new Map<string, readonly string[]>();
   for (const r of rules) {
-    if (r.exclude === true && matches(r.glob ?? r.pattern, path)) winner.set(r.section, []);
+    if (r.exclude === true && matches(r.glob ?? r.pattern, path, r.exact)) {
+      winner.set(r.section, []);
+    }
   }
   for (let i = rules.length - 1; i >= 0; i--) {
     const r = rules[i] as CodeownersRule;
     if (winner.has(r.section) || r.exclude === true) continue;
-    if (matches(r.glob ?? r.pattern, path)) winner.set(r.section, r.owners);
+    if (matches(r.glob ?? r.pattern, path, r.exact)) winner.set(r.section, r.owners);
   }
   if (winner.size === 0) return undefined;
   const out: string[] = [];
