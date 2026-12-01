@@ -86,10 +86,11 @@ export function parseServicesArgs(argv: readonly string[]): ServicesArgs | undef
   }
   if (sub !== "list") return undefined;
   const acc: ListFlags = { declared: false };
-  for (let i = 0; i < args.length; i += 1) {
+  let i = 0;
+  while (i < args.length) {
     const last = takeListFlag(args, i, acc);
     if (last < 0) return undefined;
-    i = last;
+    i = last + 1;
   }
   return { kind: "list", ...acc, json };
 }

@@ -160,6 +160,13 @@ function catalogFile(rows: readonly RepoFileRow[]): RepoFileRow | undefined {
   return undefined;
 }
 
+function fetchState(forge: string | null, rows: readonly RepoFileRow[]): RepoFacts["state"] {
+  if (forge === null) return "unsupported";
+  if (rows.length === 0) return "absent";
+  if (rows.every((r) => r.status === "error")) return "failed";
+  return "ok";
+}
+
 function repoFacts(db: Database, urn: string): RepoFacts {
   const rows = readRepoFiles(db, urn);
   const provider = urn.slice(0, urn.indexOf(":"));
@@ -173,14 +180,7 @@ function repoFacts(db: Database, urn: string): RepoFacts {
       .filter((e) => e.kind === "Component")
       .map((e) => ({ name: e.name, owner: e.owner, system: e.system, lifecycle: e.lifecycle })),
     errors: parsed.errors,
-    state:
-      provider !== "github" && provider !== "gitlab"
-        ? "unsupported"
-        : rows.length === 0
-          ? "absent"
-          : rows.every((r) => r.status === "error")
-            ? "failed"
-            : "ok",
+    state: fetchState(forge, rows),
     failDetail: rows.find((r) => r.status === "error")?.detail ?? null,
     codeownersRules:
       forge === null || owners?.content == null
@@ -252,7 +252,7 @@ function backstageComponents(db: Database): BackstageComponent[] {
     });
   }
   const rank = (c: BackstageComponent): number => (c.namespace.toLowerCase() === "default" ? 0 : 1);
-  return out.sort((a, b) => rank(a) - rank(b) || (a.ref < b.ref ? -1 : a.ref > b.ref ? 1 : 0));
+  return out.sort((a, b) => rank(a) - rank(b) || byCodeUnit(a.ref, b.ref));
 }
 
 function absorbBackstage(d: Draft, c: BackstageComponent): void {
@@ -312,58 +312,92 @@ function applyBackstage(
   }
 }
 
+/** Code-unit order (the default `Array.prototype.sort` order), spelled out. */
+function byCodeUnit(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+/** `RepoFacts` for every repo a draft names (declared or Backstage-only) and every fetched repo. */
+function collectRepoFacts(db: Database, drafts: readonly Draft[]): Map<string, RepoFacts> {
+  const stored = db.query("SELECT DISTINCT repo_urn FROM repo_file").all() as {
+    repo_urn: string;
+  }[];
+  const urns = new Set<string>();
+  for (const d of drafts) for (const u of d.repos) urns.add(u);
+  for (const r of stored) urns.add(r.repo_urn);
+  const facts = new Map<string, RepoFacts>();
+  for (const urn of [...urns].sort(byCodeUnit)) facts.set(urn, repoFacts(db, urn));
+  return facts;
+}
+
+function noteRepoProblems(f: RepoFacts, urn: string, binders: readonly Draft[]): void {
+  for (const e of f.errors) for (const d of binders) d.notes.push(`${urn}: ${e}`);
+  if (f.state === "failed") {
+    for (const d of binders) d.notes.push(`${urn}: ${f.failDetail ?? "fetch failed"}`);
+  }
+}
+
+function catalogOnlyDraft(catalogOnly: Map<string, Draft>, id: string): Draft {
+  let d = catalogOnly.get(id);
+  if (d === undefined) {
+    d = draft(id, false, [], null);
+    catalogOnly.set(id, d);
+  }
+  return d;
+}
+
+type ComponentPlacement = {
+  declared: ReadonlyMap<string, Draft>;
+  catalogOnly: Map<string, Draft>;
+  binders: readonly Draft[];
+  facts: RepoFacts;
+  urn: string;
+};
+
+function placeComponent(c: RepoFacts["components"][number], p: ComponentPlacement): void {
+  const { binders, facts: f, urn } = p;
+  const id = c.name.toLowerCase();
+  const named = p.declared.get(id);
+  if (named !== undefined) {
+    absorb(named, c, urn);
+    if (!named.repos.includes(urn)) {
+      named.notes.push(
+        `catalog-info Component "${c.name}" found in ${urn}, which this service does not bind`,
+      );
+    }
+    return;
+  }
+  const lone = binders.length === 1 && f.components.length === 1 ? binders[0] : undefined;
+  if (lone !== undefined) {
+    absorb(lone, c, urn);
+    return;
+  }
+  absorb(catalogOnlyDraft(p.catalogOnly, id), c, urn);
+}
+
+function compareViews(a: ServiceView, b: ServiceView): number {
+  if (a.declared !== b.declared) return a.declared ? -1 : 1;
+  return byCodeUnit(a.id, b.id);
+}
+
 export function buildServiceViews(db: Database): ServiceView[] {
   const declared = declaredDrafts(db);
   // Backstage first: its catalog-only services name repos that need `RepoFacts` too.
   const catalogOnly = new Map<string, Draft>();
   applyBackstage(db, declared, catalogOnly);
-  const stored = db.query("SELECT DISTINCT repo_urn FROM repo_file").all() as {
-    repo_urn: string;
-  }[];
-  const urns = new Set<string>();
-  for (const d of [...declared.values(), ...catalogOnly.values()]) {
-    for (const u of d.repos) urns.add(u);
-  }
-  for (const r of stored) urns.add(r.repo_urn);
-  const facts = new Map<string, RepoFacts>();
-  for (const urn of [...urns].sort()) facts.set(urn, repoFacts(db, urn));
+  const facts = collectRepoFacts(db, [...declared.values(), ...catalogOnly.values()]);
 
   for (const [urn, f] of facts) {
     const binders = [...declared.values()].filter((d) => d.repos.includes(urn));
-    for (const e of f.errors) for (const d of binders) d.notes.push(`${urn}: ${e}`);
-    if (f.state === "failed") {
-      for (const d of binders) d.notes.push(`${urn}: ${f.failDetail ?? "fetch failed"}`);
-    }
+    noteRepoProblems(f, urn, binders);
     for (const c of f.components) {
-      const id = c.name.toLowerCase();
-      const named = declared.get(id);
-      if (named !== undefined) {
-        absorb(named, c, urn);
-        if (!named.repos.includes(urn)) {
-          named.notes.push(
-            `catalog-info Component "${c.name}" found in ${urn}, which this service does not bind`,
-          );
-        }
-        continue;
-      }
-      const lone = binders.length === 1 && f.components.length === 1 ? binders[0] : undefined;
-      if (lone !== undefined) {
-        absorb(lone, c, urn);
-        continue;
-      }
-      let d = catalogOnly.get(id);
-      if (d === undefined) {
-        d = draft(id, false, [], null);
-        catalogOnly.set(id, d);
-      }
-      absorb(d, c, urn);
+      placeComponent(c, { declared, catalogOnly, binders, facts: f, urn });
     }
   }
 
   const views = [...declared.values(), ...catalogOnly.values()].map((d) => toView(d, facts));
-  return views.sort((a, b) =>
-    a.declared === b.declared ? (a.id < b.id ? -1 : a.id > b.id ? 1 : 0) : a.declared ? -1 : 1,
-  );
+  return views.sort(compareViews);
 }
 
 function codeownersState(repos: readonly RepoFacts[]): ServiceView["codeowners"] {
