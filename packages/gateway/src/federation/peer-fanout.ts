@@ -167,46 +167,104 @@ export async function fanOutExpertise(
   return { perPeer, gaps };
 }
 
+/** A peer's text, made safe for one `## Gaps` bullet: one line, at most `max` characters. */
+function oneLine(s: string, max: number): string {
+  const flat = s.replaceAll(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+const PROBE_ERROR_MAX = 80;
+const PROBE_THROWN_MAX = 300;
+
+type ProbeAnswer =
+  | { readonly ok: { readonly touched: boolean; readonly lastSeenDaysAgo: number | null } }
+  | { readonly problem: string };
+
+/**
+ * Narrow one peer's `federation.probe` answer. The order is the point: an error envelope is
+ * recognised BEFORE `touched` is read, so `{ kind: "error", touched: false }` can never pass as
+ * "not seen" — and anything that is not literally a boolean `touched` is a problem, never clear.
+ */
+function probeAnswer(result: unknown): ProbeAnswer {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    return { problem: "unrecognised probe answer" };
+  }
+  const r = result as Record<string, unknown>;
+  if (r["kind"] === "error") {
+    const said = typeof r["error"] === "string" ? oneLine(r["error"], PROBE_ERROR_MAX) : "";
+    return { problem: said === "" ? "error" : said };
+  }
+  if (typeof r["touched"] !== "boolean") {
+    return { problem: "unrecognised probe answer" };
+  }
+  if (!r["touched"]) {
+    return { ok: { touched: false, lastSeenDaysAgo: null } };
+  }
+  const days = r["lastSeenDaysAgo"];
+  // Whole days only; anything else is unknown recency, which the janitor reads as "inside the
+  // window" (still in use). `+ 0` turns a -0 into 0.
+  const known = typeof days === "number" && Number.isInteger(days) && days >= 0;
+  return { ok: { touched: true, lastSeenDaysAgo: known ? days + 0 : null } };
+}
+
 /**
  * Content-free resource-recency fan-out (cloud janitor). Each peer answers `federation.probe` with
- * only `{ touched, lastSeenDaysAgo? }`. A peer that does NOT answer (transport error / unreachable)
- * becomes a gap — never silently read as "idle" by the janitor.
+ * only `{ touched, lastSeenDaysAgo? }`. Every paired peer that does not give a well-formed answer
+ * becomes a gap — never silently read as "idle" by the janitor:
+ *
+ * - a transport or RPC error (its message collapsed to one line, bounded);
+ * - an error envelope `{ kind: "error", error }`, or any answer without a boolean `touched`;
+ * - a paired peer with no address to ask it at (it paired WITH this gateway, so the row is
+ *   inbound with no port). The other fan-outs skip such a peer silently; this one cannot, since
+ *   its silence would count toward a cleanup proposal.
+ *
+ * A peer's own words reach the reserved `## Gaps` block, so they are flattened to one line there.
  */
 export async function fanOutProbe(
   deps: PeerFanoutDeps,
   req: { resourceRef: string; purpose: string },
 ): Promise<PeerFanoutOutcome<PeerProbeResult>> {
   const send = deps.sendOverWire ?? sendFederatedOverWire;
-  const { perPeer, gaps } = await runPool<PeerProbeResult>(
-    reachablePeers(deps.index),
-    async (row) => {
-      try {
-        const result = (await send(
-          row.host_ip as string,
-          row.host_port as number,
-          deps.selfIdentity,
-          row.peer_pubkey,
-          "federation.probe",
-          { resourceRef: req.resourceRef, purpose: req.purpose },
-          undefined,
-          lanLinkFor(row, deps.index),
-        )) as { touched?: boolean; lastSeenDaysAgo?: number };
-        return {
-          ok: {
-            peerId: row.peer_id,
-            displayName: row.display_name,
-            touched: result.touched === true,
-            lastSeenDaysAgo:
-              typeof result.lastSeenDaysAgo === "number" ? result.lastSeenDaysAgo : null,
-          },
-        };
-      } catch (err) {
-        return { gap: gapForPeer(row, err) };
+  // ONE read, partitioned: rows are fresh objects per query, so membership is never tested by
+  // identity against a second read.
+  const paired = deps.index.listLanPeers();
+  const addressable = paired.filter((r) => r.host_ip !== null && r.host_port !== null);
+  const unaddressed: GapNote[] = paired
+    .filter((r) => r.host_ip === null || r.host_port === null)
+    .map((r) => ({
+      category: "missing_connector",
+      detail: `peer ${r.display_name ?? r.peer_id}: no address to ask it at — it paired with this gateway; pair from this side too`,
+    }));
+  const { perPeer, gaps } = await runPool<PeerProbeResult>(addressable, async (row) => {
+    const who = row.display_name ?? row.peer_id;
+    try {
+      const result: unknown = await send(
+        row.host_ip as string,
+        row.host_port as number,
+        deps.selfIdentity,
+        row.peer_pubkey,
+        "federation.probe",
+        { resourceRef: req.resourceRef, purpose: req.purpose },
+        undefined,
+        lanLinkFor(row, deps.index),
+      );
+      const answer = probeAnswer(result);
+      if ("problem" in answer) {
+        return { gap: { category: "missing_connector", detail: `peer ${who}: ${answer.problem}` } };
       }
-    },
-  );
+      return { ok: { peerId: row.peer_id, displayName: row.display_name, ...answer.ok } };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        gap: {
+          category: "missing_connector",
+          detail: `peer ${who}: ${oneLine(msg, PROBE_THROWN_MAX)}`,
+        },
+      };
+    }
+  });
   perPeer.sort((a, b) => a.peerId.localeCompare(b.peerId));
-  return { perPeer, gaps };
+  return { perPeer, gaps: [...unaddressed, ...gaps] };
 }
 
 /**
