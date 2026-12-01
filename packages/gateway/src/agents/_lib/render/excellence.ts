@@ -3,6 +3,7 @@ import {
   doraLine,
   EXCELLENCE_SECTIONS,
   excellenceDisclosures,
+  FLAGS_UNBOUND_LINE,
   incidentLine,
   laneFailureText,
 } from "../excellence-disclosures.ts";
@@ -50,7 +51,7 @@ function doraSection(b: ExcellenceBrief): string[] {
 }
 
 function flagsLines(f: FlagsSummary): string[] {
-  if (f.kind === "unbound") return ["no feature flags are bound to these services"];
+  if (f.kind === "unbound") return [FLAGS_UNBOUND_LINE];
   const judged = f.stale + f.fresh + f.notJudged;
   let head: string;
   if (judged === 0)
@@ -63,6 +64,7 @@ function flagsLines(f: FlagsSummary): string[] {
     ...f.staleKeys.map((k) => `- stale: ${k}`),
     ...f.unsynced.map((p) => `${p} not synced`),
     ...f.zeroRows.map((p) => `0 bound ${p} flags indexed`),
+    ...f.emptyBindings,
     ...f.unboundServices.map((s) => `${s} binds no feature flags`),
   ];
 }

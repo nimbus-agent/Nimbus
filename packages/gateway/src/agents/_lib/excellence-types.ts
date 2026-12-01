@@ -55,6 +55,8 @@ export type FlagsSummary =
       readonly unsynced: readonly string[];
       /** Bound flag providers that are synced but whose bindings matched no rows. */
       readonly zeroRows: readonly string[];
+      /** One line per binding whose provider has rows but which itself matches none (`<service>: <binding> ...`). */
+      readonly emptyBindings: readonly string[];
       /** Scoped declared services that bind no feature flags. */
       readonly unboundServices: readonly string[];
     };
@@ -69,6 +71,8 @@ export type IncidentRow =
       readonly unsynced: readonly string[];
     }
   | { readonly id: string; readonly kind: "no_bindings" }
+  /** A bound source has synced, but the incident engine has assembled no record at all yet: unknown, never 0. */
+  | { readonly id: string; readonly kind: "no_data" }
   /** Every incident source the service binds is unsynced: no count is honest. */
   | { readonly id: string; readonly kind: "unsynced"; readonly sources: readonly string[] };
 

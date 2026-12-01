@@ -180,6 +180,15 @@ export function flagsLane(
   if (rows.length === 0 && unsynced.length === providers.length) {
     throw new Error(`${unsynced.join(", ")} not synced`);
   }
+  // A provider with rows can still hold a binding that matches none of them: name each such binding.
+  const emptyBindings = declared.flatMap((c) =>
+    c.featureFlags
+      .filter((b) => withRows.has(b.service) && selectFlagRows(db, { bindings: [b] }).length === 0)
+      .map(
+        (b) =>
+          `${c.serviceId}: ${b.service}:${b.project}${b.flag === null ? "" : `:${b.flag}`} matches no indexed flag`,
+      ),
+  );
   const report = buildFlagsReport(rows, now, staleAfterDays);
   return {
     kind: "counts",
@@ -191,6 +200,7 @@ export function flagsLane(
     staleKeys: report.stale.slice(0, STALE_KEYS_SHOWN).map((s) => `${s.service}:${s.externalId}`),
     unsynced,
     zeroRows,
+    emptyBindings,
     unboundServices: declared.filter((c) => c.featureFlags.length === 0).map((c) => c.serviceId),
   };
 }
@@ -212,24 +222,38 @@ function incidentSources(c: ServiceConfig): { label: string; connectors: string[
   return out;
 }
 
+/**
+ * Per declared service: its bindings and their sync state first (so a never-synced source is named, not hidden
+ * behind an empty table), then the open records of its SYNCED sources only (a record kept from a source that is no
+ * longer synced is not counted; that source is named instead).
+ */
 export function incidentsLane(db: Database, declared: readonly ServiceConfig[]): IncidentRow[] {
-  const anyRecord = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get();
-  if (anyRecord === null) throw new Error("no incident data");
+  const anyRecord = db.query("SELECT 1 AS one FROM incident_record LIMIT 1").get() !== null;
   return declared.map((c) => {
     const sources = incidentSources(c);
     if (sources.length === 0) return { id: c.serviceId, kind: "no_bindings" };
+    const syncedIds = sources.flatMap((src) => src.connectors.filter((id) => isSynced(db, id)));
     const unsynced = sources
-      .filter((src) => !src.connectors.some((id) => isSynced(db, id)))
+      .filter((src) => !src.connectors.some((id) => syncedIds.includes(id)))
       .map((src) => src.label);
     if (unsynced.length === sources.length) {
       return { id: c.serviceId, kind: "unsynced", sources: unsynced };
     }
-    const open = listRecords(db, { open: true, service: c.serviceId, limit: INCIDENT_CAP + 1 });
+    if (!anyRecord) return { id: c.serviceId, kind: "no_data" };
+    let open = 0;
+    for (const source of syncedIds) {
+      open += listRecords(db, {
+        open: true,
+        service: c.serviceId,
+        source,
+        limit: INCIDENT_CAP + 1,
+      }).length;
+    }
     return {
       id: c.serviceId,
       kind: "count",
-      open: Math.min(open.length, INCIDENT_CAP),
-      capped: open.length > INCIDENT_CAP,
+      open: Math.min(open, INCIDENT_CAP),
+      capped: open > INCIDENT_CAP,
       unsynced,
     };
   });

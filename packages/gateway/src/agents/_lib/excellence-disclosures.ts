@@ -63,6 +63,8 @@ export function changeLine(r: ChangeRow): string {
 export function incidentLine(r: IncidentRow): string {
   if (r.kind === "no_bindings") return `${r.id} — no incident bindings`;
   if (r.kind === "unsynced") return `${r.id} — ${r.sources.join(", ")} not synced`;
+  if (r.kind === "no_data")
+    return `${r.id} — no incident records yet (the incident engine has assembled none)`;
   const count = `${r.id} — ${r.capped ? "200+" : String(r.open)} open`;
   return r.unsynced.length === 0 ? count : `${count} (${r.unsynced.join(", ")} not synced)`;
 }
@@ -95,12 +97,17 @@ function doraDisclosures(b: ExcellenceBrief): Disclosure[] {
   );
 }
 
+export const FLAGS_UNBOUND_LINE = "no feature flags are bound to these services";
+
 function flagDisclosures(b: ExcellenceBrief): Disclosure[] {
-  if (!b.flags.ok || b.flags.value.kind !== "counts") return [];
+  if (!b.flags.ok) return [];
+  if (b.flags.value.kind === "unbound")
+    return [section(EXCELLENCE_SECTIONS.flags, FLAGS_UNBOUND_LINE)];
   const f = b.flags.value;
   return [
     ...f.unsynced.map((p) => `${p} not synced`),
     ...f.zeroRows.map((p) => `0 bound ${p} flags indexed`),
+    ...f.emptyBindings,
     ...f.unboundServices.map((s) => `${s} binds no feature flags`),
   ].map((t) => section(EXCELLENCE_SECTIONS.flags, t));
 }
@@ -108,7 +115,7 @@ function flagDisclosures(b: ExcellenceBrief): Disclosure[] {
 function incidentDisclosures(b: ExcellenceBrief): Disclosure[] {
   if (!b.incidents.ok) return [];
   return b.incidents.value
-    .filter((r) => r.kind !== "count" || r.unsynced.length > 0)
+    .filter((r) => r.kind !== "count" || r.unsynced.length > 0 || r.capped)
     .map((r) => section(EXCELLENCE_SECTIONS.incidents, incidentLine(r)));
 }
 

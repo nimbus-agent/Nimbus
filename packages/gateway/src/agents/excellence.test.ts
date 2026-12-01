@@ -50,13 +50,20 @@ function deploy(db: Database, id: string, service: string): void {
 }
 
 let incidentN = 0;
-function incident(db: Database, service: string, status = "open"): void {
+function incident(db: Database, service: string, status = "open", source = "pagerduty"): void {
   incidentN += 1;
   db.run(
     `INSERT INTO incident_record (id, trigger_item_id, trigger_service, trigger_type, service, title, severity,
        opened_at_ms, status, version, assembled_at_ms, checked_at_ms, record_sha256, cited_services, record_json, markdown)
-     VALUES (?, ?, 'pagerduty', 'incident', ?, 't', 'p1', ?, ?, 1, 1, 1, 'h', '[]', '{}', 'm')`,
-    [`inc-${String(incidentN)}`, `pagerduty:${String(incidentN)}`, service, NOW - DAY, status],
+     VALUES (?, ?, ?, 'incident', ?, 't', 'p1', ?, ?, 1, 1, 1, 'h', '[]', '{}', 'm')`,
+    [
+      `inc-${String(incidentN)}`,
+      `${source}:${String(incidentN)}`,
+      source,
+      service,
+      NOW - DAY,
+      status,
+    ],
   );
 }
 
@@ -162,9 +169,16 @@ describe("runExcellence", () => {
       cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"] }),
       cfg("web", ["acme/web"]),
     ]);
+    // Never synced: the source is named, never hidden behind "no incident data".
     const none = await s.run();
-    expect(none.incidents).toEqual({ ok: false, reason: "no incident data" });
+    expect(none.incidents.ok && none.incidents.value).toEqual([
+      { id: "pay", kind: "unsynced", sources: ["pagerduty"] },
+      { id: "web", kind: "no_bindings" },
+    ]);
+    // Synced, but the incident engine has assembled no record yet: no data, never 0 open.
     synced(s.db, "pagerduty");
+    const empty = await s.run();
+    expect(empty.incidents.ok && empty.incidents.value[0]).toEqual({ id: "pay", kind: "no_data" });
     for (let i = 0; i < 200; i++) incident(s.db, "pay");
     let b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
@@ -236,12 +250,43 @@ describe("runExcellence", () => {
       cfg("web", ["acme/web"], { sentryProjects: ["web"] }),
     ]);
     synced(s.db, "sentry");
-    incident(s.db, "web");
+    incident(s.db, "web", "open", "sentry");
     const b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
       { id: "pay", kind: "unsynced", sources: ["pagerduty"] },
       { id: "web", kind: "count", open: 1, capped: false, unsynced: [] },
     ]);
+  });
+
+  test("incidents: records from an unsynced source are not counted", async () => {
+    const s = setup([
+      cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"], sentryProjects: ["pay"] }),
+    ]);
+    synced(s.db, "sentry");
+    incident(s.db, "pay", "open", "pagerduty");
+    incident(s.db, "pay", "open", "sentry");
+    const b = await s.run();
+    expect(b.incidents.ok && b.incidents.value).toEqual([
+      { id: "pay", kind: "count", open: 1, capped: false, unsynced: ["pagerduty"] },
+    ]);
+  });
+
+  test("flags: one binding that matches no flag is named, even when its provider has rows", async () => {
+    const s = setup([
+      cfg("pay", ["acme/pay"], {
+        featureFlags: [
+          { service: "launchdarkly" as const, project: "web", flag: null },
+          { service: "launchdarkly" as const, project: "app", flag: "checkout" },
+        ],
+      }),
+    ]);
+    synced(s.db, "launchdarkly");
+    flag(s.db, "web:old", { prod: true }, NOW - 200 * DAY);
+    const b = await s.run();
+    expect(b.flags.ok && b.flags.value).toMatchObject({
+      kind: "counts",
+      emptyBindings: ["pay: launchdarkly:app:checkout matches no indexed flag"],
+    });
   });
 
   test("flags: a synced provider whose binding matched no rows is named", async () => {

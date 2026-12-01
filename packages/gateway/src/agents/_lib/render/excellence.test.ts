@@ -71,6 +71,7 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
         staleKeys: ["launchdarkly:web:old-checkout", "statsig:gate:beta"],
         unsynced: ["unleash"],
         zeroRows: ["statsig"],
+        emptyBindings: ["pay: launchdarkly:app matches no indexed flag"],
         unboundServices: ["web"],
       },
     },
@@ -80,6 +81,8 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
         { id: "pay", kind: "count", open: 3, capped: false, unsynced: [] },
         { id: "web", kind: "no_bindings" },
         { id: "ledger", kind: "unsynced", sources: ["pagerduty"] },
+        { id: "ops", kind: "count", open: 200, capped: true, unsynced: [] },
+        { id: "batch", kind: "no_data" },
       ],
     },
     ...over,
@@ -138,6 +141,7 @@ describe("renderExcellence", () => {
             staleKeys: [],
             unsynced: [],
             zeroRows: [],
+            emptyBindings: [],
             unboundServices: [],
           },
         },
@@ -158,6 +162,7 @@ describe("renderExcellence", () => {
             staleKeys: [],
             unsynced: [],
             zeroRows: [],
+            emptyBindings: [],
             unboundServices: [],
           },
         },
@@ -183,6 +188,9 @@ describe("renderExcellence", () => {
       "web — no incident bindings",
       "ledger — pagerduty not synced",
       "0 bound statsig flags indexed",
+      "pay: launchdarkly:app matches no indexed flag",
+      "ops — 200+ open",
+      "batch — no incident records yet (the incident engine has assembled none)",
     ]) {
       expect(whole).toContain(a);
     }
@@ -192,5 +200,12 @@ describe("renderExcellence", () => {
       "incidents look fine",
     );
     expect(contractViolations(b, dropped).length).toBeGreaterThan(0);
+  });
+
+  test("an unbound flags lane is a disclosure too", () => {
+    const b = brief({ flags: { ok: true, value: { kind: "unbound" } } });
+    expect(requiredPhrases(b).flatMap((d) => d.anchors)).toContain(
+      "no feature flags are bound to these services",
+    );
   });
 });
