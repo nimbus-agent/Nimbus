@@ -229,3 +229,8 @@ describe("runServicesWith", () => {
 test("runServicesCommand prints usage and exits 1 on bad input", async () => {
   await expect(runServicesCommand(["nope"])).rejects.toBeInstanceOf(CliExit);
 });
+
+test("--limit above 1000 is refused before any IPC", () => {
+  expect(parseServicesArgs(["list", "--limit", "1001"])).toBeUndefined();
+  expect(parseServicesArgs(["list", "--limit", "1000"])).toMatchObject({ limit: 1000 });
+});
