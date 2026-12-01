@@ -24,7 +24,7 @@ describe("provider region survives the scrub", () => {
           full_name: "registry.terraform.io/hashicorp/aws",
           expressions: {
             region: { constant_value: "eu-west-1" },
-            access_key: { constant_value: "AKIAABCDEFGHIJKLMNOP" },
+            access_key: { constant_value: "literal-access-key-value" },
             secret_key: { references: ["var.secret"] },
           },
         },
@@ -37,7 +37,7 @@ describe("provider region survives the scrub", () => {
         expressions: { region: { constant_value: "eu-west-1" } },
       },
     });
-    expect(JSON.stringify(out)).not.toContain("AKIA");
+    expect(JSON.stringify(out)).not.toContain("literal-access-key-value");
     expect(JSON.stringify(out)).not.toContain("var.secret");
   });
 
