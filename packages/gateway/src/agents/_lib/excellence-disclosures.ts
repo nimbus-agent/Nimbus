@@ -63,9 +63,13 @@ export function changeLine(r: ChangeRow): string {
 export function incidentLine(r: IncidentRow): string {
   if (r.kind === "no_bindings") return `${r.id} — no incident bindings`;
   if (r.kind === "unsynced") return `${r.id} — ${r.sources.join(", ")} not synced`;
-  if (r.kind === "no_data")
-    return `${r.id} — no incident records yet (the incident engine has assembled none)`;
-  const count = `${r.id} — ${r.capped ? "200+" : String(r.open)} open`;
+  const notSynced = (u: readonly string[]): string =>
+    u.length === 0 ? "" : ` (${u.join(", ")} not synced)`;
+  if (r.kind === "no_data") {
+    return `${r.id} — no incident records yet (the incident engine has assembled none)${notSynced(r.unsynced)}`;
+  }
+  const unknown = r.unknown === 0 ? "" : `, ${String(r.unknown)} of unknown status`;
+  const count = `${r.id} — ${r.capped ? "200+" : String(r.open)} open${unknown}`;
   return r.unsynced.length === 0 ? count : `${count} (${r.unsynced.join(", ")} not synced)`;
 }
 
@@ -115,7 +119,7 @@ function flagDisclosures(b: ExcellenceBrief): Disclosure[] {
 function incidentDisclosures(b: ExcellenceBrief): Disclosure[] {
   if (!b.incidents.ok) return [];
   return b.incidents.value
-    .filter((r) => r.kind !== "count" || r.unsynced.length > 0 || r.capped)
+    .filter((r) => r.kind !== "count" || r.unsynced.length > 0 || r.capped || r.unknown > 0)
     .map((r) => section(EXCELLENCE_SECTIONS.incidents, incidentLine(r)));
 }
 

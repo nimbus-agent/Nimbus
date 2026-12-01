@@ -223,6 +223,16 @@ function isConnectedUnsynced(db: Database, connector: string): boolean {
   return f?.connected === true && f.lastSyncMs === null;
 }
 
+/** Records of one service and source whose status the incident engine could not determine. */
+function unknownStatusCount(db: Database, service: string, source: string): number {
+  const row = db
+    .query<{ n: number }, [string, string]>(
+      "SELECT COUNT(*) AS n FROM incident_record WHERE service = ? AND trigger_service = ? AND status = 'unknown'",
+    )
+    .get(service, source);
+  return row?.n ?? 0;
+}
+
 /** The incident sources a service binds, each with the connector(s) that feed it. */
 function incidentSources(c: ServiceConfig): { label: string; connectors: string[] }[] {
   const out: { label: string; connectors: string[] }[] = [];
@@ -263,8 +273,9 @@ export function incidentsLane(db: Database, declared: readonly ServiceConfig[]):
     if (unsynced.length === sources.length && partly.length === 0) {
       return { id: c.serviceId, kind: "unsynced", sources: unsynced };
     }
-    if (!anyRecord) return { id: c.serviceId, kind: "no_data" };
+    if (!anyRecord) return { id: c.serviceId, kind: "no_data", unsynced };
     let open = 0;
+    let unknown = 0;
     for (const source of syncedIds) {
       open += listRecords(db, {
         open: true,
@@ -272,12 +283,14 @@ export function incidentsLane(db: Database, declared: readonly ServiceConfig[]):
         source,
         limit: INCIDENT_CAP + 1,
       }).length;
+      unknown += unknownStatusCount(db, c.serviceId, source);
     }
     return {
       id: c.serviceId,
       kind: "count",
       open: Math.min(open, INCIDENT_CAP),
       capped: open > INCIDENT_CAP,
+      unknown,
       unsynced,
     };
   });

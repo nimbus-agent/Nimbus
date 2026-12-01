@@ -67,12 +67,19 @@ export type IncidentRow =
       readonly kind: "count";
       readonly open: number;
       readonly capped: boolean;
+      /** Records of the synced sources whose status could not be determined: shown beside `open`, never as 0. */
+      readonly unknown: number;
       /** Bound incident sources not synced (the count covers the others). */
       readonly unsynced: readonly string[];
     }
   | { readonly id: string; readonly kind: "no_bindings" }
   /** A bound source has synced, but the incident engine has assembled no record at all yet: unknown, never 0. */
-  | { readonly id: string; readonly kind: "no_data" }
+  | {
+      readonly id: string;
+      readonly kind: "no_data";
+      /** Bound incident sources not synced, named as on a count. */
+      readonly unsynced: readonly string[];
+    }
   /** Every incident source the service binds is unsynced: no count is honest. */
   | { readonly id: string; readonly kind: "unsynced"; readonly sources: readonly string[] };
 

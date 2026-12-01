@@ -78,11 +78,11 @@ function brief(over: Partial<ExcellenceBrief> = {}): ExcellenceBrief {
     incidents: {
       ok: true,
       value: [
-        { id: "pay", kind: "count", open: 3, capped: false, unsynced: [] },
+        { id: "pay", kind: "count", open: 3, capped: false, unknown: 2, unsynced: [] },
         { id: "web", kind: "no_bindings" },
         { id: "ledger", kind: "unsynced", sources: ["pagerduty"] },
-        { id: "ops", kind: "count", open: 200, capped: true, unsynced: [] },
-        { id: "batch", kind: "no_data" },
+        { id: "ops", kind: "count", open: 200, capped: true, unknown: 0, unsynced: [] },
+        { id: "batch", kind: "no_data", unsynced: [] },
       ],
     },
     ...over,
@@ -106,7 +106,7 @@ describe("renderExcellence", () => {
     expect(md).toContain("2 stale, 5 fresh, 1 not judged");
     expect(md).toContain("unleash not synced");
     expect(md).toContain("web binds no feature flags");
-    expect(md).toContain("pay — 3 open");
+    expect(md).toContain("pay — 3 open, 2 of unknown status");
     expect(md).toContain("web — no incident bindings");
     expect(md).not.toMatch(/\b0 deploys\b|\b0 open\b/);
   });

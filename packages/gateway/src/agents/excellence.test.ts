@@ -178,11 +178,15 @@ describe("runExcellence", () => {
     // Synced, but the incident engine has assembled no record yet: no data, never 0 open.
     synced(s.db, "pagerduty");
     const empty = await s.run();
-    expect(empty.incidents.ok && empty.incidents.value[0]).toEqual({ id: "pay", kind: "no_data" });
+    expect(empty.incidents.ok && empty.incidents.value[0]).toEqual({
+      id: "pay",
+      kind: "no_data",
+      unsynced: [],
+    });
     for (let i = 0; i < 200; i++) incident(s.db, "pay");
     let b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
-      { id: "pay", kind: "count", open: 200, capped: false, unsynced: [] },
+      { id: "pay", kind: "count", open: 200, capped: false, unknown: 0, unsynced: [] },
       { id: "web", kind: "no_bindings" },
     ]);
     incident(s.db, "pay");
@@ -192,6 +196,7 @@ describe("runExcellence", () => {
       kind: "count",
       open: 200,
       capped: true,
+      unknown: 0,
       unsynced: [],
     });
   });
@@ -244,6 +249,29 @@ describe("runExcellence", () => {
     });
   });
 
+  test("incidents: records of unknown status are counted beside the open ones, never as 0", async () => {
+    const s = setup([cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"] })]);
+    synced(s.db, "pagerduty");
+    incident(s.db, "pay", "unknown");
+    incident(s.db, "pay", "unknown");
+    incident(s.db, "pay", "closed");
+    const b = await s.run();
+    expect(b.incidents.ok && b.incidents.value).toEqual([
+      { id: "pay", kind: "count", open: 0, capped: false, unknown: 2, unsynced: [] },
+    ]);
+  });
+
+  test("incidents: no records yet still names a bound source that never synced", async () => {
+    const s = setup([
+      cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"], sentryProjects: ["pay"] }),
+    ]);
+    synced(s.db, "sentry");
+    const b = await s.run();
+    expect(b.incidents.ok && b.incidents.value).toEqual([
+      { id: "pay", kind: "no_data", unsynced: ["pagerduty"] },
+    ]);
+  });
+
   test("incidents: a bound source never synced is not a count of 0", async () => {
     const s = setup([
       cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"] }),
@@ -254,7 +282,7 @@ describe("runExcellence", () => {
     const b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
       { id: "pay", kind: "unsynced", sources: ["pagerduty"] },
-      { id: "web", kind: "count", open: 1, capped: false, unsynced: [] },
+      { id: "web", kind: "count", open: 1, capped: false, unknown: 0, unsynced: [] },
     ]);
   });
 
@@ -266,7 +294,7 @@ describe("runExcellence", () => {
     incident(s.db, "pay", "open", "montecarlo");
     const b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
-      { id: "pay", kind: "count", open: 1, capped: false, unsynced: ["bigeye"] },
+      { id: "pay", kind: "count", open: 1, capped: false, unknown: 0, unsynced: ["bigeye"] },
     ]);
   });
 
@@ -279,7 +307,7 @@ describe("runExcellence", () => {
     incident(s.db, "pay", "open", "sentry");
     const b = await s.run();
     expect(b.incidents.ok && b.incidents.value).toEqual([
-      { id: "pay", kind: "count", open: 1, capped: false, unsynced: ["pagerduty"] },
+      { id: "pay", kind: "count", open: 1, capped: false, unknown: 0, unsynced: ["pagerduty"] },
     ]);
   });
 
