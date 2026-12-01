@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796100232914,
+  "lastUpdate": 1796102814218,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "373ad2ec3312337b668b088b485c8737a854c879",
-          "message": "chore: release main (#1633)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.38.0</summary>\n\n##\n[7.38.0](https://github.com/nimbus-agent/Nimbus/compare/v7.37.1...v7.38.0)\n(2026-10-09)\n\n\n### Features\n\n* **index:** canonical ci_run / pr / git_commit metadata contract (index\nlane A1) ([#1632](https://github.com/nimbus-agent/Nimbus/issues/1632))\n([232b778](https://github.com/nimbus-agent/Nimbus/commit/232b778339848c2689b3ed31f2d1a240f27d75c3))\n* **index:** readers answer from the contract and disclose what they\ncannot (index lane A2)\n([#1634](https://github.com/nimbus-agent/Nimbus/issues/1634))\n([3515729](https://github.com/nimbus-agent/Nimbus/commit/351572970cf90b541a1addcc98930aeef0a72c7a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-09T11:50:50+03:00",
-          "tree_id": "ffa964c2a59d781df4661f3cdddc5979385b8922",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/373ad2ec3312337b668b088b485c8737a854c879"
-        },
-        "date": 1791536662381,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 333.63807275000255,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 332.628805250004,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.7922617500015,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dc32ffa39dd6359e34061369777d4f5c5f0dcf0c",
+          "message": "fix(deps): pin cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, critical) (#2272)\n\n`Dependency audit` now fails on every PR because of a new **critical**\nadvisory,\n[GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m):\ncross-spawn command injection on Windows when spawning batch files. It\naffects `>= 7.0.0, < 7.1.0`, and `7.1.0` is the first patched version.\nWe had `7.0.6`.\n\ncross-spawn reaches us through `@modelcontextprotocol/client` and `/sdk`\n(`^7.0.5`) and `execa` (`^7.0.6`). Those are the MCP client the gateway\nuses to spawn connectors, and `@mastra/core`. Every dependent range\nalready admits 7.1.x, so the fix is a root `overrides` pin to `7.1.2`,\nthe latest patch.\n\n**Provenance check, since 7.1.0–7.1.2 were published 2026-11-28:**\n- All three were published by the package's long-time publisher\n(`satazor`, the same account that published 7.0.6).\n- The dependency list is identical (`which`, `path-key`,\n`shebang-command`).\n- There are no install scripts.\n\n**Lockfile:**\n- Only the override line and the cross-spawn entry change.\n- I first ran `bun install --force`, which also re-resolved and\ndeduplicated tailwindcss. I discarded that run and applied the two lines\nby hand onto `main`'s lockfile.\n- `bun install --frozen-lockfile` is clean.\n\n**Results:**\n- `bun audit` shows only the three accepted dev-tool advisories.\n- `audit:advisories` passes.\n- `bun run preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated internal project configuration. There are no user-facing\nchanges in this update.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T05:15:21Z",
+          "tree_id": "1680673c72adedc921e0ebb636fb5739737b7fb6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dc32ffa39dd6359e34061369777d4f5c5f0dcf0c"
+        },
+        "date": 1796102808979,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 288.06603264999575,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 290.2427404500064,
             "unit": "ms"
           }
         ]
