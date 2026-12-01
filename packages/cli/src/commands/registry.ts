@@ -26,6 +26,7 @@ export const COMMAND_NAMES = [
   "doctor",
   "egress",
   "eval",
+  "excellence",
   "exec",
   "expert",
   "explain",

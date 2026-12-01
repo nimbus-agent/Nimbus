@@ -55,6 +55,7 @@ AGENTS — read-only briefs over the local index
   nimbus pre-review <pr-url>         Lint-plus checks for a PR from this repo's merged history and your own reviews
   nimbus negotiate [--since 90d]     Your own contribution record, for a compensation conversation
   nimbus changelog [--since 7d]      Merged PRs, deployments and incidents in one window, per service
+  nimbus excellence [--team <owner>] Top services by recent change: DORA, stale flags, open incidents
   nimbus standup [--since 24h]       What YOU did — PRs, reviews, tickets, incidents, Slack
   nimbus oncall [--service <name>]   Your active incident, the deploy before it, and what shipped
   nimbus oncall now [--service <id>] Who is on call right now, from the index (PagerDuty, Jira Service Management)

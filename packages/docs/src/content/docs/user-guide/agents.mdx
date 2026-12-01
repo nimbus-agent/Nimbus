@@ -242,6 +242,16 @@ stated deep in a long document is never silently missed.
 
 ---
 
+## `nimbus excellence [--team <owner> | --service <id>]`
+
+Answers *how are my services doing?* in one brief: the services in scope with
+their owners, the top 3 by recent change (merged PRs plus deploys over the
+window, 30 days by default), a DORA snapshot for each, stale feature flags and
+open incidents. Everything comes from the local index. Where a number cannot
+be measured, the brief says why instead of printing 0. The metrics read only
+the services you declare in `nimbus.toml`; a service known only from a catalog
+is listed with its owners.
+
 ## `nimbus owners [<path>]`
 
 Answers *who wrote this code, and how much?* — ranks people against a file,

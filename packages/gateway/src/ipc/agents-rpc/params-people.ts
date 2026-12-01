@@ -273,3 +273,43 @@ export function requireOwnershipParams(params: unknown): OwnershipInput {
   if (service !== undefined) out.service = service;
   return out;
 }
+
+/** `team` is an owner string (a `@handle`, an e-mail, or a Backstage ref); bounded like `service`. */
+const MAX_TEAM_LEN = 256;
+const MAX_EXCELLENCE_WINDOW_DAYS = 90;
+
+/**
+ * `agents.excellence` (Phase 8 S6): an optional `service`, an optional `team` (not both), and an
+ * optional `windowDays` 1..90. With neither scope it reads every declared service.
+ */
+export function requireExcellenceParams(params: unknown): {
+  service?: string;
+  team?: string;
+  windowDays?: number;
+} {
+  requireObjectPayload(params, "agents.excellence");
+  const p = params as { service?: unknown; team?: unknown; windowDays?: unknown };
+  const out: { service?: string; team?: string; windowDays?: number } = {};
+  const service = optionalBoundedString(p.service, "service", MAX_SERVICE_LEN, "characters");
+  if (service !== undefined) out.service = service;
+  const team = optionalBoundedString(p.team, "team", MAX_TEAM_LEN, "characters");
+  if (team !== undefined) out.team = team;
+  if (out.service !== undefined && out.team !== undefined) {
+    throw new AgentsRpcError(-32602, "agents.excellence accepts service or team, not both");
+  }
+  if (p.windowDays !== undefined) {
+    if (
+      typeof p.windowDays !== "number" ||
+      !Number.isInteger(p.windowDays) ||
+      p.windowDays < 1 ||
+      p.windowDays > MAX_EXCELLENCE_WINDOW_DAYS
+    ) {
+      throw new AgentsRpcError(
+        -32602,
+        `windowDays must be an integer 1..${String(MAX_EXCELLENCE_WINDOW_DAYS)}`,
+      );
+    }
+    out.windowDays = p.windowDays;
+  }
+  return out;
+}

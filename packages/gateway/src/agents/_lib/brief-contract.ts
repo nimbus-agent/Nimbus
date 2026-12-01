@@ -15,6 +15,7 @@ import {
 } from "./brief-disclosures.ts";
 import type { SynthInput } from "./brief-kinds.ts";
 import { assertNeverBrief } from "./brief-kinds.ts";
+import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
 
 /**
@@ -132,6 +133,9 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
       truncatedCount: brief.truncatedCount,
     });
   }
+  // Phase 8 S6: lanes that could not be computed, DORA gaps, unmeasured change halves and unsynced
+  // flag providers, from the same builder the renderer calls.
+  if (brief.kind === "excellence") return excellenceDisclosures(brief);
   if (brief.kind === "decisions") {
     return brief.entries.some((e) => e.extractionSource === "agent")
       ? [decisionsAgentDisclosure()]

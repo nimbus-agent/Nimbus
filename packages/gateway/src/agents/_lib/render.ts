@@ -2,6 +2,7 @@ export type { RenderOpts } from "./render/_shared.ts";
 export { renderGaps } from "./render/_shared.ts";
 export { renderChangelog } from "./render/changelog.ts";
 export { renderDecisions } from "./render/decisions.ts";
+export { renderExcellence } from "./render/excellence.ts";
 export {
   renderCatchup,
   renderConflict,

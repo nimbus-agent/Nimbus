@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildRecordKindFixtures } from "../../incident/__fixtures__/data-brief.ts";
 import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
+import { buildExtraKindFixtures } from "./__fixtures__/extra-kind-fixtures.ts";
 import type { SynthInput } from "./brief-kinds.ts";
 import { EMPTY_COUNTS } from "./briefing-build.ts";
 import type { BriefingBrief } from "./briefing-types.ts";
@@ -505,7 +505,7 @@ const BY_KIND: Readonly<Record<SynthInput["kind"], SynthInput>> = {
   standup: STANDUP,
   briefing: BRIEFING,
   incident: INCIDENT,
-  ...buildRecordKindFixtures(),
+  ...buildExtraKindFixtures(),
 };
 
 const ALL_KINDS: readonly SynthInput[] = Object.values(BY_KIND);
