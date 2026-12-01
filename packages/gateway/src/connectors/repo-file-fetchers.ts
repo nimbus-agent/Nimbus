@@ -10,6 +10,7 @@ import {
   type FetchedFile,
   REPO_FILE_MAX_BYTES,
   type RepoFileFetcher,
+  type RepoProbeAnswer,
 } from "../servicecatalog/repo-file-fetch.ts";
 import { RateLimitError, retryAfterDateFromHeader, UnauthenticatedError } from "../sync/types.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
@@ -120,13 +121,19 @@ export function gitlabRepoFileFetcher(deps: {
   };
 }
 
+/** 200 = reachable, 404 = not found; anything else (a 5xx, a 403) cannot tell, so nothing is recorded. */
+function probeAnswer(status: number): RepoProbeAnswer {
+  if (status === 404) return "not_found";
+  return status >= 200 && status < 300 ? "ok" : "unknown";
+}
+
 /** Whether a GitHub repository is reachable with this token: `GET /repos/{id}`, 404 = not found. */
 export function githubRepoProbe(deps: {
   readonly restRoot: string;
   readonly pat: string;
   readonly fetchImpl: FetchImpl;
   readonly rateLimitCheck: (res: Response) => void;
-}): (providerId: string) => Promise<"ok" | "not_found"> {
+}): (providerId: string) => Promise<RepoProbeAnswer> {
   return async (providerId) => {
     const res = await get(
       `${deps.restRoot}/repos/${providerId}`,
@@ -137,10 +144,10 @@ export function githubRepoProbe(deps: {
       },
       deps.fetchImpl,
     );
-    if ("failed" in res) return "ok";
+    if ("failed" in res) return "unknown";
     if (res.status === 401) throw new UnauthenticatedError("GitHub repository: 401");
     deps.rateLimitCheck(res);
-    return res.status === 404 ? "not_found" : "ok";
+    return probeAnswer(res.status);
   };
 }
 
@@ -149,20 +156,20 @@ export function gitlabRepoProbe(deps: {
   readonly apiBase: string;
   readonly pat: string;
   readonly fetchImpl: FetchImpl;
-}): (providerId: string) => Promise<"ok" | "not_found"> {
+}): (providerId: string) => Promise<RepoProbeAnswer> {
   return async (providerId) => {
     const res = await get(
       `${deps.apiBase}/projects/${encodeURIComponent(providerId)}`,
       { "PRIVATE-TOKEN": deps.pat },
       deps.fetchImpl,
     );
-    if ("failed" in res) return "ok";
+    if ("failed" in res) return "unknown";
     if (res.status === 429) {
       throw new RateLimitError(
         retryAfterDateFromHeader(res.headers.get("retry-after"), 60),
         "GitLab project: rate limited (429)",
       );
     }
-    return res.status === 404 ? "not_found" : "ok";
+    return probeAnswer(res.status);
   };
 }

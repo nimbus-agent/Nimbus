@@ -17,9 +17,9 @@ apps/   @octocat
 `;
 
 describe("parseCodeowners", () => {
-  test("reads rules, drops comments, keeps an unowned rule and an escaped #", () => {
-    const { rules, skipped } = parseCodeowners(GH_EXAMPLE);
-    expect(skipped).toBe(0);
+  test("reads rules, drops comments, keeps an unowned rule, skips an escaped # (GitHub)", () => {
+    const { rules, skipped } = parseCodeowners(GH_EXAMPLE, "github");
+    expect(skipped).toBe(1);
     expect(rules.map((r) => r.pattern)).toEqual([
       "*",
       "*.js",
@@ -28,17 +28,18 @@ describe("parseCodeowners", () => {
       "apps/",
       "/docs/",
       "/apps/github",
-      "#notacomment",
       "/scripts/",
       "**/logs",
     ]);
     expect(rules[1]?.owners).toEqual(["@js-owner"]);
     expect(rules[6]?.owners).toEqual([]);
-    expect(rules[7]?.owners).toEqual(["@hash-owner"]);
   });
 
   test("GitLab section headers are ignored, their rules kept", () => {
-    const { rules } = parseCodeowners("[Docs] @docs-team\n/docs/ @docs\n^[Optional]\n*.md @md\n");
+    const { rules } = parseCodeowners(
+      "[Docs] @docs-team\n/docs/ @docs\n^[Optional]\n*.md @md\n",
+      "gitlab",
+    );
     expect(rules.map((r) => `${r.pattern}=${r.owners.join(",")}`)).toEqual([
       "/docs/=@docs",
       "*.md=@md",
@@ -47,7 +48,7 @@ describe("parseCodeowners", () => {
 
   test("rules past the cap are counted as skipped", () => {
     const many = Array.from({ length: 5003 }, (_, i) => `/f${String(i)} @o`).join("\n");
-    const { rules, skipped } = parseCodeowners(many);
+    const { rules, skipped } = parseCodeowners(many, "github");
     expect(rules).toHaveLength(5000);
     expect(skipped).toBe(3);
   });
@@ -63,7 +64,7 @@ describe("GitLab sections", () => {
 ^[Optional] @opt
 /src/legacy/
 `;
-  const { rules } = parseCodeowners(TEXT);
+  const { rules } = parseCodeowners(TEXT, "gitlab");
 
   test("a section rule without owners inherits the section's default owners", () => {
     expect(ownersForPath(rules, "README.md")).toEqual(["@everyone", "@docs-team"]);
@@ -82,6 +83,7 @@ describe("GitLab sections", () => {
   test("a repeated section name merges into one section (case-insensitive)", () => {
     const r = parseCodeowners(
       ["[docs] @a", "*.md", "[DOCS] @b", "/guide/"].join(String.fromCharCode(10)),
+      "gitlab",
     ).rules;
     expect(ownersForPath(r, "guide/x.md")).toEqual(["@b"]);
   });
@@ -89,7 +91,7 @@ describe("GitLab sections", () => {
 
 describe("escaped spaces", () => {
   test("a backslash-escaped space stays in the pattern", () => {
-    const { rules } = parseCodeowners(String.raw`/my\ file.txt @a`);
+    const { rules } = parseCodeowners(String.raw`/my\ file.txt @a`, "github");
     expect(rules[0]?.pattern).toBe("/my file.txt");
     expect(rules[0]?.owners).toEqual(["@a"]);
     expect(ownersForPath(rules, "my file.txt")).toEqual(["@a"]);
@@ -97,7 +99,7 @@ describe("escaped spaces", () => {
 });
 
 describe("ownersForPath (last matching rule wins)", () => {
-  const { rules } = parseCodeowners(GH_EXAMPLE);
+  const { rules } = parseCodeowners(GH_EXAMPLE, "github");
   test.each([
     ["src/index.ts", ["@global-owner1", "@global-owner2"]],
     ["src/app.js", ["@js-owner"]],
@@ -114,11 +116,13 @@ describe("ownersForPath (last matching rule wins)", () => {
   });
 
   test("no matching rule is undefined", () => {
-    expect(ownersForPath(parseCodeowners("/docs/ @d\n").rules, "src/a.ts")).toBeUndefined();
+    expect(
+      ownersForPath(parseCodeowners("/docs/ @d\n", "github").rules, "src/a.ts"),
+    ).toBeUndefined();
   });
 
   test("a hostile pattern does not blow up", () => {
-    const { rules } = parseCodeowners(`${"*a".repeat(200)}b @x\n`);
+    const { rules } = parseCodeowners(`${"*a".repeat(200)}b @x\n`, "github");
     const t0 = performance.now();
     expect(ownersForPath(rules, "a".repeat(400))).toBeUndefined();
     expect(performance.now() - t0).toBeLessThan(500);
@@ -151,5 +155,92 @@ describe("effectiveCodeowners", () => {
       )?.path,
     ).toBe("docs/CODEOWNERS");
     expect(effectiveCodeowners([row("CODEOWNERS", "missing")], "github")).toBeUndefined();
+  });
+});
+
+describe("forge dialects (review fixes)", () => {
+  const NL = String.fromCharCode(10);
+  const gl = (lines: string[]) => parseCodeowners(lines.join(NL), "gitlab").rules;
+  const gh = (lines: string[]) => parseCodeowners(lines.join(NL), "github").rules;
+
+  test("GitHub: an escaped leading # is unsupported, so the rule is skipped", () => {
+    const r = parseCodeowners(["* @default", String.raw`\#private @special`].join(NL), "github");
+    expect(r.skipped).toBe(1);
+    expect(ownersForPath(r.rules, "#private")).toEqual(["@default"]);
+  });
+
+  test("GitHub: a [Section] line is not a section header", () => {
+    const r = parseCodeowners(["* @global", "[Docs]", "/docs/ @docs"].join(NL), "github");
+    expect(r.skipped).toBe(1);
+    expect(ownersForPath(r.rules, "docs/a.md")).toEqual(["@docs"]);
+  });
+
+  test("GitLab: an exclusion leaves the path unowned in its section, and stays excluded", () => {
+    expect(ownersForPath(gl(["* @team", "!*.rb"]), "lib/a.rb")).toEqual([]);
+    expect(ownersForPath(gl(["* @team", "!*.rb", "*.rb @ruby"]), "lib/a.rb")).toEqual([]);
+    expect(ownersForPath(gl(["* @team", "!*.rb", "[Ruby]", "*.rb @ruby"]), "lib/a.rb")).toEqual([
+      "@ruby",
+    ]);
+    expect(ownersForPath(gl(["* @team", "!*.rb"]), "lib/a.ts")).toEqual(["@team"]);
+  });
+
+  test("GitHub: a leading ! is unsupported, so the rule is skipped", () => {
+    const r = parseCodeowners(["* @team", "!*.rb"].join(NL), "github");
+    expect(r.skipped).toBe(1);
+    expect(ownersForPath(r.rules, "lib/a.rb")).toEqual(["@team"]);
+  });
+
+  test("GitLab: a terminal /** matches one level; GitHub's is recursive", () => {
+    expect(ownersForPath(gl(["/docs/** @docs"]), "docs/index.md")).toEqual(["@docs"]);
+    expect(ownersForPath(gl(["/docs/** @docs"]), "docs/api/index.md")).toBeUndefined();
+    expect(ownersForPath(gh(["/docs/** @docs"]), "docs/api/index.md")).toEqual(["@docs"]);
+  });
+
+  test("GitLab: a path without a leading / matches at any depth; GitHub anchors it", () => {
+    expect(ownersForPath(gl(["internal/README.md @docs"]), "docs/internal/README.md")).toEqual([
+      "@docs",
+    ]);
+    expect(ownersForPath(gl(["internal/README.md @docs"]), "internal/README.md")).toEqual([
+      "@docs",
+    ]);
+    expect(ownersForPath(gh(["internal/README.md @docs"]), "docs/internal/README.md")).toBeUndefined();
+    expect(ownersForPath(gl(["/internal/README.md @docs"]), "docs/internal/README.md")).toBeUndefined();
+  });
+
+  test("the pattern keeps its written form (only matching changes)", () => {
+    expect(gl(["* @a"])[0]?.pattern).toBe("*");
+  });
+
+  test("a trailing-slash /dir/*/ pattern owns everything beneath the matched directories", () => {
+    expect(ownersForPath(gh(["/docs/*/ @docs"]), "docs/api/index.md")).toEqual(["@docs"]);
+    expect(ownersForPath(gh(["/docs/*/ @docs"]), "docs/index.md")).toBeUndefined();
+    expect(ownersForPath(gh(["/docs/* @docs"]), "docs/api/index.md")).toBeUndefined();
+  });
+
+  test("a non-BMP character matches itself and one ?", () => {
+    expect(ownersForPath(gh(["/🚀.ts @team"]), "🚀.ts")).toEqual(["@team"]);
+    expect(ownersForPath(gh(["/?.ts @team"]), "🚀.ts")).toEqual(["@team"]);
+  });
+});
+
+describe("effectiveCodeowners falls back only after a confirmed absence", () => {
+  const row = (path: string, status: RepoFileRow["status"]): RepoFileRow => ({
+    repoUrn: "x",
+    path,
+    status,
+    content: status === "found" ? "* @a" : null,
+    sizeBytes: null,
+    detail: null,
+    fetchedAt: 1,
+  });
+  test("an unreadable higher-priority file is not skipped", () => {
+    for (const bad of ["error", "over_cap"] as const) {
+      expect(
+        effectiveCodeowners(
+          [row(".github/CODEOWNERS", bad), row("CODEOWNERS", "found")],
+          "github",
+        ),
+      ).toBeUndefined();
+    }
   });
 });

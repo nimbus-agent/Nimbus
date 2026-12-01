@@ -1,23 +1,37 @@
 // Phase 8 S1b: CODEOWNERS parsing and matching (GitHub and GitLab semantics). Pure.
 //
-// Matching follows the forges' documented rules: gitignore-style patterns, the LAST matching rule
-// wins (per GitLab section, with the sections' owners combined), a rule with no owners leaves the path
-// unowned (inside a GitLab section it takes the section's default owners), and a backslash escapes a
-// space. A pattern with a slash at its start or in its middle is anchored at the repository root; one
-// without (or with only a trailing slash) matches at any depth; a trailing slash matches a directory
-// and everything beneath it; a pattern matching a directory also owns what is beneath it, except one
-// ending in `/*`, which matches direct children only (GitHub: `docs/*` does not own
-// `docs/build-app/x`). The matcher walks segments with a set of reachable positions; no regex is
-// built from a pattern, so a hostile pattern costs at most pattern x path work.
+// Matching follows each forge's documented rules: gitignore-style patterns, the LAST matching rule
+// wins, a rule with no owners leaves the path unowned, and a backslash escapes a space. A pattern with
+// a slash at its start or in its middle is anchored at the repository root; one without (or with only
+// a trailing slash) matches at any depth; a trailing slash matches a directory and everything beneath
+// it; a pattern matching a directory also owns what is beneath it, except one ending in `/*`, which
+// matches direct children only (GitHub: `docs/*` does not own `docs/build-app/x`).
+//
+// GitLab differs (docs.gitlab.com/user/project/codeowners/reference): `[Section]` headers, whose rules
+// without owners take the section's default owners, with the last match of each section combined
+// across sections; `!pattern` excludes a path in its section for good; a path without a leading `/`
+// matches at any depth (`internal/README.md` is `**/internal/README.md`); a terminal `/**` matches one
+// level, like `/*`. GitHub supports none of these and skips lines it cannot parse, so a GitHub
+// `[Section]`, `!pattern` or escaped `\#` line is skipped.
+//
+// The matcher walks segments (by code point) with a set of reachable positions; no regex is built
+// from a pattern, so a hostile pattern costs at most pattern x path work.
 
 import type { RepoFileRow } from "./repo-file-store.ts";
 
+export type CodeownersProvider = "github" | "gitlab";
+
 export type CodeownersRule = {
+  /** The pattern as written (an escaped space unescaped, a GitLab `!` removed). */
   readonly pattern: string;
   readonly owners: readonly string[];
   readonly line: number;
   /** GitLab section, lower-cased; `""` before any section (and always on GitHub). */
   readonly section: string;
+  /** GitLab `!pattern`: the path is excluded from its section. */
+  readonly exclude?: boolean;
+  /** The pattern in the GitHub (gitignore) form the matcher evaluates, when it differs. */
+  readonly glob?: string;
 };
 
 const MAX_RULES = 5_000;
@@ -30,7 +44,7 @@ function stripComment(line: string): string {
   for (let i = 0; i < line.length; i++) {
     const ch = line[i] as string;
     if (ch === BACKSLASH && line[i + 1] === "#") {
-      out += "#";
+      out += BACKSLASH + "#";
       i++;
       continue;
     }
@@ -46,8 +60,8 @@ function tokens(line: string): string[] {
   let cur = "";
   for (let i = 0; i < line.length; i++) {
     const ch = line[i] as string;
-    if (ch === BACKSLASH && line[i + 1] === " ") {
-      cur += " ";
+    if (ch === BACKSLASH && (line[i + 1] === " " || line[i + 1] === "#")) {
+      cur += line[i + 1] as string;
       i++;
     } else if (/\s/.test(ch)) {
       if (cur !== "") out.push(cur);
@@ -63,7 +77,24 @@ function tokens(line: string): string[] {
 // A GitLab section header: `[Name]`, `^[Name]` (optional), `[Name][2]` (approvals), default owners after.
 const SECTION_HEADER = /^\^?\[([^\]]+)\](?:\[\d+\])?\s*(.*)$/;
 
-export function parseCodeowners(text: string): { rules: CodeownersRule[]; skipped: number } {
+/** GitLab's pattern in the gitignore form: unanchored paths at any depth, a terminal `/**` one level. */
+function gitlabGlob(pattern: string): string | undefined {
+  let g = pattern;
+  if (g.endsWith("/**")) g = `${g.slice(0, -3)}/*`;
+  const body = g.endsWith("/") ? g.slice(0, -1) : g;
+  if (!g.startsWith("/") && body.includes("/") && !g.startsWith("**/")) g = `**/${g}`;
+  return g === pattern ? undefined : g;
+}
+
+/** GitHub rejects these lines (and skips them): a section header, a negation, an escaped `#`. */
+function githubUnsupported(raw: string): boolean {
+  return SECTION_HEADER.test(raw) || raw.startsWith("!") || raw.startsWith(`${BACKSLASH}#`);
+}
+
+export function parseCodeowners(
+  text: string,
+  provider: CodeownersProvider,
+): { rules: CodeownersRule[]; skipped: number } {
   const rules: CodeownersRule[] = [];
   let skipped = 0;
   let section = "";
@@ -72,31 +103,46 @@ export function parseCodeowners(text: string): { rules: CodeownersRule[]; skippe
   for (let n = 0; n < lines.length; n++) {
     const raw = stripComment(lines[n] as string).trim();
     if (raw === "") continue;
-    const header = SECTION_HEADER.exec(raw);
+    if (provider === "github" && githubUnsupported(raw)) {
+      skipped++;
+      continue;
+    }
+    const header = provider === "gitlab" ? SECTION_HEADER.exec(raw) : null;
     if (header !== null) {
       section = (header[1] as string).trim().toLowerCase();
       defaults = tokens(header[2] ?? "");
       continue;
     }
-    const [pattern, ...owners] = tokens(raw);
-    if (pattern === undefined || pattern.length > MAX_PATTERN || rules.length >= MAX_RULES) {
+    const [first, ...owners] = tokens(raw);
+    const exclude = provider === "gitlab" && first?.startsWith("!") === true;
+    const pattern = exclude ? first?.slice(1) : first;
+    if (
+      pattern === undefined ||
+      pattern === "" ||
+      pattern.length > MAX_PATTERN ||
+      rules.length >= MAX_RULES
+    ) {
       skipped++;
       continue;
     }
+    const glob = provider === "gitlab" ? gitlabGlob(pattern) : undefined;
     rules.push({
       pattern,
-      owners: owners.length === 0 && section !== "" ? defaults : owners,
+      owners: exclude ? [] : owners.length === 0 && section !== "" ? defaults : owners,
       line: n + 1,
       section,
+      ...(exclude ? { exclude: true } : {}),
+      ...(glob === undefined ? {} : { glob }),
     });
   }
   return { rules, skipped };
 }
 
-/** `*` (any run inside a segment) and `?` (one character) against one path segment. */
-function globSegment(pat: string, seg: string): boolean {
+/** `*` (any run inside a segment) and `?` (one character) against one path segment, by code point. */
+function globSegment(pattern: string, segment: string): boolean {
+  const seg = Array.from(segment);
   let reach = new Set<number>([0]);
-  for (const ch of pat) {
+  for (const ch of pattern) {
     const next = new Set<number>();
     for (const j of reach) {
       if (ch === "*") {
@@ -145,7 +191,8 @@ function matches(pattern: string, path: string): boolean {
     return false;
   }
   const pat = p.split("/");
-  const childrenOnly = pat[pat.length - 1] === "*";
+  // `/docs/*` owns direct children only; `/docs/*/` names directories, so it owns what is beneath them.
+  const childrenOnly = !dirOnly && pat[pat.length - 1] === "*";
   for (const k of anchoredReach(pat, segs)) {
     if (k === segs.length && !dirOnly) return true;
     if (k > 0 && k < segs.length && !childrenOnly) return true;
@@ -156,7 +203,8 @@ function matches(pattern: string, path: string): boolean {
 /**
  * The owners of `path`: in each section the LAST matching rule decides, and the sections' owners are
  * combined in the order the sections first appear (GitHub has one section, so this is plain
- * last-match-wins). `undefined` when no rule in any section matches; `[]` when the matches leave the
+ * last-match-wins). A GitLab exclusion that matches leaves the path unowned in its section whatever
+ * comes after it. `undefined` when no rule in any section matches; `[]` when the matches leave the
  * path unowned.
  */
 export function ownersForPath(
@@ -166,10 +214,13 @@ export function ownersForPath(
   const order: string[] = [];
   for (const r of rules) if (!order.includes(r.section)) order.push(r.section);
   const winner = new Map<string, readonly string[]>();
+  for (const r of rules) {
+    if (r.exclude === true && matches(r.glob ?? r.pattern, path)) winner.set(r.section, []);
+  }
   for (let i = rules.length - 1; i >= 0; i--) {
     const r = rules[i] as CodeownersRule;
-    if (winner.has(r.section)) continue;
-    if (matches(r.pattern, path)) winner.set(r.section, r.owners);
+    if (winner.has(r.section) || r.exclude === true) continue;
+    if (matches(r.glob ?? r.pattern, path)) winner.set(r.section, r.owners);
   }
   if (winner.size === 0) return undefined;
   const out: string[] = [];
@@ -179,19 +230,25 @@ export function ownersForPath(
   return out;
 }
 
-const SEARCH_ORDER: Readonly<Record<"github" | "gitlab", readonly string[]>> = {
+const SEARCH_ORDER: Readonly<Record<CodeownersProvider, readonly string[]>> = {
   github: [".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"],
   gitlab: ["CODEOWNERS", "docs/CODEOWNERS", ".gitlab/CODEOWNERS"],
 };
 
-/** The CODEOWNERS file the forge itself uses: the first `found` one in its documented order. */
+/**
+ * The CODEOWNERS file the forge itself uses: the first one in its documented order, past only those
+ * confirmed absent (`missing`, or never fetched). A higher-priority file that failed to fetch or was
+ * over the size cap hides the ones after it, so the answer is `undefined`, not a file the forge does
+ * not read.
+ */
 export function effectiveCodeowners(
   rows: readonly RepoFileRow[],
-  provider: "github" | "gitlab",
+  provider: CodeownersProvider,
 ): RepoFileRow | undefined {
   for (const path of SEARCH_ORDER[provider]) {
-    const row = rows.find((r) => r.path === path && r.status === "found");
-    if (row !== undefined) return row;
+    const row = rows.find((r) => r.path === path);
+    if (row === undefined || row.status === "missing") continue;
+    return row.status === "found" ? row : undefined;
   }
   return undefined;
 }

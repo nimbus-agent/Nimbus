@@ -223,3 +223,25 @@ describe("repository probes and binary content", () => {
     expect(await f("acme/pay", "CODEOWNERS")).toEqual({ kind: "error", detail: "binary content" });
   });
 });
+
+describe("a probe that cannot tell (review fix)", () => {
+  const API = "https://gitlab.com/api/v4";
+  const failing = async (): Promise<Response> => {
+    throw new Error("network down");
+  };
+  const status503 = async (): Promise<Response> => new Response("busy", { status: 503 });
+
+  test("github: a failed request or an unexpected status is unknown, never ok", async () => {
+    for (const fetchImpl of [failing, status503]) {
+      const probe = githubRepoProbe({ restRoot: GH, pat: "tok", fetchImpl, rateLimitCheck: () => {} });
+      expect(await probe("acme/pay")).toBe("unknown");
+    }
+  });
+
+  test("gitlab: a failed request or an unexpected status is unknown, never ok", async () => {
+    for (const fetchImpl of [failing, status503]) {
+      const probe = gitlabRepoProbe({ apiBase: API, pat: "tok", fetchImpl });
+      expect(await probe("g/pay")).toBe("unknown");
+    }
+  });
+});

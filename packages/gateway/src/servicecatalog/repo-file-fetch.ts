@@ -39,6 +39,8 @@ export type FetchedFile =
 /** Throws only `RateLimitError`, or (GitHub only) `UnauthenticatedError`; everything else is a result. */
 export type RepoFileFetcher = (providerId: string, path: string) => Promise<FetchedFile>;
 
+export type RepoProbeAnswer = "ok" | "not_found" | "unknown";
+
 export type RepoFilePassDeps = {
   readonly provider: RepoProvider;
   /** Provider ids of the due repos, oldest fetch first (`ctx.repoFileDue`). */
@@ -49,9 +51,10 @@ export type RepoFilePassDeps = {
   readonly nowMs: number;
   /**
    * Asked only when every path came back 404: a private repo the token cannot see, a renamed or a
-   * mistyped one also 404s on every path, and must not read as "has no CODEOWNERS".
+   * mistyped one also 404s on every path, and must not read as "has no CODEOWNERS". `unknown` (the
+   * probe failed or got an unexpected status) records nothing, so the repo stays due.
    */
-  readonly probeRepo?: (providerId: string) => Promise<"ok" | "not_found">;
+  readonly probeRepo?: (providerId: string) => Promise<RepoProbeAnswer>;
 };
 
 const SEGMENT = /^[A-Za-z0-9_.-]+$/;
@@ -150,7 +153,9 @@ export async function runRepoFilePass(
     if (rows === undefined) return { fetchedRepos, skippedForBudget: batch.length - i };
     if (deps.probeRepo !== undefined && rows.every((r) => r.status === "missing")) {
       if (!(await deps.tryAcquire())) return { fetchedRepos, skippedForBudget: batch.length - i };
-      if ((await deps.probeRepo(providerId)) === "not_found") {
+      const probe = await deps.probeRepo(providerId);
+      if (probe === "unknown") continue;
+      if (probe === "not_found") {
         rows = rowsWithError(deps.provider, "repository not found or not accessible", deps.nowMs);
       }
     }
