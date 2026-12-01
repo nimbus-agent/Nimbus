@@ -874,7 +874,9 @@ nimbus decisions --json
 
 The read surface over the git-blame-derived ownership graph (schema **V51**): ranks who wrote a file or directory's lines, recency-weighted, and rolls a repository root up to the `[ci.service.<id>]` it is bound to. With no argument it prints a coverage summary (last-pass timestamp, roots/files covered, services bound).
 
-**This is authorship-derived ownership, not accountability.** It answers "who wrote this," from `git blame`, not "who is responsible for approving a change to it." There is no CODEOWNERS file, no code-review data, and no on-call rotation anywhere in the local index, so the ranking is a starting point for who to ask — never an approval list. Every brief says so explicitly via an unconditional gap note.
+**The ranking is authorship-derived ownership, not accountability.** It answers "who wrote this," from `git blame`, not "who is responsible for approving a change to it." CODEOWNERS, code-review data and on-call rotations are not factored into it, so it is a starting point for who to ask — never an approval list. Every brief says so explicitly via an unconditional gap note.
+
+**CODEOWNERS and the service's team (Phase 8 S1d-2).** For a path, a `### CODEOWNERS` section follows the ranking. It shows the owners the repository's CODEOWNERS assigns, with the rule's line, or says why there is no answer: `explicitly unowned (CODEOWNERS line N)`, `no rule in CODEOWNERS matches this path`, `the repository has no CODEOWNERS`, `not fetched yet (the GitHub or GitLab sync fetches it)`, `could not be fetched: <detail>`, `CODEOWNERS is fetched only from GitHub and GitLab` or `this root tracks no GitHub or GitLab repository`. The `Rolls up to service` line names the service's owners with their source (`— owner group:default/payments-team (catalog-info)`); `--service` shows that line too. `nimbus ask "who owns <file>?"` answers from the same lookup through the `who_owns` tool.
 
 ```text
 Usage: nimbus owners [<path>] [--service <name>] [--json] [--refresh]
