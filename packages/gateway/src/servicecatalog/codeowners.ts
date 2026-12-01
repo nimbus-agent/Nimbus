@@ -153,12 +153,14 @@ function globSegment(pattern: string, segment: string): boolean {
   let reach = new Set<number>([0]);
   for (const ch of pattern) {
     const next = new Set<number>();
+    if (ch === "*") {
+      // Every position from the smallest reachable one on: expanded once, not once per position.
+      for (let k = Math.min(...reach); k <= seg.length; k++) next.add(k);
+      reach = next;
+      continue;
+    }
     for (const j of reach) {
-      if (ch === "*") {
-        for (let k = j; k <= seg.length; k++) next.add(k);
-      } else if (j < seg.length && (ch === "?" || seg[j] === ch)) {
-        next.add(j + 1);
-      }
+      if (j < seg.length && (ch === "?" || seg[j] === ch)) next.add(j + 1);
     }
     reach = next;
     if (reach.size === 0) return false;
@@ -171,11 +173,12 @@ function anchoredReach(pat: readonly string[], segs: readonly string[]): Set<num
   let reach = new Set<number>([0]);
   for (const ps of pat) {
     const next = new Set<number>();
-    for (const j of reach) {
-      if (ps === "**") {
-        for (let k = j; k <= segs.length; k++) next.add(k);
-      } else if (j < segs.length && globSegment(ps, segs[j] as string)) {
-        next.add(j + 1);
+    if (ps === "**") {
+      // Zero or more segments from the smallest reachable position, expanded once.
+      for (let k = Math.min(...reach); k <= segs.length; k++) next.add(k);
+    } else {
+      for (const j of reach) {
+        if (j < segs.length && globSegment(ps, segs[j] as string)) next.add(j + 1);
       }
     }
     reach = next;

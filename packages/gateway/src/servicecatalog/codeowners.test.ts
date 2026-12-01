@@ -267,3 +267,14 @@ describe("review round 3", () => {
     expect(ownersForPath(glDir, "docs/x/a.ts")).toEqual(["@docs"]);
   });
 });
+
+test("many long wildcard rules stay within pattern-times-path work", () => {
+  const text = Array.from({ length: 100 }, () => `${"*".repeat(500)}b @x`).join(
+    String.fromCharCode(10),
+  );
+  const { rules } = parseCodeowners(text, "github");
+  const t0 = performance.now();
+  expect(ownersForPath(rules, "a".repeat(200))).toBeUndefined();
+  expect(ownersForPath(rules, `${"x/".repeat(60)}a`)).toBeUndefined();
+  expect(performance.now() - t0).toBeLessThan(1000);
+});
