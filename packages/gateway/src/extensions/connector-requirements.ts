@@ -265,6 +265,7 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   sentry: "--token <token> --sentry-org <slug>",
   jenkins: "--username <user> --token <api_token> --api-base <url>",
   grafana: "--api-base <url> --token <api_token>",
+  backstage: "--api-base <url> --token <token>",
   discord: "--token <bot_token> --enable",
   datadog: "--datadog-api-key <api_key> --datadog-app-key <app_key>",
   kubernetes: "--kubeconfig <path>",

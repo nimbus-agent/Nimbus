@@ -83,6 +83,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "Anthropic's daily organization cost report, per workspace and model",
   ),
+  backstage: m(
+    "Backstage",
+    "code",
+    "Your Backstage software catalog: components, systems and teams (read-only)",
+  ),
   github_billing: m(
     "GitHub billing",
     "cloud",

@@ -7,6 +7,7 @@ import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
 import { createAthenaSyncable } from "../connectors/athena-sync.ts";
 import { createAwsSyncable } from "../connectors/aws-sync.ts";
 import { createAzureSyncable } from "../connectors/azure-sync.ts";
+import { createBackstageSyncable } from "../connectors/backstage-sync.ts";
 import { createBigeyeSyncable } from "../connectors/bigeye-sync.ts";
 import { createBigquerySyncable } from "../connectors/bigquery-sync.ts";
 import { createBitbucketSyncable } from "../connectors/bitbucket-sync.ts";
@@ -549,5 +550,6 @@ export function registerConnectorMeshSyncables(
   );
   syncScheduler.register(createMonteCarloSyncable());
   syncScheduler.register(createBigeyeSyncable());
+  syncScheduler.register(createBackstageSyncable());
   registerFinopsSyncables(syncScheduler, options.finops);
 }

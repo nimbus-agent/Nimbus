@@ -77,6 +77,11 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
       Accept: "application/json",
     },
   }),
+  // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
+  backstage: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
+    headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
+  }),
   jenkins: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/json`,
     headers: {

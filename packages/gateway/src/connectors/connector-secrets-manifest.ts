@@ -20,6 +20,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   // embeddings key `openai.api_key`).
   openai_billing: ["openai_billing.admin_key"],
   anthropic_billing: ["anthropic_billing.admin_key"],
+  backstage: ["backstage.base_url", "backstage.token"],
   gitlab: ["gitlab.pat", "gitlab.api_base"],
   // Phase 7 slice 8: the compute-minute cost sync reads `gitlab.pat` and `gitlab.api_base` through its grant.
   gitlab_billing: [],

@@ -6,6 +6,7 @@ import {
   applyKubernetesConnectorAuth,
 } from "./auth-appliers-cloud.ts";
 import {
+  applyBackstageConnectorAuth,
   applyDatadogConnectorAuth,
   applyGrafanaConnectorAuth,
   applyNewrelicConnectorAuth,
@@ -84,6 +85,7 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   },
   iac: (p, f) => applyIacConnectorAuth(p, f.enable),
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
+  backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   sentry: (p, f) => {
     const seFlags: { sentryOrg?: string; sentryUrl?: string } = {};
     if (f.sentryOrg !== undefined) {

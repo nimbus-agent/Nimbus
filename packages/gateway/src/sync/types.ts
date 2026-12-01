@@ -186,6 +186,8 @@ export interface SyncResult {
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
   dropped?: { undeclaredType: number; malformed: number; oversized: number };
+  /** Set when the run stopped before the end of the source (a fixed reason); nothing was pruned. */
+  truncated?: string;
 }
 
 export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: number): Date {
