@@ -4,6 +4,7 @@ import {
   parseCloudhealthReport,
   planCloudhealthMonths,
 } from "./cloudhealth-lines.ts";
+import type { CostLine } from "./cost-line.ts";
 
 const dims = (
   days: readonly string[],
@@ -65,7 +66,7 @@ describe("parseCloudhealthReport (Phase 8 S5a-4)", () => {
     (nested.data[0] as unknown[])[1] = null;
     const n = parseCloudhealthReport(nested);
     expect(n.ok && n.lines).toEqual([]);
-    expect(n.ok && n.days).toEqual(["2026-10-01"]);
+    expect(n.ok && n.days).toEqual([]);
   });
 
   test("two services sharing a label merge into one line", () => {
@@ -107,11 +108,83 @@ describe("parseCloudhealthReport (Phase 8 S5a-4)", () => {
   });
 });
 
+describe("CloudHealth's Total members (final review)", () => {
+  test("a Total member in every dimension is skipped with its cells; a real account called Total is kept", () => {
+    const body = {
+      dimensions: [
+        {
+          time: [
+            { name: "total", label: "Total" },
+            { name: "0", label: "2026-10-01" },
+          ],
+        },
+        {
+          "AWS-Account": [
+            { name: "total", label: "Total" },
+            { name: "111", label: "111111111111" },
+            { name: "222", label: "Total" },
+          ],
+        },
+        {
+          "AWS-Service-Category": [
+            { name: "total", label: "Total" },
+            { name: "ec2", label: "EC2" },
+          ],
+        },
+      ],
+      data: [
+        [
+          [[30], [30]],
+          [[10], [10]],
+          [[20], [20]],
+        ],
+        [
+          [[30], [30]],
+          [[10], [10]],
+          [[20], [20]],
+        ],
+      ],
+    };
+    const r = parseCloudhealthReport(body);
+    expect(
+      r.ok && r.lines.map((l) => [l.chargeDay, l.subAccountId, l.serviceName, l.billedCost]),
+    ).toEqual([
+      ["2026-10-01", "111111111111", "EC2", 10],
+      ["2026-10-01", "Total", "EC2", 20],
+    ]);
+  });
+
+  test("a day whose every cell is null is not a reported day", () => {
+    const body = {
+      dimensions: dims(["2026-10-01", "2026-10-02"]),
+      data: [[[[1]]], [[[null]]]],
+    };
+    const r = parseCloudhealthReport(body);
+    expect(r.ok && r.days).toEqual(["2026-10-01"]);
+  });
+});
+
 describe("planCloudhealthMonths", () => {
-  const plan = (days: string[], today: string, fullMonths: string[] = []) => {
+  const plan = (
+    days: string[],
+    today: string,
+    fullMonths: string[] = [],
+    stored: Record<string, CostLine[]> = {},
+  ) => {
     const r = parseCloudhealthReport(report(days));
     if (!r.ok) throw new Error(r.reason);
-    return planCloudhealthMonths({ days: r.days, lines: r.lines, today, fullMonths });
+    return planCloudhealthMonths({
+      days: r.days,
+      lines: r.lines,
+      today,
+      fullMonths,
+      storedFor: (m) => stored[m] ?? [],
+    });
+  };
+  const storedLine = (day: string, cost = 9): CostLine => {
+    const r = parseCloudhealthReport(report([day], [cost]));
+    if (!r.ok) throw new Error(r.reason);
+    return r.lines[0] as CostLine;
   };
 
   test("a fully covered past month is written once and recorded as full", () => {
@@ -121,27 +194,64 @@ describe("planCloudhealthMonths", () => {
     expect(p.gaps).toEqual([]);
   });
 
-  test("a past month missing its last two days is not written and gets the tail gap", () => {
-    const p = plan(range(1, 29), "2026-11-05");
-    expect(p.writes).toEqual([]);
+  test("a past month missing its last two days keeps their stored lines, is not full, and names the tail", () => {
+    const stored = { "2026-10": [storedLine("2026-10-30"), storedLine("2026-10-31")] };
+    const known = plan(range(1, 29), "2026-11-05", [], stored);
+    expect(known.writes[0]?.lines.map((l) => l.chargeDay)).toContain("2026-10-31");
+    expect(known.writes[0]?.lines).toHaveLength(31);
+    expect(known.fullMonths).toEqual([]);
+    expect(known.gaps).toEqual([]);
+    const fresh = plan(range(1, 29), "2026-11-05");
+    expect(fresh.gaps).toEqual([
+      "CloudHealth's daily report ends on 2026-10-29, before 2026-10 closed",
+    ]);
+    expect(fresh.fullMonths).toEqual([]);
+  });
+
+  test("trailing null days do not make a past month full", () => {
+    const r = parseCloudhealthReport({
+      dimensions: dims(range(1, 31)),
+      data: range(1, 31).map((d) => (d > "2026-10-29" ? null : [[[1]]])),
+    });
+    if (!r.ok) throw new Error(r.reason);
+    const p = planCloudhealthMonths({
+      days: r.days,
+      lines: r.lines,
+      today: "2026-11-01",
+      fullMonths: [],
+      storedFor: () => [],
+    });
+    expect(p.fullMonths).toEqual([]);
     expect(p.gaps).toEqual([
       "CloudHealth's daily report ends on 2026-10-29, before 2026-10 closed",
     ]);
   });
 
-  test("an interior missing day is not written", () => {
+  test("an interior missing day is named", () => {
     const days = range(1, 31).filter((d) => d !== "2026-10-15");
     const p = plan(days, "2026-11-05");
-    expect(p.writes).toEqual([]);
     expect(p.gaps).toEqual([
       "CloudHealth's daily report skips 2026-10-15, so 2026-10 could not be read in full",
     ]);
+    expect(p.fullMonths).toEqual([]);
   });
 
-  test("the current month covered from the 1st to yesterday is written, not recorded as full", () => {
-    const p = plan(range(1, 4, "2026-11"), "2026-11-05");
-    expect(p.writes.map((w) => w.month)).toEqual(["2026-11"]);
+  test("the current month: written, never full; a report ending earlier keeps the stored later day", () => {
+    const p = plan(range(1, 3, "2026-11"), "2026-11-05", [], {
+      "2026-11": [storedLine("2026-11-04")],
+    });
+    expect(p.writes[0]?.lines.map((l) => l.chargeDay).sort()).toEqual([
+      "2026-11-01",
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04",
+    ]);
     expect(p.fullMonths).toEqual([]);
+  });
+
+  test("a stored line on a reported day is replaced, not kept", () => {
+    const p = plan(["2026-11-01"], "2026-11-05", [], { "2026-11": [storedLine("2026-11-01", 99)] });
+    expect(p.writes[0]?.lines.map((l) => l.billedCost)).toEqual([1.5]);
   });
 
   test("a label after today is a gap and nothing is written", () => {
@@ -152,14 +262,12 @@ describe("planCloudhealthMonths", () => {
     ]);
   });
 
-  test("the window's leading partial month: silent when read in full before, else the window gap", () => {
+  test("the leading partial month: silent when read in full before, else the window gap", () => {
     const days = [...range(10, 31), ...range(1, 4, "2026-11")];
     const known = plan(days, "2026-11-05", ["2026-10"]);
-    expect(known.writes.map((w) => w.month)).toEqual(["2026-11"]);
     expect(known.gaps).toEqual([]);
     expect(known.fullMonths).toEqual(["2026-10"]);
     const unknown = plan(days, "2026-11-05");
-    expect(unknown.writes.map((w) => w.month)).toEqual(["2026-11"]);
     expect(unknown.gaps).toEqual([
       "CloudHealth's daily window starts on 2026-10-10, so 2026-10 could not be read in full",
     ]);

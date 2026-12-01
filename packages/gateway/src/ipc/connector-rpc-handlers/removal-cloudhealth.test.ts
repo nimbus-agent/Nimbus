@@ -49,6 +49,7 @@ test("connector remove cloudhealth clears cloudhealth.api_key and the cloudhealt
     ["2026-10-01"],
     [line],
   );
+  expect(readCostLines(db, { fromDay: "2026-10-01", toDay: "2026-10-31" })).toHaveLength(1);
   const r = await handleConnectorRemove({
     rec: { serviceId: "cloudhealth" },
     vault: fixture.vault,

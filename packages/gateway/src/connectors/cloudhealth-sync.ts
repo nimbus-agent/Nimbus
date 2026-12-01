@@ -138,8 +138,14 @@ export function createCloudhealthSyncable(options: CloudhealthSyncOptions = {}):
         lines: parsed.lines,
         today,
         fullMonths: prev.fullMonths ?? [],
+        storedFor: (month) =>
+          ctx.readOwnCostLinesForMonth({
+            provider: "aws",
+            billingAccountId: CLOUDHEALTH_ACCOUNT,
+            month,
+          }),
       });
-      const gaps = [...plan.gaps];
+      const failed: string[] = [];
       const written = new Set<string>();
       let lines = 0;
       for (const w of plan.writes) {
@@ -159,11 +165,13 @@ export function createCloudhealthSyncable(options: CloudhealthSyncOptions = {}):
             },
             "CloudHealth cost sync: the lines were refused; retrying next run",
           );
-          gaps.push(
+          failed.push(
             `CloudHealth's ${w.month} lines could not be stored; that month was not updated`,
           );
         }
       }
+      // A write failure is shown before a window gap (it is the one the owner can act on).
+      const gaps = [...failed, ...plan.gaps];
       // A month whose write failed is not recorded as full.
       const fullMonths = plan.fullMonths.filter(
         (m) => written.has(m) || (prev.fullMonths ?? []).includes(m),
