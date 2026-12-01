@@ -120,6 +120,7 @@ describe("lookupFileOwner", () => {
         owners: ["@acme/payments", "@alice"],
         file: ".github/CODEOWNERS",
         line: 2,
+        lines: [2],
       },
       service: null,
     });
@@ -135,6 +136,7 @@ describe("lookupFileOwner", () => {
       owners: [],
       file: "CODEOWNERS",
       line: 2,
+      lines: [2],
     });
   });
 
@@ -281,6 +283,7 @@ describe("final review fixes", () => {
       status: "found",
       owners: ["@acme/payments"],
       line: 2,
+      lines: [2],
     });
   });
 
@@ -309,5 +312,21 @@ describe("final review fixes", () => {
     });
     upsertGraphRelation(db, r, s, "belongs_to", NOW);
     expect(lookupFileOwner(db, ROOT, "a.ts").service).toEqual({ ambiguous: ["alpha", "beta"] });
+  });
+});
+
+describe("PR review fixes", () => {
+  test("owners from two GitLab sections cite both contributing lines", () => {
+    track("gitlab:g/pay");
+    recordRepoFiles(db, "gitlab:g/pay", [
+      row("CODEOWNERS", "found", ["* @all", "[Docs] @docs", "*.md"].join(NL)),
+    ]);
+    expect(lookupFileOwner(db, ROOT, "a.md").codeowners).toEqual({
+      status: "found",
+      owners: ["@all", "@docs"],
+      file: "CODEOWNERS",
+      line: 3,
+      lines: [1, 3],
+    });
   });
 });

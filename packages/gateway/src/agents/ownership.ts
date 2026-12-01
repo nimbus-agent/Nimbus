@@ -1,5 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { AgentCoordinator, type SubTask } from "../engine/coordinator.ts";
 import { resolveItemByUrl } from "../index/resolve-by-url.ts";
@@ -14,7 +15,7 @@ import {
   readOwnershipCoverage,
   serviceForItemEntity,
 } from "../ownership/ownership-store.ts";
-import { resolveOwnershipPath } from "../ownership/ownership-target.ts";
+import { directoryOnDisk, resolveOwnershipPath } from "../ownership/ownership-target.ts";
 import { lookupFileOwner, serviceWithOwners } from "../servicecatalog/file-owner-lookup.ts";
 import { emitBriefWithSynthesis } from "./_lib/emit-brief.ts";
 import type { GapNote } from "./_lib/findings.ts";
@@ -238,6 +239,8 @@ export async function runOwnership(
   input: OwnershipInput,
   ctx: OwnershipContext,
   exists: (p: string) => boolean = existsSync,
+  /** Whether a path is a directory on disk (null when it cannot be read: fall back to the graph). */
+  isDirectory: (p: string) => boolean | null = directoryOnDisk,
 ): Promise<OwnershipBrief> {
   const start = performance.now();
   const now = Date.now();
@@ -298,8 +301,10 @@ export async function runOwnership(
         return { codeowners: null, service: serviceWithOwners(ctx.db, requestedService) };
       }
       if (resolved === null) return null;
-      const isFile = findFileEntity(ctx.db, resolved.repoRoot, resolved.relPath) !== null;
-      const kind = isFile ? "file" : "directory";
+      // The filesystem decides file or directory; blame covers only some files (ignore globs).
+      const onDisk = isDirectory(join(resolved.repoRoot, resolved.relPath));
+      const hasFile = findFileEntity(ctx.db, resolved.repoRoot, resolved.relPath) !== null;
+      const kind = (onDisk ?? !hasFile) ? "directory" : "file";
       const a = lookupFileOwner(ctx.db, resolved.repoRoot, resolved.relPath, kind);
       return { codeowners: a.codeowners, service: a.service };
     }),

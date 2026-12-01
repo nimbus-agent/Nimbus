@@ -95,6 +95,7 @@ describe("who_owns", () => {
       owners: ["@acme/payments", "docs"],
       file: ".github/CODEOWNERS",
       line: 2,
+      lines: [2],
     });
     expect(r["service"]).toEqual({
       id: "checkout",

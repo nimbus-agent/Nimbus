@@ -53,8 +53,9 @@ function renderOwnershipTarget(heading: string, t: OwnershipTargetView | null): 
 export function codeownersLine(a: CodeownersAnswer): string {
   switch (a.status) {
     case "found":
-      return a.owners.length === 0
-        ? `explicitly unowned (CODEOWNERS line ${String(a.line)})`
+      if (a.owners.length === 0) return `explicitly unowned (CODEOWNERS line ${String(a.line)})`;
+      return (a.lines ?? [a.line]).length > 1
+        ? `${a.owners.join(", ")} (CODEOWNERS lines ${(a.lines ?? []).join(", ")})`
         : `${a.owners.join(", ")} (CODEOWNERS line ${String(a.line)})`;
     case "no_match":
       return "no rule in CODEOWNERS matches this path";
