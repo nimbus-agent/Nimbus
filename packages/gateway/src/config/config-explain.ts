@@ -1,5 +1,4 @@
-// `config explain`: where each effective value comes from. Reads the layered snapshot
-// (pack -> base -> profile) and puts a set, effective environment override on top.
+// `config explain`: where each effective value comes from (pack -> base -> profile -> env override).
 
 import { loadMultimodalConfig } from "../multimodal/multimodal-config.ts";
 import { processEnvGet } from "../platform/env-access.ts";
@@ -14,6 +13,7 @@ import { loadNimbusCostFromConfigDir, loadNimbusFinopsFromConfigDir } from "./fi
 import { loadNimbusFlagsFromConfigDir } from "./flags-toml.ts";
 import { type FleetJobChecker, loadNimbusFleetFromConfigDir } from "./fleet-toml.ts";
 import { loadNimbusIacDriftFromConfigDir } from "./iac-drift-toml.ts";
+import { loadNimbusIacFromConfigDir } from "./iac-toml.ts";
 import { loadNimbusIncidentPredictFromConfigDir } from "./incident-predict-toml.ts";
 import { loadNimbusIncidentScribeFromConfigDir } from "./incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "./incident-toml.ts";
@@ -140,6 +140,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   updater: loadNimbusUpdaterFromConfigDir,
   user: loadNimbusUserFromConfigDir,
   voice: loadNimbusVoiceFromConfigDir,
+  iac: loadNimbusIacFromConfigDir,
   "iac.drift": loadNimbusIacDriftFromConfigDir,
   "watcher.anomaly": loadNimbusAnomalyFromConfigDir,
   "watcher.chatops": loadNimbusWatcherChatopsFromConfigDir,
@@ -169,10 +170,8 @@ export const SECTION_ALIASES: Readonly<Record<string, string>> = {
   "glossary.synonyms": "glossary.terms",
 };
 
-/**
- * The `SECTION_LOADERS` id owning `path`: the longest loader id or alias equal to, or a dotted
- * prefix of, it (an alias resolves to its target).
- */
+/** The `SECTION_LOADERS` id owning `path`: the longest loader id or alias equal to, or a dotted
+ * prefix of, it (an alias resolves to its target). */
 export function sectionIdForPath(path: string): string | undefined {
   const wanted = unquote(path);
   let best: string | undefined;

@@ -30,6 +30,7 @@ export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
   "http",
+  "iac_cost",
   "mcp",
   "model",
   "peer",
@@ -234,6 +235,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // an MCP client on either end (see that file's docstring for why). Per this file's own rule,
   // never ahead of that landing.
   tool: "per-call",
+  // Lands at "none" (Phase 8 S5c): `recordIacCostEgress` has no production caller until the
+  // Infracost runner is wired into the approval. Raised in that commit, never ahead of it.
+  iac_cost: "none",
 };
 
 /**
@@ -253,6 +257,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   peer: "none",
   registry: "none",
   tool: "none",
+  iac_cost: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

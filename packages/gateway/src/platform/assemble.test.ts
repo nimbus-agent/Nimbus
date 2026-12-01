@@ -23,7 +23,7 @@ import { resetPersonaWarningsForTest } from "../config/persona.ts";
 import { DEFAULT_WATCHER_CHATOPS_CONFIG } from "../config/watcher-chatops-toml.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { LazyConnectorMesh } from "../connectors/lazy-mesh/mesh.ts";
-import { THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
+import { ALL_NONE_COVERAGE, THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
 import { appendEgressEntry } from "../egress/egress-ledger.ts";
 import { coverageForWindow } from "../egress/egress-verify.ts";
 import { loadOrCreateFederationIdentity } from "../federation/federation-identity.ts";
@@ -119,19 +119,7 @@ describe("appendBootMarkerOrWarn", () => {
 
     // No marker was appended (the append itself failed) — the window this process should have
     // covered stays indeterminate rather than reporting a falsely clean/covered state.
-    expect(coverageForWindow(db, { since: 2_000, until: 3_000 })).toEqual({
-      browser: "none",
-      chatops: "none",
-      task: "none",
-      mcp: "none",
-      http: "none",
-      session: "none",
-      sync: "none",
-      model: "none",
-      peer: "none",
-      registry: "none",
-      tool: "none",
-    });
+    expect(coverageForWindow(db, { since: 2_000, until: 3_000 })).toEqual(ALL_NONE_COVERAGE);
   });
 
   it("appends normally and warns nothing when the ledger is healthy", () => {
