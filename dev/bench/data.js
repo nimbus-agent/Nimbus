@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796132488614,
+  "lastUpdate": 1796133854632,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "749656cae8b73485f90778b682b4e6dd36348cc3",
-          "message": "feat(updater): refuse apply without an installer, audit apply phases, cache last check (#1639)\n\nPre-S3 item C1. Closes roadmap S6-F1 follow-ups `recordUpdateEvent`\naudit-log integration and `Updater.getStatus()` cached `CheckNowResult`.\n\n## What changes\n\n- **`applyUpdate` refuses when no installer is wired\n(`ERR_UPDATER_INSTALL_UNSUPPORTED`, RPC `-32000`).** Production never\nsupplies `invokeInstaller` (the per-OS installers are still open roadmap\nrows), yet `applyUpdate` downloaded and verified the binary, then\nreported `system.update.installed`, broadcast `updater.restarting`, and\nthe CLI printed \"Update applied. Gateway will restart.\" — nothing was\ninstalled. The refusal runs first, before any state change, download,\nbroadcast or audit row. The RPC maps the typed error before the\n`/signature|hash/` message regex, so its wording can never be\nmisreported as a signature failure.\n- **Apply phases are audited.** New `updater/update-audit.ts`\n`buildUpdateAuditRecorder(db, logger)` writes one BLAKE3-chained\n`audit_log` row per phase\n(`system.update.{start,verified,installed,failed}`, `hitl_status =\nnot_required`), with `manifestUrl` userinfo stripped via\n`redactUrlUserinfo`. It is wired in `assemble.ts` `wireUpdaterIntoIpc`\nthrough `createUpdaterFromConfig`'s new `recordUpdateEvent` option.\n- **`updater.getStatus` carries `lastCheck`** (`latestVersion`,\n`updateAvailable`, `notes?`, `checkedAt`), set only by a successful\n`checkNow`. The desktop Updates panel seeds its check result from it, so\na panel opened after the startup check shows that check's result without\nfetching the manifest again.\n- **CLI:** `nimbus update` prints the refusal plainly on stderr and\nexits 1. It prints \"Update installed.\" only when the gateway call\nsucceeded, and no longer promises a restart.\n- **Docs:** roadmap rows marked done, plus `cli-reference.md`,\n`release/signing-keys.md`, the `nimbus-commands` and `nimbus-ipc`\nskills, `help.ts`, a `tool-runtime.ts` comment, and a CHANGELOG entry. A\n`cli-reference` \"Headless note\" described a hint that no code prints; it\nis removed.\n\n## Rulings and their costs\n\n1. **Refuse, rather than record a new `staged` phase.** Cost: `nimbus\nupdate --yes` and the desktop Install button refuse on every direct\ninstall until the per-OS installers ship. Before this change they\nreported success without installing anything.\n2. **What happens when an audit append fails depends on the phase.** A\nfailed `start` append aborts the apply before anything is downloaded. A\nfailure in a later phase is logged as a warning and the apply continues,\nbecause throwing after a real install would report a completed install\nas failed. Cost: on a database that has broken partway through an apply,\na later-phase row can be missing. The warning log is the only record of\nthat.\n3. **Not covered:** `checkNow` events are not audited, and the\n`updater.rollback` stub (it returns `{ok:true}`) is untouched. A refused\napply writes no audit row, because nothing was attempted.\n4. **Found but not fixed:** `redactUrlUserinfo` turns\n`https://u:p@host/x` into `https://host//x`, with a double slash. The\nsecret is still removed, so the test asserts the security property, and\nthe cosmetic bug is left as a follow-up.\n\n## Verification\n\n- `bun run typecheck` ✅. `typecheck:tests` reports 0 new errors.\n- `bun run preflight:fast` ✅.\n- Focused tests: gateway updater, updater RPC and CLI update tests pass\n(266), and the UI vitest suite passes (44).\n- New tests failed before their fixes:\n- the refusal makes no download request, which is counted against a real\nserver, and emits and records nothing;\n  - the RPC code mapping;\n  - real-SQLite audit rows checked by `verifyAuditChain`;\n  - the factory forwards the recorder;\n  - the CLI's exit code on refusal;\n  - the panel seeds itself from `lastCheck`.\n- `bun test packages/gateway packages/cli scripts`: 28,053 pass, 9 fail.\nAll 9 failures are in `test/integration/toolgen` and come from the\nsandbox helper not being built in a fresh worktree\n(`ERR_TOOLGEN_SANDBOX_DEGRADED`). With the helper built, that directory\npasses 15/15. `scripts/install/install-remote-windows.test.ts` was\nexcluded, because it hangs on this Windows machine (environmental).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* `nimbus update` now reports when updates can’t be installed, provides\nmanual-download guidance, and exits with an error rather than claiming\nthe gateway will restart.\n* Update attempts are refused before downloading when installation isn’t\nsupported.\n\n* **New Features**\n* The Updates panel can show the latest successful check, including the\navailable version, update status, notes, and check time.\n  * Update activity is recorded in the audit log.\n\n* **Documentation**\n* Updated CLI and updater guidance to reflect installation limits, audit\nlogging, and saved check results.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T09:22:11+03:00",
-          "tree_id": "869ddb7d63e2cf55462ab6c7d6a4ab1573c26065",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/749656cae8b73485f90778b682b4e6dd36348cc3"
-        },
-        "date": 1791614075067,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 344.52918434999884,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 339.91983775001063,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 188.95342270000054,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1a2e82c9a76bb4ff71b64780b4823fe18f5a24c8",
+          "message": "feat(gateway): which dbt model, Airflow task, tag or user used your Snowflake credits (Phase 8 S4b) (#2276)\n\nPhase 8, Engineering Excellence, slice S4b: which dbt model, Airflow\ntask, query tag or user used your Snowflake credits. It follows the S4a\nBigQuery pattern. There is no schema change, IPC method, invariant or\nHITL type.\n\n## What you can do now\n\n- **Store a key pair.** `nimbus connector auth snowflake --account <id>\n--user <name> --private-key-file <rsa_key.p8>` stores the account, user\nand private key (owner ruling 2026-12-01: key-pair signing). Before\nanything is stored:\n  - the account must yield a safe `<host>.snowflakecomputing.com`;\n  - the key must be an unencrypted RSA PEM;\n- the I29 egress row is written, then a probe runs `SELECT\nCURRENT_USER()` with a freshly minted JWT.\n\nThe three keys are written as one unit: if one write fails, the earlier\nvalues are put back. Only `snowflake_usage` is registered.\n- **Name a warehouse.** `[cost.snowflake] warehouse` (plus optional\n`role` and `credit_price_usd`) turns on the daily `snowflake_usage`\ncompanion sync:\n- It signs a new JWT each run and runs one SQL API v2 statement per\n(account, month).\n- The statement reads `QUERY_ATTRIBUTION_HISTORY` and\n`WAREHOUSE_METERING_HISTORY`.\n- Idle credits per warehouse are metered compute minus attributed\ncompute, never below 0. Warehouse 0 (cloud services) is excluded.\n- The results are stored as quantity-only credit lines.\n`ATTRIBUTION_SOURCES` keeps them out of every cost view.\n- **See it in `cost why`.** `nimbus cost why <target>` adds a Snowflake\nblock for the target's Snowflake cost, taken from a FOCUS import\n(`snowflake` or `snowflake-*` provider ids) or from Vantage. The block\nshows:\n- the share used by dbt, Airflow or a query tag, only by a user, and\nunattributed or idle;\n  - the largest keys, with each warehouse's idle credits named;\n- an estimate when `credit_price_usd` is set, never added to the totals.\n- **Remove it cleanly.** `connector remove snowflake_usage` deletes the\nkey pair, and the account too unless the MCP connector still has a\ntoken. Both removal paths do this, so boot never brings the companion\nback.\n- **MCP connector rule.** `DERIVED_CONFIGURED_CHECKS.snowflake` now\nrequires the account plus an MCP token, so a key pair alone never makes\nthe MCP `snowflake` sync count as configured.\n\n## Stated bounds\n\n- Nimbus has no Snowflake billing sync of its own, so the `cost why`\nblock needs Snowflake spend from FOCUS or Vantage.\n- The role needs the `SNOWFLAKE.USAGE_VIEWER` database role and `USAGE`\non the warehouse.\n- The attribution view lags by up to a few hours. The current month\nstops at today 00:00 UTC.\n- Only unencrypted RSA keys are accepted.\n- The MCP connector still needs its own `oauth_token` or `key_pair_jwt`.\n- The key crosses the local IPC socket once, like every token today. The\n`connector.auth` redesign planned after Phase 8 covers it.\n\n## Review\n\n- **Plan:** Antigravity reviewed the plan in four rounds; the fourth\napproved it.\n- **Final whole-branch review (opus):**\n- **Fixed:** the warehouse and role are now uppercased, because the SQL\nAPI fields are case-sensitive.\n- **Fixed:** FOCUS provider ids are left unchanged, so earlier imports\nare never double-counted; `cost why` matches the `snowflake` /\n`snowflake-*` family instead.\n  - **Fixed:** an undocumented session parameter was dropped.\n  - **Deferred, minor:** a non-transient error status retries silently.\n- **Deferred, minor:** the key-pair probe marks the MCP connector\nreauthenticated.\n  - **Deferred, minor:** an `org.account` name is stored as typed.\n- **Full suite** (`bun test packages/gateway packages/cli scripts`): it\ncaught `connector-requirements` suggesting `connector auth snowflake\n--token` for the MCP connector; this is fixed.\n\nTest plan: `bun run preflight:fast` passes. The full suite on CI's paths\npasses except for the known local Windows failures (PowerShell/gpg\ninstall tests, SQL-worker 5 s timeouts under load, integration EBUSY\ntemp-dir locks).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T13:58:00Z",
+          "tree_id": "faa86ede733140c77695ff6905041dc72b2fab6a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1a2e82c9a76bb4ff71b64780b4823fe18f5a24c8"
+        },
+        "date": 1796133849975,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 151.11722955000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 151.91612360000218,
             "unit": "ms"
           }
         ]
