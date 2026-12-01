@@ -20,6 +20,10 @@ import {
   DEFAULT_COST_JENKINS_CONFIG,
   type NimbusCostJenkinsConfig,
 } from "../config/cost-jenkins-toml.ts";
+import {
+  DEFAULT_COST_SNOWFLAKE_CONFIG,
+  type NimbusCostSnowflakeConfig,
+} from "../config/cost-snowflake-toml.ts";
 import type { Syncable } from "../sync/types.ts";
 import { createAnthropicCostSyncable } from "./anthropic-cost-sync.ts";
 import { createAwsBillingCostSyncable } from "./aws-billing-cost-sync.ts";
@@ -32,6 +36,7 @@ import { createGitlabCostSyncable } from "./gitlab-cost-sync.ts";
 import { createJenkinsCostSyncable } from "./jenkins-cost-sync.ts";
 import { createK8sCostSyncable } from "./k8s-cost-sync.ts";
 import { createOpenaiCostSyncable } from "./openai-cost-sync.ts";
+import { createSnowflakeUsageSyncable } from "./snowflake-usage-sync.ts";
 import { createVantageSyncable } from "./vantage-sync.ts";
 
 /** What the FinOps syncables read per sync; an absent member means its default. */
@@ -54,6 +59,8 @@ export type FinopsSyncOptions = {
   readonly gcp?: () => NimbusCostGcpConfig | null;
   /** `[cost.bigquery]` (Phase 8 S4a); absent or no projects means no BigQuery job attribution. */
   readonly bigquery?: () => NimbusCostBigqueryConfig | null;
+  /** `[cost.snowflake]` (Phase 8 S4b); absent or no warehouse means no Snowflake usage attribution. */
+  readonly snowflake?: () => NimbusCostSnowflakeConfig | null;
 };
 
 /**
@@ -98,6 +105,11 @@ export function registerFinopsSyncables(
   scheduler.register(
     createBigqueryJobsSyncable({
       bigquery: finops?.bigquery ?? (() => DEFAULT_COST_BIGQUERY_CONFIG),
+    }),
+  );
+  scheduler.register(
+    createSnowflakeUsageSyncable({
+      snowflake: finops?.snowflake ?? (() => DEFAULT_COST_SNOWFLAKE_CONFIG),
     }),
   );
 }

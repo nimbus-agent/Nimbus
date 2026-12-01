@@ -90,6 +90,12 @@ import {
   type CostReportDef,
   compileCostReports,
 } from "./cost-report-toml.ts";
+import {
+  CostSnowflakeConfigError,
+  DEFAULT_COST_SNOWFLAKE_CONFIG,
+  type NimbusCostSnowflakeConfig,
+  readCostSnowflakeTable,
+} from "./cost-snowflake-toml.ts";
 import { getLayeredConfig, layerReadError, sectionFallbackSink } from "./layered-config.ts";
 import type { EffectiveSection } from "./layered-merge.ts";
 
@@ -115,6 +121,8 @@ export interface NimbusCostConfig {
   readonly gcp: NimbusCostGcpConfig;
   /** `[cost.bigquery]`: the projects whose query jobs are attributed (Phase 8 S4a; see `cost-bigquery-toml.ts`). */
   readonly bigquery: NimbusCostBigqueryConfig;
+  /** `[cost.snowflake]`: the warehouse Snowflake usage attribution runs on (Phase 8 S4b; see `cost-snowflake-toml.ts`). */
+  readonly snowflake: NimbusCostSnowflakeConfig;
   /** `[[cost.report]]` with their `[[cost.report.channel]]` blocks (slice 3; see `cost-report-toml.ts`). */
   readonly reports: readonly CostReportDef[];
   /** Non-null: the report definitions are refused (`reports` is empty); the rules still apply. */
@@ -144,6 +152,7 @@ export const DEFAULT_COST_CONFIG: NimbusCostConfig = Object.freeze({
   azure: DEFAULT_COST_AZURE_CONFIG,
   gcp: DEFAULT_COST_GCP_CONFIG,
   bigquery: DEFAULT_COST_BIGQUERY_CONFIG,
+  snowflake: DEFAULT_COST_SNOWFLAKE_CONFIG,
   reports: Object.freeze([]) as readonly CostReportDef[],
   reportsError: null,
   error: null,
@@ -267,6 +276,8 @@ function readPlainSection(s: EffectiveSection & { header: string }, draft: Draft
     draft.gcp = readCostGcpTable(parseSection(s, "[cost.gcp]"));
   } else if (s.header === "cost.bigquery" && !s.isArray) {
     draft.bigquery = readCostBigqueryTable(parseSection(s, "[cost.bigquery]"));
+  } else if (s.header === "cost.snowflake" && !s.isArray) {
+    draft.snowflake = readCostSnowflakeTable(parseSection(s, "[cost.snowflake]"));
   } else {
     const shown = s.isArray ? `[[${s.header}]]` : `[${s.header}]`;
     throw new CostConfigError(`unknown section ${shown}`);
@@ -362,7 +373,8 @@ export function resolveCostConfig(sections: readonly EffectiveSection[]): Nimbus
       e instanceof CostAwsConfigError ||
       e instanceof CostAzureConfigError ||
       e instanceof CostGcpConfigError ||
-      e instanceof CostBigqueryConfigError
+      e instanceof CostBigqueryConfigError ||
+      e instanceof CostSnowflakeConfigError
     ) {
       return Object.freeze({ ...DEFAULT_COST_CONFIG, error: e.message });
     }
