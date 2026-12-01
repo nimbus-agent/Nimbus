@@ -39,6 +39,16 @@ export function applyBackstageConnectorAuth(
   p.personalAccessToken = tok;
 }
 
+export function applyStatsigConnectorAuth(p: ConnectorAuthParams, token: string | undefined): void {
+  const tok = token?.trim() || firstEnvTrimmed(["NIMBUS_STATSIG_API_KEY", "STATSIG_API_KEY"]);
+  if (tok === "") {
+    throw new Error(
+      "Statsig requires a Console API key: nimbus connector auth statsig --token <key>  (or set NIMBUS_STATSIG_API_KEY)",
+    );
+  }
+  p.personalAccessToken = tok;
+}
+
 export function applySentryConnectorAuth(
   p: ConnectorAuthParams,
   token: string | undefined,

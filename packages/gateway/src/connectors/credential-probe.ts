@@ -78,6 +78,15 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
     },
   }),
   // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
+  // Phase 8 S2b: one gate, the cheapest authenticated Console API read.
+  statsig: (c) => ({
+    url: "https://statsigapi.net/console/v1/gates?limit=1",
+    headers: {
+      "STATSIG-API-KEY": c["api_key"] ?? "",
+      "STATSIG-API-VERSION": "20240601",
+      Accept: "application/json",
+    },
+  }),
   backstage: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
     headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
@@ -178,7 +187,7 @@ export async function runCredentialProbe(
     // that origin (the token is in the request). The other probes keep the default behaviour: none of
     // them has been verified to tolerate manual redirects.
     const res =
-      serviceId === "github" || serviceId === "backstage"
+      serviceId === "github" || serviceId === "backstage" || serviceId === "statsig"
         ? await fetchSameOriginOnly(req.url, init, fetchFn)
         : await fetchFn(req.url, init);
     const verdict = verdictForProbeResponse(res.status);

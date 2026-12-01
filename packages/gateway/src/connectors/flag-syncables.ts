@@ -3,6 +3,7 @@ import type { Syncable } from "../sync/types.ts";
 import { createFlagsmithSyncable } from "./flagsmith-sync.ts";
 import { createLaunchdarklySyncable } from "./launchdarkly-sync.ts";
 import { createSplitSyncable } from "./split-sync.ts";
+import { createStatsigSyncable } from "./statsig-sync.ts";
 import { createUnleashSyncable } from "./unleash-sync.ts";
 
 /**
@@ -35,4 +36,5 @@ export function registerFlagSyncables(
     }),
   );
   scheduler.register(createSplitSyncable({ ensureSplitMcpRunning: ensurePhase3BundleRunning }));
+  scheduler.register(createStatsigSyncable());
 }
