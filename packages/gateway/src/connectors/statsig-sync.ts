@@ -183,9 +183,23 @@ export function createStatsigSyncable(options: StatsigSyncOptions = {}): Syncabl
         return { cursor: null, itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
       }
       const now = Date.now();
-      const gates = await readList(key, "gates", options.fetchImpl, ctx);
-      const configs = await readList(key, "dynamic_configs", options.fetchImpl, ctx);
-      const exps = await readList(key, "experiments", options.fetchImpl, ctx);
+      // One failing list (a 404 on experiments for a plan without them) must not stop the others:
+      // it reads as incomplete (no rows, no prune). Auth and rate limits still stop the run, and
+      // so does every list failing.
+      const errors: unknown[] = [];
+      const read = async (list: ListName) => {
+        try {
+          return { ...(await readList(key, list, options.fetchImpl, ctx)), failed: false };
+        } catch (e) {
+          if (e instanceof UnauthenticatedError || e instanceof RateLimitError) throw e;
+          errors.push(e);
+          return { items: [] as unknown[], complete: false, bytes: 0, failed: true };
+        }
+      };
+      const gates = await read("gates");
+      const configs = await read("dynamic_configs");
+      const exps = await read("experiments");
+      if (errors.length === 3) throw errors[0];
       const gateRows = gates.items.flatMap((g) => flagRow(g, "gate", now) ?? []);
       const configRows = configs.items.flatMap((c) => flagRow(c, "dynamic_config", now) ?? []);
       const expRows = exps.items.flatMap((e) => experimentRow(e, now) ?? []);
@@ -224,7 +238,19 @@ export function createStatsigSyncable(options: StatsigSyncOptions = {}): Syncabl
         }
         return n;
       });
-      const truncated = [gates, configs, exps].some((l) => !l.complete) ? "page cap" : undefined;
+      const unread = (
+        [
+          ["gates", gates],
+          ["dynamic_configs", configs],
+          ["experiments", exps],
+        ] as const
+      )
+        .filter(([, l]) => l.failed)
+        .map(([name]) => name);
+      const capped = [gates, configs, exps].some((l) => !l.complete && !l.failed);
+      let truncated: string | undefined;
+      if (unread.length > 0) truncated = `${unread.join(", ")} unread`;
+      else if (capped) truncated = "page cap";
       if (truncated !== undefined) {
         ctx.logger.warn({ serviceId: SERVICE_ID, truncated }, "statsig: run not pruned");
       }

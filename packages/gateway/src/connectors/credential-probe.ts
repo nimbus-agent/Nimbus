@@ -77,7 +77,6 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
       Accept: "application/json",
     },
   }),
-  // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
   // Phase 8 S2b: one gate, the cheapest authenticated Console API read.
   statsig: (c) => ({
     url: "https://statsigapi.net/console/v1/gates?limit=1",
@@ -87,6 +86,7 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
       Accept: "application/json",
     },
   }),
+  // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
   backstage: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
     headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
@@ -183,8 +183,8 @@ export async function runCredentialProbe(
       headers: req.headers,
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     };
-    // GitHub's and Backstage's probes target an owner-typed host, so they never follow a redirect off
-    // that origin (the token is in the request). The other probes keep the default behaviour: none of
+    // GitHub's and Backstage's probes target an owner-typed host, and Statsig's carries its key in a
+    // header, so they never follow a redirect off that origin (the credential is in the request). The other probes keep the default behaviour: none of
     // them has been verified to tolerate manual redirects.
     const res =
       serviceId === "github" || serviceId === "backstage" || serviceId === "statsig"

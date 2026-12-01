@@ -232,3 +232,21 @@ test("without catalog: true the sync reads no segment", async () => {
     globalThis.fetch = origFetch;
   }
 });
+
+test("every Flagsmith request carries a timeout signal", async () => {
+  const signals: (AbortSignal | null | undefined)[] = [];
+  const s = setup();
+  s.serve({ envs: twoEnvs, states: onBoth, segments: [] });
+  const inner = globalThis.fetch;
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    signals.push(init?.signal);
+    return inner(input, init);
+  }) as typeof fetch;
+  try {
+    await s.sync();
+    expect(signals.length).toBeGreaterThan(5);
+    expect(signals.every((x) => x instanceof AbortSignal)).toBe(true);
+  } finally {
+    globalThis.fetch = inner;
+  }
+});

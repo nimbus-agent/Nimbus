@@ -6,7 +6,7 @@
 //   not changed for N days; stale `launchdarkly-temporary` when the flag is marked temporary and
 //   has not changed for N days. With no change time it is `unverifiable`, never fresh.
 // - Unleash contributes its own judgement, the `stale` marker.
-// - Flagsmith and Split index no per-environment state yet, so their flags are `cannot_judge` and
+// - Split indexes no per-environment state yet, and Flagsmith only when every environment was read (S2b), so their flags are `cannot_judge` and
 //   counted, never reported as fresh, however old.
 // - An archived flag is excluded entirely.
 // Pure apart from `selectFlagRows`, which only reads.

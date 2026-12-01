@@ -87,3 +87,15 @@ describeWithFetchRestore("LaunchDarkly sync → segment pass", () => {
     expect(ok.segments().length).toBe(2);
   });
 });
+
+test("the sync reports the pass's deletions", async () => {
+  const s = setup(200);
+  const sync = createLaunchdarklySyncable({
+    ensureLaunchdarklyMcpRunning: async () => {},
+    catalog: true,
+  });
+  await sync.sync(s.ctx, null);
+  s.serve(["vip"]);
+  const r = await sync.sync(s.ctx, null);
+  expect(r.itemsDeleted).toBe(1);
+});

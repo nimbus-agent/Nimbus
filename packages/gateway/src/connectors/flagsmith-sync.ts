@@ -60,7 +60,11 @@ function fsGet(ctx: SyncContext, creds: FlagsmithCreds, path: string, logPath: s
     ctx,
     SERVICE_ID,
     `${creds.apiBase}/api/v1${path}`,
-    { headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" } },
+    {
+      headers: { Authorization: `Token ${creds.token}`, Accept: "application/json" },
+      // Bounded: a host that never answers cannot hold the flag sync (Phase 8 S2b review).
+      signal: AbortSignal.timeout(30_000),
+    },
     undefined,
     `${creds.apiBase}/api/v1${logPath}`,
   );
@@ -314,8 +318,9 @@ async function syncProjectFeatures(
   project: FlagsmithProject,
   now: number,
   catalog: boolean,
-): Promise<{ upserted: number; bytes: number }> {
+): Promise<{ upserted: number; deleted: number; bytes: number }> {
   let upserted = 0;
+  let deleted = 0;
   let bytes = 0;
 
   const tagsOutcome = await fsGet(ctx, creds, tagsPath(project.id));
@@ -346,9 +351,10 @@ async function syncProjectFeatures(
       environmentsComplete: read.envsComplete && read.envs.every((e) => e.id !== null),
     });
     upserted += c.upserted;
+    deleted += c.deleted;
     bytes += c.bytes;
   }
-  return { upserted, bytes };
+  return { upserted, deleted, bytes };
 }
 
 export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Syncable {
@@ -374,6 +380,7 @@ export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Sync
 
       const now = Date.now();
       let totalUpserted = 0;
+      let totalDeleted = 0;
       for (const project of resolved.projects) {
         const result = await syncProjectFeatures(
           ctx,
@@ -383,10 +390,14 @@ export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Sync
           options.catalog === true,
         ); // NOSONAR S9382: one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped
         totalUpserted += result.upserted;
+        totalDeleted += result.deleted;
         totalBytes += result.bytes;
       }
 
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      return {
+        ...syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted),
+        itemsDeleted: totalDeleted,
+      };
     },
   };
 }

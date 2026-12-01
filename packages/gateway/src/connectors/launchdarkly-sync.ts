@@ -135,6 +135,10 @@ async function syncProjectFlags(
     if (outcome.kind !== "ok") {
       break;
     }
+    // A page without an `items` array is a failure, never a short (complete) page.
+    if (!Array.isArray(asRecord(outcome.parsed)?.["items"])) {
+      break;
+    }
     const flags = extractItems(outcome.parsed);
     upserted += upsertFlags(ctx, creds, projectKey, flags, now);
     for (const f of flags) {
@@ -174,6 +178,7 @@ export function createLaunchdarklySyncable(options: LaunchdarklySyncableOptions)
 
       const now = Date.now();
       let totalUpserted = 0;
+      let totalDeleted = 0;
       const projects: LdProjectEnvironments[] = [];
       for (const projectKey of resolved.keys) {
         const result = await syncProjectFlags(ctx, creds, projectKey, now); // NOSONAR S9382: one project at a time through the shared LaunchDarkly rate limiter - each project paginates its flags (until a short page) and the project list is uncapped
@@ -189,10 +194,14 @@ export function createLaunchdarklySyncable(options: LaunchdarklySyncableOptions)
           projects,
         });
         totalUpserted += catalog.upserted;
+        totalDeleted += catalog.deleted;
         totalBytes += catalog.bytes;
       }
 
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      return {
+        ...syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted),
+        itemsDeleted: totalDeleted,
+      };
     },
   };
 }

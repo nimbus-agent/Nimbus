@@ -7,9 +7,10 @@ import { createStatsigSyncable } from "./statsig-sync.ts";
 import { createUnleashSyncable } from "./unleash-sync.ts";
 
 /**
- * Registers the feature-flag syncables: LaunchDarkly, Flagsmith, Unleash and Split. Each indexes flag
- * DEFINITIONS only (per-environment state is a live read), and each first ensures the phase-3 bundle its
- * MCP server runs in. An unconfigured one is skipped by the scheduler's configured check.
+ * Registers the feature-flag syncables: LaunchDarkly, Flagsmith, Unleash, Split and Statsig (S2b,
+ * gateway-only). LaunchDarkly and Flagsmith index per-environment on/off (`env_states`) and, with
+ * `catalog: true`, segments, experiments and environments; the four MCP-backed ones first ensure the
+ * phase-3 bundle their MCP server runs in. An unconfigured one is skipped by the scheduler's configured check.
  */
 export function registerFlagSyncables(
   scheduler: { register(syncable: Syncable): void },

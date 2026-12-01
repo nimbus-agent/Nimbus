@@ -199,3 +199,24 @@ describe("statsig sync", () => {
     expect(r.itemsUpserted).toBe(0);
   });
 });
+
+describe("statsig review fixes", () => {
+  test("a failing experiments list does not stop gates indexing, and prunes no experiment", async () => {
+    const s = setup();
+    await s.run(
+      s.lists({
+        gates: page([gate("g1")]),
+        dynamic_configs: page([]),
+        experiments: page([experiment("e1")]),
+      }),
+    );
+    const r = await s.run((url) =>
+      url.pathname.endsWith("/experiments")
+        ? json({}, 404)
+        : json(page(url.pathname.endsWith("/gates") ? [gate("g1"), gate("g2")] : [])),
+    );
+    expect(s.rows("feature_flag").map((x) => x.id)).toEqual(["gate:g1", "gate:g2"]);
+    expect(s.rows("experiment").map((x) => x.id)).toEqual(["e1"]);
+    expect(r.truncated).toBe("experiments unread");
+  });
+});
