@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796133854632,
+  "lastUpdate": 1796139434799,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "57d9f25becb23cecf73279288eb45c0da023691f",
-          "message": "feat(engine): disclose step-budget exhaustion, emit agent.gasLimitReached, make [llm] loop-guard keys live (#1640)\n\nPre-S3 item C2. Makes `agent.gasLimitReached` real. The docs had called\nit \"reserved\", but nothing ever emitted it. This PR also fixes the\nsilent truncation that the notification exists to report.\n\n## What changes\n\n- **Running out of the step budget is now disclosed.** `nimbus ask` /\n`agent.invoke` pass `maxSteps` (`NIMBUS_ASK_MAX_STEPS`, default 20) to\nthe Mastra agent and never read why it stopped. A turn cut off while the\nmodel still wanted tools came back looking complete.\n`engine/step-budget.ts` now detects exhaustion: `finishReason ===\n\"tool-calls\"` AND `steps.length >= cap`. On exhaustion the turn:\n- gets a fixed line appended through `appendDeterministicDisclosures`,\nso the text is built in code and never left to the model: *\"Note: this\nanswer stopped at the N-step tool budget before the model finished; it\nmay be incomplete. Raise NIMBUS_ASK_MAX_STEPS to allow more.\"*\n- records `stepBudgetExhausted: { cap, used }` on the `nimbus explain\nlast` record;\n- sends **`agent.gasLimitReached`** `{ limit: \"steps\", cap, used,\nstreamId? }` to the acting IPC session only. It is not broadcast, is not\na `gateway.event` kind, and needs no Tauri allowlist entry. ChatOps,\nworkflow and the other callers get the disclosure line only.\n- **Coordinator caps throw a typed `AgentLimitError`** (`limit: \"depth\"\n| \"tool_calls\"`). Its message starts with `ERR_AGENT_LIMIT_REACHED:`,\nreplacing a plain `Error`.\n- **`[llm] max_agent_depth` / `max_tool_calls_per_session` now take\neffect.** They were parsed and documented but never read. The new\n`engine/agent-limits.ts` resolves each limit as env (when set and\nvalid), then TOML, then the default. It is wired in `assemble.ts` and\nread by the coordinator and by `gateway.ping`'s `agentLimits`.\n- **Docs:** every \"reserved / not emitted\" restatement is corrected\n(roadmap, architecture, cli-reference, and three skills). The\n`nimbus-ipc` skill listed an `ERR_GAS_LIMIT -32002` that never existed\n(that code is used for other errors); that row is removed. CHANGELOG\nentry added.\n\n## Rulings and their costs\n\n1. **The coordinator limit gets no JSON-RPC error code or mapping.**\nPlanned, but not possible as written: every coordinator-using agent runs\ninside `emitBriefWithSynthesis`'s fire-and-forget task, so `agents.*`\nhas already returned `{sessionId}` when the limit trips. The typed error\ntherefore reaches clients as the `error` string of `<agent>.briefError`,\nwith a stable prefix. Cost: a client distinguishes it by prefix, not by\nnumeric code.\n2. **Only `\"steps\"` sends a notification.** A coordinator limit fails\nthe brief, and that failure is the signal. `limit` is a discriminant, so\nadding another kind later is additive.\n3. **The cap's counting is unchanged, and this is a stated bound.** The\ncoordinator counts sub-tasks per brief, not tool calls per session.\nMaking it count real tool calls per session would be an architectural\nchange.\n4. **`engine.askStream` gets the disclosure line but not the\nnotification.** Its inner context has no `streamId`.\n5. **`nimbus explain last` doesn't show `stepBudgetExhausted` yet.** The\nCLI parser ignores the unknown field, and the reply line already states\nit.\n6. **A rejected `steps`/`finishReason` promise reads as \"not\nexhausted\".** `@mastra/core` 1.64 rejects any delayed promise that is\nstill pending when a stream finishes. Every finish path that resolves\n`text` also resolves these two today (checked in the dist source).\nDetection must still never be what fails a turn that has already\nanswered, so a rejection is treated as \"not exhausted\".\n\n## Verification\n\n- `bun run typecheck` ✅ and `bun run preflight:fast` ✅.\n`typecheck:tests` runs as one of preflight's gates.\n- New tests, each seen failing before its fix:\n- 11 step-budget cases: generate and stream; exactly at the cap with\n`\"stop\"` reads as not exhausted and leaves the reply unchanged; below\nthe cap; missing fields; a rejected promise; the explain record and\nnotifier through `runAsk`;\n- 2 inline-handler cases, one using two sessions to prove only the\nacting session receives the notification;\n- 11 cases on limit precedence, coordinator behaviour and error fields;\n  - 1 `gateway.ping` case.\n- `bun test packages/gateway packages/cli scripts`: **28,105 pass, 0\nfail.** The sandbox helper was built.\n`scripts/install/install-remote-windows.test.ts` was excluded because it\nhangs on this Windows machine; that's environmental.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T09:58:43+03:00",
-          "tree_id": "a8e8eadd432b56016ce0d81b657339e5ef331d2f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/57d9f25becb23cecf73279288eb45c0da023691f"
-        },
-        "date": 1791615922371,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 189.8623482999974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 190.32980674999635,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 151.91612360000218,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "29b0c02e6d0f19d4e89f13ca20ad4d777de4403f",
+          "message": "feat(gateway): which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (Phase 8 S4c) (#2279)\n\nPhase 8, Engineering Excellence, slice S4c: which dbt model, Airflow\ntask, job, notebook or user used your Databricks DBUs. It follows S4a\n(BigQuery) and S4b (Snowflake), and closes the roadmap's data FinOps\nattribution row. No schema change, IPC method, invariant or HITL type.\n\n## What you can do now\n\nWith the Databricks connector set up (`databricks.host`,\n`databricks.token`), set `[cost.databricks] warehouse_id`. A daily\ncompanion sync, `databricks_usage`, then runs once per (workspace host,\nmonth).\n\n**What the sync does:**\n- **Checks the host.** The stored value must be exactly\n`https://<workspace>.cloud.databricks.com`, `.azuredatabricks.net` or\n`.gcp.databricks.com`. A refused host makes no request, and its gap is\nrecorded under the fixed key `databricks`, never the stored value.\n- **Runs one SQL Statement Execution API statement**, with these\nprotections:\n- a warehouse that is still starting gets its own 10-minute wait,\nseparate from the 12-poll limit for a running statement;\n- a truncated result, or chunk or row counts that don't add up, leave\nthe month unwritten;\n- a failed statement is named by its error code, never its message, and\nUnity Catalog grant failures include the grants needed.\n- **Reads `system.billing.usage`** and gives each usage row one list\nprice from `system.billing.list_prices` before summing. The price window\nis half-open and matched on `usage_unit`, with `QUALIFY ... = 1` and\n`TRY_CAST`. Priced and unpriced DBUs are grouped apart, so an unpriced\nDBU is never $0.\n- **Keeps retraction rows**, so they cancel their restatements.\n- **Attributes DBUs** to the first of these it finds:\n  - a dbt tag;\n  - an Airflow tag;\n  - the job id;\n  - the notebook id;\n  - the SQL warehouse id;\n  - the user.\n- **Stores quantity-only DBU lines.** `ATTRIBUTION_SOURCES` keeps them\nout of every cost view.\n\n**What `nimbus cost why <target>` adds:** a block for the target's\nDatabricks spend. It covers the `databricks` provider family, plus any\ncloud line whose service name contains \"Databricks\", such as Azure\nDatabricks or a marketplace listing. The block shows:\n- shares by tier;\n- the number of unpriced DBUs;\n- the largest keys;\n- a list-price estimate, never added to the totals.\n\nRemoving `databricks` removes the companion and its lines, in both\nremoval paths.\n\n## Stated bounds\n\n- The token's user needs `USE CATALOG system`, `USE SCHEMA` and `SELECT`\non `system.billing`, and `CAN USE` on the warehouse.\n- Only public workspace hosts are read.\n- SQL warehouse DBUs are not split by query.\n- Jobs are named by id; the job name lives in `system.lakeflow.jobs`.\n- The estimate uses list prices.\n- Results are limited to 25 MiB per month.\n\n## Review\n\n- **Plan:** Antigravity approved it in round 3 (round 1: seven binding\nfindings; round 2: two).\n- **Final whole-branch review (opus):** one Important finding, fixed: a\ncold Pro or Classic warehouse would have been cancelled every day.\n- Ruling (from the reviewer's declined-to-judge list): an empty result\nwith a chunk count but no rows is read as empty.\n- Deferred minor: `cost why` says \"no usage read yet\" when the\nDatabricks connector itself is missing.\n- **Coverage:** branch tests were added for the new files.\n- **Branch history:** rebuilt on main after S4b (#2276) by\ncherry-picking its commits.\n\n## Test plan\n\n- `bun run preflight:fast` passes.\n- `bun test packages/gateway packages/cli scripts` (CI's paths) passes\napart from the known local Windows failures: PowerShell/gpg install\ntests, integration EBUSY temp-dir locks, the optional bench, and\n`eval-role-listing`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Databricks usage attribution for `nimbus cost why`, with DBU\nbreakdowns by dbt model, Airflow task, job, notebook, warehouse, and\nuser.\n* Added optional warehouse configuration and monthly usage estimates\nbased on available list prices. Unpriced DBUs are shown separately and\naren’t added to cost totals.\n* **Documentation**\n* Updated CLI, architecture, security, changelog, and roadmap\ndocumentation with Databricks attribution details and its access and\nreporting limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-01T15:28:39Z",
+          "tree_id": "2c23ca26035df6d986e486ee7c2ef6ad6db986bb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/29b0c02e6d0f19d4e89f13ca20ad4d777de4403f"
+        },
+        "date": 1796139430363,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.4797336500018,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.95548340000533,
             "unit": "ms"
           }
         ]
