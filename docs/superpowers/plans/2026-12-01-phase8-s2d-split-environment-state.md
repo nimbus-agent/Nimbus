@@ -24,21 +24,22 @@ Split has treatments, not on/off. Split evaluates a definition in this order: `k
 
 - `killed === true` -> `{ killed: true, single: null }` (everyone gets `defaultTreatment`; `defaultRule` is ignored, so it need not be present).
 - `killed` not a boolean -> `null` (unknown).
-- `prerequisites`, `treatments` and `rules` must each be absent or an array (anything else -> `null`). Any non-empty `prerequisites`, any treatment with a non-empty `keys` or `segments`, or any non-empty `rules` -> `{ killed: false, single: null }` (targeted).
+- `prerequisites`, `treatments`, `rules`, and each treatment's `keys` and `segments`: `undefined` or `null` counts as empty (Split serializes empty optional lists as `null`); otherwise each must be an array, and every element of `treatments` must be a plain record (anything else -> `null`, unknown). Any non-empty `prerequisites`, any treatment with a non-empty `keys` or `segments`, or any non-empty `rules` -> `{ killed: false, single: null }` (targeted).
 - `trafficAllocation` present and not exactly `100` -> `{ killed: false, single: null }` (absent = 100, Split's default; a non-number -> `null`).
 - `defaultRule` must be an array of `{ treatment: non-empty string, size: finite number >= 0 }` summing to 100 (else `null`). Exactly one bucket of size 100 (zero-size buckets allowed, as Split leaves them after a ramp) -> `{ killed: false, single: T }`; otherwise `{ killed: false, single: null }`.
 
 **Verdicts** (`judgeSplit`), with change time = the existing `updated_at` (latest `lastUpdateTime` across environments):
-1. `env_rollout_complete !== true`, or `env_rollout` not a plain non-empty object, or any value not `{ killed: boolean, single: string | null }` -> `cannot_judge` (`no_environment_state`).
+1. `env_rollout_complete !== true`, or `env_rollout` not a plain non-empty object, or any value not `{ killed: boolean, single: non-empty string | null }` -> `cannot_judge` (`no_environment_state`).
 2. `updated_at` null -> `unverifiable`.
-3. Changed within `stale_after_days` -> `fresh`.
+3. Changed within `stale_after_days` (the existing boundary, `updatedAt > nowMs - staleAfterDays * DAY_MS`) -> `fresh`.
 4. Every environment `{ killed: false, single: T }` with the SAME `T` -> `stale`, rule `split-single-treatment` (stated in the docs: unlike LaunchDarkly/Flagsmith, where an all-off switch stays fresh, a split serving one treatment to everyone, including `off`, everywhere and unchanged is stale: its code path has one branch).
 5. Every environment `{ killed: true }` -> `stale`, rule `split-killed-everywhere`.
 6. Otherwise -> `fresh` (targeted or ramping somewhere, or different treatments per environment).
 
 **Completeness.** `env_rollout_complete` is true for a split only when ALL hold:
-- the environment list read returned `ok`, was a bare array or `{ objects: [...] }`, skipped no id-less entry, and had at most `SPLIT_MAX_ENVIRONMENTS` entries (raw length, and `totalCount` when present, not over the cap);
-- every environment's definition walk ended on a short page or `seen >= totalCount` (not on a failing page, a body without an `objects` array, or the page cap);
+- the environment list read returned `ok`, was a bare array or `{ objects: [...] }`, skipped no id-less entry, held at least one environment and at most `SPLIT_MAX_ENVIRONMENTS` (raw length), and, when `totalCount` is present, `totalCount <= ` the returned length (no truncated list);
+- every environment's definition walk ended complete: with `totalCount` present (a finite number >= 0), only when `seen >= totalCount`; without it, only on a short page. A failing page, a body without an `objects` array, a short page while `seen < totalCount`, or the page cap -> incomplete;
+- a split that appears twice in one environment's walk keeps a state there only if both copies give the same non-null state (otherwise its state there is removed, and presence is checked with `Object.hasOwn`);
 - the split has a non-null `splitEnvState` in EVERY environment of that list (a split never added to an environment is incomplete: Split serves `control` there, which is not a judgeable state).
 
 `readChanges` keeps collecting change times from the environments that remain after completeness flips to false (`cost why` and `updated_at` depend on them).
@@ -59,15 +60,15 @@ Split has treatments, not on/off. Split evaluates a definition in this order: `k
 - Create: `packages/gateway/src/connectors/split-env-state.ts` (pure: `type SplitEnvState = { readonly killed: boolean; readonly single: string | null }`; `splitEnvState(def: unknown): SplitEnvState | null`; `envKey(name: string, id: string): string` -> `"<name> (<id>)"`)
 - Create: `packages/gateway/src/connectors/split-env-state.test.ts`
 - Modify: `packages/gateway/src/connectors/split-sync.ts`:
-  - `walkPages` returns `{ bytes: number; complete: boolean }` (complete only on a short page or `seen >= totalCount`; a failing page, a body without an `objects` array, or the page cap -> false). `syncWorkspace`'s list walk uses `.bytes` only (its behaviour is unchanged).
-  - `extractEnvironments` returns `{ envs, complete }` (complete false on a non-array/non-`objects` body, a skipped id-less entry, or more than the cap by raw length or `totalCount`).
+  - `walkPages` returns `{ bytes: number; complete: boolean }` per the completeness rule above (with `totalCount`: `seen >= totalCount` only; without: a short page only). Its loop's stopping points are unchanged, so `syncWorkspace`'s list walk (which uses `.bytes` only) behaves as before.
+  - `extractEnvironments` returns `{ envs, complete }` per the rule above (non-array/non-`objects` body, a skipped id-less entry, zero environments, more than the cap, or `totalCount` above the returned length -> false).
   - `readChanges` returns `{ changes, rollout: Map<splitName, { states: Record<string, SplitEnvState>; complete: boolean }>, bytes }`, built per split from the definitions it already walks: `states[envKey(env.name, env.id)] = splitEnvState(def)` when non-null; a split's `complete` = workspace-level completeness AND a non-null state in every environment of the list.
 - Modify: `packages/gateway/src/connectors/split-flag-mapping.ts`: `SplitMappingContext.rollout?` (the map above); metadata gains top-level literal keys `env_rollout` (the split's `states`, `{}` when absent) and `env_rollout_complete` (`false` when absent), written directly in the `const metadata = { ... }` object (the lane census's writer scan skips conditional spreads). Update its doc comment (state is now indexed).
 - Create: `packages/gateway/test/integration/connectors/split-sync-env-state.test.ts` (a sibling: `split-sync-fake-server.test.ts` is 416 lines); fake fetch restored in `afterEach`.
 
-- [ ] **Step 1: failing `splitEnvState` tests:** fully rolled out; killed with no `defaultRule`; rules present; a whitelisted treatment (`keys` and, separately, `segments`); non-empty `prerequisites`; 50/50; `[{on,100},{off,0}]` -> `single: "on"`; `trafficAllocation: 80`; non-boolean `killed`, non-array `rules`, buckets summing to 90 -> `null`.
+- [ ] **Step 1: failing `splitEnvState` tests:** fully rolled out; killed with no `defaultRule`; rules present; a whitelisted treatment (`keys` and, separately, `segments`); non-empty `prerequisites`; 50/50; `[{on,100},{off,0}]` -> `single: "on"`; `trafficAllocation: 80`; non-boolean `killed`, non-array `rules`, a non-record `treatments` element, a string `keys`, buckets summing to 90 -> `null`; `null` `prerequisites` / `keys` / `segments` count as empty (a fully rolled-out split with them `null` -> `single: "on"`).
 - [ ] **Step 2:** implement; pass.
-- [ ] **Step 3: failing sync tests:** (a) two environments, split `a` single `on` in both, split `b` targeted in one -> `env_rollout` keyed `"Production (env1)"` etc., `env_rollout_complete: true` for both; (b) 11 environments -> false for all; (c) the second environment's page 500 -> false, and `updated_at` still from the first; (d) a definition body without `objects` -> false; (e) split `c` present only in one of two environments -> false for `c`, true for `a`; (f) two environments named `Prod` with different ids -> two keys.
+- [ ] **Step 3: failing sync tests:** (a) two environments, split `a` single `on` in both, split `b` targeted in one -> `env_rollout` keyed `"Production (env1)"` etc., `env_rollout_complete: true` for both; (b) 11 environments -> false for all; (c) the second environment's page 500 -> false, and `updated_at` still from the first; (d) a definition body without `objects` -> false; (e) split `c` present only in one of two environments -> false for `c`, true for `a`; (f) two environments named `Prod` with different ids -> two keys; (g) the 20-page cap reached -> false; (h) a short page with `seen < totalCount` -> false; (i) an environment list `{ objects: [5 environments], totalCount: 8 }` -> false.
 - [ ] **Step 4:** implement; pass; commit `feat(gateway): Split per-environment rollout state (Phase 8 S2d)`.
 
 ### Task 2: Judge Split
@@ -87,3 +88,5 @@ Split has treatments, not on/off. Split evaluates a definition in this order: `k
 ## Review record
 
 Antigravity round 1: CHANGES REQUIRED, four BINDING findings, all applied: whitelists (`treatments[].keys/segments`) and `prerequisites` make a split targeted; completeness requires a state in every listed environment (a split absent from one is incomplete); `walkPages` reports completion (short page or total only; failing page, no `objects`, page cap -> incomplete) and the environment list's own completeness; the per-split rollout record is built in `readChanges` keyed `"<name> (<id>)"`. Non-binding adopted: zero-size buckets and killed-without-defaultRule; rule renamed `split-single-treatment` with the all-off note; defensive `judgeSplit` validation and `StaleRule`; lane-census shapes; sibling test file; keep collecting change times after incompleteness. Not adopted: surfacing `env_rollout` in `flags.show` (a later polish; the verdict already names its rule).
+
+Antigravity round 2: CHANGES REQUIRED, two BINDING findings, both applied: with `totalCount` present a walk is complete only at `seen >= totalCount` (a short page is not enough), and an environment list is incomplete when its `totalCount` exceeds what came back or it is empty; `null` counts as empty for the optional Split lists, every `treatments` element must be a record, and any other non-array is unknown. Non-binding adopted: a non-empty `single`, the existing freshness boundary, tests (g)-(i), and a split repeated within one environment.
