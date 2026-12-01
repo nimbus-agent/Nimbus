@@ -89,4 +89,18 @@ describe("parseInfracostOutput (Phase 8 S5c)", () => {
     });
     expect(parseInfracostOutput("[]").kind).toBe("unavailable");
   });
+
+  test("a project error is a reason, never a total (final review)", () => {
+    const r = parseInfracostOutput(
+      out({
+        totalMonthlyCost: "0",
+        projects: [{ metadata: { errors: [{ message: "parse failed /home/me" }] } }],
+      }),
+    );
+    expect(r).toEqual({ kind: "unavailable", reason: "Infracost reported errors for this plan" });
+    expect(JSON.stringify(r)).not.toContain("/home/me");
+    expect(parseInfracostOutput(out({ projects: [{ metadata: { errors: [] } }] })).kind).toBe(
+      "estimate",
+    );
+  });
 });

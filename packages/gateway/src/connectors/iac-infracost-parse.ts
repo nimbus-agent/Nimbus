@@ -43,6 +43,20 @@ function unsupportedNote(summary: unknown): string {
   return `; ${n} resource${n === 1 ? "" : "s"} not priced by Infracost`;
 }
 
+/** True when any project carries a non-empty `metadata.errors` (Infracost could not read part of the plan). */
+function projectErrors(projects: unknown): boolean {
+  if (!Array.isArray(projects)) return false;
+  return projects.some((p) => {
+    const meta =
+      p !== null && typeof p === "object" ? (p as Record<string, unknown>)["metadata"] : undefined;
+    const errors =
+      meta !== null && typeof meta === "object"
+        ? (meta as Record<string, unknown>)["errors"]
+        : undefined;
+    return Array.isArray(errors) && errors.length > 0;
+  });
+}
+
 export function parseInfracostOutput(stdout: string): InfracostResult {
   let root: unknown;
   try {
@@ -59,6 +73,7 @@ export function parseInfracostOutput(stdout: string): InfracostResult {
       `unsupported Infracost output (version ${safeVersion(o["version"])}); Nimbus supports the v0.10 CLI`,
     );
   }
+  if (projectErrors(o["projects"])) return unavailable("Infracost reported errors for this plan");
   const currency = o["currency"];
   if (typeof currency !== "string" || !CURRENCY.test(currency)) {
     return unavailable("Infracost reported no valid currency");

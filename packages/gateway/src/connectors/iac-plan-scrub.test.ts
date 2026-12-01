@@ -251,7 +251,12 @@ describe("scrubPlanForPricing (Phase 8 S5c): sensitive values and literals never
   });
 
   test("configuration keeps structure and references only", () => {
-    expect(Object.keys(at(out, "configuration") as Json)).toEqual(["root_module"]);
+    expect(Object.keys(at(out, "configuration") as Json)).toEqual([
+      "provider_config",
+      "root_module",
+    ]);
+    // The provider keeps no credential literal (only a validated region; see iac-plan-scrub-region.test.ts).
+    expect(at(out, "configuration", "provider_config")).toEqual({ aws: { expressions: {} } });
     expect(Object.keys(at(out, "configuration", "root_module") as Json).sort()).toEqual([
       "module_calls",
       "resources",

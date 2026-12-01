@@ -9,7 +9,9 @@
  * - `resource_changes[]`: identity fields and `change`, itself allowlisted, with `before`/`after`
  *   masked by `before_sensitive`/`after_sensitive` (`generated_config`, `importing` and identities go);
  * - `configuration`: `root_module` → `resources` and `module_calls` with structural fields and
- *   `references`-only `expressions` (every `constant_value` goes whole; module `source` goes).
+ *   `references`-only `expressions` (every `constant_value` goes whole; module `source` goes), plus
+ *   `provider_config` reduced to each provider's identity and a validated `region`/`zone` literal (a `var.`
+ *   region resolved from the plan's variables here), which Infracost needs to price a resource with no ARN.
  *
  * A mask of `true` nulls a value; a mask that does not match the value's shape nulls it too (fail
  * closed as sensitive). Any unexpected structure returns `null`, and the caller then sends nothing.
@@ -189,6 +191,57 @@ function configModule(mod: unknown, depth: number): Obj {
   });
 }
 
+// A region or zone name: lower-case words joined by `-` (`eu-west-1`, `europe-west1-b`). Nothing else is kept.
+const REGION_RE = /^[a-z]{2,}(?:-[a-z0-9]+){1,4}$/;
+const REGION_KEYS = ["region", "zone"] as const;
+const IDENT_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const FULL_NAME_RE = /^[A-Za-z0-9._/-]{1,200}$/;
+
+/** A region literal, or a `var.<name>` reference resolved from the plan's own variables; else nothing. */
+function regionValue(expr: unknown, variables: unknown): string | undefined {
+  if (!isObj(expr)) return undefined;
+  const literal = expr["constant_value"];
+  if (typeof literal === "string") return REGION_RE.test(literal) ? literal : undefined;
+  const refs = expr["references"];
+  const ref = Array.isArray(refs) ? refs[0] : undefined;
+  if (typeof ref !== "string" || !ref.startsWith("var.") || !isObj(variables)) return undefined;
+  const name = ref.slice(4);
+  const entry = Object.hasOwn(variables, name) ? variables[name] : undefined;
+  const value = isObj(entry) ? entry["value"] : undefined;
+  return typeof value === "string" && REGION_RE.test(value) ? value : undefined;
+}
+
+/**
+ * `configuration.provider_config`, reduced to what Infracost reads to price a resource with no ARN: each provider's
+ * identity and its `region` or `zone` as a validated literal. A `var.` region is resolved here, on the gateway side,
+ * so the variables block never leaves. Every other expression (credentials, endpoints) is dropped.
+ */
+function providerConfig(v: unknown, variables: unknown): Obj {
+  if (!isObj(v)) refuse();
+  return Object.fromEntries(
+    Object.keys(v).map((key) => {
+      const p = v[key];
+      if (!isObj(p)) return [key, { expressions: {} }];
+      const ident: Array<[string, unknown]> = [];
+      for (const k of ["name", "alias", "module_address"] as const) {
+        const x = p[k];
+        if (typeof x === "string" && (k === "module_address" ? FULL_NAME_RE : IDENT_RE).test(x))
+          ident.push([k, x]);
+      }
+      const fullName = p["full_name"];
+      if (typeof fullName === "string" && FULL_NAME_RE.test(fullName))
+        ident.push(["full_name", fullName]);
+      const exprs = isObj(p["expressions"]) ? p["expressions"] : {};
+      const kept: Array<[string, unknown]> = [];
+      for (const rk of REGION_KEYS) {
+        const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], variables) : undefined;
+        if (value !== undefined) kept.push([rk, { constant_value: value }]);
+      }
+      return [key, { ...Object.fromEntries(ident), expressions: Object.fromEntries(kept) }];
+    }),
+  );
+}
+
 function scrubRoot(root: Obj): Obj {
   return pick(
     root,
@@ -213,7 +266,9 @@ function scrubRoot(root: Obj): Obj {
           return arrayOfObjects(v).map(resourceChange);
         case "configuration":
           if (!isObj(v)) refuse();
-          return pick(v, ["root_module"], (_ck, m) => configModule(m, 0));
+          return pick(v, ["provider_config", "root_module"], (ck, cv) =>
+            ck === "root_module" ? configModule(cv, 0) : providerConfig(cv, root["variables"]),
+          );
         default:
           return v;
       }
