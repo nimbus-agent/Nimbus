@@ -56,6 +56,12 @@ import {
   readCostAzureTable,
 } from "./cost-azure-toml.ts";
 import {
+  CostBigqueryConfigError,
+  DEFAULT_COST_BIGQUERY_CONFIG,
+  type NimbusCostBigqueryConfig,
+  readCostBigqueryTable,
+} from "./cost-bigquery-toml.ts";
+import {
   CostBitbucketConfigError,
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
@@ -107,6 +113,8 @@ export interface NimbusCostConfig {
   readonly azure: NimbusCostAzureConfig;
   /** `[cost.gcp]`: the BigQuery billing export table(s) and the byte cap (slice 13; see `cost-gcp-toml.ts`). */
   readonly gcp: NimbusCostGcpConfig;
+  /** `[cost.bigquery]`: the projects whose query jobs are attributed (Phase 8 S4a; see `cost-bigquery-toml.ts`). */
+  readonly bigquery: NimbusCostBigqueryConfig;
   /** `[[cost.report]]` with their `[[cost.report.channel]]` blocks (slice 3; see `cost-report-toml.ts`). */
   readonly reports: readonly CostReportDef[];
   /** Non-null: the report definitions are refused (`reports` is empty); the rules still apply. */
@@ -135,6 +143,7 @@ export const DEFAULT_COST_CONFIG: NimbusCostConfig = Object.freeze({
   aws: DEFAULT_COST_AWS_CONFIG,
   azure: DEFAULT_COST_AZURE_CONFIG,
   gcp: DEFAULT_COST_GCP_CONFIG,
+  bigquery: DEFAULT_COST_BIGQUERY_CONFIG,
   reports: Object.freeze([]) as readonly CostReportDef[],
   reportsError: null,
   error: null,
@@ -256,6 +265,8 @@ function readPlainSection(s: EffectiveSection & { header: string }, draft: Draft
     draft.azure = readCostAzureTable(parseSection(s, "[cost.azure]"));
   } else if (s.header === "cost.gcp" && !s.isArray) {
     draft.gcp = readCostGcpTable(parseSection(s, "[cost.gcp]"));
+  } else if (s.header === "cost.bigquery" && !s.isArray) {
+    draft.bigquery = readCostBigqueryTable(parseSection(s, "[cost.bigquery]"));
   } else {
     const shown = s.isArray ? `[[${s.header}]]` : `[${s.header}]`;
     throw new CostConfigError(`unknown section ${shown}`);
@@ -350,7 +361,8 @@ export function resolveCostConfig(sections: readonly EffectiveSection[]): Nimbus
       e instanceof CostJenkinsConfigError ||
       e instanceof CostAwsConfigError ||
       e instanceof CostAzureConfigError ||
-      e instanceof CostGcpConfigError
+      e instanceof CostGcpConfigError ||
+      e instanceof CostBigqueryConfigError
     ) {
       return Object.freeze({ ...DEFAULT_COST_CONFIG, error: e.message });
     }
