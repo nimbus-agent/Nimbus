@@ -217,6 +217,12 @@ function isSynced(db: Database, connector: string): boolean {
   return f?.connected === true && f.lastSyncMs !== null;
 }
 
+/** Connected (configured) but never synced: its records are missing, so it is named. */
+function isConnectedUnsynced(db: Database, connector: string): boolean {
+  const f = serviceFreshness(db, [connector])[0];
+  return f?.connected === true && f.lastSyncMs === null;
+}
+
 /** The incident sources a service binds, each with the connector(s) that feed it. */
 function incidentSources(c: ServiceConfig): { label: string; connectors: string[] }[] {
   const out: { label: string; connectors: string[] }[] = [];
@@ -240,10 +246,21 @@ export function incidentsLane(db: Database, declared: readonly ServiceConfig[]):
     const sources = incidentSources(c);
     if (sources.length === 0) return { id: c.serviceId, kind: "no_bindings" };
     const syncedIds = sources.flatMap((src) => src.connectors.filter((id) => isSynced(db, id)));
-    const unsynced = sources
-      .filter((src) => !src.connectors.some((id) => syncedIds.includes(id)))
-      .map((src) => src.label);
-    if (unsynced.length === sources.length) {
+    const wholeUnsynced = sources.filter(
+      (src) => !src.connectors.some((id) => syncedIds.includes(id)),
+    );
+    if (wholeUnsynced.length === sources.length) {
+      return { id: c.serviceId, kind: "unsynced", sources: wholeUnsynced.map((src) => src.label) };
+    }
+    // A source fed by two connectors (Monte Carlo / Bigeye) counts as read when either has synced; the other one,
+    // connected but never synced, is named so the count does not look complete.
+    const partly = sources
+      .filter(
+        (src) => src.connectors.length > 1 && src.connectors.some((id) => syncedIds.includes(id)),
+      )
+      .flatMap((src) => src.connectors.filter((id) => isConnectedUnsynced(db, id)));
+    const unsynced = [...wholeUnsynced.map((src) => src.label), ...partly];
+    if (unsynced.length === sources.length && partly.length === 0) {
       return { id: c.serviceId, kind: "unsynced", sources: unsynced };
     }
     if (!anyRecord) return { id: c.serviceId, kind: "no_data" };

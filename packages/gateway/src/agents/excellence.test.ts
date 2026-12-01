@@ -258,6 +258,18 @@ describe("runExcellence", () => {
     ]);
   });
 
+  test("incidents: a connected but never-synced half of a shared source is named beside the count", async () => {
+    const s = setup([cfg("pay", ["acme/pay"], { dataModels: ["warehouse.orders"] })]);
+    synced(s.db, "montecarlo");
+    // Bigeye is connected (a sync_state row) but has never completed a sync.
+    s.db.run("INSERT INTO sync_state (connector_id) VALUES (?)", ["bigeye"]);
+    incident(s.db, "pay", "open", "montecarlo");
+    const b = await s.run();
+    expect(b.incidents.ok && b.incidents.value).toEqual([
+      { id: "pay", kind: "count", open: 1, capped: false, unsynced: ["bigeye"] },
+    ]);
+  });
+
   test("incidents: records from an unsynced source are not counted", async () => {
     const s = setup([
       cfg("pay", ["acme/pay"], { pagerdutyServices: ["P1"], sentryProjects: ["pay"] }),
