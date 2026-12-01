@@ -387,14 +387,9 @@ export function createFlagsmithSyncable(options: FlagsmithSyncableOptions): Sync
       const now = Date.now();
       let totalUpserted = 0;
       let totalDeleted = 0;
+      const catalog = options.catalog === true;
       for (const project of resolved.projects) {
-        const result = await syncProjectFeatures(
-          ctx,
-          creds,
-          project,
-          now,
-          options.catalog === true,
-        ); // NOSONAR S9382: one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped
+        const result = await syncProjectFeatures(ctx, creds, project, now, catalog); // NOSONAR S9382: one project at a time through the shared Flagsmith rate limiter - each project paginates its features (page by page, until a short page) and the project list is uncapped
         totalUpserted += result.upserted;
         totalDeleted += result.deleted;
         totalBytes += result.bytes;

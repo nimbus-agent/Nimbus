@@ -46,6 +46,8 @@ type Row = {
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const strings = (v: unknown): string[] => arr(v).filter((x): x is string => typeof x === "string");
+/** UTF-16 code-unit order — what a comparator-less `.sort()` uses, kept so the capped key set is unchanged. */
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
 
 /** Member keys of `includedContexts` / `excludedContexts` entries (each `{ contextKind, values }`): counted, never stored. */
 function contextTargets(v: unknown): number {
@@ -212,7 +214,7 @@ async function projectEnvironments(
     keys.length === list.items.length &&
     keys.length <= LD_CATALOG_MAX_ENVIRONMENTS;
   return {
-    keys: [...keys].sort().slice(0, LD_CATALOG_MAX_ENVIRONMENTS),
+    keys: [...keys].sort(compareCodeUnits).slice(0, LD_CATALOG_MAX_ENVIRONMENTS),
     complete,
     bytes: list.bytes,
   };

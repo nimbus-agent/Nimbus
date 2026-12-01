@@ -85,6 +85,6 @@ describe("connector.auth statsig", () => {
       return new Response("", { status: 302, headers: { location: "https://evil.example/" } });
     });
     expect(v).toEqual({ kind: "unconfirmed" });
-    expect(seen.length).toBe(1);
+    expect(seen).toHaveLength(1);
   });
 });

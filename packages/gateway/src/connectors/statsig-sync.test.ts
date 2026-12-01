@@ -131,8 +131,8 @@ describe("statsig sync", () => {
       }
       return json(page([]));
     });
-    expect(s.rows("feature_flag").length).toBe(STATSIG_PAGE_SIZE + 1);
-    expect(s.urls.filter((u) => u.includes("/gates")).length).toBe(2);
+    expect(s.rows("feature_flag")).toHaveLength(STATSIG_PAGE_SIZE + 1);
+    expect(s.urls.filter((u) => u.includes("/gates"))).toHaveLength(2);
   });
 
   test("never-ending pagination stops at the page cap and prunes nothing", async () => {
@@ -144,7 +144,7 @@ describe("statsig sync", () => {
     const r = await s.run((url) =>
       json(url.pathname.endsWith("/gates") ? page(full, 99) : page([])),
     );
-    expect(s.urls.filter((u) => u.includes("/gates")).length).toBe(1 + STATSIG_MAX_PAGES);
+    expect(s.urls.filter((u) => u.includes("/gates"))).toHaveLength(1 + STATSIG_MAX_PAGES);
     expect(s.rows("feature_flag").map((x) => x.id)).toContain("gate:old");
     expect(r.truncated).toBe("page cap");
   });

@@ -219,7 +219,7 @@ describe("runLaunchdarklySegmentPass", () => {
         fetchFn: h.fetchWith(empty),
       });
       expect(out.deleted).toBe(0);
-      expect(h.rows("segment").length).toBe(2);
+      expect(h.rows("segment")).toHaveLength(2);
     }
   });
 

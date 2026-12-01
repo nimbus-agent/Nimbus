@@ -161,7 +161,7 @@ describeWithFetchRestore("Flagsmith catalog pass (Phase 8 S2b)", () => {
     s.serve({ envs: twoEnvs, states: onBoth, segments: "fail" });
     await s.sync();
     expect(s.rows("segment").map((r) => r.id)).toEqual(["1:7"]);
-    expect(s.rows("feature_flag").length).toBe(1);
+    expect(s.rows("feature_flag")).toHaveLength(1);
   });
 
   test("a failed or capped environments read prunes no environment", async () => {

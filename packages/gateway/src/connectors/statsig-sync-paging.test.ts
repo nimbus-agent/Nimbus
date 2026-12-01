@@ -39,7 +39,7 @@ test("a short page with a nextPage is not the last page: the next page is read a
       : json({ data: [gate("b")], pagination: { nextPage: null } });
   };
   await createStatsigSyncable({ fetchImpl: async (u: string) => route(u) }).sync(ctx, null);
-  expect(gateUrls.length).toBe(2);
+  expect(gateUrls).toHaveLength(2);
   const ids = db
     .query("SELECT external_id FROM item WHERE service = 'statsig' ORDER BY 1")
     .all()
