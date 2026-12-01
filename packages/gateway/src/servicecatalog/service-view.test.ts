@@ -345,3 +345,40 @@ describe("S1b review: dialect-aware CODEOWNERS", () => {
     ]);
   });
 });
+
+describe("PR review fixes", () => {
+  test("two declared ids that differ only by case are two services", () => {
+    declareServices(["Payments", [gh("acme/pay")]], ["payments", [gh("acme/pay2")]]);
+    expect(buildServiceViews(db).map((v) => v.id)).toEqual(["Payments", "payments"]);
+  });
+
+  test("a component name matches the exact-case declared id first", () => {
+    declareServices(["Payments", [gh("acme/a")]], ["payments", [gh("acme/b")]]);
+    files("github:acme/c", { "catalog-info.yaml": component("payments", "team-p") });
+    const views = buildServiceViews(db);
+    expect(byId(views, "payments")?.owners).toEqual([{ value: "team-p", source: "catalog-info" }]);
+    expect(byId(views, "Payments")?.owners).toEqual([]);
+  });
+
+  test("one fetched repo without CODEOWNERS and one unfetched repo is not fetched, never none", () => {
+    declareServices(["pay", [gh("acme/a"), gh("acme/b")]]);
+    files("github:acme/a", { "README.md": "x" });
+    expect(byId(buildServiceViews(db), "pay")?.codeowners).toBe("not fetched");
+  });
+
+  test("one fetched repo and one failed repo is fetch failed, never none", () => {
+    declareServices(["pay", [gh("acme/a"), gh("acme/b")]]);
+    files("github:acme/a", { "README.md": "x" });
+    recordRepoFiles(db, "github:acme/b", [
+      {
+        path: "catalog-info.yaml",
+        status: "error",
+        content: null,
+        sizeBytes: null,
+        detail: "HTTP 500",
+        fetchedAt: 1,
+      },
+    ]);
+    expect(byId(buildServiceViews(db), "pay")?.codeowners).toBe("fetch failed");
+  });
+});

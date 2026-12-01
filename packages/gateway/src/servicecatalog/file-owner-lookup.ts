@@ -98,7 +98,9 @@ export function serviceWithOwners(
   id: string,
 ): { readonly id: string; readonly owners: readonly Sourced<string>[] } | null {
   const want = id.toLowerCase();
-  const view = buildServiceViews(db).find((v) => v.id.toLowerCase() === want);
+  const views = buildServiceViews(db);
+  // The exact id first: two declared ids may differ only by case.
+  const view = views.find((v) => v.id === id) ?? views.find((v) => v.id.toLowerCase() === want);
   return view === undefined ? null : { id: view.id, owners: view.owners };
 }
 

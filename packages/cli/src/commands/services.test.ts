@@ -250,3 +250,8 @@ describe("Backstage (Phase 8 S1c)", () => {
     expect(s.out.join("")).toContain("catalog_ref: component:default/pay-v2\n");
   });
 });
+
+test("--limit above 1000 is refused before any IPC", () => {
+  expect(parseServicesArgs(["list", "--limit", "1001"])).toBeUndefined();
+  expect(parseServicesArgs(["list", "--limit", "1000"])).toMatchObject({ limit: 1000 });
+});

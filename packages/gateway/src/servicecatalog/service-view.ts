@@ -132,8 +132,8 @@ function declaredDrafts(db: Database): Map<string, Draft> {
     } catch {
       // An unreadable row still lists the service, with no repos.
     }
-    // Keyed lower-cased, as Component names are matched; the declared spelling is what is shown.
-    out.set(id.toLowerCase(), draft(id, true, repos, catalogRef));
+    // Keyed by the exact declared id: two ids differing only by case are two services.
+    out.set(id, draft(id, true, repos, catalogRef));
   }
   return out;
 }
@@ -281,6 +281,7 @@ function applyBackstage(
   }
   const matchedRefs = new Set<string>();
   const nameTaken = new Set<string>();
+  const declaredIds = new Set([...declared.values()].map((d) => d.id.toLowerCase()));
   for (const c of backstageComponents(db)) {
     const claimants = claims.get(c.ref);
     if (claimants?.length === 1) {
@@ -289,13 +290,13 @@ function applyBackstage(
       continue;
     }
     const key = c.name.toLowerCase();
-    const named = declared.get(key);
+    const named = declaredByName(declared, c.name);
     if (claimants === undefined && named?.catalogRef === null && !nameTaken.has(key)) {
       absorbBackstage(named, c);
       nameTaken.add(key);
       continue;
     }
-    const free = !declared.has(key) && !nameTaken.has(key);
+    const free = !declaredIds.has(key) && !nameTaken.has(key);
     const id = free ? key : `${c.namespace}/${c.name}`.toLowerCase();
     nameTaken.add(key);
     let d = catalogOnly.get(id);
@@ -355,10 +356,19 @@ type ComponentPlacement = {
   urn: string;
 };
 
+/** The declared service a Component name names: the exact id, else the one id equal ignoring case. */
+function declaredByName(declared: ReadonlyMap<string, Draft>, name: string): Draft | undefined {
+  const exact = declared.get(name);
+  if (exact !== undefined) return exact;
+  const want = name.toLowerCase();
+  const matches = [...declared.values()].filter((d) => d.id.toLowerCase() === want);
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 function placeComponent(c: RepoFacts["components"][number], p: ComponentPlacement): void {
   const { binders, facts: f, urn } = p;
   const id = c.name.toLowerCase();
-  const named = p.declared.get(id);
+  const named = declaredByName(p.declared, c.name);
   if (named !== undefined) {
     absorb(named, c, urn);
     if (!named.repos.includes(urn)) {
@@ -403,9 +413,10 @@ export function buildServiceViews(db: Database): ServiceView[] {
 function codeownersState(repos: readonly RepoFacts[]): ServiceView["codeowners"] {
   if (repos.some((f) => f.codeownersRules !== null)) return "found";
   if (repos.some((f) => f.codeownersUnreadable)) return "fetch failed";
-  if (repos.length === 0 || repos.some((f) => f.state === "ok")) return "none";
-  if (repos.some((f) => f.state === "failed")) return "fetch failed";
+  // `none` only when every repo was fetched; one repo not yet fetched or failed is not "unowned".
+  if (repos.every((f) => f.state === "ok")) return "none";
   if (repos.some((f) => f.state === "absent")) return "not fetched";
+  if (repos.some((f) => f.state === "failed")) return "fetch failed";
   return "unsupported provider";
 }
 
