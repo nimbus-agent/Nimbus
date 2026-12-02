@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796170813855,
+  "lastUpdate": 1796173456676,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0ce275a8c3aa32cdfcbc00797726d5ad04f80163",
-          "message": "test(cli): give the --demo CLI-subprocess e2e tests a cold-start timeout (#1645)\n\nFixes the red `E2E CLI — windows-2025` job on `main` at cc25fbe0 ([run\n38036226203](https://github.com/nimbus-agent/Nimbus/actions/runs/38036226203/job/114167091818)).\n\n## Cause\n\n`packages/cli/test/e2e/demo-flag.e2e.test.ts` › \"--demo --version:\nversion printed, CLI log under the DEMO logDir, real logDir never\ncreated\" was killed by bun's **default 5 s per-test timeout** (`this\ntest timed out after 5000ms`, exit 143). None of its assertions failed.\n\nEvery test in that file spawns a full CLI cold start from TypeScript\nsource. Its env also points `HOME`, `USERPROFILE` and `TEMP` at fresh\ntemp dirs, so no transpiler cache from an earlier run applies. The first\nspawn on the Windows runner simply took longer than 5 s.\n\nThis is not a product regression. The commit that went red (#1644)\nchanges docs only, and the same test passed on the two preceding `main`\nruns (57d9f25b and 3ad654f0).\n\n## Fix\n\nEach test in the file now passes an explicit `CLI_SPAWN_TIMEOUT_MS =\n60_000`, and a comment records why. This follows\n`zero-config-onboarding.e2e.test.ts`, which already sets 30 s on its\nsubprocess test.\n\n## Rulings and costs\n\n- **60 s, not a smaller number.** CI runners are roughly 13–18× slower\nthan a dev machine (CLAUDE.md § CI gating), and a cold start that takes\n~0.4 s locally can legitimately take several seconds there. *Cost:* a\ngenuinely hung CLI now takes 60 s to fail instead of 5 s.\n- **The timeout covers all six tests, including the `homedir()` premise\ntest.** That one spawns `bun -e` rather than the CLI, so it needs less,\nbut one constant keeps the file uniform. *Cost:* none in practice.\n- **I did not warm a transpiler cache instead.** Sharing a cache would\nmake the test depend on state from earlier runs, which is exactly what\nthe temp roots exist to rule out.\n\n## Verification\n\n- `bun test packages/cli/test/e2e/demo-flag.e2e.test.ts`: 6 pass.\n- `bun test packages/cli`: 4,109 pass, 0 fail.\n- `bun run preflight:fast`: PASSED.\n- The Windows CI leg is the real check, since a dev machine is too fast\nto reproduce the timeout.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Increased the time allowed for each real-CLI subprocess test to 60\nseconds.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T09:40:57Z",
-          "tree_id": "8869e89c77b0558c6fc3c94303273ba7daea3d20",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0ce275a8c3aa32cdfcbc00797726d5ad04f80163"
-        },
-        "date": 1791626053788,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 335.00354989999903,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 336.0717432500023,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 182.94770594999463,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5eb67a0ce7fa8e312ea92e944c9c300e2ce0747e",
+          "message": "feat(gateway): CloudHealth cost lines and one overlap rule for every cost platform (Phase 8 S5a-4a) (#2282)\n\nPhase 8 S5a-4a: CloudHealth cost lines, and one overlap rule for every\ncost platform. Flexera One follows in S5a-4b.\n\n## What changes\n\n- **Overlap rule** (`finops/cost-view-input.ts`):\n  - `AGGREGATOR_SOURCES` = vantage > cloudhealth > flexera.\n- For a provider any raw source covers (a cloud billing sync, a FOCUS\nimport), every platform's lines are set aside, with Vantage's existing\nreason text.\n- With only platforms present, the first is kept and the others are\nnamed: `another cost platform (<kept>) already reports this provider`.\n  - The Vantage tests are unchanged and pass.\n- **Provider aliases:** `finops/provider-alias.ts` holds the\nvendor-name-to-provider table as a `Map`. It is shared with\n`focus-csv.ts`, with no behaviour change.\n- **Cursor fields:** `fullMonths` and `providersByScope` (for Flexera,\nnext PR). The decoder skips `__proto__`, checks month keys and caps\nsizes.\n- **CloudHealth** (`cloudhealth`, gateway-only, daily):\n- **Auth:** `nimbus connector auth cloudhealth --token <api_key>`,\nprobed against `/olap_reports` (I29 row first, same-origin only).\n- **Sync:** one `GET /olap_reports/cost/history?interval=daily` per run\n(time × AWS-Account × AWS-Service-Category, measure `cost`).\n- **Parser (fail-closed):** CloudHealth's documented `Total` members and\ntheir cells are skipped; a day counts as reported only when it holds\ndata.\n- **Lines:** priced USD lines with the scope-level `billingAccountId:\n\"cloudhealth\"` and the account in `subAccountId`.\n- **Writes:** each run rewrites the days it has data for and keeps the\nstored lines of every other day (`readOwnCostLinesForMonth`), so a short\nwindow never clears stored days.\n- **Gaps:** a month is a named gap when some of its days no run has\ncovered.\n- **Registration:** catalog, secrets manifest, rate limiter, cost-sync\ncapability, cursor prefix, the requirement fix hint, the CLI applier.\n  - **Removal:** clears the key and the lines.\n\n## Final review (opus)\n\n**Fixed:**\n- **Critical:** `Total` members were read as real accounts, services and\ndays (double counting, or every run refused).\n- **Important:** trailing null days counted as covered, and a shorter\nreport could clear stored days. The planner now merges with the stored\nlines.\n- **Taken with those fixes:** a write failure is shown before a window\ngap; the removal test asserts the line was stored first.\n\n**Deferred minors:**\n- the `fullMonths` path after a failed write is untested;\n- platform precedence works range-wide, the same shape as the existing\nraw-vs-Vantage rule;\n- one key-in-cursor test cannot fail with today's code.\n\n## Rulings\n\n- The probe and sync tests were written in the same step as their code,\nnot run red first; each asserts a status or value a stub cannot produce.\n\n## Stated bounds\n\n- AWS and USD only (the report carries no currency).\n- Only the daily window CloudHealth returns.\n- Not verified against a live account.\n\n## Tests\n\n- `bun run preflight:fast`: PASS.\n- `bun test packages/gateway packages/cli scripts` (local, Windows):\ngreen except failures that reproduce on a main-based tree on this\nmachine:\n  - `test/integration/briefing/*`: `EBUSY` on temp-dir teardown;\n  - `scripts/release/nimbus-verify-ps1.test.ts`: PowerShell/gpg;\n  - an optional latency bench;\n  - one eval listing test that passes when run alone.\n- The required `Dependency audit` check is red on every PR until #2281\nmerges (new ws, tar and minimatch advisories).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added CloudHealth as a connector for daily AWS cost reporting in USD,\nwith API-key authentication and credential verification.\n* Cost reports now handle missing or incomplete data and preserve\npreviously synced days where applicable.\n* Cost views now avoid duplicate platform costs when raw provider data\nis available, and report which sources were excluded.\n* **Documentation**\n  * Updated connector, cost-reporting, and platform-overlap guidance.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T00:52:48Z",
+          "tree_id": "8e1484b5ef165f31eba1449cce349d1e976d1f44",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5eb67a0ce7fa8e312ea92e944c9c300e2ce0747e"
+        },
+        "date": 1796173451140,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 288.27423554999984,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 288.2782711499967,
             "unit": "ms"
           }
         ]
