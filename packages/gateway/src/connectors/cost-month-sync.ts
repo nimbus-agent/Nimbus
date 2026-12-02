@@ -7,7 +7,7 @@
 // as OWN properties (an org may be named `constructor`).
 import type { CostSyncCursor } from "../finops/cost-source-gaps.ts";
 
-const RESTATEMENT_DAYS = 5;
+export const RESTATEMENT_DAYS = 5;
 
 /** What fetching one month of one account came to. */
 export type CostMonthOutcome =

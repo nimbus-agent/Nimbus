@@ -38,6 +38,17 @@ export type CostSyncServiceId = keyof typeof COST_SYNC_CURSOR_PREFIXES;
  * belongs to): a fixed-text gap when it could not be read, its last sync day, and the months a run could not
  * finish (fetched again on every run until one succeeds).
  */
+/**
+ * Phase 8 S5a-2: one month's record of what was sent to Climatiq. `partial` holds the Results already answered (kg,
+ * method, factor per group, in order) when a later batch failed or the write did, so the next run resumes after them
+ * and never bills them again. Results, never factors (Climatiq's terms allow keeping Results).
+ */
+export type InputHashEntry = {
+  readonly hash: string;
+  readonly gap?: string;
+  readonly partial?: readonly (readonly [number, string, string])[];
+};
+
 export type CostSyncCursor = {
   readonly gaps: Readonly<Record<string, string>>;
   readonly synced: Readonly<Record<string, string>>;
@@ -69,7 +80,7 @@ export type CostSyncCursor = {
    * Phase 8 S5a-2 (Climatiq): month -> the SHA-256 of the input last sent for it (spend rows and config), and the
    * gap that input produced, so an unchanged input is never sent (and billed) again. The newest 24 months.
    */
-  readonly inputHash?: Readonly<Record<string, { readonly hash: string; readonly gap?: string }>>;
+  readonly inputHash?: Readonly<Record<string, InputHashEntry>>;
 };
 
 const EMPTY: CostSyncCursor = { gaps: {}, synced: {}, pending: {} };
@@ -146,20 +157,57 @@ const providersByScopeMap = (v: unknown): Record<string, Record<string, string[]
 
 const HASH_RE = /^[0-9a-f]{64}$/;
 
-/** Valid months with a 64-hex hash (and a string gap, if any); the newest 24 kept. */
-const inputHashMap = (v: unknown): Record<string, { hash: string; gap?: string }> => {
-  const kept: [string, { hash: string; gap?: string }][] = [];
+const MAX_PARTIAL = 1000;
+
+/** The kept Results of a partial month, or `undefined` when any entry is malformed. */
+function partialOf(v: unknown): (readonly [number, string, string])[] | undefined {
+  if (!Array.isArray(v) || v.length > MAX_PARTIAL) return undefined;
+  const out: (readonly [number, string, string])[] = [];
+  for (const x of v as unknown[]) {
+    if (!Array.isArray(x) || x.length !== 3) return undefined;
+    const [kg, method, factor] = x as unknown[];
+    if (typeof kg !== "number" || !Number.isFinite(kg) || kg < 0) return undefined;
+    if (typeof method !== "string" || typeof factor !== "string") return undefined;
+    out.push([kg, method.slice(0, 64), factor.slice(0, 128)]);
+  }
+  return out;
+}
+
+/**
+ * Valid months with a 64-hex hash (a string gap and well-formed partial Results, if any). The newest 24 are kept,
+ * and so is every month still pending: its record is what stops it being sent (and billed) again.
+ */
+const inputHashMap = (v: unknown, pending: ReadonlySet<string>): Record<string, InputHashEntry> => {
+  const kept: [string, InputHashEntry][] = [];
   for (const [m, x] of Object.entries(asRecord(v))) {
     const r = asRecord(x);
     const hash = r["hash"];
     const gap = r["gap"];
     if (!MONTH_RE.test(m) || typeof hash !== "string" || !HASH_RE.test(hash)) continue;
     if (gap !== undefined && typeof gap !== "string") continue;
-    kept.push([m, gap === undefined ? { hash } : { hash, gap }]);
+    const partial = r["partial"] === undefined ? undefined : partialOf(r["partial"]);
+    if (r["partial"] !== undefined && partial === undefined) continue;
+    kept.push([
+      m,
+      {
+        hash,
+        ...(gap === undefined ? {} : { gap }),
+        ...(partial === undefined ? {} : { partial }),
+      },
+    ]);
   }
   kept.sort(([a], [b]) => codeUnitCompare(a, b));
-  return Object.fromEntries(kept.slice(-MAX_FULL_MONTHS));
+  const newest = new Set(kept.slice(-MAX_FULL_MONTHS).map(([m]) => m));
+  return Object.fromEntries(kept.filter(([m]) => newest.has(m) || pending.has(m)));
 };
+
+function inputHashField(rec: Record<string, unknown>): {
+  inputHash?: Record<string, InputHashEntry>;
+} {
+  const pending = new Set(Object.values(monthListMap(rec["pending"])).flat());
+  const map = inputHashMap(rec["inputHash"], pending);
+  return Object.keys(map).length > 0 ? { inputHash: map } : {};
+}
 
 export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSyncCursor {
   if (!raw?.startsWith(prefix)) return EMPTY;
@@ -190,9 +238,7 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
       ...(Object.keys(providersByScopeMap(rec["providersByScope"])).length > 0
         ? { providersByScope: providersByScopeMap(rec["providersByScope"]) }
         : {}),
-      ...(Object.keys(inputHashMap(rec["inputHash"])).length > 0
-        ? { inputHash: inputHashMap(rec["inputHash"]) }
-        : {}),
+      ...inputHashField(rec),
     };
   } catch {
     return EMPTY;

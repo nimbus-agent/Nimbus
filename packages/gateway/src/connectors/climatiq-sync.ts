@@ -28,11 +28,12 @@ import {
   type CostSyncCursor,
   decodeCostSyncCursor,
   encodeCostSyncCursor,
+  type InputHashEntry,
 } from "../finops/cost-source-gaps.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
-import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, RESTATEMENT_DAYS, runCostAccounts } from "./cost-month-sync.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.climatiq;
@@ -77,7 +78,7 @@ type Run = {
   readonly cfg: NimbusCostClimatiqConfig;
   readonly timeoutMs: number;
   /** month -> the input last sent and the gap it produced; updated as months finish or fail for good. */
-  readonly inputHash: Record<string, { hash: string; gap?: string }>;
+  readonly inputHash: Record<string, InputHashEntry>;
 };
 
 /** One batch's estimates, or the outcome that stops the month (`record`: a non-transient failure, hashed). */
@@ -158,12 +159,22 @@ async function postBatch(
       },
       run.fetchFn,
     );
+  } catch {
+    return { kind: "stop", outcome: { kind: "retry" } };
+  }
+  // The body is read apart from the request: a 200 is already billed, so one that cannot be read is a recorded
+  // gap (never re-sent for the same input), and an unreadable 429 still backs off.
+  try {
     body =
       res.ok || res.status === 400 || res.status === 429
         ? ((await res.json()) as unknown)
         : undefined;
   } catch {
-    return { kind: "stop", outcome: { kind: "retry" } };
+    if (res.ok) {
+      const reason = CLIMATIQ_GAPS.unreadable(month);
+      return { kind: "stop", outcome: { kind: "month_gap", reason }, record: reason };
+    }
+    body = undefined;
   }
   if (res.status === 401 || res.status === 403) {
     return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.access } };
@@ -234,35 +245,67 @@ function writeLines(run: Run, month: string, byProvider: Map<string, unknown[]>)
   return ok;
 }
 
+/** True until the month after `month` is past its restatement days (the other cost syncs may still restate it). */
+function stillRestating(month: string, nowMs: number): boolean {
+  const [y, m] = month.split("-").map(Number) as [number, number];
+  return nowMs < Date.UTC(y, m, RESTATEMENT_DAYS + 1);
+}
+
+const toPartial = (results: readonly ClimatiqResult[]): (readonly [number, string, string])[] =>
+  results.map((r) => [r.kg, r.method, r.factor] as const);
+
+const fromPartial = (partial: InputHashEntry["partial"]): ClimatiqResult[] =>
+  (partial ?? []).map(([kg, method, factor]) => ({ kg, method, factor }));
+
+/** Asks Climatiq for every group after the Results already held; keeps what was answered on a stop. */
+async function estimate(
+  run: Run,
+  month: string,
+  hash: string,
+  groups: readonly ClimatiqGroup[],
+  held: ClimatiqResult[],
+): Promise<ClimatiqResult[] | CostMonthOutcome> {
+  const results = [...held];
+  for (let i = results.length; i < groups.length; i += CLIMATIQ_BATCH_SIZE) {
+    const batch = groups.slice(i, i + CLIMATIQ_BATCH_SIZE).map((g) => itemBody(g, month, run.cfg));
+    const out = await postBatch(run, batch, month); // NOSONAR S9382: batches in order, one request at a time
+    if (out.kind === "stop") {
+      if (out.record !== undefined) run.inputHash[month] = { hash, gap: out.record };
+      // A transient stop keeps the batches already answered (and billed), so the next run resumes after them.
+      else if (results.length > 0) run.inputHash[month] = { hash, partial: toPartial(results) };
+      return out.outcome;
+    }
+    results.push(...out.results);
+  }
+  return results;
+}
+
 async function syncMonth(run: Run, month: string, nowMs: number): Promise<CostMonthOutcome> {
-  if (month >= currentMonth(nowMs)) return { kind: "ok", lines: 0, bytes: 0, pending: true };
+  if (month >= currentMonth(nowMs) || stillRestating(month, nowMs)) {
+    return { kind: "ok", lines: 0, bytes: 0, pending: true };
+  }
   const spend = run.ctx.readCostViewSpendForMonth(month);
   if (!spend.ok) return { kind: "gap", reason: CLIMATIQ_GAPS.config(spend.error) };
   const hash = hashInput(spend.rows, run.cfg);
   const prior = run.inputHash[month];
-  if (prior?.hash === hash) {
-    return prior.gap === undefined
-      ? { kind: "ok", lines: 0, bytes: 0 }
-      : { kind: "month_gap", reason: prior.gap };
-  }
+  const same = prior?.hash === hash;
+  if (same && prior.gap !== undefined) return { kind: "month_gap", reason: prior.gap };
+  if (same && prior.partial === undefined) return { kind: "ok", lines: 0, bytes: 0 };
   const { groups, skipped } = climatiqGroups(spend.rows);
   if (groups.length > run.cfg.maxItems) {
     const reason = CLIMATIQ_GAPS.tooMany(month, groups.length, run.cfg.maxItems);
     run.inputHash[month] = { hash, gap: reason };
     return { kind: "month_gap", reason };
   }
-  const results: ClimatiqResult[] = [];
-  for (let i = 0; i < groups.length; i += CLIMATIQ_BATCH_SIZE) {
-    const batch = groups.slice(i, i + CLIMATIQ_BATCH_SIZE).map((g) => itemBody(g, month, run.cfg));
-    const out = await postBatch(run, batch, month); // NOSONAR S9382: batches in order, one request at a time
-    if (out.kind === "stop") {
-      if (out.record !== undefined) run.inputHash[month] = { hash, gap: out.record };
-      return out.outcome;
-    }
-    results.push(...out.results);
-  }
+  const held = same ? fromPartial(prior.partial).slice(0, groups.length) : [];
+  const results = await estimate(run, month, hash, groups, held);
+  if (!Array.isArray(results)) return results;
   const byProvider = climatiqLines(groups, results, month);
-  if (!writeLines(run, month, byProvider)) return { kind: "retry" };
+  if (!writeLines(run, month, byProvider)) {
+    // Every Result is held, so the next run writes them with no call.
+    run.inputHash[month] = { hash, partial: toPartial(results) };
+    return { kind: "retry" };
+  }
   run.inputHash[month] = { hash };
   const lines = [...byProvider.values()].reduce((a, l) => a + l.length, 0);
   return skipped > 0

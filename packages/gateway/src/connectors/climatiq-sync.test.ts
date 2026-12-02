@@ -13,7 +13,11 @@ import {
 import { CLIMATIQ_SOURCE } from "../finops/climatiq-lines.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import { readCostLines, replaceCostLines } from "../finops/cost-line-store.ts";
-import { COST_SYNC_CURSOR_PREFIXES, decodeCostSyncCursor } from "../finops/cost-source-gaps.ts";
+import {
+  COST_SYNC_CURSOR_PREFIXES,
+  decodeCostSyncCursor,
+  encodeCostSyncCursor,
+} from "../finops/cost-source-gaps.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { upsertSchedulerRegistration } from "../sync/scheduler-store.ts";
@@ -23,7 +27,8 @@ import { createMockVault } from "../vault/mock.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { CLIMATIQ_GAPS, createClimatiqSyncable } from "./climatiq-sync.ts";
 
-const NOW = Date.UTC(2026, 11, 2, 9); // 2026-12-02: November (closed) and December (open) are in the window
+// 2026-12-07: November is closed and past its restatement days; December is open.
+const NOW = Date.UTC(2026, 11, 7, 9);
 const P = COST_SYNC_CURSOR_PREFIXES.climatiq;
 const KEY = "cq-secret-key";
 
@@ -192,7 +197,9 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
     const first = await run(c.fetch);
     await run(c.fetch, first.raw);
     expect(c.seen).toHaveLength(1);
-    await run(c.fetch, first.raw, { ...DEFAULT_COST_CLIMATIQ_CONFIG, region: "DE" });
+    // A first sync again (no `synced`), so November is in the window; its record still holds the old input.
+    const again = encodeCostSyncCursor(P, { ...decodeCostSyncCursor(P, first.raw), synced: {} });
+    await run(c.fetch, again, { ...DEFAULT_COST_CLIMATIQ_CONFIG, region: "DE" });
     expect(c.seen).toHaveLength(2);
     expect(c.seen[1]?.items[0]?.["spend_region"]).toBe("DE");
   });
@@ -260,7 +267,7 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
         .fetch,
     );
     expect(carbon()[0]?.consumedQuantity).toBe(2000);
-    db.exec("DELETE FROM cost_line WHERE source = 'climatiq'");
+    db.run("DELETE FROM cost_line WHERE source = 'climatiq'");
     const { cursor } = await run(
       climatiq((items) => new Response(JSON.stringify({ results: items.map(() => ok(2, "lb")) })))
         .fetch,
@@ -303,8 +310,11 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
     spend("EC2", 30);
     const first = await run(climatiq(allOk).fetch);
     expect(carbon()).toHaveLength(1);
-    db.exec("DELETE FROM cost_line WHERE source = 'aws_billing'");
-    await run(climatiq(allOk).fetch, first.raw);
+    db.run("DELETE FROM cost_line WHERE source = 'aws_billing'");
+    await run(
+      climatiq(allOk).fetch,
+      encodeCostSyncCursor(P, { ...decodeCostSyncCursor(P, first.raw), synced: {} }),
+    );
     expect(carbon()).toEqual([]);
   });
 
