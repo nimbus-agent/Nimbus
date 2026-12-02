@@ -91,4 +91,11 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
       ).rejects.toThrow("ERR_COST_FORBIDDEN_CLIENT");
     }
   });
+
+  test("without a vault, a carbon source counts as configured once it holds a line or a gap", async () => {
+    const noVault = { db, now: () => NOW, caller: { kind: "cli" as const } };
+    expect((await carbon({}, noVault)).status).toBe("not_configured");
+    storeCarbon("2026-11-10");
+    expect((await carbon({}, noVault)).status).toBe("ok");
+  });
 });
