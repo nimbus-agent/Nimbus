@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796189709483,
+  "lastUpdate": 1796191425029,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "292967a054aead89046754a74c1e59c34b7d1f72",
-          "message": "chore: release main (#1647)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.42.0</summary>\n\n##\n[7.42.0](https://github.com/nimbus-agent/Nimbus/compare/v7.41.0...v7.42.0)\n(2026-10-10)\n\n\n### Features\n\n* **notifications:** deliver OS notifications on Windows, macOS and\nLinux (pre-S3 E)\n([#1646](https://github.com/nimbus-agent/Nimbus/issues/1646))\n([d0d7a61](https://github.com/nimbus-agent/Nimbus/commit/d0d7a613a8fab4477510d0dc9741b07045cda9de))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-10T14:53:39+03:00",
-          "tree_id": "e4fa7dbc6b23ee58483356f18dc571d7d8819ba0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/292967a054aead89046754a74c1e59c34b7d1f72"
-        },
-        "date": 1791633815911,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 264.96009310000227,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.66999260000557,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 182.61758204999714,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23a0976d25708adb42889418d16552389e05a881",
+          "message": "feat(gateway): Flexera One cost lines (Phase 8 S5a-4b) (#2283)\n\nPhase 8 S5a-4b: Flexera One cost lines. This is the second half of\nS5a-4; CloudHealth and the cost-platform overlap rule merged in #2282.\n\n## What changes\n\n- **Auth:** `nimbus connector auth flexera --token <refresh_token>\n--org-id <id> [--region us|eu|au]`. These are new CLI flags `--org-id`\nand `--region`, plus the `NIMBUS_FLEXERA_REFRESH_TOKEN` env fallback.\n- The org id (`[A-Za-z0-9_-]{1,64}`) and the region are checked before\nany request.\n- Then comes the I29 probe row and the probe\n(`flexera-credential-probe.ts`): a token exchange, then the org's\ncurrency.\n  - The three Vault keys are written as one unit with rollback.\n  - Re-auth without `--region` removes a stored region.\n  - Flexera counts as configured only with the token and the org id.\n- **Sync** (`connectors/flexera-sync.ts`, daily, `runCostAccounts` over\nthe org):\n- **Pre-flight, once per run and lazily:** the token exchange\n(`_lib/flexera-token.ts`), the currency (`settings/currency_code`; a\nnon-ISO value is a gap) and the top-level billing centres.\n- **Per month:** `POST costs/aggregated` (vendor, vendor_account,\nvendor_account_name, service; the non-amortized and amortized unblended\nmetrics; daily; limit 100000).\n- **Over the limit:** a reply at the limit means that month is read\nagain in weekly windows; a week still at the limit is a month gap.\n- **Transport:** every request goes through `fetchSameOriginOnly` with a\n120 s deadline.\n- **Lines** (`finops/flexera-lines.ts`, pure):\n  - A month is mapped whole or not at all.\n- A blank account is `null`; vendor names go through\n`canonicalProvider`; grains are summed.\n- Lines use the org's currency and scope (`billingAccountId` = org id).\n- **Restatement:** each provider's lines are replaced per month. A\nprovider the store holds but Flexera no longer reports is cleared with\n`[]`. The store is read through a new read-only cost capability,\n`readOwnCostProvidersForMonth`, so a `--full` sync (which resets the\ncursor) never leaves stale lines.\n- **Registration:** catalog, secrets manifest (`flexera.region`\noptional), rate limiter, cost-sync capability, cursor prefix,\nrequirement fix hint, CLI applier and help.\n- **Removal:** clears all three keys and the lines.\n- **Overlap rule:** Flexera is last in `AGGREGATOR_SOURCES`.\n\n## Final review (opus)\n\nNo Critical findings. Fixed:\n- **Important:** restatement clears depended on a cursor map that a full\nsync resets, that was capped at 16 providers, and that was dropped on\nre-auth. They now read the store.\n- **Important:** a month at the row limit was re-requested daily and\nnever written. It is now read in weekly windows.\n- Gap wording for an unreadable login or cost reply.\n- The CHANGELOG and architecture wording.\n- A rollback test for a stored region, and an org-id settings test.\n\nDeferred minors:\n- `--org-id` and `--region` are parsed for every service, so `connector\nauth aws --region` is silently swallowed.\n- The probe treats a currency 403 as unconfirmed, while the sync makes\nit an access gap.\n\n## Rulings\n\n- The sync, probe and auth tests were written after their code; the\nmapper and CLI applier were test-first. Each test asserts statuses or\nvalues a stub cannot produce.\n- Flexera no longer uses the `providersByScope` cursor field; the codec\nstill decodes it. S5a-1's plan is amended to use the store read.\n\n## Stated bounds\n\n- Flexera One only; Spot has no billing API.\n- The vendor strings, pagination beyond `limit`, and two metrics per\nrequest are documentation-inferred.\n- Not verified against a live account.\n\n## Tests\n\n- `bun run preflight:fast`: PASS.\n- `bun test packages/gateway packages/cli scripts` (local, Windows):\ngreen except failures that reproduce on a main-based tree on this\nmachine:\n  - `test/integration/briefing/*` (`EBUSY`);\n  - `scripts/release/nimbus-verify-ps1.test.ts`;\n  - an optional bench;\n  - one eval listing test that passes alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Flexera One as a connector for syncing daily cloud cost data\nacross US, EU, and Australia regions.\n* Added CLI authentication with a refresh token and organization ID;\ncredentials are checked before storage.\n* Flexera cost data is included in provider overlap handling, and\nproviders no longer reported are cleared when data is refreshed.\n* **Documentation**\n* Updated connector setup, architecture, security, roadmap, and release\ndocumentation with Flexera One details.\n* Documented that high-volume weeks may appear as gaps when they exceed\nthe supported data limit.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T05:57:38Z",
+          "tree_id": "86a73a5d5e2f1400eeab8e028b6bac03781be73b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/23a0976d25708adb42889418d16552389e05a881"
+        },
+        "date": 1796191420602,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 166.5522968500005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 170.31914259999866,
             "unit": "ms"
           }
         ]
