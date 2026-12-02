@@ -35,6 +35,12 @@ interface Grain {
   kwh: number;
 }
 
+/** A real calendar day (`2026-02-30` and `2026-10-99` are not). */
+function isCalendarDay(day: string): boolean {
+  const ms = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === day;
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
 }
@@ -58,7 +64,8 @@ function requiredText(v: unknown): string | undefined {
   return t === "" ? undefined : t;
 }
 
-function daysOf(body: unknown): readonly unknown[] | undefined {
+/** The footprint answer's list of days (a bare array, or wrapped as `{ data: [...] }`), or `undefined`. */
+export function ccfDays(body: unknown): readonly unknown[] | undefined {
   if (Array.isArray(body)) return body;
   if (isRecord(body) && Array.isArray(body["data"])) return body["data"];
   return undefined;
@@ -122,7 +129,7 @@ function lineOf(g: Grain, month: string): CostLine {
 
 /** One month of CCF's daily footprint, grouped by provider; fails closed on any unreadable day or estimate. */
 export function ccfCarbonLines(body: unknown, month: string): CcfCarbonLinesResult {
-  const days = daysOf(body);
+  const days = ccfDays(body);
   if (days === undefined)
     return { ok: false, reason: "the footprint answer is not a list of days" };
   const grains = new Map<string, Grain>();
@@ -131,7 +138,7 @@ export function ccfCarbonLines(body: unknown, month: string): CcfCarbonLinesResu
       return { ok: false, reason: "a footprint day could not be read" };
     }
     const day = DAY_PREFIX.exec(d["timestamp"])?.[1];
-    if (day === undefined || day.slice(0, 7) !== month) {
+    if (day === undefined || day.slice(0, 7) !== month || !isCalendarDay(day)) {
       return { ok: false, reason: "a footprint day is outside the month" };
     }
     const estimates = d["serviceEstimates"];

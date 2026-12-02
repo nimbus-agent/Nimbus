@@ -41,3 +41,13 @@ test("CCF: a redirect off the owner's origin is never followed", async () => {
   expect(v?.kind).not.toBe("valid");
   expect(seen.every((u) => u.startsWith("https://ccf.example.test/"))).toBe(true);
 });
+
+test("CodeRabbit: a JSON array past the probe's byte cap is unconfirmed, never read whole", async () => {
+  const big = `[${"0,".repeat(600_000)}0]`;
+  const v = await runCredentialProbe(
+    "cloud_carbon_footprint",
+    CREDS,
+    async () => new Response(big, { status: 200, headers: { "content-type": "application/json" } }),
+  );
+  expect(v).toEqual({ kind: "unconfirmed" });
+});

@@ -11,7 +11,7 @@
 //
 // No gap, log line or error carries the base URL or a reply body. Stated bound: CCF's response schema is documented
 // only by its source and examples, so parsing fails closed.
-import { CCF_SCOPE, CCF_SOURCE, ccfCarbonLines } from "../finops/carbon-lines.ts";
+import { CCF_SCOPE, CCF_SOURCE, ccfCarbonLines, ccfDays } from "../finops/carbon-lines.ts";
 import {
   COST_SYNC_CURSOR_PREFIXES,
   decodeCostSyncCursor,
@@ -29,6 +29,10 @@ const PREFIX = COST_SYNC_CURSOR_PREFIXES.cloud_carbon_footprint;
 const DAY_MS = 86_400_000;
 const REQUEST_TIMEOUT_MS = 120_000;
 export const CCF_MAX_BODY_BYTES = 32 * 1024 * 1024;
+/** CCF's MongoDB cache answers at most this many SERVICE estimates per request (its default `limit`). */
+export const CCF_PAGE_SIZE = 50_000;
+/** Pages read for one month before it is a stated gap. */
+const CCF_MAX_PAGES = 40;
 
 export const CCF_GAPS = {
   base: "the stored Cloud Carbon Footprint address is not usable (https, or http only to this machine); run nimbus connector auth cloud_carbon_footprint again",
@@ -40,6 +44,8 @@ export const CCF_GAPS = {
     `CCF returned no estimates for ${month} although Nimbus holds some; the stored month was kept`,
   unreadable: (month: string) =>
     `CCF's ${month} footprint could not be read; that month was not updated`,
+  paging: (month: string) =>
+    `CCF's ${month} footprint could not be read in pages (the same page came back twice, or too many pages); that month was not updated`,
   tooLarge: (month: string) =>
     `CCF's ${month} footprint reply was too large to read; that month was not updated`,
 } as const;
@@ -51,6 +57,7 @@ export type CcfSyncOptions = {
   readonly fetch?: FetchFn;
   readonly timeoutMs?: number;
   readonly maxBodyBytes?: number;
+  readonly pageSize?: number;
 };
 
 type Run = {
@@ -59,12 +66,16 @@ type Run = {
   readonly root: string;
   readonly timeoutMs: number;
   readonly maxBodyBytes: number;
+  readonly pageSize: number;
 };
 
 /** The body as text, or `null` once it passes the cap (read in chunks, never buffered unbounded). */
-async function readCapped(res: Response, max: number): Promise<string | null> {
+async function readCapped(
+  res: Response,
+  max: number,
+): Promise<{ text: string; bytes: number } | null> {
   const reader = res.body?.getReader();
-  if (reader === undefined) return "";
+  if (reader === undefined) return { text: "", bytes: 0 };
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {
@@ -77,7 +88,7 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
     }
     chunks.push(value);
   }
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return { text: new TextDecoder().decode(Buffer.concat(chunks)), bytes: total };
 }
 
 const lastDayOf = (month: string, nowMs: number): string =>
@@ -85,14 +96,29 @@ const lastDayOf = (month: string, nowMs: number): string =>
     .toISOString()
     .slice(0, 10);
 
-/** The month's footprint answer as parsed JSON, or the outcome that stops it. */
-async function footprint(run: Run, month: string, nowMs: number): Promise<unknown> {
+type Page = {
+  readonly kind: "body";
+  readonly value: unknown;
+  readonly text: string;
+  readonly bytes: number;
+};
+
+/** One page of the month's footprint answer, or the outcome that stops the month. */
+async function footprint(
+  run: Run,
+  month: string,
+  nowMs: number,
+  skip: number,
+): Promise<Page | CostMonthOutcome> {
   const q = new URLSearchParams({
     start: `${month}-01`,
     end: lastDayOf(month, nowMs),
     groupBy: "day",
     ignoreCache: "false",
+    limit: String(run.pageSize),
+    skip: String(skip),
   });
+  await run.ctx.rateLimiter.acquire(CCF_SOURCE);
   let res: Response;
   try {
     res = await fetchSameOriginOnly(
@@ -115,31 +141,80 @@ async function footprint(run: Run, month: string, nowMs: number): Promise<unknow
   }
   if (res.status === 416)
     return { kind: "month_gap", reason: CCF_GAPS.partial(month) } satisfies CostMonthOutcome;
-  if (res.status === 429 || res.status >= 500) return { kind: "retry" } satisfies CostMonthOutcome;
+  if (res.status === 429) {
+    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
+    run.ctx.rateLimiter.penalise(CCF_SOURCE, Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+    return { kind: "retry" } satisfies CostMonthOutcome;
+  }
+  if (res.status >= 500) return { kind: "retry" } satisfies CostMonthOutcome;
   if (!res.ok)
     // A month, not the account: one refused month (e.g. a one-day window) must not stop the other.
     return { kind: "month_gap", reason: CCF_GAPS.refused(res.status) } satisfies CostMonthOutcome;
-  let text: string | null;
+  let read: { text: string; bytes: number } | null;
   try {
-    text = await readCapped(res, run.maxBodyBytes);
+    read = await readCapped(res, run.maxBodyBytes);
   } catch {
     return { kind: "retry" } satisfies CostMonthOutcome;
   }
-  if (text === null)
+  if (read === null)
     return { kind: "month_gap", reason: CCF_GAPS.tooLarge(month) } satisfies CostMonthOutcome;
   try {
-    return { kind: "body", value: JSON.parse(text) as unknown, bytes: text.length };
+    return {
+      kind: "body",
+      value: JSON.parse(read.text) as unknown,
+      text: read.text,
+      bytes: read.bytes,
+    };
   } catch {
     return { kind: "month_gap", reason: CCF_GAPS.unreadable(month) } satisfies CostMonthOutcome;
   }
 }
 
+/** Service estimates in one page, or `undefined` when the page is not a list of days. */
+function estimatesIn(days: readonly unknown[]): number {
+  let n = 0;
+  for (const d of days) {
+    const e =
+      d !== null && typeof d === "object"
+        ? (d as Record<string, unknown>)["serviceEstimates"]
+        : undefined;
+    if (Array.isArray(e)) n += e.length;
+  }
+  return n;
+}
+
+/**
+ * Every page of the month: CCF's MongoDB cache answers at most `pageSize` service estimates per request (applied
+ * before it groups by day, so a page can hold part of a day), so a full page asks for the next. A page past the limit
+ * means CCF ignored it (no MongoDB): that answer is the whole month. A page repeated means `skip` was ignored: a gap,
+ * never counted twice.
+ */
+async function monthDays(
+  run: Run,
+  month: string,
+  nowMs: number,
+): Promise<{ days: unknown[]; bytes: number } | CostMonthOutcome> {
+  const days: unknown[] = [];
+  let bytes = 0;
+  let previous: string | undefined;
+  for (let p = 0; p < CCF_MAX_PAGES; p += 1) {
+    const got = await footprint(run, month, nowMs, p * run.pageSize); // NOSONAR S9382: pages in order, one at a time
+    if (got.kind !== "body") return got;
+    if (got.text === previous) return { kind: "month_gap", reason: CCF_GAPS.paging(month) };
+    const pageDays = ccfDays(got.value);
+    if (pageDays === undefined) return { kind: "month_gap", reason: CCF_GAPS.unreadable(month) };
+    days.push(...pageDays);
+    bytes += got.bytes;
+    if (estimatesIn(pageDays) !== run.pageSize) return { days, bytes };
+    previous = got.text;
+  }
+  return { kind: "month_gap", reason: CCF_GAPS.paging(month) };
+}
+
 async function syncMonth(run: Run, month: string, nowMs: number): Promise<CostMonthOutcome> {
-  const got = (await footprint(run, month, nowMs)) as
-    | CostMonthOutcome
-    | { kind: "body"; value: unknown; bytes: number };
-  if (got.kind !== "body") return got;
-  const mapped = ccfCarbonLines(got.value, month);
+  const got = await monthDays(run, month, nowMs);
+  if (!("days" in got)) return got;
+  const mapped = ccfCarbonLines(got.days, month);
   if (!mapped.ok) return { kind: "month_gap", reason: CCF_GAPS.unreadable(month) };
   const stored = run.ctx.readOwnCostProvidersForMonth({ billingAccountId: CCF_SCOPE, month });
   // Fail closed: an empty answer (a cold or restarted CCF) never erases a month the store holds.
@@ -187,6 +262,7 @@ export function createCcfSyncable(options: CcfSyncOptions = {}): Syncable {
         root: base.root,
         timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
         maxBodyBytes: options.maxBodyBytes ?? CCF_MAX_BODY_BYTES,
+        pageSize: options.pageSize ?? CCF_PAGE_SIZE,
       };
       const nowMs = (options.now ?? Date.now)();
       const result = await runCostAccounts(prev, [CCF_SCOPE], nowMs, (_scope, month) =>

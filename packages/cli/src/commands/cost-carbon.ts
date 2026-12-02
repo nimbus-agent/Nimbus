@@ -69,18 +69,44 @@ export function parseCostCarbonArgs(args: readonly string[]): CostCarbonArgs | u
   return since === undefined ? { json } : { json, since };
 }
 
-function isReply(v: unknown): v is CarbonReply {
-  if (v === null || typeof v !== "object") return false;
-  const r = v as Record<string, unknown>;
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === "object" && !Array.isArray(v);
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+const isStr = (v: unknown): v is string => typeof v === "string";
+const isNullableStr = (v: unknown): boolean => v === null || isStr(v);
+
+function isProvider(v: unknown): boolean {
+  return isObj(v) && isStr(v["provider"]) && isNum(v["kgCo2e"]) && isNum(v["kwh"]);
+}
+function isService(v: unknown): boolean {
+  return isObj(v) && isStr(v["provider"]) && isStr(v["service"]) && isNum(v["kgCo2e"]);
+}
+function isFreshness(v: unknown): boolean {
   return (
-    (r["status"] === "ok" || r["status"] === "no_data" || r["status"] === "not_configured") &&
-    typeof r["totalKgCo2e"] === "number" &&
-    typeof r["totalKwh"] === "number" &&
-    Array.isArray(r["byProvider"]) &&
-    Array.isArray(r["topServices"]) &&
-    Array.isArray(r["freshness"]) &&
-    typeof r["range"] === "object" &&
-    r["range"] !== null
+    isObj(v) &&
+    isStr(v["source"]) &&
+    isNullableStr(v["lastDay"]) &&
+    isNullableStr(v["provisionalFrom"]) &&
+    (v["gap"] === undefined || isStr(v["gap"]))
+  );
+}
+function isRange(v: unknown): boolean {
+  return isObj(v) && isStr(v["fromDay"]) && isStr(v["toDay"]) && isStr(v["label"]);
+}
+const allOf = (v: unknown, ok: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(ok);
+
+/** The whole reply `render` reads, nested entries included; anything else is the unexpected-reply error. */
+function isReply(v: unknown): v is CarbonReply {
+  if (!isObj(v)) return false;
+  return (
+    (v["status"] === "ok" || v["status"] === "no_data" || v["status"] === "not_configured") &&
+    isNum(v["totalKgCo2e"]) &&
+    isNum(v["totalKwh"]) &&
+    isNum(v["days"]) &&
+    isRange(v["range"]) &&
+    allOf(v["byProvider"], isProvider) &&
+    allOf(v["topServices"], isService) &&
+    allOf(v["freshness"], isFreshness)
   );
 }
 

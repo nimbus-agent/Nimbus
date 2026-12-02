@@ -118,6 +118,28 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
     expect(o.err.join("")).toContain("unexpected");
   });
 
+  test("CodeRabbit: a malformed nested entry is the unexpected-reply error, never a crash", async () => {
+    for (const bad of [
+      { ...OK, freshness: [null] },
+      { ...OK, byProvider: [{ provider: 1, kgCo2e: 1, kwh: 1 }] },
+      { ...OK, topServices: [{ provider: "aws", kgCo2e: 1 }] },
+      { ...OK, range: { fromDay: "2026-10-22" } },
+      { ...OK, days: "2" },
+    ]) {
+      const o = sink();
+      expect(await runCostCarbonWith(ipc(bad).c, { json: false }, o.s)).toBe(1);
+      expect(o.err.join("")).toContain("unexpected");
+    }
+    const ok = sink();
+    expect(
+      await runCostCarbonWith(
+        ipc({ ...OK, byProvider: [], topServices: [], freshness: [] }).c,
+        { json: false },
+        ok.s,
+      ),
+    ).toBe(0);
+  });
+
   test("nimbus cost routes carbon", () => {
     expect(costRunner(["carbon"], sink().s)).toBeDefined();
     expect(costRunner(["carbon", "--since", "1y"], sink().s)).toBeUndefined();

@@ -178,6 +178,47 @@ export function verdictForProbeResponse(httpStatus: number): ProbeVerdict {
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** The most of a probe body read for a shape check; a larger body is never read whole. */
+const PROBE_BODY_MAX_BYTES = 1024 * 1024;
+
+/** The body as text, or `null` once it passes `PROBE_BODY_MAX_BYTES` (the reader is cancelled). */
+async function readProbeBody(res: Response): Promise<string | null> {
+  const reader = res.body?.getReader();
+  if (reader === undefined) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); // NOSONAR S9382: chunks arrive in order
+    if (done) break;
+    total += value.byteLength;
+    if (total > PROBE_BODY_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** A CCF answer: a JSON array within the byte cap (an HTML 200 fallback is never one). */
+async function isJsonArray(res: Response): Promise<boolean> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+  try {
+    const text = await readProbeBody(res);
+    return text !== null && Array.isArray(JSON.parse(text) as unknown);
+  } catch {
+    return false;
+  }
+}
+
+/** Probes whose target is an owner-typed host or whose credential is in a header: never follow a redirect off it. */
+const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
+  "github",
+  "backstage",
+  "statsig",
+  "cloud_carbon_footprint",
+]);
+
 /**
  * Runs `serviceId`'s probe. Returns `null` when no probe is registered.
  *
@@ -192,24 +233,6 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
  * carry the request URL, which for jenkins/jira embeds the Vault-stored
  * `base_url`.
  */
-/** A CCF answer: a JSON array (an HTML 200 fallback is never one). */
-async function isJsonArray(res: Response): Promise<boolean> {
-  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
-  try {
-    return Array.isArray((await res.json()) as unknown);
-  } catch {
-    return false;
-  }
-}
-
-/** Probes whose target is an owner-typed host or whose credential is in a header: never follow a redirect off it. */
-const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
-  "github",
-  "backstage",
-  "statsig",
-  "cloud_carbon_footprint",
-]);
-
 async function isCatalogPage(res: Response): Promise<boolean> {
   if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
   try {

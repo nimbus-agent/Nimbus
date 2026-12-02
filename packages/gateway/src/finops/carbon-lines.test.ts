@@ -108,6 +108,8 @@ describe("ccfCarbonLines (Phase 8 S5a-1)", () => {
       [day("2026-10-03", [est({ cloudProvider: "" })])],
       [day("2026-10-03", [est({ serviceName: undefined })])],
       [day("2026-11-01", [est()])],
+      [day("2026-10-99", [est()])],
+      [day("2026-02-30", [est()])],
       [{ timestamp: "nope", serviceEstimates: [est()] }],
       [{ timestamp: "2026-10-03T00:00:00Z", serviceEstimates: "x" }],
       [42],
@@ -115,6 +117,8 @@ describe("ccfCarbonLines (Phase 8 S5a-1)", () => {
       "x",
     ];
     for (const b of bad) expect(ccfCarbonLines(b, "2026-10").ok).toBe(false);
+    expect(ccfCarbonLines([day("2026-02-30", [est()])], "2026-02").ok).toBe(false);
+    expect(ccfCarbonLines([day("2026-10-31", [est()])], "2026-10").ok).toBe(true);
   });
 
   test("an empty answer is an empty, valid month", () => {
