@@ -32,6 +32,7 @@ describe("registerFinopsSyncables", () => {
       "anthropic_billing",
       "cloudhealth",
       "flexera",
+      "cloud_carbon_footprint",
       "gitlab_billing",
       "bitbucket_billing",
       "jenkins_billing",

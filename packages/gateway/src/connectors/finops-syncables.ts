@@ -34,6 +34,7 @@ import { createAwsBillingCostSyncable } from "./aws-billing-cost-sync.ts";
 import { createAzureBillingCostSyncable } from "./azure-billing-cost-sync.ts";
 import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
+import { createCcfSyncable } from "./ccf-sync.ts";
 import { createCloudhealthSyncable } from "./cloudhealth-sync.ts";
 import { createDatabricksUsageSyncable } from "./databricks-usage-sync.ts";
 import { createFlexeraSyncable } from "./flexera-sync.ts";
@@ -95,6 +96,8 @@ export function registerFinopsSyncables(
   scheduler.register(createCloudhealthSyncable());
   // Phase 8 S5a-4b: Flexera One's cost data (a cost platform; the view's overlap rule applies).
   scheduler.register(createFlexeraSyncable());
+  // Phase 8 S5a-1: a self-hosted Cloud Carbon Footprint's estimates (carbon lines; never in a cost view).
+  scheduler.register(createCcfSyncable());
   scheduler.register(
     createGitlabCostSyncable({ gitlab: finops?.gitlab ?? (() => DEFAULT_COST_GITLAB_CONFIG) }),
   );

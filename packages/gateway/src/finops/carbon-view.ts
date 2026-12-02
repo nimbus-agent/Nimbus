@@ -35,7 +35,7 @@ export interface CarbonServiceTotal {
 }
 
 export interface CarbonView {
-  readonly window: CostWindow;
+  readonly range: CostWindow;
   readonly status: "not_configured" | "no_data" | "ok";
   readonly totalKgCo2e: number;
   readonly totalKwh: number;
@@ -85,7 +85,7 @@ export function carbonView(input: CarbonViewInput): CarbonView {
   if (input.configured.length === 0) status = "not_configured";
   else if (inWindow.length === 0) status = "no_data";
   return {
-    window: input.range,
+    range: input.range,
     status,
     totalKgCo2e,
     totalKwh,
