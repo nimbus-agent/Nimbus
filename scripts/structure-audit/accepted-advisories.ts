@@ -113,7 +113,7 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     package: "tar",
     severity: "high",
     noFixReason:
-      "The advisory covers >=7.5.22 <8.0.0 and 7.5.23 is installed; the first fix is 8.0.0, a rewrite of tar's entry API (ReadEntry loses resume(), WriteEntry loses stat), so moving to it means rewriting packages/gateway/src/extensions/package-extract.ts, db/tar-bundle.ts and packages/registry-format/src/{inspect,pack}.ts and their tests.",
+      "The advisory covers >=7.5.22 <8.0.0 and 7.5.23 is installed; the first fix is 8.0.0, a rewrite of tar's entry API (ReadEntry loses resume(), WriteEntry loses stat), so moving to it means rewriting packages/gateway/src/extensions/package-extract.ts, db/tar-bundle.ts and packages/registry-format/src/{inspect,pack}.ts and their tests. Tried 2026-12-02: tar 8.0.5's create() throws under Bun 1.3.14 (`undefined is not an object (evaluating 'm.addEventListener')`), so the fix cannot run here yet. Trivy reports the same flaw as CVE-2026-140252, ignored in .trivyignore until this row's recheck date (owner-approved 2026-12-02).",
     reachability:
       "The flaw is in UnpackSync (sync extraction never completing after a failing entry). Every production tar call is async and awaited: tar.t in extensions/package-extract.ts, create and extract in db/tar-bundle.ts, list, extract and create in registry-format. No caller passes sync: true or uses a *Sync class.",
     unblockedBy:

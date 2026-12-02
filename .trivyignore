@@ -1,0 +1,7 @@
+# Trivy ignores. Each entry mirrors an open row of scripts/structure-audit/accepted-advisories.ts (the comment names
+# its GHSA) and expires on that row's recheckBy date, so this gate reopens with bun audit. Checked by
+# scripts/structure-audit/trivyignore.test.ts. Do not add an entry without its registry row.
+# Owner-approved 2026-12-02.
+
+# GHSA-25mm-r35j-6hgm (tar UnpackSync; no async caller reaches it; tar 8 does not yet run under Bun 1.3)
+CVE-2026-140252 exp:2026-12-31
