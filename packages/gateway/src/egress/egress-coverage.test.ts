@@ -22,6 +22,7 @@ const NONE: CoverageVector = {
   peer: "none",
   registry: "none",
   tool: "none",
+  iac_cost: "none",
 };
 
 /**
@@ -29,7 +30,7 @@ const NONE: CoverageVector = {
  * `COVERAGE_CLASSES` (which IS the wire order) shows up as a diff here rather than being absorbed
  * by a round-trip through `serializeCoverage`.
  *
- * Every hardcoded coverage string in this file must list ALL TEN classes. A string that omits one
+ * Every hardcoded coverage string in this file must list EVERY class. A string that omits one
  * makes `parseCoverage` return `null` for the MISSING-class reason, which would let a test that
  * targets some other defect keep passing while exercising nothing.
  *
@@ -37,7 +38,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;http=per-call;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -86,6 +87,8 @@ describe("coverage vector", () => {
       // reachable caller: `toolgen/toolgen-client.ts`'s `spawnGeneratedTool` wires
       // `ToolgenBroker.handleFetch` onto the spawned tool's stdio protocol.
       tool: "per-call",
+      // "per-run", raised with the Infracost runner's wiring into the approval (Phase 8 S5c).
+      iac_cost: "per-run",
     });
   });
 
@@ -98,6 +101,7 @@ describe("coverage vector", () => {
       "browser",
       "chatops",
       "http",
+      "iac_cost",
       "mcp",
       "model",
       "peer",
@@ -131,7 +135,7 @@ describe("coverage vector", () => {
     // `tool` too) restored parses fine.
     expect(
       parseCoverage(
-        `browser=none;chatops=none;http=none;${PRE_HTTP_MARKER};registry=none;tool=none`,
+        `browser=none;chatops=none;http=none;iac_cost=none;${PRE_HTTP_MARKER};registry=none;tool=none`,
       ),
     ).not.toBeNull();
   });
@@ -193,6 +197,7 @@ describe("coverage vector", () => {
       peer: "per-call",
       registry: "per-call",
       tool: "per-call",
+      iac_cost: "per-call",
     };
     expect(weakestCoverage([rich, THIS_BINARY_COVERAGE])).toEqual({
       browser: "per-run", // this binary's per-run is weaker than rich's per-call
@@ -206,6 +211,7 @@ describe("coverage vector", () => {
       peer: "none",
       registry: "per-call",
       tool: "per-call", // both per-call
+      iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
     });
   });
 

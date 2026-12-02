@@ -256,7 +256,12 @@ const D43_SPAWN_RULES: ReadonlyArray<{
     ],
     keepStrings: false,
   },
-  { re: /com\.nimbus\.iac-/g, allowed: [D43_RUNNER], keepStrings: true },
+  // Phase 8 S5c: the one-shot Infracost child's per-run id (`com.nimbus.iac-cost.<runId>`).
+  {
+    re: /com\.nimbus\.iac-/g,
+    allowed: [D43_RUNNER, `${D43_BASE}lazy-mesh/iac-cost-runner.ts`],
+    keepStrings: true,
+  },
   { re: /\bKUBE_TOOL_PROFILE\b/g, allowed: [D43_RUNNER], keepStrings: false },
 ];
 const D43_CONSTANT_ALLOWED: readonly string[] = [
