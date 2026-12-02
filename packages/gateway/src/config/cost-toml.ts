@@ -68,6 +68,12 @@ import {
   readCostBitbucketTable,
 } from "./cost-bitbucket-toml.ts";
 import {
+  CostClimatiqConfigError,
+  DEFAULT_COST_CLIMATIQ_CONFIG,
+  type NimbusCostClimatiqConfig,
+  readCostClimatiqTable,
+} from "./cost-climatiq-toml.ts";
+import {
   CostDatabricksConfigError,
   DEFAULT_COST_DATABRICKS_CONFIG,
   type NimbusCostDatabricksConfig,
@@ -131,6 +137,8 @@ export interface NimbusCostConfig {
   readonly snowflake: NimbusCostSnowflakeConfig;
   /** `[cost.databricks]`: the SQL warehouse Databricks usage attribution runs on (Phase 8 S4c). */
   readonly databricks: NimbusCostDatabricksConfig;
+  /** `[cost.climatiq]`: how Climatiq estimates carbon from the owner's spend (Phase 8 S5a-2). */
+  readonly climatiq: NimbusCostClimatiqConfig;
   /** `[[cost.report]]` with their `[[cost.report.channel]]` blocks (slice 3; see `cost-report-toml.ts`). */
   readonly reports: readonly CostReportDef[];
   /** Non-null: the report definitions are refused (`reports` is empty); the rules still apply. */
@@ -162,6 +170,7 @@ export const DEFAULT_COST_CONFIG: NimbusCostConfig = Object.freeze({
   bigquery: DEFAULT_COST_BIGQUERY_CONFIG,
   snowflake: DEFAULT_COST_SNOWFLAKE_CONFIG,
   databricks: DEFAULT_COST_DATABRICKS_CONFIG,
+  climatiq: DEFAULT_COST_CLIMATIQ_CONFIG,
   reports: Object.freeze([]) as readonly CostReportDef[],
   reportsError: null,
   error: null,
@@ -289,6 +298,8 @@ function readPlainSection(s: EffectiveSection & { header: string }, draft: Draft
     draft.snowflake = readCostSnowflakeTable(parseSection(s, "[cost.snowflake]"));
   } else if (s.header === "cost.databricks" && !s.isArray) {
     draft.databricks = readCostDatabricksTable(parseSection(s, "[cost.databricks]"));
+  } else if (s.header === "cost.climatiq" && !s.isArray) {
+    draft.climatiq = readCostClimatiqTable(parseSection(s, "[cost.climatiq]"));
   } else {
     const shown = s.isArray ? `[[${s.header}]]` : `[${s.header}]`;
     throw new CostConfigError(`unknown section ${shown}`);
@@ -386,7 +397,8 @@ export function resolveCostConfig(sections: readonly EffectiveSection[]): Nimbus
       e instanceof CostGcpConfigError ||
       e instanceof CostBigqueryConfigError ||
       e instanceof CostSnowflakeConfigError ||
-      e instanceof CostDatabricksConfigError
+      e instanceof CostDatabricksConfigError ||
+      e instanceof CostClimatiqConfigError
     ) {
       return Object.freeze({ ...DEFAULT_COST_CONFIG, error: e.message });
     }
