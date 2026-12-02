@@ -59,7 +59,7 @@ export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Pro
     );
   }
   const db = ctx.db;
-  return carbonView({
+  const view = carbonView({
     // From the first month's 1st: a month-grain line (Watershed) is dated on its month's first day and belongs
     // to every window that overlaps that month; the view keeps a daily line only inside the window.
     lines: readCostLines(db, {
@@ -72,4 +72,16 @@ export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Pro
     sourceGaps: new Map([...readCostSourceGaps(db)].filter(([s]) => CARBON_SOURCES.has(s))),
     configured: await configuredSources(ctx, db),
   });
+  return { ...view, freshness: view.freshness.map(monthGrainFreshness) };
+}
+
+/** An import-only month-grain source is current to its month's last day, and an owner import is never provisional. */
+function monthGrainFreshness(f: CarbonView["freshness"][number]): CarbonView["freshness"][number] {
+  if (!IMPORT_ONLY_SOURCES.has(f.source) || f.lastDay === null) return f;
+  const [y, m] = f.lastDay.split("-").map(Number) as [number, number];
+  return {
+    ...f,
+    lastDay: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10),
+    provisionalFrom: null,
+  };
 }

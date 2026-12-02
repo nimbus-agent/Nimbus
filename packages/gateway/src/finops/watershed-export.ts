@@ -93,6 +93,14 @@ function table(text: string, file: string, required: readonly string[]): Record<
   for (const c of required) {
     if (!cols.includes(c)) throw new WatershedExportError(`the ${file} file has no ${c} column`);
   }
+  // A row with more or fewer fields than the header would read the wrong column (e.g. as kgCO2e): refuse it.
+  for (const r of rows) {
+    if (r.length !== cols.length) {
+      throw new WatershedExportError(
+        `the ${file} file has a row with ${String(r.length)} fields where the header has ${String(cols.length)}`,
+      );
+    }
+  }
   return rows.map((r) => Object.fromEntries(cols.map((c, i) => [c, r[i] ?? ""])));
 }
 

@@ -21,8 +21,8 @@ import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { COST_IMPORT_MAX_BYTES, CostImportError, readCapped } from "./cost-import.ts";
 import {
   deleteCostImport,
-  hasCostLinesForImport,
   isCostImportAccepted,
+  readCostLinesForAccountMonth,
   readProvidersForAccountMonth,
   recordCostImport,
   replaceCostLines,
@@ -146,6 +146,35 @@ function importIdOf(basis: WatershedBasis, footprint: Buffer, cloud: Buffer): st
   return `watershed:${h.digest("hex").slice(0, 16)}`;
 }
 
+/**
+ * Whether the store holds exactly what this import would write: for every month it holds, the same providers, each
+ * with as many lines, all carrying this import id. A later import that replaced part of it, a removal, or a
+ * retention prune makes the import apply again rather than read as unchanged.
+ */
+function heldWhole(
+  db: Database,
+  parsed: ReturnType<typeof parseWatershedExport>,
+  importId: string,
+): boolean {
+  for (const month of parsed.months) {
+    const present = parsed.byMonth.get(month) ?? new Map();
+    const stored = readProvidersForAccountMonth(db, WATERSHED_SOURCE, {
+      billingAccountId: WATERSHED_SCOPE,
+      month,
+    });
+    if (stored.length !== present.size || stored.some((p) => !present.has(p))) return false;
+    for (const [provider, lines] of present) {
+      const held = readCostLinesForAccountMonth(db, WATERSHED_SOURCE, {
+        provider,
+        billingAccountId: WATERSHED_SCOPE,
+        month,
+      });
+      if (held.length !== lines.length || held.some((l) => l.importId !== importId)) return false;
+    }
+  }
+  return true;
+}
+
 /** Writes every month the files hold, clearing a provider the store holds that the files no longer do. */
 function writeMonths(db: Database, parsed: ReturnType<typeof parseWatershedExport>): number {
   let lines = 0;
@@ -201,7 +230,7 @@ export function importWatershedExport(
     lines,
     counts: parsed.counts,
   });
-  if (isCostImportAccepted(db, importId) && hasCostLinesForImport(db, importId)) {
+  if (isCostImportAccepted(db, importId) && heldWhole(db, parsed, importId)) {
     return report("unchanged", 0);
   }
   let lines = 0;

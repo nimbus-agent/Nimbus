@@ -436,11 +436,6 @@ export interface CostImportRecord {
   readonly importedAtMs: number;
 }
 
-/** Whether any stored line still carries this import id (a later import may have replaced them all). */
-export function hasCostLinesForImport(db: Database, importId: string): boolean {
-  return db.query("SELECT 1 FROM cost_line WHERE import_id = ? LIMIT 1").get(importId) !== null;
-}
-
 /** Whether the import ledger holds this import id (an accepted import, not removed since). */
 export function isCostImportAccepted(db: Database, importId: string): boolean {
   return db.query("SELECT 1 FROM cost_import WHERE import_id = ?").get(importId) !== null;

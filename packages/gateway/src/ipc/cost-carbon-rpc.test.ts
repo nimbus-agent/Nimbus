@@ -154,4 +154,52 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
       ["watershed", "month", 900, ["2026-11"]],
     ]);
   });
+
+  test("final review: Watershed's freshness is its month's last day, never provisional", async () => {
+    const day15 = Date.UTC(2026, 10, 15, 9);
+    replaceCostLines(
+      db,
+      {
+        source: "watershed",
+        provider: "aws",
+        billingAccountId: "watershed",
+        billingPeriod: "2026-11",
+      },
+      ["2026-11-01"],
+      [
+        {
+          source: "watershed",
+          provider: "aws",
+          billingAccountId: "watershed",
+          billingPeriod: "2026-11",
+          chargeDay: "2026-11-01",
+          subAccountId: null,
+          subAccountName: null,
+          serviceName: "EC2",
+          serviceCategory: null,
+          regionId: null,
+          resourceId: null,
+          resourceName: null,
+          skuId: null,
+          chargeCategory: "usage",
+          billedCost: 0,
+          effectiveCost: null,
+          currency: "USD",
+          tags: { carbon_source: "watershed", grain: "month", basis: "location" },
+          repo: null,
+          workflow: null,
+          model: null,
+          importId: "watershed:0123456789abcdef",
+          consumedQuantity: 1,
+          consumedUnit: "kgCO2e",
+          priced: false,
+        },
+      ],
+    );
+    const v = await carbon({}, { db, vault, now: () => day15, caller: { kind: "cli" } });
+    expect(v.freshness.find((f) => f.source === "watershed")).toMatchObject({
+      lastDay: "2026-11-30",
+      provisionalFrom: null,
+    });
+  });
 });

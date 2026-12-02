@@ -108,7 +108,13 @@ const byKgThenName =
     b.kgCo2e - a.kgCo2e || codeUnitCompare(name(a), name(b));
 
 function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock {
-  const info = SOURCE_INFO.get(source) ?? { basis: "usage" as const, note: source };
+  const known = SOURCE_INFO.get(source) ?? { basis: "usage" as const, note: source };
+  const footprintBasis = lines[0]?.tags["basis"];
+  // A footprint source names its accounting basis; location- and market-based figures are separate blocks.
+  const info =
+    known.basis === "footprint" && (footprintBasis === "location" || footprintBasis === "market")
+      ? { ...known, note: `${known.note} (${footprintBasis}-based)` }
+      : known;
   const monthly = lines.some(isMonthGrain);
   const hasKwh = info.basis === "usage";
   const providers = new Map<string, { kgCo2e: number; kwh: number }>();
@@ -149,6 +155,12 @@ function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock 
   };
 }
 
+/** The block a line belongs to: its source, and for a footprint source also its basis (never mixed). */
+const blockKey = (l: CostLine): string =>
+  SOURCE_INFO.get(l.source)?.basis === "footprint"
+    ? `${l.source}|${l.tags["basis"] ?? ""}`
+    : l.source;
+
 export function carbonView(input: CarbonViewInput): CarbonView {
   const { fromDay, toDay } = input.range;
   const bySource = new Map<string, CostLine[]>();
@@ -159,13 +171,17 @@ export function carbonView(input: CarbonViewInput): CarbonView {
       ? l.billingPeriod >= fromDay.slice(0, 7) && l.billingPeriod <= toDay.slice(0, 7)
       : l.chargeDay >= fromDay && l.chargeDay <= toDay;
     if (!inWindow) continue;
-    const list = bySource.get(l.source) ?? [];
+    const key = blockKey(l);
+    const list = bySource.get(key) ?? [];
     list.push(l);
-    bySource.set(l.source, list);
+    bySource.set(key, list);
   }
   const sources = [...bySource.entries()]
-    .sort(([a], [b]) => sourceRank(a) - sourceRank(b) || codeUnitCompare(a, b))
-    .map(([source, lines]) => blockOf(source, lines));
+    .sort(
+      ([a, la], [b, lb]) =>
+        sourceRank(la[0]?.source ?? a) - sourceRank(lb[0]?.source ?? b) || codeUnitCompare(a, b),
+    )
+    .map(([, lines]) => blockOf(lines[0]?.source ?? "", lines));
   let status: CarbonView["status"] = "ok";
   if (input.configured.length === 0) status = "not_configured";
   else if (sources.length === 0) status = "no_data";

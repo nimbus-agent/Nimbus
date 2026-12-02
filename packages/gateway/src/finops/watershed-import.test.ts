@@ -174,4 +174,25 @@ describe("importWatershedExport (Phase 8 S5a-3)", () => {
     );
     expect(carbon()).toEqual([]);
   });
+
+  test("final review: an export partly replaced by a newer one is re-applied, not 'unchanged'", () => {
+    const sepOct = [
+      FP_HEAD,
+      "corporate,2026-09-01,d,c,s,g,k1,cloud_usage_and_spend,1,10",
+      "corporate,2026-10-01,d,c,s,g,k2,cloud_usage_and_spend,1,20",
+    ].join("\n");
+    const cloudSepOct = [
+      CLOUD_HEAD,
+      "2026-09,2026,k1,1,1,aws,EC2,r,c,USD",
+      "2026-10,2026,k2,1,1,aws,EC2,r,c,USD",
+    ].join("\n");
+    const a = exportDir("a", { "a.csv": sepOct, "b.csv": cloudSepOct });
+    importWatershedExport(db, a, { basis: "location" });
+    const octOnly = exportDir("b", standard([fpRow("k9", 99)], [cloudRow("k9")]));
+    const b = importWatershedExport(db, octOnly, { basis: "location" });
+    removeWatershedImport(db, b.importId);
+    const again = importWatershedExport(db, a, { basis: "location" });
+    expect(again.status).toBe("imported");
+    expect(carbon().map((l) => l.consumedQuantity)).toEqual([20]);
+  });
 });

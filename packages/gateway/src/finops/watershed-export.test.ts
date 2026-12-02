@@ -164,3 +164,14 @@ test("Phase 8 S5a-3: watershed is a carbon source, so no cost view reads it", as
   const { CARBON_SOURCES } = await import("./cost-view-input.ts");
   expect(CARBON_SOURCES.has("watershed")).toBe(true);
 });
+
+test("final review: a row with more or fewer fields than the header refuses the file", () => {
+  const short = fp(["corporate,2026-10-01,desc,cat,sub,ghg,k1,cloud_usage_and_spend,1"]);
+  expect(() => parseWatershedExport(short, cloud([cloudRow("k1")]), "location", ID)).toThrow(
+    /fields/,
+  );
+  const long = cloud([`${cloudRow("k1")},extra`]);
+  expect(() => parseWatershedExport(fp([fpRow("k1", "1")]), long, "location", ID)).toThrow(
+    /fields/,
+  );
+});
