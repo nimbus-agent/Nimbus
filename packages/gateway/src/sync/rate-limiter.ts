@@ -71,6 +71,7 @@ export type Provider =
   | "bigquery_jobs"
   | "snowflake_usage"
   | "databricks_usage"
+  | "cloudhealth"
   | "opencost"
   | "kubecost"
   | "zoom"
@@ -179,6 +180,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   bigquery_jobs: { requestsPerMinute: 30, burstSize: 5 },
   snowflake_usage: { requestsPerMinute: 30, burstSize: 5 },
   databricks_usage: { requestsPerMinute: 30, burstSize: 5 },
+  cloudhealth: { requestsPerMinute: 30, burstSize: 5 },
   // The owner's own cluster service: one paged request per sync, so a low limit is plenty.
   opencost: { requestsPerMinute: 30, burstSize: 5 },
   kubecost: { requestsPerMinute: 30, burstSize: 5 },

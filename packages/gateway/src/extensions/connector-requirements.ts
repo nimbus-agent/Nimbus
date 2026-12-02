@@ -270,6 +270,7 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   grafana: "--api-base <url> --token <api_token>",
   backstage: "--api-base <url> --token <token>",
   statsig: "--token <console_api_key>",
+  cloudhealth: "--token <api_key>",
   discord: "--token <bot_token> --enable",
   datadog: "--datadog-api-key <api_key> --datadog-app-key <app_key>",
   kubernetes: "--kubeconfig <path>",

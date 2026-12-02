@@ -26,6 +26,7 @@ export const COST_SYNC_CURSOR_PREFIXES = Object.freeze({
   bigquery_jobs: "nimbus-bqj1:",
   snowflake_usage: "nimbus-sfu1:",
   databricks_usage: "nimbus-dbu1:",
+  cloudhealth: "nimbus-chl1:",
 } as const);
 export type CostSyncServiceId = keyof typeof COST_SYNC_CURSOR_PREFIXES;
 
@@ -54,6 +55,13 @@ export type CostSyncCursor = {
    * cannot finish is not scanned again every day. Absent: none.
    */
   readonly failedScan?: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  /** Phase 8 S5a-4 (CloudHealth): the months written in full, the last 24. Absent: none. */
+  readonly fullMonths?: readonly string[];
+  /**
+   * Phase 8 S5a-4 (Flexera One): scope (the org id) -> month -> the providers whose lines are stored, so a provider
+   * that disappears on restatement is cleared. Absent: none.
+   */
+  readonly providersByScope?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 };
 
 const EMPTY: CostSyncCursor = { gaps: {}, synced: {}, pending: {} };
@@ -100,6 +108,34 @@ const failedScanMap = (v: unknown): Record<string, Record<string, string>> => {
   return out;
 };
 
+const MAX_FULL_MONTHS = 24;
+const MAX_PROVIDERS = 16;
+
+/** Valid months, oldest dropped past 24; anything else dropped. */
+const fullMonthList = (v: unknown): string[] =>
+  Array.isArray(v)
+    ? (v as unknown[])
+        .filter((m): m is string => typeof m === "string" && MONTH_RE.test(m))
+        .slice(-MAX_FULL_MONTHS)
+    : [];
+
+const providersByScopeMap = (v: unknown): Record<string, Record<string, string[]>> => {
+  const out: Record<string, Record<string, string[]>> = {};
+  for (const [scope, months] of Object.entries(asRecord(v))) {
+    if (scope === "__proto__") continue;
+    const kept: Record<string, string[]> = {};
+    for (const [m, list] of Object.entries(asRecord(months))) {
+      if (!MONTH_RE.test(m) || !Array.isArray(list)) continue;
+      const providers = (list as unknown[])
+        .filter((x): x is string => typeof x === "string" && x !== "")
+        .slice(0, MAX_PROVIDERS);
+      if (providers.length > 0) kept[m] = providers;
+    }
+    if (Object.keys(kept).length > 0) out[scope] = kept;
+  }
+  return out;
+};
+
 export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSyncCursor {
   if (!raw?.startsWith(prefix)) return EMPTY;
   try {
@@ -122,6 +158,12 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
         : {}),
       ...(Object.keys(asRecord(rec["failedScan"])).length > 0
         ? { failedScan: failedScanMap(rec["failedScan"]) }
+        : {}),
+      ...(fullMonthList(rec["fullMonths"]).length > 0
+        ? { fullMonths: fullMonthList(rec["fullMonths"]) }
+        : {}),
+      ...(Object.keys(providersByScopeMap(rec["providersByScope"])).length > 0
+        ? { providersByScope: providersByScopeMap(rec["providersByScope"]) }
         : {}),
     };
   } catch {
