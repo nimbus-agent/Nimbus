@@ -92,9 +92,9 @@ The list lives in one exported constant in the gateway (`SECRET_IPC_METHODS`). *
 Two round trips on the connection that will carry the secret, using HMAC-SHA256 with domain-separated labels:
 
 1. Client → `session.prove { clientNonce }` (32 random bytes, hex).
-2. Gateway → `{ serverNonce, serverProof }` where `serverProof = HMAC(key, "nimbus-ipc-v1/server" ‖ clientNonce ‖ serverNonce)`.
+2. Gateway → `{ serverNonce, serverProof }` where `serverProof = HMAC(key, "nimbus-ipc-v1/server" ‖ 0x00 ‖ clientNonce ‖ serverNonce)`.
 3. Client verifies `serverProof` (constant-time). **On mismatch it closes the connection and sends nothing further** — this is the anti-impersonation check, and it happens before any secret is written.
-4. Client → `session.proveClient { clientProof }` where `clientProof = HMAC(key, "nimbus-ipc-v1/client" ‖ 0x00 ‖ clientNonce ‖ serverNonce)` — the same byte order as the server proof (see Encodings below; the shared test vectors pin it)`.
+4. Client → `session.proveClient { clientProof }` where `clientProof = HMAC(key, "nimbus-ipc-v1/client" ‖ 0x00 ‖ clientNonce ‖ serverNonce)` — the same byte order as the server proof (see Encodings below; the shared test vectors pin it).
 5. Gateway verifies (constant-time, I10) and marks **this connection id** proven. Returns `{ proven: true }`.
 
 **Encodings (exact, so TypeScript and Rust agree):**
