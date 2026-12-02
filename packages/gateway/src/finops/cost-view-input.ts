@@ -8,9 +8,11 @@
 // range, its cost-platform rows (Vantage, CloudHealth, Flexera One; `AGGREGATOR_SOURCES`) are excluded, and with only
 // platforms present the first by precedence is kept (Phase 8 S5a-4). Every exclusion is listed, so the output says
 // which source it set aside.
+
 import type { Database } from "bun:sqlite";
 import type { JenkinsAgentCost } from "../config/cost-jenkins-toml.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { CCF_SOURCE } from "./carbon-lines.ts";
 import { splitAgentMachineCost } from "./cost-agent-split.ts";
 import { adaptCostAllocationItems, VANTAGE_SOURCE } from "./cost-allocation-adapter.ts";
 import type { CostLine } from "./cost-line.ts";
@@ -102,6 +104,16 @@ export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
   "databricks_usage",
 ]);
 
+/**
+ * Phase 8 S5a: carbon sources write quantity-only kgCO2e lines (no money), so they never reach a cost view either:
+ * `gatherCostViewInput` drops them from the lines, freshness, currencies and gaps it reads, exactly as it drops
+ * `ATTRIBUTION_SOURCES`. The carbon view (`carbon-view.ts`) reads them on its own.
+ */
+export const CARBON_SOURCES: ReadonlySet<string> = new Set([CCF_SOURCE]);
+
+/** Every source whose lines carry no money for a cost view: attribution and carbon. */
+const NON_COST_SOURCES: ReadonlySet<string> = new Set([...ATTRIBUTION_SOURCES, ...CARBON_SOURCES]);
+
 export const CLOUD_SYNC_SOURCES: ReadonlySet<string> = new Set([
   "aws_billing",
   "azure_billing",
@@ -152,7 +164,7 @@ export function gatherCostViewInput(
   nowMs: number,
 ): CostViewInput {
   const raw = readCostLines(db, { fromDay: range.fromDay, toDay: range.toDay }).filter(
-    (l) => !ATTRIBUTION_SOURCES.has(l.source),
+    (l) => !NON_COST_SOURCES.has(l.source),
   );
   const adapted = adaptCostAllocationItems(db, range);
   const all: CostLine[] = [...raw, ...adapted.lines];
@@ -176,10 +188,10 @@ export function gatherCostViewInput(
     cfg.error === null ? (cfg.jenkins?.agentCost ?? []) : [],
   );
   const lines = split.lines;
-  const lastDays = readCostLineFreshness(db).filter((d) => !ATTRIBUTION_SOURCES.has(d.source));
+  const lastDays = readCostLineFreshness(db).filter((d) => !NON_COST_SOURCES.has(d.source));
   if (adapted.lastDay !== null) lastDays.push({ source: VANTAGE_SOURCE, lastDay: adapted.lastDay });
   const currencies = new Set([
-    ...readCostLineCurrencies(db, ATTRIBUTION_SOURCES),
+    ...readCostLineCurrencies(db, NON_COST_SOURCES),
     ...adapted.currencies,
   ]);
   const notes = [
@@ -203,7 +215,7 @@ export function gatherCostViewInput(
     configError: cfg.error,
     presentDays: new Set(all.map((l) => l.chargeDay)),
     sourceGaps: new Map(
-      [...readCostSourceGaps(db)].filter(([source]) => !ATTRIBUTION_SOURCES.has(source)),
+      [...readCostSourceGaps(db)].filter(([source]) => !NON_COST_SOURCES.has(source)),
     ),
   };
 }

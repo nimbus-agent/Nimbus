@@ -28,6 +28,7 @@ export const COST_SYNC_CURSOR_PREFIXES = Object.freeze({
   databricks_usage: "nimbus-dbu1:",
   cloudhealth: "nimbus-chl1:",
   flexera: "nimbus-flx1:",
+  cloud_carbon_footprint: "nimbus-ccf1:",
 } as const);
 export type CostSyncServiceId = keyof typeof COST_SYNC_CURSOR_PREFIXES;
 
