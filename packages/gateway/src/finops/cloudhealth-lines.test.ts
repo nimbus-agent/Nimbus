@@ -65,8 +65,7 @@ describe("parseCloudhealthReport (Phase 8 S5a-4)", () => {
     const nested = report(["2026-10-01"], [null], ["a", "b"]);
     (nested.data[0] as unknown[])[1] = null;
     const n = parseCloudhealthReport(nested);
-    expect(n.ok && n.lines).toEqual([]);
-    expect(n.ok && n.days).toEqual([]);
+    expect(n).toEqual({ ok: false, reason: "CloudHealth's report holds no data yet" });
   });
 
   test("two services sharing a label merge into one line", () => {
@@ -281,5 +280,31 @@ describe("planCloudhealthMonths", () => {
     expect(p.fullMonths).toHaveLength(24);
     expect(p.fullMonths[0]).toBe("2024-02");
     expect(p.fullMonths.at(-1)).toBe("2026-10");
+  });
+});
+
+describe("CodeRabbit: zero-cost days and an all-null report", () => {
+  test("a day reported at zero keeps one zero line, so later runs still count it covered", () => {
+    const r = parseCloudhealthReport(report(["2026-10-01"], [0]));
+    expect(r.ok && r.days).toEqual(["2026-10-01"]);
+    expect(r.ok && r.lines.map((l) => [l.chargeDay, l.billedCost])).toEqual([["2026-10-01", 0]]);
+  });
+
+  test("a zero cell beside a nonzero one adds no line", () => {
+    const r = parseCloudhealthReport(report(["2026-10-01"], [0], ["a", "b"]));
+    const body = report(["2026-10-01"], [0], ["a", "b"]);
+    ((body.data[0] as unknown[])[1] as unknown[])[0] = [3];
+    const mixed = parseCloudhealthReport(body);
+    expect(r.ok && r.lines).toHaveLength(1);
+    expect(mixed.ok && mixed.lines.map((l) => l.billedCost)).toEqual([3]);
+  });
+
+  test("a report whose every day is null is not data", () => {
+    const body = report(["2026-10-01", "2026-10-02"]);
+    body.data = [null, null] as never;
+    expect(parseCloudhealthReport(body)).toEqual({
+      ok: false,
+      reason: "CloudHealth's report holds no data yet",
+    });
   });
 });

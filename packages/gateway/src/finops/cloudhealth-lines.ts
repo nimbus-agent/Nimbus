@@ -7,6 +7,7 @@
 // `cloudhealth` and the cloud account is `subAccountId`: one write per month replaces every account. Stated
 // bounds: AWS only, USD only (the report carries no currency), not yet verified against a live account.
 
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { CostLine } from "./cost-line.ts";
 
 export const CLOUDHEALTH_SOURCE = "cloudhealth";
@@ -108,6 +109,35 @@ function line(day: string, account: string, service: string, cost: number): Cost
 
 type Cell = { day: string; account: string; service: string; cost: number };
 
+/** Every non-null cell of the data cube, skipping the Total members (a `null` label) and their cells. */
+function* cells(
+  data: unknown[],
+  days: ReadonlyArray<string | null>,
+  accounts: ReadonlyArray<string | null>,
+  services: ReadonlyArray<string | null>,
+): Generator<Cell> {
+  for (const [t, dayRow] of data.entries()) {
+    const day = days[t];
+    for (const [a, accountRow] of (row(dayRow, accounts.length) ?? []).entries()) {
+      for (const [s, leaf] of (row(accountRow, services.length) ?? []).entries()) {
+        const cost = leafCost(leaf);
+        const account = accounts[a];
+        const service = services[s];
+        if (cost === null || day == null || account == null || service == null) continue;
+        yield { day, account, service, cost };
+      }
+    }
+  }
+}
+
+function checkedDays(timeM: unknown[]): Array<string | null> {
+  const days = labels(timeM, "day");
+  if (!days.some((d) => d !== null)) throw new Refused("CloudHealth's report has no days");
+  const bad = days.find((d) => d !== null && !DAY_RE.test(d));
+  if (bad != null) throw new Refused(`CloudHealth daily labels are not dates: ${bad.slice(0, 40)}`);
+  return days;
+}
+
 function parse(body: unknown): { days: string[]; lines: CostLine[] } {
   if (!isRecord(body)) throw new Refused("CloudHealth's report is not an object");
   const [timeM, accountM, serviceM] = dimensionMembers(body["dimensions"]) as [
@@ -115,48 +145,30 @@ function parse(body: unknown): { days: string[]; lines: CostLine[] } {
     unknown[],
     unknown[],
   ];
-  const days = labels(timeM, "day");
-  if (!days.some((d) => d !== null)) throw new Refused("CloudHealth's report has no days");
-  const bad = days.find((d) => d !== null && !DAY_RE.test(d));
-  if (bad !== undefined && bad !== null) {
-    throw new Refused(`CloudHealth daily labels are not dates: ${bad.slice(0, 40)}`);
-  }
+  const days = checkedDays(timeM);
   const accounts = labels(accountM, "account");
   const services = labels(serviceM, "service");
   const data = row(body["data"], days.length);
   if (data === null) throw new Refused("CloudHealth's report has no data");
-  // Lines sharing a grain (one label twice) are summed, never stored twice.
+  // Lines sharing a grain (one label twice) are summed, never stored twice. A day reported only at zero keeps one
+  // zero line, so a later run that no longer covers it still finds it stored (and covered).
   const sums = new Map<string, Cell>();
-  const reported = new Set<string>();
-  for (const [t, dayRow] of data.entries()) {
-    const day = days[t];
-    const perAccount = row(dayRow, accounts.length);
-    for (const [a, accountRow] of (perAccount ?? []).entries()) {
-      const perService = row(accountRow, services.length);
-      for (const [s, leaf] of (perService ?? []).entries()) {
-        const cost = leafCost(leaf);
-        const account = accounts[a];
-        const service = services[s];
-        if (cost === null || day === null || day === undefined) continue;
-        if (
-          account === null ||
-          account === undefined ||
-          service === null ||
-          service === undefined
-        ) {
-          continue;
-        }
-        reported.add(day);
-        if (cost === 0) continue;
-        const key = JSON.stringify([day, account, service]);
-        const prior = sums.get(key);
-        sums.set(key, { day, account, service, cost: (prior?.cost ?? 0) + cost });
-      }
+  const zeroOnly = new Map<string, Cell>();
+  for (const c of cells(data, days, accounts, services)) {
+    if (c.cost === 0) {
+      if (!zeroOnly.has(c.day)) zeroOnly.set(c.day, c);
+      continue;
     }
+    const key = JSON.stringify([c.day, c.account, c.service]);
+    sums.set(key, { ...c, cost: (sums.get(key)?.cost ?? 0) + c.cost });
   }
+  const withCost = new Set([...sums.values()].map((c) => c.day));
+  const reported = new Set([...withCost, ...zeroOnly.keys()]);
+  if (reported.size === 0) throw new Refused("CloudHealth's report holds no data yet");
+  const zeros = [...zeroOnly.values()].filter((c) => !withCost.has(c.day));
   return {
-    days: [...reported].sort(),
-    lines: [...sums.values()].map((x) => line(x.day, x.account, x.service, x.cost)),
+    days: [...reported].sort(codeUnitCompare),
+    lines: [...sums.values(), ...zeros].map((x) => line(x.day, x.account, x.service, x.cost)),
   };
 }
 
@@ -178,7 +190,7 @@ const dayOf = (month: string, d: number): string => `${month}-${String(d).padSta
 
 /** The first day of `1..lastNeeded` the report did not cover, as a gap sentence; `null` when all are covered. */
 function coverageGap(month: string, have: ReadonlySet<string>, lastNeeded: number): string | null {
-  const present = [...have].sort();
+  const present = [...have].sort(codeUnitCompare);
   const first = present[0] as string;
   const last = present.at(-1) as string;
   for (let d = 1; d <= lastNeeded; d++) {
@@ -234,7 +246,7 @@ export function planCloudhealthMonths(args: {
   const writes: Array<{ month: string; lines: CostLine[] }> = [];
   const gaps: string[] = [];
   const full = new Set(args.fullMonths);
-  for (const month of [...byMonth.keys()].sort()) {
+  for (const month of [...byMonth.keys()].sort(codeUnitCompare)) {
     const have = byMonth.get(month) as Set<string>;
     const past = month < currentMonth;
     const stored = args.storedFor(month);
@@ -246,7 +258,7 @@ export function planCloudhealthMonths(args: {
     });
     const lastNeeded = past
       ? lastDayOf(month)
-      : Number(([...have].sort().at(-1) as string).slice(8));
+      : Number(([...have].sort(codeUnitCompare).at(-1) as string).slice(8));
     if (coverageGap(month, have, lastNeeded) === null) {
       if (past) full.add(month);
       continue;
@@ -257,5 +269,5 @@ export function planCloudhealthMonths(args: {
       coverageGap(month, known, lastNeeded) === null ? null : coverageGap(month, have, lastNeeded);
     if (gap !== null && !full.has(month)) gaps.push(gap);
   }
-  return { writes, gaps, fullMonths: [...full].sort().slice(-MAX_FULL_MONTHS) };
+  return { writes, gaps, fullMonths: [...full].sort(codeUnitCompare).slice(-MAX_FULL_MONTHS) };
 }

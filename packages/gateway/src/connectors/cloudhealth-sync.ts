@@ -45,9 +45,14 @@ export function cloudhealthReportUrl(): string {
   return u.toString();
 }
 
+/** The whole request, body read included: a stalled reply is aborted and retried next run. */
+const REQUEST_TIMEOUT_MS = 120_000;
+
 export type CloudhealthSyncOptions = {
   readonly now?: () => number;
   readonly fetch?: typeof fetchSameOriginOnly;
+  /** Test seam; production: 120 s. */
+  readonly timeoutMs?: number;
 };
 
 type Fetched =
@@ -59,6 +64,7 @@ async function fetchReport(
   ctx: SyncContext,
   fetchFn: typeof fetchSameOriginOnly,
   key: string,
+  timeoutMs: number,
 ): Promise<Fetched> {
   await ctx.rateLimiter.acquire("cloudhealth");
   let res: Response;
@@ -66,6 +72,7 @@ async function fetchReport(
   try {
     res = await fetchFn(cloudhealthReportUrl(), {
       headers: { Authorization: `Bearer ${key}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(timeoutMs),
     });
     text = await res.text();
   } catch (e) {
@@ -117,7 +124,7 @@ export function createCloudhealthSyncable(options: CloudhealthSyncOptions = {}):
       if (key === "") {
         return syncPassCursorSuccess(t0, 0, encodeCostSyncCursor(PREFIX, unchanged(prev)), 0);
       }
-      const fetched = await fetchReport(ctx, fetchFn, key);
+      const fetched = await fetchReport(ctx, fetchFn, key, options.timeoutMs ?? REQUEST_TIMEOUT_MS);
       if (fetched.kind !== "body") {
         const next = unchanged(prev, fetched.kind === "gap" ? fetched.reason : undefined);
         return syncPassCursorSuccess(t0, 0, encodeCostSyncCursor(PREFIX, next), 0);

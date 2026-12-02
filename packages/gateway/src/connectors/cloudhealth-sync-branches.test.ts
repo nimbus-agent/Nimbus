@@ -121,4 +121,25 @@ describe("CloudHealth sync branches", () => {
     expect(second.decoded.synced).toEqual(first.decoded.synced);
     expect(second.decoded.fullMonths).toEqual(["2026-10"]);
   });
+
+  test("CodeRabbit: a stalled response is aborted by the deadline and retried", async () => {
+    let signal: AbortSignal | undefined;
+    // Bun's AbortSignal.timeout timer does not keep the loop alive on its own; the gateway always has other timers.
+    const keepAlive = setInterval(() => undefined, 1000);
+    const r = await createCloudhealthSyncable({
+      now: () => NOW,
+      timeoutMs: 20,
+      // A server that never answers: only the request's own deadline ends the wait (a real fetch applies the
+      // same signal to the body read).
+      fetch: (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          signal = init?.signal ?? undefined;
+          signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        }),
+    })
+      .sync(ctx(), null)
+      .finally(() => clearInterval(keepAlive));
+    expect(signal?.aborted).toBe(true);
+    expect(decodeCostSyncCursor(PREFIX, r.cursor ?? null).gaps).toEqual({});
+  });
 });
