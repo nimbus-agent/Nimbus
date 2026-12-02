@@ -151,3 +151,4 @@ Then run `preflight:fast` and the full suite, the final review, the fix pass, an
 
 - Round 1 (Antigravity, CHANGES REQUIRED): four binding findings applied as amendments 8–11 (`requireCliOwner`; a `watershed:` id with a working remove arm; month-grain lines read by billing period; a re-import clears dropped providers). Non-binding taken as 12.
 - Round 2 (Antigravity, CHANGES REQUIRED): one binding finding applied as amendment 13 (the basis in the import id). Non-binding taken as 14.
+- Round 3 (Antigravity, APPROVED). Non-binding note for the implementer: export `requireCliOwner` from `ipc/cost-import-rpc.ts` and reuse it instead of a second guard.
