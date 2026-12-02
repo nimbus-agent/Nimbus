@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { spinner } from "@clack/prompts";
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { readDemoSeedMarker } from "../lib/demo-banner.ts";
 import { GatewayLogTailer, truncatePreview } from "../lib/gateway-log-tail.ts";
 import {
@@ -11,6 +11,7 @@ import {
   isProcessAlive,
   readGatewayState,
 } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import {
   probeSocketReachable as probeClientReachable,
   SOCKET_PROBE_TIMEOUT_MS,
@@ -35,7 +36,7 @@ function resolveReadyWaitTimeoutMs(): number {
 }
 
 function probeSocketReachable(socketPath: string, timeoutMs: number): Promise<boolean> {
-  return probeClientReachable(new IPCClient(socketPath), timeoutMs);
+  return probeClientReachable(new ProvingIpcClient(socketPath), timeoutMs);
 }
 
 export type ReadyWaitDeps = {
@@ -165,7 +166,7 @@ async function maybePrintFirstRunHints(
       await sleep(200);
       continue;
     }
-    const client = new IPCClient(state.socketPath);
+    const client = new ProvingIpcClient(state.socketPath);
     try {
       await client.connect();
       await printOnboardingHintIfNoConnectors(client, markerPath);

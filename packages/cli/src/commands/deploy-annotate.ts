@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export type DeployAnnotateStatus = "success" | "failure" | "cancelled" | "in_progress";
@@ -263,7 +263,7 @@ export async function runDeployAnnotate(argv: readonly string[]): Promise<number
   if (parsed.runId !== undefined) payload["run_id"] = parsed.runId;
   if (parsed.jobId !== undefined) payload["job_id"] = parsed.jobId;
 
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
   try {
     const result = await client.call<unknown>("deployment.annotate", payload);

@@ -186,6 +186,11 @@ export const PLATFORM_BRANCHING_ALLOWLIST: readonly PlatformFileEntry[] = [
     why: "PAL implementation; no coverage-threshold gate targets src/platform",
   },
   { file: "packages/gateway/src/platform/darwin.ts", gate: "none", why: "PAL implementation" },
+  {
+    file: "packages/gateway/src/platform/owner-only-file.ts",
+    gate: "none",
+    why: "PAL: owner-only file create/verify per OS for the IPC proof key file; reached from ipc/proof/ (POSIX arm tested on Linux/macOS legs, Windows arm on the Windows leg)",
+  },
   { file: "packages/gateway/src/platform/linux.ts", gate: "none", why: "PAL implementation" },
   {
     file: "packages/gateway/src/platform/assemble.ts",

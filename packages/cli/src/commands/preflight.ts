@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { isPreflightBrief, type PreflightBrief } from "../types/agents.ts";
 import { flagValue, runAgentBriefCli } from "./_agent-brief-cli.ts";
@@ -48,7 +48,7 @@ async function approve(requestId: string): Promise<void> {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
     process.exit(1);
   }
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   try {
     await client.connect();
     const out = await client.call<{ matched: boolean }>("federation.preflightRespond", {

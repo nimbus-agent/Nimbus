@@ -1,1 +1,1 @@
-export { IPCClient, MockClient, NimbusClient } from "@nimbus-dev/client";
+export { IPCClient, type IPCClientOptions, MockClient, NimbusClient } from "@nimbus-dev/client";

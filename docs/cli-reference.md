@@ -7112,6 +7112,8 @@ nimbus clip revoke --all
 
 ### `nimbus vault set <key>`
 
+> **Secrets and the gateway proof (2026-12-02).** `vault set`, `vault get`, `connector auth` and every other command that sends or receives a secret first prove that the process on the socket is your gateway (the per-start key file in the data directory). If the proof fails, the command exits 1 without sending the secret: "Something other than your Nimbus gateway is answering on …" means another program holds the socket name; "its proof key … is missing or unreadable" usually means a gateway started by an older Nimbus is still running, so restart it with `nimbus stop && nimbus start` (otherwise the gateway log says why, on a line starting `ipc proof: unavailable`); "The Nimbus gateway restarted while connecting" means run the command again; "predates the proof" means the gateway on that socket is older than the CLI, so restart it; "could not publish its proof key" means the gateway log has an `ipc proof: unavailable` line saying why; "did not answer the gateway proof within 10 s" means a process holds the socket name but is not answering (no secret was sent); "closed during the proof" means the gateway went away mid-check, so run the command again.
+
 Store a secret in the Vault under the given key. At a terminal the value is read from a hidden prompt; with stdin piped it is read from stdin (one trailing newline is dropped). Every write asks for your approval, so a piped value also needs `NIMBUS_SCRIPT_CONSENT_SOURCE` to answer that prompt. A blank value or a cancelled prompt stores nothing.
 
 ```bash

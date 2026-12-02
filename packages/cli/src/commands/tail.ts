@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { flagValue } from "./_agent-brief-cli.ts";
 
@@ -296,7 +296,7 @@ export type TailCommandDeps = {
 
 const defaultTailDeps: TailCommandDeps = {
   connect: async (socketPath) => {
-    const client = new IPCClient(socketPath);
+    const client = new ProvingIpcClient(socketPath);
     await client.connect();
     return client;
   },

@@ -139,6 +139,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   "extension.remove",
   "extension.approveRun", // approves running third-party code unattended — CLI-only, like install
   "extension.revokeRun", // CLI-only alongside approveRun
+  "session.prove", // the local proven-channel handshake (design 2026-12-02 §5.2) — local socket only
+  "session.proveClient",
   "extension.credentialSet", // writes an extension's credential into the owner's Vault — CLI-only
   "extension.credentialStatus", // which of an extension's credentials are set — CLI-only, like set
   "extension.eval", // runs an installed extension's eval suites in the sandbox — owner-approved, CLI-only

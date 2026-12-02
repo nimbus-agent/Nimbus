@@ -124,6 +124,8 @@ export async function startRealGateway(
   opts?: { configFiles?: Record<string, string>; env?: Record<string, string> },
 ): Promise<{
   socketPath: string;
+  /** The gateway's data directory (its IPC proof key file lives here). */
+  dataDir: string;
   /** Where the gateway stages sandboxed children (`PlatformPaths.sandboxDir`). */
   sandboxDir: string;
   /** Everything the gateway has written to stdout/stderr so far (for failure messages). */
@@ -189,6 +191,7 @@ export async function startRealGateway(
   let stopped = false;
   return {
     socketPath: paths.socketPath,
+    dataDir: paths.dataDir,
     sandboxDir: paths.sandboxDir,
     output: () => log,
     async stop(): Promise<void> {

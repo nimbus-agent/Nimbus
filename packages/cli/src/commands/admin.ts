@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 
 export type AdminCommand = { kind: "status" } | { kind: "console" } | { kind: "token" };
@@ -105,7 +105,7 @@ export interface RunAdminDeps {
 const defaultRunAdminDeps: RunAdminDeps = {
   getPaths: getCliPlatformPaths,
   readGatewayState,
-  makeClient: (socketPath) => new IPCClient(socketPath),
+  makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   writeErr: (s) => process.stderr.write(s),
   exit: (code) => process.exit(code),
 };
