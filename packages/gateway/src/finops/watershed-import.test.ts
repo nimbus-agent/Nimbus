@@ -195,4 +195,23 @@ describe("importWatershedExport (Phase 8 S5a-3)", () => {
     expect(again.status).toBe("imported");
     expect(carbon().map((l) => l.consumedQuantity)).toEqual([20]);
   });
+
+  test("CodeRabbit: an unrelated oversized or non-UTF-8 CSV does not block the import", () => {
+    const dir = exportDir("mixed", {
+      ...standard([fpRow("k1", 10)], [cloudRow("k1")]),
+      "purchased_goods.csv": `colA,colB\n${"x,".repeat(400)}y`,
+      "latin1.csv": Buffer.from([0x63, 0x6f, 0x6c, 0x0a, 0xff, 0xfe]).toString("latin1"),
+    });
+    writeFileSync(join(dir, "latin1.csv"), Buffer.from([0x63, 0x6f, 0x6c, 0x0a, 0xff, 0xfe]));
+    const r = importWatershedExport(db, dir, { basis: "location", maxBytes: 600 });
+    expect(r.status).toBe("imported");
+    expect(carbon()).toHaveLength(1);
+  });
+
+  test("CodeRabbit: a matched file over the cap or not UTF-8 is still refused", () => {
+    const big = exportDir("big", standard([fpRow("k1", 10)], [cloudRow("k1")]));
+    expect(() => importWatershedExport(db, big, { basis: "location", maxBytes: 100 })).toThrow(
+      /cap/,
+    );
+  });
 });

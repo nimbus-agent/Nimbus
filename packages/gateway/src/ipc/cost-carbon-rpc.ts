@@ -75,13 +75,9 @@ export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Pro
   return { ...view, freshness: view.freshness.map(monthGrainFreshness) };
 }
 
-/** An import-only month-grain source is current to its month's last day, and an owner import is never provisional. */
+/** An import-only month-grain source is current to its newest month, and an owner import is never provisional. */
 function monthGrainFreshness(f: CarbonView["freshness"][number]): CarbonView["freshness"][number] {
   if (!IMPORT_ONLY_SOURCES.has(f.source) || f.lastDay === null) return f;
-  const [y, m] = f.lastDay.split("-").map(Number) as [number, number];
-  return {
-    ...f,
-    lastDay: new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10),
-    provisionalFrom: null,
-  };
+  // The month (`YYYY-MM`), never a day: the import does not establish how much of the month the export covers.
+  return { ...f, lastDay: f.lastDay.slice(0, 7), provisionalFrom: null };
 }

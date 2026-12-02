@@ -155,7 +155,7 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
     ]);
   });
 
-  test("final review: Watershed's freshness is its month's last day, never provisional", async () => {
+  test("final review: Watershed's freshness is its newest month, never a day, never provisional", async () => {
     const day15 = Date.UTC(2026, 10, 15, 9);
     replaceCostLines(
       db,
@@ -198,7 +198,8 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
     );
     const v = await carbon({}, { db, vault, now: () => day15, caller: { kind: "cli" } });
     expect(v.freshness.find((f) => f.source === "watershed")).toMatchObject({
-      lastDay: "2026-11-30",
+      // The month, not a day: the import does not establish how much of the month the export covers.
+      lastDay: "2026-11",
       provisionalFrom: null,
     });
   });

@@ -14,7 +14,7 @@
 // a provider the store holds for that month but the files do not is cleared. A refused file pair writes nothing.
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { lstatSync, readdirSync } from "node:fs";
+import { closeSync, lstatSync, openSync, readdirSync, readSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -70,6 +70,33 @@ function decode(bytes: Buffer, what: string): string {
   }
 }
 
+const HEADER_PROBE_BYTES = 64 * 1024;
+
+/** The first line of a file, from at most its first 64 KiB, decoded leniently (only to classify it). */
+function firstLineOf(path: string): string {
+  const fd = openSync(path, "r");
+  try {
+    const buf = Buffer.alloc(HEADER_PROBE_BYTES);
+    const n = readSync(fd, buf, 0, HEADER_PROBE_BYTES, 0);
+    return new TextDecoder("utf-8").decode(buf.subarray(0, n));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** A matched file, read whole through the capped read and decoded as strict UTF-8. */
+function readMatched(path: string, name: string, maxBytes: number): Found {
+  let bytes: Buffer;
+  try {
+    bytes = readCapped(path, maxBytes);
+  } catch (e) {
+    throw new WatershedImportError(
+      e instanceof CostImportError ? `${name}: ${e.message}` : `${name} could not be read`,
+    );
+  }
+  return { path, bytes, text: decode(bytes, name) };
+}
+
 function headerOf(text: string): string[] {
   const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
   return (parseCsv(firstLine)[0] ?? []).map((h) => h.trim());
@@ -98,40 +125,33 @@ function findFiles(dir: string, maxBytes: number): { footprint: Found; cloud: Fo
       "the export holds .parquet files; export it as CSV (only CSV is read)",
     );
   }
-  const footprints: Found[] = [];
-  const clouds: Found[] = [];
+  const footprints: string[] = [];
+  const clouds: string[] = [];
   for (const n of names.filter((x) => extname(x).toLowerCase() === ".csv")) {
     const path = join(dir, n);
     if (!lstatSync(path).isFile()) {
       throw new WatershedImportError(`${n} is not a plain file (a link or a directory is refused)`);
     }
-    let bytes: Buffer;
-    try {
-      bytes = readCapped(path, maxBytes);
-    } catch (e) {
-      throw new WatershedImportError(
-        e instanceof CostImportError ? `${n}: ${e.message}` : `${n} could not be read`,
-      );
-    }
-    const text = decode(bytes, n);
-    const header = headerOf(text);
+    // Classified by a bounded read of its first line, so an unrelated large or non-UTF-8 CSV beside the export
+    // never blocks it; only the two matched files are read in full (cap and strict UTF-8 below).
+    const header = headerOf(firstLineOf(path));
     const fp = isFootprintHeader(header);
     const cl = isCloudHeader(header);
     if (fp && cl)
       throw new WatershedImportError(`${n} looks like both a footprint and a cloud activity file`);
-    if (fp) footprints.push({ path, bytes, text });
-    if (cl) clouds.push({ path, bytes, text });
+    if (fp) footprints.push(n);
+    if (cl) clouds.push(n);
   }
-  const one = (list: Found[], what: string): Found => {
-    const f = list[0];
-    if (list.length !== 1 || f === undefined) {
+  const one = (list: string[], what: string): Found => {
+    const n = list[0];
+    if (list.length !== 1 || n === undefined) {
       throw new WatershedImportError(
         list.length === 0
           ? `no ${what} file in the export (found by its header)`
           : `${String(list.length)} ${what} files in the export; keep one`,
       );
     }
-    return f;
+    return readMatched(join(dir, n), n, maxBytes);
   };
   return { footprint: one(footprints, "footprint"), cloud: one(clouds, "cloud_usage_and_spend") };
 }

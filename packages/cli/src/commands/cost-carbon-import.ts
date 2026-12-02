@@ -85,6 +85,7 @@ function isReport(v: unknown): v is Report {
   return (
     typeof r["importId"] === "string" &&
     (r["status"] === "imported" || r["status"] === "unchanged" || r["status"] === "dry_run") &&
+    (r["basis"] === "location" || r["basis"] === "market") &&
     Array.isArray(r["months"]) &&
     (r["months"] as unknown[]).every((m) => typeof m === "string") &&
     isNum(r["lines"]) &&
@@ -136,23 +137,23 @@ export async function runCostCarbonImportWith(
     sink.err(`nimbus cost carbon import: ${clean(e instanceof Error ? e.message : String(e))}\n`);
     return 1;
   }
-  if (args.json) {
-    sink.out(`${JSON.stringify(reply, null, 2)}\n`);
-    return 0;
-  }
-  if (args.kind === "remove") {
-    const removed = (reply as { removed?: unknown } | null)?.removed;
-    if (!isNum(removed)) {
-      sink.err("nimbus cost carbon import: the gateway sent an unexpected reply\n");
-      return 1;
-    }
-    sink.out(`Removed ${String(removed)} carbon lines of ${clean(args.importId)}.\n`);
-    return 0;
-  }
-  if (!isReport(reply)) {
+  // The reply is checked before any output, `--json` included.
+  const text = textOf(args, reply);
+  if (text === undefined) {
     sink.err("nimbus cost carbon import: the gateway sent an unexpected reply\n");
     return 1;
   }
-  sink.out(render(reply));
+  sink.out(args.json ? `${JSON.stringify(reply, null, 2)}\n` : text);
   return 0;
+}
+
+/** The text a valid reply renders to, or `undefined` when the reply is not the shape `args` asked for. */
+function textOf(args: CostCarbonImportArgs, reply: unknown): string | undefined {
+  if (args.kind === "remove") {
+    const removed = (reply as { removed?: unknown } | null)?.removed;
+    return isNum(removed)
+      ? `Removed ${String(removed)} carbon lines of ${clean(args.importId)}.\n`
+      : undefined;
+  }
+  return isReport(reply) ? render(reply) : undefined;
 }

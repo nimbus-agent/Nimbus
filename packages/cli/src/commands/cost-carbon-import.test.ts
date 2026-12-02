@@ -135,4 +135,34 @@ describe("nimbus cost carbon import (Phase 8 S5a-3)", () => {
     expect(costRunner(["carbon", "import", "exp"], sink().s)).toBeDefined();
     expect(costRunner(["carbon", "import"], sink().s)).toBeUndefined();
   });
+
+  test("CodeRabbit: a reply without a valid basis is unexpected, and --json checks the reply too", async () => {
+    const { basis: _drop, ...noBasis } = REPORT;
+    const args = {
+      kind: "import" as const,
+      path: "/x",
+      basis: "location" as const,
+      dryRun: false,
+      json: false,
+    };
+    expect(await runCostCarbonImportWith(ipc(noBasis).c, args, sink().s)).toBe(1);
+    expect(await runCostCarbonImportWith(ipc({ ...REPORT, basis: "both" }).c, args, sink().s)).toBe(
+      1,
+    );
+    const o = sink();
+    expect(
+      await runCostCarbonImportWith(ipc({ status: "imported" }).c, { ...args, json: true }, o.s),
+    ).toBe(1);
+    expect(o.out.join("")).toBe("");
+    const ok = sink();
+    expect(await runCostCarbonImportWith(ipc(REPORT).c, { ...args, json: true }, ok.s)).toBe(0);
+    const rm = sink();
+    expect(
+      await runCostCarbonImportWith(
+        ipc({ nope: 1 }).c,
+        { kind: "remove", importId: "watershed:0123456789abcdef", json: true },
+        rm.s,
+      ),
+    ).toBe(1);
+  });
 });
