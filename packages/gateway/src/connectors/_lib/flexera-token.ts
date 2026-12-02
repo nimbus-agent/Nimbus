@@ -69,13 +69,19 @@ export async function exchangeFlexeraToken(
       },
       fetchFn,
     );
+  } catch {
+    return { kind: "retry" };
+  }
+  // The status decides a refusal before any body is read: a body that fails to arrive must never turn a
+  // rejected token into a retry (and so an "unconfirmed" probe that stores it).
+  if (res.status === 400 || res.status === 401) return { kind: "refused", status: res.status };
+  if (res.status === 429 || res.status >= 500) return { kind: "retry" };
+  if (!res.ok) return { kind: "unreadable" };
+  try {
     text = await res.text();
   } catch {
     return { kind: "retry" };
   }
-  if (res.status === 400 || res.status === 401) return { kind: "refused", status: res.status };
-  if (res.status === 429 || res.status >= 500) return { kind: "retry" };
-  if (!res.ok) return { kind: "unreadable" };
   try {
     const parsed: unknown = JSON.parse(text);
     const token =

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { applyConnectorAuthParamsForService } from "./auth-appliers.ts";
 import { applyFlexeraConnectorAuth } from "./auth-appliers-flexera.ts";
 import type { ConnectorAuthParams } from "./auth-env.ts";
 import { parseFlags } from "./flags.ts";
@@ -43,5 +44,31 @@ describe("applyFlexeraConnectorAuth (Phase 8 S5a-4b)", () => {
     const f = parseFlags(["--token", "t", "--org-id", "123", "--region", "au"]);
     expect(f.flexeraOrgId).toBe("123");
     expect(f.flexeraRegion).toBe("au");
+  });
+
+  test("the dispatcher passes every flag, and only the given ones", () => {
+    delete process.env[KEY];
+    const all = params();
+    applyConnectorAuthParamsForService(
+      "flexera",
+      all,
+      parseFlags(["--token", "rt", "--org-id", "9", "--region", "eu"]),
+    );
+    expect([all.personalAccessToken, all.flexeraOrgId, all.flexeraRegion]).toEqual([
+      "rt",
+      "9",
+      "eu",
+    ]);
+    process.env[KEY] = "env-rt";
+    const some = params();
+    applyConnectorAuthParamsForService("flexera", some, parseFlags(["--org-id", "9"]));
+    expect([some.personalAccessToken, some.flexeraOrgId, some.flexeraRegion]).toEqual([
+      "env-rt",
+      "9",
+      undefined,
+    ]);
+    expect(() => applyConnectorAuthParamsForService("flexera", params(), parseFlags([]))).toThrow(
+      /--org-id/,
+    );
   });
 });

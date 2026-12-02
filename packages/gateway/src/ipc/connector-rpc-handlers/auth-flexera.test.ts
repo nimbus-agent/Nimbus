@@ -142,9 +142,35 @@ describe("connector.auth flexera (Phase 8 S5a-4b)", () => {
       store,
       "flexera.org_id",
     );
-    await expect(handleConnectorAuth(ctx)).rejects.toThrow("vault write failed");
+    // The fake fails every org_id write, the restore included, so that key is reported as not restored.
+    await expect(handleConnectorAuth(ctx)).rejects.toThrow(
+      /partly updated \(could not restore flexera\.org_id\)/,
+    );
     expect(store.get("flexera.refresh_token")).toBe("old-rt");
     expect(store.get("flexera.org_id")).toBe("old-org");
     expect(store.get("flexera.region")).toBe("eu");
+  });
+
+  test("CodeRabbit: a restore that also fails is reported as a partly updated credential set", async () => {
+    const seq: string[] = [];
+    const store = new Map([["flexera.refresh_token", "old-rt"]]);
+    const { ctx } = ctxFor(
+      { token: "new-rt", flexeraOrgId: "new-org" },
+      seq,
+      { kind: "valid" },
+      store,
+      "flexera.org_id",
+    );
+    // Every later write fails too, so the token cannot be put back.
+    const failingSet = ctx.vault.set.bind(ctx.vault);
+    let writes = 0;
+    ctx.vault.set = async (k, v) => {
+      writes += 1;
+      if (writes > 1) throw new Error("vault down");
+      return failingSet(k, v);
+    };
+    await expect(handleConnectorAuth(ctx)).rejects.toThrow(
+      /may be partly updated \(could not restore flexera\.refresh_token\)/,
+    );
   });
 });

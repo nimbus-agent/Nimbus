@@ -37,12 +37,19 @@ async function writeKeys(
   try {
     for (const k of KEYS) await put(k, values[k]); // NOSONAR S9382: Vault writes, in order
   } catch (err) {
+    const unrestored: Key[] = [];
     for (const k of KEYS) {
       try {
         await put(k, before.get(k) ?? null); // NOSONAR S9382: rollback in order
       } catch {
-        // Best effort: the original error is the one the owner must see.
+        unrestored.push(k);
       }
+    }
+    if (unrestored.length > 0) {
+      throw new ConnectorRpcError(
+        -32603,
+        `Flexera credentials may be partly updated (could not restore ${unrestored.map((k) => `flexera.${k}`).join(", ")}); run nimbus connector auth flexera again with the full set before the next sync.`,
+      );
     }
     throw err;
   }

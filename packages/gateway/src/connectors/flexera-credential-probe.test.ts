@@ -85,4 +85,20 @@ describe("flexeraProbe (Phase 8 S5a-4b): the verdict table", () => {
       "https://api.optima-apac.flexeraeng.com/bill-analysis/orgs/12345/settings/currency_code",
     ]);
   });
+
+  test("CodeRabbit: a 401 whose body cannot be read is still rejected, never stored as unconfirmed", async () => {
+    const broken = () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.error(new Error("connection reset"));
+          },
+        }),
+        { status: 401 },
+      );
+    expect(await flexeraProbe(CREDS, flexera(broken, eur).fetch)).toEqual({
+      kind: "rejected",
+      httpStatus: 401,
+    });
+  });
 });
