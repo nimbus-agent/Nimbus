@@ -709,8 +709,8 @@ export async function assemblePlatformServices(
     glossaryLlm: createGlossaryLlm(llmRegistry.llmRouter),
     decisionLlm: createDecisionLlm(llmRegistry.llmRouter),
     ...(dataDirRevoke === undefined ? {} : { filesystemSpawnGate: dataDirRevoke }),
-    // I15 (AD5b): whether this OS's sandbox can confine a user MCP server's write directory.
-    userMcpCanConfine: (policy) => sandboxRunner.canConfine(policy),
+    // I15: confines a user MCP write directory (AD5b) and the Infracost child (Phase 8 S5c).
+    sandboxRunner,
     extensionRuntimeEnabled,
     extensionSpawnGate: extensionSpawnGate.promise,
     continuityTable: migration.continuityTable,

@@ -106,6 +106,22 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
   // Two MODERATE advisories that turned `Dependency audit` red on `main` on 2026-10-31, with
   // no change to the repo (#1833). Both sit only under developer tools, and nothing that ships
   // contains either package.
+  // tar's sync-unpack hang (2026-12-01): fixed only in tar 8, a redesign (web-stream entries, a new WriteEntry)
+  // whose migration touches the extension package extractor, so it is its own change.
+  {
+    ghsa: "GHSA-25mm-r35j-6hgm",
+    package: "tar",
+    severity: "high",
+    noFixReason:
+      "The advisory covers >=7.5.22 <8.0.0 and 7.5.23 is installed; the first fix is 8.0.0, a rewrite of tar's entry API (ReadEntry loses resume(), WriteEntry loses stat), so moving to it means rewriting packages/gateway/src/extensions/package-extract.ts, db/tar-bundle.ts and packages/registry-format/src/{inspect,pack}.ts and their tests.",
+    reachability:
+      "The flaw is in UnpackSync (sync extraction never completing after a failing entry). Every production tar call is async and awaited: tar.t in extensions/package-extract.ts, create and extract in db/tar-bundle.ts, list, extract and create in registry-format. No caller passes sync: true or uses a *Sync class.",
+    unblockedBy:
+      "Migrating the four call sites to tar 8, after which `bun audit` stops reporting this and the row must be deleted.",
+    acceptedOn: "2026-12-02",
+    recheckBy: "2026-12-31",
+    owner: "asafgolombek",
+  },
   {
     ghsa: "GHSA-3g3m-2fjr-6pw4",
     package: "glob",
@@ -117,6 +133,20 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     unblockedBy:
       "test-exclude releases with a fixed glob and babel-plugin-istanbul takes it. Either way `bun audit` stops reporting this and the row must be deleted.",
     acceptedOn: "2026-10-31",
+    recheckBy: "2026-12-31",
+    owner: "asafgolombek",
+  },
+  {
+    ghsa: "GHSA-c859-jr93-m5j4",
+    package: "minimatch",
+    severity: "moderate",
+    noFixReason:
+      "The advisory covers >=7.4.0 <=11.0.7 (first fix 11.0.8), and 10.2.6 and 9.0.9 are installed, through the same dependents as GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 requires ~10.2.4, test-exclude 7.0.2 ^10.2.2 and glob 10.5.0 ^9.0.4, so a fix needs each to move a major.",
+    reachability:
+      "Dev-only, the same chains as GHSA-g3hv-75wg-m249. The flaw is in minimatch.escape(), which none of the three dependents' code paths here pass user or network input to; their patterns are this repository's own coverage and mutation config.",
+    unblockedBy:
+      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.8, and glob with them. Then `bun audit` stops reporting this and the row must be deleted.",
+    acceptedOn: "2026-12-02",
     recheckBy: "2026-12-31",
     owner: "asafgolombek",
   },

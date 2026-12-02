@@ -237,7 +237,8 @@ describe("COVERAGE_CLASS_LABELS mirrors gateway COVERAGE_CLASSES", () => {
     const end = gw.indexOf("] as const;", at);
     expect(end).toBeGreaterThan(at);
     const body = gw.slice(at, end);
-    const classes = [...body.matchAll(/"([a-z]+)"/g)].map((m) => m[1] as string);
+    // `[a-z_]`: a class such as `iac_cost` carries an underscore and must not be skipped.
+    const classes = [...body.matchAll(/"([a-z_]+)"/g)].map((m) => m[1] as string);
 
     // Guard against the scan silently matching nothing: a structural test that reads no classes
     // would vacuously pass against any CLI label map.

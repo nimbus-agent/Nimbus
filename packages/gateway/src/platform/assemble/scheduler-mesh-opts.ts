@@ -24,7 +24,7 @@ import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { SyncRuntimeContext } from "../../sync/types.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { PlatformPaths } from "../paths.ts";
-import type { SandboxPolicy } from "../sandbox/sandbox-policy.ts";
+import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
 import type { NotificationService } from "../types.ts";
 
 export interface SchedulerWithMeshOpts {
@@ -49,10 +49,11 @@ export interface SchedulerWithMeshOpts {
   /** Settles when the boot-time Windows data-directory revoke is done; gates the filesystem MCP’s first spawn. */
   filesystemSpawnGate?: Promise<void>;
   /**
-   * The sandbox runner's answer for a user MCP write-directory policy (I15, AD5b). Absent, a user
-   * MCP server with a write directory is never spawned.
+   * The gateway's sandbox runner. It answers a user MCP write-directory policy (I15, AD5b; absent, a
+   * user MCP server with a write directory is never spawned) and confines Phase 8 S5c's Infracost
+   * child (absent, no Infracost runner is built).
    */
-  userMcpCanConfine?: (policy: SandboxPolicy) => string | null;
+  sandboxRunner?: SandboxRunner;
   /**
    * `isExtensionRuntimeEnabled` (`[extensions] runtime` AND not demo-rooted, I41). When false the
    * mesh gets no extension slot source at all, so no approved extension can spawn.

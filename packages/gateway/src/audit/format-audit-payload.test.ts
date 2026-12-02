@@ -167,6 +167,7 @@ const GENERATORS: ReadonlyMap<string, fc.Arbitrary<string>> = new Map([
       .tuple(fc.constantFrom("AKIA", "ASIA"), charsetArb(UPPERNUM, 16, 16))
       .map(([p, b]) => `${p}${b}`),
   ],
+  ["infracost", charsetArb(ALNUM, 20).map((b) => `ico-${b}`)],
 ]);
 
 // Non-empty, non-alphanumeric separators — guarantee a token boundary on each
