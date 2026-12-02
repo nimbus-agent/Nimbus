@@ -17,6 +17,7 @@ import {
 import { FLEXERA_ROW_LIMIT, mapFlexeraRows } from "../finops/flexera-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   exchangeFlexeraToken,
   FLEXERA_ORG_ID_RE,
@@ -247,7 +248,7 @@ async function syncMonth(
   const mapped = mapFlexeraRows(rows, { month, today, currency: ready.currency, orgId: run.orgId });
   if (!mapped.ok) return { kind: "month_gap", reason: mapped.reason };
   const stored = run.ctx.readOwnCostProvidersForMonth({ billingAccountId: run.orgId, month });
-  const targets = [...new Set([...mapped.byProvider.keys(), ...stored])].sort();
+  const targets = [...new Set([...mapped.byProvider.keys(), ...stored])].sort(codeUnitCompare);
   let lines = 0;
   let failed = false;
   for (const provider of targets) {

@@ -46,9 +46,10 @@ async function writeKeys(
       }
     }
     if (unrestored.length > 0) {
+      const keys = unrestored.map((k) => "flexera." + k).join(", ");
       throw new ConnectorRpcError(
         -32603,
-        `Flexera credentials may be partly updated (could not restore ${unrestored.map((k) => `flexera.${k}`).join(", ")}); run nimbus connector auth flexera again with the full set before the next sync.`,
+        `Flexera credentials may be partly updated (could not restore ${keys}); run nimbus connector auth flexera again with the full set before the next sync.`,
       );
     }
     throw err;
