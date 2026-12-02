@@ -118,6 +118,21 @@ describe("D24 - cost_line is written only by its store (schema V109)", () => {
     ).toEqual([]);
   });
 
+  test("Phase 8 S5a-3: the Watershed import may write lines and its ledger rows; nothing else new may", () => {
+    for (const call of [
+      "replaceCostLines(db, k, d, l);",
+      "recordCostImport(db, r);",
+      'deleteCostImport(db, "i");',
+    ]) {
+      expect(
+        rules(withBad(`${SRC}finops/watershed-import.ts`, `${call}${String.fromCharCode(10)}`)),
+      ).toEqual([]);
+      expect(
+        rules(withBad(`${SRC}finops/watershed-export.ts`, `${call}${String.fromCharCode(10)}`)),
+      ).toEqual([RULE]);
+    }
+  });
+
   test("a comment and a read are not violations", () => {
     expect(
       rules(

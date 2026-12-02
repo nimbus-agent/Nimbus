@@ -22,6 +22,7 @@ import type { CostRule } from "./cost-rules.ts";
 import { readCostSourceGaps } from "./cost-source-gaps.ts";
 import type { CostViewInput, CostViewResult, CostWindow } from "./cost-views.ts";
 import { FOCUS_SOURCE } from "./focus-csv.ts";
+import { WATERSHED_SOURCE } from "./watershed-export.ts";
 
 export interface CostViewConfig {
   readonly rules: readonly CostRule[];
@@ -110,7 +111,11 @@ export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
  * `gatherCostViewInput` drops them from the lines, freshness, currencies and gaps it reads, exactly as it drops
  * `ATTRIBUTION_SOURCES`. The carbon view (`carbon-view.ts`) reads them on its own.
  */
-export const CARBON_SOURCES: ReadonlySet<string> = new Set([CCF_SOURCE, CLIMATIQ_SOURCE]);
+export const CARBON_SOURCES: ReadonlySet<string> = new Set([
+  CCF_SOURCE,
+  CLIMATIQ_SOURCE,
+  WATERSHED_SOURCE,
+]);
 
 /** Every source whose lines carry no money for a cost view: attribution and carbon. */
 const NON_COST_SOURCES: ReadonlySet<string> = new Set([...ATTRIBUTION_SOURCES, ...CARBON_SOURCES]);

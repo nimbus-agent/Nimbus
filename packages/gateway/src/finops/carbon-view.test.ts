@@ -3,6 +3,7 @@ import { CCF_SOURCE, ccfCarbonLines } from "./carbon-lines.ts";
 import { type CarbonViewInput, carbonView } from "./carbon-view.ts";
 import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
 import type { CostLine } from "./cost-line.ts";
+import { WATERSHED_SOURCE } from "./watershed-export.ts";
 
 const NOW = Date.UTC(2026, 10, 20, 9);
 const RANGE = { fromDay: "2026-11-01", toDay: "2026-11-30", label: "last 30 days" };
@@ -123,5 +124,67 @@ describe("carbonView (Phase 8 S5a-1)", () => {
     ]);
     expect(v.sources[1]?.note).toContain("EXIOBASE");
     expect(Object.keys(v)).not.toContain("totalKgCo2e");
+  });
+
+  test("S5a-3: a month-grain Watershed line is its own monthly block, never spread to days or summed", () => {
+    const daily = lines([e("AWS", "EC2", 0.5, 10)], "2026-11-10");
+    const ws: CostLine = {
+      ...(daily[0] as CostLine),
+      source: WATERSHED_SOURCE,
+      billingAccountId: WATERSHED_SOURCE,
+      billingPeriod: "2026-11",
+      chargeDay: "2026-11-01",
+      consumedQuantity: 900,
+      tags: { carbon_source: "watershed", grain: "month", basis: "location" },
+    };
+    const v = carbonView(
+      input({
+        lines: [...daily, ws],
+        range: { fromDay: "2026-11-08", toDay: "2026-11-14", label: "last 7 days" },
+        configured: [CCF_SOURCE],
+      }),
+    );
+    expect(v.sources.map((b) => [b.source, b.grain, b.totalKgCo2e, b.totalKwh])).toEqual([
+      [CCF_SOURCE, "day", 500, 10],
+      [WATERSHED_SOURCE, "month", 900, null],
+    ]);
+    expect(v.sources[1]?.months).toEqual(["2026-11"]);
+    expect(v.sources[1]?.note).toContain("monthly");
+  });
+
+  test("S5a-3: a month-grain line outside the window's months is not shown", () => {
+    const ws: CostLine = {
+      ...(lines([e("AWS", "EC2", 1, 1)])[0] as CostLine),
+      source: WATERSHED_SOURCE,
+      billingPeriod: "2026-10",
+      chargeDay: "2026-10-01",
+      tags: { carbon_source: "watershed", grain: "month", basis: "location" },
+    };
+    expect(carbonView(input({ lines: [ws] })).sources).toEqual([]);
+  });
+
+  test("final review: location- and market-based Watershed months are two blocks, never added", () => {
+    const base = lines([e("AWS", "EC2", 1, 1)])[0] as CostLine;
+    const ws = (month: string, basis: string, kg: number): CostLine => ({
+      ...base,
+      source: WATERSHED_SOURCE,
+      billingAccountId: WATERSHED_SOURCE,
+      billingPeriod: month,
+      chargeDay: `${month}-01`,
+      consumedQuantity: kg,
+      tags: { carbon_source: "watershed", grain: "month", basis },
+    });
+    const v = carbonView(
+      input({
+        lines: [ws("2026-10", "location", 100), ws("2026-11", "market", 40)],
+        range: { fromDay: "2026-10-01", toDay: "2026-11-30", label: "last 60 days" },
+      }),
+    );
+    expect(v.sources.map((b) => [b.source, b.totalKgCo2e, b.months])).toEqual([
+      [WATERSHED_SOURCE, 100, ["2026-10"]],
+      [WATERSHED_SOURCE, 40, ["2026-11"]],
+    ]);
+    expect(v.sources[0]?.note).toContain("location-based");
+    expect(v.sources[1]?.note).toContain("market-based");
   });
 });

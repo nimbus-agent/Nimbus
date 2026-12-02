@@ -11,6 +11,7 @@ import { CARBON_UNIT, CCF_SOURCE } from "./carbon-lines.ts";
 import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
 import type { CostLine } from "./cost-line.ts";
 import { type CostFreshness, type CostWindow, costFreshness } from "./cost-views.ts";
+import { WATERSHED_SOURCE } from "./watershed-export.ts";
 
 export const CARBON_TOP_SERVICES = 10;
 
@@ -40,8 +41,12 @@ export interface CarbonServiceTotal {
 /** One carbon source's own figures; never added to another source's. */
 export interface CarbonSourceBlock {
   readonly source: string;
-  /** `usage`: estimated from cloud usage; `spend`: estimated from money spent. */
-  readonly basis: "usage" | "spend";
+  /** `usage`: estimated from cloud usage; `spend`: from money spent; `footprint`: the owner's own imported footprint. */
+  readonly basis: "usage" | "spend" | "footprint";
+  /** `day`: daily lines; `month` (S5a-3): monthly figures, never spread to days or added to a daily total. */
+  readonly grain: "day" | "month";
+  /** For a `month` source, the calendar months shown (`YYYY-MM`); empty for a daily one. */
+  readonly months: readonly string[];
   /** One line on how the source estimates, shown beside its figures. */
   readonly note: string;
   readonly totalKgCo2e: number;
@@ -60,16 +65,30 @@ export interface CarbonView {
   readonly freshness: readonly CostFreshness[];
 }
 
-const SOURCE_INFO: ReadonlyMap<string, { basis: "usage" | "spend"; note: string }> = new Map([
-  [CCF_SOURCE, { basis: "usage", note: "Cloud Carbon Footprint: estimated from your cloud usage" }],
-  [
-    CLIMATIQ_SOURCE,
-    {
-      basis: "spend",
-      note: "Climatiq: a spend-based estimate (EXIOBASE factors, not provider-specific)",
-    },
-  ],
-]);
+const SOURCE_INFO: ReadonlyMap<string, { basis: CarbonSourceBlock["basis"]; note: string }> =
+  new Map([
+    [
+      CCF_SOURCE,
+      { basis: "usage", note: "Cloud Carbon Footprint: estimated from your cloud usage" },
+    ],
+    [
+      CLIMATIQ_SOURCE,
+      {
+        basis: "spend",
+        note: "Climatiq: a spend-based estimate (EXIOBASE factors, not provider-specific)",
+      },
+    ],
+    [
+      WATERSHED_SOURCE,
+      {
+        basis: "footprint",
+        note: "Watershed: your imported footprint, monthly figures for each calendar month in the window",
+      },
+    ],
+  ]);
+
+/** A month-grain line (Watershed): read by its billing month, never spread to days. */
+const isMonthGrain = (l: CostLine): boolean => l.tags["grain"] === "month";
 
 /** Known sources first, in `SOURCE_INFO` order (usage-based before spend-based); others after. */
 const ORDER = [...SOURCE_INFO.keys()];
@@ -89,7 +108,14 @@ const byKgThenName =
     b.kgCo2e - a.kgCo2e || codeUnitCompare(name(a), name(b));
 
 function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock {
-  const info = SOURCE_INFO.get(source) ?? { basis: "usage" as const, note: source };
+  const known = SOURCE_INFO.get(source) ?? { basis: "usage" as const, note: source };
+  const footprintBasis = lines[0]?.tags["basis"];
+  // A footprint source names its accounting basis; location- and market-based figures are separate blocks.
+  const info =
+    known.basis === "footprint" && (footprintBasis === "location" || footprintBasis === "market")
+      ? { ...known, note: `${known.note} (${footprintBasis}-based)` }
+      : known;
+  const monthly = lines.some(isMonthGrain);
   const hasKwh = info.basis === "usage";
   const providers = new Map<string, { kgCo2e: number; kwh: number }>();
   const services = new Map<string, { provider: string; service: string; kgCo2e: number }>();
@@ -101,7 +127,7 @@ function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock 
     const kwh = kwhOf(l);
     totalKgCo2e += kg;
     totalKwh += kwh;
-    days.add(l.chargeDay);
+    days.add(monthly ? l.billingPeriod : l.chargeDay);
     const p = providers.get(l.provider) ?? { kgCo2e: 0, kwh: 0 };
     p.kgCo2e += kg;
     p.kwh += kwh;
@@ -116,6 +142,8 @@ function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock 
     basis: info.basis,
     note: info.note,
     totalKgCo2e,
+    grain: monthly ? "month" : "day",
+    months: monthly ? [...days].sort(codeUnitCompare) : [],
     totalKwh: hasKwh ? totalKwh : null,
     byProvider: [...providers.entries()]
       .map(([provider, t]) => ({ provider, kgCo2e: t.kgCo2e, kwh: hasKwh ? t.kwh : null }))
@@ -123,22 +151,37 @@ function blockOf(source: string, lines: readonly CostLine[]): CarbonSourceBlock 
     topServices: [...services.values()]
       .sort(byKgThenName((s) => `${s.provider}/${s.service}`))
       .slice(0, CARBON_TOP_SERVICES),
-    days: days.size,
+    days: monthly ? 0 : days.size,
   };
 }
+
+/** The block a line belongs to: its source, and for a footprint source also its basis (never mixed). */
+const blockKey = (l: CostLine): string =>
+  SOURCE_INFO.get(l.source)?.basis === "footprint"
+    ? `${l.source}|${l.tags["basis"] ?? ""}`
+    : l.source;
 
 export function carbonView(input: CarbonViewInput): CarbonView {
   const { fromDay, toDay } = input.range;
   const bySource = new Map<string, CostLine[]>();
   for (const l of input.lines) {
-    if (l.consumedUnit !== CARBON_UNIT || l.chargeDay < fromDay || l.chargeDay > toDay) continue;
-    const list = bySource.get(l.source) ?? [];
+    if (l.consumedUnit !== CARBON_UNIT) continue;
+    // A monthly figure belongs to every window that overlaps its month; a daily one to its day.
+    const inWindow = isMonthGrain(l)
+      ? l.billingPeriod >= fromDay.slice(0, 7) && l.billingPeriod <= toDay.slice(0, 7)
+      : l.chargeDay >= fromDay && l.chargeDay <= toDay;
+    if (!inWindow) continue;
+    const key = blockKey(l);
+    const list = bySource.get(key) ?? [];
     list.push(l);
-    bySource.set(l.source, list);
+    bySource.set(key, list);
   }
   const sources = [...bySource.entries()]
-    .sort(([a], [b]) => sourceRank(a) - sourceRank(b) || codeUnitCompare(a, b))
-    .map(([source, lines]) => blockOf(source, lines));
+    .sort(
+      ([a, la], [b, lb]) =>
+        sourceRank(la[0]?.source ?? a) - sourceRank(lb[0]?.source ?? b) || codeUnitCompare(a, b),
+    )
+    .map(([, lines]) => blockOf(lines[0]?.source ?? "", lines));
   let status: CarbonView["status"] = "ok";
   if (input.configured.length === 0) status = "not_configured";
   else if (sources.length === 0) status = "no_data";

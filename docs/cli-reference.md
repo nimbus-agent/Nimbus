@@ -1323,6 +1323,16 @@ nimbus cost waste --service vantage --json
 
 **Bounds.** Only what the vendor recommends is visible: no cloud inventory is indexed and no resource ids are shown (a recommendation carries only a count of affected resources). The IPC method is `cost.waste` (the whole `cost` namespace is LAN-forbidden; it is not on the desktop allowlist). In the text output, vendor strings are stripped of control and direction-control characters and cut to 200 characters. The `--json` output carries the vendor strings unchanged (JSON escaping covers control characters, not direction-control characters, and nothing is cut), so treat them as untrusted text. Only `http(s)` documentation links are kept, in both outputs.
 
+### `nimbus cost carbon import`
+
+```bash
+nimbus cost carbon import ./watershed-export
+nimbus cost carbon import ./watershed-export --basis market --dry-run
+nimbus cost carbon import --remove watershed:0123456789abcdef
+```
+
+Imports your unzipped Watershed comprehensive footprint export (CSV) as monthly carbon figures (Phase 8 S5a-3) through `cost.carbonImport`, served only to the owner's terminal. The directory is resolved against the current directory; nothing is fetched. The footprint file and the `cloud_usage_and_spend` file are found by their headers; a `.zip` (unzip it first), a `.parquet` file or two candidate files are refused. `--basis` is `location` (default, `ghg_emissions_location_based_kgco2e`) or `market` (`ghg_emissions_market_based`). It prints the import id, the months and lines written, and how many rows were not cloud, did not join, or named a provider other than AWS, Azure or GCP. Re-importing the same export with the same basis writes nothing while the store still holds everything it wrote (an import partly replaced by a later one is applied again); `--remove <importId>` deletes one import. Exits 0 when the import ran (also unchanged or a dry run), 1 on a refusal.
+
 ### `nimbus cost carbon`
 
 ```bash
@@ -1331,7 +1341,7 @@ nimbus cost carbon --since 90d
 nimbus cost carbon --since 7d --json
 ```
 
-The local carbon series (Phase 8 S5a-1 and S5a-2), read from the index through `cost.carbon` (owner-only: the CLI and the desktop; nothing is fetched). `--since` is `7d`, `30d` (default) or `90d`. It prints one block per carbon source (Cloud Carbon Footprint, estimated from usage, with kWh; Climatiq, a spend-based estimate with EXIOBASE factors, no kWh), each with its total kgCO2e, the days with data, the split by provider and the top ten provider/service pairs; the blocks are never added together. Then each carbon source's freshness and sync gap. Carbon figures are estimates, never money, and never part of a cost view. With no carbon source set up (neither CCF nor Climatiq) it prints the `nimbus connector auth cloud_carbon_footprint --api-base <url>` hint and exits 1; otherwise it exits 0, also when the window holds no estimate. `--json` prints the reply as the gateway sent it.
+The local carbon series (Phase 8 S5a-1 to S5a-3), read from the index through `cost.carbon` (owner-only: the CLI and the desktop; nothing is fetched). `--since` is `7d`, `30d` (default) or `90d`. It prints one block per carbon source (Cloud Carbon Footprint, estimated from usage, with kWh; Climatiq, a spend-based estimate with EXIOBASE factors, no kWh), and Watershed, your imported footprint, in monthly figures for each calendar month the window overlaps, never spread to days), each with its total kgCO2e, the days (or months) with data, the split by provider and the top ten provider/service pairs; the blocks are never added together. Then each carbon source's freshness and sync gap. Carbon figures are estimates, never money, and never part of a cost view. With no carbon source set up (no CCF or Climatiq key, no Watershed import) it prints how to set each up and exits 1; otherwise it exits 0, also when the window holds no estimate. `--json` prints the reply as the gateway sent it.
 
 ### `nimbus cost import`
 

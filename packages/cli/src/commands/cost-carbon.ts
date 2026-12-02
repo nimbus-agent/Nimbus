@@ -29,7 +29,9 @@ export interface CostCarbonArgs {
 /** One carbon source's own figures (Phase 8 S5a-2: sources are never summed). */
 type CarbonBlock = {
   source: string;
-  basis: "usage" | "spend";
+  basis: "usage" | "spend" | "footprint";
+  grain: "day" | "month";
+  months: string[];
   note: string;
   totalKgCo2e: number;
   totalKwh: number | null;
@@ -109,7 +111,9 @@ function isBlock(v: unknown): boolean {
   return (
     isObj(v) &&
     isStr(v["source"]) &&
-    (v["basis"] === "usage" || v["basis"] === "spend") &&
+    (v["basis"] === "usage" || v["basis"] === "spend" || v["basis"] === "footprint") &&
+    (v["grain"] === "day" || v["grain"] === "month") &&
+    allOf(v["months"], isStr) &&
     isStr(v["note"]) &&
     isNum(v["totalKgCo2e"]) &&
     isNullableNum(v["totalKwh"]) &&
@@ -132,10 +136,16 @@ function isReply(v: unknown): v is CarbonReply {
 
 const kwhText = (kwh: number | null): string => (kwh === null ? "" : `, ${NUM.format(kwh)} kWh`);
 
+/** Days with data for a daily source; the calendar months for a monthly one (never spread to days). */
+const extentText = (b: CarbonBlock): string =>
+  b.grain === "month"
+    ? `monthly figures for ${b.months.map(clean).join(", ")}`
+    : `${String(b.days)} days with data`;
+
 function blockLines(b: CarbonBlock): string[] {
   return [
     `${clean(b.note)}`,
-    `  ${NUM.format(b.totalKgCo2e)} kgCO2e${kwhText(b.totalKwh)}, ${String(b.days)} days with data`,
+    `  ${NUM.format(b.totalKgCo2e)} kgCO2e${kwhText(b.totalKwh)}, ${extentText(b)}`,
     "  By provider:",
     ...b.byProvider.map(
       (p) => `    ${clean(p.provider)}  ${NUM.format(p.kgCo2e)} kgCO2e${kwhText(p.kwh)}`,
@@ -183,7 +193,10 @@ export async function runCostCarbonWith(
   }
   if (reply.status === "not_configured") {
     sink.out(
-      "No carbon source is set up. Point Nimbus at your Cloud Carbon Footprint API: nimbus connector auth cloud_carbon_footprint --api-base <url>\n",
+      "No carbon source is set up. Use one or more of:\n" +
+        "  nimbus connector auth cloud_carbon_footprint --api-base <url>   (your Cloud Carbon Footprint API)\n" +
+        "  nimbus connector auth climatiq --token <api_key>               (estimates from your own spend)\n" +
+        "  nimbus cost carbon import <dir>                               (your unzipped Watershed export)\n",
     );
     return 1;
   }
