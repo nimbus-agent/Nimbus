@@ -6,6 +6,7 @@ import {
   applyKubernetesConnectorAuth,
 } from "./auth-appliers-cloud.ts";
 import { applyCloudhealthConnectorAuth } from "./auth-appliers-cloudhealth.ts";
+import { applyFlexeraConnectorAuth } from "./auth-appliers-flexera.ts";
 import {
   applyBackstageConnectorAuth,
   applyDatadogConnectorAuth,
@@ -91,6 +92,12 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
   cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
+  flexera: (p, f) =>
+    applyFlexeraConnectorAuth(p, {
+      ...(f.token === undefined ? {} : { token: f.token }),
+      ...(f.flexeraOrgId === undefined ? {} : { orgId: f.flexeraOrgId }),
+      ...(f.flexeraRegion === undefined ? {} : { region: f.flexeraRegion }),
+    }),
   snowflake: (p, f) =>
     applySnowflakeConnectorAuth(p, {
       ...(f.snowflakeAccount === undefined ? {} : { account: f.snowflakeAccount }),

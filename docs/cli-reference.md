@@ -3944,6 +3944,7 @@ nimbus connector auth pagerduty      # API token; --username <email> (or env NIM
 nimbus connector auth grafana        # URL + API token
 nimbus connector auth statsig        # --token <console_api_key> (or NIMBUS_STATSIG_API_KEY); read-only gates, configs and experiments; Vault key statsig.api_key
 nimbus connector auth cloudhealth    # --token <api_key> (or NIMBUS_CLOUDHEALTH_API_KEY); probed against /olap_reports first; a daily sync of CloudHealth's AWS cost report (per account and service, USD) into the cost lines; Vault key cloudhealth.api_key
+nimbus connector auth flexera        # --token <refresh_token> --org-id <id> [--region us|eu|au] (or NIMBUS_FLEXERA_REFRESH_TOKEN); probed (token exchange, then the org's currency) first; a daily sync of Flexera One's cost data per provider, account and service, in the org's currency; Vault keys flexera.refresh_token, flexera.org_id, flexera.region (re-running without --region sets it back to us)
 nimbus connector auth snowflake      # --account <id> --user <name> --private-key-file <rsa_key.p8>; Snowflake usage attribution only (Phase 8 S4b): checked with SELECT CURRENT_USER() before storing; unencrypted RSA key; Vault keys snowflake.account, snowflake.user, snowflake.private_key
 nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https, or http only to `localhost`, `127.0.0.1` or `[::1]`; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL

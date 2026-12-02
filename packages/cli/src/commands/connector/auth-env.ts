@@ -64,6 +64,9 @@ export type ConnectorAuthParams = {
   /** Snowflake key pair (Phase 8 S4b): the account identifier and the PEM read from --private-key-file. */
   snowflakeAccount?: string;
   snowflakePrivateKey?: string;
+  /** Flexera One (Phase 8 S5a-4b): the org id and the region (us, eu or au). */
+  flexeraOrgId?: string;
+  flexeraRegion?: string;
   kubeconfigPath?: string;
   context?: string;
   discordOptIn?: boolean;

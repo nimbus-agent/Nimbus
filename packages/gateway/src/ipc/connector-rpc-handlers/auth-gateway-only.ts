@@ -4,6 +4,7 @@
 
 import { connectorAuthBackstage } from "./auth-backstage.ts";
 import { connectorAuthCloudhealth } from "./auth-cloudhealth.ts";
+import { connectorAuthFlexera } from "./auth-flexera.ts";
 import { connectorAuthSnowflake } from "./auth-snowflake.ts";
 import { connectorAuthStatsig } from "./auth-statsig.ts";
 import type { ConnectorRpcHandlerContext, ConnectorRpcHit } from "./context.ts";
@@ -13,9 +14,11 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   readonly statsig: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly snowflake: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly cloudhealth: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+  readonly flexera: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
 } = {
   backstage: connectorAuthBackstage,
   statsig: connectorAuthStatsig,
   snowflake: connectorAuthSnowflake,
   cloudhealth: connectorAuthCloudhealth,
+  flexera: connectorAuthFlexera,
 };

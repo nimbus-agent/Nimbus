@@ -5,6 +5,7 @@ import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { pickBitbucketCredential } from "./bitbucket-credential.ts";
 import { cloudhealthProbe } from "./cloudhealth-credential-probe.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
+import { flexeraProbe } from "./flexera-credential-probe.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { snowflakeProbe } from "./snowflake-credential-probe.ts";
@@ -115,6 +116,7 @@ export const FULL_CREDENTIAL_PROBES: Partial<
 > = {
   snowflake: snowflakeProbe,
   cloudhealth: cloudhealthProbe,
+  flexera: flexeraProbe,
 };
 
 export function hasCredentialProbe(serviceId: ConnectorServiceId): boolean {

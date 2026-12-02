@@ -32,6 +32,9 @@ export type ConnectorFlags = {
   /** Snowflake key pair (Phase 8 S4b). */
   snowflakeAccount?: string;
   snowflakePrivateKeyFile?: string;
+  /** Flexera One (Phase 8 S5a-4b). */
+  flexeraOrgId?: string;
+  flexeraRegion?: string;
 };
 
 function takeFlagValue(q: string[], flagLabel: string): string {
@@ -141,6 +144,8 @@ const FLAG_ACTIONS: Readonly<Record<string, FlagAction>> = {
   "--datadog-app-key": makeTrimmedAssign("--datadog-app-key", "datadogAppKey"),
   "--datadog-site": makeTrimmedAssign("--datadog-site", "datadogSite"),
   "--account": makeTrimmedAssign("--account", "snowflakeAccount"),
+  "--org-id": makeTrimmedAssign("--org-id", "flexeraOrgId"),
+  "--region": makeTrimmedAssign("--region", "flexeraRegion"),
   "--user": (q, t) => {
     t.username = takeNonEmptyTrimmed(q, "--user");
   },

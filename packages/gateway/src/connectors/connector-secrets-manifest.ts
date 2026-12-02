@@ -35,6 +35,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   snowflake_usage: [],
   databricks_usage: [],
   cloudhealth: ["cloudhealth.api_key"],
+  flexera: ["flexera.refresh_token", "flexera.org_id", "flexera.region"],
   // API token pair first; `username` + `app_password` are the deprecated fallback (Atlassian removed app passwords 2026-07-28).
   bitbucket: [
     "bitbucket.email",
@@ -300,6 +301,8 @@ export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly s
   kubecost: ["kubecost.token", "kubecost.cluster", "kubecost.aggregate"],
   // The MCP connector needs the account plus a token; the key pair is `snowflake_usage`'s (Phase 8 S4b).
   snowflake: ["snowflake.user", "snowflake.private_key"],
+  // Absent means `us` (Phase 8 S5a-4b).
+  flexera: ["flexera.region"],
 };
 
 /** The manifest keys a credential for `service` must hold: the full list minus the optional keys. */

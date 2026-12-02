@@ -31,6 +31,7 @@ export const COST_SYNC_SERVICES: ReadonlySet<string> = new Set([
   "snowflake_usage",
   "databricks_usage",
   "cloudhealth",
+  "flexera",
 ]);
 
 export interface CostSyncCapabilities {

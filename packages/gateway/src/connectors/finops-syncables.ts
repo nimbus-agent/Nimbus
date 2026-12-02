@@ -36,6 +36,7 @@ import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
 import { createCloudhealthSyncable } from "./cloudhealth-sync.ts";
 import { createDatabricksUsageSyncable } from "./databricks-usage-sync.ts";
+import { createFlexeraSyncable } from "./flexera-sync.ts";
 import { createGcpBillingCostSyncable } from "./gcp-billing-cost-sync.ts";
 import { createGithubBillingCostSyncable } from "./github-billing-cost-sync.ts";
 import { createGitlabCostSyncable } from "./gitlab-cost-sync.ts";
@@ -92,6 +93,8 @@ export function registerFinopsSyncables(
   scheduler.register(createAnthropicCostSyncable());
   // Phase 8 S5a-4: CloudHealth's daily AWS cost report (a cost platform; the view's overlap rule applies).
   scheduler.register(createCloudhealthSyncable());
+  // Phase 8 S5a-4b: Flexera One's cost data (a cost platform; the view's overlap rule applies).
+  scheduler.register(createFlexeraSyncable());
   scheduler.register(
     createGitlabCostSyncable({ gitlab: finops?.gitlab ?? (() => DEFAULT_COST_GITLAB_CONFIG) }),
   );

@@ -271,6 +271,7 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   backstage: "--api-base <url> --token <token>",
   statsig: "--token <console_api_key>",
   cloudhealth: "--token <api_key>",
+  flexera: "--token <refresh_token> --org-id <id>",
   discord: "--token <bot_token> --enable",
   datadog: "--datadog-api-key <api_key> --datadog-app-key <app_key>",
   kubernetes: "--kubeconfig <path>",
