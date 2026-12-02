@@ -14,6 +14,7 @@ import {
   type ReplaceCostLinesResult,
   type RepriceCostLinesResult,
   readCostLinesForAccountMonth,
+  readProvidersForAccountMonth,
   replaceCostLines,
   repriceCostLines,
 } from "./cost-line-store.ts";
@@ -105,6 +106,15 @@ export function readOwnSyncedCostLines(
   target: CostSyncTarget,
 ): CostLine[] {
   return readCostLinesForAccountMonth(db, source, target);
+}
+
+/** The providers `source` stores lines for in one (billing account, month): what a restatement must clear. */
+export function readOwnSyncedProviders(
+  db: Database,
+  source: string,
+  target: { readonly billingAccountId: string; readonly month: string },
+): string[] {
+  return readProvidersForAccountMonth(db, source, target);
 }
 
 /** Price `source`'s own stored lines again with `rates` (a changed rate or currency; no API call). */

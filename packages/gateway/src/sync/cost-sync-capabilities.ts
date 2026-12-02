@@ -12,6 +12,7 @@ import {
   type CostSyncTarget,
   ingestSyncedCostLines,
   readOwnSyncedCostLines,
+  readOwnSyncedProviders,
   repriceSyncedCostLines,
 } from "../finops/cost-sync-intake.ts";
 import { loadSchedulerState } from "./scheduler-store.ts";
@@ -45,6 +46,14 @@ export interface CostSyncCapabilities {
   ): ReplaceCostLinesResult;
   /** THIS service's stored lines of one (provider, billing account, month): what a delta sync builds on. */
   readOwnCostLinesForMonth(target: CostSyncTarget): CostLine[];
+  /**
+   * The providers THIS service stores lines for in one (billing account, month). A multi-provider source (a cost
+   * platform) clears a provider that disappeared on restatement from this, never from a cursor a full sync resets.
+   */
+  readOwnCostProvidersForMonth(target: {
+    readonly billingAccountId: string;
+    readonly month: string;
+  }): string[];
   /** Prices THIS service's stored lines again from their quantity and `rate_key` (a changed rate; no API call). */
   repriceOwnCostLines(rates: CostRates): RepriceCostLinesResult;
 }
@@ -52,6 +61,7 @@ export interface CostSyncCapabilities {
 const COST_CAPABILITY_NAMES = [
   "replaceCostLinesForMonth",
   "readOwnCostLinesForMonth",
+  "readOwnCostProvidersForMonth",
   "repriceOwnCostLines",
 ] as const;
 
@@ -77,6 +87,10 @@ export function buildCostSyncCapabilities(db: Database, serviceId: string): Cost
     readOwnCostLinesForMonth: (target) => {
       allowed("readOwnCostLinesForMonth");
       return readOwnSyncedCostLines(db, serviceId, target);
+    },
+    readOwnCostProvidersForMonth: (target) => {
+      allowed("readOwnCostProvidersForMonth");
+      return readOwnSyncedProviders(db, serviceId, target);
     },
     repriceOwnCostLines: (rates) => {
       allowed("repriceOwnCostLines");

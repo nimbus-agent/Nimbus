@@ -3,18 +3,18 @@
 // Per run (`runCostAccounts` over the one org): exchange the refresh token, read the org's currency
 // (`settings/currency_code`) and its top-level billing centres (`billing_centers?view=allocation_table`), once,
 // lazily, so a retry keeps the cursor's earlier gaps; then per month `POST costs/aggregated` (vendor,
-// vendor_account, vendor_account_name, service; the two unblended metrics; daily; limit 100000). Every request goes
-// through `fetchSameOriginOnly` to the region's fixed hosts. The rows are mapped whole by `finops/flexera-lines.ts`
-// and written per canonical provider through `replaceCostLinesForMonth` (D24); a provider the cursor recorded for the
-// month and absent now is written `[]` so restated-away lines go. Stated bound: documentation-verified only.
-
+// vendor_account, vendor_account_name, service; the two unblended metrics; daily; limit 100000). A reply at the limit
+// may be cut short, so that month is read again in weekly windows; a week still at the limit is a month gap. Every
+// request goes through `fetchSameOriginOnly` to the region's fixed hosts with a deadline. The rows are mapped whole by
+// `finops/flexera-lines.ts` and each provider's lines for the month are replaced through `replaceCostLinesForMonth`
+// (D24); a provider the STORE holds for the month and absent now is written `[]` (restatement), so a cursor reset never
+// leaves stale lines. Stated bound: documentation-verified only.
 import {
   COST_SYNC_CURSOR_PREFIXES,
-  type CostSyncCursor,
   decodeCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
-import { mapFlexeraRows } from "../finops/flexera-lines.ts";
+import { FLEXERA_ROW_LIMIT, mapFlexeraRows } from "../finops/flexera-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import {
@@ -26,23 +26,29 @@ import {
   parseFlexeraRegion,
 } from "./_lib/flexera-token.ts";
 import { aiCostEndDay } from "./ai-cost-sync.ts";
-import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
+import { type CostMonthOutcome, runCostAccounts } from "./cost-month-sync.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 const PREFIX = COST_SYNC_CURSOR_PREFIXES.flexera;
 const DAY_MS = 86_400_000;
 const REQUEST_TIMEOUT_MS = 120_000;
 const ISO_CURRENCY = /^[A-Z]{3}$/;
+const WEEK_DAYS = 7;
 
 export const FLEXERA_GAPS = {
   access:
     "Flexera refused the request; check the user's Flexera One roles and run nimbus connector auth flexera again",
   refresh: FLEXERA_REFRESH_REFUSED,
+  tokenUnreadable: "Flexera's login reply could not be read; check the region (--region us|eu|au)",
   settings:
     "the stored Flexera org id or region is not valid; run nimbus connector auth flexera again",
   currency: "Flexera did not report the org's currency, so no cost could be priced",
   centers: "Flexera reported no top-level billing centre for this org",
   refused: (status: number) => `Flexera refused the cost request (HTTP ${String(status)})`,
+  unreadable: (month: string) =>
+    `Flexera's ${month} cost reply could not be read; that month was not updated`,
+  limit: (month: string) =>
+    `Flexera returned ${String(FLEXERA_ROW_LIMIT)} rows for a week of ${month}, the request's limit, so it may be cut short; that month was not updated`,
 } as const;
 
 export type FlexeraSyncOptions = {
@@ -68,6 +74,12 @@ interface Run {
   readonly timeoutMs: number;
 }
 
+type ApiReply =
+  | { kind: "json"; value: unknown }
+  | { kind: "status"; status: number }
+  | { kind: "unreadable" }
+  | { kind: "retry" };
+
 /** A JSON request to the region's API host; a failed request, 429 or 5xx is a retry, never a gap. */
 async function api(
   run: Run,
@@ -75,9 +87,7 @@ async function api(
   path: string,
   version: string,
   body?: unknown,
-): Promise<
-  { kind: "json"; value: unknown } | { kind: "status"; status: number } | { kind: "retry" }
-> {
+): Promise<ApiReply> {
   await run.ctx.rateLimiter.acquire("flexera");
   let res: Response;
   let text: string;
@@ -111,7 +121,7 @@ async function api(
   try {
     return { kind: "json", value: JSON.parse(text) };
   } catch {
-    return { kind: "status", status: res.status };
+    return { kind: "unreadable" };
   }
 }
 
@@ -119,6 +129,18 @@ const statusGap = (status: number): CostMonthOutcome =>
   status === 401 || status === 403
     ? { kind: "gap", reason: FLEXERA_GAPS.access }
     : { kind: "gap", reason: FLEXERA_GAPS.refused(status) };
+
+const field = (v: unknown, key: string): unknown =>
+  v !== null && typeof v === "object" ? (v as Record<string, unknown>)[key] : undefined;
+
+function topLevelCenters(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v
+    .filter((c): c is Record<string, unknown> => c !== null && typeof c === "object")
+    .filter((c) => c["parent_id"] === null || c["parent_id"] === undefined)
+    .map((c) => c["id"])
+    .filter((id): id is string => typeof id === "string" && id !== "");
+}
 
 /** Token, currency and top-level billing centres: the run's pre-flight, read once. */
 async function preflight(run: Run, refreshToken: string): Promise<Ready | CostMonthOutcome> {
@@ -130,7 +152,7 @@ async function preflight(run: Run, refreshToken: string): Promise<Ready | CostMo
   );
   if (t.kind === "refused") return { kind: "gap", reason: FLEXERA_GAPS.refresh };
   if (t.kind === "retry") return { kind: "retry" };
-  if (t.kind === "unreadable") return { kind: "gap", reason: FLEXERA_GAPS.refresh };
+  if (t.kind === "unreadable") return { kind: "gap", reason: FLEXERA_GAPS.tokenUnreadable };
   const org = encodeURIComponent(run.orgId);
   const cur = await api(
     run,
@@ -139,14 +161,12 @@ async function preflight(run: Run, refreshToken: string): Promise<Ready | CostMo
     "0.1",
   );
   if (cur.kind === "retry") return cur;
-  const code =
-    cur.kind === "json" && cur.value !== null && typeof cur.value === "object"
-      ? (cur.value as Record<string, unknown>)["value"]
-      : undefined;
   if (cur.kind === "status" && (cur.status === 401 || cur.status === 403))
     return statusGap(cur.status);
-  if (typeof code !== "string" || !ISO_CURRENCY.test(code))
+  const code = cur.kind === "json" ? field(cur.value, "value") : undefined;
+  if (typeof code !== "string" || !ISO_CURRENCY.test(code)) {
     return { kind: "gap", reason: FLEXERA_GAPS.currency };
+  }
   const bc = await api(
     run,
     t.accessToken,
@@ -155,31 +175,22 @@ async function preflight(run: Run, refreshToken: string): Promise<Ready | CostMo
   );
   if (bc.kind === "retry") return bc;
   if (bc.kind === "status") return statusGap(bc.status);
-  const centers = Array.isArray(bc.value)
-    ? bc.value
-        .filter((c): c is Record<string, unknown> => c !== null && typeof c === "object")
-        .filter((c) => c["parent_id"] === null || c["parent_id"] === undefined)
-        .map((c) => c["id"])
-        .filter((id): id is string => typeof id === "string" && id !== "")
-    : [];
+  const centers = bc.kind === "json" ? topLevelCenters(bc.value) : [];
   if (centers.length === 0) return { kind: "gap", reason: FLEXERA_GAPS.centers };
   return { kind: "ready", token: t.accessToken, currency: code, centers };
 }
 
-/** The cursor's provider map for one org, copied so a run's writes update it in place. */
-function providerState(prev: CostSyncCursor, orgId: string): Map<string, Set<string>> {
-  const months = own(prev.providersByScope ?? {}, orgId) ?? {};
-  return new Map(Object.entries(months).map(([m, list]) => [m, new Set(list)]));
-}
+const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
 
-async function syncMonth(
+/** The rows of one `[start, end)` window, or the outcome that stops the month. */
+async function windowRows(
   run: Run,
   ready: Ready,
   month: string,
-  nowMs: number,
-  providers: Map<string, Set<string>>,
-): Promise<CostMonthOutcome> {
-  const end = aiCostEndDay(month, nowMs);
+  start: string,
+  end: string,
+): Promise<unknown[] | CostMonthOutcome> {
   const res = await api(
     run,
     ready.token,
@@ -190,31 +201,59 @@ async function syncMonth(
       metrics: ["cost_nonamortized_unblended_adj", "cost_amortized_unblended_adj"],
       billing_center_ids: ready.centers,
       granularity: "day",
-      start_at: `${month}-01`,
+      start_at: start,
       end_at: end,
       filter: null,
-      limit: 100_000,
+      limit: FLEXERA_ROW_LIMIT,
     },
   );
   if (res.kind === "retry") return res;
   if (res.kind === "status") return statusGap(res.status);
-  const rows =
-    res.value !== null && typeof res.value === "object"
-      ? (res.value as Record<string, unknown>)["rows"]
-      : undefined;
+  const rows = res.kind === "json" ? field(res.value, "rows") : undefined;
+  if (!Array.isArray(rows)) return { kind: "month_gap", reason: FLEXERA_GAPS.unreadable(month) };
+  return rows;
+}
+
+/** The month's rows: one request, or weekly windows when one request reaches the row limit. */
+async function monthRows(
+  run: Run,
+  ready: Ready,
+  month: string,
+  end: string,
+): Promise<unknown[] | CostMonthOutcome> {
+  const whole = await windowRows(run, ready, month, `${month}-01`, end);
+  if (!Array.isArray(whole) || whole.length < FLEXERA_ROW_LIMIT) return whole;
+  const rows: unknown[] = [];
+  for (let start = `${month}-01`; start < end; start = addDays(start, WEEK_DAYS)) {
+    const stop = addDays(start, WEEK_DAYS) < end ? addDays(start, WEEK_DAYS) : end;
+    const week = await windowRows(run, ready, month, start, stop); // NOSONAR S9382: windows are sequential, one request at a time
+    if (!Array.isArray(week)) return week;
+    if (week.length >= FLEXERA_ROW_LIMIT)
+      return { kind: "month_gap", reason: FLEXERA_GAPS.limit(month) };
+    rows.push(...week);
+  }
+  return rows;
+}
+
+async function syncMonth(
+  run: Run,
+  ready: Ready,
+  month: string,
+  nowMs: number,
+): Promise<CostMonthOutcome> {
+  const rows = await monthRows(run, ready, month, aiCostEndDay(month, nowMs));
+  if (!Array.isArray(rows)) return rows;
   const today = new Date(nowMs).toISOString().slice(0, 10);
   const mapped = mapFlexeraRows(rows, { month, today, currency: ready.currency, orgId: run.orgId });
   if (!mapped.ok) return { kind: "month_gap", reason: mapped.reason };
-  const stored = providers.get(month) ?? new Set<string>();
-  const targets = new Set([...mapped.byProvider.keys(), ...stored]);
+  const stored = run.ctx.readOwnCostProvidersForMonth({ billingAccountId: run.orgId, month });
+  const targets = [...new Set([...mapped.byProvider.keys(), ...stored])].sort();
   let lines = 0;
   let failed = false;
-  for (const provider of [...targets].sort()) {
+  for (const provider of targets) {
     const list = mapped.byProvider.get(provider) ?? [];
     try {
       run.ctx.replaceCostLinesForMonth({ provider, billingAccountId: run.orgId, month }, list);
-      if (list.length > 0) stored.add(provider);
-      else stored.delete(provider);
       lines += list.length;
     } catch (e) {
       failed = true;
@@ -224,22 +263,7 @@ async function syncMonth(
       );
     }
   }
-  if (stored.size > 0) providers.set(month, stored);
-  else providers.delete(month);
   return failed ? { kind: "retry" } : { kind: "ok", lines, bytes: 0 };
-}
-
-function withProviders(
-  c: CostSyncCursor,
-  orgId: string,
-  providers: Map<string, Set<string>>,
-): CostSyncCursor {
-  const months = Object.fromEntries([...providers].map(([m, s]) => [m, [...s].sort()]));
-  const others = Object.fromEntries(
-    Object.entries(c.providersByScope ?? {}).filter(([scope]) => scope !== orgId),
-  );
-  const all = Object.keys(months).length === 0 ? others : { ...others, [orgId]: months };
-  return { ...c, ...(Object.keys(all).length === 0 ? {} : { providersByScope: all }) };
 }
 
 export function createFlexeraSyncable(options: FlexeraSyncOptions = {}): Syncable {
@@ -258,7 +282,7 @@ export function createFlexeraSyncable(options: FlexeraSyncOptions = {}): Syncabl
       }
       const region = parseFlexeraRegion(await ctx.getSecret("region"));
       if (region === null || !FLEXERA_ORG_ID_RE.test(orgId)) {
-        const next: CostSyncCursor = { ...prev, gaps: { flexera: FLEXERA_GAPS.settings } };
+        const next = { ...prev, gaps: { flexera: FLEXERA_GAPS.settings } };
         return syncPassCursorSuccess(t0, 0, encodeCostSyncCursor(PREFIX, next), 0);
       }
       const run: Run = {
@@ -269,19 +293,17 @@ export function createFlexeraSyncable(options: FlexeraSyncOptions = {}): Syncabl
         timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
       };
       const nowMs = (options.now ?? Date.now)();
-      const providers = providerState(prev, orgId);
       let ready: Promise<Ready | CostMonthOutcome> | undefined;
       const result = await runCostAccounts(prev, [orgId], nowMs, async (_org, month) => {
         ready ??= preflight(run, refresh);
         const pre = await ready;
         if (pre.kind !== "ready") return pre;
-        return syncMonth(run, pre, month, nowMs, providers);
+        return syncMonth(run, pre, month, nowMs);
       });
-      const next = withProviders(result.cursor, orgId, providers);
       return syncPassCursorSuccess(
         t0,
         result.bytes,
-        encodeCostSyncCursor(PREFIX, next),
+        encodeCostSyncCursor(PREFIX, result.cursor),
         result.lines,
       );
     },

@@ -143,14 +143,15 @@ describe("the Flexera One cost sync (Phase 8 S5a-4b)", () => {
     expect(f.seen[1]?.url.startsWith("https://api.optima-eu.flexeraeng.com/")).toBe(true);
   });
 
-  test("lines are written per provider in the org's currency and recorded in the cursor", async () => {
-    const { decoded } = await run(
-      flexera((m) => json({ rows: [row(`${m}-02`), row(`${m}-02`, "Google Cloud")] })),
-    );
+  test("lines are written per provider in the org's currency and scope", async () => {
+    await run(flexera((m) => json({ rows: [row(`${m}-02`), row(`${m}-02`, "Google Cloud")] })));
     expect(stored().every((l) => l.currency === "EUR" && l.billingAccountId === ORG)).toBe(true);
-    expect(decoded.providersByScope).toEqual({
-      [ORG]: { "2026-10": ["aws", "gcp"], "2026-11": ["aws", "gcp"] },
-    });
+    expect([...new Set(stored().map((l) => `${l.billingPeriod}:${l.provider}`))].sort()).toEqual([
+      "2026-10:aws",
+      "2026-10:gcp",
+      "2026-11:aws",
+      "2026-11:gcp",
+    ]);
   });
 
   test("a provider absent on restatement is cleared with []", async () => {
@@ -162,27 +163,7 @@ describe("the Flexera One cost sync (Phase 8 S5a-4b)", () => {
       first.cursor,
     );
     expect(stored().some((l) => l.provider === "gcp")).toBe(false);
-    expect(second.decoded.providersByScope?.[ORG]?.["2026-11"]).toEqual(["aws"]);
-  });
-
-  test("a failed [] clear keeps the provider in the cursor, which survives the retry", async () => {
-    const first = await run(
-      flexera((m) => json({ rows: [row(`${m}-02`), row(`${m}-02`, "GCP")] })),
-    );
-    const c = ctx();
-    const real = c.replaceCostLinesForMonth;
-    const failing = ctx({
-      replaceCostLinesForMonth: (t, lines) => {
-        if (t.provider === "gcp") throw new Error("refused");
-        return real(t, lines);
-      },
-    } as Partial<SyncContext>);
-    const second = await run(
-      flexera((m) => json({ rows: [row(`${m}-02`)] })),
-      first.cursor,
-      failing,
-    );
-    expect(second.decoded.providersByScope?.[ORG]?.["2026-11"]).toEqual(["aws", "gcp"]);
+    expect(second.decoded.gaps).toEqual({});
   });
 
   test("100000 rows are a month gap and nothing is written for that month", async () => {

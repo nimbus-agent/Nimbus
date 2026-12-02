@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { FLEXERA_ROW_LIMIT, mapFlexeraRows } from "./flexera-lines.ts";
+import { mapFlexeraRows } from "./flexera-lines.ts";
 
 const ARGS = { month: "2026-10", today: "2026-11-05", currency: "EUR", orgId: "12345" };
 
@@ -82,13 +82,7 @@ describe("mapFlexeraRows (Phase 8 S5a-4b)", () => {
     expect(r.ok).toBe(false);
   });
 
-  test("rows at the limit are treated as truncated; a non-array is refused", () => {
-    const many = Array.from({ length: FLEXERA_ROW_LIMIT }, () => row());
-    expect(mapFlexeraRows(many, ARGS)).toEqual({
-      ok: false,
-      reason:
-        "Flexera returned 100000 rows for 2026-10, the request's limit, so the month may be cut short; it was not updated",
-    });
+  test("a non-array is refused", () => {
     expect(mapFlexeraRows({ rows: [] }, ARGS).ok).toBe(false);
   });
 

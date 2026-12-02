@@ -127,4 +127,24 @@ describe("connector.auth flexera (Phase 8 S5a-4b)", () => {
     await expect(handleConnectorAuth(ctx)).rejects.toThrow();
     expect(store.size).toBe(0);
   });
+
+  test("a failure on the org id restores a stored region and the old token (final review)", async () => {
+    const seq: string[] = [];
+    const store = new Map([
+      ["flexera.refresh_token", "old-rt"],
+      ["flexera.org_id", "old-org"],
+      ["flexera.region", "eu"],
+    ]);
+    const { ctx } = ctxFor(
+      { token: "new-rt", flexeraOrgId: "new-org", flexeraRegion: "au" },
+      seq,
+      { kind: "valid" },
+      store,
+      "flexera.org_id",
+    );
+    await expect(handleConnectorAuth(ctx)).rejects.toThrow("vault write failed");
+    expect(store.get("flexera.refresh_token")).toBe("old-rt");
+    expect(store.get("flexera.org_id")).toBe("old-org");
+    expect(store.get("flexera.region")).toBe("eu");
+  });
 });

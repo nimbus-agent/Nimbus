@@ -1,7 +1,7 @@
 // Phase 8 S5a-4b: one month of Flexera One's `costs/aggregated` rows (dimensions vendor, vendor_account,
 // vendor_account_name, service; the non-amortized and amortized unblended metrics; daily) as cost lines, grouped by
 // canonical provider. Pure (D48). Fail closed: one row that does not match the documented shape leaves the whole
-// month unmapped, and a row set at the request's limit is treated as cut short.
+// month unmapped. The sync handles the request's row limit (`FLEXERA_ROW_LIMIT`).
 
 import type { CostLine } from "./cost-line.ts";
 import { canonicalProvider } from "./provider-alias.ts";
@@ -103,12 +103,6 @@ export function mapFlexeraRows(
   },
 ): FlexeraMap {
   if (!Array.isArray(rows)) return { ok: false, reason: "Flexera's cost reply has no rows" };
-  if (rows.length >= FLEXERA_ROW_LIMIT) {
-    return {
-      ok: false,
-      reason: `Flexera returned ${String(FLEXERA_ROW_LIMIT)} rows for ${args.month}, the request's limit, so the month may be cut short; it was not updated`,
-    };
-  }
   // Rows sharing a grain (two vendor names for one provider, or one account twice) are summed, never stored twice.
   const merged = new Map<string, CostLine>();
   for (const r of rows) {

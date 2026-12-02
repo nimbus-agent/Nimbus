@@ -307,6 +307,22 @@ export function readCostLinesForAccountMonth(
   return rows.map(rowToLine);
 }
 
+/** The providers `source` stores lines for in one (billing account, month), sorted. Read only. */
+export function readProvidersForAccountMonth(
+  db: Database,
+  source: string,
+  target: { readonly billingAccountId: string; readonly month: string },
+): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT provider FROM cost_line
+        WHERE source = ? AND billing_account_id = ? AND billing_period = ?
+        ORDER BY provider`,
+    )
+    .all(source, target.billingAccountId, target.month) as { provider: string }[];
+  return rows.map((r) => r.provider);
+}
+
 export interface RepriceCostLinesResult {
   /** Lines priced again (their cost, currency or priced flag may be unchanged). */
   readonly repriced: number;
