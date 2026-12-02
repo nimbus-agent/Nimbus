@@ -528,7 +528,7 @@ The published installers above bundle everything; these apply only if you build 
 
 ### Required on every platform
 
-- **[Bun v1.2+](https://bun.sh/docs/installation)** — runtime, package manager, test runner. Verify with `bun --version`.
+- **[Bun v1.4+](https://bun.sh/docs/installation)** — runtime, package manager, test runner. Verify with `bun --version`.
 - **Git** — for cloning the repo and the build's git-info embedding.
 - **A C++ build toolchain** — needed for the rare native dep that has no prebuilt binary for your platform.
   - Windows: [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and Visual Studio Build Tools (Desktop development with C++ workload).
@@ -827,7 +827,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 
 | Layer | Technology |
 |---|---|
-| **Runtime** | [Bun v1.2+](https://bun.sh) — native TypeScript, fast startup, built-in SQLite |
+| **Runtime** | [Bun v1.4+](https://bun.sh) — native TypeScript, fast startup, built-in SQLite |
 | **Language** | TypeScript 7.x strict mode |
 | **Agent Framework** | [Mastra](https://mastra.ai) — structured agents, tool registration, workflow orchestration |
 | **Integration Protocol** | [Model Context Protocol](https://modelcontextprotocol.io) — all connectors speak MCP; Engine never calls cloud APIs directly |
