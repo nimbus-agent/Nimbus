@@ -166,7 +166,7 @@ async function postBatch(
   // gap (never re-sent for the same input), and an unreadable 429 still backs off.
   try {
     body =
-      res.ok || res.status === 400 || res.status === 429
+      res.ok || res.status === 400 || res.status === 422 || res.status === 429
         ? ((await res.json()) as unknown)
         : undefined;
   } catch {
@@ -191,6 +191,10 @@ async function postBatch(
     return { kind: "stop", outcome: { kind: "retry" } };
   }
   if (res.status >= 500) return { kind: "stop", outcome: { kind: "retry" } };
+  // Only a refused input (400, 422) is recorded; any other non-2xx was not billed and is retried.
+  if (!res.ok && res.status !== 400 && res.status !== 422) {
+    return { kind: "stop", outcome: { kind: "retry" } };
+  }
   if (!res.ok) {
     const reason = CLIMATIQ_GAPS.refused(errorCodeOf(body));
     return { kind: "stop", outcome: { kind: "month_gap", reason }, record: reason };

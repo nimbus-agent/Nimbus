@@ -328,4 +328,20 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
     await run(none.fetch);
     expect(none.seen).toHaveLength(0);
   });
+
+  test("CodeRabbit: only a 400 or 422 is a recorded gap; any other non-2xx retries with nothing recorded", async () => {
+    spend("EC2", 30);
+    const status = (s: number) =>
+      climatiq(() => new Response(JSON.stringify({ error_code: "invalid_input" }), { status: s }))
+        .fetch;
+    for (const s of [404, 408, 409, 413]) {
+      const r = await run(status(s));
+      expect(r.cursor.pending["climatiq"]).toContain("2026-11");
+      expect(r.cursor.inputHash).toBeUndefined();
+    }
+    for (const s of [400, 422]) {
+      const r = await run(status(s));
+      expect(r.cursor.inputHash?.["2026-11"]?.gap).toContain("invalid_input");
+    }
+  });
 });

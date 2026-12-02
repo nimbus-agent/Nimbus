@@ -127,4 +127,15 @@ describe("readCostViewSpendForMonth (Phase 8 S5a-2)", () => {
       error: "bad rule",
     });
   });
+
+  test("CodeRabbit: the same lines stored in another order give the same sums, to the last bit", () => {
+    const amounts = [0.1, 0.2, 0.3];
+    const mk = (order: number[]) =>
+      order.map((i) => line({ resourceId: `r${String(i)}`, billedCost: amounts[i] ?? 0 }));
+    store(mk([0, 1, 2]));
+    const a = readCostViewSpendForMonth(db, cfg, "2026-11", NOW);
+    store(mk([2, 1, 0]));
+    const b = readCostViewSpendForMonth(db, cfg, "2026-11", NOW);
+    expect(b).toEqual(a);
+  });
 });

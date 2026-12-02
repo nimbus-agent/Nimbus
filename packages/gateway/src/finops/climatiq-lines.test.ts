@@ -110,3 +110,16 @@ describe("climatiqLines (Phase 8 S5a-2)", () => {
     ]);
   });
 });
+
+describe("CodeRabbit on #2287", () => {
+  test("a group whose credits cancel its charges is skipped despite float residue; a real small charge is kept", () => {
+    const { groups, skipped } = climatiqGroups([
+      row({ chargeDay: "2026-11-03", amount: 0.1 }),
+      row({ chargeDay: "2026-11-04", amount: 0.2 }),
+      row({ chargeDay: "2026-11-05", amount: -0.3 }),
+      row({ serviceName: "S3", amount: 0.01 }),
+    ]);
+    expect(groups.map((g) => g.serviceName)).toEqual(["S3"]);
+    expect(skipped).toBe(1);
+  });
+});

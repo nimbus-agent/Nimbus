@@ -13,6 +13,9 @@ import { CARBON_UNIT } from "./carbon-lines.ts";
 import type { CostLine } from "./cost-line.ts";
 import type { CostSpendRow } from "./cost-spend-read.ts";
 
+/** Money is compared and sent to a millionth of a unit, so float residue is never a charge. */
+const MONEY_SCALE = 1_000_000;
+
 export const CLIMATIQ_SOURCE = "climatiq";
 /** The one billing scope every Climatiq line carries. */
 export const CLIMATIQ_SCOPE = "climatiq";
@@ -60,11 +63,13 @@ export function climatiqGroups(rows: readonly CostSpendRow[]): {
       .filter(([, spend]) => spend > 0)
       .map(([chargeDay, spend]) => ({ chargeDay, spend }))
       .sort((x, y) => codeUnitCompare(x.chargeDay, y.chargeDay));
-    if (!(a.money > 0) || days.length === 0) {
+    // Credits that cancel the charges leave float residue (0.1 + 0.2 - 0.3 is about 5.6e-17): round it away first.
+    const money = Math.round(a.money * MONEY_SCALE) / MONEY_SCALE;
+    if (!(money > 0) || days.length === 0) {
       skipped += 1;
       continue;
     }
-    groups.push({ ...a.g, money: a.money, days });
+    groups.push({ ...a.g, money, days });
   }
   groups.sort(
     (x, y) =>

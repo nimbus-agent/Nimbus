@@ -37,7 +37,17 @@ export function readCostViewSpendForMonth(
   const input = gatherCostViewInput(db, cfg, range, nowMs);
   if (input.configError !== null) return { ok: false, error: input.configError };
   const sums = new Map<string, { row: Omit<CostSpendRow, "amount">; amount: number }>();
-  for (const l of input.lines) {
+  // Summed in one canonical order, so the same lines stored in another order give the same sums to the last bit
+  // (the sums feed the month's input hash, and a changed hash would re-bill an unchanged month).
+  const ordered = [...input.lines].sort(
+    (a, b) =>
+      codeUnitCompare(a.provider, b.provider) ||
+      codeUnitCompare(a.serviceName, b.serviceName) ||
+      codeUnitCompare(a.currency, b.currency) ||
+      codeUnitCompare(a.chargeDay, b.chargeDay) ||
+      a.billedCost - b.billedCost,
+  );
+  for (const l of ordered) {
     if (l.chargeDay < range.fromDay || l.chargeDay > range.toDay || l.priced === false) continue;
     const key = JSON.stringify([l.provider, l.serviceName, l.currency, l.chargeDay]);
     const s = sums.get(key);
