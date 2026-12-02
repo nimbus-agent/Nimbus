@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796167764043,
+  "lastUpdate": 1796170813855,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "cc25fbe0202d6c8c553d767f22d29a25d8583ef3",
-          "message": "docs: close Spine S2, tidy the roadmap and re-home pre-S3 leftovers (pre-S3 B) (#1644)\n\nPre-S3 item B. Docs only: no code, no migration, no new invariant, no\nnew egress class.\n\n## What this records\n\n- **Spine S2 is closed (2026-08-21 → 2026-10-10).** Its record moves\nfrom `docs/roadmap.md` § Active to § Shipped, directly after S1's, under\na status line in S1's shape. The line says what shipped: the six spine\ncapabilities, plus user MCP servers, the v0.1.1 CLI batch and the\non-call pushed brief, all from the same window. It also says where each\ndeferral went.\n- **§ Active is now \"Pre-S3 close-out\".** A, D and C are merged and this\nPR is B. What remains is E, an OS notification backend: today every\ntoast is dropped and records `skipped`. S3 (Open Surface) opens after E\nand keeps its spine-row scope until a leaner one is chosen.\n- **Current-slot drift fixed everywhere it appeared:**\n- the roadmap's Contents, status lines, spine table, and the Phase 6 and\nS1 clauses;\n- `CLAUDE.md` / `GEMINI.md` (line 8 only; it is still byte-identical\nbetween them);\n  - the `nimbus-architecture` skill;\n  - `docs/README.md`;\n- `docs/SECURITY.md`, which still named **S1** as the current slot, two\nslots behind.\n\n  Links that used `#active` to mean \"S2\" now point at `#spine-s2`.\n- **Counts reconciled.** The roadmap said \"5 of 5 rows\" and also \"six\ncheckboxes\", while everything else said six capabilities. It now says\nsix spine capabilities; the Zoom deferral and the user-MCP row are\nlisted but not counted. The lockoff history now runs to the seventh\nname, `user_mcp_model_access`.\n- **Checkboxes ticked, each checked against code or git history:**\n- Phase 14: browser automation, HITL on every execution, runtime tool\ngeneration and tool persistence (both with notes on the shape that\nactually shipped), and the org-level lockoff.\n- Phase 17: pushed incident brief. Approve-from-push is split into its\nown open row.\n  - Phase 4: third-party upgrades (#1597).\n- **Left open, with notes added:**\n  - the exec runner: Bun only, no Deno;\n- the image and video input rows: captions, transcripts and frames\nshipped; entity extraction, OCR and diarization did not;\n- release-please: `version.ts` has been bumped by release-please since\n#762; only `packages/gateway/package.json` is still hand-edited.\n- **Phase 10's \"Phase 3 proactive anomaly detection\" dependency\ncorrected.** Only `AnomalyDetectorStub` exists. It computes a rolling\nz-score that is only logged, with no baseline learning and no user\nnotification.\n- **Re-homed leftovers.** Each source row keeps its text and gains a\ndated \"→ re-homed to …\" link, and the destination gains the item.\n\n  | Destination | Items |\n  |---|---|\n| New **Carried into S4** list under the spine table | model access to\ngenerated tools / computer use (F, below); user-MCP write grants;\nanomaly user notifications; ChatOps watcher notifications; team-owned\nworkflow pipelines (the S4 row had dropped this); workflow branching;\n`nimbus pre-mortem`'s limits |\n| New **Carried into S5** list | full IaC drift; RUM connectors and the\nweb-vitals watcher; Bedrock/SigV4 and a local OpenAI-compatible runtime\n|\n| Phase 9.5 | extensions actually running (install verifies them, but\nnothing ever starts them); ratings and reviews |\n| Phase 9.7 Wave 4 | mobile release writes (TestFlight, Firebase App\nDistribution, Codemagic) |\n| Phase 12 | cross-gateway audit identity subject\n(`resolveIdentitySubject` is set only by tests) |\n| Phase 13 | the Linux and macOS/Windows `invokeInstaller` (the old\n\"(Phase 13 entry)\" pointer pointed at nothing); HITL diff view /\nedit-before-approve |\n| Phase 14 | PowerShell terminal lane; Zoom recording frame captions;\nagent-initiated tool proposal (the screen lane and diarization already\nhad rows) |\n| Phase 19 | wiring the Phase 4 voice primitives (no production code\nconstructs a `VoiceService`) |\n\n- **Stale pointers fixed:**\n- Phase 5 sent the mobile and web-vitals writes to Phase 8 or Phase 12,\nneither of which had rows for them.\n  - Phase 6 claimed ratings and reviews landed in Phase 5 T2.\n- `nimbus explain` called SQLCipher \"still-deferred\"; it was rejected\n2026-09-15. The durable table and `list`/`<n>` navigation stay open\nfollow-ups.\n- The \"Already covered\" table pointed the OpenAI-compatible runtime at\nthe closed S2.\n\n## Rulings and their costs\n\n- **F, model access to generated tools and computer use, is re-homed to\nS4 and stays unwired** (owner's ruling). `gateway-main.ts` still\nsupplies neither `deps.toolgen` nor `deps.computerUse`. The recorded\npreconditions:\n- **Generated tools:** owner-only turns, plus a per-call owner HITL\nprompt in I42's shape. I39 limits where a tool may send data, not what\nit sends, so a prompt injected into indexed content could otherwise make\nthe model send private data to an approved host with no prompt.\n- **Computer use:** a per-turn session binding (the agent is built once\nat boot) and a consent experience in the desktop app.\n\n  *Cost:* both stay CLI-only through S3.\n- **`nimbus prep` is rejected, not re-homed** (part of the B design the\nowner approved). *Cost:* the Rejected Directions entry says plainly that\n`catchup` does **not** read calendar events, so it is not a full\nsubstitute. It reopens only for a brief anchored to one specific\ncalendar event.\n- **S4 and S5 got \"Carried into\" lists, not sections.** Neither slot has\nopened, so a full section would claim a design that doesn't exist.\n*Cost:* each slot's detail is now split between its spine-table cell,\nthese lists and the phase sections the overlay already points to.\n- **No pointers on the Phase 10 drift row or the Phase 17 anomaly row.**\nThey overlap the new S4/S5 items but are not their sources, so the\ndestinations link to them instead. *Cost:* someone reading from the old\nrow sees no link forward.\n- **Not re-homed: \"script-mode servers on Windows\"**, the user-MCP gap.\nIt was not in the agreed list and stays where it is.\n- **`docs/README.md`'s claim that \"a generated tool is reachable only\nfrom the CLI\" is left unchanged.** An audit called it wrong because\n`agent.ts` spreads in `buildGeneratedTools`. That spread only happens\nwhen `deps.toolgen` is supplied, and production never supplies it, so\nthe claim is correct.\n\n## Verification\n\n- `bun run preflight:fast`: PASSED.\n- `audit:doc-refs`: 1667 refs, all resolve.\n- `audit:status-drift`: OK. `lint:markdown`: 0 issues.\n- Every in-page `](#…)` link in `docs/roadmap.md` was checked with a\nscript, and the script was proved able to fail with a planted broken\nlink.\n- An independent whole-branch review checked every \"not shipped\" claim\nagainst code. One finding (three \"§ Active\" pointers that should point\nat the S2 record) and one lower-confidence note (the two partly shipped\nmultimodal rows) were both fixed in the last commit.\n- CI paths `bun test packages/gateway packages/cli scripts`: 28,146\npass, 0 fail, 97 skip. `scripts/install/install-remote-windows.test.ts`\nis excluded; it hangs on this Windows machine for environmental reasons.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated project status and release records to show the Local Compute\nFleet milestone completed on October 10, 2026, with the next milestone\nplanned.\n* Clarified that operating-system notification work remains before the\nnext milestone.\n* Updated security and project status references to reflect the\ncompleted milestone and remaining close-out work.\n  * Revised the stated count of AI-v2 policy lockoffs.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T07:57:43Z",
-          "tree_id": "883e222af97e27b78a84fe80b00d8a04f79ccb54",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/cc25fbe0202d6c8c553d767f22d29a25d8583ef3"
-        },
-        "date": 1791619809381,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 334.86078675000425,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 336.0307192500019,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 260.6974051500034,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c1b73b233884957c428777bac85701c10870a7f7",
+          "message": "feat(gateway): Infracost opt-in for the IaC approval's cost block (Phase 8 S5c) (#2280)\n\nPhase 8 S5c (owner ruling P8-4): with `[iac] cost_estimator =\n\"infracost\"`, a Terraform apply approval with changes shows `Cost\n(Infracost)` after S5b's `Cost context`, e.g. `monthly $100.00 → $120.50\n(+$20.50/month), Infracost list prices; informational, not part of the\napproval`.\n\n## How\n\n- **Config:** `config/iac-toml.ts` (`[iac] cost_estimator = \"history\" |\n\"infracost\"`, default `history`, read per approval); registered in\n`config explain` (net-zero edit).\n- **Scrubber:** `connectors/iac-plan-scrub.ts` builds the copy Infracost\nreads from the plan JSON the settle step verified. Everything is\nallowlisted:\n- sensitive values are masked through `sensitive_values` / `*_sensitive`\n(fail closed on a mismatched mask);\n- `variables`, outputs, `generated_config`, identities and every\n`constant_value` are dropped;\n- each provider keeps only its identity and a validated `region`/`zone`\nliteral (a `var.` region is resolved on the gateway side);\n- recursion is depth-capped, and an unexpected shape refuses the scrub.\n- **Runner:** `connectors/lazy-mesh/iac-cost-runner.ts` runs one\nsandboxed child per approval, like `exec-run.ts` (not a lazy-mesh\n`ServerSpec`):\n  - policy id `com.nimbus.iac-cost.<runId>`;\n  - network: `pricing.api.infracost.io` only;\n  - reads: the scrubbed plan dir and the binary file; `write: []`;\n  - `releaseGrantsOnExit`;\n- env: `extensionProcessEnv` + the key + 7 `INFRACOST_*` switches + an\nempty home;\n- limits: 60 s (SIGTERM, then SIGKILL), 8 MiB stdout cap, stderr drained\nand never read;\n- the run dir is removed on every path, and `killAll` runs at mesh\ndisconnect;\n- refusals (binary, key, `canConfine`, scrub) write no egress row; a\nfailed egress append means no spawn.\n- **Parser:** `connectors/iac-infracost-parse.ts` reads the v0.10 schema\n(`version` `0.2`). A null total, a non-decimal value, a project error or\nan unknown version becomes a reason, never a number.\n- **Field:** `connectors/iac-infracost-field.ts` plus the settle in\n`connectors/registry.ts`. It captures the verified `planJson` and runs\nonly for an apply plan with changes, never for a drift check or a\nrefresh-only row. Values, the plan text and its hash are unchanged\n(I54).\n- **Wiring:** `withCostReaders` in `iac-host-cost.ts`; mesh options\n`iacInfracost` and `iacCostEstimator`.\n`platform/assemble/iac-cost-boot.ts` builds the runner only with a\nsandbox runner and never in a demo gateway. `SchedulerWithMeshOpts`\ntakes the `sandboxRunner`, from which `userMcpCanConfine` is derived;\n`assemble.ts` is net-zero.\n- **Egress (I29):** new class `iac_cost`, `per-run`.\n`egress/iac-cost-egress.ts` holds `recordIacCostEgress`; the D22\n(iac-cost) static rule and its `RULE_ANCHORS` entry confine it; there is\na `prove` label.\n- **Static rules:** D43(d) allows the `com.nimbus.iac-` prefix in the\nrunner; `PLATFORM_VAULT_KEYS` gains `infracost.api_key`; the `ico-` key\npattern is added to the audit redaction list.\n- **Drift-test bug fixed:** `prove-format.test.ts`'s label scan matched\nonly `[a-z]+`, so it skipped class names containing `_`.\n\n## Final review (opus)\n\nNo Critical findings.\n\n**Fixed:**\n- **Important:** the scrubber dropped the AWS provider region, so the\nprice was for the wrong region.\n- **Re-graded to Important:** a plan with Infracost project errors could\nshow `$0.00`.\n\n**Deferred minors:**\n- an absent sensitivity mask leaves values unmasked (Terraform 1.x\nalways emits masks, and the settle refuses non-1.x);\n- a throw from `costEstimator()` after the settle would refuse the\napproval (no throwing path today);\n- `killAll` during the vault read can over-record one egress row;\n- usage-based resource counts are not named, and a sub-cent diff shows\n`-$0.00`.\n\n## Rulings\n\n- `prove.test.ts` (baselined at 668 lines) is not edited; the widened\nsource-scan drift test covers every class.\n\n## Stated bounds\n\n- Infracost list prices, not your bill.\n- Non-sensitive attributes and the plan's shape reach Infracost's\npricing API.\n- The pricing host is pinned on Linux only; macOS allows port 443 to any\nhost, Windows allows all internet or none.\n- The newer `infracost scan` product is not supported.\n- A `nimbus prove` window spanning the upgrade reads `indeterminate`\n(the boot marker gained a class).\n\n## Tests\n\n- `bun run preflight:fast`: PASS.\n- `bun test packages/gateway packages/cli scripts` (local, Windows): all\ngreen except two sets of pre-existing local failures that reproduce on a\nmain-based tree:\n  - `scripts/release/nimbus-verify-ps1.test.ts` (PowerShell/gpg);\n- three `test/integration/briefing/*` files (`EBUSY` on temp-dir\nteardown).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Terraform approval prompts can now include an optional Infracost\nestimate showing monthly cost and change. Enable it with `[iac]\ncost_estimator = \"infracost\"`; history-based cost context remains the\ndefault.\n* Estimates run only for applicable plans. If an estimate can’t be\nproduced, the prompt shows a reason without blocking approval.\n* **Security**\n* Pricing requests use a scrubbed plan and run in a sandbox. Each\nrequest is recorded in the egress ledger.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T00:07:49Z",
+          "tree_id": "8611b0243df73f4f5cc1a37a8e4f13729c0ef10a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c1b73b233884957c428777bac85701c10870a7f7"
+        },
+        "date": 1796170809484,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.07888124999934,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 182.94770594999463,
             "unit": "ms"
           }
         ]
