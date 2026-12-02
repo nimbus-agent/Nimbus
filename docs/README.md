@@ -401,7 +401,7 @@ See the [roadmap](./roadmap.md) for depth and remaining gaps per connector.
 
 ## Where the Project Is
 
-Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass. **Phases 1–6 are ✅ complete.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
+Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so is Phase 8 (2026-12-02); Phase 7 is open.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
 
 | Phase | Theme | Status |
 |---|---|---|
@@ -417,7 +417,7 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | S3 | Open Surface — the MCP capture sink, the extension runtime, role packs, the extension registry | ✅ Complete (2026-11-04) |
 | S4 | Autonomous Agent — connector write-enablement (Phase 9.7), standing approvals, scheduled workflows, the morning briefing and the incident engine (Phase 10), the On-Call Copilot (Phase 17) and the agent door (Phase 28) | ✅ Complete (2026-11-26) |
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
-| 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | Planned |
+| 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
 | 9 | Desktop Distribution (*ships `desktop-v0.1.0`* Tauri signed installers + auto-update) | Planned |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
 | 12 | Security Engineering | Planned |
