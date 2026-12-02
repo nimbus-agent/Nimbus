@@ -196,4 +196,26 @@ describe("CCF sync (Phase 8 S5a-1)", () => {
     expect(r.cursor ?? "").not.toContain("SECRET-BODY");
     expect(r.cursor ?? "").not.toContain("ccf.example.test");
   });
+
+  test("final review: an unreachable CCF is a stated gap, and the months stay pending", async () => {
+    const thrown = (async () => {
+      throw new Error("self-signed certificate for https://ccf.example.test");
+    }) as unknown as typeof globalThis.fetch;
+    const { r, cursor } = await run(thrown);
+    expect(cursor.gaps[CCF_SCOPE]).toBe(CCF_GAPS.unreachable);
+    expect(cursor.pending[CCF_SCOPE]?.length).toBe(2);
+    expect(r.cursor ?? "").not.toContain("ccf.example.test");
+  });
+
+  test("final review: an empty answer never erases a month the store holds", async () => {
+    await run(ccf(both).fetch);
+    const { cursor } = await run(ccf(() => json([])).fetch, null);
+    expect(stored().length).toBe(4);
+    expect(Object.values(cursor.gaps).join(" ")).toContain("no estimates");
+  });
+
+  test("final review: one refused month does not stop the other month", async () => {
+    await run(ccf((m) => (m === "2026-11" ? new Response("", { status: 400 }) : both(m))).fetch);
+    expect(new Set(stored().map((l) => l.billingPeriod))).toEqual(new Set(["2026-10"]));
+  });
 });

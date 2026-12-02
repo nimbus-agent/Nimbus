@@ -34,6 +34,10 @@ export const CCF_GAPS = {
   base: "the stored Cloud Carbon Footprint address is not usable (https, or http only to this machine); run nimbus connector auth cloud_carbon_footprint again",
   partial: (month: string) => `CCF reported partial data for ${month}`,
   refused: (status: number) => `CCF refused the footprint request (HTTP ${String(status)})`,
+  unreachable:
+    "CCF could not be reached (the request failed, timed out or was redirected off its address); retrying next run",
+  empty: (month: string) =>
+    `CCF returned no estimates for ${month} although Nimbus holds some; the stored month was kept`,
   unreadable: (month: string) =>
     `CCF's ${month} footprint could not be read; that month was not updated`,
   tooLarge: (month: string) =>
@@ -100,14 +104,21 @@ async function footprint(run: Run, month: string, nowMs: number): Promise<unknow
       },
       run.fetchFn,
     );
-  } catch {
-    return { kind: "retry" } satisfies CostMonthOutcome;
+  } catch (e) {
+    // A thrown fetch (host down, TLS, the deadline, a redirect off the origin) is a stated gap, so an owner-typed
+    // address that stopped answering is never a silent retry. Only the error's name is logged: its message can carry the URL.
+    run.ctx.logger.warn(
+      { serviceId: CCF_SOURCE, month, err: e instanceof Error ? e.name : "unknown" },
+      "CCF carbon sync: the footprint request failed",
+    );
+    return { kind: "gap", reason: CCF_GAPS.unreachable } satisfies CostMonthOutcome;
   }
   if (res.status === 416)
     return { kind: "month_gap", reason: CCF_GAPS.partial(month) } satisfies CostMonthOutcome;
   if (res.status === 429 || res.status >= 500) return { kind: "retry" } satisfies CostMonthOutcome;
   if (!res.ok)
-    return { kind: "gap", reason: CCF_GAPS.refused(res.status) } satisfies CostMonthOutcome;
+    // A month, not the account: one refused month (e.g. a one-day window) must not stop the other.
+    return { kind: "month_gap", reason: CCF_GAPS.refused(res.status) } satisfies CostMonthOutcome;
   let text: string | null;
   try {
     text = await readCapped(res, run.maxBodyBytes);
@@ -131,6 +142,10 @@ async function syncMonth(run: Run, month: string, nowMs: number): Promise<CostMo
   const mapped = ccfCarbonLines(got.value, month);
   if (!mapped.ok) return { kind: "month_gap", reason: CCF_GAPS.unreadable(month) };
   const stored = run.ctx.readOwnCostProvidersForMonth({ billingAccountId: CCF_SCOPE, month });
+  // Fail closed: an empty answer (a cold or restarted CCF) never erases a month the store holds.
+  if (mapped.byProvider.size === 0 && stored.length > 0) {
+    return { kind: "month_gap", reason: CCF_GAPS.empty(month) };
+  }
   const targets = [...new Set([...mapped.byProvider.keys(), ...stored])].sort(codeUnitCompare);
   let lines = 0;
   let failed = false;
