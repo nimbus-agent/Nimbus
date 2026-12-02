@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796173456676,
+  "lastUpdate": 1796189709483,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d0d7a613a8fab4477510d0dc9741b07045cda9de",
-          "message": "feat(notifications): deliver OS notifications on Windows, macOS and Linux (pre-S3 E) (#1646)\n\nPre-S3 item E, the last item of the pre-S3 close-out. Nimbus now raises\nreal OS notifications on Windows, macOS and Linux. Until now\n`createUnimplementedNotifications` was the only `NotificationService`,\nand every toast was dropped (`notification.dropped`).\n\nNo migration, no new invariant, no new egress class: a notification goes\nfrom the gateway to the local operating system only.\n\n## What ships\n\n- **Per-OS backends** under `platform/notifications/`. Each is started\nas a child process through `spawnCapture`: argument lists, never a\nshell, a hidden window, a 10 s timeout and a minimal environment.\n- **Windows:** a WinRT toast through Windows PowerShell 5.1. The app id\n`NimbusAgent.Nimbus` (display name \"Nimbus\") is registered under\n`HKCU\\Software\\Classes\\AppUserModelId`. The script is a constant passed\nwith `-EncodedCommand`. The title and body travel inside it only as\nbase64 literals and become XML through `CreateTextNode`, never through\nstring concatenation.\n- **macOS:** `osascript` with `on run argv`, so the title and body are\nplain arguments and never AppleScript source.\n- **Linux:** `notify-send`, falling back to `gdbus`. For `gdbus` the\ntext is quoted as a GVariant string literal, and the body is escaped for\nnotification markup.\n- **All three:** control characters are stripped, the title is capped at\n128 code points and the body at 512.\n- **`[notifications]` config** (`enabled`, default `true`; `content`,\n`\"full\"` or `\"title_only\"`). `NIMBUS_NOTIFICATIONS=off` can only\ndisable. A bad `content` value is logged at ERROR and notifications run\noff; boot never crashes.\n- **`delivers` is now a live, probed fact.** The probe runs at boot\nwithout blocking. A failed probe is retried at most every 5 minutes, and\n`delivers` turns true again once that interval passes, so the on-call\npush, which gates on `delivers`, retries too.\n- **Rate limit:** at most 5 toasts per rolling 60 s. The rest are\ndropped and counted, followed by one fixed-text summary toast (\"Nimbus:\nN more notifications\").\n- **Approval alerts:** while a HITL approval is pending, a toast titled\n\"Nimbus is waiting for your approval\" names only the kind of action.\nThat is an action-type id matching a strict shape, or a fixed label such\nas \"code execution\". The prompt, arguments and payload never appear. It\nis hooked at every approval path:\n  - executor `consent.request`;\n- every `ConsentBroker` subclass (exec, share, toolgen create and save,\ncomputer-use envelope and action, federated preflight);\n- `FederationConsentBroker`, `QuorumCoordinator` and\n`DelegatedApprovalBroker`.\n\n  A test fails if a new broker appears without a label.\n- **Surfaces:**\n- `nimbus notifications status|test [--json]`, over the new IPC methods\n`notifications.status` and `notifications.test`. They are CLI-only,\nblocked from LAN clients and not on the Tauri allowlist.\n  - A `nimbus doctor` line.\n- The on-call push records `skipped` with the reason \"OS notifications\nare off or unavailable on this gateway\".\n- **No crash path.** `show()` now rejects on failure, and an unhandled\nrejection exits the gateway (`exit-diagnostics`). So every\nfire-and-forget producer (the sync scheduler and both watcher paths)\ngoes through `showIgnoringFailure`, and a test drives each real producer\nagainst a rejecting service.\n- **Demo-rooted gateways (I41) and unsupported platforms** keep the\nnon-delivering service.\n- **Tests never pop a real toast.** `NIMBUS_NOTIFICATIONS=off` is set in\nthe root test preload, in the e2e gateway runner, in every e2e test that\nspawns a gateway, and in the in-process `assemble` tests.\n\n## Rulings and their costs\n\n**Owner rulings, made before implementation:**\n- **On by default.** *Cost:* a headless Linux gateway with no session\nbus now shows `[warn] Notifications: unavailable` in `nimbus doctor`,\nand that counts toward its exit code. `install-smoke` ignores doctor's\nexit code.\n- **The full body by default.** *Cost:* watcher and on-call bodies carry\nindexed item and incident titles, which can show on the lock screen and\nstay in the OS notification history. `content = \"title_only\"` hides\nthem.\n- **Approval alerts are part of E.**\n\n**Rulings I made during implementation:**\n- **Child processes, not a native module.** A native module would not\nsurvive `bun build --compile`. *Cost:* about 0.5 s and one child process\nper Windows toast.\n- **The Windows app id is registered at the first probe**, under the\ncurrent user only and idempotently. *Cost:* the gateway writes one\nregistry key under\n`HKCU\\Software\\Classes\\AppUserModelId\\NimbusAgent.Nimbus`.\n- **An empty Windows `Setting` counts as available.** The live\nacceptance run found that Windows creates an app's notification setting\nonly on its first toast, so a newly registered app id reads empty.\nTreating empty as unavailable blocked the first toast on every fresh\ninstall. Only an explicit `Disabled*` value refuses. *Cost:* if Windows\never drops a toast silently while the setting is still empty, we would\nrecord `delivered`.\n- **Approval toasts bypass the rate limit (`show(…, { urgent: true })`),\nbut still take a slot.** A HITL prompt nobody sees blocks an action, so\na burst of watcher toasts must not be able to drop it. This was not in\nthe agreed design. *Cost:* approval toasts have no upper bound, though\neach one corresponds to a real pending approval.\n- **Federation quorum and delegated approvals also get the alert.** Both\nask the human at this gateway (answered through `nimbus team respond`).\n*Cost:* none.\n- **A toast that isn't delivered is a result, not an error.**\n`notifications.test` returns `{delivered:false, reason}` and the CLI\nexits 1. *Cost:* none.\n- **I kept `--` before the `osascript` arguments.** I couldn't run\n`osascript` here, so a darwin-only, self-checking test in\n`darwin.test.ts` runs the real binary with the backend's exact arguments\non the macOS CI leg. It swaps the statement that shows the notification\nfor one that returns the arguments, so no toast is raised. **Result: it\npassed on this PR's macOS CI leg** (`osascript argv round trip (real\nosascript; darwin only)`, 413 ms). `osascript` consumes `--`, and the\ntitle and body arrive verbatim, including values that start with `-`.\n*Cost:* none.\n- **The probe detects missing tools, not a missing notification\nserver.** The Linux probe checks for a session bus and a tool, not a\nrunning notification server, so a missing server shows up as a send\nfailure. *Cost:* `status` can read \"available\" on a Linux desktop that\nhas no notification daemon.\n\n## Verification\n\n- **Live acceptance on Windows 11 (this machine)**, starting from a\nfresh-install state: no app id key and no toast history, an isolated\nsandbox gateway run from source, and isolated config and data roots.\n  - `notifications status`: `available: true`.\n- `notifications test`: `delivered: true`, and the toast is in the\nWindows notification history.\n  - `nimbus doctor`: `[ok] Notifications: windows-toast`.\n  - Windows then reports the app's setting as `Enabled`.\n- `content = \"title_only\"`: delivered with the body \"Open Nimbus for\ndetails\".\n  - `enabled = false`: `{delivered:false, disabledBy:\"config\"}`, exit 1.\n  - Afterwards I removed the registry key and the toast history again.\n- **Earlier Windows spike:** a title and body shaped like an injection\nattempt were stored escaped.\n- **Argument passing verified on real macOS (CI), but no real toast:**\nthe real `osascript` round trip passed on the macOS leg. Not verified on\nreal hardware: an actual macOS toast and anything on Linux (unit tests\nonly). The approval alert, the rate-limit summary toast and the probe\nretry are covered by unit tests, not live.\n- **Whole-branch review** (injection, privacy, crash paths, IPC\nexposure, test isolation, doc accuracy) found no injection, privacy or\ncrash defects. One gap was fixed: the on-call push would never retry a\nfailed probe. Three smaller items were also fixed: the order the probe\nstate was set in, approval alerts and the rate limit, and a stale\ncomment.\n- **CI paths** `bun test packages/gateway packages/cli scripts`: 28,316\npass, 0 fail, 98 skip. `scripts/install/install-remote-windows.test.ts`\nis excluded because it hangs on this Windows machine for environmental\nreasons. Afterwards no Windows registry key had been created.\n- **Coverage floor:** the first CI run found two new files below the 80%\nbranch floor (`config/notifications-toml.ts` at 79.17%,\n`cli/src/commands/notifications-format.ts` at 77.03%). Tests for their\nremaining branches were added in `32403181`.\n- `bun run preflight:fast`: PASSED. `audit:doc-refs`,\n`audit:status-drift`, `lint:markdown` and `audit:windows-console` are\nclean.\n\n## Docs\n\nThe roadmap now shows the pre-S3 close-out as complete, with S3 next\nonce its scope is chosen. Also updated: `docs/architecture.md` (new § OS\nnotifications), `docs/cli-reference.md` (`nimbus notifications`, the\ndoctor line, `[notifications]`, `NIMBUS_NOTIFICATIONS`, the on-call\ntoast outcomes), `docs/ecosystem-roadmap.md`, `docs/cross-platform.md`,\nthe README, SECURITY, the user guide (watchers, troubleshooting), the\nI41 section, `CLAUDE.md`/`GEMINI.md` line 8 (still identical), the\nskills, and the CHANGELOG.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-10T11:01:47Z",
-          "tree_id": "09562da105aa1aab2fb5524548e5da2774f9edc0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d0d7a613a8fab4477510d0dc9741b07045cda9de"
-        },
-        "date": 1791630876146,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 337.63322234999976,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 344.6341094999974,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 288.2782711499967,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a6d1fe92255f871ee1d611f031bff0b6278e71d1",
+          "message": "fix(deps): tar 8 for extension and registry archives, and Bun 1.4+ to run from source (#2285)\n\nMoves the archive library from **tar 7.5.23 to tar 8.0.5**. It is used\nfor extension packages, registry packages and `nimbus data export`\nbundles. The move closes the tar 7 advisories published on 2026-12-01\nand 2026-12-02, which turned the required `Dependency audit` and `Trivy`\nchecks red on every PR:\n- several symlink and PAX-header extraction escapes, among them\nGHSA-mhqm-9wj8-w7r4 and GHSA-jmj2-9c5q-vw73, plus NUL-truncation and\nframing differentials;\n- the sync-unpack hang GHSA-25mm-r35j-6hgm (CVE-2026-140252).\n\nOwner-approved (2026-12-02): upgrade Bun and do the tar 8 migration.\nThis supersedes #2284 (the expiring Trivy ignore), which is closed.\n\n## Changes\n\n- **Dependency:** `tar` `^8.0.5` in `packages/gateway`, `packages/cli`\nand `packages/registry-format`; `bun.lock` updated.\n- **`registry-format/src/pack.ts`:** tar 8's `WriteEntry` has no `stat`,\nand `mode` is the permission bits. The packer sets `entry.mode = 0o644`\nin `onWriteEntry` and still yields byte-identical archives (the\ndeterminism tests pass).\n- **`registry-format/src/inspect.ts`:** the `entry.resume()` call is\ndropped, since tar 8 skips an unread body before the next entry.\n- **`gateway/src/extensions/package-extract.ts` and\n`db/tar-bundle.ts`:** no change needed (`t`, `create` and `extract` keep\ntheir shapes). The extraction-escape and entry-type tests pass.\n- **`packages/github-actions/registry-action/dist/index.js`:** rebuilt\nunder Bun 1.4.5; `audit:action-dist` passes. The Action runs on node24,\nand tar 8 needs Node 22 or later.\n- **`scripts/structure-audit/accepted-advisories.ts`:** the tar row is\nremoved. `bun audit --audit-level high` reports nothing, and\n`audit:advisories` passes with 4 live advisories, all accepted.\n- **Bun floor:** tar 8 needs Bun 1.4. It reads the `WritableStream`\ncontroller's `signal`, which Bun 1.3 does not provide; on 1.3,\n`create()` throws `undefined is not an object (evaluating\n'm.addEventListener')`. CI already installs Bun 1.4. The documented\nminimum moves from v1.2+ to **v1.4+** in CLAUDE.md, GEMINI.md, README,\narchitecture and CONTRIBUTING, and the CHANGELOG has an entry.\n\nNot breaking: the released binaries already build with Bun 1.4. Only a\nsource checkout on Bun 1.3 needs `bun upgrade`.\n\n## Tests (local, Windows, Bun 1.4.5)\n\n- `bun run preflight:fast`: PASS.\n- Every tar-using suite, including registry-format, extensions, db, the\nCLI extension and registry commands and the I44/I48 invariants: **3997\npass, 0 fail**.\n- `bun test packages/gateway packages/cli scripts`: 51071 pass. The 9\ntoolgen failures that appeared in the first run came from the fresh\nworktree lacking the git-ignored sandbox helper; after `bun run\nbuild:sandbox-helper:win32` those suites give 657 pass, 0 fail. One\nknown flake (`withServerListing`) passes alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T05:24:45Z",
+          "tree_id": "04515834d922d22b70fafec7e7b08a57a51926b0",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a6d1fe92255f871ee1d611f031bff0b6278e71d1"
+        },
+        "date": 1796189704868,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 184.16288564999977,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 182.61758204999714,
             "unit": "ms"
           }
         ]
