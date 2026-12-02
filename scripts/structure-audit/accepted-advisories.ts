@@ -106,22 +106,6 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
   // Two MODERATE advisories that turned `Dependency audit` red on `main` on 2026-10-31, with
   // no change to the repo (#1833). Both sit only under developer tools, and nothing that ships
   // contains either package.
-  // tar's sync-unpack hang (2026-12-01): fixed only in tar 8, a redesign (web-stream entries, a new WriteEntry)
-  // whose migration touches the extension package extractor, so it is its own change.
-  {
-    ghsa: "GHSA-25mm-r35j-6hgm",
-    package: "tar",
-    severity: "high",
-    noFixReason:
-      "The advisory covers >=7.5.22 <8.0.0 and 7.5.23 is installed; the first fix is 8.0.0, a rewrite of tar's entry API (ReadEntry loses resume(), WriteEntry loses stat), so moving to it means rewriting packages/gateway/src/extensions/package-extract.ts, db/tar-bundle.ts and packages/registry-format/src/{inspect,pack}.ts and their tests.",
-    reachability:
-      "The flaw is in UnpackSync (sync extraction never completing after a failing entry). Every production tar call is async and awaited: tar.t in extensions/package-extract.ts, create and extract in db/tar-bundle.ts, list, extract and create in registry-format. No caller passes sync: true or uses a *Sync class.",
-    unblockedBy:
-      "Migrating the four call sites to tar 8, after which `bun audit` stops reporting this and the row must be deleted.",
-    acceptedOn: "2026-12-02",
-    recheckBy: "2026-12-31",
-    owner: "asafgolombek",
-  },
   {
     ghsa: "GHSA-3g3m-2fjr-6pw4",
     package: "glob",

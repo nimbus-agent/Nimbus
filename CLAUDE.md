@@ -4,7 +4,7 @@
 
 Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keeps a private SQLite index of the user's data across ~90 cloud services (full roster: `CONNECTOR_VAULT_SECRET_KEYS` in `packages/gateway/src/connectors/connector-secrets-manifest.ts`), optional `[[filesystem.roots]]` indexing, and the local filesystem via first-party MCP connectors, and runs multi-step agentic workflows on the user's behalf. Clients (CLI, Tauri 2.0 desktop) talk to the Gateway only over JSON-RPC 2.0 IPC.
 
-**Runtime:** Bun v1.2+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
+**Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
 **Latest release:** `v11.24.0` <!-- x-release-please-version -->
 
@@ -137,7 +137,7 @@ Elsewhere (a change there is a PR in that repo):
 
 **Dependency rules:** `gateway` imports nothing from cli/ui. `cli` and `ui` reach the gateway IPC-only. `sdk` imports nothing from gateway/cli/ui. The gateway's ONLY static import from the connectors package is `setConnectorMode` (in `run-bundled-connector.ts`); the generated `connectors/bundled-connector-registry.ts` `import()`s each connector entrypoint. Circular dependencies are forbidden.
 
-**Prerequisites:** Bun v1.2+; Rust for the Tauri UI. Local `nimbus ask` can run through Ollama (`[llm].prefer_local = true` + `[llm].local_model`).
+**Prerequisites:** Bun v1.4+; Rust for the Tauri UI. Local `nimbus ask` can run through Ollama (`[llm].prefer_local = true` + `[llm].local_model`).
 
 ---
 
