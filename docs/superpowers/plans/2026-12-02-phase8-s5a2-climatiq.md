@@ -100,6 +100,21 @@
     - A previously estimated month whose positive spend is now zero is cleared with `[]`.
     - The probe URL-encodes `data_version=%5E0`.
 
+## Round 2 amendments
+
+13. **`configDir` reaches the capability in production.**
+    - `SyncRuntimeContext` (`sync/types.ts`) gains `configDir?: string`.
+    - `platform/assemble.ts` already holds `paths.configDir` when it builds the scheduler's runtime context. It sets the field, with a net-zero edit to the baselined file.
+    - `SyncScheduler.contextForService` passes it into `buildSyncCapabilities`, which hands it to `buildCostSyncCapabilities`.
+    - A wiring test over the real `createSchedulerWithMesh` harness proves `climatiq`'s capability is not refused.
+14. **A config error fails closed.** When `gatherCostViewInput` reports `configError !== null`, `readCostViewSpendForMonth` returns `{ error: <configError> }`.
+    - The sync records the account gap `nimbus.toml [cost] has an error (<message>); fix it before Climatiq estimates are sent`.
+    - It makes no call and records no `inputHash`.
+    - A test with a malformed `[cost]` makes no request.
+15. *(non-binding, taken)*
+    - **A failed input keeps its gap.** `inputHash` stores `{ hash, gap? }`. A skipped month whose recorded input failed returns `month_gap` with the stored text (no call), so the gap stays visible until the input changes.
+    - **Merging lines.** When carbon lines of one (day, provider, service) are merged across currency groups, `factor` and `method` are kept only when all groups agree, and otherwise set to `mixed`.
+
 ## Review Focus
 
 1. Spend counted twice (aggregator plus raw) reaching Climatiq; carbon summed across sources.
@@ -154,3 +169,4 @@ Run `preflight:fast` and the full suite, then the final review, the fix pass, an
 ## Review record
 
 - Round 1 (Antigravity, CHANGES REQUIRED): three binding findings applied as amendments 9–11 (the `[cost]` config threaded to the spend read; an input hash over spend and config with failed inputs recorded so nothing is re-billed; the spread over positive days only). Non-binding taken as 12.
+- Round 2 (Antigravity, CHANGES REQUIRED): two binding findings applied as amendments 13–14 (`configDir` threaded through `SyncRuntimeContext` from assembly; a `[cost]` config error fails closed with no call and no hash). Non-binding taken as 15.

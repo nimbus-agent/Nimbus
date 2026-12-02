@@ -85,6 +85,16 @@
     - **Provider allowlist:** the allowlist uses `knownProvider` directly.
     - **Errors:** `CostImportRpcError` codes translate through `viaImport`.
 
+## Round 2 amendments
+
+13. **The basis is part of the import id.**
+    - `importId` is `watershed:<16 hex>` of SHA-256(`basis` + NUL + footprint bytes + NUL + cloud bytes).
+    - Re-importing the same export with the other `--basis` is a new import, which replaces the month's lines.
+    - A test re-imports with `--basis market` and checks the lines change.
+14. *(non-binding, taken)*
+    - **Month formats.** `month` accepts `YYYY-MM` or `YYYY-MM-DD` (a valid calendar date), normalised to `YYYY-MM`. Anything else refuses the file. The cross-file month check compares the normalised values.
+    - **Clearing a dropped provider.** The clear passes `days = [<month>-01]`, never `[]`, since `replaceCostLines` deletes nothing with an empty day list.
+
 ## Review Focus
 
 1. A non-cloud footprint row imported as cloud; a guessed provider.
@@ -140,3 +150,4 @@ Then run `preflight:fast` and the full suite, the final review, the fix pass, an
 ## Review record
 
 - Round 1 (Antigravity, CHANGES REQUIRED): four binding findings applied as amendments 8–11 (`requireCliOwner`; a `watershed:` id with a working remove arm; month-grain lines read by billing period; a re-import clears dropped providers). Non-binding taken as 12.
+- Round 2 (Antigravity, CHANGES REQUIRED): one binding finding applied as amendment 13 (the basis in the import id). Non-binding taken as 14.
