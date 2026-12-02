@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CCF_SOURCE, ccfCarbonLines } from "./carbon-lines.ts";
 import { type CarbonViewInput, carbonView } from "./carbon-view.ts";
+import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
 import type { CostLine } from "./cost-line.ts";
 
 const NOW = Date.UTC(2026, 10, 20, 9);
@@ -48,15 +49,19 @@ describe("carbonView (Phase 8 S5a-1)", () => {
       input({ lines: all, lastDays: [{ source: CCF_SOURCE, lastDay: "2026-11-06" }] }),
     );
     expect(v.status).toBe("ok");
-    expect(v.totalKgCo2e).toBeCloseTo(1050, 6);
-    expect(v.totalKwh).toBeCloseTo(21, 6);
-    expect(v.byProvider.map((p) => [p.provider, Math.round(p.kgCo2e)])).toEqual([
+    const b = v.sources[0];
+    expect(v.sources).toHaveLength(1);
+    expect(b?.source).toBe(CCF_SOURCE);
+    expect(b?.basis).toBe("usage");
+    expect(b?.totalKgCo2e).toBeCloseTo(1050, 6);
+    expect(b?.totalKwh).toBeCloseTo(21, 6);
+    expect(b?.byProvider.map((p) => [p.provider, Math.round(p.kgCo2e)])).toEqual([
       ["aws", 850],
       ["gcp", 200],
     ]);
-    expect(v.topServices[0]).toMatchObject({ provider: "aws", service: "EC2" });
-    expect(v.topServices[0]?.kgCo2e).toBeCloseTo(750, 6);
-    expect(v.days).toBe(2);
+    expect(b?.topServices[0]).toMatchObject({ provider: "aws", service: "EC2" });
+    expect(b?.topServices[0]?.kgCo2e).toBeCloseTo(750, 6);
+    expect(b?.days).toBe(2);
     expect(v.freshness.map((f) => f.source)).toEqual([CCF_SOURCE]);
     expect(v.freshness[0]?.unpriced).toBeUndefined();
   });
@@ -66,8 +71,8 @@ describe("carbonView (Phase 8 S5a-1)", () => {
       Array.from({ length: 12 }, (_, i) => e("AWS", `svc-${String(i)}`, (i + 1) / 100, 1)),
     );
     const v = carbonView(input({ lines: many }));
-    expect(v.topServices).toHaveLength(10);
-    expect(v.topServices[0]?.service).toBe("svc-11");
+    expect(v.sources[0]?.topServices).toHaveLength(10);
+    expect(v.sources[0]?.topServices[0]?.service).toBe("svc-11");
   });
 
   test("lines outside the window or in another unit are not counted", () => {
@@ -77,7 +82,7 @@ describe("carbonView (Phase 8 S5a-1)", () => {
       consumedUnit: "TiB",
     };
     const v = carbonView(input({ lines: [...outside, money] }));
-    expect(v.totalKgCo2e).toBe(0);
+    expect(v.sources).toEqual([]);
     expect(v.status).toBe("no_data");
   });
 
@@ -96,5 +101,27 @@ describe("carbonView (Phase 8 S5a-1)", () => {
   test("a gap on a source with no stored line is still shown", () => {
     const v = carbonView(input({ sourceGaps: new Map([[CCF_SOURCE, ["unreachable"]]]) }));
     expect(v.freshness.map((f) => [f.source, f.gap])).toEqual([[CCF_SOURCE, "unreachable"]]);
+  });
+
+  test("S5a-2: two carbon sources are two blocks, never summed; Climatiq has no kWh", () => {
+    const cq: CostLine = {
+      ...(lines([e("AWS", "EC2", 1, 1)])[0] as CostLine),
+      source: CLIMATIQ_SOURCE,
+      billingAccountId: CLIMATIQ_SOURCE,
+      consumedQuantity: 40,
+      tags: { carbon_source: "climatiq", basis: "spend", method: "ar5", factor: "f" },
+    };
+    const v = carbonView(
+      input({
+        lines: [...lines([e("AWS", "EC2", 0.5, 10)]), cq],
+        configured: [CCF_SOURCE, CLIMATIQ_SOURCE],
+      }),
+    );
+    expect(v.sources.map((b) => [b.source, b.basis, b.totalKgCo2e, b.totalKwh])).toEqual([
+      [CCF_SOURCE, "usage", 500, 10],
+      [CLIMATIQ_SOURCE, "spend", 40, null],
+    ]);
+    expect(v.sources[1]?.note).toContain("EXIOBASE");
+    expect(Object.keys(v)).not.toContain("totalKgCo2e");
   });
 });

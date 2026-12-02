@@ -99,6 +99,11 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/regions/emissions-factors`,
     headers: { Accept: "application/json" },
   }),
+  // Phase 8 S5a-2: a free factor search, never a billed estimate.
+  climatiq: (c) => ({
+    url: "https://api.climatiq.io/data/v1/search?query=computer&data_version=%5E0&results_per_page=1",
+    headers: { Authorization: `Bearer ${c["api_key"] ?? ""}`, Accept: "application/json" },
+  }),
   jenkins: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/json`,
     headers: {
@@ -200,15 +205,26 @@ async function readProbeBody(res: Response): Promise<string | null> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
-/** A CCF answer: a JSON array within the byte cap (an HTML 200 fallback is never one). */
-async function isJsonArray(res: Response): Promise<boolean> {
-  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+/** The probe's JSON body within the byte cap, or `undefined` (not JSON, too large or unreadable). */
+async function probeJson(res: Response): Promise<unknown> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return undefined;
   try {
     const text = await readProbeBody(res);
-    return text !== null && Array.isArray(JSON.parse(text) as unknown);
+    return text === null ? undefined : (JSON.parse(text) as unknown);
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+/** A CCF answer: a JSON array within the byte cap (an HTML 200 fallback is never one). */
+async function isJsonArray(res: Response): Promise<boolean> {
+  return Array.isArray(await probeJson(res));
+}
+
+/** A Climatiq search answer: a JSON object within the byte cap. */
+async function isJsonObject(res: Response): Promise<boolean> {
+  const body = await probeJson(res);
+  return body !== null && typeof body === "object" && !Array.isArray(body);
 }
 
 /** Probes whose target is an owner-typed host or whose credential is in a header: never follow a redirect off it. */
@@ -217,6 +233,7 @@ const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
   "backstage",
   "statsig",
   "cloud_carbon_footprint",
+  "climatiq",
 ]);
 
 /**
@@ -247,6 +264,16 @@ async function isCatalogPage(res: Response): Promise<boolean> {
   }
 }
 
+/** Per service, the body a 2xx must carry to be `valid`. */
+const BODY_CHECKS: Partial<Record<ConnectorServiceId, (res: Response) => Promise<boolean>>> = {
+  backstage: isCatalogPage,
+  cloud_carbon_footprint: isJsonArray,
+  climatiq: isJsonObject,
+};
+
+/** Services whose 403 means the key itself is refused (Climatiq answers a bad key with 401 or 403). */
+const REJECTED_ON_403: ReadonlySet<string> = new Set(["climatiq"]);
+
 export async function runCredentialProbe(
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
@@ -276,17 +303,13 @@ export async function runCredentialProbe(
     if (verdict.kind === "valid" && serviceId === "github") {
       return { kind: "valid", scopes: parseOAuthScopes(res.headers.get("x-oauth-scopes")) };
     }
-    // A host that answers 200 with an HTML fallback is not a catalog: unconfirmed, never valid.
-    if (verdict.kind === "valid" && serviceId === "backstage" && !(await isCatalogPage(res))) {
+    // A 2xx whose body is not the service's own shape (e.g. an HTML fallback) is unconfirmed, never valid.
+    const bodyCheck = BODY_CHECKS[serviceId];
+    if (verdict.kind === "valid" && bodyCheck !== undefined && !(await bodyCheck(res))) {
       return { kind: "unconfirmed" };
     }
-    if (
-      verdict.kind === "valid" &&
-      serviceId === "cloud_carbon_footprint" &&
-      !(await isJsonArray(res))
-    ) {
-      return { kind: "unconfirmed" };
-    }
+    if (res.status === 403 && REJECTED_ON_403.has(serviceId))
+      return { kind: "rejected", httpStatus: 403 };
     return verdict;
   } catch {
     return { kind: "unconfirmed" };

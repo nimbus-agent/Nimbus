@@ -23,6 +23,8 @@ export interface SyncRuntimeContext extends SyncContext {
    * tests and other constructors may omit it.
    */
   extensionCredentialsFor?: (serviceId: string) => ResolvedRunCredentials | undefined;
+  /** Phase 8 S5a-2: the config dir the scheduler hands to each run's capabilities (the spend read's `[cost]`). */
+  configDir?: string;
 }
 
 export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>

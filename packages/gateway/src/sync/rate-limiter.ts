@@ -74,6 +74,7 @@ export type Provider =
   | "cloudhealth"
   | "flexera"
   | "cloud_carbon_footprint"
+  | "climatiq"
   | "opencost"
   | "kubecost"
   | "zoom"
@@ -185,6 +186,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   cloudhealth: { requestsPerMinute: 30, burstSize: 5 },
   flexera: { requestsPerMinute: 30, burstSize: 5 },
   cloud_carbon_footprint: { requestsPerMinute: 30, burstSize: 5 },
+  climatiq: { requestsPerMinute: 30, burstSize: 5 },
   // The owner's own cluster service: one paged request per sync, so a low limit is plenty.
   opencost: { requestsPerMinute: 30, burstSize: 5 },
   kubecost: { requestsPerMinute: 30, burstSize: 5 },

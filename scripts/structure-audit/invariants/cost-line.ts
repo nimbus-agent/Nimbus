@@ -44,6 +44,11 @@ const NAME_RULES: ReadonlyArray<{ re: RegExp; allowed: readonly string[] }> = [
     allowed: [STORE, `${SRC}index/item-store.ts`, `${SRC}commands/data-delete.ts`],
   },
   { re: /\bpruneCostLinesBefore\b/g, allowed: [STORE, `${SRC}finops/cost-retention.ts`] },
+  // Phase 8 S5a-2: the month's spend reaches only Climatiq's calculator, through its bound capability.
+  {
+    re: /\breadCostViewSpendForMonth\b/g,
+    allowed: [CAPABILITIES, `${SRC}finops/cost-spend-read.ts`, `${SRC}connectors/climatiq-sync.ts`],
+  },
 ];
 
 function scanFile(f: FileEntry, out: Violation[]): void {

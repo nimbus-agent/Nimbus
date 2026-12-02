@@ -273,6 +273,7 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   cloudhealth: "--token <api_key>",
   flexera: "--token <refresh_token> --org-id <id>",
   cloud_carbon_footprint: "--api-base <url>",
+  climatiq: "--token <api_key>",
   discord: "--token <bot_token> --enable",
   datadog: "--datadog-api-key <api_key> --datadog-app-key <app_key>",
   kubernetes: "--kubeconfig <path>",

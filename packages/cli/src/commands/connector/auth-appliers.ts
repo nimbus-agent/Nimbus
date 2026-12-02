@@ -6,7 +6,10 @@ import {
   applyIacConnectorAuth,
   applyKubernetesConnectorAuth,
 } from "./auth-appliers-cloud.ts";
-import { applyCloudhealthConnectorAuth } from "./auth-appliers-cloudhealth.ts";
+import {
+  applyCloudhealthConnectorAuth,
+  applySingleKeyConnectorAuth,
+} from "./auth-appliers-cloudhealth.ts";
 import { applyFlexeraConnectorAuth } from "./auth-appliers-flexera.ts";
 import {
   applyBackstageConnectorAuth,
@@ -93,6 +96,12 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
   cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
+  climatiq: (p, f) =>
+    applySingleKeyConnectorAuth(p, f.token, {
+      service: "climatiq",
+      label: "Climatiq",
+      env: "NIMBUS_CLIMATIQ_API_KEY",
+    }),
   cloud_carbon_footprint: (p, f) => applyCcfConnectorAuth(p, f.apiBase),
   flexera: (p, f) =>
     applyFlexeraConnectorAuth(p, {

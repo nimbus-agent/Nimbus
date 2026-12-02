@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  climatiq: m(
+    "Climatiq",
+    "cloud",
+    "Spend-based carbon estimates (kgCO2e) for your own cloud spend, closed months (never money)",
+  ),
   cloud_carbon_footprint: m(
     "Cloud Carbon Footprint",
     "cloud",

@@ -1,10 +1,11 @@
 // The `connector.auth` handlers of the gateway-only read connectors (no MCP server), each in its own
 // file: Backstage (Phase 8 S1c), Statsig (S2b) and
 // Snowflake key-pair auth for usage attribution (S4b), CloudHealth and Flexera One (S5a-4), and
-// Cloud Carbon Footprint (S5a-1). One map, so `auth.ts` (baselined) takes one entry.
+// Cloud Carbon Footprint (S5a-1) and Climatiq (S5a-2). One map, so `auth.ts` (baselined) takes one entry.
 
 import { connectorAuthBackstage } from "./auth-backstage.ts";
 import { connectorAuthCcf } from "./auth-ccf.ts";
+import { connectorAuthClimatiq } from "./auth-climatiq.ts";
 import { connectorAuthCloudhealth } from "./auth-cloudhealth.ts";
 import { connectorAuthFlexera } from "./auth-flexera.ts";
 import { connectorAuthSnowflake } from "./auth-snowflake.ts";
@@ -18,6 +19,7 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   readonly cloudhealth: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly flexera: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
   readonly cloud_carbon_footprint: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
+  readonly climatiq: (ctx: ConnectorRpcHandlerContext) => Promise<ConnectorRpcHit>;
 } = {
   backstage: connectorAuthBackstage,
   statsig: connectorAuthStatsig,
@@ -25,4 +27,5 @@ export const GATEWAY_ONLY_AUTH_HANDLERS: {
   cloudhealth: connectorAuthCloudhealth,
   flexera: connectorAuthFlexera,
   cloud_carbon_footprint: connectorAuthCcf,
+  climatiq: connectorAuthClimatiq,
 };

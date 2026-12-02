@@ -11,6 +11,7 @@ import {
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
 } from "../config/cost-bitbucket-toml.ts";
+import type { NimbusCostClimatiqConfig } from "../config/cost-climatiq-toml.ts";
 import {
   DEFAULT_COST_DATABRICKS_CONFIG,
   type NimbusCostDatabricksConfig,
@@ -35,6 +36,7 @@ import { createAzureBillingCostSyncable } from "./azure-billing-cost-sync.ts";
 import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
 import { createCcfSyncable } from "./ccf-sync.ts";
+import { createClimatiqSyncable } from "./climatiq-sync.ts";
 import { createCloudhealthSyncable } from "./cloudhealth-sync.ts";
 import { createDatabricksUsageSyncable } from "./databricks-usage-sync.ts";
 import { createFlexeraSyncable } from "./flexera-sync.ts";
@@ -71,6 +73,8 @@ export type FinopsSyncOptions = {
   readonly snowflake?: () => NimbusCostSnowflakeConfig | null;
   /** `[cost.databricks]` (Phase 8 S4c); absent or no warehouse_id means no Databricks usage attribution. */
   readonly databricks?: () => NimbusCostDatabricksConfig | null;
+  /** `[cost.climatiq]` (Phase 8 S5a-2); absent means the defaults. */
+  readonly climatiq?: () => NimbusCostClimatiqConfig | null;
 };
 
 /**
@@ -98,6 +102,10 @@ export function registerFinopsSyncables(
   scheduler.register(createFlexeraSyncable());
   // Phase 8 S5a-1: a self-hosted Cloud Carbon Footprint's estimates (carbon lines; never in a cost view).
   scheduler.register(createCcfSyncable());
+  // Phase 8 S5a-2: Climatiq estimates over the owner's own spend (carbon lines; never in a cost view).
+  scheduler.register(
+    createClimatiqSyncable(finops?.climatiq === undefined ? {} : { config: finops.climatiq }),
+  );
   scheduler.register(
     createGitlabCostSyncable({ gitlab: finops?.gitlab ?? (() => DEFAULT_COST_GITLAB_CONFIG) }),
   );
