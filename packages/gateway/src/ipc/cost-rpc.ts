@@ -13,9 +13,11 @@ import type { CostRulesCheck } from "../finops/cost-rules-check.ts";
 import type { CostViewResult } from "../finops/cost-views.ts";
 import { isWasteKind, WASTE_KINDS } from "../finops/cost-waste.ts";
 import { type CostWasteResult, queryCostWaste } from "../finops/cost-waste-query.ts";
+import type { WatershedImportReport } from "../finops/watershed-import.ts";
 import type { ChatopsPolicy } from "../policy/types.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { handleCostCarbonImport } from "./cost-carbon-import-rpc.ts";
 import { handleCostCarbon } from "./cost-carbon-rpc.ts";
 import { CostImportRpcError, handleCostImport, handleCostImportRemove } from "./cost-import-rpc.ts";
 import {
@@ -211,6 +213,7 @@ export async function dispatchCostRpc(
     | CostReportRenderResult
     | CostReportScheduleResult
     | CarbonView
+    | WatershedImportReport
   >(method, params, ctx, {
     "cost.anomalies": handleAnomalies,
     "cost.waste": handleWaste,
@@ -224,5 +227,7 @@ export async function dispatchCostRpc(
     "cost.reportRender": viaImport(handleCostReportRender),
     "cost.reportSchedule": viaImport(handleCostReportSchedule),
     "cost.carbon": viaImportAsync(handleCostCarbon),
+    // Phase 8 S5a-3: the owner's Watershed export import (cli only, like cost.import).
+    "cost.carbonImport": viaImport(handleCostCarbonImport),
   });
 }

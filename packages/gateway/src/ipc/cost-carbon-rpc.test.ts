@@ -104,4 +104,54 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
     await vault.set("climatiq.api_key", "cq");
     expect((await carbon({})).status).toBe("no_data");
   });
+
+  test("S5a-3: --since 7d on the 15th still shows the month's imported Watershed figure; an import is a configured source", async () => {
+    const day15 = Date.UTC(2026, 10, 15, 9);
+    const ws = {
+      source: "watershed",
+      provider: "aws",
+      billingAccountId: "watershed",
+      billingPeriod: "2026-11",
+      chargeDay: "2026-11-01",
+      subAccountId: null,
+      subAccountName: null,
+      serviceName: "EC2",
+      serviceCategory: null,
+      regionId: null,
+      resourceId: null,
+      resourceName: null,
+      skuId: null,
+      chargeCategory: "usage" as const,
+      billedCost: 0,
+      effectiveCost: null,
+      currency: "USD",
+      tags: { carbon_source: "watershed", grain: "month", basis: "location" },
+      repo: null,
+      workflow: null,
+      model: null,
+      importId: "watershed:0123456789abcdef",
+      consumedQuantity: 900,
+      consumedUnit: "kgCO2e",
+      priced: false,
+    };
+    replaceCostLines(
+      db,
+      {
+        source: "watershed",
+        provider: "aws",
+        billingAccountId: "watershed",
+        billingPeriod: "2026-11",
+      },
+      ["2026-11-01"],
+      [ws],
+    );
+    const v = await carbon(
+      { since: "7d" },
+      { db, vault, now: () => day15, caller: { kind: "cli" } },
+    );
+    expect(v.status).toBe("ok");
+    expect(v.sources.map((b) => [b.source, b.grain, b.totalKgCo2e, b.months])).toEqual([
+      ["watershed", "month", 900, ["2026-11"]],
+    ]);
+  });
 });

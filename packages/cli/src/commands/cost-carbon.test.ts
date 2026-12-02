@@ -8,6 +8,8 @@ const RANGE = { fromDay: "2026-10-22", toDay: "2026-11-20", label: "last 30 days
 const CCF = {
   source: "cloud_carbon_footprint",
   basis: "usage",
+  grain: "day",
+  months: [],
   note: "Cloud Carbon Footprint: estimated from your cloud usage",
   totalKgCo2e: 1050,
   totalKwh: 21,
@@ -25,12 +27,27 @@ const CCF = {
 const CLIMATIQ = {
   source: "climatiq",
   basis: "spend",
+  grain: "day",
+  months: [],
   note: "Climatiq: a spend-based estimate (EXIOBASE factors, not provider-specific)",
   totalKgCo2e: 300,
   totalKwh: null,
   byProvider: [{ provider: "aws", kgCo2e: 300, kwh: null }],
   topServices: [{ provider: "aws", service: "EC2", kgCo2e: 300 }],
   days: 30,
+};
+
+const WATERSHED = {
+  source: "watershed",
+  basis: "footprint",
+  grain: "month",
+  months: ["2026-10", "2026-11"],
+  note: "Watershed: your imported footprint, monthly figures for each calendar month in the window",
+  totalKgCo2e: 900,
+  totalKwh: null,
+  byProvider: [{ provider: "aws", kgCo2e: 900, kwh: null }],
+  topServices: [{ provider: "aws", service: "EC2", kgCo2e: 900 }],
+  days: 0,
 };
 
 const OK = {
@@ -168,6 +185,27 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
     expect(text).toContain("300 kgCO2e, 30 days with data");
     expect(text).not.toContain("1,350");
     expect(text).toContain("never added together");
+  });
+
+  test("S5a-3: a monthly block names its months, never days", async () => {
+    const o = sink();
+    await runCostCarbonWith(ipc({ ...OK, sources: [CCF, WATERSHED] }).c, { json: false }, o.s);
+    const text = o.out.join("");
+    expect(text).toContain("900 kgCO2e, monthly figures for 2026-10, 2026-11");
+    expect(text).not.toContain("0 days with data");
+  });
+
+  test("S5a-3: the not-set-up line names every carbon source", async () => {
+    const o = sink();
+    await runCostCarbonWith(
+      ipc({ ...OK, status: "not_configured", sources: [], freshness: [] }).c,
+      { json: false },
+      o.s,
+    );
+    const text = o.out.join("");
+    expect(text).toContain("nimbus connector auth cloud_carbon_footprint --api-base <url>");
+    expect(text).toContain("nimbus connector auth climatiq --token <api_key>");
+    expect(text).toContain("nimbus cost carbon import <dir>");
   });
 
   test("nimbus cost routes carbon", () => {

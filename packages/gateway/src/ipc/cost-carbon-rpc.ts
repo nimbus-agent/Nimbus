@@ -9,6 +9,7 @@ import { readCostLineFreshness, readCostLines } from "../finops/cost-line-store.
 import { readCostSourceGaps } from "../finops/cost-source-gaps.ts";
 import { CARBON_SOURCES } from "../finops/cost-view-input.ts";
 import { periodWindow } from "../finops/cost-views.ts";
+import { WATERSHED_SOURCE } from "../finops/watershed-export.ts";
 import { isConnectorConfigured } from "../sync/connector-configured.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -19,20 +20,27 @@ const WINDOWS: ReadonlySet<string> = new Set(CARBON_WINDOWS);
 
 export type CostCarbonRpcCtx = CostViewsRpcCtx & { readonly vault?: NimbusVault };
 
-/** The carbon sources with a Vault key; without a vault (a test seam), those holding a line or a gap. */
+/** Phase 8 S5a-3: carbon sources the owner imports (no Vault key): set up once they hold a line. */
+const IMPORT_ONLY_SOURCES: ReadonlySet<string> = new Set([WATERSHED_SOURCE]);
+
+/**
+ * The carbon sources set up: a connector with its Vault key, an import-only source holding a line. Without a vault
+ * (a test seam), every source holding a line or a gap.
+ */
 async function configuredSources(ctx: CostCarbonRpcCtx, db: Database): Promise<string[]> {
   const sources = [...CARBON_SOURCES].sort(codeUnitCompare);
+  const stored = new Set(readCostLineFreshness(db).map((d) => d.source));
   const vault = ctx.vault;
   if (vault === undefined) {
-    const seen = new Set([
-      ...readCostLineFreshness(db).map((d) => d.source),
-      ...readCostSourceGaps(db).keys(),
-    ]);
+    const seen = new Set([...stored, ...readCostSourceGaps(db).keys()]);
     return sources.filter((s) => seen.has(s));
   }
   const out: string[] = [];
   for (const s of sources) {
-    if (await isConnectorConfigured(vault, s)) out.push(s); // NOSONAR S9382: Vault reads, one at a time
+    const setUp = IMPORT_ONLY_SOURCES.has(s)
+      ? stored.has(s)
+      : await isConnectorConfigured(vault, s); // NOSONAR S9382: Vault reads, one at a time
+    if (setUp) out.push(s);
   }
   return out;
 }
@@ -52,9 +60,12 @@ export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Pro
   }
   const db = ctx.db;
   return carbonView({
-    lines: readCostLines(db, { fromDay: range.fromDay, toDay: range.toDay }).filter((l) =>
-      CARBON_SOURCES.has(l.source),
-    ),
+    // From the first month's 1st: a month-grain line (Watershed) is dated on its month's first day and belongs
+    // to every window that overlaps that month; the view keeps a daily line only inside the window.
+    lines: readCostLines(db, {
+      fromDay: `${range.fromDay.slice(0, 7)}-01`,
+      toDay: range.toDay,
+    }).filter((l) => CARBON_SOURCES.has(l.source)),
     range,
     nowMs,
     lastDays: readCostLineFreshness(db).filter((d) => CARBON_SOURCES.has(d.source)),
