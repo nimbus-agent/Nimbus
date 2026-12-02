@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796206746765,
+  "lastUpdate": 1796213660578,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4a2c961e9083f8e80ce7c69bb232db45df54cab8",
-          "message": "ci: cache node_modules on the Windows PR leg via Bun's hoisted layout (#1650)\n\n## Summary\n\nThis is the follow-up to #1649. With Defender excluded, the Windows\ncross-platform leg's dependency setup still takes about 200 s, against\nabout 75 s on macOS. The reason is that it reinstalls `node_modules` on\nevery run. Its cache is turned off because Bun's default (\"isolated\")\nlayout is built from NT junctions, and `actions/cache`'s tar step cannot\nsave and restore those (see the existing comment in `setup-nimbus-ci`).\n\nWhat this PR changes:\n\n- **`setup-nimbus-ci` gets a `windows-linker` input** (empty by\ndefault).\n- Set to `hoisted`, the Windows install runs with `--linker=hoisted`,\nwhich produces plain directories, and caches `node_modules` under its\nown key (`Windows-node-modules-hoisted-<lock hash>`).\n- In that layout the only junctions left are the five workspace links\n(`node_modules/@nimbus/*` and `node_modules/@nimbus-dev/admin-console`).\nThe cache leaves them out, and the install step re-creates them.\n- The cache paths list individual entries (`node_modules/*` plus\nexclusions) instead of the whole directory. An exclusion only removes an\nitem the include pattern actually listed; tar would otherwise recurse\nstraight into the junctions.\n- **Only the PR cross-platform leg opts in.** `release.yml` and the push\nmatrix keep the default layout, so no released binary is built from a\ntree that no other OS installs. The input does nothing on macOS.\n- **Two tests no longer assume a layout.**\n`packages/cli/src/commands/scaffold.test.ts` and\n`packages/gateway/test/e2e/user-mcp.e2e.test.ts` both linked\n`@modelcontextprotocol/sdk` from a fixed `packages/cli/node_modules`\npath, which only exists in the isolated layout. Both now walk up\n`node_modules` the way Node resolution does, and pass in either layout.\n- The e2e test only runs where the OS sandbox works, so the Linux layout\ncomparison below skipped it. It is what turned the first Windows run\nred, and fixing it turned that leg green.\n\n## Related Issue\n\nNone. This came out of the CI-speed work in #1649.\n\n## Type of Change\n\n- [x] CI / tooling\n- [x] Test improvement\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`; see Testing)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (this PR changes CI and two tests only)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] No source files changed.\n\n## Testing\n\nMeasured locally on Linux with Bun 1.4.2; CI uses Bun 1.3:\n\n- `bun install --frozen-lockfile --linker=hoisted` in a fresh worktree\n**leaves `bun.lock` unchanged**, so the composite action's\nlock-verification step still passes.\n- After deleting all five workspace links, which is what a cache restore\nwithout them looks like, the same install re-creates them (7 s) and the\nlock stays unchanged.\n- `bun run typecheck:no-docs` passes on the hoisted tree.\n- Hoisted against isolated, `bun test packages/cli scripts` and the full\n`packages/gateway` suite (22,135 tests): the only failure unique to\nhoisted was `scaffold.test.ts`, fixed here. All other failures occur in\nboth layouts in this sandbox.\n- `bun run preflight:fast` passes.\n- CI on `7d9a498` is green on all legs, Windows included.\n\n**The cache only helps from the second run onward:**\n\n- That green run was a cache miss: it installed (setup 222 s) and saved\nthe cache. The earlier red run never saved one, because the cache is\nsaved only on job success.\n- The next Windows run on the same `bun.lock` restores instead of\ninstalling, so its \"Setup Bun and install dependencies\" time is the\nnumber that decides this PR.\n- **If restoring roughly 1.3 GB of `node_modules` on Windows is no\nfaster than `bun install`, this PR isn't worth keeping.**\n\n## Notes for Reviewers\n\n- **Layout divergence:** Windows on the PR leg now runs in a hoisted\ntree. Hoisted is the more permissive layout, so a missing dependency\ndeclaration that it hides is still caught on Ubuntu, macOS and the push\nmatrix, which all stay isolated. The risk is a test that assumes one\nlayout, like the two fixed here.\n- **Cache size:** this adds about 1.3 GB per lockfile hash to the repo's\nActions cache (10 GB limit, least-recently-used entries evicted first).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_014HT9yGfRK52JPScsN6EVuP\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
-          "timestamp": "2026-10-12T18:02:55+03:00",
-          "tree_id": "8ddcf962e82d8dd1b548f3df273d710530789595",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4a2c961e9083f8e80ce7c69bb232db45df54cab8"
-        },
-        "date": 1791818108987,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 332.9804159999985,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 334.88634120000063,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 176.02699800000119,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9dfd2524fa64cab8976daf97315b2e3120ec8bd5",
+          "message": "feat(gateway): import your Watershed footprint export as a carbon series (Phase 8 S5a-3) (#2288)\n\nPhase 8 slice S5a-3. It is the last of the five FinOps and\nsustainability connectors: CloudHealth, Flexera One, Cloud Carbon\nFootprint, Climatiq and now Watershed. Plan:\n`docs/superpowers/plans/2026-12-02-phase8-s5a3-watershed.md` on\n`dev/asaf/phase8-design` (Antigravity approved it in round 3).\n\n## What you can do now\n\n- `nimbus cost carbon import <dir> [--basis location|market] [--dry-run]\n[--json]` reads your unzipped Watershed comprehensive footprint export\n(CSV) from local files. It makes no Watershed call and needs no\ncredential, per the owner ruling \"read existing exports only\".\n- It joins the footprint file to its `cloud_usage_and_spend` activity\nfile.\n- It stores monthly kgCO2e per provider and service as month-grain\ncarbon lines.\n- `nimbus cost carbon` shows Watershed as its own block of monthly\nfigures, one block per basis.\n- It is never spread to days, never added to Cloud Carbon Footprint or\nClimatiq, and never part of a cost view.\n  - A 7-day window still shows the current month's figure.\n  - The not-set-up hint now names all three carbon sources.\n- `nimbus cost carbon import --remove <importId>` deletes one import.\n\n## Design\n\n- **`cost.carbonImport`**\n  - A new IPC method in `ipc/cost-carbon-import-rpc.ts`.\n- It uses `requireCliOwner`, exported from `cost-import-rpc.ts`: only a\ndeclared `cli` client, never in a demo gateway.\n- It is LAN-forbidden through the `cost` namespace and not\nrenderer-exposed.\n- **Finding the files**\n  - The directory is read without recursion.\n  - A `.zip`, any `.parquet` file and a linked file are refused.\n- The footprint file and the cloud file are found by their headers,\nbecause the file names are unverified. Exactly one of each is required.\n- Each file goes through `cost-import.ts`'s one-handle capped read (now\nexported) and strict UTF-8 decoding.\n- **Parsing:** `finops/watershed-export.ts` is pure (D48).\n- Only rows whose `activity_data_table` is `cloud_usage_and_spend` are\njoined.\n- The kgCO2e column is `ghg_emissions_location_based_kgco2e`, or\n`ghg_emissions_market_based` with `--basis market`.\n- `cloud_provider` maps through `knownProvider` (AWS, Azure, GCP); any\nother value is counted as unmapped, never guessed. Unjoined rows are\ncounted too.\n  - Lines are summed per (month, provider, service).\n- Any of these refuses the whole file pair: a missing column, a row with\nthe wrong number of fields, a negative or non-finite figure, a duplicate\ncloud join key, or a month that differs between the two files.\n- **Importing:** `finops/watershed-import.ts`.\n- The id is `watershed:<16 hex>` of SHA-256(basis NUL footprint NUL\ncloud).\n- An import counts as unchanged only while the store holds exactly what\nit would write.\n- One transaction writes each month's providers through\n`replaceCostLines` and the ledger through `recordCostImport`. A provider\nthat is gone is cleared with `[<month>-01]`.\n  - `--remove` calls `deleteCostImport`.\n- All three calls are on the D24 `cost-line-confined` allowlist, with\nthe rule, its test and the docs updated together.\n- **The view**\n  - `watershed` joins `CARBON_SOURCES`.\n- `cost.carbon` reads from the window's first month's 1st. This replaces\nthe plan's new `readCostLinesForPeriods` store read: month-grain lines\nare dated on the 1st.\n- An import-only source counts as set up once it holds a line, because\nthe generic configured check would always say yes.\n- `carbonView` keeps a month-grain line for every window that overlaps\nits month and shows it as a `grain: month` block, one per basis.\n- Its freshness is the newest month's last day and is never provisional.\n- No connector, credential, schema change, invariant or HITL type.\n\n## Stated bounds\n\n- The export columns come from Watershed's documentation, not from a\nlive export.\n- The `cloud_provider` values and the market-based header are\nunverified.\n- Only cloud rows are imported.\n- The grain is monthly.\n\n## Review\n\nThe final whole-branch review (Opus) found no Critical issues. Three\nImportant findings were fixed, and one Minor was promoted and fixed.\nEach fix has a test confirmed to fail without it:\n- \"unchanged\" was decided by any surviving line;\n- location- and market-based figures were summed;\n- the monthly freshness was shown as a day;\n- a ragged row could read the wrong column.\n\nSeven minors are deferred and recorded:\n- the full capped read of every CSV just to read its header;\n- the message for a linked directory;\n- a raw `lstat` error;\n- a zero-line import that reads as not configured;\n- the unmapped count's wording;\n- `--json` not checking the reply's shape;\n- a quoted newline in a header.\n\n## Tests (local, Windows, Bun 1.4.5)\n\n- `bun run preflight:fast`: PASS.\n- New suites, all passing:\n\n  | Suite | Pass |\n  | --- | --- |\n  | parser | 10 |\n  | importer | 9 |\n  | D24 rule | 27 |\n  | `cost.carbonImport` | 5 |\n  | `cost.carbon` | 9 |\n  | view | 11 |\n  | CLI import | 5 |\n  | CLI cost | 105 |\n\n- `bun test packages/gateway packages/cli scripts`: 51,429 pass, 10\nfail. None of the failures are in this slice; they are the same 10 that\nfailed locally on #2286 and #2287, which both passed CI:\n  - the migration and Readwise e2e tests pass when run alone;\n  - the three user-MCP AD5b tests fail on this machine only;\n  - `withServerListing` is a known flake.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added CLI support for importing Watershed carbon-footprint CSV\nexports, previewing imports, and removing them.\n* Carbon reports now include imported monthly emissions, with location-\nand market-based figures shown separately.\n* Import results identify included months and report excluded rows;\nrepeated imports can be recognized as unchanged.\n\n* **Documentation**\n* Updated CLI guidance, architecture notes, security information, and\nthe changelog for Watershed imports and carbon reporting.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T12:04:04Z",
+          "tree_id": "a8dee3f2691f34fb422923ced9bf03f1adbfeb3e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9dfd2524fa64cab8976daf97315b2e3120ec8bd5"
+        },
+        "date": 1796213654359,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.51142909999965,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.44285005000455,
             "unit": "ms"
           }
         ]
