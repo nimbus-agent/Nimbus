@@ -401,7 +401,7 @@ See the [roadmap](./roadmap.md) for depth and remaining gaps per connector.
 
 ## Where the Project Is
 
-Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass. **Phases 1–6 are ✅ complete, and so is Phase 8 (2026-12-02); Phase 7 is open.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
+Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so is Phase 8 (2026-12-02); Phase 7 is open.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
 
 | Phase | Theme | Status |
 |---|---|---|
