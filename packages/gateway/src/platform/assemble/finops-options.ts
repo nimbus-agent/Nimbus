@@ -18,7 +18,8 @@ export function finopsSyncOptions(configDir: string): Required<FinopsSyncOptions
         | "gcp"
         | "bigquery"
         | "snowflake"
-        | "databricks",
+        | "databricks"
+        | "climatiq",
     >(
       key: K,
     ) =>
@@ -38,5 +39,6 @@ export function finopsSyncOptions(configDir: string): Required<FinopsSyncOptions
     bigquery: section("bigquery"),
     snowflake: section("snowflake"),
     databricks: section("databricks"),
+    climatiq: section("climatiq"),
   };
 }

@@ -38,6 +38,8 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   flexera: ["flexera.refresh_token", "flexera.org_id", "flexera.region"],
   // Phase 8 S5a-1: CCF has no auth; the address of the owner's instance is the only key.
   cloud_carbon_footprint: ["cloud_carbon_footprint.base_url"],
+  // Phase 8 S5a-2: Climatiq's API key (a calculator over the owner's own spend).
+  climatiq: ["climatiq.api_key"],
   // API token pair first; `username` + `app_password` are the deprecated fallback (Atlassian removed app passwords 2026-07-28).
   bitbucket: [
     "bitbucket.email",

@@ -26,14 +26,22 @@ export interface CostCarbonArgs {
   readonly since?: Since;
 }
 
+/** One carbon source's own figures (Phase 8 S5a-2: sources are never summed). */
+type CarbonBlock = {
+  source: string;
+  basis: "usage" | "spend";
+  note: string;
+  totalKgCo2e: number;
+  totalKwh: number | null;
+  byProvider: { provider: string; kgCo2e: number; kwh: number | null }[];
+  topServices: { provider: string; service: string; kgCo2e: number }[];
+  days: number;
+};
+
 type CarbonReply = {
   range: { fromDay: string; toDay: string; label: string };
   status: "not_configured" | "no_data" | "ok";
-  totalKgCo2e: number;
-  totalKwh: number;
-  byProvider: { provider: string; kgCo2e: number; kwh: number }[];
-  topServices: { provider: string; service: string; kgCo2e: number }[];
-  days: number;
+  sources: CarbonBlock[];
   freshness: CostFreshnessRow[];
 };
 
@@ -75,8 +83,10 @@ const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFin
 const isStr = (v: unknown): v is string => typeof v === "string";
 const isNullableStr = (v: unknown): boolean => v === null || isStr(v);
 
+const isNullableNum = (v: unknown): boolean => v === null || isNum(v);
+
 function isProvider(v: unknown): boolean {
-  return isObj(v) && isStr(v["provider"]) && isNum(v["kgCo2e"]) && isNum(v["kwh"]);
+  return isObj(v) && isStr(v["provider"]) && isNum(v["kgCo2e"]) && isNullableNum(v["kwh"]);
 }
 function isService(v: unknown): boolean {
   return isObj(v) && isStr(v["provider"]) && isStr(v["service"]) && isNum(v["kgCo2e"]);
@@ -95,19 +105,46 @@ function isRange(v: unknown): boolean {
 }
 const allOf = (v: unknown, ok: (x: unknown) => boolean): boolean => Array.isArray(v) && v.every(ok);
 
+function isBlock(v: unknown): boolean {
+  return (
+    isObj(v) &&
+    isStr(v["source"]) &&
+    (v["basis"] === "usage" || v["basis"] === "spend") &&
+    isStr(v["note"]) &&
+    isNum(v["totalKgCo2e"]) &&
+    isNullableNum(v["totalKwh"]) &&
+    isNum(v["days"]) &&
+    allOf(v["byProvider"], isProvider) &&
+    allOf(v["topServices"], isService)
+  );
+}
+
 /** The whole reply `render` reads, nested entries included; anything else is the unexpected-reply error. */
 function isReply(v: unknown): v is CarbonReply {
   if (!isObj(v)) return false;
   return (
     (v["status"] === "ok" || v["status"] === "no_data" || v["status"] === "not_configured") &&
-    isNum(v["totalKgCo2e"]) &&
-    isNum(v["totalKwh"]) &&
-    isNum(v["days"]) &&
     isRange(v["range"]) &&
-    allOf(v["byProvider"], isProvider) &&
-    allOf(v["topServices"], isService) &&
+    allOf(v["sources"], isBlock) &&
     allOf(v["freshness"], isFreshness)
   );
+}
+
+const kwhText = (kwh: number | null): string => (kwh === null ? "" : `, ${NUM.format(kwh)} kWh`);
+
+function blockLines(b: CarbonBlock): string[] {
+  return [
+    `${clean(b.note)}`,
+    `  ${NUM.format(b.totalKgCo2e)} kgCO2e${kwhText(b.totalKwh)}, ${String(b.days)} days with data`,
+    "  By provider:",
+    ...b.byProvider.map(
+      (p) => `    ${clean(p.provider)}  ${NUM.format(p.kgCo2e)} kgCO2e${kwhText(p.kwh)}`,
+    ),
+    "  Top services:",
+    ...b.topServices.map(
+      (s) => `    ${clean(s.provider)}/${clean(s.service)}  ${NUM.format(s.kgCo2e)} kgCO2e`,
+    ),
+  ];
 }
 
 function render(r: CarbonReply): string {
@@ -116,18 +153,12 @@ function render(r: CarbonReply): string {
   if (r.status === "no_data") {
     return `${head}\nNo carbon estimates in the ${clean(r.range.label)}.\n${freshness}`;
   }
-  const lines = [
-    `${head}: ${NUM.format(r.totalKgCo2e)} kgCO2e, ${NUM.format(r.totalKwh)} kWh, ${String(r.days)} days with data`,
-    "By provider:",
-    ...r.byProvider.map(
-      (p) => `  ${clean(p.provider)}  ${NUM.format(p.kgCo2e)} kgCO2e  ${NUM.format(p.kwh)} kWh`,
-    ),
-    "Top services:",
-    ...r.topServices.map(
-      (s) => `  ${clean(s.provider)}/${clean(s.service)}  ${NUM.format(s.kgCo2e)} kgCO2e`,
-    ),
-  ];
-  return `${lines.join("\n")}\n${freshness}Carbon figures are estimates, not money, and never part of a cost view.\n`;
+  const lines = [head, ...r.sources.flatMap(blockLines)];
+  const apart =
+    r.sources.length > 1
+      ? "Each source is shown on its own; their figures are never added together.\n"
+      : "";
+  return `${lines.join("\n")}\n${freshness}${apart}Carbon figures are estimates, not money, and never part of a cost view.\n`;
 }
 
 export async function runCostCarbonWith(

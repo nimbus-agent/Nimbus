@@ -29,6 +29,7 @@ export const COST_SYNC_CURSOR_PREFIXES = Object.freeze({
   cloudhealth: "nimbus-chl1:",
   flexera: "nimbus-flx1:",
   cloud_carbon_footprint: "nimbus-ccf1:",
+  climatiq: "nimbus-cqt1:",
 } as const);
 export type CostSyncServiceId = keyof typeof COST_SYNC_CURSOR_PREFIXES;
 
@@ -64,6 +65,11 @@ export type CostSyncCursor = {
    * that disappears on restatement is cleared. Absent: none.
    */
   readonly providersByScope?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
+  /**
+   * Phase 8 S5a-2 (Climatiq): month -> the SHA-256 of the input last sent for it (spend rows and config), and the
+   * gap that input produced, so an unchanged input is never sent (and billed) again. The newest 24 months.
+   */
+  readonly inputHash?: Readonly<Record<string, { readonly hash: string; readonly gap?: string }>>;
 };
 
 const EMPTY: CostSyncCursor = { gaps: {}, synced: {}, pending: {} };
@@ -138,6 +144,23 @@ const providersByScopeMap = (v: unknown): Record<string, Record<string, string[]
   return out;
 };
 
+const HASH_RE = /^[0-9a-f]{64}$/;
+
+/** Valid months with a 64-hex hash (and a string gap, if any); the newest 24 kept. */
+const inputHashMap = (v: unknown): Record<string, { hash: string; gap?: string }> => {
+  const kept: [string, { hash: string; gap?: string }][] = [];
+  for (const [m, x] of Object.entries(asRecord(v))) {
+    const r = asRecord(x);
+    const hash = r["hash"];
+    const gap = r["gap"];
+    if (!MONTH_RE.test(m) || typeof hash !== "string" || !HASH_RE.test(hash)) continue;
+    if (gap !== undefined && typeof gap !== "string") continue;
+    kept.push([m, gap === undefined ? { hash } : { hash, gap }]);
+  }
+  kept.sort(([a], [b]) => codeUnitCompare(a, b));
+  return Object.fromEntries(kept.slice(-MAX_FULL_MONTHS));
+};
+
 export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSyncCursor {
   if (!raw?.startsWith(prefix)) return EMPTY;
   try {
@@ -166,6 +189,9 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
         : {}),
       ...(Object.keys(providersByScopeMap(rec["providersByScope"])).length > 0
         ? { providersByScope: providersByScopeMap(rec["providersByScope"]) }
+        : {}),
+      ...(Object.keys(inputHashMap(rec["inputHash"])).length > 0
+        ? { inputHash: inputHashMap(rec["inputHash"]) }
         : {}),
     };
   } catch {

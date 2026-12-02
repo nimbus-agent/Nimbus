@@ -79,6 +79,10 @@ Cloud Carbon Footprint: --api-base <url> (or env NIMBUS_CCF_URL; vault key cloud
   address of your self-hosted CCF API (https, or http only to this machine); a daily sync of its kgCO2e and kWh
   estimates per provider, service and day, shown by nimbus cost carbon.
 
+Climatiq: --token <api_key> (or env NIMBUS_CLIMATIQ_API_KEY; vault key climatiq.api_key). Spend-based carbon
+  estimates for your own cost data, closed months only, one billed Climatiq call per (provider, service, currency)
+  group; [cost.climatiq] sets activity_id, region and max_items. Shown by nimbus cost carbon, never summed with CCF.
+
 Most other token / API-key connectors (stripe, vercel, elasticsearch, …) have no auth flow:
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.

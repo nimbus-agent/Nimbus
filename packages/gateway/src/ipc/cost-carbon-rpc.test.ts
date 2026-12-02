@@ -66,11 +66,12 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
     storeCarbon("2026-09-01");
     const v = await carbon(undefined);
     expect(v.status).toBe("ok");
-    expect(v.totalKgCo2e).toBe(500);
-    expect(v.totalKwh).toBe(3);
+    expect(v.sources.map((b) => [b.source, b.totalKgCo2e, b.totalKwh])).toEqual([
+      [CCF_SOURCE, 500, 3],
+    ]);
     expect(v.freshness.map((f) => f.source)).toEqual([CCF_SOURCE]);
-    expect((await carbon({ since: "90d" })).totalKgCo2e).toBe(1000);
-    expect((await carbon({ since: "7d" })).totalKgCo2e).toBe(0);
+    expect((await carbon({ since: "90d" })).sources[0]?.totalKgCo2e).toBe(1000);
+    expect((await carbon({ since: "7d" })).sources).toEqual([]);
   });
 
   test("configured with nothing in the window is no_data", async () => {
@@ -97,5 +98,10 @@ describe("cost.carbon (Phase 8 S5a-1)", () => {
     expect((await carbon({}, noVault)).status).toBe("not_configured");
     storeCarbon("2026-11-10");
     expect((await carbon({}, noVault)).status).toBe("ok");
+  });
+
+  test("S5a-2: a Climatiq key alone counts as a configured carbon source", async () => {
+    await vault.set("climatiq.api_key", "cq");
+    expect((await carbon({})).status).toBe("no_data");
   });
 });

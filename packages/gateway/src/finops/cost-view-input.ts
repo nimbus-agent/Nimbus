@@ -13,6 +13,7 @@ import type { Database } from "bun:sqlite";
 import type { JenkinsAgentCost } from "../config/cost-jenkins-toml.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import { CCF_SOURCE } from "./carbon-lines.ts";
+import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
 import { splitAgentMachineCost } from "./cost-agent-split.ts";
 import { adaptCostAllocationItems, VANTAGE_SOURCE } from "./cost-allocation-adapter.ts";
 import type { CostLine } from "./cost-line.ts";
@@ -109,7 +110,7 @@ export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
  * `gatherCostViewInput` drops them from the lines, freshness, currencies and gaps it reads, exactly as it drops
  * `ATTRIBUTION_SOURCES`. The carbon view (`carbon-view.ts`) reads them on its own.
  */
-export const CARBON_SOURCES: ReadonlySet<string> = new Set([CCF_SOURCE]);
+export const CARBON_SOURCES: ReadonlySet<string> = new Set([CCF_SOURCE, CLIMATIQ_SOURCE]);
 
 /** Every source whose lines carry no money for a cost view: attribution and carbon. */
 const NON_COST_SOURCES: ReadonlySet<string> = new Set([...ATTRIBUTION_SOURCES, ...CARBON_SOURCES]);

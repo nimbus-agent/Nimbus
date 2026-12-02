@@ -5,9 +5,10 @@ import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
 
 const RANGE = { fromDay: "2026-10-22", toDay: "2026-11-20", label: "last 30 days" };
 
-const OK = {
-  range: RANGE,
-  status: "ok",
+const CCF = {
+  source: "cloud_carbon_footprint",
+  basis: "usage",
+  note: "Cloud Carbon Footprint: estimated from your cloud usage",
   totalKgCo2e: 1050,
   totalKwh: 21,
   byProvider: [
@@ -19,6 +20,23 @@ const OK = {
     { provider: "gcp", service: "Compute Engine", kgCo2e: 200 },
   ],
   days: 2,
+};
+
+const CLIMATIQ = {
+  source: "climatiq",
+  basis: "spend",
+  note: "Climatiq: a spend-based estimate (EXIOBASE factors, not provider-specific)",
+  totalKgCo2e: 300,
+  totalKwh: null,
+  byProvider: [{ provider: "aws", kgCo2e: 300, kwh: null }],
+  topServices: [{ provider: "aws", service: "EC2", kgCo2e: 300 }],
+  days: 30,
+};
+
+const OK = {
+  range: RANGE,
+  status: "ok",
+  sources: [CCF],
   freshness: [{ source: "cloud_carbon_footprint", lastDay: "2026-11-19", provisionalFrom: null }],
 };
 
@@ -70,13 +88,16 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
   test("--json prints the reply as is", async () => {
     const o = sink();
     await runCostCarbonWith(ipc(OK).c, { json: true }, o.s);
-    expect(JSON.parse(o.out.join(""))).toMatchObject({ status: "ok", totalKgCo2e: 1050 });
+    expect(JSON.parse(o.out.join(""))).toMatchObject({
+      status: "ok",
+      sources: [{ totalKgCo2e: 1050 }],
+    });
   });
 
   test("not configured names the auth command and exits 1", async () => {
     const o = sink();
     const code = await runCostCarbonWith(
-      ipc({ ...OK, status: "not_configured", byProvider: [], topServices: [], freshness: [] }).c,
+      ipc({ ...OK, status: "not_configured", sources: [], freshness: [] }).c,
       { json: false },
       o.s,
     );
@@ -92,9 +113,7 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
       ipc({
         ...OK,
         status: "no_data",
-        totalKgCo2e: 0,
-        byProvider: [],
-        topServices: [],
+        sources: [],
         freshness: [
           {
             source: "cloud_carbon_footprint",
@@ -121,10 +140,12 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
   test("CodeRabbit: a malformed nested entry is the unexpected-reply error, never a crash", async () => {
     for (const bad of [
       { ...OK, freshness: [null] },
-      { ...OK, byProvider: [{ provider: 1, kgCo2e: 1, kwh: 1 }] },
-      { ...OK, topServices: [{ provider: "aws", kgCo2e: 1 }] },
+      { ...OK, sources: [{ ...CCF, byProvider: [{ provider: 1, kgCo2e: 1, kwh: 1 }] }] },
+      { ...OK, sources: [{ ...CCF, topServices: [{ provider: "aws", kgCo2e: 1 }] }] },
       { ...OK, range: { fromDay: "2026-10-22" } },
-      { ...OK, days: "2" },
+      { ...OK, sources: [{ ...CCF, days: "2" }] },
+      { ...OK, sources: [{ ...CCF, basis: "guess" }] },
+      { ...OK, sources: null },
     ]) {
       const o = sink();
       expect(await runCostCarbonWith(ipc(bad).c, { json: false }, o.s)).toBe(1);
@@ -132,12 +153,21 @@ describe("nimbus cost carbon (Phase 8 S5a-1)", () => {
     }
     const ok = sink();
     expect(
-      await runCostCarbonWith(
-        ipc({ ...OK, byProvider: [], topServices: [], freshness: [] }).c,
-        { json: false },
-        ok.s,
-      ),
+      await runCostCarbonWith(ipc({ ...OK, sources: [], freshness: [] }).c, { json: false }, ok.s),
     ).toBe(0);
+  });
+
+  test("S5a-2: two sources are two blocks, never one total; Climatiq shows no kWh", async () => {
+    const o = sink();
+    await runCostCarbonWith(ipc({ ...OK, sources: [CCF, CLIMATIQ] }).c, { json: false }, o.s);
+    const text = o.out.join("");
+    expect(text).toContain("Cloud Carbon Footprint: estimated from your cloud usage");
+    expect(text).toContain(
+      "Climatiq: a spend-based estimate (EXIOBASE factors, not provider-specific)",
+    );
+    expect(text).toContain("300 kgCO2e, 30 days with data");
+    expect(text).not.toContain("1,350");
+    expect(text).toContain("never added together");
   });
 
   test("nimbus cost routes carbon", () => {
