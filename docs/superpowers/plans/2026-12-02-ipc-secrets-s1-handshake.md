@@ -23,8 +23,8 @@
 
 ## Plan rulings (deviations from the spec, decided here)
 
-- **Rotation retry (spec §5.2 "retries on a new connection"):** the key is written before the gateway listens, and the CLI reads it **after** connecting, so a rotated key means the connection it proved on is already dead. The CLI therefore re-reads the key once on a server-proof mismatch; if the file changed, it reports "the gateway restarted; run the command again" (no automatic reconnect); if unchanged, it reports an impostor. Cost if wrong: a user re-runs one command.
-- **Secret list in slice 1:** `SECRET_IPC_METHODS` (spec §4, nine methods) ships now because the CLI needs it; the gateway gate and the drift guard are slice 4.
+- **Rotation retry (spec §5.2 "retries on a new connection"):** the key is written before the gateway listens, and the CLI reads it **after** connecting, so a rotated key means the connection it proved on is already dead. The CLI therefore, on a server-proof mismatch, first disconnects (spec §5.2: close and send nothing further), then re-reads the key once; if the file changed, it reports "the gateway restarted; run the command again" (no automatic reconnect); if unchanged, it reports an impostor. Cost if wrong: a user re-runs one command.
+- **Secret list in slice 1:** `SECRET_IPC_METHODS` (spec §4, ten methods) ships now because the CLI needs it; the gateway gate and the drift guard are slice 4.
 
 ## Review Focus
 
@@ -49,7 +49,7 @@
   - `toHex(bytes: Uint8Array): string` (lowercase)
   - `newNonce(): Uint8Array` (32 random bytes)
   - `computeProof(key: Uint8Array, label: string, clientNonce: Uint8Array, serverNonce: Uint8Array): Uint8Array`
-  - `proofMatches(expected: Uint8Array, received: Uint8Array): boolean` (through `util/timing-safe-compare.ts`)
+  - `proofMatches(expected: Uint8Array, received: Uint8Array): boolean` through a new `bytesEqualConstantTime(a: Uint8Array, b: Uint8Array): boolean` added to `util/timing-safe-compare.ts` (false on length mismatch, else `node:crypto` `timingSafeEqual`; that file exports only string compares today) with its own test in `util/timing-safe-compare.test.ts`
   - `proofKeyFileName(socketPath: string, platform: NodeJS.Platform): string`
 
 - [ ] **Step 1: Write the failing tests**
@@ -124,17 +124,19 @@ Behaviour (spec §5.1): new 32-byte key; temp file `<name>.<random hex>.tmp` in 
   - `currentUserSidString(): string` (`OpenProcessToken` + `GetTokenInformation(TokenUser)` + `ConvertSidToStringSidW`)
   - `ownerOnlySddl(sid: string): string` → `` `O:${sid}D:P(A;;FA;;;${sid})` ``
   - `writeOwnerOnlyFileWin32(path: string, contents: string): void` — `ConvertStringSecurityDescriptorToSecurityDescriptorW(ownerOnlySddl(sid))` → `CreateFileW(path, GENERIC_WRITE, 0, &SECURITY_ATTRIBUTES, CREATE_NEW, FILE_ATTRIBUTE_NORMAL)` → `WriteFile` → `CloseHandle` → `LocalFree`. The file is born with the DACL; nothing is set by path afterwards.
-  - `verifyOwnerOnlyFileWin32(path: string): boolean` — `GetNamedSecurityInfoW(OWNER|DACL)` → `ConvertSecurityDescriptorToStringSecurityDescriptorW` → true only if the string equals `ownerOnlySddl(sid)` exactly. This covers spec §5.1: owner is self, DACL protected, exactly one allow ACE for self, no deny ACEs, and an ACL-less volume fails.
+  - `verifyOwnerOnlyFileWin32(path: string): boolean` — `GetNamedSecurityInfoW(OWNER|DACL)` → `ConvertSecurityDescriptorToStringSecurityDescriptorW`, then a pure `isOwnerOnlySddl(sddl: string, sid: string): boolean` that accepts exactly `O:<sid>D:P` or `O:<sid>D:PAI`, followed by exactly one ACE `(A;;FA;;;<sid>)` or `(A;;0x1f01ff;;;<sid>)` with empty ACE flags (so no `ID`-inherited ACE), and nothing else. This covers spec §5.1: owner is self, DACL protected, exactly one allow ACE for self, no deny ACEs, and an ACL-less volume fails. `isOwnerOnlySddl` gets table tests on every platform (accepted forms; a deny ACE; a second ACE; an `ID` flag; another owner; `D:` without `P`).
 - Follow `vault/win32.ts` for the `bun:ffi` pattern (`dlopen`, `ptr`, UTF-16LE buffers, `LocalFree`). Load `advapi32.dll` lazily inside the functions, so non-Windows imports never `dlopen`.
 
-Key-file win32 branch: temp file via `writeOwnerOnlyFileWin32`; `renameSync` with up to 5 retries 50 ms apart on `EBUSY`/`EACCES`/`EPERM`; then `verifyOwnerOnlyFileWin32` on the final path; on failure unlink and return `unavailable`.
+Key-file win32 branch: temp file via `writeOwnerOnlyFileWin32`; rename through an injectable `rename?: (from: string, to: string) => void` option (default `renameSync`) with up to 5 attempts, sleeping 50 ms between them synchronously (`Atomics.wait` on a scratch `Int32Array`), retried only on `EBUSY`/`EACCES`/`EPERM`; then `verifyOwnerOnlyFileWin32` on the final path; on any failure unlink the temp and final files and return `unavailable`.
 
 - [ ] **Step 1: Failing tests** (`describe.skipIf(process.platform !== "win32")`):
   - `the SID string looks like S-1-5-…` — `/^S-1-5-\d+(-\d+)+$/`.
   - `a written file verifies as owner-only`.
   - `a file with an inherited ACL does not verify` — `writeFileSync` a plain file in the temp dir → `false`.
   - `the key file in a temp dataDir is ready on Windows` — `publishProofKey` on `win32` → `status === "ready"` and `verifyOwnerOnlyFileWin32(path) === true`.
-  - `rename survives a reader holding the old key file` (Review Focus 3) — publish once; open the file with `openSync(path, "r")` and hold it; publish again, then close; expect `ready`. If Bun's read open does not share delete, the retries must still succeed after the close in a `setTimeout(…, 60)`; assert the second publish result after awaiting.
+  - `a rename that fails twice with EBUSY then succeeds is ready` (Review Focus 3) — inject `rename` that throws an `EBUSY` error twice, then calls `renameSync`.
+  - `a rename that always fails is unavailable and leaves no temp or key file` — inject a `rename` that always throws `EBUSY`.
+  - `a real reader holding the old key file does not hang or leak` — publish, `openSync(path, "r")`, publish again, `closeSync`; expect `ready` or `unavailable`, and no `*.tmp` left in the directory. This test records what Bun's read open shares; the injected tests prove the retry.
 - [ ] **Step 2: Run, expect FAIL** (on this Windows machine).
 - [ ] **Step 3: Implement**, then replace Task 2's placeholder win32 branch.
 - [ ] **Step 4: Run** Task 2 and Task 3 tests, expect PASS; `bun run audit:cross-platform` clean.
@@ -159,7 +161,7 @@ Key-file win32 branch: temp file via `writeOwnerOnlyFileWin32`; `renameSync` wit
   - Errors: `RpcMethodError(-32000, "ERR_PROOF_UNAVAILABLE")` when the key is undefined; `RpcMethodError(-32000, "ERR_PROOF_REFUSED")` for every refusal. Never include params in either message.
   - `type ProofKeyPublisher = { publish(): ProofKeyStatus; retire(): void }`; the default is built in `createIpcServer` from `options.dataDir` + `options.listenPath`. With no `dataDir`, the key is undefined, so proof is unavailable.
 
-State machine exactly as spec §5.2 (`none → challenged → proven | failed`; one attempt per challenge; any out-of-order call → `failed`; `failed` is final; transitions are synchronous). `server.ts`: `start()` calls `publish()` before binding and logs one line `ipc proof: ready` or `ipc proof: unavailable (<reason>)`; `stop()` calls `retire()` after the listener and sockets are closed; `dispatchMethod` handles the two methods right after `session.declareKind`; the disconnect callback calls `forget`.
+State machine exactly as spec §5.2 (`none → challenged → proven | failed`; one attempt per challenge; any out-of-order call → `failed`; `failed` is final; transitions are synchronous). `server.ts`: `start()` calls `publish()` before binding and logs one line `ipc proof: ready` or `ipc proof: unavailable (<reason>)`; `stop()` calls `retire()` after the listener and sockets are closed **on both branches** (the win32 `netServer` branch returns early today, so `retire()` goes before that `return` and at the end of the Unix branch, or `stop()` is restructured with a `finally`); a server-proof test asserts the key file is gone after `stop()` on every CI leg; `dispatchMethod` handles the two methods right after `session.declareKind`; the disconnect callback calls `forget`.
 
 - [ ] **Step 1: Failing tests**
   - Sessions: `happy path proves the connection`; `proveClient before prove → REFUSED and failed`; `wrong client proof → REFUSED, then a correct one is still refused` (single use); `second prove → REFUSED`; `malformed nonce (empty, short, uppercase, non-hex, number) → REFUSED`; `no key → UNAVAILABLE`; `forget clears state`; `proof on connection A does not prove connection B`; `server proof verifies with the client's own computeProof` (Task 1 vectors path).
@@ -183,8 +185,9 @@ State machine exactly as spec §5.2 (`none → challenged → proven | failed`; 
 
 **Interfaces:**
 - Produces:
-  - `class ProvingIpcClient extends IPCClient { constructor(socketPath: string, opts?: IPCClientOptions & { keyPath?: string; platform?: NodeJS.Platform }); override call(method: string, params?: unknown): Promise<unknown>; override connect(): Promise<void> }`
-    - `connect()` clears the proven flag and the in-flight proof promise, then calls `super.connect()`.
+  - `class ProvingIpcClient extends IPCClient { constructor(socketPath: string, opts?: IPCClientOptions & { keyPath?: string; platform?: NodeJS.Platform }); override call<T>(method: string, params?: unknown): Promise<T>; override disconnect(): Promise<void> }` — keep the base class's generic signature exactly (callers use `client.call<{ sessionId: string }>(...)`).
+    - `IPCClient.socketPath` and `connected` are `private`; the subclass keeps its own `socketPath` copy from the constructor.
+    - The proven flag and the in-flight proof promise are cleared in the `disconnect()` override and in an `onClose(...)` listener registered in the constructor, **not** in `connect()` (the base `connect()` returns early when already connected, so clearing there would trigger a second `session.prove` on a live connection, which the gateway refuses). The base class never calls `this.call()` internally, so `super.call` inside `ensureProven()` cannot recurse.
     - `call()`: when `method` is in the CLI's `SECRET_IPC_METHODS`, it first awaits a single-flight `ensureProven()`; otherwise it passes straight through.
     - `ensureProven()`: reads the key file fresh (default path `join(getCliPlatformPaths().dataDir, proofKeyFileName(socketPath, process.platform))`), then `super.call("session.prove")`, verifies the server proof, and `super.call("session.proveClient")`. On a server-proof mismatch it re-reads the key once (plan ruling).
   - `class GatewayProofError extends Error` with `kind: "key-missing" | "impostor" | "restarted" | "refused"` and exact messages:
@@ -202,9 +205,12 @@ State machine exactly as spec §5.2 (`none → challenged → proven | failed`; 
   - `key file changed between the two reads → restarted error`.
   - `two concurrent secret calls share one handshake` (Review Focus 4) — the fake counts `session.prove` = 1.
   - `reconnect clears the proof` — connect, prove, disconnect, connect, call a secret method → a second handshake is recorded.
+  - `connect() on a live proven client does not re-prove` — prove, call `connect()` again, call a secret method → exactly one `session.prove` recorded.
+  - `a server close clears the proof` — the fake closes the socket after proving; reconnecting and calling a secret method records a second handshake.
+  - `the impostor path disconnects` — after the wrong-key failure, the fake sees the socket closed.
   - `the key file is read fresh for each proof` — change the file between two connections; the second proof uses the new key.
   - `demo paths resolve the demo gateway's key` (Review Focus 5) — with the demo env (`demoModeRequested`), the default key path is under `deriveDemoPaths(...).dataDir`.
-  - `no-raw-ipc-client.test.ts`: scans `packages/cli/src/**/*.ts` (excluding `*.test.ts` and `*.test-support.ts`) and fails on `new IPCClient(` outside `proving-ipc-client.ts`, and on `new NimbusClient(` / `NimbusClient.open(` anywhere (they would build an unproven connection).
+  - `no-raw-ipc-client.test.ts`: scans `packages/cli/src/**/*.ts` (excluding `*.test.ts` and `*.test-support.ts`) and fails on `new IPCClient(` outside `proving-ipc-client.ts` (`packages/cli/src/ipc-client/index.ts` is a pure re-export today; if it ever constructs one, it counts), and on `new NimbusClient(` / `NimbusClient.open(` anywhere (they would build an unproven connection).
 - [ ] **Step 2: Run, expect FAIL.**
 - [ ] **Step 3: Implement**, then replace the raw constructions.
 - [ ] **Step 4: Run** `bun test packages/cli` → PASS. Any existing CLI test whose fake gateway answers a secret method now fails on `session.prove`: give it the fake-proof support (a key file in its temp `dataDir`, or pass `keyPath`), never a bypass flag in production code.
