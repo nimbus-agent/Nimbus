@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:b805ab100e950852c69fa06b50f1129b407b1a756943de8f7bd457d75ea23bff
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:70e45f1ec20c7f3fffb4ac675377858dbc0ab200d66fe80ac659887579673689
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -6432,917 +6432,141 @@ import { createHash as createHash4 } from "node:crypto";
 import { closeSync as closeSync2, fstatSync as fstatSync2, mkdirSync, openSync as openSync2, readFileSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
-// ../../../node_modules/.bun/tar@7.5.23/node_modules/tar/dist/esm/index.min.js
-import Qr from "events";
-import I from "fs";
-import { EventEmitter as Di } from "node:events";
-import Cs from "node:stream";
-import { StringDecoder as Hr } from "node:string_decoder";
-import cr from "node:path";
-import Kt from "node:fs";
-import { dirname as Fn, parse as kn } from "path";
-import { EventEmitter as Dn } from "events";
-import zi from "assert";
-import { Buffer as Ot } from "buffer";
-import * as Ps from "zlib";
-import en from "zlib";
-import { posix as Zt } from "node:path";
-import { basename as _n } from "node:path";
-import mi from "fs";
-import X from "fs";
-import js from "path";
-import { win32 as Pn } from "node:path";
-import ar from "path";
-import Br from "node:fs";
-import co from "node:assert";
-import { randomBytes as Mr } from "node:crypto";
-import u from "node:fs";
-import R from "node:path";
-import pr from "fs";
-import wi from "node:fs";
-import we from "node:path";
-import k from "node:fs";
-import ro from "node:fs/promises";
-import Si from "node:path";
-import { join as xr } from "node:path";
-import v from "node:fs";
-import Pr from "node:path";
-var zr = Object.defineProperty;
-var Ur = (s, t) => {
-  for (var e in t)
-    zr(s, e, { get: t[e], enumerable: true });
+// ../../../node_modules/.bun/tar@8.0.5/node_modules/tar/dist/esm/server/index.min.js
+import * as Us from "node:fs/promises";
+import { resolve as Ls } from "node:path";
+import { constants as Os } from "node:buffer";
+import * as Ps from "node:zlib";
+var Ti = Object.defineProperty;
+var zi = (i, e) => {
+  for (var t in e)
+    Ti(i, t, { get: e[t], enumerable: true });
 };
-var Ds = typeof process == "object" && process ? process : { stdout: null, stderr: null };
-var Wr = (s) => !!s && typeof s == "object" && (s instanceof A || s instanceof Cs || Gr(s) || Zr(s));
-var Gr = (s) => !!s && typeof s == "object" && s instanceof Di && typeof s.pipe == "function" && s.pipe !== Cs.Writable.prototype.pipe;
-var Zr = (s) => !!s && typeof s == "object" && s instanceof Di && typeof s.write == "function" && typeof s.end == "function";
-var Q = Symbol("EOF");
-var J = Symbol("maybeEmitEnd");
-var nt = Symbol("emittedEnd");
-var De = Symbol("emittingEnd");
-var qt = Symbol("emittedError");
-var Ne = Symbol("closed");
-var Ns = Symbol("read");
-var Ae = Symbol("flush");
-var As = Symbol("flushChunk");
-var z = Symbol("encoding");
-var Mt = Symbol("decoder");
-var g = Symbol("flowing");
-var Qt = Symbol("paused");
-var Bt = Symbol("resume");
-var b = Symbol("buffer");
-var N = Symbol("pipes");
-var _ = Symbol("bufferLength");
-var bi = Symbol("bufferPush");
-var Ie = Symbol("bufferShift");
-var L = Symbol("objectMode");
-var S = Symbol("destroyed");
-var _i = Symbol("error");
-var Oi = Symbol("emitData");
-var Is = Symbol("emitEnd");
-var Ti = Symbol("emitEnd2");
-var Z = Symbol("async");
-var xi = Symbol("abort");
-var Ce = Symbol("aborted");
-var Jt = Symbol("signal");
-var Rt = Symbol("dataListeners");
-var C = Symbol("discarded");
-var jt = (s) => Promise.resolve().then(s);
-var Yr = (s) => s();
-var Kr = (s) => s === "end" || s === "finish" || s === "prefinish";
-var Vr = (s) => s instanceof ArrayBuffer || !!s && typeof s == "object" && s.constructor && s.constructor.name === "ArrayBuffer" && s.byteLength >= 0;
-var $r = (s) => !Buffer.isBuffer(s) && ArrayBuffer.isView(s);
-var Fe = class {
-  src;
-  dest;
-  opts;
-  ondrain;
-  constructor(t, e, i) {
-    this.src = t, this.dest = e, this.opts = i, this.ondrain = () => t[Bt](), this.dest.on("drain", this.ondrain);
+var E = (i) => ArrayBuffer.isView(i) && i[Symbol.toStringTag] === "Uint8Array";
+var it = (i) => Object.prototype.toString.call(i) === "[object ArrayBuffer]";
+var L = (i) => typeof i?.size == "number" && typeof i.stream == "function";
+var Pe = (i) => typeof i?.getReader == "function";
+var Oi = new TextDecoder("utf-8", { ignoreBOM: true });
+var Pi = new TextEncoder;
+var A = (i) => {
+  let e = i.length;
+  for (let t = 0;t < i.length; t++) {
+    let s = i.charCodeAt(t);
+    s < 128 || (s < 2048 ? e += 1 : s >= 55296 && s <= 56319 && (i.charCodeAt(t + 1) & 64512) === 56320 ? (e += 2, t++) : e += 2);
   }
-  unpipe() {
-    this.dest.removeListener("drain", this.ondrain);
-  }
-  proxyErrors(t) {}
-  end() {
-    this.unpipe(), this.opts.end && this.dest.end();
-  }
+  return e;
 };
-var Li = class extends Fe {
-  unpipe() {
-    this.src.removeListener("error", this.proxyErrors), super.unpipe();
+var O = (i, e = 0, t = i.length) => {
+  let s = "";
+  for (let n = e;n < t; n++) {
+    let r = i[n];
+    if (r >= 128)
+      return Oi.decode(i.subarray(e, t));
+    s += String.fromCharCode(r);
   }
-  constructor(t, e, i) {
-    super(t, e, i), this.proxyErrors = (r) => this.dest.emit("error", r), t.on("error", this.proxyErrors);
-  }
+  return s;
 };
-var Xr = (s) => !!s.objectMode;
-var qr = (s) => !s.objectMode && !!s.encoding && s.encoding !== "buffer";
-var A = class extends Di {
-  [g] = false;
-  [Qt] = false;
-  [N] = [];
-  [b] = [];
-  [L];
-  [z];
-  [Z];
-  [Mt];
-  [Q] = false;
-  [nt] = false;
-  [De] = false;
-  [Ne] = false;
-  [qt] = null;
-  [_] = 0;
-  [S] = false;
-  [Jt];
-  [Ce] = false;
-  [Rt] = 0;
-  [C] = false;
-  writable = true;
-  readable = true;
-  constructor(...t) {
-    let e = t[0] || {};
-    if (super(), e.objectMode && typeof e.encoding == "string")
-      throw new TypeError("Encoding and objectMode may not be used together");
-    Xr(e) ? (this[L] = true, this[z] = null) : qr(e) ? (this[z] = e.encoding, this[L] = false) : (this[L] = false, this[z] = null), this[Z] = !!e.async, this[Mt] = this[z] ? new Hr(this[z]) : null, e && e.debugExposeBuffer === true && Object.defineProperty(this, "buffer", { get: () => this[b] }), e && e.debugExposePipes === true && Object.defineProperty(this, "pipes", { get: () => this[N] });
-    let { signal: i } = e;
-    i && (this[Jt] = i, i.aborted ? this[xi]() : i.addEventListener("abort", () => this[xi]()));
-  }
-  get bufferLength() {
-    return this[_];
-  }
-  get encoding() {
-    return this[z];
-  }
-  set encoding(t) {
-    throw new Error("Encoding must be set at instantiation time");
-  }
-  setEncoding(t) {
-    throw new Error("Encoding must be set at instantiation time");
-  }
-  get objectMode() {
-    return this[L];
-  }
-  set objectMode(t) {
-    throw new Error("objectMode must be set at instantiation time");
-  }
-  get async() {
-    return this[Z];
-  }
-  set async(t) {
-    this[Z] = this[Z] || !!t;
-  }
-  [xi]() {
-    this[Ce] = true, this.emit("abort", this[Jt]?.reason), this.destroy(this[Jt]?.reason);
-  }
-  get aborted() {
-    return this[Ce];
-  }
-  set aborted(t) {}
-  write(t, e, i) {
-    if (this[Ce])
-      return false;
-    if (this[Q])
-      throw new Error("write after end");
-    if (this[S])
-      return this.emit("error", Object.assign(new Error("Cannot call write after a stream was destroyed"), { code: "ERR_STREAM_DESTROYED" })), true;
-    typeof e == "function" && (i = e, e = "utf8"), e || (e = "utf8");
-    let r = this[Z] ? jt : Yr;
-    if (!this[L] && !Buffer.isBuffer(t)) {
-      if ($r(t))
-        t = Buffer.from(t.buffer, t.byteOffset, t.byteLength);
-      else if (Vr(t))
-        t = Buffer.from(t);
-      else if (typeof t != "string")
-        throw new Error("Non-contiguous data written to non-objectMode stream");
-    }
-    return this[L] ? (this[g] && this[_] !== 0 && this[Ae](true), this[g] ? this.emit("data", t) : this[bi](t), this[_] !== 0 && this.emit("readable"), i && r(i), this[g]) : t.length ? (typeof t == "string" && !(e === this[z] && !this[Mt]?.lastNeed) && (t = Buffer.from(t, e)), Buffer.isBuffer(t) && this[z] && (t = this[Mt].write(t)), this[g] && this[_] !== 0 && this[Ae](true), this[g] ? this.emit("data", t) : this[bi](t), this[_] !== 0 && this.emit("readable"), i && r(i), this[g]) : (this[_] !== 0 && this.emit("readable"), i && r(i), this[g]);
-  }
-  read(t) {
-    if (this[S])
-      return null;
-    if (this[C] = false, this[_] === 0 || t === 0 || t && t > this[_])
-      return this[J](), null;
-    this[L] && (t = null), this[b].length > 1 && !this[L] && (this[b] = [this[z] ? this[b].join("") : Buffer.concat(this[b], this[_])]);
-    let e = this[Ns](t || null, this[b][0]);
-    return this[J](), e;
-  }
-  [Ns](t, e) {
-    if (this[L])
-      this[Ie]();
-    else {
-      let i = e;
-      t === i.length || t === null ? this[Ie]() : typeof i == "string" ? (this[b][0] = i.slice(t), e = i.slice(0, t), this[_] -= t) : (this[b][0] = i.subarray(t), e = i.subarray(0, t), this[_] -= t);
-    }
-    return this.emit("data", e), !this[b].length && !this[Q] && this.emit("drain"), e;
-  }
-  end(t, e, i) {
-    return typeof t == "function" && (i = t, t = undefined), typeof e == "function" && (i = e, e = "utf8"), t !== undefined && this.write(t, e), i && this.once("end", i), this[Q] = true, this.writable = false, (this[g] || !this[Qt]) && this[J](), this;
-  }
-  [Bt]() {
-    this[S] || (!this[Rt] && !this[N].length && (this[C] = true), this[Qt] = false, this[g] = true, this.emit("resume"), this[b].length ? this[Ae]() : this[Q] ? this[J]() : this.emit("drain"));
-  }
-  resume() {
-    return this[Bt]();
-  }
-  pause() {
-    this[g] = false, this[Qt] = true, this[C] = false;
-  }
-  get destroyed() {
-    return this[S];
-  }
-  get flowing() {
-    return this[g];
-  }
-  get paused() {
-    return this[Qt];
-  }
-  [bi](t) {
-    this[L] ? this[_] += 1 : this[_] += t.length, this[b].push(t);
-  }
-  [Ie]() {
-    return this[L] ? this[_] -= 1 : this[_] -= this[b][0].length, this[b].shift();
-  }
-  [Ae](t = false) {
-    do
-      ;
-    while (this[As](this[Ie]()) && this[b].length);
-    !t && !this[b].length && !this[Q] && this.emit("drain");
-  }
-  [As](t) {
-    return this.emit("data", t), this[g];
-  }
-  pipe(t, e) {
-    if (this[S])
-      return t;
-    this[C] = false;
-    let i = this[nt];
-    return e = e || {}, t === Ds.stdout || t === Ds.stderr ? e.end = false : e.end = e.end !== false, e.proxyErrors = !!e.proxyErrors, i ? e.end && t.end() : (this[N].push(e.proxyErrors ? new Li(this, t, e) : new Fe(this, t, e)), this[Z] ? jt(() => this[Bt]()) : this[Bt]()), t;
-  }
-  unpipe(t) {
-    let e = this[N].find((i) => i.dest === t);
-    e && (this[N].length === 1 ? (this[g] && this[Rt] === 0 && (this[g] = false), this[N] = []) : this[N].splice(this[N].indexOf(e), 1), e.unpipe());
-  }
-  addListener(t, e) {
-    return this.on(t, e);
-  }
-  on(t, e) {
-    let i = super.on(t, e);
-    if (t === "data")
-      this[C] = false, this[Rt]++, !this[N].length && !this[g] && this[Bt]();
-    else if (t === "readable" && this[_] !== 0)
-      super.emit("readable");
-    else if (Kr(t) && this[nt])
-      super.emit(t), this.removeAllListeners(t);
-    else if (t === "error" && this[qt]) {
-      let r = e;
-      this[Z] ? jt(() => r.call(this, this[qt])) : r.call(this, this[qt]);
-    }
-    return i;
-  }
-  removeListener(t, e) {
-    return this.off(t, e);
-  }
-  off(t, e) {
-    let i = super.off(t, e);
-    return t === "data" && (this[Rt] = this.listeners("data").length, this[Rt] === 0 && !this[C] && !this[N].length && (this[g] = false)), i;
-  }
-  removeAllListeners(t) {
-    let e = super.removeAllListeners(t);
-    return (t === "data" || t === undefined) && (this[Rt] = 0, !this[C] && !this[N].length && (this[g] = false)), e;
-  }
-  get emittedEnd() {
-    return this[nt];
-  }
-  [J]() {
-    !this[De] && !this[nt] && !this[S] && this[b].length === 0 && this[Q] && (this[De] = true, this.emit("end"), this.emit("prefinish"), this.emit("finish"), this[Ne] && this.emit("close"), this[De] = false);
-  }
-  emit(t, ...e) {
-    let i = e[0];
-    if (t !== "error" && t !== "close" && t !== S && this[S])
-      return false;
-    if (t === "data")
-      return !this[L] && !i ? false : this[Z] ? (jt(() => this[Oi](i)), true) : this[Oi](i);
-    if (t === "end")
-      return this[Is]();
-    if (t === "close") {
-      if (this[Ne] = true, !this[nt] && !this[S])
-        return false;
-      let n = super.emit("close");
-      return this.removeAllListeners("close"), n;
-    } else if (t === "error") {
-      this[qt] = i, super.emit(_i, i);
-      let n = !this[Jt] || this.listeners("error").length ? super.emit("error", i) : false;
-      return this[J](), n;
-    } else if (t === "resume") {
-      let n = super.emit("resume");
-      return this[J](), n;
-    } else if (t === "finish" || t === "prefinish") {
-      let n = super.emit(t);
-      return this.removeAllListeners(t), n;
-    }
-    let r = super.emit(t, ...e);
-    return this[J](), r;
-  }
-  [Oi](t) {
-    for (let i of this[N])
-      i.dest.write(t) === false && this.pause();
-    let e = this[C] ? false : super.emit("data", t);
-    return this[J](), e;
-  }
-  [Is]() {
-    return this[nt] ? false : (this[nt] = true, this.readable = false, this[Z] ? (jt(() => this[Ti]()), true) : this[Ti]());
-  }
-  [Ti]() {
-    if (this[Mt]) {
-      let e = this[Mt].end();
-      if (e) {
-        for (let i of this[N])
-          i.dest.write(e);
-        this[C] || super.emit("data", e);
-      }
-    }
-    for (let e of this[N])
-      e.end();
-    let t = super.emit("end");
-    return this.removeAllListeners("end"), t;
-  }
-  async collect() {
-    let t = Object.assign([], { dataLength: 0 });
-    this[L] || (t.dataLength = 0);
-    let e = this.promise();
-    return this.on("data", (i) => {
-      t.push(i), this[L] || (t.dataLength += i.length);
-    }), await e, t;
-  }
-  async concat() {
-    if (this[L])
-      throw new Error("cannot concat in objectMode");
-    let t = await this.collect();
-    return this[z] ? t.join("") : Buffer.concat(t, t.dataLength);
-  }
-  async promise() {
-    return new Promise((t, e) => {
-      this.on(S, () => e(new Error("stream destroyed"))), this.on("error", (i) => e(i)), this.on("end", () => t());
-    });
-  }
-  [Symbol.asyncIterator]() {
-    this[C] = false;
-    let t = false, e = async () => (this.pause(), t = true, { value: undefined, done: true });
-    return { next: () => {
-      if (t)
-        return e();
-      let r = this.read();
-      if (r !== null)
-        return Promise.resolve({ done: false, value: r });
-      if (this[Q])
-        return e();
-      let n, o, h = (d) => {
-        this.off("data", a), this.off("end", l), this.off(S, c), e(), o(d);
-      }, a = (d) => {
-        this.off("error", h), this.off("end", l), this.off(S, c), this.pause(), n({ value: d, done: !!this[Q] });
-      }, l = () => {
-        this.off("error", h), this.off("data", a), this.off(S, c), e(), n({ done: true, value: undefined });
-      }, c = () => h(new Error("stream destroyed"));
-      return new Promise((d, y) => {
-        o = y, n = d, this.once(S, c), this.once("error", h), this.once("end", l), this.once("data", a);
-      });
-    }, throw: e, return: e, [Symbol.asyncIterator]() {
-      return this;
-    }, [Symbol.asyncDispose]: async () => {} };
-  }
-  [Symbol.iterator]() {
-    this[C] = false;
-    let t = false, e = () => (this.pause(), this.off(_i, e), this.off(S, e), this.off("end", e), t = true, { done: true, value: undefined }), i = () => {
-      if (t)
-        return e();
-      let r = this.read();
-      return r === null ? e() : { done: false, value: r };
-    };
-    return this.once("end", e), this.once(_i, e), this.once(S, e), { next: i, throw: e, return: e, [Symbol.iterator]() {
-      return this;
-    }, [Symbol.dispose]: () => {} };
-  }
-  destroy(t) {
-    if (this[S])
-      return t ? this.emit("error", t) : this.emit(S), this;
-    this[S] = true, this[C] = true, this[b].length = 0, this[_] = 0;
-    let e = this;
-    return typeof e.close == "function" && !this[Ne] && e.close(), t ? this.emit("error", t) : this.emit(S), this;
-  }
-  static get isStream() {
-    return Wr;
-  }
+var Fe = (i, e, t, s) => {
+  let { written: n } = Pi.encodeInto(i, e.subarray(t, t + s));
+  e.fill(0, t + n, t + s);
 };
-var Jr = I.writev;
-var ht = Symbol("_autoClose");
-var H = Symbol("_close");
-var te = Symbol("_ended");
-var m = Symbol("_fd");
-var Ni = Symbol("_finished");
-var tt = Symbol("_flags");
-var Ai = Symbol("_flush");
-var ki = Symbol("_handleChunk");
-var vi = Symbol("_makeBuf");
-var ie = Symbol("_mode");
-var ke = Symbol("_needDrain");
-var Ut = Symbol("_onerror");
-var Ht = Symbol("_onopen");
-var Ii = Symbol("_onread");
-var Pt = Symbol("_onwrite");
-var at = Symbol("_open");
-var U = Symbol("_path");
-var ot = Symbol("_pos");
-var Y = Symbol("_queue");
-var zt = Symbol("_read");
-var Ci = Symbol("_readSize");
-var j = Symbol("_reading");
-var ee = Symbol("_remain");
-var Fi = Symbol("_size");
-var ve = Symbol("_write");
-var gt = Symbol("_writing");
-var Me = Symbol("_defaultFlag");
-var bt = Symbol("_errored");
-var _t = class extends A {
-  [bt] = false;
-  [m];
-  [U];
-  [Ci];
-  [j] = false;
-  [Fi];
-  [ee];
-  [ht];
-  constructor(t, e) {
-    if (e = e || {}, super(e), this.readable = true, this.writable = false, typeof t != "string")
-      throw new TypeError("path must be a string");
-    this[bt] = false, this[m] = typeof e.fd == "number" ? e.fd : undefined, this[U] = t, this[Ci] = e.readSize || 16 * 1024 * 1024, this[j] = false, this[Fi] = typeof e.size == "number" ? e.size : 1 / 0, this[ee] = this[Fi], this[ht] = typeof e.autoClose == "boolean" ? e.autoClose : true, typeof this[m] == "number" ? this[zt]() : this[at]();
-  }
-  get fd() {
-    return this[m];
-  }
-  get path() {
-    return this[U];
-  }
-  write() {
-    throw new TypeError("this is a readable stream");
-  }
-  end() {
-    throw new TypeError("this is a readable stream");
-  }
-  [at]() {
-    I.open(this[U], "r", (t, e) => this[Ht](t, e));
-  }
-  [Ht](t, e) {
-    t ? this[Ut](t) : (this[m] = e, this.emit("open", e), this[zt]());
-  }
-  [vi]() {
-    return Buffer.allocUnsafe(Math.min(this[Ci], this[ee]));
-  }
-  [zt]() {
-    if (!this[j]) {
-      this[j] = true;
-      let t = this[vi]();
-      if (t.length === 0)
-        return process.nextTick(() => this[Ii](null, 0, t));
-      I.read(this[m], t, 0, t.length, null, (e, i, r) => this[Ii](e, i, r));
-    }
-  }
-  [Ii](t, e, i) {
-    this[j] = false, t ? this[Ut](t) : this[ki](e, i) && this[zt]();
-  }
-  [H]() {
-    if (this[ht] && typeof this[m] == "number") {
-      let t = this[m];
-      this[m] = undefined, I.close(t, (e) => e ? this.emit("error", e) : this.emit("close"));
-    }
-  }
-  [Ut](t) {
-    this[j] = true, this[H](), this.emit("error", t);
-  }
-  [ki](t, e) {
-    let i = false;
-    return this[ee] -= t, t > 0 && (i = super.write(t < e.length ? e.subarray(0, t) : e)), (t === 0 || this[ee] <= 0) && (i = false, this[H](), super.end()), i;
-  }
-  emit(t, ...e) {
-    switch (t) {
-      case "prefinish":
-      case "finish":
-        return false;
-      case "drain":
-        return typeof this[m] == "number" && this[zt](), false;
-      case "error":
-        return this[bt] ? false : (this[bt] = true, super.emit(t, ...e));
-      default:
-        return super.emit(t, ...e);
-    }
-  }
+var st = (i, e, t) => {
+  for (let s = 0;s < i.length; s++)
+    e[t + s] = i.charCodeAt(s);
 };
-var Be = class extends _t {
-  [at]() {
-    let t = true;
-    try {
-      this[Ht](null, I.openSync(this[U], "r")), t = false;
-    } finally {
-      t && this[H]();
-    }
-  }
-  [zt]() {
-    let t = true;
-    try {
-      if (!this[j]) {
-        this[j] = true;
-        do {
-          let e = this[vi](), i = e.length === 0 ? 0 : I.readSync(this[m], e, 0, e.length, null);
-          if (!this[ki](i, e))
-            break;
-        } while (true);
-        this[j] = false;
-      }
-      t = false;
-    } finally {
-      t && this[H]();
-    }
-  }
-  [H]() {
-    if (this[ht] && typeof this[m] == "number") {
-      let t = this[m];
-      this[m] = undefined, I.closeSync(t), this.emit("close");
-    }
-  }
-};
-var et = class extends Qr {
-  readable = false;
-  writable = true;
-  [bt] = false;
-  [gt] = false;
-  [te] = false;
-  [Y] = [];
-  [ke] = false;
-  [U];
-  [ie];
-  [ht];
-  [m];
-  [Me];
-  [tt];
-  [Ni] = false;
-  [ot];
-  constructor(t, e) {
-    e = e || {}, super(e), this[U] = t, this[m] = typeof e.fd == "number" ? e.fd : undefined, this[ie] = e.mode === undefined ? 438 : e.mode, this[ot] = typeof e.start == "number" ? e.start : undefined, this[ht] = typeof e.autoClose == "boolean" ? e.autoClose : true;
-    let i = this[ot] !== undefined ? "r+" : "w";
-    this[Me] = e.flags === undefined, this[tt] = e.flags === undefined ? i : e.flags, this[m] === undefined && this[at]();
-  }
-  emit(t, ...e) {
-    if (t === "error") {
-      if (this[bt])
-        return false;
-      this[bt] = true;
-    }
-    return super.emit(t, ...e);
-  }
-  get fd() {
-    return this[m];
-  }
-  get path() {
-    return this[U];
-  }
-  [Ut](t) {
-    this[H](), this[gt] = true, this.emit("error", t);
-  }
-  [at]() {
-    I.open(this[U], this[tt], this[ie], (t, e) => this[Ht](t, e));
-  }
-  [Ht](t, e) {
-    this[Me] && this[tt] === "r+" && t && t.code === "ENOENT" ? (this[tt] = "w", this[at]()) : t ? this[Ut](t) : (this[m] = e, this.emit("open", e), this[gt] || this[Ai]());
-  }
-  end(t, e) {
-    return t && this.write(t, e), this[te] = true, !this[gt] && !this[Y].length && typeof this[m] == "number" && this[Pt](null, 0), this;
-  }
-  write(t, e) {
-    return typeof t == "string" && (t = Buffer.from(t, e)), this[te] ? (this.emit("error", new Error("write() after end()")), false) : this[m] === undefined || this[gt] || this[Y].length ? (this[Y].push(t), this[ke] = true, false) : (this[gt] = true, this[ve](t), true);
-  }
-  [ve](t) {
-    I.write(this[m], t, 0, t.length, this[ot], (e, i) => this[Pt](e, i));
-  }
-  [Pt](t, e) {
-    t ? this[Ut](t) : (this[ot] !== undefined && typeof e == "number" && (this[ot] += e), this[Y].length ? this[Ai]() : (this[gt] = false, this[te] && !this[Ni] ? (this[Ni] = true, this[H](), this.emit("finish")) : this[ke] && (this[ke] = false, this.emit("drain"))));
-  }
-  [Ai]() {
-    if (this[Y].length === 0)
-      this[te] && this[Pt](null, 0);
-    else if (this[Y].length === 1)
-      this[ve](this[Y].pop());
-    else {
-      let t = this[Y];
-      this[Y] = [], Jr(this[m], t, this[ot], (e, i) => this[Pt](e, i));
-    }
-  }
-  [H]() {
-    if (this[ht] && typeof this[m] == "number") {
-      let t = this[m];
-      this[m] = undefined, I.close(t, (e) => e ? this.emit("error", e) : this.emit("close"));
-    }
-  }
-};
-var Wt = class extends et {
-  [at]() {
-    let t;
-    if (this[Me] && this[tt] === "r+")
-      try {
-        t = I.openSync(this[U], this[tt], this[ie]);
-      } catch (e) {
-        if (e?.code === "ENOENT")
-          return this[tt] = "w", this[at]();
-        throw e;
-      }
-    else
-      t = I.openSync(this[U], this[tt], this[ie]);
-    this[Ht](null, t);
-  }
-  [H]() {
-    if (this[ht] && typeof this[m] == "number") {
-      let t = this[m];
-      this[m] = undefined, I.closeSync(t), this.emit("close");
-    }
-  }
-  [ve](t) {
-    let e = true;
-    try {
-      this[Pt](null, I.writeSync(this[m], t, 0, t.length, this[ot])), e = false;
-    } finally {
-      if (e)
-        try {
-          this[H]();
-        } catch {}
-    }
-  }
-};
-var jr = new Map([["C", "cwd"], ["f", "file"], ["z", "gzip"], ["P", "preservePaths"], ["U", "unlink"], ["strip-components", "strip"], ["stripComponents", "strip"], ["keep-newer", "newer"], ["keepNewer", "newer"], ["keep-newer-files", "newer"], ["keepNewerFiles", "newer"], ["k", "keep"], ["keep-existing", "keep"], ["keepExisting", "keep"], ["m", "noMtime"], ["no-mtime", "noMtime"], ["p", "preserveOwner"], ["L", "follow"], ["h", "follow"], ["onentry", "onReadEntry"]]);
-var Fs = (s) => !!s.sync && !!s.file;
-var ks = (s) => !s.sync && !!s.file;
-var vs = (s) => !!s.sync && !s.file;
-var Ms = (s) => !s.sync && !s.file;
-var Bs = (s) => !!s.file;
-var tn = (s) => {
-  let t = jr.get(s);
-  return t || s;
-};
-var se = (s = {}) => {
-  if (!s)
-    return {};
-  let t = {};
-  for (let [e, i] of Object.entries(s)) {
-    let r = tn(e);
-    t[r] = i;
-  }
-  return t.chmod === undefined && t.noChmod === false && (t.chmod = true), delete t.noChmod, t;
-};
-var K = (s, t, e, i, r) => Object.assign((n = [], o, h) => {
-  Array.isArray(n) && (o = n, n = {}), typeof o == "function" && (h = o, o = undefined), o = o ? Array.from(o) : [];
-  let a = se(n);
-  if (r?.(a, o), Fs(a)) {
-    if (typeof h == "function")
-      throw new TypeError("callback not supported for sync tar functions");
-    return s(a, o);
-  } else if (ks(a)) {
-    let l = t(a, o);
-    return h ? l.then(() => h(), h) : l;
-  } else if (vs(a)) {
-    if (typeof h == "function")
-      throw new TypeError("callback not supported for sync tar functions");
-    return e(a, o);
-  } else if (Ms(a)) {
-    if (typeof h == "function")
-      throw new TypeError("callback only supported with file option");
-    return i(a, o);
-  }
-  throw new Error("impossible options??");
-}, { syncFile: s, asyncFile: t, syncNoFile: e, asyncNoFile: i, validate: r });
-var sn = en.constants || { ZLIB_VERNUM: 4736 };
-var M = Object.freeze(Object.assign(Object.create(null), { Z_NO_FLUSH: 0, Z_PARTIAL_FLUSH: 1, Z_SYNC_FLUSH: 2, Z_FULL_FLUSH: 3, Z_FINISH: 4, Z_BLOCK: 5, Z_OK: 0, Z_STREAM_END: 1, Z_NEED_DICT: 2, Z_ERRNO: -1, Z_STREAM_ERROR: -2, Z_DATA_ERROR: -3, Z_MEM_ERROR: -4, Z_BUF_ERROR: -5, Z_VERSION_ERROR: -6, Z_NO_COMPRESSION: 0, Z_BEST_SPEED: 1, Z_BEST_COMPRESSION: 9, Z_DEFAULT_COMPRESSION: -1, Z_FILTERED: 1, Z_HUFFMAN_ONLY: 2, Z_RLE: 3, Z_FIXED: 4, Z_DEFAULT_STRATEGY: 0, DEFLATE: 1, INFLATE: 2, GZIP: 3, GUNZIP: 4, DEFLATERAW: 5, INFLATERAW: 6, UNZIP: 7, BROTLI_DECODE: 8, BROTLI_ENCODE: 9, Z_MIN_WINDOWBITS: 8, Z_MAX_WINDOWBITS: 15, Z_DEFAULT_WINDOWBITS: 15, Z_MIN_CHUNK: 64, Z_MAX_CHUNK: 1 / 0, Z_DEFAULT_CHUNK: 16384, Z_MIN_MEMLEVEL: 1, Z_MAX_MEMLEVEL: 9, Z_DEFAULT_MEMLEVEL: 8, Z_MIN_LEVEL: -1, Z_MAX_LEVEL: 9, Z_DEFAULT_LEVEL: -1, BROTLI_OPERATION_PROCESS: 0, BROTLI_OPERATION_FLUSH: 1, BROTLI_OPERATION_FINISH: 2, BROTLI_OPERATION_EMIT_METADATA: 3, BROTLI_MODE_GENERIC: 0, BROTLI_MODE_TEXT: 1, BROTLI_MODE_FONT: 2, BROTLI_DEFAULT_MODE: 0, BROTLI_MIN_QUALITY: 0, BROTLI_MAX_QUALITY: 11, BROTLI_DEFAULT_QUALITY: 11, BROTLI_MIN_WINDOW_BITS: 10, BROTLI_MAX_WINDOW_BITS: 24, BROTLI_LARGE_MAX_WINDOW_BITS: 30, BROTLI_DEFAULT_WINDOW: 22, BROTLI_MIN_INPUT_BLOCK_BITS: 16, BROTLI_MAX_INPUT_BLOCK_BITS: 24, BROTLI_PARAM_MODE: 0, BROTLI_PARAM_QUALITY: 1, BROTLI_PARAM_LGWIN: 2, BROTLI_PARAM_LGBLOCK: 3, BROTLI_PARAM_DISABLE_LITERAL_CONTEXT_MODELING: 4, BROTLI_PARAM_SIZE_HINT: 5, BROTLI_PARAM_LARGE_WINDOW: 6, BROTLI_PARAM_NPOSTFIX: 7, BROTLI_PARAM_NDIRECT: 8, BROTLI_DECODER_RESULT_ERROR: 0, BROTLI_DECODER_RESULT_SUCCESS: 1, BROTLI_DECODER_RESULT_NEEDS_MORE_INPUT: 2, BROTLI_DECODER_RESULT_NEEDS_MORE_OUTPUT: 3, BROTLI_DECODER_PARAM_DISABLE_RING_BUFFER_REALLOCATION: 0, BROTLI_DECODER_PARAM_LARGE_WINDOW: 1, BROTLI_DECODER_NO_ERROR: 0, BROTLI_DECODER_SUCCESS: 1, BROTLI_DECODER_NEEDS_MORE_INPUT: 2, BROTLI_DECODER_NEEDS_MORE_OUTPUT: 3, BROTLI_DECODER_ERROR_FORMAT_EXUBERANT_NIBBLE: -1, BROTLI_DECODER_ERROR_FORMAT_RESERVED: -2, BROTLI_DECODER_ERROR_FORMAT_EXUBERANT_META_NIBBLE: -3, BROTLI_DECODER_ERROR_FORMAT_SIMPLE_HUFFMAN_ALPHABET: -4, BROTLI_DECODER_ERROR_FORMAT_SIMPLE_HUFFMAN_SAME: -5, BROTLI_DECODER_ERROR_FORMAT_CL_SPACE: -6, BROTLI_DECODER_ERROR_FORMAT_HUFFMAN_SPACE: -7, BROTLI_DECODER_ERROR_FORMAT_CONTEXT_MAP_REPEAT: -8, BROTLI_DECODER_ERROR_FORMAT_BLOCK_LENGTH_1: -9, BROTLI_DECODER_ERROR_FORMAT_BLOCK_LENGTH_2: -10, BROTLI_DECODER_ERROR_FORMAT_TRANSFORM: -11, BROTLI_DECODER_ERROR_FORMAT_DICTIONARY: -12, BROTLI_DECODER_ERROR_FORMAT_WINDOW_BITS: -13, BROTLI_DECODER_ERROR_FORMAT_PADDING_1: -14, BROTLI_DECODER_ERROR_FORMAT_PADDING_2: -15, BROTLI_DECODER_ERROR_FORMAT_DISTANCE: -16, BROTLI_DECODER_ERROR_DICTIONARY_NOT_SET: -19, BROTLI_DECODER_ERROR_INVALID_ARGUMENTS: -20, BROTLI_DECODER_ERROR_ALLOC_CONTEXT_MODES: -21, BROTLI_DECODER_ERROR_ALLOC_TREE_GROUPS: -22, BROTLI_DECODER_ERROR_ALLOC_CONTEXT_MAP: -25, BROTLI_DECODER_ERROR_ALLOC_RING_BUFFER_1: -26, BROTLI_DECODER_ERROR_ALLOC_RING_BUFFER_2: -27, BROTLI_DECODER_ERROR_ALLOC_BLOCK_TYPE_TREES: -30, BROTLI_DECODER_ERROR_UNREACHABLE: -31 }, sn));
-var rn = Ot.concat;
-var zs = Object.getOwnPropertyDescriptor(Ot, "concat");
-var nn = (s) => s;
-var Bi = zs?.writable === true || zs?.set !== undefined ? (s) => {
-  Ot.concat = s ? nn : rn;
-} : (s) => {};
-var Tt = Symbol("_superWrite");
-var Gt = class extends Error {
-  code;
-  errno;
-  constructor(t, e) {
-    super("zlib: " + t.message, { cause: t }), this.code = t.code, this.errno = t.errno, this.code || (this.code = "ZLIB_ERROR"), this.message = "zlib: " + t.message, Error.captureStackTrace(this, e ?? this.constructor);
-  }
-  get name() {
-    return "ZlibError";
-  }
-};
-var Pi = Symbol("flushFlag");
-var re = class extends A {
-  #t = false;
-  #i = false;
-  #s;
-  #n;
-  #r;
-  #e;
-  #o;
-  get sawError() {
-    return this.#t;
-  }
-  get handle() {
-    return this.#e;
-  }
-  get flushFlag() {
-    return this.#s;
-  }
-  constructor(t, e) {
-    if (!t || typeof t != "object")
-      throw new TypeError("invalid options for ZlibBase constructor");
-    if (super(t), this.#s = t.flush ?? 0, this.#n = t.finishFlush ?? 0, this.#r = t.fullFlushFlag ?? 0, typeof Ps[e] != "function")
-      throw new TypeError("Compression method not supported: " + e);
-    try {
-      this.#e = new Ps[e](t);
-    } catch (i) {
-      throw new Gt(i, this.constructor);
-    }
-    this.#o = (i) => {
-      this.#t || (this.#t = true, this.close(), this.emit("error", i));
-    }, this.#e?.on("error", (i) => this.#o(new Gt(i))), this.once("end", () => this.close);
-  }
-  close() {
-    this.#e && (this.#e.close(), this.#e = undefined, this.emit("close"));
-  }
-  reset() {
-    if (!this.#t)
-      return zi(this.#e, "zlib binding closed"), this.#e.reset?.();
-  }
-  flush(t) {
-    this.ended || (typeof t != "number" && (t = this.#r), this.write(Object.assign(Ot.alloc(0), { [Pi]: t })));
-  }
-  end(t, e, i) {
-    return typeof t == "function" && (i = t, e = undefined, t = undefined), typeof e == "function" && (i = e, e = undefined), t && (e ? this.write(t, e) : this.write(t)), this.flush(this.#n), this.#i = true, super.end(i);
-  }
-  get ended() {
-    return this.#i;
-  }
-  [Tt](t) {
-    return super.write(t);
-  }
-  write(t, e, i) {
-    if (typeof e == "function" && (i = e, e = "utf8"), typeof t == "string" && (t = Ot.from(t, e)), this.#t)
-      return;
-    zi(this.#e, "zlib binding closed");
-    let r = this.#e._handle, n = r.close;
-    r.close = () => {};
-    let o = this.#e.close;
-    this.#e.close = () => {}, Bi(true);
-    let h;
-    try {
-      let l = typeof t[Pi] == "number" ? t[Pi] : this.#s;
-      h = this.#e._processChunk(t, l), Bi(false);
-    } catch (l) {
-      Bi(false), this.#o(new Gt(l, this.write));
-    } finally {
-      this.#e && (this.#e._handle = r, r.close = n, this.#e.close = o, this.#e.removeAllListeners("error"));
-    }
-    this.#e && this.#e.on("error", (l) => this.#o(new Gt(l, this.write)));
-    let a;
-    if (h)
-      if (Array.isArray(h) && h.length > 0) {
-        let l = h[0];
-        a = this[Tt](Ot.from(l));
-        for (let c = 1;c < h.length; c++)
-          a = this[Tt](h[c]);
-      } else
-        a = this[Tt](Ot.from(h));
-    return i && i(), a;
-  }
-};
-var Pe = class extends re {
-  #t;
-  #i;
-  constructor(t, e) {
-    t = t || {}, t.flush = t.flush || M.Z_NO_FLUSH, t.finishFlush = t.finishFlush || M.Z_FINISH, t.fullFlushFlag = M.Z_FULL_FLUSH, super(t, e), this.#t = t.level, this.#i = t.strategy;
-  }
-  params(t, e) {
-    if (!this.sawError) {
-      if (!this.handle)
-        throw new Error("cannot switch params when binding is closed");
-      if (!this.handle.params)
-        throw new Error("not supported in this implementation");
-      if (this.#t !== t || this.#i !== e) {
-        this.flush(M.Z_SYNC_FLUSH), zi(this.handle, "zlib binding closed");
-        let i = this.handle.flush;
-        this.handle.flush = (r, n) => {
-          typeof r == "function" && (n = r, r = this.flushFlag), this.flush(r), n?.();
-        };
-        try {
-          this.handle.params(t, e);
-        } finally {
-          this.handle.flush = i;
-        }
-        this.handle && (this.#t = t, this.#i = e);
-      }
-    }
-  }
-};
-var ze = class extends Pe {
-  #t;
-  constructor(t) {
-    super(t, "Gzip"), this.#t = t && !!t.portable;
-  }
-  [Tt](t) {
-    return this.#t ? (this.#t = false, t[9] = 255, super[Tt](t)) : super[Tt](t);
-  }
-};
-var Ue = class extends Pe {
-  constructor(t) {
-    super(t, "Unzip");
-  }
-};
-var He = class extends re {
-  constructor(t, e) {
-    t = t || {}, t.flush = t.flush || M.BROTLI_OPERATION_PROCESS, t.finishFlush = t.finishFlush || M.BROTLI_OPERATION_FINISH, t.fullFlushFlag = M.BROTLI_OPERATION_FLUSH, super(t, e);
-  }
-};
-var We = class extends He {
-  constructor(t) {
-    super(t, "BrotliCompress");
-  }
-};
-var Ge = class extends He {
-  constructor(t) {
-    super(t, "BrotliDecompress");
-  }
-};
-var Ze = class extends re {
-  constructor(t, e) {
-    t = t || {}, t.flush = t.flush || M.ZSTD_e_continue, t.finishFlush = t.finishFlush || M.ZSTD_e_end, t.fullFlushFlag = M.ZSTD_e_flush, super(t, e);
-  }
-};
-var Ye = class extends Ze {
-  constructor(t) {
-    super(t, "ZstdCompress");
-  }
-};
-var Ke = class extends Ze {
-  constructor(t) {
-    super(t, "ZstdDecompress");
-  }
-};
-var Us = (s, t) => {
-  if (Number.isSafeInteger(s))
-    s < 0 ? an(s, t) : hn(s, t);
+var vt = (i, e) => {
+  if (Number.isSafeInteger(i))
+    i < 0 ? Ni(i, e) : Fi(i, e);
   else
     throw Error("cannot encode number outside of javascript safe integer range");
+  return e;
+};
+var Fi = (i, e) => {
+  e[0] = 128;
+  for (var t = e.length;t > 1; t--)
+    e[t - 1] = i & 255, i = Math.floor(i / 256);
+};
+var Ni = (i, e) => {
+  e[0] = 255;
+  var t = false;
+  i = i * -1;
+  for (var s = e.length;s > 1; s--) {
+    var n = i & 255;
+    i = Math.floor(i / 256), t ? e[s - 1] = Rt(n) : n === 0 ? e[s - 1] = 0 : (t = true, e[s - 1] = At(n));
+  }
+};
+var Et = (i) => {
+  let e = i[0], t = e === 128 ? Li(i.subarray(1, i.length)) : e === 255 ? Ui(i) : null;
+  if (t === null)
+    throw Error("invalid base256 encoding");
+  if (!Number.isSafeInteger(t))
+    throw Error("parsed number outside of javascript safe integer range");
   return t;
 };
-var hn = (s, t) => {
-  t[0] = 128;
-  for (var e = t.length;e > 1; e--)
-    t[e - 1] = s & 255, s = Math.floor(s / 256);
-};
-var an = (s, t) => {
-  t[0] = 255;
-  var e = false;
-  s = s * -1;
-  for (var i = t.length;i > 1; i--) {
-    var r = s & 255;
-    s = Math.floor(s / 256), e ? t[i - 1] = Ws(r) : r === 0 ? t[i - 1] = 0 : (e = true, t[i - 1] = Gs(r));
+var Ui = (i) => {
+  for (var e = i.length, t = 0, s = false, n = e - 1;n > -1; n--) {
+    var r = Number(i[n]), o;
+    s ? o = Rt(r) : r === 0 ? o = r : (s = true, o = At(r)), o !== 0 && (t -= o * Math.pow(256, e - n - 1));
   }
+  return t;
 };
-var Hs = (s) => {
-  let t = s[0], e = t === 128 ? cn(s.subarray(1, s.length)) : t === 255 ? ln(s) : null;
-  if (e === null)
-    throw Error("invalid base256 encoding");
-  if (!Number.isSafeInteger(e))
-    throw Error("parsed number outside of javascript safe integer range");
-  return e;
-};
-var ln = (s) => {
-  for (var t = s.length, e = 0, i = false, r = t - 1;r > -1; r--) {
-    var n = Number(s[r]), o;
-    i ? o = Ws(n) : n === 0 ? o = n : (i = true, o = Gs(n)), o !== 0 && (e -= o * Math.pow(256, t - r - 1));
+var Li = (i) => {
+  for (var e = i.length, t = 0, s = e - 1;s > -1; s--) {
+    var n = Number(i[s]);
+    n !== 0 && (t += n * Math.pow(256, e - s - 1));
   }
-  return e;
+  return t;
 };
-var cn = (s) => {
-  for (var t = s.length, e = 0, i = t - 1;i > -1; i--) {
-    var r = Number(s[i]);
-    r !== 0 && (e += r * Math.pow(256, t - i - 1));
+var Rt = (i) => (255 ^ i) & 255;
+var At = (i) => (255 ^ i) + 1 & 255;
+var he = (i) => {
+  let e = i.charCodeAt(0) === 47, t = [];
+  for (let r of i.split("/"))
+    r === "" || r === "." || (r !== ".." ? t.push(r) : t.length && t[t.length - 1] !== ".." ? t.pop() : e || t.push(r));
+  let s = t.length && i.charCodeAt(i.length - 1) === 47, n = t.join("/") + (s ? "/" : "");
+  return e ? "/" + n : n || (i.endsWith("/") ? "./" : ".");
+};
+var j = (...i) => he(i.filter((e) => e).join("/"));
+var P = (i) => {
+  let e = i.length;
+  for (;e > 1 && i.charCodeAt(e - 1) === 47; )
+    e--;
+  let t = i.lastIndexOf("/", e - 1);
+  return t === -1 ? "." : t === 0 ? "/" : t === 1 && i.charCodeAt(0) === 47 ? "//" : i.slice(0, t);
+};
+var le = (i) => {
+  let e = i.length;
+  for (;e > 0 && i.charCodeAt(e - 1) === 47; )
+    e--;
+  return i.slice(i.lastIndexOf("/", e - 1) + 1, e);
+};
+var ie = (i) => i.charCodeAt(0) === 47;
+var C = (...i) => {
+  let e = "";
+  for (let s = i.length - 1;s >= 0 && !ie(e); s--) {
+    let n = i[s];
+    n && (e = e ? n + "/" + e : n);
   }
-  return e;
+  let t = he(e);
+  return t.length > 1 && t.endsWith("/") ? t.slice(0, -1) : t;
 };
-var Ws = (s) => (255 ^ s) & 255;
-var Gs = (s) => (255 ^ s) + 1 & 255;
-var Hi = {};
-Ur(Hi, { code: () => Ve, isCode: () => ne, isName: () => dn, name: () => oe, normalFsTypes: () => Ui });
-var ne = (s) => oe.has(s);
-var dn = (s) => Ve.has(s);
-var Ui = new Set(["0", "", "1", "2", "3", "4", "5", "6", "7", "D"]);
-var oe = new Map([["0", "File"], ["", "OldFile"], ["1", "Link"], ["2", "SymbolicLink"], ["3", "CharacterDevice"], ["4", "BlockDevice"], ["5", "Directory"], ["6", "FIFO"], ["7", "ContiguousFile"], ["g", "GlobalExtendedHeader"], ["x", "ExtendedHeader"], ["A", "SolarisACL"], ["D", "GNUDumpDir"], ["I", "Inode"], ["K", "NextFileHasLongLinkpath"], ["L", "NextFileHasLongPath"], ["M", "ContinuationFile"], ["N", "OldGnuLongPath"], ["S", "SparseFile"], ["V", "TapeVolumeHeader"], ["X", "OldExtendedHeader"]]);
-var Ve = new Map(Array.from(oe).map((s) => [s[1], s[0]]));
-var un = (s) => s === undefined || s < 0 ? undefined : s;
-var F = class {
+var D = (i, e) => {
+  let t = C(i).split("/"), s = C(e).split("/");
+  t[t.length - 1] || t.pop(), s[s.length - 1] || s.pop();
+  let n = 0;
+  for (;n < t.length && n < s.length && t[n] === s[n]; )
+    n++;
+  return [...Array.from({ length: t.length - n }, () => ".."), ...s.slice(n)].join("/");
+};
+var nt = {};
+zi(nt, { code: () => Ne, isCode: () => de, isName: () => Di, name: () => pe, normalFsTypes: () => Mi });
+var de = (i) => pe.has(i);
+var Di = (i) => Ne.has(i);
+var Mi = new Set(["0", "", "1", "2", "3", "4", "5", "6", "7", "D"]);
+var pe = new Map([["0", "File"], ["", "OldFile"], ["1", "Link"], ["2", "SymbolicLink"], ["3", "CharacterDevice"], ["4", "BlockDevice"], ["5", "Directory"], ["6", "FIFO"], ["7", "ContiguousFile"], ["g", "GlobalExtendedHeader"], ["x", "ExtendedHeader"], ["A", "SolarisACL"], ["D", "GNUDumpDir"], ["I", "Inode"], ["K", "NextFileHasLongLinkpath"], ["L", "NextFileHasLongPath"], ["M", "ContinuationFile"], ["N", "OldGnuLongPath"], ["S", "SparseFile"], ["V", "TapeVolumeHeader"], ["X", "OldExtendedHeader"]]);
+var Ne = new Map(Array.from(pe).map((i) => [i[1], i[0]]));
+var _i = (i) => i === undefined || i < 0 ? undefined : i;
+var R = class {
   cksumValid = false;
   needPax = false;
   nullBlock = false;
@@ -7353,7 +6577,7 @@ var F = class {
   gid;
   size;
   cksum;
-  #t = "Unsupported";
+  #e = "Unsupported";
   linkpath;
   uname;
   gname;
@@ -7364,87 +6588,105 @@ var F = class {
   mtime;
   charset;
   comment;
-  constructor(t, e = 0, i, r) {
-    Buffer.isBuffer(t) ? this.decode(t, e || 0, i, r) : t && this.#i(t);
+  constructor(e, t = 0, s, n) {
+    E(e) ? this.decode(e, t || 0, s, n) : e && this.#t(e);
   }
-  decode(t, e, i, r) {
-    if (e || (e = 0), !t || !(t.length >= e + 512))
+  decode(e, t, s, n) {
+    if (t || (t = 0), !e || !(e.length >= t + 512))
       throw new Error("need 512 bytes for header");
-    let n = xt(t, e + 156, 1), o = Ui.has(n), h = o ? i : undefined, a = o ? r : undefined;
-    if (this.path = h?.path ?? xt(t, e, 100), this.mode = h?.mode ?? a?.mode ?? lt(t, e + 100, 8), this.uid = h?.uid ?? a?.uid ?? lt(t, e + 108, 8), this.gid = h?.gid ?? a?.gid ?? lt(t, e + 116, 8), this.size = un(h?.size ?? a?.size ?? lt(t, e + 124, 12)), this.mtime = h?.mtime ?? a?.mtime ?? Wi(t, e + 136, 12), this.cksum = lt(t, e + 148, 12), a && this.#i(a, true), h && this.#i(h), ne(n) && (this.#t = n || "0"), this.#t === "0" && this.path.slice(-1) === "/" && (this.#t = "5"), this.#t === "5" && (this.size = 0), this.linkpath = xt(t, e + 157, 100), t.subarray(e + 257, e + 265).toString() === "ustar\x0000")
-      if (this.uname = h?.uname ?? a?.uname ?? xt(t, e + 265, 32), this.gname = h?.gname ?? a?.gname ?? xt(t, e + 297, 32), this.devmaj = h?.devmaj ?? a?.devmaj ?? lt(t, e + 329, 8) ?? 0, this.devmin = h?.devmin ?? a?.devmin ?? lt(t, e + 337, 8) ?? 0, t[e + 475] !== 0) {
-        let c = xt(t, e + 345, 155);
-        this.path = c + "/" + this.path;
+    let r = F(e, t + 156, 1), o = /^[xgXLK]$/.test(r), a = o ? undefined : s, c = o ? undefined : n;
+    if (this.path = a?.path ?? F(e, t, 100), this.mode = a?.mode ?? c?.mode ?? _(e, t + 100, 8), this.uid = a?.uid ?? c?.uid ?? _(e, t + 108, 8), this.gid = a?.gid ?? c?.gid ?? _(e, t + 116, 8), this.size = _i(a?.size ?? $i(e, t + 124)), this.mtime = a?.mtime ?? c?.mtime ?? rt(e, t + 136, 12), this.cksum = _(e, t + 148, 12), c && this.#t(c, true), a && this.#t(a), de(r) && (this.#e = r || "0"), this.#e === "5" && (this.size = 0), this.#e === "0" && this.path.slice(-1) === "/" && (this.#e = "5"), this.linkpath = F(e, t + 157, 100), O(e, t + 257, t + 263) === "ustar\x00")
+      if (this.uname = a?.uname ?? c?.uname ?? F(e, t + 265, 32), this.gname = a?.gname ?? c?.gname ?? F(e, t + 297, 32), this.devmaj = a?.devmaj ?? c?.devmaj ?? _(e, t + 329, 8) ?? 0, this.devmin = a?.devmin ?? c?.devmin ?? _(e, t + 337, 8) ?? 0, e[t + 475] !== 0) {
+        let l = F(e, t + 345, 155);
+        this.path = l + "/" + this.path;
       } else {
-        let c = xt(t, e + 345, 130);
-        c && (this.path = c + "/" + this.path), this.atime = i?.atime ?? r?.atime ?? Wi(t, e + 476, 12), this.ctime = i?.ctime ?? r?.ctime ?? Wi(t, e + 488, 12);
+        let l = F(e, t + 345, 130);
+        l && (this.path = l + "/" + this.path), this.atime = s?.atime ?? n?.atime ?? rt(e, t + 476, 12), this.ctime = s?.ctime ?? n?.ctime ?? rt(e, t + 488, 12);
       }
-    let l = 256;
-    for (let c = e;c < e + 148; c++)
-      l += t[c];
-    for (let c = e + 156;c < e + 512; c++)
-      l += t[c];
-    this.cksumValid = l === this.cksum, this.cksum === undefined && l === 256 && (this.nullBlock = true);
-  }
-  #i(t, e = false) {
-    Object.assign(this, Object.fromEntries(Object.entries(t).filter(([i, r]) => !(r == null || i === "size" && Number(r) < 0 || i === "path" && e || i === "linkpath" && e || i === "global"))));
-  }
-  encode(t, e = 0) {
-    if (t || (t = this.block = Buffer.alloc(512)), this.#t === "Unsupported" && (this.#t = "0"), !(t.length >= e + 512))
-      throw new Error("need 512 bytes for header");
-    let i = this.ctime || this.atime ? 130 : 155, r = mn(this.path || "", i), n = r[0], o = r[1];
-    this.needPax = !!r[2], this.needPax = Lt(t, e, 100, n) || this.needPax, this.needPax = ct(t, e + 100, 8, this.mode) || this.needPax, this.needPax = ct(t, e + 108, 8, this.uid) || this.needPax, this.needPax = ct(t, e + 116, 8, this.gid) || this.needPax, this.needPax = ct(t, e + 124, 12, this.size) || this.needPax, this.needPax = Gi(t, e + 136, 12, this.mtime) || this.needPax, t[e + 156] = Number(this.#t.codePointAt(0)), this.needPax = Lt(t, e + 157, 100, this.linkpath) || this.needPax, t.write("ustar\x0000", e + 257, 8), this.needPax = Lt(t, e + 265, 32, this.uname) || this.needPax, this.needPax = Lt(t, e + 297, 32, this.gname) || this.needPax, this.needPax = ct(t, e + 329, 8, this.devmaj) || this.needPax, this.needPax = ct(t, e + 337, 8, this.devmin) || this.needPax, this.needPax = Lt(t, e + 345, i, o) || this.needPax, t[e + 475] !== 0 ? this.needPax = Lt(t, e + 345, 155, o) || this.needPax : (this.needPax = Lt(t, e + 345, 130, o) || this.needPax, this.needPax = Gi(t, e + 476, 12, this.atime) || this.needPax, this.needPax = Gi(t, e + 488, 12, this.ctime) || this.needPax);
     let h = 256;
-    for (let a = e;a < e + 148; a++)
-      h += t[a];
-    for (let a = e + 156;a < e + 512; a++)
-      h += t[a];
-    return this.cksum = h, ct(t, e + 148, 8, this.cksum), this.cksumValid = true, this.needPax;
+    for (let l = t;l < t + 148; l++)
+      h += e[l];
+    for (let l = t + 156;l < t + 512; l++)
+      h += e[l];
+    this.cksumValid = h === this.cksum, this.cksum === undefined && h === 256 && (this.nullBlock = true);
+  }
+  #t(e, t = false) {
+    Object.assign(this, Object.fromEntries(Object.entries(e).filter(([s, n]) => !(n == null || s === "size" && (t || Number(n) < 0) || s === "path" && t || s === "linkpath" && t || s === "global"))));
+  }
+  encode(e, t = 0) {
+    if (e || (e = this.block = new Uint8Array(512)), this.#e === "Unsupported" && (this.#e = "0"), !(e.length >= t + 512))
+      throw new Error("need 512 bytes for header");
+    let s = this.ctime || this.atime ? 130 : 155, n = Ii(this.path || "", s), r = n[0], o = n[1];
+    this.needPax = !!n[2], this.needPax = G(e, t, 100, r) || this.needPax, this.needPax = M(e, t + 100, 8, this.mode) || this.needPax, this.needPax = M(e, t + 108, 8, this.uid) || this.needPax, this.needPax = M(e, t + 116, 8, this.gid) || this.needPax, this.needPax = M(e, t + 124, 12, this.size) || this.needPax, this.needPax = ot(e, t + 136, 12, this.mtime) || this.needPax, e[t + 156] = Number(this.#e.codePointAt(0)), this.needPax = G(e, t + 157, 100, this.linkpath) || this.needPax, st("ustar\x0000", e, t + 257), this.needPax = G(e, t + 265, 32, this.uname) || this.needPax, this.needPax = G(e, t + 297, 32, this.gname) || this.needPax, this.needPax = M(e, t + 329, 8, this.devmaj) || this.needPax, this.needPax = M(e, t + 337, 8, this.devmin) || this.needPax, this.needPax = G(e, t + 345, s, o) || this.needPax, e[t + 475] !== 0 ? this.needPax = G(e, t + 345, 155, o) || this.needPax : (this.needPax = G(e, t + 345, 130, o) || this.needPax, this.needPax = ot(e, t + 476, 12, this.atime) || this.needPax, this.needPax = ot(e, t + 488, 12, this.ctime) || this.needPax);
+    let a = 256;
+    for (let c = t;c < t + 148; c++)
+      a += e[c];
+    for (let c = t + 156;c < t + 512; c++)
+      a += e[c];
+    return this.cksum = a, M(e, t + 148, 8, this.cksum), this.cksumValid = true, this.needPax;
   }
   get type() {
-    return this.#t === "Unsupported" ? this.#t : oe.get(this.#t);
+    return this.#e === "Unsupported" ? this.#e : pe.get(this.#e);
   }
   get typeKey() {
-    return this.#t;
+    return this.#e;
   }
-  set type(t) {
-    let e = String(Ve.get(t));
-    if (ne(e) || e === "Unsupported")
-      this.#t = e;
-    else if (ne(t))
-      this.#t = t;
+  set type(e) {
+    let t = String(Ne.get(e));
+    if (de(t) || t === "Unsupported")
+      this.#e = t;
+    else if (de(e))
+      this.#e = e;
     else
-      throw new TypeError("invalid entry type: " + t);
+      throw new TypeError("invalid entry type: " + e);
   }
 };
-var mn = (s, t) => {
-  let i = s, r = "", n, o = Zt.parse(s).root || ".";
-  if (Buffer.byteLength(i) < 100)
-    n = [i, r, false];
+var Ii = (i, e) => {
+  let s = i, n = "", r, o = i.charAt(0) === "/" ? "/" : ".";
+  if (A(s) < 100)
+    r = [s, n, false];
   else {
-    r = Zt.dirname(i), i = Zt.basename(i);
+    n = P(s), s = le(s);
     do
-      Buffer.byteLength(i) <= 100 && Buffer.byteLength(r) <= t ? n = [i, r, false] : Buffer.byteLength(i) > 100 && Buffer.byteLength(r) <= t ? n = [i.slice(0, 99), r, true] : (i = Zt.join(Zt.basename(r), i), r = Zt.dirname(r));
-    while (r !== o && n === undefined);
-    n || (n = [s.slice(0, 99), "", true]);
+      A(s) <= 100 && A(n) <= e ? r = [s, n, false] : A(s) > 100 && A(n) <= e ? r = [s.slice(0, 99), n, true] : (s = j(le(n), s), n = P(n));
+    while (n !== o && r === undefined);
+    r || (r = [i.slice(0, 99), "", true]);
   }
-  return n;
+  return r;
 };
-var xt = (s, t, e) => s.subarray(t, t + e).toString("utf8").replace(/\0.*/, "");
-var Wi = (s, t, e) => pn(lt(s, t, e));
-var pn = (s) => s === undefined ? undefined : new Date(s * 1000);
-var lt = (s, t, e) => Number(s[t]) & 128 ? Hs(s.subarray(t, t + e)) : wn(s, t, e);
-var En = (s) => isNaN(s) ? undefined : s;
-var wn = (s, t, e) => En(parseInt(s.subarray(t, t + e).toString("utf8").replace(/\0.*$/, "").trim(), 8));
-var Sn = { 12: 8589934591, 8: 2097151 };
-var ct = (s, t, e, i) => i === undefined ? false : i > Sn[e] || i < 0 ? (Us(i, s.subarray(t, t + e)), true) : (yn(s, t, e, i), false);
-var yn = (s, t, e, i) => s.write(Rn(i, e), t, e, "ascii");
-var Rn = (s, t) => gn(Math.floor(s).toString(8), t);
-var gn = (s, t) => (s.length === t - 1 ? s : new Array(t - s.length - 1).join("0") + s + " ") + "\x00";
-var Gi = (s, t, e, i) => i === undefined ? false : ct(s, t, e, i.getTime() / 1000);
-var bn = new Array(156).join("\x00");
-var Lt = (s, t, e, i) => i === undefined ? false : (s.write(i + bn, t, e, "utf8"), i.length !== Buffer.byteLength(i) || i.length > e);
-var ft = class s {
+var F = (i, e, t) => {
+  let s = e, n = Math.min(e + t, i.length);
+  for (;s < n && i[s] !== 0; )
+    s++;
+  return O(i, e, s);
+};
+var rt = (i, e, t) => Bi(_(i, e, t));
+var Bi = (i) => i === undefined ? undefined : new Date(i * 1000);
+var _ = (i, e, t) => Number(i[e]) & 128 ? Hi(i.subarray(e, e + t)) : ji(i, e, t);
+var Hi = (i) => {
+  try {
+    return Et(i);
+  } catch {
+    return;
+  }
+};
+var $i = (i, e) => {
+  if (Number(i[e]) & 128)
+    return _(i, e, 12);
+  let t = F(i, e, 12);
+  return /^ *[0-7]* *$/.test(t) && i.subarray(e + t.length, e + 12).every((s) => s === 0) ? parseInt(t, 8) || 0 : undefined;
+};
+var Wi = (i) => isNaN(i) ? undefined : i;
+var ji = (i, e, t) => Wi(parseInt(F(i, e, t).trim(), 8));
+var Gi = { 12: 8589934591, 8: 2097151 };
+var M = (i, e, t, s) => s === undefined ? false : s > Gi[t] || s < 0 ? (vt(s, i.subarray(e, e + t)), true) : (Yi(i, e, t, s), false);
+var Yi = (i, e, t, s) => st(qi(s, t), i, e);
+var qi = (i, e) => Vi(Math.floor(i).toString(8), e);
+var Vi = (i, e) => (i.length === e - 1 ? i : "0".repeat(e - i.length - 2) + i + " ") + "\x00";
+var ot = (i, e, t, s) => s === undefined ? false : M(i, e, t, s.getTime() / 1000);
+var G = (i, e, t, s) => s === undefined ? false : (Fe(s, i, e, t), s.length !== A(s) || s.length > t);
+var Tt = /^\d+$/;
+var Y = class i {
   atime;
   mtime;
   ctime;
@@ -7462,47 +6704,55 @@ var ft = class s {
   size;
   mode;
   global;
-  constructor(t, e = false) {
-    this.atime = t.atime, this.charset = t.charset, this.comment = t.comment, this.ctime = t.ctime, this.dev = t.dev, this.gid = t.gid, this.global = e, this.gname = t.gname, this.ino = t.ino, this.linkpath = t.linkpath, this.mtime = t.mtime, this.nlink = t.nlink, this.path = t.path, this.size = t.size, this.uid = t.uid, this.uname = t.uname;
+  constructor(e, t = false) {
+    this.atime = e.atime, this.charset = e.charset, this.comment = e.comment, this.ctime = e.ctime, this.dev = e.dev, this.gid = e.gid, this.global = t, this.gname = e.gname, this.ino = e.ino, this.linkpath = e.linkpath, this.mtime = e.mtime, this.nlink = e.nlink, this.path = e.path, this.size = e.size, this.uid = e.uid, this.uname = e.uname;
   }
   encode() {
-    let t = this.encodeBody();
-    if (t === "")
-      return Buffer.allocUnsafe(0);
-    let e = Buffer.byteLength(t), i = 512 * Math.ceil(1 + e / 512), r = Buffer.allocUnsafe(i);
-    for (let n = 0;n < 512; n++)
-      r[n] = 0;
-    new F({ path: ("PaxHeader/" + _n(this.path ?? "")).slice(0, 99), mode: this.mode || 420, uid: this.uid, gid: this.gid, size: e, mtime: this.mtime, type: this.global ? "GlobalExtendedHeader" : "ExtendedHeader", linkpath: "", uname: this.uname || "", gname: this.gname || "", devmaj: 0, devmin: 0, atime: this.atime, ctime: this.ctime }).encode(r), r.write(t, 512, e, "utf8");
-    for (let n = e + 512;n < r.length; n++)
-      r[n] = 0;
-    return r;
+    let e = this.encodeBody();
+    if (e === "")
+      return new Uint8Array(0);
+    let t = A(e), s = 512 * Math.ceil(1 + t / 512), n = new Uint8Array(s);
+    return new R({ path: ("PaxHeader/" + le(this.path ?? "")).slice(0, 99), mode: this.mode || 420, uid: this.uid, gid: this.gid, size: t, mtime: this.mtime, type: this.global ? "GlobalExtendedHeader" : "ExtendedHeader", linkpath: "", uname: this.uname || "", gname: this.gname || "", devmaj: 0, devmin: 0, atime: this.atime, ctime: this.ctime }).encode(n), Fe(e, n, 512, t), n;
   }
   encodeBody() {
     return this.encodeField("path") + this.encodeField("ctime") + this.encodeField("atime") + this.encodeField("dev") + this.encodeField("ino") + this.encodeField("nlink") + this.encodeField("charset") + this.encodeField("comment") + this.encodeField("gid") + this.encodeField("gname") + this.encodeField("linkpath") + this.encodeField("mtime") + this.encodeField("size") + this.encodeField("uid") + this.encodeField("uname");
   }
-  encodeField(t) {
-    if (this[t] === undefined)
+  encodeField(e) {
+    if (this[e] === undefined)
       return "";
-    let e = this[t], i = e instanceof Date ? e.getTime() / 1000 : e, r = " " + (t === "dev" || t === "ino" || t === "nlink" ? "SCHILY." : "") + t + "=" + i + `
-`, n = Buffer.byteLength(r), o = Math.floor(Math.log(n) / Math.log(10)) + 1;
-    return n + o >= Math.pow(10, o) && (o += 1), o + n + r;
+    let t = this[e], s = typeof t == "object" ? t.getTime() / 1000 : t, n = " " + (e === "dev" || e === "ino" || e === "nlink" ? "SCHILY." : "") + e + "=" + s + `
+`, r = A(n), o = Math.floor(Math.log(r) / Math.log(10)) + 1;
+    return r + o >= Math.pow(10, o) && (o += 1), o + r + n;
   }
-  static parse(t, e, i = false) {
-    return new s(On(Tn(t), e), i);
+  static parse(e, t, s = false) {
+    return i.parseBytes(new TextEncoder().encode(e), t, s);
+  }
+  static parseBytes(e, t, s = false) {
+    return new i(Xi(Ki(e), t), s);
   }
 };
-var On = (s, t) => t ? Object.assign({}, t, s) : s;
-var Tn = (s) => s.replace(/\n$/, "").split(`
-`).reduce(xn, Object.create(null));
-var xn = (s, t) => {
-  let e = parseInt(t, 10);
-  if (e !== Buffer.byteLength(t) + 1)
-    return s;
-  t = t.slice((e + " ").length);
-  let i = t.split("="), r = i.shift();
-  if (!r)
-    return s;
-  let n = r.replace(/^SCHILY\.(dev|ino|nlink)/, "$1"), o = i.join("=").replace(/\0.*/, "");
+var Xi = (i, e) => e ? Object.assign({}, e, i) : i;
+var Ki = (i) => {
+  let e = Object.create(null), t = 0;
+  for (;t < i.length && i[t] !== 0; ) {
+    let s = t;
+    for (;s < i.length && i[s] >= 48 && i[s] <= 57; )
+      s++;
+    let n = t + Number(O(i, t, s));
+    if (s === t || i[s] !== 32 || n <= s + 1 || n > i.length || i[n - 1] !== 10)
+      throw new Error("invalid PAX record");
+    Zi(e, O(i, s + 1, n - 1)), t = n;
+  }
+  return e;
+};
+var Zi = (i, e) => {
+  let t = e.split("=");
+  if (t.length === 1)
+    throw new Error("invalid PAX record");
+  let s = t.shift();
+  if (!s)
+    return i;
+  let n = s.replace(/^SCHILY\.(dev|ino|nlink)/, "$1"), r = t.join("="), o = r.indexOf("\x00"), a = o === -1 ? r : r.slice(0, o);
   switch (n) {
     case "path":
     case "linkpath":
@@ -7511,16 +6761,18 @@ var xn = (s, t) => {
     case "comment":
     case "gname":
     case "uname":
-      s[n] = o;
+      i[n] = a;
       break;
     case "ctime":
     case "atime":
     case "mtime":
-      s[n] = new Date(Number(o) * 1000);
+      let c = new Date(Number(a) * 1000);
+      isNaN(c.getTime()) || (i[n] = c);
       break;
     case "size":
-      let h = +o;
-      h >= 0 && (s[n] = h);
+      if (!Tt.test(r) || !Number.isSafeInteger(+r))
+        throw new Error("invalid PAX size");
+      i[n] = +r;
       break;
     case "gid":
     case "uid":
@@ -7528,2131 +6780,1259 @@ var xn = (s, t) => {
     case "ino":
     case "nlink":
     case "mode":
-      s[n] = +o;
+      if (!Tt.test(a.trim()))
+        break;
+      let h = +a;
+      if (!Number.isSafeInteger(h))
+        break;
+      i[n] = h;
       break;
   }
-  return s;
+  return i;
 };
-var Ln = process.env.TESTING_TAR_FAKE_PLATFORM || process.platform;
-var f = Ln !== "win32" ? (s) => String(s) : (s) => String(s).replaceAll(/\\/g, "/");
-var $e = class extends A {
+var T = { name: "gzip", headLength: 2, detect: (i) => i[0] === 31 && i[1] === 139, decompress: () => new DecompressionStream("gzip"), compress: (i) => {
+  let e = new CompressionStream("gzip");
+  if (!i?.portable)
+    return e;
+  let t = 0;
+  return { writable: e.writable, readable: e.readable.pipeThrough(new TransformStream({ transform: (s, n) => {
+    t <= 9 && t + s.length > 9 && (s[9 - t] = 255), t += s.length, n.enqueue(s);
+  } })) };
+} };
+var zt = { C: "cwd", f: "file", z: "gzip", P: "preservePaths", U: "unlink", "strip-components": "strip", stripComponents: "strip", "keep-newer": "newer", keepNewer: "newer", "keep-newer-files": "newer", keepNewerFiles: "newer", k: "keep", "keep-existing": "keep", keepExisting: "keep", m: "noMtime", "no-mtime": "noMtime", p: "preserveOwner", L: "follow", h: "follow", onentry: "onEntry", onReadEntry: "onEntry" };
+var y = (i) => {
+  let e = Object.assign(Object.create(null), i);
+  for (let [t, s] of Object.entries(zt))
+    e[t] !== undefined && (e[s] ??= e[t]), delete e[t];
+  return e.noChmod === false && (e.chmod ??= true), delete e.noChmod, e;
+};
+var N = (i) => {
+  if (i.length === 1)
+    return i[0].slice();
+  let e = 0;
+  for (let n of i)
+    e += n.length;
+  let t = new Uint8Array(e), s = 0;
+  for (let n of i)
+    t.set(n, s), s += n.length;
+  return t;
+};
+var k = (i, e) => Object.assign(Object.create(null), i, e);
+var q = (i, e, t) => {
+  if (e == null || e === 0)
+    return t;
+  if (e === 1 / 0 || Number.isInteger(e) && Number(e) > 0)
+    return e;
+  throw new TypeError(`${i} must be a positive integer`);
+};
+var Ji = new Set(["File", "OldFile", "Link", "SymbolicLink", "CharacterDevice", "BlockDevice", "Directory", "FIFO", "ContiguousFile", "GNUDumpDir"]);
+var Ue = (i) => i.replaceAll("\\", "/");
+var V = class {
+  header;
   extended;
   globalExtended;
-  header;
-  startBlockSize;
-  blockRemain;
-  remain;
   type;
-  meta = false;
-  ignore = false;
   path;
   mode;
   uid;
   gid;
   uname;
   gname;
-  size = 0;
+  size;
   mtime;
   atime;
   ctime;
   linkpath;
+  devmaj;
+  devmin;
   dev;
   ino;
   nlink;
-  invalid = false;
   absolute;
+  ignore;
+  invalid = false;
   unsupported = false;
-  constructor(t, e, i) {
-    switch (super({}), this.pause(), this.extended = e, this.globalExtended = i, this.header = t, this.remain = t.size ?? 0, this.startBlockSize = 512 * Math.ceil(this.remain / 512), this.blockRemain = this.startBlockSize, this.type = t.type, this.type) {
-      case "File":
-      case "OldFile":
-      case "Link":
-      case "SymbolicLink":
-      case "CharacterDevice":
-      case "BlockDevice":
-      case "Directory":
-      case "FIFO":
-      case "ContiguousFile":
-      case "GNUDumpDir":
-        break;
-      case "NextFileHasLongLinkpath":
-      case "NextFileHasLongPath":
-      case "OldGnuLongPath":
-      case "GlobalExtendedHeader":
-      case "ExtendedHeader":
-      case "OldExtendedHeader":
-        this.meta = true;
-        break;
-      default:
-        this.ignore = true;
-    }
-    if (!t.path)
+  constructor(e, t, s, n = false) {
+    if (!e.path)
       throw new Error("no path provided for tar.ReadEntry");
-    this.path = f(t.path), this.mode = t.mode, this.mode && (this.mode = this.mode & 4095), this.uid = t.uid, this.gid = t.gid, this.uname = t.uname, this.gname = t.gname, this.size = this.remain, this.mtime = t.mtime, this.atime = t.atime, this.ctime = t.ctime, this.linkpath = t.linkpath ? f(t.linkpath) : undefined, this.uname = t.uname, this.gname = t.gname, e && this.#t(e), i && this.#t(i, true);
+    this.header = e, this.extended = t, this.globalExtended = s, this.type = e.type, this.ignore = !Ji.has(this.type), this.path = n ? Ue(e.path) : e.path, this.mode = e.mode && e.mode & 4095, this.uid = e.uid, this.gid = e.gid, this.uname = e.uname, this.gname = e.gname, this.size = e.size ?? 0, this.mtime = e.mtime, this.atime = e.atime, this.ctime = e.ctime;
+    let r = this.type === "Link" || this.type === "SymbolicLink";
+    this.linkpath = r && e.linkpath ? n ? Ue(e.linkpath) : e.linkpath : undefined, this.devmaj = e.devmaj, this.devmin = e.devmin, s && this.#e(s), t && (this.#e(t), t.path != null && (this.path = n ? Ue(t.path) : t.path), r && t.linkpath != null && (this.linkpath = n ? Ue(t.linkpath) : t.linkpath));
   }
-  write(t) {
-    let e = t.length;
-    if (e > this.blockRemain)
-      throw new Error("writing more to entry than is appropriate");
-    let i = this.remain, r = this.blockRemain;
-    return this.remain = Math.max(0, i - e), this.blockRemain = Math.max(0, r - e), this.ignore ? true : i >= e ? super.write(t) : super.write(t.subarray(0, i));
-  }
-  #t(t, e = false) {
-    t.path && (t.path = f(t.path)), t.linkpath && (t.linkpath = f(t.linkpath)), Object.assign(this, Object.fromEntries(Object.entries(t).filter(([i, r]) => !(r == null || i === "path" && e))));
+  #e(e) {
+    e.uid != null && (this.uid = e.uid), e.gid != null && (this.gid = e.gid), e.uname != null && (this.uname = e.uname), e.gname != null && (this.gname = e.gname), e.mtime != null && (this.mtime = e.mtime), e.atime != null && (this.atime = e.atime), e.ctime != null && (this.ctime = e.ctime), e.dev != null && (this.dev = e.dev), e.ino != null && (this.ino = e.ino), e.nlink != null && (this.nlink = e.nlink);
   }
 };
-var Dt = (s, t, e, i = {}) => {
-  s.file && (i.file = s.file), s.cwd && (i.cwd = s.cwd), i.code = e instanceof Error && e.code || t, i.tarCode = t, !s.strict && i.recoverable !== false ? (e instanceof Error && (i = Object.assign(e, i), e = e.message), s.emit("warn", t, e, i)) : e instanceof Error ? s.emit("error", Object.assign(e, i)) : s.emit("error", Object.assign(new Error(`${t}: ${e}`), i));
+var Ot = new TextDecoder;
+var Pt = (i) => {
+  let e = "";
+  for (let t of i)
+    e += Ot.decode(t, { stream: true });
+  return e + Ot.decode();
 };
-var Nn = 1024 * 1024;
-var Xi = Buffer.from([31, 139]);
-var qi = Buffer.from([40, 181, 47, 253]);
-var An = Math.max(Xi.length, qi.length);
-var B = Symbol("state");
-var Nt = Symbol("writeEntry");
-var it = Symbol("readEntry");
-var Zi = Symbol("nextEntry");
-var Zs = Symbol("processEntry");
-var V = Symbol("extendedHeader");
-var he = Symbol("globalExtendedHeader");
-var dt = Symbol("meta");
-var Ys = Symbol("emitMeta");
-var p = Symbol("buffer");
-var st = Symbol("queue");
-var ut = Symbol("ended");
-var Yi = Symbol("emittedEnd");
-var At = Symbol("emit");
-var w = Symbol("unzip");
-var Xe = Symbol("consumeChunk");
-var qe = Symbol("consumeChunkSub");
-var Ki = Symbol("consumeBody");
-var Ks = Symbol("consumeMeta");
-var Vs = Symbol("consumeHeader");
-var ae = Symbol("consuming");
-var Vi = Symbol("bufferConcat");
-var Qe = Symbol("maybeEnd");
-var Yt = Symbol("writing");
-var $ = Symbol("aborted");
-var Je = Symbol("onDone");
-var It = Symbol("sawValidEntry");
-var je = Symbol("sawNullBlock");
-var ti = Symbol("sawEOF");
-var $s = Symbol("closeStream");
-var In = 1000;
-var le = Symbol("compressedBytesRead");
-var $i = Symbol("decompressedBytesRead");
-var Xs = Symbol("checkDecompressionRatio");
-var Cn = () => true;
-var rt = class extends Dn {
-  file;
-  strict;
+var Ft = () => new TypeError("Body has already been consumed");
+var fe = class extends V {
+  #e;
+  #t = false;
+  #i;
+  constructor(e, t, s, n, r) {
+    super(e, t, s, n), this.#e = r;
+  }
+  get bodyUsed() {
+    return this.#t;
+  }
+  get body() {
+    if (this.#i)
+      return this.#i;
+    let e = false;
+    return this.#i = new ReadableStream({ pull: async (t) => {
+      e || (this.#s(), e = true);
+      let [s] = await this.#n(1);
+      s ? t.enqueue(s) : t.close();
+    } }, { highWaterMark: 0 });
+  }
+  #s() {
+    if (this.#t)
+      throw Ft();
+    this.#t = true;
+  }
+  #r(e, t = 1 / 0) {
+    let s = this.#e;
+    for (;s && e.length < t; ) {
+      let n = s.readBody(this);
+      if (n === null)
+        break;
+      if (n === undefined)
+        return false;
+      e.push(n);
+    }
+    return true;
+  }
+  async#n(e) {
+    let t = [];
+    for (;!this.#r(t, e); )
+      await this.#e?.fill();
+    return t;
+  }
+  async bytes() {
+    this.#s();
+    let e = [];
+    for (;!this.#r(e); )
+      await this.#e?.fill();
+    return N(e);
+  }
+  async arrayBuffer() {
+    return (await this.bytes()).buffer;
+  }
+  async text() {
+    return this.#s(), Pt(await this.#n());
+  }
+  async blob() {
+    return this.#s(), new Blob(await this.#n());
+  }
+};
+var Nt = (i, e, t, s) => (i.file && (s.file = i.file), s.code = typeof t == "object" && t.code || e, s.tarCode = e, s);
+var me = (i, e, t, s = {}) => Object.assign(typeof t == "object" ? t : new Error(`${e}: ${t}`), Nt(i, e, t, s));
+var S = (i, e, t, s = {}) => {
+  let n = Object.hasOwn(s, "recoverable") && s.recoverable === false;
+  if (i.strict || n)
+    throw me(i, e, t, s);
+  Nt(i, e, t, s), typeof t == "object" && (s = Object.assign(t, s), t = t.message), i.onwarn?.(e, t, s);
+};
+var Ut = 0;
+var X = 1;
+var Le = 2;
+var Ce = 3;
+var Lt = 4;
+var at = { type: "entryEnd" };
+var Qi = { type: "end" };
+var es = new Set(["ExtendedHeader", "OldExtendedHeader", "GlobalExtendedHeader", "NextFileHasLongPath", "NextFileHasLongLinkpath"]);
+var ts = new Set(["Link", "SymbolicLink", "CharacterDevice", "BlockDevice", "FIFO", "TapeVolumeHeader"]);
+var Ct = (i) => {
+  let e = i.indexOf(0);
+  return O(i, 0, e === -1 ? i.length : e);
+};
+var I = class {
   maxMetaEntrySize;
-  filter;
-  brotli;
-  zstd;
-  maxDecompressionRatio;
-  writable = true;
-  readable = false;
-  [st] = [];
-  [p];
-  [it];
-  [Nt];
-  [B] = "begin";
-  [dt] = "";
-  [V];
-  [he];
-  [ut] = false;
-  [w];
-  [$] = false;
-  [It];
-  [je] = false;
-  [ti] = false;
-  [Yt] = false;
-  [ae] = false;
-  [Yi] = false;
-  [le] = 0;
-  [$i] = 0;
-  constructor(t = {}) {
-    super(), this.file = t.file || "", this.on(Je, () => {
-      (this[B] === "begin" || this[It] === false) && this.warn("TAR_BAD_ARCHIVE", "Unrecognized archive format");
-    }), t.ondone ? this.on(Je, t.ondone) : this.on(Je, () => {
-      this.emit("prefinish"), this.emit("finish"), this.emit("end");
-    }), this.strict = !!t.strict, this.maxDecompressionRatio = typeof t.maxDecompressionRatio == "number" ? t.maxDecompressionRatio : In, this.maxMetaEntrySize = t.maxMetaEntrySize || Nn, this.filter = typeof t.filter == "function" ? t.filter : Cn;
-    let e = t.file && (t.file.endsWith(".tar.br") || t.file.endsWith(".tbr"));
-    this.brotli = !(t.gzip || t.zstd) && t.brotli !== undefined ? t.brotli : e ? undefined : false;
-    let i = t.file && (t.file.endsWith(".tar.zst") || t.file.endsWith(".tzst"));
-    this.zstd = !(t.gzip || t.brotli) && t.zstd !== undefined ? t.zstd : i ? true : undefined, this.on("end", () => this[$s]()), typeof t.onwarn == "function" && this.on("warn", t.onwarn), typeof t.onReadEntry == "function" && this.on("entry", t.onReadEntry);
+  position = 0;
+  offset = 0;
+  #e;
+  #t;
+  #i;
+  #s = [];
+  #r;
+  #n = 0;
+  #a;
+  #o = 0;
+  #c = Ut;
+  #h;
+  #p;
+  #y;
+  #x = 0;
+  #f = 0;
+  #l = 0;
+  #u;
+  #w;
+  #k;
+  #E;
+  #S = false;
+  #g;
+  #b = false;
+  #m = false;
+  #v = 0;
+  constructor(e = {}, t) {
+    e = this.#e = k(e), this.maxMetaEntrySize = e.maxMetaEntrySize || 1024 * 1024, this.#t = e.filter;
+    let s = e.platform === "win32";
+    this.#i = t ?? ((n, r, o) => new V(n, r, o, s));
   }
-  warn(t, e, i = {}) {
-    Dt(this, t, e, i);
+  warn(e, t, s) {
+    S(this.#e, e, t, s);
   }
-  [Vs](t, e) {
-    this[It] === undefined && (this[It] = false);
-    let i;
+  push(e) {
+    this.#S || this.#s.push(e);
+  }
+  end() {
+    this.#S = true;
+  }
+  get bodyRemain() {
+    let e = this.#r, t = this.#c;
+    return t !== Le && t !== Ce || this.#s.length || e && this.#n < e.length ? 0 : this.#l;
+  }
+  skipBody() {
+    this.#m = this.#c === Le, this.offset += this.#l, this.#f = this.#l = 0, this.#R();
+  }
+  next() {
+    if (this.#m)
+      return this.#m = false, at;
+    for (;; ) {
+      let e = this.#r, t = this.#n;
+      if (!e || t === e.length) {
+        if (e = this.#r = this.#s.shift(), t = this.#n = 0, !e) {
+          if (!this.#S || this.#v === 2)
+            return;
+          let l = this.#z();
+          if (l)
+            return l;
+        }
+        continue;
+      }
+      let s = e.length - t, n = this.#c;
+      if (n <= X) {
+        let l;
+        if (this.#o === 0 && s >= 512)
+          this.#n = t + 512, l = this.#T(e, t);
+        else {
+          let d = this.#a ??= new Uint8Array(512), p = Math.min(512 - this.#o, s);
+          if (d.set(e.subarray(t, t + p), this.#o), this.#n = t + p, this.#o += p, this.#o < 512)
+            continue;
+          this.#o = 0, l = this.#T(d, 0);
+        }
+        if (l)
+          return l;
+        continue;
+      }
+      let r = this.#l, o = s < r ? s : r, a = this.#f, c = o < a ? o : a;
+      this.#n = t + o, this.offset += o, this.#l = r - o, this.#f = a - c;
+      let h = o === r;
+      if (n === Lt) {
+        let l = this.#y;
+        l.set(e.subarray(t, t + c), this.#x), this.#x += c, h && (this.#R(), this.#O(l));
+        continue;
+      }
+      if (h && this.#R(), n !== Ce) {
+        if (c === 0) {
+          if (h)
+            return at;
+          continue;
+        }
+        return this.#m = h, { type: "body", data: c === e.length ? e : e.subarray(t, t + c) };
+      }
+    }
+  }
+  #R() {
+    let e = this.#h;
+    e && (this.position = this.offset, this.#h = undefined), !e?.invalid && !this.#b && (this.#g = true), this.#b = false, this.#c = X;
+  }
+  #z() {
+    let e = this.#c;
+    if (e > X) {
+      let t = this.#h, s = (512 - this.#l % 512) % 512, n = this.#l + s;
+      this.#h = undefined, this.#y = undefined, this.#c = X, !t?.invalid && !this.#b && (this.#g = true), this.#b = false, this.#m = e === Le, this.warn("TAR_BAD_ARCHIVE", `Truncated input (needed ${n} more bytes, only ${s} available)`, { entry: t, header: this.#p });
+      return;
+    }
+    return this.#m ? (this.#m = false, at) : (this.#v === 0 && (this.#v = 1, (e === Ut || this.#g === false) && this.warn("TAR_BAD_ARCHIVE", "Unrecognized archive format")), this.#v = 2, Qi);
+  }
+  #T(e, t) {
+    this.offset += 512, this.#g === undefined && (this.#g = false);
+    let s = this.#u, n = this.#w, r = this.#k;
+    (n !== undefined || r !== undefined) && (s = Object.assign(Object.create(null), s), s.path ??= n, s.linkpath ??= r);
+    let o = new R(e, t, s, this.#E);
+    if (o.nullBlock) {
+      this.#S = true, this.#r = undefined, this.#s.length = 0, this.#o = 0, this.#c = X;
+      return;
+    }
+    let a = o.type, c = es.has(a);
+    if (!o.cksumValid) {
+      this.#A(o, "checksum failure", false);
+      return;
+    }
+    let h = O(e, t + 257, t + 265);
+    e[t + 345] && h.startsWith("ustar") && h[5] !== "\x00" && h !== "ustar  \x00" && this.#d("prefix with an unknown ustar magic", o);
+    let l = o.size;
+    if (l === undefined && this.#d("invalid size", o), (l && ts.has(a) || a === "Directory" && s?.size) && this.#d(`${a} entry with a body`, o), l && !c && a !== "GNUDumpDir" && o.path?.endsWith("/") && this.#d("entry with a body and a directory name", o), !o.path && !c) {
+      this.#A(o, "path is required", true);
+      return;
+    }
+    if ((a === "Link" || a === "SymbolicLink") && !(s?.linkpath ?? o.linkpath)) {
+      this.#A(o, "linkpath required", true);
+      return;
+    }
+    if (this.#p = o, this.#f = l, this.#l = 512 * Math.ceil(l / 512), l || (this.#g = true), c) {
+      l > this.maxMetaEntrySize && this.#d(`${a} entry larger than maxMetaEntrySize`, o), (a === "NextFileHasLongPath" ? n !== undefined : a === "NextFileHasLongLinkpath" ? r !== undefined : a !== "GlobalExtendedHeader" && this.#u) && this.#d(`two ${a} entries for one entry`, o), this.#u && a.startsWith("NextFile") && this.#d(`${a} entry after a PAX header`, o), l > 0 && (this.#y = new Uint8Array(l), this.#x = 0, this.#c = Lt);
+      return;
+    }
+    this.#u = this.#w = this.#k = undefined;
+    let d = this.#i(o, s, this.#E);
+    return !d.ignore && this.#t && !this.#t(d.path, d) && (d.ignore = true), l ? (this.#h = d, this.#c = d.ignore ? Ce : Le) : (this.#c = X, this.position = this.offset, this.#m = !d.ignore), { type: "entry", entry: d };
+  }
+  #A(e, t, s) {
+    this.#u = this.#w = this.#k = undefined;
+    let n = s ? e.size : 0;
+    n && (this.#p = e, this.#f = n, this.#l = 512 * Math.ceil(n / 512), this.#c = Ce, this.#b = true), this.warn("TAR_ENTRY_INVALID", t, { header: e });
+  }
+  #d(e, t) {
+    throw this.#S = true, this.#r = this.#y = undefined, this.#s.length = 0, this.#o = 0, this.#c = X, this.#v = 2, me(this.#e, "TAR_BAD_ARCHIVE", e, { header: t, recoverable: false });
+  }
+  #O(e) {
+    let t = this.#p, s = t.type;
+    if (s === "NextFileHasLongPath") {
+      this.#w = Ct(e);
+      return;
+    }
+    if (s === "NextFileHasLongLinkpath") {
+      this.#k = Ct(e);
+      return;
+    }
+    let n = s === "GlobalExtendedHeader", r;
     try {
-      i = new F(t, e, this[V], this[he]);
-    } catch (r) {
-      return this.warn("TAR_ENTRY_INVALID", r);
+      r = Y.parseBytes(e, n ? this.#E : undefined, n);
+    } catch (o) {
+      this.#d(o.message, t);
     }
-    if (i.nullBlock)
-      this[je] ? (this[ti] = true, this[B] === "begin" && (this[B] = "header"), this[At]("eof")) : (this[je] = true, this[At]("nullBlock"));
-    else if (this[je] = false, !i.cksumValid)
-      this.warn("TAR_ENTRY_INVALID", "checksum failure", { header: i });
-    else if (!i.path)
-      this.warn("TAR_ENTRY_INVALID", "path is required", { header: i });
-    else {
-      let r = i.type;
-      if (/^(Symbolic)?Link$/.test(r) && !i.linkpath)
-        this.warn("TAR_ENTRY_INVALID", "linkpath required", { header: i });
-      else if (!/^(Symbolic)?Link$/.test(r) && !/^(Global)?ExtendedHeader$/.test(r) && i.linkpath)
-        this.warn("TAR_ENTRY_INVALID", "linkpath forbidden", { header: i });
-      else {
-        let n = this[Nt] = new $e(i, this[V], this[he]);
-        if (!this[It])
-          if (n.remain) {
-            let o = () => {
-              n.invalid || (this[It] = true);
-            };
-            n.on("end", o);
-          } else
-            this[It] = true;
-        n.meta ? n.size > this.maxMetaEntrySize ? (n.ignore = true, this[At]("ignoredEntry", n), this[B] = "ignore", n.resume()) : n.size > 0 && (this[dt] = "", n.on("data", (o) => this[dt] += o), this[B] = "meta") : (this[V] = undefined, n.ignore = n.ignore || !this.filter(n.path, n), n.ignore ? (this[At]("ignoredEntry", n), this[B] = n.remain ? "ignore" : "header", n.resume()) : (n.remain ? this[B] = "body" : (this[B] = "header", n.end()), this[it] ? this[st].push(n) : (this[st].push(n), this[Zi]())));
-      }
+    if (!n) {
+      (r.path !== undefined && this.#w !== undefined || r.linkpath !== undefined && this.#k !== undefined) && this.#d("PAX name after a GNU long name", t), this.#u = r;
+      return;
     }
-  }
-  [$s]() {
-    queueMicrotask(() => this.emit("close"));
-  }
-  [Zs](t) {
-    let e = true;
-    if (!t)
-      this[it] = undefined, e = false;
-    else if (Array.isArray(t)) {
-      let [i, ...r] = t;
-      this.emit(i, ...r);
-    } else
-      this[it] = t, this.emit("entry", t), t.emittedEnd || (t.on("end", () => this[Zi]()), e = false);
-    return e;
-  }
-  [Zi]() {
-    do
-      ;
-    while (this[Zs](this[st].shift()));
-    if (this[st].length === 0) {
-      let t = this[it];
-      !t || t.flowing || t.size === t.remain ? this[Yt] || this.emit("drain") : t.once("drain", () => this.emit("drain"));
-    }
-  }
-  [Ki](t, e) {
-    let i = this[Nt];
-    if (!i)
-      throw new Error("attempt to consume body without entry??");
-    let r = i.blockRemain ?? 0, n = r >= t.length && e === 0 ? t : t.subarray(e, e + r);
-    return i.write(n), i.blockRemain || (this[B] = "header", this[Nt] = undefined, i.end()), n.length;
-  }
-  [Ks](t, e) {
-    let i = this[Nt], r = this[Ki](t, e);
-    return !this[Nt] && i && this[Ys](i), r;
-  }
-  [At](t, e, i) {
-    this[st].length === 0 && !this[it] ? this.emit(t, e, i) : this[st].push([t, e, i]);
-  }
-  [Ys](t) {
-    switch (this[At]("meta", this[dt]), t.type) {
-      case "ExtendedHeader":
-      case "OldExtendedHeader":
-        this[V] = ft.parse(this[dt], this[V], false);
-        break;
-      case "GlobalExtendedHeader":
-        this[he] = ft.parse(this[dt], this[he], true);
-        break;
-      case "NextFileHasLongPath":
-      case "OldGnuLongPath": {
-        let e = this[V] ?? Object.create(null);
-        this[V] = e, e.path = this[dt].replace(/\0.*/, "");
-        break;
-      }
-      case "NextFileHasLongLinkpath": {
-        let e = this[V] || Object.create(null);
-        this[V] = e, e.linkpath = this[dt].replace(/\0.*/, "");
-        break;
-      }
-      default:
-        throw new Error("unknown meta: " + t.type);
-    }
-  }
-  abort(t) {
-    if (!this[$]) {
-      if (this[w]) {
-        let e = this[w];
-        e.write = () => true, e.end = () => e, e.emit = () => false, e.destroy?.();
-      }
-      this[$] = true, this.emit("abort", t), this.warn("TAR_ABORT", t, { recoverable: false });
-    }
-  }
-  [Xs](t) {
-    this[$i] += t.length;
-    let e = this[$i] / this[le];
-    return e > this.maxDecompressionRatio ? (this.abort(new Error(`max decompression ratio exceeded: ${e.toFixed(2)} > ${this.maxDecompressionRatio}`)), false) : true;
-  }
-  write(t, e, i) {
-    if (typeof e == "function" && (i = e, e = undefined), typeof t == "string" && (t = Buffer.from(t, typeof e == "string" ? e : "utf8")), this[$])
-      return i?.(), false;
-    if ((this[w] === undefined || this.brotli === undefined && this[w] === false) && t) {
-      if (this[p] && (t = Buffer.concat([this[p], t]), this[p] = undefined), t.length < An)
-        return this[p] = t, i?.(), true;
-      for (let a = 0;this[w] === undefined && a < Xi.length; a++)
-        t[a] !== Xi[a] && (this[w] = false);
-      let o = false;
-      if (this[w] === false && this.zstd !== false) {
-        o = true;
-        for (let a = 0;a < qi.length; a++)
-          if (t[a] !== qi[a]) {
-            o = false;
-            break;
-          }
-      }
-      let h = this.brotli === undefined && !o;
-      if (this[w] === false && h)
-        if (t.length < 512)
-          if (this[ut])
-            this.brotli = true;
-          else
-            return this[p] = t, i?.(), true;
-        else
-          try {
-            new F(t.subarray(0, 512)), this.brotli = false;
-          } catch {
-            this.brotli = true;
-          }
-      if (this[w] === undefined || this[w] === false && (this.brotli || o)) {
-        let a = this[ut];
-        this[ut] = false, this[w] = this[w] === undefined ? new Ue({}) : o ? new Ke({}) : new Ge({}), this[w].on("data", (c) => {
-          this[Xs](c) && this[Xe](c);
-        }), this[w].on("error", (c) => {
-          this[$] || this.abort(c);
-        }), this[w].on("end", () => {
-          this[ut] = true, this[Xe]();
-        }), this[Yt] = true, this[le] += t.length;
-        let l = !!this[w][a ? "end" : "write"](t);
-        return this[Yt] = false, i?.(), l;
-      }
-    }
-    this[Yt] = true, this[w] ? (this[le] += t.length, this[w].write(t)) : this[Xe](t), this[Yt] = false;
-    let n = this[st].length > 0 ? false : this[it] ? this[it].flowing : true;
-    return !n && this[st].length === 0 && this[it]?.once("drain", () => this.emit("drain")), i?.(), n;
-  }
-  [Vi](t) {
-    t && !this[$] && (this[p] = this[p] ? Buffer.concat([this[p], t]) : t);
-  }
-  [Qe]() {
-    if (this[ut] && !this[Yi] && !this[$] && !this[ae]) {
-      this[Yi] = true;
-      let t = this[Nt];
-      if (t?.blockRemain) {
-        let e = this[p] ? this[p].length : 0;
-        this.warn("TAR_BAD_ARCHIVE", `Truncated input (needed ${t.blockRemain} more bytes, only ${e} available)`, { entry: t }), this[p] && t.write(this[p]), t.end();
-      }
-      this[At](Je);
-    }
-  }
-  [Xe](t) {
-    if (this[ae] && t)
-      this[Vi](t);
-    else if (!t && !this[p])
-      this[Qe]();
-    else if (t) {
-      if (this[ae] = true, this[p]) {
-        this[Vi](t);
-        let e = this[p];
-        this[p] = undefined, this[qe](e);
-      } else
-        this[qe](t);
-      for (;this[p] && this[p]?.length >= 512 && !this[$] && !this[ti]; ) {
-        let e = this[p];
-        this[p] = undefined, this[qe](e);
-      }
-      this[ae] = false;
-    }
-    (!this[p] || this[ut]) && this[Qe]();
-  }
-  [qe](t) {
-    let e = 0, i = t.length;
-    for (;e + 512 <= i && !this[$] && !this[ti]; )
-      switch (this[B]) {
-        case "begin":
-        case "header":
-          this[Vs](t, e), e += 512;
-          break;
-        case "ignore":
-        case "body":
-          e += this[Ki](t, e);
-          break;
-        case "meta":
-          e += this[Ks](t, e);
-          break;
-        default:
-          throw new Error("invalid state: " + this[B]);
-      }
-    e < i && (this[p] = this[p] ? Buffer.concat([t.subarray(e), this[p]]) : t.subarray(e));
-  }
-  end(t, e, i) {
-    return typeof t == "function" && (i = t, e = undefined, t = undefined), typeof e == "function" && (i = e, e = undefined), typeof t == "string" && (t = Buffer.from(t, e)), i && this.once("finish", i), this[$] || (this[w] ? (t && (this[le] += t.length, this[w].write(t)), this[w].end()) : (this[ut] = true, (this.brotli === undefined || this.zstd === undefined) && (t = t || Buffer.alloc(0)), t && this.write(t), this[Qe]())), this;
+    (r.size !== undefined || r.path !== undefined || r.linkpath !== undefined) && this.#d("size or path in a global PAX header", t), this.#E = r;
   }
 };
-var mt = (s) => {
-  let t = s.length - 1, e = -1;
-  for (;t > -1 && s.charAt(t) === "/"; )
-    e = t, t--;
-  return e === -1 ? s : s.slice(0, e);
+var is = 16 * 1024 * 1024;
+var Dt = 64 * 1024;
+var ss = 1024 * 1024;
+var Me = Symbol.for("tar.readFile.skip");
+var De = class {
+  pos = 0;
+  size = 0;
+  #e;
+  #t = Dt;
+  constructor(e) {
+    this.#e = q("maxReadSize", e, is);
+  }
+  next() {
+    let e = Math.min(this.#t, this.#e, this.size - this.pos);
+    return this.#t *= 2, e;
+  }
+  skip(e) {
+    return e < ss || this.pos + e > this.size ? false : (this.pos += e, this.#t = Dt, true);
+  }
 };
-var vn = (s) => {
-  let t = s.onReadEntry;
-  s.onReadEntry = t ? (e) => {
-    t(e), e.resume();
-  } : (e) => e.resume();
-};
-var Qi = (s, t) => {
-  let e = new Map(t.map((o) => [mt(o), true])), i = s.filter, r = 100, n = (o, h = "", a = 0) => {
-    if (a >= r)
-      return e.set(o, false), false;
-    let l = h || kn(o).root || ".", c;
-    if (o === l)
-      c = false;
-    else {
-      let d = e.get(o);
-      c = d !== undefined ? d : n(Fn(o), l, a + 1);
-    }
-    return e.set(o, c), c;
-  };
-  s.filter = i ? (o, h) => i(o, h) && n(mt(o)) : (o) => n(mt(o));
-};
-var Mn = (s) => {
-  let t = new rt(s), e = s.file, i;
+async function* ns(i, e, t) {
+  let s = await i.open(e, "r");
   try {
-    i = Kt.openSync(e, "r");
-    let r = Kt.fstatSync(i), n = s.maxReadSize || 16 * 1024 * 1024;
-    if (r.size < n) {
-      let o = Buffer.allocUnsafe(r.size), h = Kt.readSync(i, o, 0, r.size, 0);
-      t.end(h === o.byteLength ? o : o.subarray(0, h));
-    } else {
-      let o = 0, h = Buffer.allocUnsafe(n);
-      for (;o < r.size; ) {
-        let a = Kt.readSync(i, h, 0, n, o);
-        if (a === 0)
-          break;
-        o += a, t.write(h.subarray(0, a));
-      }
-      t.end();
+    t.size = (await s.stat()).size;
+    for (let n;n = t.next(); ) {
+      let r = new Uint8Array(n), { bytesRead: o } = await s.read(r, 0, n, t.pos);
+      if (!o)
+        break;
+      t.pos += o, yield o < n ? r.subarray(0, o) : r;
     }
   } finally {
-    if (typeof i == "number")
-      try {
-        Kt.closeSync(i);
-      } catch {}
+    await s.close().catch(() => {});
+  }
+}
+var B = (i, e, t) => {
+  let s = new De(t);
+  return Object.assign(ns(i, e, s), { [Me]: (n) => s.skip(n) });
+};
+var ct = () => {};
+var ye = (i) => Math.max(512, ...i.map((e) => e.headLength));
+var os = (i) => {
+  try {
+    let e = new R(i);
+    return e.cksumValid || e.nullBlock;
+  } catch {
+    return false;
   }
 };
-var Bn = (s, t) => {
-  let e = new rt(s), i = s.maxReadSize || 16 * 1024 * 1024, r = s.file;
-  return new Promise((o, h) => {
-    e.on("error", h), e.on("end", o), Kt.stat(r, (a, l) => {
-      if (a)
-        h(a);
-      else {
-        let c = new _t(r, { readSize: i, size: l.size });
-        c.on("error", h), c.pipe(e);
-      }
-    });
-  });
-};
-var Ct = K(Mn, Bn, (s) => new rt(s), (s) => new rt(s), (s, t) => {
-  t?.length && Qi(s, t), s.noResume || vn(s);
-});
-var Ji = (s, t, e) => (s &= 4095, e && (s = (s | 384) & -19), t && (s & 256 && (s |= 64), s & 32 && (s |= 8), s & 4 && (s |= 1)), s);
-var { isAbsolute: zn, parse: qs } = Pn;
-var ce = (s) => {
-  let t = "", e = qs(s);
-  for (;zn(s) || e.root; ) {
-    let i = s.charAt(0) === "/" && s.slice(0, 4) !== "//?/" ? "/" : e.root;
-    s = s.slice(i.length), t += i, e = qs(s);
+var ge = (i, e, t = "") => i.find((s) => s.detect(e)) ?? (os(e) ? undefined : i.find((s) => s.extensions?.some((n) => t.endsWith(n))));
+var Mt = (i) => typeof i.maxDecompressionRatio == "number" ? i.maxDecompressionRatio : 1000;
+var _e = (i, e) => me(i, "TAR_ABORT", e, { recoverable: false });
+var _t = (i, e, t) => _e(i, new Error(`max decompression ratio exceeded: ${e.toFixed(2)} > ${t}`));
+var as = () => new TypeError("The body of an entry cannot be read after a later entry");
+var we = class {
+  parser;
+  current;
+  ended = false;
+  constructor(e) {
+    this.parser = e;
   }
-  return [t, s];
-};
-var ei = ["|", "<", ">", "?", ":"];
-var ji = ei.map((s) => String.fromCodePoint(61440 + Number(s.codePointAt(0))));
-var Un = new Map(ei.map((s, t) => [s, ji[t]]));
-var Hn = new Map(ji.map((s, t) => [s, ei[t]]));
-var ts = (s) => ei.reduce((t, e) => t.split(e).join(Un.get(e)), s);
-var Qs = (s) => ji.reduce((t, e) => t.split(e).join(Hn.get(e)), s);
-var rr = (s, t) => t ? (s = f(s).replace(/^\.(\/|$)/, ""), mt(t) + "/" + s) : f(s);
-var Wn = 16 * 1024 * 1024;
-var tr = Symbol("process");
-var er = Symbol("file");
-var ir = Symbol("directory");
-var is = Symbol("symlink");
-var sr = Symbol("hardlink");
-var fe = Symbol("header");
-var ii = Symbol("read");
-var ss = Symbol("lstat");
-var si = Symbol("onlstat");
-var rs = Symbol("onread");
-var ns = Symbol("onreadlink");
-var os = Symbol("openfile");
-var hs = Symbol("onopenfile");
-var pt = Symbol("close");
-var ri = Symbol("mode");
-var as = Symbol("awaitDrain");
-var es = Symbol("ondrain");
-var q = Symbol("prefix");
-var de = class extends A {
-  path;
-  portable;
-  myuid = process.getuid && process.getuid() || 0;
-  myuser = process.env.USER || "";
-  maxReadSize;
-  linkCache;
-  statCache;
-  preservePaths;
-  cwd;
-  strict;
-  mtime;
-  noPax;
-  noMtime;
-  prefix;
-  fd;
-  blockLen = 0;
-  blockRemain = 0;
-  buf;
-  pos = 0;
-  remain = 0;
-  length = 0;
-  offset = 0;
-  win32;
-  absolute;
-  header;
-  type;
-  linkpath;
-  stat;
-  onWriteEntry;
-  #t = false;
-  constructor(t, e = {}) {
-    let i = se(e);
-    super(), this.path = f(t), this.portable = !!i.portable, this.maxReadSize = i.maxReadSize || Wn, this.linkCache = i.linkCache || new Map, this.statCache = i.statCache || new Map, this.preservePaths = !!i.preservePaths, this.cwd = f(i.cwd || process.cwd()), this.strict = !!i.strict, this.noPax = !!i.noPax, this.noMtime = !!i.noMtime, this.mtime = i.mtime, this.prefix = i.prefix ? f(i.prefix) : undefined, this.onWriteEntry = i.onWriteEntry, typeof i.onwarn == "function" && this.on("warn", i.onwarn);
-    let r = false;
-    if (!this.preservePaths) {
-      let [o, h] = ce(this.path);
-      o && typeof h == "string" && (this.path = h, r = o);
-    }
-    this.win32 = !!i.win32 || process.platform === "win32", this.win32 && (this.path = Qs(this.path.replaceAll(/\\/g, "/")), t = t.replaceAll(/\\/g, "/")), this.absolute = f(i.absolute || js.resolve(this.cwd, t)), this.path === "" && (this.path = "./"), r && this.warn("TAR_ENTRY_INFO", `stripping ${r} from absolute path`, { entry: this, path: r + this.path });
-    let n = this.statCache.get(this.absolute);
-    n ? this[si](n) : this[ss]();
-  }
-  warn(t, e, i = {}) {
-    return Dt(this, t, e, i);
-  }
-  emit(t, ...e) {
-    return t === "error" && (this.#t = true), super.emit(t, ...e);
-  }
-  [ss]() {
-    X.lstat(this.absolute, (t, e) => {
-      if (t)
-        return this.emit("error", t);
-      this[si](e);
-    });
-  }
-  [si](t) {
-    this.statCache.set(this.absolute, t), this.stat = t, t.isFile() || (t.size = 0), this.type = Gn(t), this.emit("stat", t), this[tr]();
-  }
-  [tr]() {
-    switch (this.type) {
-      case "File":
-        return this[er]();
-      case "Directory":
-        return this[ir]();
-      case "SymbolicLink":
-        return this[is]();
-      default:
-        return this.end();
+  entry() {
+    if (this.current = undefined, this.ended)
+      return null;
+    for (let e;e = this.parser.next(); ) {
+      if (e.type === "end")
+        return this.ended = true, null;
+      if (e.type === "entry" && !e.entry.ignore)
+        return this.current = e.entry;
     }
   }
-  [ri](t) {
-    return Ji(t, this.type === "Directory", this.portable);
-  }
-  [q](t) {
-    return rr(t, this.prefix);
-  }
-  [fe]() {
-    if (!this.stat)
-      throw new Error("cannot write header before stat");
-    this.type === "Directory" && this.portable && (this.noMtime = true), this.onWriteEntry?.(this), this.header = new F({ path: this[q](this.path), linkpath: this.type === "Link" && this.linkpath !== undefined ? this[q](this.linkpath) : this.linkpath, mode: this[ri](this.stat.mode), uid: this.portable ? undefined : this.stat.uid, gid: this.portable ? undefined : this.stat.gid, size: this.stat.size, mtime: this.noMtime ? undefined : this.mtime || this.stat.mtime, type: this.type === "Unsupported" ? undefined : this.type, uname: this.portable ? undefined : this.stat.uid === this.myuid ? this.myuser : "", atime: this.portable ? undefined : this.stat.atime, ctime: this.portable ? undefined : this.stat.ctime }), this.header.encode() && !this.noPax && super.write(new ft({ atime: this.portable ? undefined : this.header.atime, ctime: this.portable ? undefined : this.header.ctime, gid: this.portable ? undefined : this.header.gid, mtime: this.noMtime ? undefined : this.mtime || this.header.mtime, path: this[q](this.path), linkpath: this.type === "Link" && this.linkpath !== undefined ? this[q](this.linkpath) : this.linkpath, size: this.header.size, uid: this.portable ? undefined : this.header.uid, uname: this.portable ? undefined : this.header.uname, dev: this.portable ? undefined : this.stat.dev, ino: this.portable ? undefined : this.stat.ino, nlink: this.portable ? undefined : this.stat.nlink }).encode());
-    let t = this.header?.block;
-    if (!t)
-      throw new Error("failed to encode header");
-    super.write(t);
-  }
-  [ir]() {
-    if (!this.stat)
-      throw new Error("cannot create directory entry without stat");
-    this.path.slice(-1) !== "/" && (this.path += "/"), this.stat.size = 0, this[fe](), this.end();
-  }
-  [is]() {
-    X.readlink(this.absolute, (t, e) => {
-      if (t)
-        return this.emit("error", t);
-      this[ns](e);
-    });
-  }
-  [ns](t) {
-    this.linkpath = f(t), this[fe](), this.end();
-  }
-  [sr](t) {
-    if (!this.stat)
-      throw new Error("cannot create link entry without stat");
-    this.type = "Link", this.linkpath = f(js.relative(this.cwd, t)), this.stat.size = 0, this[fe](), this.end();
-  }
-  [er]() {
-    if (!this.stat)
-      throw new Error("cannot create file entry without stat");
-    if (this.stat.nlink > 1) {
-      let t = `${this.stat.dev}:${this.stat.ino}`, e = this.linkCache.get(t);
-      if (e?.indexOf(this.cwd) === 0)
-        return this[sr](e);
-      this.linkCache.set(t, this.absolute);
-    }
-    if (this[fe](), this.stat.size === 0)
-      return this.end();
-    this[os]();
-  }
-  [os]() {
-    X.open(this.absolute, "r", (t, e) => {
-      if (t)
-        return this.emit("error", t);
-      this[hs](e);
-    });
-  }
-  [hs](t) {
-    if (this.fd = t, this.#t)
-      return this[pt]();
-    if (!this.stat)
-      throw new Error("should stat before calling onopenfile");
-    this.blockLen = 512 * Math.ceil(this.stat.size / 512), this.blockRemain = this.blockLen;
-    let e = Math.min(this.blockLen, this.maxReadSize);
-    this.buf = Buffer.allocUnsafe(e), this.offset = 0, this.pos = 0, this.remain = this.stat.size, this.length = this.buf.length, this[ii]();
-  }
-  [ii]() {
-    let { fd: t, buf: e, offset: i, length: r, pos: n } = this;
-    if (t === undefined || e === undefined)
-      throw new Error("cannot read file without first opening");
-    X.read(t, e, i, r, n, (o, h) => {
-      if (o)
-        return this[pt](() => this.emit("error", o));
-      this[rs](h);
-    });
-  }
-  [pt](t = () => {}) {
-    this.fd !== undefined && X.close(this.fd, t);
-  }
-  [rs](t) {
-    if (t <= 0 && this.remain > 0) {
-      let r = Object.assign(new Error("encountered unexpected EOF"), { path: this.absolute, syscall: "read", code: "EOF" });
-      return this[pt](() => this.emit("error", r));
-    }
-    if (t > this.remain) {
-      let r = Object.assign(new Error("did not encounter expected EOF"), { path: this.absolute, syscall: "read", code: "EOF" });
-      return this[pt](() => this.emit("error", r));
-    }
-    if (!this.buf)
-      throw new Error("should have created buffer prior to reading");
-    if (t === this.remain)
-      for (let r = t;r < this.length && t < this.blockRemain; r++)
-        this.buf[r + this.offset] = 0, t++, this.remain++;
-    let e = this.offset === 0 && t === this.buf.length ? this.buf : this.buf.subarray(this.offset, this.offset + t);
-    this.write(e) ? this[es]() : this[as](() => this[es]());
-  }
-  [as](t) {
-    this.once("drain", t);
-  }
-  write(t, e, i) {
-    if (typeof e == "function" && (i = e, e = undefined), typeof t == "string" && (t = Buffer.from(t, typeof e == "string" ? e : "utf8")), this.blockRemain < t.length) {
-      let r = Object.assign(new Error("writing more data than expected"), { path: this.absolute });
-      return this.emit("error", r);
-    }
-    return this.remain -= t.length, this.blockRemain -= t.length, this.pos += t.length, this.offset += t.length, super.write(t, null, i);
-  }
-  [es]() {
-    if (!this.remain)
-      return this.blockRemain && super.write(Buffer.alloc(this.blockRemain)), this[pt]((t) => t ? this.emit("error", t) : this.end());
-    if (!this.buf)
-      throw new Error("buffer lost somehow in ONDRAIN");
-    this.offset >= this.length && (this.buf = Buffer.allocUnsafe(Math.min(this.blockRemain, this.buf.length)), this.offset = 0), this.length = this.buf.length - this.offset, this[ii]();
+  body(e) {
+    if (e !== this.current)
+      throw as();
+    let t = this.parser.next();
+    if (t)
+      return t.type === "body" ? t.data : (this.current = undefined, null);
   }
 };
-var ni = class extends de {
-  sync = true;
-  [ss]() {
-    this[si](X.lstatSync(this.absolute));
+var It = (i, e) => {
+  if (i.current)
+    return;
+  let t = i.parser.bodyRemain;
+  t && e[Me]?.(t) && i.parser.skipBody();
+};
+var cs = (i) => {
+  if (E(i))
+    return [i].values();
+  if (it(i))
+    return [new Uint8Array(i)].values();
+  if (L(i) && (i = i.stream()), Pe(i)) {
+    let e = i.getReader();
+    return { next: () => e.read(), return: () => e.cancel() };
   }
-  [is]() {
-    this[ns](X.readlinkSync(this.absolute));
+  return Symbol.asyncIterator in i ? i[Symbol.asyncIterator]() : i[Symbol.iterator]();
+};
+var b = class {
+  parser;
+  #e;
+  #t;
+  #i;
+  #s;
+  #r;
+  #n;
+  #a = false;
+  constructor(e, t = {}) {
+    t = k(t);
+    let s = t.platform === "win32";
+    this.parser = new I(t, (n, r, o) => new fe(n, r, o, s, this)), this.#e = new we(this.parser), this.#t = t, this.#i = cs(e);
   }
-  [os]() {
-    this[hs](X.openSync(this.absolute, "r"));
+  poll() {
+    return this.#a ? null : this.#e.entry();
   }
-  [ii]() {
-    let t = true;
+  readBody(e) {
+    return this.#e.body(e);
+  }
+  fill() {
+    return this.#n ??= this.#o();
+  }
+  async#o() {
     try {
-      let { fd: e, buf: i, offset: r, length: n, pos: o } = this;
-      if (e === undefined || i === undefined)
-        throw new Error("fd and buf must be set in READ method");
-      let h = X.readSync(e, i, r, n, o);
-      this[rs](h), t = false;
+      let e = this.#s ??= await this.#c(this.#i), t = this.#r;
+      this.#r = undefined, e === this.#i && It(this.#e, e);
+      let s = t ? { value: t, done: false } : await e.next();
+      s.done ? this.parser.end() : this.parser.push(s.value);
     } finally {
-      if (t)
-        try {
-          this[pt](() => {});
-        } catch {}
+      this.#n = undefined;
     }
   }
-  [as](t) {
-    t();
-  }
-  [pt](t = () => {}) {
-    this.fd !== undefined && X.closeSync(this.fd), t();
-  }
-};
-var oi = class extends A {
-  blockLen = 0;
-  blockRemain = 0;
-  buf = 0;
-  pos = 0;
-  remain = 0;
-  length = 0;
-  preservePaths;
-  portable;
-  strict;
-  noPax;
-  noMtime;
-  readEntry;
-  type;
-  prefix;
-  path;
-  mode;
-  uid;
-  gid;
-  uname;
-  gname;
-  header;
-  mtime;
-  atime;
-  ctime;
-  linkpath;
-  size;
-  onWriteEntry;
-  warn(t, e, i = {}) {
-    return Dt(this, t, e, i);
-  }
-  constructor(t, e = {}) {
-    let i = se(e);
-    super(), this.preservePaths = !!i.preservePaths, this.portable = !!i.portable, this.strict = !!i.strict, this.noPax = !!i.noPax, this.noMtime = !!i.noMtime, this.onWriteEntry = i.onWriteEntry, this.readEntry = t;
-    let { type: r } = t;
-    if (r === "Unsupported")
-      throw new Error("writing entry that should be ignored");
-    this.type = r, this.type === "Directory" && this.portable && (this.noMtime = true), this.prefix = i.prefix, this.path = f(t.path), this.mode = t.mode !== undefined ? this[ri](t.mode) : undefined, this.uid = this.portable ? undefined : t.uid, this.gid = this.portable ? undefined : t.gid, this.uname = this.portable ? undefined : t.uname, this.gname = this.portable ? undefined : t.gname, this.size = t.size, this.mtime = this.noMtime ? undefined : i.mtime || t.mtime, this.atime = this.portable ? undefined : t.atime, this.ctime = this.portable ? undefined : t.ctime, this.linkpath = t.linkpath !== undefined ? f(t.linkpath) : undefined, typeof i.onwarn == "function" && this.on("warn", i.onwarn);
-    let n = false;
-    if (!this.preservePaths) {
-      let [h, a] = ce(this.path);
-      h && typeof a == "string" && (this.path = a, n = h);
+  async#c(e) {
+    let t = this.#t, s = [...t.codecs ?? [], T], n = ye(s), r;
+    for (;!r || r.length < n; ) {
+      let m = await e.next();
+      if (m.done)
+        break;
+      r = r ? N([r, m.value]) : m.value;
     }
-    this.remain = t.size, this.blockRemain = t.startBlockSize, this.onWriteEntry?.(this), this.header = new F({ path: this[q](this.path), linkpath: this.type === "Link" && this.linkpath !== undefined ? this[q](this.linkpath) : this.linkpath, mode: this.mode, uid: this.portable ? undefined : this.uid, gid: this.portable ? undefined : this.gid, size: this.size, mtime: this.noMtime ? undefined : this.mtime, type: this.type, uname: this.portable ? undefined : this.uname, atime: this.portable ? undefined : this.atime, ctime: this.portable ? undefined : this.ctime }), n && this.warn("TAR_ENTRY_INFO", `stripping ${n} from absolute path`, { entry: this, path: n + this.path }), this.header.encode() && !this.noPax && super.write(new ft({ atime: this.portable ? undefined : this.atime, ctime: this.portable ? undefined : this.ctime, gid: this.portable ? undefined : this.gid, mtime: this.noMtime ? undefined : this.mtime, path: this[q](this.path), linkpath: this.type === "Link" && this.linkpath !== undefined ? this[q](this.linkpath) : this.linkpath, size: this.size, uid: this.portable ? undefined : this.uid, uname: this.portable ? undefined : this.uname, dev: this.portable ? undefined : this.readEntry.dev, ino: this.portable ? undefined : this.readEntry.ino, nlink: this.portable ? undefined : this.readEntry.nlink }).encode());
-    let o = this.header?.block;
+    let o = r && ge(s, r, t.file);
     if (!o)
-      throw new Error("failed to encode header");
-    super.write(o), t.pipe(this);
-  }
-  [q](t) {
-    return rr(t, this.prefix);
-  }
-  [ri](t) {
-    return Ji(t, this.type === "Directory", this.portable);
-  }
-  write(t, e, i) {
-    typeof e == "function" && (i = e, e = undefined), typeof t == "string" && (t = Buffer.from(t, typeof e == "string" ? e : "utf8"));
-    let r = t.length;
-    if (r > this.blockRemain)
-      throw new Error("writing more to entry than is appropriate");
-    return this.blockRemain -= r, super.write(t, i);
-  }
-  end(t, e, i) {
-    return this.blockRemain && super.write(Buffer.alloc(this.blockRemain)), typeof t == "function" && (i = t, e = undefined, t = undefined), typeof e == "function" && (i = e, e = undefined), typeof t == "string" && (t = Buffer.from(t, e ?? "utf8")), i && this.once("finish", i), t ? super.end(t, i) : super.end(i), this;
-  }
-};
-var Gn = (s) => s.isFile() ? "File" : s.isDirectory() ? "Directory" : s.isSymbolicLink() ? "SymbolicLink" : "Unsupported";
-var hi = class s {
-  tail;
-  head;
-  length = 0;
-  static create(t = []) {
-    return new s(t);
-  }
-  constructor(t = []) {
-    for (let e of t)
-      this.push(e);
-  }
-  *[Symbol.iterator]() {
-    for (let t = this.head;t; t = t.next)
-      yield t.value;
-  }
-  removeNode(t) {
-    if (t.list !== this)
-      throw new Error("removing node which does not belong to this list");
-    let { next: e, prev: i } = t;
-    return e && (e.prev = i), i && (i.next = e), t === this.head && (this.head = e), t === this.tail && (this.tail = i), this.length--, t.next = undefined, t.prev = undefined, t.list = undefined, e;
-  }
-  unshiftNode(t) {
-    if (t === this.head)
-      return;
-    t.list && t.list.removeNode(t);
-    let e = this.head;
-    t.list = this, t.next = e, e && (e.prev = t), this.head = t, this.tail || (this.tail = t), this.length++;
-  }
-  pushNode(t) {
-    if (t === this.tail)
-      return;
-    t.list && t.list.removeNode(t);
-    let e = this.tail;
-    t.list = this, t.prev = e, e && (e.next = t), this.tail = t, this.head || (this.head = t), this.length++;
-  }
-  push(...t) {
-    for (let e = 0, i = t.length;e < i; e++)
-      Yn(this, t[e]);
-    return this.length;
-  }
-  unshift(...t) {
-    for (var e = 0, i = t.length;e < i; e++)
-      Kn(this, t[e]);
-    return this.length;
-  }
-  pop() {
-    if (!this.tail)
-      return;
-    let t = this.tail.value, e = this.tail;
-    return this.tail = this.tail.prev, this.tail ? this.tail.next = undefined : this.head = undefined, e.list = undefined, this.length--, t;
-  }
-  shift() {
-    if (!this.head)
-      return;
-    let t = this.head.value, e = this.head;
-    return this.head = this.head.next, this.head ? this.head.prev = undefined : this.tail = undefined, e.list = undefined, this.length--, t;
-  }
-  forEach(t, e) {
-    e = e || this;
-    for (let i = this.head, r = 0;i; r++)
-      t.call(e, i.value, r, this), i = i.next;
-  }
-  forEachReverse(t, e) {
-    e = e || this;
-    for (let i = this.tail, r = this.length - 1;i; r--)
-      t.call(e, i.value, r, this), i = i.prev;
-  }
-  get(t) {
-    let e = 0, i = this.head;
-    for (;i && e < t; e++)
-      i = i.next;
-    if (e === t && i)
-      return i.value;
-  }
-  getReverse(t) {
-    let e = 0, i = this.tail;
-    for (;i && e < t; e++)
-      i = i.prev;
-    if (e === t && i)
-      return i.value;
-  }
-  map(t, e) {
-    e = e || this;
-    let i = new s;
-    for (let r = this.head;r; )
-      i.push(t.call(e, r.value, this)), r = r.next;
-    return i;
-  }
-  mapReverse(t, e) {
-    e = e || this;
-    var i = new s;
-    for (let r = this.tail;r; )
-      i.push(t.call(e, r.value, this)), r = r.prev;
-    return i;
-  }
-  reduce(t, e) {
-    let i, r = this.head;
-    if (arguments.length > 1)
-      i = e;
-    else if (this.head)
-      r = this.head.next, i = this.head.value;
-    else
-      throw new TypeError("Reduce of empty list with no initial value");
-    for (var n = 0;r; n++)
-      i = t(i, r.value, n), r = r.next;
-    return i;
-  }
-  reduceReverse(t, e) {
-    let i, r = this.tail;
-    if (arguments.length > 1)
-      i = e;
-    else if (this.tail)
-      r = this.tail.prev, i = this.tail.value;
-    else
-      throw new TypeError("Reduce of empty list with no initial value");
-    for (let n = this.length - 1;r; n--)
-      i = t(i, r.value, n), r = r.prev;
-    return i;
-  }
-  toArray() {
-    let t = new Array(this.length);
-    for (let e = 0, i = this.head;i; e++)
-      t[e] = i.value, i = i.next;
-    return t;
-  }
-  toArrayReverse() {
-    let t = new Array(this.length);
-    for (let e = 0, i = this.tail;i; e++)
-      t[e] = i.value, i = i.prev;
-    return t;
-  }
-  slice(t = 0, e = this.length) {
-    e < 0 && (e += this.length), t < 0 && (t += this.length);
-    let i = new s;
-    if (e < t || e < 0)
-      return i;
-    t < 0 && (t = 0), e > this.length && (e = this.length);
-    let r = this.head, n = 0;
-    for (n = 0;r && n < t; n++)
-      r = r.next;
-    for (;r && n < e; n++, r = r.next)
-      i.push(r.value);
-    return i;
-  }
-  sliceReverse(t = 0, e = this.length) {
-    e < 0 && (e += this.length), t < 0 && (t += this.length);
-    let i = new s;
-    if (e < t || e < 0)
-      return i;
-    t < 0 && (t = 0), e > this.length && (e = this.length);
-    let r = this.length, n = this.tail;
-    for (;n && r > e; r--)
-      n = n.prev;
-    for (;n && r > t; r--, n = n.prev)
-      i.push(n.value);
-    return i;
-  }
-  splice(t, e = 0, ...i) {
-    t > this.length && (t = this.length - 1), t < 0 && (t = this.length + t);
-    let r = this.head;
-    for (let o = 0;r && o < t; o++)
-      r = r.next;
-    let n = [];
-    for (let o = 0;r && o < e; o++)
-      n.push(r.value), r = this.removeNode(r);
-    r ? r !== this.tail && (r = r.prev) : r = this.tail;
-    for (let o of i)
-      r = Zn(this, r, o);
-    return n;
-  }
-  reverse() {
-    let t = this.head, e = this.tail;
-    for (let i = t;i; i = i.prev) {
-      let r = i.prev;
-      i.prev = i.next, i.next = r;
-    }
-    return this.head = e, this.tail = t, this;
-  }
-};
-function Zn(s, t, e) {
-  let i = t, r = t ? t.next : s.head, n = new ue(e, i, r, s);
-  return n.next === undefined && (s.tail = n), n.prev === undefined && (s.head = n), s.length++, n;
-}
-function Yn(s, t) {
-  s.tail = new ue(t, s.tail, undefined, s), s.head || (s.head = s.tail), s.length++;
-}
-function Kn(s, t) {
-  s.head = new ue(t, undefined, s.head, s), s.tail || (s.tail = s.head), s.length++;
-}
-var ue = class {
-  list;
-  next;
-  prev;
-  value;
-  constructor(t, e, i, r) {
-    this.list = r, this.value = t, e ? (e.next = this, this.prev = e) : this.prev = undefined, i ? (i.prev = this, this.next = i) : this.next = undefined;
-  }
-};
-var pi = class {
-  path;
-  absolute;
-  entry;
-  stat;
-  readdir;
-  pending = false;
-  pendingLink = false;
-  ignore = false;
-  piped = false;
-  constructor(t, e) {
-    this.path = t || "./", this.absolute = e;
-  }
-};
-var nr = Buffer.alloc(1024);
-var li = Symbol("onStat");
-var me = Symbol("ended");
-var W = Symbol("queue");
-var pe = Symbol("pendingLinks");
-var Et = Symbol("current");
-var Ft = Symbol("process");
-var Ee = Symbol("processing");
-var ai = Symbol("processJob");
-var G = Symbol("jobs");
-var ls = Symbol("jobDone");
-var ci = Symbol("addFSEntry");
-var or = Symbol("addTarEntry");
-var ds = Symbol("stat");
-var us = Symbol("readdir");
-var fi = Symbol("onreaddir");
-var di = Symbol("pipe");
-var hr = Symbol("entry");
-var cs = Symbol("entryOpt");
-var ui = Symbol("writeEntryClass");
-var lr = Symbol("write");
-var fs = Symbol("ondrain");
-var wt = class extends A {
-  sync = false;
-  opt;
-  cwd;
-  maxReadSize;
-  preservePaths;
-  strict;
-  noPax;
-  prefix;
-  linkCache;
-  statCache;
-  file;
-  portable;
-  zip;
-  readdirCache;
-  noDirRecurse;
-  follow;
-  noMtime;
-  mtime;
-  filter;
-  jobs;
-  [ui];
-  onWriteEntry;
-  [W];
-  [pe] = new Map;
-  [G] = 0;
-  [Ee] = false;
-  [me] = false;
-  constructor(t = {}) {
-    if (super(), this.opt = t, this.file = t.file || "", this.cwd = t.cwd || process.cwd(), this.maxReadSize = t.maxReadSize, this.preservePaths = !!t.preservePaths, this.strict = !!t.strict, this.noPax = !!t.noPax, this.prefix = f(t.prefix || ""), this.linkCache = t.linkCache || new Map, this.statCache = t.statCache || new Map, this.readdirCache = t.readdirCache || new Map, this.onWriteEntry = t.onWriteEntry, this[ui] = de, typeof t.onwarn == "function" && this.on("warn", t.onwarn), this.portable = !!t.portable, t.gzip || t.brotli || t.zstd) {
-      if ((t.gzip ? 1 : 0) + (t.brotli ? 1 : 0) + (t.zstd ? 1 : 0) > 1)
-        throw new TypeError("gzip, brotli, zstd are mutually exclusive");
-      if (t.gzip && (typeof t.gzip != "object" && (t.gzip = {}), this.portable && (t.gzip.portable = true), this.zip = new ze(t.gzip)), t.brotli && (typeof t.brotli != "object" && (t.brotli = {}), this.zip = new We(t.brotli)), t.zstd && (typeof t.zstd != "object" && (t.zstd = {}), this.zip = new Ye(t.zstd)), !this.zip)
-        throw new Error("impossible");
-      let e = this.zip;
-      e.on("data", (i) => super.write(i)), e.on("end", () => super.end()), e.on("drain", () => this[fs]()), this.on("resume", () => e.resume());
-    } else
-      this.on("drain", this[fs]);
-    this.noDirRecurse = !!t.noDirRecurse, this.follow = !!t.follow, this.noMtime = !!t.noMtime, t.mtime && (this.mtime = t.mtime), this.filter = typeof t.filter == "function" ? t.filter : () => true, this[W] = new hi, this[G] = 0, this.jobs = Number(t.jobs) || 4, this[Ee] = false, this[me] = false;
-  }
-  [lr](t) {
-    return super.write(t);
-  }
-  add(t) {
-    return this.write(t), this;
-  }
-  end(t, e, i) {
-    return typeof t == "function" && (i = t, t = undefined), typeof e == "function" && (i = e, e = undefined), t && this.add(t), this[me] = true, this[Ft](), i && i(), this;
-  }
-  write(t) {
-    if (this[me])
-      throw new Error("write after end");
-    return typeof t == "string" ? this[ci](t) : this[or](t), this.flowing;
-  }
-  [or](t) {
-    let e = f(ar.resolve(this.cwd, t.path));
-    if (!this.filter(t.path, t))
-      t.resume();
-    else {
-      let i = new pi(t.path, e);
-      i.entry = new oi(t, this[cs](i)), i.entry.on("end", () => this[ls](i)), this[G] += 1, this[W].push(i);
-    }
-    this[Ft]();
-  }
-  [ci](t) {
-    let e = f(ar.resolve(this.cwd, t));
-    this[W].push(new pi(t, e)), this[Ft]();
-  }
-  [ds](t) {
-    t.pending = true, this[G] += 1;
-    let e = this.follow ? "stat" : "lstat";
-    mi[e](t.absolute, (i, r) => {
-      t.pending = false, this[G] -= 1, i ? this.emit("error", i) : this[li](t, r);
-    });
-  }
-  [li](t, e) {
-    if (this.statCache.set(t.absolute, e), t.stat = e, !this.filter(t.path, e))
-      t.ignore = true;
-    else if (e.isFile() && e.nlink > 1 && !this.linkCache.get(`${e.dev}:${e.ino}`) && !this.sync)
-      if (t === this[Et])
-        this[ai](t);
-      else {
-        let i = `${e.dev}:${e.ino}`, r = this[pe].get(i);
-        r ? r.push(t) : this[pe].set(i, [t]), t.pendingLink = true, t.pending = true;
-      }
-    this[Ft]();
-  }
-  [us](t) {
-    t.pending = true, this[G] += 1, mi.readdir(t.absolute, (e, i) => {
-      if (t.pending = false, this[G] -= 1, e)
-        return this.emit("error", e);
-      this[fi](t, i);
-    });
-  }
-  [fi](t, e) {
-    this.readdirCache.set(t.absolute, e), t.readdir = e, this[Ft]();
-  }
-  [Ft]() {
-    if (!this[Ee]) {
-      this[Ee] = true;
-      for (let t = this[W].head;t && this[G] < this.jobs; t = t.next)
-        if (this[ai](t.value), t.value.ignore) {
-          let e = t.next;
-          this[W].removeNode(t), t.next = e;
-        }
-      this[Ee] = false, this[me] && this[W].length === 0 && this[G] === 0 && (this.zip ? this.zip.end(nr) : (super.write(nr), super.end()));
-    }
-  }
-  get [Et]() {
-    return this[W] && this[W].head && this[W].head.value;
-  }
-  [ls](t) {
-    this[W].shift(), this[G] -= 1;
-    let { stat: e } = t;
-    if (e && e.isFile() && e.nlink > 1) {
-      let i = `${e.dev}:${e.ino}`, r = this[pe].get(i);
-      if (r) {
-        this[pe].delete(i);
-        for (let n of r)
-          n.pending = false, this[ai](n);
-      }
-    }
-    this[Ft]();
-  }
-  [ai](t) {
-    if (t.pending && t.pendingLink && t === this[Et] && (t.pending = false, t.pendingLink = false), !t.pending) {
-      if (t.entry) {
-        t === this[Et] && !t.piped && this[di](t);
-        return;
-      }
-      if (!t.stat) {
-        let e = this.statCache.get(t.absolute);
-        e ? this[li](t, e) : this[ds](t);
-      }
-      if (t.stat && !t.ignore) {
-        if (!this.noDirRecurse && t.stat.isDirectory() && !t.readdir) {
-          let e = this.readdirCache.get(t.absolute);
-          if (e ? this[fi](t, e) : this[us](t), !t.readdir)
+      return this.#r = r, e;
+    let a = 0, c = 0, { readable: h, writable: l } = o.decompress(), d = l.getWriter(), p = h.getReader(), f = false;
+    (async () => {
+      try {
+        for (;; ) {
+          if (await d.ready, f)
             return;
+          let m = r ? { value: r, done: false } : await e.next();
+          if (r = undefined, f)
+            return;
+          if (m.done)
+            return await d.close();
+          a += m.value.length, await d.write(m.value);
         }
-        if (t.entry = this[hr](t), !t.entry) {
-          t.ignore = true;
-          return;
-        }
-        t === this[Et] && !t.piped && this[di](t);
+      } catch (m) {
+        f || await d.abort(m).catch(ct);
       }
-    }
+    })();
+    let u = Mt(t);
+    return { next: async () => {
+      let m = await p.read().catch((g) => {
+        throw _e(t, g);
+      });
+      if (!m.done) {
+        c += m.value.length;
+        let g = c / a;
+        if (g > u)
+          throw _t(t, g, u);
+      }
+      return m;
+    }, return: async () => (f = true, await p.cancel().catch(ct), await d.abort().catch(ct), await e.return?.(), { value: undefined, done: true }) };
   }
-  [cs](t) {
-    return { onwarn: (e, i, r) => this.warn(e, i, r), noPax: this.noPax, cwd: this.cwd, absolute: t.absolute, preservePaths: this.preservePaths, maxReadSize: this.maxReadSize, strict: this.strict, portable: this.portable, linkCache: this.linkCache, statCache: this.statCache, noMtime: this.noMtime, mtime: this.mtime, prefix: this.prefix, onWriteEntry: this.onWriteEntry };
-  }
-  [hr](t) {
-    this[G] += 1;
+  async next() {
     try {
-      return new this[ui](t.path, this[cs](t)).on("end", () => this[ls](t)).on("error", (i) => this.emit("error", i));
-    } catch (e) {
-      this.emit("error", e);
-    }
-  }
-  [fs]() {
-    this[Et] && this[Et].entry && this[Et].entry.resume();
-  }
-  [di](t) {
-    t.piped = true, t.readdir && t.readdir.forEach((r) => {
-      let n = t.path, o = n === "./" ? "" : n.replace(/\/*$/, "/");
-      this[ci](o + r);
-    });
-    let e = t.entry, i = this.zip;
-    if (!e)
-      throw new Error("cannot pipe without source");
-    i ? e.on("data", (r) => {
-      i.write(r) || e.pause();
-    }) : e.on("data", (r) => {
-      super.write(r) || e.pause();
-    });
-  }
-  pause() {
-    return this.zip && this.zip.pause(), super.pause();
-  }
-  warn(t, e, i = {}) {
-    Dt(this, t, e, i);
-  }
-};
-var kt = class extends wt {
-  sync = true;
-  constructor(t) {
-    super(t), this[ui] = ni;
-  }
-  pause() {}
-  resume() {}
-  [ds](t) {
-    let e = this.follow ? "statSync" : "lstatSync";
-    this[li](t, mi[e](t.absolute));
-  }
-  [us](t) {
-    this[fi](t, mi.readdirSync(t.absolute));
-  }
-  [di](t) {
-    let e = t.entry, i = this.zip;
-    if (t.readdir && t.readdir.forEach((r) => {
-      let n = t.path, o = n === "./" ? "" : n.replace(/\/*$/, "/");
-      this[ci](o + r);
-    }), !e)
-      throw new Error("Cannot pipe without source");
-    i ? e.on("data", (r) => {
-      i.write(r);
-    }) : e.on("data", (r) => {
-      super[lr](r);
-    });
-  }
-};
-var Vn = (s, t) => {
-  let e = new kt(s), i = new Wt(s.file, { mode: s.mode || 438 });
-  e.pipe(i), fr(e, t);
-};
-var $n = (s, t) => {
-  let e = new wt(s), i = new et(s.file, { mode: s.mode || 438 });
-  e.pipe(i);
-  let r = new Promise((n, o) => {
-    i.on("error", o), i.on("close", n), e.on("error", o);
-  });
-  return dr(e, t).catch((n) => e.emit("error", n)), r;
-};
-var fr = (s, t) => {
-  t.forEach((e) => {
-    e.charAt(0) === "@" ? Ct({ file: cr.resolve(s.cwd, e.slice(1)), sync: true, noResume: true, onReadEntry: (i) => s.add(i) }) : s.add(e);
-  }), s.end();
-};
-var dr = async (s, t) => {
-  for (let e of t)
-    e.charAt(0) === "@" ? await Ct({ file: cr.resolve(String(s.cwd), e.slice(1)), noResume: true, onReadEntry: (i) => {
-      s.add(i);
-    } }) : s.add(e);
-  s.end();
-};
-var Xn = (s, t) => {
-  let e = new kt(s);
-  return fr(e, t), e;
-};
-var qn = (s, t) => {
-  let e = new wt(s);
-  return dr(e, t).catch((i) => e.emit("error", i)), e;
-};
-var Qn = K(Vn, $n, Xn, qn, (s, t) => {
-  if (!t?.length)
-    throw new TypeError("no paths specified to add to archive");
-});
-var Jn = process.env.__FAKE_PLATFORM__ || process.platform;
-var Er = Jn === "win32";
-var { O_CREAT: wr, O_NOFOLLOW: ur, O_TRUNC: Sr, O_WRONLY: yr } = pr.constants;
-var Rr = Number(process.env.__FAKE_FS_O_FILENAME__) || pr.constants.UV_FS_O_FILEMAP || 0;
-var jn = Er && !!Rr;
-var to = 512 * 1024;
-var eo = Rr | Sr | wr | yr;
-var mr = !Er && typeof ur == "number" ? ur | Sr | wr | yr : null;
-var ms = mr !== null ? () => mr : jn ? (s) => s < to ? eo : "w" : () => "w";
-var ps = (s, t, e) => {
-  try {
-    return wi.lchownSync(s, t, e);
-  } catch (i) {
-    if (i?.code !== "ENOENT")
-      throw i;
-  }
-};
-var Ei = (s, t, e, i) => {
-  wi.lchown(s, t, e, (r) => {
-    i(r && r?.code !== "ENOENT" ? r : null);
-  });
-};
-var io = (s, t, e, i, r) => {
-  if (t.isDirectory())
-    Es(we.resolve(s, t.name), e, i, (n) => {
-      if (n)
-        return r(n);
-      let o = we.resolve(s, t.name);
-      Ei(o, e, i, r);
-    });
-  else {
-    let n = we.resolve(s, t.name);
-    Ei(n, e, i, r);
-  }
-};
-var Es = (s, t, e, i) => {
-  wi.readdir(s, { withFileTypes: true }, (r, n) => {
-    if (r) {
-      if (r.code === "ENOENT")
-        return i();
-      if (r.code !== "ENOTDIR" && r.code !== "ENOTSUP")
-        return i(r);
-    }
-    if (r || !n.length)
-      return Ei(s, t, e, i);
-    let o = n.length, h = null, a = (l) => {
-      if (!h) {
-        if (l)
-          return i(h = l);
-        if (--o === 0)
-          return Ei(s, t, e, i);
+      for (;; ) {
+        let e = this.poll();
+        if (e)
+          return { value: e, done: false };
+        if (e === null)
+          break;
+        await this.fill();
       }
-    };
-    for (let l of n)
-      io(s, l, t, e, a);
-  });
-};
-var so = (s, t, e, i) => {
-  t.isDirectory() && ws(we.resolve(s, t.name), e, i), ps(we.resolve(s, t.name), e, i);
-};
-var ws = (s, t, e) => {
-  let i;
-  try {
-    i = wi.readdirSync(s, { withFileTypes: true });
-  } catch (r) {
-    let n = r;
-    if (n?.code === "ENOENT")
-      return;
-    if (n?.code === "ENOTDIR" || n?.code === "ENOTSUP")
-      return ps(s, t, e);
-    throw n;
+    } catch (e) {
+      throw await this.return(), e;
+    }
+    return this.return();
   }
-  for (let r of i)
-    so(s, r, t, e);
-  return ps(s, t, e);
+  async return() {
+    return this.#a || (this.#a = true, this.#e.current = undefined, await (this.#s ?? this.#i).return?.()), { value: undefined, done: true };
+  }
+  [Symbol.asyncIterator]() {
+    return this;
+  }
 };
-var Se = class extends Error {
+var Ie = ["|", "<", ">", "?", ":"];
+var lt = Ie.map((i) => String.fromCodePoint(61440 + Number(i.codePointAt(0))));
+var hs = new Map(Ie.map((i, e) => [i, lt[e]]));
+var ls = new Map(lt.map((i, e) => [i, Ie[e]]));
+var dt = (i) => Ie.reduce((e, t) => e.split(t).join(hs.get(t)), i);
+var K = (i) => i === 47 || i === 92;
+var ds = (i) => i >= 65 && i <= 90 || i >= 97 && i <= 122;
+var $ = (i) => {
+  let e = i.length, t = 0;
+  if (K(i.charCodeAt(0))) {
+    if (t = 1, K(i.charCodeAt(1))) {
+      let s = 2, n = s;
+      for (;s < e && !K(i.charCodeAt(s)); )
+        s++;
+      if (s < e && s !== n) {
+        for (n = s;s < e && K(i.charCodeAt(s)); )
+          s++;
+        if (s < e && s !== n) {
+          for (n = s;s < e && !K(i.charCodeAt(s)); )
+            s++;
+          s === e ? t = s : s !== n && (t = s + 1);
+        }
+      }
+    }
+  } else
+    ds(i.charCodeAt(0)) && i.charCodeAt(1) === 58 && (t = K(i.charCodeAt(2)) ? 3 : 2);
+  return i.slice(0, t);
+};
+var xe = (i) => K(i.charCodeAt(0)) || $(i).length === 3;
+var Be = (i, e) => {
+  let t = xe(e) ? e : i + "/" + e, s = $(t);
+  return s + C("/", t.slice(s.length)).slice(1);
+};
+var jt = (i) => {
+  let e = $(i), t = P(i.slice(e.length));
+  return t === "." ? e : e + t;
+};
+var He = (i) => {
+  let e = "";
+  for (let t;t = $(i); )
+    i.charAt(0) === "/" && i.slice(0, 4) !== "//?/" && (t = "/"), i = i.slice(t.length), e += t;
+  return [e, i];
+};
+var Z = (i) => {
+  let e = i.length - 1, t = -1;
+  for (;e > -1 && i.charAt(e) === "/"; )
+    t = e, e--;
+  return t === -1 ? i : i.slice(0, t);
+};
+var ps = new TextEncoder;
+var fs = 16 * 1024 * 1024;
+var Ee = 64 * 1024;
+var Ge = 4 * Ee;
+var Q = (i, e) => {
+  let t = new Set(i.map((o) => Z(o))), s = new Set(t), n = 0;
+  for (let o of t)
+    n = Math.max(n, o.length);
+  let r = (o) => {
+    let a = Z(o), c = a.charAt(0) === "/" ? "/" : ".", h = false;
+    for (let l = a.length;l > 0; l = a.lastIndexOf("/", l - 1)) {
+      if (l > n)
+        continue;
+      let d = a.slice(0, l);
+      if (!(d === c || !t.has(d)) && (h = true, s.delete(d), !s.size))
+        break;
+    }
+    return h;
+  };
+  return [(o, a) => {
+    let c = !e || e(o, a);
+    return r(o) && c;
+  }, (o) => {
+    for (let a of s)
+      S(o, "TAR_ENTRY_ERROR", `${a}: not found in archive`, { path: a });
+  }];
+};
+var si = () => new TypeError("list needs input, or file and fs");
+var Ve = async (i, e) => {
+  let t = y(i), { input: s, file: n, fs: r, onEntry: o } = t, a = s ?? (n && r ? B(r, n, t.maxReadSize) : undefined);
+  if (!a)
+    throw si();
+  let [c, h] = e?.length ? Q(e, t.filter) : [];
+  c && (t.filter = c);
+  let l = new b(a, t);
+  try {
+    for (;; ) {
+      let d = l.poll();
+      if (d === null)
+        break;
+      d === undefined ? await l.fill() : o && await o(d);
+    }
+  } finally {
+    await l.return();
+  }
+  h?.(t);
+};
+var re = class extends Error {
   path;
   code;
   syscall = "chdir";
-  constructor(t, e) {
-    super(`${e}: Cannot cd into '${t}'`), this.path = t, this.code = e;
+  constructor(e, t) {
+    super(`${t}: Cannot cd into '${e}'`), this.path = e, this.code = t;
   }
   get name() {
     return "CwdError";
   }
 };
-var St = class extends Error {
+var W = class extends Error {
   path;
   symlink;
   syscall = "symlink";
   code = "TAR_SYMLINK_ERROR";
-  constructor(t, e) {
-    super("TAR_SYMLINK_ERROR: Cannot extract through symbolic link"), this.symlink = t, this.path = e;
+  constructor(e, t) {
+    super("TAR_SYMLINK_ERROR: Cannot extract through symbolic link"), this.symlink = e, this.path = t;
   }
   get name() {
     return "SymlinkError";
   }
 };
-var no = (s, t) => {
-  k.stat(s, (e, i) => {
-    (e || !i.isDirectory()) && (e = new Se(s, e?.code || "ENOTDIR")), t(e);
-  });
+var ci = (i) => {
+  let e = i.mode | 448, { uid: t, gid: s } = i;
+  return { mode: e, needChmod: (e & i.umask) !== 0, owner: typeof t == "number" && typeof s == "number" && (t !== i.processUid || s !== i.processGid) ? { uid: t, gid: s } : undefined };
 };
-var gr = (s, t, e) => {
-  s = f(s);
-  let i = t.umask ?? 18, r = t.mode | 448, n = (r & i) !== 0, { uid: o, gid: h } = t, a = typeof o == "number" && typeof h == "number" && (o !== t.processUid || h !== t.processGid), { preserve: l, unlink: c } = t, d = f(t.cwd), y = (E, x) => {
-    E ? e(E) : x && a ? Es(x, o, h, (Le) => y(Le)) : n ? k.chmod(s, r, e) : e();
-  };
-  if (s === d)
-    return no(s, y);
-  if (l)
-    return ro.mkdir(s, { mode: r, recursive: true }).then((E) => y(null, E ?? undefined), y);
-  let D = f(Si.relative(d, s)).split("/");
-  Ss(d, D, r, c, d, undefined, y);
-};
-var Ss = (s, t, e, i, r, n, o) => {
-  if (t.length === 0)
-    return o(null, n);
-  let h = t.shift(), a = f(Si.resolve(s + "/" + h));
-  k.mkdir(a, e, br(a, t, e, i, r, n, o));
-};
-var br = (s, t, e, i, r, n, o) => (h) => {
-  h ? k.lstat(s, (a, l) => {
-    if (a)
-      a.path = a.path && f(a.path), o(a);
-    else if (l.isDirectory())
-      Ss(s, t, e, i, r, n, o);
-    else if (i)
-      k.unlink(s, (c) => {
-        if (c)
-          return o(c);
-        k.mkdir(s, e, br(s, t, e, i, r, n, o));
-      });
-    else {
-      if (l.isSymbolicLink())
-        return o(new St(s, s + "/" + t.join("/")));
-      o(h);
-    }
-  }) : (n = n || s, Ss(s, t, e, i, r, n, o));
-};
-var oo = (s) => {
-  let t = false, e;
-  try {
-    t = k.statSync(s).isDirectory();
-  } catch (i) {
-    e = i?.code;
-  } finally {
-    if (!t)
-      throw new Se(s, e ?? "ENOTDIR");
+var hi = (i, e) => i.endsWith("/") ? i + e : i + "/" + e;
+var li = (i, e) => {
+  let t = i.replaceAll("\\", "/"), s = [e];
+  for (let n = e.length;!t.endsWith(e.slice(0, n)); ) {
+    if (n = e.lastIndexOf("/", n - 1), n <= 0)
+      return [e];
+    s.push(e.slice(0, n));
   }
+  return s;
 };
-var _r = (s, t) => {
-  s = f(s);
-  let e = t.umask ?? 18, i = t.mode | 448, r = (i & e) !== 0, { uid: n, gid: o } = t, h = typeof n == "number" && typeof o == "number" && (n !== t.processUid || o !== t.processGid), { preserve: a, unlink: l } = t, c = f(t.cwd), d = (E) => {
-    E && h && ws(E, n, o), r && k.chmodSync(s, i);
-  };
-  if (s === c)
-    return oo(c), d();
-  if (a)
-    return d(k.mkdirSync(s, { mode: i, recursive: true }) ?? undefined);
-  let T = f(Si.relative(c, s)).split("/"), D;
-  for (let E = T.shift(), x = c;E && (x += "/" + E); E = T.shift()) {
-    x = f(Si.resolve(x));
-    try {
-      k.mkdirSync(x, i), D = D || x;
-    } catch {
-      let Le = k.lstatSync(x);
-      if (Le.isDirectory())
-        continue;
-      if (l) {
-        k.unlinkSync(x), k.mkdirSync(x, i), D = D || x;
-        continue;
-      } else if (Le.isSymbolicLink())
-        return new St(x, x + "/" + T.join("/"));
+var di = async (i, e, t) => {
+  let { mode: s, needChmod: n, owner: r } = ci(t), { cwd: o } = t, a = [];
+  if (e === o) {
+    let c = "ENOTDIR";
+    if (!await i.stat(e).then((l) => l.isDirectory(), (l) => (c = l?.code || c, false)))
+      throw new re(e, c);
+  } else if (t.preserve) {
+    let c = await i.mkdir(e, { mode: s, recursive: true });
+    c && (a = li(c, e));
+  } else {
+    let c = D(o, e).split("/"), h = o;
+    for (let l = 0;l < c.length; l++) {
+      h = hi(h, c[l]);
+      try {
+        await i.mkdir(h, { mode: s });
+      } catch (d) {
+        let p = await i.lstat(h);
+        if (p.isDirectory())
+          continue;
+        if (!t.unlink)
+          throw p.isSymbolicLink() ? new W(h, h + "/" + c.slice(l + 1).join("/")) : d;
+        await i.unlink(h), await i.mkdir(h, { mode: s });
+      }
+      a.push(h);
     }
   }
-  return d(D);
+  if (r)
+    for (let c of a)
+      await i.lchown(c, r.uid, r.gid);
+  n && await i.chmod(e, s);
 };
-var ys = Object.create(null);
-var Or = 1e4;
-var Vt = new Set;
-var Tr = (s) => {
-  Vt.has(s) ? Vt.delete(s) : ys[s] = s.normalize("NFD").toLocaleLowerCase("en").toLocaleUpperCase("en"), Vt.add(s);
-  let t = ys[s], e = Vt.size - Or;
-  if (e > Or / 10) {
-    for (let i of Vt)
-      if (Vt.delete(i), delete ys[i], --e <= 0)
+var xt = Object.create(null);
+var fi = 1e4;
+var oe = new Set;
+var bs = 256;
+var ui = (i) => {
+  if (i.length > bs)
+    return i.normalize("NFD").toLocaleLowerCase("en").toLocaleUpperCase("en");
+  oe.has(i) ? oe.delete(i) : xt[i] = i.normalize("NFD").toLocaleLowerCase("en").toLocaleUpperCase("en"), oe.add(i);
+  let e = xt[i], t = oe.size - fi;
+  if (t > fi / 10) {
+    for (let s of oe)
+      if (oe.delete(s), delete xt[s], --t <= 0)
         break;
   }
-  return t;
+  return e;
 };
-var ho = process.env.TESTING_TAR_FAKE_PLATFORM || process.platform;
-var ao = ho === "win32";
-var lo = (s) => s.split("/").slice(0, -1).reduce((e, i) => {
-  let r = e.at(-1);
-  return r !== undefined && (i = xr(r, i)), e.push(i || "/"), e;
-}, []);
-var yi = class {
+var Re = class {
+  #e = { queue: [], name: "" };
   #t = new Map;
-  #i = new Map;
-  #s = new Set;
-  reserve(t, e) {
-    t = ao ? ["win32 parallelization disabled"] : t.map((r) => mt(xr(Tr(r))));
-    let i = new Set(t.map((r) => lo(r)).reduce((r, n) => r.concat(n)));
-    this.#i.set(e, { dirs: i, paths: t });
-    for (let r of t) {
-      let n = this.#t.get(r);
-      n ? n.push(e) : this.#t.set(r, [e]);
-    }
-    for (let r of i) {
-      let n = this.#t.get(r);
-      if (!n)
-        this.#t.set(r, [new Set([e])]);
-      else {
-        let o = n.at(-1);
-        o instanceof Set ? o.add(e) : n.push(new Set([e]));
+  #i = new Set;
+  #s;
+  constructor(e = false) {
+    this.#s = e;
+  }
+  reserve(e, t) {
+    return new Promise((s, n) => {
+      let r = () => {
+        t().then(() => {
+          this.#a(r), s();
+        }, (o) => {
+          this.#a(r), n(o);
+        });
+      };
+      this.#r(e, r);
+    });
+  }
+  #r(e, t) {
+    let s = this.#e, n = new Set, r = new Set;
+    for (let o of this.#s ? ["win32 parallelization disabled"] : e) {
+      let a = this.#s ? o : Z(j(ui(o))), c = s;
+      for (let h of a.split("/")) {
+        c !== s && r.add(c);
+        let l = c.kids ??= new Map, d = l.get(h);
+        d || l.set(h, d = { queue: [], name: h, up: c }), c = d;
       }
+      n.add(c);
     }
-    return this.#r(e);
-  }
-  #n(t) {
-    let e = this.#i.get(t);
-    if (!e)
-      throw new Error("function does not have any path reservations");
-    return { paths: e.paths.map((i) => this.#t.get(i)), dirs: [...e.dirs].map((i) => this.#t.get(i)) };
-  }
-  check(t) {
-    let { paths: e, dirs: i } = this.#n(t);
-    return e.every((r) => r && r[0] === t) && i.every((r) => r && r[0] instanceof Set && r[0].has(t));
-  }
-  #r(t) {
-    return this.#s.has(t) || !this.check(t) ? false : (this.#s.add(t), t(() => this.#e(t)), true);
-  }
-  #e(t) {
-    if (!this.#s.has(t))
-      return false;
-    let e = this.#i.get(t);
-    if (!e)
-      throw new Error("invalid reservation");
-    let { paths: i, dirs: r } = e, n = new Set;
-    for (let o of i) {
-      let h = this.#t.get(o);
-      if (!h || h?.[0] !== t)
-        continue;
-      let a = h[1];
-      if (!a) {
-        this.#t.delete(o);
-        continue;
-      }
-      if (h.shift(), typeof a == "function")
-        n.add(a);
-      else
-        for (let l of a)
-          n.add(l);
+    for (let o of n)
+      r.delete(o);
+    this.#t.set(t, { dirs: r, paths: n });
+    for (let o of n)
+      o.queue.push(t);
+    for (let { queue: o } of r) {
+      let a = o[o.length - 1];
+      a instanceof Set ? a.add(t) : o.push(new Set([t]));
     }
-    for (let o of r) {
-      let h = this.#t.get(o), a = h?.[0];
-      if (!(!h || !(a instanceof Set)))
-        if (a.size === 1 && h.length === 1) {
-          this.#t.delete(o);
-          continue;
-        } else if (a.size === 1) {
-          h.shift();
-          let l = h[0];
-          typeof l == "function" && n.add(l);
-        } else
-          a.delete(t);
+    this.#n(t);
+  }
+  #n(e) {
+    let { paths: t, dirs: s } = this.#t.get(e);
+    for (let n of t)
+      if (n.queue[0] !== e)
+        return;
+    for (let { queue: n } of s) {
+      let r = n[0];
+      if (!(r instanceof Set) || !r.has(e))
+        return;
     }
-    return this.#s.delete(t), n.forEach((o) => this.#r(o)), true;
+    this.#i.add(e), e();
+  }
+  #a(e) {
+    let { paths: t, dirs: s } = this.#t.get(e), n = new Set;
+    for (let { queue: r } of t) {
+      r.shift();
+      let o = r[0];
+      if (typeof o == "function")
+        n.add(o);
+      else if (o)
+        for (let a of o)
+          n.add(a);
+    }
+    for (let { queue: r } of s) {
+      let o = r[0];
+      o.size > 1 ? o.delete(e) : (r.shift(), r.length && n.add(r[0]));
+    }
+    for (let r of t)
+      for (;r.up && !r.queue.length && !r.kids?.size; )
+        r.up.kids?.delete(r.name), r = r.up;
+    this.#i.delete(e), this.#t.delete(e);
+    for (let r of n)
+      this.#n(r);
   }
 };
-var Lr = () => process.umask();
-var Dr = Symbol("onEntry");
-var _s = Symbol("checkFs");
-var Nr = Symbol("checkFs2");
-var Os = Symbol("isReusable");
-var P = Symbol("makeFs");
-var Ts = Symbol("file");
-var xs = Symbol("directory");
-var gi = Symbol("link");
-var Ar = Symbol("symlink");
-var Ir = Symbol("hardlink");
-var Re = Symbol("ensureNoSymlink");
-var Cr = Symbol("unsupported");
-var Fr = Symbol("checkPath");
-var Rs = Symbol("stripAbsolutePath");
-var yt = Symbol("mkdir");
-var O = Symbol("onError");
-var Ri = Symbol("pending");
-var kr = Symbol("pend");
-var $t = Symbol("unpend");
-var gs = Symbol("ended");
-var bs = Symbol("maybeClose");
-var Ls = Symbol("skip");
-var ge = Symbol("doChown");
-var be = Symbol("uid");
-var _e = Symbol("gid");
-var Oe = Symbol("checkedCwd");
-var fo = process.env.TESTING_TAR_FAKE_PLATFORM || process.platform;
-var Te = fo === "win32";
-var uo = 1024;
-var mo = (s, t) => {
-  if (!Te)
-    return u.unlink(s, t);
-  let e = s + ".DELETE." + Mr(16).toString("hex");
-  u.rename(s, e, (i) => {
-    if (i)
-      return t(i);
-    u.unlink(e, t);
-  });
+var mi = (i, e) => {
+  if (!i)
+    return () => "w";
+  let { O_CREAT: t, O_TRUNC: s, O_WRONLY: n, O_NOFOLLOW: r, UV_FS_O_FILEMAP: o } = i, a = s | t | n;
+  if (!e) {
+    let h = typeof r == "number" ? r | a : "w";
+    return () => h;
+  }
+  if (!o)
+    return () => "w";
+  let c = o | a;
+  return (h) => h < 524288 ? c : "w";
 };
-var po = (s) => {
-  if (!Te)
-    return u.unlinkSync(s);
-  let t = s + ".DELETE." + Mr(16).toString("hex");
-  u.renameSync(s, t), u.unlinkSync(t);
-};
-var vr = (s, t, e) => s !== undefined && s === s >>> 0 ? s : t !== undefined && t === t >>> 0 ? t : e;
-var Xt = class extends rt {
-  [gs] = false;
-  [Oe] = false;
-  [Ri] = 0;
-  reservations = new yi;
-  transform;
-  writable = true;
-  readable = false;
-  uid;
-  gid;
-  setOwner;
-  preserveOwner;
-  processGid;
-  processUid;
-  maxDepth;
-  forceChown;
+var vs = 1024;
+var wi = 32768;
+var Es = 16;
+var Xe = new Set(["File", "OldFile", "ContiguousFile"]);
+var ae = new Set(["Directory", "GNUDumpDir"]);
+var Rs = new Set(["Link", "SymbolicLink"]);
+var yi = (i, e, t) => i !== undefined ? i : e !== undefined && e === e >>> 0 ? e : t;
+var Ae = class {
+  opt;
+  cwd;
   win32;
-  newer;
-  keep;
-  noMtime;
+  strip;
+  maxDepth;
   preservePaths;
   unlink;
-  cwd;
-  strip;
+  keep;
+  newer;
+  noMtime;
+  chmod;
+  uid;
+  gid;
+  preserveOwner;
+  forceChown;
+  processUid;
+  processGid;
   processUmask;
   umask;
   dmode;
   fmode;
-  chmod;
-  constructor(t = {}) {
-    if (t.ondone = () => {
-      this[gs] = true, this[bs]();
-    }, super(t), this.transform = t.transform, this.chmod = !!t.chmod, typeof t.uid == "number" || typeof t.gid == "number") {
+  writeFlag;
+  resolve;
+  dirname;
+  fatal;
+  constructor(e) {
+    let t = this.opt = k(e), s = this.win32 = t.platform === "win32";
+    if (this.resolve = s ? Be : C, this.dirname = s ? jt : P, typeof t.cwd != "string")
+      throw new TypeError("cwd is required");
+    let n = s ? t.cwd.replaceAll("\\", "/") : t.cwd;
+    if (!(s ? xe : ie)(n))
+      throw new TypeError("cwd must be an absolute path");
+    if (this.cwd = this.resolve(n, ""), typeof t.uid == "number" || typeof t.gid == "number") {
       if (typeof t.uid != "number" || typeof t.gid != "number")
         throw new TypeError("cannot set owner without number uid and gid");
+      if (t.uid !== t.uid >>> 0 || t.gid !== t.gid >>> 0)
+        throw new TypeError("uid and gid must be unsigned 32-bit integers");
       if (t.preserveOwner)
         throw new TypeError("cannot preserve owner in archive and also set owner explicitly");
-      this.uid = t.uid, this.gid = t.gid, this.setOwner = true;
-    } else
-      this.uid = undefined, this.gid = undefined, this.setOwner = false;
-    this.preserveOwner = t.preserveOwner === undefined && typeof t.uid != "number" ? process.getuid?.() === 0 : !!t.preserveOwner, this.processUid = (this.preserveOwner || this.setOwner) && process.getuid ? process.getuid() : undefined, this.processGid = (this.preserveOwner || this.setOwner) && process.getgid ? process.getgid() : undefined, this.maxDepth = typeof t.maxDepth == "number" ? t.maxDepth : uo, this.forceChown = t.forceChown === true, this.win32 = !!t.win32 || Te, this.newer = !!t.newer, this.keep = !!t.keep, this.noMtime = !!t.noMtime, this.preservePaths = !!t.preservePaths, this.unlink = !!t.unlink, this.cwd = f(R.resolve(t.cwd || process.cwd())), this.strip = Number(t.strip) || 0, this.processUmask = this.chmod ? typeof t.processUmask == "number" ? t.processUmask : Lr() : 0, this.umask = typeof t.umask == "number" ? t.umask : this.processUmask, this.dmode = t.dmode || 511 & ~this.umask, this.fmode = t.fmode || 438 & ~this.umask, this.on("entry", (e) => this[Dr](e));
+      this.uid = t.uid, this.gid = t.gid;
+    }
+    this.processUid = t.processUid, this.processGid = t.processGid, this.preserveOwner = t.preserveOwner === undefined && typeof t.uid != "number" ? t.processUid === 0 : !!t.preserveOwner, this.forceChown = t.forceChown === true, this.maxDepth = typeof t.maxDepth == "number" ? t.maxDepth : vs, this.strip = Number(t.strip) || 0, this.preservePaths = !!t.preservePaths, this.unlink = !!t.unlink, this.keep = !!t.keep, this.newer = !!t.newer, this.noMtime = !!t.noMtime, this.chmod = !!t.chmod, this.processUmask = this.chmod ? typeof t.processUmask == "number" ? t.processUmask : 18 : 0, this.umask = typeof t.umask == "number" ? t.umask : this.processUmask, this.dmode = t.dmode || 511 & ~this.umask, this.fmode = t.fmode || 438 & ~this.umask, this.writeFlag = mi(t.fs.constants, s);
   }
-  warn(t, e, i = {}) {
-    return (t === "TAR_BAD_ARCHIVE" || t === "TAR_ABORT") && (i.recoverable = false), super.warn(t, e, i);
+  warn(e, t, s = {}) {
+    (e === "TAR_BAD_ARCHIVE" || e === "TAR_ABORT") && (s.recoverable = false), s.cwd = this.cwd, S(this.opt, e, t, s);
   }
-  [bs]() {
-    this[gs] && this[Ri] === 0 && (this.emit("prefinish"), this.emit("finish"), this.emit("end"));
+  readerOptions() {
+    return k(this.opt, { strict: false, onwarn: (e, t, s) => this.warn(e, t, s) });
   }
-  [Rs](t, e) {
-    let i = t[e], { type: r } = t;
-    if (!i || this.preservePaths)
+  entryError(e, t) {
+    if (this.fatal?.error === e || e?.name === "CwdError")
+      throw e;
+    this.warn("TAR_ENTRY_ERROR", e, { entry: t });
+  }
+  fail(e) {
+    return this.fatal ??= { error: e }, e;
+  }
+  #e(e, t) {
+    let s = e[t];
+    if (!s || this.preservePaths)
       return true;
-    let [n, o] = ce(i), h = o.replaceAll(/\\/g, "/").split("/");
-    if (h.includes("..") || Te && /^[a-z]:\.\.$/i.test(h[0] ?? "")) {
-      if (e === "path" || r === "Link")
-        return this.warn("TAR_ENTRY_ERROR", `${e} contains '..'`, { entry: t, [e]: i }), false;
-      let a = R.posix.dirname(t.path), l = R.posix.normalize(R.posix.join(a, h.join("/")));
-      if (l.startsWith("../") || l === "..")
-        return this.warn("TAR_ENTRY_ERROR", `${e} escapes extraction directory`, { entry: t, [e]: i }), false;
+    let [n, r] = He(s), o = r.replaceAll("\\", "/").split("/");
+    if (o.includes("..")) {
+      if (t === "path" || e.type === "Link")
+        return this.warn("TAR_ENTRY_ERROR", `${t} contains '..'`, { entry: e, [t]: s }), false;
+      let a = o.findIndex((l) => l !== ".." && l !== "." && l !== "");
+      if (a !== -1 && o.includes("..", a))
+        return this.warn("TAR_ENTRY_ERROR", `${t} contains '..' after a path portion`, { entry: e, [t]: s }), false;
+      let c = P(he(e.path)), h = he(j(c, o.join("/")));
+      if (h.startsWith("../") || h === "..")
+        return this.warn("TAR_ENTRY_ERROR", `${t} escapes extraction directory`, { entry: e, [t]: s }), false;
     }
-    return n && (t[e] = String(o), this.warn("TAR_ENTRY_INFO", `stripping ${n} from absolute ${e}`, { entry: t, [e]: i })), true;
+    return n && (e[t] = r, this.warn("TAR_ENTRY_INFO", `stripping ${n} from absolute ${t}`, { entry: e, [t]: s })), true;
   }
-  [Fr](t) {
-    let e = f(t.path), i = e.split("/");
+  check(e) {
+    let t = e.path, s = t.split("/");
     if (this.strip) {
-      if (i.length < this.strip)
+      if (s.length < this.strip)
         return false;
-      if (t.type === "Link") {
-        let r = f(String(t.linkpath)).split("/");
-        if (r.length >= this.strip)
-          t.linkpath = r.slice(this.strip).join("/");
-        else
+      if (e.type === "Link") {
+        let c = String(e.linkpath).split("/");
+        if (c.length < this.strip)
           return false;
+        e.linkpath = c.slice(this.strip).join("/");
       }
-      i.splice(0, this.strip), t.path = i.join("/");
+      if (s.splice(0, this.strip), s.every((c) => c === ""))
+        return false;
+      e.path = s.join("/");
     }
-    if (isFinite(this.maxDepth) && i.length > this.maxDepth)
-      return this.warn("TAR_ENTRY_ERROR", "path excessively deep", { entry: t, path: e, depth: i.length, maxDepth: this.maxDepth }), false;
-    if (!this[Rs](t, "path") || !this[Rs](t, "linkpath"))
+    let { maxDepth: n } = this;
+    if (isFinite(n) && s.length > n)
+      return this.warn("TAR_ENTRY_ERROR", "path excessively deep", { entry: e, path: t, depth: s.length, maxDepth: n }), false;
+    let { linkpath: r } = e;
+    if (r && isFinite(n) && r.split("/").length > n)
+      return this.warn("TAR_ENTRY_ERROR", "linkpath excessively deep", { entry: e, path: t, linkpath: r, maxDepth: n }), false;
+    for (let c of ["path", "linkpath"]) {
+      let { length: h } = e[c] ?? "";
+      if (h > wi)
+        return this.warn("TAR_ENTRY_ERROR", `${c} excessively long`, { entry: e, path: t, length: h, maxLength: wi }), false;
+    }
+    if (!this.#e(e, "path") || !this.#e(e, "linkpath"))
       return false;
-    if (t.absolute = R.isAbsolute(t.path) ? f(R.resolve(t.path)) : f(R.resolve(this.cwd, t.path)), !this.preservePaths && typeof t.absolute == "string" && t.absolute.indexOf(this.cwd + "/") !== 0 && t.absolute !== this.cwd)
-      return this.warn("TAR_ENTRY_ERROR", "path escaped extraction target", { entry: t, path: f(t.path), resolvedPath: t.absolute, cwd: this.cwd }), false;
-    if (t.absolute === this.cwd && t.type !== "Directory" && t.type !== "GNUDumpDir")
+    let { cwd: o } = this, a = this.resolve(o, e.path);
+    if (!this.preservePaths && a !== o && !a.startsWith(o.endsWith("/") ? o : o + "/"))
+      return this.warn("TAR_ENTRY_ERROR", "path escaped extraction target", { entry: e, path: e.path, resolvedPath: a, cwd: o }), false;
+    if (a === o && !ae.has(e.type))
       return false;
     if (this.win32) {
-      let { root: r } = R.win32.parse(String(t.absolute));
-      t.absolute = r + ts(String(t.absolute).slice(r.length));
-      let { root: n } = R.win32.parse(t.path);
-      t.path = n + ts(t.path.slice(n.length));
+      let c = $(a);
+      a = c + dt(a.slice(c.length));
+      let h = $(e.path);
+      e.path = h + dt(e.path.slice(h.length));
     }
+    if (e.absolute = a, typeof e.mode == "number" && (e.mode &= 511), ae.has(e.type))
+      e.mode && (e.mode |= 448);
+    else if (!Xe.has(e.type) && !Rs.has(e.type))
+      return e.unsupported = true, this.warn("TAR_ENTRY_UNSUPPORTED", `unsupported entry type: ${e.type}`, { entry: e }), false;
     return true;
   }
-  [Dr](t) {
-    if (!this[Fr](t))
-      return t.resume();
-    switch (co.equal(typeof t.absolute, "string"), t.type) {
-      case "Directory":
-      case "GNUDumpDir":
-        t.mode && (t.mode = t.mode | 448);
-      case "File":
-      case "OldFile":
-      case "ContiguousFile":
-      case "Link":
-      case "SymbolicLink":
-        return this[_s](t);
-      default:
-        return this[Cr](t);
-    }
+  reservedPaths(e) {
+    let { path: t, linkpath: s } = e;
+    return s ? [t, e.type === "SymbolicLink" && !ie(s) ? j(P(t), s) : s] : [t];
   }
-  [O](t, e) {
-    t.name === "CwdError" ? this.emit("error", t) : (this.warn("TAR_ENTRY_ERROR", t, { entry: e }), this[$t](), e.resume());
+  mkdirOptions(e) {
+    return { uid: this.uid, gid: this.gid, processUid: this.processUid, processGid: this.processGid, umask: this.processUmask, preserve: this.preservePaths, unlink: this.unlink, cwd: this.cwd, mode: e };
   }
-  [yt](t, e, i) {
-    gr(f(t), { uid: this.uid, gid: this.gid, processUid: this.processUid, processGid: this.processGid, umask: this.processUmask, preserve: this.preservePaths, unlink: this.unlink, cwd: this.cwd, mode: e }, i);
+  owner(e) {
+    let t = this.forceChown || this.preserveOwner && (typeof e.uid == "number" && e.uid !== this.processUid || typeof e.gid == "number" && e.gid !== this.processGid) || typeof this.uid == "number" && this.uid !== this.processUid || typeof this.gid == "number" && this.gid !== this.processGid, s = yi(this.uid, e.uid, this.processUid), n = yi(this.gid, e.gid, this.processGid);
+    return t && typeof s == "number" && typeof n == "number" ? { uid: s, gid: n } : undefined;
   }
-  [ge](t) {
-    return this.forceChown || this.preserveOwner && (typeof t.uid == "number" && t.uid !== this.processUid || typeof t.gid == "number" && t.gid !== this.processGid) || typeof this.uid == "number" && this.uid !== this.processUid || typeof this.gid == "number" && this.gid !== this.processGid;
+  times(e) {
+    return e.mtime && !this.noMtime ? { atime: e.atime || new Date, mtime: e.mtime } : undefined;
   }
-  [be](t) {
-    return vr(this.uid, t.uid, this.processUid);
+  skip(e, t) {
+    return this.keep || this.newer && t.mtime > (e.mtime ?? t.mtime);
   }
-  [_e](t) {
-    return vr(this.gid, t.gid, this.processGid);
+  isReusable(e, t) {
+    return e.type === "File" && !this.unlink && t.isFile() && t.nlink <= 1 && !this.win32;
   }
-  [Ts](t, e) {
-    let i = typeof t.mode == "number" ? t.mode & 4095 : this.fmode, r = new et(String(t.absolute), { flags: ms(t.size), mode: i, autoClose: false });
-    r.on("error", (a) => {
-      r.fd && u.close(r.fd, () => {}), r.write = () => true, this[O](a, t), e();
-    });
-    let n = 1, o = (a) => {
-      if (a) {
-        r.fd && u.close(r.fd, () => {}), this[O](a, t), e();
-        return;
-      }
-      --n === 0 && r.fd !== undefined && u.close(r.fd, (l) => {
-        l ? this[O](l, t) : this[$t](), e();
-      });
-    };
-    r.on("finish", () => {
-      let a = String(t.absolute), l = r.fd;
-      if (typeof l == "number" && t.mtime && !this.noMtime) {
-        n++;
-        let c = t.atime || new Date, d = t.mtime;
-        u.futimes(l, c, d, (y) => y ? u.utimes(a, c, d, (T) => o(T && y)) : o());
-      }
-      if (typeof l == "number" && this[ge](t)) {
-        n++;
-        let c = this[be](t), d = this[_e](t);
-        typeof c == "number" && typeof d == "number" && u.fchown(l, c, d, (y) => y ? u.chown(a, c, d, (T) => o(T && y)) : o());
-      }
-      o();
-    });
-    let h = this.transform && this.transform(t) || t;
-    h !== t && (h.on("error", (a) => {
-      this[O](a, t), e();
-    }), t.pipe(h)), h.pipe(r);
+  linkParts(e, t) {
+    let s = String(e.linkpath);
+    return e.type === "Link" ? s.split("/") : D(this.cwd, this.resolve(this.dirname(t), s)).split("/");
   }
-  [xs](t, e) {
-    let i = typeof t.mode == "number" ? t.mode & 4095 : this.dmode;
-    this[yt](String(t.absolute), i, (r) => {
-      if (r) {
-        this[O](r, t), e();
-        return;
-      }
-      let n = 1, o = () => {
-        --n === 0 && (e(), this[$t](), t.resume());
-      };
-      t.mtime && !this.noMtime && (n++, u.utimes(String(t.absolute), t.atime || new Date, t.mtime, o)), this[ge](t) && (n++, u.chown(String(t.absolute), Number(this[be](t)), Number(this[_e](t)), o)), o();
-    });
+  parentParts(e) {
+    let { cwd: t } = this, s = e === t ? t : this.dirname(e);
+    return s === t ? [] : D(t, s).split("/");
   }
-  [Cr](t) {
-    t.unsupported = true, this.warn("TAR_ENTRY_UNSUPPORTED", `unsupported entry type: ${t.type}`, { entry: t }), t.resume();
+  symlinkError(e, t) {
+    return new W(e, this.resolve(this.cwd, t.join("/")));
   }
-  [Ar](t, e) {
-    let i = f(R.relative(this.cwd, R.resolve(R.dirname(String(t.absolute)), String(t.linkpath)))).split("/");
-    this[Re](t, this.cwd, i, () => this[gi](t, String(t.linkpath), "symlink", e), (r) => {
-      this[O](r, t), e();
-    });
+};
+var gi = (i) => i + ".DELETE." + Array.from(crypto.getRandomValues(new Uint8Array(16)), (e) => e.toString(16).padStart(2, "0")).join("");
+var Te = class extends Ae {
+  #e;
+  #t;
+  #i;
+  #s = 0;
+  #r;
+  #n = false;
+  #a;
+  constructor(e) {
+    super(e), this.#e = this.opt.fs, this.#t = new Re(this.win32), this.#i = q("jobs", this.opt.jobs, Es);
   }
-  [Ir](t, e) {
-    let i = f(R.resolve(this.cwd, String(t.linkpath))), r = f(String(t.linkpath)).split("/");
-    this[Re](t, this.cwd, r, () => this[gi](t, i, "link", e), (n) => {
-      this[O](n, t), e();
-    });
-  }
-  [Re](t, e, i, r, n) {
-    let o = i.shift();
-    if (this.preservePaths || o === undefined)
-      return r();
-    let h = R.resolve(e, o);
-    u.lstat(h, (a, l) => {
-      if (a)
-        return r();
-      if (l?.isSymbolicLink())
-        return n(new St(h, R.resolve(h, i.join("/"))));
-      this[Re](t, h, i, r, n);
-    });
-  }
-  [kr]() {
-    this[Ri]++;
-  }
-  [$t]() {
-    this[Ri]--, this[bs]();
-  }
-  [Ls](t) {
-    this[$t](), t.resume();
-  }
-  [Os](t, e) {
-    return t.type === "File" && !this.unlink && e.isFile() && e.nlink <= 1 && !Te;
-  }
-  [_s](t) {
-    this[kr]();
-    let e = [t.path];
-    t.linkpath && e.push(t.linkpath), this.reservations.reserve(e, (i) => this[Nr](t, i));
-  }
-  [Nr](t, e) {
-    let i = (h) => {
-      e(h);
-    }, r = () => {
-      this[yt](this.cwd, this.dmode, (h) => {
-        if (h) {
-          this[O](h, t), i();
-          return;
+  async extract(e) {
+    let t = new b(e, this.readerOptions()), { onEntry: s } = this.opt, n = !!this.opt.transform;
+    try {
+      for (;!this.fatal; ) {
+        let r = t.poll();
+        if (r === null)
+          break;
+        if (r === undefined) {
+          await t.fill();
+          continue;
         }
-        this[Oe] = true, n();
-      });
-    }, n = () => {
-      if (t.absolute !== this.cwd) {
-        let h = f(R.dirname(String(t.absolute)));
-        if (h !== this.cwd)
-          return this[yt](h, this.dmode, (a) => {
-            if (a) {
-              this[O](a, t), i();
-              return;
+        if (s && await s(r), r.bodyUsed || !this.check(r))
+          continue;
+        let o = [], a = !n;
+        if (a && Xe.has(r.type))
+          for (;; ) {
+            let h = t.readBody(r);
+            if (h === null)
+              break;
+            if (h === undefined) {
+              a = false;
+              break;
             }
-            o();
-          });
-      }
-      o();
-    }, o = () => {
-      u.lstat(String(t.absolute), (h, a) => {
-        if (a && (this.keep || this.newer && a.mtime > (t.mtime ?? a.mtime))) {
-          this[Ls](t), i();
-          return;
-        }
-        if (h || this[Os](t, a))
-          return this[P](null, t, i);
-        if (a.isDirectory()) {
-          if (t.type === "Directory") {
-            let l = this.chmod && t.mode && (a.mode & 4095) !== t.mode, c = (d) => this[P](d ?? null, t, i);
-            return l ? u.chmod(String(t.absolute), Number(t.mode), c) : c();
+            o.push(h);
           }
-          if (t.absolute !== this.cwd)
-            return u.rmdir(String(t.absolute), (l) => this[P](l ?? null, t, i));
-        }
-        if (t.absolute === this.cwd)
-          return this[P](null, t, i);
-        mo(String(t.absolute), (l) => this[P](l ?? null, t, i));
-      });
-    };
-    this[Oe] ? n() : r();
-  }
-  [P](t, e, i) {
-    if (t) {
-      this[O](t, e), i();
-      return;
+        let c = this.#c(r, o, a ? undefined : t);
+        for (a || await c;this.#s >= this.#i; )
+          await this.#o();
+      }
+    } catch (r) {
+      this.fail(r);
     }
-    switch (e.type) {
-      case "File":
-      case "OldFile":
-      case "ContiguousFile":
-        return this[Ts](e, i);
-      case "Link":
-        return this[Ir](e, i);
-      case "SymbolicLink":
-        return this[Ar](e, i);
-      case "Directory":
-      case "GNUDumpDir":
-        return this[xs](e, i);
+    for (await t.return().catch((r) => this.fail(r));this.#s > 0; )
+      await this.#o();
+    if (this.fatal) {
+      let { error: r } = this.fatal;
+      throw r && typeof r == "object" && "tarCode" in r && Object.assign(r, { cwd: this.cwd }), r;
     }
   }
-  [gi](t, e, i, r) {
-    u[i](e, String(t.absolute), (n) => {
-      n ? this[O](n, t) : (this[$t](), t.resume()), r();
+  #o() {
+    return new Promise((e) => {
+      this.#r = e;
     });
   }
-};
-var ye = (s) => {
-  try {
-    return [null, s()];
-  } catch (t) {
-    return [t, null];
-  }
-};
-var xe = class extends Xt {
-  sync = true;
-  [P](t, e) {
-    return super[P](t, e, () => {});
-  }
-  [_s](t) {
-    if (!this[Oe]) {
-      let n = this[yt](this.cwd, this.dmode);
-      if (n)
-        return this[O](n, t);
-      this[Oe] = true;
-    }
-    if (t.absolute !== this.cwd) {
-      let n = f(R.dirname(String(t.absolute)));
-      if (n !== this.cwd) {
-        let o = this[yt](n, this.dmode);
-        if (o)
-          return this[O](o, t);
-      }
-    }
-    let [e, i] = ye(() => u.lstatSync(String(t.absolute)));
-    if (i && (this.keep || this.newer && i.mtime > (t.mtime ?? i.mtime)))
-      return this[Ls](t);
-    if (e || this[Os](t, i))
-      return this[P](null, t);
-    if (i.isDirectory()) {
-      if (t.type === "Directory") {
-        let o = this.chmod && t.mode && (i.mode & 4095) !== t.mode, [h] = o ? ye(() => {
-          u.chmodSync(String(t.absolute), Number(t.mode));
-        }) : [];
-        return this[P](h, t);
-      }
-      let [n] = ye(() => u.rmdirSync(String(t.absolute)));
-      this[P](n, t);
-    }
-    let [r] = t.absolute === this.cwd ? [] : ye(() => po(String(t.absolute)));
-    this[P](r, t);
-  }
-  [Ts](t, e) {
-    let i = typeof t.mode == "number" ? t.mode & 4095 : this.fmode, r = (h) => {
-      let a;
+  #c(e, t, s) {
+    return this.#s++, this.#t.reserve(this.reservedPaths(e), async () => {
       try {
-        u.closeSync(n);
-      } catch (l) {
-        a = l;
-      }
-      (h || a) && this[O](h || a, t), e();
-    }, n;
-    try {
-      n = u.openSync(String(t.absolute), ms(t.size), i);
-    } catch (h) {
-      return r(h);
-    }
-    let o = this.transform && this.transform(t) || t;
-    o !== t && (o.on("error", (h) => this[O](h, t)), t.pipe(o)), o.on("data", (h) => {
-      try {
-        u.writeSync(n, h, 0, h.length);
-      } catch (a) {
-        r(a);
-      }
-    }), o.on("end", () => {
-      let h = null;
-      if (t.mtime && !this.noMtime) {
-        let a = t.atime || new Date, l = t.mtime;
+        this.fatal || await this.#y(e, t, s);
+      } catch (n) {
         try {
-          u.futimesSync(n, a, l);
-        } catch (c) {
-          try {
-            u.utimesSync(String(t.absolute), a, l);
-          } catch {
-            h = c;
-          }
+          this.entryError(n, e);
+        } catch (r) {
+          this.fail(r);
         }
       }
-      if (this[ge](t)) {
-        let a = this[be](t), l = this[_e](t);
-        try {
-          u.fchownSync(n, Number(a), Number(l));
-        } catch (c) {
-          try {
-            u.chownSync(String(t.absolute), Number(a), Number(l));
-          } catch {
-            h = h || c;
-          }
-        }
-      }
-      r(h);
+      this.#s--, this.#r?.();
     });
   }
-  [xs](t, e) {
-    let i = typeof t.mode == "number" ? t.mode & 4095 : this.dmode, r = this[yt](String(t.absolute), i);
-    if (r) {
-      this[O](r, t), e();
-      return;
-    }
-    if (t.mtime && !this.noMtime)
-      try {
-        u.utimesSync(String(t.absolute), t.atime || new Date, t.mtime);
-      } catch {}
-    if (this[ge](t))
-      try {
-        u.chownSync(String(t.absolute), Number(this[be](t)), Number(this[_e](t)));
-      } catch {}
-    e(), t.resume();
+  #h(e, t) {
+    return di(this.#e, e, this.mkdirOptions(t));
   }
-  [yt](t, e) {
-    try {
-      return _r(f(t), { uid: this.uid, gid: this.gid, processUid: this.processUid, processGid: this.processGid, umask: this.processUmask, preserve: this.preservePaths, unlink: this.unlink, cwd: this.cwd, mode: e });
-    } catch (i) {
-      return i;
-    }
+  #p() {
+    return this.#a ??= this.#h(this.cwd, this.dmode).then(() => {
+      this.#n = true;
+    }, (e) => {
+      throw this.#a = undefined, e;
+    });
   }
-  [Re](t, e, i, r, n) {
-    if (this.preservePaths || i.length === 0)
-      return r();
-    let o = e;
-    for (let h of i) {
-      o = R.resolve(o, h);
-      let [a, l] = ye(() => u.lstatSync(o));
-      if (a)
-        return r();
-      if (l.isSymbolicLink())
-        return n(new St(o, R.resolve(e, i.join("/"))));
+  async#y(e, t, s) {
+    let n = this.#e, r = e.absolute, { cwd: o } = this;
+    if (this.#n || await this.#p(), r !== o) {
+      let c = this.dirname(r);
+      c !== o && await this.#h(c, this.dmode);
     }
-    r();
-  }
-  [gi](t, e, i, r) {
-    let n = `${i}Sync`;
-    try {
-      u[n](e, String(t.absolute)), r(), t.resume();
-    } catch (o) {
-      return this[O](o, t);
-    }
-  }
-};
-var Eo = (s) => {
-  let t = new xe(s), e = s.file, i = Br.statSync(e), r = s.maxReadSize || 16 * 1024 * 1024;
-  new Be(e, { readSize: r, size: i.size }).pipe(t);
-};
-var wo = (s, t) => {
-  let e = new Xt(s), i = s.maxReadSize || 16 * 1024 * 1024, r = s.file;
-  return new Promise((o, h) => {
-    e.on("error", h), e.on("close", o), Br.stat(r, (a, l) => {
-      if (a)
-        h(a);
+    let a = await n.lstat(r).catch(() => {});
+    if (!(a && this.skip(e, a))) {
+      if (a && !this.isReusable(e, a) && (a.isDirectory() && ae.has(e.type) ? this.chmod && e.mode && (a.mode & 4095) !== e.mode && await n.chmod(r, e.mode) : r !== o && (a.isDirectory() ? await n.rmdir(r) : await this.#x(r))), Xe.has(e.type))
+        return this.#u(e, r, t, s);
+      if (ae.has(e.type))
+        await this.#l(e, r);
       else {
-        let c = new _t(r, { readSize: i, size: l.size });
-        c.on("error", h), c.pipe(e);
+        await this.#f(this.linkParts(e, r));
+        let c = String(e.linkpath);
+        e.type === "Link" ? await n.link(this.resolve(o, c), r) : await n.symlink(c, r);
       }
-    });
-  });
-};
-var So = K(Eo, wo, (s) => new xe(s), (s) => new Xt(s), (s, t) => {
-  t?.length && Qi(s, t);
-});
-var yo = (s, t) => {
-  let e = new kt(s), i = true, r, n;
-  try {
-    try {
-      r = v.openSync(s.file, "r+");
-    } catch (a) {
-      if (a?.code === "ENOENT")
-        r = v.openSync(s.file, "w+");
-      else
-        throw a;
+      await this.#f(this.parentParts(r));
     }
-    let o = v.fstatSync(r), h = Buffer.alloc(512);
-    t:
-      for (n = 0;n < o.size; n += 512) {
-        for (let c = 0, d = 0;c < 512; c += d) {
-          if (d = v.readSync(r, h, c, h.length - c, n + c), n === 0 && h[0] === 31 && h[1] === 139)
-            throw new Error("cannot append to compressed archives");
-          if (!d)
-            break t;
-        }
-        let a = new F(h);
-        if (!a.cksumValid)
-          break;
-        let l = 512 * Math.ceil((a.size || 0) / 512);
-        if (n + l + 512 > o.size)
-          break;
-        n += l, s.mtimeCache && a.mtime && s.mtimeCache.set(String(a.path), a.mtime);
+  }
+  async#x(e) {
+    let t = this.#e;
+    if (!this.win32)
+      return t.unlink(e);
+    let s = gi(e);
+    await t.rename(e, s), await t.unlink(s);
+  }
+  async#f(e) {
+    if (this.preservePaths)
+      return;
+    let t = this.cwd;
+    for (let s of e) {
+      t = this.resolve(t, s);
+      let n = await this.#e.lstat(t).catch(() => {});
+      if (!n)
+        return;
+      if (n.isSymbolicLink())
+        throw this.symlinkError(t, e);
+    }
+  }
+  async#l(e, t) {
+    let s = this.#e;
+    await this.#h(t, e.mode ?? this.dmode);
+    let n = this.times(e);
+    n && await s.lutimes(t, n.atime, n.mtime).catch(() => {});
+    let r = this.owner(e);
+    r && await s.lchown(t, r.uid, r.gid).catch(() => {});
+  }
+  async#u(e, t, s, n) {
+    let r = this.#e, o = await r.open(t, this.writeFlag(e.size), e.mode ?? this.fmode);
+    try {
+      if (await this.#f(this.parentParts(t)), n)
+        await this.#w(e, s, n, o);
+      else
+        for (let h of s)
+          await o.write(h);
+      let a = this.times(e);
+      if (a) {
+        let { atime: h, mtime: l } = a;
+        await o.utimes(h, l).catch(async (d) => {
+          await r.utimes(t, h, l).catch(() => {
+            throw d;
+          });
+        });
       }
-    i = false, Ro(s, e, n, r, t);
-  } finally {
-    if (i)
+      let c = this.owner(e);
+      if (c) {
+        let { uid: h, gid: l } = c;
+        await o.chown(h, l).catch(async (d) => {
+          await r.chown(t, h, l).catch(() => {
+            throw d;
+          });
+        });
+      }
+    } catch (a) {
+      throw await o.close().catch(() => {}), a;
+    }
+    await o.close();
+  }
+  async#w(e, t, s, n) {
+    let r = 0, o = async () => {
+      if (r < t.length)
+        return t[r++];
       try {
-        v.closeSync(r);
-      } catch {}
+        for (;; ) {
+          let f = s.readBody(e);
+          if (f !== undefined)
+            return f;
+          await s.fill();
+        }
+      } catch (f) {
+        throw this.fail(f);
+      }
+    }, a = this.opt.transform?.(e);
+    if (!a) {
+      let f, w;
+      try {
+        for (let u;(u = await o()) && (await f, !w); )
+          f = n.write(u).then(() => {}, (m) => {
+            w = { error: m };
+          });
+      } finally {
+        await f;
+      }
+      if (w)
+        throw w.error;
+      return;
+    }
+    let c = a.writable.getWriter(), h = a.readable.getReader(), l, d = async (f) => {
+      l ??= { error: f }, await h.cancel(f).catch(() => {}), await c.abort(f).catch(() => {});
+    }, p = (async () => {
+      try {
+        for (let f;f = await o(); )
+          await c.write(f);
+        await c.close();
+      } catch (f) {
+        await d(f);
+      }
+    })();
+    try {
+      for (;; ) {
+        let { done: f, value: w } = await h.read();
+        if (f)
+          break;
+        await n.write(w);
+      }
+    } catch (f) {
+      await d(f);
+    }
+    if (await p, l)
+      throw l.error;
   }
 };
-var Ro = (s, t, e, i, r) => {
-  let n = new Wt(s.file, { fd: i, start: e });
-  t.pipe(n), bo(t, r);
+var xi = () => new TypeError("extract needs input or file");
+var Ke = async (i, e) => {
+  let t = y(i), s = t.input ?? (t.file ? B(t.fs, t.file, t.maxReadSize) : undefined);
+  if (!s)
+    throw xi();
+  let [n, r] = e?.length ? Q(e, t.filter) : [];
+  n && (t.filter = n), await new Te(t).extract(s), r?.(t);
 };
-var go = (s, t) => {
-  t = Array.from(t);
-  let e = new wt(s), i = (n, o, h) => {
-    let a = (T, D) => {
-      T ? v.close(n, (E) => h(T)) : h(null, D);
-    }, l = 0;
-    if (o === 0)
-      return a(null, 0);
-    let c = 0, d = Buffer.alloc(512), y = (T, D) => {
-      if (T || D === undefined)
-        return a(T);
-      if (c += D, c < 512 && D)
-        return v.read(n, d, c, d.length - c, l + c, y);
-      if (l === 0 && d[0] === 31 && d[1] === 139)
-        return a(new Error("cannot append to compressed archives"));
-      if (c < 512)
-        return a(null, l);
-      let E = new F(d);
-      if (!E.cksumValid)
-        return a(null, l);
-      let x = 512 * Math.ceil((E.size ?? 0) / 512);
-      if (l + x + 512 > o || (l += x + 512, l >= o))
-        return a(null, l);
-      s.mtimeCache && E.mtime && s.mtimeCache.set(String(E.path), E.mtime), c = 0, v.read(n, d, 0, 512, l, y);
-    };
-    v.read(n, d, 0, 512, l, y);
+var Si = 64 * 1024;
+var et = 64 * 1024;
+var tt = (i, e = false, t) => {
+  let s, n, r = false, o = false, a, c, h = e ? new Uint8Array(et) : undefined, l = 0, d = (u) => new Promise((m) => {
+    a = m, i.write(u, () => m());
+  }), p = async (u) => {
+    l && await d(u.subarray(0, l)), l = 0;
+  }, f = () => {
+    o = true, a?.(), c?.();
+  }, w = () => {
+    f(), i.destroy();
   };
-  return new Promise((n, o) => {
-    e.on("error", o);
-    let h = "r+", a = (l, c) => {
-      if (l && l.code === "ENOENT" && h === "r+")
-        return h = "w+", v.open(s.file, h, a);
-      if (l || !c)
-        return o(l);
-      v.fstat(c, (d, y) => {
-        if (d)
-          return v.close(c, () => o(d));
-        i(c, y.size, (T, D) => {
-          if (T)
-            return o(T);
-          let E = new et(s.file, { fd: c, start: D });
-          e.pipe(E), E.on("error", o), E.on("close", n), _o(e, t);
-        });
-      });
-    };
-    v.open(s.file, h, a);
-  });
+  return i.pause(), i.on("data", (u) => {
+    t?.(u), t = undefined, r = false, i.pause(), s.enqueue(u);
+  }), i.on("end", () => {
+    o || s.close();
+  }), i.on("error", (u) => {
+    s.error(u), n.error(u), f();
+  }), i.on("close", f), { readable: new ReadableStream({ start: (u) => {
+    s = u;
+  }, pull: () => {
+    r = true, c?.(), i.resume();
+  }, cancel: (u) => {
+    n.error(u), w();
+  } }, { highWaterMark: 0 }), writable: new WritableStream({ start: (u) => {
+    n = u;
+    let { signal: m } = u;
+    m.addEventListener("abort", () => {
+      s.error(m.reason), w();
+    });
+  }, write: async (u) => {
+    h ? (l + u.length > et && await p(h), u.length > et ? await d(u) : (h.set(u, l), l += u.length)) : await d(u), !r && !o && await new Promise((m) => c = m);
+  }, close: async () => {
+    h && await p(h), await new Promise((u) => {
+      a = u, i.end();
+    });
+  } }) };
 };
-var bo = (s, t) => {
-  t.forEach((e) => {
-    e.charAt(0) === "@" ? Ct({ file: Pr.resolve(s.cwd, e.slice(1)), sync: true, noResume: true, onReadEntry: (i) => s.add(i) }) : s.add(e);
-  }), s.end();
+var Fs = (i) => i >= Os.MAX_LENGTH ? {} : { maxOutputLength: Math.max(1, Math.floor(i)) };
+var kt = (i, e, t, s, n) => ({ ...i, decompress: () => tt(t({ chunkSize: et })), compress: (r) => tt(e(r), true), decompressSync: (r, { maxOutputLength: o }) => {
+  try {
+    return n(r, Fs(o));
+  } catch (a) {
+    throw a?.code !== "ERR_BUFFER_TOO_LARGE" ? a : new Error(`max decompression ratio exceeded: the output is larger than ${o} bytes`);
+  }
+}, compressSync: s });
+var Ai = (i) => {
+  i[9] = 255;
 };
-var _o = async (s, t) => {
-  for (let e of t)
-    e.charAt(0) === "@" ? await Ct({ file: Pr.resolve(String(s.cwd), e.slice(1)), noResume: true, onReadEntry: (i) => s.add(i) }) : s.add(e);
-  s.end();
+var St = (i = Ps) => {
+  let { createBrotliCompress: e, createBrotliDecompress: t, brotliCompressSync: s, brotliDecompressSync: n, createZstdCompress: r, createZstdDecompress: o, zstdCompressSync: a, zstdDecompressSync: c } = i, l = [{ ...kt({ name: "gzip", headLength: 2, detect: (d) => d[0] === 31 && d[1] === 139 }, i.createGzip, i.createGunzip, i.gzipSync, i.gunzipSync), compress: ({ portable: d, ...p } = {}) => tt(i.createGzip(p), true, d ? Ai : undefined), compressSync: (d, { portable: p, ...f } = {}) => {
+    let w = i.gzipSync(d, f);
+    return p && Ai(w), w;
+  } }];
+  return e && t && s && n && l.push(kt({ name: "brotli", headLength: 0, detect: () => false, extensions: [".tar.br", ".tbr"] }, e, t, s, n)), r && o && a && c && l.push(kt({ name: "zstd", headLength: 4, detect: (d) => d[0] === 40 && d[1] === 181 && d[2] === 47 && d[3] === 253 }, r, o, a, c)), l;
 };
-var vt = K(yo, go, () => {
-  throw new TypeError("file is required");
-}, () => {
-  throw new TypeError("file is required");
-}, (s, t) => {
-  if (!Bs(s))
-    throw new TypeError("file is required");
-  if (s.gzip || s.brotli || s.zstd || s.file.endsWith(".br") || s.file.endsWith(".tbr"))
-    throw new TypeError("cannot append to compressed archives");
-  if (!t?.length)
-    throw new TypeError("no paths specified to add/replace");
-});
-var Oo = K(vt.syncFile, vt.asyncFile, vt.syncNoFile, vt.asyncNoFile, (s, t = []) => {
-  vt.validate?.(s, t), To(s);
-});
-var To = (s) => {
-  let t = s.filter;
-  s.mtimeCache || (s.mtimeCache = new Map), s.filter = t ? (e, i) => t(e, i) && !((s.mtimeCache?.get(e) ?? i.mtime ?? 0) > (i.mtime ?? 0)) : (e, i) => !((s.mtimeCache?.get(e) ?? i.mtime ?? 0) > (i.mtime ?? 0));
+var ee = Us;
+var Cs = process.platform === "win32" ? "win32" : "posix";
+var Ds = St();
+var x = (i, e, t) => {
+  let s = y(i);
+  return s.fs ??= e, s.platform ??= Cs, s.codecs = [...s.codecs ?? [], ...Ds], t && (s.cwd = Ls(s.cwd ?? ""), s.processUid ??= process.getuid?.(), s.processGid ??= process.getgid?.(), s.processUname ??= process.env.USER, s.chmod && (s.processUmask ??= process.umask())), s;
 };
+var Ro = (i, e) => Ve(x(i, ee, false), e);
+var To = (i, e) => Ke(x(i, ee, true), e);
 
 // ../../registry-format/src/inspect.ts
 function describeEntryType(type) {
@@ -9687,7 +8067,7 @@ async function inspectPackage(tgz, work) {
   let declaredBytes = 0;
   let badEntry;
   const files = [];
-  await Ct({
+  await Ro({
     file: tgz,
     onReadEntry: (entry) => {
       entries++;
@@ -9697,7 +8077,6 @@ async function inspectPackage(tgz, work) {
       if (entry.type === "File")
         files.push(entry.path.replaceAll("\\", "/"));
       declaredBytes += entry.size ?? 0;
-      entry.resume();
     }
   });
   if (badEntry !== undefined)
@@ -9710,7 +8089,7 @@ async function inspectPackage(tgz, work) {
   }
   const out = join(work, "x");
   mkdirSync(out);
-  await So({
+  await To({
     file: tgz,
     cwd: out,
     strict: true,
