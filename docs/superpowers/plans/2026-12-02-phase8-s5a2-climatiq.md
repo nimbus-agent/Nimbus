@@ -77,6 +77,29 @@
    - **Removal:** clears the key and the lines.
 8. **The view:** S5a-1's carbon view shows Climatiq as its own source block ("spend-based estimate, EXIOBASE, not provider-specific"), never summed with CCF.
 
+## Round 1 amendments (binding unless marked)
+
+9. **The `[cost]` config reaches the spend read.** `SyncCapabilityDeps` (`sync/sync-capabilities.ts`) gains `configDir?: string`, threaded from `scheduler.ts`'s capability build (the scheduler already holds the paths) into `buildCostSyncCapabilities(db, serviceId, { configDir })`. `readCostViewSpendForMonth` loads `[cost]` per call (`loadNimbusCostFromConfigDir`), so `authoritative` and `[cost.jenkins]` apply exactly as in `nimbus cost`. With no `configDir` the capability refuses ("not available"), never falling back to defaults. A test proves an `authoritative` choice changes what is sent.
+10. **No re-billing.**
+    - The cursor (`CostSyncCursor`, `decodeCostSyncCursor` in `finops/cost-source-gaps.ts`) gains `inputHash?: Record<month, string>`: the SHA-256 of the canonical (spend rows, `activity_id`, `region`, `max_items`) sent for that month.
+    - A month is sent only when its input hash differs from the stored one. A config change re-estimates it; an unchanged input never does.
+    - On a non-transient failure (any per-item `invalid_input` or `no_emission_factors_found`, a non-kg unit, or the `max_items` gap), the month's input hash is STILL recorded, with the month gap. The same failing input is not re-sent (and re-billed) on later runs. Only a changed input (spend or config) retries it.
+    - Transient failures (429 `temporarily_rate_limited`, 503, 5xx, network) record nothing and retry.
+    - `429 quota_exceeded` is an account `gap` (it stops the run) and records nothing.
+    - The decoder caps the map at 24 months and checks `MONTH_RE` keys and 64-hex values, as S5a-4's fields do.
+    - Tests:
+      - a batch with one failing item is not re-sent next run (no call);
+      - a changed `activity_id` re-sends;
+      - a quota gap stops the run.
+11. **The spread never goes negative.** The money and days are taken per group, and a group is sent only with a positive monthly total. The spread uses each day's POSITIVE spend only: weight = `max(day, 0) / Σ max(day, 0)`, so credits change the monthly money sent but never yield a negative or credit-dated carbon line. A day with no positive spend gets no line. Tests cover a group with a credit day: no line on it, kg conserved.
+12. *(non-binding, taken)*
+    - `readCostViewSpendForMonth` joins `COST_CAPABILITY_NAMES` (refused for every other service) and the static rule.
+    - The current month returns `{ kind: "ok", pending: true }` with no call, so a closed month is picked up even when the gateway was off on days 1–5.
+    - Groups are keyed by (provider, service, currency), and carbon lines are aggregated by (day, provider, service) before writing (one currency-independent line per grain).
+    - The limiter is acquired per batch and penalised on 429.
+    - A previously estimated month whose positive spend is now zero is cleared with `[]`.
+    - The probe URL-encodes `data_version=%5E0`.
+
 ## Review Focus
 
 1. Spend counted twice (aggregator plus raw) reaching Climatiq; carbon summed across sources.
@@ -127,3 +150,7 @@ The five core docs, the D24 / capability list in `SECURITY-INVARIANTS.md`, and `
 Run `preflight:fast` and the full suite, then the final review, the fix pass, and the PR `feat(gateway): carbon estimates from your own spend with Climatiq (Phase 8 S5a-2)` with auto-merge.
 
 ## Review record
+
+## Review record
+
+- Round 1 (Antigravity, CHANGES REQUIRED): three binding findings applied as amendments 9–11 (the `[cost]` config threaded to the spend read; an input hash over spend and config with failed inputs recorded so nothing is re-billed; the spread over positive days only). Non-binding taken as 12.

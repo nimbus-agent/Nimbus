@@ -69,6 +69,22 @@
    - No connector or Vault key is added (owner import only).
    - `connector.remove` does not apply; `--remove` and `nimbus data delete` do.
 
+## Round 1 amendments (binding unless marked)
+
+8. **CLI owner only.** `cost.carbonImport` uses `requireCliOwner` (a declared `cli` client, never `ui`, and refused in a demo gateway, I41), exactly as `cost-import-rpc.ts` does.
+9. **Removal works.**
+   - Import ids are `watershed:<16 hex>` (the content hash of both files).
+   - `cost.carbonImport` takes `{ path, basis?, dryRun? }` or `{ remove: <importId> }`. The remove arm calls a new `removeWatershedImport` (in `finops/watershed-import.ts`), which checks `^watershed:[0-9a-f]{16}$` and deletes through the store's `deleteCostImport` (D24 allowlist).
+   - `removeCostImport`'s `focus:` id rule is untouched.
+   - The CLI is `nimbus cost carbon import --remove <importId>`.
+10. **Month-grain lines are read.** `cost.carbon` reads daily lines over `[fromDay, toDay]` and, separately, month-grain lines by `billing_period` for every month from `fromDay.slice(0, 7)` to `toDay.slice(0, 7)`. That is a new read `readCostLinesForPeriods(db, sources, months)` in `cost-line-store.ts` (reads are unrestricted). The view gets both lists. A test covers `--since 7d` on the 15th, which still shows the current month's Watershed line.
+11. **A re-import clears dropped providers.** For each month the files hold, the importer writes every provider present and writes `[]` for each provider the store holds for `(watershed, watershed, month)` but the files do not. The store gets a read for this, sharing S5a-4b's `readProvidersForAccountMonth`. It all happens in the import's one transaction. A test re-imports a month without `aws` and checks the `aws` lines are gone.
+12. *(non-binding, taken)*
+    - **Join keys:** a blank join key on either side refuses the row (counted). A duplicate `footprint_join_key` in the cloud file refuses the import, since a 1-to-N join would multiply emissions. A row whose `month` differs between the two files refuses the import.
+    - **File discovery:** a single CSV that matches both headers refuses the import, and so does any `.parquet` file in the directory.
+    - **Provider allowlist:** the allowlist uses `knownProvider` directly.
+    - **Errors:** `CostImportRpcError` codes translate through `viaImport`.
+
 ## Review Focus
 
 1. A non-cloud footprint row imported as cloud; a guessed provider.
@@ -120,3 +136,7 @@ Stated bounds:
 Then run `preflight:fast` and the full suite, the final review, the fix pass, and the PR `feat(gateway): import your Watershed footprint export as a carbon series (Phase 8 S5a-3)` with auto-merge.
 
 ## Review record
+
+## Review record
+
+- Round 1 (Antigravity, CHANGES REQUIRED): four binding findings applied as amendments 8–11 (`requireCliOwner`; a `watershed:` id with a working remove arm; month-grain lines read by billing period; a re-import clears dropped providers). Non-binding taken as 12.
