@@ -152,6 +152,7 @@ export async function runConnectorAuth(tail: string[]): Promise<void> {
     "snowflake",
     "cloudhealth",
     "flexera",
+    "cloud_carbon_footprint",
   ]);
   if (vaultPatServices.has(res.serviceId)) {
     console.log("Credential: stored in the OS vault (no OAuth scopes).");

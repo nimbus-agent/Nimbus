@@ -1323,6 +1323,16 @@ nimbus cost waste --service vantage --json
 
 **Bounds.** Only what the vendor recommends is visible: no cloud inventory is indexed and no resource ids are shown (a recommendation carries only a count of affected resources). The IPC method is `cost.waste` (the whole `cost` namespace is LAN-forbidden; it is not on the desktop allowlist). In the text output, vendor strings are stripped of control and direction-control characters and cut to 200 characters. The `--json` output carries the vendor strings unchanged (JSON escaping covers control characters, not direction-control characters, and nothing is cut), so treat them as untrusted text. Only `http(s)` documentation links are kept, in both outputs.
 
+### `nimbus cost carbon`
+
+```bash
+nimbus cost carbon
+nimbus cost carbon --since 90d
+nimbus cost carbon --since 7d --json
+```
+
+The local carbon series (Phase 8 S5a-1), read from the index through `cost.carbon` (owner-only: the CLI and the desktop; nothing is fetched). `--since` is `7d`, `30d` (default) or `90d`. It prints total kgCO2e and kWh, the days with data, the split by provider, the top ten provider/service pairs and each carbon source's freshness and sync gap. Carbon figures are estimates, never money, and never part of a cost view. With no carbon source set up it prints the `nimbus connector auth cloud_carbon_footprint --api-base <url>` hint and exits 1; otherwise it exits 0, also when the window holds no estimate. `--json` prints the reply as the gateway sent it.
+
 ### `nimbus cost import`
 
 Imports FOCUS 1.x cost exports (the FinOps Open Cost and Usage Specification CSV that AWS Data Exports, Azure Cost Management exports and the Google Cloud billing export produce) into the local cost lines (schema V109). Local files only: **no network call, no credential**, nothing leaves the machine.
@@ -3945,6 +3955,7 @@ nimbus connector auth grafana        # URL + API token
 nimbus connector auth statsig        # --token <console_api_key> (or NIMBUS_STATSIG_API_KEY); read-only gates, configs and experiments; Vault key statsig.api_key
 nimbus connector auth cloudhealth    # --token <api_key> (or NIMBUS_CLOUDHEALTH_API_KEY); probed against /olap_reports first; a daily sync of CloudHealth's AWS cost report (per account and service, USD) into the cost lines; Vault key cloudhealth.api_key
 nimbus connector auth flexera        # --token <refresh_token> --org-id <id> [--region us|eu|au] (or NIMBUS_FLEXERA_REFRESH_TOKEN); probed (token exchange, then the org's currency) first; a daily sync of Flexera One's cost data per provider, account and service, in the org's currency; Vault keys flexera.refresh_token, flexera.org_id, flexera.region (re-running without --region sets it back to us)
+nimbus connector auth cloud_carbon_footprint # --api-base <url> (or NIMBUS_CCF_URL); your self-hosted Cloud Carbon Footprint API, https or http only to this machine; probed (GET /api/regions/emissions-factors must answer a JSON list) before it is stored; a daily sync of its kgCO2e and kWh estimates, shown by `nimbus cost carbon` and never in a cost view
 nimbus connector auth snowflake      # --account <id> --user <name> --private-key-file <rsa_key.p8>; Snowflake usage attribution only (Phase 8 S4b): checked with SELECT CURRENT_USER() before storing; unencrypted RSA key; Vault keys snowflake.account, snowflake.user, snowflake.private_key
 nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https, or http only to `localhost`, `127.0.0.1` or `[::1]`; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL

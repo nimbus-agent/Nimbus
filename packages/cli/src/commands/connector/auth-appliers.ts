@@ -1,3 +1,4 @@
+import { applyCcfConnectorAuth } from "./auth-appliers-ccf.ts";
 import {
   applyAwsConnectorAuth,
   applyAzureConnectorAuth,
@@ -92,6 +93,7 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
   cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
+  cloud_carbon_footprint: (p, f) => applyCcfConnectorAuth(p, f.apiBase),
   flexera: (p, f) =>
     applyFlexeraConnectorAuth(p, {
       ...(f.token === undefined ? {} : { token: f.token }),

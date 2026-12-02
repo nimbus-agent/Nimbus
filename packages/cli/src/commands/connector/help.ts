@@ -75,6 +75,10 @@ Flexera One: --token <refresh_token> --org-id <id> [--region us|eu|au] (or env N
   flexera.refresh_token, flexera.org_id, flexera.region). A daily sync of the org's cost data, per provider, account
   and service, in the org's currency. Re-running without --region sets it back to us.
 
+Cloud Carbon Footprint: --api-base <url> (or env NIMBUS_CCF_URL; vault key cloud_carbon_footprint.base_url). The
+  address of your self-hosted CCF API (https, or http only to this machine); a daily sync of its kgCO2e and kWh
+  estimates per provider, service and day, shown by nimbus cost carbon.
+
 Most other token / API-key connectors (stripe, vercel, elasticsearch, …) have no auth flow:
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.

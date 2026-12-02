@@ -100,6 +100,7 @@ export async function tryDispatchCostRpc(
       db: ctx.options.localIndex.getDatabase(),
       caller: { kind: ctx.getClientKind(clientId) },
       chatops: () => ctx.options.enforcedPolicy?.()?.chatops,
+      ...(ctx.options.vault === undefined ? {} : { vault: ctx.options.vault }),
       ...(ctx.options.demo === true ? { demo: true } : {}),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
     });

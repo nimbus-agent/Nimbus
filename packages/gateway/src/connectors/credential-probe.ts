@@ -94,6 +94,11 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
     headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
   }),
+  // Phase 8 S5a-1: CCF has no auth; the probe proves the address answers as a CCF API (a list of emissions factors).
+  cloud_carbon_footprint: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/regions/emissions-factors`,
+    headers: { Accept: "application/json" },
+  }),
   jenkins: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/json`,
     headers: {
@@ -173,6 +178,47 @@ export function verdictForProbeResponse(httpStatus: number): ProbeVerdict {
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** The most of a probe body read for a shape check; a larger body is never read whole. */
+const PROBE_BODY_MAX_BYTES = 1024 * 1024;
+
+/** The body as text, or `null` once it passes `PROBE_BODY_MAX_BYTES` (the reader is cancelled). */
+async function readProbeBody(res: Response): Promise<string | null> {
+  const reader = res.body?.getReader();
+  if (reader === undefined) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); // NOSONAR S9382: chunks arrive in order
+    if (done) break;
+    total += value.byteLength;
+    if (total > PROBE_BODY_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** A CCF answer: a JSON array within the byte cap (an HTML 200 fallback is never one). */
+async function isJsonArray(res: Response): Promise<boolean> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+  try {
+    const text = await readProbeBody(res);
+    return text !== null && Array.isArray(JSON.parse(text) as unknown);
+  } catch {
+    return false;
+  }
+}
+
+/** Probes whose target is an owner-typed host or whose credential is in a header: never follow a redirect off it. */
+const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
+  "github",
+  "backstage",
+  "statsig",
+  "cloud_carbon_footprint",
+]);
+
 /**
  * Runs `serviceId`'s probe. Returns `null` when no probe is registered.
  *
@@ -221,19 +267,24 @@ export async function runCredentialProbe(
       headers: req.headers,
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     };
-    // GitHub's and Backstage's probes target an owner-typed host, and Statsig's carries its key in a
-    // header, so they never follow a redirect off that origin (the credential is in the request). The other probes keep the default behaviour: none of
-    // them has been verified to tolerate manual redirects.
-    const res =
-      serviceId === "github" || serviceId === "backstage" || serviceId === "statsig"
-        ? await fetchSameOriginOnly(req.url, init, fetchFn)
-        : await fetchFn(req.url, init);
+    // `SAME_ORIGIN_PROBES` never follow a redirect off their origin. The other probes keep the default
+    // behaviour: none of them has been verified to tolerate manual redirects.
+    const res = SAME_ORIGIN_PROBES.has(serviceId)
+      ? await fetchSameOriginOnly(req.url, init, fetchFn)
+      : await fetchFn(req.url, init);
     const verdict = verdictForProbeResponse(res.status);
     if (verdict.kind === "valid" && serviceId === "github") {
       return { kind: "valid", scopes: parseOAuthScopes(res.headers.get("x-oauth-scopes")) };
     }
     // A host that answers 200 with an HTML fallback is not a catalog: unconfirmed, never valid.
     if (verdict.kind === "valid" && serviceId === "backstage" && !(await isCatalogPage(res))) {
+      return { kind: "unconfirmed" };
+    }
+    if (
+      verdict.kind === "valid" &&
+      serviceId === "cloud_carbon_footprint" &&
+      !(await isJsonArray(res))
+    ) {
       return { kind: "unconfirmed" };
     }
     return verdict;

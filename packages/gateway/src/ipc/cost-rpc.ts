@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { DEFAULT_FINOPS_CONFIG, loadNimbusFinopsFromConfigDir } from "../config/finops-toml.ts";
+import type { CarbonView } from "../finops/carbon-view.ts";
 import {
   COST_ANOMALY_MAX_DAYS,
   type CostAnomalyResult,
@@ -13,7 +14,9 @@ import type { CostViewResult } from "../finops/cost-views.ts";
 import { isWasteKind, WASTE_KINDS } from "../finops/cost-waste.ts";
 import { type CostWasteResult, queryCostWaste } from "../finops/cost-waste-query.ts";
 import type { ChatopsPolicy } from "../policy/types.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { handleCostCarbon } from "./cost-carbon-rpc.ts";
 import { CostImportRpcError, handleCostImport, handleCostImportRemove } from "./cost-import-rpc.ts";
 import {
   type CostReportListEntry,
@@ -61,6 +64,8 @@ export interface CostRpcCtx {
   readonly demo?: boolean;
   /** The enforced ChatOps policy (the send door's destination check); absent or a throw reads as unreadable. */
   readonly chatops?: () => ChatopsPolicy | undefined;
+  /** Phase 8 S5a-1: `cost.carbon` asks which carbon sources have a Vault key. */
+  readonly vault?: NimbusVault;
 }
 
 /** Run an import handler, carrying its error as a `CostRpcError` with the same code. */
@@ -70,6 +75,22 @@ function viaImport<T>(
   return (params, ctx) => {
     try {
       return fn(params, ctx);
+    } catch (e) {
+      if (e instanceof CostImportRpcError || e instanceof CostViewsRpcError) {
+        throw new CostRpcError(e.rpcCode, e.message);
+      }
+      throw e;
+    }
+  };
+}
+
+/** `viaImport` for an async handler: its rejection is translated the same way. */
+function viaImportAsync<T>(
+  fn: (params: unknown, ctx: CostRpcCtx) => Promise<T>,
+): (params: unknown, ctx: CostRpcCtx) => Promise<T> {
+  return async (params, ctx) => {
+    try {
+      return await fn(params, ctx);
     } catch (e) {
       if (e instanceof CostImportRpcError || e instanceof CostViewsRpcError) {
         throw new CostRpcError(e.rpcCode, e.message);
@@ -189,6 +210,7 @@ export async function dispatchCostRpc(
     | { reports: CostReportListEntry[]; configError: string | null }
     | CostReportRenderResult
     | CostReportScheduleResult
+    | CarbonView
   >(method, params, ctx, {
     "cost.anomalies": handleAnomalies,
     "cost.waste": handleWaste,
@@ -201,5 +223,6 @@ export async function dispatchCostRpc(
     "cost.reportList": viaImport(handleCostReportList),
     "cost.reportRender": viaImport(handleCostReportRender),
     "cost.reportSchedule": viaImport(handleCostReportSchedule),
+    "cost.carbon": viaImportAsync(handleCostCarbon),
   });
 }

@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  cloud_carbon_footprint: m(
+    "Cloud Carbon Footprint",
+    "cloud",
+    "Carbon (kgCO2e, kWh) per provider, service and day from your own Cloud Carbon Footprint",
+  ),
   flexera: m(
     "Flexera One",
     "cloud",

@@ -134,8 +134,9 @@ describe("GHES source pins", () => {
       expect(text, rel).not.toMatch(/\bfetchImpl\(/);
     }
     const probe = read("connectors/credential-probe.ts");
+    expect(probe).toMatch(/const SAME_ORIGIN_PROBES[^;]*"github"/);
     expect(probe).toMatch(
-      /serviceId === "github" \|\| serviceId === "backstage" \|\| serviceId === "statsig"\s*\?\s*await fetchSameOriginOnly\(/,
+      /SAME_ORIGIN_PROBES\.has\(serviceId\)\s*\?\s*await fetchSameOriginOnly\(/,
     );
   });
 

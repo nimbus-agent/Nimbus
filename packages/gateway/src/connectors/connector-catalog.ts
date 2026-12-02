@@ -29,6 +29,7 @@ export const CONNECTOR_SERVICE_IDS = [
   "databricks_usage",
   "cloudhealth",
   "flexera",
+  "cloud_carbon_footprint",
   "gitlab",
   "bitbucket",
   "bitbucket_billing",
@@ -190,6 +191,8 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   databricks_usage: 24 * 60 * MIN1,
   cloudhealth: 24 * 60 * MIN1,
   flexera: 24 * 60 * MIN1,
+  // Phase 8 S5a-1: Cloud Carbon Footprint estimates, daily.
+  cloud_carbon_footprint: 24 * 60 * MIN1,
   gitlab: MIN1,
   bitbucket: MIN1,
   // Phase 7 slice 9: Bitbucket Pipelines minutes, daily.
