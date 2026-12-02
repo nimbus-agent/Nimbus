@@ -17,6 +17,7 @@ export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "pruneBlameForFile",
   "pruneUnboundRepoFiles",
   "readOwnCostLinesForMonth",
+  "readOwnCostProvidersForMonth",
   "recordOwnRepoFiles",
   "recordPrChangedFiles",
   "replaceCostLinesForMonth",

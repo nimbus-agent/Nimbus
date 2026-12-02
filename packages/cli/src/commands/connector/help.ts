@@ -71,6 +71,10 @@ Snowflake usage attribution: --account <account identifier> --user <name> --priv
   database role and USAGE on the [cost.snowflake] warehouse). The MCP snowflake connector still needs its own
   snowflake.oauth_token or snowflake.key_pair_jwt (nimbus vault set).
 
+Flexera One: --token <refresh_token> --org-id <id> [--region us|eu|au] (or env NIMBUS_FLEXERA_REFRESH_TOKEN; vault keys
+  flexera.refresh_token, flexera.org_id, flexera.region). A daily sync of the org's cost data, per provider, account
+  and service, in the org's currency. Re-running without --region sets it back to us.
+
 Most other token / API-key connectors (stripe, vercel, elasticsearch, …) have no auth flow:
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.

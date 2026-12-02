@@ -83,6 +83,14 @@ async function isSnowflakeMcpConfigured(vault: NimbusVault): Promise<boolean> {
   return nonBlank(account) && (nonBlank(oauth) || nonBlank(jwt));
 }
 
+/** Phase 8 S5a-4b: Flexera needs the refresh token AND the org id (the region is optional). */
+async function isFlexeraConfigured(vault: NimbusVault): Promise<boolean> {
+  const values = await Promise.all(
+    (["refresh_token", "org_id"] as const).map((k) => readConnectorSecret(vault, "flexera", k)),
+  );
+  return values.every(nonBlank);
+}
+
 /** `github_actions` reads the same key `readConnectorSecret(vault, "github", "pat")` reads before any GitHub API call. */
 async function isGithubPatConfigured(vault: NimbusVault): Promise<boolean> {
   const pat = await readConnectorSecret(vault, "github", "pat");
@@ -232,6 +240,7 @@ const DERIVED_CONFIGURED_CHECKS: Readonly<
   snowflake_usage: isSnowflakeKeyPairConfigured,
   databricks_usage: isDatabricksConfigured,
   snowflake: isSnowflakeMcpConfigured,
+  flexera: isFlexeraConfigured,
   cloudwatch: hasUsableAwsCredentials,
   sagemaker: hasUsableAwsCredentials,
 };

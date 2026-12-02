@@ -22,6 +22,7 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   snowflake_usage: "uses the Snowflake key pair stored by nimbus connector auth snowflake",
   databricks_usage: "uses the same Databricks host and token as databricks",
   cloudhealth: "uses a CloudHealth API key (read-only cost reports)",
+  flexera: "uses a Flexera One refresh token (read-only cost data)",
   bitbucket: "uses an Atlassian API token (app passwords are deprecated)",
   bitbucket_billing: "uses the same credential as bitbucket",
   jenkins_billing: "uses the same credential as jenkins",

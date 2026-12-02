@@ -119,6 +119,11 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  flexera: m(
+    "Flexera One",
+    "cloud",
+    "Cloud cost lines from Flexera One, per provider, account and service",
+  ),
   cloudhealth: m(
     "CloudHealth",
     "cloud",
