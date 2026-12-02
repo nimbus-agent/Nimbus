@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796191425029,
+  "lastUpdate": 1796199485611,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7b3cb4aeab0bb097b3b1a002e323b191cca0ddb7",
-          "message": "Extension runtime PR 1: install gate + tree digest (S3 opens) (#1648)\n\n## Summary\n\nThis PR implements the first slice of S3 (Open Surface), closing two\ncritical gaps that must be fixed before any installed extension can\nsafely run:\n\n1. **Install approval moves to the executor** (closing Non-Negotiable 2\nviolation): `extension.install` was in the I2 frozen HITL set but had no\nexecutor action — the only consent was a CLI-side `@clack/prompts`\nconfirm that `--yes` skipped and no other socket client ever saw. The\ngateway now resolves the install plan, gates it through\n`ToolExecutor.gate()` with action type `extension.install`, and installs\nonly what the owner approved. The install audit row now records the\ntruth.\n\n2. **Tree digest covers the whole package** (closing design § 3.2):\n`manifest_hash` + `entry_hash` left every sibling module and\n`node_modules/` entry unhashed. A runtime trusting only those two would\nexecute bytes nobody verified. The gateway now computes and stores a\nSHA-256 digest over every file in the installed tree, deterministic\nacross platforms (using `/` separators everywhere). At runtime (PR 3),\nthe spawn will refuse if the live digest differs from the approved one.\n\nThe design spec is\n`docs/superpowers/specs/2026-10-11-extension-runtime-design.md` § 1–4.6.\n\n## Related Issue\n\nCloses #S3-opens (Phase 9.5 prerequisite row *Extensions actually run*)\n\n## Type of Change\n\n- [x] New feature (extension install gate + tree digest infrastructure)\n- [x] Test improvement (new tests for gate enforcement, tree digest\ndeterminism, and compiled-binary import)\n- [x] Documentation only (design spec + CLI reference updates)\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome)\n- [x] All existing tests pass (`bun test`)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values in logs, IPC, config, or\nfixtures\n- [x] Platform-specific code behind `PlatformServices` (tree digest uses\n`/` separators on all OSes)\n- [x] HITL consent gate strengthened, not weakened: install now requires\nexecutor gate; `--yes` only skips client-side confirm, not the gate\nitself\n\n## Coverage\n\n- **New files:** `tree-digest.ts` (59 lines, 100% covered by\n`tree-digest.test.ts`), `tree-digest.test.ts` (91 lines),\n`extension-tree-digest-v66-sql.ts` (9 lines, schema migration),\n`runner-v66.test.ts` (28 lines), `compiled-import.test.ts` (90 lines,\nintegration test for compiled binary import).\n- **Modified files:** `automation-rpc.ts` (install gate enforcement),\n`install-from-local.ts` (tree digest computation), `extension-store.ts`\n(schema V66 support), `automation-rpc.edges.test.ts` (gate enforcement\ntests), `install-from-local.test.ts` (tree digest + approval hook\ntests), `extension.test.ts` (CLI gate handling), `extension.ts` (CLI\ninteractive gate registration), `auto-update-init.ts` (tree digest\nrehash on update), `verify-extensions.test.ts` (schema compatibility),\n`security-invariants.test.ts` (I2 gate enforcement test).\n- All new source files meet ≥85% line / ≥80% branch coverage. Schema\nmigration is exempt (data-only).\n\n## Testing\n\n- **Unit tests:** `tree-digest.test.ts` verifies digest determinism,\nfile-change detection, symlink rejection, and cross-platform `/`\nseparator handling. `automation-rpc.edges.test.ts` tests gate\nenforcement (refuses without gate, refuses on denial, asks before copy,\npayload matches resolved plan). `install-from-local.test.ts` tests tree\ndigest storage and approval hook integration.\n- **Integration test:** `compiled-import.test.ts` compiles a minimal Bun\n\nhttps://claude.ai/code/session_01KkUDwLZgvufiDM4Pjnm7hH\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
-          "timestamp": "2026-10-11T18:50:51Z",
-          "tree_id": "e64cb49b2bda3e941e6c2db4df5646d39fd23e37",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7b3cb4aeab0bb097b3b1a002e323b191cca0ddb7"
-        },
-        "date": 1791745484256,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 336.45065610000165,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 335.3266681500005,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 170.31914259999866,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2a5c64f9165199fcf0cca80957f327189f409d63",
+          "message": "feat(gateway): a local carbon series from Cloud Carbon Footprint, and nimbus cost carbon (Phase 8 S5a-1) (#2286)\n\nPhase 8 slice S5a-1, the first of the S5a FinOps and carbon connectors.\nPlan:\n`docs/superpowers/plans/2026-12-01-phase8-s5a1-carbon-series-ccf.md` on\n`dev/asaf/phase8-design` (Antigravity approved it in round 3).\n\n## What you can do now\n\n- `nimbus connector auth cloud_carbon_footprint --api-base <url>` (or\n`NIMBUS_CCF_URL`) points Nimbus at your self-hosted Cloud Carbon\nFootprint API.\n- The address must be https, or http only to `localhost`, `127.0.0.1` or\n`[::1]`, with no userinfo, query or fragment.\n- It is probed (`GET /api/regions/emissions-factors` must answer a JSON\narray, same origin only) before it is stored. The I29 egress row is\nwritten first.\n- CCF has no auth, so the address is the only Vault key\n(`cloud_carbon_footprint.base_url`).\n- A daily sync reads `GET /api/footprint?groupBy=day` per month into a\nlocal carbon series: kgCO2e and kWh per provider, service and day.\n- `nimbus cost carbon [--since 7d|30d|90d] [--json]` shows the totals,\nthe split by provider, the top ten services, and each source's freshness\nand sync gaps.\n\n## Design\n\n- **Carbon lines are never money.** They are quantity-only cost lines\n(`priced: false`, `billedCost` 0, `consumedQuantity` in `kgCO2e`, which\nis CCF's metric tonnes × 1000), with the kWh in a `kwh` tag. CCF's own\n`cost` field is ignored.\n- `finops/carbon-lines.ts` (pure, D48) merges estimates by (day,\nprovider, account, service, region) before mapping, so equal grains\nnever collide on the UNIQUE index.\n  - One unreadable day or estimate leaves the month unwritten.\n- **Kept out of every cost view.** `CARBON_SOURCES` joins\n`ATTRIBUTION_SOURCES` in one set that `gatherCostViewInput` drops from\nlines, freshness, currencies and gaps.\n`cost-view-carbon-isolation.test.ts` pins this, and it fails when the\nset is empty.\n- **The sync** (`connectors/ccf-sync.ts`):\n- Runs `runCostAccounts` over one fixed scope, `cloud_carbon_footprint`.\nThe scope is never the host, so the URL is never stored outside the\nVault.\n  - Writes through `replaceCostLinesForMonth` (D24), per provider.\n- A provider the store holds but CCF no longer reports is cleared\n(`readOwnCostProvidersForMonth`).\n- Requests use `fetchSameOriginOnly` with a 120 s deadline and a 32 MiB\nbody cap.\n  - Answers map as follows:\n\n    | CCF answer | Outcome |\n    | --- | --- |\n    | HTTP 416 | month gap: partial data |\n    | 429 or 5xx | retry |\n| thrown fetch (host down, TLS, deadline, off-origin redirect) | fixed\n\"could not be reached\" gap; only the error's name is logged |\n    | any other non-2xx | month gap naming the status |\n| empty answer for a month the store already holds | month gap; the\nstored lines are kept |\n\n  - No gap, log or error carries the base URL or a reply body.\n- **`cost.carbon`** (`ipc/cost-carbon-rpc.ts`) is new, read-only and\nowner-only (`requireOwner`). It is not renderer-exposed, and the `cost`\nnamespace stays LAN-forbidden.\n  - It runs on an async path in `cost-rpc.ts`.\n- `tryDispatchCostRpc` now forwards the Vault, so the reply can tell\n\"not configured\" from \"nothing yet\" from a gap.\n- **Registration:** every site a gateway-only connector uses. That\nincludes catalog, meta, interval, oauth-unsupported, the secrets\nmanifest, the rate limiter, `COST_SYNC_SERVICES`, the cursor prefix\n`nimbus-ccf1:`, `finops-syncables`, `TOKEN_CONNECTOR_AUTH_FLAGS`,\n`auth-gateway-only`, the CLI applier, help, and the Vault label.\n- The probe's same-origin services became one `SAME_ORIGIN_PROBES` set;\nthe GHES pin test asserts it.\n- No schema change, invariant or HITL type.\n\n## Stated bounds\n\n- CCF documents its response only in its source and examples, so parsing\nfails closed.\n- The SRE loop that would act on the series is not built, so the series\nis shown, not yet acted on.\n\n## Review\n\nA final whole-branch review (Opus) found no Critical issues. It raised\nthree Important findings, each fixed with a test confirmed to fail\nwithout the fix:\n- an unreachable CCF was a silent retry;\n- an empty answer erased a stored month;\n- one refused month stopped the other month.\n\nFive minors are deferred:\n- the rate limiter is unused by the sync;\n- `bytes` counts UTF-16 units;\n- a re-auth to a different host keeps older months from the old host;\n- the probe's body read is uncapped, as Backstage's is;\n- a JSDoc block is misplaced.\n\n## Tests (local, Windows, Bun 1.4.5)\n\n- `bun run preflight:fast`: PASS.\n- New suites: carbon lines 8, view 5, isolation 4, sync 15, probe 3,\nauth 5, `cost.carbon` 5, CLI applier 4, CLI `cost carbon` 7. The CLI\ncost and connector suites pass in full.\n- `bun test packages/gateway packages/cli scripts`: 51,323 pass, 10\nfail, none in this slice's code:\n- The migration and Readwise cut-over e2e failures pass when run alone\n(a known in-process clash).\n  - `withServerListing` is the known flake.\n- The three user-MCP AD5b e2e tests fail on this machine with\n`ERR_USER_MCP_UNKNOWN_TOOL` (the scaffolded server lists no `write`\ntool). The branch touches no user-MCP code; CI's three platforms decide.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added Cloud Carbon Footprint integration to sync daily emissions and\nenergy estimates from a configured API.\n* Added `nimbus cost carbon` reports with provider and service\nbreakdowns for 7-, 30-, or 90-day periods, in text or JSON.\n* **Improvements**\n  * Carbon estimates are kept separate from monetary cost views.\n* Added API address validation and reporting for unavailable or\nincomplete data.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-02T08:09:49Z",
+          "tree_id": "fdd59065cdd93e3882dc0ddf738e116028354d46",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2a5c64f9165199fcf0cca80957f327189f409d63"
+        },
+        "date": 1796199480897,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 209.18117855000037,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.75329930000407,
             "unit": "ms"
           }
         ]
