@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { CCF_SOURCE, ccfCarbonLines } from "./carbon-lines.ts";
 import { type CarbonViewInput, carbonView } from "./carbon-view.ts";
 import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
-import { WATERSHED_SOURCE } from "./watershed-export.ts";
 import type { CostLine } from "./cost-line.ts";
+import { WATERSHED_SOURCE } from "./watershed-export.ts";
 
 const NOW = Date.UTC(2026, 10, 20, 9);
 const RANGE = { fromDay: "2026-11-01", toDay: "2026-11-30", label: "last 30 days" };
