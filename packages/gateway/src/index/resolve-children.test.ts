@@ -3,7 +3,13 @@ import { describe, expect, test } from "bun:test";
 import { resolvePrSubject } from "../agents/_lib/pr-subject.ts";
 import { handlePrereviewRead } from "../ipc/http-server/prereview-read.ts";
 import { createSeededTokenVault } from "../ipc/test-token-vault.ts";
-import { NOW, prUrl, seedDb, seedGithubPr } from "../prreview/__fixtures__/prereview-seed.ts";
+import {
+  NOW,
+  OWNER_PERSON_ID,
+  prUrl,
+  seedDb,
+  seedGithubPr,
+} from "../prreview/__fixtures__/prereview-seed.ts";
 import { buildPrereviewBrief } from "../prreview/prreview-build.ts";
 import { upsertIndexedItem } from "./item-store.ts";
 import { RESOLVE_CANDIDATE_CAP, resolveItemByUrl } from "./resolve-by-url.ts";
@@ -64,7 +70,7 @@ describe("a pull request with review and comment children still resolves", () =>
 
   test("buildPrereviewBrief targets the pull request", () => {
     const { db, prId } = seeded();
-    const b = buildPrereviewBrief(db, PR, NOW);
+    const b = buildPrereviewBrief(db, PR, NOW, OWNER_PERSON_ID);
     expect(b.target.itemId).toBe(prId);
     expect(b.target.number).toBe(7);
   });

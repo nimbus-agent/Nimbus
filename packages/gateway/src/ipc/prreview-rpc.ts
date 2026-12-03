@@ -30,6 +30,8 @@ export class PrereviewRpcError extends Error {
 export interface PrereviewRpcCtx {
   readonly db: Database;
   readonly now: () => number;
+  /** The owner's person id (`prreview/prreview-owner.ts`); the brief quotes only that person's reviews. */
+  readonly resolveOwner: () => Promise<string | null>;
 }
 
 export type PrereviewCaller = { readonly kind: ClientKind };
@@ -57,10 +59,11 @@ function urlOf(raw: unknown): string {
   return url.trim();
 }
 
-function run(ctx: PrereviewRpcCtx, raw: unknown): PrereviewResult {
+async function run(ctx: PrereviewRpcCtx, raw: unknown): Promise<PrereviewResult> {
   const url = urlOf(raw);
+  const owner = await ctx.resolveOwner();
   try {
-    const brief = buildPrereviewBrief(ctx.db, url, ctx.now());
+    const brief = buildPrereviewBrief(ctx.db, url, ctx.now(), owner);
     return { markdown: `${renderPrereview(brief)}\n`, brief };
   } catch (e) {
     if (e instanceof PrereviewError) throw new PrereviewRpcError(-32602, e.message);

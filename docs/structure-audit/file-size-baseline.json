@@ -165,7 +165,7 @@
     "packages/gateway/src/connectors/filesystem-v2-sync.ts": 1001,
     "packages/gateway/src/connectors/flagsmith-sync.test.ts": 554,
     "packages/gateway/src/connectors/github-sync.test.ts": 918,
-    "packages/gateway/src/connectors/github-sync.ts": 1194,
+    "packages/gateway/src/connectors/github-sync.ts": 1142,
     "packages/gateway/src/connectors/gmail-sync.test.ts": 915,
     "packages/gateway/src/connectors/google-calendar-sync.test.ts": 663,
     "packages/gateway/src/connectors/google-drive-sync.ts": 720,

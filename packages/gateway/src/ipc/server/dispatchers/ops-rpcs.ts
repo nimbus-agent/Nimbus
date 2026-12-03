@@ -1,4 +1,5 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
+import { resolvePrereviewOwner } from "../../../prreview/prreview-owner.ts";
 import { isOwnerReadKind } from "../../_lib/owner-kinds.ts";
 import { BriefingRpcError, dispatchBriefingRpc } from "../../briefing-rpc.ts";
 import { CostRpcError, dispatchCostRpc } from "../../cost-rpc.ts";
@@ -448,7 +449,11 @@ export async function tryDispatchPrereviewRpc(
     const out = await dispatchPrereviewRpc(
       method,
       params,
-      { db, now: () => Date.now() },
+      {
+        db,
+        now: () => Date.now(),
+        resolveOwner: () => resolvePrereviewOwner(db, ctx.options.configDir),
+      },
       { kind: ctx.getClientKind(clientId) },
     );
     if (out.kind === "hit") return out.value;

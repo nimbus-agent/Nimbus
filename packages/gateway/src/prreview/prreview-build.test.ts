@@ -4,6 +4,7 @@ import { upsertIndexedItem } from "../index/item-store.ts";
 import {
   DAY,
   NOW,
+  OWNER_PERSON_ID,
   prUrl,
   seedBitbucketPr,
   seedDb,
@@ -157,7 +158,7 @@ describe("coChangesForArea specificity", () => {
 describe("buildPrereviewBrief", () => {
   test("co-change finding, examples, history count, size", () => {
     const db = standardRepo();
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.kind).toBe("pr_prereview");
     expect(b.target.number).toBe(TARGET);
     expect(b.target.files).toEqual(["src/index/schema.ts"]);
@@ -175,7 +176,7 @@ describe("buildPrereviewBrief", () => {
     seedGithubPr(db, { number: 52, repo: "acme/other", files: ["src/index/a.ts"] });
     seedGithubPr(db, { number: 53, files: null });
     seedGithubPr(db, { number: 54, files: ["src/index/a.ts"], truncated: true });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.counts.historyUsed).toBe(5);
     expect(b.counts.historyNoCoverage).toBe(1);
     expect(b.counts.historyTruncated).toBe(1);
@@ -210,7 +211,7 @@ describe("buildPrereviewBrief", () => {
       state: "COMMENTED",
       body: "other repo",
     });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.reviewNotes?.map((n) => [n.pr.title, n.state])).toEqual([
       ["Past 2", "COMMENTED"],
       ["Past 1", "CHANGES_REQUESTED"],
@@ -237,20 +238,22 @@ describe("buildPrereviewBrief", () => {
         daysAgo: 1,
       });
     }
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.counts.reviewsMatched).toBe(1);
   });
 
   test("a PR the owner reviewed still resolves (a review row has no resolve key of its own)", () => {
     const db = standardRepo();
     seedReview(db, { prNumber: TARGET, reviewId: 9, state: "COMMENTED", body: "x" });
-    expect(buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW).target.number).toBe(TARGET);
+    expect(
+      buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID).target.number,
+    ).toBe(TARGET);
   });
 
   test("a target with no file list gets no lanes and a gap naming the sync", () => {
     const db = standardRepo();
     seedGithubPr(db, { number: 200, merged: false, files: null });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", 200), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", 200), NOW, OWNER_PERSON_ID);
     expect(b.target.filesCovered).toBe(false);
     expect(b.coChanges).toEqual([]);
     const g = b.gaps.find((x) => x.detail.includes("changed files are not in the index"));
@@ -260,7 +263,7 @@ describe("buildPrereviewBrief", () => {
   test("a truncated target file list is disclosed with both counts", () => {
     const db = standardRepo();
     seedGithubPr(db, { number: 201, merged: false, files: ["src/index/a.ts"], truncated: true });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", 201), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", 201), NOW, OWNER_PERSON_ID);
     expect(b.target.filesTruncated).toBe(true);
     expect(b.gaps.map((g) => g.detail).join("\n")).toContain("(1 of 51 files stored)");
   });
@@ -278,7 +281,7 @@ describe("buildPrereviewBrief", () => {
       ...Array.from({ length: AREAS_MAX }, (_, i) => `z${String(i)}/f.ts`),
     ];
     seedGithubPr(db, { number: TARGET, merged: false, files: targetFiles });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     const text = b.gaps.map((g) => g.detail).join("\n");
     expect(b.coChanges).toHaveLength(FINDINGS_MAX);
     expect(b.counts.findingsCut).toBe(2);
@@ -294,7 +297,12 @@ describe("buildPrereviewBrief", () => {
   test("a GitLab MR gets the co-change lane but no review lane, with a gap", () => {
     const db = seedDb();
     const id = seedGitlabMr(db, 7, ["src/a.ts"]);
-    const b = buildPrereviewBrief(db, "https://gitlab.com/acme/app/-/merge_requests/7", NOW);
+    const b = buildPrereviewBrief(
+      db,
+      "https://gitlab.com/acme/app/-/merge_requests/7",
+      NOW,
+      OWNER_PERSON_ID,
+    );
     expect(b.target.itemId).toBe(id);
     expect(b.reviewNotes).toBeNull();
     expect(b.gaps.some((g) => g.detail.startsWith("No review data is indexed for gitlab"))).toBe(
@@ -307,7 +315,7 @@ describe("buildPrereviewBrief", () => {
     seedReview(db, { prNumber: 300, reviewId: 1, state: "COMMENTED", body: "x" });
     const reason = (u: string): string => {
       try {
-        buildPrereviewBrief(db, u, NOW);
+        buildPrereviewBrief(db, u, NOW, OWNER_PERSON_ID);
         return "none";
       } catch (e) {
         return e instanceof PrereviewError ? e.reason : "other";
@@ -335,7 +343,9 @@ describe("buildPrereviewBrief", () => {
       metadata: {},
       syncedAt: NOW,
     });
-    expect(() => buildPrereviewBrief(db, prUrl("acme/app", 400), NOW)).toThrow(PrereviewError);
+    expect(() => buildPrereviewBrief(db, prUrl("acme/app", 400), NOW, OWNER_PERSON_ID)).toThrow(
+      PrereviewError,
+    );
   });
   test("one companion shared by two areas is reported once, at its strongest", () => {
     const db = seedDb();
@@ -346,7 +356,7 @@ describe("buildPrereviewBrief", () => {
       });
     }
     seedGithubPr(db, { number: TARGET, merged: false, files: ["a/x.ts", "b/y.ts"] });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.coChanges.filter((c) => c.companion === "CHANGELOG.md")).toHaveLength(1);
   });
 
@@ -362,7 +372,7 @@ describe("buildPrereviewBrief", () => {
       });
     }
     seedReview(db, { prNumber: 2, reviewId: 50, state: "COMMENTED", body: "other", daysAgo: 30 });
-    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW);
+    const b = buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW, OWNER_PERSON_ID);
     expect(b.reviewNotes?.filter((n) => n.pr.title === "Past 1")).toHaveLength(REVIEWS_PER_PR);
     expect(b.reviewNotes?.some((n) => n.pr.title === "Past 2")).toBe(true);
     expect(b.counts.reviewsMatched).toBe(REVIEWS_PER_PR + 3);
@@ -372,7 +382,12 @@ describe("buildPrereviewBrief", () => {
     const db = seedDb();
     for (let i = 1; i <= 4; i++) seedBitbucketPr(db, i, "MERGED", ["src/a.ts", "docs/a.md"]);
     seedBitbucketPr(db, 9, "OPEN", ["src/a.ts"]);
-    const b = buildPrereviewBrief(db, "https://bitbucket.org/acme/app/pull-requests/9", NOW);
+    const b = buildPrereviewBrief(
+      db,
+      "https://bitbucket.org/acme/app/pull-requests/9",
+      NOW,
+      OWNER_PERSON_ID,
+    );
     expect(b.counts.historyUsed).toBe(4);
     expect(b.coChanges.map((c) => c.companion)).toEqual(["docs/a.md"]);
     expect(b.gaps.map((g) => g.detail).join("\n")).toContain("Bitbucket records no merge time");

@@ -15,6 +15,8 @@ import { recordPrChangedFiles } from "../../prfiles/pr-changed-file-store.ts";
  */
 
 export const NOW = Date.UTC(2026, 10, 19, 12, 0, 0);
+/** The owner's person id: `seedReview`'s default author, and what a test passes as the brief's owner. */
+export const OWNER_PERSON_ID = "person:owner";
 export const DAY = 86_400_000;
 
 export function seedDb(): Database {
@@ -112,8 +114,9 @@ export function seedGitlabMr(db: Database, n: number, files: readonly string[]):
 }
 
 /**
- * A review in the shape `github-sync.ts` `upsertReview` writes (the owner's own review), linked to its pull
- * request through `parentItemId` as every review row is from V113 on, so it carries no resolve key.
+ * A review in the shape `connectors/_lib/github/reviews.ts` `upsertReview` writes, linked to its pull request
+ * through `parentItemId` as every review row is from V113 on, so it carries no resolve key. Its author is the
+ * owner unless `authorId` says otherwise (`null` is a review whose author did not resolve).
  */
 export function seedReview(
   db: Database,
@@ -124,6 +127,7 @@ export function seedReview(
     readonly state: string;
     readonly body: string;
     readonly daysAgo?: number;
+    readonly authorId?: string | null;
   },
 ): void {
   const repo = r.repo ?? "acme/app";
@@ -137,6 +141,7 @@ export function seedReview(
     canonicalUrl: `${prUrl(repo, r.prNumber)}#pullrequestreview-${String(r.reviewId)}`,
     modifiedAt: NOW - (r.daysAgo ?? 5) * DAY,
     metadata: { repo, pr_number: r.prNumber, review_id: r.reviewId, state: r.state },
+    authorId: r.authorId === undefined ? OWNER_PERSON_ID : r.authorId,
     syncedAt: NOW,
     parentItemId: itemPrimaryKey("github", `${repo}#${String(r.prNumber)}`),
   });

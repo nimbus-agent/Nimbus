@@ -351,10 +351,11 @@ function reviewLane(
   db: Database,
   repo: string,
   cohort: readonly HistoryPr[],
+  ownerPersonId: string | null,
 ): { reviewNotes: PrereviewReviewNote[]; reviewTerms: PrereviewTerm[]; matched: number } {
   const byNumber = new Map<number, PrereviewPrRef>();
   for (const p of cohort) if (p.number !== null) byNumber.set(p.number, p.ref);
-  const notes = reviewsFor(db, repo, byNumber);
+  const notes = reviewsFor(db, repo, byNumber, ownerPersonId);
   const perPr = new Map<string, number>();
   const reviewNotes = notes
     .filter((n) => {
@@ -370,9 +371,17 @@ function reviewLane(
   };
 }
 
-/** Builds the pre-review brief for `url`. Throws {@link PrereviewError} when the URL is not an indexed PR. */
+/**
+ * Builds the pre-review brief for `url`. Throws {@link PrereviewError} when the URL is not an indexed PR.
+ * `ownerPersonId` scopes the review notes to the owner's own reviews; null (unresolved) quotes none.
+ */
 // lane-census: scope=pr service=github,gitlab,bitbucket
-export function buildPrereviewBrief(db: Database, url: string, nowMs: number): PrereviewBrief {
+export function buildPrereviewBrief(
+  db: Database,
+  url: string,
+  nowMs: number,
+  ownerPersonId: string | null,
+): PrereviewBrief {
   const row = resolveTarget(db, url);
   const meta = parseMeta(row.metadata);
   const repo = strOrNull(meta["repo"]) ?? "";
@@ -403,7 +412,7 @@ export function buildPrereviewBrief(db: Database, url: string, nowMs: number): P
 
   const reviews =
     row.service === "github"
-      ? reviewLane(db, repo, cohort)
+      ? reviewLane(db, repo, cohort, ownerPersonId)
       : { reviewNotes: null, reviewTerms: [], matched: 0 };
   const size = sizeOf(meta, cohort);
   const gaps = prereviewGaps({
