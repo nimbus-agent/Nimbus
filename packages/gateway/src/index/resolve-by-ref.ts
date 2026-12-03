@@ -119,6 +119,12 @@ function respond(rows: Row[]): RefResolveResponse {
   return match === undefined ? { found: false } : { found: true, match, candidates };
 }
 
+/** The branch query for each type, with and without a `service` filter. */
+const BRANCH_SQL = {
+  pr: { anyService: BRANCH_SQL_PR_ANY_SERVICE, oneService: BRANCH_SQL_PR },
+  ci_run: { anyService: BRANCH_SQL_CI_ANY_SERVICE, oneService: BRANCH_SQL_CI },
+} as const;
+
 /**
  * Items on one repo's branch. `pr` ranks an `open` PR first (a branch usually has one live PR and
  * several closed ones), then newest, then id; `ci_run` is newest first. `service` is required by
@@ -130,14 +136,7 @@ export function resolveItemsByBranch(
 ): RefResolveResponse {
   const base = [q.repo, q.branch];
   const withSvc = q.service === undefined ? base : [...base, q.service];
-  const sql =
-    q.type === "pr"
-      ? q.service === undefined
-        ? BRANCH_SQL_PR_ANY_SERVICE
-        : BRANCH_SQL_PR
-      : q.service === undefined
-        ? BRANCH_SQL_CI_ANY_SERVICE
-        : BRANCH_SQL_CI;
+  const sql = BRANCH_SQL[q.type][q.service === undefined ? "anyService" : "oneService"];
   return respond(db.query(sql).all(...withSvc, RESOLVE_CANDIDATE_CAP) as Row[]);
 }
 

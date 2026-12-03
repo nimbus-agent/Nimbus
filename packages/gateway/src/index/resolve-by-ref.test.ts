@@ -69,7 +69,7 @@ describe("resolveItemsByBranch", () => {
     expect(out.found).toBe(true);
     if (out.found) {
       expect(out.match.state).toBe("open");
-      expect(out.candidates.length).toBe(5);
+      expect(out.candidates).toHaveLength(5);
       expect(out.candidates[0]?.id).toBe("open");
     }
   });

@@ -84,22 +84,36 @@ function parseResolve(raw: unknown): ResolveParams {
     throw invalid(m, 'type must be "pr" or "ci_run"');
   }
 
-  if (forms[0] === "url") {
-    for (const k of ["service", "repo", "type"]) {
-      if (p[k] !== undefined) throw invalid(m, `${k} does not apply to a url lookup`);
-    }
-    return { form: "url", url: str(m, p, "url") };
-  }
+  if (forms[0] === "url") return parseUrlForm(m, p);
+  if (forms[0] === "number") return parseNumberForm(m, p, type);
+  return parseBranchForm(m, p, type);
+}
 
-  if (forms[0] === "number") {
-    if (type === "ci_run") throw invalid(m, "a number lookup is for pull requests only");
-    const n = p["number"];
-    if (typeof n !== "number" || !Number.isInteger(n) || n <= 0) {
-      throw invalid(m, "number must be a positive integer");
-    }
-    return { form: "number", service: str(m, p, "service"), repo: str(m, p, "repo"), number: n };
+function parseUrlForm(m: string, p: Record<string, unknown>): ResolveParams {
+  for (const k of ["service", "repo", "type"]) {
+    if (p[k] !== undefined) throw invalid(m, `${k} does not apply to a url lookup`);
   }
+  return { form: "url", url: str(m, p, "url") };
+}
 
+function parseNumberForm(
+  m: string,
+  p: Record<string, unknown>,
+  type: "pr" | "ci_run" | undefined,
+): ResolveParams {
+  if (type === "ci_run") throw invalid(m, "a number lookup is for pull requests only");
+  const n = p["number"];
+  if (typeof n !== "number" || !Number.isInteger(n) || n <= 0) {
+    throw invalid(m, "number must be a positive integer");
+  }
+  return { form: "number", service: str(m, p, "service"), repo: str(m, p, "repo"), number: n };
+}
+
+function parseBranchForm(
+  m: string,
+  p: Record<string, unknown>,
+  type: "pr" | "ci_run" | undefined,
+): ResolveParams {
   let branch = str(m, p, "branch");
   if (branch.startsWith(REFS_HEADS)) branch = branch.slice(REFS_HEADS.length);
   if (branch.trim() === "") throw invalid(m, "branch must not be empty");
