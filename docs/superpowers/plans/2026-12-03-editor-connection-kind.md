@@ -60,6 +60,7 @@
 ### Task 1: The kind, the shared tables, and I63's first rows
 
 **Files:**
+
 - Create: `packages/gateway/src/ipc/_lib/owner-kinds.ts`, `packages/gateway/src/ipc/_lib/owner-kinds.test.ts`, `packages/gateway/src/security-invariants/i63-editor-kind.test.ts`
 - Modify:
   - `packages/gateway/src/ipc/server/client-kind.ts` (union, `RECOGNISED`, header comment)
@@ -72,6 +73,7 @@
   - the invariant ceiling, I62 → I63, on every surface `bun run audit:status-drift` reads: `CLAUDE.md`, `GEMINI.md`, `.claude/commands/nimbus-security-invariants.md` and the others the audit names
 
 **Interfaces:**
+
 - Produces, in `ipc/_lib/owner-kinds.ts`:
   - `export const OWNER_WRITE_BY_KIND: Readonly<Record<ClientKind, boolean>>`
   - `export const OWNER_READ_BY_KIND: Readonly<Record<ClientKind, boolean>>`
@@ -117,6 +119,7 @@ Steps:
 ### Task 2: Sort the incident, prreview, items and handoff call sites
 
 **Files:**
+
 - Modify:
   - `packages/gateway/src/ipc/incident-rpc.ts`
   - `ipc/incident-update-rpc.ts`
@@ -128,6 +131,7 @@ Steps:
   - `security-invariants/i63-editor-kind.test.ts`
 
 **Interfaces:**
+
 - Consumes `isOwnerReadKind` and `isOwnerWriteKind` (Task 1).
 - Produces, in `incident-rpc.ts`:
   - `isOwnerKind`, unchanged meaning (now `= isOwnerWriteKind`);
@@ -161,6 +165,7 @@ Steps:
 ### Task 3: Replace the local owner copies
 
 **Files:**
+
 - Modify:
   - `packages/gateway/src/ipc/cost-views-rpc.ts`, and its users `cost-carbon-rpc.ts`, `cost-report-rpc.ts` and `cost-why-rpc.ts` (only if they hold their own check)
   - `ipc/audit-rpc.ts` (`PROOF_KINDS`)
@@ -174,6 +179,7 @@ Steps:
 - Create: `scripts/structure-audit/owner-kind-drift.test.ts` (the drift guard)
 
 **Interfaces:**
+
 - Consumes `isOwnerReadKind` and `isOwnerWriteKind` (Task 1).
 - `memoryOf(ctx, kind)` gains a third parameter, `access: "read" | "write"`. `memory.list` passes `"read"` and `memory.forget` passes `"write"`.
 
@@ -209,6 +215,7 @@ Steps:
 ### Task 4: Approvals and the captures action branches
 
 **Files:**
+
 - Modify:
   - `packages/gateway/src/mcp-sink/capture-client-policy.ts`: add `APPROVAL_READ_BY_KIND` and `ACTION_DECIDER_BY_KIND`
   - `ipc/approvals-rpc.ts`
@@ -218,6 +225,7 @@ Steps:
   - `security-invariants/i63-editor-kind.test.ts`
 
 **Interfaces:**
+
 - Produces, in `capture-client-policy.ts`:
   - `export const APPROVAL_READ_BY_KIND: Readonly<Record<ClientKind, boolean>>`, true for `cli`, `ui` and `editor`;
   - `export const ACTION_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>>`, true exactly where `CAPTURE_ROLE_BY_KIND` is `"owner"` except `editor`, i.e. `cli`, `ui` and `unknown`.
@@ -247,6 +255,7 @@ Steps:
 ### Task 5: Docs and the full gate
 
 **Files:**
+
 - Modify:
   - `docs/roadmap.md`: the Phase 8.5 row for the `editor` kind (tick it, add the stated bounds, add "the typed client release that declares the kind ships separately"), and the status line
   - `docs/CHANGELOG.md`: a 2026-12-03 entry, in the house shape (What you can do now / How it holds / Stated bounds)
