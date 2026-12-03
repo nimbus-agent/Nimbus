@@ -126,13 +126,16 @@ describe.skipIf(process.platform !== "win32")("publishProofKey (Windows)", () =>
     const a = ready();
     // A separate process opens the old key file, says so, and holds it until the first rename
     // has failed against it (the release file), so the hold cannot end before the rename runs.
-    // Its own 10 s deadline ends it if no release ever comes.
+    // Its own 10 s deadline ends it if no release ever comes. The paths travel as arguments, never
+    // inside the script's source.
     const release = join(root, "release-holder");
     const holder = Bun.spawn(
       [
         process.execPath,
         "-e",
-        `const fs=require("node:fs");const fd=fs.openSync(${JSON.stringify(a.path)},"r");process.stdout.write("held\\n");const end=Date.now()+10000;const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})||Date.now()>end){clearInterval(t);fs.closeSync(fd);process.exit(0)}},5);`,
+        'const fs=require("node:fs");const [,key,release]=process.argv;const fd=fs.openSync(key,"r");process.stdout.write("held\\n");const end=Date.now()+10000;const t=setInterval(()=>{if(fs.existsSync(release)||Date.now()>end){clearInterval(t);fs.closeSync(fd);process.exit(0)}},5);',
+        a.path,
+        release,
       ],
       { stdout: "pipe", stderr: "inherit" },
     );

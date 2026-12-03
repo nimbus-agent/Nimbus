@@ -1,20 +1,18 @@
 /**
  * The proven local channel end to end: the CLI's real `ProvingIpcClient` against a real gateway
- * process (design `2026-12-02-ipc-secret-channel-design.md` §5). Lives under `scripts/` because it
- * needs both halves, and neither package may import the other.
+ * process (design `2026-12-02-ipc-secret-channel-design.md` §5). A test may cross the package
+ * boundary; it lives in the gateway E2E tree because a real gateway needs the Linux keyring that
+ * only the E2E job's D-Bus wrapper provides.
  */
 import { describe, expect, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { proofKeyFileName } from "../../packages/cli/src/lib/ipc-proof/proof-crypto.ts";
+import { proofKeyFileName } from "../../../cli/src/lib/ipc-proof/proof-crypto.ts";
 import {
   GatewayProofError,
   ProvingIpcClient,
-} from "../../packages/cli/src/lib/ipc-proof/proving-ipc-client-impl.ts";
-import {
-  startRealGateway,
-  TEST_TIMEOUT_MS,
-} from "../../packages/gateway/test/e2e/_fixtures/real-gateway-client.ts";
+} from "../../../cli/src/lib/ipc-proof/proving-ipc-client-impl.ts";
+import { startRealGateway, TEST_TIMEOUT_MS } from "./_fixtures/real-gateway-client.ts";
 
 describe("proven local channel over a real gateway", () => {
   test(
