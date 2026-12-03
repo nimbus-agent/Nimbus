@@ -16,7 +16,7 @@ import { SECRET_IPC_METHODS as GATEWAY_METHODS } from "../../packages/gateway/sr
 describe("IPC proof parity (CLI copy vs gateway)", () => {
   test("the secret-method lists are equal", () => {
     expect([...CLI_METHODS].sort()).toEqual([...GATEWAY_METHODS].sort());
-    expect(GATEWAY_METHODS.size).toBe(10);
+    expect(GATEWAY_METHODS.size).toBe(13);
   });
 
   test("labels are equal", () => {

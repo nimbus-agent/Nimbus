@@ -154,8 +154,8 @@ fn a_key_file_with_a_trailing_newline_is_unreadable() {
 }
 
 #[test]
-fn the_secret_methods_are_the_gateways_ten_sorted_and_never_the_handshake() {
-    assert_eq!(SECRET_IPC_METHODS.len(), 10);
+fn the_secret_methods_are_the_gateways_thirteen_sorted_and_never_the_handshake() {
+    assert_eq!(SECRET_IPC_METHODS.len(), 13);
     let mut sorted = SECRET_IPC_METHODS.to_vec();
     sorted.sort_unstable();
     sorted.dedup();
