@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796321193211,
+  "lastUpdate": 1796326225161,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ce21b871aa992b2c806f0d32f658c2de858371d8",
-          "message": "test(toolgen): retry temp-dir cleanup so a Windows EBUSY cannot replace the result (#1663)\n\n## Why\n\n`main`'s Windows `Unit + Coverage` leg has been red on its last two CI\nruns (`be534a0e`, `2714c574`), and the Windows PR leg fails the same way\n(it blocks #1662). Every failure has the same shape. A toolgen\nintegration test's cleanup calls `rmSync` on its temp dir right after\nthe sandboxed tool child exits, and Windows releases the child's handles\non that dir a moment later:\n\n```\nEBUSY: resource busy or locked, rm 'C:\\Users\\RUNNER~1\\AppData\\Local\\Temp\\nimbus-toolgen-e2e-rawfetch-…'\n(fail) toolgen drafting end to end > a body calling raw fetch() is blocked at the OS …\n```\n\nThe test's own assertions pass. The cleanup throw REPLACES the outcome.\n\n## Fix\n\nA test helper, `packages/gateway/test/helpers/rm-dir-with-retry.ts`\n(`rmDirWithRetry`), removes a dir recursively and retries on `EBUSY` /\n`EPERM` / `ENOTEMPTY`: 20 attempts, 100 ms apart. Any other error, or\nthe last failed attempt, is rethrown unchanged. All 10 cleanup calls\nunder `packages/gateway/test/integration/toolgen/` use it. Test-only\nchange: no source, no behaviour.\n\n**The loop has to be ours: Bun's recursive `rmSync` ignores `maxRetries`\n/ `retryDelay`.** This PR's first commit used those options, and they\ndid nothing. CodeRabbit caught it, and I measured it on Windows: with `{\nrecursive: true, force: true, maxRetries: 30, retryDelay: 100 }`,\n`rmSync` still fails `EBUSY` in about 1 ms while another process holds a\nfile under the dir.\n\n## Verified\n\n- `rm-dir-with-retry.test.ts` tests the retry, rethrow and give-up paths\nwith an injected remove. A Windows-only case makes a separate PowerShell\nprocess hold a file open with no share-delete for ~1.5 s. It first\nasserts the premise (a bare `rmSync` with retry options throws), then\nthat `rmDirWithRetry` outlasts the lock and the dir is gone. That case\nruns on this PR's Windows leg.\n- On Windows 11 with a freshly built `nimbus-sandbox-helper.exe`: the\ntoolgen suite plus the helper test pass 19/19. `typecheck:tests` reports\n0 new errors.\n\n## Found, not fixed here\n\nAbout 15 other sites pass `maxRetries` to a recursive `rmSync` and get\nno retry, for the same reason. One is **production code**:\n`packages/cli/src/commands/demo.ts:65`, the `nimbus demo` root cleanup.\nThe rest are test cleanups (`demo-tour`, `demo-root-isolation`, `wow`,\nseveral `demo-rpc` / `oncall-push` tests, two connector integration\ntests, three CLI tests). None is failing today, and the production one\ndeserves its own change, so they are left for a follow-up. The many\n`maxRetries: 0` sites are unaffected: they want fail-fast, which is what\nthey get.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Improved reliability of temporary-directory cleanup across\ntool-generation integration tests by retrying removal when the\nfilesystem is temporarily busy.\n* Added coverage for successful cleanup after transient errors,\nimmediate handling of permission errors, and cleanup when a directory is\nlocked on Windows.\n* Persistent cleanup failures continue to be reported rather than\nsilently ignored.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T05:59:15Z",
-          "tree_id": "bb047484b498dc6ec39e42c38a9829ce25302a67",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ce21b871aa992b2c806f0d32f658c2de858371d8"
-        },
-        "date": 1792131072393,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.81685689999904,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.8176782999988,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.23461155000078,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a82b2dd9b4f826310826d98555f380d4a7b8c46b",
+          "message": "feat(gateway): an editor connection kind that reads the owner's views and approves nothing (I63) (#2303)\n\n## Summary\n\nPhase 8.5 (Contextual Surfaces), slice 2: an `editor` connection kind,\nso the VS Code extension can stop connecting undeclared. A connection\nthat declares `editor` (`session.declareKind`) is **served the owner's\nreads** and **refused every owner-only write and approval**. These rules\nare a new security invariant, **I63**.\n\n- **Served:**\n- incident records, the pre-review brief, `items.fetch`, the handoff's\nincident records;\n  - cost views, the audit proof and replay, `iac.driftLatest`;\n- `memory.list`, workflow sources, the approvals queue\n(`approvals.list`/`get`), `captures.list`/`get`.\n- **Refused:**\n- incident actions and synthesis, including postmortem synthesis, which\nis refused before any database read;\n- `workflow.export`/`import`, setting a schedule, `scheduling.*`,\n`memory.forget`, `iac.driftCheck`/`acceptDrift`;\n- `approvals.approve`/`decline`, and\n`captures.accept`/`reject`/`revoke`/`purge` for every row kind.\n\nEvery check comes before any read, claim or state write. Error codes are\nunchanged; only messages changed.\n\n### How it holds\n\n- **Two total per-kind tables** in `ipc/_lib/owner-kinds.ts`:\n`OWNER_READ_BY_KIND` (cli, ui, editor) and `OWNER_WRITE_BY_KIND` (cli,\nui).\n- **Two more in `mcp-sink/capture-client-policy.ts`:**\n`APPROVAL_READ_BY_KIND` and `CAPTURE_DECIDER_BY_KIND`. These replace\nevery local \"cli or ui\" owner check.\n- **A drift-guard test** (`ipc/_lib/owner-kinds-drift.test.ts`) fails on\nany new local `cli`/`ui` owner pairing.\n- **`editor` rows in every existing total per-kind table:**\n  - capture role \"owner\" (for reading);\n  - approver `false`;\n  - user-MCP offer `true`;\n  - connector-write and computer-use offers `false`;\n  - egress-bearing `null`;\n  - owner-scoped on-call `true`.\n- **Triple rule:** I63's statement, wiring and tests\n(`security-invariants/i63-editor-kind*.test.ts`) land together in each\ncommit. I28 and AD2 are amended. The ceiling moves to I1–I63.\n- **No change for `cli`, `ui`, `mcp` or `unknown`.** That includes\n`unknown`'s existing capture-gate bound.\n\n### Decisions worth checking\n\n- **`workflow.export` is a write.** It creates the owner's share key on\nfirst use and returns a bundle signed with it. The spec first listed it\nas a read.\n- **`captures.*` is read-only for `editor`.** The spec's \"accepting a\nplain note is not an approval\" exception rested on a false premise:\nnotes land `live`, never `proposed`. So it would have let `editor`\ndecide the agent's decision, term and link proposals.\n- **Two pairings the spec missed, found by the drift guard:**\n- The free/busy approval in `federation/schedule-consent-broker.ts` is a\nwrite, so an `editor` approval counts as a decline.\n  - `iac.driftLatest` and `audit.replay` are reads.\n- **`incident.updateQueue` stays a read.** It prunes queue files whose\nrecord was erased, as `ui` already does.\n\n### Stated bounds\n\n- The kind is self-declared, a claim on the user-only socket and not\nproof.\n- The editor's onward-to-model briefs are not ledgered (egress-bearing\n`null`).\n- Methods gated for no kind stay open to `editor`, exactly as to\n`unknown`: `workflow.save` without a schedule, `workflow.delete`,\n`workflow.run` and the connector mutations.\n- `unknown` keeps its existing capture-gate bound.\n- The typed client release that declares the kind (`@nimbus-dev/client`\nwith `session.declareKind`) ships separately.\n- **Pre-existing, not changed here:** `egress.proveWindow` and\n`share.pubkey` are not kind-gated for any kind. The former signs with\nthe owner's share key and creates it on first use.\n\n### Known leftovers\n\n- Three doc sentences are stale: the spec's `isOwnerKind` line, the\nrevoke wording in the spec and I63, and a purge comment in\n`owner-verbs.ts`. None changes behaviour.\n- `mcp-sink/capture-gate.ts` is at 496 of its 500-line limit.\n\n## Test plan\n\n- [x] `bun run typecheck`\n- [x] `bun run preflight:fast` → `preflight PASSED` (after rebase onto\n`main`)\n- [x] `bun test src/security-invariants/ src/ipc/_lib` → 797 pass, 0\nfail (after rebase)\n- [x] `bun run lint`: only the 3 pre-existing Biome infos in untouched\nfiles\n- [x] `bun run test` on the pre-rebase head: 53,069 tests, 10 failures,\nall pre-existing on Windows (9 toolgen `ERR_TOOLGEN_SANDBOX_DEGRADED`\nand the `withServerListing` suite-order leak)\n- [ ] CI on Ubuntu, macOS and Windows, including `audit:coverage-floor`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGjmta6tb75RhmJcDT\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an editor connection kind with access to designated owner-scoped\nreads, including incident, cost, audit, memory, and approval\ninformation.\n* **Access Controls**\n* Editor connections remain unable to perform owner-only writes, approve\nor decline requests, make capture decisions, or manage schedules and\nworkflows.\\\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T19:23:30Z",
+          "tree_id": "e16d6e8efcd220d4584c5c29d699e4d60f663590",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a82b2dd9b4f826310826d98555f380d4a7b8c46b"
+        },
+        "date": 1796326220975,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 175.80504795000084,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 171.91360384999933,
             "unit": "ms"
           }
         ]
