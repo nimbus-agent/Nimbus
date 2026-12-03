@@ -152,6 +152,22 @@ describe.skipIf(process.platform === "win32")(
       }
     });
 
+    test("a link followed by .. is judged where the dial lands", async () => {
+      const { path, server } = await listenInFolder(0o755);
+      const dir = join(path, "..");
+      const parent = join(dir, "..");
+      // <parent>/entry -> <dir>/x, so <parent>/entry/.. is <dir>: the unsafe listener's folder.
+      mkdirSync(join(dir, "x"));
+      const { symlinkSync } = await import("node:fs");
+      symlinkSync(join(dir, "x"), join(parent, "entry"));
+      try {
+        const viaLink = `${parent}/entry/../g.sock`;
+        expect(await probeSocketReachable(rawSocketClient(viaLink), 2000)).toBe(false);
+      } finally {
+        await closeServer(server);
+      }
+    });
+
     test("a listener in our own 0700 folder answers", async () => {
       const { path, server } = await listenInFolder(0o700);
       try {

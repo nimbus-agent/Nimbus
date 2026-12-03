@@ -204,6 +204,56 @@ pub fn private_socket_dir_for(socket_path: &str, os: Os, euid: u32) -> Option<St
     hit.then_some(dir)
 }
 
+/// The folder a dial to `raw` (absolute) actually reaches: the parent resolved through the OS (so a
+/// link followed by `..` lands where the kernel lands), joined with the folder's own name so a
+/// final symbolic link is still seen. A folder segment of `.` or `..` resolves whole. Falls back to
+/// `lexical` when nothing resolves, and off Unix (the paths are POSIX ones).
+fn traversed_socket_folder(raw: &str, lexical: &str) -> String {
+    if !cfg!(unix) {
+        return lexical.to_string();
+    }
+    let raw_dir = match raw.rfind('/') {
+        Some(0) | None => "/",
+        Some(i) => &raw[..i],
+    };
+    let name = raw_dir.rsplit('/').next().unwrap_or("");
+    let resolved = if matches!(name, "" | "." | "..") {
+        std::fs::canonicalize(raw_dir).map(|p| p.to_string_lossy().into_owned())
+    } else {
+        let parent = match raw_dir.rfind('/') {
+            Some(0) | None => "/",
+            Some(i) => &raw_dir[..i],
+        };
+        std::fs::canonicalize(parent).map(|p| posix_join(&p.to_string_lossy(), name))
+    };
+    resolved.unwrap_or_else(|_| lexical.to_string())
+}
+
+/// The folder to check before dialling `socket_path`, or `None`: the folder the dial actually
+/// reaches, when either it or the folder the path text names is a private-socket folder.
+pub fn socket_folder_to_check(socket_path: &str, os: Os, euid: u32) -> Option<String> {
+    if os == Os::Windows {
+        return None;
+    }
+    let raw = if socket_path.starts_with('/') {
+        socket_path.to_string()
+    } else {
+        format!(
+            "{}/{socket_path}",
+            std::env::current_dir().ok()?.to_string_lossy()
+        )
+    };
+    let named = |dir: &str| private_socket_dir_for(&format!("{dir}/s"), os, euid).is_some();
+    let lexical = private_socket_dir_for(&raw, os, euid);
+    let lexical_dir = lexical.clone().unwrap_or_else(|| {
+        let n = posix_normalize(&raw);
+        n.rfind('/')
+            .map_or("/".to_string(), |i| n[..i.max(1)].to_string())
+    });
+    let physical = traversed_socket_folder(&raw, &lexical_dir);
+    (lexical.is_some() || named(&physical)).then_some(physical)
+}
+
 /// `None` when `dir` is a private folder owned by `euid`, else why not. Checked in a fixed order
 /// (every copy agrees): a symbolic link, not a directory, owner, mode; `missing` when absent.
 #[cfg(unix)]
@@ -231,7 +281,7 @@ pub fn check_private_socket_dir(dir: &Path, euid: u32) -> Option<String> {
 /// not private. A missing folder is not refused: the dial then fails like any gateway that is not
 /// running.
 pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32) -> Option<String> {
-    let dir = private_socket_dir_for(socket_path, os, euid)?;
+    let dir = socket_folder_to_check(socket_path, os, euid)?;
     #[cfg(unix)]
     {
         let reason = check_private_socket_dir(Path::new(&dir), euid)?;

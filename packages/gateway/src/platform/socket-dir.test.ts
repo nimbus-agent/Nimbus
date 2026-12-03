@@ -24,6 +24,7 @@ import {
   fallbackDirPath,
   privateSocketDirFor,
   SocketDirUnsafeError,
+  traversedSocketFolder,
 } from "./socket-dir.ts";
 
 const env =
@@ -135,6 +136,18 @@ describe.skipIf(process.platform === "win32")("the private folder on a real file
     expect(checkPrivateSocketDir(join(root, "file"), euid)).toBe("not a directory");
     expect(checkPrivateSocketDir(join(root, "ok"), euid + 1)).toBe(`owned by uid ${euid}`);
     expect(checkPrivateSocketDir(join(root, "absent"), euid)).toBe("missing");
+  });
+
+  test("a link followed by .. is judged where the kernel lands (traversedSocketFolder)", () => {
+    // <root>/entry -> <root>/attacker/child, so <root>/entry/.. is <root>/attacker, not <root>.
+    mkdirSync(join(root, "attacker", "child"), { recursive: true });
+    symlinkSync(join(root, "attacker", "child"), join(root, "entry"));
+    const lexical = join(root, `nimbus-${euid}`);
+    expect(
+      traversedSocketFolder(`${root}/entry/../nimbus-${euid}/nimbus-gateway.sock`, lexical),
+    ).toBe(join(root, "attacker", `nimbus-${euid}`));
+    // No link: the physical folder is the lexical one.
+    expect(traversedSocketFolder(`${root}/nimbus-${euid}/s.sock`, lexical)).toBe(lexical);
   });
 
   test("ensurePrivateSocketDir creates a missing folder 0700", () => {

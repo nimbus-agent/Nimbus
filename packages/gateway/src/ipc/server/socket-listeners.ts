@@ -6,7 +6,7 @@ import { registerListener } from "../../locality/listener-registry.ts";
 import {
   effectiveUid,
   ensurePrivateSocketDir,
-  privateSocketDirFor,
+  socketFolderToCheck,
 } from "../../platform/socket-dir.ts";
 import type { ClientSession, SessionWrite } from "../session.ts";
 import type { BunSessionData } from "./options.ts";
@@ -73,7 +73,8 @@ export async function removeStaleUnixSocketIfPresent(
  */
 export function ensureListenFolderPrivate(listenPath: string, os: NodeJS.Platform): void {
   const euid = effectiveUid();
-  const dir = privateSocketDirFor(listenPath, os, euid);
+  // The folder `listen` actually reaches (a link followed by `..` resolves the kernel's way).
+  const dir = socketFolderToCheck(listenPath, os, euid);
   if (dir !== undefined) ensurePrivateSocketDir(dir, listenPath, euid);
 }
 

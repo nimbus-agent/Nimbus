@@ -6,7 +6,7 @@
  * check below is for the one CLI dial that is not an `IPCClient`, the liveness probe
  * (`socket-probe.ts`).
  */
-import { lstatSync } from "node:fs";
+import { lstatSync, readlinkSync } from "node:fs";
 import { posix } from "node:path";
 
 export type PosixPlatform = "linux" | "darwin";
@@ -73,10 +73,75 @@ export function checkPrivateSocketDir(dir: string, euid: number): string | undef
   return undefined;
 }
 
+/**
+ * `p` resolved the way the kernel walks it: each link is followed where it occurs, and `..` steps up
+ * from the REAL location reached so far. (`realpathSync`, `.native` included, normalises `..`
+ * lexically first under Bun, which is exactly the mismatch this avoids.) Throws on a missing
+ * component or a link loop.
+ */
+export function physicalPath(p: string, depth = 0): string {
+  if (depth > 40) throw new Error("ELOOP");
+  let cur = "/";
+  for (const seg of p.split("/")) {
+    if (seg === "" || seg === ".") continue;
+    if (seg === "..") {
+      cur = posix.dirname(cur);
+      continue;
+    }
+    const next = posix.join(cur, seg);
+    if (lstatSync(next).isSymbolicLink()) {
+      const target = readlinkSync(next);
+      cur = physicalPath(target.startsWith("/") ? target : `${cur}/${target}`, depth + 1);
+    } else {
+      cur = next;
+    }
+  }
+  return cur;
+}
+
+/**
+ * The folder a dial to `socketPath` actually traverses: the real path of its parent joined with the
+ * folder's own name, so a link earlier in the path followed by `..` (`/a/link/../nimbus-1000/s`)
+ * is judged where the kernel lands, not where the lexical normalisation points. The folder itself
+ * is not resolved, so a final symbolic link is still seen and refused. Falls back to `lexical`
+ * when the parent cannot be resolved (then the dial cannot reach a folder there either).
+ */
+export function traversedSocketFolder(socketPath: string, lexical: string): string {
+  const raw = socketPath.startsWith("/") ? socketPath : `${process.cwd()}/${socketPath}`;
+  const rawDir = posix.dirname(raw);
+  const name = posix.basename(rawDir);
+  try {
+    // A folder segment of `.` or `..` is no name to keep: resolve the whole folder physically.
+    if (name === "." || name === ".." || name === "") return physicalPath(rawDir);
+    return posix.join(physicalPath(posix.dirname(rawDir)), name);
+  } catch {
+    return lexical;
+  }
+}
+
+/**
+ * The folder to check before dialling `socketPath`, or `undefined` when none: the folder the dial
+ * actually reaches, when either it or the folder the path text names is a private-socket folder
+ * (`nimbus-<euid>`). Both, because a link can make the text name one folder and the dial reach the
+ * other.
+ */
+export function socketFolderToCheck(
+  socketPath: string,
+  platform: NodeJS.Platform,
+  euid: number,
+): string | undefined {
+  if (platform !== "linux" && platform !== "darwin") return undefined;
+  const lexical = posix.dirname(posix.resolve(socketPath));
+  const physical = traversedSocketFolder(socketPath, lexical);
+  const named = (dir: string): boolean =>
+    privateSocketDirFor(posix.join(dir, "s"), platform, euid) !== undefined;
+  return named(lexical) || named(physical) ? physical : undefined;
+}
+
 /** True when `socketPath` sits in a private-socket folder that exists but is not private. */
 export function socketFolderUnsafe(socketPath: string, platform: NodeJS.Platform): boolean {
   const euid = effectiveUid();
-  const dir = privateSocketDirFor(socketPath, platform, euid);
+  const dir = socketFolderToCheck(socketPath, platform, euid);
   if (dir === undefined) return false;
   const reason = checkPrivateSocketDir(dir, euid);
   return reason !== undefined && reason !== "missing";

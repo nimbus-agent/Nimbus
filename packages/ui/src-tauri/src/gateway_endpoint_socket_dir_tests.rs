@@ -198,3 +198,32 @@ fn a_refused_dial_is_logged_once_per_distinct_message() {
     last = None;
     assert!(log_refusal_once(&other, &mut last));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_followed_by_dotdot_is_judged_where_the_dial_lands() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let root = temp_data_dir("s5-link");
+    let euid = current_euid();
+    // <root>/entry -> <root>/attacker/child, so <root>/entry/.. is <root>/attacker.
+    std::fs::create_dir_all(root.join("attacker").join("child")).expect("mkdir");
+    let landed = root.join("attacker").join(format!("nimbus-{euid}"));
+    std::fs::create_dir(&landed).expect("mkdir");
+    std::fs::set_permissions(&landed, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    symlink(root.join("attacker").join("child"), root.join("entry")).expect("symlink");
+    let root_s = std::fs::canonicalize(&root).expect("canon");
+    let root_s = root_s.to_string_lossy();
+    let via = format!("{root_s}/entry/../nimbus-{euid}/nimbus-gateway.sock");
+    let msg = socket_folder_refusal(&via, Os::Linux, euid).expect("refused");
+    let landed_s = format!("{root_s}/attacker/nimbus-{euid}");
+    assert!(
+        msg.contains(&format!("{landed_s} is not a private folder")),
+        "{msg}"
+    );
+    // The text names another folder, the link lands in nimbus-<euid>: still checked.
+    symlink(landed.join("x"), root.join("hop")).ok();
+    std::fs::create_dir(landed.join("x")).expect("mkdir");
+    let hop = format!("{root_s}/hop/../g.sock");
+    assert!(socket_folder_refusal(&hop, Os::Linux, euid).is_some());
+    let _ = std::fs::remove_dir_all(&root);
+}
