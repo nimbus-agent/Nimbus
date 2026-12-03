@@ -1,11 +1,11 @@
 name: Setup Rust + Tauri checks
 description: >
   Install Linux libs (Linux only), Rust stable toolchain, restore Cargo cache,
-  then optionally run rustfmt and clippy for packages/ui/src-tauri.
+  then optionally run rustfmt, clippy and the crate's tests for packages/ui/src-tauri.
 
 inputs:
   run-checks:
-    description: Run rustfmt and clippy (set to false to only install and cache)
+    description: Run rustfmt, clippy and cargo test (set to false to only install and cache)
     required: false
     default: "true"
 
@@ -56,3 +56,11 @@ runs:
       shell: bash
       working-directory: packages/ui/src-tauri
       run: cargo clippy --all-targets --all-features -- -D warnings
+
+    # The bridge's security code (the IPC proof, the socket resolution) is tested only here.
+    # Clippy only type-checks, so this step compiles the test binary (on the warm Cargo cache).
+    - name: Tests (Tauri)
+      if: inputs.run-checks == 'true'
+      shell: bash
+      working-directory: packages/ui/src-tauri
+      run: cargo test --all-features

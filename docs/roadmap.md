@@ -1783,7 +1783,7 @@ Rows already here before 2026-11-30:
 *(Owner ruling 2026-12-01: redesign once, after Phase 8, how secrets cross the local IPC; owner decisions 2026-12-02: authenticate the channel with a key-file handshake, an owner-only access list on Windows, and enforcement as a breaking gateway release once every client proves. Design: the 2026-12-02 IPC secret channel design on branch `dev/asaf/ipc-secrets-design`.)*
 
 - [x] **S1 — gateway handshake, key file, CLI proving** *(2026-12-02)* — `session.prove` / `session.proveClient`; the per-start owner-only key file; every CLI connection is a `ProvingIpcClient` that refuses to send a secret to a process that cannot prove it is your gateway.
-- [ ] **S2 — desktop app proving** — the Tauri bridge proves before forwarding `connector.auth`, and connects to the socket the gateway actually uses on Linux and macOS.
+- [x] **S2 — desktop app proving** *(2026-12-03)* — the Tauri bridge proves before forwarding any secret-carrying method (on the desktop today, `connector.auth`), again on every new connection, and connects to the socket the gateway actually uses on Linux and macOS. The desktop app's Rust tests now run in CI.
 - [ ] **S3 — `@nimbus-dev/client` release** — `connectorAuth()` proves first.
 - [ ] **S4 — enforcement (breaking, v12)** — the gateway refuses every secret-carrying method on an unproven connection (new invariant I62), a drift guard over handler params and results, and the reworded non-negotiable 3.
 - [ ] **S5 — socket folder hardening** — a private `0700` folder when `XDG_RUNTIME_DIR` or `TMPDIR` is unset; empty variables treated as unset.
