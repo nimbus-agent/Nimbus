@@ -71,6 +71,17 @@ describe("printHelp", () => {
     printHelp();
     expect(out.stderr).toBe("");
   });
+
+  // janitor asks paired teammates' gateways; it never read the local index, and it does not say
+  // what breaks — so it belongs with the federated agents, and says only what it answers.
+  it("lists janitor among the agents that need paired peers", () => {
+    printHelp();
+    const peers = out.stdout.indexOf("AGENTS THAT NEED PAIRED PEERS");
+    const line = out.stdout.split("\n").find((l) => l.includes("nimbus janitor"));
+    expect(peers).toBeGreaterThan(-1);
+    expect(out.stdout.indexOf("nimbus janitor")).toBeGreaterThan(peers);
+    expect(line).not.toContain("what breaks");
+  });
 });
 
 describe("nimbus help names every command you can run (F19)", () => {

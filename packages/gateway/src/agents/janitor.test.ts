@@ -146,3 +146,75 @@ test("emitJanitorBrief fires janitor.briefReady", async () => {
   await waitForNotify(() => seen.includes("janitor.briefReady"));
   expect(seen).toContain("janitor.briefReady");
 });
+
+/** A context with Alice (outbound) plus a second peer, Bob (outbound) or Carol (inbound, no port). */
+function twoPeerCtx(
+  db: Database,
+  second: "bob" | "carol",
+  send: NonNullable<JanitorContext["sendOverWire"]>,
+): JanitorContext {
+  const ctx = baseCtx(db, send);
+  ctx.index.addLanPeer(
+    second === "bob"
+      ? {
+          peerId: "peer:bb",
+          peerPubkey: new Uint8Array(32).fill(2),
+          direction: "outbound",
+          hostIp: "127.0.0.1",
+          hostPort: 7402,
+          displayName: "Bob",
+        }
+      : {
+          peerId: "peer:cc",
+          peerPubkey: new Uint8Array(32).fill(3),
+          direction: "inbound",
+          hostIp: "127.0.0.1",
+          displayName: "Carol",
+        },
+  );
+  return ctx;
+}
+
+const STRICT = { resourceRef: "i-12345", idleDays: 7, cleanupAction: null, allowGaps: false };
+const LENIENT = { ...STRICT, allowGaps: true };
+
+test("a peer answering with an error envelope is never clear", async () => {
+  const send = async () => ({ kind: "error", error: "rate_limited" });
+  const strict = await runJanitor(STRICT, baseCtx(freshDb(), send));
+  expect(strict.idle).toBe(false);
+  expect(strict.proposalSuppressed).toBe(true);
+  expect(strict.peersClear).toBe(0);
+  expect(strict.gaps.map((g) => g.detail)).toContain("peer Alice: rate_limited");
+  const lenient = await runJanitor(LENIENT, baseCtx(freshDb(), send));
+  expect(lenient.idle).toBe(false);
+});
+
+test("one clear peer beside an unreadable one: withheld, and allowGaps keeps the clear answer", async () => {
+  const send = async (_ip: string, port: number) => (port === 7401 ? { touched: false } : {});
+  const strict = await runJanitor(STRICT, twoPeerCtx(freshDb(), "bob", send));
+  expect(strict.idle).toBe(false);
+  expect(strict.proposalSuppressed).toBe(true);
+  const lenient = await runJanitor(LENIENT, twoPeerCtx(freshDb(), "bob", send));
+  expect(lenient.idle).toBe(true);
+  expect(lenient.peersClear).toBe(1);
+  expect(lenient.gaps).toHaveLength(1);
+});
+
+test("a teammate that paired with us, and so cannot be asked, withholds the proposal", async () => {
+  const brief = await runJanitor(
+    STRICT,
+    twoPeerCtx(freshDb(), "carol", async () => ({ touched: false })),
+  );
+  expect(brief.idle).toBe(false);
+  expect(brief.proposalSuppressed).toBe(true);
+  expect(brief.gaps.some((g) => g.detail.includes("Carol: no address to ask it at"))).toBe(true);
+});
+
+test("a touch with no recency counts as still in use", async () => {
+  const brief = await runJanitor(
+    STRICT,
+    baseCtx(freshDb(), async () => ({ touched: true })),
+  );
+  expect(brief.idle).toBe(false);
+  expect(brief.peersTouched).toEqual([{ peerId: "peer:aa", who: "Alice", lastSeenDaysAgo: null }]);
+});
