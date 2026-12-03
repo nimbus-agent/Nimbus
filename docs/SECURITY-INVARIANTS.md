@@ -2322,7 +2322,7 @@ Test 9 (Phase 17) pins the dry run: advisory refuses it before `requireReady`; i
 - `packages/gateway/src/ipc/server/client-kind.ts`: `ClientKind` and `RECOGNISED`.
 - `packages/gateway/src/ipc/_lib/owner-kinds.ts`: `OWNER_WRITE_BY_KIND`, `OWNER_READ_BY_KIND`.
 - `mcp-sink/capture-client-policy.ts`, `ipc/server/inline-handlers.ts`, `egress/egress-bearing-kinds.ts`, `ipc/agents-rpc/params-people.ts`: the `editor` rows.
-- `packages/gateway/src/ipc/incident-rpc.ts`: `requireOwnerReadKind` (reads), `requireOwnerKind` / `isOwnerKind` (writes, now `isOwnerWriteKind`).
+- `packages/gateway/src/ipc/incident-rpc.ts`: `requireOwnerReadKind` (reads), `requireOwnerKind` (writes, over `isOwnerWriteKind`).
 - `ipc/incident-update-rpc.ts`, `ipc/postmortem-rpc.ts` (the read check, then the synthesis refusal before `recordIdFor`), `ipc/prreview-rpc.ts`, `ipc/items-rpc.ts`, `ipc/server/dispatchers/ops-rpcs.ts` (`oncall.handoff`'s `includeRecords`): the read call sites.
 - `ipc/cost-views-rpc.ts` `requireOwner` (and its callers in `cost-carbon-rpc.ts`, `cost-report-rpc.ts`, `cost-why-rpc.ts`), `ipc/audit-rpc.ts` `requireProofCaller`, `ipc/iac-drift-rpc.ts` (`iac.driftLatest`), `ipc/memory-rpc.ts` `memoryOf(ctx, kind, "read")`, `ipc/automation-rpc/workflow.ts` `listWithSource`: read call sites.
 - `mcp-sink/capture-client-policy.ts`: `APPROVAL_READ_BY_KIND`, `CAPTURE_DECIDER_BY_KIND`, `requireCaptureDecider`; `ipc/approvals-rpc.ts` `requireApprovalReader` (list, get) and `requireApprover` (approve, decline); `mcp-sink/capture-gate.ts` `acceptCapture` and `rejectCapture`, `mcp-sink/capture-gate/owner-verbs.ts` `revokeCapture` and `purgeCapture`, and `mcp-sink/capture-act.ts` `acceptAction`: the capture-decider call sites.

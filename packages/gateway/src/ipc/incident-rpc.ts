@@ -109,9 +109,6 @@ export type IncidentRpcCaller = { readonly kind: ClientKind; readonly clientId?:
 export const INCIDENT_LIST_DEFAULT = 50;
 export const INCIDENT_LIST_MAX = 200;
 
-/** True for a connection that declared `cli` or `ui`: the owner WRITE kinds (`ipc/_lib/owner-kinds.ts`, I63). */
-export const isOwnerKind = isOwnerWriteKind;
-
 /** The owner-WRITE check: `cli` and `ui` only; `editor` is refused on purpose (I63). */
 export function requireOwnerKind(kind: ClientKind): void {
   if (!isOwnerWriteKind(kind)) {
