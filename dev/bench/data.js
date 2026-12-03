@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796339646715,
+  "lastUpdate": 1796340657726,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "eeb7fb76ab6226580dc53c64b38ca90533caf6c7",
-          "message": "chore: release main (#1664)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.45.0</summary>\n\n##\n[7.45.0](https://github.com/nimbus-agent/Nimbus/compare/v7.44.0...v7.45.0)\n(2026-10-16)\n\n\n### Features\n\n* **mcp:** act door — agent-proposed connector actions, owner-accepted\n(S3, I28) ([#1660](https://github.com/nimbus-agent/Nimbus/issues/1660))\n([2714c57](https://github.com/nimbus-agent/Nimbus/commit/2714c574b79287a230fe97ad8d83eaa7853743be))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-16T06:53:39Z",
-          "tree_id": "ba54a60b06074ca45196ab58276a200bf74c229c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/eeb7fb76ab6226580dc53c64b38ca90533caf6c7"
-        },
-        "date": 1792134119970,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 168.212729199995,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 170.66922029999623,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 266.6817196499989,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a7a1bf3f079915300735f4e03d351c6b3a3097e",
+          "message": "chore: release main (#2305)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.1.0</summary>\n\n##\n[12.1.0](https://github.com/nimbus-agent/Nimbus/compare/v12.0.0...v12.1.0)\n(2026-12-03)\n\n\n### Features\n\n* a private socket folder when XDG_RUNTIME_DIR or TMPDIR is unset (IPC\nsecrets S5)\n([#2300](https://github.com/nimbus-agent/Nimbus/issues/2300))\n([7ee72a4](https://github.com/nimbus-agent/Nimbus/commit/7ee72a410a621e9592c5a7e32be05949fd547e89))\n* **gateway:** an editor connection kind that reads the owner's views\nand approves nothing (I63)\n([#2303](https://github.com/nimbus-agent/Nimbus/issues/2303))\n([a82b2dd](https://github.com/nimbus-agent/Nimbus/commit/a82b2dd9b4f826310826d98555f380d4a7b8c46b))\n* **gateway:** item lookup and single-item fetch over IPC (Phase 8.5\nslice 1) ([#2297](https://github.com/nimbus-agent/Nimbus/issues/2297))\n([0df0df6](https://github.com/nimbus-agent/Nimbus/commit/0df0df60bd90d84e25681e7a9f4369271e22fe87))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-04T01:23:33+02:00",
+          "tree_id": "60514268544304d6b3434f22e2fc58ae5a139f4a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7a7a1bf3f079915300735f4e03d351c6b3a3097e"
+        },
+        "date": 1796340653418,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.34672715000042,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.10773059999775,
             "unit": "ms"
           }
         ]
