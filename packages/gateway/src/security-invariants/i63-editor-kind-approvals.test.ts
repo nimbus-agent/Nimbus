@@ -16,14 +16,18 @@ import {
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
 import {
-  ACTION_DECIDER_BY_KIND,
   APPROVAL_READ_BY_KIND,
+  CAPTURE_DECIDER_BY_KIND,
   CAPTURE_ROLE_BY_KIND,
 } from "../mcp-sink/capture-client-policy.ts";
 import {
   acceptCapture,
   type CaptureGateDeps,
+  getCapture,
+  listCaptures,
+  purgeCapture,
   rejectCapture,
+  revokeCapture,
   submitCapture,
 } from "../mcp-sink/capture-gate.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
@@ -37,6 +41,8 @@ afterEach(() => {
 
 const EDITOR = { kind: "editor", clientId: "c1" } as const;
 const FORBIDDEN = /ERR_CAPTURE_FORBIDDEN_CLIENT/;
+const DECIDER_MSG =
+  "deciding, revoking or purging a capture needs a connection that declared cli or ui";
 const ACTION_ID = "cap_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const caller = (kind: ClientKind) => ({ kind, clientId: "c1" });
 
@@ -107,18 +113,18 @@ function gateWithAction() {
 }
 
 describe("I63 — editor reads the approvals queue but approves nothing, on approvals or captures", () => {
-  test("APPROVAL_READ_BY_KIND and ACTION_DECIDER_BY_KIND hold exactly their sets", () => {
+  test("APPROVAL_READ_BY_KIND and CAPTURE_DECIDER_BY_KIND hold exactly their sets", () => {
     const on = (t: Readonly<Record<string, boolean>>) =>
       Object.entries(t)
         .filter(([, v]) => v)
         .map(([k]) => k)
         .sort();
     expect(on(APPROVAL_READ_BY_KIND)).toEqual(["cli", "editor", "ui"]);
-    expect(on(ACTION_DECIDER_BY_KIND)).toEqual(["cli", "ui", "unknown"]);
+    expect(on(CAPTURE_DECIDER_BY_KIND)).toEqual(["cli", "ui", "unknown"]);
     // Every kind of both tables is a kind of the role table (total over the same `ClientKind`).
     const kinds = Object.keys(CAPTURE_ROLE_BY_KIND).sort();
     expect(Object.keys(APPROVAL_READ_BY_KIND).sort()).toEqual(kinds);
-    expect(Object.keys(ACTION_DECIDER_BY_KIND).sort()).toEqual(kinds);
+    expect(Object.keys(CAPTURE_DECIDER_BY_KIND).sort()).toEqual(kinds);
   });
 
   test("editor reads the approvals queue", async () => {
@@ -164,7 +170,7 @@ describe("I63 — editor reads the approvals queue but approves nothing, on appr
       Promise.resolve().then(async () => acceptCapture(gate, EDITOR, ACTION_ID, act)),
     );
     expect(accepted ?? "resolved").toMatch(FORBIDDEN);
-    expect(accepted ?? "").toContain("accepting or rejecting a proposed action needs");
+    expect(accepted ?? "").toContain(DECIDER_MSG);
     expect(run.count).toBe(0);
     expect(stateOf(ACTION_ID)).toBe("proposed");
     const rejected = await rejection(
@@ -183,14 +189,71 @@ describe("I63 — editor reads the approvals queue but approves nothing, on appr
     expect(run.count).toBe(1);
   });
 
-  test("editor still accepts and rejects a non-action capture", async () => {
-    // A note lands `live`, never `proposed`; a decision is the plain proposal the owner reviews.
+  test("editor cannot accept or reject a non-action proposal", async () => {
+    // A note lands `live`, never `proposed`: every proposed row is an agent's decision, term or link.
     const { gate } = gateWithAction();
     const decision = { kind: "decision", payload: { statement: "Adopt WAL" } };
     const a = await submitCapture(gate, caller("mcp"), decision);
     const b = await submitCapture(gate, caller("mcp"), decision);
-    expect(await acceptCapture(gate, EDITOR, a.id)).toMatchObject({ state: "accepted" });
-    expect(rejectCapture(gate, EDITOR, b.id)).toEqual({ id: b.id, state: "rejected" });
+    const accepted = await rejection(
+      Promise.resolve().then(async () => acceptCapture(gate, EDITOR, a.id)),
+    );
+    expect(accepted ?? "resolved").toMatch(FORBIDDEN);
+    expect(accepted ?? "").toContain(DECIDER_MSG);
+    const rejected = await rejection(
+      Promise.resolve().then(() => rejectCapture(gate, EDITOR, b.id)),
+    );
+    expect(rejected ?? "resolved").toMatch(FORBIDDEN);
+    expect(rejected ?? "").toContain(DECIDER_MSG);
+    expect(gate.store.get(a.id)?.state).toBe("proposed");
+    expect(gate.store.get(b.id)?.state).toBe("proposed");
+    // The fixture guard: the terminal accepts and rejects the same rows.
+    expect(await acceptCapture(gate, caller("cli"), a.id)).toMatchObject({ state: "accepted" });
+    expect(rejectCapture(gate, caller("cli"), b.id)).toEqual({ id: b.id, state: "rejected" });
+  });
+
+  test("editor cannot revoke an accepted capture or purge a finished action", async () => {
+    const { gate, act } = gateWithAction();
+    const count = (sql: string): number => (gate.db.query(sql).get() as { n: number }).n;
+    const evidence = () => [
+      count("SELECT COUNT(*) AS n FROM item WHERE service = 'nimbus'"),
+      count("SELECT COUNT(*) AS n FROM decision_record"),
+      count("SELECT COUNT(*) AS n FROM audit_log"),
+    ];
+    const d = await submitCapture(gate, caller("mcp"), {
+      kind: "decision",
+      payload: { statement: "Adopt WAL" },
+    });
+    await acceptCapture(gate, caller("cli"), d.id);
+    await acceptCapture(gate, caller("cli"), ACTION_ID, act);
+    const before = evidence();
+    expect(before[0]).toBe(1);
+    expect(before[1]).toBe(1);
+    for (const [id, verb] of [
+      [d.id, revokeCapture],
+      [ACTION_ID, purgeCapture],
+    ] as const) {
+      const msg = await rejection(Promise.resolve().then(() => verb(gate, EDITOR, id)));
+      expect(msg ?? "resolved", id).toMatch(FORBIDDEN);
+      expect(msg ?? "", id).toContain(DECIDER_MSG);
+    }
+    expect(gate.store.get(d.id)?.state).toBe("accepted");
+    expect(gate.store.get(ACTION_ID)?.state).toBe("executed");
+    expect(evidence()).toEqual(before);
+    // The fixture guard: the terminal revokes and purges the same rows.
+    expect(revokeCapture(gate, caller("cli"), d.id)).toEqual({ id: d.id, state: "revoked" });
+    expect(purgeCapture(gate, caller("cli"), ACTION_ID)).toEqual({
+      id: ACTION_ID,
+      state: "purged",
+    });
+  });
+
+  test("editor still lists and reads captures", () => {
+    const { gate } = gateWithAction();
+    expect(listCaptures(gate, EDITOR, {}).captures.map((c) => c.id)).toEqual([ACTION_ID]);
+    expect(getCapture(gate, EDITOR, ACTION_ID)).toMatchObject({ id: ACTION_ID, state: "proposed" });
+    // The fixture guard: an mcp connection is refused the same reads.
+    expect(() => listCaptures(gate, caller("mcp"), {})).toThrow(FORBIDDEN);
   });
 
   test("unknown still accepts an action capture", async () => {
@@ -203,34 +266,56 @@ describe("I63 — editor reads the approvals queue but approves nothing, on appr
     expect(stateOf(ACTION_ID)).toBe("executed");
   });
 
-  test("the action-decider check sits before the claim", async () => {
+  test("the capture-decider check sits before every store read, claim and state write", async () => {
     const act = stripComments(await read("packages/gateway/src/mcp-sink/capture-act.ts"));
     const accept = act.slice(act.indexOf("export async function acceptAction"));
     const order = [
       "cap.actionEnabled",
       "CAPTURE_ROLE_BY_KIND[caller.kind]",
-      "requireActionDecider(caller)",
+      "requireCaptureDecider(caller)",
       'row.state !== "proposed"',
       "deps.store.claimAction(",
       "act.execute(",
     ].map((s) => accept.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    // Line-ending agnostic: the slice below ends at a LF-only marker, which a CRLF checkout would miss.
-    const gate = stripComments(await read("packages/gateway/src/mcp-sink/capture-gate.ts")).replace(
-      /\r\n/g,
-      "\n",
-    );
-    const start = gate.indexOf("export function rejectCapture(");
-    const reject = gate.slice(start, gate.indexOf("\n}\n", start));
-    const steps = [
-      "requireOwner(caller)",
-      'if (row.kind === "action") requireActionDecider(caller);',
-      'row.state !== "proposed"',
-      "deps.store.markRejected(",
-    ].map((s) => reject.indexOf(s));
-    expect(steps.every((i) => i >= 0)).toBe(true);
-    expect([...steps].sort((x, y) => x - y)).toEqual(steps);
+    // Line-ending agnostic: each slice ends at a LF-only marker, which a CRLF checkout would miss.
+    const body = async (file: string, fn: string) => {
+      const src = stripComments(await read(`packages/gateway/src/mcp-sink/${file}`)).replace(
+        /\r\n/g,
+        "\n",
+      );
+      const start = src.indexOf(`export function ${fn}(`);
+      expect(start, fn).toBeGreaterThan(0);
+      return src.slice(start, src.indexOf("\n}\n", start));
+    };
+    const pins: [string, string, string[]][] = [
+      ["capture-gate.ts", "acceptCapture", ["acceptAction(", "deps.db.transaction("]],
+      [
+        "capture-gate.ts",
+        "rejectCapture",
+        ['row.state !== "proposed"', "deps.store.markRejected("],
+      ],
+      ["capture-gate/owner-verbs.ts", "revokeCapture", ["deps.store.markRevoked("]],
+      ["capture-gate/owner-verbs.ts", "purgeCapture", ["deps.store.deleteFinishedAction("]],
+    ];
+    for (const [file, fn, after] of pins) {
+      const src = await body(file, fn);
+      const steps = [
+        "requireOwner(caller)",
+        "requireCaptureDecider(caller)",
+        "deps.store.get(id)",
+        ...after,
+      ].map((s) => src.indexOf(s));
+      expect(
+        steps.every((i) => i >= 0),
+        fn,
+      ).toBe(true);
+      expect(
+        [...steps].sort((x, y) => x - y),
+        fn,
+      ).toEqual(steps);
+    }
   });
 
   test("editor is refused the connector approval paths", async () => {

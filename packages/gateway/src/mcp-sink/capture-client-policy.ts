@@ -14,7 +14,7 @@ export const CAPTURE_ROLE_BY_KIND: Readonly<Record<ClientKind, CaptureRole>> = {
   mcp: "submit",
   cli: "owner",
   ui: "owner",
-  // `unknown` is `owner` today; approving actions is cut separately, in the action branches (I63).
+  // `editor` lists and reads captures but decides none: `CAPTURE_DECIDER_BY_KIND` below (I63).
   editor: "owner",
   unknown: "owner",
   http: "refuse",
@@ -61,12 +61,14 @@ export const APPROVAL_READ_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
 };
 
 /**
- * Which connection kinds may accept or reject an ACTION capture through `captures.*` (the act door,
- * I28). TOTAL over `ClientKind`: the `owner` rows of `CAPTURE_ROLE_BY_KIND` except `editor`, which
- * keeps the owner role for notes but approves nothing (I63). `unknown` stays true: I28's stated
+ * Which connection kinds may DECIDE a capture through `captures.*`: accept, reject, revoke or purge,
+ * for every row kind (the act door, I28). TOTAL over `ClientKind`: the `owner` rows of
+ * `CAPTURE_ROLE_BY_KIND` except `editor`, which keeps the owner role to list and read captures but
+ * decides nothing (I63). Every proposed row is an agent's (a note lands `live`), so accepting or
+ * rejecting one is an approval; revoking or purging undoes one. `unknown` stays true: I28's stated
  * bound, unchanged by the editor slice.
  */
-export const ACTION_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+export const CAPTURE_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   mcp: false,
   cli: true,
   ui: true,
@@ -78,12 +80,12 @@ export const ACTION_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   push: false,
 };
 
-/** The kind check on an ACTION row's accept or reject, before any claim or state change (I63). */
-export function requireActionDecider(caller: { readonly kind: ClientKind }): void {
-  if (!ACTION_DECIDER_BY_KIND[caller.kind]) {
+/** The kind check on accept, reject, revoke and purge, before any store read or state change (I63). */
+export function requireCaptureDecider(caller: { readonly kind: ClientKind }): void {
+  if (!CAPTURE_DECIDER_BY_KIND[caller.kind]) {
     throw new CaptureError(
       "ERR_CAPTURE_FORBIDDEN_CLIENT",
-      "accepting or rejecting a proposed action needs a connection that declared cli or ui",
+      "deciding, revoking or purging a capture needs a connection that declared cli or ui",
     );
   }
 }

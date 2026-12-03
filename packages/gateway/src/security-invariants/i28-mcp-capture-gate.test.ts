@@ -220,7 +220,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     const order = [
       "cap.actionEnabled",
       "CAPTURE_ROLE_BY_KIND[caller.kind]",
-      "requireActionDecider(caller)",
+      "requireCaptureDecider(caller)",
       'row.state !== "proposed"',
       "deps.now() >= expiresAt",
       // AD3a-2a: step 4 is named steps, each a function above `acceptAction` that reads the live

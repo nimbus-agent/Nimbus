@@ -23,8 +23,8 @@ The kind is a record of honesty, not an authorization: any local process on the 
 - **The kind is declarable.** `editor` is a member of `ClientKind` and of `RECOGNISED`, so `session.declareKind({ kind: "editor" })` takes effect.
 - **Every owner-only read.** A connection that declared `editor` is served every owner-only READ that `cli` and `ui` are served (the rule is in §3). That covers every such gate in the gateway, not only the ones the roadmap row names.
 - **No owner writes.** Every owner-only WRITE refuses it, with the method's existing forbidden-client error.
-- **No approving, on any path.** `approvals.approve` and `approvals.decline` refuse it, and so does the action branch of `captures.accept` and `captures.reject` (§4). The approval queue reads serve it.
-- **Nothing lost by declaring.** Wherever `unknown` gets something today, `editor` gets it too, with the one exception of approving through `captures.*`.
+- **No approving, on any path.** `approvals.approve` and `approvals.decline` refuse it, and so do `captures.accept`, `captures.reject`, `captures.revoke` and `captures.purge` for every row kind (§4). The approval queue reads and the capture reads serve it.
+- **Nothing lost by declaring.** Wherever `unknown` gets something today, `editor` gets it too, with the one exception of deciding captures through `captures.*` (accept, reject, revoke, purge).
 - **Pinned by tests.** A security-invariants test enforces all of the above, and a guard stops new local owner-kind sets from appearing.
 
 ## Non-goals
@@ -129,9 +129,7 @@ Each error message keeps its code.
 - `approvals.list` and `approvals.get` call a new `requireApprovalReader`, backed by `APPROVAL_READ_BY_KIND` (total: `cli`, `ui` and `editor` true).
 - `approvals.approve` and `approvals.decline` keep `requireApprover` (`APPROVER_BY_KIND`, with `editor: false`). Its message becomes "approving or declining needs a connection that declared cli or ui".
 
-**`captures.*`.** `CAPTURE_ROLE_BY_KIND.editor` is `"owner"`, so the editor keeps what `unknown` has: it lists, reads and manages captures. But `captures.accept` on an **action** proposal executes it (`capture-gate.ts`, `acceptAction`), and `captures.reject` declines one. The only kind check today is the owner role.
-
-The action branches of both methods refuse an `editor` caller with `ERR_CAPTURE_FORBIDDEN_CLIENT`, before anything runs. Accepting or rejecting a plain note capture is not an approval and stays served. `unknown` is unchanged (a non-goal), and I28's existing bound still states it.
+**`captures.*`.** `CAPTURE_ROLE_BY_KIND.editor` is `"owner"`, so the editor reads what `unknown` reads: `captures.list` and `captures.get`. It decides nothing. A note lands `live` and is never `proposed`, so every proposed row is an agent's decision, term, link or action: accepting or rejecting one is an approval, and revoking an accepted one or purging a finished action undoes the owner's decision. `captures.accept`, `captures.reject`, `captures.revoke` and `captures.purge` therefore refuse an `editor` caller for every row kind, with `ERR_CAPTURE_FORBIDDEN_CLIENT` ("deciding, revoking or purging a capture needs a connection that declared cli or ui"), through `requireCaptureDecider` (`CAPTURE_DECIDER_BY_KIND`: `cli`, `ui`, `unknown`), right after the owner-role check and before any store read, claim or state write. `unknown` is unchanged (a non-goal), and I28's existing bound still states it.
 
 **The connector paths.** `APPROVER_BY_KIND.editor: false` also refuses the user-MCP write-directory grant (`config.ts`) and `connector.writesEnable`, and gives `connector.writesStatus` its stored view (`agent-writes.ts`). That is the same as `unknown` today.
 
@@ -139,7 +137,7 @@ The action branches of both methods refuse an `editor` caller with `ERR_CAPTURE_
 
 | Table | `editor` | Why |
 |---|---|---|
-| `CAPTURE_ROLE_BY_KIND` | `"owner"` | `unknown` is `owner` today; approving actions is cut separately (§4). |
+| `CAPTURE_ROLE_BY_KIND` | `"owner"` | `unknown` is `owner` today; it gives `editor` the capture reads only, since deciding is cut separately by `CAPTURE_DECIDER_BY_KIND` (§4). |
 | `APPROVER_BY_KIND` | `false` | The product rule. |
 | `USER_MCP_OFFER_BY_KIND` | `true` | `unknown` is `true`. |
 | `CONNECTOR_WRITE_OFFER_BY_KIND` | `false` | The model's connector-write door asks a person on the calling connection. |
@@ -156,7 +154,7 @@ These are the only total per-kind tables (the builder check confirmed this). `wo
 - **`docs/SECURITY-INVARIANTS.md`.**
   - Every statement that names the owner kinds as "`cli` or `ui`" for a read the editor now gets is amended to name `editor`.
   - Write statements stay as they are, plus a sentence saying `editor` is excluded on purpose.
-  - I28 gains the `captures.*` action-branch refusal for `editor`.
+  - I28 gains the `captures.*` decision refusal for `editor` (accept, reject, revoke, purge).
   - AD2 / AD4 (approvals and the proof) are amended for the read split.
 - **The roadmap.**
   - Tick the Phase 8.5 row and add the stated bounds below.
@@ -168,7 +166,7 @@ These are the only total per-kind tables (the builder check confirmed this). `wo
 **A security-invariants test, in a new file.** For each row in §3, `editor` is either served (not refused with the forbidden-client error) or refused with that method's code. It also asserts:
 
 - `approvals.approve` and `approvals.decline` refuse `editor`, and `approvals.list` and `approvals.get` serve it;
-- `captures.accept` and `captures.reject` on an action refuse `editor` and run nothing, while on a note they serve it;
+- `captures.accept`, `captures.reject`, `captures.revoke` and `captures.purge` refuse `editor` for every row kind and change nothing, while `captures.list` and `captures.get` serve it;
 - `incident.proposals` never revives for `editor`;
 - `incident.postmortem` with `synthesize: true` refuses `editor`.
 
