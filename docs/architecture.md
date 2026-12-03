@@ -1571,7 +1571,7 @@ interface SyncResult {
 
 The Vault provides a single typed interface over the native secret manager of each OS. No credential ever touches disk in plaintext. No credential is ever present in logs, IPC responses, or error messages.
 
-**Secrets over the local IPC (proven channel, 2026-12-02, slice S1 of 5).** A secret crosses the local socket only between the gateway, the sole Vault writer, and a client that has first proven the gateway with its per-start key file (`session.prove`, above). The CLI refuses to send `connector.auth`, `vault.set` and the other secret-carrying methods to a process that cannot answer the proof ("Something other than your Nimbus gateway is answering …"), so a program that squats the socket or pipe name while the gateway is down never receives the token. Stated bound: a process running as the same user, or as an administrator, can read the key file and the Vault alike; the proof defends against other users and impostors, not against your own account.
+**Secrets over the local IPC (proven channel, 2026-12-02, slice S1 of 5).** The CLI sends a secret over the local socket only after its `ProvingIpcClient` has proven the gateway, the sole Vault writer, with the gateway's per-start key file (`session.prove`, above). The guarantee is the CLI's for now: the gateway does not yet refuse an unproven secret call, so a raw client can still call `vault.get` without the proof; that refusal is slice 4. The CLI refuses to send `connector.auth`, `vault.set` and the other secret-carrying methods to a process that cannot answer the proof ("Something other than your Nimbus gateway is answering …"), so a program that squats the socket or pipe name while the gateway is down never receives the token. Stated bound: a process running as the same user, or as an administrator, can read the key file and the Vault alike; the proof defends against other users and impostors, not against your own account.
 
 ### Platform Implementations
 
@@ -4141,10 +4141,13 @@ const streamReq: JSONRPCRequest = {
 //   over `label ‖ 0x00 ‖ clientNonce ‖ serverNonce`. Per-connection state none → challenged →
 //   proven | failed (one attempt per challenge; failed is final). Errors are the fixed
 //   `ERR_PROOF_UNAVAILABLE` / `ERR_PROOF_REFUSED`, never an echo of params. Answered in
-//   `ipc/server/server.ts` beside session.declareKind through `ipc/proof/ipc-proof-server.ts`.
-//   The key file's OS-specific create/verify is the PAL module `platform/owner-only-file.ts`
-//   (Windows: `win32-owner-only-file.ts` + the pure SDDL check `owner-only-sddl.ts`, which also
-//   accepts a well-known account's alias such as SY or LA); `ipc/proof/` never branches on the OS.
+//   `packages/gateway/src/ipc/server/server.ts` beside session.declareKind through
+//   `packages/gateway/src/ipc/proof/ipc-proof-server.ts`.
+//   The key file's OS-specific create/verify is the PAL module
+//   `packages/gateway/src/platform/owner-only-file.ts`
+//   (Windows: `packages/gateway/src/platform/win32-owner-only-file.ts` + the pure SDDL check
+//   `packages/gateway/src/platform/owner-only-sddl.ts`, which also
+//   accepts a well-known account's alias such as SY or LA); `packages/gateway/src/ipc/proof/` never branches on the OS.
 //   Forbidden over LAN; not renderer-exposed. Client side: every CLI connection is a
 //   `ProvingIpcClient` (`packages/cli/src/lib/ipc-proof/`), which holds the ten
 //   `SECRET_IPC_METHODS` until the connection is proven. The gateway does not yet refuse an

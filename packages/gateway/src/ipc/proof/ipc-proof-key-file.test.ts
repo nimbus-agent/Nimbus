@@ -124,32 +124,48 @@ describe.skipIf(process.platform !== "win32")("publishProofKey (Windows)", () =>
 
   test("a CLI process reading the old key while the gateway republishes: the retry wins (Review Focus 3)", async () => {
     const a = ready();
-    // A separate process opens the old key file, says so, holds it ~100 ms, then closes it.
+    // A separate process opens the old key file, says so, and holds it until the first rename
+    // has failed against it (the release file), so the hold cannot end before the rename runs.
+    // Its own 10 s deadline ends it if no release ever comes.
+    const release = join(root, "release-holder");
     const holder = Bun.spawn(
       [
         process.execPath,
         "-e",
-        `const fs=require("node:fs");const fd=fs.openSync(${JSON.stringify(a.path)},"r");process.stdout.write("held\\n");setTimeout(()=>{fs.closeSync(fd);process.exit(0)},100);`,
+        `const fs=require("node:fs");const fd=fs.openSync(${JSON.stringify(a.path)},"r");process.stdout.write("held\\n");const end=Date.now()+10000;const t=setInterval(()=>{if(fs.existsSync(${JSON.stringify(release)})||Date.now()>end){clearInterval(t);fs.closeSync(fd);process.exit(0)}},5);`,
       ],
       { stdout: "pipe", stderr: "inherit" },
     );
-    const reader = (holder.stdout as ReadableStream<Uint8Array>).getReader();
-    await reader.read(); // "held"
-    let renames = 0;
-    const second = publishProofKey({
-      dataDir,
-      socketPath: SOCKET,
-      platform: "win32",
-      rename: (from, to) => {
-        renames++;
-        renameSync(from, to);
-      },
-    });
-    await holder.exited;
-    expect(second.status).toBe("ready");
-    // The hold really blocked the first rename, and a later attempt replaced the file.
-    expect(renames).toBeGreaterThanOrEqual(2);
-    expect(readdirSync(dataDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    try {
+      const reader = (holder.stdout as ReadableStream<Uint8Array>).getReader();
+      await reader.read(); // "held"
+      let renames = 0;
+      let failures = 0;
+      const second = publishProofKey({
+        dataDir,
+        socketPath: SOCKET,
+        platform: "win32",
+        rename: (from, to) => {
+          renames++;
+          try {
+            renameSync(from, to);
+          } catch (e) {
+            failures++;
+            // Synchronous on purpose: the retry loop blocks the event loop between attempts.
+            writeFileSync(release, "");
+            throw e;
+          }
+        },
+      });
+      await holder.exited;
+      expect(second.status).toBe("ready");
+      // The hold really blocked the first rename, and a later attempt replaced the file.
+      expect(failures).toBeGreaterThanOrEqual(1);
+      expect(renames).toBeGreaterThanOrEqual(2);
+      expect(readdirSync(dataDir).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+    } finally {
+      holder.kill();
+    }
   });
 });
 

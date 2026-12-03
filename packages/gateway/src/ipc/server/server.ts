@@ -329,6 +329,9 @@ export function createIpcServer(
 
     async stop(): Promise<void> {
       consentImpl.rejectAllPending("Gateway shutting down", "gateway shutting down");
+      // Retire the key while this gateway still holds the socket: a replacement can bind only
+      // after the release below, so the key it commits is never the one this stop deletes.
+      proof.stop();
       if (netServer !== undefined) {
         const s = netServer;
         netServer = undefined;
@@ -343,7 +346,6 @@ export function createIpcServer(
         await new Promise<void>((resolve) => {
           s.close(() => resolve());
         });
-        proof.stop();
         return;
       }
 
@@ -365,7 +367,6 @@ export function createIpcServer(
           }
         }
       }
-      proof.stop();
     },
   };
 }

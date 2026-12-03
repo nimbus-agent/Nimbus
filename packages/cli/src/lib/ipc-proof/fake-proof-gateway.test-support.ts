@@ -68,6 +68,8 @@ export async function startFakeProofGateway(opts: {
     let buf = "";
     let pending: { cn: Uint8Array; sn: Uint8Array } | undefined;
     sock.setEncoding("utf8");
+    // A client may write between our `end()` and its FIN arriving; that is not a test failure.
+    sock.on("error", () => undefined);
     sock.on("close", () => {
       sockets.delete(sock);
       for (const w of closeWaiters.splice(0)) w();
@@ -84,6 +86,7 @@ export async function startFakeProofGateway(opts: {
         buf = buf.slice(nl + 1);
         methods.push(msg.method);
         const reply = (body: Record<string, unknown>): void => {
+          if (sock.writableEnded || sock.destroyed) return;
           sock.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body })}\n`);
         };
         if (msg.method === "session.prove" && opts.proveSilent === true) {

@@ -21,6 +21,7 @@ import {
   proofMatches,
   toHex,
 } from "../proof/ipc-proof-crypto.ts";
+import { defaultProofKeyPublisher } from "../proof/ipc-proof-server.ts";
 import type { IPCServer } from "../types.ts";
 import { createIpcServer } from "./server.ts";
 
@@ -198,6 +199,37 @@ describe("createIpcServer — proven local channel", () => {
     const c = await LineClient.connect(path);
     expect((await handshake(c, key)).result).toEqual({ proven: true });
   });
+
+  for (const forced of [undefined, "win32"] as const) {
+    test(`stop retires the key while the socket is still held (${forced ?? "native"} listener)`, async () => {
+      // A replacement gateway can bind only once this one releases the socket. Retiring first
+      // means that replacement's freshly committed key is never the file this stop deletes.
+      const path = listenPath();
+      const dataDir = join(tempDir("nimbus-proof-data-"), "data");
+      const inner = defaultProofKeyPublisher(dataDir, path, () => {});
+      let heldAtRetire: boolean | undefined;
+      const server = createIpcServer(
+        {
+          listenPath: path,
+          vault: createMockVault(),
+          version: "0",
+          dataDir,
+          proofLog: () => {},
+          proofKey: {
+            ...inner,
+            retire() {
+              heldAtRetire = existsSync(path);
+              inner.retire();
+            },
+          },
+        },
+        forced === undefined ? undefined : () => forced,
+      );
+      await server.start();
+      await server.stop();
+      expect(heldAtRetire).toBe(true);
+    });
+  }
 
   test("without a data dir, proof is unavailable", async () => {
     const path = listenPath();
