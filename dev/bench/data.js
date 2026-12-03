@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796326225161,
+  "lastUpdate": 1796339646715,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "42102e06040d5810b002bf57621e91782e2b40d4",
-          "message": "fix(extensions): read the registry's entryHash as the entry file's hash everywhere (#1662)\n\n## What was wrong\n\nThe registry's one hash field, `entryHash`, was read two ways:\n\n| Site | Read `entryHash` as |\n|---|---|\n| `auto-update-orchestrate.ts` (upgrade), then stored as the row's\n`entry_hash` | SHA-256 of the downloaded **tarball** |\n| `install-from-local.ts` (dependency install) | SHA-256 of the **entry\nfile** |\n| `verify-extensions.ts` (startup check of the row's `entry_hash`) |\nSHA-256 of the **entry file** |\n\nNo registry could satisfy both readings. The real effect: an\nauto-updated extension's stored `entry_hash` never matched its entry\nfile, so the next startup verification disabled it. The integration test\nhid this. It fabricated `entryHash` as the tarball hash and never ran\nstartup verification after the upgrade. Upgrade and downgrade also wrote\nthe registry's claimed hashes into the row without measuring the files\non disk.\n\n## Fix\n\n- `entryHash` now means the entry file everywhere. A new **required**\n`tarballSha256` field, validated as 64-hex in `registry-client.ts`,\ncarries download integrity.\n- New `extensions/package-hashes.ts` measures a package the same way\nstartup verification does: the manifest file, plus the declared or\ndefault entry, which must stay inside the package directory.\n- **Upgrade:** the tarball is checked against `tarballSha256`. After\nextraction, the package is measured against the registry's claims and\nrefused with `package_hash_mismatch`, a new failure phase, **before the\nswap**. The pending directory is cleaned up.\n- **Downgrade:** `_prev/<to>` is measured against the claims before the\nswap.\n- Both write the **measured** hashes to the row.\n\nNo registry is live, so the wire-format change breaks no one, and nobody\nhas to change anything (no `!`). No migration, no invariant, no egress\nclass.\n\n## Tests\n\n- `package-hashes.test.ts`: default and declared entry, missing\nmanifest, missing entry, an entry that escapes the package, and manifest\nand entry mismatches.\n- `auto-update-orchestrate.test.ts`: the tarball check uses\n`tarballSha256` and refuses a tarball whose hash equals `entryHash`. A\ntampered extracted entry is refused before the swap, with `active/`\nuntouched and pending cleaned up. A mismatched `_prev` is refused. Happy\npaths assert the row receives the measured hashes.\n- `auto-update-roundtrip.test.ts`: upgrade and downgrade now assert\n`verifyOneExtensionStrict(row) === true`. **Red-proved:** with the old\norchestrate code and the old fixture, the upgrade case fails (`Expected:\ntrue, Received: false`).\n- `registry-client.test.ts`: a payload without `tarballSha256` is\nrefused.\n- Other fixtures gain the new field. `bun run preflight:fast` passes.\nThe affected suites pass locally: 1,082 tests across `src/extensions`,\n`src/ipc/server`, the integration test and the e2e test.\n\n## Found, not fixed here\n\nAuto-update swaps `<extensionsDir>/<id>/active`, but `nimbus extension\ninstall` writes to `<extensionsDir>/<id>` directly, and no code creates\n`active/`. Every auto-update test builds `active/` by hand. So an\nextension installed through the real path cannot be auto-updated: the\nswap's first rename fails with `swap_failed`. This is recorded in the\nCHANGELOG entry and left for its own change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Extension upgrades and downgrades now verify downloaded archives and\nthe package’s manifest and entry file before applying changes. Packages\nthat fail verification are rejected without replacing the active\nextension.\n* Stored package hashes now reflect measured files, improving\nverification after updates.\n* Update errors distinguish package hash mismatches and unreadable\npackage files.\n* **Known Issues**\n* Automatic updates may fail for extensions installed through the\nstandard installation path.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T06:25:17Z",
-          "tree_id": "36423329c6c0ee3f06b914e472b90231ccc25114",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/42102e06040d5810b002bf57621e91782e2b40d4"
-        },
-        "date": 1792132573220,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 264.06428240000133,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.39048484999364,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 171.91360384999933,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7ee72a410a621e9592c5a7e32be05949fd547e89",
+          "message": "feat: a private socket folder when XDG_RUNTIME_DIR or TMPDIR is unset (IPC secrets S5) (#2300)\n\nThe last slice of the IPC secrets redesign (S5): on Linux without\n`XDG_RUNTIME_DIR` and on macOS without `TMPDIR`, the gateway's socket\nused to sit in the shared temp folder, where another local user could\ncreate it first. It now lives in a private `0700` folder that the\ngateway creates and that every client checks before it connects (design\n`2026-12-02-ipc-secret-channel-design.md` §5.5).\n\n## What changes\n\n- **Where the socket lives:**\n`<tmpdir>/nimbus-<uid>/nimbus-gateway.sock` on Linux and\n`/tmp/nimbus-<uid>/nimbus-gateway.sock` on macOS, used only when\n`XDG_RUNTIME_DIR` (Linux) or `TMPDIR` (macOS) is unset or empty.\n- **The gateway** (`platform/socket-dir.ts`, called from\n`ipc/server/socket-listeners.ts` before the stale-socket cleanup):\n  - creates a missing folder with mode `0700`, never recursively;\n- refuses to listen if the folder exists but is not a private folder\nowned by its effective uid. The reasons are checked in a fixed order: a\nsymbolic link, not a directory, another owner, a mode other than `0700`;\n  - never changes the mode of, or deletes, an existing folder;\n- the error message names the folder and the fix: set `XDG_RUNTIME_DIR`\n/ `TMPDIR`, or remove the folder.\n- **The clients** refuse to connect in the same case:\n- the CLI, through `@nimbus-dev/client` 0.22\n(nimbus-agent/nimbus-client#105). `ProvingIpcClient` extends the\nlibrary's `IPCClient`, whose Unix dial runs the check on every connect\nand reconnect;\n- the CLI's liveness probe (`lib/socket-probe.ts`), which decides\nwhether a recorded pid is still the gateway before `nimbus demo` signals\nit;\n- the desktop bridge (`gateway_endpoint.rs` `dial`). It logs a refusal\nonce per distinct message, using a dedicated error type, and clears that\nmemory after a successful connect.\n- **Which folders are checked:**\n- **Rule:** any folder named exactly `nimbus-<uid>`, wherever it is and\nhowever the path was chosen: the default, `gateway.json`,\n`NIMBUS_GATEWAY_SOCKET` or a demo endpoint.\n- **By name, not by temp folder:** deciding by the name keeps the check\nin force when a client's `TMPDIR` differs from the gateway's, or is\nrelative.\n- **The folder actually reached:** the check runs on the folder that\n`listen` or the dial reaches. A link followed by `..` is resolved the\nkernel's way: Bun's `realpathSync` normalises `..` lexically, so the\nTypeScript copies walk the path physically, and Rust uses\n`canonicalize`.\n  - **macOS:** names compare case-insensitively.\n- **Empty variables:** an exported but empty `TMPDIR`,\n`XDG_RUNTIME_DIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or\n`XDG_CACHE_HOME` now counts as unset in the gateway and the CLI. It used\nto give a relative path.\n- **Protected paths:** the folder joins them. No approved Terraform\ndirectory may overlap it (`iac-roots.ts`), and a Linux sandbox policy at\nor above it cannot run behind the network forwarder\n(`linux-forwarder.ts`).\n- **Four copies, one rule:** the gateway, the CLI, the Rust bridge and\n`@nimbus-dev/client`, held equal by\n`scripts/ci/socket-dir-parity.test.ts` and the Rust tests.\n- **Docs:** the CLI reference socket table, the I50 and I62 text,\n`sandbox.md`, the architecture section, the roadmap (S5 ticked; the\nredesign is complete), the CHANGELOG, and the `nimbus-ipc` and\n`nimbus-architecture` skills.\n\nNot breaking: clients read the running gateway's `gateway.json` first,\nso an older CLI, desktop app or client still finds a gateway that moved\nits socket. No new invariant: S5 hardens the location I62's rationale\nnames.\n\n## Review\n\n- **Plan:** reviewed by Antigravity. All 12 findings were folded in,\nincluding checking at dial time before both the Bun and the node dials,\nnormalised folder comparison, and the effective uid.\n- **Fresh whole-branch review on the strongest model:** 0 Critical, 2\nImportant and 5 Minor findings. All are fixed:\n  - the server test that only worked on Linux;\n  - the unchecked CLI probe;\n  - the relative or mismatched `TMPDIR`;\n  - the parity-file names;\n  - bridge refusal tagging;\n  - the protected-path lists;\n  - the logging limit, now written in the docs.\n- **CodeRabbit on #105:** two rounds, 9 comments. All are fixed,\nincluding two the review had missed:\n- a relative socket path, and a different-case spelling of the folder on\nmacOS, skipped the check;\n  - a link followed by `..` was checked at the wrong folder.\n\n## Checks\n\n- `bun run preflight:fast`: PASS.\n- Touched suites: Windows 2,714 pass; Linux (WSL) 1,155 pass. The two\nLinux failures are `dispatchers-reach` `registry.info` tests, a file\nthis branch does not touch: `tar@8` needs a newer Bun than the WSL copy.\n- The Linux folder tests (create, crash restart, refuse\n755/000/symlink/dangling/file/other owner, link-then-`..`): pass.\n- `cargo test` (Windows): 122 pass, and `clippy -D warnings` is clean.\nThe `#[cfg(unix)]` folder tests run in this PR's Ubuntu Rust job.\n- Mutation checks: removing the listen-time check, or the client's\ndial-time check, turns the tests red.\n\nThe `@nimbus-dev/client` `^0.22.0` pin, a parity block for the client's\ncopy, and a CLI test of the inherited check follow in this PR once\n0.22.0 is on npm.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Linux and macOS now use a private, user-specific directory for gateway\nsockets when the relevant runtime-directory setting is unset or empty.\n* **Bug Fixes**\n* Missing socket directories are created with restricted permissions;\nconnections are refused when a socket directory fails security checks.\n* Empty Linux XDG configuration, data, and cache settings now fall back\nto home-directory defaults.\n* Infrastructure working directories and Linux network-forwarding\npolicies now protect the private socket directory.\n* **Documentation**\n* Updated platform guidance to describe socket locations, security\nchecks, compatibility, and limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T23:03:49Z",
+          "tree_id": "589015f0fa2ac9566312348d8a76a7ff2655c323",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7ee72a410a621e9592c5a7e32be05949fd547e89"
+        },
+        "date": 1796339641087,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.75543914999855,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 266.6817196499989,
             "unit": "ms"
           }
         ]
