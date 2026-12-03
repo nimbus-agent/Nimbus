@@ -92,19 +92,10 @@ describe("socket folder parity (gateway, CLI)", () => {
 });
 
 describe("socket folder parity (desktop bridge, Rust)", () => {
-  const tests = readFileSync(
-    join(
-      import.meta.dir,
-      "..",
-      "..",
-      "packages",
-      "ui",
-      "src-tauri",
-      "src",
-      "gateway_endpoint_tests.rs",
-    ),
-    "utf8",
-  );
+  const src = join(import.meta.dir, "..", "..", "packages", "ui", "src-tauri", "src");
+  const tests = ["gateway_endpoint_tests.rs", "gateway_endpoint_socket_dir_tests.rs"]
+    .map((f) => readFileSync(join(src, f), "utf8"))
+    .join("\n");
 
   test("the bridge's tests carry every expected folder and in-fallback path", () => {
     for (const r of DEFAULT_DIR_ROWS) expect(tests, r.dir).toContain(`"${r.dir}"`);

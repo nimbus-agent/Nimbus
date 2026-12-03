@@ -130,7 +130,8 @@ before it connects.
   refused** for a network policy.
 - **A policy `read` path at `$HOME` or `/tmp` is the owner's grant** and exposes any unix socket
   there to the child and to the forwarder. When there is no `$XDG_RUNTIME_DIR` the gateway's own
-  socket lives in `tmpdir()`, so a `/tmp` grant then exposes it.
+  socket lives in `tmpdir()` (inside its private `nimbus-<uid>` folder, which the same uid can
+  still enter), so a `/tmp` grant then exposes it.
 - **x86-64 only,** as the seccomp filter and the helper are.
 - **A container needs a reaping init** such as `docker run --init`. Plain
   `bwrap --unshare-pid` with no init leaves one zombie per run.

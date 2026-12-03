@@ -203,7 +203,7 @@ Each test gets a fresh temp dir + fresh DB — never share state between tests.
 | Platform | IPC Socket | Config Dir | Data Dir |
 |---|---|---|---|
 | Windows 10+ | `\\.\pipe\nimbus-gateway` | `%APPDATA%\Nimbus` | `%LOCALAPPDATA%\Nimbus\data` |
-| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (`/tmp` when `TMPDIR` is unset) | `~/Library/Application Support/Nimbus` | the same directory as the config dir |
-| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (the OS temp dir when unset) | `$XDG_CONFIG_HOME/nimbus` (default `~/.config/nimbus`) | `$XDG_DATA_HOME/nimbus` (default `~/.local/share/nimbus`) |
+| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (`/tmp/nimbus-<uid>/`, a private `0700` folder, when `TMPDIR` is unset or empty) | `~/Library/Application Support/Nimbus` | the same directory as the config dir |
+| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (`<tmpdir>/nimbus-<uid>/`, a private `0700` folder, when unset or empty; `platform/socket-dir.ts`) | `$XDG_CONFIG_HOME/nimbus` (default `~/.config/nimbus`) | `$XDG_DATA_HOME/nimbus` (default `~/.local/share/nimbus`) |
 
 Use `PlatformServices` from `packages/gateway/src/platform/` to resolve these — never hardcode paths. The resolution lives in `platform/paths.ts`: `NIMBUS_GATEWAY_SOCKET` moves only the socket and `NIMBUS_CONFIG_DIR` only the config dir, and a demo-rooted process (`NIMBUS_DEMO=1`, invariant I41) derives every path, and the endpoint name, from its own demo root.

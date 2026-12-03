@@ -7629,8 +7629,10 @@ nimbus lan remove abc123
 | Platform | IPC Socket | Config Dir | Data Dir |
 |---|---|---|---|
 | Windows 10+ | `\\.\pipe\nimbus-gateway` | `%APPDATA%\Nimbus` | `%LOCALAPPDATA%\Nimbus\data` |
-| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` | `~/Library/Application Support/Nimbus` | `~/Library/Application Support/Nimbus` (same root as the config dir — there is no `/data` segment) |
-| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (falls back to the OS temp dir) | `~/.config/nimbus` | `~/.local/share/nimbus` |
+| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (when `TMPDIR` is unset or empty: `/tmp/nimbus-<uid>/nimbus-gateway.sock`, a private folder; see below) | `~/Library/Application Support/Nimbus` | `~/Library/Application Support/Nimbus` (same root as the config dir — there is no `/data` segment) |
+| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (when `XDG_RUNTIME_DIR` is unset or empty: `<temp dir>/nimbus-<uid>/nimbus-gateway.sock`, a private folder; see below) | `~/.config/nimbus` | `~/.local/share/nimbus` |
+
+**The private socket folder (since IPC secrets S5).** Without `XDG_RUNTIME_DIR` (Linux) or `TMPDIR` (macOS), the socket used to sit in the shared temp folder, where another local user could create it first. It now lives in `nimbus-<uid>` inside the temp folder (`<uid>` is your numeric user id). The gateway creates that folder with mode `0700` and refuses to start the IPC listener if it exists but is not a private folder you own (a symbolic link, not a folder, someone else's, or a mode other than `0700`). The CLI, the desktop app and `@nimbus-dev/client` 0.22+ refuse to connect to a socket there in the same case. The message names the folder. To fix it, set `XDG_RUNTIME_DIR` (Linux) or `TMPDIR` (macOS) to a private folder, or remove the folder, then start Nimbus again. An exported but empty `XDG_RUNTIME_DIR`, `TMPDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or `XDG_CACHE_HOME` counts as unset.
 
 ---
 

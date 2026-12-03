@@ -349,3 +349,7 @@ pub fn log_refusal_once(err: &std::io::Error, last: &mut Option<String>) -> bool
 #[cfg(test)]
 #[path = "gateway_endpoint_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "gateway_endpoint_socket_dir_tests.rs"]
+mod socket_dir_tests;
