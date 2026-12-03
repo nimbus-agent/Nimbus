@@ -2,7 +2,7 @@
 
 **Version:** 1.0
 **Runtime:** Bun v1.4+ / TypeScript 7.x (strict)
-**Status + dated delivery log:** see [`CHANGELOG.md`](./CHANGELOG.md) (canonical) and [`roadmap.md`](./roadmap.md) (phases + acceptance criteria). Current invariants I1–I63 (I57 has sub-clauses (a) incident assembly, (b) engine-proposed remediation and (c) runbook interpolation); migration V108.
+**Status + dated delivery log:** see [`CHANGELOG.md`](./CHANGELOG.md) (canonical) and [`roadmap.md`](./roadmap.md) (phases + acceptance criteria). Current invariants I1–I63 (I57 has sub-clauses (a) incident assembly, (b) engine-proposed remediation and (c) runbook interpolation); migration V113.
 
 > **Authoring references for AI-assisted contributors:** the [`.claude/commands/nimbus-*.md`](../.claude/commands/) skill files are the load-bearing how-to references for every subsystem in this document. Treat this architecture doc as the *what + where* and the skills as the *how*. Pair them when adding new code:
 >
@@ -1159,6 +1159,14 @@ Every service declared in `nimbus.toml` (`[metrics.dora.<id>]` / `[ci.service.<i
 The same projection writes the `catalog` metadata namespace (`{ declared, sources }`) on the canonical graph node `service:<id>`, the node the ownership pass already writes under its `ownership` namespace (`service` is a co-owned entity type, so neither writer can clobber the other). Sentry (`sentry:<slug>`) and OpenAPI (`openapi:service:<id>`) service nodes that already exist are linked to it with `belongs_to`; a node that does not exist yet gets no stub, and the link appears on the first pass after it does. The catalog owns every `service -> service:<id>` `belongs_to` edge (the ownership pass links `repo -> service`), so each pass diffs them against the config: an unbound slug or a removed service loses its link, and a kept link is not rewritten. Because a declared service now has a node whether or not a repository binds it, the ownership reads (`findServiceEntity`, `listBoundServices` in `ownership/ownership-store.ts`) no longer count a catalog-only node (a `catalog` namespace and no `ownership` one) as a bound service. A service removed from `nimbus.toml` loses its item and its node is marked `declared: false`; the node itself stays, because other writers may own it.
 
 [`servicecatalog/catalog-refresh.ts`](../packages/gateway/src/servicecatalog/catalog-refresh.ts) runs the projection at boot and after every connector sync (debounced, single-flight). It uses the RAW config loader: a malformed service block skips the pass with a warning and leaves every existing service item in place, because the degrade-to-empty loader would read as "every service was removed". No migration, IPC method, CLI command or invariant; Backstage, repo files and `nimbus services` are later Phase 8 slices.
+
+### Reviews you receive (Phase 8.5, 2026-12-03)
+
+**Schema.** V113 adds `item.parent_item_id` (nullable, partial index `idx_item_parent`). A review or comment row carries its pull request's item id there and is written with `resolve_key = NULL`; on conflict the parent is `COALESCE`d so a re-write without one keeps the stored link. `deleteItemByPrimaryKey` deletes a parent's direct children of the same service in the same transaction. Rows: `review` (GitHub), `reviewer_state` (GitLab, Bitbucket) and `review_comment` (all three); the columns and metadata are in [`schema-reference.md`](./schema-reference.md).
+
+**The pass.** `connectors/_lib/review-pass.ts` is shared by GitHub, GitLab and Bitbucket: a budget over `ctx.rateLimiter.tryAcquire` (20 pull requests, 5 pages per endpoint, 60 requests), a same-origin page fetcher (`redirect: "manual"`), `runReviewPassIsolated` (an error ends the pass only), `reviewPassOrder` (the rotation by per-pull-request `fetchedAtMs` kept in the connector cursor) and `reconcileChildren` (children are deleted only after every fetch for the pull request completed untruncated). Each connector runs it after its sync once per `[briefing] snapshot_interval_minutes`, gated by `snapshotDue` on the cursor's `reviewsAt`. Every call is a `GET`; no model is called.
+
+**The read.** `items.reviews { id }` (`ipc/items-rpc.ts`, mapping in `ipc/items-reviews.ts`) is served to `isOwnerReadKind` connections only and refused before any query otherwise (I63); the `items` namespace stays LAN-forbidden. `prreview/prreview-notes.ts` filters `review` rows to the owner's own and fails closed when the owner's person cannot be resolved.
 
 ### Repository files: CODEOWNERS and catalog-info.yaml (Phase 8 S1b, 2026-11-30)
 
