@@ -72,4 +72,11 @@ describe("removeStaleUnixSocketIfPresent", () => {
       }
     },
   );
+
+  test("a path the probe cannot classify (no answer in time) is left for the bind to report", async () => {
+    const p = join(tmpDir, "hung.sock");
+    writeFileSync(p, "");
+    await removeStaleUnixSocketIfPresent(p, () => Promise.resolve("unknown"));
+    expect(existsSync(p)).toBe(true);
+  });
 });

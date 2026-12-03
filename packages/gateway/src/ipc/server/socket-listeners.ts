@@ -9,31 +9,25 @@ import { createQueuedSocketWriter } from "./queued-socket-writer.ts";
 
 const LIVE_PROBE_TIMEOUT_MS = 1_000;
 
-/** How a connect attempt to an existing socket path ended. */
+/**
+ * Whether anything accepts a connection on an existing socket path. Any connect error means no
+ * listener (the error code differs by OS for a stale socket, a regular file or a directory), so
+ * it counts as "dead"; only a probe that neither connects nor fails in time is "unknown".
+ */
 function probeUnixSocket(listenPath: string): Promise<"live" | "dead" | "unknown"> {
   return new Promise((resolve) => {
-    // Listeners first, then connect: Bun can raise a failed connect during the call itself.
+    // Listeners first, then connect: Bun can report a failed connect during the call itself.
+    // `resolve` and `destroy` are idempotent, so a second event after the first is harmless.
     const c = new net.Socket();
-    let settled = false;
     const done = (r: "live" | "dead" | "unknown"): void => {
-      if (settled) return;
-      settled = true;
       clearTimeout(timer);
       c.destroy();
       resolve(r);
     };
     const timer = setTimeout(() => done("unknown"), LIVE_PROBE_TIMEOUT_MS);
     c.once("connect", () => done("live"));
-    // Kept attached (not `once`): Bun can emit a second `error` for the same failed connect.
-    c.on("error", (e: NodeJS.ErrnoException) =>
-      done(e.code === "ECONNREFUSED" || e.code === "ENOENT" ? "dead" : "unknown"),
-    );
-    try {
-      c.connect(listenPath);
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      done(code === "ECONNREFUSED" || code === "ENOENT" ? "dead" : "unknown");
-    }
+    c.on("error", () => done("dead"));
+    c.connect(listenPath);
   });
 }
 
@@ -43,11 +37,14 @@ function probeUnixSocket(listenPath: string): Promise<"live" | "dead" | "unknown
  * and this gateway would then commit its proof key over the live one's (IPC secrets S1).
  * Anything the probe cannot classify is left for the bind to report.
  */
-export async function removeStaleUnixSocketIfPresent(listenPath: string): Promise<void> {
+export async function removeStaleUnixSocketIfPresent(
+  listenPath: string,
+  probe: (path: string) => Promise<"live" | "dead" | "unknown"> = probeUnixSocket,
+): Promise<void> {
   if (!existsSync(listenPath)) {
     return;
   }
-  const state = await probeUnixSocket(listenPath);
+  const state = await probe(listenPath);
   if (state === "live") {
     throw Object.assign(new Error(`another process is listening on ${listenPath}`), {
       code: "EADDRINUSE",
