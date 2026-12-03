@@ -5,9 +5,9 @@
 //   workflow.import { bundle, replace?, acceptSignerChange?, signer?, schedule?, scheduleTz?, dryRun? }
 //                   -> the import result (`automation/workflow-import.ts`)
 //
-// `workflow.export` is a READ and answers the owner READ kinds `cli`, `ui` and `editor`; `workflow.import`
-// is a WRITE and answers `cli` and `ui` only (I63; the kind is the CONNECTION's, never a param: a
-// `clientKind` key is refused). Both are in `FORBIDDEN_OVER_LAN` (I5) and demo-refused (I41), and are not on
+// Both are WRITES and answer only the owner WRITE kinds `cli` and `ui`, never `editor` (I63: export
+// creates the share keypair on first use and signs with the owner's key). The kind is the CONNECTION's,
+// never a param: a `clientKind` key is refused. Both are in `FORBIDDEN_OVER_LAN` (I5) and demo-refused (I41), and are not on
 // the Tauri allowlist (I7). The gateway never reads or writes a path: the CLI does the file I/O.
 //
 // Export signs the canonical body with the share signing key through `signBytesWithShareKey` (the seed is
@@ -34,7 +34,7 @@ import type { PlannedAction } from "../engine/types.ts";
 import { signBytesWithShareKey } from "../share/share-keypair.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
-import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
+import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 import { RpcMethodError } from "./server/rpc-error.ts";
 
@@ -86,21 +86,12 @@ function recordOf(
   return rec;
 }
 
-/** The WRITE check (`workflow.import`): `cli` and `ui`, never `editor` (I63). */
+/** The WRITE check (`workflow.export` and `workflow.import`): `cli` and `ui`, never `editor` (I63). */
 function requireOwnerKind(kind: ClientKind, method: string): void {
   if (isOwnerWriteKind(kind)) return;
   throw ERR(
     IMPORT_ERR.LOCAL_ONLY,
     `${method} is available only to the owner's CLI or desktop on the local socket`,
-  );
-}
-
-/** The READ check (`workflow.export`): `cli`, `ui` and `editor` (I63). */
-function requireOwnerReadKind(kind: ClientKind, method: string): void {
-  if (isOwnerReadKind(kind)) return;
-  throw ERR(
-    IMPORT_ERR.LOCAL_ONLY,
-    `${method} is available only to the owner's CLI, desktop or editor on the local socket`,
   );
 }
 
@@ -131,7 +122,7 @@ function asRpcError(e: unknown): unknown {
 }
 
 async function exportOne(ctx: WorkflowImportRpcCtx, params: unknown): Promise<unknown> {
-  requireOwnerReadKind(ctx.callerKind, "workflow.export");
+  requireOwnerKind(ctx.callerKind, "workflow.export");
   const rec = recordOf(params, EXPORT_KEYS, "workflow.export");
   const name = optionalString(rec, "name", "workflow.export");
   if (name === undefined || name === "") {

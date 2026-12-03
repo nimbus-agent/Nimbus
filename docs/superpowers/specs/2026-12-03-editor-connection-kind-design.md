@@ -114,8 +114,8 @@ Each error message keeps its code.
 | `iac-drift-rpc.ts` | `iac.driftLatest` (its local `["cli", "ui"]`) | read |
 | `iac-drift-rpc.ts` | `iac.driftCheck`, `iac.acceptDrift` (`cli` only) | write (unchanged) |
 | `automation-rpc/workflow.ts` | `workflow.list`'s `source` field | read |
-| `workflow-import-rpc.ts` | `workflow.export` | read |
 | `workflow-import-rpc.ts` and `automation/workflow-import.ts` | `workflow.import` (both checks) | write |
+| `workflow-import-rpc.ts` | `workflow.export` | write (it creates the share keypair on first use and signs with the owner's key) |
 | `automation/workflow-schedule.ts` | setting a schedule | write |
 | `scheduling-rpc.ts` | `scheduling.*` | builder sorts per method (`ask`/`respond` are writes) |
 | `memory-rpc.ts` | `memory.*` | builder sorts per method (listing is a read; a forget or delete is a write) |

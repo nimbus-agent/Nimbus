@@ -22,8 +22,8 @@ import {
  * `cost.reportList` and `cost.reportRender` (Phase 7, the Cost Pack, slice 3): the configured
  * `[[cost.report]]` definitions, and a report rendered for each of its channels exactly as it would be posted.
  * Nothing is sent: delivery is a saved workflow (slice 4). Reads of the local index and the owner's template
- * files only — no network, no model, no egress row. Served only to a connection whose DECLARED kind is `cli`
- * or `ui`; the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7).
+ * files only — no network, no model, no egress row. Served only to a connection whose DECLARED kind is an
+ * owner READ kind, `cli`, `ui` or `editor` (I63); the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7).
  *
  * Static rule D48 keeps `finops/` free of the connector door code, so the render (pure, in `finops/`) and the
  * door detectors meet here: the template's own literal text and every rendered body are run through the same

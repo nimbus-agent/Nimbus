@@ -197,8 +197,8 @@ Steps:
   - `"editor lists memory but cannot forget"`: `memory.list` is served; `memory.forget` rejects with the memory forbidden-client message.
   - `"editor cannot use scheduling"`: `scheduling.ask` and `scheduling.respond` reject with `/ERR_SCHEDULING_FORBIDDEN_CLIENT/`.
   - `"workflow.list shows sources to editor"`: a row carries `source`.
-  - `"editor exports but cannot import or schedule a workflow"`:
-    - `workflow.export` is served;
+  - `"editor cannot export, import or schedule a workflow"`:
+    - `workflow.export` rejects with its existing code (a write: it creates the share keypair on first use and signs with the owner's key);
     - `workflow.import` rejects with its existing code;
     - `workflow.save` with a schedule from `editor` rejects with `/ERR_SCHEDULE_LOCAL_ONLY/`.
 - [ ] **Step 2: Write the failing drift guard** in `packages/gateway/src/ipc/_lib/owner-kinds-drift.test.ts`. It reads every `.ts` file under `packages/gateway/src` except `*.test.ts`, strips `//` line comments and `/* … */` block comments, and fails on any file other than the three allowed in Global Constraints that matches any of:
@@ -213,8 +213,8 @@ Steps:
   - `if (kind === "cli" || kind === "ui")`
 - [ ] **Step 3: Run** `cd packages/gateway && bun test src/security-invariants/i63-editor-kind.test.ts src/ipc/_lib/owner-kinds-drift.test.ts`. Expected: FAIL.
 - [ ] **Step 4: Implement.** Each local check switches to the shared table its row in spec §3 names:
-  - read: cost, proof and replay, `iac.driftLatest`, `memory.list`, workflow sources, `workflow.export`;
-  - write: `memory.forget`, scheduling, `workflow.import` (both checks), and setting a schedule.
+  - read: cost, proof and replay, `iac.driftLatest`, `memory.list`, workflow sources;
+  - write: `memory.forget`, scheduling, `workflow.export`, `workflow.import` (both checks), and setting a schedule.
 
   Error codes stay as they are; read messages name the editor.
 - [ ] **Step 5: Extend the I63 statement**, and amend the AD4 proof and the scheduled-workflows sentences that name "`cli` or `ui`" for reads.

@@ -432,10 +432,18 @@ describe("I63 — the cost, proof, drift, memory, scheduling and workflow owner 
     expect(rows[0]?.source).toEqual({ kind: "local" });
   });
 
-  test("editor exports but cannot import or schedule a workflow", async () => {
+  test("editor cannot export, import or schedule a workflow", async () => {
     const db = fresh();
     upsertWorkflowByName(db, "mine", null, JSON.stringify(FIXTURE_STEPS), 10);
     let asked = 0;
+    const audits: string[] = [];
+    const vault = createMockVault();
+    const vaultSet = vault.set.bind(vault);
+    const vaultWrites: string[] = [];
+    vault.set = async (key, value) => {
+      vaultWrites.push(key);
+      await vaultSet(key, value);
+    };
     const ctx = {
       db,
       callerKind: "editor" as const,
@@ -443,17 +451,26 @@ describe("I63 — the cost, proof, drift, memory, scheduling and workflow owner 
         asked += 1;
         return { approved: false as const, reason: "declined" as const };
       },
-      vault: createMockVault(),
-      recordAudit: () => {},
+      vault,
+      recordAudit: (type: string) => {
+        audits.push(type);
+      },
     };
-    const exported = await dispatchWorkflowImportRpc("workflow.export", { name: "mine" }, ctx);
-    expect(exported.kind === "hit" && typeof (exported.value as { bundle: string }).bundle).toBe(
-      "string",
-    );
-    const bundle = (exported as { value: { bundle: string } }).value.bundle;
     const codeOf = (e: unknown) =>
       (e as { rpcData?: { code?: string }; code?: string }).rpcData?.code ??
       (e as { code?: string }).code;
+    // Export is a WRITE: it creates the share keypair on first use and signs with the owner's key.
+    const refused = dispatchWorkflowImportRpc("workflow.export", { name: "mine" }, ctx);
+    expect(await refused.then(() => "resolved", codeOf)).toBe(IMPORT_ERR.LOCAL_ONLY);
+    expect(vaultWrites).toEqual([]);
+    expect(audits).toEqual([]);
+    // The fixture guard: the terminal's export creates the key, signs and records its row.
+    const cliCtx = { ...ctx, callerKind: "cli" as const };
+    const exported = await dispatchWorkflowImportRpc("workflow.export", { name: "mine" }, cliCtx);
+    expect(vaultWrites.length).toBeGreaterThan(0);
+    expect(audits).toEqual(["workflow.export"]);
+    const bundle = (exported as { value: { bundle: string } }).value.bundle;
+    expect(typeof bundle).toBe("string");
     const viaRpc = dispatchWorkflowImportRpc("workflow.import", { bundle, dryRun: true }, ctx);
     expect(await viaRpc.then(() => "resolved", codeOf)).toBe(IMPORT_ERR.LOCAL_ONLY);
     // The core's own check, which the RPC's would otherwise hide.

@@ -19,8 +19,8 @@ const ALLOWED: ReadonlySet<string> = new Set([
 
 const OWNER_PAIR_PATTERNS: readonly RegExp[] = [
   /\[\s*"(cli|ui)"\s*,\s*"(?!\1)(cli|ui)"\s*\]/,
-  /[A-Za-z]*[kK]ind\s*!==?\s*"(cli|ui)"\s*&&\s*[\w.]*[kK]ind\s*!==?\s*"(cli|ui)"/,
-  /[A-Za-z]*[kK]ind\s*===?\s*"(cli|ui)"\s*\|\|\s*[\w.]*[kK]ind\s*===?\s*"(cli|ui)"/,
+  /[A-Za-z]*[kK]ind\s*!==?\s*"(cli|ui)"\s*&&\s*[\w.?]*[kK]ind\s*!==?\s*"(cli|ui)"/,
+  /[A-Za-z]*[kK]ind\s*===?\s*"(cli|ui)"\s*\|\|\s*[\w.?]*[kK]ind\s*===?\s*"(cli|ui)"/,
 ];
 
 function holdsOwnerPair(source: string): boolean {
@@ -42,6 +42,8 @@ describe("I63 drift guard: no local owner-kind set outside owner-kinds.ts", () =
       'if (kind === "cli" || kind === "ui")',
       'deps.callerKind !== "ui" && deps.callerKind !== "cli"',
       'from.kind === "cli" || from.kind === "ui"',
+      'x?.kind === "cli" || x?.kind === "ui"',
+      'x?.callerKind !== "ui" && x?.callerKind !== "cli"',
     ];
     for (const line of pairs) expect(holdsOwnerPair(line), line).toBe(true);
     const [list, negative, positive] = OWNER_PAIR_PATTERNS;

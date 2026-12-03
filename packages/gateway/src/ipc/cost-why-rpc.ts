@@ -32,8 +32,8 @@ import { costWhySnowflakeAttribution } from "./cost-why-attribution-snowflake.ts
 
 /**
  * `cost.why` and `cost.rulesCheck` (Phase 7, the Cost Pack, slice 2). Reads of the local index only: no network,
- * no model, no egress row. Served only to a connection whose DECLARED kind is `cli` or `ui`; the `cost` namespace
- * is LAN-forbidden (I5) and neither is on the renderer allowlist (I7). A demo gateway answers from its seeded lines.
+ * no model, no egress row. Served only to a connection whose DECLARED kind is an owner READ kind, `cli`,
+ * `ui` or `editor` (I63); the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7). A demo gateway answers from its seeded lines.
  *
  * Static rule D48 keeps `finops/` free of deploys, pull requests and owners, so this layer joins the two halves:
  * `finops/cost-why.ts` computes the comparison, `agents/_lib/cost-why-query.ts` reads the change context for the
