@@ -1,6 +1,9 @@
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;
+// Consumed by the bridge in IPC secrets S2 Task 3, which removes this allow.
+#[allow(dead_code)]
+mod ipc_proof;
 mod quick_query;
 mod tray;
 mod updater;
