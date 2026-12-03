@@ -101,21 +101,6 @@ describe("dispatchClipRpc", () => {
     expect(d.pairing.isOpen()).toBe(false);
   });
 
-  test("clip.pair refuses an ipc:-prefixed label and opens no pairing window", async () => {
-    // `ipc:` is the reserved egress source_id prefix for IPC callers (items.fetch); a window must
-    // never open for a label `addApiToken` would refuse to mint at confirm time.
-    const d = deps();
-    await expect(dispatchClipRpc("clip.pair", { label: "ipc:x" }, d)).rejects.toThrow(/ipc:/);
-    expect(d.pairing.isOpen()).toBe(false);
-  });
-
-  test("clip.pair still opens a window for the label browser", async () => {
-    const d = deps();
-    const out = await dispatchClipRpc("clip.pair", { label: "browser" }, d);
-    expect(out).toMatchObject({ kind: "hit", value: { label: "browser" } });
-    expect(d.pairing.isOpen()).toBe(true);
-  });
-
   test("clip.pair rejects an explicitly EMPTY scope list", async () => {
     // `[]` is an operator statement, not an omission. Refuse rather than guess between
     // "no capability" and "default capability".

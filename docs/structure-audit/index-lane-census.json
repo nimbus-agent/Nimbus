@@ -1066,61 +1066,47 @@
       "kind": "type",
       "value": "web_clip",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 123
+      "line": 128
     },
     {
       "table": "item",
       "kind": "type",
       "value": "web_clip",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 129
+      "line": 134
     },
     {
       "table": "item",
       "kind": "type",
       "value": "web_clip",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 136
+      "line": 141
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "tags",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 79
+      "line": 84
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "tags",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 80
+      "line": 85
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "mode",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 88
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "wordCount",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 89
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "sourceWordCount",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
       "line": 93
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "sourceWordCount",
+      "value": "wordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
       "line": 94
     },
@@ -1129,7 +1115,21 @@
       "kind": "metadata-key",
       "value": "sourceWordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 95
+      "line": 98
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "sourceWordCount",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 99
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "sourceWordCount",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 100
     },
     {
       "table": "item",
@@ -7016,7 +7016,7 @@
       "kind": "metadata-key",
       "value": "sourceWordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 93,
+      "line": 98,
       "matchState": "unmatched"
     },
     {
@@ -7024,7 +7024,7 @@
       "kind": "metadata-key",
       "value": "sourceWordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 94,
+      "line": 99,
       "matchState": "unmatched"
     },
     {
@@ -7032,7 +7032,7 @@
       "kind": "metadata-key",
       "value": "sourceWordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 95,
+      "line": 100,
       "matchState": "unmatched"
     },
     {

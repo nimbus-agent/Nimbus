@@ -33,6 +33,7 @@ import {
   tryDispatchPreflightRpc,
   tryDispatchReindexRpc,
 } from "./index-rpcs.ts";
+import { tryDispatchItemsRpc } from "./items-rpcs.ts";
 import {
   tryDispatchCatalogRpc,
   tryDispatchChatopsRpc,
@@ -58,7 +59,6 @@ import {
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,
   tryDispatchInvestigationRpc,
-  tryDispatchItemsRpc,
   tryDispatchNotificationsRpc,
   tryDispatchOncallNowRpc,
   tryDispatchOncallPushRpc,
