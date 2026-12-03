@@ -416,7 +416,7 @@
     "packages/gateway/src/security-invariants/i49-extension-eval.test.ts": 559,
     "packages/gateway/src/security-invariants/i53-model-write-door.test.ts": 1071,
     "packages/gateway/src/security-invariants/i55-standing-rule.test.ts": 752,
-    "packages/gateway/src/security-invariants/i57-incident-engine.test.ts": 1065,
+    "packages/gateway/src/security-invariants/i57-incident-engine.test.ts": 1064,
     "packages/gateway/src/security-invariants/i58-agent-door.test.ts": 553,
     "packages/gateway/src/share/recipe-runner.test.ts": 517,
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,

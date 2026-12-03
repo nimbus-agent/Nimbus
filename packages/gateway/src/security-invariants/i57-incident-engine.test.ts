@@ -1,6 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirConcat, readDirFiles } from "../../test/helpers/security-invariants.ts";
+import {
+  ownerGatesOf,
+  read,
+  readDirConcat,
+  readDirFiles,
+} from "../../test/helpers/security-invariants.ts";
 
 describe("I57 (a) - assembling an incident record is inert: it reads the local index and writes only its own tables", () => {
   const INCIDENT_FILES = async (): Promise<{ rel: string; contents: string }[]> => [
@@ -471,10 +476,13 @@ describe("I57 (a) - assembling an incident record is inert: it reads the local i
     );
     expect(builder).toMatch(/undefined,\s*\{\},\s*p\.audit/);
     expect(builder).not.toMatch(/standingRules|beforeState|unattended|delegation/);
-    // The model is offered no post-mortem tool, and the RPC serves owner kinds only, called first.
+    // No post-mortem model tool; the kind is checked first: the draft a read, the push and synthesis writes (I63).
     expect(code("engine/connector-write-agent-tools.ts")).not.toMatch(/postmortem/i);
     const rpc = code("ipc/postmortem-rpc.ts");
-    expect(rpc.match(/requireOwnerKind\(caller\.kind\)/g)).toHaveLength(2);
+    const pm = ["postmortem", "postmortemPush"];
+    expect(ownerGatesOf(rpc, "incident.", pm).join()).toBe("read,write");
+    const refuseAt = rpc.indexOf("if (wantModel && !isOwnerWriteKind(caller.kind)) {");
+    expect(refuseAt > 0 && refuseAt < rpc.indexOf("recordIdFor(ctx.db, m, p)")).toBe(true);
     // The model is reached only when the request says so.
     expect(rpc).toContain("const runner = wantModel ? ctx.runner() : undefined;");
   });
@@ -622,11 +630,8 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toContain('"incident"');
     const rpc = await read("packages/gateway/src/ipc/incident-rpc.ts");
-    for (const m of ["proposals", "remediate", "dryRun", "undo", "advisory", "advisorySet"]) {
-      const at = rpc.search(new RegExp(String.raw`"incident\.${m}": (?:async )?\(raw\) => \{`));
-      expect(at, m).toBeGreaterThan(-1);
-      expect(rpc.slice(at, at + 120), m).toContain("requireOwnerKind(caller.kind);");
-    }
+    const ic5a = ["proposals", "advisory", "remediate", "dryRun", "undo", "advisorySet"];
+    expect(ownerGatesOf(rpc, "incident.", ic5a).join()).toBe("read,read,write,write,write,write");
   });
 
   test("9 (Phase 17): the dry run reads only: advisory refuses it first, its executor is the only one built for it, and readBeforeOnly never gates, asks or dispatches", async () => {
@@ -865,11 +870,8 @@ describe("I57 (c) - a runbook parameter interpolates only typed record fields, a
       ).toThrow(/ERR_METHOD_NOT_ALLOWED/);
     }
     const rpc = await read("packages/gateway/src/ipc/incident-rpc.ts");
-    for (const m of ["runbooks", "runbookRun", "runbookDone"]) {
-      const at = rpc.search(new RegExp(String.raw`"incident\.${m}": (?:async )?\(raw\) => \{`));
-      expect(at, m).toBeGreaterThan(-1);
-      expect(rpc.slice(at, at + 120), m).toContain("requireOwnerKind(caller.kind);");
-    }
+    const ic6 = ["runbooks", "runbookRun", "runbookDone"];
+    expect(ownerGatesOf(rpc, "incident.", ic6).join()).toBe("read,write,write");
   });
 });
 
@@ -1053,11 +1055,8 @@ describe("I57 (a) IC9b - the incident update draft and the scribe are inert; the
 
   test("5: the three methods answer owner kinds only and none is renderer-callable", async () => {
     const rpc = await read("packages/gateway/src/ipc/incident-update-rpc.ts");
-    for (const m of ["incident.update", "incident.updateSend", "incident.updateQueue"]) {
-      const at = rpc.indexOf(`"${m}": (raw) => {`);
-      expect(at, m).toBeGreaterThan(0);
-      expect(rpc.slice(at, at + 120)).toContain("requireOwnerKind(caller.kind);");
-    }
+    const ic9b = ["update", "updateSend", "updateQueue"];
+    expect(ownerGatesOf(rpc, "incident.", ic9b).join()).toBe("read,write,read");
     const bridge = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     const allow = bridge.slice(0, bridge.indexOf("#[cfg(test)]"));
     expect(allow).not.toMatch(/"incident\.update/);
