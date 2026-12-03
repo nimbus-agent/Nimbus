@@ -1,5 +1,7 @@
 import net from "node:net";
 
+import { socketFolderUnsafe } from "./socket-dir.ts";
+
 /**
  * The one "is a gateway actually answering on this socket?" probe the CLI uses before it trusts
  * a `gateway.json` state file: `nimbus start` (reuse vs. start fresh) and `stopAndWaitForExit`
@@ -26,15 +28,43 @@ export interface ProbeClient {
  * A bare `node:net` connection to `socketPath` — a Windows named pipe or a unix socket path, the
  * same two transports the gateway listens on (`@nimbus-dev/client` connects a Windows pipe exactly
  * this way). It speaks no protocol: connecting is the whole question, and it hangs up at once.
+ *
+ * IPC secrets S5: a socket in a `nimbus-<euid>` folder that is not private never counts as the
+ * gateway — the probe is the only check that a recorded pid is still ours before a signal.
  */
-export function rawSocketClient(socketPath: string): ProbeClient {
+export function rawSocketClient(
+  socketPath: string,
+  platform: NodeJS.Platform = process.platform,
+  folderUnsafe: typeof socketFolderUnsafe = socketFolderUnsafe,
+): ProbeClient {
   let sock: net.Socket | undefined;
   return {
     connect: () =>
       new Promise<void>((resolve, reject) => {
+        if (folderUnsafe(socketPath, platform)) {
+          reject(new Error("the socket's folder is not private"));
+          return;
+        }
         const s = net.createConnection(socketPath);
         sock = s;
-        s.once("connect", () => resolve());
+        s.once("connect", () => {
+          // Again once connected: a folder created between the check and the dial is foreign. This
+          // runs in an event callback, so a throw (EACCES on an ancestor) must become a rejection.
+          let unsafe: boolean;
+          try {
+            unsafe = folderUnsafe(socketPath, platform, "after");
+          } catch (e) {
+            s.destroy();
+            reject(e);
+            return;
+          }
+          if (unsafe) {
+            s.destroy();
+            reject(new Error("the socket's folder is not private"));
+            return;
+          }
+          resolve();
+        });
         s.once("error", reject);
       }),
     // `Promise.try`, not `async`: nothing here awaits, but a throwing `destroy()` must still reach

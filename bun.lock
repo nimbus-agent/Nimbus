@@ -50,7 +50,7 @@
       },
       "dependencies": {
         "@clack/prompts": "^1.9.0",
-        "@nimbus-dev/client": "^0.21.0",
+        "@nimbus-dev/client": "^0.23.1",
         "@nimbus-dev/registry-format": "workspace:*",
         "@nimbus-dev/sdk": "^2.3.0",
         "ink": "^8.0.0",
@@ -615,7 +615,7 @@
 
     "@nimbus-dev/admin-console": ["@nimbus-dev/admin-console@workspace:packages/admin-console"],
 
-    "@nimbus-dev/client": ["@nimbus-dev/client@0.21.0", "", { "dependencies": { "@nimbus-dev/sdk": "^2.3.0" } }, "sha512-TnCHU8F8+syyh1T64px663E/B37uNO9bX7jxobZpis7PuqsTtT0flSyMBnP5y/VlZVfFYwncNo7sf0Dq9h7IdQ=="],
+    "@nimbus-dev/client": ["@nimbus-dev/client@0.23.1", "", { "dependencies": { "@nimbus-dev/sdk": "^2.3.0" } }, "sha512-NOAjjRPfqjyw/+NN6QqoCYyOqlzINGAH4U6rDD5mQ7IDIRPE1CZYW+jSlYbmn5hv2Nb3Eil8uuD2ZkQ/zrw/3A=="],
 
     "@nimbus-dev/connectors": ["@nimbus-dev/connectors@0.23.4", "", { "dependencies": { "@modelcontextprotocol/sdk": "1.32.2", "@nimbus-dev/sdk": "^2.3.0", "@types/nodemailer": "^8.0.2", "zod": "^4.6.7" }, "optionalDependencies": { "hyparquet": "^1.33.1", "imapflow": "^2.12.2", "nodemailer": "^10.6.1", "tsdav": "^2.5.1" }, "bin": { "nimbus-connector": "standalone/src/bin.ts" } }, "sha512-B1PYag5l4tvouuoVZ8DycgX0gOsySADjgE1FRCuPOwpQqqFwbCfU/brIs6Gb61gamvgPmILZqov8NPYOjxktMw=="],
 

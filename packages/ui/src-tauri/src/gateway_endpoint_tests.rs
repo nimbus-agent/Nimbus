@@ -1,7 +1,7 @@
 use super::*;
 use std::collections::HashMap;
 
-fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+pub(super) fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     let map: HashMap<String, String> = pairs
         .iter()
         .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
@@ -9,7 +9,7 @@ fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
     move |k: &str| map.get(k).cloned()
 }
 
-fn temp_data_dir(tag: &str) -> PathBuf {
+pub(super) fn temp_data_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "nimbus-endpoint-{tag}-{}-{}",
         std::process::id(),
@@ -83,6 +83,7 @@ fn a_bare_windows_pipe_name_becomes_the_full_path_the_gateway_hashes() {
             ("LOCALAPPDATA", r"C:\Users\u\AppData\Local"),
         ]),
         None,
+        0,
     );
     assert_eq!(
         socket_override_for(Os::Windows, &env).as_deref(),
@@ -164,7 +165,7 @@ fn data_dir_on_posix_without_a_home_is_none() {
 #[test]
 fn default_socket_on_windows_is_the_fixed_pipe() {
     assert_eq!(
-        default_socket_path(Os::Windows, &env_of(&[])),
+        default_socket_path(Os::Windows, &env_of(&[]), 0),
         r"\\.\pipe\nimbus-gateway"
     );
 }
@@ -173,17 +174,18 @@ fn default_socket_on_windows_is_the_fixed_pipe() {
 fn macos_tmpdir_with_a_trailing_slash_gives_no_double_slash() {
     let env = env_of(&[("TMPDIR", "/var/folders/x/T/")]);
     assert_eq!(
-        default_socket_path(Os::Mac, &env),
+        default_socket_path(Os::Mac, &env, 501),
         "/var/folders/x/T/nimbus-gateway.sock"
     );
     let env = env_of(&[("TMPDIR", "/var/folders/x/T//")]);
     assert_eq!(
-        default_socket_path(Os::Mac, &env),
+        default_socket_path(Os::Mac, &env, 501),
         "/var/folders/x/T/nimbus-gateway.sock"
     );
+    // IPC secrets S5: TMPDIR unset → the private per-uid folder.
     assert_eq!(
-        default_socket_path(Os::Mac, &env_of(&[])),
-        "/tmp/nimbus-gateway.sock"
+        default_socket_path(Os::Mac, &env_of(&[]), 501),
+        "/tmp/nimbus-501/nimbus-gateway.sock"
     );
 }
 
@@ -191,24 +193,24 @@ fn macos_tmpdir_with_a_trailing_slash_gives_no_double_slash() {
 fn linux_prefers_xdg_runtime_dir_and_an_empty_one_falls_through() {
     let env = env_of(&[("XDG_RUNTIME_DIR", "/run/user/1000"), ("TMPDIR", "/t")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
+        default_socket_path(Os::Linux, &env, 1000),
         "/run/user/1000/nimbus-gateway.sock"
     );
     let env = env_of(&[("XDG_RUNTIME_DIR", ""), ("TMPDIR", "/t")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
-        "/t/nimbus-gateway.sock"
+        default_socket_path(Os::Linux, &env, 1000),
+        "/t/nimbus-1000/nimbus-gateway.sock"
     );
     let env = env_of(&[("XDG_RUNTIME_DIR", ""), ("TMPDIR", "")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
-        "/tmp/nimbus-gateway.sock"
+        default_socket_path(Os::Linux, &env, 1000),
+        "/tmp/nimbus-1000/nimbus-gateway.sock"
     );
 }
 
 #[test]
 fn directories_normalize_like_node_path_join() {
-    let at = |d: &str| default_socket_path(Os::Linux, &env_of(&[("XDG_RUNTIME_DIR", d)]));
+    let at = |d: &str| default_socket_path(Os::Linux, &env_of(&[("XDG_RUNTIME_DIR", d)]), 1000);
     assert_eq!(at("/"), "/nimbus-gateway.sock");
     assert_eq!(at("//"), "/nimbus-gateway.sock");
     assert_eq!(at("/a/./b/"), "/a/b/nimbus-gateway.sock");
@@ -232,7 +234,7 @@ fn the_recorded_socket_wins_over_the_default() {
     let data = data_dir(Os::Linux, &env, None).expect("data dir");
     std::fs::create_dir_all(&data).expect("mkdir");
     std::fs::rename(dir.join("gateway.json"), data.join("gateway.json")).expect("move");
-    let ep = resolve_endpoint(Os::Linux, &env, None);
+    let ep = resolve_endpoint(Os::Linux, &env, None, 1000);
     assert_eq!(ep.socket_path, "/run/user/1000/nimbus-gateway.sock");
     assert_eq!(
         ep.key_path,
@@ -259,15 +261,15 @@ fn an_unusable_state_file_falls_back_to_the_default() {
 #[test]
 fn the_override_wins_over_the_state_file() {
     let env = env_of(&[("NIMBUS_GATEWAY_SOCKET", "/over.sock")]);
-    let ep = resolve_endpoint(Os::Linux, &env, Some("/nonexistent-home-for-test"));
+    let ep = resolve_endpoint(Os::Linux, &env, Some("/nonexistent-home-for-test"), 1000);
     assert_eq!(ep.socket_path, "/over.sock");
 }
 
 #[test]
 fn no_data_dir_means_no_key_path() {
-    let ep = resolve_endpoint(Os::Linux, &env_of(&[]), None);
+    let ep = resolve_endpoint(Os::Linux, &env_of(&[]), None, 1000);
     assert_eq!(ep.key_path, None);
-    assert_eq!(ep.socket_path, "/tmp/nimbus-gateway.sock");
+    assert_eq!(ep.socket_path, "/tmp/nimbus-1000/nimbus-gateway.sock");
 }
 
 // ── connect name ────────────────────────────────────────────────────────────────────────────
@@ -279,21 +281,27 @@ fn a_name_with_nul_is_an_error_not_a_panic() {
 
 #[test]
 fn the_default_socket_on_this_os_is_a_usable_name() {
-    let p = default_socket_path(current_os(), &env_of(&[]));
+    let p = default_socket_path(current_os(), &env_of(&[]), 1000);
     assert!(connect_name(&p).is_ok());
 }
 
 #[test]
-fn linux_falls_back_through_tmp_and_temp_like_node_os_tmpdir() {
-    let at = |pairs: &[(&str, &str)]| default_socket_path(Os::Linux, &env_of(pairs));
-    assert_eq!(at(&[("TMP", "/t1/")]), "/t1/nimbus-gateway.sock");
-    assert_eq!(at(&[("TEMP", "/t2")]), "/t2/nimbus-gateway.sock");
+fn linux_fallback_folder_sits_in_tmp_and_temp_like_node_os_tmpdir() {
+    let at = |pairs: &[(&str, &str)]| default_socket_path(Os::Linux, &env_of(pairs), 1000);
+    assert_eq!(
+        at(&[("TMP", "/t1/")]),
+        "/t1/nimbus-1000/nimbus-gateway.sock"
+    );
+    assert_eq!(
+        at(&[("TEMP", "/t2")]),
+        "/t2/nimbus-1000/nimbus-gateway.sock"
+    );
     assert_eq!(
         at(&[("TMPDIR", ""), ("TMP", ""), ("TEMP", "/t3")]),
-        "/t3/nimbus-gateway.sock"
+        "/t3/nimbus-1000/nimbus-gateway.sock"
     );
     assert_eq!(
         at(&[("TMPDIR", "/t0"), ("TMP", "/t1")]),
-        "/t0/nimbus-gateway.sock"
+        "/t0/nimbus-1000/nimbus-gateway.sock"
     );
 }
