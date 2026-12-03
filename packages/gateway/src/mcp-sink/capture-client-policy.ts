@@ -1,4 +1,5 @@
 import type { ClientKind } from "../ipc/server/client-kind.ts";
+import { CaptureError } from "./capture-types.ts";
 
 export type CaptureRole = "submit" | "owner" | "refuse";
 
@@ -41,3 +42,48 @@ export const APPROVER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   fleet: false,
   push: false,
 };
+
+/**
+ * Which connection kinds may READ the `approvals.*` queue (`approvals.list`, `approvals.get`). TOTAL
+ * over `ClientKind`. Wider than `APPROVER_BY_KIND` by exactly `editor`: the editor shows agent
+ * proposals read-only, and approving or declining stays at the terminal or the desktop (I63).
+ */
+export const APPROVAL_READ_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  mcp: false,
+  cli: true,
+  ui: true,
+  editor: true,
+  unknown: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
+
+/**
+ * Which connection kinds may accept or reject an ACTION capture through `captures.*` (the act door,
+ * I28). TOTAL over `ClientKind`: the `owner` rows of `CAPTURE_ROLE_BY_KIND` except `editor`, which
+ * keeps the owner role for notes but approves nothing (I63). `unknown` stays true: I28's stated
+ * bound, unchanged by the editor slice.
+ */
+export const ACTION_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  mcp: false,
+  cli: true,
+  ui: true,
+  editor: false,
+  unknown: true,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
+
+/** The kind check on an ACTION row's accept or reject, before any claim or state change (I63). */
+export function requireActionDecider(caller: { readonly kind: ClientKind }): void {
+  if (!ACTION_DECIDER_BY_KIND[caller.kind]) {
+    throw new CaptureError(
+      "ERR_CAPTURE_FORBIDDEN_CLIENT",
+      "accepting or rejecting a proposed action needs a connection that declared cli or ui",
+    );
+  }
+}

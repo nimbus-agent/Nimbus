@@ -1,7 +1,7 @@
 import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { appendAuditEntry } from "../db/audit-chain.ts";
 import { serviceOf } from "../engine/service-of.ts";
-import { CAPTURE_ROLE_BY_KIND } from "./capture-client-policy.ts";
+import { CAPTURE_ROLE_BY_KIND, requireActionDecider } from "./capture-client-policy.ts";
 import type { CaptureCaller, CaptureGateDeps } from "./capture-gate.ts";
 import {
   type ActDeps,
@@ -254,6 +254,8 @@ export async function acceptAction(
       `a ${caller.kind} client cannot review captures`,
     );
   }
+  //    2b. Accepting an action approves it: not an `editor`, though it is an owner (I63).
+  requireActionDecider(caller);
   // 3. State + expiry. The row is read ONCE (by the caller) and never re-read after the claim.
   if (row.state !== "proposed") {
     throw new CaptureError(

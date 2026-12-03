@@ -303,7 +303,7 @@
     "packages/gateway/src/index/oncall-handoff-query.test.ts": 595,
     "packages/gateway/src/index/oncall-handoff-query.ts": 882,
     "packages/gateway/src/ipc/agents-rpc.test.ts": 1595,
-    "packages/gateway/src/ipc/approvals-rpc.test.ts": 801,
+    "packages/gateway/src/ipc/approvals-rpc.test.ts": 797,
     "packages/gateway/src/ipc/automation-rpc.edges.test.ts": 845,
     "packages/gateway/src/ipc/automation-rpc.run-grant.test.ts": 781,
     "packages/gateway/src/ipc/automation-rpc.test.ts": 2076,

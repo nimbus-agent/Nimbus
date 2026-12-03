@@ -3,7 +3,7 @@ import { serviceOf } from "../engine/service-of.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../index/item-store.ts";
 import { type ActionAcceptResult, acceptAction, actionDestinationVerdict } from "./capture-act.ts";
 import type { CaptureCapability } from "./capture-capability.ts";
-import { CAPTURE_ROLE_BY_KIND } from "./capture-client-policy.ts";
+import { CAPTURE_ROLE_BY_KIND, requireActionDecider } from "./capture-client-policy.ts";
 import {
   type ActionDefinitionCheck,
   CAPTURE_ITEM_SERVICE,
@@ -467,6 +467,7 @@ export function rejectCapture(
   const id = requireId(idRaw);
   const row = deps.store.get(id);
   if (row === undefined) throw new CaptureError("ERR_CAPTURE_NOT_FOUND", `no capture ${id}`);
+  if (row.kind === "action") requireActionDecider(caller);
   if (row.state !== "proposed") {
     throw new CaptureError(
       "ERR_CAPTURE_STATE",
