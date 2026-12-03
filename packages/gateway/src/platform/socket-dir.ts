@@ -110,7 +110,11 @@ export function checkPrivateSocketDir(dir: string, euid: number): string | undef
  * lexically first under Bun, which is exactly the mismatch this avoids.) Throws on a missing
  * component, or after 40 links in all (the kernel's limit).
  */
-export function physicalPath(p: string, budget: { left: number } = { left: 40 }): string {
+export function physicalPath(p: string): string {
+  return walkPhysical(p, { left: 40 });
+}
+
+function walkPhysical(p: string, budget: { left: number }): string {
   let cur = "/";
   for (const seg of p.split("/")) {
     if (seg === "" || seg === ".") continue;
@@ -125,7 +129,7 @@ export function physicalPath(p: string, budget: { left: number } = { left: 40 })
       budget.left -= 1;
       if (budget.left < 0) throw new Error("ELOOP");
       const target = readlinkSync(next);
-      cur = physicalPath(target.startsWith("/") ? target : `${cur}/${target}`, budget);
+      cur = walkPhysical(target.startsWith("/") ? target : `${cur}/${target}`, budget);
     } else {
       cur = next;
     }
