@@ -319,6 +319,16 @@ before. Two more scaffolds outside this table, `nimbus-connector-registry` and
 gateway instead ([Phase 9.5](#phase-95--marketplace-registry)), and a public recipe
 gallery is [not planned](#rejected-directions).
 
+**Pruned (owner, 2026-12-03).** Four repositories that carried nothing a user or the
+gateway reads were archived: `nimbus-security` (its disclosure policy, scope and safe
+harbor moved into [`SECURITY.md`](./SECURITY.md#reporting-a-vulnerability), which the
+served `security.txt` now names), `awesome-nimbus` (a curated list with no community
+entries), `nimbus-benchmarks` (a README that promised dashboards; the perf history is
+this repository's `perf-data` branch) and `nimbus-connector-registry` (archived as it
+stood, with its retirement note unmerged). `create-nimbus-connector` stays: its
+default output is to be moved to the `nimbus-mcp-servers` layout, so it is the
+on-ramp for a new first-party connector again.
+
 **Browser gateway client (shipped in `nimbus-web-clipper`).** On a Bitbucket pull request or a Jenkins build page, an ambient panel resolves the page to an already-indexed item and runs the agents that already exist against it — *why does this change exist*, *what breaks if it lands*, *who should review it* — with no context switch to a terminal. This block was recorded on 2026-08-01 as a direction with nothing built. **It has since shipped in the extension's own repository** (that roadmap's phases C1 to C10: page recognition, the agent lanes, a targeted sync on a miss, capture as the last resort, an activity page over the egress ledger, research briefs, structured answers and deploy readiness). The extension's `ROADMAP.md` is the authority for what it does and what comes next. The decisions and the honest state below are kept because they still hold; the acceptance criteria are kept as the record of what the first slice had to meet.
 
 Much of this is **wiring shipped capability to a new surface rather than new capability** — verified in the tree, not assumed:

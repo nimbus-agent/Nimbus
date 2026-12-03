@@ -724,6 +724,10 @@ was genuinely missing was the *review* layer, in two halves.
   curated link list with no source tree, so a review config there would assert a
   control that reviews nothing. Recorded in `EXEMPT_REPOS` with its reason and
   covered by a test, so the next reader can tell "decided" from "forgotten".
+  **Superseded 2026-12-03:** `awesome-nimbus` was archived, `EXEMPT_REPOS` and
+  its tests were removed, and the CLA list and the drift sweep's token scope
+  dropped the repo. A repo with nothing to review is now left out with a comment
+  in `check-review-coverage.ts`; none is left out today.
 - **Proof (2026-07-30):** live green — `audit:review-coverage: OK (5 repos, 1
   exempt)`. Red-proved by adding the exempt `awesome-nimbus` to the gated set,
   **verifying the mutation had actually landed in the file before trusting the
