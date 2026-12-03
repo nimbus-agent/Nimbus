@@ -108,10 +108,9 @@ export function checkPrivateSocketDir(dir: string, euid: number): string | undef
  * `p` resolved the way the kernel walks it: each link is followed where it occurs, and `..` steps up
  * from the REAL location reached so far. (`realpathSync`, `.native` included, normalises `..`
  * lexically first under Bun, which is exactly the mismatch this avoids.) Throws on a missing
- * component or a link loop.
+ * component, or after 40 links in all (the kernel's limit).
  */
-export function physicalPath(p: string, depth = 0): string {
-  if (depth > 40) throw new Error("ELOOP");
+export function physicalPath(p: string, budget: { left: number } = { left: 40 }): string {
   let cur = "/";
   for (const seg of p.split("/")) {
     if (seg === "" || seg === ".") continue;
@@ -121,8 +120,12 @@ export function physicalPath(p: string, depth = 0): string {
     }
     const next = posix.join(cur, seg);
     if (lstatSync(next).isSymbolicLink()) {
+      // One budget for every link followed, as the kernel counts them: a depth limit alone lets
+      // sibling links fan out exponentially before anything reaches it.
+      budget.left -= 1;
+      if (budget.left < 0) throw new Error("ELOOP");
       const target = readlinkSync(next);
-      cur = physicalPath(target.startsWith("/") ? target : `${cur}/${target}`, depth + 1);
+      cur = physicalPath(target.startsWith("/") ? target : `${cur}/${target}`, budget);
     } else {
       cur = next;
     }

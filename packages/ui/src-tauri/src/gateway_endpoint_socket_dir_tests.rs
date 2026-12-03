@@ -243,3 +243,20 @@ fn a_link_at_the_folder_pointing_at_a_private_socket_folder_is_refused() {
     assert!(msg.contains("(a symbolic link)"), "{msg}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[cfg(unix)]
+#[test]
+fn after_a_dial_a_missing_private_socket_folder_refuses_too() {
+    let root = temp_data_dir("s5-after");
+    let euid = current_euid();
+    let gone = root
+        .join("never")
+        .join(format!("nimbus-{euid}"))
+        .join("s.sock");
+    let gone = gone.to_string_lossy();
+    // Before the dial: nothing listens there, the dial says so. After a dial that succeeded: refused.
+    assert_eq!(socket_folder_refusal(&gone, Os::Linux, euid), None);
+    let msg = socket_folder_refusal_after_dial(&gone, Os::Linux, euid).expect("refused");
+    assert!(msg.contains("(missing)"), "{msg}");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -289,11 +289,22 @@ pub fn check_private_socket_dir(dir: &Path, euid: u32) -> Option<String> {
 /// not private. A missing folder is not refused: the dial then fails like any gateway that is not
 /// running.
 pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32) -> Option<String> {
+    folder_refusal(socket_path, os, euid, false)
+}
+
+/// The same check once a dial has SUCCEEDED: the socket's folder must then exist and be ours, so a
+/// missing one refuses too (another user created a folder between the first check and the dial,
+/// then moved it away; another user cannot make a folder ours).
+pub fn socket_folder_refusal_after_dial(socket_path: &str, os: Os, euid: u32) -> Option<String> {
+    folder_refusal(socket_path, os, euid, true)
+}
+
+fn folder_refusal(socket_path: &str, os: Os, euid: u32, after_dial: bool) -> Option<String> {
     let dir = socket_folder_to_check(socket_path, os, euid)?;
     #[cfg(unix)]
     {
         let reason = check_private_socket_dir(Path::new(&dir), euid)?;
-        if reason == "missing" {
+        if reason == "missing" && !after_dial {
             return None;
         }
         Some(format!(
@@ -304,7 +315,7 @@ pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32) -> Option<Str
     }
     #[cfg(not(unix))]
     {
-        let _ = dir;
+        let _ = (dir, after_dial);
         None
     }
 }
@@ -394,10 +405,17 @@ impl std::error::Error for SocketFolderRefusal {}
 /// the refusal is a `PermissionDenied` error whose inner error is a [`SocketFolderRefusal`].
 pub async fn dial(socket_path: &str) -> std::io::Result<interprocess::local_socket::tokio::Stream> {
     use interprocess::local_socket::tokio::{prelude::*, Stream};
-    if let Some(msg) = socket_folder_refusal(socket_path, current_os(), current_euid()) {
+    let (os, euid) = (current_os(), current_euid());
+    if let Some(msg) = socket_folder_refusal(socket_path, os, euid) {
         return Err(refusal_error(msg));
     }
-    Stream::connect(connect_name(socket_path)?).await
+    let stream = Stream::connect(connect_name(socket_path)?).await?;
+    // Again once connected, before anything is sent: a folder another user created between the
+    // check and the dial is caught here (the stream is dropped, closing the connection).
+    if let Some(msg) = socket_folder_refusal_after_dial(socket_path, os, euid) {
+        return Err(refusal_error(msg));
+    }
+    Ok(stream)
 }
 
 /// The `io::Error` a refused dial returns.

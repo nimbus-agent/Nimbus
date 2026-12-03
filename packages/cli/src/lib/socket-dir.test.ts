@@ -129,6 +129,14 @@ describe.skipIf(process.platform === "win32")("on a real filesystem", () => {
     expect(socketFolderUnsafe(join(root, "alias", "g.sock"), process.platform)).toBe(true);
   });
 
+  test("after a dial, a missing private-socket folder is unsafe too", () => {
+    const gone = join(root, "never", `nimbus-${euid}`, "s.sock");
+    expect(socketFolderUnsafe(gone, process.platform)).toBe(false);
+    expect(socketFolderUnsafe(gone, process.platform, "after")).toBe(true);
+    const own = mk(`after-own/nimbus-${euid}`, 0o700);
+    expect(socketFolderUnsafe(join(own, "s.sock"), process.platform, "after")).toBe(false);
+  });
+
   test("the folder checked is the one the dial reaches, by either name", () => {
     const landed = mk(`deep/nimbus-${euid}`, 0o755);
     mk(`deep/nimbus-${euid}/x`, 0o700);

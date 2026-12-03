@@ -46,7 +46,15 @@ export function rawSocketClient(
         }
         const s = net.createConnection(socketPath);
         sock = s;
-        s.once("connect", () => resolve());
+        s.once("connect", () => {
+          // Again once connected: a folder created between the check and the dial is foreign.
+          if (socketFolderUnsafe(socketPath, platform, "after")) {
+            s.destroy();
+            reject(new Error("the socket's folder is not private"));
+            return;
+          }
+          resolve();
+        });
         s.once("error", reject);
       }),
     // `Promise.try`, not `async`: nothing here awaits, but a throwing `destroy()` must still reach

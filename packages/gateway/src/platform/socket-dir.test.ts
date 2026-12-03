@@ -23,6 +23,7 @@ import {
   ensurePrivateSocketDir,
   envNonEmpty,
   fallbackDirPath,
+  physicalPath,
   privateSocketDirFor,
   SocketDirUnsafeError,
   socketFolderToCheck,
@@ -163,6 +164,17 @@ describe.skipIf(process.platform === "win32")("the private folder on a real file
     const dir = socketFolderToCheck(join(root, "alias", "g.sock"), process.platform, euid);
     expect(dir).toBe(join(realpathSync(root), "alias"));
     expect(checkPrivateSocketDir(dir ?? "", euid)).toBe("a symbolic link");
+  });
+
+  test("a link chain past the kernel's 40-link budget is refused quickly, not walked exponentially", () => {
+    // 24 links, each naming the next twice: under a depth-only limit of 40 that is 2^24 walks.
+    const chain = join(root, "chain");
+    mkdirSync(chain);
+    for (let i = 1; i < 24; i++) symlinkSync(`a${i + 1}/a${i + 1}`, join(chain, `a${i}`));
+    symlinkSync(".", join(chain, "a24"));
+    const t0 = Date.now();
+    expect(() => physicalPath(`${chain}/a1`)).toThrow("ELOOP");
+    expect(Date.now() - t0).toBeLessThan(2000);
   });
 
   test("ensurePrivateSocketDir creates a missing folder 0700", () => {
