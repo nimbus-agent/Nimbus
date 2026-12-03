@@ -35,20 +35,30 @@ export interface ProbeClient {
 export function rawSocketClient(
   socketPath: string,
   platform: NodeJS.Platform = process.platform,
+  folderUnsafe: typeof socketFolderUnsafe = socketFolderUnsafe,
 ): ProbeClient {
   let sock: net.Socket | undefined;
   return {
     connect: () =>
       new Promise<void>((resolve, reject) => {
-        if (socketFolderUnsafe(socketPath, platform)) {
+        if (folderUnsafe(socketPath, platform)) {
           reject(new Error("the socket's folder is not private"));
           return;
         }
         const s = net.createConnection(socketPath);
         sock = s;
         s.once("connect", () => {
-          // Again once connected: a folder created between the check and the dial is foreign.
-          if (socketFolderUnsafe(socketPath, platform, "after")) {
+          // Again once connected: a folder created between the check and the dial is foreign. This
+          // runs in an event callback, so a throw (EACCES on an ancestor) must become a rejection.
+          let unsafe: boolean;
+          try {
+            unsafe = folderUnsafe(socketPath, platform, "after");
+          } catch (e) {
+            s.destroy();
+            reject(e);
+            return;
+          }
+          if (unsafe) {
             s.destroy();
             reject(new Error("the socket's folder is not private"));
             return;

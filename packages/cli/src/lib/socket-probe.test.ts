@@ -178,3 +178,21 @@ describe.skipIf(process.platform === "win32")(
     });
   },
 );
+
+describe("rawSocketClient when the folder check itself fails after connecting", () => {
+  test("an error from the post-connect check rejects the probe instead of escaping", async () => {
+    const path = freshSocketPath();
+    const server = await listenOn(path);
+    const check = (_p: string, _os: NodeJS.Platform, when?: "before" | "after"): boolean => {
+      if (when === "after") throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+      return false;
+    };
+    try {
+      expect(await probeSocketReachable(rawSocketClient(path, process.platform, check), 2000)).toBe(
+        false,
+      );
+    } finally {
+      await closeServer(server);
+    }
+  });
+});
