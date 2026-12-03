@@ -20,4 +20,8 @@ export const SECRET_IPC_METHODS: ReadonlySet<string> = new Set([
   "teamvault.put",
   "clip.pair",
   "lan.openPairingWindow",
+  // The backup passphrase (export and import) and a one-time federation pairing code (S4 sweep).
+  "data.export",
+  "data.import",
+  "federation.pair",
 ]);

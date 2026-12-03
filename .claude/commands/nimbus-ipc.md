@@ -130,7 +130,8 @@ still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/App.tsx`), so that 
 Also registered: `connector.status`, `connector.sync`, `connector.pause`, `connector.resume`,
 `connector.remove`, `connector.reindex` (HITL-gated), `connector.setConfig`, `connector.setInterval`,
 `connector.auth`, `connector.addMcp`, `connector.detectLocalAuth` and `connector.adoptLocalAuth`
-(`addMcp`, `detectLocalAuth` and `adoptLocalAuth` are LAN-forbidden). Derive the live set from
+(`auth`, `addMcp`, `detectLocalAuth` and `adoptLocalAuth` are LAN-forbidden; `auth` is also
+secret-carrying, so I62 refuses it on an unproven local connection). Derive the live set from
 `ipc/connector-rpc.ts` before relying on this list.
 
 **Notifications (connector):**

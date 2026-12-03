@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { SECRET_IPC_METHODS } from "./secret-ipc-methods.ts";
 
 describe("SECRET_IPC_METHODS", () => {
-  test("is exactly the ten secret-carrying methods of the design (§4)", () => {
+  test("is exactly the thirteen secret-carrying methods (§4, plus the S4 sweep)", () => {
     expect([...SECRET_IPC_METHODS].sort()).toEqual([
       "clip.pair",
       "connector.auth",
+      "data.export",
+      "data.import",
       "extension.credentialSet",
+      "federation.pair",
       "lan.openPairingWindow",
       "scim.setToken",
       "teamvault.put",

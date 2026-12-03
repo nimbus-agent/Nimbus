@@ -4,6 +4,7 @@ import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../engin
 import type { ConnectorDispatcher } from "../../engine/types.ts";
 import { validateVaultKeyOrThrow } from "../../vault/key-format.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { secretResult } from "../proof/secret-result.ts";
 import type { ServerCtx } from "./context.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 
@@ -57,7 +58,7 @@ async function dispatchVaultIfPresent(
         throw new RpcMethodError(-32602, "Invalid params");
       }
       assertWellFormedVaultKey(rec["key"]);
-      return { kind: "hit", value: await vault.get(rec["key"]) };
+      return { kind: "hit", value: secretResult(await vault.get(rec["key"])) };
     }
     case "vault.delete": {
       const rec = asRecord(params);

@@ -21,7 +21,10 @@ use std::path::Path;
 pub const SECRET_IPC_METHODS: &[&str] = &[
     "clip.pair",
     "connector.auth",
+    "data.export",
+    "data.import",
     "extension.credentialSet",
+    "federation.pair",
     "lan.openPairingWindow",
     "scim.setToken",
     "teamvault.put",
