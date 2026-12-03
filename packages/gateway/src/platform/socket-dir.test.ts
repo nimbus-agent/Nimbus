@@ -89,13 +89,17 @@ describe("socket folder derivation (S5 parity table)", () => {
 describe.skipIf(process.platform === "win32")("a relative socket path", () => {
   test("is resolved against the working directory, as listen resolves it", () => {
     const cwd = process.cwd();
+    const work = mkdtempSync(join(tmpdir(), "nimbus-s5-cwd-"));
     try {
-      process.chdir("/tmp");
-      expect(privateSocketDirFor("nimbus-1000/nimbus-gateway.sock", "linux", 1000, "/tmp")).toBe(
-        "/tmp/nimbus-1000",
+      process.chdir(work);
+      // Read back: macOS reports /tmp as /private/tmp once you are in it.
+      const here = process.cwd();
+      expect(privateSocketDirFor("nimbus-1000/nimbus-gateway.sock", "linux", 1000, here)).toBe(
+        join(here, "nimbus-1000"),
       );
     } finally {
       process.chdir(cwd);
+      rmSync(work, { recursive: true, force: true });
     }
   });
 });
