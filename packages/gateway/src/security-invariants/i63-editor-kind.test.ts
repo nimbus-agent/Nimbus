@@ -81,7 +81,7 @@ function postmortemCtx(db: Database, runner: () => SynthesisRunner | undefined):
   return { db, now: () => 9_000_000, runner };
 }
 
-describe("I63 — a declared editor connection reads the owner's views and never writes or approves", () => {
+describe("I63 — a declared editor connection is served owner reads and refused every owner-only write and approval", () => {
   test("session.declareKind accepts editor", () => {
     expect(new ClientKindStore().declare("c1", "editor")).toBe("editor");
   });

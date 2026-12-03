@@ -106,7 +106,7 @@ Each live invariant (I1–I63) has a production wiring site + an enforcement tes
 | I60 | saved generated tool reaches the model only by exact-id listing + per-call approval (D51) | `toolgen/toolgen-model-door.ts` |
 | I61 | episodic memory: owner turns only, local model + embedder, untrusted recall (D52) | `memory/episodic-*.ts` |
 | I62 | a secret-carrying IPC method runs only on a local connection that completed the key-file proof; LAN refuses all of them | `ipc/server/server.ts` |
-| I63 | a declared `editor` connection reads the owner's views and never writes or approves (`OWNER_READ_BY_KIND` / `OWNER_WRITE_BY_KIND` / `APPROVER_BY_KIND`) | `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` |
+| I63 | a declared `editor` connection is served owner reads and refused every owner-only write and approval (`OWNER_READ_BY_KIND` / `OWNER_WRITE_BY_KIND` / `APPROVER_BY_KIND` / `CAPTURE_DECIDER_BY_KIND`) | `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` |
 
 Paths are relative to `packages/gateway/src/` unless they start with `ui/`.
 
