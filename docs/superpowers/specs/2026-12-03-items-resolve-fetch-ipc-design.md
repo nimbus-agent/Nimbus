@@ -83,9 +83,16 @@ Params — exactly one of:
 
 ```ts
 { url: string }
-{ service: string; repo: string; branch: string; type?: "pr" | "ci_run" }   // type defaults to "pr"
+{ service: string; repo: string; branch: string; type?: "pr" }              // a code host: github | gitlab | bitbucket
+{ repo: string; branch: string; type: "ci_run"; service?: string }          // service = a CI connector id, optional
 { service: string; repo: string; number: number }                           // type is "pr"
 ```
+
+**CI runs are stored under the CI connector's id, not the code host's** (`github_actions`,
+`circleci`, `gitlab` for pipelines, …— e.g. `connectors/github-actions-sync.ts:10`). The editor
+knows the code host from the git remote but not which CI runs the repo, so a `ci_run` lookup takes
+`service` as an optional filter and otherwise searches every CI service for that `repo` + `branch`.
+Each result carries its `service`, so the client sees which CI it came from.
 
 - **URL:** delegates to `resolveItemByUrl(db, url, { fetchable })` unchanged, including the
   `ambiguous` answer with up to `RESOLVE_CANDIDATE_CAP` candidates. `fetchable` is derived fresh
@@ -97,22 +104,40 @@ Params — exactly one of:
   case-sensitive); the resolver strips one leading `refs/heads/` from the input as a convenience
   and does nothing else. `repo` is the form the connector stores (`owner/name` on GitHub and
   Bitbucket, `pathWithNamespace` on GitLab) — the client derives it from the git remote.
-  Ordered: for `pr`, `metadata.state = 'open'` first (the state is already normalised to
-  `open | closed | merged` for all three hosts by `connectors/pr-meta.ts`), then `modified_at`
-  desc; for `ci_run`, `modified_at` desc. The index narrows the rows; the state ordering is a sort
-  over that small set, not index-backed. Returns up to `RESOLVE_CANDIDATE_CAP` as `candidates`,
-  plus `match` = the first. A branch legitimately has several PRs over time and many CI runs, so
-  "more than one" is not ambiguity here — it is a ranked list.
-  **Known gap:** Jenkins writes no `branch` or `repo` (`connectors/jenkins-sync.ts:128`), so a
-  Jenkins build is never found by branch; GitHub Actions, CircleCI and GitLab pipelines are. The
-  builder confirms each of those three writes `metadata.repo` in the same form as the code host's
-  PR rows, and records any that does not as a further known gap rather than normalising it here.
-- **Number:** the unique `pr` with that `service`, `metadata.repo`, `metadata.number`; zero or one.
+  Ordered **in SQL, before the `LIMIT`**: for `pr`,
+  `CASE json_extract(metadata,'$.state') WHEN 'open' THEN 0 ELSE 1 END, modified_at DESC, id ASC`
+  (`pr-meta.ts:20` normalises state to `open | merged | closed | unknown`, and a row may lack it —
+  anything not `open` sorts after); for `ci_run`, `modified_at DESC, id ASC`. Sorting after the cap
+  would drop an older open PR behind five newer closed ones. The index narrows the rows; the
+  `CASE` sort runs over that small set (a temp B-tree in the plan is expected and fine). Returns up
+  to `RESOLVE_CANDIDATE_CAP` as `candidates`, plus `match` = the first. A branch legitimately has
+  several PRs over time and many CI runs, so "more than one" is not ambiguity here — it is a
+  ranked list. Validation: an input that is empty *after* stripping `refs/heads/` is invalid.
+  **Known gaps** (recorded, not fixed in this slice):
+  - Jenkins writes no `branch` or `repo` (`connectors/jenkins-sync.ts:128`): never found by branch.
+  - GitLab MRs found by the periodic events sync carry no `branch` until something fetches them
+    (`pr-meta.ts:50-53`, `_lib/gitlab/events.ts:178-193`), and GitHub's Search-API PR hits carry no
+    `head.ref` (`github-sync.ts:885-898`). Those rows are missed by branch until a full fetch fills
+    the key. Fixing the GitLab events path is natural in slice 3, which reworks GitLab's MR sync for
+    reviews anyway.
+  - GitLab pipeline-list rows can carry a **tag** name in `metadata.branch`
+    (`_lib/gitlab/pipelines.ts:15-19`); a tag that shares a branch's name can collide. Rare, noted.
+  - `repo` matches exactly as stored; the client sends the repo as the remote spells it, and a
+    case difference misses. The builder confirms GitHub Actions, CircleCI and GitLab pipelines
+    store `metadata.repo` in the code host's PR form, and records any that does not.
+- **Number:** the `pr` with that `service`, `metadata.repo`, `metadata.number`; zero or one,
+  taken as `ORDER BY modified_at DESC, id ASC LIMIT 1` because nothing in the schema enforces
+  uniqueness (a renamed repo can leave two rows).
   The index expression and the query both guard with `json_type(metadata,'$.number') = 'integer'`
   (as `resolve-by-url.ts` guards `branch`), so a text-stored number is never matched by accident;
   the builder checks each connector stores an integer (`numberField`) and adds a test per host.
-- Result shape reuses `ResolveResponse`'s candidate fields (`id, service, type, title, url,
-  modified_at`, `branch` when present) — field by field, never a row spread. A not-found answer
+- Result shape: URL input returns `ResolveResponse` unchanged. Branch and number input return a
+  new explicit candidate type — `id, service, type, title, url, modified_at`, plus `branch`,
+  `number` and `state` when present — because `ResolveCandidate` (`resolve-by-url.ts:13-30`) has
+  no `modified_at`. Built field by field, never a row spread.
+- `items.resolve` reads through `localIndex`'s database, which is a **writable** handle
+  (`index/local-index.ts:340`), unlike HTTP's read-only one: the resolver issues SELECTs only, and
+  a test asserts it does not change `total_changes()`. A not-found answer
   carries `fetchable` for URL input only (branch/number have no URL to fetch).
 - Param validation: reject missing/empty fields, more than one input form, non-integer or
   non-positive `number`, and over-long strings, with the IPC layer's usual invalid-params error.
@@ -148,8 +173,31 @@ already impose; the IPC socket already serves other long calls (`agent.invoke`).
   makes it `ipc:editor` with no change here. HTTP rows keep their token label, so an IPC fetch is
   already distinguishable from a browser-extension fetch by the `ipc:` prefix.
 - **No consent prompt.** Over HTTP the owner-paired clip token is the authorization; over IPC the
-  socket is owner-only. The fetch is an outbound *read* under the user's own credential, already
-  rate-limited and recorded in the ledger. (Owner decision, 2026-12-03.)
+  fetch is an outbound *read* under the user's own credential, already rate-limited and recorded
+  in the ledger. (Owner decision, 2026-12-03.)
+- **Owner kinds only.** `items.fetch` is refused unless `isOwnerKind(caller.kind)`
+  (`ipc/incident-rpc.ts:111`, the gate `prreview.run` uses) — `cli` and `ui` today, and `editor`
+  once slice 2 adds it to that set. An `mcp` or `unknown` caller is refused with the same error
+  shape `prreview.run` uses. The `@nimbus-dev/client` declares no kind today, so VS Code connects as
+  `unknown` and cannot fetch until slice 2 plus a client release that declares `editor`; that
+  release is needed for the typed methods anyway. (Owner decision, 2026-12-03.) `items.resolve`
+  stays open to every kind, like `index.queryItems`. Tests: each kind accepted or refused.
+- **Demo mode (I41):** add `items.fetch` to `DEMO_REFUSED_METHODS`
+  (`ipc/server/demo-gate.ts:16`), so a `--demo` gateway refuses it; test included.
+- **I29 pins:** `sync-egress.ts:75-77`, `docs/SECURITY-INVARIANTS.md` (~:1074, :1089) and
+  `security-invariants/i29-egress-ledger.test.ts:508-512` currently name `POST /v1/items/fetch` as
+  `targetedFetch`'s sole entry point; update all three to name both entry points, in one commit.
+  The test also asserts an IPC fetch appends its row (source `ipc:<kind>`) before `fetchOne` and
+  aborts when the append throws.
+- `ReadOnlyHttpServerOptions.fetchItem` (`ipc/http-server/options.ts:62`) is typed `(url)` while
+  the write-route type takes `(url, callerLabel?)`; widen it when lifting the builder. The
+  `recordSyncEgress` closure count in `http-sidecar-boot.ts`'s header is already stale (it says
+  two live in that file); correct it while there. `syncScheduler` is built before
+  `createIpcServer` in `platform/assemble.ts` (:689 vs :1833), so the closure is passed at
+  construction — no late-bound getter. An IPC server constructed without the closure (tests,
+  stripped-down boots) answers `items.fetch` with a JSON-RPC "unavailable" error, matching how
+  other unwired seams answer over IPC — not a fake `no_targeted_fetch` result, which means
+  something else (the URL's service has no targeted fetch).
 - **LAN: the whole `items` namespace goes into `FORBIDDEN_OVER_LAN`** (my call: resolve reveals
   which URLs and branches are indexed, and fetch spends the owner's credential — neither is a
   paired peer's business; a peer that needs it later gets its own decision). Because forbidden,
@@ -164,7 +212,9 @@ Two partial expression indexes on `item`, in a new `index/resolve-branch-v112-sq
 (runner tests, the schema version in `CLAUDE.md` / `GEMINI.md` "schema V111") bumped in the same
 commit:
 
-- `(service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch')) WHERE json_valid(metadata)`
+- `(type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch'), service) WHERE json_valid(metadata)`
+  — `type` leads and `service` trails, so the `ci_run` lookup with no service still uses it, and
+  the `pr` lookup (service given) uses all four columns.
 - `(service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.number')) WHERE json_valid(metadata) AND json_type(metadata,'$.number') = 'integer'`
 
 `CREATE INDEX` runs once at upgrade; no batching (an index build over `item` is a single pass,
@@ -186,7 +236,9 @@ index).
 ## Calls made in this doc (not discussed with the owner — check these)
 
 - The whole `items` namespace is forbidden over LAN.
-- `callerLabel` is `ipc:<clientKind>` only; VS Code records as `ipc:unknown` until slice 2.
+- `callerLabel` is `ipc:<clientKind>` only (no client id). HTTP token labels are owner-chosen, so the builder rejects a new clip-token label starting with `ipc:` to keep the prefix unambiguous.
+- `ci_run` lookup takes `service` as optional and searches every CI connector when absent.
+- Known lookup gaps (Jenkins, branch-less GitLab/GitHub-search PR rows, GitLab tag pipelines) are recorded, not fixed here.
 - All six fetch outcomes are plain results, not errors.
 - Branch match is exact and case-sensitive, stripping only `refs/heads/`.
 - Jenkins builds are not findable by branch (it stores no branch); recorded as a gap, not fixed.
