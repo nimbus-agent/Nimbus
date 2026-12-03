@@ -79,6 +79,8 @@ export class ProvingIpcClient extends IPCClient {
   private readonly keyPathOption: string | undefined;
   private readonly readKeyFile: (path: string) => string;
   private readonly proofTimeoutMs: number;
+  /** The transport's own request timeout (0 = none): whichever is shorter ends a silent proof. */
+  private readonly transportTimeoutMs: number;
   private proof: Promise<void> | undefined;
   /** The connection `proof` was made on: a proof never counts on any other. */
   private proofGeneration = -1;
@@ -90,6 +92,7 @@ export class ProvingIpcClient extends IPCClient {
     this.keyPathOption = keyPath;
     this.readKeyFile = readKeyFile ?? ((p) => readFileSync(p, "utf8"));
     this.proofTimeoutMs = proofTimeoutMs ?? PROOF_TIMEOUT_MS;
+    this.transportTimeoutMs = base.requestTimeoutMs ?? 30_000;
     this.onClose(() => {
       this.proof = undefined;
     });
@@ -97,7 +100,12 @@ export class ProvingIpcClient extends IPCClient {
 
   override async call<T>(method: string, params?: unknown): Promise<T> {
     // Disconnected: the transport says so, with no key read and no proof attempted.
-    if (SECRET_IPC_METHODS.has(method) && this.transportConnected) await this.ensureProven();
+    if (SECRET_IPC_METHODS.has(method) && this.transportConnected) {
+      await this.ensureProven();
+      // Defence in depth: the proof must belong to the connection the secret is about to use.
+      // (Event-loop ordering makes this unreachable today; the check keeps the guarantee local.)
+      if (this.proofGeneration !== this.transportGeneration) throw connectionLost();
+    }
     return super.call<T>(method, params);
   }
 
@@ -201,8 +209,17 @@ export class ProvingIpcClient extends IPCClient {
       r = await Promise.race([super.call<unknown>(method, params), timedOut]);
     } catch (e) {
       // The caller's own request timeout fired first: that is still no answer.
-      if (e instanceof Error && e.message.startsWith("IPC request timed out")) r = "timeout";
-      else throw this.proofFailure(e);
+      // The caller's own request timeout fired first: that is still no answer. A gateway's
+      // JSON-RPC error that merely says so is an answer, not a timeout.
+      if (
+        !isJsonRpcError(e) &&
+        e instanceof Error &&
+        e.message.startsWith("IPC request timed out")
+      ) {
+        r = "timeout";
+      } else {
+        throw this.proofFailure(e);
+      }
     } finally {
       clearTimeout(timer);
     }
@@ -210,20 +227,22 @@ export class ProvingIpcClient extends IPCClient {
       this.dropProofConnection(generation);
       throw new GatewayProofError(
         "no-answer",
-        `The process on ${this.proofSocketPath} did not answer the gateway proof within ${Math.round(this.proofTimeoutMs / 1000)} s. The secret was not sent.`,
+        `The process on ${this.proofSocketPath} did not answer the gateway proof within ${describeWait(this.proofWaitMs())}. The secret was not sent.`,
       );
     }
     return typeof r === "object" && r !== null ? (r as Record<string, unknown>) : undefined;
   }
 
+  /** How long a silent proof step actually waited: the shorter of the two timeouts. */
+  private proofWaitMs(): number {
+    return this.transportTimeoutMs > 0
+      ? Math.min(this.proofTimeoutMs, this.transportTimeoutMs)
+      : this.proofTimeoutMs;
+  }
+
   /** Names WHY a proof call failed: each cause has a different fix for the person reading it. */
   private proofFailure(e: unknown): GatewayProofError {
-    if (!isJsonRpcError(e)) {
-      return new GatewayProofError(
-        "connection-lost",
-        "The connection to the Nimbus gateway closed during the proof. The secret was not sent.",
-      );
-    }
+    if (!isJsonRpcError(e)) return connectionLost();
     if (e.code === -32601) {
       return new GatewayProofError(
         "outdated",
@@ -245,4 +264,15 @@ function refused(): GatewayProofError {
     "refused",
     "The Nimbus gateway refused the proof. The secret was not sent.",
   );
+}
+
+function connectionLost(): GatewayProofError {
+  return new GatewayProofError(
+    "connection-lost",
+    "The connection to the Nimbus gateway closed during the proof. The secret was not sent.",
+  );
+}
+
+function describeWait(ms: number): string {
+  return ms < 1000 ? `${ms} ms` : `${Math.round(ms / 1000)} s`;
 }

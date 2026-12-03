@@ -296,6 +296,42 @@ describe("ProvingIpcClient", () => {
     expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("no-answer");
   });
 
+  test("a gateway error that merely says it timed out is refused, not no-answer", async () => {
+    const { client } = await setup({
+      serverKey: newNonce(),
+      proveError: "IPC request timed out after 1ms",
+    });
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("refused");
+  });
+
+  test("the no-answer message names the wait that actually ran out", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      keyPath: fake.keyPath,
+      requestTimeoutMs: 50,
+    });
+    clients.push(client);
+    await client.connect();
+    const e = await proofError(client.call("vault.get", { key: "a" }));
+    expect(e.kind).toBe("no-answer");
+    expect(e.message).toContain("within 50 ms");
+    expect(e.message).not.toContain("10 s");
+  });
+
+  test("a proof that resolves after the connection moved on sends nothing (white box)", async () => {
+    const { fake, client } = await setup({ serverKey: newNonce() });
+    type Internals = { runProof: () => Promise<void> };
+    const inner = client as unknown as Internals;
+    const real = (client as unknown as { transportGeneration: number }).transportGeneration;
+    inner.runProof = async () => {
+      // The connection changes while the proof completes.
+      Object.defineProperty(client, "transportGeneration", { get: () => real + 1 });
+    };
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("connection-lost");
+    expect(fake.methods()).not.toContain("vault.get");
+  });
+
   test("demo paths resolve the demo gateway's key", () => {
     const sock = join("x", "s.sock");
     const real = {
