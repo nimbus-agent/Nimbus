@@ -121,9 +121,9 @@ export function traversedSocketFolder(socketPath: string, lexical: string): stri
 
 /**
  * The folder to check before dialling `socketPath`, or `undefined` when none: the folder the dial
- * actually reaches, when either it or the folder the path text names is a private-socket folder
- * (`nimbus-<euid>`). Both, because a link can make the text name one folder and the dial reach the
- * other.
+ * actually reaches, when it, the folder the path text names, or the folder a final link points at
+ * is a private-socket folder (`nimbus-<euid>`). All three, because a link can make the text name
+ * one folder and the dial reach another.
  */
 export function socketFolderToCheck(
   socketPath: string,
@@ -135,7 +135,23 @@ export function socketFolderToCheck(
   const physical = traversedSocketFolder(socketPath, lexical);
   const named = (dir: string): boolean =>
     privateSocketDirFor(posix.join(dir, "s"), platform, euid) !== undefined;
-  return named(lexical) || named(physical) ? physical : undefined;
+  return named(lexical) || named(physical) || named(reachedFolder(socketPath))
+    ? physical
+    : undefined;
+}
+
+/**
+ * The folder the kernel finally reaches, a link AT the folder followed too (`/tmp/alias` pointing at
+ * `/tmp/nimbus-1000`). Only its name is used: the folder checked stays the unresolved one, so such a
+ * link is then refused as a symbolic link. `""` when nothing resolves.
+ */
+function reachedFolder(socketPath: string): string {
+  const raw = socketPath.startsWith("/") ? socketPath : `${process.cwd()}/${socketPath}`;
+  try {
+    return physicalPath(posix.dirname(raw));
+  } catch {
+    return "";
+  }
 }
 
 /** True when `socketPath` sits in a private-socket folder that exists but is not private. */

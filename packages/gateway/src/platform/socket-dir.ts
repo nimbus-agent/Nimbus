@@ -35,20 +35,24 @@ export function fallbackDirPath(platform: PosixPlatform, euid: number, tmp: stri
   return platform === "darwin" ? `/tmp/nimbus-${euid}` : posix.join(tmp, `nimbus-${euid}`);
 }
 
+/** `XDG_RUNTIME_DIR` from an environment, when set (empty is unset), as a list. */
+export function linuxRuntimeFolders(env: Readonly<Record<string, string | undefined>>): string[] {
+  const runtime = envNonEmpty((k) => env[k], "XDG_RUNTIME_DIR");
+  return runtime === undefined ? [] : [runtime];
+}
+
 /**
- * The folders that can hold the gateway's socket on Linux, from an environment: `XDG_RUNTIME_DIR`
- * when set, and always the private fallback folder (its temp folder read the way Node's
- * `os.tmpdir()` reads it: `TMPDIR || TMP || TEMP || "/tmp"`). For lists of protected paths.
+ * The private socket folder on Linux, from an environment, its temp folder read the way Node's
+ * `os.tmpdir()` reads it (`TMPDIR || TMP || TEMP || "/tmp"`). For lists of protected paths.
  */
-export function linuxSocketFolders(
+export function linuxPrivateSocketFolder(
   env: Readonly<Record<string, string | undefined>>,
   euid: number,
-): string[] {
+): string {
   const get = (k: string): string | undefined => env[k];
   const tmp =
     envNonEmpty(get, "TMPDIR") ?? envNonEmpty(get, "TMP") ?? envNonEmpty(get, "TEMP") ?? "/tmp";
-  const runtime = envNonEmpty(get, "XDG_RUNTIME_DIR");
-  return [...(runtime === undefined ? [] : [runtime]), fallbackDirPath("linux", euid, tmp)];
+  return fallbackDirPath("linux", euid, tmp);
 }
 
 /** The folder the gateway's socket lives in by default. */
@@ -147,10 +151,10 @@ export function traversedSocketFolder(socketPath: string, lexical: string): stri
 }
 
 /**
- * The folder to check before using `socketPath` (listen or dial), or `undefined` when none: the folder the dial
- * actually reaches, when either it or the folder the path text names is a private-socket folder
- * (`nimbus-<euid>`). Both, because a link can make the text name one folder and the kernel reach the
- * other.
+ * The folder to check before dialling `socketPath`, or `undefined` when none: the folder the dial
+ * actually reaches, when it, the folder the path text names, or the folder a final link points at
+ * is a private-socket folder (`nimbus-<euid>`). All three, because a link can make the text name
+ * one folder and the dial reach another.
  */
 export function socketFolderToCheck(
   socketPath: string,
@@ -162,7 +166,23 @@ export function socketFolderToCheck(
   const physical = traversedSocketFolder(socketPath, lexical);
   const named = (dir: string): boolean =>
     privateSocketDirFor(posix.join(dir, "s"), platform, euid) !== undefined;
-  return named(lexical) || named(physical) ? physical : undefined;
+  return named(lexical) || named(physical) || named(reachedFolder(socketPath))
+    ? physical
+    : undefined;
+}
+
+/**
+ * The folder the kernel finally reaches, a link AT the folder followed too (`/tmp/alias` pointing at
+ * `/tmp/nimbus-1000`). Only its name is used: the folder checked stays the unresolved one, so such a
+ * link is then refused as a symbolic link. `""` when nothing resolves.
+ */
+function reachedFolder(socketPath: string): string {
+  const raw = socketPath.startsWith("/") ? socketPath : `${process.cwd()}/${socketPath}`;
+  try {
+    return physicalPath(posix.dirname(raw));
+  } catch {
+    return "";
+  }
 }
 
 /** A socket folder another user may control. The message names paths only. */

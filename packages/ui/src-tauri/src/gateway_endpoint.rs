@@ -251,7 +251,15 @@ pub fn socket_folder_to_check(socket_path: &str, os: Os, euid: u32) -> Option<St
             .map_or("/".to_string(), |i| n[..i.max(1)].to_string())
     });
     let physical = traversed_socket_folder(&raw, &lexical_dir);
-    (lexical.is_some() || named(&physical)).then_some(physical)
+    // The folder the kernel finally reaches, a link AT the folder followed (`/tmp/alias` pointing
+    // at `/tmp/nimbus-1000`): only its name counts, so such a link is refused as a symbolic link.
+    let reached = raw.rfind('/').and_then(|i| {
+        cfg!(unix)
+            .then(|| std::fs::canonicalize(&raw[..i.max(1)]).ok())
+            .flatten()
+    });
+    let reached_named = reached.is_some_and(|d| named(&d.to_string_lossy()));
+    (lexical.is_some() || named(&physical) || reached_named).then_some(physical)
 }
 
 /// `None` when `dir` is a private folder owned by `euid`, else why not. Checked in a fixed order

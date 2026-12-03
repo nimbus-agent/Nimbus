@@ -111,6 +111,12 @@ describe.skipIf(process.platform === "win32")("on a real filesystem", () => {
     expect(() => physicalPath(`${root}/loop/x`)).toThrow();
   });
 
+  test("a link AT the folder that points at a nimbus-<euid> folder is checked (and refused)", () => {
+    const target = mk(`alias-target/nimbus-${euid}`, 0o700);
+    symlinkSync(target, join(root, "alias"));
+    expect(socketFolderUnsafe(join(root, "alias", "g.sock"), process.platform)).toBe(true);
+  });
+
   test("the folder checked is the one the dial reaches, by either name", () => {
     const landed = mk(`deep/nimbus-${euid}`, 0o755);
     mk(`deep/nimbus-${euid}/x`, 0o700);

@@ -386,7 +386,7 @@
     "packages/gateway/src/platform/notifications/os-notifications.test.ts": 505,
     "packages/gateway/src/platform/register-extension-sync.test.ts": 893,
     "packages/gateway/src/platform/sandbox/linux-forwarder-network.test.ts": 1673,
-    "packages/gateway/src/platform/sandbox/linux-forwarder.ts": 684,
+    "packages/gateway/src/platform/sandbox/linux-forwarder.ts": 671,
     "packages/gateway/src/platform/sandbox/linux-helper-launcher.test.ts": 1227,
     "packages/gateway/src/platform/sandbox/linux.test.ts": 811,
     "packages/gateway/src/platform/sandbox/linux.ts": 671,

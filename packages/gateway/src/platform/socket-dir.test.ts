@@ -25,6 +25,7 @@ import {
   fallbackDirPath,
   privateSocketDirFor,
   SocketDirUnsafeError,
+  socketFolderToCheck,
   traversedSocketFolder,
 } from "./socket-dir.ts";
 
@@ -153,6 +154,15 @@ describe.skipIf(process.platform === "win32")("the private folder on a real file
     expect(traversedSocketFolder(`${root}/nimbus-${euid}/s.sock`, lexical)).toBe(
       join(real, `nimbus-${euid}`),
     );
+  });
+
+  test("a link AT the folder that points at a nimbus-<euid> folder is checked (and refused)", () => {
+    const target = join(root, "alias-target", `nimbus-${euid}`);
+    mkdirSync(target, { recursive: true });
+    symlinkSync(target, join(root, "alias"));
+    const dir = socketFolderToCheck(join(root, "alias", "g.sock"), process.platform, euid);
+    expect(dir).toBe(join(realpathSync(root), "alias"));
+    expect(checkPrivateSocketDir(dir ?? "", euid)).toBe("a symbolic link");
   });
 
   test("ensurePrivateSocketDir creates a missing folder 0700", () => {

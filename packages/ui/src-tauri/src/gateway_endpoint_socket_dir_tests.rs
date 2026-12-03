@@ -227,3 +227,19 @@ fn a_link_followed_by_dotdot_is_judged_where_the_dial_lands() {
     assert!(socket_folder_refusal(&hop, Os::Linux, euid).is_some());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_link_at_the_folder_pointing_at_a_private_socket_folder_is_refused() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let root = temp_data_dir("s5-alias");
+    let euid = current_euid();
+    let target = root.join("target").join(format!("nimbus-{euid}"));
+    std::fs::create_dir_all(&target).expect("mkdir");
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    symlink(&target, root.join("alias")).expect("symlink");
+    let sock = root.join("alias").join("g.sock");
+    let msg = socket_folder_refusal(&sock.to_string_lossy(), Os::Linux, euid).expect("refused");
+    assert!(msg.contains("(a symbolic link)"), "{msg}");
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -126,8 +126,8 @@ before it connects.
   hosts, and every connector with a wildcard declares a 443 host, so these tools work there.
 - **A policy is limited to 252 distinct hosts** (pool slots count), and the wrapper allows at
   most 256 open connections per child. There is no idle timeout.
-- **A policy path or the cwd at or above `/run`, `/var/run`, the runtime directory or the
-  private socket folder `<tmpdir>/nimbus-<uid>` is refused** for a network policy.
+- **A policy path or the cwd at or above `/run`, `/var/run` or the runtime directory, or at or
+  inside the private socket folder `<tmpdir>/nimbus-<uid>`, is refused** for a network policy.
 - **A policy `read` path at `$HOME` or `/tmp` is the owner's grant** and exposes any unix socket
   there to the child and to the forwarder. When there is no `$XDG_RUNTIME_DIR` the gateway's own
   socket lives in `tmpdir()` (inside its private `nimbus-<uid>` folder, which the same uid can
