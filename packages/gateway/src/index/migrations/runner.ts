@@ -105,6 +105,7 @@ import { QUERY_LATENCY_V14_SQL } from "../query-latency-v14-sql.ts";
 import { REGISTRY_LIVENESS_V80_SQL } from "../registry-liveness-v80-sql.ts";
 import { REPO_FILE_V111_SQL } from "../repo-file-v111-sql.ts";
 import { RESOLVE_KEY_V52_SQL } from "../resolve-key-v52-sql.ts";
+import { RESOLVE_REF_V112_SQL } from "../resolve-ref-v112-sql.ts";
 import { SCHEDULER_V2_MIGRATION_SQL } from "../scheduler-schema-sql.ts";
 import {
   SCHEMA_HISTORY_V108_DESCRIPTION,
@@ -835,6 +836,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(108, 109, "cost lines (Phase 7, the Cost Pack)", COST_LINE_V109_SQL),
   { fromVersion: 109, toVersion: 110, apply: migrateIndexedV109ToV110 },
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
+  simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
 ];
 
 export { RESOLVE_KEY_BACKFILL_CHUNK };
