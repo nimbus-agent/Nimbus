@@ -32,12 +32,14 @@
   - `items.fetch` uses the read table, per the slice 1 owner decision;
   - `incident.proposals` stores derived proposals, as `ui`'s read already does. Its revive stays `caller.kind === "cli"` only.
 - **Error codes never change.** Messages may change, and a read-gate message names the editor among the surfaces served.
-- **No local owner sets.** No owner-kind `Set`, and no inline `kind === "cli" … "ui"` owner test, may remain outside `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` and `mcp-sink/capture-client-policy.ts`.
+- **No local owner sets.** No literal pairing `"cli"` with `"ui"` as an owner test (a two-element array or `Set` in either order, or a `…Kind !== "cli" && …Kind !== "ui"` / `=== "cli" || === "ui"` comparison) may remain outside `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` and `mcp-sink/capture-client-policy.ts`. A `["cli"]`-only list is not an owner set and stays.
 - **`unknown` is unchanged.** That includes `CAPTURE_ROLE_BY_KIND.unknown = "owner"`, and with it `unknown`'s ability to accept actions.
 - **The triple rule.** I63's wiring, its `docs/SECURITY-INVARIANTS.md` statement and its `security-invariants/i63-editor-kind.test.ts` change in the same commit. Every task that touches wiring extends both.
-- **File-size baselines are never raised** (`docs/structure-audit/file-size-baseline.json`).
+- **File-size baselines are never raised** (`docs/structure-audit/file-size-baseline.json`). `audit:file-size` fails a baselined file that grows by one line and an unbaselined file at 500 lines or more. Files this plan touches that have no headroom; each task offsets any growth inside the same file:
+  - `ipc/server/inline-handlers.ts` 512 (baseline) and `ipc/server/inline-handlers.test.ts` 1232 (baseline);
+  - `automation/workflow-import.ts` 499 (unbaselined: one more line fails);
   - `ipc/incident-rpc.ts` (736) and `approvals-rpc.test.ts` (801) are at their baselines: net lines there must not grow.
-  - `mcp-sink/capture-gate.ts` is 494 of 500.
+  - `mcp-sink/capture-gate.ts` is 494 (unbaselined: at most 5 more lines).
   - New tests go in new files when a test file is at its baseline.
 - **Cross-platform.** Tests run on Ubuntu, macOS and Windows; nothing may be path- or newline-specific.
 - **Gate commands, run from the worktree root unless stated:**
@@ -70,7 +72,8 @@
     - `egress/egress-bearing-kinds.ts`
     - `ipc/agents-rpc/params-people.ts`
   - `docs/SECURITY-INVARIANTS.md` (new `## I63` section)
-  - the invariant ceiling, I62 → I63, on every surface `bun run audit:status-drift` reads: `CLAUDE.md`, `GEMINI.md`, `.claude/commands/nimbus-security-invariants.md` and the others the audit names
+  - the invariant ceiling, I62 → I63: run `bun run audit:status-drift` after creating the I63 test and update every surface it names (its `surfaces` and `CEILING_RANGE_SURFACES` lists in `scripts/structure-audit/check-status-drift.ts`), plus the compact invariant table in `CLAUDE.md` and `GEMINI.md` (a new I63 row), and `.claude/commands/nimbus-security-invariants.md` for hygiene
+  - existing tests that pin the old kind set: `ipc/server/client-kind.test.ts` ("exactly cli, mcp and ui"), `egress/egress-bearing-kinds.test.ts` (the key list), `ipc/server/inline-handlers.test.ts` (`EXPECTED_OFFER`, `EXPECTED_WRITE_OFFER`, at its baseline: offset the added lines in the same file)
 
 **Interfaces:**
 
@@ -100,7 +103,7 @@ Steps:
       EGRESS_BEARING_CLIENT_KINDS.editor === null
       ```
 
-      `OWNER_SCOPED_ONCALL_ALLOWED` is not exported, so its row is pinned in Step 3 through `params-people.ts`'s existing exported resolver, or by exporting the table if no resolver exposes it.
+      `mayUseOwnerScopedOncall({kind:"editor"})` (exported from `params-people.ts`) is `true`.
 - [ ] **Step 2: Run** `cd packages/gateway && bun test src/ipc/_lib/owner-kinds.test.ts src/security-invariants/i63-editor-kind.test.ts`. Expected: FAIL (the module is missing, and `editor` is not a kind).
 - [ ] **Step 3: Implement.**
   - Add `"editor"` to `ClientKind` and `RECOGNISED`.
@@ -144,10 +147,11 @@ Steps:
 - [ ] **Step 1: Write the failing I63 tests.** Drive each dispatcher with caller kind `editor` against a fresh index, using each module's existing test harness; find it in the module's own `*.test.ts`. Tests:
   - `"editor is served the incident reads"`: each of `incident.list`, `.get`, `.timeline`, `.debt`, `.findings`, `.runbooks`, `.advisory`, `.proposals` and `.updateQueue`, plus `incident.update`, does not reject with a message matching `/ERR_INCIDENT_FORBIDDEN_CLIENT/`. Any other error, such as a not-found, is acceptable.
   - `"editor is refused the incident writes"`: each of `incident.investigate`, `.assemble`, `.remediate`, `.dryRun`, `.undo`, `.runbookRun`, `.runbookDone`, `.advisorySet`, `.updateSend`, `.postmortemPush`, `.investigateSynthesize`, `.investigateLive` and `.updateSynthesize` rejects with `/ERR_INCIDENT_FORBIDDEN_CLIENT/`.
-  - `"incident.proposals never revives for editor"`: seed a denied proposal; after `incident.proposals` from `editor`, it is still denied. A `cli` call on the same fixture revives it, which guards the fixture.
+  - `"incident.proposals never revives for editor"`: seed a denied proposal; after `incident.proposals` from `editor`, it is still denied. A `cli` call on the same fixture revives it, which guards the fixture. `incident.proposals` with `{revive: true}` from `editor` still answers -32602 ("revive may only be false"), as for every kind.
   - `"incident.postmortem drafts for editor but refuses synthesis"`:
     - with `{synthesize:false}`, it is served;
-    - with `{synthesize:true}`, it rejects with `/ERR_INCIDENT_FORBIDDEN_CLIENT/`, and the injected synthesis seam's call count is 0.
+    - with `{synthesize:true}`, it rejects with `/ERR_INCIDENT_FORBIDDEN_CLIENT/`, and the injected synthesis seam's call count is 0;
+    - with `{synthesize:true}` and an id that does not exist, it still rejects with `/ERR_INCIDENT_FORBIDDEN_CLIENT/`, not `ERR_INCIDENT_NOT_FOUND` (the refusal comes before the read).
   - `"prreview.run serves editor"`: not refused with `ERR_PREREVIEW_FORBIDDEN_CLIENT`.
   - `"items.fetch serves editor"`: the fetch closure is called with label `ipc:editor`.
   - `"oncall.handoff includes incident records for editor"`: `includeRecords` is true for an `editor` client, through `tryDispatch…` in `ops-rpcs.ts`.
@@ -155,7 +159,7 @@ Steps:
 - [ ] **Step 3: Implement the sort from spec §3.**
   - Read call sites switch to `requireOwnerReadKind` or `isOwnerReadKind`; write call sites keep `requireOwnerKind`.
   - **Before switching any row, read the handler body.** If `incident.debt`, `.findings` or `.update` writes stored state, it stays write: remove it from the read test, and say so in the report.
-  - `incident.postmortem`: `requireOwnerReadKind` first, then after parsing, `if (synthesize && !isOwnerWriteKind(caller.kind))` throw the same code with the message "synthesizing a postmortem needs the terminal or desktop".
+  - `incident.postmortem`: `requireOwnerReadKind` first; then read `synthesize` BEFORE `recordIdFor` (no database query for a refused call), and `if (synthesize && !isOwnerWriteKind(caller.kind))` throw `IncidentRpcError(-32000, "ERR_INCIDENT_FORBIDDEN_CLIENT: synthesizing a postmortem needs the terminal or desktop")`. The code is a message prefix (`IncidentRpcError` has no code field), so keep it.
 - [ ] **Step 4: Extend the I63 statement** with the read and write lists, the postmortem rule and the proposals rule. Amend every other SECURITY-INVARIANTS sentence that names "`cli` or `ui`" for one of these reads to name `editor`; grep `cli\` or \`ui` and `cli or ui`.
 - [ ] **Step 5: Run** the module tests (`bun test src/ipc/incident-rpc.test.ts src/ipc/incident-update-rpc.test.ts src/ipc/postmortem-rpc.test.ts src/ipc/prreview-rpc.test.ts src/ipc/items-rpc.test.ts src/ipc/server`), the I63 test, `bun run typecheck` and `bun run preflight:fast`. Expected: all PASS.
 - [ ] **Step 6: Commit** `feat(gateway): editor reads incident records, the pre-review brief and items.fetch (I63)`.
@@ -168,15 +172,16 @@ Steps:
 
 - Modify:
   - `packages/gateway/src/ipc/cost-views-rpc.ts`, and its users `cost-carbon-rpc.ts`, `cost-report-rpc.ts` and `cost-why-rpc.ts` (only if they hold their own check)
-  - `ipc/audit-rpc.ts` (`PROOF_KINDS`)
+  - `ipc/audit-rpc.ts` (`PROOF_KINDS`, which gates `audit.proveByProposer`, `audit.listByDoor` and `audit.replay`; all three are reads) and `ipc/audit-rpc.test.ts` (it pins replay's kinds as `cli`/`ui`), plus the `audit.replay` sentence in `docs/SECURITY-INVARIANTS.md`
+  - `ipc/iac-drift-rpc.ts` (`iac.driftLatest`'s `["cli", "ui"]` becomes the read table; the `["cli"]` lists stay) and `ipc/iac-drift-rpc.test.ts`
   - `ipc/memory-rpc.ts` (`memoryOf`)
   - `ipc/scheduling-rpc.ts` (`requireOwner`)
   - `ipc/automation-rpc/workflow.ts` (`listWithSource`)
   - `ipc/workflow-import-rpc.ts` (export and import)
-  - `automation/workflow-import.ts` (its inline check)
+  - `automation/workflow-import.ts` (its inline check; the file is 499 lines, so the import must not add a line net)
   - `automation/workflow-schedule.ts` (`LOCAL_OWNER_KINDS`)
   - I63 statement and test
-- Create: `scripts/structure-audit/owner-kind-drift.test.ts` (the drift guard)
+- Create: `packages/gateway/src/ipc/_lib/owner-kinds-drift.test.ts` (the drift guard; a gateway unit test so CI's unit job runs it)
 
 **Interfaces:**
 
@@ -187,22 +192,28 @@ Steps:
 
 - [ ] **Step 1: Write the failing I63 tests.**
   - `"editor reads the cost views"`: each of `cost.products`, `.internal`, `.carbon`, `.reportList`, `.reportRender`, `.why` and `.rulesCheck` is not refused with `/ERR_COST_FORBIDDEN_CLIENT/`.
-  - `"editor reads the agent-door proof"`: neither `audit.proveByProposer` nor `audit.listByDoor` rejects with `/needs a connection that declared/`.
+  - `"editor reads the agent-door proof and the replay"`: none of `audit.proveByProposer`, `audit.listByDoor` and `audit.replay` rejects with `/needs a connection that declared/`.
+  - `"editor reads the latest drift but cannot run or accept a check"`: `iac.driftLatest` is not refused with `/ERR_IAC_DRIFT_OWNER_ONLY/`; `iac.driftCheck` and `iac.acceptDrift` reject with `/ERR_IAC_DRIFT_CLI_ONLY/`.
   - `"editor lists memory but cannot forget"`: `memory.list` is served; `memory.forget` rejects with the memory forbidden-client message.
   - `"editor cannot use scheduling"`: `scheduling.ask` and `scheduling.respond` reject with `/ERR_SCHEDULING_FORBIDDEN_CLIENT/`.
   - `"workflow.list shows sources to editor"`: a row carries `source`.
   - `"editor exports but cannot import or schedule a workflow"`:
     - `workflow.export` is served;
     - `workflow.import` rejects with its existing code;
-    - `workflow.save` with a schedule from `editor` rejects with `SCHEDULE_LOCAL_ONLY`.
-- [ ] **Step 2: Write the failing drift guard** in `scripts/structure-audit/owner-kind-drift.test.ts`. It reads every `.ts` file under `packages/gateway/src` (not `*.test.ts`) and fails on any file other than the three allowed in Global Constraints that matches either:
-  - `/new Set<ClientKind>\(\s*\[\s*"cli"\s*,\s*"ui"\s*\]/`, or
-  - `/kind\s*!==?\s*"cli"\s*&&\s*\S*kind\s*!==?\s*"ui"/`.
+    - `workflow.save` with a schedule from `editor` rejects with `/ERR_SCHEDULE_LOCAL_ONLY/`.
+- [ ] **Step 2: Write the failing drift guard** in `packages/gateway/src/ipc/_lib/owner-kinds-drift.test.ts`. It reads every `.ts` file under `packages/gateway/src` except `*.test.ts`, strips `//` line comments and `/* … */` block comments, and fails on any file other than the three allowed in Global Constraints that matches any of:
+  - a two-element literal of the two kinds in either order: `/\[\s*"(cli|ui)"\s*,\s*"(?!\1)(cli|ui)"\s*\]/`;
+  - a negative pair: `/[A-Za-z]*[kK]ind\s*!==?\s*"(cli|ui)"\s*&&\s*[\w.]*[kK]ind\s*!==?\s*"(cli|ui)"/`;
+  - a positive pair: `/[A-Za-z]*[kK]ind\s*===?\s*"(cli|ui)"\s*\|\|\s*[\w.]*[kK]ind\s*===?\s*"(cli|ui)"/`.
 
-  Name the offending files in the failure message. Add a fixture test proving each pattern matches a sample line.
-- [ ] **Step 3: Run** `cd packages/gateway && bun test src/security-invariants/i63-editor-kind.test.ts` and `bun test scripts/structure-audit/owner-kind-drift.test.ts` from the root. Expected: FAIL.
+  The failure message names the offending files. A fixture test proves each pattern matches these lines and none matches `["cli"]`:
+  - `new Set<ClientKind>(["cli", "ui"])`
+  - `["ui", "cli"]`
+  - `ctx.clientKind !== "cli" && ctx.clientKind !== "ui"`
+  - `if (kind === "cli" || kind === "ui")`
+- [ ] **Step 3: Run** `cd packages/gateway && bun test src/security-invariants/i63-editor-kind.test.ts src/ipc/_lib/owner-kinds-drift.test.ts`. Expected: FAIL.
 - [ ] **Step 4: Implement.** Each local check switches to the shared table its row in spec §3 names:
-  - read: cost, proof, `memory.list`, workflow sources, `workflow.export`;
+  - read: cost, proof and replay, `iac.driftLatest`, `memory.list`, workflow sources, `workflow.export`;
   - write: `memory.forget`, scheduling, `workflow.import` (both checks), and setting a schedule.
 
   Error codes stay as they are; read messages name the editor.
@@ -220,7 +231,8 @@ Steps:
   - `packages/gateway/src/mcp-sink/capture-client-policy.ts`: add `APPROVAL_READ_BY_KIND` and `ACTION_DECIDER_BY_KIND`
   - `ipc/approvals-rpc.ts`
   - `mcp-sink/capture-act.ts`: the action accept check
-  - `mcp-sink/capture-gate.ts`: `rejectCapture` on an action row; one call, keeping the file ≤ 500 lines
+  - `mcp-sink/capture-gate.ts`: `rejectCapture` on an action row; one call, keeping the file under 500 lines (494 today)
+  - `ipc/approvals-rpc.test.ts` (its `KINDS` list and the `KINDS.filter((k) => k !== "cli" && k !== "ui")` refusal test: `editor` is now served `list`/`get` but refused `approve`/`decline`; the file is at its 801 baseline, so offset any added line)
   - the I63 and I28 statements
   - `security-invariants/i63-editor-kind.test.ts`
 
@@ -230,7 +242,7 @@ Steps:
   - `export const APPROVAL_READ_BY_KIND: Readonly<Record<ClientKind, boolean>>`, true for `cli`, `ui` and `editor`;
   - `export const ACTION_DECIDER_BY_KIND: Readonly<Record<ClientKind, boolean>>`, true exactly where `CAPTURE_ROLE_BY_KIND` is `"owner"` except `editor`, i.e. `cli`, `ui` and `unknown`.
 
-  The second is the gate for accepting or rejecting an ACTION capture, checked right after the owner check and before any claim or state change.
+  The second is the gate for accepting or rejecting an ACTION capture. In `acceptAction` (`capture-act.ts`) it runs right after the existing step 2 owner check: after the act-door capability check, so a test of the refusal enables the act door. In `rejectCapture` it runs after `requireOwner` once the row is known to be an action. Both run before any claim or state change. Put the check in a helper in `capture-client-policy.ts` (`requireActionDecider(caller)`) so each call site is one line.
 - In `approvals-rpc.ts`, a new `requireApprovalReader(caller)` guards `approvals.list` and `approvals.get`. `requireApprover` keeps guarding `approve` and `decline`, with its message changed to "approving or declining needs a connection that declared cli or ui" and its code unchanged.
 
 Steps:
@@ -241,7 +253,9 @@ Steps:
   - `"editor cannot accept or reject an action capture"`: seed a proposed action capture with an executor spy, then:
     - `captures.accept` from `editor` rejects with `/ERR_CAPTURE_FORBIDDEN_CLIENT/`, the spy count is 0, and the row stays `proposed`;
     - the same holds for `captures.reject`.
-  - `"editor still accepts a note capture"`: `captures.accept` on a proposed note from `editor` succeeds.
+  - `"editor still accepts and rejects a note capture"`: `captures.accept` on one proposed note and `captures.reject` on another, from `editor`, both succeed.
+  - `"the action-decider check sits before the claim"`: a source-order pin in the style of `i28-mcp-capture-gate.test.ts` (it reads `capture-act.ts` and `capture-gate.ts`): `requireActionDecider` appears in `acceptAction` before the claim and in `rejectCapture` before the state write. It fails if the wiring is removed.
+  - `"editor is refused the connector approval paths"`: `connector.writesEnable` (`door: "agent"`) rejects with `/ERR_CONNECTOR_WRITES_AGENT_CLIENT/`, and `connector.writesStatus` for `editor` returns the stored view (the live listing is not called).
   - `"unknown still accepts an action capture"`: unchanged behaviour (the spy count is 1). This pins the non-goal.
   - `"APPROVAL_READ_BY_KIND and ACTION_DECIDER_BY_KIND hold exactly their sets"`.
 - [ ] **Step 2: Run** `cd packages/gateway && bun test src/security-invariants/i63-editor-kind.test.ts`. Expected: FAIL.

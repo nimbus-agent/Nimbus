@@ -81,7 +81,8 @@ A new `ipc/_lib/owner-kinds.ts` holds the shared tables. They do not go in `inci
 - `cost-views-rpc.ts` `OWNER_KINDS`;
 - `audit-rpc.ts` `PROOF_KINDS`;
 - `automation/workflow-schedule.ts` `LOCAL_OWNER_KINDS`;
-- the inline checks in `memory-rpc.ts`, `scheduling-rpc.ts`, `automation-rpc/workflow.ts` and `automation/workflow-import.ts`.
+- the inline checks in `memory-rpc.ts`, `scheduling-rpc.ts`, `automation-rpc/workflow.ts`, `workflow-import-rpc.ts` and `automation/workflow-import.ts`;
+- `iac-drift-rpc.ts`'s `["cli", "ui"]` for `iac.driftLatest` (its `["cli"]`-only lists stay: they are narrower than the owner set).
 
 Each error message keeps its code.
 
@@ -109,7 +110,9 @@ Each error message keeps its code.
 | `items-rpc.ts` | `items.fetch` | read table (the carve-out above) |
 | `server/dispatchers/ops-rpcs.ts` | `oncall.handoff` record sections | read |
 | `cost-views-rpc.ts` and its callers in `cost-carbon-rpc.ts`, `cost-report-rpc.ts`, `cost-why-rpc.ts` | `cost.products`, `.internal`, `.carbon`, `.reportList`, `.reportRender`, `.why`, `.rulesCheck` | read |
-| `audit-rpc.ts` | the AD4 proof methods | read |
+| `audit-rpc.ts` | `audit.proveByProposer`, `audit.listByDoor` (AD4) and `audit.replay` (all behind `requireProofCaller`) | read |
+| `iac-drift-rpc.ts` | `iac.driftLatest` (its local `["cli", "ui"]`) | read |
+| `iac-drift-rpc.ts` | `iac.driftCheck`, `iac.acceptDrift` (`cli` only) | write (unchanged) |
 | `automation-rpc/workflow.ts` | `workflow.list`'s `source` field | read |
 | `workflow-import-rpc.ts` | `workflow.export` | read |
 | `workflow-import-rpc.ts` and `automation/workflow-import.ts` | `workflow.import` (both checks) | write |
@@ -117,7 +120,7 @@ Each error message keeps its code.
 | `scheduling-rpc.ts` | `scheduling.*` | builder sorts per method (`ask`/`respond` are writes) |
 | `memory-rpc.ts` | `memory.*` | builder sorts per method (listing is a read; a forget or delete is a write) |
 
-**`incident.postmortem` with `synthesize: true`.** The method keeps its kind check first: `requireOwnerReadKind`, before params. After parsing, if `synthesize` is true and the caller is not an owner-write kind, it refuses with the method's forbidden-client code and a message saying synthesis needs the terminal or desktop. A draft without synthesis stores nothing (`postmortem-draft.ts`), so it is a read.
+**`incident.postmortem` with `synthesize: true`.** The method keeps its kind check first: `requireOwnerReadKind`, before params. Then it reads `synthesize` first among the params, before any database query (`recordIdFor`); if it is true and the caller is not an owner-write kind, it refuses with the method's forbidden-client code and a message saying synthesis needs the terminal or desktop. A draft without synthesis stores nothing (`postmortem-draft.ts`), so it is a read.
 
 ### 4. Approving: `approvals.*` and `captures.*`
 
