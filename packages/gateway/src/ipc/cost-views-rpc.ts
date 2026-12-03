@@ -18,14 +18,16 @@ import {
   productView,
 } from "../finops/cost-views.ts";
 import type { ChatopsPolicy } from "../policy/types.ts";
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * `cost.products` and `cost.internal` (Phase 7, the Cost Pack): the allocation views over the local cost lines
  * and the owner's `[[cost.rule]]` rules. Reads of the local index only: no network, no model, no egress row.
  * They restate the owner's spend per product and env, so they serve only a connection whose DECLARED kind is
- * `cli` or `ui` (`ctx.getClientKind`, never a param). The `cost` namespace is LAN-forbidden (I5); neither is on
- * the renderer allowlist yet (I7: the desktop page is a later change). A demo gateway answers from its seeded lines.
+ * an owner READ kind, `cli`, `ui` or `editor` (I63; `ctx.getClientKind`, never a param). The `cost`
+ * namespace is LAN-forbidden (I5); neither is on the renderer allowlist yet (I7: the desktop page is a
+ * later change). A demo gateway answers from its seeded lines.
  */
 export class CostViewsRpcError extends Error {
   constructor(
@@ -51,13 +53,11 @@ export interface ClusterViewResult {
   readonly rows: ClusterAllocationRow[];
 }
 
-const OWNER_KINDS: ReadonlySet<ClientKind> = new Set<ClientKind>(["cli", "ui"]);
-
 export function requireOwner(ctx: CostViewsRpcCtx, method: string): void {
-  if (ctx.caller === undefined || !OWNER_KINDS.has(ctx.caller.kind)) {
+  if (ctx.caller === undefined || !isOwnerReadKind(ctx.caller.kind)) {
     throw new CostViewsRpcError(
       -32000,
-      `ERR_COST_FORBIDDEN_CLIENT: ${method} is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind`,
+      `ERR_COST_FORBIDDEN_CLIENT: ${method} is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind`,
     );
   }
 }

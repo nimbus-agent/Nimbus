@@ -2,23 +2,33 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { makeRemediationHarness, pick } from "../../test/helpers/remediation-harness.ts";
 import type { SynthesisRunner } from "../agents/_lib/synthesis-llm.ts";
+import { IMPORT_ERR, importWorkflowBundle } from "../automation/workflow-import.ts";
+import { upsertWorkflowByName } from "../automation/workflow-store.ts";
 import {
   createMemoryIndexDb,
   EMPTY_NIMBUS_VAULT,
   syncTestContext,
 } from "../connectors/connector-sync-test-helpers.ts";
+import { FIXTURE_STEPS } from "../connectors/connector-writes/workflow-bundle.test-helpers.ts";
 import { syncPagerdutyIncidentItems } from "../connectors/pagerduty-sync.ts";
 import { EGRESS_BEARING_CLIENT_KINDS } from "../egress/egress-bearing-kinds.ts";
+import { ScheduleConsentBroker } from "../federation/schedule-consent-broker.ts";
 import { seedPostmortemRecord } from "../incident/__fixtures__/postmortem-seed.ts";
 import { getProposal } from "../incident/proposal-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { mayUseOwnerScopedOncall } from "../ipc/agents-rpc/params-people.ts";
+import { dispatchAuditRpc } from "../ipc/audit-rpc.ts";
+import { dispatchAutomationRpc } from "../ipc/automation-rpc.ts";
+import { dispatchCostRpc } from "../ipc/cost-rpc.ts";
+import { dispatchIacDriftRpc } from "../ipc/iac-drift-rpc.ts";
 import { dispatchIncidentRpc, type IncidentRpcCtx } from "../ipc/incident-rpc.ts";
 import { dispatchIncidentUpdateRpc } from "../ipc/incident-update-rpc.ts";
 import { dispatchInvestigationRpc } from "../ipc/investigation-rpc.ts";
 import { dispatchItemsRpc } from "../ipc/items-rpc.ts";
+import { dispatchMemoryRpc, MEMORY_FORBIDDEN_CLIENT } from "../ipc/memory-rpc.ts";
 import { dispatchPostmortemRpc, type PostmortemRpcCtx } from "../ipc/postmortem-rpc.ts";
 import { dispatchPrereviewRpc } from "../ipc/prreview-rpc.ts";
+import { dispatchSchedulingRpc } from "../ipc/scheduling-rpc.ts";
 import { ClientKindStore } from "../ipc/server/client-kind.ts";
 import type { ServerCtx } from "../ipc/server/context.ts";
 import { tryDispatchOncallNowRpc } from "../ipc/server/dispatchers/ops-rpcs.ts";
@@ -28,9 +38,13 @@ import {
   USER_MCP_OFFER_BY_KIND,
 } from "../ipc/server/inline-handlers.ts";
 import { dispatchUpdateSynthesisRpc } from "../ipc/update-synthesis-rpc.ts";
+import { dispatchWorkflowImportRpc } from "../ipc/workflow-import-rpc.ts";
 import { APPROVER_BY_KIND, CAPTURE_ROLE_BY_KIND } from "../mcp-sink/capture-client-policy.ts";
+import { captureLlm, makeMemory, migratedDb } from "../memory/episodic.test-helpers.ts";
+import { IDLE_MS } from "../memory/episodic-memory.ts";
 import { seedDb, seedGithubPr } from "../prreview/__fixtures__/prereview-seed.ts";
 import type { TargetedFetchOutcome } from "../sync/targeted-fetch.ts";
+import { createMockVault } from "../vault/mock.ts";
 
 const dbs: Database[] = [];
 afterEach(() => {
@@ -287,5 +301,179 @@ describe("I63 — a declared editor connection reads the owner's views and never
     expect("records" in editor).toBe(true);
     // The fixture guard: a non-owner kind gets the same handoff without the records section.
     expect("records" in (await handoff("mcp"))).toBe(false);
+  });
+});
+
+describe("I63 — the cost, proof, drift, memory, scheduling and workflow owner checks use the shared tables", () => {
+  const MCP = { kind: "mcp", clientId: "c1" } as const;
+  const kinds = [EDITOR, MCP] as const;
+  const fresh = () => {
+    const db = createMemoryIndexDb();
+    dbs.push(db);
+    return db;
+  };
+
+  test("editor reads the cost views", async () => {
+    const db = fresh();
+    const reads: [string, unknown][] = [
+      ["cost.products", {}],
+      ["cost.internal", {}],
+      ["cost.carbon", {}],
+      ["cost.reportList", {}],
+      ["cost.reportRender", { name: "weekly" }],
+      ["cost.why", {}],
+      ["cost.rulesCheck", {}],
+    ];
+    for (const [method, params] of reads) {
+      const [editor, mcp] = await Promise.all(
+        kinds.map((c) => rejection(dispatchCostRpc(method, params, { db, caller: c }))),
+      );
+      expect(editor ?? "", method).not.toMatch(/ERR_COST_FORBIDDEN_CLIENT/);
+      // The fixture guard: the same call does reach the kind check.
+      expect(mcp ?? "", method).toMatch(/ERR_COST_FORBIDDEN_CLIENT/);
+    }
+  });
+
+  test("editor reads the agent-door proof and the replay", async () => {
+    const index = new LocalIndex(fresh());
+    const reads: [string, unknown][] = [
+      ["audit.proveByProposer", {}],
+      ["audit.listByDoor", { door: "agent" }],
+      ["audit.replay", { id: "inc_ffffffffffffffff" }],
+    ];
+    for (const [method, params] of reads) {
+      const [editor, mcp] = await Promise.all(
+        kinds.map((c) =>
+          rejection(dispatchAuditRpc(method, params, { index, callerKind: c.kind })),
+        ),
+      );
+      expect(editor ?? "", method).not.toMatch(/needs a connection that declared/);
+      expect(mcp ?? "", method).toMatch(/needs a connection that declared/);
+    }
+  });
+
+  test("editor reads the latest drift but cannot run or accept a check", async () => {
+    let ran = 0;
+    const runner = {
+      check: async () => {
+        ran += 1;
+        return [];
+      },
+      accept: async () => {
+        ran += 1;
+        return { status: "accepted" as const };
+      },
+      latest: () => [],
+      running: () => false,
+      wasRunningAt: () => false,
+    };
+    const ctx = { runner: () => runner };
+    expect(await dispatchIacDriftRpc("iac.driftLatest", {}, ctx, EDITOR)).toEqual({
+      kind: "hit",
+      value: { findings: [] },
+    });
+    for (const m of ["iac.driftCheck", "iac.acceptDrift"]) {
+      const msg = await rejection(dispatchIacDriftRpc(m, { workdir: "/a" }, ctx, EDITOR));
+      expect(msg ?? "resolved", m).toMatch(/ERR_IAC_DRIFT_CLI_ONLY/);
+    }
+    expect(ran).toBe(0);
+  });
+
+  test("editor lists memory but cannot forget", async () => {
+    const c = { t: 1_000_000 };
+    const { memory } = makeMemory({ db: migratedDb(), llm: captureLlm("a note"), now: () => c.t });
+    memory.recordOwnerTurn("s", "the release", "ok");
+    c.t += IDLE_MS + 1;
+    await memory.sweep();
+    const call = (method: string, params: unknown) =>
+      dispatchMemoryRpc(method, params, { memory: () => memory }, EDITOR);
+    const listed = await call("memory.list", {});
+    expect(listed.kind === "hit" && (listed.value as { total: number }).total).toBe(1);
+    expect(await rejection(call("memory.forget", { all: true }))).toBe(MEMORY_FORBIDDEN_CLIENT);
+    expect(memory.status().memories).toBe(1);
+  });
+
+  test("editor cannot use scheduling, and its approval of a peer's request is a decline", async () => {
+    const ctx = {
+      index: new LocalIndex(fresh()),
+      selfIdentity: undefined,
+      consentTimeoutMs: 1000,
+      callerKind: "editor" as const,
+    };
+    for (const m of ["scheduling.ask", "scheduling.respond"]) {
+      const msg = await rejection(dispatchSchedulingRpc(m, { requestId: "r" }, ctx));
+      expect(msg ?? "resolved", m).toMatch(/ERR_SCHEDULING_FORBIDDEN_CLIENT/);
+    }
+    // The broker's own person check (behind `scheduling.respond`) is a write: `editor` cannot approve.
+    const answer = async (kind: "editor" | "ui") => {
+      const b = new ScheduleConsentBroker();
+      let id = "";
+      b.setBroadcast((_m, p) => {
+        id = (p as { requestId: string }).requestId;
+      });
+      const pending = b.request({ peerId: "peer:aa", fromMs: 0, toMs: 1 }, 60_000);
+      expect(b.respondFrom(id, true, { kind, answerSource: "human" })).toBe(true);
+      return pending;
+    };
+    expect(await answer("editor")).toBe(false);
+    expect(await answer("ui")).toBe(true);
+  });
+
+  test("workflow.list shows sources to editor", async () => {
+    const db = fresh();
+    upsertWorkflowByName(db, "mine", null, JSON.stringify(FIXTURE_STEPS), 10);
+    const out = await dispatchAutomationRpc({
+      method: "workflow.list",
+      params: {},
+      db,
+      clientKind: "editor",
+    });
+    const rows = (out as { value: { workflows: { source?: unknown }[] } }).value.workflows;
+    expect(rows[0]?.source).toEqual({ kind: "local" });
+  });
+
+  test("editor exports but cannot import or schedule a workflow", async () => {
+    const db = fresh();
+    upsertWorkflowByName(db, "mine", null, JSON.stringify(FIXTURE_STEPS), 10);
+    let asked = 0;
+    const ctx = {
+      db,
+      callerKind: "editor" as const,
+      askOwner: async () => {
+        asked += 1;
+        return { approved: false as const, reason: "declined" as const };
+      },
+      vault: createMockVault(),
+      recordAudit: () => {},
+    };
+    const exported = await dispatchWorkflowImportRpc("workflow.export", { name: "mine" }, ctx);
+    expect(exported.kind === "hit" && typeof (exported.value as { bundle: string }).bundle).toBe(
+      "string",
+    );
+    const bundle = (exported as { value: { bundle: string } }).value.bundle;
+    const codeOf = (e: unknown) =>
+      (e as { rpcData?: { code?: string }; code?: string }).rpcData?.code ??
+      (e as { code?: string }).code;
+    const viaRpc = dispatchWorkflowImportRpc("workflow.import", { bundle, dryRun: true }, ctx);
+    expect(await viaRpc.then(() => "resolved", codeOf)).toBe(IMPORT_ERR.LOCAL_ONLY);
+    // The core's own check, which the RPC's would otherwise hide.
+    const deps = {
+      db,
+      now: () => 9_000_000,
+      askOwner: ctx.askOwner,
+      clientKind: "editor" as const,
+    };
+    const core = importWorkflowBundle(deps, { bundleText: bundle, dryRun: true });
+    expect(await core.then(() => "resolved", codeOf)).toBe(IMPORT_ERR.LOCAL_ONLY);
+    expect(asked).toBe(0);
+    const saved = await rejection(
+      dispatchAutomationRpc({
+        method: "workflow.save",
+        params: { name: "timed", stepsJson: JSON.stringify(FIXTURE_STEPS), schedule: "0 9 * * *" },
+        db,
+        clientKind: "editor",
+      }),
+    );
+    expect(saved ?? "resolved").toMatch(/ERR_SCHEDULE_LOCAL_ONLY/);
   });
 });

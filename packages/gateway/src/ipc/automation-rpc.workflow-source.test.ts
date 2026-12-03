@@ -8,7 +8,8 @@ import type { ClientKind } from "./server/client-kind.ts";
 
 /**
  * `workflow.list` reports where a workflow's content came from (I59), and only to the owner's own
- * connection (`cli` or `ui`): any other kind gets the rows with no `source` key at all.
+ * connection (an owner read kind: `cli`, `ui` or `editor`, I63): any other kind gets the rows with no
+ * `source` key at all.
  */
 const STEPS = JSON.stringify([
   {
@@ -85,7 +86,7 @@ describe("workflow.list source (I59)", () => {
     return db;
   }
 
-  test.each(["cli", "ui"] as const)(
+  test.each(["cli", "ui", "editor"] as const)(
     "a %s connection sees local and imported sources",
     async (kind) => {
       const rows = await list(await seeded(), kind);

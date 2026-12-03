@@ -26,7 +26,7 @@ describe("I17 (b): federated free/busy answering is intrinsic to its gate", () =
   test("the approval is a consent broker answered by a person, not a frozen-set HITL type", async () => {
     const broker = await read(`${F}schedule-consent-broker.ts`);
     expect(broker).toContain('from.answerSource === "human"');
-    expect(broker).toContain('from.kind === "cli"');
+    expect(broker).toContain("isOwnerWriteKind(from.kind)"); // cli or ui, never editor (I63)
     const executor = await read("packages/gateway/src/engine/executor.ts");
     expect(executor).not.toMatch(/federation\.(?:freebusy|schedule)/i);
   });

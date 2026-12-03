@@ -14,6 +14,7 @@ import {
   upsertWorkflowByName,
 } from "../../automation/workflow-store.ts";
 import { constantTimeStringEqual } from "../../util/timing-safe-compare.ts";
+import { isOwnerReadKind } from "../_lib/owner-kinds.ts";
 import type { ClientKind } from "../server/client-kind.ts";
 import {
   type AutomationCtx,
@@ -43,15 +44,15 @@ function currentContentHash(stepsJson: string): string | null {
 
 /**
  * `workflow.list` (I59): the saved workflows, each with a `source` ONLY for the owner's own connection
- * (`cli` or `ui`). Any other connection (a paired LAN peer, an unidentified local process) gets the rows as
- * before, with NO `source` key, so a peer learns no signer fingerprint. One `listSources` read, never a
- * query per row.
+ * (an owner READ kind: `cli`, `ui` or `editor`, I63). Any other connection (a paired LAN peer, an
+ * unidentified local process) gets the rows as before, with NO `source` key, so a peer learns no
+ * signer fingerprint. One `listSources` read, never a query per row.
  */
 function listWithSource(
   ctx: AutomationCtx,
 ): Array<ReturnType<typeof listWorkflows>[number] & { source?: WorkflowSourceView }> {
   const rows = listWorkflows(ctx.db);
-  if (ctx.clientKind !== "cli" && ctx.clientKind !== "ui") return rows;
+  if (ctx.clientKind === undefined || !isOwnerReadKind(ctx.clientKind)) return rows;
   const sources = listSources(ctx.db);
   return rows.map((w) => {
     const src = sources.get(w.id);

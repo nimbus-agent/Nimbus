@@ -21,6 +21,7 @@ import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
 import type { OwnerApproval } from "../engine/owner-only-approval.ts";
 import type { PlannedAction } from "../engine/types.ts";
+import { isOwnerWriteKind } from "../ipc/_lib/owner-kinds.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 import { constantTimeStringEqual } from "../util/timing-safe-compare.ts";
 import { verifyBundle } from "./workflow-bundle.ts";
@@ -356,8 +357,8 @@ export async function importWorkflowBundle(
   deps: ImportDeps,
   params: ImportParams,
 ): Promise<ImportResult> {
-  // 1. The owner's own connection (the kind is the CONNECTION's, never a param).
-  if (deps.clientKind !== "cli" && deps.clientKind !== "ui") {
+  // 1. An owner WRITE kind, never `editor` (I63; the kind is the CONNECTION's, never a param).
+  if (!isOwnerWriteKind(deps.clientKind)) {
     throw new ImportError(
       IMPORT_ERR.LOCAL_ONLY,
       "a workflow is imported only from the owner's CLI or desktop on the local socket",
@@ -366,8 +367,7 @@ export async function importWorkflowBundle(
   const { db } = deps;
   // 2. Verify (throws BundleError; nothing else has happened).
   const bundle = verifyBundle(params.bundleText, deps.now());
-  const { body } = bundle;
-  const fp = bundle.signerFingerprint;
+  const { body, signerFingerprint: fp } = bundle;
   // 3. Pin, floor, signer change, collision.
   checkPin(params.signer, fp);
   const { restore, restoreAt } = floorVerdict(

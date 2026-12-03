@@ -195,9 +195,9 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       'is_method_allowed("iac.driftLatest") && !is_method_allowed("iac.driftCheck")',
     );
     const rpc = await read("packages/gateway/src/ipc/iac-drift-rpc.ts");
-    // the check is cli-only; the read also answers the desktop's declared kind
+    // the check is cli-only; the read answers every owner read kind, the desktop's among them (I63)
     expect(rpc).toContain('runnerOf(c, caller.kind, ["cli"], IAC_DRIFT_CLI_ONLY)');
-    expect(rpc).toContain('runnerOf(c, caller.kind, ["cli", "ui"], IAC_DRIFT_OWNER_ONLY)');
+    expect(rpc).toContain("runnerOf(c, caller.kind, isOwnerReadKind, IAC_DRIFT_OWNER_ONLY)");
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/^\s*"iac",\s*$/m);
     // the page calls only the one read and builds no HTML from gateway text
