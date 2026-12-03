@@ -33,6 +33,15 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(rust).not.toContain("toolgen.");
   });
 
+  // Regression guard (green on day one by design): `items.resolve` reads index membership and
+  // `items.fetch` makes a credentialed outbound call; neither is a renderer verb. By NAME, because
+  // the count cannot protect a one-for-one swap.
+  test("items.resolve and items.fetch are not renderer-callable", async () => {
+    const rust = stripComments(await read("packages/ui/src-tauri/src/gateway_bridge.rs"));
+    expect(rust).not.toMatch(/^\s*"items\.resolve",\s*$/m);
+    expect(rust).not.toMatch(/^\s*"items\.fetch",\s*$/m);
+  });
+
   test("allowlist_exact_size assertion is 141", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*141\s*\)/);

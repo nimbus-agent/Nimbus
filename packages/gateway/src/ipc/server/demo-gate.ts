@@ -36,6 +36,9 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   // Signed workflow import/export (I59): a demo root has an ephemeral key and synthetic data.
   "workflow.import",
   "workflow.export",
+  // A targeted fetch makes a credentialed outbound call and writes a real item into the index;
+  // `items.resolve` stays a read of the synthetic index.
+  "items.fetch",
 ]);
 
 /** The refusal for `method` on a demo-rooted gateway, or `undefined` when it may proceed. */

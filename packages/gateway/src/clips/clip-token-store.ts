@@ -86,12 +86,30 @@ async function saveApiTokens(vault: NimbusVault, map: ApiTokenMap): Promise<void
   await vault.set(CLIP_TOKENS_VAULT_KEY, JSON.stringify(map));
 }
 
+/** The egress `source_id` prefix reserved for IPC callers (`items.fetch` writes `ipc:<kind>`). */
+const RESERVED_IPC_LABEL_PREFIX = "ipc:";
+
+/**
+ * Refuses a clipper label that starts with `ipc:`. A targeted fetch writes the caller's label into
+ * the `sync` egress row's `source_id`: the HTTP route the verified clipper label, the IPC method
+ * `ipc:<kind>`. A clipper token minted as `ipc:cli` would make an HTTP-initiated fetch read as the
+ * owner's CLI in the ledger, so the prefix stays unambiguous by never being mintable.
+ */
+export function assertClipLabelAllowed(label: string): void {
+  if (label.startsWith(RESERVED_IPC_LABEL_PREFIX)) {
+    throw new Error(
+      `label must not start with "${RESERVED_IPC_LABEL_PREFIX}" — that prefix is reserved for IPC callers in the egress ledger`,
+    );
+  }
+}
+
 export async function addApiToken(
   vault: NimbusVault,
   label: string,
   token: string,
   scopes: readonly ApiScope[],
 ): Promise<void> {
+  assertClipLabelAllowed(label);
   const map = await loadApiTokens(vault);
   map[label] = { token, scopes };
   await saveApiTokens(vault, map);

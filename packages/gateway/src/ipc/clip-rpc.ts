@@ -1,7 +1,12 @@
 import type { Database } from "bun:sqlite";
 import { randomBytes } from "node:crypto";
 import { API_SCOPES, type ApiScope, isApiScope, LEGACY_SCOPES } from "../clips/api-scopes.ts";
-import { listApiTokens, revokeClipToken, setApiTokenScopes } from "../clips/clip-token-store.ts";
+import {
+  assertClipLabelAllowed,
+  listApiTokens,
+  revokeClipToken,
+  setApiTokenScopes,
+} from "../clips/clip-token-store.ts";
 import type { PairingWindowController } from "../clips/pairing-window.ts";
 import { buildItemListSql } from "../index/item-list-query.ts";
 import { deleteItemByPrimaryKey } from "../index/item-store.ts";
@@ -189,6 +194,9 @@ function handleClipPair(params: unknown, deps: ClipRpcDeps): unknown {
     typeof rec["label"] === "string" && rec["label"].length > 0
       ? (rec["label"] as string)
       : `device-${randomBytes(3).toString("hex")}`;
+  // Before the window opens: a label `addApiToken` would refuse at confirm time must never get a
+  // pairing code at all.
+  assertClipLabelAllowed(label);
   const scopes = readScopes(rec["scopes"]);
   const { code, expiresAtMs } = deps.pairing.open(label, scopes);
   return {
