@@ -142,8 +142,8 @@ const FORBIDDEN_OVER_LAN = new Set([
   "session.prove", // the local proven-channel handshake (design 2026-12-02 §5.2) — local socket only
   "session.proveClient",
   // Owner ruling 2026-12-03 (IPC secrets S4): connector credentials enter only through a local
-  // client that proved the gateway (I62), so a paired peer cannot authenticate a connector over
-  // LAN — run `nimbus connector auth` on the gateway's own machine.
+  // client that proved the gateway (I62). The LAN server dispatches federation methods only, so
+  // a peer never reached connector.auth; naming it here keeps that true if the LAN ever routes more.
   "connector.auth",
   "extension.credentialSet", // writes an extension's credential into the owner's Vault — CLI-only
   "extension.credentialStatus", // which of an extension's credentials are set — CLI-only, like set

@@ -14,9 +14,9 @@ import { join } from "node:path";
 
 import { checkLanMethodAllowed } from "../ipc/lan-rpc.ts";
 import { proofKeyFileName } from "../ipc/proof/ipc-proof-crypto.ts";
-import { proveConnection } from "../ipc/proof/prove-connection.test-support.ts";
 import { SECRET_IPC_METHODS } from "../ipc/proof/secret-ipc-methods.ts";
 import { createIpcServer } from "../ipc/server/server.ts";
+import { proveConnection } from "../ipc/testing/prove-connection.test-helpers.ts";
 import type { IPCServer } from "../ipc/types.ts";
 import { createMockVault } from "../vault/mock.ts";
 

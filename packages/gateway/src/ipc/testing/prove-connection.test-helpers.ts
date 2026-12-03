@@ -15,7 +15,7 @@ import {
   proofKeyFileName,
   proofMatches,
   toHex,
-} from "./ipc-proof-crypto.ts";
+} from "../proof/ipc-proof-crypto.ts";
 
 const NL = "\n";
 

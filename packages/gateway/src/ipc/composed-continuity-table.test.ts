@@ -21,10 +21,10 @@ import { LocalIndex } from "../index/local-index.ts";
 import { openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { MockVault } from "../vault/mock.ts";
 import { proofKeyFileName } from "./proof/ipc-proof-crypto.ts";
-import { proveConnection } from "./proof/prove-connection.test-support.ts";
 import { SECRET_IPC_METHODS } from "./proof/secret-ipc-methods.ts";
 import { createIpcServer } from "./server/index.ts";
 import type { CreateIpcServerOptions } from "./server/options.ts";
+import { proveConnection } from "./testing/prove-connection.test-helpers.ts";
 
 /**
  * PR 7 · C7: the gateway composition's continuity table reaches the three IPC paths that bind —

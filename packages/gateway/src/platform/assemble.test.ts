@@ -31,7 +31,7 @@ import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers
 import { LocalIndex } from "../index/local-index.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
-import { provenRpcOverSocket } from "../ipc/proof/prove-connection.test-support.ts";
+import { provenRpcOverSocket } from "../ipc/testing/prove-connection.test-helpers.ts";
 import type { ChatopsPoster } from "../oncall-push/push-sinks.ts";
 import type { Syncable } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";

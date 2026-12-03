@@ -42,16 +42,16 @@ import type { AvailableUpdate } from "../../extensions/auto-update-types.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { type ListenerReport, processListeners } from "../../locality/listener-registry.ts";
 import { createMockVault } from "../../vault/mock.ts";
-import type { IPCServer } from "../types.ts";
-import { ClientKindStore } from "./client-kind.ts";
-import { createIpcServer } from "./server.ts";
 import {
   deferred,
   eventually,
   LineClient,
   openSockets,
   proveLine,
-} from "./server-connections.test-support.ts";
+} from "../testing/server-connections.test-helpers.ts";
+import type { IPCServer } from "../types.ts";
+import { ClientKindStore } from "./client-kind.ts";
+import { createIpcServer } from "./server.ts";
 
 const servers: IPCServer[] = [];
 const openDbs: Database[] = [];

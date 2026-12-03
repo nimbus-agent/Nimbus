@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { proofKeyFileName } from "../../../src/ipc/proof/ipc-proof-crypto.ts";
-import { proveConnection } from "../../../src/ipc/proof/prove-connection.test-support.ts";
+import { proveConnection } from "../../../src/ipc/testing/prove-connection.test-helpers.ts";
 
 const RUNNER = join(import.meta.dir, "gateway-runner.ts");
 

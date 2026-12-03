@@ -69,7 +69,7 @@ import {
 import { createIpcClient } from "../../../cli/src/lib/rpc-timeouts.ts";
 import { evictPublisherKey } from "../../src/extensions/publisher-keys.ts";
 import { buildTestRegistry } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
-import { proveClient } from "../../src/ipc/proof/prove-connection.test-support.ts";
+import { proveClient } from "../../src/ipc/testing/prove-connection.test-helpers.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";

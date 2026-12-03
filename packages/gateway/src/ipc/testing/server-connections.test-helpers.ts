@@ -7,7 +7,7 @@ import net from "node:net";
 import { join } from "node:path";
 
 import { proofKeyFileName } from "../proof/ipc-proof-crypto.ts";
-import { proveConnection } from "../proof/prove-connection.test-support.ts";
+import { proveConnection } from "./prove-connection.test-helpers.ts";
 
 /** Every socket a LineClient opened; the test's afterEach destroys them. */
 export const openSockets: net.Socket[] = [];

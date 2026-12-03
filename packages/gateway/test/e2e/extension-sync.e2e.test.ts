@@ -43,7 +43,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
-import { proveClient } from "../../src/ipc/proof/prove-connection.test-support.ts";
+import { proveClient } from "../../src/ipc/testing/prove-connection.test-helpers.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { rmDirWithRetry } from "../helpers/rm-dir-with-retry.ts";
 

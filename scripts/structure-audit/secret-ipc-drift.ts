@@ -4,23 +4,24 @@
  * design `2026-12-02-ipc-secret-channel-design.md` §4; invariant I62).
  *
  * Handler-scoped, not file-scoped: a file dispatching `clip.pair` beside `clip.status` must not
- * flag the status method. Each dispatch site (an `"x.y": handler` property, a `case "x.y":`, an
- * `if (method === "x.y")` branch) is followed into the functions it calls — same file or imported
- * from elsewhere under `ipc/` — and only what that handler reaches is attributed to it.
+ * flag the status method. Each dispatch site under `ipc/` (an `"x.y": handler` property, a
+ * `case "x.y":`, an `if (method === "x.y")` branch) is followed into the functions it calls,
+ * anywhere under `packages/gateway/src`, and only what that handler reaches is attributed to it.
+ * Every secret-shaped read under `ipc/` that no handler reaches is reported too, so a secret read
+ * the walk cannot connect to a method fails instead of vanishing.
  *
  * Parsing only (`ts.createSourceFile`, no type checker), the way `check-connector-hosts.ts` does.
  * Calls resolve through same-file declarations, relative named imports, barrel re-exports and
  * object-literal handler tables. STATED BOUND: a handler reached only through a computed or
- * aliased path the parser cannot follow (a dynamic import, a method on an injected object) is
- * invisible here; the I62 gate still refuses every LISTED method, so what this bound costs is a
- * new secret method shipping unlisted, not a listed one running unproven.
+ * aliased path the parser cannot follow is invisible to the attribution — but its reads still
+ * surface as unreached reads; the I62 gate refuses every LISTED method regardless.
  */
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import ts from "typescript-compiler-api";
 
-/** A secret-shaped parameter name: exact names, or an identifier-like name with a secret suffix. */
-const EXACT = new Set([
+/** Names that are a secret on their own (compared lower-cased, `_` removed). */
+const SECRET_WORDS = new Set([
   "token",
   "secret",
   "secrets",
@@ -29,23 +30,54 @@ const EXACT = new Set([
   "credentials",
   "value",
   "code",
-  "recoverySeed",
+  "recoveryseed",
+  "apikey",
+  "appkey",
+  "apitoken",
+  "clientsecret",
+  "privatekey",
+  "accesskey",
+  "secretkey",
+  "secretaccesskey",
+  "refreshtoken",
+  "accesstoken",
 ]);
-const SUFFIX =
-  /(Token|ApiKey|AppKey|ClientSecret|PrivateKey|SecretAccessKey|AccessKey|RecoverySeed|Passphrase|Password)$/;
-const IDENTIFIER_LIKE = /^[A-Za-z][A-Za-z0-9]*$/;
+/** A name containing one of these is secret-shaped (`privateKeyPem`, `datadogApiKey`). */
+const SECRET_INFIXES = [
+  "privatekey",
+  "clientsecret",
+  "apikey",
+  "apitoken",
+  "secretaccesskey",
+  "refreshtoken",
+  "accesstoken",
+  "password",
+  "passphrase",
+  "recoveryseed",
+];
+/** A name ending in one of these is secret-shaped (`githubToken`, `webhookSecret`). */
+const SECRET_SUFFIXES = ["token", "secret", "appkey", "accesskey", "secretkey"];
+const IDENTIFIER_LIKE = /^[A-Za-z][A-Za-z0-9_]*$/;
 
 export function isSecretShaped(name: string): boolean {
-  return EXACT.has(name) || (IDENTIFIER_LIKE.test(name) && SUFFIX.test(name));
+  if (!IDENTIFIER_LIKE.test(name)) return false;
+  const n = name.toLowerCase().replaceAll("_", "");
+  return (
+    SECRET_WORDS.has(n) ||
+    SECRET_INFIXES.some((w) => n.includes(w)) ||
+    SECRET_SUFFIXES.some((w) => n.endsWith(w))
+  );
 }
 
+/** Objects whose property reads are parameter reads (`params.apiToken`, `rec.token`). */
+const PARAM_OBJECTS = new Set(["params", "p", "rec", "r", "args", "input", "body", "payload"]);
 const METHOD_NAME = /^[a-z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)+$/;
-const MAX_DEPTH = 8;
+const MAX_DEPTH = 12;
 
 interface ParsedFile {
   readonly path: string;
   readonly sf: ts.SourceFile;
-  /** Top-level functions and `const x = (...) => ...` / `const X = [...]`, by name. */
+  /** Top-level functions and `const x = …` initializers, by name. */
   readonly decls: Map<string, ts.Node>;
   /** Named imports and named re-exports: local name → { file it resolves to, exported name }. */
   readonly imports: Map<string, { file: string; name: string }>;
@@ -56,23 +88,39 @@ export interface Attribution {
   /** Where the dispatch entry is (repo-relative `file:line`). */
   readonly site: string;
   readonly secretReads: ReadonlySet<string>;
+  /** Where each attributed read is (`file:line name`), for the failure message. */
+  readonly readSites: readonly string[];
   readonly returnsSecret: boolean;
+}
+
+export interface DriftScan {
+  readonly attributions: readonly Attribution[];
+  /** Secret-shaped reads under `ipc/` that no dispatch entry reaches (`file:line name`). */
+  readonly unreachedReads: readonly string[];
 }
 
 function listTs(dir: string): string[] {
   const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) out.push(...listTs(p));
-    else if (
-      e.name.endsWith(".ts") &&
-      !/\.test(-support)?\.ts$/.test(e.name) &&
-      !e.name.endsWith(".test-support.ts")
-    ) {
+    if (e.isDirectory()) {
+      if (e.name !== "testing" && e.name !== "__fixtures__") out.push(...listTs(p));
+    } else if (e.name.endsWith(".ts") && !/\.test(-support|-helpers)?\.ts$/.test(e.name)) {
       out.push(p);
     }
   }
   return out;
+}
+
+function relativeTarget(
+  path: string,
+  spec: ts.Expression | undefined,
+  root: string,
+): string | undefined {
+  if (spec === undefined || !ts.isStringLiteral(spec) || !spec.text.startsWith("."))
+    return undefined;
+  const target = resolve(dirname(path), spec.text);
+  return target.startsWith(root) ? target : undefined;
 }
 
 function parse(path: string, root: string): ParsedFile {
@@ -83,81 +131,102 @@ function parse(path: string, root: string): ParsedFile {
     if (ts.isFunctionDeclaration(st) && st.name !== undefined) decls.set(st.name.text, st);
     if (ts.isVariableStatement(st)) {
       for (const d of st.declarationList.declarations) {
-        if (ts.isIdentifier(d.name) && d.initializer !== undefined)
+        if (ts.isIdentifier(d.name) && d.initializer !== undefined) {
           decls.set(d.name.text, d.initializer);
+        }
       }
     }
-    if (
-      ts.isImportDeclaration(st) &&
-      ts.isStringLiteral(st.moduleSpecifier) &&
-      st.moduleSpecifier.text.startsWith(".") &&
-      st.importClause?.namedBindings !== undefined &&
-      ts.isNamedImports(st.importClause.namedBindings)
-    ) {
-      const target = resolve(dirname(path), st.moduleSpecifier.text);
-      if (!target.startsWith(root)) continue;
-      for (const el of st.importClause.namedBindings.elements) {
-        imports.set(el.name.text, { file: target, name: (el.propertyName ?? el.name).text });
+    if (ts.isImportDeclaration(st)) {
+      const target = relativeTarget(path, st.moduleSpecifier, root);
+      const bindings = st.importClause?.namedBindings;
+      if (target !== undefined && bindings !== undefined && ts.isNamedImports(bindings)) {
+        for (const el of bindings.elements) {
+          imports.set(el.name.text, { file: target, name: (el.propertyName ?? el.name).text });
+        }
       }
     }
     // export { a as b } from "./x" — a barrel such as `connector-rpc-handlers/index.ts`.
     if (
       ts.isExportDeclaration(st) &&
-      st.moduleSpecifier !== undefined &&
-      ts.isStringLiteral(st.moduleSpecifier) &&
-      st.moduleSpecifier.text.startsWith(".") &&
       st.exportClause !== undefined &&
       ts.isNamedExports(st.exportClause)
     ) {
-      const target = resolve(dirname(path), st.moduleSpecifier.text);
-      if (!target.startsWith(root)) continue;
-      for (const el of st.exportClause.elements) {
-        imports.set(el.name.text, { file: target, name: (el.propertyName ?? el.name).text });
+      const target = relativeTarget(path, st.moduleSpecifier, root);
+      if (target !== undefined) {
+        for (const el of st.exportClause.elements) {
+          imports.set(el.name.text, { file: target, name: (el.propertyName ?? el.name).text });
+        }
       }
     }
   }
   return { path, sf, decls, imports };
 }
 
+function lineOf(f: ParsedFile, n: ts.Node): number {
+  return f.sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
+}
+
+function isHandlerValue(e: ts.Expression): boolean {
+  return (
+    ts.isArrowFunction(e) ||
+    ts.isFunctionExpression(e) ||
+    ts.isIdentifier(e) ||
+    ts.isCallExpression(e)
+  );
+}
+
+function methodsCompared(e: ts.Expression): string[] {
+  if (ts.isParenthesizedExpression(e)) return methodsCompared(e.expression);
+  if (!ts.isBinaryExpression(e)) return [];
+  const op = e.operatorToken.kind;
+  if (op === ts.SyntaxKind.BarBarToken)
+    return [...methodsCompared(e.left), ...methodsCompared(e.right)];
+  if (op !== ts.SyntaxKind.EqualsEqualsEqualsToken) return [];
+  const id = ts.isIdentifier(e.left) ? e.left : e.right;
+  const lit = id === e.left ? e.right : e.left;
+  const isMethodId = ts.isIdentifier(id) && id.text === "method";
+  return isMethodId && ts.isStringLiteral(lit) && METHOD_NAME.test(lit.text) ? [lit.text] : [];
+}
+
+function caseEntries(
+  f: ParsedFile,
+  block: ts.CaseBlock,
+): Array<{ method: string; node: ts.Node; line: number }> {
+  const out: Array<{ method: string; node: ts.Node; line: number }> = [];
+  const pending: string[] = [];
+  for (const clause of block.clauses) {
+    if (
+      ts.isCaseClause(clause) &&
+      ts.isStringLiteral(clause.expression) &&
+      METHOD_NAME.test(clause.expression.text)
+    ) {
+      pending.push(clause.expression.text);
+    }
+    if (clause.statements.length > 0) {
+      // Grouped fallthrough labels share the first statements that follow.
+      for (const m of pending) out.push({ method: m, node: clause, line: lineOf(f, clause) });
+      pending.length = 0;
+    }
+  }
+  return out;
+}
+
 /** Every dispatch entry in a file: (method, the node its handler starts from). */
 function entries(f: ParsedFile): Array<{ method: string; node: ts.Node; line: number }> {
   const out: Array<{ method: string; node: ts.Node; line: number }> = [];
-  const lineOf = (n: ts.Node): number => f.sf.getLineAndCharacterOfPosition(n.getStart()).line + 1;
   const visit = (n: ts.Node): void => {
-    // "x.y": handler
     if (
       ts.isPropertyAssignment(n) &&
       ts.isStringLiteral(n.name) &&
       METHOD_NAME.test(n.name.text) &&
-      (ts.isArrowFunction(n.initializer) ||
-        ts.isFunctionExpression(n.initializer) ||
-        ts.isIdentifier(n.initializer) ||
-        ts.isCallExpression(n.initializer))
+      isHandlerValue(n.initializer)
     ) {
-      out.push({ method: n.name.text, node: n.initializer, line: lineOf(n) });
+      out.push({ method: n.name.text, node: n.initializer, line: lineOf(f, n) });
     }
-    // case "x.y": … (grouped fallthrough labels share the first statements that follow)
-    if (ts.isCaseBlock(n)) {
-      const pendingLabels: string[] = [];
-      for (const clause of n.clauses) {
-        if (
-          ts.isCaseClause(clause) &&
-          ts.isStringLiteral(clause.expression) &&
-          METHOD_NAME.test(clause.expression.text)
-        ) {
-          pendingLabels.push(clause.expression.text);
-        }
-        if (clause.statements.length > 0) {
-          for (const m of pendingLabels)
-            out.push({ method: m, node: clause, line: lineOf(clause) });
-          pendingLabels.length = 0;
-        }
-      }
-    }
-    // if (method === "x.y" [|| method === "z.w"]) { … }
+    if (ts.isCaseBlock(n)) out.push(...caseEntries(f, n));
     if (ts.isIfStatement(n)) {
       for (const m of methodsCompared(n.expression))
-        out.push({ method: m, node: n.thenStatement, line: lineOf(n) });
+        out.push({ method: m, node: n.thenStatement, line: lineOf(f, n) });
     }
     ts.forEachChild(n, visit);
   };
@@ -165,123 +234,204 @@ function entries(f: ParsedFile): Array<{ method: string; node: ts.Node; line: nu
   return out;
 }
 
-function methodsCompared(e: ts.Expression): string[] {
-  if (ts.isParenthesizedExpression(e)) return methodsCompared(e.expression);
-  if (ts.isBinaryExpression(e)) {
-    const op = e.operatorToken.kind;
-    if (op === ts.SyntaxKind.BarBarToken)
-      return [...methodsCompared(e.left), ...methodsCompared(e.right)];
-    if (op === ts.SyntaxKind.EqualsEqualsEqualsToken) {
-      const [id, lit] = ts.isIdentifier(e.left) ? [e.left, e.right] : [e.right, e.left];
-      if (
-        ts.isIdentifier(id) &&
-        id.text === "method" &&
-        ts.isStringLiteral(lit) &&
-        METHOD_NAME.test(lit.text)
-      ) {
-        return [lit.text];
-      }
-    }
+function unwrap(e: ts.Expression): ts.Expression {
+  let cur = e;
+  while (
+    ts.isParenthesizedExpression(cur) ||
+    ts.isAsExpression(cur) ||
+    ts.isNonNullExpression(cur) ||
+    ts.isSatisfiesExpression(cur)
+  ) {
+    cur = cur.expression;
   }
+  return cur;
+}
+
+/**
+ * Whether `e` names the request's parameters. Inside `ipc/` the usual local names count
+ * (`params`, `rec`, `p`, …); outside it only `params` does, because there `rec` and friends
+ * usually hold a parsed Vault or store record, not an IPC request.
+ */
+function isParamObject(e: ts.Expression, strict: boolean): boolean {
+  const obj = unwrap(e);
+  if (!ts.isIdentifier(obj)) return false;
+  return strict ? obj.text === "params" : PARAM_OBJECTS.has(obj.text);
+}
+
+/**
+ * The nodes that may name a secret a node reads. Inside `ipc/` (where parameters are parsed):
+ * a literal key, a helper argument, a destructured key, a param property. Outside `ipc/`
+ * (`strict`): only a read off a params-like object, so business code's own literals do not count.
+ */
+function readNameAt(n: ts.Node, strict: boolean): ts.Node[] {
+  if (ts.isElementAccessExpression(n)) {
+    return !strict || isParamObject(n.expression, true) ? [n.argumentExpression] : [];
+  }
+  if (strict) {
+    return ts.isPropertyAccessExpression(n) && isParamObject(n.expression, true) ? [n.name] : [];
+  }
+  // A helper's string-literal argument names a field (`requireString(p, "token")`); a variable
+  // passed along (`fingerprint(token)`) is not a read of the request.
+  if (ts.isCallExpression(n)) return n.arguments.filter((a) => ts.isStringLiteralLike(a));
+  if (ts.isBindingElement(n)) {
+    const key = n.propertyName ?? n.name;
+    return ts.isIdentifier(key) ? [key] : [];
+  }
+  if (ts.isPropertyAccessExpression(n)) return isParamObject(n.expression, false) ? [n.name] : [];
   return [];
 }
 
-/** Collects secret-shaped reads and `secretResult(` calls reachable from `start`. */
-function reach(
-  start: ts.Node,
-  home: ParsedFile,
-  files: Map<string, ParsedFile>,
-): { reads: Set<string>; returnsSecret: boolean } {
-  const reads = new Set<string>();
-  let returnsSecret = false;
-  const seen = new Set<ts.Node>();
-  const fileOf = (p: string): ParsedFile | undefined =>
-    files.get(p) ?? files.get(`${p}.ts`) ?? files.get(p.replace(/\.js$/, ".ts"));
-  const resolveName = (
+/** Too generic to mean a secret outside the files that parse IPC parameters. */
+const GENERIC = new Set(["value", "code"]);
+
+function secretNameOf(n: ts.Node, strict: boolean): string | undefined {
+  if (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isIdentifier(n)) {
+    if (strict && GENERIC.has(n.text)) return undefined;
+    return isSecretShaped(n.text) ? n.text : undefined;
+  }
+  return undefined;
+}
+
+function calleeName(n: ts.CallExpression): string | undefined {
+  if (ts.isIdentifier(n.expression)) return n.expression.text;
+  if (ts.isPropertyAccessExpression(n.expression)) return n.expression.name.text;
+  return undefined;
+}
+
+class Reach {
+  readonly reads = new Set<string>();
+  readonly sites: string[] = [];
+  returnsSecret = false;
+  private readonly seen = new Set<ts.Node>();
+
+  constructor(
+    private readonly files: Map<string, ParsedFile>,
+    private readonly reached: Set<string>,
+    /** Files outside this root are read strictly (see `readNameAt`). */
+    private readonly ipcRoot: string,
+  ) {}
+
+  private strict(f: ParsedFile): boolean {
+    return !f.path.startsWith(this.ipcRoot);
+  }
+
+  private fileOf(p: string): ParsedFile | undefined {
+    return (
+      this.files.get(p) ?? this.files.get(`${p}.ts`) ?? this.files.get(p.replace(/\.js$/, ".ts"))
+    );
+  }
+
+  private resolveName(
     name: string,
     f: ParsedFile,
     hops = 0,
-  ): { node: ts.Node; file: ParsedFile } | undefined => {
+  ): { node: ts.Node; file: ParsedFile } | undefined {
     const local = f.decls.get(name);
     if (local !== undefined) return { node: local, file: f };
     const imp = f.imports.get(name);
     if (imp === undefined || hops > 4) return undefined;
-    const target = fileOf(imp.file);
+    const target = this.fileOf(imp.file);
     // Through barrels: the target may itself re-export the name.
-    return target === undefined ? undefined : resolveName(imp.name, target, hops + 1);
-  };
-  const noteLiteral = (lit: ts.Node): void => {
-    if (
-      (ts.isStringLiteral(lit) || ts.isNoSubstitutionTemplateLiteral(lit)) &&
-      isSecretShaped(lit.text)
-    )
-      reads.add(lit.text);
-  };
-  const walk = (node: ts.Node, f: ParsedFile, depth: number): void => {
-    if (seen.has(node) || depth > MAX_DEPTH) return;
-    seen.add(node);
+    return target === undefined ? undefined : this.resolveName(imp.name, target, hops + 1);
+  }
+
+  private follow(name: string, f: ParsedFile, depth: number): void {
+    const target = this.resolveName(name, f);
+    if (target === undefined) return;
+    const init = unwrap(target.node as ts.Expression);
+    if (ts.isArrayLiteralExpression(init)) {
+      // A referenced field list (`PAT_TOKEN_FIELDS`, `KEY_FIELDS`).
+      if (!this.strict(target.file)) for (const el of init.elements) this.note(el, target.file);
+      return;
+    }
+    const walkable =
+      ts.isArrowFunction(init) ||
+      ts.isFunctionExpression(init) ||
+      ts.isFunctionDeclaration(init) ||
+      // A lookup table of handlers (`APPLIERS[service](ctx)`): every entry is reachable.
+      ts.isObjectLiteralExpression(init) ||
+      // A handler built by a factory (`const x = singleApiKeyAuth("climatiq", …)`).
+      ts.isCallExpression(init);
+    if (walkable) this.walk(init, target.file, depth + 1);
+  }
+
+  private note(n: ts.Node, f: ParsedFile): void {
+    const name = secretNameOf(n, this.strict(f));
+    if (name === undefined) return;
+    this.reads.add(name);
+    this.sites.push(`${f.path}|${lineOf(f, n)}|${name}`);
+    this.reached.add(`${f.path}|${lineOf(f, n)}|${name}`);
+  }
+
+  walk(node: ts.Node, f: ParsedFile, depth: number): void {
+    if (this.seen.has(node) || depth > MAX_DEPTH) return;
+    this.seen.add(node);
     const visit = (n: ts.Node): void => {
-      if (ts.isElementAccessExpression(n)) noteLiteral(n.argumentExpression);
+      for (const r of readNameAt(n, this.strict(f))) this.note(r, f);
       if (ts.isCallExpression(n)) {
-        for (const a of n.arguments) noteLiteral(a);
-        const callee = n.expression;
-        const name = ts.isIdentifier(callee)
-          ? callee.text
-          : ts.isPropertyAccessExpression(callee)
-            ? callee.name.text
-            : undefined;
-        if (name === "secretResult") returnsSecret = true;
-        if (name !== undefined) {
-          const target = resolveName(name, f);
-          if (target !== undefined) walk(target.node, target.file, depth + 1);
-        }
+        const name = calleeName(n);
+        if (name === "secretResult") this.returnsSecret = true;
+        if (name !== undefined) this.follow(name, f, depth);
       }
-      if (ts.isBindingElement(n)) {
-        const key = n.propertyName ?? n.name;
-        if (ts.isIdentifier(key) && isSecretShaped(key.text)) reads.add(key.text);
-      }
-      if (ts.isIdentifier(n) && !ts.isPropertyAccessExpression(n.parent)) {
-        // A referenced field list (`PAT_TOKEN_FIELDS`, `KEY_FIELDS`) or a handler named by value.
-        const target = resolveName(n.text, f);
-        if (target !== undefined) {
-          let init = target.node;
-          while (ts.isAsExpression(init) || ts.isSatisfiesExpression(init)) init = init.expression;
-          if (ts.isArrayLiteralExpression(init)) for (const el of init.elements) noteLiteral(el);
-          else if (
-            ts.isArrowFunction(init) ||
-            ts.isFunctionExpression(init) ||
-            ts.isFunctionDeclaration(init) ||
-            // A lookup table of handlers (`APPLIERS[service](ctx)`): every entry is reachable.
-            ts.isObjectLiteralExpression(init)
-          ) {
-            walk(init, target.file, depth + 1);
-          }
-        }
-      }
+      // An identifier names a declaration — except the member name after a dot (`x.map`), which
+      // is not one; the object before it (`KEY_FIELDS.map`) is.
+      const isMemberName = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n;
+      if (ts.isIdentifier(n) && !isMemberName) this.follow(n.text, f, depth);
       ts.forEachChild(n, visit);
     };
     visit(node);
-  };
-  walk(start, home, 0);
-  return { reads, returnsSecret };
+  }
 }
 
-/** Every dispatch entry under `ipcRoot`, with what its handler reads and returns. */
-export function attributeSecretIpc(repoRoot: string, ipcRoot: string): Attribution[] {
-  const root = resolve(ipcRoot);
+/** Every secret-shaped read in a file, as `path|line|name`. */
+function allReads(f: ParsedFile): string[] {
+  const out: string[] = [];
+  const visit = (n: ts.Node): void => {
+    for (const r of readNameAt(n, false)) {
+      const name = secretNameOf(r, false);
+      if (name !== undefined) out.push(`${f.path}|${lineOf(f, r)}|${name}`);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(f.sf);
+  return out;
+}
+
+/**
+ * Every dispatch entry under `ipcRoot` with what its handler reads and returns, and every
+ * secret-shaped read under `ipcRoot` that no entry reaches. Calls resolve under `srcRoot`.
+ */
+export function scanSecretIpc(repoRoot: string, srcRoot: string, ipcRoot: string): DriftScan {
+  const src = resolve(srcRoot);
+  const ipc = resolve(ipcRoot);
   const files = new Map<string, ParsedFile>();
-  for (const p of listTs(root)) files.set(resolve(p), parse(resolve(p), root));
-  const out: Attribution[] = [];
-  for (const f of files.values()) {
+  for (const p of listTs(src)) files.set(resolve(p), parse(resolve(p), src));
+  const rel = (p: string): string => relative(repoRoot, p).split(sep).join("/");
+  const site = (k: string): string => {
+    const [path = "", line = "", name = ""] = k.split("|");
+    return `${rel(path)}:${line} ${name}`;
+  };
+  const reached = new Set<string>();
+  const attributions: Attribution[] = [];
+  const ipcFiles = [...files.values()].filter(
+    (f) => f.path.startsWith(ipc + sep) || f.path === ipc,
+  );
+  for (const f of ipcFiles) {
     for (const e of entries(f)) {
-      const { reads, returnsSecret } = reach(e.node, f, files);
-      out.push({
+      const r = new Reach(files, reached, ipc);
+      r.walk(e.node, f, 0);
+      attributions.push({
         method: e.method,
-        site: `${relative(repoRoot, f.path).replaceAll("\\", "/")}:${e.line}`,
-        secretReads: reads,
-        returnsSecret,
+        site: `${rel(f.path)}:${e.line}`,
+        secretReads: r.reads,
+        readSites: r.sites.map(site),
+        returnsSecret: r.returnsSecret,
       });
     }
   }
-  return out;
+  const unreachedReads = ipcFiles
+    .flatMap(allReads)
+    .filter((k) => !reached.has(k))
+    .map(site);
+  return { attributions, unreachedReads };
 }

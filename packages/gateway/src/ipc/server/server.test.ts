@@ -4,12 +4,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { platform, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { LocalIndex } from "../../index/local-index.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { createMockVault } from "../../vault/mock.ts";
-import { provenRpcOverSocket } from "../proof/prove-connection.test-support.ts";
+import { provenRpcOverSocket } from "../testing/prove-connection.test-helpers.ts";
 import type { IPCServer } from "../types.ts";
 import { ClientKindStore } from "./client-kind.ts";
 import { createIpcServer } from "./server.ts";
@@ -859,7 +859,7 @@ describe("createIpcServer — RPC dispatch arms", () => {
   test.skipIf(platform() === "win32")(
     "a non-demo gateway does NOT refuse connector.auth with ERR_DEMO_FORBIDDEN",
     async () => {
-      const dataDir = join(tmpdir(), `nimbus-srv-proof-${randomUUID()}`);
+      const dataDir = join(dirname(listenPath), "data"); // inside the socket's own temp dir
       server = createIpcServer({
         listenPath,
         vault: createMockVault(),
