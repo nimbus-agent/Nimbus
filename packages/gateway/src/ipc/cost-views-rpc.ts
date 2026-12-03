@@ -53,7 +53,7 @@ export interface ClusterViewResult {
   readonly rows: ClusterAllocationRow[];
 }
 
-export function requireOwner(ctx: CostViewsRpcCtx, method: string): void {
+export function requireOwnerReader(ctx: CostViewsRpcCtx, method: string): void {
   if (ctx.caller === undefined || !isOwnerReadKind(ctx.caller.kind)) {
     throw new CostViewsRpcError(
       -32000,
@@ -98,7 +98,7 @@ export function handleCostProducts(
   raw: unknown,
   ctx: CostViewsRpcCtx,
 ): CostViewResult | ClusterViewResult {
-  requireOwner(ctx, "cost.products");
+  requireOwnerReader(ctx, "cost.products");
   const p = params(raw, "cost.products", ["period", "allocation"]);
   const nowMs = (ctx.now ?? Date.now)();
   const range = windowOf(p, "cost.products", nowMs);
@@ -112,7 +112,7 @@ export function handleCostProducts(
 }
 
 export function handleCostInternal(raw: unknown, ctx: CostViewsRpcCtx): CostViewResult {
-  requireOwner(ctx, "cost.internal");
+  requireOwnerReader(ctx, "cost.internal");
   const p = params(raw, "cost.internal", ["period"]);
   const nowMs = (ctx.now ?? Date.now)();
   const range = windowOf(p, "cost.internal", nowMs);

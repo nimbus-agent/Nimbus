@@ -15,7 +15,7 @@ import {
   CostViewsRpcError,
   config,
   params,
-  requireOwner,
+  requireOwnerReader,
 } from "./cost-views-rpc.ts";
 
 /**
@@ -160,7 +160,7 @@ export function handleCostReportList(
   raw: unknown,
   ctx: CostViewsRpcCtx,
 ): { reports: CostReportListEntry[]; configError: string | null } {
-  requireOwner(ctx, "cost.reportList");
+  requireOwnerReader(ctx, "cost.reportList");
   params(raw, "cost.reportList", []);
   const cfg = config(ctx);
   return {
@@ -177,7 +177,7 @@ export function handleCostReportList(
 }
 
 export function handleCostReportRender(raw: unknown, ctx: CostViewsRpcCtx): CostReportRenderResult {
-  requireOwner(ctx, "cost.reportRender");
+  requireOwnerReader(ctx, "cost.reportRender");
   const p = params(raw ?? {}, "cost.reportRender", ["name", "channel"]);
   const cfg = config(ctx);
   const def = findReport(cfg.reports, p["name"], cfg.error ?? cfg.reportsError);

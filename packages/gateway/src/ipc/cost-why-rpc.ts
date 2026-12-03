@@ -23,7 +23,7 @@ import {
   CostViewsRpcError,
   config,
   params,
-  requireOwner,
+  requireOwnerReader,
   windowOf,
 } from "./cost-views-rpc.ts";
 import { costWhyAttribution } from "./cost-why-attribution.ts";
@@ -103,7 +103,7 @@ function unknownTarget(
 }
 
 export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult | CostWhyEmpty {
-  requireOwner(ctx, "cost.why");
+  requireOwnerReader(ctx, "cost.why");
   const p = params(raw ?? {}, "cost.why", ["target", "period"]);
   const name = targetParam(p);
   const nowMs = (ctx.now ?? Date.now)();
@@ -178,7 +178,7 @@ export function handleCostRulesCheck(
   raw: unknown,
   ctx: CostViewsRpcCtx,
 ): CostRulesCheck & { readonly empty: boolean; readonly freshness: CostFreshness[] } {
-  requireOwner(ctx, "cost.rulesCheck");
+  requireOwnerReader(ctx, "cost.rulesCheck");
   const p = params(raw, "cost.rulesCheck", ["period"]);
   const nowMs = (ctx.now ?? Date.now)();
   const range = windowOf(p, "cost.rulesCheck", nowMs);
