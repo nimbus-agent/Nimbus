@@ -6,11 +6,11 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 600,
+    "reads": 628,
     "writes": 149,
-    "unmatchedItemReads": 77,
+    "unmatchedItemReads": 83,
     "totalAbsence": 29,
-    "partialCoverage": 48,
+    "partialCoverage": 54,
     "ambiguousReadCount": 10,
     "parameterizedReads": 37,
     "nonItemReads": 12,
@@ -1333,6 +1333,202 @@
       "value": "start_ms",
       "file": "packages/gateway/src/index/orchestration-run-retention.ts",
       "line": 43
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 52
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 48
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 49
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 50
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 52
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 53
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 56
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 65
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 61
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 62
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 63
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 65
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 66
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 69
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 74
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 77
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "ci_run",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 85
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 83
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 85
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 86
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 96
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 92
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 93
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "state",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 94
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 96
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "number",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 97
     },
     {
       "table": "item",
@@ -6848,6 +7044,84 @@
       "matchState": "partial",
       "partialCoverage": [
         "google_drive"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 74,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 76,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 77,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 83,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "repo",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 85,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/index/resolve-by-ref.ts",
+      "line": 86,
+      "matchState": "partial",
+      "partialCoverage": [
+        "circleci",
+        "github_actions",
+        "gitlab"
       ]
     },
     {

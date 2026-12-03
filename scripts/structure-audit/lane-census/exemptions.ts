@@ -278,6 +278,23 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reason:
       "Jenkins writes no branch, so selectFailingCiRuns cannot judge its runs; it reports ci_not_evaluable via unevaluableCiServices(…, 'preflight_failing_runs') (metrics/ci-evaluability.ts), derived from the ci_run contract table.",
   },
+  // -- index/resolve-by-ref.ts (Phase 8.5, items.resolve) --
+  {
+    file: "packages/gateway/src/index/resolve-by-ref.ts",
+    key: "repo",
+    category: "disclosed",
+    reads: 2,
+    reason:
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap in the items.resolve spec (docs/superpowers/specs/2026-12-03-items-resolve-fetch-ipc-design.md, Known gaps).",
+  },
+  {
+    file: "packages/gateway/src/index/resolve-by-ref.ts",
+    key: "branch",
+    category: "disclosed",
+    reads: 4,
+    reason:
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap in the items.resolve spec (docs/superpowers/specs/2026-12-03-items-resolve-fetch-ipc-design.md, Known gaps).",
+  },
   {
     file: "packages/gateway/src/preflight/preflight.ts",
     key: "mergeable_state",
