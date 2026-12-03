@@ -2,6 +2,25 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.0.0](https://github.com/nimbus-agent/Nimbus/compare/v11.25.0...v12.0.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **gateway:** refuse secret-carrying IPC on an unproven connection (IPC secrets S4) ([#2296](https://github.com/nimbus-agent/Nimbus/issues/2296))
+
+### Features
+
+* **cli:** take @nimbus-dev/client 0.20 — it proves the gateway too (IPC secrets S3) ([#2295](https://github.com/nimbus-agent/Nimbus/issues/2295)) ([58a628d](https://github.com/nimbus-agent/Nimbus/commit/58a628ddd4fc9c86efc7b257a1d9190f68e7cdc0))
+* **gateway:** refuse secret-carrying IPC on an unproven connection (IPC secrets S4) ([#2296](https://github.com/nimbus-agent/Nimbus/issues/2296)) ([3de7d31](https://github.com/nimbus-agent/Nimbus/commit/3de7d311154367d6d18a80f4940a67f92b08de1c))
+* prove the gateway before secrets cross the local IPC (IPC secrets S1) ([#2291](https://github.com/nimbus-agent/Nimbus/issues/2291)) ([fcbaf17](https://github.com/nimbus-agent/Nimbus/commit/fcbaf17077246ee5a254eb18d8e1f3c3326252f3))
+* **ui:** the desktop app proves the gateway before sending a secret (IPC secrets S2) ([#2294](https://github.com/nimbus-agent/Nimbus/issues/2294)) ([42008ce](https://github.com/nimbus-agent/Nimbus/commit/42008ce085d1ab8a438c7984800b59e644a4ae39))
+
+
+### Bug Fixes
+
+* **gateway:** janitor never counts a teammate it could not use as "not seen" ([#2278](https://github.com/nimbus-agent/Nimbus/issues/2278)) ([283325a](https://github.com/nimbus-agent/Nimbus/commit/283325a5402bbecc5ef6ba891397435499fd847e))
+
 ## [11.25.0](https://github.com/nimbus-agent/Nimbus/compare/v11.24.0...v11.25.0) (2026-12-03)
 
 
