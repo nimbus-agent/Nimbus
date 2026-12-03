@@ -25,6 +25,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
+import { linuxSocketFolders } from "../socket-dir.ts";
 import { isIpv4Literal } from "./net-address-rules.ts";
 import {
   connectTcp,
@@ -245,8 +246,8 @@ export type ForwarderPathContext = {
 /**
  * Why this policy cannot run behind the forwarder because of what the outer view would show, or null.
  *
- * - A policy path or cwd at or above `/run`, `/var/run` or the runtime directory is refused: those
- *   hold every session's sockets, and nothing legitimate needs them whole.
+ * - A policy path or cwd at or above `/run`, `/var/run`, the runtime directory or the private
+ *   socket folder (IPC secrets S5) is refused: those hold sockets nothing legitimate needs whole.
  * - A cwd at or above `$HOME` is refused: nothing the owner typed sets a cwd.
  * - A POLICY path at or above `$HOME` is the owner's grant and is kept. The outer view then shows the
  *   forwarder that tree, sockets included, which the child under the same policy could already reach,
@@ -260,12 +261,11 @@ export function forwarderPathRefusal(
   const realpath = context.realpath ?? realpathSync;
   const uid = context.uid ?? process.getuid?.() ?? 0;
   const homes = spellingsOf(context.home ?? env["HOME"] ?? homedir(), realpath);
-  const runtimeDir = env["XDG_RUNTIME_DIR"];
   const sockets = [
     "/run",
     "/var/run",
     `/run/user/${String(uid)}`,
-    ...(runtimeDir === undefined || runtimeDir === "" ? [] : [runtimeDir]),
+    ...linuxSocketFolders(env, uid),
   ].flatMap((path) => spellingsOf(path, realpath));
 
   const { read, write } = policy.permissions.filesystem;

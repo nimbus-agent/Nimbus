@@ -70,12 +70,6 @@ export type BunSessionData = { session: ClientSession; writer: QueuedSocketWrite
 
 export type CreateIpcServerOptions = {
   listenPath: string;
-  /**
-   * IPC secrets S5: the temp folder the private socket folder is derived from (`os.tmpdir()` when
-   * absent). A test seam — production never sets it. When `listenPath` sits in
-   * `<tmp>/nimbus-<euid>/`, `start()` creates that folder 0700 and refuses one that is not private.
-   */
-  socketTmpDir?: string;
   vault: NimbusVault;
   version: string;
   localIndex?: LocalIndex;

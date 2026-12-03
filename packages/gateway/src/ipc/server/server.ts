@@ -291,7 +291,7 @@ export function createIpcServer(
       return;
     }
 
-    ensureListenFolderPrivate(options.listenPath, hostPlatform(), options.socketTmpDir);
+    ensureListenFolderPrivate(options.listenPath, hostPlatform());
     await removeStaleUnixSocketIfPresent(options.listenPath);
     const handle = startBunUnixListener(options.listenPath, attachSession);
     bunListener = handle.listener;

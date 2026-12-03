@@ -1,7 +1,6 @@
 import type { EventEmitter } from "node:events";
 import { chmodSync, existsSync, unlinkSync } from "node:fs";
 import net from "node:net";
-import { tmpdir } from "node:os";
 
 import { registerListener } from "../../locality/listener-registry.ts";
 import {
@@ -67,18 +66,14 @@ export async function removeStaleUnixSocketIfPresent(
 }
 
 /**
- * IPC secrets S5: when `listenPath` sits in the private fallback folder `<tmp>/nimbus-<euid>/`
- * (whether chosen by default, by `NIMBUS_GATEWAY_SOCKET` or as a demo endpoint), create that folder
- * 0700 if missing and refuse to listen unless it is private (`platform/socket-dir.ts`). Run before
- * the stale-socket cleanup, so nothing is unlinked inside a folder another user controls.
+ * IPC secrets S5: when `listenPath` sits in a private-socket folder (named `nimbus-<euid>`, whether
+ * chosen by default, by `NIMBUS_GATEWAY_SOCKET` or as a demo endpoint), create that folder 0700 if
+ * missing and refuse to listen unless it is private (`platform/socket-dir.ts`). Run before the
+ * stale-socket cleanup, so nothing is unlinked inside a folder another user controls.
  */
-export function ensureListenFolderPrivate(
-  listenPath: string,
-  os: NodeJS.Platform,
-  tmp: string = tmpdir(),
-): void {
+export function ensureListenFolderPrivate(listenPath: string, os: NodeJS.Platform): void {
   const euid = effectiveUid();
-  const dir = privateSocketDirFor(listenPath, os, euid, tmp);
+  const dir = privateSocketDirFor(listenPath, os, euid);
   if (dir !== undefined) ensurePrivateSocketDir(dir, listenPath, euid);
 }
 

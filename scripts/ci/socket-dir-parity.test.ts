@@ -48,26 +48,22 @@ const DEFAULT_DIR_ROWS: readonly Row[] = [
   },
 ];
 
-/** Which socket paths sit in the fallback folder (`undefined`: not checked). */
-const IN_FALLBACK_ROWS: readonly [
-  "linux" | "darwin",
-  string,
-  number,
-  string,
-  string | undefined,
-][] = [
-  ["linux", "/tmp/nimbus-1000/nimbus-gateway.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
-  ["linux", "/run/user/1000/nimbus-gateway.sock", 1000, "/tmp", undefined],
-  ["linux", "/tmp/nimbus-1000/./x.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
-  ["linux", "/tmp/nimbus-1000/../nimbus-1000/x.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
-  ["linux", "/tmp/nimbus-1000/nimbus-gateway-demo-abc123.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
-  ["linux", "/tmp/nimbus-1001/x.sock", 1000, "/tmp", undefined],
-  ["darwin", "/tmp/nimbus-501/nimbus-gateway.sock", 501, "/var/x", "/tmp/nimbus-501"],
-  ["darwin", "/private/tmp/nimbus-501/x.sock", 501, "/var/x", "/private/tmp/nimbus-501"],
-  ["darwin", "/var/folders/ab/T/nimbus-gateway.sock", 501, "/var/x", undefined],
-  ["darwin", "/tmp/NIMBUS-501/x.sock", 501, "/var/x", "/tmp/NIMBUS-501"],
-  ["darwin", "/Private/TMP/nimbus-501/x.sock", 501, "/var/x", "/Private/TMP/nimbus-501"],
-  ["linux", "/tmp/NIMBUS-1000/x.sock", 1000, "/tmp", undefined],
+/** Which socket paths are checked: a folder named exactly `nimbus-<euid>` (`undefined`: not checked). */
+const CHECKED_ROWS: readonly ["linux" | "darwin", string, number, string | undefined][] = [
+  ["linux", "/tmp/nimbus-1000/nimbus-gateway.sock", 1000, "/tmp/nimbus-1000"],
+  ["linux", "/var/tmp/nimbus-1000/nimbus-gateway.sock", 1000, "/var/tmp/nimbus-1000"],
+  ["linux", "/home/u/nimbus-1000/x.sock", 1000, "/home/u/nimbus-1000"],
+  ["linux", "/run/user/1000/nimbus-gateway.sock", 1000, undefined],
+  ["linux", "/tmp/nimbus-1000/./x.sock", 1000, "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1000/../nimbus-1000/x.sock", 1000, "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1000/nimbus-gateway-demo-abc123.sock", 1000, "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1001/x.sock", 1000, undefined],
+  ["linux", "/tmp/nimbus-10000/x.sock", 1000, undefined],
+  ["linux", "/tmp/NIMBUS-1000/x.sock", 1000, undefined],
+  ["darwin", "/tmp/nimbus-501/nimbus-gateway.sock", 501, "/tmp/nimbus-501"],
+  ["darwin", "/private/tmp/nimbus-501/x.sock", 501, "/private/tmp/nimbus-501"],
+  ["darwin", "/var/folders/ab/T/nimbus-gateway.sock", 501, undefined],
+  ["darwin", "/tmp/NIMBUS-501/x.sock", 501, "/tmp/NIMBUS-501"],
 ];
 
 const get =
@@ -84,9 +80,10 @@ describe("socket folder parity (gateway, CLI)", () => {
     }
   });
 
-  test("every in-fallback-folder row (the gateway decides what it creates and checks)", () => {
-    for (const [platform, path, euid, tmp, dir] of IN_FALLBACK_ROWS) {
-      expect(gw.privateSocketDirFor(path, platform, euid, tmp), path).toBe(dir);
+  test("every checked-folder row", () => {
+    for (const [platform, path, euid, dir] of CHECKED_ROWS) {
+      expect(gw.privateSocketDirFor(path, platform, euid), path).toBe(dir);
+      expect(cli.privateSocketDirFor(path, platform, euid), path).toBe(dir);
     }
   });
 });
@@ -97,9 +94,9 @@ describe("socket folder parity (desktop bridge, Rust)", () => {
     .map((f) => readFileSync(join(src, f), "utf8"))
     .join("\n");
 
-  test("the bridge's tests carry every expected folder and in-fallback path", () => {
+  test("the bridge's tests carry every expected folder and checked path", () => {
     for (const r of DEFAULT_DIR_ROWS) expect(tests, r.dir).toContain(`"${r.dir}"`);
-    for (const [, path, , , dir] of IN_FALLBACK_ROWS) {
+    for (const [, path, , dir] of CHECKED_ROWS) {
       expect(tests, path).toContain(`"${path}"`);
       if (dir !== undefined) expect(tests, dir).toContain(`"${dir}"`);
     }

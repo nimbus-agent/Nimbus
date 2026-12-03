@@ -174,10 +174,12 @@ pub fn default_socket_path(os: Os, env: &dyn Fn(&str) -> Option<String>, euid: u
     }
 }
 
-/// The fallback folder when `socket_path` sits directly in it, else `None`; never on Windows. A
+/// The socket's folder when it is a private-socket folder — named exactly `nimbus-<euid>` — else
+/// `None`; never on Windows. Deciding by the NAME, not by recomputing the temp folder, keeps the
+/// check on the folder the gateway recorded even when this process sees a different `TMPDIR`. A
 /// relative path is resolved against the working directory, as the dial resolves it; `.` and `..`
-/// are normalised. On macOS `/private/tmp` is `/tmp` and the comparison ignores case.
-pub fn private_socket_dir_for(socket_path: &str, os: Os, euid: u32, tmp: &str) -> Option<String> {
+/// are normalised. On macOS the name compares case-insensitively.
+pub fn private_socket_dir_for(socket_path: &str, os: Os, euid: u32) -> Option<String> {
     if os == Os::Windows {
         return None;
     }
@@ -192,12 +194,12 @@ pub fn private_socket_dir_for(socket_path: &str, os: Os, euid: u32, tmp: &str) -
         Some(0) | None => "/".to_string(),
         Some(i) => normalized[..i].to_string(),
     };
-    let fallback = fallback_dir_path(os, euid, tmp);
+    let name = dir.rsplit('/').next().unwrap_or("");
+    let want = format!("nimbus-{euid}");
     let hit = if os == Os::Mac {
-        let (d, f) = (dir.to_lowercase(), fallback.to_lowercase());
-        d == f || d == format!("/private{f}")
+        name.to_lowercase() == want
     } else {
-        dir == fallback
+        name == want
     };
     hit.then_some(dir)
 }
@@ -225,11 +227,11 @@ pub fn check_private_socket_dir(dir: &Path, euid: u32) -> Option<String> {
     (mode != 0o700).then(|| format!("mode {mode:03o}"))
 }
 
-/// The refusal to dial `socket_path`, when it sits in the fallback folder and that folder exists
-/// but is not private. A missing folder is not refused: the dial then fails like any gateway that
-/// is not running.
-pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32, tmp: &str) -> Option<String> {
-    let dir = private_socket_dir_for(socket_path, os, euid, tmp)?;
+/// The refusal to dial `socket_path`, when it sits in a private-socket folder that exists but is
+/// not private. A missing folder is not refused: the dial then fails like any gateway that is not
+/// running.
+pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32) -> Option<String> {
+    let dir = private_socket_dir_for(socket_path, os, euid)?;
     #[cfg(unix)]
     {
         let reason = check_private_socket_dir(Path::new(&dir), euid)?;
@@ -317,27 +319,48 @@ pub fn connect_name(socket_path: &str) -> std::io::Result<Name<'_>> {
     }
 }
 
-/// Dials the gateway, refusing first when the socket sits in an unsafe fallback folder (S5) — the
-/// refusal is an `io::ErrorKind::PermissionDenied` error carrying the message with the fix.
+/// The S5 refusal, as the inner error of an `io::Error`, so it is told apart from a genuine
+/// permission error the dial itself returns.
+#[derive(Debug)]
+pub struct SocketFolderRefusal(pub String);
+
+impl std::fmt::Display for SocketFolderRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for SocketFolderRefusal {}
+
+/// Dials the gateway, refusing first when the socket sits in an unsafe private-socket folder (S5);
+/// the refusal is a `PermissionDenied` error whose inner error is a [`SocketFolderRefusal`].
 pub async fn dial(socket_path: &str) -> std::io::Result<interprocess::local_socket::tokio::Stream> {
     use interprocess::local_socket::tokio::{prelude::*, Stream};
-    let env = |k: &str| std::env::var(k).ok();
-    let tmp = node_tmpdir(&env);
-    if let Some(msg) = socket_folder_refusal(socket_path, current_os(), current_euid(), &tmp) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::PermissionDenied,
-            msg,
-        ));
+    if let Some(msg) = socket_folder_refusal(socket_path, current_os(), current_euid()) {
+        return Err(refusal_error(msg));
     }
     Stream::connect(connect_name(socket_path)?).await
 }
 
-/// Logs a refused dial once per distinct message, not on every reconnect tick. True when logged.
+/// The `io::Error` a refused dial returns.
+pub fn refusal_error(msg: String) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::PermissionDenied,
+        SocketFolderRefusal(msg),
+    )
+}
+
+/// Logs a refused dial once per distinct message, not on every reconnect tick; any other error is
+/// the normal reconnect loop. True when logged. The caller clears `last` on a successful connect,
+/// so the same refusal is logged again if the folder goes bad a second time.
 pub fn log_refusal_once(err: &std::io::Error, last: &mut Option<String>) -> bool {
-    if err.kind() != std::io::ErrorKind::PermissionDenied {
+    let Some(refusal) = err
+        .get_ref()
+        .and_then(|e| e.downcast_ref::<SocketFolderRefusal>())
+    else {
         return false;
-    }
-    let msg = err.to_string();
+    };
+    let msg = refusal.0.clone();
     if last.as_deref() == Some(msg.as_str()) {
         return false;
     }

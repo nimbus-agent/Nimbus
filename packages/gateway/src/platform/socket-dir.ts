@@ -35,6 +35,22 @@ export function fallbackDirPath(platform: PosixPlatform, euid: number, tmp: stri
   return platform === "darwin" ? `/tmp/nimbus-${euid}` : posix.join(tmp, `nimbus-${euid}`);
 }
 
+/**
+ * The folders that can hold the gateway's socket on Linux, from an environment: `XDG_RUNTIME_DIR`
+ * when set, and always the private fallback folder (its temp folder read the way Node's
+ * `os.tmpdir()` reads it: `TMPDIR || TMP || TEMP || "/tmp"`). For lists of protected paths.
+ */
+export function linuxSocketFolders(
+  env: Readonly<Record<string, string | undefined>>,
+  euid: number,
+): string[] {
+  const get = (k: string): string | undefined => env[k];
+  const tmp =
+    envNonEmpty(get, "TMPDIR") ?? envNonEmpty(get, "TMP") ?? envNonEmpty(get, "TEMP") ?? "/tmp";
+  const runtime = envNonEmpty(get, "XDG_RUNTIME_DIR");
+  return [...(runtime === undefined ? [] : [runtime]), fallbackDirPath("linux", euid, tmp)];
+}
+
 /** The folder the gateway's socket lives in by default. */
 export function defaultPosixSocketDir(
   platform: PosixPlatform,
@@ -47,26 +63,25 @@ export function defaultPosixSocketDir(
 }
 
 /**
- * The fallback folder when `socketPath` sits directly in it, else `undefined`. Never a folder on
- * Windows. Applies however the path was chosen: the default, `NIMBUS_GATEWAY_SOCKET`, or a demo
- * endpoint. A relative path is resolved against the working directory, as `listen` resolves it;
- * `.` and `..` are normalised. On macOS `/private/tmp` is `/tmp`, and the comparison ignores case
- * (the default volume is case-insensitive; on a case-sensitive one a case variant is only checked
- * more strictly, never less).
+ * The socket's folder when it is a private-socket folder — named exactly `nimbus-<euid>` — else
+ * `undefined`; never on Windows. Applies however the path was chosen: the default,
+ * `NIMBUS_GATEWAY_SOCKET`, or a demo endpoint. Deciding by the folder's NAME, not by recomputing
+ * the temp folder, means a relative `TMPDIR`, or a client whose `TMPDIR` differs from the
+ * gateway's, still lands on the same folder; a folder of that name anywhere else is only checked
+ * more strictly, never less. A relative path is resolved against the working directory, as
+ * `listen` resolves it. On macOS the name compares case-insensitively (the default volume is).
  */
 export function privateSocketDirFor(
   socketPath: string,
   platform: NodeJS.Platform,
   euid: number,
-  tmp: string,
 ): string | undefined {
   if (platform !== "linux" && platform !== "darwin") return undefined;
   const dir = posix.dirname(posix.resolve(socketPath));
-  const fallback = fallbackDirPath(platform, euid, tmp);
-  if (platform === "linux") return dir === fallback ? dir : undefined;
-  const d = dir.toLowerCase();
-  const f = fallback.toLowerCase();
-  return d === f || d === `/private${f}` ? dir : undefined;
+  const name = posix.basename(dir);
+  const want = `nimbus-${euid}`;
+  const hit = platform === "darwin" ? name.toLowerCase() === want : name === want;
+  return hit ? dir : undefined;
 }
 
 /**

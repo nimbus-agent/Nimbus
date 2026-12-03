@@ -313,7 +313,7 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
 
         match connect_result {
             Ok(stream) => {
-                attempt = 0;
+                (attempt, last_refusal) = (0, None);
                 let (read_half, write_half) = tokio::io::split(stream);
                 // A new generation per connection: nothing proven on the last one carries over.
                 let drop_conn = Arc::new(tokio::sync::Notify::new());

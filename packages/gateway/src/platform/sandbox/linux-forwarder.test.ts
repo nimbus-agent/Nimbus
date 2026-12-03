@@ -335,6 +335,21 @@ describe("the forwarder's small rules", () => {
     ).not.toBeNull();
   });
 
+  test("the private socket folder (S5) is protected, from the temp folder the env names", () => {
+    const at = (env: Record<string, string>, path: string): string | null =>
+      forwarderPathRefusal(policyWith({ filesystem: { read: [path], write: [] } }), {
+        env,
+        home: "/home/o",
+        uid: 1000,
+        realpath: (p: string): string => p,
+      });
+    expect(at({}, "/tmp/nimbus-1000")).not.toBeNull();
+    expect(at({ TMPDIR: "/t" }, "/t/nimbus-1000")).not.toBeNull();
+    expect(at({ TMPDIR: "", TMP: "/u/" }, "/u/nimbus-1000")).not.toBeNull();
+    expect(at({ XDG_RUNTIME_DIR: "/run/user/1000" }, "/tmp/nimbus-1000")).not.toBeNull();
+    expect(at({}, "/tmp/nimbus-1000-other")).toBeNull();
+  });
+
   test("$HOME and the runtime directory are compared by where they really are", () => {
     const realpath = (p: string): string => {
       if (p === "/home/o") return "/data/home/o";

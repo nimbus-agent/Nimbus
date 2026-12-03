@@ -1,7 +1,7 @@
 /**
- * IPC secrets S5: the server creates and checks the private socket folder before it binds, when its
- * listen path sits in `<tmp>/nimbus-<euid>/` (`platform/socket-dir.ts`). POSIX only: Windows
- * listens on a named pipe.
+ * IPC secrets S5: the server creates and checks the private socket folder before it binds, when
+ * its listen path's folder is named `nimbus-<euid>` (`platform/socket-dir.ts`), on Linux and macOS
+ * alike. POSIX only: Windows listens on a named pipe.
  */
 import { afterEach, describe, expect, test } from "bun:test";
 import {
@@ -40,7 +40,6 @@ function setup(): { tmp: string; dir: string; listenPath: string; server: IPCSer
     version: "0.0.0-test",
     dataDir: join(tmp, "data"),
     proofLog: () => {},
-    socketTmpDir: tmp,
   });
   servers.push(server);
   return { tmp, dir, listenPath, server };

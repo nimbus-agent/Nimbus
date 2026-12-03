@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -127,3 +127,38 @@ describe("rawSocketClient", () => {
     }
   });
 });
+
+describe.skipIf(process.platform === "win32")(
+  "rawSocketClient and the private socket folder (S5)",
+  () => {
+    /** A listener inside `<root>/nimbus-<euid>/`, with that folder at `mode`. */
+    async function listenInFolder(mode: number): Promise<{ path: string; server: net.Server }> {
+      const root = mkdtempSync(join(tmpdir(), "nimbus-probe-s5-"));
+      roots.push(root);
+      const dir = join(root, `nimbus-${process.geteuid?.() ?? 0}`);
+      mkdirSync(dir, { mode: 0o700 });
+      const path = join(dir, "g.sock");
+      const server = await listenOn(path);
+      chmodSync(dir, mode);
+      return { path, server };
+    }
+
+    test("a listener in a folder another user could write does not count as the gateway", async () => {
+      const { path, server } = await listenInFolder(0o755);
+      try {
+        expect(await probeSocketReachable(rawSocketClient(path), 2000)).toBe(false);
+      } finally {
+        await closeServer(server);
+      }
+    });
+
+    test("a listener in our own 0700 folder answers", async () => {
+      const { path, server } = await listenInFolder(0o700);
+      try {
+        expect(await probeSocketReachable(rawSocketClient(path), 2000)).toBe(true);
+      } finally {
+        await closeServer(server);
+      }
+    });
+  },
+);
