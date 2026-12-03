@@ -135,8 +135,12 @@ pub fn default_socket_path(os: Os, env: &dyn Fn(&str) -> Option<String>) -> Stri
             posix_join(&tmp, SOCKET_FILE)
         }
         Os::Linux => {
+            // `XDG_RUNTIME_DIR ?? os.tmpdir()`, and Node's `os.tmpdir()` is
+            // `TMPDIR || TMP || TEMP || "/tmp"` on POSIX.
             let dir = var(env, "XDG_RUNTIME_DIR")
                 .or_else(|| var(env, "TMPDIR"))
+                .or_else(|| var(env, "TMP"))
+                .or_else(|| var(env, "TEMP"))
                 .unwrap_or_else(|| "/tmp".to_string());
             posix_join(&dir, SOCKET_FILE)
         }

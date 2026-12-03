@@ -282,3 +282,18 @@ fn the_default_socket_on_this_os_is_a_usable_name() {
     let p = default_socket_path(current_os(), &env_of(&[]));
     assert!(connect_name(&p).is_ok());
 }
+
+#[test]
+fn linux_falls_back_through_tmp_and_temp_like_node_os_tmpdir() {
+    let at = |pairs: &[(&str, &str)]| default_socket_path(Os::Linux, &env_of(pairs));
+    assert_eq!(at(&[("TMP", "/t1/")]), "/t1/nimbus-gateway.sock");
+    assert_eq!(at(&[("TEMP", "/t2")]), "/t2/nimbus-gateway.sock");
+    assert_eq!(
+        at(&[("TMPDIR", ""), ("TMP", ""), ("TEMP", "/t3")]),
+        "/t3/nimbus-gateway.sock"
+    );
+    assert_eq!(
+        at(&[("TMPDIR", "/t0"), ("TMP", "/t1")]),
+        "/t0/nimbus-gateway.sock"
+    );
+}

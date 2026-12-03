@@ -324,3 +324,42 @@ async fn clearing_the_connection_fails_waiting_calls_with_the_offline_marker() {
     assert_eq!(r, Err(Value::String(OFFLINE.into()).to_string()));
     assert!(state.conn.lock().await.is_none());
 }
+
+#[tokio::test]
+async fn a_call_whose_connection_was_cleared_before_it_registered_fails_offline_at_once() {
+    // The window: a call snapshots the connection, the connection is cleared (pending drained),
+    // and only then does the call register its reply slot.
+    let state = BridgeState::new();
+    let (tx, _rx) = mpsc::channel::<Vec<u8>>(16);
+    state.install_conn(tx, None, Arc::new(Notify::new())).await;
+    let snap = state.conn.lock().await.clone().expect("conn");
+    state.clear_conn().await;
+    let r = tokio::time::timeout(
+        Duration::from_secs(5),
+        send_on(&state, &snap, "workflow.run", json!({}), None),
+    )
+    .await
+    .expect("the call was not left waiting");
+    assert_eq!(r, Err(SendFailure::Closed));
+    assert!(state.pending.lock().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_drop_request_ends_the_connection_while_the_read_loop_still_waits() {
+    let drop_conn = Notify::new();
+    drop_conn.notify_one();
+    let ended = tokio::time::timeout(
+        Duration::from_secs(5),
+        until_dropped(std::future::pending::<()>(), &drop_conn),
+    )
+    .await;
+    assert!(ended.is_ok(), "the read loop kept the connection open");
+}
+
+#[tokio::test]
+async fn the_read_loop_ending_ends_the_connection_without_a_drop_request() {
+    let drop_conn = Notify::new();
+    let ended =
+        tokio::time::timeout(Duration::from_secs(5), until_dropped(async {}, &drop_conn)).await;
+    assert!(ended.is_ok());
+}

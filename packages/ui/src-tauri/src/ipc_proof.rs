@@ -167,13 +167,35 @@ fn new_nonce() -> Result<[u8; 32], ProofFailure> {
 ///
 /// `request` sends one JSON-RPC request on that connection and returns its result. The key file
 /// is read fresh on every call (a gateway restart rotates it). Nothing is sent without a key.
-pub async fn prove<F, Fut>(key_path: Option<&Path>, mut request: F) -> Result<(), ProofFailure>
+pub async fn prove<F, Fut>(key_path: Option<&Path>, request: F) -> Result<(), ProofFailure>
 where
     F: FnMut(&'static str, Value) -> Fut,
     Fut: Future<Output = Result<Value, RequestError>>,
 {
-    let read = || key_path.and_then(read_key_file);
-    let key = read().ok_or(ProofFailure::KeyMissing)?;
+    prove_with_reader(|| key_path.and_then(read_key_file), request).await
+}
+
+/// How many times the key file is read before it counts as missing: on Windows a read can
+/// collide with the gateway renaming a fresh key into place (a sharing violation).
+pub const KEY_READ_ATTEMPTS: u32 = 3;
+const KEY_READ_RETRY: std::time::Duration = std::time::Duration::from_millis(25);
+
+/// [`prove`] with the key reader injected.
+pub async fn prove_with_reader<R, F, Fut>(read: R, mut request: F) -> Result<(), ProofFailure>
+where
+    R: Fn() -> Option<[u8; 32]>,
+    F: FnMut(&'static str, Value) -> Fut,
+    Fut: Future<Output = Result<Value, RequestError>>,
+{
+    let mut key = read();
+    for _ in 1..KEY_READ_ATTEMPTS {
+        if key.is_some() {
+            break;
+        }
+        tokio::time::sleep(KEY_READ_RETRY).await;
+        key = read();
+    }
+    let key = key.ok_or(ProofFailure::KeyMissing)?;
     let cn = new_nonce()?;
     let reply = request("session.prove", json!({ "clientNonce": hex::encode(cn) }))
         .await

@@ -103,14 +103,19 @@ pub(crate) enum SendFailure {
 
 /// Sends one JSON-RPC request on `tx` and waits for its reply (`timeout: None` waits for ever,
 /// for `NO_TIMEOUT_METHODS`).
-pub(crate) async fn send_request(
+pub(crate) async fn send_request<L, LFut>(
     tx: &mpsc::Sender<Vec<u8>>,
     pending: &PendingMap,
     next_id: &Mutex<u64>,
     method: &str,
     params: Value,
     timeout: Option<Duration>,
-) -> Result<Value, SendFailure> {
+    still_live: L,
+) -> Result<Value, SendFailure>
+where
+    L: FnOnce() -> LFut,
+    LFut: std::future::Future<Output = bool>,
+{
     let id = {
         let mut n = next_id.lock().await;
         *n = n.wrapping_add(1);
@@ -121,7 +126,7 @@ pub(crate) async fn send_request(
     line.push('\n');
     let (resp_tx, resp_rx) = oneshot::channel();
     pending.lock().await.insert(id.clone(), resp_tx);
-    if tx.send(line.into_bytes()).await.is_err() {
+    if tx.send(line.into_bytes()).await.is_err() || !still_live().await {
         pending.lock().await.remove(&id);
         return Err(SendFailure::Closed);
     }
@@ -139,6 +144,41 @@ pub(crate) async fn send_request(
         Ok(Ok(v)) => Ok(v),
         Ok(Err(e)) => Err(SendFailure::Reply(e)),
         Err(_dropped) => Err(SendFailure::Closed),
+    }
+}
+
+/// [`send_request`] on a snapshot's connection, failing `Closed` (and releasing its reply slot)
+/// if that connection was cleared before the slot was registered: the drain that would have
+/// released it has already run, so the call would otherwise wait for a reply that never comes.
+pub(crate) async fn send_on(
+    state: &BridgeState,
+    snap: &Conn,
+    method: &str,
+    params: Value,
+    timeout: Option<Duration>,
+) -> Result<Value, SendFailure> {
+    let still_live = || async { state.current_generation().await == Some(snap.generation) };
+    send_request(
+        &snap.tx,
+        &state.pending,
+        &state.next_id,
+        method,
+        params,
+        timeout,
+        still_live,
+    )
+    .await
+}
+
+/// Runs a connection until its read loop ends or a failed proof asks for it to be dropped.
+/// Without the second arm the read loop would stay parked on a live socket after an impostor.
+pub(crate) async fn until_dropped<F: std::future::Future<Output = ()>>(
+    read_loop: F,
+    drop_conn: &Notify,
+) {
+    tokio::select! {
+        () = read_loop => {}
+        () = drop_conn.notified() => {}
     }
 }
 
@@ -169,22 +209,10 @@ pub(crate) async fn ensure_proven(state: &BridgeState, snap: &Conn) -> Result<()
     if *state.proven_generation.lock().await == Some(snap.generation) {
         return Ok(());
     }
-    let result = prove(snap.key_path.as_deref(), |method, params| {
-        let tx = snap.tx.clone();
-        let pending = state.pending.clone();
-        let next_id = state.next_id.clone();
-        async move {
-            send_request(
-                &tx,
-                &pending,
-                &next_id,
-                method,
-                params,
-                Some(PROOF_STEP_TIMEOUT),
-            )
+    let result = prove(snap.key_path.as_deref(), |method, params| async move {
+        send_on(state, snap, method, params, Some(PROOF_STEP_TIMEOUT))
             .await
             .map_err(as_request_error)
-        }
     })
     .await;
     match result {
@@ -227,16 +255,7 @@ pub(crate) async fn call(
     if is_secret_method(method) {
         ensure_proven(state, &snap).await?;
     }
-    match send_request(
-        &snap.tx,
-        &state.pending,
-        &state.next_id,
-        method,
-        params,
-        timeout,
-    )
-    .await
-    {
+    match send_on(state, &snap, method, params, timeout).await {
         Ok(v) => Ok(v),
         Err(SendFailure::Reply(e)) => Err(e.to_string()),
         Err(SendFailure::Timeout) => Err("ERR_TIMEOUT".into()),

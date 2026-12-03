@@ -327,11 +327,8 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                 let _ = app.emit("gateway://connection-state", "connected");
                 let reader = BufReader::new(read_half);
                 let writer_task = tokio::spawn(run_write_loop(write_half, rx));
-                // A failed proof can drop the connection; the read loop alone would stay parked.
-                tokio::select! {
-                    () = run_read_loop(reader, state.pending.clone(), app.clone()) => {}
-                    () = drop_conn.notified() => {}
-                }
+                let read_loop = run_read_loop(reader, state.pending.clone(), app.clone());
+                bridge_proof::until_dropped(read_loop, &drop_conn).await;
                 writer_task.abort();
                 state.clear_conn().await;
             }

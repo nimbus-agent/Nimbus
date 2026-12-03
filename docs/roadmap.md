@@ -1786,7 +1786,7 @@ Rows already here before 2026-11-30:
 - [x] **S2 — desktop app proving** *(2026-12-03)* — the Tauri bridge proves before forwarding any secret-carrying method (on the desktop today, `connector.auth`), again on every new connection, and connects to the socket the gateway actually uses on Linux and macOS. The desktop app's Rust tests now run in CI.
 - [ ] **S3 — `@nimbus-dev/client` release** — `connectorAuth()` proves first.
 - [ ] **S4 — enforcement (breaking, v12)** — the gateway refuses every secret-carrying method on an unproven connection (new invariant I62), a drift guard over handler params and results, and the reworded non-negotiable 3.
-- [ ] **S5 — socket folder hardening** — a private `0700` folder when `XDG_RUNTIME_DIR` or `TMPDIR` is unset; empty variables treated as unset.
+- [ ] **S5 — socket folder hardening** — a private `0700` folder when `XDG_RUNTIME_DIR` or `TMPDIR` is unset; empty variables treated as unset in the gateway and the CLI (the desktop bridge already does so since S2, so until S5 an exported-but-empty `XDG_RUNTIME_DIR` or `XDG_DATA_HOME` gives the gateway a relative path the bridge will not follow).
 
 Stated bounds: a process running as the same user, or as an administrator, can read the key file and the Vault alike; the Windows pipe name can still be squatted for calls that carry no secret.
 

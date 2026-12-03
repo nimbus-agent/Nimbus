@@ -368,3 +368,36 @@ fn only_the_final_kinds_drop_the_connection() {
         ]
     );
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_key_read_that_fails_once_is_retried_before_calling_the_key_missing() {
+    // On Windows a read can collide with the gateway renaming the key into place.
+    let key = seq(0);
+    let attempts = std::cell::Cell::new(0);
+    let reader = || {
+        attempts.set(attempts.get() + 1);
+        (attempts.get() > 1).then_some(key)
+    };
+    let s = Script::new();
+    assert_eq!(
+        prove_with_reader(reader, s.request(honest(key))).await,
+        Ok(())
+    );
+    assert_eq!(attempts.get(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_key_that_never_reads_is_missing_after_the_retries() {
+    let attempts = std::cell::Cell::new(0);
+    let reader = || {
+        attempts.set(attempts.get() + 1);
+        None
+    };
+    let s = Script::new();
+    assert_eq!(
+        prove_with_reader(reader, s.request(honest(seq(0)))).await,
+        Err(ProofFailure::KeyMissing)
+    );
+    assert_eq!(attempts.get(), KEY_READ_ATTEMPTS);
+    assert!(s.methods().is_empty());
+}
