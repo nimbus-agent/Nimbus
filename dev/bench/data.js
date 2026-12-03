@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796299897674,
+  "lastUpdate": 1796311047509,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "436937b9255adfb3d0f2226615a01cf717eec60d",
-          "message": "chore: release main (#1658)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.44.0</summary>\n\n##\n[7.44.0](https://github.com/nimbus-agent/Nimbus/compare/v7.43.0...v7.44.0)\n(2026-10-14)\n\n\n### Features\n\n* **mcp:** capture sink proposals — decisions, terms and links over MCP\n(S3, I28) ([#1657](https://github.com/nimbus-agent/Nimbus/issues/1657))\n([9b7ac3d](https://github.com/nimbus-agent/Nimbus/commit/9b7ac3d70983433f870e0740fbb420d36d78e434))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-14T19:12:07Z",
-          "tree_id": "c3f9a583057e99fa5c13f3062e34860a74e105bc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/436937b9255adfb3d0f2226615a01cf717eec60d"
-        },
-        "date": 1792005847154,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 263.91862069999735,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.38711204999817,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 263.9714676000036,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "a2ca788f3bb93f7800ddc2a8b6cadaf4e02bad54",
+          "message": "chore: release main (#2293)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.0.0</summary>\n\n##\n[12.0.0](https://github.com/nimbus-agent/Nimbus/compare/v11.25.0...v12.0.0)\n(2026-12-03)\n\n\n### ⚠ BREAKING CHANGES\n\n* **gateway:** refuse secret-carrying IPC on an unproven connection (IPC\nsecrets S4)\n([#2296](https://github.com/nimbus-agent/Nimbus/issues/2296))\n\n### Features\n\n* **cli:** take @nimbus-dev/client 0.20 — it proves the gateway too (IPC\nsecrets S3)\n([#2295](https://github.com/nimbus-agent/Nimbus/issues/2295))\n([58a628d](https://github.com/nimbus-agent/Nimbus/commit/58a628ddd4fc9c86efc7b257a1d9190f68e7cdc0))\n* **gateway:** refuse secret-carrying IPC on an unproven connection (IPC\nsecrets S4)\n([#2296](https://github.com/nimbus-agent/Nimbus/issues/2296))\n([3de7d31](https://github.com/nimbus-agent/Nimbus/commit/3de7d311154367d6d18a80f4940a67f92b08de1c))\n* prove the gateway before secrets cross the local IPC (IPC secrets S1)\n([#2291](https://github.com/nimbus-agent/Nimbus/issues/2291))\n([fcbaf17](https://github.com/nimbus-agent/Nimbus/commit/fcbaf17077246ee5a254eb18d8e1f3c3326252f3))\n* **ui:** the desktop app proves the gateway before sending a secret\n(IPC secrets S2)\n([#2294](https://github.com/nimbus-agent/Nimbus/issues/2294))\n([42008ce](https://github.com/nimbus-agent/Nimbus/commit/42008ce085d1ab8a438c7984800b59e644a4ae39))\n\n\n### Bug Fixes\n\n* **gateway:** janitor never counts a teammate it could not use as \"not\nseen\" ([#2278](https://github.com/nimbus-agent/Nimbus/issues/2278))\n([283325a](https://github.com/nimbus-agent/Nimbus/commit/283325a5402bbecc5ef6ba891397435499fd847e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-03T17:09:26+02:00",
+          "tree_id": "100621b2777e57850a892f3dc9acba14a77d3565",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/a2ca788f3bb93f7800ddc2a8b6cadaf4e02bad54"
+        },
+        "date": 1796311043271,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.74545250000065,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.0645295000013,
             "unit": "ms"
           }
         ]
