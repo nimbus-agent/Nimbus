@@ -12,6 +12,7 @@ import {
   type RpcMethodHandlerMap,
   type RpcMissOrHit,
 } from "./_lib/dispatch-by-method.ts";
+import { secretResult } from "./proof/secret-result.ts";
 
 export interface ClipRpcDeps {
   readonly pairing: PairingWindowController;
@@ -191,7 +192,7 @@ function handleClipPair(params: unknown, deps: ClipRpcDeps): unknown {
   const scopes = readScopes(rec["scopes"]);
   const { code, expiresAtMs } = deps.pairing.open(label, scopes);
   return {
-    code,
+    code: secretResult(code),
     expiresAtMs,
     label,
     scopes: [...scopes],

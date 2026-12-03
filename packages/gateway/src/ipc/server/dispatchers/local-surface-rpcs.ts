@@ -21,6 +21,7 @@ import { generatePairingCode } from "../../lan-pairing.ts";
 import { dispatchLocalityRpc, LocalityRpcError } from "../../locality-rpc.ts";
 import { dispatchPolicyRpc, PolicyRpcError } from "../../policy-rpc.ts";
 import { dispatchProfileRpc, ProfileRpcError } from "../../profile-rpc.ts";
+import { secretResult } from "../../proof/secret-result.ts";
 import { dispatchTourRpc, TourRpcError } from "../../tour-rpc.ts";
 import { phase4RpcSkipped, type ServerCtx } from "../context.ts";
 import { RpcMethodError } from "../rpc-error.ts";
@@ -350,7 +351,7 @@ function handleLanLocalRpc(ctx: ServerCtx, method: string, params: unknown): unk
       const pairingCode = generatePairingCode();
       pw.open(pairingCode);
       const expiresAt = pw.getExpiresAt() ?? Date.now();
-      return { pairingCode, expiresAt };
+      return { pairingCode: secretResult(pairingCode), expiresAt };
     }
     case "lan.closePairingWindow": {
       requireLanPairingWindow(ctx).close();
