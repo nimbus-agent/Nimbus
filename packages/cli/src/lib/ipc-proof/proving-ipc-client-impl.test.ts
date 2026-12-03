@@ -29,18 +29,6 @@ async function setup(opts: Parameters<typeof startFakeProofGateway>[0]) {
   return { fake, client };
 }
 
-/**
- * Disconnects and waits until the old socket is fully closed on both ends: the base IPCClient's
- * old-socket `close` event, if it lands after a new `connect()`, tears down the new connection
- * (fixed upstream in nimbus-agent/nimbus-client#98; this wait goes when the pin moves past it).
- */
-async function disconnectFully(client: ProvingIpcClient, fake: FakeProofGateway): Promise<void> {
-  const closed = fake.closed();
-  await client.disconnect();
-  await closed;
-  await new Promise((r) => setTimeout(r, 50));
-}
-
 async function proofError(p: Promise<unknown>): Promise<GatewayProofError> {
   try {
     await p;
@@ -186,7 +174,8 @@ describe("ProvingIpcClient", () => {
   test("reconnect clears the proof", async () => {
     const { fake, client } = await setup({ serverKey: newNonce() });
     await client.call("vault.get", { key: "a" });
-    await disconnectFully(client, fake);
+    // No wait for the old socket to close: @nimbus-dev/client 0.20 ignores its late close.
+    await client.disconnect();
     await client.connect();
     await client.call("vault.get", { key: "b" });
     expect(fake.methods().filter((m) => m === "session.prove")).toHaveLength(2);
@@ -215,7 +204,8 @@ describe("ProvingIpcClient", () => {
     const first = newNonce();
     const { fake, client } = await setup({ serverKey: first });
     await client.call("vault.get", { key: "a" });
-    await disconnectFully(client, fake);
+    // No wait for the old socket to close: @nimbus-dev/client 0.20 ignores its late close.
+    await client.disconnect();
     fake.writeClientKey(newNonce()); // a stale or rotated file now: the next proof must fail
     await client.connect();
     const e = await proofError(client.call("vault.get", { key: "b" }));
@@ -241,6 +231,105 @@ describe("ProvingIpcClient", () => {
     await older.catch(() => undefined);
     // Re-read through a fresh cast: TypeScript narrowed `inner.proof` at the assignment above.
     expect((client as unknown as Internals).proof).toBe(newer);
+  });
+
+  test("a proof from an older connection never counts on a newer one, even with no close event (white box)", async () => {
+    const { fake, client } = await setup({ serverKey: newNonce() });
+    await client.call("vault.get", { key: "a" });
+    // The connection moved on without its close reaching onClose (a framing teardown, then a
+    // reconnect before node:net delivered the late close).
+    const real = (client as unknown as { transportGeneration: number }).transportGeneration;
+    Object.defineProperty(client, "transportGeneration", { get: () => real + 1 });
+    await client.call("vault.get", { key: "b" });
+    expect(fake.methods().filter((m) => m === "session.prove")).toHaveLength(2);
+  });
+
+  test("a failed proof closes the connection the way a death does: close handlers run", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), clientKey: newNonce() });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, { keyPath: fake.keyPath });
+    clients.push(client);
+    await client.connect();
+    const closed = new Promise<Error>((resolve) => client.onClose((e) => resolve(e)));
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("impostor");
+    expect((await closed).message).toMatch(/proof/);
+  });
+
+  test("a proof that gives up after the connection moved on leaves the new one up (white box)", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      keyPath: fake.keyPath,
+      proofTimeoutMs: 50,
+    });
+    clients.push(client);
+    await client.connect();
+    const pending = proofError(client.call("vault.get", { key: "a" }));
+    const real = (client as unknown as { transportGeneration: number }).transportGeneration;
+    Object.defineProperty(client, "transportGeneration", { get: () => real + 100 });
+    expect((await pending).kind).toBe("no-answer");
+    expect(await client.call("gateway.ping", {})).toBeDefined();
+  });
+
+  test("a secret call while disconnected is the transport's error, with no key read", async () => {
+    let reads = 0;
+    const client = new ProvingIpcClient("unused-socket", {
+      keyPath: "unused",
+      readKeyFile: () => {
+        reads++;
+        return "";
+      },
+    });
+    await expect(client.call("vault.get", {})).rejects.toThrow(/^IPC client is not connected$/);
+    expect(reads).toBe(0);
+  });
+
+  test("a request timeout shorter than the proof's still reads as no answer", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      keyPath: fake.keyPath,
+      requestTimeoutMs: 50,
+    });
+    clients.push(client);
+    await client.connect();
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("no-answer");
+  });
+
+  test("a gateway error that merely says it timed out is refused, not no-answer", async () => {
+    const { client } = await setup({
+      serverKey: newNonce(),
+      proveError: "IPC request timed out after 1ms",
+    });
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("refused");
+  });
+
+  test("the no-answer message names the wait that actually ran out", async () => {
+    const fake = await startFakeProofGateway({ serverKey: newNonce(), proveSilent: true });
+    fakes.push(fake);
+    const client = new ProvingIpcClient(fake.socketPath, {
+      keyPath: fake.keyPath,
+      requestTimeoutMs: 50,
+    });
+    clients.push(client);
+    await client.connect();
+    const e = await proofError(client.call("vault.get", { key: "a" }));
+    expect(e.kind).toBe("no-answer");
+    expect(e.message).toContain("within 50 ms");
+    expect(e.message).not.toContain("10 s");
+  });
+
+  test("a proof that resolves after the connection moved on sends nothing (white box)", async () => {
+    const { fake, client } = await setup({ serverKey: newNonce() });
+    type Internals = { runProof: () => Promise<void> };
+    const inner = client as unknown as Internals;
+    const real = (client as unknown as { transportGeneration: number }).transportGeneration;
+    inner.runProof = async () => {
+      // The connection changes while the proof completes.
+      Object.defineProperty(client, "transportGeneration", { get: () => real + 1 });
+    };
+    expect((await proofError(client.call("vault.get", { key: "a" }))).kind).toBe("connection-lost");
+    expect(fake.methods()).not.toContain("vault.get");
   });
 
   test("demo paths resolve the demo gateway's key", () => {
