@@ -4,6 +4,7 @@
 // LAN peer or an unidentified local process; it is validated and its zone resolved ONCE, here; and
 // a workflow that holds a model (`run`) step cannot have one (owner ruling OR-10-8: unattended model
 // use already has its own invariant and budget, I38, and SA4 adds no second path).
+import { isOwnerWriteKind } from "../ipc/_lib/owner-kinds.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 import { isValidTimeZone, machineTimeZone, nextFire, scheduleRefusal } from "./cron.ts";
 import { needsModel, parseWorkflowSteps } from "./workflow-steps.ts";
@@ -21,9 +22,6 @@ export class ScheduleSaveError extends Error {
 export const SCHEDULE_LOCAL_ONLY = "ERR_SCHEDULE_LOCAL_ONLY";
 export const SCHEDULE_INVALID = "ERR_SCHEDULE_INVALID";
 export const SCHEDULE_NEEDS_NO_MODEL = "ERR_SCHEDULE_MODEL_STEP";
-
-/** Kinds that may set a schedule: the owner's CLI and desktop on the local socket (as the trigger). */
-const LOCAL_OWNER_KINDS: ReadonlySet<ClientKind> = new Set<ClientKind>(["cli", "ui"]);
 
 export interface SaveScheduleInput {
   readonly schedule: unknown;
@@ -48,7 +46,8 @@ export function resolveSaveSchedule(input: SaveScheduleInput): WorkflowSchedule 
     }
     return null;
   }
-  if (!LOCAL_OWNER_KINDS.has(input.clientKind)) {
+  // A WRITE: the owner's CLI and desktop on the local socket (as the trigger), never `editor` (I63).
+  if (!isOwnerWriteKind(input.clientKind)) {
     throw new ScheduleSaveError(
       SCHEDULE_LOCAL_ONLY,
       "a schedule is set only from the owner's CLI or desktop on the local socket",

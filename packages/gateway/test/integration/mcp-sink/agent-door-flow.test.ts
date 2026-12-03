@@ -1019,9 +1019,9 @@ describe("AD4 (acceptance A5): the proof names the door and the proposer in both
 
   test("an mcp connection (and an undeclared one) is refused both methods", async () => {
     for (const client of [AGENT, UNDECLARED]) {
-      expect(await code(rpc(client, "audit.proveByProposer", {}))).toContain("declared cli or ui");
+      expect(await code(rpc(client, "audit.proveByProposer", {}))).toContain("cli, ui or editor");
       expect(await code(rpc(client, "audit.listByDoor", { door: "agent" }))).toContain(
-        "declared cli or ui",
+        "declared cli, ui or editor",
       );
     }
     expect((await prove(OWNER_UI)).labelsVerified).toBe(false);

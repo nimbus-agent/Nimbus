@@ -15,6 +15,7 @@ describe("egress-bearing client kinds", () => {
     expect(Object.keys(EGRESS_BEARING_CLIENT_KINDS).sort()).toEqual([
       "chatops",
       "cli",
+      "editor",
       "fleet",
       "http",
       "mcp",
@@ -29,12 +30,13 @@ describe("egress-bearing client kinds", () => {
     expect(egressSourceTypeForClientKind("http")).toBe("http");
   });
 
-  test("cli, ui and unknown append nothing", () => {
+  test("cli, ui, editor and unknown append nothing", () => {
     // #1059's false-positive guard, EXTENDED rather than replaced. A CLI-originated brief is the
     // owner reading their own index on their own machine; recording it as outbound egress would
     // make `nimbus prove` count the user against themselves.
     expect(egressSourceTypeForClientKind("cli")).toBeNull();
     expect(egressSourceTypeForClientKind("ui")).toBeNull();
+    expect(egressSourceTypeForClientKind("editor")).toBeNull();
     expect(egressSourceTypeForClientKind("unknown")).toBeNull();
   });
 

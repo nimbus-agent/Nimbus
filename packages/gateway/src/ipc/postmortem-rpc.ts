@@ -19,8 +19,9 @@ import { PUSH_BODY_MAX_BYTES } from "../postmortem/postmortem-convert.ts";
 import { draftPostmortem } from "../postmortem/postmortem-draft.ts";
 import { type PushTarget, pushPostmortem } from "../postmortem/postmortem-push.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ConsentCoordinator } from "./consent.ts";
-import { IncidentRpcError, requireOwnerKind } from "./incident-rpc.ts";
+import { IncidentRpcError, requireOwnerKind, requireOwnerReadKind } from "./incident-rpc.ts";
 import { recordIdFor, requireKeys, stringParam } from "./incident-rpc-params.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -32,11 +33,13 @@ import type { ClientKind } from "./server/client-kind.ts";
  *   incident.postmortemPush { id, target, parent?, space?, title?, markdown }
  *       -> { outcome, ... }                                  the owner's HITL-gated page create(s)
  *
- * BOTH serve only a connection whose DECLARED kind is `cli` or `ui` (`requireOwnerKind`, called first, before
- * any query). They live in the `incident` namespace, which is LAN-forbidden (I5) and not renderer-callable (I7).
- * `synthesize: true` is the only way a model is reached, only on this owner request, never unattended
- * (OR-10-8). The push builds its executor per call around THIS connection's consent channel (the owner's own
- * terminal answers) with no delegation (`buildOwnerPushExecutor`, static D39(e)).
+ * BOTH check the DECLARED kind first, before any query. The draft is a read and serves `cli`, `ui` and `editor`
+ * (`requireOwnerReadKind`); the push serves `cli` and `ui` only (`requireOwnerKind`, I63). They live in the
+ * `incident` namespace, which is LAN-forbidden (I5) and not renderer-callable (I7). `synthesize: true` is the
+ * only way a model is reached, only on this owner request, never unattended (OR-10-8), and it is a write: it is
+ * read before any query and refused for a kind that is not an owner-write kind (`editor`). The push builds its
+ * executor per call around THIS connection's consent channel (the owner's own terminal answers) with no
+ * delegation (`buildOwnerPushExecutor`, static D39(e)).
  */
 
 export interface PostmortemActWiring {
@@ -83,12 +86,23 @@ function domainError(e: unknown): never {
   throw e;
 }
 
-async function postmortem(ctx: PostmortemRpcCtx, raw: unknown): Promise<unknown> {
+async function postmortem(
+  ctx: PostmortemRpcCtx,
+  raw: unknown,
+  caller: PostmortemCaller,
+): Promise<unknown> {
   const m = "incident.postmortem";
   const p = requireKeys(m, raw, ["id", "template", "synthesize"]);
+  // Synthesis reaches a model, so it is a write (I63): read the flag and refuse it before any query.
+  const wantModel = booleanParam(m, p, "synthesize");
+  if (wantModel && !isOwnerWriteKind(caller.kind)) {
+    throw new IncidentRpcError(
+      -32000,
+      "ERR_INCIDENT_FORBIDDEN_CLIENT: synthesizing a postmortem needs the terminal or desktop",
+    );
+  }
   const recordId = recordIdFor(ctx.db, m, p);
   const templateText = stringParam(m, p, "template", TEMPLATE_PARAM_MAX);
-  const wantModel = booleanParam(m, p, "synthesize");
   try {
     const template: PostmortemTemplate | null =
       templateText === undefined ? null : parsePostmortemTemplate(templateText);
@@ -199,8 +213,8 @@ export async function dispatchPostmortemRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<PostmortemRpcCtx, unknown>(method, params, ctx, {
     "incident.postmortem": (raw) => {
-      requireOwnerKind(caller.kind);
-      return postmortem(ctx, raw);
+      requireOwnerReadKind(caller.kind);
+      return postmortem(ctx, raw, caller);
     },
     "incident.postmortemPush": (raw) => {
       requireOwnerKind(caller.kind);

@@ -5,7 +5,7 @@ import { resolveItemByUrl } from "../index/resolve-by-url.ts";
 import type { TargetedFetchOutcome } from "../sync/targeted-fetch.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { fetchableOrUndefined } from "./_lib/fetchable.ts";
-import { isOwnerKind } from "./incident-rpc.ts";
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
@@ -151,10 +151,12 @@ async function resolve(ctx: ItemsRpcCtx, raw: unknown): Promise<unknown> {
 }
 
 async function fetchOne(ctx: ItemsRpcCtx, caller: ItemsCaller, raw: unknown): Promise<unknown> {
-  if (!isOwnerKind(caller.kind)) {
+  // The read table, though a fetch indexes the item and writes an egress row: slice 1's owner decision served it
+  // to "owner kinds only (`cli`, `ui`, plus `editor` once slice 2 lands)" (I63).
+  if (!isOwnerReadKind(caller.kind)) {
     throw new ItemsRpcError(
       -32000,
-      "ERR_ITEMS_FETCH_FORBIDDEN_CLIENT: items.fetch is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind",
+      "ERR_ITEMS_FETCH_FORBIDDEN_CLIENT: items.fetch is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind",
     );
   }
   const url = parseFetch(raw);

@@ -1044,7 +1044,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
         body.indexOf("paramsObject(params,"),
       );
     }
-    expect(src).toContain(`new Set<ClientKind>(["cli", "ui"])`);
+    expect(src).toContain("!isOwnerReadKind(ctx.callerKind)"); // cli, ui or editor (I63)
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).not.toMatch(/^\s*"audit\.(proveByProposer|listByDoor)",/m);
   });

@@ -4,7 +4,7 @@ import { renderPrereview } from "../agents/_lib/prreview-render.ts";
 import type { PrereviewBrief } from "../agents/_lib/prreview-types.ts";
 import { buildPrereviewBrief, PrereviewError } from "../prreview/prreview-build.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
-import { isOwnerKind } from "./incident-rpc.ts";
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
@@ -12,10 +12,10 @@ import type { ClientKind } from "./server/client-kind.ts";
  *
  *   prreview.run { url } -> { markdown, brief }
  *
- * Served only to a connection whose DECLARED kind is `cli` or `ui` (checked first, before any query): the brief
- * quotes the owner's own past review text. The `prreview` namespace is LAN-forbidden (I5, `ipc/lan-rpc.ts`) and
- * not renderer-callable (I7: absent from the Tauri allowlist). No model is reached: the answer is the
- * deterministic render of a read-only brief (no runner, no synthesis, no egress).
+ * Served only to a connection whose DECLARED kind is `cli`, `ui` or `editor` (an owner read, I63; checked first,
+ * before any query): the brief quotes the owner's own past review text. The `prreview` namespace is
+ * LAN-forbidden (I5, `ipc/lan-rpc.ts`) and not renderer-callable (I7: absent from the Tauri allowlist). No model
+ * is reached: the answer is the deterministic render of a read-only brief (no runner, no synthesis, no egress).
  */
 
 export class PrereviewRpcError extends Error {
@@ -76,10 +76,10 @@ export async function dispatchPrereviewRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<PrereviewRpcCtx, unknown>(method, params, ctx, {
     "prreview.run": (raw) => {
-      if (!isOwnerKind(caller.kind)) {
+      if (!isOwnerReadKind(caller.kind)) {
         throw new PrereviewRpcError(
           -32000,
-          "ERR_PREREVIEW_FORBIDDEN_CLIENT: a pre-review is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind",
+          "ERR_PREREVIEW_FORBIDDEN_CLIENT: a pre-review is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind",
         );
       }
       return run(ctx, raw);

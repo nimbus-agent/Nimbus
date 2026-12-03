@@ -1033,8 +1033,8 @@ describe("rpcConsentRespond — the accepted answer", () => {
 const EXPECTED_OFFER: Record<ClientKind, boolean> = {
   cli: true,
   ui: true,
-  // The plain CLI never declares a kind, so it arrives as `unknown`.
-  unknown: true,
+  editor: true,
+  unknown: true, // the plain CLI never declares a kind
   mcp: false,
   http: false,
   chatops: false,
@@ -1111,13 +1111,13 @@ describe("offerUserMcpTools crosses both agent entry points from the session's k
 
 // ---------------------------------------------------------------------------
 // The model's connector-write door (Phase 9.7): offered ONLY to `cli` and `ui` — stricter than
-// user-MCP, `unknown` is false (the CLI's ask/repl declare `cli`; the desktop bridge declares `ui`).
-// The kind is self-reported, not an authorization; the owner's HITL prompt guards every call.
+// user-MCP, `unknown` is false. The kind is self-reported; the owner's HITL prompt guards every call.
 // ---------------------------------------------------------------------------
 
 const EXPECTED_WRITE_OFFER: Record<ClientKind, boolean> = {
   cli: true,
   ui: true,
+  editor: false,
   unknown: false,
   mcp: false,
   http: false,

@@ -12,6 +12,7 @@ import { verifyEgressChain } from "../egress/egress-verify.ts";
 import { IncidentError } from "../incident/assemble.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 export type AuditRpcContext = {
@@ -166,14 +167,12 @@ function handleAuditToolCalls(params: unknown, ctx: AuditRpcContext): unknown {
 
 // ---- Phase 28 AD4: the proof of an outside agent's actions --------------------------------------
 
-/** The kinds that may read the proof: the owner's own terminal and desktop (the rule AD2 set for new owner methods). */
-const PROOF_KINDS: ReadonlySet<ClientKind> = new Set<ClientKind>(["cli", "ui"]);
 const PROPOSER_MAX = 400;
 
-/** Step 1 of both proof methods, BEFORE the params and any read. */
+/** Step 1 of the proof methods and the replay, BEFORE the params and any read: an owner READ kind (I63). */
 function requireProofCaller(ctx: AuditRpcContext, method: string): void {
-  if (ctx.callerKind === undefined || !PROOF_KINDS.has(ctx.callerKind)) {
-    throw new AuditRpcError(-32001, `${method} needs a connection that declared cli or ui`);
+  if (ctx.callerKind === undefined || !isOwnerReadKind(ctx.callerKind)) {
+    throw new AuditRpcError(-32001, `${method} needs a connection that declared cli, ui or editor`);
   }
 }
 
