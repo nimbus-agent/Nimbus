@@ -39,6 +39,24 @@ export function createReviewBudget(
   };
 }
 
+/** A budget that also remembers it ran dry, so the pass stops at the first miss. */
+export function trackingBudget(inner: ReviewBudget): ReviewBudget & { readonly dry: boolean } {
+  let dry = false;
+  return {
+    async take() {
+      const ok = await inner.take();
+      if (!ok) dry = true;
+      return ok;
+    },
+    get spent() {
+      return inner.spent;
+    },
+    get dry() {
+      return dry;
+    },
+  };
+}
+
 export interface PageResult<T> {
   items: readonly T[];
   next: string | null;

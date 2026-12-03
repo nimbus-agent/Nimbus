@@ -21,6 +21,8 @@ import {
   webOriginFromApiBase,
 } from "./_lib/gitlab/events.ts";
 import { syncGitlabPipelinesForIndexedProjects } from "./_lib/gitlab/pipelines.ts";
+import { runGitlabReviewPass } from "./_lib/gitlab/review-pass.ts";
+import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
 import { gitlabRepoFileFetcher, gitlabRepoProbe } from "./repo-file-fetchers.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
@@ -310,6 +312,8 @@ async function runGitlabPrFilePassBestEffort(
 
 export type GitlabSyncableOptions = {
   ensureGitlabMcpRunning: () => Promise<void>;
+  /** `[briefing] snapshot_interval_minutes`, read per sync so an edit applies without a restart. */
+  snapshotIntervalMinutes?: () => number;
 };
 
 export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
@@ -353,6 +357,15 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
 
       await runGitlabPrFilePassBestEffort(ctx, pat, apiBase, Date.now());
       await runGitlabRepoFilePassBestEffort(ctx, pat, apiBase, Date.now());
+      // Last, and isolated inside: an error here ends the review pass only, never this tick.
+      const reviews = await runGitlabReviewPass(ctx, {
+        pat,
+        apiBase,
+        webOrigin,
+        storedOpenMrs: prev?.openMrs,
+        prevReviewsAt: prev?.reviewsAt ?? null,
+        intervalMs: snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
+      });
 
       const durationMs = Math.round(performance.now() - t0);
       return {
@@ -361,6 +374,8 @@ export function createGitlabSyncable(options: GitlabSyncableOptions): Syncable {
           after: ev.cursorAfter,
           page: ev.cursorPage,
           pipelines: pipe.pipelines,
+          ...(reviews.reviewsAt === null ? {} : { reviewsAt: reviews.reviewsAt }),
+          ...(reviews.openMrs === undefined ? {} : { openMrs: reviews.openMrs }),
         }),
         itemsUpserted: ev.itemsUpserted + pipe.upserted,
         itemsDeleted: 0,

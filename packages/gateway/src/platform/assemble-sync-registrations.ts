@@ -18,7 +18,6 @@ import { createCloudwatchSyncable } from "../connectors/cloudwatch-sync.ts";
 import { createCodemagicSyncable } from "../connectors/codemagic-sync.ts";
 import { createConfluenceSyncable } from "../connectors/confluence-sync.ts";
 import { createDagsterSyncable } from "../connectors/dagster-sync.ts";
-import { createDataProfileSyncable } from "../connectors/data-profile-sync.ts";
 import { createDatabricksSyncable } from "../connectors/databricks-sync.ts";
 import { createDatadogSyncable } from "../connectors/datadog-sync.ts";
 import { createDbtSyncable } from "../connectors/dbt-sync.ts";
@@ -41,7 +40,6 @@ import { createGoogleDriveSyncable } from "../connectors/google-drive-sync.ts";
 import { createGoogleMeetSyncable } from "../connectors/google-meet-sync.ts";
 import { createGooglePhotosSyncable } from "../connectors/google-photos-sync.ts";
 import { createGrafanaSyncable } from "../connectors/grafana-sync.ts";
-import { createGreatExpectationsSyncable } from "../connectors/great-expectations-sync.ts";
 import { createGreenhouseSyncable } from "../connectors/greenhouse-sync.ts";
 import { createHubspotSyncable } from "../connectors/hubspot-sync.ts";
 import { createIacSyncable } from "../connectors/iac-sync.ts";
@@ -53,7 +51,6 @@ import { createKubernetesSyncable } from "../connectors/kubernetes-sync.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { createLeverSyncable } from "../connectors/lever-sync.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
-import { createLocaldbSyncable } from "../connectors/localdb-sync.ts";
 import { createLookerSyncable } from "../connectors/looker-sync.ts";
 import { createMendeleySyncable } from "../connectors/mendeley-sync.ts";
 import { createMercurySyncable } from "../connectors/mercury-sync.ts";
@@ -81,7 +78,6 @@ import { createSnowflakeSyncable } from "../connectors/snowflake-sync.ts";
 import { createSnykSyncable } from "../connectors/snyk-sync.ts";
 import { createSonarqubeSyncable } from "../connectors/sonarqube-sync.ts";
 import { createStackOverflowSyncable } from "../connectors/stackoverflow-sync.ts";
-import { createStorybookSyncable } from "../connectors/storybook-sync.ts";
 import { createStripeSyncable } from "../connectors/stripe-sync.ts";
 import { createSupersetSyncable } from "../connectors/superset-sync.ts";
 import { createTableauSyncable } from "../connectors/tableau-sync.ts";
@@ -95,6 +91,7 @@ import { createZendeskSyncable } from "../connectors/zendesk-sync.ts";
 import { createZoomSyncable } from "../connectors/zoom-sync.ts";
 import { createZoteroSyncable } from "../connectors/zotero-sync.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
+import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
 
 export type ConnectorMeshSyncableOptions = {
   pagerdutyMaxPagesPerSync: number;
@@ -164,6 +161,7 @@ export function registerConnectorMeshSyncables(
   syncScheduler.register(
     createGitlabSyncable({
       ensureGitlabMcpRunning: () => connectorMesh.ensureGitlabRunning(),
+      ...snapshotInterval,
     }),
   );
   syncScheduler.register(
@@ -526,26 +524,7 @@ export function registerConnectorMeshSyncables(
       fetchEvents: fetchAppleCalendarEvents,
     }),
   );
-  syncScheduler.register(
-    createLocaldbSyncable({
-      ensureLocaldbMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createStorybookSyncable({
-      ensureStorybookMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createDataProfileSyncable({
-      ensureDataprofileMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createGreatExpectationsSyncable({
-      ensureGreatExpectationsMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
+  registerLocalDataSyncables(syncScheduler, connectorMesh);
   registerCatalogAndQualitySyncables(syncScheduler);
   registerFinopsSyncables(syncScheduler, options.finops);
 }
