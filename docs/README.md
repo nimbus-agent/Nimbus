@@ -881,7 +881,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 
 > **Note:** Nimbus's guarantees hold at the process boundary. It is not a firewall, antivirus, or VPN application; endpoint protection (AV/EDR), network security (VPN/Firewall), and OS-level hardening are your responsibility. See [SECURITY.md](./SECURITY.md) for the full boundary definition.
 
-Found a vulnerability? See [`SECURITY.md`](./SECURITY.md) and the [security model & disclosure policy](https://github.com/nimbus-agent/nimbus-security).
+Found a vulnerability? [`SECURITY.md`](./SECURITY.md#reporting-a-vulnerability) holds the disclosure policy, and the security model below it.
 
 ---
 
@@ -1017,9 +1017,8 @@ Nimbus is a gateway plus a set of surfaces that talk to it. All of these are sep
 | [create-nimbus-connector](https://github.com/nimbus-agent/create-nimbus-connector) | Scaffolding generator for a new connector |
 | [nimbus-vscode](https://github.com/nimbus-agent/nimbus-vscode) | VS Code / Open VSX extension |
 | [nimbus-web-clipper](https://github.com/nimbus-agent/nimbus-web-clipper) | **Nimbus Companion** — the Chrome + Firefox MV3 browser extension (formerly "Nimbus Web Clipper"; the repo slug is unchanged); the gateway-side surface stays in this repo |
-| [awesome-nimbus](https://github.com/nimbus-agent/awesome-nimbus) | Curated connectors, recipes, extensions and resources |
 
-Three repositories that held only a vision and a build prompt (`nimbus-raycast`, `nimbus-statuspage` and `nimbus-postmortem`) were retired on 2026-11-12 without being built; [`roadmap.md` § Client surfaces](./roadmap.md#client-surfaces) says where each one's work went.
+Three repositories that held only a vision and a build prompt (`nimbus-raycast`, `nimbus-statuspage` and `nimbus-postmortem`) were retired on 2026-11-12 without being built; [`roadmap.md` § Client surfaces](./roadmap.md#client-surfaces) says where each one's work went. Four more were archived on 2026-12-03: `nimbus-security` (its policy is now [`SECURITY.md`](./SECURITY.md)), `awesome-nimbus` (a list with no community entries), `nimbus-benchmarks` (never published anything; the perf history lives in this repo) and `nimbus-connector-registry` (the registry shipped inside the gateway).
 
 The SDK and client are **MIT**, not AGPL — building on Nimbus does not pull the core's license into your project.
 
@@ -1051,7 +1050,6 @@ For workflow, verification commands, and PR expectations, see [`CONTRIBUTING.md`
 **Community:**
 
 - 💬 [GitHub Discussions](https://github.com/nimbus-agent/Nimbus/discussions) — questions, ideas, show-and-tell.
-- 🧩 [awesome-nimbus](https://github.com/nimbus-agent/awesome-nimbus) — connectors, recipes, extensions.
 
 ---
 
