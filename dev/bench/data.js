@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796311529218,
+  "lastUpdate": 1796321193211,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "2714c574b79287a230fe97ad8d83eaa7853743be",
-          "message": "feat(mcp): act door — agent-proposed connector actions, owner-accepted (S3, I28) (#1660)\n\nS3 capture sink, PR 3 of 3: the **act door**. An MCP agent may now\n**propose** a connector action, such as posting a Slack message, opening\na Jira issue or sending an email. Nothing is sent when it proposes. The\naction runs only after the local owner runs `nimbus captures accept\n<id>` in a terminal **and** approves the ordinary executor HITL prompt.\nIt is off by default in two places: `[mcp_sink] kinds` must list\n`action`, and a signed org policy can lock it off with\n`[policy.capabilities.ai_v2] mcp_action = false`, the ninth `ai_v2`\nname.\n\n## What ships\n\n- **Proposing.** New MCP tools `propose_action` and `capture_status`.\n- A proposal is a `capture` row of kind `action` (schema **V69**) with a\nTTL: `[mcp_sink] action_ttl_hours`, default 24, range 1..168.\n- Pending proposals are capped by `action_max_pending`, default 10,\nrange 1..100. An out-of-range value is refused, not clamped.\n- **What may be proposed.** A gateway-owned table,\n`connectors/proposable-actions.ts`, covers every one of the 139\n`HITL_REQUIRED` types: **29 are proposable and 110 are denied**, each\ndenial with a reason class.\n- Registered user MCP servers that were added with `--model` are\nproposable as `mcp_<id>.*`.\n- A routing sync test checks every proposable row against the installed\n`@nimbus-dev/connectors` package.\n- **Accepting.** `acceptAction` runs a fixed sequence of checks:\n  1. capability, owner, state and expiry;\n  2. the type is re-classified;\n  3. the connector's configured state is re-checked;\n  4. an atomic claim;\n5. a per-accept `ToolExecutor` is built with the **accepting session's**\nconsent channel, **no delegate**, the real egress sink and the policy\noverlay.\n\nThe tool id always comes from the gateway's table, or is the\ngateway-derived user-MCP key, and never from the agent. Every action\nends in exactly one terminal state\n(`executed`/`failed`/`rejected`/`expired`) and is never retried. At\nboot, any action still `executing` is marked `failed` with\n`ERR_ACTION_INTERRUPTED`.\n- **Consent prompt.** It shows who proposed the action, when it expires,\nthe agent's summary (unverified) and the verbatim input. Every\nagent-written string is escaped so hidden characters show: C0/C1\ncontrols, bidi and zero-width characters, Hangul fillers, variation\nselectors and TAG characters, plus `\"` and `\\` in the one-line fields.\nThe action type is restricted to `[A-Za-z0-9_.-]`.\n- **CLI.**\n- `nimbus captures accept` on an action needs both stdin and stdout to\nbe a TTY. This guard is in the CLI; it does not fail open on an unknown\nkind.\n- Result lines and exit codes for executed, rejected and failed actions.\nFailed codes that might have reached the service say so.\n  - `list`/`show` show expiry, outcome and error.\n- `nimbus doctor` adds lines for pending actions and a full action\nqueue.\n- **Static rules D32(e)–(g):**\n  - (e) `acceptAction` is confined to its own definition and the gate.\n- (f) `mcp-sink/` imports neither `engine/executor.ts` nor anything\nunder `connectors/`. This covers `.js` specifiers, `require` and\ntemplate `import()`.\n  - (g) The `mcpToolId` literal appears only in `capture-validate.ts`.\n- I28's docs entry is extended, with its test rows. The stored-text\nstrip sets (`CONTROL_RE`/`BODY_CONTROL_RE`) and the CLI display strip\nnow share one code-point table with the consent prompt.\n\n## Deviations from the design\n\n- **Correction: a user-MCP action carries `mcpToolId =\n<serviceId>_<tool>`.** The design said it would set none. Without it the\ndispatcher's I42 pairing refuses the call with\n`ERR_USER_MCP_ACTION_MISMATCH`, and a test pins that. The key is still\nderived from the type by the gateway.\n- **`obsidian.note.append` is denied (`unroutable`), not proposable.**\n`obsidian` is spawned in the lazy mesh but is missing from the connector\ncatalog, so its bare tool id cannot route. Fixing that is a follow-up.\n- Smaller deviations:\n- `expireDueActions` does a SELECT and then a guarded UPDATE (D12), not\n`UPDATE … RETURNING`.\n- `capture.status` lists user-MCP servers as `mcp_<id>.*` patterns and\nadds `actionExpiringWithinHour`.\n  - The migration test is `index/migrations/runner-v69.test.ts`.\n  - The E2E extends `test/e2e/user-mcp.e2e.test.ts`.\n\n## Known limits\n\n- `capture.state` answers for any capture id to any `mcp` client that\nholds the id; it is not tied to the submitter. Ids are random.\n- The TTY requirement is enforced in the CLI. A raw local owner socket\nclient can accept and answer its own consent prompt, which is within the\nlocal-owner trust model.\n- The \"configured\" check reuses `isConnectorConfigured`. A multi-key\nconnector with only one key set passes it, and the action then fails at\ndispatch with `ERR_ACTION_DISPATCH`.\n- `executed` and `failed` action rows keep their verbatim input and are\nnever pruned. Rejected and expired rows are pruned after 90 days.\n`revoke` refuses actions, so there is no owner deletion path yet.\n- Homoglyphs are not detected.\n- Owed follow-up: `nimbus negotiate`'s unattributable lane counts\nagent-proposed decisions that the owner accepted.\n\n## Verification\n\n- Every task got its own spec and quality review, and the branch got a\nfinal whole-branch review. That review found an action-type consent\nspoof, which is now fixed, plus seven other items, all fixed and\nre-reviewed.\n- `bun run preflight`: see the CI checks.\n- The E2E ran against a real sandboxed user MCP on Windows. It proposes\nan action, the owner accepts, the server receives the exact input, and\nexactly one approved egress row is written.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* MCP agents can submit connector-action proposals and check their\nstatus. Actions execute only after owner acceptance and the executor’s\nseparate approval.\n* The captures CLI displays action states, expiry, outcomes, and queue\nstatus, and requires an interactive terminal to accept actions.\n* Action proposals can be enabled and configured with separate pending\nlimits and expiry settings.\n* **Security**\n* Actions are checked against capability controls and eligibility\nrequirements, and their outcomes are audited. Accepted actions cannot be\nrevoked.\n* **Documentation**\n* Updated setup, CLI, architecture, security, and changelog\ndocumentation for action proposals.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T03:48:29Z",
-          "tree_id": "eb08b362d001fa353b661bd7b6529229bc8bfebb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/2714c574b79287a230fe97ad8d83eaa7853743be"
-        },
-        "date": 1792123078238,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 200.35988415000318,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 199.70931800000545,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.88120855000415,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7f47724ca5984a70ca26d48176b52faf9e42cdd2",
+          "message": "docs: fold nimbus-security into SECURITY.md and drop four archived satellite repos (#2301)\n\nOwner ruling 2026-12-03: archive `nimbus-security`, `awesome-nimbus`,\n`nimbus-benchmarks` and `nimbus-connector-registry`. Keep\n`create-nimbus-connector` and move its default output to the\n`nimbus-mcp-servers` layout; that change is a separate PR in that\nrepository.\n\nThis PR removes everything in this repository that points at the four\narchived repos. It changes no gateway code.\n\n## What changed\n\n- **`docs/SECURITY.md`** now holds what was only in\n`nimbus-security/SECURITY.md`:\n- a report link for each repository. Each one was checked to have\nprivate vulnerability reporting on. `nimbus-trust` has it off, so it has\nno row, and reports about it go to `Nimbus`.\n  - what to do when private reporting is unusable.\n  - receipt and credit.\n  - safe harbor.\n- the wider in-scope list: egress-ledger bypass, signature-verification\nbypass, the renderer reaching an RCE-class method, clipper token\nminting, SQL injection.\n  - two out-of-scope items.\n\nThe stale supported-versions table (\"Phase 6\", `v1.x`) now names only\nthe latest release.\n- **`security.txt`** (served at nimbus-agent.dev): `Policy:` now points\nat `docs/SECURITY.md`.\n- **`.github/SECURITY.md`** and **`docs/README.md`** point at\n`docs/SECURITY.md`. The `awesome-nimbus` rows are gone, and the\nEcosystem section records the four archived repos.\n- **Org audits:**\n- `awesome-nimbus` is removed from `check-cla-coverage.ts` and from the\nApp-token scope of `org-drift-sweep.yml`.\n- `check-review-coverage.ts` drops `EXEMPT_REPOS`. Its only entry was\n`awesome-nimbus`, and with an empty map the \"every exemption has a\nreason\" test could not fail. A repo with nothing to review is now left\nout with a comment.\n- **`roadmap.md` § Client surfaces**, **`infrastructure-roadmap.md`**\n(the exemption note is marked superseded) and **`CHANGELOG.md`** record\nthe change.\n\n## Verification\n\n- `bun test` on the review-coverage and CLA-coverage tests: 28 pass.\n- Live runs with the owner token: `audit:review-coverage: OK (6 repos)`\nand `audit:cla-coverage: OK (6 repos)`.\n- `bun run preflight:fast` passes.\n\nThe repos are archived only after this PR is on `main`. A README note on\n`nimbus-security`, `awesome-nimbus` and `nimbus-benchmarks` lands first.\n`nimbus-connector-registry` is archived as it is: its ruleset requires\nsigned commits.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T17:59:16Z",
+          "tree_id": "3fb3db22e02e5a35fc25b99485eec99d8a82b145",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7f47724ca5984a70ca26d48176b52faf9e42cdd2"
+        },
+        "date": 1796321189185,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.67804855000085,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.23461155000078,
             "unit": "ms"
           }
         ]
