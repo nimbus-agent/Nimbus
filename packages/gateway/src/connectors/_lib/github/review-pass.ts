@@ -6,11 +6,11 @@ import {
   throwGithubRateLimitErrorIfApplicable,
 } from "../../github-rest-support.ts";
 import { nextPageUrl } from "../../link-header.ts";
-import { fetchSameOriginOnly } from "../../same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
   createReviewBudget,
   fetchPagesSameOrigin,
+  fetchReviewPage,
   type PageResult,
   REVIEW_PASS_LIMITS,
   type ReviewBudget,
@@ -41,8 +41,6 @@ import { type GithubCommentKind, upsertReview, upsertReviewComment } from "./rev
 
 const SERVICE_ID = "github";
 const PAGE_SIZE = 100;
-/** One request's deadline (headers and body), so a stalled API cannot hold a scheduler slot. */
-const REQUEST_TIMEOUT_MS = 15_000;
 const CHILD_TYPES = ["review", "review_comment"] as const;
 
 export type GithubOpenPr = {
@@ -108,34 +106,23 @@ export function decodeGithubOpenPrs(raw: unknown): GithubOpenPr[] | null {
   return newestFirst(out);
 }
 
-/** One page of a GitHub list endpoint. Errors carry the endpoint label and status, never a URL or header. */
-async function fetchGithubPage(
+/** One page of a GitHub list endpoint; the shared fetcher keeps errors free of any URL or header. */
+function fetchGithubPage(
   ctx: SyncContext,
   pat: string,
   url: string,
 ): Promise<PageResult<Record<string, unknown>>> {
-  const res = await fetchSameOriginOnly(url, {
-    method: "GET",
-    headers: buildGithubEventHeaders(pat, null),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (res.status === 401) throw new UnauthenticatedError("GitHub review pass: unauthorized (401)");
-  throwGithubRateLimitErrorIfApplicable(ctx, res, "review pass");
-  const text = await res.text();
-  if (!res.ok) throw new Error(`GitHub review pass: HTTP ${String(res.status)}`);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    throw new TypeError("GitHub review pass: invalid JSON");
-  }
-  if (!Array.isArray(parsed)) throw new TypeError("GitHub review pass: not a list");
-  const items: Record<string, unknown>[] = [];
-  for (const raw of parsed) {
-    const rec = asRecord(raw);
-    if (rec !== undefined) items.push(rec);
-  }
-  return { items, next: nextPageUrl(res.headers.get("link")) };
+  return fetchReviewPage(
+    ctx,
+    {
+      label: "GitHub review pass",
+      service: SERVICE_ID,
+      headers: buildGithubEventHeaders(pat, null),
+      checkRateLimit: (res) => throwGithubRateLimitErrorIfApplicable(ctx, res, "review pass"),
+      nextUrl: (res) => nextPageUrl(res.headers.get("link")),
+    },
+    url,
+  );
 }
 
 type Fetched = { items: Record<string, unknown>[]; complete: boolean };

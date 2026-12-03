@@ -1,6 +1,13 @@
 import type { Provider, ProviderRateLimiter } from "../../sync/rate-limiter.ts";
 import type { SyncCapabilities } from "../../sync/sync-capabilities.ts";
-import type { SyncContext } from "../../sync/types.ts";
+import {
+  RateLimitError,
+  retryAfterDateFromHeader,
+  type SyncContext,
+  UnauthenticatedError,
+} from "../../sync/types.ts";
+import { fetchSameOriginOnly } from "../same-origin-fetch.ts";
+import { asRecord } from "../unknown-record.ts";
 
 /**
  * The machinery the forge connectors' review passes share: a request budget over the rate limiter,
@@ -94,6 +101,87 @@ function sameOrigin(url: string, origin: string): boolean {
   } catch {
     return false;
   }
+}
+
+/** One request's deadline (headers and body), so a stalled API cannot hold a scheduler slot. */
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/** What differs between the forges' page fetches; everything else is {@link fetchReviewJson}'s skeleton. */
+export interface ReviewPageSpec {
+  /** Prefixes every error, e.g. `"GitLab review pass"`. Errors never carry a URL or a header. */
+  readonly label: string;
+  readonly service: Provider;
+  /** Carries the credential; sent only to the request's own origin (`fetchSameOriginOnly`). */
+  readonly headers: Record<string, string>;
+  /** A provider rate limit beyond the 429 handled here (GitHub's 403); throws when it applies. */
+  readonly checkRateLimit?: (res: Response) => void;
+  /** Called on a 404 instead of throwing; the page is then empty. */
+  readonly onNotFound?: () => void;
+  /** The page's items from the parsed body; undefined when the body is not a page. Default: a JSON array. */
+  readonly itemsOf?: (parsed: unknown) => unknown[] | undefined;
+  /** The next page's URL, from the response, the current URL and the parsed body. */
+  readonly nextUrl: (res: Response, current: string, parsed: unknown) => string | null;
+}
+
+/**
+ * One GET of a forge endpoint, up to the parsed JSON body. A transport failure (whose message can embed
+ * a stored base URL) is replaced by a fixed one; 429 penalises the limiter and throws `RateLimitError`;
+ * 401 throws `UnauthenticatedError` (ends the pass only, the isolation swallows it). Returns null after
+ * `onNotFound` ran on a 404.
+ */
+export async function fetchReviewJson(
+  ctx: Pick<SyncContext, "rateLimiter">,
+  spec: ReviewPageSpec,
+  url: string,
+): Promise<{ res: Response; parsed: unknown } | null> {
+  let res: Response;
+  try {
+    res = await fetchSameOriginOnly(url, {
+      method: "GET",
+      headers: spec.headers,
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error(`${spec.label}: request failed`);
+  }
+  if (res.status === 429) {
+    const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
+    ctx.rateLimiter.penalise(spec.service, Math.max(1000, retryAt.getTime() - Date.now()));
+    throw new RateLimitError(retryAt, `${spec.label}: rate limited (429)`);
+  }
+  if (res.status === 401) throw new UnauthenticatedError(`${spec.label}: unauthorized (401)`);
+  spec.checkRateLimit?.(res);
+  if (res.status === 404 && spec.onNotFound !== undefined) {
+    spec.onNotFound();
+    return null;
+  }
+  const text = await res.text();
+  if (!res.ok) throw new Error(`${spec.label}: HTTP ${String(res.status)}`);
+  try {
+    return { res, parsed: JSON.parse(text) as unknown };
+  } catch {
+    throw new TypeError(`${spec.label}: invalid JSON`);
+  }
+}
+
+/** One page of a forge list endpoint: its record items and the next page's URL. */
+export async function fetchReviewPage(
+  ctx: Pick<SyncContext, "rateLimiter">,
+  spec: ReviewPageSpec,
+  url: string,
+): Promise<PageResult<Record<string, unknown>>> {
+  const got = await fetchReviewJson(ctx, spec, url);
+  if (got === null) return { items: [], next: null };
+  const raw = (spec.itemsOf ?? ((p) => (Array.isArray(p) ? (p as unknown[]) : undefined)))(
+    got.parsed,
+  );
+  if (raw === undefined) throw new TypeError(`${spec.label}: not a list`);
+  const items: Record<string, unknown>[] = [];
+  for (const entry of raw) {
+    const rec = asRecord(entry);
+    if (rec !== undefined) items.push(rec);
+  }
+  return { items, next: spec.nextUrl(got.res, url, got.parsed) };
 }
 
 /** Runs the pass; any error, `RateLimitError` included, is logged and ends this pass only. */

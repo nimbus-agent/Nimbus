@@ -1,15 +1,10 @@
-import {
-  RateLimitError,
-  retryAfterDateFromHeader,
-  type SyncContext,
-  UnauthenticatedError,
-} from "../../../sync/types.ts";
+import { RateLimitError, type SyncContext, UnauthenticatedError } from "../../../sync/types.ts";
 import { nextPageUrl } from "../../link-header.ts";
-import { fetchSameOriginOnly } from "../../same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
   createReviewBudget,
   fetchPagesSameOrigin,
+  fetchReviewPage,
   type PageResult,
   REVIEW_PASS_LIMITS,
   type ReviewBudget,
@@ -47,8 +42,6 @@ import {
 
 const SERVICE_ID = "gitlab";
 const PAGE_SIZE = 100;
-/** One request's deadline (headers and body), so a stalled API cannot hold a scheduler slot. */
-const REQUEST_TIMEOUT_MS = 15_000;
 const MR_REF_RE = /^(.+)!(\d+)$/;
 
 type ListedMr = { readonly rec: Record<string, unknown>; readonly open: GitlabOpenMr };
@@ -80,52 +73,24 @@ function newestFirst(listed: ListedMr[]): ListedMr[] {
     .slice(0, GITLAB_OPEN_MR_LIMIT);
 }
 
-/**
- * One page of a GitLab list endpoint. Errors carry the endpoint label and status, never a URL or a header;
- * a transport failure (whose message can embed the Vault-stored `api_base`) is replaced by a fixed one.
- */
-async function fetchGitlabPage(
+/** One page of a GitLab list endpoint; the shared fetcher keeps errors free of any URL or header. */
+function fetchGitlabPage(
   ctx: SyncContext,
   pat: string,
   url: string,
   onNotFound?: () => void,
 ): Promise<PageResult<Record<string, unknown>>> {
-  let res: Response;
-  try {
-    res = await fetchSameOriginOnly(url, {
-      method: "GET",
+  return fetchReviewPage(
+    ctx,
+    {
+      label: "GitLab review pass",
+      service: SERVICE_ID,
       headers: { "PRIVATE-TOKEN": pat, Accept: "application/json" },
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-  } catch {
-    throw new Error("GitLab review pass: request failed");
-  }
-  if (res.status === 429) {
-    const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
-    ctx.rateLimiter.penalise(SERVICE_ID, Math.max(1000, retryAt.getTime() - Date.now()));
-    throw new RateLimitError(retryAt, "GitLab review pass: rate limited (429)");
-  }
-  // Ends the pass only (the isolation swallows it): the main sync maps no GitLab status to a credential failure.
-  if (res.status === 401) throw new UnauthenticatedError("GitLab review pass: unauthorized (401)");
-  if (res.status === 404 && onNotFound !== undefined) {
-    onNotFound();
-    return { items: [], next: null };
-  }
-  const text = await res.text();
-  if (!res.ok) throw new Error(`GitLab review pass: HTTP ${String(res.status)}`);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text) as unknown;
-  } catch {
-    throw new TypeError("GitLab review pass: invalid JSON");
-  }
-  if (!Array.isArray(parsed)) throw new TypeError("GitLab review pass: not a list");
-  const items: Record<string, unknown>[] = [];
-  for (const raw of parsed) {
-    const rec = asRecord(raw);
-    if (rec !== undefined) items.push(rec);
-  }
-  return { items, next: nextLink(res, url) };
+      nextUrl: (res, current) => nextLink(res, current),
+      ...(onNotFound === undefined ? {} : { onNotFound }),
+    },
+    url,
+  );
 }
 
 /** The `Link: rel="next"` URL, else `x-next-page` applied to the current URL. */
