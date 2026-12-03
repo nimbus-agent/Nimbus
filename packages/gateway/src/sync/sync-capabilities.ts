@@ -12,10 +12,12 @@ import {
   isChatReadMarkerService,
   setChatReadMarkerRows,
 } from "../index/chat-read-marker-store.ts";
+import { listChildItems } from "../index/item-children.ts";
 import { type ReplaceItemSetOptions, replaceItemSetRows } from "../index/item-set-store.ts";
 import {
   type BodyRow,
   countIndexedItems,
+  deleteItemByPrimaryKey,
   deleteItemByServiceExternal,
   type ItemBodyFetchState,
   indexedItemExists,
@@ -139,6 +141,20 @@ export interface SyncCapabilities<S extends ConnectorServiceId = ConnectorServic
   deleteItem(service: string, externalId: string): void;
   /** How many indexed items a service has of one type. Replaces a raw COUNT(*) in iac-sync. */
   countItems(service: string, type: string): number;
+  /**
+   * The bound service's direct children of `parentId` with one of `types` (reviews and comments of a
+   * pull request). Scoped to the bound service: another service's rows are never listed.
+   */
+  listChildItems(
+    parentId: string,
+    types: readonly string[],
+  ): { id: string; externalId: string; type: string }[];
+  /**
+   * Deletes one item by id, with its children and full FTS/graph/history cleanup. THROWS for an id
+   * whose row belongs to another service than the bound one (like `replaceWorkSnapshot`'s refusals);
+   * an id that does not exist is a no-op.
+   */
+  deleteItemById(id: string): void;
   /** Whether an item id is already indexed. Replaces a raw SELECT 1 in zoom-sync. */
   itemExists(itemId: string): boolean;
   /** Raw `metadata` JSON for one item. Parsing stays with the caller, as it is today. */
@@ -318,6 +334,17 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
     deleteItem: (service, externalId) => {
       deleteItemByServiceExternal(deps.db, service, externalId);
     },
+    listChildItems: (parentId, types) => listChildItems(deps.db, serviceId, parentId, types),
+    deleteItemById: (id) => {
+      const row = deps.db.query("SELECT service FROM item WHERE id = ?").get(id) as {
+        service: string;
+      } | null;
+      if (row === null) return;
+      if (row.service !== serviceId) {
+        throw new Error(`deleteItemById refuses an item that does not belong to "${serviceId}".`);
+      }
+      deleteItemByPrimaryKey(deps.db, id);
+    },
     countItems: (service, type) => countIndexedItems(deps.db, service, type),
     itemExists: (itemId) => indexedItemExists(deps.db, itemId),
     itemMetadata: (itemId) => selectItemMetadataJson(deps.db, itemId),
@@ -431,6 +458,8 @@ export function unboundSyncCapabilities(): SyncCapabilities {
     scopedVaultView: () => refuse("scopedVaultView"),
     accessToken: () => refuse("accessToken"),
     deleteItem: () => refuse("deleteItem"),
+    listChildItems: () => refuse("listChildItems"),
+    deleteItemById: () => refuse("deleteItemById"),
     countItems: () => refuse("countItems"),
     itemExists: () => refuse("itemExists"),
     itemMetadata: () => refuse("itemMetadata"),
