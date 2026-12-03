@@ -418,6 +418,7 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | S4 | Autonomous Agent — connector write-enablement (Phase 9.7), standing approvals, scheduled workflows, the morning briefing and the incident engine (Phase 10), the On-Call Copilot (Phase 17) and the agent door (Phase 28) | ✅ Complete (2026-11-26) |
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
 | 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
+| 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind | Planned (proposed 2026-12-02) |
 | 9 | Desktop Distribution (*ships `desktop-v0.1.0`* Tauri signed installers + auto-update) | Planned |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
 | 12 | Security Engineering | Planned |
