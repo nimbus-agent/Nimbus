@@ -288,6 +288,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // exemption is a reviewed fact about this file, not an inference from its name alone.
   { kind: "exact", path: "packages/gateway/src/computer-use/cu-types.ts" },
   { kind: "exact", path: "packages/gateway/src/ipc/workflow-invoke.ts" },
+  // ipc-client/index.ts: type-only re-exports of the transport (IPC secrets S1); every CLI
+  // connection is a ProvingIpcClient. Guardian header on the file forbids runtime exports.
+  { kind: "exact", path: "packages/cli/src/ipc-client/index.ts" },
   { kind: "exact", path: "packages/gateway/src/connectors/mapped-row.ts" },
   { kind: "exact", path: "packages/gateway/src/ipc/connector-rpc-handlers/context.ts" },
   { kind: "exact", path: "packages/gateway/src/connectors/lazy-mesh/slot.ts" },

@@ -1,9 +1,8 @@
 import { render as inkRender } from "ink";
-
-import { IPCClient } from "../ipc-client/index.ts";
 import { createCliFileLogger } from "../lib/cli-logger.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { App } from "../tui/App.tsx";
 import { currentFallbackEnv, detectFallbackReason } from "../tui/detect-fallback.ts";
@@ -40,7 +39,7 @@ export async function runTui(args: string[]): Promise<void> {
   }
 
   const { logger } = await createCliFileLogger(paths);
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
 
   const historyPath = `${paths.dataDir}/tui-query-history.json`;

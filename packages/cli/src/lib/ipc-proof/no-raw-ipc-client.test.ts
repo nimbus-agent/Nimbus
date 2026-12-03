@@ -26,8 +26,8 @@ function sourceFiles(dir: string): string[] {
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...sourceFiles(p));
     else if (
-      e.name.endsWith(".ts") &&
-      !e.name.endsWith(".test.ts") &&
+      /\.tsx?$/.test(e.name) &&
+      !/\.test\.tsx?$/.test(e.name) &&
       !e.name.endsWith(".test-support.ts")
     ) {
       out.push(p);
@@ -87,6 +87,8 @@ describe("no raw gateway client in the CLI", () => {
     const files = sourceFiles(CLI_SRC).map((f) => relative(CLI_SRC, f).replaceAll("\\", "/"));
     expect(files).toContain("lib/rpc-timeouts.ts");
     expect(files).toContain("mcp/adapter.ts");
+    // A .tsx source is a source too: the Ink TUI connects to the gateway.
+    expect(files).toContain("commands/tui.tsx");
     expect(files.length).toBeGreaterThan(100);
   });
 });
