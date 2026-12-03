@@ -225,6 +225,8 @@ Steps:
 
 ### Task 4: Approvals and the captures action branches
 
+> **Superseded in execution.** The final review found that notes land `live` and are never `proposed`, so this task's action-only check let `editor` decide the agent's decision, term and link proposals. What shipped, and what the spec (§4) now requires: `CAPTURE_DECIDER_BY_KIND` (`cli`, `ui`, `unknown`) with `requireCaptureDecider(caller)`, called in `acceptCapture`, `rejectCapture`, `revokeCapture` and `purgeCapture` for EVERY row kind, right after the owner-role check and before any store read, claim or state write; `editor` keeps `captures.list` and `captures.get`. The tests refuse `editor` accept and reject on a proposed decision and revoke and purge on a decided row, each with a state check and a `cli` control. `ACTION_DECIDER_BY_KIND` / `requireActionDecider` and the "editor still accepts and rejects a note capture" test below are the pre-review wording and must not be implemented.
+
 **Files:**
 
 - Modify:
