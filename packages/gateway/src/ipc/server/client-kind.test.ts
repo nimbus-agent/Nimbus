@@ -43,11 +43,11 @@ test("a socket client CANNOT declare itself http", () => {
   expect(s.get("c1")).toBe("unknown");
 });
 
-test("the declarable kinds are exactly cli, mcp and ui", () => {
+test("the declarable kinds are exactly cli, mcp, ui and editor", () => {
   // Pins the whole set, not just the http exclusion: a future kind added to RECOGNISED without a
   // decision would otherwise slip in silently.
   const s = new ClientKindStore();
-  for (const kind of ["cli", "mcp", "ui"] as const) {
+  for (const kind of ["cli", "mcp", "ui", "editor"] as const) {
     expect(new ClientKindStore().declare("x", kind)).toBe(kind);
   }
   expect(s.declare("c2", "http")).toBe("unknown");

@@ -495,6 +495,7 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     expect({ ...COMPUTER_USE_OFFER_BY_KIND }).toEqual({
       cli: true,
       ui: false,
+      editor: false,
       unknown: false,
       mcp: false,
       http: false,
@@ -505,8 +506,7 @@ describe("I35 — computer-use actuation only inside an approved envelope", () =
     const runAsk = stripComments(await read("packages/gateway/src/engine/run-ask.ts"));
     const at = runAsk.indexOf("function bindComputerUseIfOwner(");
     const bind = runAsk.slice(at, runAsk.indexOf("\n}\n", at));
-    // A turn that NAMED a session drives it or fails explicitly (never a silent answer without it).
-    expect(bind).toContain("delete store.computerUse");
+    expect(bind).toContain("delete store.computerUse"); // a NAMED session is driven or fails loudly
     expect(bind).toContain("if (p.offerComputerUse !== true) {");
     expect(bind).toContain("if (isDemo(p)) throw new ComputerUseTurnError(");
     expect(bind).toContain("COMPUTER_USE_TURN_REFUSALS.notOpen");

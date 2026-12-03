@@ -8,6 +8,7 @@ describe("CAPTURE_ROLE_BY_KIND", () => {
       mcp: "submit",
       cli: "owner",
       ui: "owner",
+      editor: "owner",
       unknown: "owner",
       http: "refuse",
       chatops: "refuse",

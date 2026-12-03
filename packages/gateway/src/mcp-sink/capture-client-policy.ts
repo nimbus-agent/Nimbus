@@ -13,6 +13,8 @@ export const CAPTURE_ROLE_BY_KIND: Readonly<Record<ClientKind, CaptureRole>> = {
   mcp: "submit",
   cli: "owner",
   ui: "owner",
+  // `unknown` is `owner` today; approving actions is cut separately, in the action branches (I63).
+  editor: "owner",
   unknown: "owner",
   http: "refuse",
   chatops: "refuse",
@@ -31,6 +33,8 @@ export const APPROVER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   mcp: false,
   cli: true,
   ui: true,
+  // The product rule: the editor shows proposals read-only; approval stays at the terminal (I63).
+  editor: false,
   unknown: false,
   http: false,
   chatops: false,

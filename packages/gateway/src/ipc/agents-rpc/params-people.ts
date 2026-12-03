@@ -65,6 +65,8 @@ export function requireStandupParams(params: unknown): { sinceMs?: number } {
 const OWNER_SCOPED_ONCALL_ALLOWED: Readonly<Record<ClientKind, boolean>> = Object.freeze({
   cli: true,
   ui: true,
+  // `unknown` is true, and the editor loses nothing by declaring (I63).
+  editor: true,
   unknown: true,
   fleet: true,
   // false, not true: the push runner ALWAYS names `incidentId`, so this entry is never consulted on
