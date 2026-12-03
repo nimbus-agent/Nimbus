@@ -1,13 +1,13 @@
+use crate::bridge_proof::{self, fail_pending, PendingMap};
 use crate::gateway_endpoint::{connect_name, current_os, resolve_endpoint};
 use interprocess::local_socket::tokio::{prelude::*, Stream};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
-use tokio::sync::{mpsc, oneshot, Mutex};
+use tokio::sync::mpsc;
 use tokio::time::sleep;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
@@ -298,23 +298,7 @@ pub fn is_global_broadcast_method(method: &str) -> bool {
     GLOBAL_BROADCAST_METHODS.contains(&method)
 }
 
-type PendingMap = Arc<Mutex<HashMap<String, oneshot::Sender<Result<Value, Value>>>>>;
-
-pub struct BridgeState {
-    pub(crate) write_tx: Arc<Mutex<Option<mpsc::Sender<Vec<u8>>>>>,
-    pub(crate) pending: PendingMap,
-    pub(crate) next_id: Arc<Mutex<u64>>,
-}
-
-impl BridgeState {
-    pub fn new() -> Self {
-        Self {
-            write_tx: Arc::new(Mutex::new(None)),
-            pending: Arc::new(Mutex::new(HashMap::new())),
-            next_id: Arc::new(Mutex::new(0)),
-        }
-    }
-}
+pub use crate::bridge_proof::BridgeState;
 
 pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
     let mut attempt: u32 = 0;
@@ -333,20 +317,23 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
             Ok(stream) => {
                 attempt = 0;
                 let (read_half, write_half) = tokio::io::split(stream);
-                let write_tx = state.write_tx.clone();
+                // A new generation per connection: nothing proven on the last one carries over.
+                let drop_conn = Arc::new(tokio::sync::Notify::new());
+                let (st, key_path, dc) = (state.clone(), endpoint.key_path, drop_conn.clone());
                 let rx = open_connection_writer(|tx| async move {
-                    *write_tx.lock().await = Some(tx);
+                    st.install_conn(tx, key_path, dc).await;
                 })
                 .await;
                 let _ = app.emit("gateway://connection-state", "connected");
-                let pending = state.pending.clone();
-                let app_cloned = app.clone();
                 let reader = BufReader::new(read_half);
                 let writer_task = tokio::spawn(run_write_loop(write_half, rx));
-                run_read_loop(reader, pending, app_cloned).await;
+                // A failed proof can drop the connection; the read loop alone would stay parked.
+                tokio::select! {
+                    () = run_read_loop(reader, state.pending.clone(), app.clone()) => {}
+                    () = drop_conn.notified() => {}
+                }
                 writer_task.abort();
-                let mut w = state.write_tx.lock().await;
-                *w = None;
+                state.clear_conn().await;
             }
             Err(_err) => {}
         }
@@ -399,10 +386,7 @@ where
             let _ = app.emit("gateway://notification", msg);
         }
     }
-    let mut map = pending.lock().await;
-    for (_id, tx) in map.drain() {
-        let _ = tx.send(Err(Value::String("ERR_GATEWAY_OFFLINE".into())));
-    }
+    fail_pending(&pending).await;
 }
 
 #[tauri::command]
@@ -414,53 +398,8 @@ pub async fn rpc_call(
     if !is_method_allowed(&method) {
         return Err(format!("ERR_METHOD_NOT_ALLOWED:{method}"));
     }
-    let tx = {
-        let guard = state.write_tx.lock().await;
-        guard
-            .as_ref()
-            .ok_or_else(|| "ERR_GATEWAY_OFFLINE".to_string())?
-            .clone()
-    };
-
-    let mut id_guard = state.next_id.lock().await;
-    *id_guard = id_guard.wrapping_add(1);
-    let id = format!("r{}", *id_guard);
-    drop(id_guard);
-
-    let frame = json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "method": method,
-        "params": if params.is_null() { Value::Null } else { params },
-    });
-    let mut line = frame.to_string();
-    line.push('\n');
-
-    let (resp_tx, resp_rx) = oneshot::channel();
-    state.pending.lock().await.insert(id.clone(), resp_tx);
-
-    if tx.send(line.into_bytes()).await.is_err() {
-        state.pending.lock().await.remove(&id);
-        return Err("ERR_GATEWAY_OFFLINE".into());
-    }
-
-    if is_no_timeout_method(&method) {
-        match resp_rx.await {
-            Ok(Ok(v)) => Ok(v),
-            Ok(Err(e)) => Err(e.to_string()),
-            Err(_) => Err("ERR_GATEWAY_OFFLINE".into()),
-        }
-    } else {
-        match tokio::time::timeout(DEFAULT_RPC_TIMEOUT, resp_rx).await {
-            Ok(Ok(Ok(v))) => Ok(v),
-            Ok(Ok(Err(e))) => Err(e.to_string()),
-            Ok(Err(_)) => Err("ERR_GATEWAY_OFFLINE".into()),
-            Err(_elapsed) => {
-                state.pending.lock().await.remove(&id);
-                Err("ERR_TIMEOUT".into())
-            }
-        }
-    }
+    let timeout = (!is_no_timeout_method(&method)).then_some(DEFAULT_RPC_TIMEOUT);
+    bridge_proof::call(&state, &method, params, timeout).await
 }
 
 #[cfg(test)]

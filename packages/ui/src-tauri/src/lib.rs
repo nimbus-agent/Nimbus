@@ -1,8 +1,7 @@
+mod bridge_proof;
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;
-// Consumed by the bridge in IPC secrets S2 Task 3, which removes this allow.
-#[allow(dead_code)]
 mod ipc_proof;
 mod quick_query;
 mod tray;
@@ -73,11 +72,7 @@ pub fn run() {
 
             let handle = app.handle().clone();
             let state = handle.state::<BridgeState>();
-            let bridge_for_task = BridgeState {
-                write_tx: state.write_tx.clone(),
-                pending: state.pending.clone(),
-                next_id: state.next_id.clone(),
-            };
+            let bridge_for_task = state.inner().clone();
             tauri::async_runtime::spawn(async move {
                 connect_and_run(handle, bridge_for_task).await;
             });
