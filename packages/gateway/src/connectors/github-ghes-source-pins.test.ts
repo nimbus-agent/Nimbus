@@ -85,7 +85,10 @@ describe("GHES source pins", () => {
     expect(enrich).toContain("url LIKE ? ESCAPE");
     const files = functionBody(read("prfiles/pr-file-fetch.ts"), "selectPrFileCandidates");
     expect(files).toContain("i.url LIKE");
-    const repos = functionBody(read("index/item-store.ts"), "listDistinctMetadataValuesForOrigin");
+    const repos = functionBody(
+      read("index/item-metadata-values.ts"),
+      "listDistinctMetadataValuesForOrigin",
+    );
     expect(repos).toContain("url LIKE ? ESCAPE");
   });
 

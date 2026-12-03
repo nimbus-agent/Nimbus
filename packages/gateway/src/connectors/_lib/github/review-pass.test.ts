@@ -1,174 +1,33 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
-import {
-  boundTestCapabilities,
-  createMemoryIndexDb,
-  createStubVault,
-  silentSyncContextExtras,
-} from "../../connector-sync-test-helpers.ts";
 import { createGithubSyncable } from "../../github-sync.ts";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "../../nimbus-json-cursor.ts";
+import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
+import {
+  child,
+  cursor,
+  ENSURE_MCP,
+  h,
+  installStubbedFetch,
+  json,
+  metaOf,
+  PREFIX,
+  plentifulLimiter,
+  prHit,
+  rateLimited,
+  review,
+  reviewCalls,
+  route,
+  setup,
+  withCursor,
+} from "./__fixtures__/review-pass-harness.ts";
 
 /**
  * The GitHub review pass (Phase 8.5 slice 3, "Reviews you receive"), driven through the real syncable with
- * a stubbed `fetch`, in the style of `github-sync.snapshot.test.ts`.
+ * a stubbed `fetch` (`__fixtures__/review-pass-harness.ts`).
  */
 
-const PREFIX = "nimbus-ghub1:";
-const API = "https://api.github.com";
-const AUTHORED = "is:open is:pr author:@me";
-const ENSURE_MCP = { ensureGithubMcpRunning: async (): Promise<void> => {} };
-
-type Call = { url: string; method: string; redirect: string | undefined };
-const realFetch = globalThis.fetch;
-let calls: Call[] = [];
-let handler: (url: string) => Response;
-
-beforeEach(() => {
-  calls = [];
-  handler = () => json([]);
-  globalThis.fetch = ((input: unknown, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : String(input);
-    calls.push({ url, method: init?.method ?? "GET", redirect: init?.redirect });
-    return Promise.resolve(handler(url));
-  }) as unknown as typeof fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-function rateLimited(): Response {
-  return new Response("limit", { status: 403, headers: { "x-ratelimit-remaining": "0" } });
-}
-
-function json(body: unknown, headers: Record<string, string> = {}): Response {
-  return new Response(JSON.stringify(body), { status: 200, headers });
-}
-
-/** A limiter that never runs dry, so the budget's own caps are what a test sees. */
-function plentifulLimiter(): ProviderRateLimiter {
-  const l = new ProviderRateLimiter();
-  l.acquire = async () => {};
-  l.tryAcquire = async () => true;
-  return l;
-}
-
-function setup(limiter: ProviderRateLimiter = plentifulLimiter()) {
-  const db = createMemoryIndexDb();
-  const vault = createStubVault({ "github.pat": "pat-secret-value" });
-  const warns: string[] = [];
-  const extras = silentSyncContextExtras();
-  const ctx = {
-    db,
-    vault,
-    ...extras,
-    rateLimiter: limiter,
-    ...boundTestCapabilities(db, vault, "github"),
-    logger: {
-      info: () => {},
-      debug: () => {},
-      error: () => {},
-      warn: (obj: unknown, msg?: string) => warns.push(JSON.stringify(obj) + String(msg)),
-    },
-  } as unknown as Parameters<ReturnType<typeof createGithubSyncable>["sync"]>[0];
-  return { db, ctx, warns };
-}
-
-function prHit(num: number, updatedAt = "2026-11-02T00:00:00Z"): Record<string, unknown> {
-  return {
-    number: num,
-    title: `pr ${String(num)}`,
-    html_url: `https://github.com/o/r/pull/${String(num)}`,
-    state: "open",
-    repository_url: `${API}/repos/o/r`,
-    user: { login: "octo" },
-    created_at: "2026-11-01T00:00:00Z",
-    updated_at: updatedAt,
-    pull_request: { url: "x" },
-    draft: false,
-    labels: [],
-  };
-}
-
-type Endpoints = {
-  reviews?: (n: number, url: string) => Response;
-  inline?: (n: number, url: string) => Response;
-  convo?: (n: number, url: string) => Response;
-  search?: () => Response;
-};
-
-/** Events -> `[]`; authored_open -> `prs`; other searches empty; the three review endpoints per PR. */
-function route(prs: Array<Record<string, unknown>>, e: Endpoints = {}): void {
-  handler = (url) => {
-    const u = new URL(url);
-    if (u.pathname === "/search/issues") {
-      if (u.searchParams.get("q") !== AUTHORED) return json({ total_count: 0, items: [] });
-      return (
-        e.search?.() ?? json({ total_count: prs.length, incomplete_results: false, items: prs })
-      );
-    }
-    const m = /^\/repos\/o\/r\/(pulls|issues)\/(\d+)\/(reviews|comments)$/.exec(u.pathname);
-    if (m !== null) {
-      const n = Number(m[2]);
-      if (m[3] === "reviews") return e.reviews?.(n, url) ?? json([]);
-      if (m[1] === "pulls") return e.inline?.(n, url) ?? json([]);
-      return e.convo?.(n, url) ?? json([]);
-    }
-    return json([], { etag: '"e"' });
-  };
-}
-
-const reviewCalls = (): Call[] =>
-  calls.filter((c) => /\/(pulls|issues)\/\d+\/(reviews|comments)/.test(c.url));
-
-function cursor(extra: Record<string, unknown> = {}): string {
-  return encodeNimbusJsonCursor(PREFIX, { etag: null, login: "octo", ...extra });
-}
-
-/** Re-encodes a returned cursor with some fields replaced (to make the pass or the snapshot due again). */
-function withCursor(raw: string | null, patch: Record<string, unknown>): string {
-  return encodeNimbusJsonCursor(PREFIX, { ...decodeNimbusJsonCursorObject(raw, PREFIX), ...patch });
-}
-
-type Row = {
-  id: string;
-  type: string;
-  external_id: string;
-  author_id: string | null;
-  body_preview: string;
-  modified_at: number;
-  resolve_key: string | null;
-  parent_item_id: string | null;
-  metadata: string;
-};
-
-function child(db: ReturnType<typeof createMemoryIndexDb>, externalId: string): Row | null {
-  return db
-    .query(
-      "SELECT id, type, external_id, author_id, body_preview, modified_at, resolve_key, parent_item_id, metadata FROM item WHERE service = 'github' AND external_id = ?",
-    )
-    .get(externalId) as Row | null;
-}
-
-const metaOf = (r: Row | null): Record<string, unknown> =>
-  JSON.parse(r?.metadata ?? "{}") as Record<string, unknown>;
-
-const review = (
-  id: number,
-  state: string,
-  login = "alice",
-  extra: Record<string, unknown> = {},
-) => ({
-  id,
-  state,
-  body: `review ${String(id)}`,
-  html_url: `https://github.com/o/r/pull/9#pullrequestreview-${String(id)}`,
-  submitted_at: "2026-11-03T10:00:00Z",
-  user: { login },
-  ...extra,
-});
+installStubbedFetch();
 
 describe("the GitHub review pass", () => {
   test("received reviews are indexed as review rows under their pull request", async () => {
@@ -327,24 +186,24 @@ describe("the GitHub review pass", () => {
     expect(typeof decodeNimbusJsonCursorObject(r1.cursor, PREFIX)?.["reviewsAt"]).toBe("number");
 
     // Inside the interval: no review request.
-    calls = [];
+    h.calls = [];
     const r2 = await createGithubSyncable(ENSURE_MCP).sync(first.ctx, r1.cursor);
     expect(reviewCalls()).toHaveLength(0);
 
     // Both due, but the first snapshot search is rate limited: the snapshot stops, the limiter is
     // penalised, and the pass cannot start this tick, so it does not stamp an attempt.
-    calls = [];
+    h.calls = [];
     first.ctx.rateLimiter = new ProviderRateLimiter();
     route([prHit(9)]);
-    handler = (
+    h.handler = (
       (prev) => (url: string) =>
         url.includes("/search/issues") ? rateLimited() : prev(url)
-    )(handler);
+    )(h.handler);
     const r3 = await createGithubSyncable(ENSURE_MCP).sync(
       first.ctx,
       withCursor(r2.cursor, { snapAt: null, reviewsAt: null }),
     );
-    expect(calls.filter((c) => c.url.includes("/search/issues"))).toHaveLength(1);
+    expect(h.calls.filter((c) => c.url.includes("/search/issues"))).toHaveLength(1);
     expect(reviewCalls()).toHaveLength(0);
     const rec3 = decodeNimbusJsonCursorObject(r3.cursor, PREFIX);
     expect(rec3?.["reviewsAt"]).toBeUndefined();
@@ -352,11 +211,11 @@ describe("the GitHub review pass", () => {
 
     // The next tick (the penalty over): the snapshot is not due, but the pass is, and it runs on the
     // open set the cursor kept from the last authored_open search.
-    calls = [];
+    h.calls = [];
     route([prHit(9)]);
     first.ctx.rateLimiter = plentifulLimiter();
     const r4 = await createGithubSyncable(ENSURE_MCP).sync(first.ctx, r3.cursor);
-    expect(calls.filter((c) => c.url.includes("/search/issues"))).toHaveLength(0);
+    expect(h.calls.filter((c) => c.url.includes("/search/issues"))).toHaveLength(0);
     expect(reviewCalls()).toHaveLength(3);
     expect(typeof decodeNimbusJsonCursorObject(r4.cursor, PREFIX)?.["reviewsAt"]).toBe("number");
   });
@@ -370,7 +229,7 @@ describe("the GitHub review pass", () => {
 
     // Comment 22 is gone upstream, but the conversation endpoint keeps answering with a next page,
     // so the fetch stops on the page cap: truncated, nothing is deleted.
-    calls = [];
+    h.calls = [];
     route([prHit(9)], {
       convo: (_n, url) =>
         json([c(21)], {
@@ -391,12 +250,12 @@ describe("the GitHub review pass", () => {
           link: '<https://evil.example/repos/o/r/issues/9/comments?page=2>; rel="next"',
         }),
     });
-    calls = [];
+    h.calls = [];
     const r3 = await createGithubSyncable(ENSURE_MCP).sync(
       ctx,
       withCursor(r2.cursor, { reviewsAt: null }),
     );
-    expect(calls.some((x) => x.url.includes("evil.example"))).toBe(false);
+    expect(h.calls.some((x) => x.url.includes("evil.example"))).toBe(false);
     expect(child(db, "o/r#9#comment-22")).not.toBeNull();
 
     // A full fetch without it deletes it; the PR row itself stays.

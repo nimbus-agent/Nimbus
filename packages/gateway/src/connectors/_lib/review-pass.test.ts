@@ -5,6 +5,7 @@ import {
   fetchPagesSameOrigin,
   REVIEW_PASS_LIMITS,
   reconcileChildren,
+  reviewPassOrder,
   runReviewPassIsolated,
 } from "./review-pass.ts";
 
@@ -127,5 +128,42 @@ describe("reconcileChildren", () => {
     };
     reconcileChildren(caps, "s:pr", new Set(["a"]), ["review"]);
     expect(deleted).toEqual(["s:b"]);
+  });
+});
+
+describe("reviewPassOrder", () => {
+  const pr = (id: string, updatedAtMs: number, fetchedAtMs: number | null) => ({
+    id,
+    updatedAtMs,
+    fetchedAtMs,
+  });
+  const ids = (xs: ReadonlyArray<{ id: string }>) => xs.map((x) => x.id);
+
+  test("never-fetched and updated-since-fetch come first, newest first", () => {
+    const out = reviewPassOrder([
+      pr("fresh-old", 100, 500),
+      pr("never", 200, null),
+      pr("updated", 900, 300),
+      pr("never-newer", 950, null),
+    ]);
+    expect(ids(out)).toEqual(["never-newer", "updated", "never", "fresh-old"]);
+  });
+
+  test("the unchanged rest rotate, the longest since a full fetch first, and none is skipped", () => {
+    const out = reviewPassOrder([
+      pr("recent", 50, 900),
+      pr("long-ago", 60, 100),
+      pr("mid", 70, 500),
+    ]);
+    expect(ids(out)).toEqual(["long-ago", "mid", "recent"]);
+  });
+
+  test("a PR updated exactly at its fetch time counts as fetched; ties keep input order", () => {
+    const out = reviewPassOrder([pr("a", 100, 100), pr("b", 100, 100), pr("c", 100, null)]);
+    expect(ids(out)).toEqual(["c", "a", "b"]);
+  });
+
+  test("an empty set orders to empty", () => {
+    expect(reviewPassOrder([])).toEqual([]);
   });
 });

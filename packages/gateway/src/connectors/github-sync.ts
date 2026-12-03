@@ -880,15 +880,15 @@ async function runSnapshotsAndReviews(
     intervalMs,
     timeoutMs,
   );
-  const openPrs = snap.openPrs ?? prev?.openPrs ?? null;
-  const reviewsAt = await runGithubReviewPass(ctx, {
+  const pass = await runGithubReviewPass(ctx, {
     pat,
     restRoot: base.restRoot,
-    openPrs,
+    freshOpenPrs: snap.openPrs,
+    storedOpenPrs: prev?.openPrs ?? null,
     prevReviewsAt: prev?.reviewsAt ?? null,
     intervalMs,
   });
-  return { snapAt: snap.snapAt, reviewsAt, openPrs };
+  return { snapAt: snap.snapAt, ...pass };
 }
 
 async function syncGithubUserEvents(

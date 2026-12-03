@@ -108,3 +108,30 @@ export function reconcileChildren(
     if (!keptExternalIds.has(child.externalId)) caps.deleteItemById(child.id);
   }
 }
+
+/** What {@link reviewPassOrder} needs of an open pull request. */
+export interface ReviewPassCandidate {
+  /** The forge's last-updated time of the pull request. */
+  readonly updatedAtMs: number;
+  /** When every fetch for it last completed untruncated; null when that never happened. */
+  readonly fetchedAtMs: number | null;
+}
+
+/**
+ * The order a pass visits the open set in, so a budget that covers only a few pull requests per pass still
+ * reaches every one of them over successive passes:
+ *
+ * 1. pull requests never fully fetched, or updated since they were (`updatedAtMs > fetchedAtMs`), newest first;
+ * 2. then every other one, the longest since its last full fetch first.
+ *
+ * Unchanged pull requests are not skipped: on GitLab and Bitbucket a verdict need not bump the pull request's
+ * updated time, so each must still come round. Ties keep the input order.
+ */
+export function reviewPassOrder<T extends ReviewPassCandidate>(prs: readonly T[]): T[] {
+  const stale = (p: T): boolean => p.fetchedAtMs === null || p.updatedAtMs > p.fetchedAtMs;
+  const first = prs.filter(stale).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  const rest = prs
+    .filter((p) => !stale(p))
+    .sort((a, b) => (a.fetchedAtMs ?? 0) - (b.fetchedAtMs ?? 0));
+  return [...first, ...rest];
+}

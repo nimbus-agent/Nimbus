@@ -15,6 +15,7 @@ import {
   REVIEW_PASS_LIMITS,
   type ReviewBudget,
   reconcileChildren,
+  reviewPassOrder,
   runReviewPassIsolated,
 } from "../review-pass.ts";
 import { snapshotDue } from "../work-snapshot-run.ts";
@@ -47,6 +48,8 @@ export type GithubOpenPr = {
   readonly repo: string;
   readonly number: number;
   readonly updatedAtMs: number;
+  /** When all three fetches for it last completed untruncated (`reviewPassOrder`); null = never. */
+  readonly fetchedAtMs: number | null;
 };
 
 function newestFirst(prs: GithubOpenPr[]): GithubOpenPr[] {
@@ -69,14 +72,21 @@ export function githubOpenPrsFromHits(items: readonly unknown[]): GithubOpenPr[]
     const number = numberField(hit, "number");
     if (repo === undefined || number === undefined) continue;
     const updated = Date.parse(stringField(hit, "updated_at") ?? "");
-    out.push({ repo, number, updatedAtMs: Number.isFinite(updated) ? updated : 0 });
+    out.push({
+      repo,
+      number,
+      updatedAtMs: Number.isFinite(updated) ? updated : 0,
+      fetchedAtMs: null,
+    });
   }
   return newestFirst(out);
 }
 
-/** The cursor form: `[repo, number, updatedAtMs]` tuples. */
-export function encodeGithubOpenPrs(prs: readonly GithubOpenPr[]): Array<[string, number, number]> {
-  return prs.map((p) => [p.repo, p.number, p.updatedAtMs]);
+/** The cursor form: `[repo, number, updatedAtMs, fetchedAtMs]` tuples. */
+export function encodeGithubOpenPrs(
+  prs: readonly GithubOpenPr[],
+): Array<[string, number, number, number | null]> {
+  return prs.map((p) => [p.repo, p.number, p.updatedAtMs, p.fetchedAtMs]);
 }
 
 /** The cursor's open set, or null when it has none (never captured, or unreadable). */
@@ -85,11 +95,14 @@ export function decodeGithubOpenPrs(raw: unknown): GithubOpenPr[] | null {
   const out: GithubOpenPr[] = [];
   for (const t of raw) {
     if (!Array.isArray(t)) continue;
-    const [repo, number, updatedAtMs] = t as unknown[];
+    const [repo, number, updatedAtMs, fetchedRaw] = t as unknown[];
     if (typeof repo !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repo)) continue;
     if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) continue;
     if (typeof updatedAtMs !== "number" || !Number.isFinite(updatedAtMs)) continue;
-    out.push({ repo, number, updatedAtMs });
+    // Absent (a cursor written before this field), null, or not a finite time: never fetched.
+    const fetchedAtMs =
+      typeof fetchedRaw === "number" && Number.isFinite(fetchedRaw) ? fetchedRaw : null;
+    out.push({ repo, number, updatedAtMs, fetchedAtMs });
   }
   return newestFirst(out);
 }
@@ -144,14 +157,17 @@ function trackingBudget(inner: ReviewBudget): ReviewBudget & { readonly dry: boo
 
 type Fetched = { items: Record<string, unknown>[]; complete: boolean };
 
-/** Fetches and writes one pull request's reviews and comments; reconciles them when all three completed. */
+/**
+ * Fetches and writes one pull request's reviews and comments; reconciles them when all three completed.
+ * Returns whether they all did (the caller then stamps the pull request's `fetchedAtMs`).
+ */
 async function passOnePr(
   ctx: SyncContext,
   pat: string,
   restRoot: string,
   pr: GithubOpenPr,
   budget: ReviewBudget,
-): Promise<void> {
+): Promise<boolean> {
   const parentId = itemPrimaryKey(SERVICE_ID, githubPrExternalId(pr.repo, pr.number));
   const n = String(pr.number);
   const q = `?per_page=${String(PAGE_SIZE)}`;
@@ -167,6 +183,7 @@ async function passOnePr(
   const convo = await pages(`issues/${n}/comments`);
   const now = Date.now();
   const kept = new Set<string>();
+  const complete = reviews.complete && inline.complete && convo.complete;
   ctx.writeBatch(() => {
     for (const r of reviews.items) {
       const id = numberField(r, "id");
@@ -184,40 +201,67 @@ async function passOnePr(
         if (ext !== undefined) kept.add(ext);
       }
     }
-    if (reviews.complete && inline.complete && convo.complete) {
-      reconcileChildren(ctx, parentId, kept, CHILD_TYPES);
-    }
+    if (complete) reconcileChildren(ctx, parentId, kept, CHILD_TYPES);
   });
+  return complete;
 }
 
 export type GithubReviewPassInput = {
   readonly pat: string;
   readonly restRoot: string;
-  /** The open set: this tick's `authored_open` hits, else the cursor's; null when never captured. */
-  readonly openPrs: readonly GithubOpenPr[] | null;
+  /** This tick's `authored_open` hits, when that search completed (their `fetchedAtMs` is not known). */
+  readonly freshOpenPrs: readonly GithubOpenPr[] | undefined;
+  /** The cursor's open set, with each pull request's `fetchedAtMs`; null when never captured. */
+  readonly storedOpenPrs: readonly GithubOpenPr[] | null;
   readonly prevReviewsAt: number | null;
   readonly intervalMs: number;
 };
 
-/** Runs the pass when due; returns the cursor's next `reviewsAt` (unchanged when the pass did not start). */
+export type GithubReviewPassResult = {
+  /** The cursor's next `reviewsAt`: unchanged when the pass did not start. */
+  readonly reviewsAt: number | null;
+  /** The cursor's next open set, each pull request's `fetchedAtMs` carried or freshly stamped. */
+  readonly openPrs: GithubOpenPr[] | null;
+};
+
+/** The fresh hits with each one's `fetchedAtMs` carried from the cursor; the cursor's set when none. */
+function currentOpenSet(input: GithubReviewPassInput): GithubOpenPr[] | null {
+  if (input.freshOpenPrs === undefined) return input.storedOpenPrs?.slice() ?? null;
+  const fetched = new Map(
+    (input.storedOpenPrs ?? []).map((p) => [`${p.repo}#${String(p.number)}`, p.fetchedAtMs]),
+  );
+  return input.freshOpenPrs.map((p) => ({
+    ...p,
+    fetchedAtMs: fetched.get(`${p.repo}#${String(p.number)}`) ?? null,
+  }));
+}
+
+/**
+ * Runs the pass when due, visiting the open set in `reviewPassOrder` (never-fetched and updated first, then
+ * the longest-unfetched), so a budget that covers a few pull requests per pass still reaches them all.
+ */
 export async function runGithubReviewPass(
   ctx: SyncContext,
   input: GithubReviewPassInput,
-): Promise<number | null> {
+): Promise<GithubReviewPassResult> {
   const now = Date.now();
-  if (input.openPrs === null || !snapshotDue(input.prevReviewsAt, now, input.intervalMs)) {
-    return input.prevReviewsAt;
+  const openPrs = currentOpenSet(input);
+  if (openPrs === null || !snapshotDue(input.prevReviewsAt, now, input.intervalMs)) {
+    return { reviewsAt: input.prevReviewsAt, openPrs };
   }
-  const prs = input.openPrs
-    .slice(0, REVIEW_PASS_LIMITS.prs)
-    .filter((p) =>
+  const stamped = new Map<GithubOpenPr, number>();
+  let started = false;
+  await runReviewPassIsolated(SERVICE_ID, ctx.logger, async () => {
+    // Inside the isolation too: an index read or a limiter that throws ends the pass, never the tick.
+    const prs = reviewPassOrder(openPrs).filter((p) =>
       ctx.itemExists(itemPrimaryKey(SERVICE_ID, githubPrExternalId(p.repo, p.number))),
     );
-  const budget = trackingBudget(createReviewBudget(SERVICE_ID, ctx.rateLimiter));
-  await runReviewPassIsolated(SERVICE_ID, ctx.logger, async () => {
+    const budget = trackingBudget(createReviewBudget(SERVICE_ID, ctx.rateLimiter));
+    if (prs.length === 0) started = true;
     for (const pr of prs) {
       try {
-        await passOnePr(ctx, input.pat, input.restRoot, pr, budget); // NOSONAR S9382: one budget, spent in order
+        const complete = await passOnePr(ctx, input.pat, input.restRoot, pr, budget); // NOSONAR S9382: one budget, spent in order
+        if (complete) stamped.set(pr, Date.now());
       } catch (err) {
         // A rate limit or a revoked token ends the pass; any other failure skips this pull request
         // (it is not reconciled) so one bad repository cannot starve the rest.
@@ -230,9 +274,17 @@ export async function runGithubReviewPass(
           },
           "review pass skipped one pull request",
         );
+      } finally {
+        if (budget.spent > 0) started = true;
       }
       if (budget.dry) break;
     }
   });
-  return prs.length > 0 && budget.spent === 0 ? input.prevReviewsAt : now;
+  return {
+    reviewsAt: started ? now : input.prevReviewsAt,
+    openPrs: openPrs.map((p) => {
+      const at = stamped.get(p);
+      return at === undefined ? p : { ...p, fetchedAtMs: at };
+    }),
+  };
 }
