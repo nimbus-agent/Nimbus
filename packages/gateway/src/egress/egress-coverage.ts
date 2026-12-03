@@ -93,7 +93,8 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * of them: it reads no index row at all, only the owner's local `nimbus.toml`, answering which
  * configured service claims a repo URN. `POST /v1/items/fetch` on the same port DOES
  * make an outbound request and WILL append — but under `sync`, not `http`: the class tracks the
- * KIND of egress (a connector call), not the transport port it arrived on.
+ * KIND of egress (a connector call), not the transport port it arrived on. Its IPC twin,
+ * `items.fetch`, appends the same `sync` row through the same closure.
  *
  * `sync` is `per-run`, RAISED FROM `none`, and `per-run` — not `per-call` — is the honest
  * granularity for the class as a whole, not a hedge. FIVE appenders share ONE function
@@ -113,8 +114,10 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * `per-call` alone. So ONE Photos/OneDrive candidate contributes TWO rows, because it makes two real
  * outbound requests — that is not double-counting, and collapsing them would have meant a candidate
  * failing at resolve left NO row for a request that had already gone out. The
- * first two closures are injected by `platform/assemble.ts` — the only production
- * `new SyncScheduler(...)` AND the sole builder of `targetedFetch`'s deps; the next two share one
+ * first two closures are injected by `platform/assemble.ts` (through its `platform/assemble/`
+ * helpers) — the only production `new SyncScheduler(...)` AND the sole builder of `targetedFetch`'s
+ * deps (`http-sidecar-boot.ts`'s `buildTargetedFetchItem`, ONE closure serving both targeted-fetch
+ * entry points: `POST /v1/items/fetch` and the `items.fetch` IPC method); the next two share one
  * closure injected by `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`; the fifth is
  * called directly from `verifyBeforeStoreWithScopes` (or its injected `appendProbeEgress` test
  * seam). The vector reports the weakest of the five shapes it actually backs, exactly as
