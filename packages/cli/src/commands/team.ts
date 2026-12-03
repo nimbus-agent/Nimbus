@@ -1,8 +1,8 @@
 import { confirm, isCancel } from "@clack/prompts";
-
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { type GatewayStateFile, readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export type TeamCommand =
@@ -675,7 +675,7 @@ export async function runTeamWithIo(argv: string[], io: RunTeamIo): Promise<void
 
 const REAL_TEAM_IO: RunTeamIo = {
   readGatewayState: () => readGatewayState(getCliPlatformPaths()),
-  makeClient: (socketPath) => new IPCClient(socketPath),
+  makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   exit: (code) => process.exit(code),
 };
 

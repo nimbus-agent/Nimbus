@@ -1,0 +1,221 @@
+/**
+ * The CLI's only gateway client (design `2026-12-02-ipc-secret-channel-design.md` §5.2, §5.4).
+ *
+ * Any method in `SECRET_IPC_METHODS` is held until THIS connection has proven the gateway with
+ * the per-start key file (`session.prove` → verify the server's proof → `session.proveClient`).
+ * The secret is written to the socket only after both steps resolved; on a server-proof mismatch
+ * the client disconnects and sends nothing further. Every CLI connection is built here
+ * (`no-raw-ipc-client.test.ts`), so a command that forgets a helper cannot leak a secret.
+ *
+ * The key is read fresh from disk for every proof. Proof state is per connection: cleared on
+ * `disconnect()` and when the server closes the socket — never in `connect()`, which returns early
+ * on a live connection and would otherwise trigger a second `session.prove` the gateway refuses.
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+// Straight from the transport package, not `../../ipc-client/index.ts`: CLI unit tests mock that
+// module (and the `proving-ipc-client.ts` facade) process-wide, and a subclass captures its base
+// when it is defined.
+import { IPCClient, type IPCClientOptions, isJsonRpcError } from "@nimbus-dev/client";
+import { type CliPlatformPaths, getCliPlatformPaths } from "../../paths.ts";
+import {
+  computeProof,
+  newNonce,
+  PROOF_LABEL_CLIENT,
+  PROOF_LABEL_SERVER,
+  parseHex32,
+  proofKeyFileName,
+  proofMatches,
+  toHex,
+} from "./proof-crypto.ts";
+import { SECRET_IPC_METHODS } from "./secret-ipc-methods.ts";
+
+export type GatewayProofErrorKind =
+  | "key-missing"
+  | "impostor"
+  | "restarted"
+  | "refused"
+  | "unavailable"
+  | "outdated"
+  | "no-answer"
+  | "connection-lost";
+
+/**
+ * How long the two proof calls may take. A gateway answers them at once; a process that holds the
+ * socket and never answers must not hold a secret-carrying command for the request budget (which
+ * for `connector.auth` is the interactive one, up to an hour).
+ */
+export const PROOF_TIMEOUT_MS = 10_000;
+
+export class GatewayProofError extends Error {
+  constructor(
+    readonly kind: GatewayProofErrorKind,
+    message: string,
+  ) {
+    super(message);
+    this.name = "GatewayProofError";
+  }
+}
+
+export function defaultProofKeyPath(
+  socketPath: string,
+  paths: CliPlatformPaths = getCliPlatformPaths(),
+): string {
+  return join(paths.dataDir, proofKeyFileName(socketPath, process.platform));
+}
+
+export type ProvingIpcClientOptions = IPCClientOptions & {
+  /** The key file to read (default: `defaultProofKeyPath(socketPath)`). */
+  readonly keyPath?: string;
+  /** Reads the key file (default: `readFileSync(path, "utf8")`). */
+  readonly readKeyFile?: (path: string) => string;
+  /** The proof calls' timeout (default `PROOF_TIMEOUT_MS`). */
+  readonly proofTimeoutMs?: number;
+};
+
+export class ProvingIpcClient extends IPCClient {
+  private readonly proofSocketPath: string;
+  private readonly keyPathOption: string | undefined;
+  private readonly readKeyFile: (path: string) => string;
+  private readonly proofTimeoutMs: number;
+  private proof: Promise<void> | undefined;
+
+  constructor(socketPath: string, opts: ProvingIpcClientOptions = {}) {
+    const { keyPath, readKeyFile, proofTimeoutMs, ...base } = opts;
+    super(socketPath, base);
+    this.proofSocketPath = socketPath;
+    this.keyPathOption = keyPath;
+    this.readKeyFile = readKeyFile ?? ((p) => readFileSync(p, "utf8"));
+    this.proofTimeoutMs = proofTimeoutMs ?? PROOF_TIMEOUT_MS;
+    this.onClose(() => {
+      this.proof = undefined;
+    });
+  }
+
+  override async call<T>(method: string, params?: unknown): Promise<T> {
+    if (SECRET_IPC_METHODS.has(method)) await this.ensureProven();
+    return super.call<T>(method, params);
+  }
+
+  override async disconnect(): Promise<void> {
+    this.proof = undefined;
+    await super.disconnect();
+  }
+
+  private ensureProven(): Promise<void> {
+    if (this.proof === undefined) {
+      const attempt: Promise<void> = this.runProof().catch((e: unknown) => {
+        // Clear only THIS attempt: a close and reconnect may already have started a newer proof.
+        if (this.proof === attempt) this.proof = undefined;
+        throw e;
+      });
+      this.proof = attempt;
+    }
+    return this.proof;
+  }
+
+  private keyPath(): string {
+    return this.keyPathOption ?? defaultProofKeyPath(this.proofSocketPath);
+  }
+
+  private tryReadKey(path: string): Uint8Array | undefined {
+    try {
+      return parseHex32(this.readKeyFile(path));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private async runProof(): Promise<void> {
+    const keyPath = this.keyPath();
+    const key = this.tryReadKey(keyPath);
+    if (key === undefined) {
+      throw new GatewayProofError(
+        "key-missing",
+        `Could not verify the Nimbus gateway: its proof key (${keyPath}) is missing or unreadable, so the secret was not sent. If the gateway was started by an older Nimbus, restart it: nimbus stop && nimbus start. Otherwise the gateway log says why, on a line starting "ipc proof: unavailable".`,
+      );
+    }
+    const clientNonce = newNonce();
+    const reply = await this.proofCall("session.prove", { clientNonce: toHex(clientNonce) });
+    const serverNonce = parseHex32(reply?.["serverNonce"]);
+    const serverProof = parseHex32(reply?.["serverProof"]);
+    if (
+      serverNonce === undefined ||
+      serverProof === undefined ||
+      !proofMatches(computeProof(key, PROOF_LABEL_SERVER, clientNonce, serverNonce), serverProof)
+    ) {
+      await super.disconnect();
+      const again = this.tryReadKey(keyPath);
+      if (again !== undefined && toHex(again) !== toHex(key)) {
+        throw new GatewayProofError(
+          "restarted",
+          "The Nimbus gateway restarted while connecting. The secret was not sent; run the command again.",
+        );
+      }
+      throw new GatewayProofError(
+        "impostor",
+        `Something other than your Nimbus gateway is answering on ${this.proofSocketPath}. The secret was not sent.`,
+      );
+    }
+    const clientProof = toHex(computeProof(key, PROOF_LABEL_CLIENT, clientNonce, serverNonce));
+    const done = await this.proofCall("session.proveClient", { clientProof });
+    if (done?.["proven"] !== true) throw refused();
+  }
+
+  private async proofCall(
+    method: string,
+    params: unknown,
+  ): Promise<Record<string, unknown> | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timedOut = new Promise<"timeout">((resolve) => {
+      timer = setTimeout(() => resolve("timeout"), this.proofTimeoutMs);
+    });
+    let r: unknown;
+    try {
+      r = await Promise.race([super.call<unknown>(method, params), timedOut]);
+    } catch (e) {
+      throw this.proofFailure(e);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (r === "timeout") {
+      await super.disconnect();
+      throw new GatewayProofError(
+        "no-answer",
+        `The process on ${this.proofSocketPath} did not answer the gateway proof within ${Math.round(this.proofTimeoutMs / 1000)} s. The secret was not sent.`,
+      );
+    }
+    return typeof r === "object" && r !== null ? (r as Record<string, unknown>) : undefined;
+  }
+
+  /** Names WHY a proof call failed: each cause has a different fix for the person reading it. */
+  private proofFailure(e: unknown): GatewayProofError {
+    if (!isJsonRpcError(e)) {
+      return new GatewayProofError(
+        "connection-lost",
+        "The connection to the Nimbus gateway closed during the proof. The secret was not sent.",
+      );
+    }
+    if (e.code === -32601) {
+      return new GatewayProofError(
+        "outdated",
+        "The Nimbus gateway on this socket predates the proof, so the secret was not sent. Restart it: nimbus stop && nimbus start",
+      );
+    }
+    if (e.message === "ERR_PROOF_UNAVAILABLE") {
+      return new GatewayProofError(
+        "unavailable",
+        'The Nimbus gateway could not publish its proof key; its log says why, on a line starting "ipc proof: unavailable". The secret was not sent.',
+      );
+    }
+    return refused();
+  }
+}
+
+function refused(): GatewayProofError {
+  return new GatewayProofError(
+    "refused",
+    "The Nimbus gateway refused the proof. The secret was not sent.",
+  );
+}

@@ -6,8 +6,8 @@ import {
   serveStdio,
 } from "@nimbus-dev/sdk/mcp-server";
 import { z } from "zod";
-import { IPCClient } from "../ipc-client/index.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import { NIMBUS_VERSION } from "../version.ts";
@@ -178,11 +178,11 @@ export interface ProductionIo {
  * the imported bindings at that moment — exactly as the closures did before `io` existed.
  */
 function productionIo(): ProductionIo {
-  return { paths: getCliPlatformPaths, readGatewayState, IpcClient: IPCClient };
+  return { paths: getCliPlatformPaths, readGatewayState, IpcClient: ProvingIpcClient };
 }
 
 /**
- * Production deps: real gateway-state read + real IPCClient connect. The default `io` is built
+ * Production deps: real gateway-state read + real ProvingIpcClient connect. The default `io` is built
  * per call, by {@link productionIo}.
  */
 export function createProductionDeps(io: ProductionIo = productionIo()): AdapterDeps {

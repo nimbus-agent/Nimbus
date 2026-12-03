@@ -56,6 +56,7 @@ import type { MediaRpcCtx } from "../media-rpc.ts";
 import type { NotificationsRpcCtx } from "../notifications-rpc.ts";
 import type { OncallPushRpcCtx } from "../oncall-push-rpc.ts";
 import type { PolicyRpcCtx } from "../policy-rpc.ts";
+import type { ProofKeyPublisher } from "../proof/ipc-proof-server.ts";
 import type { ClientSession } from "../session.ts";
 import type { ShareRpcCtx } from "../share-rpc.ts";
 import type { ToolgenRpcCtx } from "../toolgen-rpc.ts";
@@ -111,6 +112,10 @@ export type CreateIpcServerOptions = {
   // callback, dispatchMethod's `session.declareKind` arm) without reaching into server.ts internals
   // or calling the store's mutators directly from the test.
   clientKinds?: ClientKindStore;
+  /** Test seam: the proof key publisher (default: the key file in `dataDir`, design §5.1). */
+  proofKey?: ProofKeyPublisher;
+  /** Test seam: where the proof status line goes (default: a JSON line on stderr). */
+  proofLog?: (msg: string) => void;
   llmRegistry?: LlmRegistry;
   voiceService?: VoiceService;
   updater?: Updater;

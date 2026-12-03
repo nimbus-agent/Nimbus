@@ -7,8 +7,50 @@ import type { ClientSession, SessionWrite } from "../session.ts";
 import type { BunSessionData } from "./options.ts";
 import { createQueuedSocketWriter } from "./queued-socket-writer.ts";
 
-export function removeStaleUnixSocketIfPresent(listenPath: string): void {
+const LIVE_PROBE_TIMEOUT_MS = 1_000;
+
+/**
+ * Whether anything accepts a connection on an existing socket path. Any connect error means no
+ * listener (the error code differs by OS for a stale socket, a regular file or a directory), so
+ * it counts as "dead"; only a probe that neither connects nor fails in time is "unknown".
+ */
+function probeUnixSocket(listenPath: string): Promise<"live" | "dead" | "unknown"> {
+  return new Promise((resolve) => {
+    // Listeners first, then connect: Bun can report a failed connect during the call itself.
+    // `resolve` and `destroy` are idempotent, so a second event after the first is harmless.
+    const c = new net.Socket();
+    const done = (r: "live" | "dead" | "unknown"): void => {
+      clearTimeout(timer);
+      c.destroy();
+      resolve(r);
+    };
+    const timer = setTimeout(() => done("unknown"), LIVE_PROBE_TIMEOUT_MS);
+    c.once("connect", () => done("live"));
+    c.on("error", () => done("dead"));
+    c.connect(listenPath);
+  });
+}
+
+/**
+ * Clears a stale socket file before binding — but only a stale one. A path another process is
+ * listening on is refused with `EADDRINUSE`: unlinking it would hijack a live gateway's socket,
+ * and this gateway would then commit its proof key over the live one's (IPC secrets S1).
+ * Anything the probe cannot classify is left for the bind to report.
+ */
+export async function removeStaleUnixSocketIfPresent(
+  listenPath: string,
+  probe: (path: string) => Promise<"live" | "dead" | "unknown"> = probeUnixSocket,
+): Promise<void> {
   if (!existsSync(listenPath)) {
+    return;
+  }
+  const state = await probe(listenPath);
+  if (state === "live") {
+    throw Object.assign(new Error(`another process is listening on ${listenPath}`), {
+      code: "EADDRINUSE",
+    });
+  }
+  if (state === "unknown") {
     return;
   }
   try {

@@ -1571,6 +1571,8 @@ interface SyncResult {
 
 The Vault provides a single typed interface over the native secret manager of each OS. No credential ever touches disk in plaintext. No credential is ever present in logs, IPC responses, or error messages.
 
+**Secrets over the local IPC (proven channel, 2026-12-02, slice S1 of 5).** The CLI sends a secret over the local socket only after its `ProvingIpcClient` has proven the gateway, the sole Vault writer, with the gateway's per-start key file (`session.prove`, above). The guarantee is the CLI's for now: the gateway does not yet refuse an unproven secret call, so a raw client can still call `vault.get` without the proof; that refusal is slice 4. The CLI refuses to send `connector.auth`, `vault.set` and the other secret-carrying methods to a process that cannot answer the proof ("Something other than your Nimbus gateway is answering …"), so a program that squats the socket or pipe name while the gateway is down never receives the token. Stated bound: a process running as the same user, or as an administrator, can read the key file and the Vault alike; the proof defends against other users and impostors, not against your own account.
+
 ### Platform Implementations
 
 | Platform | Backend | Key guarantee |
@@ -4127,6 +4129,30 @@ const streamReq: JSONRPCRequest = {
 //   rejects it as an unsupported method makes the MCP adapter withhold its twelve agent tools
 //   (fail-closed — see I29 in docs/SECURITY-INVARIANTS.md), while a disconnect-class failure is
 //   treated as a dead transport and changes nothing.
+//
+// session.prove { clientNonce } → { serverNonce, serverProof }
+// session.proveClient { clientProof } → { proven: true }
+//   The proven local channel (IPC secrets slice S1, 2026-12-02): before a client sends or receives
+//   a secret it proves that the process on the socket is the real gateway of the same user. The
+//   gateway writes a fresh 32-byte key to `<dataDir>/ipc-proof-<id>.key` (owner-only: mode 0600 on
+//   POSIX, a protected owner-only DACL on Windows) under a temp name BEFORE it binds and renames it into
+//   place right after the bind (a second gateway that loses the bind never touches the live key);
+//   both proofs are HMAC-SHA256
+//   over `label ‖ 0x00 ‖ clientNonce ‖ serverNonce`. Per-connection state none → challenged →
+//   proven | failed (one attempt per challenge; failed is final). Errors are the fixed
+//   `ERR_PROOF_UNAVAILABLE` / `ERR_PROOF_REFUSED`, never an echo of params. Answered in
+//   `packages/gateway/src/ipc/server/server.ts` beside session.declareKind through
+//   `packages/gateway/src/ipc/proof/ipc-proof-server.ts`.
+//   The key file's OS-specific create/verify is the PAL module
+//   `packages/gateway/src/platform/owner-only-file.ts`
+//   (Windows: `packages/gateway/src/platform/win32-owner-only-file.ts` + the pure SDDL check
+//   `packages/gateway/src/platform/owner-only-sddl.ts`, which also
+//   accepts a well-known account's alias such as SY or LA); `packages/gateway/src/ipc/proof/` never branches on the OS.
+//   Forbidden over LAN; not renderer-exposed. Client side: every CLI connection is a
+//   `ProvingIpcClient` (`packages/cli/src/lib/ipc-proof/`), which holds the ten
+//   `SECRET_IPC_METHODS` until the connection is proven. The gateway does not yet refuse an
+//   unproven secret call (slice 4). Design: the 2026-12-02 IPC secret channel design (branch
+//   dev/asaf/ipc-secrets-design; specs never land on main).
 //
 // Phase 6 S1 surfaces — Egress Ledger (provable locality; I29 / static D22, V44 `egress_ledger`):
 // egress.head        — ledger head hash + row count (read; renderer-exposed)

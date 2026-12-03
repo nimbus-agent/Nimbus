@@ -1778,6 +1778,20 @@ Rows already here before 2026-11-30:
 
 ---
 
+### Hardening — proven local channel for secrets over IPC
+
+*(Owner ruling 2026-12-01: redesign once, after Phase 8, how secrets cross the local IPC; owner decisions 2026-12-02: authenticate the channel with a key-file handshake, an owner-only access list on Windows, and enforcement as a breaking gateway release once every client proves. Design: the 2026-12-02 IPC secret channel design on branch `dev/asaf/ipc-secrets-design`.)*
+
+- [x] **S1 — gateway handshake, key file, CLI proving** *(2026-12-02)* — `session.prove` / `session.proveClient`; the per-start owner-only key file; every CLI connection is a `ProvingIpcClient` that refuses to send a secret to a process that cannot prove it is your gateway.
+- [ ] **S2 — desktop app proving** — the Tauri bridge proves before forwarding `connector.auth`, and connects to the socket the gateway actually uses on Linux and macOS.
+- [ ] **S3 — `@nimbus-dev/client` release** — `connectorAuth()` proves first.
+- [ ] **S4 — enforcement (breaking, v12)** — the gateway refuses every secret-carrying method on an unproven connection (new invariant I62), a drift guard over handler params and results, and the reworded non-negotiable 3.
+- [ ] **S5 — socket folder hardening** — a private `0700` folder when `XDG_RUNTIME_DIR` or `TMPDIR` is unset; empty variables treated as unset.
+
+Stated bounds: a process running as the same user, or as an administrator, can read the key file and the Vault alike; the Windows pipe name can still be squatted for calls that carry no secret.
+
+---
+
 ### Phase 8.5 — Contextual Surfaces
 
 > **Status: Planned — proposed by the owner on 2026-12-02.** A short phase of gateway work that the editor waits on, given a place in the build order instead of being left to Phase 8 Stretch. It takes the number 8.5 so that no open phase is renumbered (the precedent is 9.5 and 9.7).
