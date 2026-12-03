@@ -98,8 +98,6 @@ import {
   OWNERSHIP_RELATION_TYPES_V51_SQL,
   SCHEMA_V50_RESERVED_SQL,
 } from "../ownership-v51-sql.ts";
-import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
-import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
 import { POLICY_V36_SQL } from "../policy-v36-sql.ts";
 import { PR_CHANGED_FILE_V55_SQL } from "../pr-changed-file-v55-sql.ts";
 import { PR_COMMIT_RELATION_V27_SEED_SQL } from "../pr-commit-relation-v27-sql.ts";
@@ -147,12 +145,15 @@ import { WORKFLOW_RUN_COLUMNS_V23_SQL } from "../workflow-run-columns-v23-sql.ts
 import { WORKFLOW_SCHEDULE_V89_SQL } from "../workflow-schedule-v89-sql.ts";
 import { WORKFLOW_V9_MIGRATION_SQL } from "../workflow-v9-sql.ts";
 import {
+  migrateIndexedV3ToV4,
+  migrateIndexedV4ToV5,
   migrateIndexedV94ToV95,
   migrateIndexedV97ToV98,
   migrateIndexedV98ToV99,
   migrateIndexedV104ToV105,
   migrateIndexedV105ToV106,
   migrateIndexedV109ToV110,
+  migrateIndexedV112ToV113,
 } from "./column-steps.ts";
 import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
 
@@ -163,16 +164,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-function personTableHasLinkedColumn(db: Database): boolean {
-  const rows = db.query("PRAGMA table_info(person)").all() as Array<{ name: string }>;
-  return rows.some((r) => r.name === "linked");
-}
-
-function personTableHasColumn(db: Database, columnName: string): boolean {
-  const rows = db.query("PRAGMA table_info(person)").all() as Array<{ name: string }>;
-  return rows.some((r) => r.name === columnName);
-}
 
 export function readIndexedUserVersion(db: Database): number {
   const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
@@ -280,30 +271,6 @@ function migrateIndexedV96ToV97(db: Database, now: number): void {
       "agent door: per-door approval list, capture.legacy, error code on a rejected action (Phase 28 AD3a-1)",
       now,
     );
-  })();
-}
-
-function migrateIndexedV3ToV4(db: Database, now: number): void {
-  db.transaction(() => {
-    if (!personTableHasLinkedColumn(db)) {
-      dbExec(db, PERSON_LINKED_V4_ALTER_SQL.trim());
-    }
-    dbRun(
-      db,
-      `UPDATE person SET linked = 0 WHERE canonical_email IS NULL OR trim(canonical_email) = ''`,
-    );
-    dbExec(db, "PRAGMA user_version = 4");
-    recordMigration(db, 4, "person.linked column", now);
-  })();
-}
-
-function migrateIndexedV4ToV5(db: Database, now: number): void {
-  db.transaction(() => {
-    if (!personTableHasColumn(db, "bitbucket_uuid")) {
-      dbExec(db, PERSON_HANDLES_V5_ALTER_SQL.trim());
-    }
-    dbExec(db, "PRAGMA user_version = 5");
-    recordMigration(db, 5, "person bitbucket_uuid + microsoft_user_id + discord_user_id", now);
   })();
 }
 
@@ -835,6 +802,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   { fromVersion: 109, toVersion: 110, apply: migrateIndexedV109ToV110 },
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
   simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
+  { fromVersion: 112, toVersion: 113, apply: migrateIndexedV112ToV113 },
 ];
 
 export { RESOLVE_KEY_BACKFILL_CHUNK };

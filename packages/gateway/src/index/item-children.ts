@@ -1,0 +1,43 @@
+import type { Database } from "bun:sqlite";
+
+/**
+ * Child rows of an indexed item: the reviews and comments linked to their pull request through
+ * `item.parent_item_id` (V113). Kept out of `item-store.ts`, which is at its size limit.
+ *
+ * Every read here is scoped to one service. A parent id names a row of one service, and a row of another
+ * service that happens to carry the same `parent_item_id` is not that row's child: listing or deleting it
+ * would let one connector reach into another's rows.
+ */
+
+export type ChildItemRef = { id: string; externalId: string; type: string };
+
+/** The direct children of `parentId` in `service` with one of `types`, oldest `modified_at` first. */
+export function listChildItems(
+  db: Database,
+  service: string,
+  parentId: string,
+  types: readonly string[],
+): ChildItemRef[] {
+  if (types.length === 0) return [];
+  const marks = types.map(() => "?").join(", ");
+  return db
+    .query<ChildItemRef, string[]>(
+      `SELECT id, external_id AS externalId, type FROM item
+        WHERE parent_item_id = ? AND service = ? AND type IN (${marks})
+        ORDER BY modified_at ASC, id ASC`,
+    )
+    .all(parentId, service, ...types);
+}
+
+/**
+ * The ids of every direct child of `parentId` in `service`, whatever its type, for the parent delete in
+ * `deleteItemByPrimaryKey`. A row whose parent is itself is not its own child, so it is left out.
+ */
+export function listDirectChildIds(db: Database, service: string, parentId: string): string[] {
+  return db
+    .query<{ id: string }, [string, string, string]>(
+      "SELECT id FROM item WHERE parent_item_id = ? AND service = ? AND id <> ? ORDER BY id",
+    )
+    .all(parentId, service, parentId)
+    .map((r) => r.id);
+}

@@ -23,6 +23,13 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
   "github:issue",
   "gitlab:issue",
   "bitbucket:issue",
+  // Reviews and comments left on the owner's pull requests (Phase 8.5, V113): paragraph-shaped review
+  // summaries and comment threads, so the long body cap keeps them whole. Indexed third-party text like an
+  // issue body, with the same routing. `reviewer_state` carries no body and stays in neither set.
+  "github:review",
+  "github:review_comment",
+  "gitlab:review_comment",
+  "bitbucket:review_comment",
   "snyk:vulnerability",
   // Zoom cloud-recording AI transcripts are transcribed speech with speaker
   // turns — genuinely paragraph-shaped natural language. Same hybrid-mode

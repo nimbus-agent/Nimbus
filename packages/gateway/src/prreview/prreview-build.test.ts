@@ -241,7 +241,7 @@ describe("buildPrereviewBrief", () => {
     expect(b.counts.reviewsMatched).toBe(1);
   });
 
-  test("a PR the owner reviewed still resolves (the review shares its resolve key)", () => {
+  test("a PR the owner reviewed still resolves (a review row has no resolve key of its own)", () => {
     const db = standardRepo();
     seedReview(db, { prNumber: TARGET, reviewId: 9, state: "COMMENTED", body: "x" });
     expect(buildPrereviewBrief(db, prUrl("acme/app", TARGET), NOW).target.number).toBe(TARGET);
@@ -315,8 +315,8 @@ describe("buildPrereviewBrief", () => {
     };
     expect(reason("not a url")).toBe("unresolvable_url");
     expect(reason("https://github.com/acme/app/pull/999")).toBe("not_indexed");
-    // only a review lives at #300: it resolves, and it is not a PR
-    expect(reason(prUrl("acme/app", 300))).toBe("not_a_pr");
+    // only a review lives at #300: a child row has no resolve key (V113), so nothing is indexed there
+    expect(reason(prUrl("acme/app", 300))).toBe("not_indexed");
   });
 
   test("two PRs sharing a resolve key stay ambiguous", () => {

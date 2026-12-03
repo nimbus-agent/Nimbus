@@ -111,7 +111,10 @@ export function seedGitlabMr(db: Database, n: number, files: readonly string[]):
   return id;
 }
 
-/** A review in the shape `github-sync.ts` `upsertReview` writes (the owner's own review). */
+/**
+ * A review in the shape `github-sync.ts` `upsertReview` writes (the owner's own review), linked to its pull
+ * request through `parentItemId` as every review row is from V113 on, so it carries no resolve key.
+ */
 export function seedReview(
   db: Database,
   r: {
@@ -135,6 +138,7 @@ export function seedReview(
     modifiedAt: NOW - (r.daysAgo ?? 5) * DAY,
     metadata: { repo, pr_number: r.prNumber, review_id: r.reviewId, state: r.state },
     syncedAt: NOW,
+    parentItemId: itemPrimaryKey("github", `${repo}#${String(r.prNumber)}`),
   });
 }
 
