@@ -9,6 +9,11 @@
  * from elsewhere under `ipc/` — and only what that handler reaches is attributed to it.
  *
  * Parsing only (`ts.createSourceFile`, no type checker), the way `check-connector-hosts.ts` does.
+ * Calls resolve through same-file declarations, relative named imports, barrel re-exports and
+ * object-literal handler tables. STATED BOUND: a handler reached only through a computed or
+ * aliased path the parser cannot follow (a dynamic import, a method on an injected object) is
+ * invisible here; the I62 gate still refuses every LISTED method, so what this bound costs is a
+ * new secret method shipping unlisted, not a listed one running unproven.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";

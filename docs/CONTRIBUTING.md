@@ -18,7 +18,7 @@ These are architectural constraints, not preferences. Contributions that violate
 |---|---|---|
 | 1 | **Local-first** | No user data or credentials leave the machine without an explicit user action |
 | 2 | **HITL is structural** | The consent gate lives in the executor (`executor.ts`), not in a prompt or config. It cannot be bypassed or made optional |
-| 3 | **No plaintext credentials** | Vault only — never in logs, IPC responses, config files, or environment variables |
+| 3 | **No plaintext credentials** | Vault only — never in logs, config files or environment variables; a secret crosses IPC only on a local connection that completed the gateway's key-file proof (I62), and only to or from the gateway |
 | 4 | **MCP as connector standard** | The Engine never calls cloud APIs directly; all external I/O goes through MCP connectors |
 | 5 | **Platform equality** | Windows, macOS, and Linux must work identically. All three CI runners must pass |
 | 6 | **No `any`** | Use `unknown` for external data; TypeScript strict mode is non-negotiable |

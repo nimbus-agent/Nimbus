@@ -30,7 +30,7 @@ Architectural constraints, not preferences. Do not suggest changes that violate 
 
 1. **Local-first** — machine is the source of truth; cloud is a connector.
 2. **HITL (human-in-the-loop) is structural** — consent gate lives in the executor, not the prompt; cannot be bypassed or configured away.
-3. **No plaintext credentials** — Vault only (Windows DPAPI / macOS Keychain / Linux libsecret); never in logs/IPC/config.
+3. **No plaintext credentials** — Vault only (Windows DPAPI / macOS Keychain / Linux libsecret); never in logs or config. A secret crosses IPC only on a local connection that has completed the gateway's key-file proof (I62), and only to or from the gateway, the only Vault writer.
 4. **MCP as connector standard** — the engine never calls cloud APIs directly.
 5. **Platform equality** — Windows/macOS/Linux equally supported. PRs gate on Ubuntu **plus** a macOS and a Windows leg (`pr-quality-cross-platform`) running the SAME whole-repo `bun test` command as the push matrix.
 6. **AGPL-3.0 core / MIT SDK** — dual license is intentional; do not change license fields.
