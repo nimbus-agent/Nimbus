@@ -40,6 +40,7 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     const rust = stripComments(await read("packages/ui/src-tauri/src/gateway_bridge.rs"));
     expect(rust).not.toMatch(/^\s*"items\.resolve",\s*$/m);
     expect(rust).not.toMatch(/^\s*"items\.fetch",\s*$/m);
+    expect(rust).not.toMatch(/^\s*"items\.reviews",\s*$/m);
   });
 
   test("allowlist_exact_size assertion is 141", async () => {
