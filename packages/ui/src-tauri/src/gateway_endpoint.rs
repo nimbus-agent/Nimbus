@@ -126,24 +126,126 @@ pub fn data_dir(
     }
 }
 
+/// Node's `os.tmpdir()` on POSIX: `TMPDIR || TMP || TEMP || "/tmp"`.
+pub fn node_tmpdir(env: &dyn Fn(&str) -> Option<String>) -> String {
+    var(env, "TMPDIR")
+        .or_else(|| var(env, "TMP"))
+        .or_else(|| var(env, "TEMP"))
+        .unwrap_or_else(|| "/tmp".to_string())
+}
+
+/// This process's effective uid (0 on Windows, which never uses it).
+pub fn current_euid() -> u32 {
+    #[cfg(unix)]
+    {
+        rustix::process::geteuid().as_raw()
+    }
+    #[cfg(not(unix))]
+    {
+        0
+    }
+}
+
+/// IPC secrets S5: the private fallback folder, whatever `XDG_RUNTIME_DIR` / `TMPDIR` say —
+/// `<tmp>/nimbus-<euid>` on Linux, `/tmp/nimbus-<euid>` on macOS (`platform/socket-dir.ts`).
+pub fn fallback_dir_path(os: Os, euid: u32, tmp: &str) -> String {
+    match os {
+        Os::Mac => format!("/tmp/nimbus-{euid}"),
+        _ => posix_join(tmp, &format!("nimbus-{euid}")),
+    }
+}
+
+/// The folder the gateway's socket lives in by default (POSIX): `XDG_RUNTIME_DIR` (Linux) or
+/// `TMPDIR` (macOS) when non-empty, else the private fallback folder.
+pub fn default_socket_dir(os: Os, env: &dyn Fn(&str) -> Option<String>, euid: u32) -> String {
+    let chosen = if os == Os::Mac {
+        var(env, "TMPDIR")
+    } else {
+        var(env, "XDG_RUNTIME_DIR")
+    };
+    chosen.unwrap_or_else(|| fallback_dir_path(os, euid, &node_tmpdir(env)))
+}
+
 /// The socket path the gateway binds when nothing overrides it (`platform/paths.ts`).
-pub fn default_socket_path(os: Os, env: &dyn Fn(&str) -> Option<String>) -> String {
+pub fn default_socket_path(os: Os, env: &dyn Fn(&str) -> Option<String>, euid: u32) -> String {
     match os {
         Os::Windows => format!("{PIPE_PREFIX}nimbus-gateway"),
-        Os::Mac => {
-            let tmp = var(env, "TMPDIR").unwrap_or_else(|| "/tmp".to_string());
-            posix_join(&tmp, SOCKET_FILE)
+        _ => posix_join(&default_socket_dir(os, env, euid), SOCKET_FILE),
+    }
+}
+
+/// The fallback folder when `socket_path` sits directly in it, else `None`; never on Windows. A
+/// relative path is resolved against the working directory, as the dial resolves it; `.` and `..`
+/// are normalised. On macOS `/private/tmp` is `/tmp` and the comparison ignores case.
+pub fn private_socket_dir_for(socket_path: &str, os: Os, euid: u32, tmp: &str) -> Option<String> {
+    if os == Os::Windows {
+        return None;
+    }
+    let absolute = if socket_path.starts_with('/') {
+        socket_path.to_string()
+    } else {
+        let cwd = std::env::current_dir().ok()?;
+        format!("{}/{socket_path}", cwd.to_string_lossy())
+    };
+    let normalized = posix_normalize(&absolute);
+    let dir = match normalized.rfind('/') {
+        Some(0) | None => "/".to_string(),
+        Some(i) => normalized[..i].to_string(),
+    };
+    let fallback = fallback_dir_path(os, euid, tmp);
+    let hit = if os == Os::Mac {
+        let (d, f) = (dir.to_lowercase(), fallback.to_lowercase());
+        d == f || d == format!("/private{f}")
+    } else {
+        dir == fallback
+    };
+    hit.then_some(dir)
+}
+
+/// `None` when `dir` is a private folder owned by `euid`, else why not. Checked in a fixed order
+/// (every copy agrees): a symbolic link, not a directory, owner, mode; `missing` when absent.
+#[cfg(unix)]
+pub fn check_private_socket_dir(dir: &Path, euid: u32) -> Option<String> {
+    use std::os::unix::fs::MetadataExt;
+    let meta = match std::fs::symlink_metadata(dir) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Some("missing".to_string()),
+        Err(e) => return Some(format!("unreadable: {}", e.kind())),
+    };
+    if meta.file_type().is_symlink() {
+        return Some("a symbolic link".to_string());
+    }
+    if !meta.is_dir() {
+        return Some("not a directory".to_string());
+    }
+    if meta.uid() != euid {
+        return Some(format!("owned by uid {}", meta.uid()));
+    }
+    let mode = meta.mode() & 0o777;
+    (mode != 0o700).then(|| format!("mode {mode:03o}"))
+}
+
+/// The refusal to dial `socket_path`, when it sits in the fallback folder and that folder exists
+/// but is not private. A missing folder is not refused: the dial then fails like any gateway that
+/// is not running.
+pub fn socket_folder_refusal(socket_path: &str, os: Os, euid: u32, tmp: &str) -> Option<String> {
+    let dir = private_socket_dir_for(socket_path, os, euid, tmp)?;
+    #[cfg(unix)]
+    {
+        let reason = check_private_socket_dir(Path::new(&dir), euid)?;
+        if reason == "missing" {
+            return None;
         }
-        Os::Linux => {
-            // `XDG_RUNTIME_DIR ?? os.tmpdir()`, and Node's `os.tmpdir()` is
-            // `TMPDIR || TMP || TEMP || "/tmp"` on POSIX.
-            let dir = var(env, "XDG_RUNTIME_DIR")
-                .or_else(|| var(env, "TMPDIR"))
-                .or_else(|| var(env, "TMP"))
-                .or_else(|| var(env, "TEMP"))
-                .unwrap_or_else(|| "/tmp".to_string());
-            posix_join(&dir, SOCKET_FILE)
-        }
+        Some(format!(
+            "Refusing to connect to {socket_path}: {dir} is not a private folder owned by you ({reason}). \
+             Another user may have created it. Set XDG_RUNTIME_DIR (Linux) or TMPDIR (macOS) to a \
+             private folder, or remove {dir}, and start Nimbus again."
+        ))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        None
     }
 }
 
@@ -177,11 +279,12 @@ pub fn resolve_endpoint(
     os: Os,
     env: &dyn Fn(&str) -> Option<String>,
     home: Option<&str>,
+    euid: u32,
 ) -> Endpoint {
     let dir = data_dir(os, env, home);
     let socket_path = socket_override_for(os, env)
         .or_else(|| dir.as_deref().and_then(state_file_socket))
-        .unwrap_or_else(|| default_socket_path(os, env));
+        .unwrap_or_else(|| default_socket_path(os, env, euid));
     let key_path = dir.map(|d| d.join(proof_key_file_name(&socket_path, os)));
     Endpoint {
         socket_path,
@@ -212,6 +315,35 @@ pub fn connect_name(socket_path: &str) -> std::io::Result<Name<'_>> {
     {
         socket_path.to_fs_name::<GenericFilePath>()
     }
+}
+
+/// Dials the gateway, refusing first when the socket sits in an unsafe fallback folder (S5) — the
+/// refusal is an `io::ErrorKind::PermissionDenied` error carrying the message with the fix.
+pub async fn dial(socket_path: &str) -> std::io::Result<interprocess::local_socket::tokio::Stream> {
+    use interprocess::local_socket::tokio::{prelude::*, Stream};
+    let env = |k: &str| std::env::var(k).ok();
+    let tmp = node_tmpdir(&env);
+    if let Some(msg) = socket_folder_refusal(socket_path, current_os(), current_euid(), &tmp) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            msg,
+        ));
+    }
+    Stream::connect(connect_name(socket_path)?).await
+}
+
+/// Logs a refused dial once per distinct message, not on every reconnect tick. True when logged.
+pub fn log_refusal_once(err: &std::io::Error, last: &mut Option<String>) -> bool {
+    if err.kind() != std::io::ErrorKind::PermissionDenied {
+        return false;
+    }
+    let msg = err.to_string();
+    if last.as_deref() == Some(msg.as_str()) {
+        return false;
+    }
+    log::error!("{msg}");
+    *last = Some(msg);
+    true
 }
 
 #[cfg(test)]

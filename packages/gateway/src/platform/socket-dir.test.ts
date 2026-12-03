@@ -5,6 +5,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -68,6 +69,11 @@ describe("socket folder derivation (S5 parity table)", () => {
     expect(mac("/tmp/nimbus-501/nimbus-gateway.sock")).toBe("/tmp/nimbus-501");
     expect(mac("/private/tmp/nimbus-501/x.sock")).toBe("/private/tmp/nimbus-501");
     expect(mac("/var/folders/ab/T/nimbus-gateway.sock")).toBeUndefined();
+    // macOS volumes are case-insensitive by default: a case variant names the same folder.
+    expect(mac("/tmp/NIMBUS-501/x.sock")).toBe("/tmp/NIMBUS-501");
+    expect(mac("/Private/TMP/nimbus-501/x.sock")).toBe("/Private/TMP/nimbus-501");
+    // Linux is case-sensitive: a case variant is a different folder.
+    expect(linux("/tmp/NIMBUS-1000/x.sock")).toBeUndefined();
     expect(privateSocketDirFor(String.raw`\\.\pipe\nimbus-gateway`, "win32", 0, "C:\\t")).toBe(
       undefined,
     );
@@ -80,11 +86,29 @@ describe("socket folder derivation (S5 parity table)", () => {
   });
 });
 
+describe.skipIf(process.platform === "win32")("a relative socket path", () => {
+  test("is resolved against the working directory, as listen resolves it", () => {
+    const cwd = process.cwd();
+    try {
+      process.chdir("/tmp");
+      expect(privateSocketDirFor("nimbus-1000/nimbus-gateway.sock", "linux", 1000, "/tmp")).toBe(
+        "/tmp/nimbus-1000",
+      );
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+});
+
 describe.skipIf(process.platform === "win32")("the private folder on a real filesystem", () => {
   const root = mkdtempSync(join(tmpdir(), "nimbus-gw-s5-"));
   afterAll(() => {
-    chmodSync(join(root, "none"), 0o700); // a 000 folder cannot be listed, so rm would fail
-    rmSync(root, { recursive: true, force: true });
+    try {
+      // A 000 folder cannot be listed, so rm would fail; it exists only if its test ran.
+      if (existsSync(join(root, "none"))) chmodSync(join(root, "none"), 0o700);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
   const euid = process.geteuid?.() ?? 0;
   const mk = (name: string, mode: number): string => {

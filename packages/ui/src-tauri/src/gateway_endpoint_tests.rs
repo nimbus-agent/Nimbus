@@ -83,6 +83,7 @@ fn a_bare_windows_pipe_name_becomes_the_full_path_the_gateway_hashes() {
             ("LOCALAPPDATA", r"C:\Users\u\AppData\Local"),
         ]),
         None,
+        0,
     );
     assert_eq!(
         socket_override_for(Os::Windows, &env).as_deref(),
@@ -164,7 +165,7 @@ fn data_dir_on_posix_without_a_home_is_none() {
 #[test]
 fn default_socket_on_windows_is_the_fixed_pipe() {
     assert_eq!(
-        default_socket_path(Os::Windows, &env_of(&[])),
+        default_socket_path(Os::Windows, &env_of(&[]), 0),
         r"\\.\pipe\nimbus-gateway"
     );
 }
@@ -173,17 +174,18 @@ fn default_socket_on_windows_is_the_fixed_pipe() {
 fn macos_tmpdir_with_a_trailing_slash_gives_no_double_slash() {
     let env = env_of(&[("TMPDIR", "/var/folders/x/T/")]);
     assert_eq!(
-        default_socket_path(Os::Mac, &env),
+        default_socket_path(Os::Mac, &env, 501),
         "/var/folders/x/T/nimbus-gateway.sock"
     );
     let env = env_of(&[("TMPDIR", "/var/folders/x/T//")]);
     assert_eq!(
-        default_socket_path(Os::Mac, &env),
+        default_socket_path(Os::Mac, &env, 501),
         "/var/folders/x/T/nimbus-gateway.sock"
     );
+    // IPC secrets S5: TMPDIR unset → the private per-uid folder.
     assert_eq!(
-        default_socket_path(Os::Mac, &env_of(&[])),
-        "/tmp/nimbus-gateway.sock"
+        default_socket_path(Os::Mac, &env_of(&[]), 501),
+        "/tmp/nimbus-501/nimbus-gateway.sock"
     );
 }
 
@@ -191,24 +193,24 @@ fn macos_tmpdir_with_a_trailing_slash_gives_no_double_slash() {
 fn linux_prefers_xdg_runtime_dir_and_an_empty_one_falls_through() {
     let env = env_of(&[("XDG_RUNTIME_DIR", "/run/user/1000"), ("TMPDIR", "/t")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
+        default_socket_path(Os::Linux, &env, 1000),
         "/run/user/1000/nimbus-gateway.sock"
     );
     let env = env_of(&[("XDG_RUNTIME_DIR", ""), ("TMPDIR", "/t")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
-        "/t/nimbus-gateway.sock"
+        default_socket_path(Os::Linux, &env, 1000),
+        "/t/nimbus-1000/nimbus-gateway.sock"
     );
     let env = env_of(&[("XDG_RUNTIME_DIR", ""), ("TMPDIR", "")]);
     assert_eq!(
-        default_socket_path(Os::Linux, &env),
-        "/tmp/nimbus-gateway.sock"
+        default_socket_path(Os::Linux, &env, 1000),
+        "/tmp/nimbus-1000/nimbus-gateway.sock"
     );
 }
 
 #[test]
 fn directories_normalize_like_node_path_join() {
-    let at = |d: &str| default_socket_path(Os::Linux, &env_of(&[("XDG_RUNTIME_DIR", d)]));
+    let at = |d: &str| default_socket_path(Os::Linux, &env_of(&[("XDG_RUNTIME_DIR", d)]), 1000);
     assert_eq!(at("/"), "/nimbus-gateway.sock");
     assert_eq!(at("//"), "/nimbus-gateway.sock");
     assert_eq!(at("/a/./b/"), "/a/b/nimbus-gateway.sock");
@@ -232,7 +234,7 @@ fn the_recorded_socket_wins_over_the_default() {
     let data = data_dir(Os::Linux, &env, None).expect("data dir");
     std::fs::create_dir_all(&data).expect("mkdir");
     std::fs::rename(dir.join("gateway.json"), data.join("gateway.json")).expect("move");
-    let ep = resolve_endpoint(Os::Linux, &env, None);
+    let ep = resolve_endpoint(Os::Linux, &env, None, 1000);
     assert_eq!(ep.socket_path, "/run/user/1000/nimbus-gateway.sock");
     assert_eq!(
         ep.key_path,
@@ -259,15 +261,15 @@ fn an_unusable_state_file_falls_back_to_the_default() {
 #[test]
 fn the_override_wins_over_the_state_file() {
     let env = env_of(&[("NIMBUS_GATEWAY_SOCKET", "/over.sock")]);
-    let ep = resolve_endpoint(Os::Linux, &env, Some("/nonexistent-home-for-test"));
+    let ep = resolve_endpoint(Os::Linux, &env, Some("/nonexistent-home-for-test"), 1000);
     assert_eq!(ep.socket_path, "/over.sock");
 }
 
 #[test]
 fn no_data_dir_means_no_key_path() {
-    let ep = resolve_endpoint(Os::Linux, &env_of(&[]), None);
+    let ep = resolve_endpoint(Os::Linux, &env_of(&[]), None, 1000);
     assert_eq!(ep.key_path, None);
-    assert_eq!(ep.socket_path, "/tmp/nimbus-gateway.sock");
+    assert_eq!(ep.socket_path, "/tmp/nimbus-1000/nimbus-gateway.sock");
 }
 
 // ── connect name ────────────────────────────────────────────────────────────────────────────
@@ -279,21 +281,220 @@ fn a_name_with_nul_is_an_error_not_a_panic() {
 
 #[test]
 fn the_default_socket_on_this_os_is_a_usable_name() {
-    let p = default_socket_path(current_os(), &env_of(&[]));
+    let p = default_socket_path(current_os(), &env_of(&[]), 1000);
     assert!(connect_name(&p).is_ok());
 }
 
 #[test]
-fn linux_falls_back_through_tmp_and_temp_like_node_os_tmpdir() {
-    let at = |pairs: &[(&str, &str)]| default_socket_path(Os::Linux, &env_of(pairs));
-    assert_eq!(at(&[("TMP", "/t1/")]), "/t1/nimbus-gateway.sock");
-    assert_eq!(at(&[("TEMP", "/t2")]), "/t2/nimbus-gateway.sock");
+fn linux_fallback_folder_sits_in_tmp_and_temp_like_node_os_tmpdir() {
+    let at = |pairs: &[(&str, &str)]| default_socket_path(Os::Linux, &env_of(pairs), 1000);
+    assert_eq!(
+        at(&[("TMP", "/t1/")]),
+        "/t1/nimbus-1000/nimbus-gateway.sock"
+    );
+    assert_eq!(
+        at(&[("TEMP", "/t2")]),
+        "/t2/nimbus-1000/nimbus-gateway.sock"
+    );
     assert_eq!(
         at(&[("TMPDIR", ""), ("TMP", ""), ("TEMP", "/t3")]),
-        "/t3/nimbus-gateway.sock"
+        "/t3/nimbus-1000/nimbus-gateway.sock"
     );
     assert_eq!(
         at(&[("TMPDIR", "/t0"), ("TMP", "/t1")]),
-        "/t0/nimbus-gateway.sock"
+        "/t0/nimbus-1000/nimbus-gateway.sock"
     );
+}
+
+// ── the private socket folder (IPC secrets S5; parity table in scripts/ci/socket-dir-parity.test.ts) ──
+
+#[test]
+fn default_socket_folders_match_the_parity_table() {
+    let dir = |os: Os, pairs: &[(&str, &str)], euid: u32, tmp: &str| {
+        let mut all: Vec<(&str, &str)> = pairs.to_vec();
+        all.push(("TMPDIR", tmp));
+        default_socket_dir(os, &env_of(&all), euid)
+    };
+    assert_eq!(dir(Os::Linux, &[], 1000, "/tmp"), "/tmp/nimbus-1000");
+    assert_eq!(
+        dir(Os::Linux, &[("XDG_RUNTIME_DIR", "")], 1000, "/var/tmp"),
+        "/var/tmp/nimbus-1000"
+    );
+    assert_eq!(
+        dir(
+            Os::Linux,
+            &[("XDG_RUNTIME_DIR", "/run/user/1000")],
+            1000,
+            "/tmp"
+        ),
+        "/run/user/1000"
+    );
+    // macOS: TMPDIR is the chosen folder itself, so the table's "unset" rows pass none.
+    let mac = |pairs: &[(&str, &str)]| default_socket_dir(Os::Mac, &env_of(pairs), 501);
+    assert_eq!(mac(&[]), "/tmp/nimbus-501");
+    assert_eq!(mac(&[("TMPDIR", "")]), "/tmp/nimbus-501");
+    assert_eq!(
+        mac(&[("TMPDIR", "/var/folders/ab/T/")]),
+        "/var/folders/ab/T/"
+    );
+}
+
+#[test]
+fn which_socket_paths_sit_in_the_fallback_folder() {
+    let linux = |p: &str| private_socket_dir_for(p, Os::Linux, 1000, "/tmp");
+    assert_eq!(
+        linux("/tmp/nimbus-1000/nimbus-gateway.sock").as_deref(),
+        Some("/tmp/nimbus-1000")
+    );
+    assert_eq!(linux("/run/user/1000/nimbus-gateway.sock"), None);
+    assert_eq!(
+        linux("/tmp/nimbus-1000/./x.sock").as_deref(),
+        Some("/tmp/nimbus-1000")
+    );
+    assert_eq!(
+        linux("/tmp/nimbus-1000/../nimbus-1000/x.sock").as_deref(),
+        Some("/tmp/nimbus-1000")
+    );
+    assert_eq!(
+        linux("/tmp/nimbus-1000/nimbus-gateway-demo-abc123.sock").as_deref(),
+        Some("/tmp/nimbus-1000")
+    );
+    assert_eq!(linux("/tmp/nimbus-1001/x.sock"), None);
+    assert_eq!(
+        private_socket_dir_for(
+            "/var/tmp/nimbus-1000/nimbus-gateway.sock",
+            Os::Linux,
+            1000,
+            "/var/tmp"
+        )
+        .as_deref(),
+        Some("/var/tmp/nimbus-1000")
+    );
+    let mac = |p: &str| private_socket_dir_for(p, Os::Mac, 501, "/var/x");
+    assert_eq!(
+        mac("/tmp/nimbus-501/nimbus-gateway.sock").as_deref(),
+        Some("/tmp/nimbus-501")
+    );
+    assert_eq!(
+        mac("/private/tmp/nimbus-501/x.sock").as_deref(),
+        Some("/private/tmp/nimbus-501")
+    );
+    assert_eq!(mac("/var/folders/ab/T/nimbus-gateway.sock"), None);
+    // macOS volumes are case-insensitive by default: a case variant names the same folder.
+    assert_eq!(
+        mac("/tmp/NIMBUS-501/x.sock").as_deref(),
+        Some("/tmp/NIMBUS-501")
+    );
+    assert_eq!(
+        mac("/Private/TMP/nimbus-501/x.sock").as_deref(),
+        Some("/Private/TMP/nimbus-501")
+    );
+    // Linux is case-sensitive: a case variant is a different folder.
+    assert_eq!(linux("/tmp/NIMBUS-1000/x.sock"), None);
+    assert_eq!(
+        private_socket_dir_for(r"\\.\pipe\nimbus-gateway", Os::Windows, 0, r"C:\t"),
+        None
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_private_folder_check_gives_each_reason_in_the_fixed_order() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let root = temp_data_dir("s5");
+    let euid = current_euid();
+    let mk = |name: &str, mode: u32| {
+        let d = root.join(name);
+        std::fs::create_dir(&d).expect("mkdir");
+        std::fs::set_permissions(&d, std::fs::Permissions::from_mode(mode)).expect("chmod");
+        d
+    };
+    assert_eq!(check_private_socket_dir(&mk("ok", 0o700), euid), None);
+    assert_eq!(
+        check_private_socket_dir(&mk("wide", 0o755), euid).as_deref(),
+        Some("mode 755")
+    );
+    assert_eq!(
+        check_private_socket_dir(&mk("none", 0o000), euid).as_deref(),
+        Some("mode 000")
+    );
+    symlink(root.join("ok"), root.join("link")).expect("symlink");
+    assert_eq!(
+        check_private_socket_dir(&root.join("link"), euid).as_deref(),
+        Some("a symbolic link")
+    );
+    symlink(root.join("gone"), root.join("dangling")).expect("symlink");
+    assert_eq!(
+        check_private_socket_dir(&root.join("dangling"), euid).as_deref(),
+        Some("a symbolic link")
+    );
+    std::fs::write(root.join("file"), "").expect("write");
+    assert_eq!(
+        check_private_socket_dir(&root.join("file"), euid).as_deref(),
+        Some("not a directory")
+    );
+    assert_eq!(
+        check_private_socket_dir(&root.join("ok"), euid + 1),
+        Some(format!("owned by uid {euid}"))
+    );
+    assert_eq!(
+        check_private_socket_dir(&root.join("absent"), euid).as_deref(),
+        Some("missing")
+    );
+    let _ = std::fs::set_permissions(root.join("none"), std::fs::Permissions::from_mode(0o700));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_socket_in_an_unsafe_fallback_folder_is_refused_with_the_fix() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = temp_data_dir("s5-refuse");
+    let euid = current_euid();
+    let dir = tmp.join(format!("nimbus-{euid}"));
+    std::fs::create_dir(&dir).expect("mkdir");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).expect("chmod");
+    let sock = dir.join("nimbus-gateway.sock");
+    let sock = sock.to_string_lossy();
+    let tmp_s = tmp.to_string_lossy();
+    let msg = socket_folder_refusal(&sock, Os::Linux, euid, &tmp_s).expect("refused");
+    assert!(
+        msg.starts_with(&format!("Refusing to connect to {sock}: ")),
+        "{msg}"
+    );
+    assert!(msg.contains("(mode 755)"), "{msg}");
+    assert!(msg.contains("XDG_RUNTIME_DIR"), "{msg}");
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("chmod");
+    assert_eq!(socket_folder_refusal(&sock, Os::Linux, euid, &tmp_s), None);
+    std::fs::remove_dir_all(&dir).expect("rm");
+    // Missing: the gateway is simply not running; the dial reports that, not this check.
+    assert_eq!(socket_folder_refusal(&sock, Os::Linux, euid, &tmp_s), None);
+    // Outside the fallback folder: never checked.
+    assert_eq!(
+        socket_folder_refusal("/run/user/1/x.sock", Os::Linux, euid, &tmp_s),
+        None
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[test]
+fn a_refused_dial_is_logged_once_per_distinct_message() {
+    use std::io::{Error, ErrorKind};
+    let mut last = None;
+    let refused = Error::new(
+        ErrorKind::PermissionDenied,
+        "Refusing to connect to /tmp/nimbus-1/s",
+    );
+    assert!(log_refusal_once(&refused, &mut last));
+    assert!(!log_refusal_once(&refused, &mut last));
+    let other = Error::new(
+        ErrorKind::PermissionDenied,
+        "Refusing to connect to /tmp/nimbus-2/s",
+    );
+    assert!(log_refusal_once(&other, &mut last));
+    // A gateway that is simply not running is the normal reconnect loop, not a refusal.
+    assert!(!log_refusal_once(
+        &Error::from(ErrorKind::NotFound),
+        &mut last
+    ));
 }

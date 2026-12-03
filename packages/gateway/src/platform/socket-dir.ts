@@ -47,9 +47,12 @@ export function defaultPosixSocketDir(
 }
 
 /**
- * The fallback folder when `socketPath` sits directly in it (compared after normalising `.` and
- * `..`; on macOS `/private/tmp` is `/tmp`), else `undefined`. Never a folder on Windows. Applies
- * however the path was chosen: the default, `NIMBUS_GATEWAY_SOCKET`, or a demo endpoint.
+ * The fallback folder when `socketPath` sits directly in it, else `undefined`. Never a folder on
+ * Windows. Applies however the path was chosen: the default, `NIMBUS_GATEWAY_SOCKET`, or a demo
+ * endpoint. A relative path is resolved against the working directory, as `listen` resolves it;
+ * `.` and `..` are normalised. On macOS `/private/tmp` is `/tmp`, and the comparison ignores case
+ * (the default volume is case-insensitive; on a case-sensitive one a case variant is only checked
+ * more strictly, never less).
  */
 export function privateSocketDirFor(
   socketPath: string,
@@ -58,11 +61,12 @@ export function privateSocketDirFor(
   tmp: string,
 ): string | undefined {
   if (platform !== "linux" && platform !== "darwin") return undefined;
-  const dir = posix.dirname(posix.resolve("/", socketPath));
+  const dir = posix.dirname(posix.resolve(socketPath));
   const fallback = fallbackDirPath(platform, euid, tmp);
-  if (dir === fallback) return dir;
-  if (platform === "darwin" && dir === `/private${fallback}`) return dir;
-  return undefined;
+  if (platform === "linux") return dir === fallback ? dir : undefined;
+  const d = dir.toLowerCase();
+  const f = fallback.toLowerCase();
+  return d === f || d === `/private${f}` ? dir : undefined;
 }
 
 /**

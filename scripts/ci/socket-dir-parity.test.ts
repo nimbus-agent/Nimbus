@@ -1,0 +1,116 @@
+/**
+ * IPC secrets S5: the private socket folder is derived four times — the gateway
+ * (`platform/socket-dir.ts`), the CLI (`lib/socket-dir.ts`), the desktop bridge (Rust,
+ * `gateway_endpoint.rs`) and `@nimbus-dev/client` (`src/socket-dir.ts`). A gateway listening in one
+ * folder and a client dialling another is the failure this table prevents; the Rust tests carry
+ * every expected path verbatim.
+ */
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import * as cli from "../../packages/cli/src/lib/socket-dir.ts";
+import * as gw from "../../packages/gateway/src/platform/socket-dir.ts";
+
+type Row = {
+  platform: "linux" | "darwin";
+  env: Record<string, string>;
+  euid: number;
+  tmp: string;
+  dir: string;
+};
+
+/** Default socket folders. */
+const DEFAULT_DIR_ROWS: readonly Row[] = [
+  { platform: "linux", env: {}, euid: 1000, tmp: "/tmp", dir: "/tmp/nimbus-1000" },
+  {
+    platform: "linux",
+    env: { XDG_RUNTIME_DIR: "" },
+    euid: 1000,
+    tmp: "/var/tmp",
+    dir: "/var/tmp/nimbus-1000",
+  },
+  {
+    platform: "linux",
+    env: { XDG_RUNTIME_DIR: "/run/user/1000" },
+    euid: 1000,
+    tmp: "/tmp",
+    dir: "/run/user/1000",
+  },
+  { platform: "darwin", env: {}, euid: 501, tmp: "/var/x", dir: "/tmp/nimbus-501" },
+  { platform: "darwin", env: { TMPDIR: "" }, euid: 501, tmp: "/var/x", dir: "/tmp/nimbus-501" },
+  {
+    platform: "darwin",
+    env: { TMPDIR: "/var/folders/ab/T/" },
+    euid: 501,
+    tmp: "/var/x",
+    dir: "/var/folders/ab/T/",
+  },
+];
+
+/** Which socket paths sit in the fallback folder (`undefined`: not checked). */
+const IN_FALLBACK_ROWS: readonly [
+  "linux" | "darwin",
+  string,
+  number,
+  string,
+  string | undefined,
+][] = [
+  ["linux", "/tmp/nimbus-1000/nimbus-gateway.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
+  ["linux", "/run/user/1000/nimbus-gateway.sock", 1000, "/tmp", undefined],
+  ["linux", "/tmp/nimbus-1000/./x.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1000/../nimbus-1000/x.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1000/nimbus-gateway-demo-abc123.sock", 1000, "/tmp", "/tmp/nimbus-1000"],
+  ["linux", "/tmp/nimbus-1001/x.sock", 1000, "/tmp", undefined],
+  ["darwin", "/tmp/nimbus-501/nimbus-gateway.sock", 501, "/var/x", "/tmp/nimbus-501"],
+  ["darwin", "/private/tmp/nimbus-501/x.sock", 501, "/var/x", "/private/tmp/nimbus-501"],
+  ["darwin", "/var/folders/ab/T/nimbus-gateway.sock", 501, "/var/x", undefined],
+  ["darwin", "/tmp/NIMBUS-501/x.sock", 501, "/var/x", "/tmp/NIMBUS-501"],
+  ["darwin", "/Private/TMP/nimbus-501/x.sock", 501, "/var/x", "/Private/TMP/nimbus-501"],
+  ["linux", "/tmp/NIMBUS-1000/x.sock", 1000, "/tmp", undefined],
+];
+
+const get =
+  (o: Record<string, string>) =>
+  (k: string): string | undefined =>
+    o[k];
+
+describe("socket folder parity (gateway, CLI)", () => {
+  test("every default-folder row", () => {
+    for (const r of DEFAULT_DIR_ROWS) {
+      const label = JSON.stringify(r);
+      expect(gw.defaultPosixSocketDir(r.platform, get(r.env), r.euid, r.tmp), label).toBe(r.dir);
+      expect(cli.defaultPosixSocketDir(r.platform, get(r.env), r.euid, r.tmp), label).toBe(r.dir);
+    }
+  });
+
+  test("every in-fallback-folder row (the gateway decides what it creates and checks)", () => {
+    for (const [platform, path, euid, tmp, dir] of IN_FALLBACK_ROWS) {
+      expect(gw.privateSocketDirFor(path, platform, euid, tmp), path).toBe(dir);
+    }
+  });
+});
+
+describe("socket folder parity (desktop bridge, Rust)", () => {
+  const tests = readFileSync(
+    join(
+      import.meta.dir,
+      "..",
+      "..",
+      "packages",
+      "ui",
+      "src-tauri",
+      "src",
+      "gateway_endpoint_tests.rs",
+    ),
+    "utf8",
+  );
+
+  test("the bridge's tests carry every expected folder and in-fallback path", () => {
+    for (const r of DEFAULT_DIR_ROWS) expect(tests, r.dir).toContain(`"${r.dir}"`);
+    for (const [, path, , , dir] of IN_FALLBACK_ROWS) {
+      expect(tests, path).toContain(`"${path}"`);
+      if (dir !== undefined) expect(tests, dir).toContain(`"${dir}"`);
+    }
+  });
+});
