@@ -9,6 +9,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -143,11 +144,15 @@ describe.skipIf(process.platform === "win32")("the private folder on a real file
     mkdirSync(join(root, "attacker", "child"), { recursive: true });
     symlinkSync(join(root, "attacker", "child"), join(root, "entry"));
     const lexical = join(root, `nimbus-${euid}`);
+    // macOS reports the temp folder under /private: compare with where the kernel really is.
+    const real = realpathSync(root);
     expect(
       traversedSocketFolder(`${root}/entry/../nimbus-${euid}/nimbus-gateway.sock`, lexical),
-    ).toBe(join(root, "attacker", `nimbus-${euid}`));
-    // No link: the physical folder is the lexical one.
-    expect(traversedSocketFolder(`${root}/nimbus-${euid}/s.sock`, lexical)).toBe(lexical);
+    ).toBe(join(real, "attacker", `nimbus-${euid}`));
+    // No link: the physical folder is the lexical one, as the kernel spells it.
+    expect(traversedSocketFolder(`${root}/nimbus-${euid}/s.sock`, lexical)).toBe(
+      join(real, `nimbus-${euid}`),
+    );
   });
 
   test("ensurePrivateSocketDir creates a missing folder 0700", () => {
