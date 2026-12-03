@@ -482,7 +482,7 @@
     "packages/registry-format/src/publisher-statements.ts": 525,
     "packages/registry-format/src/validate-publish.test.ts": 1103,
     "packages/registry-format/src/validate-publish.ts": 532,
-    "packages/ui/src-tauri/src/gateway_bridge.rs": 1204,
+    "packages/ui/src-tauri/src/gateway_bridge.rs": 1201,
     "packages/ui/src/components/hitl/ConnectorWritePreview.tsx": 588,
     "packages/ui/src/components/hitl/StructuredPreview.tsx": 807,
     "packages/ui/src/ipc/client.ts": 540,
