@@ -120,6 +120,40 @@ describe("tryDispatchItemsRpc", () => {
     expect(out).toBeDefined();
   });
 
+  test("resolveFetchable reaches the {url} answer", async () => {
+    const ctx = makeCtx("unknown", {
+      resolveFetchable: async () => (host: string) => host === "github.com",
+    });
+    const out = await tryDispatchItemsRpc(
+      ctx,
+      "items.resolve",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    );
+    expect(out).toMatchObject({ found: false, fetchable: true });
+  });
+
+  test("an error that is not an ItemsRpcError propagates unchanged", async () => {
+    const boom = new Error("fetch blew up");
+    const ctx = makeCtx("cli", {
+      fetchItem: async (): Promise<TargetedFetchOutcome> => {
+        throw boom;
+      },
+    });
+    const err = await tryDispatchItemsRpc(
+      ctx,
+      "items.fetch",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    ).catch((e) => e);
+    expect(err).toBe(boom);
+  });
+
+  test("an unknown items.* method is not consumed", async () => {
+    const ctx = makeCtx("cli");
+    expect(await tryDispatchItemsRpc(ctx, "items.nope", {}, "c1")).toBe(phase4RpcSkipped);
+  });
+
   test("a non-items method is not consumed", async () => {
     const ctx = makeCtx("cli");
     expect(await tryDispatchItemsRpc(ctx, "index.search", {}, "c1")).toBe(phase4RpcSkipped);
