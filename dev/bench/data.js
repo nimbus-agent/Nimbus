@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796288621347,
+  "lastUpdate": 1796292874236,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "db93d7948a29e982d9972950277255593db674d5",
-          "message": "chore: release main (#1656)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.43.0</summary>\n\n##\n[7.43.0](https://github.com/nimbus-agent/Nimbus/compare/v7.42.0...v7.43.0)\n(2026-10-13)\n\n\n### Features\n\n* **mcp:** capture sink — agent notes over MCP (S3, I28)\n([#1653](https://github.com/nimbus-agent/Nimbus/issues/1653))\n([486aa79](https://github.com/nimbus-agent/Nimbus/commit/486aa798d3179c3e60a93ff1fe47b3bdc916991f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-14T20:50:15+03:00",
-          "tree_id": "6966378aa5fad24657620db5a1037c3cff213d2f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/db93d7948a29e982d9972950277255593db674d5"
-        },
-        "date": 1792000960719,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 291.0281652500031,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 291.3075149500004,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 185.38913445000034,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "58a628ddd4fc9c86efc7b257a1d9190f68e7cdc0",
+          "message": "feat(cli): take @nimbus-dev/client 0.20 — it proves the gateway too (IPC secrets S3) (#2295)\n\nThis is slice 3 of 5 of the redesign of how secrets cross the local IPC.\n`@nimbus-dev/client` 0.20.0 now proves the gateway too\n(nimbus-agent/nimbus-client#100). This PR moves the CLI onto that\nrelease and gives the CLI's own proving client the fixes the client's\nreview found.\n\n## What changes\n\n- **The pin.** `packages/cli` now pins `@nimbus-dev/client` to `^0.20.0`\n(`bun.lock` included). 0.20.0 also fixes the late-`close` reconnect\nrace, nimbus-client#98:\n- The CLI tests' `disconnectFully` wait, which worked around that race,\nis gone.\n- On 0.19.0 those tests then failed 40 of 340 runs (`--rerun-each 20`).\nOn 0.20.0 they pass 340 of 340.\n- **The CLI's `ProvingIpcClient`**\n(`packages/cli/src/lib/ipc-proof/proving-ipc-client-impl.ts`) gets the\nsame fixes:\n- A proof is tied to the connection it was made on, not only cleared by\nclose events. A framing teardown followed by a quick reconnect can no\nlonger reuse an old proof. The proof is also re-checked just before the\nsecret is sent.\n- A failed proof (impostor, restarted or no answer) ends the connection\nthrough `abortConnection`, so close handlers run as they do for a dead\nsocket. It drops only the connection the proof ran on, never a newer\none.\n- A secret call while disconnected returns the transport's own \"not\nconnected\" error, without reading a key.\n  - The two key reads are compared in constant time.\n- The transport's own request timeout is reported as no answer. A\ngateway JSON-RPC error that only says it timed out is still a refusal.\n  - The no-answer message names the wait that actually ran out.\n- **Parity.**\n`packages/cli/src/lib/ipc-proof/client-proof-parity.test.ts` holds the\nclient library's copy of the proof equal to the CLI's: the method list,\nthe labels, the fixed vector, random proofs, key-file names and hex\nparsing. `scripts/ci/ipc-proof-parity.test.ts` already holds the CLI's\ncopy equal to the gateway's. It lives in the CLI package because the\nclient is a CLI dependency and does not resolve from `scripts/`.\n- **Docs.** The roadmap ticks S3; architecture and the CHANGELOG are\nupdated. The CHANGELOG lists the two message changes a CLI user could\nsee.\n\n## Tests\n\n- Eleven new tests in `proving-ipc-client-impl.test.ts`, each seen\nfailing before its fix. Breaking the code on purpose at each new rule\nturns them red.\n- The parity test was checked the same way: breaking the CLI's copy\nturns it red.\n\n## Review\n\nA fresh review on the strongest model found 0 Critical, 0 Important and\n5 Minor issues. All five are fixed in this PR. It found no path that\nsends a secret on an unproven connection.\n\n## Checks\n\n- `bun run preflight:fast`: PASS.\n- CLI suite with `--parallel --no-isolate`: 7,077 pass, 0 fail.\n- `bun test scripts/ci scripts/structure-audit`: 2,213 pass.\n- The real-gateway and CLI end-to-end proof tests: pass.\n\n## Follow-ups\n\n- nimbus-vscode#139 moves its pin. It uses `connectorAuth()` from the\nConnectors view, so it benefits too.\n- A small nimbus-client PR carries two of the review fixes upstream: the\nJSON-RPC timeout guard and the re-check before the send.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Secret-carrying client requests now wait for the gateway handshake to\ncomplete before sending credentials.\n* **Bug Fixes**\n* CLI proof checks now stay tied to their original connection,\npreventing stale proofs from being reused after reconnects.\n* Failed or timed-out proof checks close the affected connection.\nConnection and timeout errors are reported more clearly.\n* **Documentation**\n* Updated the changelog, architecture guide, and roadmap with the client\nrelease and gateway proof behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T10:05:22Z",
+          "tree_id": "62c630755bae0d856d275f4580bb33b3ac4683db",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/58a628ddd4fc9c86efc7b257a1d9190f68e7cdc0"
+        },
+        "date": 1796292869422,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.8834919999943,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 197.5822443499983,
             "unit": "ms"
           }
         ]
