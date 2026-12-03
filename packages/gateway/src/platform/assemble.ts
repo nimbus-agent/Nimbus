@@ -226,8 +226,7 @@ import {
 import {
   bootAgentsIntoHttpSidecar,
   bootBriefsIntoHttpSidecar,
-  bootResolveFetchableIntoHttpSidecar,
-  bootTargetedFetchIntoHttpSidecar,
+  wireTargetedFetch,
 } from "./assemble/http-sidecar-boot.ts";
 import {
   createLocalIndexWithEmbeddingRuntime,
@@ -987,17 +986,9 @@ export async function assemblePlatformServices(
 
   // Targeted fetch-on-miss (Task 11). Unconditional, like agents: reaching it requires the
   // `fetch` scope, which no legacy token carries and `nimbus clip pair --scopes` must name.
-  bootTargetedFetchIntoHttpSidecar({
-    db,
-    vault,
-    syncScheduler,
-    httpSidecarOpts,
-    logger: syncLogger,
-  });
-
-  // IMPORTANT 1 fix: wires `GET /v1/items/resolve`'s `fetchable` predicate. Unconditional, same
-  // as the fetch seam above — the route itself still requires the `resolve` scope.
-  bootResolveFetchableIntoHttpSidecar({ vault, httpSidecarOpts });
+  // Also wires the `fetchable` predicate for `GET /v1/items/resolve` (the route still needs the
+  // `resolve` scope) and hands the SAME two closures to the IPC server's `items.*` methods.
+  wireTargetedFetch({ db, vault, syncScheduler, logger: syncLogger, httpSidecarOpts, ipcOpts });
 
   const identityBoot = bootIdentityIntoIpcOpts({
     configDir: paths.configDir,

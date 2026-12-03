@@ -34,7 +34,7 @@ export interface HttpSidecarOpts {
   agentRuns?: AgentRunController;
   agentInvoke?: AgentHttpInvoker;
   // Targeted fetch-on-miss (Task 11): threaded into ReadOnlyHttpServerOptions the same way.
-  fetchItem?: (url: string) => Promise<TargetedFetchOutcome>;
+  fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
   // IMPORTANT 1 fix: threaded into ReadOnlyHttpServerOptions the same way.
   resolveFetchable?: () => Promise<(host: string) => boolean>;
 }

@@ -1,0 +1,97 @@
+import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { LocalIndex } from "../../index/local-index.ts";
+import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
+import { createMockVault } from "../../vault/mock.ts";
+import { ConsentCoordinatorImpl } from "../consent.ts";
+import { createStreamRegistry } from "../engine-ask-stream.ts";
+import { phase4RpcSkipped, type ServerCtx } from "./context.ts";
+import { tryDispatchItemsRpc } from "./dispatchers.ts";
+import { RpcMethodError } from "./rpc-error.ts";
+
+const dbs: Database[] = [];
+afterEach(() => {
+  for (const d of dbs.splice(0)) d.close();
+});
+
+function makeCtx(
+  kind: "cli" | "unknown",
+  extra: Partial<ServerCtx["options"]> = {},
+  withIndex = true,
+): ServerCtx {
+  const db = new Database(":memory:");
+  LocalIndex.ensureSchema(db);
+  dbs.push(db);
+  return {
+    options: {
+      listenPath: "",
+      vault: createMockVault(),
+      version: "test",
+      ...(withIndex ? { localIndex: { getDatabase: () => db } as unknown as LocalIndex } : {}),
+      ...extra,
+    },
+    consentImpl: new ConsentCoordinatorImpl(() => undefined),
+    startedAtMs: Date.now(),
+    streamRegistry: createStreamRegistry(),
+    broadcastNotification() {},
+    getAgentInvokeHandler: () => undefined,
+    getWorkflowRunHandler: () => undefined,
+    getClientKind: () => kind,
+  };
+}
+
+describe("tryDispatchItemsRpc", () => {
+  test("a cli client's items.fetch reaches fetchItem labelled ipc:cli", async () => {
+    const seen: Array<[string, string | undefined]> = [];
+    const fetchItem = async (u: string, l?: string): Promise<TargetedFetchOutcome> => {
+      seen.push([u, l]);
+      return { status: "not_configured" };
+    };
+    const ctx = makeCtx("cli", { fetchItem });
+    const out = await tryDispatchItemsRpc(
+      ctx,
+      "items.fetch",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    );
+    expect(out).toEqual({ status: "not_configured" });
+    expect(seen).toEqual([["https://github.com/a/b/pull/1", "ipc:cli"]]);
+  });
+
+  test("without fetchItem, items.fetch answers -32001", async () => {
+    const ctx = makeCtx("cli");
+    const err = await tryDispatchItemsRpc(
+      ctx,
+      "items.fetch",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(RpcMethodError);
+    expect((err as RpcMethodError).rpcCode).toBe(-32001);
+  });
+
+  test("items.resolve with {url} answers", async () => {
+    const ctx = makeCtx("unknown");
+    const out = await tryDispatchItemsRpc(
+      ctx,
+      "items.resolve",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    );
+    expect(out).not.toBe(phase4RpcSkipped);
+    expect(out).toBeDefined();
+  });
+
+  test("a non-items method is not consumed", async () => {
+    const ctx = makeCtx("cli");
+    expect(await tryDispatchItemsRpc(ctx, "index.search", {}, "c1")).toBe(phase4RpcSkipped);
+  });
+
+  test("without a local index nothing is consumed", async () => {
+    const ctx = makeCtx("cli", {}, false);
+    expect(await tryDispatchItemsRpc(ctx, "items.resolve", { url: "x" }, "c1")).toBe(
+      phase4RpcSkipped,
+    );
+  });
+});

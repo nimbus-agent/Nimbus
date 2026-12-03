@@ -53,6 +53,7 @@ export {
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,
   tryDispatchInvestigationRpc,
+  tryDispatchItemsRpc,
   tryDispatchNotificationsRpc,
   tryDispatchOncallNowRpc,
   tryDispatchOncallPushRpc,

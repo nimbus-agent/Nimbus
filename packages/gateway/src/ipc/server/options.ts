@@ -32,6 +32,7 @@ import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { Updater } from "../../updater/updater.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -72,6 +73,10 @@ export type CreateIpcServerOptions = {
   vault: NimbusVault;
   version: string;
   localIndex?: LocalIndex;
+  // Targeted fetch-on-miss over IPC (`items.fetch`) and the `fetchable` predicate for `items.resolve`:
+  // the SAME closures the HTTP sidecar gets (see `wireTargetedFetch`). Absent => items.fetch answers -32001.
+  fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
+  resolveFetchable?: () => Promise<(host: string) => boolean>;
   extensionsDir?: string;
   openUrl?: (url: string) => Promise<void>;
   syncScheduler?: SyncScheduler;
