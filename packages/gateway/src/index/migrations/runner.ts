@@ -76,7 +76,10 @@ import { V34_IDENTITY_SQL } from "../identity-v34-sql.ts";
 import { INCIDENT_ALERT_SOURCES_V96_SQL } from "../incident-alert-sources-v96-sql.ts";
 import { INCIDENT_PREDICT_V103_SQL } from "../incident-predict-v103-sql.ts";
 import { INCIDENT_PROPOSAL_V102_SQL } from "../incident-proposal-v102-sql.ts";
-import { INCIDENT_RECORD_V100_SQL } from "../incident-record-v100-sql.ts";
+import {
+  INCIDENT_RECORD_V100_DESCRIPTION,
+  INCIDENT_RECORD_V100_SQL,
+} from "../incident-record-v100-sql.ts";
 import { INCIDENT_RUNBOOK_V104_SQL } from "../incident-runbook-v104-sql.ts";
 import { ITEM_HISTORY_V94_SQL } from "../item-history-v94-sql.ts";
 import { KNOWN_NAMESPACES_V38_SQL } from "../known-namespaces-v38-sql.ts";
@@ -804,7 +807,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   { fromVersion: 96, toVersion: 97, apply: migrateIndexedV96ToV97 },
   { fromVersion: 97, toVersion: 98, apply: migrateIndexedV97ToV98 },
   { fromVersion: 98, toVersion: 99, apply: migrateIndexedV98ToV99 },
-  simpleStep(99, 100, "incident records and versions (Phase 10 IC3)", INCIDENT_RECORD_V100_SQL),
+  simpleStep(99, 100, INCIDENT_RECORD_V100_DESCRIPTION, INCIDENT_RECORD_V100_SQL),
   simpleStep(
     100,
     101,

@@ -9,7 +9,7 @@
  * `metadata` is free-form connector JSON and can be NULL or malformed, and `json_type` throws on
  * malformed JSON. SQLite does not promise `AND` short-circuit order, so the number index guards
  * `json_type` with a `CASE WHEN json_valid(...)` instead of a bare `AND`. The resolver's queries
- * (`items/resolve.ts`) must repeat both predicates byte for byte, or SQLite will not use the index.
+ * (`index/resolve-by-ref.ts`) must repeat both predicates byte for byte, or SQLite will not use the index.
  */
 export const RESOLVE_REF_V112_SQL: readonly string[] = [
   `CREATE INDEX IF NOT EXISTS idx_item_ref_branch ON item (

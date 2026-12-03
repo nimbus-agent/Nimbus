@@ -124,13 +124,14 @@ describe("items.resolve", () => {
 
   test("url form returns resolveItemByUrl unchanged", async () => {
     const db = seeded();
-    const url = "https://github.com/acme/web/pull/7";
+    const url = "https://github.com/acme/web/pull/99";
     const host = (h: string) => h === "github.com";
     const got = await call(
       "items.resolve",
       { url },
       ctxFor(db, { resolveFetchable: async () => host }),
     );
+    expect(got).toMatchObject({ found: false, fetchable: true });
     expect(got).toEqual(resolveItemByUrl(db, url, { fetchable: host }));
   });
 

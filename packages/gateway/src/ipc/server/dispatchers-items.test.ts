@@ -6,6 +6,7 @@ import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
+import type { ClientKind } from "./client-kind.ts";
 import { phase4RpcSkipped, type ServerCtx } from "./context.ts";
 import { tryDispatchItemsRpc } from "./dispatchers.ts";
 import { RpcMethodError } from "./rpc-error.ts";
@@ -16,7 +17,7 @@ afterEach(() => {
 });
 
 function makeCtx(
-  kind: "cli" | "unknown",
+  kind: ClientKind,
   extra: Partial<ServerCtx["options"]> = {},
   withIndex = true,
 ): ServerCtx {
@@ -57,6 +58,42 @@ describe("tryDispatchItemsRpc", () => {
     );
     expect(out).toEqual({ status: "not_configured" });
     expect(seen).toEqual([["https://github.com/a/b/pull/1", "ipc:cli"]]);
+  });
+
+  test.each(["unknown", "mcp"] as const)(
+    "a %s client's items.fetch is refused with -32000 and never reaches fetchItem",
+    async (kind) => {
+      let calls = 0;
+      const fetchItem = async (): Promise<TargetedFetchOutcome> => {
+        calls += 1;
+        return { status: "not_configured" };
+      };
+      const err = await tryDispatchItemsRpc(
+        makeCtx(kind, { fetchItem }),
+        "items.fetch",
+        { url: "https://github.com/a/b/pull/1" },
+        "c1",
+      ).catch((e) => e);
+      expect(err).toBeInstanceOf(RpcMethodError);
+      expect((err as RpcMethodError).rpcCode).toBe(-32000);
+      expect((err as RpcMethodError).message).toContain("ERR_ITEMS_FETCH_FORBIDDEN_CLIENT");
+      expect(calls).toBe(0);
+    },
+  );
+
+  test("a ui client's items.fetch reaches fetchItem labelled ipc:ui", async () => {
+    const seen: Array<string | undefined> = [];
+    const fetchItem = async (_u: string, l?: string): Promise<TargetedFetchOutcome> => {
+      seen.push(l);
+      return { status: "not_configured" };
+    };
+    await tryDispatchItemsRpc(
+      makeCtx("ui", { fetchItem }),
+      "items.fetch",
+      { url: "https://github.com/a/b/pull/1" },
+      "c1",
+    );
+    expect(seen).toEqual(["ipc:ui"]);
   });
 
   test("without fetchItem, items.fetch answers -32001", async () => {
