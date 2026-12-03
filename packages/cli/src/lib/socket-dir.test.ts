@@ -39,6 +39,18 @@ describe("pure rules", () => {
     expect(Number.isInteger(effectiveUid())).toBe(true);
   });
 
+  test("the effective uid falls back to the real uid, then to 0, where the platform lacks one", () => {
+    const { geteuid, getuid } = process;
+    try {
+      Object.assign(process, { geteuid: undefined, getuid: () => 4242 });
+      expect(effectiveUid()).toBe(4242);
+      Object.assign(process, { getuid: undefined });
+      expect(effectiveUid()).toBe(0);
+    } finally {
+      Object.assign(process, { geteuid, getuid });
+    }
+  });
+
   test("private-socket folders by name: Linux exact, macOS any case, never on Windows", () => {
     expect(privateSocketDirFor("/tmp/nimbus-7/s", "linux", 7)).toBe("/tmp/nimbus-7");
     expect(privateSocketDirFor("/tmp/NIMBUS-7/s", "linux", 7)).toBeUndefined();
