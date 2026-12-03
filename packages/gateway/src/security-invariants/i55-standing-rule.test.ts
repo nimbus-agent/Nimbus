@@ -564,11 +564,11 @@ describe("I55 SA4 — a scheduled run is unattended: a rule or a block, never a 
     expect(rust).not.toMatch(/^\s*"workflow\.unschedule",\s*$/m);
   });
 
-  test("a schedule is set only through workflow.save from a cli or ui connection (the kind comes from the server)", async () => {
+  test("a schedule is set only through workflow.save from an owner write kind, cli or ui (the kind comes from the server)", async () => {
     const dispatch = await read("packages/gateway/src/ipc/server/dispatchers/automation-rpcs.ts");
     expect(dispatch).toMatch(/clientKind:\s*ctx\.getClientKind\(clientId\)/);
     const sched = stripComments(await read("packages/gateway/src/automation/workflow-schedule.ts"));
-    expect(sched).toMatch(/new Set<ClientKind>\(\["cli", "ui"\]\)/);
+    expect(sched).toMatch(/if \(!isOwnerWriteKind\(input\.clientKind\)\)/);
   });
 });
 

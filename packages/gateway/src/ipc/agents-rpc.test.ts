@@ -1467,15 +1467,15 @@ describe("the forge-file arm", () => {
  */
 describe("agents.oncall — the external shape bound", () => {
   const EXTERNAL: readonly ClientKind[] = ["http", "mcp", "chatops"];
-  const LOCAL: readonly ClientKind[] = ["cli", "ui", "unknown", "fleet"];
-  // Kinds refused the owner-scoped shape. `push` is LOCAL (the gateway's own post-sync hook) but
-  // always names its incident, so it is refused the shape that would let it lose one.
+  const LOCAL: readonly ClientKind[] = ["cli", "ui", "editor", "unknown", "fleet"];
+  // Refused the owner-scoped shape. `push` is LOCAL but always names its incident, so it loses none.
   const OWNER_SCOPED_REFUSED: readonly ClientKind[] = [...EXTERNAL, "push"];
 
   test("the kind lists together cover every ClientKind exactly", () => {
     const ALL: Record<ClientKind, true> = {
       cli: true,
       ui: true,
+      editor: true,
       unknown: true,
       fleet: true,
       push: true,

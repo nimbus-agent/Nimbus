@@ -6,7 +6,8 @@
  *   - `memory.forget { id }` or `memory.forget { all: true }` -> `{ forgotten }` (the count of memories removed;
  *     `all` also drops every turn still waiting to be summarised)
  *
- * Served only to a connection whose DECLARED kind is `cli` or `ui` (the CONNECTION's kind, never a param);
+ * `memory.list` is a READ, served to the owner READ kinds `cli`, `ui` and `editor`; `memory.forget` is a WRITE,
+ * served to `cli` and `ui` only (I63; the CONNECTION's kind, never a param);
  * the whole `memory` namespace is LAN-forbidden (I5, `ipc/lan-rpc.ts`, a DENYLIST) and absent from the Tauri
  * allowlist (I7): a summary is a digest of the owner's private conversations, so the renderer, an MCP agent,
  * ChatOps, HTTP and a paired peer never read it. Both methods work while `[memory] episodic = false`, so the
@@ -18,6 +19,7 @@ import { asRecord } from "../connectors/unknown-record.ts";
 import type { EpisodicMemory } from "../memory/episodic-memory.ts";
 import type { StoredMemory } from "../memory/episodic-store.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 export class MemoryRpcError extends Error {
@@ -30,7 +32,7 @@ export class MemoryRpcError extends Error {
 }
 
 export const MEMORY_FORBIDDEN_CLIENT =
-  "ERR_MEMORY_FORBIDDEN_CLIENT: episodic memory is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind";
+  "ERR_MEMORY_FORBIDDEN_CLIENT: episodic memory is served only to the owner's own surfaces (the CLI and the desktop; the editor may list but not forget), on a connection that declared its kind";
 export const MEMORY_UNAVAILABLE =
   "ERR_MEMORY_UNAVAILABLE: episodic memory is not available on this gateway";
 /** Why `memory()` is undefined, named for the owner; the default message above when the context gives none. */
@@ -61,8 +63,9 @@ export type MemoryListReply = {
   memories: StoredMemory[];
 };
 
-function memoryOf(ctx: MemoryRpcCtx, kind: ClientKind): EpisodicMemory {
-  if (kind !== "cli" && kind !== "ui") throw new MemoryRpcError(-32000, MEMORY_FORBIDDEN_CLIENT);
+function memoryOf(ctx: MemoryRpcCtx, kind: ClientKind, access: "read" | "write"): EpisodicMemory {
+  const allowed = access === "read" ? isOwnerReadKind(kind) : isOwnerWriteKind(kind);
+  if (!allowed) throw new MemoryRpcError(-32000, MEMORY_FORBIDDEN_CLIENT);
   const m = ctx.memory();
   if (m === undefined) {
     throw new MemoryRpcError(-32000, ctx.unavailableMessage?.() ?? MEMORY_UNAVAILABLE);
@@ -111,7 +114,7 @@ export async function dispatchMemoryRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<MemoryRpcCtx>(method, params, ctx, {
     "memory.list": (p, c): MemoryListReply => {
-      const m = memoryOf(c, caller.kind);
+      const m = memoryOf(c, caller.kind, "read");
       const limit = limitOf(p);
       const offset = offsetOf(p);
       const status = m.status();
@@ -124,7 +127,7 @@ export async function dispatchMemoryRpc(
       };
     },
     "memory.forget": (p, c) => {
-      const m = memoryOf(c, caller.kind);
+      const m = memoryOf(c, caller.kind, "write");
       const target = forgetTarget(p);
       if ("all" in target) return { forgotten: m.forgetAll() };
       return { forgotten: m.forget(target.id) ? 1 : 0 };

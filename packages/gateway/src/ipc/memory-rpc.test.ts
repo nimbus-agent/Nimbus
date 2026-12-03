@@ -43,9 +43,9 @@ const call = (
 ) => dispatchMemoryRpc(method, params, { memory: () => memory }, { kind });
 
 describe("memory.* (owner kinds only, OR-S4-MEM)", () => {
-  test("list answers a cli and a ui connection, with the config and the stored memories", async () => {
+  test("list answers a cli, a ui and an editor connection, with the config and the stored memories", async () => {
     const memory = await seeded();
-    for (const kind of ["cli", "ui"] as const) {
+    for (const kind of ["cli", "ui", "editor"] as const) {
       const out = await call(memory, kind, "memory.list", {});
       expect(out.kind).toBe("hit");
       const v = (out as { value: { enabled: boolean; memories: Array<{ summary: string }> } })
@@ -77,6 +77,15 @@ describe("memory.* (owner kinds only, OR-S4-MEM)", () => {
         const e = await codeOf(call(memory, kind, method, { all: true }));
         expect(e).toEqual({ code: -32000, message: MEMORY_FORBIDDEN_CLIENT });
       }
+    }
+    expect(memory.list(5)).toHaveLength(1);
+  });
+
+  test("an editor connection lists but cannot forget (I63: forgetting is a write)", async () => {
+    const memory = await seeded();
+    for (const params of [{ all: true }, { id: memory.list(1)[0]?.id }]) {
+      const e = await codeOf(call(memory, "editor", "memory.forget", params));
+      expect(e).toEqual({ code: -32000, message: MEMORY_FORBIDDEN_CLIENT });
     }
     expect(memory.list(5)).toHaveLength(1);
   });

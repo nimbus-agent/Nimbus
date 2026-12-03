@@ -2,7 +2,7 @@
 
 Nimbus takes security seriously. The full security model and threat model live
 in [`docs/SECURITY.md`](../docs/SECURITY.md), with the full disclosure policy;
-the invariant catalogue (I1–I62) lives in
+the invariant catalogue (I1–I63) lives in
 [`docs/SECURITY-INVARIANTS.md`](../docs/SECURITY-INVARIANTS.md).
 
 ## Reporting a vulnerability

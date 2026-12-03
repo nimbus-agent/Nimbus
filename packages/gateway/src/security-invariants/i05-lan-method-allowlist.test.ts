@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
+import { ownerGateOf, REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
 
 describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   test("lan-server.ts calls checkLanMethodAllowed before forwarding to onMessage", async () => {
@@ -195,9 +195,9 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       'is_method_allowed("iac.driftLatest") && !is_method_allowed("iac.driftCheck")',
     );
     const rpc = await read("packages/gateway/src/ipc/iac-drift-rpc.ts");
-    // the check is cli-only; the read also answers the desktop's declared kind
+    // the check is cli-only; the read answers every owner read kind, the desktop's among them (I63)
     expect(rpc).toContain('runnerOf(c, caller.kind, ["cli"], IAC_DRIFT_CLI_ONLY)');
-    expect(rpc).toContain('runnerOf(c, caller.kind, ["cli", "ui"], IAC_DRIFT_OWNER_ONLY)');
+    expect(rpc).toContain("runnerOf(c, caller.kind, isOwnerReadKind, IAC_DRIFT_OWNER_ONLY)");
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/^\s*"iac",\s*$/m);
     // the page calls only the one read and builds no HTML from gateway text
@@ -232,11 +232,9 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
 
   test("I7/I5 (IC10a): each renderer-callable incident read still gates on the DECLARED kind first, the bridge declares ui, and the namespace is off the LAN", async () => {
     const rpc = await read("packages/gateway/src/ipc/incident-rpc.ts");
-    for (const m of [...INCIDENT_RENDERER_READS, "incident.assemble"]) {
-      const at = rpc.indexOf(`"${m}": `);
-      expect(at).toBeGreaterThan(0);
-      expect(rpc.slice(at, at + 140)).toContain("requireOwnerKind(caller.kind);");
-    }
+    // The reads gate on the owner READ kinds first (I63: `cli`, `ui`, `editor`); `assemble` on the WRITE kinds.
+    for (const m of INCIDENT_RENDERER_READS) expect(ownerGateOf(rpc, m), m).toBe("read");
+    expect(ownerGateOf(rpc, "incident.assemble")).toBe("write");
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).toMatch(/"method": "session\.declareKind",\s*"params": \{ "kind": "ui" \}/);
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");

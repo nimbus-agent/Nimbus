@@ -17,7 +17,7 @@ import {
 import type { ChatopsPolicy } from "../policy/types.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import type { ConsentCoordinator } from "./consent.ts";
-import { IncidentRpcError, requireOwnerKind } from "./incident-rpc.ts";
+import { IncidentRpcError, requireOwnerKind, requireOwnerReadKind } from "./incident-rpc.ts";
 import { recordIdFor, requireKeys, stringParam } from "./incident-rpc-params.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -28,10 +28,11 @@ import type { ClientKind } from "./server/client-kind.ts";
  *   incident.updateSend { id, platform, channel? | teamId? + channelId?, text }  -> { outcome, ... }   HITL-gated
  *   incident.updateQueue {}                       -> { entries: [{ recordId, version, queuedAtMs }] }      a read
  *
- * ALL THREE serve only a connection whose DECLARED kind is `cli` or `ui` (`requireOwnerKind`, called first, before
- * any query). They live in the `incident` namespace, which is LAN-forbidden (I5), and are not renderer-callable
- * (I7). No model is reached. The send builds its executor per call around THIS connection's consent channel (the
- * owner's own terminal answers) with no delegation (`buildOwnerPushExecutor`, static D39(e)).
+ * ALL THREE check the DECLARED kind first, before any query: the two reads serve `cli`, `ui` and `editor`
+ * (`requireOwnerReadKind`); the send serves `cli` and `ui` only (`requireOwnerKind`, I63). They live in the
+ * `incident` namespace, which is LAN-forbidden (I5), and are not renderer-callable (I7). No model is reached.
+ * The send builds its executor per call around THIS connection's consent channel (the owner's own terminal
+ * answers) with no delegation (`buildOwnerPushExecutor`, static D39(e)).
  */
 
 export interface UpdateActWiring {
@@ -192,7 +193,7 @@ export async function dispatchIncidentUpdateRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<IncidentUpdateRpcCtx, unknown>(method, params, ctx, {
     "incident.update": (raw) => {
-      requireOwnerKind(caller.kind);
+      requireOwnerReadKind(caller.kind);
       return update(ctx, raw);
     },
     "incident.updateSend": (raw) => {
@@ -200,7 +201,7 @@ export async function dispatchIncidentUpdateRpc(
       return updateSend(ctx, raw, caller, consent);
     },
     "incident.updateQueue": (raw) => {
-      requireOwnerKind(caller.kind);
+      requireOwnerReadKind(caller.kind);
       return updateQueue(ctx, raw);
     },
   });

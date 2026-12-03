@@ -13,7 +13,12 @@ import { WATERSHED_SOURCE } from "../finops/watershed-export.ts";
 import { isConnectorConfigured } from "../sync/connector-configured.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import { type CostViewsRpcCtx, CostViewsRpcError, params, requireOwner } from "./cost-views-rpc.ts";
+import {
+  type CostViewsRpcCtx,
+  CostViewsRpcError,
+  params,
+  requireOwnerReader,
+} from "./cost-views-rpc.ts";
 
 export const CARBON_WINDOWS = ["7d", "30d", "90d"] as const;
 const WINDOWS: ReadonlySet<string> = new Set(CARBON_WINDOWS);
@@ -46,7 +51,7 @@ async function configuredSources(ctx: CostCarbonRpcCtx, db: Database): Promise<s
 }
 
 export async function handleCostCarbon(raw: unknown, ctx: CostCarbonRpcCtx): Promise<CarbonView> {
-  requireOwner(ctx, "cost.carbon");
+  requireOwnerReader(ctx, "cost.carbon");
   const p = params(raw, "cost.carbon", ["since"]);
   const since = p["since"] ?? "30d";
   const nowMs = (ctx.now ?? Date.now)();
