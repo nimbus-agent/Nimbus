@@ -1,4 +1,5 @@
 import { itemPrimaryKey } from "../../../index/item-key.ts";
+import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 import type { SyncContext } from "../../../sync/types.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import { gitlabMrExternalId } from "./events.ts";
@@ -25,7 +26,7 @@ export function gitlabReviewerExternalId(mr: GitlabMr, userId: number): string {
 }
 
 export function gitlabCommentExternalId(mr: GitlabMr, noteId: number): string {
-  return `${gitlabMrExternalId(mr.path, mr.iid)}#comment-${String(noteId)}`;
+  return reviewCommentExternalId(gitlabMrExternalId(mr.path, mr.iid), noteId);
 }
 
 /** The normalised verdict of a `/reviewers` `review_state`; `unreviewed`, `review_started` and unknowns have none. */

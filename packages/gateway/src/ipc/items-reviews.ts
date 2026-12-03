@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { listCommentRows, listReviewRows, type ReviewChildRow } from "../index/item-children.ts";
+import { reviewReplyTargetId } from "../index/review-comment-id.ts";
 
 /**
  * `items.reviews` (Phase 8.5, reviews you receive): the reviews, verdicts and comments the index holds for
@@ -42,7 +43,8 @@ function normaliseState(v: unknown): string | null {
   return STATES.has(s) ? s : null;
 }
 
-function toEntry(row: ReviewChildRow): Entry {
+/** `inReplyTo` is the parent comment's item id: another entry's `id` (`reviewReplyTargetId`). */
+function toEntry(row: ReviewChildRow, service: string, prExternalId: string): Entry {
   const m = metaOf(row.metadata);
   const isComment = row.type === "review_comment";
   const line = m["line"];
@@ -54,7 +56,7 @@ function toEntry(row: ReviewChildRow): Entry {
     kind: isComment ? strOrNull(m["kind"]) : null,
     path: strOrNull(m["path"]),
     line: typeof line === "number" && Number.isFinite(line) ? line : null,
-    inReplyTo: strOrNull(m["in_reply_to"]),
+    inReplyTo: reviewReplyTargetId(service, prExternalId, m["in_reply_to"]),
     body: row.body,
     url: row.url,
     modifiedAt: row.modifiedAt,
@@ -62,18 +64,23 @@ function toEntry(row: ReviewChildRow): Entry {
 }
 
 export function readItemReviews(db: Database, id: string): unknown {
-  const pr = db
-    .query<{ id: string; service: string; title: string; url: string | null }, [string]>(
-      "SELECT id, service, title, url FROM item WHERE id = ? AND type = 'pr'",
+  const row = db
+    .query<
+      { id: string; service: string; title: string; url: string | null; externalId: string },
+      [string]
+    >(
+      "SELECT id, service, title, url, external_id AS externalId FROM item WHERE id = ? AND type = 'pr'",
     )
     .get(id);
-  if (pr === null) return { found: false };
+  if (row === null) return { found: false };
+  const { externalId, ...pr } = row;
+  const entry = (r: ReviewChildRow): Entry => toEntry(r, pr.service, externalId);
   const comments = listCommentRows(db, pr.service, pr.id);
   return {
     found: true,
     pr,
-    reviews: listReviewRows(db, pr.service, pr.id).map(toEntry),
-    comments: comments.rows.map(toEntry),
+    reviews: listReviewRows(db, pr.service, pr.id).map(entry),
+    comments: comments.rows.map(entry),
     truncated: comments.truncated,
   };
 }

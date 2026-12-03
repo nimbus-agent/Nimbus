@@ -1,3 +1,5 @@
+import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
+
 /**
  * GitHub item external ids shared by `github-sync.ts`, the events feed's review writer and the review pass.
  * A child id is its pull request's id plus a suffix, so a review fetched by both writers is one row.
@@ -23,5 +25,5 @@ export function githubCommentExternalId(
   prNum: number,
   commentId: number,
 ): string {
-  return `${repoFull}#${String(prNum)}#comment-${String(commentId)}`;
+  return reviewCommentExternalId(githubPrExternalId(repoFull, prNum), commentId);
 }

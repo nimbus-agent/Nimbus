@@ -1,4 +1,5 @@
 import { itemPrimaryKey } from "../../../index/item-key.ts";
+import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 import type { SyncContext } from "../../../sync/types.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import { bitbucketPrExternalId, normalizeBitbucketUserUuid } from "./pr-upsert.ts";
@@ -25,7 +26,7 @@ export function bitbucketReviewerExternalId(pr: BitbucketPr, uuid: string): stri
 }
 
 export function bitbucketCommentExternalId(pr: BitbucketPr, commentId: number): string {
-  return `${bitbucketPrExternalId(pr.repo, pr.id)}#comment-${String(commentId)}`;
+  return reviewCommentExternalId(bitbucketPrExternalId(pr.repo, pr.id), commentId);
 }
 
 /** The normalised verdict of a participant; one with neither `approved` nor a verdict `state` has none. */
