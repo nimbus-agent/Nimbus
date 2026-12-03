@@ -1794,7 +1794,7 @@ Stated bounds: a process running as the same user, or as an administrator, can r
 
 ### Phase 8.5 — Contextual Surfaces
 
-> **Status: Planned — proposed by the owner on 2026-12-02.** A short phase of gateway work that the editor waits on, given a place in the build order instead of being left to Phase 8 Stretch. It takes the number 8.5 so that no open phase is renumbered (the precedent is 9.5 and 9.7).
+> **Status: In progress (proposed by the owner 2026-12-02; item lookup and single-item fetch over IPC shipped 2026-12-03).** A short phase of gateway work that the editor waits on, given a place in the build order instead of being left to Phase 8 Stretch. It takes the number 8.5 so that no open phase is renumbered (the precedent is 9.5 and 9.7).
 
 **Goal:** The editor shows the current branch's pull request, its latest build and what its reviewers said, exactly rather than by a best-effort search, and reads the owner's own pre-review brief and approvals queue without approving anything. The browser extension is not a target: its lookup and fetch already run over HTTP, and no HTTP read returns one pull request's reviews, so showing them on its pull-request pages is a later route, not this phase.
 

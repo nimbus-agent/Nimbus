@@ -37,11 +37,13 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 1: Schema V112 — the two lookup indexes
 
 **Files:**
+
 - Create: `packages/gateway/src/index/resolve-ref-v112-sql.ts`
 - Modify: `packages/gateway/src/index/migrations/runner.ts` (add step after `:837`), `packages/gateway/src/index/local-index.ts:312`, `CLAUDE.md`, `GEMINI.md` ("schema V111" → "V112")
 - Test: `packages/gateway/src/index/migrations/resolve-ref-v112.test.ts`; update the version pin in `packages/gateway/src/index/migrations/runner.test.ts` (~`:825`)
 
 **Interfaces:**
+
 - Produces: `RESOLVE_REF_V112_SQL: readonly string[]`; index names `idx_item_ref_branch`, `idx_item_ref_number`, which Task 2's plan test asserts.
 
 - [ ] **Step 1: Write the failing tests** — in `resolve-ref-v112.test.ts`:
@@ -50,6 +52,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
   - In `runner.test.ts`, change the pinned current version to `112`.
 - [ ] **Step 2: Run** `cd packages/gateway && bun test src/index/migrations/resolve-ref-v112.test.ts src/index/migrations/runner.test.ts` — expected FAIL (indexes missing / version 111).
 - [ ] **Step 3: Implement.** `RESOLVE_REF_V112_SQL` holds exactly the spec's two statements:
+
   ```sql
   CREATE INDEX IF NOT EXISTS idx_item_ref_branch ON item (
     type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch'), service
@@ -59,6 +62,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
   ) WHERE json_valid(metadata)
       AND CASE WHEN json_valid(metadata) THEN json_type(metadata,'$.number') END = 'integer'
   ```
+
   The `CASE` guard is deliberate, not a fallback: SQLite does not promise `AND` short-circuit order, and `json_type` throws on malformed JSON, so a bare `AND json_type(...)` can fail on dirty rows even if one test run passes. Task 2's queries repeat both predicates byte for byte.
   Header comment in the file's V111 style (what, why, who reads it). Add `simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL)`; set `CURRENT_SCHEMA_VERSION = 112`; update the two context files.
 - [ ] **Step 4: Run** the same tests — expected PASS. Then `bun test src/index` — PASS.
@@ -69,12 +73,15 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 2: The branch and number resolver
 
 **Files:**
+
 - Create: `packages/gateway/src/index/resolve-by-ref.ts`
 - Test: `packages/gateway/src/index/resolve-by-ref.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 1's indexes (by name, in the plan test); `RESOLVE_CANDIDATE_CAP` from `index/resolve-by-url.ts`.
 - Produces:
+
   ```ts
   export type RefCandidate = {
     readonly id: string; readonly service: string; readonly type: string;
@@ -119,12 +126,15 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 3: `ipc/items-rpc.ts` — params, owner gate, both methods
 
 **Files:**
+
 - Create: `packages/gateway/src/ipc/items-rpc.ts`
 - Test: `packages/gateway/src/ipc/items-rpc.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 2's functions; `resolveItemByUrl` (`index/resolve-by-url.ts`); `isOwnerKind` (`ipc/incident-rpc.ts:111`); `dispatchByMethod`, `RpcMissOrHit` (`ipc/_lib/dispatch-by-method.ts`); `TargetedFetchOutcome` (`sync/targeted-fetch.ts`).
 - Produces:
+
   ```ts
   export class ItemsRpcError extends Error { constructor(readonly rpcCode: number, message: string) }
   export type ItemsRpcCtx = {
@@ -162,6 +172,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 4: Lift the fetch builders; wire the methods into the IPC server
 
 **Files:**
+
 - Modify: `packages/gateway/src/platform/assemble/http-sidecar-boot.ts:240-317` — add `buildTargetedFetchItem(deps: { db; vault; syncScheduler; logger }): (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>` and `buildResolveFetchable(vault): () => Promise<(host: string) => boolean>`; make `bootTargetedFetchIntoHttpSidecar` / `bootResolveFetchableIntoHttpSidecar` assign their results; correct the header comment's closure count and add a sentence naming the IPC caller.
 - Add to the same file: `wireTargetedFetch(deps: { db; vault; syncScheduler; logger; httpSidecarOpts: HttpSidecarOpts; ipcOpts: { fetchItem?: …; resolveFetchable?: … } }): void` — calls each builder **once** and assigns the result to both targets. This is the seam the assemble test asserts on; `bootTargetedFetchIntoHttpSidecar` / `bootResolveFetchableIntoHttpSidecar` become thin callers or are removed if nothing else uses them.
 - Modify: `packages/gateway/src/ipc/http-server/options.ts:62` **and** `packages/gateway/src/platform/assemble/http-sidecar.ts:37` (`HttpSidecarOpts.fetchItem`) — both become `(url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>`; drop the cast this makes unnecessary in `http-sidecar-fetch.test.ts:38-39`.
@@ -173,6 +184,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 - Test: `packages/gateway/src/ipc/server/dispatchers-items.test.ts`; extend `packages/gateway/src/platform/assemble/http-sidecar-fetch.test.ts`.
 
 **Interfaces:**
+
 - Consumes: Task 3's `dispatchItemsRpc`, `ItemsRpcError`, `fetchableOrUndefined`.
 - Produces: `items.resolve` / `items.fetch` reachable on the IPC socket.
 
@@ -189,6 +201,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 5: Invariants — LAN, Tauri, demo, egress attribution, label prefix
 
 **Files:**
+
 - Modify: `packages/gateway/src/ipc/lan-rpc.ts` — `"items"` in `FORBIDDEN_OVER_LAN` with a one-line why (index-membership read + credentialed fetch). Add `"items.fetch"` to `WRITE_METHODS` too (defence in depth if the namespace entry is ever narrowed).
 - Modify: `packages/gateway/src/ipc/server/demo-gate.ts:16` — `"items.fetch"` in `DEMO_REFUSED_METHODS`.
 - Modify: `packages/gateway/src/clips/clip-token-store.ts` — export `assertClipLabelAllowed(label: string): void` (throws on a label starting with `ipc:`, keeping the egress `sourceId` prefix unambiguous); call it in `addApiToken` (`:89`) **and** at the top of `handleClipPair` (`ipc/clip-rpc.ts`, registered at `:250`), so a pairing window is never opened for a label that could not be minted.
@@ -211,6 +224,7 @@ Commands (from the worktree root unless stated): `cd packages/gateway && bun tes
 ### Task 6: Roadmap, changelog, full gate
 
 **Files:**
+
 - Modify: `docs/roadmap.md` § Phase 8.5 — tick "Item lookup over IPC" and "Single-item fetch over IPC" with what shipped and the recorded gaps (Jenkins; branch-less GitLab events / GitHub search rows; GitLab tag pipelines).
 - Modify: `docs/CHANGELOG.md` — dated entry.
 
