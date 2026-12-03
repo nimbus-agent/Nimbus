@@ -1,8 +1,5 @@
+use crate::gateway_endpoint::{connect_name, current_os, resolve_endpoint};
 use interprocess::local_socket::tokio::{prelude::*, Stream};
-#[cfg(not(target_os = "windows"))]
-use interprocess::local_socket::{GenericFilePath, ToFsName};
-#[cfg(target_os = "windows")]
-use interprocess::local_socket::{GenericNamespaced, ToNsName};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -324,26 +321,12 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
     loop {
         let _ = app.emit("gateway://connection-state", "connecting");
 
-        #[cfg(target_os = "windows")]
-        let connect_result = {
-            let name =
-                std::env::var("NIMBUS_SOCKET").unwrap_or_else(|_| "nimbus-gateway".to_string());
-            let ns_name = name
-                .to_ns_name::<GenericNamespaced>()
-                .expect("valid named pipe");
-            Stream::connect(ns_name).await
-        };
-
-        #[cfg(not(target_os = "windows"))]
-        let connect_result = {
-            let path = std::env::var("NIMBUS_SOCKET").unwrap_or_else(|_| {
-                let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-                format!("{home}/.local/share/nimbus/nimbus.sock")
-            });
-            let fs_name = path
-                .to_fs_name::<GenericFilePath>()
-                .expect("valid socket path");
-            Stream::connect(fs_name).await
+        // Resolved per attempt: a restarted gateway may have recorded a new socket path.
+        let home = std::env::var("HOME").ok();
+        let endpoint = resolve_endpoint(current_os(), &|k| std::env::var(k).ok(), home.as_deref());
+        let connect_result = match connect_name(&endpoint.socket_path) {
+            Ok(name) => Stream::connect(name).await,
+            Err(e) => Err(e),
         };
 
         match connect_result {

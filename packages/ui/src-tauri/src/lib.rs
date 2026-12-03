@@ -1,4 +1,5 @@
 mod gateway_bridge;
+mod gateway_endpoint;
 mod hitl_popup;
 mod quick_query;
 mod tray;
