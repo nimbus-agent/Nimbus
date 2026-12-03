@@ -62,6 +62,7 @@ import type { BunSessionData, CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 import {
   chmodListenSocketBestEffort,
+  ensureListenFolderPrivate,
   removeStaleUnixSocketIfPresent,
   startBunUnixListener,
   startWin32NetServer,
@@ -290,6 +291,7 @@ export function createIpcServer(
       return;
     }
 
+    ensureListenFolderPrivate(options.listenPath, hostPlatform(), options.socketTmpDir);
     await removeStaleUnixSocketIfPresent(options.listenPath);
     const handle = startBunUnixListener(options.listenPath, attachSession);
     bunListener = handle.listener;
