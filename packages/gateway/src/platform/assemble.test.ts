@@ -31,6 +31,7 @@ import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers
 import { LocalIndex } from "../index/local-index.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
+import { provenRpcOverSocket } from "../ipc/proof/prove-connection.test-support.ts";
 import type { ChatopsPoster } from "../oncall-push/push-sinks.ts";
 import type { Syncable } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
@@ -1246,11 +1247,10 @@ describe("assemblePlatformServices — in-process assembly", () => {
     expect(warning.value).toBe("tree");
   }, 30000);
 
-  // I-3(a) (final review, 2026-09-18): `clipHttpBaseUrl` used to be set from `clipHttpPort`
-  // OUTSIDE the `bootPolicy` gate, so a demo gateway with NIMBUS_HTTP_PORT set (inherited from
-  // whatever launched it) still advertised an HTTP origin over `clip.pair`'s `gatewayUrl` even
-  // though `bootPolicy.envSidecars` is false and no HTTP sidecar is listening there — `nimbus
-  // --demo clip pair` would print a URL nothing serves, possibly the REAL gateway's port.
+  // I-3(a) (final review, 2026-09-18): `clipHttpBaseUrl` was set from `clipHttpPort` OUTSIDE the
+  // `bootPolicy` gate, so a demo gateway with NIMBUS_HTTP_PORT set (inherited from its launcher)
+  // still advertised an HTTP origin over `clip.pair`'s `gatewayUrl` though `bootPolicy.envSidecars`
+  // is false and no sidecar listens — `nimbus --demo clip pair` printed a URL nothing serves.
   it("a demo-rooted gateway with NIMBUS_HTTP_PORT set advertises no clip gatewayUrl", async () => {
     const paths: PlatformPaths = { ...makePaths(), demo: true };
     rmSync(paths.configDir, { recursive: true, force: true });
@@ -1271,7 +1271,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
       services = await assemblePlatformServices(paths, makeInMemoryVault(), NO_TRUST_FEED);
       await services.ipc.start();
 
-      const raw = await rpcOverSocket(services.ipc.listenPath, "clip.pair");
+      const raw = await provenRpcOverSocket(services.ipc.listenPath, paths.dataDir, "clip.pair");
       const res = JSON.parse(raw) as {
         result?: { gatewayUrl?: unknown };
         error?: { message?: string };

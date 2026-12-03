@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { LocalIndex } from "../../index/local-index.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { createMockVault } from "../../vault/mock.ts";
+import { provenRpcOverSocket } from "../proof/prove-connection.test-support.ts";
 import type { IPCServer } from "../types.ts";
 import { ClientKindStore } from "./client-kind.ts";
 import { createIpcServer } from "./server.ts";
@@ -858,26 +859,22 @@ describe("createIpcServer — RPC dispatch arms", () => {
   test.skipIf(platform() === "win32")(
     "a non-demo gateway does NOT refuse connector.auth with ERR_DEMO_FORBIDDEN",
     async () => {
+      const dataDir = join(tmpdir(), `nimbus-srv-proof-${randomUUID()}`);
       server = createIpcServer({
         listenPath,
         vault: createMockVault(),
         version: "0.0.0-test",
         demo: false,
+        dataDir,
       });
       await server.start();
 
-      const line = await exchangeFirstNdjsonLine(
-        listenPath,
-        `${JSON.stringify({
-          jsonrpc: "2.0",
-          id: 42,
-          method: "connector.auth",
-          params: {},
-        })}\n`,
-      );
+      // Proven first (I62), so the call reaches connector.auth's own parameter check.
+      const line = await provenRpcOverSocket(listenPath, dataDir, "connector.auth");
       const res = JSON.parse(line) as { error?: { code: number; message: string } };
-      // connector.auth will fail for another reason (missing params), but NOT with ERR_DEMO_FORBIDDEN
+      // connector.auth fails for another reason (missing params), but NOT with ERR_DEMO_FORBIDDEN
       expect(res.error?.message).not.toContain("ERR_DEMO_FORBIDDEN");
+      expect(res.error?.message).not.toContain("ERR_CHANNEL_UNPROVEN");
     },
   );
 

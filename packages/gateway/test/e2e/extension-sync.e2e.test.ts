@@ -19,9 +19,7 @@
 // install refuses symlinks, so the scaffold's linked `node_modules` cannot ship inside it).
 // It is installed from a local directory: the continuity table is empty in production until PR 7,
 // so a registry-sourced install binds no differently here, and the extension indexes under its
-// own `ext_` id.
-//
-// Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1); search runs keyword-only.
+// own `ext_` id. Embeddings are skipped (NIMBUS_SKIP_EMBEDDING_RUNTIME=1): keyword-only search.
 //
 // ONE ORDERED LIFECYCLE, deliberately not split into independent files: install + approve (in
 // beforeAll) -> sync without a credential -> set the credential and sync -> restart -> remove. The
@@ -45,6 +43,7 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
+import { proveClient } from "../../src/ipc/proof/prove-connection.test-support.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { rmDirWithRetry } from "../helpers/rm-dir-with-retry.ts";
 
@@ -342,6 +341,7 @@ describe.skipIf(!sandboxAvailable)("an approved extension syncs into the index",
     }
     client = new TestIpcClient();
     await client.connect(paths.socketPath);
+    await proveClient(client, paths.socketPath, paths.dataDir); // I62: credentialSet needs a proof
     client.onNotification("consent.request", (params) => {
       void client.call("consent.respond", { requestId: params["requestId"], approved: true });
     });

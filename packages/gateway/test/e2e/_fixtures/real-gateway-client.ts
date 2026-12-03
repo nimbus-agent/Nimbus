@@ -11,6 +11,9 @@ import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { proofKeyFileName } from "../../../src/ipc/proof/ipc-proof-crypto.ts";
+import { proveConnection } from "../../../src/ipc/proof/prove-connection.test-support.ts";
+
 const RUNNER = join(import.meta.dir, "gateway-runner.ts");
 
 export const BOOT_TIMEOUT_MS = 60_000;
@@ -112,6 +115,21 @@ export class TinyIpcClient {
       throw new Error(`${method} failed: ${JSON.stringify(reply.error)}`);
     }
     return reply.result as T;
+  }
+
+  /**
+   * Proves the gateway on this connection (I62: a secret-carrying method is refused on an
+   * unproven one), with the key the gateway keeps under `dataDir` for `socketPath`.
+   */
+  async prove(socketPath: string, dataDir: string): Promise<void> {
+    await proveConnection(
+      async (method, params) => {
+        const reply = await this.raw(method, params);
+        if (reply.error !== undefined) throw new Error(reply.error.message);
+        return reply.result;
+      },
+      join(dataDir, proofKeyFileName(socketPath, process.platform)),
+    );
   }
 
   disconnect(): void {

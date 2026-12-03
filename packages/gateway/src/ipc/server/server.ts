@@ -15,11 +15,13 @@ import {
   type JsonRpcNotification,
   type JsonRpcRequest,
 } from "../jsonrpc.ts";
+import { channelUnproven } from "../proof/channel-unproven.ts";
 import {
   createIpcProofServer,
   defaultProofKeyPublisher,
   stderrProofLog,
 } from "../proof/ipc-proof-server.ts";
+import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
@@ -201,6 +203,12 @@ export function createIpcServer(
 
     const proofOutcome = proof.tryHandle(clientId, method, params);
     if (proofOutcome !== undefined) return proofOutcome.value;
+
+    // I62: a secret-carrying method runs only on a connection that completed the key-file proof.
+    // Before any routing, so no dispatcher below can be reached unproven.
+    if (SECRET_IPC_METHODS.has(method) && !proof.isProven(clientId)) {
+      throw channelUnproven();
+    }
 
     const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params);
     if (sessionOutcome !== sessionRpcSkipped) return sessionOutcome;
