@@ -3,7 +3,8 @@
  * (`platform/socket-dir.ts`), the CLI (`lib/socket-dir.ts`), the desktop bridge (Rust,
  * `gateway_endpoint.rs`) and `@nimbus-dev/client` (`src/socket-dir.ts`). A gateway listening in one
  * folder and a client dialling another is the failure this table prevents; the Rust tests carry
- * every expected path verbatim.
+ * every expected path verbatim. The `@nimbus-dev/client` copy is held to the CLI's by
+ * `packages/cli/src/lib/client-socket-dir-parity.test.ts` (the package installs under the CLI).
  */
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
