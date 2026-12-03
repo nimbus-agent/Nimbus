@@ -216,7 +216,11 @@ describe("I63 — editor reads the approvals queue but approves nothing, on appr
     ].map((s) => accept.indexOf(s));
     expect(order.every((i) => i >= 0)).toBe(true);
     expect([...order].sort((x, y) => x - y)).toEqual(order);
-    const gate = stripComments(await read("packages/gateway/src/mcp-sink/capture-gate.ts"));
+    // Line-ending agnostic: the slice below ends at a LF-only marker, which a CRLF checkout would miss.
+    const gate = stripComments(await read("packages/gateway/src/mcp-sink/capture-gate.ts")).replace(
+      /\r\n/g,
+      "\n",
+    );
     const start = gate.indexOf("export function rejectCapture(");
     const reject = gate.slice(start, gate.indexOf("\n}\n", start));
     const steps = [
