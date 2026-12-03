@@ -207,7 +207,7 @@ already impose; the IPC socket already serves other long calls (`agent.invoke`).
 
 ### Schema V112
 
-Two partial expression indexes on `item`, in a new `index/resolve-branch-v112-sql.ts`, added as
+Two partial expression indexes on `item`, in a new `index/resolve-ref-v112-sql.ts`, added as
 `simpleStep(111, 112, …)` in `index/migrations/runner.ts`, with every version-pinned assertion
 (runner tests, the schema version in `CLAUDE.md` / `GEMINI.md` "schema V111") bumped in the same
 commit:
@@ -215,7 +215,7 @@ commit:
 - `(type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch'), service) WHERE json_valid(metadata)`
   — `type` leads and `service` trails, so the `ci_run` lookup with no service still uses it, and
   the `pr` lookup (service given) uses all four columns.
-- `(service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.number')) WHERE json_valid(metadata) AND json_type(metadata,'$.number') = 'integer'`
+- `(service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.number')) WHERE json_valid(metadata) AND CASE WHEN json_valid(metadata) THEN json_type(metadata,'$.number') END = 'integer'` — the `CASE` guard because SQLite does not promise `AND` short-circuit order and `json_type` throws on malformed JSON
 
 `CREATE INDEX` runs once at upgrade; no batching (an index build over `item` is a single pass,
 comparable to past index-adding steps).
