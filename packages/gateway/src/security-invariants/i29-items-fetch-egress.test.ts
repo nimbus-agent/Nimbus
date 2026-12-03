@@ -73,3 +73,38 @@ describe("I29 — items.fetch over IPC is ledgered, attributed, and fails closed
     db.close();
   });
 });
+
+describe("I29 — the ipc: source_id prefix cannot be minted as a clipper label", () => {
+  // `ipc:<kind>` is how an IPC fetch is attributed in the ledger, so neither mint path may hand an
+  // HTTP token a label in that namespace: `addApiToken` and `clip.pair`.
+  function fakeVault() {
+    const store = new Map<string, string>();
+    return {
+      get: async (k: string) => store.get(k) ?? null,
+      set: async (k: string, v: string) => void store.set(k, v),
+      delete: async (k: string) => void store.delete(k),
+      listKeys: async () => [...store.keys()],
+    };
+  }
+
+  test("addApiToken refuses ipc:cli and stores nothing", async () => {
+    const { addApiToken, loadApiTokens } = await import("../clips/clip-token-store.ts");
+    const vault = fakeVault();
+    await expect(addApiToken(vault, "ipc:cli", "tok", ["clip"])).rejects.toThrow(/ipc:/);
+    expect(await loadApiTokens(vault)).toEqual({});
+  });
+
+  test("clip.pair refuses ipc:ui and opens no pairing window", async () => {
+    const { PairingWindowController } = await import("../clips/pairing-window.ts");
+    const { dispatchClipRpc } = await import("../ipc/clip-rpc.ts");
+    const pairing = new PairingWindowController({ nowMs: () => 1000, genCode: () => "654321" });
+    await expect(
+      dispatchClipRpc(
+        "clip.pair",
+        { label: "ipc:ui" },
+        { pairing, vault: fakeVault(), briefsEnabled: false },
+      ),
+    ).rejects.toThrow(/ipc:/);
+    expect(pairing.isOpen()).toBe(false);
+  });
+});

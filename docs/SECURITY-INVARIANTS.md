@@ -1136,14 +1136,15 @@ None of these are exploited today; the point is that the static check cannot see
 optional caller label and `POST /v1/items/fetch` supplies the one it already verified, so a
 `sync` row's `source_id` is the requesting client's label rather than always `null`. The
 `items.fetch` IPC method supplies `ipc:<kind>` (`ipc:cli`, `ipc:ui`), derived from the
-connection's declared kind, never from the request. The `ipc:` prefix stays unambiguous because no
-clipper label may take it: `clips/clip-token-store.ts`'s `assertClipLabelAllowed` refuses one in
+connection's declared kind, never from the request. The `ipc:` prefix is unambiguous for every newly minted
+clipper label, because none may take it: `clips/clip-token-store.ts`'s `assertClipLabelAllowed` refuses one in
 `addApiToken` and in `clip.pair` (`clip-rpc.ts`'s `handleClipPair`, after label resolution and before
 any window opens), so no pairing window ever opens for it. The guard runs when a token is minted: a
 token minted before this change with an `ipc:`-prefixed label still verifies. Pinned by
 the `security-invariants/i29-items-fetch-egress.test.ts` (the real `targetedFetch` through
 `dispatchItemsRpc`: one `ipc:cli` row exists before `fetchOne` runs, and a throwing append means
-`fetchOne` never runs) and by `clips/clip-token-store.test.ts` and `ipc/clip-rpc-label.test.ts`. The
+`fetchOne` never runs; and both mint paths refuse an `ipc:` label) and by
+`clips/clip-token-store.test.ts` and `ipc/clip-rpc-label.test.ts`. The
 scheduler passes none, which gives `null` a MEANING it did not have before — *not
 caller-initiated* — so a reader separates a fetch someone asked for from a background sync nobody
 asked for without inferring it from `method`. The label is the only part of the row a caller
