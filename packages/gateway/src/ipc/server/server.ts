@@ -282,7 +282,7 @@ export function createIpcServer(
       return;
     }
 
-    removeStaleUnixSocketIfPresent(options.listenPath);
+    await removeStaleUnixSocketIfPresent(options.listenPath);
     const handle = startBunUnixListener(options.listenPath, attachSession);
     bunListener = handle.listener;
     unregisterIpcListener = handle.unregisterListener;

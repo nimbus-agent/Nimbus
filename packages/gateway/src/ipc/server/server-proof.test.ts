@@ -200,6 +200,36 @@ describe("createIpcServer — proven local channel", () => {
     expect((await handshake(c, key)).result).toEqual({ proven: true });
   });
 
+  test.skipIf(platform() === "win32")(
+    "a second server on a live Unix socket is refused and leaves the live socket, key and proof intact",
+    async () => {
+      const { path, keyPath } = await startServer();
+      const liveKeyHex = readFileSync(keyPath, "utf8");
+      const dataDir = join(keyPath, "..");
+      const loser = createIpcServer({
+        listenPath: path,
+        vault: createMockVault(),
+        version: "0",
+        dataDir,
+        proofLog: () => {},
+      });
+      let bindFailed = false;
+      try {
+        await loser.start();
+      } catch {
+        bindFailed = true;
+      }
+      expect(bindFailed).toBe(true);
+      await loser.stop();
+
+      expect(readFileSync(keyPath, "utf8")).toBe(liveKeyHex);
+      const key = parseHex32(liveKeyHex);
+      if (key === undefined) throw new Error("no key");
+      const c = await LineClient.connect(path);
+      expect((await handshake(c, key)).result).toEqual({ proven: true });
+    },
+  );
+
   for (const forced of [undefined, "win32"] as const) {
     test(`stop retires the key while the socket is still held (${forced ?? "native"} listener)`, async () => {
       // A replacement gateway can bind only once this one releases the socket. Retiring first
