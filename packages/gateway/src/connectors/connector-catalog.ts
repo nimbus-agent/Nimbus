@@ -25,6 +25,12 @@ export const CONNECTOR_SERVICE_IDS = [
   "azure_billing",
   "gcp_billing",
   "bigquery_jobs",
+  "snowflake_usage",
+  "databricks_usage",
+  "cloudhealth",
+  "flexera",
+  "cloud_carbon_footprint",
+  "climatiq",
   "gitlab",
   "bitbucket",
   "bitbucket_billing",
@@ -182,6 +188,14 @@ const CONNECTOR_SYNC_INTERVAL_MS: { readonly [K in ConnectorServiceId]: number }
   // Phase 7 slice 13: GCP cost from the BigQuery billing export, daily.
   gcp_billing: 24 * 60 * MIN1,
   bigquery_jobs: 24 * 60 * MIN1,
+  snowflake_usage: 24 * 60 * MIN1,
+  databricks_usage: 24 * 60 * MIN1,
+  cloudhealth: 24 * 60 * MIN1,
+  flexera: 24 * 60 * MIN1,
+  // Phase 8 S5a-1: Cloud Carbon Footprint estimates, daily.
+  cloud_carbon_footprint: 24 * 60 * MIN1,
+  // Phase 8 S5a-2: Climatiq estimates over the owner's spend, daily (closed months only).
+  climatiq: 24 * 60 * MIN1,
   gitlab: MIN1,
   bitbucket: MIN1,
   // Phase 7 slice 9: Bitbucket Pipelines minutes, daily.
@@ -309,6 +323,8 @@ const CREDENTIALS_REUSED_FROM: Partial<Record<ConnectorServiceId, ConnectorServi
   azure_billing: "azure",
   gcp_billing: "gcp",
   bigquery_jobs: "gcp",
+  snowflake_usage: "snowflake",
+  databricks_usage: "databricks",
   bigquery: "gcp",
   cloud_logging: "gcp",
   vertex_ai: "gcp",

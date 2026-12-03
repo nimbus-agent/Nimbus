@@ -81,6 +81,8 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // a human reads when `nimbus prove` prints its scope, and a label wider than the appender would
   // overstate the proof.
   http: "agents.* briefs served over the local HTTP API",
+  // One sandboxed Infracost run per opted-in Terraform approval (`[iac] cost_estimator`).
+  iac_cost: "Infracost price lookups for a scrubbed Terraform plan",
   // "runs", not "calls": a scheduled sync is a paginated RUN that can make many upstream calls and
   // ledgers ONE row for the whole run (`sync/scheduler.ts`'s `appendSyncEgress`); a targeted
   // fetch-on-miss call (`POST /v1/items/fetch`, `sync/targeted-fetch.ts`'s `appendEgress`) ledgers

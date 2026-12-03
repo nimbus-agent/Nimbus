@@ -1,3 +1,4 @@
+import { applyCcfConnectorAuth } from "./auth-appliers-ccf.ts";
 import {
   applyAwsConnectorAuth,
   applyAzureConnectorAuth,
@@ -6,6 +7,11 @@ import {
   applyKubernetesConnectorAuth,
 } from "./auth-appliers-cloud.ts";
 import {
+  applyCloudhealthConnectorAuth,
+  applySingleKeyConnectorAuth,
+} from "./auth-appliers-cloudhealth.ts";
+import { applyFlexeraConnectorAuth } from "./auth-appliers-flexera.ts";
+import {
   applyBackstageConnectorAuth,
   applyDatadogConnectorAuth,
   applyGrafanaConnectorAuth,
@@ -13,6 +19,7 @@ import {
   applySentryConnectorAuth,
   applyStatsigConnectorAuth,
 } from "./auth-appliers-observability.ts";
+import { applySnowflakeConnectorAuth } from "./auth-appliers-snowflake.ts";
 import {
   applyBitbucketConnectorAuth,
   applyCircleciConnectorAuth,
@@ -88,6 +95,28 @@ const CONNECTOR_AUTH_PARAM_APPLIERS: Record<string, ConnectorPatAuthParamApplier
   grafana: (p, f) => applyGrafanaConnectorAuth(p, f.token, f.apiBase),
   backstage: (p, f) => applyBackstageConnectorAuth(p, f.token, f.apiBase),
   statsig: (p, f) => applyStatsigConnectorAuth(p, f.token),
+  cloudhealth: (p, f) => applyCloudhealthConnectorAuth(p, f.token),
+  climatiq: (p, f) =>
+    applySingleKeyConnectorAuth(p, f.token, {
+      service: "climatiq",
+      label: "Climatiq",
+      env: "NIMBUS_CLIMATIQ_API_KEY",
+    }),
+  cloud_carbon_footprint: (p, f) => applyCcfConnectorAuth(p, f.apiBase),
+  flexera: (p, f) =>
+    applyFlexeraConnectorAuth(p, {
+      ...(f.token === undefined ? {} : { token: f.token }),
+      ...(f.flexeraOrgId === undefined ? {} : { orgId: f.flexeraOrgId }),
+      ...(f.flexeraRegion === undefined ? {} : { region: f.flexeraRegion }),
+    }),
+  snowflake: (p, f) =>
+    applySnowflakeConnectorAuth(p, {
+      ...(f.snowflakeAccount === undefined ? {} : { account: f.snowflakeAccount }),
+      ...(f.username === undefined ? {} : { user: f.username }),
+      ...(f.snowflakePrivateKeyFile === undefined
+        ? {}
+        : { privateKeyFile: f.snowflakePrivateKeyFile }),
+    }),
   sentry: (p, f) => {
     const seFlags: { sentryOrg?: string; sentryUrl?: string } = {};
     if (f.sentryOrg !== undefined) {

@@ -121,6 +121,20 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     owner: "asafgolombek",
   },
   {
+    ghsa: "GHSA-c859-jr93-m5j4",
+    package: "minimatch",
+    severity: "moderate",
+    noFixReason:
+      "The advisory covers >=7.4.0 <=11.0.7 (first fix 11.0.8), and 10.2.6 and 9.0.9 are installed, through the same dependents as GHSA-g3hv-75wg-m249: @stryker-mutator/core 10.1.1 requires ~10.2.4, test-exclude 7.0.2 ^10.2.2 and glob 10.5.0 ^9.0.4, so a fix needs each to move a major.",
+    reachability:
+      "Dev-only, the same chains as GHSA-g3hv-75wg-m249. The flaw is in minimatch.escape(), which none of the three dependents' code paths here pass user or network input to; their patterns are this repository's own coverage and mutation config.",
+    unblockedBy:
+      "@stryker-mutator/core and test-exclude release with minimatch >=11.0.8, and glob with them. Then `bun audit` stops reporting this and the row must be deleted.",
+    acceptedOn: "2026-12-02",
+    recheckBy: "2026-12-31",
+    owner: "asafgolombek",
+  },
+  {
     ghsa: "GHSA-g3hv-75wg-m249",
     package: "minimatch",
     severity: "moderate",

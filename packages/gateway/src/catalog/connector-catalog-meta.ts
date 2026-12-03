@@ -119,6 +119,36 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
   ),
+  climatiq: m(
+    "Climatiq",
+    "cloud",
+    "Spend-based carbon estimates (kgCO2e) for your own cloud spend, closed months (never money)",
+  ),
+  cloud_carbon_footprint: m(
+    "Cloud Carbon Footprint",
+    "cloud",
+    "Carbon (kgCO2e, kWh) per provider, service and day from your own Cloud Carbon Footprint",
+  ),
+  flexera: m(
+    "Flexera One",
+    "cloud",
+    "Cloud cost lines from Flexera One, per provider, account and service",
+  ),
+  cloudhealth: m(
+    "CloudHealth",
+    "cloud",
+    "AWS cost lines from your CloudHealth daily cost report, per account and service",
+  ),
+  databricks_usage: m(
+    "Databricks usage attribution",
+    "cloud",
+    "Which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (never money)",
+  ),
+  snowflake_usage: m(
+    "Snowflake usage attribution",
+    "cloud",
+    "Which dbt model, Airflow task, query tag or user used your Snowflake credits (never money)",
+  ),
   bigquery_jobs: m(
     "BigQuery query attribution",
     "cloud",

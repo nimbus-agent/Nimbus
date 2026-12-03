@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { withCostContext } from "./iac-host-cost.ts";
+import { withCostReaders } from "./iac-host-cost.ts";
 import type { IacHost } from "./iac-runner.ts";
 
 function host(): IacHost & { calls: string[] } {
@@ -22,15 +22,22 @@ function host(): IacHost & { calls: string[] } {
   };
 }
 
-describe("withCostContext", () => {
+describe("withCostReaders", () => {
   test("no reader returns the same host", () => {
     const h = host();
-    expect(withCostContext(h, undefined)).toBe(h);
+    expect(withCostReaders(h, {})).toBe(h);
+    expect(
+      withCostReaders(h, {
+        costContext: undefined,
+        infracost: undefined,
+        costEstimator: undefined,
+      }),
+    ).toBe(h);
   });
 
   test("a reader is added and every host method still delegates", async () => {
     const h = host();
-    const wrapped = withCostContext(h, () => "EC2 (1 created): no history");
+    const wrapped = withCostReaders(h, { costContext: () => "EC2 (1 created): no history" });
     expect(wrapped.costContext?.([])).toBe("EC2 (1 created): no history");
     await wrapped.preflight("t", {});
     expect(wrapped.recheckGit("w")).toBeUndefined();
@@ -41,7 +48,25 @@ describe("withCostContext", () => {
 
   test("a host without k8sServerFor stays without it", () => {
     const { k8sServerFor: _drop, ...rest } = host();
-    const wrapped = withCostContext(rest, () => "x");
+    const wrapped = withCostReaders(rest, { costContext: () => "x" });
     expect(wrapped.k8sServerFor).toBeUndefined();
+  });
+
+  test("the Infracost reader and the estimator are added and called through", async () => {
+    let estimator: "history" | "infracost" = "history";
+    const seen: string[] = [];
+    const wrapped = withCostReaders(host(), {
+      infracost: async (json) => {
+        seen.push(json);
+        return { kind: "estimate", text: "monthly $1.00" };
+      },
+      costEstimator: () => estimator,
+    });
+    expect(wrapped.costContext).toBeUndefined();
+    expect(wrapped.costEstimator?.()).toBe("history");
+    estimator = "infracost";
+    expect(wrapped.costEstimator?.()).toBe("infracost");
+    expect(await wrapped.infracost?.("{}")).toEqual({ kind: "estimate", text: "monthly $1.00" });
+    expect(seen).toEqual(["{}"]);
   });
 });

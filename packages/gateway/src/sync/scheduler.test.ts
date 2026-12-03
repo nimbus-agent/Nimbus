@@ -1442,8 +1442,8 @@ describe("SyncScheduler records whether a run had a credential at all (F6/F13)",
       sched.register(syncableNamed("snowflake", () => (runs += 1), FORCE_ONLY_MS));
       await sched.forceSync("snowflake");
       expect(runs).toBe(0);
-
       await ctx.vault.set("snowflake.account", "acct");
+      await ctx.vault.set("snowflake.oauth_token", "t");
       await sched.forceSync("snowflake");
       await sched.stop();
       expect(runs).toBe(1);

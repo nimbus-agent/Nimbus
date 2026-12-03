@@ -274,7 +274,7 @@ describe("isConnectorConfigured", () => {
       .filter(([, keys]) => keys.length === 0)
       .map(([serviceId]) => serviceId);
 
-    // Sanity: exactly the services Fix 1 closes (github_billing since Phase 7 slice 5, gitlab_billing since slice 8, bitbucket_billing since slice 9, jenkins_billing since slice 10, aws_billing since slice 11a, gcp_billing since slice 13, bigquery_jobs since Phase 8 S4a) — if this drifts, the manifest
+    // Sanity: exactly the services Fix 1 closes (github_billing since Phase 7 slice 5, gitlab_billing since slice 8, bitbucket_billing since slice 9, jenkins_billing since slice 10, aws_billing since slice 11a, gcp_billing since slice 13, bigquery_jobs since Phase 8 S4a, snowflake_usage since S4b) — if this drifts, the manifest
     // changed and this test's premise needs re-checking, not silent adaptation.
     expect(emptyManifestServiceIds.sort()).toEqual(
       [
@@ -294,6 +294,8 @@ describe("isConnectorConfigured", () => {
         "azure_billing",
         "gcp_billing",
         "bigquery_jobs",
+        "snowflake_usage",
+        "databricks_usage",
         "bigquery",
         "athena",
         "cloudwatch",
@@ -382,7 +384,8 @@ describe("isConnectorConfigured — a team-pinned warehouse connector", () => {
     const personal = () => ({ credential: "personal" as const });
     expect(
       await isConnectorConfigured(
-        fakeVault({ "snowflake.account": "acct" }),
+        // An account plus its MCP token (since Phase 8 S4b the account alone is not enough).
+        fakeVault({ "snowflake.account": "acct", "snowflake.oauth_token": "t" }),
         "snowflake",
         undefined,
         personal,

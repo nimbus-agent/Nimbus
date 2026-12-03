@@ -2,6 +2,41 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [11.25.0](https://github.com/nimbus-agent/Nimbus/compare/v11.24.0...v11.25.0) (2026-12-03)
+
+
+### Features
+
+* Backstage as a service source, and catalog_ref (Phase 8 S1c) ([#2271](https://github.com/nimbus-agent/Nimbus/issues/2271)) ([7bd3077](https://github.com/nimbus-agent/Nimbus/commit/7bd3077819a58fb4869d89c4d564f51035cba116))
+* **gateway:** a local carbon series from Cloud Carbon Footprint, and nimbus cost carbon (Phase 8 S5a-1) ([#2286](https://github.com/nimbus-agent/Nimbus/issues/2286)) ([2a5c64f](https://github.com/nimbus-agent/Nimbus/commit/2a5c64f9165199fcf0cca80957f327189f409d63))
+* **gateway:** carbon estimates from your own spend with Climatiq (Phase 8 S5a-2) ([#2287](https://github.com/nimbus-agent/Nimbus/issues/2287)) ([d973888](https://github.com/nimbus-agent/Nimbus/commit/d973888d1f6e6023134aee022f7dbc3b97a41f13))
+* **gateway:** CloudHealth cost lines and one overlap rule for every cost platform (Phase 8 S5a-4a) ([#2282](https://github.com/nimbus-agent/Nimbus/issues/2282)) ([5eb67a0](https://github.com/nimbus-agent/Nimbus/commit/5eb67a0ce7fa8e312ea92e944c9c300e2ce0747e))
+* **gateway:** cost context in the Terraform approval (Phase 8 S5b) ([#2264](https://github.com/nimbus-agent/Nimbus/issues/2264)) ([ae30ae8](https://github.com/nimbus-agent/Nimbus/commit/ae30ae8aa5c4c4c99073c929af7f8b2855d84803))
+* **gateway:** feature-flag reads — segments, experiments, environments, Flagsmith state and Statsig (Phase 8 S2b) ([#2273](https://github.com/nimbus-agent/Nimbus/issues/2273)) ([5a35fd2](https://github.com/nimbus-agent/Nimbus/commit/5a35fd2b3d541d94a542c19f75d5117d8ba7cd53))
+* **gateway:** fetch CODEOWNERS and catalog-info.yaml for declared services (Phase 8 S1b) ([#2265](https://github.com/nimbus-agent/Nimbus/issues/2265)) ([a29bf2e](https://github.com/nimbus-agent/Nimbus/commit/a29bf2ecddd089e8eb2784b1aa448bdc97947e75))
+* **gateway:** Flexera One cost lines (Phase 8 S5a-4b) ([#2283](https://github.com/nimbus-agent/Nimbus/issues/2283)) ([23a0976](https://github.com/nimbus-agent/Nimbus/commit/23a0976d25708adb42889418d16552389e05a881))
+* **gateway:** import your Watershed footprint export as a carbon series (Phase 8 S5a-3) ([#2288](https://github.com/nimbus-agent/Nimbus/issues/2288)) ([9dfd252](https://github.com/nimbus-agent/Nimbus/commit/9dfd2524fa64cab8976daf97315b2e3120ec8bd5))
+* **gateway:** index declared services as service items (Phase 8 S1a) ([#2259](https://github.com/nimbus-agent/Nimbus/issues/2259)) ([159504c](https://github.com/nimbus-agent/Nimbus/commit/159504cab24f6e55ddd56dca315606cf0fd05746))
+* **gateway:** Infracost opt-in for the IaC approval's cost block (Phase 8 S5c) ([#2280](https://github.com/nimbus-agent/Nimbus/issues/2280)) ([c1b73b2](https://github.com/nimbus-agent/Nimbus/commit/c1b73b233884957c428777bac85701c10870a7f7))
+* **gateway:** pre-review and incident records over HTTP for the browser extension (Phase 8 S3) ([#2260](https://github.com/nimbus-agent/Nimbus/issues/2260)) ([be43971](https://github.com/nimbus-agent/Nimbus/commit/be43971a3a4f31586a6d37a1cafb1d593964ee67))
+* **gateway:** Split flags judged from their per-environment state (Phase 8 S2d) ([#2277](https://github.com/nimbus-agent/Nimbus/issues/2277)) ([f215bdc](https://github.com/nimbus-agent/Nimbus/commit/f215bdc7a78d526d8cf5bcb9f1caf7515e44521c))
+* **gateway:** which dbt model, Airflow task or user ran your BigQuery spend (Phase 8 S4a) ([#2275](https://github.com/nimbus-agent/Nimbus/issues/2275)) ([0a29cb0](https://github.com/nimbus-agent/Nimbus/commit/0a29cb0be4ab095dd8e15d2d9667142cf0a339a8))
+* **gateway:** which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (Phase 8 S4c) ([#2279](https://github.com/nimbus-agent/Nimbus/issues/2279)) ([29b0c02](https://github.com/nimbus-agent/Nimbus/commit/29b0c02e6d0f19d4e89f13ca20ad4d777de4403f))
+* **gateway:** which dbt model, Airflow task, tag or user used your Snowflake credits (Phase 8 S4b) ([#2276](https://github.com/nimbus-agent/Nimbus/issues/2276)) ([1a2e82c](https://github.com/nimbus-agent/Nimbus/commit/1a2e82c9a76bb4ff71b64780b4823fe18f5a24c8))
+* nimbus excellence — how your services are doing, in one brief (Phase 8 S6) ([#2274](https://github.com/nimbus-agent/Nimbus/issues/2274)) ([7d8c666](https://github.com/nimbus-agent/Nimbus/commit/7d8c66604529b39cf17a32c5a9db5fc7062b9f50))
+* nimbus services — declared and catalog-info services with their owners (Phase 8 S1d-1) ([#2268](https://github.com/nimbus-agent/Nimbus/issues/2268)) ([0e26950](https://github.com/nimbus-agent/Nimbus/commit/0e2695012ddc56a86bac4efc6e05c909aaf2f01e))
+* stale feature flags in the briefing and nimbus flags (Phase 8 S2a) ([#2263](https://github.com/nimbus-agent/Nimbus/issues/2263)) ([1cee8f3](https://github.com/nimbus-agent/Nimbus/commit/1cee8f35658df7dbe1615e930a7bd70a3e82797e))
+* who owns this file — CODEOWNERS and the service's team in nimbus owners and nimbus ask (Phase 8 S1d-2) ([#2270](https://github.com/nimbus-agent/Nimbus/issues/2270)) ([2cec5b4](https://github.com/nimbus-agent/Nimbus/commit/2cec5b4846cbf775ccee3408f4e14597c0606d4b))
+
+
+### Bug Fixes
+
+* **deps:** patch ws and record the tar and minimatch advisories ([#2281](https://github.com/nimbus-agent/Nimbus/issues/2281)) ([a908523](https://github.com/nimbus-agent/Nimbus/commit/a908523894836b7af427265518aede60f72ef031))
+* **deps:** pin cross-spawn 7.1.2 (GHSA-ghv9-86vm-4v8m, critical) ([#2272](https://github.com/nimbus-agent/Nimbus/issues/2272)) ([dc32ffa](https://github.com/nimbus-agent/Nimbus/commit/dc32ffa39dd6359e34061369777d4f5c5f0dcf0c))
+* **deps:** tar 8 for extension and registry archives, and Bun 1.4+ to run from source ([#2285](https://github.com/nimbus-agent/Nimbus/issues/2285)) ([a6d1fe9](https://github.com/nimbus-agent/Nimbus/commit/a6d1fe92255f871ee1d611f031bff0b6278e71d1))
+* **gateway:** a run of * in a CODEOWNERS glob is matched as one * ([#2269](https://github.com/nimbus-agent/Nimbus/issues/2269)) ([67e4047](https://github.com/nimbus-agent/Nimbus/commit/67e4047d38b3cb34c7d51000c2a2f73d7c9c362c))
+* **gateway:** request Jenkins fullName in job trees ([#2254](https://github.com/nimbus-agent/Nimbus/issues/2254)) ([8ef2edd](https://github.com/nimbus-agent/Nimbus/commit/8ef2edda3136e0027fe59145921735ad106bb468))
+
 ## [11.24.0](https://github.com/nimbus-agent/Nimbus/compare/v11.23.2...v11.24.0) (2026-11-30)
 
 

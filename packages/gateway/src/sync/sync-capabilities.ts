@@ -81,6 +81,8 @@ export const SHARED_CREDENTIAL_GRANTS = {
   azure_billing: ["azure"],
   gcp_billing: ["gcp"],
   bigquery_jobs: ["gcp"],
+  snowflake_usage: ["snowflake"],
+  databricks_usage: ["databricks"],
   athena: ["aws"],
   cloudwatch: ["aws"],
   sagemaker: ["aws"],
@@ -257,6 +259,8 @@ export interface SyncCapabilityDeps {
   depth: "metadata_only" | "summary" | "full";
   resolveServiceId?: ResolveServiceId;
   scheduleItemEmbedding?: (itemId: string) => void;
+  /** Phase 8 S5a-2: the config dir, so a spend read applies the owner's `[cost]` rules; absent refuses it. */
+  configDir?: string;
 }
 
 export function buildSyncCapabilities<S extends ConnectorServiceId>(
@@ -349,7 +353,11 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       return replaceWorkSnapshotRows(deps.db, serviceId, relation, externalIds, Date.now());
     },
     // The cost capabilities (Phase 7, static D24 `cost-line-confined`), each bound to this service.
-    ...buildCostSyncCapabilities(deps.db, serviceId),
+    ...buildCostSyncCapabilities(
+      deps.db,
+      serviceId,
+      deps.configDir === undefined ? {} : { configDir: deps.configDir },
+    ),
     // The repo-file capabilities (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only.
     ...buildRepoFileSyncCapabilities(deps.db, serviceId),
     replaceItemSet: (type, keepExternalIds, opts) =>

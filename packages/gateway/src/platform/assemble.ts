@@ -572,10 +572,10 @@ export async function assemblePlatformServices(
     logger: syncLogger,
     rateLimiter,
     resolveServiceId,
-    // Shared template context — the scheduler overrides this per run
-    // (sync/scheduler.ts `runJob`) with the connector's actual persisted
-    // depth; this is only the safe pass-through default for any other caller.
+    // Shared template context: the scheduler overrides this per run (sync/scheduler.ts `runJob`) with the
+    // connector's persisted depth; this is only the safe pass-through default for any other caller.
     depth: "full",
+    configDir: paths.configDir,
     ...teamCredentialExtras,
     // The scheduler's configured-ness gate reads an approved extension's own credentials (the
     // grant's, which for a bound extension are the legacy keys). Answers nothing for an id no grant
@@ -709,8 +709,8 @@ export async function assemblePlatformServices(
     glossaryLlm: createGlossaryLlm(llmRegistry.llmRouter),
     decisionLlm: createDecisionLlm(llmRegistry.llmRouter),
     ...(dataDirRevoke === undefined ? {} : { filesystemSpawnGate: dataDirRevoke }),
-    // I15 (AD5b): whether this OS's sandbox can confine a user MCP server's write directory.
-    userMcpCanConfine: (policy) => sandboxRunner.canConfine(policy),
+    // I15: confines a user MCP write directory (AD5b) and the Infracost child (Phase 8 S5c).
+    sandboxRunner,
     extensionRuntimeEnabled,
     extensionSpawnGate: extensionSpawnGate.promise,
     continuityTable: migration.continuityTable,

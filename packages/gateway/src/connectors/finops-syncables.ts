@@ -11,6 +11,11 @@ import {
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
 } from "../config/cost-bitbucket-toml.ts";
+import type { NimbusCostClimatiqConfig } from "../config/cost-climatiq-toml.ts";
+import {
+  DEFAULT_COST_DATABRICKS_CONFIG,
+  type NimbusCostDatabricksConfig,
+} from "../config/cost-databricks-toml.ts";
 import { DEFAULT_COST_GCP_CONFIG, type NimbusCostGcpConfig } from "../config/cost-gcp-toml.ts";
 import {
   DEFAULT_COST_GITLAB_CONFIG,
@@ -20,18 +25,28 @@ import {
   DEFAULT_COST_JENKINS_CONFIG,
   type NimbusCostJenkinsConfig,
 } from "../config/cost-jenkins-toml.ts";
+import {
+  DEFAULT_COST_SNOWFLAKE_CONFIG,
+  type NimbusCostSnowflakeConfig,
+} from "../config/cost-snowflake-toml.ts";
 import type { Syncable } from "../sync/types.ts";
 import { createAnthropicCostSyncable } from "./anthropic-cost-sync.ts";
 import { createAwsBillingCostSyncable } from "./aws-billing-cost-sync.ts";
 import { createAzureBillingCostSyncable } from "./azure-billing-cost-sync.ts";
 import { createBigqueryJobsSyncable } from "./bigquery-jobs-sync.ts";
 import { createBitbucketCostSyncable } from "./bitbucket-cost-sync.ts";
+import { createCcfSyncable } from "./ccf-sync.ts";
+import { createClimatiqSyncable } from "./climatiq-sync.ts";
+import { createCloudhealthSyncable } from "./cloudhealth-sync.ts";
+import { createDatabricksUsageSyncable } from "./databricks-usage-sync.ts";
+import { createFlexeraSyncable } from "./flexera-sync.ts";
 import { createGcpBillingCostSyncable } from "./gcp-billing-cost-sync.ts";
 import { createGithubBillingCostSyncable } from "./github-billing-cost-sync.ts";
 import { createGitlabCostSyncable } from "./gitlab-cost-sync.ts";
 import { createJenkinsCostSyncable } from "./jenkins-cost-sync.ts";
 import { createK8sCostSyncable } from "./k8s-cost-sync.ts";
 import { createOpenaiCostSyncable } from "./openai-cost-sync.ts";
+import { createSnowflakeUsageSyncable } from "./snowflake-usage-sync.ts";
 import { createVantageSyncable } from "./vantage-sync.ts";
 
 /** What the FinOps syncables read per sync; an absent member means its default. */
@@ -54,6 +69,12 @@ export type FinopsSyncOptions = {
   readonly gcp?: () => NimbusCostGcpConfig | null;
   /** `[cost.bigquery]` (Phase 8 S4a); absent or no projects means no BigQuery job attribution. */
   readonly bigquery?: () => NimbusCostBigqueryConfig | null;
+  /** `[cost.snowflake]` (Phase 8 S4b); absent or no warehouse means no Snowflake usage attribution. */
+  readonly snowflake?: () => NimbusCostSnowflakeConfig | null;
+  /** `[cost.databricks]` (Phase 8 S4c); absent or no warehouse_id means no Databricks usage attribution. */
+  readonly databricks?: () => NimbusCostDatabricksConfig | null;
+  /** `[cost.climatiq]` (Phase 8 S5a-2); absent means the defaults. */
+  readonly climatiq?: () => NimbusCostClimatiqConfig | null;
 };
 
 /**
@@ -75,6 +96,16 @@ export function registerFinopsSyncables(
   );
   scheduler.register(createOpenaiCostSyncable());
   scheduler.register(createAnthropicCostSyncable());
+  // Phase 8 S5a-4: CloudHealth's daily AWS cost report (a cost platform; the view's overlap rule applies).
+  scheduler.register(createCloudhealthSyncable());
+  // Phase 8 S5a-4b: Flexera One's cost data (a cost platform; the view's overlap rule applies).
+  scheduler.register(createFlexeraSyncable());
+  // Phase 8 S5a-1: a self-hosted Cloud Carbon Footprint's estimates (carbon lines; never in a cost view).
+  scheduler.register(createCcfSyncable());
+  // Phase 8 S5a-2: Climatiq estimates over the owner's own spend (carbon lines; never in a cost view).
+  scheduler.register(
+    createClimatiqSyncable(finops?.climatiq === undefined ? {} : { config: finops.climatiq }),
+  );
   scheduler.register(
     createGitlabCostSyncable({ gitlab: finops?.gitlab ?? (() => DEFAULT_COST_GITLAB_CONFIG) }),
   );
@@ -98,6 +129,16 @@ export function registerFinopsSyncables(
   scheduler.register(
     createBigqueryJobsSyncable({
       bigquery: finops?.bigquery ?? (() => DEFAULT_COST_BIGQUERY_CONFIG),
+    }),
+  );
+  scheduler.register(
+    createSnowflakeUsageSyncable({
+      snowflake: finops?.snowflake ?? (() => DEFAULT_COST_SNOWFLAKE_CONFIG),
+    }),
+  );
+  scheduler.register(
+    createDatabricksUsageSyncable({
+      databricks: finops?.databricks ?? (() => DEFAULT_COST_DATABRICKS_CONFIG),
     }),
   );
 }

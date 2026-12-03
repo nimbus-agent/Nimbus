@@ -31,7 +31,7 @@ These are architectural constraints, not preferences. Contributions that violate
 ### 1. Set Up
 
 ```bash
-# Requires Bun v1.2+ (CI uses 1.3). Building the docs site also needs Node >= 22.12.
+# Requires Bun v1.4+ (CI uses 1.4; tar 8, the extension and registry archive library, needs it). Building the docs site also needs Node >= 22.12.
 git clone https://github.com/nimbus-agent/Nimbus.git
 cd Nimbus
 bun install

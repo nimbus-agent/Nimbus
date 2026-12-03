@@ -57,6 +57,7 @@ import { bootPolicyFor } from "../demo-boot.ts";
 import { showIgnoringFailure } from "../notifications/notifications-runtime.ts";
 import { registerUserMcpSyncablesFromDatabase } from "../register-user-mcp-sync.ts";
 import { finopsSyncOptions } from "./finops-options.ts";
+import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
@@ -386,7 +387,9 @@ export async function createSchedulerWithMesh(
     isConnectorAllowed,
     ...(filesystemSpawnGate === undefined ? {} : { filesystemSpawnGate }),
     ...(extensionSlots === undefined ? {} : { extensionSlots, extensionSpawnGate }),
-    ...(opts.userMcpCanConfine === undefined ? {} : { userMcpCanConfine: opts.userMcpCanConfine }),
+    ...userMcpCanConfineFrom(opts.sandboxRunner),
+    // Phase 8 S5c: the sandboxed Infracost runner and the per-approval `[iac] cost_estimator`.
+    ...iacCostMeshOptions({ db, vault, paths, sandboxRunner: opts.sandboxRunner }),
   });
   // Snapshot the GitHub Enterprise Server host now (the constructor reads no Vault key) so the first
   // write preview, which can come before the lazy child first spawns, already names the instance.

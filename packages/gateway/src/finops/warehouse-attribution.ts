@@ -48,7 +48,7 @@ function tierOf(kind: string): keyof AttributionShares {
 }
 
 /** Whole-percent shares by largest remainder, so the three always sum to exactly 100%. */
-function sharesOf(
+export function sharesOf(
   byTier: Record<keyof AttributionShares, number>,
   total: number,
 ): AttributionShares | null {

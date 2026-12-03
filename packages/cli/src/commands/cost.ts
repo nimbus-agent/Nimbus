@@ -4,6 +4,8 @@ import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
+import { parseCostCarbonImportArgs, runCostCarbonImportWith } from "./cost-carbon-import.ts";
 import { parseCostImportArgs, runCostImportWith } from "./cost-import-cli.ts";
 import { parseCostReportArgs, runCostReportWith } from "./cost-report-cli.ts";
 import {
@@ -42,7 +44,10 @@ export const COST_USAGE =
   "       nimbus cost why <product|service> [--period <N>d|week|month] [--json]\n" +
   "       nimbus cost rules check [--period <N>d|week|month] [--json]\n" +
   "       nimbus cost report [<name> [--channel slack|teams|gmail|outlook] [--json|--csv]]\n" +
-  "       nimbus cost report schedule <name> [--channel slack|teams|gmail|outlook] [--json]";
+  "       nimbus cost report schedule <name> [--channel slack|teams|gmail|outlook] [--json]\n" +
+  "       nimbus cost carbon [--since 7d|30d|90d] [--json]\n" +
+  "       nimbus cost carbon import <dir> [--basis location|market] [--dry-run] [--json]\n" +
+  "       nimbus cost carbon import --remove <importId> [--json]";
 
 export interface CostAnomaliesArgs {
   readonly json: boolean;
@@ -285,6 +290,14 @@ function subcommandRunner(args: readonly string[], sink: CostSink): CostRun | un
   if (args[0] === "report") {
     const p = parseCostReportArgs(args.slice(1));
     return p === undefined ? undefined : (c) => runCostReportWith(c, p, sink);
+  }
+  if (args[0] === "carbon" && args[1] === "import") {
+    const ci = parseCostCarbonImportArgs(args.slice(2));
+    return ci === undefined ? undefined : (c) => runCostCarbonImportWith(c, ci, sink);
+  }
+  if (args[0] === "carbon") {
+    const k = parseCostCarbonArgs(args.slice(1));
+    return k === undefined ? undefined : (c) => runCostCarbonWith(c, k, sink);
   }
   if (args[0] === "waste") {
     const w = parseCostWasteArgs(args.slice(1));

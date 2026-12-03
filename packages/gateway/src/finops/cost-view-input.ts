@@ -5,10 +5,15 @@
 //
 // Overlap rule (spec, Resolved 6): when `[cost] authoritative` names a source for a provider, only that source's
 // lines are used for it. Otherwise, when raw lines (a FOCUS import or a direct source) exist for a provider in the
-// range, its Vantage rows are excluded. Every exclusion is listed, so the output says which source it set aside.
+// range, its cost-platform rows (Vantage, CloudHealth, Flexera One; `AGGREGATOR_SOURCES`) are excluded, and with only
+// platforms present the first by precedence is kept (Phase 8 S5a-4). Every exclusion is listed, so the output says
+// which source it set aside.
+
 import type { Database } from "bun:sqlite";
 import type { JenkinsAgentCost } from "../config/cost-jenkins-toml.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
+import { CCF_SOURCE } from "./carbon-lines.ts";
+import { CLIMATIQ_SOURCE } from "./climatiq-lines.ts";
 import { splitAgentMachineCost } from "./cost-agent-split.ts";
 import { adaptCostAllocationItems, VANTAGE_SOURCE } from "./cost-allocation-adapter.ts";
 import type { CostLine } from "./cost-line.ts";
@@ -17,6 +22,7 @@ import type { CostRule } from "./cost-rules.ts";
 import { readCostSourceGaps } from "./cost-source-gaps.ts";
 import type { CostViewInput, CostViewResult, CostWindow } from "./cost-views.ts";
 import { FOCUS_SOURCE } from "./focus-csv.ts";
+import { WATERSHED_SOURCE } from "./watershed-export.ts";
 
 export interface CostViewConfig {
   readonly rules: readonly CostRule[];
@@ -55,19 +61,38 @@ function chooseSources(
       }));
     return { keep: (s) => s === chosen, excluded };
   }
-  const hasRaw = [...sources].some((s) => s !== VANTAGE_SOURCE);
-  if (!hasRaw || !sources.has(VANTAGE_SOURCE)) return { keep: null, excluded: [] };
-  return {
-    keep: (s) => s !== VANTAGE_SOURCE,
-    excluded: [
-      {
-        source: VANTAGE_SOURCE,
+  const present = AGGREGATOR_SOURCES.filter((a) => sources.has(a));
+  if (present.length === 0) return { keep: null, excluded: [] };
+  const hasRaw = [...sources].some((s) => !AGGREGATOR_SET.has(s));
+  if (hasRaw) {
+    return {
+      keep: (s) => !AGGREGATOR_SET.has(s),
+      excluded: [...present].sort(codeUnitCompare).map((source) => ({
+        source,
         provider,
         reason: "raw cost lines exist for this provider (set [cost] authoritative to choose)",
-      },
-    ],
+      })),
+    };
+  }
+  const [kept, ...others] = present as [string, ...string[]];
+  if (others.length === 0) return { keep: null, excluded: [] };
+  return {
+    keep: (s) => s === kept,
+    excluded: [...others].sort(codeUnitCompare).map((source) => ({
+      source,
+      provider,
+      reason: `another cost platform (${kept}) already reports this provider (set [cost] authoritative to choose)`,
+    })),
   };
 }
+
+/**
+ * Phase 8 S5a-4: cost platforms that aggregate the cloud bills Nimbus also reads directly, in precedence order.
+ * For one provider: any raw source (a cloud sync, a FOCUS import, an owner import) sets every platform aside, and
+ * with no raw source only the first platform present is kept, so no bill is counted twice.
+ */
+export const AGGREGATOR_SOURCES: readonly string[] = [VANTAGE_SOURCE, "cloudhealth", "flexera"];
+const AGGREGATOR_SET: ReadonlySet<string> = new Set(AGGREGATOR_SOURCES);
 
 /** The cloud billing syncs (C4): each reads a cloud's own export or cost API, the same bill a FOCUS file holds. */
 /**
@@ -75,7 +100,25 @@ function chooseSources(
  * money is already on a billing source's lines, so they never reach a cost view: `gatherCostViewInput` drops them
  * from the lines, freshness, currencies and gaps it reads. `cost why`'s attribution block reads them on its own.
  */
-export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set(["bigquery_jobs"]);
+export const ATTRIBUTION_SOURCES: ReadonlySet<string> = new Set([
+  "bigquery_jobs",
+  "snowflake_usage",
+  "databricks_usage",
+]);
+
+/**
+ * Phase 8 S5a: carbon sources write quantity-only kgCO2e lines (no money), so they never reach a cost view either:
+ * `gatherCostViewInput` drops them from the lines, freshness, currencies and gaps it reads, exactly as it drops
+ * `ATTRIBUTION_SOURCES`. The carbon view (`carbon-view.ts`) reads them on its own.
+ */
+export const CARBON_SOURCES: ReadonlySet<string> = new Set([
+  CCF_SOURCE,
+  CLIMATIQ_SOURCE,
+  WATERSHED_SOURCE,
+]);
+
+/** Every source whose lines carry no money for a cost view: attribution and carbon. */
+const NON_COST_SOURCES: ReadonlySet<string> = new Set([...ATTRIBUTION_SOURCES, ...CARBON_SOURCES]);
 
 export const CLOUD_SYNC_SOURCES: ReadonlySet<string> = new Set([
   "aws_billing",
@@ -127,7 +170,7 @@ export function gatherCostViewInput(
   nowMs: number,
 ): CostViewInput {
   const raw = readCostLines(db, { fromDay: range.fromDay, toDay: range.toDay }).filter(
-    (l) => !ATTRIBUTION_SOURCES.has(l.source),
+    (l) => !NON_COST_SOURCES.has(l.source),
   );
   const adapted = adaptCostAllocationItems(db, range);
   const all: CostLine[] = [...raw, ...adapted.lines];
@@ -151,10 +194,10 @@ export function gatherCostViewInput(
     cfg.error === null ? (cfg.jenkins?.agentCost ?? []) : [],
   );
   const lines = split.lines;
-  const lastDays = readCostLineFreshness(db).filter((d) => !ATTRIBUTION_SOURCES.has(d.source));
+  const lastDays = readCostLineFreshness(db).filter((d) => !NON_COST_SOURCES.has(d.source));
   if (adapted.lastDay !== null) lastDays.push({ source: VANTAGE_SOURCE, lastDay: adapted.lastDay });
   const currencies = new Set([
-    ...readCostLineCurrencies(db, ATTRIBUTION_SOURCES),
+    ...readCostLineCurrencies(db, NON_COST_SOURCES),
     ...adapted.currencies,
   ]);
   const notes = [
@@ -178,7 +221,7 @@ export function gatherCostViewInput(
     configError: cfg.error,
     presentDays: new Set(all.map((l) => l.chargeDay)),
     sourceGaps: new Map(
-      [...readCostSourceGaps(db)].filter(([source]) => !ATTRIBUTION_SOURCES.has(source)),
+      [...readCostSourceGaps(db)].filter(([source]) => !NON_COST_SOURCES.has(source)),
     ),
   };
 }

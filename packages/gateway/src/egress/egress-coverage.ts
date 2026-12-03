@@ -30,6 +30,7 @@ export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
   "http",
+  "iac_cost",
   "mcp",
   "model",
   "peer",
@@ -234,6 +235,10 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // an MCP client on either end (see that file's docstring for why). Per this file's own rule,
   // never ahead of that landing.
   tool: "per-call",
+  // RAISED from "none" (Phase 8 S5c) in the commit that wired `recordIacCostEgress`'s one caller,
+  // `connectors/lazy-mesh/iac-cost-runner.ts`, into the Terraform approval. `per-run`: one row stands
+  // for every pricing request (and the one run event) a single `infracost breakdown` makes.
+  iac_cost: "per-run",
 };
 
 /**
@@ -253,6 +258,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   peer: "none",
   registry: "none",
   tool: "none",
+  iac_cost: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */
