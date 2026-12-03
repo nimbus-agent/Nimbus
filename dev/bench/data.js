@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796292874236,
+  "lastUpdate": 1796299897674,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9b7ac3d70983433f870e0740fbb420d36d78e434",
-          "message": "feat(mcp): capture sink proposals — decisions, terms and links over MCP (S3, I28) (#1657)\n\nS3 capture sink, PR 2 of 3: an MCP client can now propose a decision, a\nglossary term or a graph link. A proposal is inert. It appears nowhere\nin briefs, search or the graph until the owner runs `nimbus captures\naccept <id>`, and `nimbus captures reject <id>` drops it. PR 1 (#1653)\nshipped notes, which go live at once.\n\n## What ships\n\n- **MCP tools:** `propose_decision`, `propose_term` and `propose_link`,\nregistered only for the kinds `[mcp_sink] kinds` enables. The success\ntext tells the model the proposal is NOT recorded yet.\n- **Submit:** proposals go through the same I28 gate as notes. Every\npayload is rebuilt from named fields with the caps in the spec. A link's\nendpoints must be graph-linkable at submit time, and a pending cap\nbounds the review queue. A proposal writes no item, no native row and no\nembedding.\n- **Accept:** one transaction writes the native row, a local-only\n`nimbus:capture` item and one audit row. A decision or term row carries\n`'agent'` provenance and a `capture_id` owner. A link is a `captured_*`\nedge between the two items' graph entities, owned through the capture's\nnative ref. A second accept of the same id refuses and writes nothing.\n- **Reject** needs no capability, so the owner can always drain the\nqueue, even under a policy lock.\n- **Revoke** now also works on accepted captures and deletes only what\nthe capture still owns. A term taken over by a newer capture or by the\nowner's `nimbus.toml`, or a link edge another accepted capture names, is\nleft alone. Evidence rows citing the capture item are deleted with it.\n- **CLI:** `nimbus captures accept|reject`, `captures list --limit`, a\nnative-status line in `captures show` that reads owned, superseded or\nabsent, and an \"agent-authored\" tag on capture cards in `nimbus query`.\n- **Schema V68:** `'agent'` provenance and `capture_id` on\n`decision_record` and `glossary_term`, plus five `captured_*` relation\ntypes. The decision rebuild holds and restores `decision_evidence` and\nchecks a row count, so a pre-existing orphan is dropped rather than\nbricking boot.\n- **Disclosure, I31:** accepted decisions and terms render \"captured via\nMCP, accepted by the owner\", anchored so a synthesis rewrite cannot drop\nit.\n- **Static rule D32(d):** the agent-row writer functions may be called\nonly from the stores and `capture-native.ts`. Its stated bounds name the\nshapes a text scan cannot see.\n\n## Behaviour that differs from the spec, on purpose\n\n- Accept audits `not_required` with outcome `accepted`, not `approved`.\nI4 reserves `approved` for rows a consent gate earned, and the owner's\nown CLI command is not one.\n- An accepted term is never projected as a `nimbus:glossary_term` item,\nbecause that type can be embedded remotely when an OpenAI key is set.\nSearch finds it through its local-only capture item. Accepting over a\nprojected LLM term removes the old projection in the same transaction.\n- `decisions --rebuild` and `glossary --rebuild` keep agent rows; revoke\nis how they leave. The glossary passes never demote, overwrite, veto or\nproject an agent row, including when an accept lands while a\nconsolidation call is in flight.\n- A glossary term the local model classified as \"not a domain term\" no\nlonger blocks the owner's accept. Only a term the owner defined in\n`nimbus.toml` wins over a proposal. The spec assumed the owner could\nveto glossary terms; nothing in the code does.\n- Invisible and bidirectional-override characters are stripped when a\ncapture is stored, not only when it is displayed. Otherwise the owner\nwould approve a cleaned rendering of different stored text, and a\nlook-alike term could slip past the owner's own entry.\n- `captured_*` edges are exempt from the graph populator's per-item\nclear, so an accepted link survives the next sync of either item.\n\n## Not shipped\n\nThe act door is PR 3. There is no batch accept or desktop surface.\n`nimbus negotiate` still counts accepted agent decisions in its\nunattributable lane, whose disclosure blames sync; that is a follow-up.\n\n## Review focus\n\n1. A linked item re-syncs after the link was accepted.\n2. A rebuild runs after agent rows were accepted.\n3. An accepted term has no mentions anywhere in the index.\n4. Two terminals accept the same capture.\n5. Evidence is deleted between submit and accept.\n6. V68 on a populated database with foreign keys on.\n\nEach has a test, and the end-to-end test drives propose, absent, accept,\npresent with the disclosure, revoke and gone over a real gateway and MCP\nserver.\n\n## Verification\n\n`bun run preflight:fast` passes, and the whole-repo `bun test\npackages/gateway packages/cli scripts` passed on Windows with 28744\ntests and 0 failures. Linux and macOS are first exercised by CI here, as\nare the coverage floor and Sonar.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* MCP capture proposals now support decisions, glossary terms, and\nlinks. Proposals remain inactive until accepted by an owner; owners can\nalso reject them.\n* The captures CLI supports accepting and rejecting proposals, limiting\nlist results, and viewing the status of accepted records.\n* Accepted captures appear in search and native records, with clear\nagent-authored disclosures in relevant brief and glossary views.\n* **Bug Fixes**\n* Revoking a capture no longer removes native data that has been\nsuperseded or taken over. Accepted agent-authored decisions and glossary\nterms persist through rebuilds.\n* **Documentation**\n* Updated the MCP capture, CLI, security, and schema documentation for\nthese capabilities and their behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-14T18:48:10Z",
-          "tree_id": "b02d0a061ce6ca599672573d037efeac88715ae3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9b7ac3d70983433f870e0740fbb420d36d78e434"
-        },
-        "date": 1792004352735,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 242.50708415000372,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 243.43632819999547,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 197.5822443499983,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3de7d311154367d6d18a80f4940a67f92b08de1c",
+          "message": "feat(gateway)!: refuse secret-carrying IPC on an unproven connection (IPC secrets S4) (#2296)\n\nThis is slice 4 of 5 of the IPC secrets redesign. The gateway now\nrefuses a secret-carrying call on a connection that has not proven it is\ntalking to the real gateway. Slices 1–3 (#2291, #2294, #2295) taught\nevery first-party client to run that proof before sending a secret; this\nslice makes the gateway enforce it. It cuts **v12.0.0**: the owner\ndecided on 2026-12-02 that enforcement ships as a breaking release.\n\n## What changes\n\n- **New invariant I62.** `ipc/server/server.ts` `dispatchMethod` refuses\nevery `SECRET_IPC_METHODS` entry unless the connection has completed the\nkey-file proof (`session.prove`, then `session.proveClient`).\n- The refusal is JSON-RPC -32000 `ERR_CHANNEL_UNPROVEN`, with a fixed\nhint that names the upgrade. It never echoes params.\n  - The check runs right after the proof methods and before any routing.\n- A proof belongs to one connection: a second socket from the same\nprocess is unproven.\n- The triple rule is met: the wiring, the `docs/SECURITY-INVARIANTS.md`\nentry, and `security-invariants/i62-proven-channel.test.ts`. The ceiling\nmoves to I62 on every surface `audit:status-drift` reads, and the\nCLAUDE.md and GEMINI.md tables gain the row.\n- **13 secret-carrying methods.** The S4 sweep found three more:\n  - `data.export` and `data.import`, which carry the backup passphrase;\n  - `federation.pair`, which carries a one-time pairing code.\n\nThe gateway, CLI and desktop-bridge copies are updated.\n`@nimbus-dev/client` 0.21.0 (nimbus-agent/nimbus-client#103) carries the\nsame list, and the CLI pin moves to `^0.21.0`. The parity tests hold all\nfour equal.\n- **A drift guard.** `scripts/structure-audit/secret-ipc-drift.ts` and\nits `.test.ts` derive the secret methods from the handler sources, so a\nnew one cannot ship unlisted.\n- It uses the TypeScript compiler API to find every dispatch entry and\nfollow its handler: through imports, barrels, handler tables and\nfactory-built handlers, and across `packages/gateway/src`.\n- It collects two things: secret-shaped parameter names, normalised for\ncase and underscores, and `secretResult(...)` markers. `vault.get`,\n`clip.pair` and `lan.openPairingWindow` now return through that marker.\n  - It fails when:\n    - a flagged method is neither listed nor exempted with a reason;\n    - a secret-shaped read under `ipc/` is reached by no handler;\n    - a listed method is stale or has lost its marker;\n    - the scan resolves nothing.\n  - A fixture tree pins each read and dispatch shape.\n- Mutation checks: dropping a listed method, removing a marker, and\nadding a new handler that reads `apiKey` through a typed property access\neach turn it red.\n- **LAN.** `connector.auth` joins `FORBIDDEN_OVER_LAN` (owner ruling\n2026-12-03). The LAN server dispatches federation methods only, so it\nwas never reachable there; this is defence in depth. I62's test asserts\nthat the LAN refuses all 13 methods for a write-capable peer.\n- **Non-negotiable 3**, reworded to the approved text in CLAUDE.md,\nGEMINI.md, the roadmap, CONTRIBUTING and the architecture skill: \"No\nplaintext credentials — Vault only (Windows DPAPI / macOS Keychain /\nLinux libsecret); never in logs or config. A secret crosses IPC only on\na local connection that has completed the gateway's key-file proof\n(I62), and only to or from the gateway, the only Vault writer.\"\n- **Tests that drive a real server socket** with a secret method now\nprove first, through `ipc/testing/prove-connection.test-helpers.ts`; the\ne2e fixture gains `prove()`. Files at their size baselines stayed within\nthem.\n\n## Upgrade (BREAKING)\n\n- **An app on `@nimbus-dev/client` older than 0.21**, or a hand-written\nIPC client, that sends any of the 13 methods is refused with\n`ERR_CHANNEL_UNPROVEN`. Fix: upgrade `@nimbus-dev/client` to 0.21 or\nlater, or run `session.prove` / `session.proveClient` first.\n- **The Nimbus CLI and desktop app** must be v12 to match a v12 gateway.\nOlder builds don't prove before `data.export`, `data.import` or\n`federation.pair`.\n- **Unaffected:** nimbus-vscode, nimbus-web-clipper and nimbus-mcp call\nnone of the 13 methods outside `connectorAuth()`, which proves from\nclient 0.20.\n\n## Review\n\nAntigravity reviewed the plan and its findings were folded in, including\nthe handler-scoped guard. A fresh whole-branch review on the strongest\nmodel found **0 Critical**, 3 Important and 4 Minor issues; every one is\nfixed test-first in this PR:\n\n- the guard missed some secret-name shapes, and reads no handler\nreached;\n- the test helpers would have failed the coverage floor;\n- the docs overstated what LAN could reach.\n\nThe review found no path past the gate. It checked HTTP routes, the LAN\nserver, batch requests and in-process callers. `clientId` is a fresh\nUUID per connection, forgotten on disconnect.\n\n## Checks\n\n- `bun run preflight:fast`: PASS.\n- CLI suite (`--parallel --no-isolate`): 7,077 pass.\n- `bun test packages/gateway/src/ipc\npackages/gateway/src/security-invariants\npackages/gateway/src/platform/assemble.test.ts scripts/ci\nscripts/structure-audit`: 8,126 pass.\n- `cargo test` (desktop): 118 pass.\n- Full gateway plus CLI e2e run earlier: 41,118 pass. The only failures\nwere 10 toolgen sandbox and timing tests, which fail the same way on\nunmodified `main` on this Windows machine and touch no socket.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security**\n* Sensitive operations—including credential updates, backup\nimport/export, and federation pairing—now require a local connection\nverified by the gateway.\n* These operations are refused over LAN connections. Unverified clients\nreceive an error directing them to verify the gateway and update their\napp or CLI.\n* **Documentation**\n* Updated security guidance and release documentation to describe the\nnew connection requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T12:00:59Z",
+          "tree_id": "08bd982605b0eb53def246035c2f454fe29ffac4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3de7d311154367d6d18a80f4940a67f92b08de1c"
+        },
+        "date": 1796299890704,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 261.8506987500015,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 263.9714676000036,
             "unit": "ms"
           }
         ]
