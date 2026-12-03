@@ -1,0 +1,145 @@
+/**
+ * IPC secrets S5: the private socket folder. The parity table below is carried verbatim by the CLI
+ * copy, the desktop bridge's Rust tests and `@nimbus-dev/client` (`scripts/ci/ipc-proof-parity`).
+ */
+import { afterAll, describe, expect, test } from "bun:test";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import {
+  checkPrivateSocketDir,
+  defaultPosixSocketDir,
+  ensurePrivateSocketDir,
+  envNonEmpty,
+  fallbackDirPath,
+  privateSocketDirFor,
+  SocketDirUnsafeError,
+} from "./socket-dir.ts";
+
+const env =
+  (o: Record<string, string>) =>
+  (k: string): string | undefined =>
+    o[k];
+
+describe("socket folder derivation (S5 parity table)", () => {
+  test("default socket folders", () => {
+    expect(defaultPosixSocketDir("linux", env({}), 1000, "/tmp")).toBe("/tmp/nimbus-1000");
+    expect(defaultPosixSocketDir("linux", env({ XDG_RUNTIME_DIR: "" }), 1000, "/var/tmp")).toBe(
+      "/var/tmp/nimbus-1000",
+    );
+    expect(
+      defaultPosixSocketDir("linux", env({ XDG_RUNTIME_DIR: "/run/user/1000" }), 1000, "/tmp"),
+    ).toBe("/run/user/1000");
+    expect(defaultPosixSocketDir("darwin", env({}), 501, "/var/x")).toBe("/tmp/nimbus-501");
+    expect(defaultPosixSocketDir("darwin", env({ TMPDIR: "" }), 501, "/var/x")).toBe(
+      "/tmp/nimbus-501",
+    );
+    expect(
+      defaultPosixSocketDir("darwin", env({ TMPDIR: "/var/folders/ab/T/" }), 501, "/var/x"),
+    ).toBe("/var/folders/ab/T/");
+  });
+
+  test("the fallback folder does not depend on XDG_RUNTIME_DIR or TMPDIR", () => {
+    expect(fallbackDirPath("linux", 1000, "/tmp")).toBe("/tmp/nimbus-1000");
+    expect(fallbackDirPath("darwin", 501, "/var/x")).toBe("/tmp/nimbus-501");
+  });
+
+  test("which socket paths sit in the fallback folder", () => {
+    const linux = (p: string, tmp = "/tmp") => privateSocketDirFor(p, "linux", 1000, tmp);
+    expect(linux("/tmp/nimbus-1000/nimbus-gateway.sock")).toBe("/tmp/nimbus-1000");
+    expect(linux("/var/tmp/nimbus-1000/nimbus-gateway.sock", "/var/tmp")).toBe(
+      "/var/tmp/nimbus-1000",
+    );
+    expect(linux("/run/user/1000/nimbus-gateway.sock")).toBeUndefined();
+    expect(linux("/tmp/nimbus-1000/./x.sock")).toBe("/tmp/nimbus-1000");
+    expect(linux("/tmp/nimbus-1000/../nimbus-1000/x.sock")).toBe("/tmp/nimbus-1000");
+    expect(linux("/tmp/nimbus-1000/nimbus-gateway-demo-abc123.sock")).toBe("/tmp/nimbus-1000");
+    expect(linux("/tmp/nimbus-1001/x.sock")).toBeUndefined();
+    const mac = (p: string) => privateSocketDirFor(p, "darwin", 501, "/var/x");
+    expect(mac("/tmp/nimbus-501/nimbus-gateway.sock")).toBe("/tmp/nimbus-501");
+    expect(mac("/private/tmp/nimbus-501/x.sock")).toBe("/private/tmp/nimbus-501");
+    expect(mac("/var/folders/ab/T/nimbus-gateway.sock")).toBeUndefined();
+    expect(privateSocketDirFor(String.raw`\\.\pipe\nimbus-gateway`, "win32", 0, "C:\\t")).toBe(
+      undefined,
+    );
+  });
+
+  test("an exported-but-empty variable reads as unset", () => {
+    expect(envNonEmpty(env({ A: "" }), "A")).toBeUndefined();
+    expect(envNonEmpty(env({}), "A")).toBeUndefined();
+    expect(envNonEmpty(env({ A: "x" }), "A")).toBe("x");
+  });
+});
+
+describe.skipIf(process.platform === "win32")("the private folder on a real filesystem", () => {
+  const root = mkdtempSync(join(tmpdir(), "nimbus-gw-s5-"));
+  afterAll(() => {
+    chmodSync(join(root, "none"), 0o700); // a 000 folder cannot be listed, so rm would fail
+    rmSync(root, { recursive: true, force: true });
+  });
+  const euid = process.geteuid?.() ?? 0;
+  const mk = (name: string, mode: number): string => {
+    const d = join(root, name);
+    mkdirSync(d);
+    chmodSync(d, mode);
+    return d;
+  };
+  const sock = (dir: string): string => join(dir, "nimbus-gateway.sock");
+
+  test("each unsafe shape gives its reason, in the fixed order", () => {
+    expect(checkPrivateSocketDir(mk("ok", 0o700), euid)).toBeUndefined();
+    expect(checkPrivateSocketDir(mk("wide", 0o755), euid)).toBe("mode 755");
+    expect(checkPrivateSocketDir(mk("none", 0o000), euid)).toBe("mode 000");
+    symlinkSync(join(root, "ok"), join(root, "link"));
+    expect(checkPrivateSocketDir(join(root, "link"), euid)).toBe("a symbolic link");
+    symlinkSync(join(root, "gone"), join(root, "dangling"));
+    expect(checkPrivateSocketDir(join(root, "dangling"), euid)).toBe("a symbolic link");
+    writeFileSync(join(root, "file"), "");
+    expect(checkPrivateSocketDir(join(root, "file"), euid)).toBe("not a directory");
+    expect(checkPrivateSocketDir(join(root, "ok"), euid + 1)).toBe(`owned by uid ${euid}`);
+    expect(checkPrivateSocketDir(join(root, "absent"), euid)).toBe("missing");
+  });
+
+  test("ensurePrivateSocketDir creates a missing folder 0700", () => {
+    const d = join(root, "fresh");
+    ensurePrivateSocketDir(d, sock(d), euid);
+    const st = lstatSync(d);
+    expect(st.isDirectory()).toBe(true);
+    expect(st.mode & 0o777).toBe(0o700);
+  });
+
+  test("ensurePrivateSocketDir accepts our 0700 folder holding a stale socket (crash restart)", () => {
+    const d = mk("restart", 0o700);
+    writeFileSync(sock(d), "");
+    expect(() => ensurePrivateSocketDir(d, sock(d), euid)).not.toThrow();
+  });
+
+  test("ensurePrivateSocketDir refuses an unsafe folder and never repairs it", () => {
+    const d = mk("hostile", 0o755);
+    let err: unknown;
+    try {
+      ensurePrivateSocketDir(d, sock(d), euid);
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(SocketDirUnsafeError);
+    const msg = String(err);
+    expect(msg).toContain(`Refusing to listen on ${sock(d)}: ${d} is not a private folder`);
+    expect(msg).toContain("(mode 755)");
+    expect(msg).toContain("XDG_RUNTIME_DIR");
+    expect(lstatSync(d).mode & 0o777).toBe(0o755);
+    symlinkSync(join(root, "restart"), join(root, "planted"));
+    expect(() =>
+      ensurePrivateSocketDir(join(root, "planted"), sock(join(root, "planted")), euid),
+    ).toThrow(/a symbolic link/);
+  });
+});
