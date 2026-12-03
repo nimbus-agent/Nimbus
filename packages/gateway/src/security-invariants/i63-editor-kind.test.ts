@@ -52,6 +52,7 @@ afterEach(() => {
 });
 
 const EDITOR = { kind: "editor", clientId: "c1" } as const;
+const MCP = { kind: "mcp", clientId: "c1" } as const;
 const FORBIDDEN = /ERR_INCIDENT_FORBIDDEN_CLIENT/;
 
 /** The rejection message of `p`, or `null` when it resolved. */
@@ -113,18 +114,18 @@ describe("I63 — a declared editor connection is served owner reads and refused
       ["incident.runbooks", { id: recordId }],
       ["incident.advisory", {}],
       ["incident.proposals", { id: recordId }],
-    ];
-    for (const [method, params] of reads) {
-      const msg = await rejection(dispatchIncidentRpc(method, params, incidentCtx(db), EDITOR));
-      expect(msg ?? "", method).not.toMatch(FORBIDDEN);
-    }
-    const updateCtx = { db, now: () => 9_000_000, chatops: () => undefined };
-    for (const [method, params] of [
       ["incident.update", { id: recordId }],
       ["incident.updateQueue", {}],
-    ] as const) {
-      const msg = await rejection(dispatchIncidentUpdateRpc(method, params, updateCtx, EDITOR));
-      expect(msg ?? "", method).not.toMatch(FORBIDDEN);
+    ];
+    const updateCtx = { db, now: () => 9_000_000, chatops: () => undefined };
+    const call = (method: string, params: unknown, c: typeof EDITOR | typeof MCP) =>
+      method.startsWith("incident.update")
+        ? dispatchIncidentUpdateRpc(method, params, updateCtx, c)
+        : dispatchIncidentRpc(method, params, incidentCtx(db), c);
+    for (const [method, params] of reads) {
+      expect((await rejection(call(method, params, EDITOR))) ?? "", method).not.toMatch(FORBIDDEN);
+      // The fixture guard, as for the cost and audit reads: an mcp connection is refused the call.
+      expect((await rejection(call(method, params, MCP))) ?? "resolved", method).toMatch(FORBIDDEN);
     }
   });
 
@@ -242,15 +243,12 @@ describe("I63 — a declared editor connection is served owner reads and refused
     const db = seedDb();
     dbs.push(db);
     seedGithubPr(db, { number: 1, files: ["src/a.ts"] });
-    const msg = await rejection(
-      dispatchPrereviewRpc(
-        "prreview.run",
-        { url: "https://github.com/acme/web/pull/1" },
-        { db, now: () => 1 },
-        EDITOR,
-      ),
-    );
-    expect(msg ?? "").not.toMatch(/ERR_PREREVIEW_FORBIDDEN_CLIENT/);
+    const url = "https://github.com/acme/web/pull/1";
+    const run = (c: typeof EDITOR | typeof MCP) =>
+      rejection(dispatchPrereviewRpc("prreview.run", { url }, { db, now: () => 1 }, c));
+    expect((await run(EDITOR)) ?? "").not.toMatch(/ERR_PREREVIEW_FORBIDDEN_CLIENT/);
+    // The fixture guard, as for the cost and audit reads: an mcp connection is refused the call.
+    expect((await run(MCP)) ?? "resolved").toMatch(/ERR_PREREVIEW_FORBIDDEN_CLIENT/);
   });
 
   test("items.fetch serves editor", async () => {
@@ -305,7 +303,6 @@ describe("I63 — a declared editor connection is served owner reads and refused
 });
 
 describe("I63 — the cost, proof, drift, memory, scheduling and workflow owner checks use the shared tables", () => {
-  const MCP = { kind: "mcp", clientId: "c1" } as const;
   const kinds = [EDITOR, MCP] as const;
   const fresh = () => {
     const db = createMemoryIndexDb();
