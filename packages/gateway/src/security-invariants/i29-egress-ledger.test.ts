@@ -507,10 +507,10 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // dispatcher condition ships in the same commit as this claim. `sync` is now `per-run`: BOTH of
     // its injection seams (`sync/scheduler.ts`'s `appendSyncEgress`, `sync/targeted-fetch.ts`'s
     // `appendEgress`) are wired in the same commit as this raise — `platform/assemble.ts`'s only
-    // production `new SyncScheduler(...)` passes `appendSyncEgress`, and it is the sole builder of
-    // `targetedFetch`'s deps — both closures around ONE appender, `egress/sync-egress.ts`'s
-    // `recordSyncEgress`. `per-run`, not `per-call`, because the scheduler side appends ONE row per
-    // paginated run (many upstream calls), the weaker of the two shapes this class actually backs.
+    // production `new SyncScheduler(...)` passes `appendSyncEgress`, and `http-sidecar-boot.ts`'s
+    // `buildTargetedFetchItem` is the sole builder of `targetedFetch`'s deps (shared by the HTTP route
+    // and `items.fetch`; see i29-items-fetch-egress.test.ts) — both closures around ONE appender, `recordSyncEgress`.
+    // `per-run`, not `per-call`, because the scheduler side appends ONE row per paginated run (many upstream calls), the weaker of the two shapes this class actually backs.
     // (A THIRD closure around the same appender landed in a later commit than this raise, and
     // serves TWO more callers: `multimodal/cloud-url-resolver.ts`'s append before the credentialed
     // byte-URL resolve round-trip and `multimodal/cloud-bytes.ts`'s per-attempt cloud byte-fetch

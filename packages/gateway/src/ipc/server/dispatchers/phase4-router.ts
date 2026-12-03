@@ -33,6 +33,7 @@ import {
   tryDispatchPreflightRpc,
   tryDispatchReindexRpc,
 } from "./index-rpcs.ts";
+import { tryDispatchItemsRpc } from "./items-rpcs.ts";
 import {
   tryDispatchCatalogRpc,
   tryDispatchChatopsRpc,
@@ -184,6 +185,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchInvestigationRpc,
   tryDispatchUpdateSynthesisRpc,
   tryDispatchPostmortemRpc,
+  tryDispatchItemsRpc,
   tryDispatchPrereviewRpc,
   tryDispatchIncidentUpdateRpc,
   tryDispatchNotificationsRpc,

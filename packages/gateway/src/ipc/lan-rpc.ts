@@ -79,6 +79,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
   // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
   "services",
+  // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
+  // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
+  "items",
   // `cost.anomalies` and `cost.waste` (Phase 10 FinOps) - the WHOLE namespace. Daily spend per cloud service, team and
   // account, and the owner's waste candidates, restate the owner's cost index; a peer with a legitimate question has `federation.ask`.
   "cost",
@@ -322,6 +325,9 @@ const WRITE_METHODS = new Set([
   "extension.enable",
   "extension.remove",
   "data.import",
+  // Also forbidden by the `items` namespace entry above; named here so narrowing that entry to
+  // selected methods would still leave a read-only peer refused (I5 defence in depth).
+  "items.fetch",
 ]);
 
 export interface LanPeerContext {

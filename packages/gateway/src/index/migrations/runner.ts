@@ -76,7 +76,10 @@ import { V34_IDENTITY_SQL } from "../identity-v34-sql.ts";
 import { INCIDENT_ALERT_SOURCES_V96_SQL } from "../incident-alert-sources-v96-sql.ts";
 import { INCIDENT_PREDICT_V103_SQL } from "../incident-predict-v103-sql.ts";
 import { INCIDENT_PROPOSAL_V102_SQL } from "../incident-proposal-v102-sql.ts";
-import { INCIDENT_RECORD_V100_SQL } from "../incident-record-v100-sql.ts";
+import {
+  INCIDENT_RECORD_V100_DESCRIPTION,
+  INCIDENT_RECORD_V100_SQL,
+} from "../incident-record-v100-sql.ts";
 import { INCIDENT_RUNBOOK_V104_SQL } from "../incident-runbook-v104-sql.ts";
 import { ITEM_HISTORY_V94_SQL } from "../item-history-v94-sql.ts";
 import { KNOWN_NAMESPACES_V38_SQL } from "../known-namespaces-v38-sql.ts";
@@ -105,6 +108,7 @@ import { QUERY_LATENCY_V14_SQL } from "../query-latency-v14-sql.ts";
 import { REGISTRY_LIVENESS_V80_SQL } from "../registry-liveness-v80-sql.ts";
 import { REPO_FILE_V111_SQL } from "../repo-file-v111-sql.ts";
 import { RESOLVE_KEY_V52_SQL } from "../resolve-key-v52-sql.ts";
+import { RESOLVE_REF_V112_SQL } from "../resolve-ref-v112-sql.ts";
 import { SCHEDULER_V2_MIGRATION_SQL } from "../scheduler-schema-sql.ts";
 import {
   SCHEMA_HISTORY_V108_DESCRIPTION,
@@ -803,12 +807,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   { fromVersion: 96, toVersion: 97, apply: migrateIndexedV96ToV97 },
   { fromVersion: 97, toVersion: 98, apply: migrateIndexedV97ToV98 },
   { fromVersion: 98, toVersion: 99, apply: migrateIndexedV98ToV99 },
-  simpleStep(
-    99,
-    100,
-    "incident records and their versions (Phase 10 IC3)",
-    INCIDENT_RECORD_V100_SQL,
-  ),
+  simpleStep(99, 100, INCIDENT_RECORD_V100_DESCRIPTION, INCIDENT_RECORD_V100_SQL),
   simpleStep(
     100,
     101,
@@ -835,6 +834,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(108, 109, "cost lines (Phase 7, the Cost Pack)", COST_LINE_V109_SQL),
   { fromVersion: 109, toVersion: 110, apply: migrateIndexedV109ToV110 },
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
+  simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
 ];
 
 export { RESOLVE_KEY_BACKFILL_CHUNK };

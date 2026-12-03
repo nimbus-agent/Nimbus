@@ -1447,6 +1447,23 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V112 — item ref lookup indexes (Phase 8.5, 2026-12-03)
+
+Authoritative source: `packages/gateway/src/index/resolve-ref-v112-sql.ts` (`simpleStep(111, 112, …)` in `index/migrations/runner.ts`).
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_item_ref_branch ON item (
+  type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch'), service
+) WHERE json_valid(metadata);
+
+CREATE INDEX IF NOT EXISTS idx_item_ref_number ON item (
+  service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.number')
+) WHERE json_valid(metadata)
+  AND CASE WHEN json_valid(metadata) THEN json_type(metadata,'$.number') END = 'integer';
+```
+
+Make `items.resolve` by repository and branch, or by repository and number, an index probe rather than a table scan. The `CASE` guard on the number index exists because `metadata` is free-form and can be malformed, `json_type` throws on malformed JSON, and SQLite does not promise `AND` short-circuit order. The resolver's queries repeat both predicates byte for byte, or SQLite will not use the index.
+
 ## V111 — repository files (Phase 8 S1b, 2026-11-30)
 
 Authoritative source: `packages/gateway/src/index/repo-file-v111-sql.ts` (`simpleStep(110, 111, …)` in `index/migrations/runner.ts`).

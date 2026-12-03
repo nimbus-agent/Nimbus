@@ -59,7 +59,7 @@ export type ReadOnlyHttpServerOptions = {
   // rate-limiter bucket, plus a Vault-derived fetch-host boundary — the HTTP layer must not reach
   // into connectors or the Vault itself. Reuses clipsVault for bearer auth (clipIngest precedent),
   // under its own `fetch` scope, distinct from `resolve`'s read-only local-index lookup.
-  readonly fetchItem?: (url: string) => Promise<TargetedFetchOutcome>;
+  readonly fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
   // IMPORTANT 1 fix: the `fetchable` predicate `GET /v1/items/resolve` passes to
   // `resolveItemByUrl`. Absent => every resolve answers `fetchable: false` (the same default
   // `resolveItemByUrl` itself falls back to). A CLOSURE, not a raw host map: the map must be

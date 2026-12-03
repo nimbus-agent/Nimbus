@@ -24,6 +24,7 @@ export {
   tryDispatchPreflightRpc,
   tryDispatchReindexRpc,
 } from "./dispatchers/index-rpcs.ts";
+export { tryDispatchItemsRpc } from "./dispatchers/items-rpcs.ts";
 export {
   dataRpcPlatform,
   tryDispatchCatalogRpc,
