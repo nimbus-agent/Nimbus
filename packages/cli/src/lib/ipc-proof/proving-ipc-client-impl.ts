@@ -80,6 +80,8 @@ export class ProvingIpcClient extends IPCClient {
   private readonly readKeyFile: (path: string) => string;
   private readonly proofTimeoutMs: number;
   private proof: Promise<void> | undefined;
+  /** The connection `proof` was made on: a proof never counts on any other. */
+  private proofGeneration = -1;
 
   constructor(socketPath: string, opts: ProvingIpcClientOptions = {}) {
     const { keyPath, readKeyFile, proofTimeoutMs, ...base } = opts;
@@ -94,7 +96,8 @@ export class ProvingIpcClient extends IPCClient {
   }
 
   override async call<T>(method: string, params?: unknown): Promise<T> {
-    if (SECRET_IPC_METHODS.has(method)) await this.ensureProven();
+    // Disconnected: the transport says so, with no key read and no proof attempted.
+    if (SECRET_IPC_METHODS.has(method) && this.transportConnected) await this.ensureProven();
     return super.call<T>(method, params);
   }
 
@@ -104,7 +107,13 @@ export class ProvingIpcClient extends IPCClient {
   }
 
   private ensureProven(): Promise<void> {
+    // Tied to the connection, not only to close events: a connection that went away without its
+    // close reaching onClose (a framing teardown, then a quick reconnect) must not keep its proof.
+    if (this.proof !== undefined && this.proofGeneration !== this.transportGeneration) {
+      this.proof = undefined;
+    }
     if (this.proof === undefined) {
+      this.proofGeneration = this.transportGeneration;
       const attempt: Promise<void> = this.runProof().catch((e: unknown) => {
         // Clear only THIS attempt: a close and reconnect may already have started a newer proof.
         if (this.proof === attempt) this.proof = undefined;
@@ -127,7 +136,18 @@ export class ProvingIpcClient extends IPCClient {
     }
   }
 
+  /**
+   * Ends the connection this proof ran on as a failure: pending calls reject and close handlers
+   * run, as when the socket dies (`disconnect()` runs none). A newer connection is never touched.
+   */
+  private dropProofConnection(generation: number): void {
+    if (this.transportGeneration !== generation) return;
+    this.proof = undefined;
+    this.abortConnection(new Error("IPC connection closed: the gateway proof failed"));
+  }
+
   private async runProof(): Promise<void> {
+    const generation = this.transportGeneration;
     const keyPath = this.keyPath();
     const key = this.tryReadKey(keyPath);
     if (key === undefined) {
@@ -137,7 +157,11 @@ export class ProvingIpcClient extends IPCClient {
       );
     }
     const clientNonce = newNonce();
-    const reply = await this.proofCall("session.prove", { clientNonce: toHex(clientNonce) });
+    const reply = await this.proofCall(
+      "session.prove",
+      { clientNonce: toHex(clientNonce) },
+      generation,
+    );
     const serverNonce = parseHex32(reply?.["serverNonce"]);
     const serverProof = parseHex32(reply?.["serverProof"]);
     if (
@@ -145,9 +169,9 @@ export class ProvingIpcClient extends IPCClient {
       serverProof === undefined ||
       !proofMatches(computeProof(key, PROOF_LABEL_SERVER, clientNonce, serverNonce), serverProof)
     ) {
-      await super.disconnect();
+      this.dropProofConnection(generation);
       const again = this.tryReadKey(keyPath);
-      if (again !== undefined && toHex(again) !== toHex(key)) {
+      if (again !== undefined && !proofMatches(again, key)) {
         throw new GatewayProofError(
           "restarted",
           "The Nimbus gateway restarted while connecting. The secret was not sent; run the command again.",
@@ -159,13 +183,14 @@ export class ProvingIpcClient extends IPCClient {
       );
     }
     const clientProof = toHex(computeProof(key, PROOF_LABEL_CLIENT, clientNonce, serverNonce));
-    const done = await this.proofCall("session.proveClient", { clientProof });
+    const done = await this.proofCall("session.proveClient", { clientProof }, generation);
     if (done?.["proven"] !== true) throw refused();
   }
 
   private async proofCall(
     method: string,
     params: unknown,
+    generation: number,
   ): Promise<Record<string, unknown> | undefined> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timedOut = new Promise<"timeout">((resolve) => {
@@ -175,12 +200,14 @@ export class ProvingIpcClient extends IPCClient {
     try {
       r = await Promise.race([super.call<unknown>(method, params), timedOut]);
     } catch (e) {
-      throw this.proofFailure(e);
+      // The caller's own request timeout fired first: that is still no answer.
+      if (e instanceof Error && e.message.startsWith("IPC request timed out")) r = "timeout";
+      else throw this.proofFailure(e);
     } finally {
       clearTimeout(timer);
     }
     if (r === "timeout") {
-      await super.disconnect();
+      this.dropProofConnection(generation);
       throw new GatewayProofError(
         "no-answer",
         `The process on ${this.proofSocketPath} did not answer the gateway proof within ${Math.round(this.proofTimeoutMs / 1000)} s. The secret was not sent.`,
