@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796285158331,
+  "lastUpdate": 1796288621347,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "486aa798d3179c3e60a93ff1fe47b3bdc916991f",
-          "message": "feat(mcp): capture sink — agent notes over MCP (S3, I28) (#1653)\n\nOpens Spine S3 with its lean scope: the MCP **capture sink**, filling\nthe I28 slot that has been reserved since 2026-08-20. This is PR 1 of 3:\nnotes, end to end.\n\n## What it does\n\nAn MCP client connected to `nimbus mcp-server` (Claude Code, Cursor, …)\ncan call a new **`capture_note`** tool. The note it writes:\n\n- lands in the user's **local** index as a `nimbus:capture` item\n- is searchable at once\n- is labelled agent-authored (`agentAuthored` in MCP read results)\n- is embedded with the **local** model only, because `nimbus:capture` is\nin `LOCAL_ONLY_PROSE_TYPES`\n\nNothing leaves the machine, so `nimbus prove` is unaffected. The owner\nreviews and withdraws notes with **`nimbus captures list|show|revoke`**,\nand `nimbus doctor` reports the sink's state.\n\nIt is **off by default** (`[mcp_sink] enabled = false`). Org policy can\nlock it off through `mcp_capture`, the eighth\n`[policy.capabilities.ai_v2]` name.\n\n## The I28 gate\n\nContent from an MCP client enters only through\n`mcp-sink/capture-gate.ts`'s `submitCapture()`, which runs these checks\nin a fixed order:\n\n1. Capability: config plus live org policy, fail-closed when the policy\naccessor is absent.\n2. Caller kind: only a connection that declared `mcp` may submit. The\nkind comes from the connection, never from params.\n3. A gateway-wide attempt limit, checked before any validation.\n4. The kind is allowed.\n5. Whitelist rebuild of the payload (the I32 shape). Control characters\nare stripped when the note is written.\n6. Every `relatesTo` item exists.\n7. A durable hourly cap, read from the table so it survives restarts.\n8. One transaction writes the `capture` row, the item and the\n`capture.submit` audit row. If the audit append fails, all three roll\nback.\n\nAudit rows: refusals at steps 1–3 are counted (`capture.status`, `nimbus\ndoctor`) rather than audited, so the limit cannot become an unbounded\nwrite path. Refusals at steps 4–7 are audited `rejected`.\n`capture.revoke` records `not_required`: I4 admits `approved` only where\na consent gate made the decision.\n\nThe owner methods (`captures.*`) refuse the `mcp` kind, and the MCP\nadapter registers no tool that reaches them. The E2E test proves the\nrefusal over a real socket.\n\n**Static D32**, red-proved by fixtures, has three clauses:\n- **(a)** the `capture` table, including comma-join, `OR <conflict>`,\nschema-qualified and `REFERENCES` shapes, is named only by its store and\nits DDL;\n- **(b)** the gate entry points are named only in `ipc/capture-rpc.ts`;\n- **(c)** value imports or re-exports of `capture-gate` are allowed only\nthere, which closes barrel and namespace-import evasion.\n\nBoth `capture.*` and `captures.*` are LAN-forbidden by namespace.\nNeither is on the Tauri allowlist, and neither has an HTTP route.\n\n## Schema\n\n**V67**, the `capture` table. It is V67 because `main` took V66 (the\nextension tree digest, #1648), and this branch merged `main` and\nrenumbered.\n\n## MCP read tools\n\nItem-returning read results now carry `id`, the index primary key, which\n`capture_note`'s `relatesTo` takes. `agentAuthored` joins the meta\nwhitelist. This is additive.\n\n## What is NOT in this PR\n\n- **Proposals** (decision/term/link that count only after `nimbus\ncaptures accept`): PR 2.\n- **The act door** (HITL-gated connector actions proposed over MCP): PR\n3, which has its own spec.\n- **No desktop UI.**\n- **`data.delete --service nimbus`** removes capture items but not\n`capture` rows.\n- **Not yet labelled on owner-side surfaces:** `nimbus query`, `nimbus\nask`, briefs and the desktop show agent-authored notes as service\n`nimbus`, type `capture`, with no explicit \"agent-authored\" label.\nFollow-up.\n- **Small follow-ups:**\n  - `nimbus captures list` has no `--limit`; the gateway default is 50.\n  - Unknown `[mcp_sink]` keys are ignored silently.\n- An enabled sink whose `kinds` names no submittable kind offers no tool\nand only says `kinds: ` in doctor.\n- **Capture tools are decided once, when the MCP server spawns.**\nRestart the editor's MCP server after enabling `[mcp_sink]`.\n\n## Verification\n\n- **Full CI-path suite** (`bun test packages/gateway packages/cli\nscripts`) on Windows: 28,573 pass, 0 fail.\n- **Fast preflight** (`bun run preflight:fast`): passes.\n- **New E2E** (`packages/gateway/test/e2e/mcp-capture.e2e.test.ts`)\ndrives a **real gateway** and a **real `nimbus mcp-server --stdio`**\nover newline-delimited JSON-RPC. It covers capture → `searchIndex` finds\nit → `nimbus captures list` → revoke → gone; an mcp-declared socket\nrefused on owner methods; and the sink off meaning no tool.\n- **Not yet run here:** the E2E is verified on Windows only. Linux and\nmacOS see it first on this PR's legs, and Docker was not available\nlocally.\n- **Not measured locally:** per-file coverage and Sonar. CI is\nauthoritative for both.\n\nNo `!`: the sink is off by default, and nothing an existing user does\nchanges.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added an optional, default-off MCP tool for submitting agent-authored\nnotes to the local index.\n* Added `nimbus captures` commands to list and view captured notes and\nrevoke them.\n* Capture access is controlled by configuration and organization policy,\nwith submission limits and owner-only review and revocation.\n* **Documentation**\n* Updated product and security documentation to describe MCP capture,\nits controls, and the expanded invariant range.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-13T15:57:12Z",
-          "tree_id": "bc36e2c929ca7b724178c9da2567e0513ce3ae1a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/486aa798d3179c3e60a93ff1fe47b3bdc916991f"
-        },
-        "date": 1791907746708,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 246.8044592999962,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 248.01918149999693,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 177.15180695000527,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "42008ce085d1ab8a438c7984800b59e644a4ae39",
+          "message": "feat(ui): the desktop app proves the gateway before sending a secret (IPC secrets S2) (#2294)\n\nThis is slice 2 of 5 of the redesign of how secrets cross the local IPC.\nSlice 1 (#2291) taught the gateway to prove itself and the CLI to demand\nthat proof before sending a secret. This slice does the same for the\ndesktop app, and fixes the socket it connects to. The design lives on\nbranch `dev/asaf/ipc-secrets-design`, because specs never land on\n`main`.\n\n## The problem\n\n- **No proof.** The desktop app forwards `connector.auth` to whatever\nprocess answers on the gateway's socket or pipe, so a program that holds\nthat name while the gateway is down would receive the token.\n- **Wrong socket.** On Linux and macOS the desktop app dialled\n`~/.local/share/nimbus/nimbus.sock`, a path the gateway never binds.\nUnless `NIMBUS_SOCKET` pointed elsewhere, the app could not reach the\ngateway there at all.\n\n## What this slice does\n\n- **Finding the gateway** (`gateway_endpoint.rs`). For every connection\nattempt, the bridge resolves the endpoint in this order:\n  1. `NIMBUS_GATEWAY_SOCKET`, or the older `NIMBUS_SOCKET` as an alias;\n  2. the socket path the gateway recorded in `<dataDir>/gateway.json`;\n3. the gateway's own derivation from `platform/paths.ts`, normalized the\nway Node's `path.join` and `os.tmpdir()` are.\n\nThe exact string matters, because the key file's name is a hash of the\nsocket path. An empty variable counts as unset. On Windows, a bare pipe\nname is expanded to `\\\\.\\pipe\\<name>`. An unusable path is a failed\nconnection attempt, not a panic: the two old `.expect()` calls are gone.\n- **The proof in Rust** (`ipc_proof.rs`). It holds the gateway's ten\n`SECRET_IPC_METHODS`, both labels, and HMAC-SHA256 over `label ‖ 0x00 ‖\nclientNonce ‖ serverNonce`, checked with a constant-time verify (I10).\n`prove()` mirrors the CLI's flow:\n- The key file is read fresh each time, with up to three attempts 25 ms\napart. A Windows sharing violation during the gateway's rename is\ntherefore not reported as a missing key.\n- Each failure kind returns one fixed message starting\n`ERR_GATEWAY_PROOF:`. No message contains a path, a key, a nonce or a\nproof.\n- **Holding the secret** (`bridge_proof.rs`).\n  - Every connection gets a generation number.\n- A renderer call takes one snapshot of the live connection. For a\nsecret method, it proves that connection under a single-flight lock,\nwith a 10 s limit per step, and sends the secret only on that same\nconnection.\n- If the connection changes while the proof is running, the call fails\noffline and sends nothing.\n- After an impostor, a restarted key, a refusal or no answer, the bridge\ndrops the connection and dials again. If the key is missing, the gateway\npredates the proof, or the gateway could not publish its key, the bridge\nkeeps the connection, so non-secret calls still work, as in the CLI.\n  - Plain methods and every existing error string are unchanged.\n- No IPC method, renderer-allowlist (I7) or schema change.\n`gateway_bridge.rs` shrinks from 1,282 to 1,201 lines, and its file-size\nbaseline is lowered.\n\n## What a user may see\n\nIf the gateway predates slice 1, or another program holds its socket, a\nconnection form in the desktop app shows the fixed message, which names\nthe fix. The token is not sent. Everything else works as before.\n\n## CI\n\n`setup-rust-tauri` now runs `cargo test --all-features` after clippy.\nUntil now no CI job ran the desktop crate's tests. The first run misses\nthe Cargo cache, because `Cargo.lock` changed, so I will watch its time\non Windows.\n\n`pin-project-lite` moves from 0.2.18 to 0.2.19. 0.2.18 is pinned on\n`main` but has since been yanked, so `cargo deny` fails on it.\n\nNew direct dependencies:\n- `hmac 0.12` is new to the lockfile, and brings `subtle` with it.\n- `sha2`, `hex` and `getrandom` were already in the lockfile.\n- `cargo deny check` passes: advisories, bans, licenses and sources.\n\n## Tests\n\n- **Rust: 118 tests**, including:\n  - S1's fixed proof and key-file vectors;\n  - every resolution rule, on every OS's derivation;\n  - every proof failure kind;\n  - the no-leak check on the messages;\n- reconnect and concurrency races: one handshake shared by two calls, a\nreconnect while waiting for the lock, a reconnect mid-proof, a call\nregistered after the connection was cleared;\n  - which failures drop the connection, and the drop itself;\n  - no-timeout methods on a paused clock.\n- **Parity:** `scripts/ci/ipc-proof-parity.test.ts` now pins the fixed\nvectors against both TypeScript copies. It also parses the Rust bridge\nfor its method list, both labels and the same vectors.\n- **Mutation checks:** I broke the code deliberately at 26 places,\nacross the separator byte, the error mappings, the generation checks,\nthe proof lock, the drop, the drain, the retry and the fallbacks. Every\nbreak turned the tests red.\n\n## Review\n\nAntigravity reviewed the plan, and its findings were folded in. A fresh\nwhole-branch review on the strongest model found 0 Critical, 0 Important\nand 8 Minor issues. Seven are fixed test-first in this PR. The eighth\nwas a spec deviation, now recorded as a ruling:\n- The renderer receives a fixed `ERR_GATEWAY_PROOF: …` string, not a\nJSON-RPC error with a code.\n- A Tauri command's error is a `String`, and every existing bridge error\nalready is one.\n- The onboarding forms' `plainError` strips the prefix.\n\n## Checks\n\n- `bun run preflight:fast`: PASS.\n- `cargo test --all-features`: 118 passed. `cargo clippy --all-targets\n--all-features -D warnings` and `cargo fmt --check`: clean. `cargo deny\ncheck`: ok.\n- `bun test scripts/ci packages/gateway/src/security-invariants\nscripts/structure-audit`: 2,950 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrFKapLsHwEPtPm3CHV\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop app connections now verify the gateway before sending\nsecret-bearing requests, and repeat verification after reconnecting.\n* On Linux and macOS, the app can discover the gateway socket from\nenvironment settings or its saved gateway configuration.\n* **Bug Fixes**\n* Failed gateway verification now prevents secret-bearing requests from\nbeing sent and displays an error.\n* **Tests**\n  * Rust tests for the desktop gateway connection now run in CI.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-03T08:56:20Z",
+          "tree_id": "e992fa1dd8737524440c7be4b1b163695f53481f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/42008ce085d1ab8a438c7984800b59e644a4ae39"
+        },
+        "date": 1796288617286,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 187.6848396499996,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.38913445000034,
             "unit": "ms"
           }
         ]
