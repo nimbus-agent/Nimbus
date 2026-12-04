@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796340657726,
+  "lastUpdate": 1796365125225,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "37e2044edca30255e1b148f85cc5c0e3fc72e04e",
-          "message": "feat(extensions): run grants - approve an installed extension to run (S3 extension runtime PR 2) (#1665)\n\n## Summary\n\nExtension runtime PR 2 of 4 (S3). The local owner can now **approve an\ninstalled extension to run**, with a specific, resolved set of grants,\nand **revoke** that approval. **Nothing spawns an extension yet**: the\nruntime is PR 3, and `docs/cli-reference.md` still says \"Installed\nextensions are not executed\".\n\nInstall and run are two separate consents. Install approves \"put these\nbytes on my disk\". Run approves \"execute them, with these grants,\nunattended\". A run grant binds to bytes and grants, never to a name:\n\n- **Schema V70 `extension_run_grant`.** One row per extension: a stable\n`ext_<slug>` service id (computed once, never recomputed), the version,\nthe tree digest, the resolved grants, `model_access` (always 0 here) and\nthe approval time.\n- **New HITL action type `extension.run`** in the I2 frozen set.\n`approveExtensionRun` refuses BEFORE prompting anything the owner could\nnot sensibly approve:\n  - an unknown or disabled extension;\n  - one the startup signature pass marked;\n  - manifest or entry bytes that no longer match the install;\n  - no tree digest, or files changed since install;\n  - a relative or missing path, or an unresolvable install path;\n- any overlap with a protected Nimbus directory (data, config, sandbox\nand, new here, the extensions dir, which on Windows is a sibling of the\ndata dir);\n  - any write overlapping the extension's own code;\n  - a service-id collision.\n- **What the prompt shows.** It asks under `extension.run` over the\nresolved values: the publisher `fingerprint` (not `keyFingerprint`,\nwhich both redactors would blank), the tree digest, the service id,\nnetwork/read/write, and the read-only paths the runtime will add.\n- **The re-check after approval.** The row must still exist, be enabled,\nand have the same version, install path and stored digest. The live tree\ndigest must match. The grants re-resolved from the manifest must\nserialize identically, because a declared path outside the install tree\ncan be retargeted while the prompt is open. The service id must still be\nfree. Any change refuses `ERR_EXTENSION_RUN_CHANGED` and stores nothing.\n- **IPC `extension.approveRun` / `extension.revokeRun`.** Both are\nCLI-only, LAN-forbidden and refused on a demo gateway (I41), and neither\nis on the Tauri allowlist, which stays at 107. The dispatcher supplies\nboth the owner gate and the grant env. With no connector mesh, approve\nrefuses instead of skipping the protected-root check.\n- **CLI.** `nimbus extension approve <id>` needs a TTY and has **no\n`--yes`**. It registers the interactive prompt handler directly, so\n`NIMBUS_SCRIPT_CONSENT_SOURCE` cannot answer it. `nimbus extension\nrevoke <id>` withdraws an approval. `extension list` shows a `Run`\ncolumn and `info` a `Run:` line, with `runState` one of `disabled`,\n`no_grant`, `grant_stale` or `ready`.\n- **Static rules.** D33(b) confines the `extension_run_grant` table to\nits store and its DDL, and shares D32(a)'s regex builder. D33(c)\nconfines who may call `upsertRunGrant` and `deleteRunGrant`, aliased\nimports included.\n- `extension.run` is DENIED on the MCP act door, so an agent can never\npropose it: 140 HITL types, 111 denied.\n- `deleteExtensionById` deletes the grant explicitly instead of relying\non the `ON DELETE CASCADE`, which fires only on a connection with\nforeign keys enabled.\n\nNot breaking: no existing user has to change anything. Installed\nextensions did not run before and still do not, so there is no `!`.\n\n## Not in this PR\n\n- The runtime itself: the `__nimbus-extension` self-role, the\n`mesh:ext:` slot, the I16 re-verification before every spawn, invariant\nI43 and D33(a). That is PR 3, which should key the extension's mesh\nclient by its `ext_` service id; `revokeRun` stops it by manifest id\ntoday, which is a no-op.\n- `--model` / model access and the `running` state. That is PR 4.\n\n## Found, not fixed here\n\n- `extension.enable` re-enables an extension the startup signature pass\nhard-disabled, without re-verifying its signature. `approveRun` refuses\nsuch a row, so it cannot gain a run grant, but `list` shows it enabled.\n- User MCP registration has the same Windows gap this PR closes for\nextensions: its protected roots do not include the extensions dir, which\non Windows sits outside the data dir.\n- D33(c) strips string literals before matching, so a string-keyed\nmember call such as `store[\"upsertRunGrant\"]` also evades the text scan.\nCapability confinement is the real defense, but the rule's stated bound\nshould say so.\n\n## Testing\n\n- **Windows, local:** gateway suites 7879 pass and 0 fail after the\nfinal fixes; CLI package 4223 pass and 0 fail; static-audit tests 315\npass; the real-tree audit is clean; `typecheck` and `typecheck:tests` (0\nnew) pass; `bun run preflight:fast` passed on the final branch.\n- **Linux, the CI Docker image (`verify:docker --changed`):** 1391 pass,\n0 fail. That includes the two POSIX-only symlink tests: a declared\nsymlink into the data dir is refused by its target, and a path\nretargeted into the data dir while the prompt is open is refused.\n- **Real gateway socket E2E:** both methods answer -32602 \"Extension not\nfound\" for an uninstalled id. That proves they are routed with both the\nowner gate and the grant env. Red-proved: removing\n`extension.approveRun` from the owner-gated set turns it -32603.\n- **Red-proved post-approval arms:** each check was deleted in turn (row\ngone, disabled, install path, version, stored digest, manifest/entry),\nand only its own test failed.\n\n## Rulings made during implementation\n\n- **Fail closed on the install path.** It fails closed when `realpath`\nof the install path throws, instead of falling back to the path's\nspelling.\n- **Spec correction on the FK cascade.** The spec claimed the gateway\nconnection has foreign keys off. It has them on\n(`index/local-index.ts`). The explicit delete stays, and the comments\nnow give the true reason.\n- **Prompt-window gaps closed beyond the plan.** Added the install-path\ncompare, the post-approval service-id recheck, and hashing of the exact\nmanifest bytes used.\n- **Tests restore `isTTY` by descriptor.** The plan's restore leaked a\nproperty and broke 8 tests in other files.\n- **D33(c) added, docs left unweakened.** Grant creation is now enforced\nas confined, rather than narrowing the docs to match the old rule.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T08:09:39Z",
-          "tree_id": "6edc80e9c179c02a01709abb9fd8eac2b2762b84",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/37e2044edca30255e1b148f85cc5c0e3fc72e04e"
-        },
-        "date": 1792138891982,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 263.5213901000017,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 261.51664510000376,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.10773059999775,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2b23eb6907952ef542f67a1a216ff1dba41524bf",
+          "message": "docs: create-nimbus-connector 0.14.0 generates connectors for nimbus-mcp-servers (#2307)\n\n`create-nimbus-connector` 0.14.0 (published 2026-12-04,\nnimbus-agent/create-nimbus-connector#140) moves its default output to\nthe nimbus-mcp-servers layout. Four places here still said it cannot\ngenerate a connector there:\n\n- `docs/CONTRIBUTING.md` § Adding a new MCP connector\n- `docs/README.md` (contributor section)\n- `.claude/commands/nimbus-architecture.md` connector quickstart\n- `.claude/commands/nimbus-connector-authoring.md`\n\nEach now says what 0.14.0 does. `docs/CHANGELOG.md` records it and\ncloses the known gap in the 2026-12-03 repo-archival entry.\n\nDocs only; no gateway change. `preflight:fast`, `audit:doc-refs` and\n`audit:status-drift` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated connector guides to explain that `create-nimbus-connector`\n0.14.0 and later generates connectors for the `nimbus-mcp-servers`\nrepository when run from its checkout.\n* Clarified which generated changes still need to be applied, including\nwrite-safety declarations and consent-kit registration. Use\n`--standalone` for connectors outside that repository.\n* Documented that `--from-connector` reads generator-created output and\ndoes not derive existing hand-written connectors.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-04T08:11:03+02:00",
+          "tree_id": "59eb530638ccb3c4f83ac6ae88fafbc0ae9346be",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2b23eb6907952ef542f67a1a216ff1dba41524bf"
+        },
+        "date": 1796365120828,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.1012449000009,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 182.85570264999987,
             "unit": "ms"
           }
         ]
