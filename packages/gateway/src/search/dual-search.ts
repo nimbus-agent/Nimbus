@@ -11,6 +11,7 @@ export type DualSearchOptions = {
   service?: string;
   itemType?: string;
   since?: number;
+  until?: number;
   /** Point-in-time admit clause over alias `i` (`--at`). */
   at?: AtClause;
 };
@@ -29,6 +30,7 @@ function searchOneTable(
     ...(opts.service === undefined ? {} : { service: opts.service }),
     ...(opts.itemType === undefined ? {} : { itemType: opts.itemType }),
     ...(opts.since === undefined ? {} : { since: opts.since }),
+    ...(opts.until === undefined ? {} : { until: opts.until }),
     ...(opts.at === undefined ? {} : { at: opts.at }),
   });
 }

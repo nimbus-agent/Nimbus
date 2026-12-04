@@ -188,7 +188,7 @@ Read methods are available to LAN peers without `grant-write` and never mutate d
 |---|---|---|
 | `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
-| `index.searchRanked` | request | Ranked hybrid BM25 + vector search |
+| `index.searchRanked` | request | Ranked hybrid BM25 + vector search. Params: `name`, `service`, `itemType`, `limit`, `semantic`, `contextChunks`, `envelope`, `at`, `sinceMs`, `untilMs`. The window is inclusive on `modified_at`, applied before ranking, `null` or absent is unbounded, and `at` alongside it is `-32602` |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
