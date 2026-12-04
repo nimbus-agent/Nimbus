@@ -134,6 +134,11 @@ function parseQueryAt(
   return atMs;
 }
 
+/** A param the caller actually supplied: `null` counts as absent (JSON-RPC callers spell an omitted optional that way). */
+function isPresent(v: unknown): boolean {
+  return v !== undefined && v !== null;
+}
+
 /**
  * Coerce and VALIDATE `index.queryItems` params. Split out of `rpcIndexQueryItems` for cognitive
  * complexity (S3776) — every guard below is unchanged, including the fail-closed reasoning that
@@ -160,10 +165,11 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
   // `""`), and a non-string reaches here only over raw JSON-RPC — a narrower door onto the same
   // failure, closed here because it costs one clause. `null` is treated as ABSENT, not as an
   // error: JSON-RPC callers routinely spell an omitted optional that way.
-  if (rawNotTouching !== undefined && rawNotTouching !== null) {
-    if (typeof rawNotTouching !== "string" || rawNotTouching.trim() === "") {
-      throw new DiagnosticsRpcError(-32602, "notTouching must be a non-empty glob pattern");
-    }
+  if (
+    isPresent(rawNotTouching) &&
+    (typeof rawNotTouching !== "string" || rawNotTouching.trim() === "")
+  ) {
+    throw new DiagnosticsRpcError(-32602, "notTouching must be a non-empty glob pattern");
   }
   // TRIMMED, not raw: the guard above already treats surrounding whitespace as insignificant
   // (it rejects `"   "` as blank), and passing the untrimmed value on would contradict that —
@@ -176,10 +182,8 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
   // Same reasoning, same failure: `noDownstreamIncident: "yes"` is a caller ASKING for the
   // negation, and `=== true` alone would hand them every deployment instead. `explain` gets no
   // such check on purpose — it is a debug flag, so falling back to off answers the same question.
-  if (rawNoDownstreamIncident !== undefined && rawNoDownstreamIncident !== null) {
-    if (typeof rawNoDownstreamIncident !== "boolean") {
-      throw new DiagnosticsRpcError(-32602, "noDownstreamIncident must be a boolean");
-    }
+  if (isPresent(rawNoDownstreamIncident) && typeof rawNoDownstreamIncident !== "boolean") {
+    throw new DiagnosticsRpcError(-32602, "noDownstreamIncident must be a boolean");
   }
   const noDownstreamIncident = rawNoDownstreamIncident === true;
   // The two predicates do not compose (spec § 8), so a request carrying BOTH is rejected rather
@@ -197,10 +201,8 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
   const explain = rec?.["explain"] === true;
   // Raw presence, not the normalised values: `optFiniteInt` turns a string `sinceMs` into `undefined`, which
   // would let `{ at, sinceMs: "1" }` through as an at-only query. `null` counts as absent (JSON-RPC habit).
-  const hasTimeWindow =
-    (rec?.["sinceMs"] !== undefined && rec["sinceMs"] !== null) ||
-    (rec?.["untilMs"] !== undefined && rec["untilMs"] !== null);
-  const hasCursor = rec?.["cursor"] !== undefined && rec["cursor"] !== null;
+  const hasTimeWindow = isPresent(rec?.["sinceMs"]) || isPresent(rec?.["untilMs"]);
+  const hasCursor = isPresent(rec?.["cursor"]);
   const atMs = parseQueryAt(rec?.["at"], {
     hasTimeWindow,
     hasCursor,

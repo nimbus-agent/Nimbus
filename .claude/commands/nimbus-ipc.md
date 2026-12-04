@@ -186,7 +186,7 @@ Read methods never mutate data. The LAN allowlist admits them (I5), but a paired
 
 | Method | Type | Description |
 |---|---|---|
-| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations |
+| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations. A pass is a position, not a snapshot: a row that moves newer than the cursor, into the part already read, is missed; one that moves older can appear twice (see `docs/architecture.md`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
 | `index.searchRanked` | request | Ranked hybrid BM25 + vector search |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |

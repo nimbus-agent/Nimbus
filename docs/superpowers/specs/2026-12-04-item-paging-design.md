@@ -233,7 +233,7 @@ None. The editor's Index sidebar calls with no filter, which `idx_item_modified_
 
 ## Stated bounds
 
-- **A pass is not a snapshot.** Each page reads the index as it is then. A row that a sync updates during a pass, moving its `modified_at` past the cursor, is **missed by that pass**; a row whose `modified_at` moves earlier than the cursor after it was returned is **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. A row unchanged for the whole pass appears exactly once.
+- **A pass is not a snapshot.** Each page reads the index as it is then. A row whose `modified_at` moves newer than the cursor, into the part already read, is **missed by that pass**; one that moves older than the cursor after it was returned can be **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. A row unchanged for the whole pass appears exactly once.
 - **There is no reliable catch-up.** `modified_at` is the connector's time, not the gateway's (for `gitlab:pr`, `bitbucket:pr` and three other pairs not even the provider's change clock), so `sinceMs = <when the pass began>` does not find the rows written during it. A client that must see them starts a new pass from the top.
 - **Deletions are silent.** A deleted row disappears from later pages; nothing reports it.
 - **The cursor is not bound to the filters**, and is not checked against the index: it is a position.
