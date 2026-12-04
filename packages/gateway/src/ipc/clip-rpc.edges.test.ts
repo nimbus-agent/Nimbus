@@ -4,6 +4,7 @@ import { API_SCOPES, LEGACY_SCOPES } from "../clips/api-scopes.ts";
 import { ingestClip } from "../clips/clip-ingest.ts";
 import { PairingWindowController } from "../clips/pairing-window.ts";
 import { LocalIndex } from "../index/local-index.ts";
+import { compareDesc } from "../testing/compare-desc.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchClipRpc } from "./clip-rpc.ts";
 
@@ -185,7 +186,7 @@ describe("clip.list — order", () => {
           capturedAt: 5000,
         }).id,
     );
-    const want = ids.toSorted((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+    const want = ids.toSorted(compareDesc);
     const read = async (params: Record<string, unknown>): Promise<string[]> => {
       const out = await dispatchClipRpc("clip.list", params, deps({ db }).deps);
       const clips = (out as { value: { clips: Array<{ id: string }> } }).value.clips;

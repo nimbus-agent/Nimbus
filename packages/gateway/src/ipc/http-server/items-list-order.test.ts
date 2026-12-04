@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
+import { compareDesc } from "../../testing/compare-desc.ts";
 import { createSeededTokenVault } from "../test-token-vault.ts";
 import { tryItemsDataGet } from "./data-reads.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
@@ -55,15 +56,13 @@ async function idsOf(res: Response): Promise<string[]> {
   return body.data.map((r) => r.id);
 }
 
-const desc = (a: string, b: string): number => (a < b ? 1 : a > b ? -1 : 0);
-
 describe("GET /v1/items tie order", () => {
   test("GET /v1/items orders rows tied on modified_at by id DESC", async () => {
     const { db, ids } = seeded();
-    const want = ids.toSorted(desc);
+    const want = ids.toSorted(compareDesc);
     expect(await idsOf(await read(db, ""))).toEqual(want);
     expect(await idsOf(await read(db, "?limit=2"))).toEqual(want.slice(0, 2));
-    const github = ids.filter((i) => i.startsWith("github")).toSorted(desc);
+    const github = ids.filter((i) => i.startsWith("github")).toSorted(compareDesc);
     expect(await idsOf(await read(db, "?service=github"))).toEqual(github);
   });
 

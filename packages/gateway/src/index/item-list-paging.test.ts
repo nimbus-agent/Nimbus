@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { compareDesc } from "../testing/compare-desc.ts";
 import { buildItemListSql, type ItemListQueryParams } from "./item-list-query.ts";
 import { LocalIndex } from "./local-index.ts";
 
@@ -54,7 +55,7 @@ function expected(rows: readonly Row[], f: Filter): string[] {
         (f.sinceMs === undefined || r.m >= f.sinceMs) &&
         (f.untilMs === undefined || r.m <= f.untilMs),
     )
-    .toSorted((a, b) => b.m - a.m || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0))
+    .toSorted((a, b) => b.m - a.m || compareDesc(a.id, b.id))
     .map((r) => r.id);
 }
 
@@ -66,7 +67,7 @@ function walk(index: LocalIndex, filter: Filter, limit: number): string[] {
     out.push(...page.map((p) => p.indexPrimaryKey));
     const last = page.at(-1);
     if (page.length < limit || last === undefined) return out;
-    after = { modifiedAt: last.modifiedAt ?? 0, id: last.indexPrimaryKey };
+    after = { modifiedAt: Number(last.modifiedAt), id: last.indexPrimaryKey };
   }
 }
 
@@ -115,7 +116,7 @@ describe("item list total order and keyset paging", () => {
     const group = rows
       .filter((r) => r.m === 1010)
       .map((r) => r.id)
-      .toSorted((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+      .toSorted(compareDesc);
     const fifth = group[4] ?? "";
     const next = ids(index, { limit: 1000, after: { modifiedAt: 1010, id: fifth } });
     expect(next.slice(0, group.length - 5)).toEqual(group.slice(5));
