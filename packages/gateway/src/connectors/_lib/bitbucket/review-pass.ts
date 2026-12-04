@@ -40,8 +40,9 @@ import {
  *   never spends the limiter's whole burst (5) and the pull requests still get tokens. Each listed workspace's
  *   entries replace its stored ones (carrying `fetchedAtMs`), the other workspaces' stay, and the newest 20 of
  *   the merged set are kept in the cursor for rotation; the listed ones among them are upserted as `pr` rows
- *   first (keeping a stored branch). A listing that fails or runs dry changes nothing for its workspace, and
- *   the offset does not move past it. A new pull request in the k-th workspace from the offset is therefore
+ *   first (keeping a stored branch). A listing that fails changes nothing for its workspace and the offset moves
+ *   on; only a budget stop (a dry budget or the deadline) holds it, as a rate limit or a revoked credential end
+ *   the pass. A new pull request in the k-th workspace from the offset is therefore
  *   discovered within about ⌈k/2⌉ intervals.
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`.
  * - **Budget:** `tryAcquire` only, through the shared budget; every request a `GET` with
@@ -197,7 +198,9 @@ function upsertKept(
 /**
  * Lists up to `BITBUCKET_WORKSPACES_PER_PASS` workspaces, round-robin from `next.workspaceOffset`, merging each
  * into `next.openPrs` as it lands (so a later pass-ending error keeps what was already merged). The offset moves
- * past a workspace only once it, and every one before it in this pass, was listed; a dry budget stops here.
+ * past a workspace once it was listed, or failed with an ordinary error (its stored entries then stand, and a
+ * workspace that always fails cannot stall the ones after it). Only a budget stop holds it: a dry budget returns
+ * here, and the deadline, a rate limit or a revoked credential throw out of the pass.
  */
 async function discoverOpenPrs(
   ctx: SyncContext,
@@ -209,18 +212,15 @@ async function discoverOpenPrs(
 ): Promise<void> {
   const n = workspaces.length;
   const start = (next.workspaceOffset ?? 0) % n;
-  let held = false;
   for (let i = 0; i < Math.min(BITBUCKET_WORKSPACES_PER_PASS, n); i++) {
     const ws = workspaces[(start + i) % n] ?? "";
     const listed = await listWorkspace(ctx, spec, uuid, ws, budget); // NOSONAR S9382: one budget, spent in order
     if (listed === null) return;
-    if (listed === "failed") {
-      held = true;
-      continue;
+    if (listed !== "failed") {
+      next.openPrs = mergeWorkspace(next.openPrs ?? [], ws, listed);
+      upsertKept(ctx, listed, next.openPrs);
     }
-    next.openPrs = mergeWorkspace(next.openPrs ?? [], ws, listed);
-    upsertKept(ctx, listed, next.openPrs);
-    if (!held) next.workspaceOffset = (start + i + 1) % n;
+    next.workspaceOffset = (start + i + 1) % n;
   }
 }
 

@@ -113,7 +113,7 @@ describe("the Bitbucket review pass: resumable workspace discovery", () => {
     ).toEqual(five.map((ws) => `${ws}/app`));
   });
 
-  test("a failed workspace listing keeps its stored PRs and holds the offset on it", async () => {
+  test("a failed workspace listing keeps its stored PRs and the offset moves past it", async () => {
     const limiter = perPassLimiter();
     const { ctx, warns } = setup(limiter);
     const stored = [
@@ -139,7 +139,7 @@ describe("the Bitbucket review pass: resumable workspace discovery", () => {
     const r = await sync(
       ctx,
       cursor({
-        workspaces: ["wa", "wb"],
+        workspaces: ["wa", "wb", "wc"],
         ownerUuid: OWNER,
         openPrs: tuples(stored),
         workspaceOffset: 0,
@@ -147,20 +147,48 @@ describe("the Bitbucket review pass: resumable workspace discovery", () => {
     );
     expect(warns.some((w) => w.includes("workspace_skipped"))).toBe(true);
     const next = review(r.cursor);
-    expect(next.workspaceOffset).toBe(0);
+    expect(next.workspaceOffset).toBe(2);
     const byKey = new Map(next.openPrs?.map((p) => [`${p.repo}#${String(p.id)}`, p]));
     expect([...byKey.keys()].toSorted()).toEqual(["wa/app#1", "wb/app#2", "wb/app#4"]);
     // wa's stored entry is untouched; wb/app#2 carried its fetchedAtMs through the merge.
     expect(byKey.get("wa/app#1")?.fetchedAtMs).toBe(5_000);
     expect(byKey.get("wb/app#2")?.fetchedAtMs).toBe(5_000);
     expect(byKey.get("wb/app#4")?.fetchedAtMs).toBeNull();
+  });
 
-    // The next pass starts on wa again.
-    h.calls = [];
-    oneEach(["wa", "wb"]);
-    limiter.grant(5);
-    await sync(ctx, withCursor(r.cursor, { reviewsAt: null }));
-    expect(listCalls().map((c) => listedSpace(c.url))).toEqual(["wa", "wb"]);
+  test("a workspace that always fails keeps its stored PRs and does not stall the ones after it", async () => {
+    const limiter = perPassLimiter();
+    const { ctx } = setup(limiter);
+    const five = SIX.slice(0, 5);
+    route([], {
+      list: (ws) =>
+        ws === "wa"
+          ? status(500)
+          : json({ values: [listedPr(five.indexOf(ws) + 1, undefined, `${ws}/app`)], next: null }),
+    });
+    const seen: string[][] = [];
+    let cur: string | null = cursor({
+      workspaces: five,
+      ownerUuid: OWNER,
+      openPrs: tuples([{ repo: "wa/app", id: 9, updatedAtMs: 1_000, fetchedAtMs: null }]),
+    });
+    for (let pass = 0; pass < 3; pass++) {
+      h.calls = [];
+      limiter.grant(5);
+      const r = await sync(ctx, cur);
+      seen.push(listCalls().map((c) => listedSpace(c.url)));
+      cur = withCursor(r.cursor, { reviewsAt: null });
+    }
+    expect(seen).toEqual([
+      ["wa", "wb"],
+      ["wc", "wd"],
+      ["we", "wa"],
+    ]);
+    expect(
+      review(cur)
+        .openPrs?.map((p) => `${p.repo}#${String(p.id)}`)
+        .toSorted(),
+    ).toEqual(["wa/app#9", "wb/app#2", "wc/app#3", "wd/app#4", "we/app#5"]);
   });
 
   test("a budget that runs dry before a workspace's listing does not move the offset past it", async () => {
