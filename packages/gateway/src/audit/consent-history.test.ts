@@ -170,7 +170,7 @@ describe("readConsentHistory", () => {
         .join("\n");
       expect(plan).toContain("USING INDEX idx_audit_log_decision");
       expect(plan).not.toContain("TEMP B-TREE");
-      expect(plan).not.toMatch(/bSCAN audit_logb/);
+      expect(plan).not.toMatch(/\bSCAN audit_log\b/);
     }
   });
 
