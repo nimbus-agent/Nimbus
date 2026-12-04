@@ -22,12 +22,20 @@ import {
   status,
   withCursor,
 } from "./__fixtures__/review-pass-harness.ts";
+import { decodeGitlabCursor } from "./cursor.ts";
 
 /**
  * The GitLab review pass's budget, paging, isolation, reconciliation and cadence (Phase 8.5 slice 3).
  */
 
 installStubbedFetch();
+
+/**
+ * One warning exactly as the pass logs it: fixed fields and a fixed message, so equality proves no host, URL
+ * or token can appear in it.
+ */
+const warnLine = (reviewPass: string, err: string, msg: string): string =>
+  `${JSON.stringify({ service: "gitlab", reviewPass, err })}${msg}`;
 
 const sync = (ctx: ReturnType<typeof setup>["ctx"], cur: string | null) =>
   createGitlabSyncable(ENSURE_MCP).sync(ctx, cur);
@@ -64,7 +72,9 @@ describe("the GitLab review pass: budget and caps", () => {
     expect(r.cursor).not.toBeNull();
     expect(listCalls()).toHaveLength(0);
     // No attempt stamped, so the next tick retries rather than waiting out an interval.
-    expect(r.cursor).not.toContain("reviewsAt");
+    const decoded = decodeGitlabCursor(r.cursor);
+    expect(decoded).not.toBeNull();
+    expect(decoded?.reviewsAt).toBeUndefined();
   });
 
   test("the pass runs at most once per snapshot interval", async () => {
@@ -158,8 +168,14 @@ describe("the GitLab review pass: isolation", () => {
     const r = await sync(ctx, cursor());
     expect(r.cursor).toContain("nimbus-glab1:");
     expect(child(db, "g/p!9#reviewer-1")).not.toBeNull();
-    expect(warns.some((w) => w.includes("review pass ended early"))).toBe(true);
-    expect(warns.some((w) => w.includes(PAT) || /\bgitlab\.com\b/.test(w))).toBe(false);
+    expect(warns).toEqual([
+      warnLine(
+        "failed",
+        "GitLab review pass: rate limited (429)",
+        "review pass ended early; the main sync is unaffected",
+      ),
+    ]);
+    expect(warns.some((w) => w.includes(PAT))).toBe(false);
   });
 
   test("a failing request logs no credentialed URL", async () => {
@@ -171,8 +187,14 @@ describe("the GitLab review pass: isolation", () => {
       return inner(url);
     };
     await sync(ctx, cursor());
-    expect(warns.some((w) => w.includes("mr_skipped"))).toBe(true);
-    expect(warns.some((w) => w.includes(PAT) || /\bgitlab\.com\b/.test(w))).toBe(false);
+    expect(warns).toEqual([
+      warnLine(
+        "mr_skipped",
+        "GitLab review pass: request failed",
+        "review pass skipped one merge request",
+      ),
+    ]);
+    expect(warns.some((w) => w.includes(PAT))).toBe(false);
   });
 
   test("a throwing index lookup inside the pass leaves the sync tick successful", async () => {

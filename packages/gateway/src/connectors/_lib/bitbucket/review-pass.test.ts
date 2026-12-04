@@ -104,7 +104,9 @@ describe("the Bitbucket review pass: pull requests", () => {
     route([]);
     const r = await sync(ctx, cursor({ workspaces: undefined }));
     expect(h.calls.some((c) => c.url.includes("/user"))).toBe(false);
-    expect(r.cursor).not.toContain("reviewsAt");
+    const rec = decodeNimbusJsonCursorObject(r.cursor, PREFIX);
+    expect(rec).not.toBeNull();
+    expect(decodeBitbucketReviewCursor(rec ?? {}).reviewsAt).toBeUndefined();
   });
 
   test("the owner uuid is cached in the cursor", async () => {

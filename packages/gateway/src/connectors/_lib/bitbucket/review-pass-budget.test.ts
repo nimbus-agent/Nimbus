@@ -25,6 +25,7 @@ import {
   status,
   withCursor,
 } from "./__fixtures__/review-pass-harness.ts";
+import { decodeBitbucketReviewCursor } from "./cursor.ts";
 
 /**
  * The Bitbucket review pass's budget, paging, isolation, reconciliation, rotation and cadence
@@ -38,8 +39,14 @@ const sync = (ctx: ReturnType<typeof setup>["ctx"], cur: string | null) =>
 
 const prIdOf = (url: string): number => Number(/pullrequests\/(\d+)/.exec(url)?.[1]);
 const coveredPrs = (): number[] => [...new Set(reviewCalls().map((c) => prIdOf(c.url)))];
-const noSecrets = (warns: string[]): boolean =>
-  !warns.some((w) => w.includes(SECRET) || /\bbitbucket\.org\b/.test(w) || w.includes("Basic "));
+/**
+ * One warning exactly as the pass logs it: fixed fields and a fixed message, so equality proves no host, URL
+ * or credential can appear in it.
+ */
+const warnLine = (reviewPass: string, err: string, msg: string): string =>
+  `${JSON.stringify({ service: "bitbucket", reviewPass, err })}${msg}`;
+const noSecret = (warns: string[]): boolean =>
+  !warns.some((w) => w.includes(SECRET) || w.includes("Basic "));
 
 describe("the Bitbucket review pass: budget and caps", () => {
   test("the pass covers at most 20 open PRs across all workspaces, newest first, within 60 requests", async () => {
@@ -103,7 +110,9 @@ describe("the Bitbucket review pass: budget and caps", () => {
     expect(r.cursor).not.toBeNull();
     expect(h.calls).toHaveLength(0);
     // No attempt stamped, so the next tick retries rather than waiting out an interval.
-    expect(r.cursor).not.toContain("reviewsAt");
+    const rec = decodeNimbusJsonCursorObject(r.cursor, PREFIX);
+    expect(rec).not.toBeNull();
+    expect(decodeBitbucketReviewCursor(rec ?? {}).reviewsAt).toBeUndefined();
   });
 
   test("the pass runs at most once per snapshot interval", async () => {
@@ -220,8 +229,14 @@ describe("the Bitbucket review pass: isolation", () => {
     expect(r.cursor).toContain("nimbus-bbkt1:");
     expect(child(db, "ws/app#9#reviewer-aaa")).not.toBeNull();
     expect(penalties.length).toBeGreaterThan(0);
-    expect(warns.some((w) => w.includes("review pass ended early"))).toBe(true);
-    expect(noSecrets(warns)).toBe(true);
+    expect(warns).toEqual([
+      warnLine(
+        "failed",
+        "Bitbucket review pass: rate limited (429)",
+        "review pass ended early; the main sync is unaffected",
+      ),
+    ]);
+    expect(noSecret(warns)).toBe(true);
   });
 
   test("a failing request logs no credentialed URL", async () => {
@@ -233,8 +248,14 @@ describe("the Bitbucket review pass: isolation", () => {
       return inner(url);
     };
     await sync(ctx, cursor());
-    expect(warns.some((w) => w.includes("pr_skipped"))).toBe(true);
-    expect(noSecrets(warns)).toBe(true);
+    expect(warns).toEqual([
+      warnLine(
+        "pr_skipped",
+        "Bitbucket review pass: request failed",
+        "review pass skipped one pull request",
+      ),
+    ]);
+    expect(noSecret(warns)).toBe(true);
   });
 
   test("a throwing index lookup inside the pass leaves the sync tick successful", async () => {
