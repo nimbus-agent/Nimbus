@@ -86,6 +86,7 @@ type Result = {
   reviews: Array<Record<string, unknown>>;
   comments: Array<Record<string, unknown>>;
   truncated: boolean;
+  reviewsTruncated: boolean;
 };
 
 describe("items.reviews", () => {
@@ -144,13 +145,24 @@ describe("items.reviews", () => {
     expect(r.truncated).toBe(false);
   });
 
-  test("reviews cap at 100, oldest first", async () => {
+  test("103 reviews give the newest 100, oldest first, with reviewsTruncated", async () => {
     const db = seeded();
-    for (let i = 1; i <= 101; i++) add(db, { id: `r${i}`, type: "review", parent: PR, at: i });
+    for (let i = 1; i <= 103; i++) add(db, { id: `r${i}`, type: "review", parent: PR, at: i });
+    const r = (await reviews(db, { id: PR })) as Result;
+    expect(r.reviews).toHaveLength(100);
+    expect(r.reviews[0]?.["id"]).toBe("r4");
+    expect(r.reviews[99]?.["id"]).toBe("r103");
+    expect(r.reviewsTruncated).toBe(true);
+    expect(r.truncated).toBe(false);
+  });
+
+  test("exactly 100 reviews give reviewsTruncated false", async () => {
+    const db = seeded();
+    for (let i = 1; i <= 100; i++) add(db, { id: `r${i}`, type: "review", parent: PR, at: i });
     const r = (await reviews(db, { id: PR })) as Result;
     expect(r.reviews).toHaveLength(100);
     expect(r.reviews[0]?.["id"]).toBe("r1");
-    expect(r.reviews[99]?.["id"]).toBe("r100");
+    expect(r.reviewsTruncated).toBe(false);
   });
 
   test("each entry carries authorId, authorName, state, kind, path, line, inReplyTo, body, url and modifiedAt", async () => {

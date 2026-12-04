@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-04: `items.reviews` returns the newest 100 reviews and says when there are more (no schema change, no new connector, credential or HITL type).**
+  What changed: on a pull request with more than 100 verdicts the read used to return the oldest 100 and drop the newest without a word. It now returns the newest 100, still oldest first, and a new boolean `reviewsTruncated` is true exactly when more than 100 exist. The comments are unchanged: the newest 500, oldest first, with `truncated`. Both reads order by `modified_at` then `id` and read one extra row to know. The 2026-12-03 entry below described the earlier cap; it was not edited. The typed `@nimbus-dev/client` method ships separately, in `nimbus-client`.
+
 - **2026-12-04: `create-nimbus-connector` 0.14.0 generates connectors for `nimbus-mcp-servers` (docs only here; no gateway change).**
   What changed: the generator's default output moved from the pre-move `packages/mcp-connectors/<name>/` layout to `connectors/<id>/` in `nimbus-mcp-servers` (a `src/server.ts` bootstrap, `src/tools.ts`, `../../../shared/*` imports, a tsconfig extending `../../tsconfig.base.json`), with the root `exports` entry added and the remaining edits printed as exact text. Write tools declare their write safety in the spec and register through the consent kit. `docs/CONTRIBUTING.md`, `docs/README.md` and the `nimbus-architecture` and `nimbus-connector-authoring` skills no longer say it cannot generate one there; this closes the 2026-12-03 entry's known gap.
   Known gaps: `--from-connector` reads the generator's own output; it derives none of the 100 hand-written connectors in `nimbus-mcp-servers` today.
