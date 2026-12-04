@@ -1,10 +1,12 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { LocalIndex } from "../index/local-index.ts";
 import { AuditRpcError, dispatchAuditRpc } from "../ipc/audit-rpc.ts";
+import { dispatchDiagnosticsRpc } from "../ipc/diagnostics-rpc.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 
 const dbs: Database[] = [];
@@ -266,5 +268,46 @@ describe("I63 the payload-bearing audit reads (step 1)", () => {
     // The warning state is per connection and goes with it: forgotten beside the kind store.
     expect(server).toMatch(/clientKinds\.forget\(cid\);\n\s*undeclaredAuditReads\.forget\(cid\);/);
     expect(server).toContain("noteUndeclaredAuditRead: (clientId: string, method: string) =>");
+  });
+});
+
+describe("I63 diag.snapshot's audit tail carries no payload, for any caller", () => {
+  test("the tail rows hold exactly id, actionType, hitlStatus and timestamp, and no actionJson", async () => {
+    const sentinel = "i63-diag-tail-sentinel";
+    const { index } = seeded();
+    index.recordAudit({
+      actionType: "email.send",
+      hitlStatus: "approved",
+      actionJson: JSON.stringify({ body: sentinel }),
+      timestamp: 20,
+    });
+    const dir = tmpdir();
+    const out = await dispatchDiagnosticsRpc("diag.snapshot", null, {
+      dataDir: dir,
+      configDir: dir,
+      consent: { pendingCount: () => 0 } as never,
+      gatewayVersion: "0.0.0-test",
+      startedAtMs: 0,
+      localIndex: index,
+    });
+    const value = (out as { value: { auditLogTail: Array<Record<string, unknown>> } }).value;
+    expect(value.auditLogTail.length).toBeGreaterThan(0);
+    for (const row of value.auditLogTail) {
+      expect(Object.keys(row).toSorted()).toEqual(["actionType", "hitlStatus", "id", "timestamp"]);
+    }
+    expect(JSON.stringify(value)).not.toContain(sentinel);
+  });
+
+  test("diag.snapshot builds the tail through the diagAuditTailRow allowlist", () => {
+    const src = readFileSync(join(import.meta.dir, "..", "ipc", "diagnostics-rpc.ts"), "utf8");
+    expect(src).toContain(
+      "auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),",
+    );
+    // Comments stripped: the doc comment names actionJson to say it is left out.
+    const tail = readFileSync(join(import.meta.dir, "..", "ipc", "diag-audit-tail.ts"), "utf8")
+      .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+      .replaceAll(/\/\/[^\n]*/g, "");
+    expect(tail).toContain("id: entry.id,");
+    expect(tail).not.toMatch(/actionJson|\.\.\.entry|delete /);
   });
 });

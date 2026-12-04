@@ -284,7 +284,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 | Method | Type | Description |
 |---|---|---|
-| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health) |
+| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health). Its `auditLogTail` is the newest 10 audit rows as `{ id, actionType, hitlStatus, timestamp }` only, never `actionJson`, for every caller (I63) |
 | `diag.slowQueries` | request | Recent slow queries from ring buffer |
 
 ---

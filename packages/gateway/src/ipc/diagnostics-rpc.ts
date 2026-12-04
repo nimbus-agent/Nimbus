@@ -51,6 +51,7 @@ import { buildTelemetryPreview } from "../telemetry/collector.ts";
 import { type AtTimeError, parseAtParam } from "../util/point-in-time-parse.ts";
 import { gatewayZone } from "../util/zoned-time.ts";
 import type { ConsentCoordinator } from "./consent.ts";
+import { diagAuditTailRow } from "./diag-audit-tail.ts";
 
 export class DiagnosticsRpcError extends Error {
   readonly rpcCode: number;
@@ -909,7 +910,6 @@ function rpcDiagSnapshot(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
   const d = requireDb(ctx);
   const health = getAllConnectorHealth(d).map(serializeHealthSnapshot);
   const metrics = serializeMetrics(d);
-  const audit = requireLocalIndex(ctx).listAudit(10);
   const watchers = listWatchers(d).map((w) => ({
     id: w.id,
     name: w.name,
@@ -930,7 +930,7 @@ function rpcDiagSnapshot(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
       vectorSearch: buildVectorSearchDiag(d),
       hitl: { pendingConsentRequests: pendingConsent },
       watchers,
-      auditLogTail: audit,
+      auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),
       extensions: {
         disabled_pre_t2: preT2DisabledCount(),
         signature_disabled_count: signatureDisabledRegistry.count(),
