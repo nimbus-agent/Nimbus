@@ -251,6 +251,7 @@ function serverCtx(): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: (id: string) => kinds[id] ?? "unknown",
+    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 
@@ -606,9 +607,7 @@ describe("who may use the queue, and who can see a capture", () => {
     expect(await code(rpc("unk", "captures.accept", { id }))).toBe("ERR_CAPTURE_FORBIDDEN_CLIENT");
     expect(dispatched.filter((a) => !isBeforeReadActionType(a.type))).toEqual([]);
     // approvals.approve is human-only: an answer that reports no source becomes a decline.
-    const viaApprovals = (await rpc(OWNER_A, "approvals.approve", { id })) as {
-      state: string;
-    };
+    const viaApprovals = (await rpc(OWNER_A, "approvals.approve", { id })) as { state: string };
     expect(viaApprovals.state).toBe("rejected");
   });
 });

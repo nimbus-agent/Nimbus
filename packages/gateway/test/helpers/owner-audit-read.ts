@@ -46,7 +46,14 @@ function replyReader(sock: net.Socket): (id: number) => Promise<Reply> {
       buffer = buffer.slice(nl + 1);
       nl = buffer.indexOf("\n");
       if (line === "") continue;
-      const reply = JSON.parse(line) as Reply;
+      let reply: Reply;
+      try {
+        reply = JSON.parse(line) as Reply;
+      } catch {
+        // A malformed line fails the pending calls; it never throws out of the data handler.
+        failAll("malformed reply line");
+        continue;
+      }
       const settle = typeof reply.id === "number" ? waiting.get(reply.id) : undefined;
       if (settle === undefined || typeof reply.id !== "number") continue;
       waiting.delete(reply.id);

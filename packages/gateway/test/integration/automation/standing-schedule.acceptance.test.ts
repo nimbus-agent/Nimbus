@@ -128,6 +128,7 @@ function fixture() {
   const resumeCtx = {
     options: { localIndex },
     getClientKind: () => "cli",
+    noteUndeclaredAuditRead: () => {},
     getWorkflowRunHandler: () => (ctx: WorkflowRunContext) =>
       runWorkflowExecution({
         db,
