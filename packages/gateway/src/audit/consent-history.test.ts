@@ -55,7 +55,7 @@ describe("readConsentHistory", () => {
       answerSource: "human",
       timestamp: 42,
     });
-    expect(Object.keys(entry ?? {}).sort((a, b) => a.localeCompare(b))).toEqual([
+    expect(Object.keys(entry ?? {}).toSorted((a, b) => a.localeCompare(b))).toEqual([
       "actionType",
       "answerSource",
       "auditId",
@@ -112,7 +112,7 @@ describe("readConsentHistory", () => {
     const ids = Array.from({ length: 5 }, () => insert("rejected", "{}"));
     const seen: number[] = [];
     let beforeId: number | undefined;
-    let last = read({ limit: 2 });
+    let last: ReturnType<typeof readConsentHistory> | undefined;
     for (let guard = 0; guard < 10; guard++) {
       last = readConsentHistory(db, {
         limit: 2,
@@ -120,11 +120,12 @@ describe("readConsentHistory", () => {
       });
       seen.push(...last.decisions.map((d) => d.auditId));
       if (!last.hasMore) break;
-      beforeId = last.nextCursor?.id as number;
+      if (last.nextCursor === null) throw new Error("hasMore without a cursor");
+      beforeId = last.nextCursor.id;
     }
     expect(seen).toEqual([...ids].reverse());
-    expect(last.hasMore).toBe(false);
-    expect(last.nextCursor).toBeNull();
+    expect(last?.hasMore).toBe(false);
+    expect(last?.nextCursor).toBeNull();
   });
 
   test("an exactly full last page has hasMore false", () => {
@@ -140,7 +141,7 @@ describe("readConsentHistory", () => {
     expect(
       read({ sinceMs: 100, untilMs: 200 })
         .decisions.map((d) => d.timestamp)
-        .sort((a, b) => a - b),
+        .toSorted((a, b) => a - b),
     ).toEqual([100, 150, 200]);
   });
 
@@ -169,6 +170,7 @@ describe("readConsentHistory", () => {
         .join("\n");
       expect(plan).toContain("USING INDEX idx_audit_log_decision");
       expect(plan).not.toContain("TEMP B-TREE");
+      expect(plan).not.toMatch(/bSCAN audit_logb/);
     }
   });
 
