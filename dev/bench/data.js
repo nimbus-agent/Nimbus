@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796383774616,
+  "lastUpdate": 1796396856508,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a2647325c37f99bba373512c5a1b545022e94116",
-          "message": "fix(demo): retry the demo-root delete for real on Windows; size the PAL boot test for CI (#1673)\n\nA follow-up to #1671. That PR fixed most of the Windows red on `main`,\nbut `main`'s own run on the fix commit, 9eb42b12 (run 38923790601), was\nstill red on `CI — TS/Bun (windows-2025) / Unit + Coverage`, for two\nseparate reasons.\n\n## 1. `nimbus demo` re-run: EBUSY, a production bug\n\n`demo-tour.e2e.test.ts` › \"1b. `nimbus demo --no-tour` run AGAIN while\nthe first demo gateway is still up\" failed on both attempts:\n\n```\nEBUSY: resource busy or locked, rm '…\\Nimbus\\data\\demo'\n```\n\nThe later steps 2, 3, 4 and 5b failed as knock-on effects.\n\n`defaultDemoDeps.removeDir` used `rmSync(dir, { recursive: true, force:\ntrue, maxRetries: 5, retryDelay: 100 })`. **Bun ignores\n`maxRetries`/`retryDelay`**: measured in #1663, it fails EBUSY in about\n1 ms with them set. The stopped demo gateway can still hold a handle\nunder the root for a moment, so a re-run exits 1 intermittently. This is\nthe production site that #1663 recorded as found but not fixed.\n\n**Fix:** the CLI now has its own `lib/rm-dir-with-retry.ts`, which\nretries EBUSY/EPERM/ENOTEMPTY up to 20 × 100 ms and rethrows any other\nerror unchanged. It's the same loop as the gateway's test helper, but\nthe CLI cannot import gateway code. Unit tests cover the retry codes,\nrethrowing other errors immediately, giving up after `attempts`, and\nerrors without a code.\n\n## 2. PAL boot test, 30.4 s against a 30 s budget\n\n`returns a full PlatformServices shape for the current OS` was the\noriginal red. #1671 removed its main cost, the 70 per-step pre-migration\nbackups. Its remaining cost is ordinary fsync-bound boot work, measured\nacross environments:\n\n| Environment | Time |\n| --- | --- |\n| Windows dev box | ~1.2 s |\n| macOS PR leg | 1.6 s, down from 16.5 s |\n| Windows PR leg | 18 s, down from 32.8 s |\n| Windows push leg, coverage-instrumented | **30.4 s**, the red run |\n| Pathologically slow Windows runner on release PR #1670 the same\nafternoon | 92.7 s |\n\nIt's a shape test, not a performance guard, so the budget moves to 120\ns. The comment above the test records these measurements, so the next\nreader can see what the number is sized for.\n\n## Verification\n\n- `preflight:fast` passed.\n- The new helper tests, the demo command tests and `platform.test.ts`\npass, 60 tests in all.\n- `demo-tour.e2e.test.ts` passes locally on Windows, 10/10. The EBUSY is\nintermittent, so a local pass does not prove the race is gone; the retry\nloop does.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Demo directory cleanup now retries temporary file-system errors,\nhelping demos complete successfully when files are briefly busy or\nunavailable.\n* **Documentation**\n* Updated the demo changelog with details about cleanup retries and the\nlonger startup time allowed for platform services.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T20:19:16+03:00",
-          "tree_id": "d7a042cff828d9d40e54980c3840047525aa21a9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a2647325c37f99bba373512c5a1b545022e94116"
-        },
-        "date": 1792171880311,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 261.48202069999786,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 260.2537434500009,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.12015864999773,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6172e01f251664801d920127b14a0d9407c4a084",
+          "message": "feat(gateway): a sinceMs/untilMs window on index.searchRanked (#2314)\n\n## Summary\n\nPhase 8.5 (Contextual Surfaces), slice 6: **a time window on\n`index.searchRanked`**. An editor that wants \"what changed this week\nnear this file\" can now ask for it, and get the top `limit` items\n*inside* the window, ranked. Before, a client could only filter the\nranked page afterwards, which returned too few results, or use\n`index.queryItems`, which does not rank.\n\n- **The params:**\n- `sinceMs` and `untilMs` form an inclusive window on\n`item.modified_at`.\n  - Either may be omitted or `null`.\n  - A call without them returns exactly what it returned before.\n- **Where the filter lands:** inside every search arm, before every\nlimit.\n- One filter builder, the new `index/search-filters.ts`, serves the\nkeyword-only FTS statement, the browse statement and `pointInTimeFacts`.\nIt replaces a private static in `LocalIndex`.\n- The hybrid BM25 arm and the vector arm carry the same `since` /\n`until` pair in their `WHERE`, beside the service and type filters.\n- So each `LIMIT`, the vector `k`, the reciprocal-rank fusion and the\nfinal slice only ever see in-window items. Context chunks are only\nre-read for ids that already passed.\n- **The vector arm:**\n- `vec0` cannot filter inside its KNN search. Under a window, the arm\nasks for `k = 500` (as `at` already does) and filters afterwards.\n- `vectorCandidateLimit` gains a `windowed` flag. `runVectorSearch` was\nsplit into small helpers to keep it under the complexity cap.\n- **Validation (`-32602`):**\n  - each bound must be a non-negative safe integer or `null`;\n  - `untilMs` must not be below `sinceMs`;\n- `at` with either bound is refused (\"does not compose\"), as\n`index.queryItems` does.\n- **No schema change, no new method, no audience change.** No kind gate\nand no LAN, renderer or HTTP entry was touched.\n- The LAN allowlist admits `index.searchRanked`. But the LAN server\ndispatches only federation methods, so no paired peer can reach it\ntoday.\n- `local-index.ts` shrank from 1,082 to 1,043 lines, and its baseline\nwas lowered to match.\n\n## Behaviour change\n\nA malformed `index.searchRanked` request is now refused with `-32602`\n**before** the embedding-readiness check. The request is now parsed\nfirst, which is a two-line swap in `inline-handlers.ts`. So a malformed\n`at` during warm-up returns `-32602` where it used to return `-32021`.\n\n## Related Issue\n\nThe Phase 8.5 roadmap row \"Smaller reads for the editor\": the\nsearch-window sub-item. The row stays open.\n\n- Design: `docs/superpowers/specs/2026-12-04-search-window-design.md`\n- Plan: `docs/superpowers/plans/2026-12-04-search-window.md`\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change): the filter builder moved out of\n`local-index.ts`, and `runVectorSearch` was split\n- [x] Documentation: roadmap, CHANGELOG, architecture, IPC skill\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (also `bun run\ntypecheck:tests`: 0 new)\n- [x] `bun run lint` passes (only the 3 pre-existing infos)\n- [x] All existing tests pass (see Testing for the known Windows\nfailures)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] Bounds are bound parameters, never interpolated (I9)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests:\n- `search-filters.ts`, `dual-search.ts`, `vec-store.ts` and\n`hybrid-internal.ts`: 100% of lines.\n- `index-search-ranked.ts` and `hybrid-search-options.ts`: every new\nline is covered. In a subset run they show about 79%, but the uncovered\nlines are older code covered by the existing `at` tests in the full\nsuite.\n  - CI's Linux leg judges the branch floors.\n\n## Stated bounds\n\n- **The window is on `modified_at`**, the connector's time for the item,\nnot `synced_at`.\n- For `gitlab:pr` and `bitbucket:pr`, whose `modified_at` does not track\nevery change, an item can fall on the wrong side.\n- An item a connector stamps `0` falls outside any window with `sinceMs\n> 0`.\n- **The vector arm's recall is bounded.** `vec0` fixes its top 500\nchunks per embedding table before the window applies.\n- A query whose 500 nearest chunks all lie outside the window gets no\nvector hits. For a week of a two-year index, if relevance is independent\nof time, that is about 5 hits.\n  - The keyword arms are exact within their existing caps.\n- **`sinceMs: 0` is dropped on the hybrid arms** by their existing\n`since > 0` guard, while the keyword-only path binds it. The results\ndiffer only for a row with a negative `modified_at`.\n- **The window is not echoed in the result.** There is no windowed CLI,\nMCP or agent search.\n- **The typed client fields ship separately**, in `nimbus-client`. The\npublished `searchRankedWithRetrieval` forwards six named fields, so\nnimbus-vscode cannot send the window until that release.\n\n## Testing\n\n- [x] `bun run test`: 53,364 tests; 52,697 pass, 657 skip, 10 fail. All\n10 are pre-existing on Windows: 9 toolgen\n`ERR_TOOLGEN_SANDBOX_DEGRADED`, and the `withServerListing` suite-order\nleak.\n- [x] `bun test src/security-invariants/`: 783 pass, 0 fail\n- [x] The sqlite-vec KNN cases ran, not skipped, in the review run.\n- [x] `bun run preflight:fast` → `preflight PASSED`. `audit:file-size`,\n`audit:status-drift` and `audit:doc-refs` pass.\n- [x] `bunx markdownlint-cli2` on the changed docs: no new errors. The 7\nin `nimbus-ipc.md` were there before.\n- Tested on Windows 11 only. The Ubuntu and macOS legs run in CI.\n\n## Notes for Reviewers\n\nEach task had its own review, then the whole branch was reviewed. The\ntask reviews found:\n\n- a Sonar complexity overrun in `runVectorSearch`, now split into\nhelpers;\n- a test that compared an object with its own copy, so it could never\nfail. It now checks that a window covering every row ranks identically\nto no window.\n\nThe final review found every statement's placeholder order correct and\npinned by tests.\n\n**Merge coordination with #2313 (consent history).** Whichever of the\ntwo lands second has a small fix-up, and I will make it on that branch:\n\n- #2313 adds a required `ServerCtx.noteUndeclaredAuditRead`. This\nbranch's new `index-search-ranked.test.ts` `makeCtx` lacks it, so the\nmerge fails `typecheck` with TS2741 until `noteUndeclaredAuditRead: ()\n=> {},` is added. That member can't be added here first, because it\nwould be an excess property before #2313 lands.\n- `docs/CHANGELOG.md` and `docs/roadmap.md` (the \"Smaller reads\" bullet\nand the status line) conflict textually. Keep both entries.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-04T14:56:23Z",
+          "tree_id": "777115ef7fbb9070abd94db06c558f773b2c0bfa",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6172e01f251664801d920127b14a0d9407c4a084"
+        },
+        "date": 1796396850616,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.4855500000009,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.20546860000434,
             "unit": "ms"
           }
         ]
