@@ -12,7 +12,8 @@ export type IndexSearchQuery = {
   atMs?: number;
   /**
    * An inclusive window on `item.modified_at` (Phase 8.5). Applied inside every arm's statement,
-   * before any top-k cut, like `atMs`. Never set together with `atMs` (the handler refuses it).
+   * before every keyword cut, like `atMs` (the vector arm's KNN `k` is fixed before it). A supplied
+   * `sinceMs`, 0 included, is a bound. Never set together with `atMs` (the handler refuses it).
    */
   sinceMs?: number;
   untilMs?: number;

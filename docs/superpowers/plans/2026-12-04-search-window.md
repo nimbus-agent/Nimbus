@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let the editor rank only recent items. `index.searchRanked` gains optional `sinceMs` / `untilMs`, an inclusive window on `item.modified_at`, applied inside every retrieval statement before any top-k cut. Without a window, nothing changes. No migration, no audience change, no invariant change.
+**Goal:** Let the editor rank only recent items. `index.searchRanked` gains optional `sinceMs` / `untilMs`, an inclusive window on `item.modified_at`, applied inside every retrieval statement. The keyword caps, the fusion and the final slice count only in-window items; the vector arm's cut cannot, because `vec0` fixes its top `k` before the window applies, so all of its candidates can lie outside the window, and under a window it asks for the maximum `k` (500). Without a window, nothing changes. No migration, no audience change, no invariant change.
 
 **Architecture:**
 
@@ -36,7 +36,7 @@ Never a filter over a sliced page, a `LIMIT`ed list or the fused result. Fusion 
 
 **No window, no change.** With both bounds absent, every statement's SQL text and params are byte-for-byte what they are today, and `vectorCandidateLimit` returns what it returns today.
 
-**The vector arm.** `vectorCandidateLimit(limit, { pointInTime, windowed })` returns 500 when either is true, else `min(500, limit * 25)`. `windowed` is `opts.since > 0 || opts.until !== undefined`, so the dormant `since` keeps the `k` its existing tests expect.
+**The vector arm.** `vectorCandidateLimit(limit, { pointInTime, windowed })` returns 500 when either is true, else `min(500, limit * 25)`. `windowed` is `opts.since !== undefined || opts.until !== undefined`, so `sinceMs: 0` counts as a window. (As first built, `windowed` and both hybrid arms kept the dormant `since`'s `> 0` guard; PR review found that `sinceMs: 0` then bounded the keyword-only path but neither hybrid arm, which differ for a pre-1970 filesystem mtime, stored negative. No in-process caller sets `since`, so the guard is now `!== undefined` everywhere.)
 
 **`at` stays as it is.** `at` still requires `envelope: true`; its clause, its params-last position in every statement, and its disclosure are unchanged.
 
@@ -83,7 +83,7 @@ Never a filter over a sliced page, a `LIMIT`ed list or the fused result. Fusion 
 
 ## Review Focus
 
-1. **Before top-k.** No path filters after a `LIMIT`, a slice or fusion. Pinned in Task 1 by fixtures with more out-of-window matches than each cap, which a post-filter would answer with nothing.
+1. **Before top-k.** No path filters after a `LIMIT`, a slice or fusion. The vector arm's KNN `k` is the exception the window cannot precede (`vec0` fixes it inside `MATCH`); it is a stated recall bound. Pinned in Task 1 by fixtures with more out-of-window matches than each cap, which a post-filter would answer with nothing.
 2. **No window, no change.** Unwindowed SQL text and params are unchanged in every statement, and `vectorCandidateLimit` is unchanged unwindowed. Pinned in Task 1.
 3. **Strict params.** A malformed bound is never ignored; `at` with a window is refused on raw presence. Pinned in Task 2.
 4. **`at`'s params stay last** in the vector statement and the BM25 statement. Pinned in Task 1 (the existing `vec-store-at.test.ts` case plus a windowed one).

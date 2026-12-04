@@ -6,7 +6,7 @@ Phase 8.5 (Contextual Surfaces), slice 6. Roadmap row: **Smaller reads for the e
 
 The editor wants to rank only recent items: "what changed this week near this file". Today `index.searchRanked` ranks the whole index, and a client that wants one week has two bad options. It can filter the ranked page itself, which returns too few results, because the page was cut to `limit` before the old items were dropped. Or it can call `index.queryItems` with a window, which has no ranking at all.
 
-This slice adds an optional, inclusive `sinceMs` / `untilMs` window on `item.modified_at` to `index.searchRanked`. The window is applied inside every retrieval statement, before any top-k cut. It narrows an existing read: the same audience gets a subset of what it can already read, so it adds no new audience and no new data.
+This slice adds an optional, inclusive `sinceMs` / `untilMs` window on `item.modified_at` to `index.searchRanked`. The window is applied inside every retrieval statement, before every keyword cut, the fusion and the final slice (the vector arm's KNN `k` is the one cut it cannot precede; see Goals). It narrows an existing read: the same audience gets a subset of what it can already read, so it adds no new audience and no new data.
 
 ## Owner rulings (binding)
 
@@ -26,7 +26,7 @@ These findings shaped the design.
     - **Fusion** (`scoreHybridItems`) unions the item ids both arms returned, scores them, re-reads a vector-only item's row by id, dedupes by canonical URL and slices to `limit`. It admits no id that an arm did not return.
   - **Keyword only** (no runtime, `semantic: false`, no vectors yet, or no `name`): `LocalIndex.searchRanked`. With a `name`, one FTS5 statement `ORDER BY rank LIMIT 500`; without, a browse `ORDER BY i.modified_at DESC LIMIT 500`. Both take their filters from the private static `LocalIndex.searchFiltersAndParams`, then score, sort, dedupe and slice to `limit`.
 - **`searchRankedWithRetrieval` is not a gateway method.** It is a `@nimbus-dev/client` method (0.23.1) that calls `index.searchRanked` with `envelope: true`. Both client methods build their wire params in one function, `rankedSearchWireParams`, which forwards six named fields and nothing else. A window reaches the gateway from nimbus-vscode only after a client release adds two fields there.
-- **A dormant lower bound already exists.** `HybridSearchOptions.since`, `DualSearchOptions.since` and `VectorSearchChunkOptions.since` filter `i.modified_at >= ?` in both hybrid arms (only when `since > 0`). No production caller sets them; only tests do (`hybrid-internal.test.ts`, `dual-search.test.ts`, `vec-store.test.ts`, `vec-store-join-order.test.ts`). The keyword-only path has no equivalent.
+- **A dormant lower bound already exists.** `HybridSearchOptions.since`, `DualSearchOptions.since` and `VectorSearchChunkOptions.since` filter `i.modified_at >= ?` in both hybrid arms (only when `since > 0`; this slice drops that guard, see The hybrid path). No production caller sets them; only tests do (`hybrid-internal.test.ts`, `dual-search.test.ts`, `vec-store.test.ts`, `vec-store-join-order.test.ts`). The keyword-only path has no equivalent.
 - **`--at` is already applied the way this slice needs.** `buildAtClause` is spliced as the last conjunct of the keyword statements, the BM25 statement and the vector statement, so "RRF, recency and service priority see only admitted items" (`docs/architecture.md`, Item history and point-in-time queries). Its one stated limit is the vector arm: `vec0` fixes its top-k before the clause applies, so `at` asks for the maximum `k` (500).
 - **Which timestamps exist.** `item` (V3, `index/unified-item-v3-sql.ts`) has `modified_at INTEGER NOT NULL` and `synced_at INTEGER NOT NULL`, and no `created_at` or `indexed_at` column.
   - `modified_at` is the item's time as its connector sets it. For most types it is the provider's own change clock (`updated_at`, a file's mtime). For some it is not: `item-history-keys.ts` marks `gitlab:pr` and `bitbucket:pr` `modifiedAtTracksChange: false`.
@@ -54,7 +54,9 @@ These findings shaped the design.
 ## Goals
 
 - `index.searchRanked` accepts optional `sinceMs` and `untilMs`, an inclusive window on `item.modified_at`, with strict validation.
-- The window is applied inside every retrieval statement (the keyword-only FTS and browse statements, the hybrid BM25 statement and the vector statement), so every top-k cut and the fusion see only in-window items.
+- The window is applied inside every retrieval statement (the keyword-only FTS and browse statements, the hybrid BM25 statement and the vector statement).
+- The cuts that can count only in-window items do: the keyword-only `LIMIT 500`, the hybrid BM25 `LIMIT min(500, limit × 15)`, the fusion and the final slice to `limit`.
+- The vector arm's cut cannot. `vec0` fixes its top `k` inside `MATCH`, before the window applies, so every one of its candidates can lie outside the window. Under a window the arm asks for the maximum `k` (500) and keeps the candidates inside it; its recall bound is stated (see Stated bounds).
 - Without a window, every result is exactly what it is today.
 - No new index and no migration.
 
@@ -72,7 +74,7 @@ These findings shaped the design.
 
 This slice fails, even if it works, if any of the following happens:
 
-- The window is applied after a top-k cut anywhere (after `LIMIT`, after fusion, or in TypeScript after the page is sliced), so a windowed query returns fewer results than the window holds.
+- The window is applied after a cut it could precede (after a keyword `LIMIT`, after fusion, or in TypeScript after the page is sliced), so a windowed query returns fewer results than the window holds. The vector arm's KNN `k` is the one cut the window cannot precede, because `vec0` fixes it inside `MATCH`; that arm's shortfall is a stated bound, not this failure.
 - A call without `sinceMs` and `untilMs` returns anything different from today, in any path.
 - A present but malformed bound is ignored and the query answers for all time.
 - A bound reaches SQL other than as a bound parameter (I9).
@@ -142,7 +144,7 @@ A future `untilMs` is accepted (it bounds nothing). A future `sinceMs` is accept
 ```ts
 /**
  * An inclusive window on `item.modified_at` (Phase 8.5). Applied inside every arm's statement,
- * before any top-k cut, like `atMs`. Never set together with `atMs` (the handler refuses it).
+ * before every keyword cut, like `atMs` (the vector arm's KNN `k` is fixed before it). Never set together with `atMs` (the handler refuses it).
  */
 sinceMs?: number;
 untilMs?: number;
@@ -153,10 +155,10 @@ untilMs?: number;
 ### The hybrid path
 
 - **`HybridSearchOptions`, `DualSearchOptions`, `VectorSearchChunkOptions`** gain `until?: number`, beside the existing `since`.
-- **`buildHybridSearchOptions`** (`index/hybrid-search-options.ts`) maps `query.sinceMs` to `opts.since` and `query.untilMs` to `opts.until`. *(Builder's call: reuse the dormant `since` rather than add a parallel `sinceMs`; its `> 0` guard is harmless, since `modified_at >= 0` admits every row a non-negative clock writes.)*
+- **`buildHybridSearchOptions`** (`index/hybrid-search-options.ts`) maps `query.sinceMs` to `opts.since` and `query.untilMs` to `opts.until`. *(Builder's call: reuse the dormant `since` rather than add a parallel `sinceMs`.)* Its old `> 0` guard is gone: every arm, and `vectorCandidateLimit`, now tests `since !== undefined`, so a supplied `sinceMs`, 0 included, is a lower bound in every arm, as it already was on the keyword-only path. The guard was not harmless: a filesystem item stores `Math.floor(st.mtimeMs)` with no lower bound, so a pre-1970 mtime is negative, and `sinceMs: 0` excluded it on the keyword-only path but kept it on both hybrid arms. No in-process caller sets `since` (the RPC's `sinceMs`, through `buildHybridSearchOptions`, is the only producer), so no caller relied on 0 meaning "no bound".
 - **`loadBm25Hits`** appends `AND i.modified_at <= ?` for `until`, right after the existing `since` term and before `at`. The filter is in the `WHERE`, so the `LIMIT min(500, limit × 15)` cap counts in-window matches only.
 - **`buildVectorChunkQuery`** appends `AND i.modified_at <= ?` for `until` right after `since`, before the channel and `at` terms, so `at`'s params stay last (the existing `vec-store-at.test.ts` pin). The KNN stays the outer loop (`CROSS JOIN` unchanged).
-- **`runVectorSearch`** passes `until` through, and **`vectorCandidateLimit(limit, { pointInTime, windowed })`** returns 500 when either is true. `windowed` is `since > 0 || until !== undefined`, so the dormant `since` behaviour of existing tests is kept.
+- **`runVectorSearch`** passes `until` through, and **`vectorCandidateLimit(limit, { pointInTime, windowed })`** returns 500 when either is true. `windowed` is `since !== undefined || until !== undefined`, so `sinceMs: 0` counts as a window and gets the full 500.
 - **`searchOneTable`** (`dual-search.ts`) forwards `until` like `since`.
 - **Fusion is unchanged.** It only scores ids the two arms returned, so it never sees an out-of-window item.
 
@@ -198,8 +200,8 @@ None. `idx_item_modified_at` (V3) serves the browse path; the FTS and vector sta
 
 ## Stated bounds
 
-- **The window is on `modified_at`, the item's time as its connector sets it.** For most types that is the provider's change clock. For some it is not (`gitlab:pr` and `bitbucket:pr`, whose `modified_at` does not track every change), so an item changed inside the window can fall outside it, and the reverse. An item whose connector writes `0` for an unknown time falls outside any window with `sinceMs > 0`.
-- **The vector arm's recall is bounded under a window**, as under `at`. `vec0` fixes its top `k` before the window applies, so the arm asks for the maximum, 500 chunks per embedding table, and keeps those inside the window. A query whose nearest 500 chunks all lie outside the window gets no vector hits. If relevance is independent of time, about `500 × p` of those chunks fall inside a window holding a share `p` of the corpus's chunks: about 5 for a week of a two-year index. The keyword arm is exact. For the default `limit` of 20, `k` is already 500 today, so the window changes `k` only when `limit` is below 20.
+- **The window is on `modified_at`, the item's time as its connector sets it.** For most types that is the provider's change clock. For some it is not (`gitlab:pr` and `bitbucket:pr`, whose `modified_at` does not track every change), so an item changed inside the window can fall outside it, and the reverse. An item whose connector writes `0` for an unknown time falls outside any window with `sinceMs > 0`. A filesystem item with a pre-1970 mtime has a negative `modified_at` and falls outside any window with a `sinceMs`, 0 included, on every path.
+- **The vector arm's recall is bounded under a window**, as under `at`. `vec0` fixes its top `k` before the window applies, so whenever a window is set (`sinceMs`, 0 included, or `untilMs`) the arm asks for the maximum, 500 chunks per embedding table, and keeps those inside the window. A query whose nearest 500 chunks all lie outside the window gets no vector hits. Without a window the arm asks for `min(500, limit × 25)` and filters nothing. If relevance is independent of time, about `500 × p` of those chunks fall inside a window holding a share `p` of the corpus's chunks: about 5 for a week of a two-year index. The keyword arm is exact. For the default `limit` of 20, `k` is already 500 today, so the window changes `k` only when `limit` is below 20.
 - **The keyword arms are exact within their existing caps.** The window is applied before `LIMIT` (500 for the keyword-only path, `min(500, limit × 15)` for the hybrid BM25 arm), so each cap counts in-window matches.
 - **No disclosure of the window.** The envelope's `retrieval` and `notes` say nothing about it; the caller set it.
 - **`at` and a window are refused together.**
@@ -214,7 +216,8 @@ None. `idx_item_modified_at` (V3) serves the browse path; the FTS and vector sta
 - **Before top-k, hybrid BM25 arm.** The same shape against the `min(500, limit × 15)` cap.
 - **Inclusive bounds.** Items at exactly `sinceMs` and exactly `untilMs` are returned; one millisecond outside is not.
 - **Browse.** No `name`, with a window: only in-window items, newest first; `EXPLAIN QUERY PLAN` of the browse statement with a window names `idx_item_modified_at` and no `TEMP B-TREE`.
-- **Vector arm** (skipped where sqlite-vec does not load, as `vec-store-at.test.ts` does): `buildVectorChunkQuery` with `until` puts `AND i.modified_at <= ?` after the `since` term and before `at`, with `at`'s params still last and `CROSS JOIN` intact; with a real vector table, out-of-window chunks are never returned; `vectorCandidateLimit` is 500 for a windowed query at `limit` 1 and 10, and unchanged unwindowed.
+- **Vector arm** (skipped where sqlite-vec does not load, as `vec-store-at.test.ts` does): `buildVectorChunkQuery` with `until` puts `AND i.modified_at <= ?` after the `since` term and before `at`, with `at`'s params still last and `CROSS JOIN` intact; with a real vector table, out-of-window chunks are never returned; `vectorCandidateLimit` is 500 for a windowed query at `limit` 1 and 10, `sinceMs: 0` included, and unchanged unwindowed.
+- **`sinceMs: 0` is a bound everywhere.** An item at a negative `modified_at` is excluded by the keyword-only path, the hybrid BM25 arm and the vector arm alike.
 - **Fusion.** A vector-only hit outside the window never appears in `hybridSearch`'s result.
 - **End to end through the handler.** `rpcIndexSearchRanked` with a real `LocalIndex`: a window narrows the bare array, and the envelope, with `items`, `retrieval` and `notes` keys unchanged.
 - **`local-index.ts` shrinks** and the import graph gains no cycle (`audit:file-size`, and the boundary audit in `preflight:fast`).
