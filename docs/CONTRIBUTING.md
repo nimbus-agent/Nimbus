@@ -191,8 +191,9 @@ checkout. It writes `connectors/<id>/` in that repository's layout: a `src/serve
 tool surface in `src/tools.ts`, `../../../shared/*` imports and a TypeScript config extending
 `../../tsconfig.base.json`. It also adds the root `exports` entry, then prints the remaining edits
 (the connector count, the launcher eligibility counts and any `WRITES` entry) as exact text to
-apply. A spec with write tools declares their write safety (`writeScope`, and `mutates`,
-`recoverable`, `scopeTarget` and `preState` on each write tool), and they register through the
+apply. A spec with write tools declares their write safety (`writeScope.kinds`, and `mutates`,
+`recoverable` and `scopeTarget` on each write tool, plus `preState` when the write is not
+recoverable), and they register through the
 consent kit. Its release gate generates every fixture into a copy of that repository and runs the
 repository's own `bun run check`.
 
