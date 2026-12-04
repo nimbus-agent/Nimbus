@@ -2,6 +2,18 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0) (2026-12-04)
+
+
+### Features
+
+* **gateway:** egress.appended — a live egress head feed for the editor ([#2310](https://github.com/nimbus-agent/Nimbus/issues/2310)) ([d21ea51](https://github.com/nimbus-agent/Nimbus/commit/d21ea517d533f15964b7a7126a672f8a28e93a6b))
+
+
+### Bug Fixes
+
+* **gateway:** items.reviews returns the newest 100 reviews and says when there are more ([#2309](https://github.com/nimbus-agent/Nimbus/issues/2309)) ([84d714f](https://github.com/nimbus-agent/Nimbus/commit/84d714f99eab8e8577f50bcf497d81acd3d6d4b4))
+
 ## [12.2.0](https://github.com/nimbus-agent/Nimbus/compare/v12.1.0...v12.2.0) (2026-12-04)
 
 
