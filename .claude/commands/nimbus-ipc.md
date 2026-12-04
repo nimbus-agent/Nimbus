@@ -18,8 +18,8 @@ JSON-RPC 2.0 over a **local-only** domain socket (macOS/Linux) or named pipe (Wi
 | Platform | Socket path |
 |---|---|
 | Windows 10+ | `\\.\pipe\nimbus-gateway` |
-| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-gateway.sock`) |
-| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-gateway.sock` if `XDG_RUNTIME_DIR` is unset) |
+| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-<uid>/nimbus-gateway.sock`, a private `0700` folder) |
+| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (defaults to `<tmpdir>/nimbus-<uid>/nimbus-gateway.sock`, a private `0700` folder, if `XDG_RUNTIME_DIR` is unset or empty) |
 
 Use `PlatformServices` to resolve the path — never hardcode it.
 

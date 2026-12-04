@@ -25,6 +25,8 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
+import { linuxPrivateSocketFolder, linuxRuntimeFolders } from "../socket-dir.ts";
+import { isAtOrAbove, spellingsOf, trimmed } from "./forwarder-paths.ts";
 import { isIpv4Literal } from "./net-address-rules.ts";
 import {
   connectTcp,
@@ -215,25 +217,6 @@ export function innerResolvBind(target: string): string[] {
   return isBoundInBothViews(target) ? [] : ["--ro-bind", target, target];
 }
 
-function trimmed(path: string): string {
-  const normal = posix.normalize(path);
-  return normal.length > 1 && normal.endsWith("/") ? normal.slice(0, -1) : normal;
-}
-
-function isAtOrAbove(path: string, other: string): boolean {
-  if (path === "/" || path === other) return true;
-  return other.startsWith(`${path}/`);
-}
-
-function spellingsOf(path: string, realpath: (p: string) => string): string[] {
-  const literal = trimmed(path);
-  try {
-    return [literal, trimmed(realpath(path))];
-  } catch {
-    return [literal];
-  }
-}
-
 export type ForwarderPathContext = {
   cwd?: string;
   env?: Readonly<Record<string, string | undefined>>;
@@ -247,6 +230,8 @@ export type ForwarderPathContext = {
  *
  * - A policy path or cwd at or above `/run`, `/var/run` or the runtime directory is refused: those
  *   hold every session's sockets, and nothing legitimate needs them whole.
+ * - A policy path or cwd AT or INSIDE the private socket folder (IPC secrets S5,
+ *   `<tmpdir>/nimbus-<uid>`) is refused; a grant above it (`/tmp`) stays the owner's, as below.
  * - A cwd at or above `$HOME` is refused: nothing the owner typed sets a cwd.
  * - A POLICY path at or above `$HOME` is the owner's grant and is kept. The outer view then shows the
  *   forwarder that tree, sockets included, which the child under the same policy could already reach,
@@ -260,17 +245,19 @@ export function forwarderPathRefusal(
   const realpath = context.realpath ?? realpathSync;
   const uid = context.uid ?? process.getuid?.() ?? 0;
   const homes = spellingsOf(context.home ?? env["HOME"] ?? homedir(), realpath);
-  const runtimeDir = env["XDG_RUNTIME_DIR"];
   const sockets = [
     "/run",
     "/var/run",
     `/run/user/${String(uid)}`,
-    ...(runtimeDir === undefined || runtimeDir === "" ? [] : [runtimeDir]),
+    ...linuxRuntimeFolders(env),
   ].flatMap((path) => spellingsOf(path, realpath));
+  const privateFolder = spellingsOf(linuxPrivateSocketFolder(env, uid), realpath);
 
   const { read, write } = policy.permissions.filesystem;
   for (const path of [...read, ...write, ...(context.cwd === undefined ? [] : [context.cwd])]) {
-    const hit = spellingsOf(path, realpath).find((s) => sockets.some((o) => isAtOrAbove(s, o)));
+    const hit = spellingsOf(path, realpath).find(
+      (s) => sockets.some((o) => isAtOrAbove(s, o)) || privateFolder.some((f) => isAtOrAbove(f, s)),
+    );
     if (hit !== undefined) {
       return `a sandbox path at or above the runtime directory cannot run behind the network forwarder: ${path}`;
     }

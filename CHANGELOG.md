@@ -2,6 +2,15 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.1.0](https://github.com/nimbus-agent/Nimbus/compare/v12.0.0...v12.1.0) (2026-12-03)
+
+
+### Features
+
+* a private socket folder when XDG_RUNTIME_DIR or TMPDIR is unset (IPC secrets S5) ([#2300](https://github.com/nimbus-agent/Nimbus/issues/2300)) ([7ee72a4](https://github.com/nimbus-agent/Nimbus/commit/7ee72a410a621e9592c5a7e32be05949fd547e89))
+* **gateway:** an editor connection kind that reads the owner's views and approves nothing (I63) ([#2303](https://github.com/nimbus-agent/Nimbus/issues/2303)) ([a82b2dd](https://github.com/nimbus-agent/Nimbus/commit/a82b2dd9b4f826310826d98555f380d4a7b8c46b))
+* **gateway:** item lookup and single-item fetch over IPC (Phase 8.5 slice 1) ([#2297](https://github.com/nimbus-agent/Nimbus/issues/2297)) ([0df0df6](https://github.com/nimbus-agent/Nimbus/commit/0df0df60bd90d84e25681e7a9f4369271e22fe87))
+
 ## [12.0.0](https://github.com/nimbus-agent/Nimbus/compare/v11.25.0...v12.0.0) (2026-12-03)
 
 

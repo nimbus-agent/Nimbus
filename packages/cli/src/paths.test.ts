@@ -20,6 +20,7 @@ const ENV_KEYS = [
   "XDG_RUNTIME_DIR",
   "XDG_CONFIG_HOME",
   "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
   "APPDATA",
   "LOCALAPPDATA",
 ] as const;
@@ -58,6 +59,8 @@ function restorePlatform(): void {
   }
 }
 
+const euid = process.geteuid?.() ?? process.getuid?.() ?? 0;
+
 describe("resolveSocketPath", () => {
   beforeEach(() => {
     clearControlledEnv();
@@ -91,9 +94,12 @@ describe("resolveSocketPath", () => {
     expect(resolveSocketPath()).toBe(join("/private/var/tmp", "nimbus-gateway.sock"));
   });
 
-  it("falls back to /tmp on darwin when TMPDIR is unset", () => {
+  it("falls back to a private /tmp/nimbus-<euid> folder on darwin when TMPDIR is unset or empty (S5)", () => {
     setPlatform("darwin");
-    expect(resolveSocketPath()).toBe(join("/tmp", "nimbus-gateway.sock"));
+    const expected = join(`/tmp/nimbus-${euid}`, "nimbus-gateway.sock");
+    expect(resolveSocketPath()).toBe(expected);
+    process.env["TMPDIR"] = "";
+    expect(resolveSocketPath()).toBe(expected);
   });
 
   it("uses XDG_RUNTIME_DIR on linux when set", () => {
@@ -102,9 +108,12 @@ describe("resolveSocketPath", () => {
     expect(resolveSocketPath()).toBe(join("/run/user/1000", "nimbus-gateway.sock"));
   });
 
-  it("falls back to tmpdir() on linux when XDG_RUNTIME_DIR is unset", () => {
+  it("falls back to a private <tmpdir>/nimbus-<euid> folder on linux when XDG_RUNTIME_DIR is unset or empty (S5)", () => {
     setPlatform("linux");
-    expect(resolveSocketPath()).toBe(join(tmpdir(), "nimbus-gateway.sock"));
+    const expected = join(tmpdir(), `nimbus-${euid}`, "nimbus-gateway.sock");
+    expect(resolveSocketPath()).toBe(expected);
+    process.env["XDG_RUNTIME_DIR"] = "";
+    expect(resolveSocketPath()).toBe(expected);
   });
 });
 
@@ -201,6 +210,16 @@ describe("getCliPlatformPaths — linux branch", () => {
     const paths = getCliPlatformPaths();
     expect(paths.configDir).toBe(join(homedir(), ".config", "nimbus"));
     expect(paths.dataDir).toBe(join(homedir(), ".local", "share", "nimbus"));
+  });
+
+  it("reads an exported-but-empty XDG folder variable as unset, never as a relative path (S5)", () => {
+    process.env["XDG_CONFIG_HOME"] = "";
+    process.env["XDG_DATA_HOME"] = "";
+    process.env["XDG_CACHE_HOME"] = "";
+    const paths = getCliPlatformPaths();
+    expect(paths.configDir).toBe(join(homedir(), ".config", "nimbus"));
+    expect(paths.dataDir).toBe(join(homedir(), ".local", "share", "nimbus"));
+    expect(paths.sandboxDir).toBe(join(homedir(), ".cache", "nimbus", "sandbox"));
   });
 });
 

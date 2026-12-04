@@ -1,6 +1,5 @@
 use crate::bridge_proof::{self, fail_pending, PendingMap};
-use crate::gateway_endpoint::{connect_name, current_os, resolve_endpoint};
-use interprocess::local_socket::tokio::{prelude::*, Stream};
+use crate::gateway_endpoint::{current_euid, current_os, dial, log_refusal_once, resolve_endpoint};
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
@@ -301,21 +300,20 @@ pub fn is_global_broadcast_method(method: &str) -> bool {
 pub use crate::bridge_proof::BridgeState;
 
 pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
-    let mut attempt: u32 = 0;
+    let (mut attempt, mut last_refusal): (u32, Option<String>) = (0, None);
     loop {
         let _ = app.emit("gateway://connection-state", "connecting");
 
         // Resolved per attempt: a restarted gateway may have recorded a new socket path.
         let home = std::env::var("HOME").ok();
-        let endpoint = resolve_endpoint(current_os(), &|k| std::env::var(k).ok(), home.as_deref());
-        let connect_result = match connect_name(&endpoint.socket_path) {
-            Ok(name) => Stream::connect(name).await,
-            Err(e) => Err(e),
-        };
+        let env = |k: &str| std::env::var(k).ok();
+        let endpoint = resolve_endpoint(current_os(), &env, home.as_deref(), current_euid());
+        // S5: refused when the socket sits in a fallback folder that is not private.
+        let connect_result = dial(&endpoint.socket_path).await;
 
         match connect_result {
             Ok(stream) => {
-                attempt = 0;
+                (attempt, last_refusal) = (0, None);
                 let (read_half, write_half) = tokio::io::split(stream);
                 // A new generation per connection: nothing proven on the last one carries over.
                 let drop_conn = Arc::new(tokio::sync::Notify::new());
@@ -332,7 +330,9 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                 writer_task.abort();
                 state.clear_conn().await;
             }
-            Err(_err) => {}
+            Err(err) => {
+                log_refusal_once(&err, &mut last_refusal);
+            }
         }
         let _ = app.emit("gateway://connection-state", "disconnected");
         let backoff_ms = match attempt {
