@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796376205493,
+  "lastUpdate": 1796379608490,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6a7c84c193f5e4f5e45db68cc1d251822e542e1b",
-          "message": "feat(negotiate): stop crediting agent-caused issues, messages and pages to the owner (#1669)\n\nThe third capture-sink follow-up, after #1667 (purge) and #1668 (batch\naccept). It closes the act door's last owed item from #1660: `nimbus\nnegotiate`'s lane for agent-caused actions.\n\n## Problem\n\nAn action an MCP agent proposed and you approved, through `nimbus\ncaptures accept`, runs on your credentials. Whatever it creates is\nsynced back as your own work, so the `negotiate` contribution brief\ncounted it.\n\nThese action types land in a section the brief counts:\n\n| Action type | Section it lands in |\n| --- | --- |\n| `github` / `jira` / `linear` issue create | `## Tickets` → opened |\n| `slack` / `teams` message post | `## Writing` → messages |\n| `confluence` / `notion` page create | `## Writing` → docs |\n\nMail, calendar, Drive and comment actions land in no section the brief\ncounts.\n\n## What ships\n\n- **Exclusion, in your own brief only.** `## Tickets` and `## Writing`\ndrop every indexed item that an executed *create* action's result URL\nresolves to. The match canonicalises `outcome_ref` with\n`canonicalizeUrl` and compares it against `item.resolve_key`, the\nexisting `/v1/items/resolve` key. The item is removed from both the\ncounts and the cited evidence. A line in that section says how many were\nexcluded.\n- **What can't be excluded is disclosed.** A second line counts the\nactions that ran in the window but could not be removed, and says they\nmay still be counted above. Two cases end up there:\n- a create whose URL matched nothing: Teams returns no URL, a Slack\nmessage has no URL when the subdomain is unknown, or the artifact isn't\nsynced yet;\n- every *edit* (`*.update`, `notion.block.append`). An edit is never\nexcluded, because the edited item may be your own work.\n- **Windowing.** The exclusion ignores the window, since an item an\nagent created is never yours. The disclosure is windowed on when the\naction finished.\n- **Other people's briefs are untouched.** A `--person` brief about\nsomeone else is unaffected, because the actions ran as you.\n- **The guard covers both lines.** Both are I31 disclosures, defined\nonce in `brief-disclosures.ts` (`negotiateAgentActionDisclosures`). The\nrenderer and `requiredPhrases` read the same definition, and the guard\nrequires a line only when it was rendered. A rewrite that drops \"may\nstill be counted above\" is rejected, and a test pins that.\n- **Data access.** The brief reads through one new method,\n`CaptureStore.executedActions()`. It returns the action type, result URL\nand finish time, never the agent's input, so D32(a)'s confinement of the\n`capture` table holds. The gate's own copy of the payload parser from\n#1667 now reuses the store's `actionTypeOfPayload`.\n- **Accepted agent decisions need no change.** Their source item is the\ncapture item, which has no author, so the brief already counted them as\nunattributable rather than as yours. I verified this rather than taking\nthe code-mapping pass's claim that they were being credited to you.\n\nNo migration, no IPC change, no new invariant. The brief's JSON gains\n`tickets.agentActions` and `writing.agentActions`, each `{excluded,\nunmatched}`.\n\n## Tests\n\n`negotiate-agent-actions.test.ts` has nine tests. Fixtures are written\nthrough the real writers, `upsertIndexedItem` and `CaptureStore`\ninsert/claim/finalize. They cover:\n- a matched message, with tracking parameters and a fragment in the URL;\n- a matched issue;\n- unmatched creates, plus an edit of a page that resolves (disclosed,\nnot excluded);\n- exclusion ignoring the window while the disclosure respects it;\n- a brief about someone else;\n- action types outside both sections, and failed actions;\n- the rewrite guard requiring both lines only when they are rendered;\n- every type in the lane table being proposable;\n- deduplication when two actions match the same item.\n\nThere is also a store test: `executedActions` returns executed rows\nonly, skips a corrupt payload, and never returns the input.\n\nI red-proved the tests. Disabling the exclusion makes 5 of the 9 fail,\nand dropping the self-only guard makes the other-person test fail.\n\n## Verification\n\n- `preflight:fast` passes.\n- 2,798 tests pass across agents, mcp-sink, the capture RPC,\nsecurity-invariants and structure-audit.\n- The `negotiate` e2e and CLI tests pass.\n\nThis PR edits the same CLAUDE.md / GEMINI.md \"not shipped\" line as\n#1668, so whichever merges second needs a one-line rebase.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Your `negotiate` brief excludes indexed items matched to executed,\nowner-approved agent-created actions from the relevant Tickets and\nWriting counts and cited evidence, and reports how many items were\nexcluded.\n* The brief also reports in-window creations that could not be matched\nand edits, which may still be included in counts. Exclusions can apply\nto matched creations outside the brief’s reporting window.\n  * Briefs about another person are unchanged.\n* **Documentation**\n* Updated the CLI reference, changelog, security invariants, and roadmap\nto reflect the reporting behavior and its limitations.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T18:01:04+03:00",
-          "tree_id": "0764762323b1b3e41c70f6ba60bb378fc86c6155",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6a7c84c193f5e4f5e45db68cc1d251822e542e1b"
-        },
-        "date": 1792163654776,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 272.0719565499967,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 267.9689254499975,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 278.1296429999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "84d714f99eab8e8577f50bcf497d81acd3d6d4b4",
+          "message": "fix(gateway): items.reviews returns the newest 100 reviews and says when there are more (#2309)\n\n## Summary\n\nThis is a small change to the `items.reviews` result shape. It must land\nbefore the `@nimbus-dev/client` release freezes that shape. **Owner\nruling, 2026-12-04.**\n\n- **What changes:** `reviews` now holds the **newest 100** `review` /\n`reviewer_state` children of the pull request, still **returned oldest\nfirst**. A new boolean, `reviewsTruncated`, is true exactly when the\npull request has more than 100.\n- **What it fixes:** the old cap kept the *oldest* 100 and had no flag.\nOn a long-running pull request, the newest verdicts were silently\ndropped.\n- **What stays the same:** comments (`comments`, `truncated`) are\nunchanged. The reviews query now matches theirs: `ORDER BY modified_at\nDESC, id DESC LIMIT 101`, then the first 100 rows, then reversed. It is\nstill scoped to the pull request's id and service.\n- **Docs:**\n  - the `items.reviews` row in `nimbus-ipc.md`;\n  - the roadmap's Phase 8.5 row;\n  - `docs/architecture.md`;\n- a new 2026-12-04 CHANGELOG entry. The 2026-12-03 entry is left as\nhistory.\n\n## Related Issue\n\nRelates to the Phase 8.5 roadmap row \"Reviews you receive\" (#2306).\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue). No client\nconsumes `items.reviews` yet; this adds a field and changes which rows\nare returned.\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (only the 3 pre-existing infos)\n- [x] All existing tests pass\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests\n\n## Testing\n\n- `items-reviews.test.ts` adds two cases:\n- 103 reviews: the newest 100 come back (`r4`…`r103`), oldest first,\nwith `reviewsTruncated: true`.\n  - Exactly 100: `reviewsTruncated: false`.\n- `bun test src/ipc src/index src/security-invariants/` → 7146 pass, 0\nfail\n- `bun run preflight:fast` → `preflight PASSED`\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Review lists now show up to the 100 newest reviews in oldest-first\norder. A separate indicator shows when additional reviews are available.\n* Comment lists continue to show up to 500 comments, with their existing\ntruncation indicator.\n* **Documentation**\n* Updated product and technical documentation to describe review\nordering, limits, and truncation behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-04T12:12:24+02:00",
+          "tree_id": "c5ecc9686a509a83424455f2a8e757eee99f0337",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/84d714f99eab8e8577f50bcf497d81acd3d6d4b4"
+        },
+        "date": 1796379603861,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.06654904999778,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 188.21781920000103,
             "unit": "ms"
           }
         ]
