@@ -104,3 +104,167 @@ describe("I63 audit.consentHistory", () => {
     expect(body.indexOf("paramsObject(")).toBeLessThan(body.indexOf("ensureIndex("));
   });
 });
+
+// ---- Task 4: the four payload-bearing reads, step 1 (an undeclared connection is served and warned) ----
+
+const GATED_READS = ["audit.list", "audit.export", "audit.exportAll", "audit.toolCalls"] as const;
+type GatedRead = (typeof GATED_READS)[number];
+const VALID_PARAMS: Record<GatedRead, unknown> = {
+  "audit.list": { limit: 10 },
+  "audit.export": {},
+  "audit.exportAll": {},
+  "audit.toolCalls": {},
+};
+const INVALID_PARAMS: Record<GatedRead, unknown> = {
+  "audit.list": { limit: "x" },
+  "audit.export": "not an object",
+  "audit.exportAll": "not an object",
+  "audit.toolCalls": { limit: 0 },
+};
+const DECLARED_NON_OWNER = ["mcp", "http", "chatops", "fleet", "push"] as const;
+
+type Read = { outcome: Outcome; noted: string[] };
+
+async function read(
+  index: LocalIndex,
+  method: string,
+  params: unknown,
+  kind?: ClientKind,
+): Promise<Read> {
+  const noted: string[] = [];
+  const onUndeclaredRead = (m: string): void => {
+    noted.push(m);
+  };
+  const ctx =
+    kind === undefined
+      ? { index, onUndeclaredRead }
+      : { index, callerKind: kind, onUndeclaredRead };
+  try {
+    const out = await dispatchAuditRpc(method, params, ctx);
+    return { outcome: { ok: out.kind === "hit" ? out.value : "miss" }, noted };
+  } catch (e) {
+    const err = e instanceof Error ? e.message : String(e);
+    return { outcome: { err, code: e instanceof AuditRpcError ? e.rpcCode : undefined }, noted };
+  }
+}
+
+function expectForbidden(r: Outcome, method: string): void {
+  expect("err" in r && r.err).toStartWith(`ERR_AUDIT_FORBIDDEN_CLIENT: ${method} `);
+  expect("code" in r && r.code).toBe(-32000);
+}
+
+describe("I63 the payload-bearing audit reads (step 1)", () => {
+  for (const method of GATED_READS) {
+    test(`${method}: editor, cli and ui are served`, async () => {
+      const { index } = seeded();
+      const asCli = await read(index, method, VALID_PARAMS[method], "cli");
+      expect("ok" in asCli.outcome).toBe(true);
+      for (const kind of ["editor", "ui"] as const) {
+        const r = await read(index, method, VALID_PARAMS[method], kind);
+        expect(r.outcome).toEqual(asCli.outcome);
+        expect(r.noted).toEqual([]);
+      }
+      expect(asCli.noted).toEqual([]);
+    });
+
+    test(`${method}: mcp, http, chatops, fleet, push and an absent callerKind get -32000 ERR_AUDIT_FORBIDDEN_CLIENT before the database is prepared against, with no warning`, async () => {
+      for (const kind of [...DECLARED_NON_OWNER, undefined]) {
+        const { db, index } = seeded();
+        const query = spyOn(db, "query");
+        const prepare = spyOn(db, "prepare");
+        const r = await read(index, method, VALID_PARAMS[method], kind);
+        expectForbidden(r.outcome, method);
+        expect(r.noted).toEqual([]);
+        expect(query).toHaveBeenCalledTimes(0);
+        expect(prepare).toHaveBeenCalledTimes(0);
+      }
+    });
+
+    test(`${method}: unknown is served the same result and onUndeclaredRead is called with the method`, async () => {
+      const { index } = seeded();
+      const asCli = await read(index, method, VALID_PARAMS[method], "cli");
+      const r = await read(index, method, VALID_PARAMS[method], "unknown");
+      expect("ok" in r.outcome).toBe(true);
+      expect(r.outcome).toEqual(asCli.outcome);
+      expect(r.noted).toEqual([method]);
+    });
+
+    test(`${method}: a refused kind gets the kind error even with invalid params`, async () => {
+      for (const kind of [...DECLARED_NON_OWNER, undefined]) {
+        const r = await read(seeded().index, method, INVALID_PARAMS[method], kind);
+        expectForbidden(r.outcome, method);
+      }
+    });
+  }
+
+  test("audit.consentHistory refuses unknown and calls no onUndeclaredRead", async () => {
+    const r = await read(seeded().index, "audit.consentHistory", {}, "unknown");
+    expectForbidden(r.outcome, "audit.consentHistory");
+    expect(r.noted).toEqual([]);
+  });
+
+  test('for an owner, audit.list { limit: "x" } is served and audit.toolCalls { limit: 0 } is still -32602', async () => {
+    expect("ok" in (await read(seeded().index, "audit.list", { limit: "x" }, "cli")).outcome).toBe(
+      true,
+    );
+    const bad = await read(seeded().index, "audit.toolCalls", { limit: 0 }, "cli");
+    expect("code" in bad.outcome && bad.outcome.code).toBe(-32602);
+  });
+
+  test("requireAuditOwnerReader is the first statement of handleAuditList, handleAuditExport and handleAuditToolCalls", () => {
+    const src = readFileSync(join(import.meta.dir, "..", "ipc", "audit-rpc.ts"), "utf8").replaceAll(
+      "\r\n",
+      "\n",
+    );
+    const firsts: Array<[string, RegExp]> = [
+      ["handleAuditList", /^requireAuditOwnerReader\(ctx, "audit\.list", "warn"\);\n/],
+      ["handleAuditExport", /^requireAuditOwnerReader\(ctx, method, "warn"\);\n/],
+      ["handleAuditToolCalls", /^requireAuditOwnerReader\(ctx, "audit\.toolCalls", "warn"\);\n/],
+    ];
+    for (const [fn, first] of firsts) {
+      const head = src.indexOf(`function ${fn}(`);
+      expect(head).toBeGreaterThanOrEqual(0);
+      const bodyStart = src.indexOf("{\n", head) + 2;
+      expect(src.slice(bodyStart).trimStart()).toMatch(first);
+    }
+    // Each export alias names itself, so the warning and the refusal say which method was asked.
+    expect(src).toContain(`"audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),`);
+    expect(src).toContain(`"audit.export": (_p, c) => handleAuditExport("audit.export", c),`);
+    expect(src).toContain(`"audit.list": handleAuditList,`);
+  });
+
+  test("audit.verify and audit.getSummary still answer unknown and mcp; the three proof reads still refuse with -32001", async () => {
+    for (const kind of ["unknown", "mcp"] as const) {
+      for (const method of ["audit.verify", "audit.getSummary"]) {
+        const r = await read(seeded().index, method, {}, kind);
+        expect("ok" in r.outcome).toBe(true);
+        expect(r.noted).toEqual([]);
+      }
+      const proofs: Array<[string, unknown]> = [
+        ["audit.proveByProposer", {}],
+        ["audit.listByDoor", { door: "agent" }],
+        ["audit.replay", { id: "inc_0000000000000000" }],
+      ];
+      for (const [method, params] of proofs) {
+        const r = await read(seeded().index, method, params, kind);
+        expect("code" in r.outcome && r.outcome.code).toBe(-32001);
+        expect(r.noted).toEqual([]);
+      }
+    }
+  });
+
+  test("server.ts has no audit.list arm and inline-handlers.ts no rpcAuditList", () => {
+    const code = (file: string): string =>
+      readFileSync(join(import.meta.dir, "..", "ipc", "server", file), "utf8")
+        .replaceAll("\r\n", "\n")
+        .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+        .replaceAll(/\/\/[^\n]*/g, "");
+    const server = code("server.ts");
+    expect(server).not.toContain('case "audit.list"');
+    expect(server).not.toContain("rpcAuditList");
+    expect(code("inline-handlers.ts")).not.toContain("rpcAuditList");
+    // The warning state is per connection and goes with it: forgotten beside the kind store.
+    expect(server).toMatch(/clientKinds\.forget\(cid\);\n\s*undeclaredAuditReads\.forget\(cid\);/);
+    expect(server).toContain("noteUndeclaredAuditRead: (clientId: string, method: string) =>");
+  });
+});

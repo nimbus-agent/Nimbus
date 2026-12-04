@@ -69,6 +69,7 @@ function ctxWith(
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "cli",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 

@@ -103,12 +103,7 @@ function v34Db(): Database {
 
 function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): ServerCtx {
   return {
-    options: {
-      listenPath: "",
-      vault: createMockVault(),
-      version: "test",
-      ...overrides,
-    },
+    options: { listenPath: "", vault: createMockVault(), version: "test", ...overrides },
     consentImpl: new ConsentCoordinatorImpl(() => undefined),
     startedAtMs: Date.now(),
     streamRegistry: createStreamRegistry(),
@@ -116,6 +111,7 @@ function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 

@@ -14,6 +14,8 @@ export interface ServerCtx {
   getAgentInvokeHandler(): AgentInvokeHandler | undefined;
   getWorkflowRunHandler(): WorkflowRunHandler | undefined;
   getClientKind(clientId: string): ClientKind;
+  /** I63 step 1: an undeclared connection read a warned `audit.*` method (once per connection per method). */
+  noteUndeclaredAuditRead(clientId: string, method: string): void;
 }
 
 export const connectorRpcSkipped: unique symbol = Symbol("connectorRpcSkipped");

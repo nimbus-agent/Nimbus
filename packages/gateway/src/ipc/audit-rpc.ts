@@ -25,8 +25,10 @@ import type { ClientKind } from "./server/client-kind.ts";
 export type AuditRpcContext = {
   index: LocalIndex | undefined;
   /**
-   * The asking connection's DECLARED kind, from the server (never a param). Only the two Phase 28
-   * AD4 proof methods read it; absent, they refuse.
+   * The asking connection's DECLARED kind, from the server (never a param). Every gated read checks
+   * it first: the three proof reads (`requireProofCaller`) and the payload and consent reads
+   * (`requireAuditOwnerReader`); absent, all of them refuse. `audit.verify` and `audit.getSummary`
+   * do not read it.
    */
   callerKind?: ClientKind;
   /**
@@ -163,7 +165,28 @@ function handleAuditVerify(
   return result;
 }
 
-function handleAuditExport(_p: unknown, ctx: AuditRpcContext): unknown {
+/**
+ * `audit.list`: the newest audit rows, with `actionJson`. Gated first (I63, step 1: an undeclared
+ * connection is served and warned). For a served kind: a non-number `limit` is 100, a number is
+ * floored and clamped to 1..1000, and no index answers `[]`.
+ */
+function handleAuditList(params: unknown, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, "audit.list", "warn");
+  let limit = 100;
+  const raw =
+    params !== null && typeof params === "object"
+      ? (params as Record<string, unknown>)["limit"]
+      : undefined;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    limit = Math.min(1000, Math.max(1, Math.floor(raw)));
+  }
+  if (ctx.index === undefined) return [];
+  return ctx.index.listAudit(limit);
+}
+
+/** `audit.export` and `audit.exportAll`: up to 10,000 rows with their chain. `method` names the caller. */
+function handleAuditExport(method: string, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, method, "warn");
   return ensureIndex(ctx).listAuditWithChain(10_000);
 }
 
@@ -172,6 +195,7 @@ function handleAuditGetSummary(_p: unknown, ctx: AuditRpcContext): unknown {
 }
 
 function handleAuditToolCalls(params: unknown, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, "audit.toolCalls", "warn");
   const filter = parseToolCallsParams(params);
   const idx = ensureIndex(ctx);
   return readToolCallLog(idx.getDatabase(), filter);
@@ -433,8 +457,9 @@ export async function dispatchAuditRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<AuditRpcContext>(method, params, ctx, {
     "audit.verify": handleAuditVerify,
-    "audit.exportAll": handleAuditExport,
-    "audit.export": handleAuditExport,
+    "audit.list": handleAuditList,
+    "audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),
+    "audit.export": (_p, c) => handleAuditExport("audit.export", c),
     "audit.getSummary": handleAuditGetSummary,
     "audit.toolCalls": handleAuditToolCalls,
     "audit.proveByProposer": handleProveByProposer,

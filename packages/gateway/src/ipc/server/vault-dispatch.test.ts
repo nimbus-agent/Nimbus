@@ -153,6 +153,7 @@ function buildCtx(opts: { withLocalIndex: boolean; consentImpl?: ConsentCoordina
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
   return { ctx, openDbs };
 }

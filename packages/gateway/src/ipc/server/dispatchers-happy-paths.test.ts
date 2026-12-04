@@ -58,6 +58,7 @@ function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 
@@ -209,7 +210,8 @@ describe("tryDispatchAuditRpc — body coverage", () => {
   test("audit.exportAll with localIndex routes through dispatchAuditRpc", async () => {
     const db = trackDb();
     const localIndex = new LocalIndex(db);
-    const ctx = makeCtx({ localIndex });
+    // An owner read: audit.exportAll is gated to owner kinds (I63).
+    const ctx: ServerCtx = { ...makeCtx({ localIndex }), getClientKind: () => "cli" };
     const out = await tryDispatchAuditRpc(ctx, "audit.exportAll", {}, "c1");
     expect(out).toBeDefined();
   });

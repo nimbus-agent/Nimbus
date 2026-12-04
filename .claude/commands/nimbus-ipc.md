@@ -587,14 +587,16 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 
 ---
 
-### `audit.*` — Audit log (read-only; CLI-only)
+### `audit.*` — Audit log (read-only; payload reads served to `cli` / `ui` / `editor` only)
 
 | Method | Type | Description |
 |---|---|---|
-| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log |
-| `audit.exportAll` | request | Export the full audit log as a JSON array |
-| `audit.getSummary` | request | Aggregate audit summary |
-| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`). NOT LAN-callable, NOT in the Tauri allowlist |
+| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log. Open to every kind (no payload) |
+| `audit.list` | request | `{ limit? }` (a non-number is 100; floored, clamped to 1-1000) -> the newest audit rows with `actionJson`; `[]` with no index. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.exportAll` | request | Export the audit log (up to 10,000 rows, with chain hashes) as a JSON array. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.export` | request | Alias of `audit.exportAll`, used by the desktop's audit panel. Same gate |
+| `audit.getSummary` | request | Aggregate audit summary. Open to every kind (counts only, no payload) |
+| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`): each call's params and result envelope. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). NOT LAN-callable, NOT in the Tauri allowlist |
 | `audit.proveByProposer` | request | `{ sinceMs?, untilMs?, proposer? }` -> outside-agent actions grouped by the client's own (UNVERIFIED) label, with a completeness check of the audit log against the egress ledger (Phase 28 AD4). `cli`/`ui`/`editor` connections only (-32001 otherwise); LAN-forbidden, NOT in the Tauri allowlist |
 | `audit.listByDoor` | request | `{ door, proposer?, sinceMs?, untilMs?, limit? }` -> audit rows through one door (`agent`/`model`/`workflow`/`other`), newest first, with `scanCut`. Same caller rule |
 | `audit.consentHistory` | request | `{ cursor?: { id }, limit? (1-100, default 100), sinceMs?, untilMs?, decision? ('approved' \| 'rejected' \| 'standing_approved') }` -> `{ decisions: [{ auditId, actionType, decision, answerSource, timestamp }], hasMore, nextCursor }`, the owner's recorded consent decisions newest first, metadata only (never `action_json`; Phase 8.5). `cli`/`ui`/`editor` connections only: every other kind, an undeclared one included, gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). LAN-forbidden, NOT in the Tauri allowlist; no side effects |

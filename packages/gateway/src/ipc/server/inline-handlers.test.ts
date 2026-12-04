@@ -21,7 +21,6 @@ import {
   dispatchAgentInvoke,
   dispatchEngineAskStream,
   dispatchWorkflowRunRpc,
-  rpcAuditList,
   rpcConsentRespond,
   rpcGatewayPing,
   rpcIndexSearchRanked,
@@ -93,6 +92,7 @@ function makeCtx(opts: CtxOpts = {}): ServerCtx {
     getAgentInvokeHandler: () => opts.agentInvokeHandler,
     getWorkflowRunHandler: () => opts.workflowRunHandler as never,
     getClientKind: () => opts.clientKind ?? "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
   return ctx;
 }
@@ -155,27 +155,6 @@ describe("rpcGatewayPing", () => {
     const ctx = makeCtx();
     const r = rpcGatewayPing(ctx, null) as Record<string, unknown>;
     expect(r["drift"]).toBeUndefined();
-  });
-});
-
-describe("rpcAuditList", () => {
-  test("returns [] when localIndex is undefined", () => {
-    const ctx = makeCtx();
-    expect(rpcAuditList(ctx, {})).toEqual([]);
-  });
-
-  test("delegates to localIndex.listAudit with default limit when no params", () => {
-    const ctx = makeCtx({ localIndex: makeIndex() });
-    const r = rpcAuditList(ctx, undefined);
-    expect(Array.isArray(r)).toBe(true);
-  });
-
-  test("limit is clamped to [1, 1000] and floored", () => {
-    const ctx = makeCtx({ localIndex: makeIndex() });
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 0 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 9999 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 5.9 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: "many" }))).toBe(true);
   });
 });
 

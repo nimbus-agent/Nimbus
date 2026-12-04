@@ -162,10 +162,12 @@ export async function tryDispatchAuditRpc(
   // through to `phase4RpcSkipped` below, exactly as before.
   if (!method.startsWith("audit.")) return phase4RpcSkipped;
   try {
-    // The kind is the CONNECTION's, held by the server (Phase 28 AD4): only the proof methods read it.
+    // The kind is the CONNECTION's, held by the server (Phase 28 AD4): every gated read checks it
+    // (the proof reads, and the payload and consent reads under I63); an undeclared read is noted.
     const out = await dispatchAuditRpc(method, params, {
       index: ctx.options.localIndex,
       callerKind: ctx.getClientKind(clientId),
+      onUndeclaredRead: (m) => ctx.noteUndeclaredAuditRead(clientId, m),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

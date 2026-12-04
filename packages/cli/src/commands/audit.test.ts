@@ -29,6 +29,7 @@ describe("runAuditList", () => {
 
   it("calls audit.list with the given limit and prints rows", async () => {
     const { client, calls } = createMockIpcClient([
+      {},
       [
         {
           id: 1,
@@ -40,8 +41,9 @@ describe("runAuditList", () => {
       ],
     ]);
     await runAuditList(client, 25);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ method: "audit.list", params: { limit: 25 } });
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toEqual({ method: "session.declareKind", params: { kind: "cli" } });
+    expect(calls[1]).toEqual({ method: "audit.list", params: { limit: 25 } });
     expect(out.stdout).toContain("Timestamp");
     expect(out.stdout).toContain("file.delete");
     expect(out.stdout).toContain("rejected");
@@ -50,6 +52,7 @@ describe("runAuditList", () => {
 
   it("lists a standing_approved row (the longest status) in an aligned column", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 2,
@@ -72,6 +75,7 @@ describe("runAuditList", () => {
 
   it("renders '—' when actionJson has no hitlRejectReason", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 1,
@@ -89,6 +93,7 @@ describe("runAuditList", () => {
 
   it("survives malformed actionJson without throwing", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 1,
@@ -105,6 +110,7 @@ describe("runAuditList", () => {
 
   it("renders '—' when actionJson parses to a JSON array (not an object)", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 1,
@@ -121,9 +127,9 @@ describe("runAuditList", () => {
   });
 
   it("renders an empty table when the rows list is empty", async () => {
-    const { client, calls } = createMockIpcClient([[]]);
+    const { client, calls } = createMockIpcClient([{}, []]);
     await runAuditList(client, 5);
-    expect(calls[0]).toEqual({ method: "audit.list", params: { limit: 5 } });
+    expect(calls[1]).toEqual({ method: "audit.list", params: { limit: 5 } });
     expect(out.stdout).toContain("Timestamp");
     expect(out.stdout).toContain("-".repeat(72));
   });
@@ -189,10 +195,10 @@ describe("runAuditExport", () => {
     const writeFile = async (p: string, data: string): Promise<void> => {
       writes.push({ path: p, data });
     };
-    const { client, calls } = createMockIpcClient([[{ id: 1 }, { id: 2 }]]);
+    const { client, calls } = createMockIpcClient([{}, [{ id: 1 }, { id: 2 }]]);
     const outPath = fakePath("out.json");
     await runAuditExport(client, outPath, writeFile);
-    expect(calls[0]).toEqual({ method: "audit.exportAll", params: {} });
+    expect(calls[1]).toEqual({ method: "audit.exportAll", params: {} });
     expect(writes).toHaveLength(1);
     expect(writes[0]?.path).toBe(outPath);
     expect(writes[0]?.data).toContain('"id": 1');
@@ -224,13 +230,13 @@ describe("runAudit (dispatcher)", () => {
   });
 
   it("dispatches the bare list path through withIpc with the default limit (50)", async () => {
-    const ipc = createMockIpcClient([[]]);
+    const ipc = createMockIpcClient([{}, []]);
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
     });
     await runAudit([]);
-    expect(ipc.calls[0]).toEqual({ method: "audit.list", params: { limit: 50 } });
+    expect(ipc.calls[1]).toEqual({ method: "audit.list", params: { limit: 50 } });
   });
 
   // A usable --limit is passed through; anything non-finite or non-positive falls back to 50.
@@ -239,13 +245,13 @@ describe("runAudit (dispatcher)", () => {
     ["an invalid (non-finite) value falls back to 50", "abc", 50],
     ["zero falls back to 50", "0", 50],
   ])("--limit in the bare list path: %s", async (_label, raw, limit) => {
-    const ipc = createMockIpcClient([[]]);
+    const ipc = createMockIpcClient([{}, []]);
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
     });
     await runAudit(["--limit", raw]);
-    expect(ipc.calls[0]).toEqual({ method: "audit.list", params: { limit } });
+    expect(ipc.calls[1]).toEqual({ method: "audit.list", params: { limit } });
   });
 
   it("throws the gateway-not-running error from the verify branch", async () => {
@@ -276,7 +282,7 @@ describe("runAudit (dispatcher)", () => {
 
   it("dispatches 'export' with a valid --output path through withIpc", async () => {
     const writes: { path: string; data: string }[] = [];
-    const ipc = createMockIpcClient([[{ id: 10 }]]);
+    const ipc = createMockIpcClient([{}, [{ id: 10 }]]);
     const outPath = fakePath("export.json");
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
@@ -299,7 +305,7 @@ describe("runAudit (dispatcher)", () => {
     } finally {
       (Bun as { write: unknown }).write = origWrite;
     }
-    expect(ipc.calls[0]).toEqual({ method: "audit.exportAll", params: {} });
+    expect(ipc.calls[1]).toEqual({ method: "audit.exportAll", params: {} });
     expect(writes[0]?.path).toBe(outPath);
     expect(out.stdout).toContain(`wrote 1 audit rows to ${outPath}`);
   });
@@ -329,6 +335,7 @@ describe("nimbus audit --json", () => {
 
   it("emits the audit.list rows as a parseable array with no table on stdout", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 1,
@@ -354,6 +361,7 @@ describe("nimbus audit --json", () => {
 
   it("keeps malformed actionJson verbatim instead of dropping the row", async () => {
     const { client } = createMockIpcClient([
+      {},
       [
         {
           id: 2,
@@ -370,14 +378,65 @@ describe("nimbus audit --json", () => {
   });
 
   it("is routed from the bare dispatcher path, honouring --limit alongside --json", async () => {
-    const ipc = createMockIpcClient([[]]);
+    const ipc = createMockIpcClient([{}, []]);
     setFixture({
       gatewayState: { socketPath: FAKE_SOCKET_PATH },
       ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
     });
     await runAudit(["--limit", "7", "--json"]);
 
-    expect(ipc.calls[0]).toEqual({ method: "audit.list", params: { limit: 7 } });
+    expect(ipc.calls[1]).toEqual({ method: "audit.list", params: { limit: 7 } });
     expect(parseStdout()).toEqual([]);
+  });
+});
+
+describe("I63: nimbus audit declares the cli kind before its payload reads", () => {
+  beforeEach(() => {
+    out.reset();
+  });
+  afterEach(() => {
+    clearFixture();
+  });
+
+  function wire(ipc: ReturnType<typeof createMockIpcClient>): void {
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+  }
+
+  it("nimbus audit declares cli before audit.list", async () => {
+    const ipc = createMockIpcClient([{ kind: "cli" }, []]);
+    wire(ipc);
+    await runAudit([]);
+    expect(ipc.calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "audit.list", params: { limit: 50 } },
+    ]);
+  });
+
+  it("nimbus audit export declares cli before audit.exportAll", async () => {
+    const ipc = createMockIpcClient([{ kind: "cli" }, [{ id: 1 }]]);
+    const writes: string[] = [];
+    const writeFile = async (p: string): Promise<void> => {
+      writes.push(p);
+    };
+    await runAuditExport(ipc.client, fakePath("export.json"), writeFile);
+    expect(ipc.calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "audit.exportAll", params: {} },
+    ]);
+    expect(writes).toEqual([fakePath("export.json")]);
+  });
+
+  it("a failed declaration does not stop the read", async () => {
+    const old = Object.assign(new Error("method not found"), { code: -32601 });
+    const list = createMockIpcClient([old, []]);
+    await runAuditList(list.client, 5);
+    expect(list.calls.map((c) => c.method)).toEqual(["session.declareKind", "audit.list"]);
+    const exp = createMockIpcClient([new Error("boom"), [{ id: 2 }]]);
+    await runAuditExport(exp.client, fakePath("x.json"), async () => {});
+    expect(exp.calls.map((c) => c.method)).toEqual(["session.declareKind", "audit.exportAll"]);
+    expect(out.stdout).toContain("wrote 1 audit rows");
   });
 });

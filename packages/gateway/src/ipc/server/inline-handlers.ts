@@ -444,18 +444,6 @@ export function rpcConsentRespond(ctx: ServerCtx, clientId: string, params: unkn
   return { ok: true };
 }
 
-export function rpcAuditList(ctx: ServerCtx, params: unknown): unknown {
-  const rec = asRecord(params);
-  let limit = 100;
-  if (rec !== undefined && typeof rec["limit"] === "number" && Number.isFinite(rec["limit"])) {
-    limit = Math.min(1000, Math.max(1, Math.floor(rec["limit"])));
-  }
-  if (ctx.options.localIndex === undefined) {
-    return [];
-  }
-  return ctx.options.localIndex.listAudit(limit);
-}
-
 export function dispatchEngineAskStream(
   ctx: ServerCtx,
   session: ClientSession,
