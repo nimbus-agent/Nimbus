@@ -22,6 +22,8 @@ export type HybridSearchOptions = {
   service?: string;
   itemType?: string;
   since?: number;
+  /** Inclusive upper bound on `item.modified_at`, the counterpart of `since`. */
+  until?: number;
   semantic?: boolean;
   bm25Weight?: number;
   vectorWeight?: number;

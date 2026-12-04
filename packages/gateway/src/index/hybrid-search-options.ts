@@ -15,6 +15,8 @@ export function buildHybridSearchOptions(
     readonly itemType?: string;
     readonly limit?: number;
     readonly atMs?: number;
+    readonly sinceMs?: number;
+    readonly untilMs?: number;
   },
   base: { readonly query: string; readonly embeddingModel: string; readonly contextChunks: number },
   dual: EmbeddingDualVectors,
@@ -31,6 +33,12 @@ export function buildHybridSearchOptions(
   }
   if (query.itemType !== undefined && query.itemType !== "") {
     opts.itemType = query.itemType;
+  }
+  if (query.sinceMs !== undefined) {
+    opts.since = query.sinceMs;
+  }
+  if (query.untilMs !== undefined) {
+    opts.until = query.untilMs;
   }
   if (query.atMs !== undefined) {
     opts.at = buildAtClause(db, query.atMs, "i");

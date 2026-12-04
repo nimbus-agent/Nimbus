@@ -87,6 +87,10 @@ export function loadBm25Hits(
     whereExtra += " AND i.modified_at >= ?";
     params.push(opts.since);
   }
+  if (opts.until !== undefined) {
+    whereExtra += " AND i.modified_at <= ?";
+    params.push(opts.until);
+  }
   if (opts.at !== undefined) {
     whereExtra += ` AND ${opts.at.sql}`;
     params.push(...opts.at.params);
@@ -115,16 +119,16 @@ export function loadBm25Hits(
 }
 
 /**
- * How many nearest chunks the vector arm asks for. Under `--at` the KNN top-k is fixed BEFORE the temporal
+ * How many nearest chunks the vector arm asks for. Under `--at` or a modified_at window the KNN top-k is fixed BEFORE the temporal
  * clause applies (vec0 cannot filter inside `MATCH`), so a later item could occupy a slot and starve an
  * admitted one: ask for the maximum k (500). The residual recall bound is stated in the docs: a query whose
  * nearest 500 chunks are all newer than T gets no vector hits (the keyword arm is exact).
  */
 export function vectorCandidateLimit(
   limit: number,
-  query: { readonly pointInTime: boolean },
+  query: { readonly pointInTime: boolean; readonly windowed: boolean },
 ): number {
-  return query.pointInTime ? 500 : Math.min(500, limit * 25);
+  return query.pointInTime || query.windowed ? 500 : Math.min(500, limit * 25);
 }
 
 export function runVectorSearch(
@@ -152,8 +156,14 @@ export function runVectorSearch(
     service?: string;
     itemType?: string;
     since?: number;
+    until?: number;
     at?: AtClause;
-  } = { limit: vectorCandidateLimit(limit, { pointInTime: opts.at !== undefined }) };
+  } = {
+    limit: vectorCandidateLimit(limit, {
+      pointInTime: opts.at !== undefined,
+      windowed: (opts.since !== undefined && opts.since > 0) || opts.until !== undefined,
+    }),
+  };
   if (opts.queryEmbedding !== undefined) {
     dualOpts.queryEmbedding384 = opts.queryEmbedding;
     dualOpts.model384 = opts.embeddingModel;
@@ -165,6 +175,7 @@ export function runVectorSearch(
   if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
   if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
   if (opts.since !== undefined && opts.since > 0) dualOpts.since = opts.since;
+  if (opts.until !== undefined) dualOpts.until = opts.until;
   if (opts.at !== undefined) dualOpts.at = opts.at;
   return vectorSearchChunksDual(db, dualOpts);
 }
