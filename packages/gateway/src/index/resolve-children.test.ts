@@ -70,7 +70,7 @@ describe("a pull request with review and comment children still resolves", () =>
 
   test("buildPrereviewBrief targets the pull request", () => {
     const { db, prId } = seeded();
-    const b = buildPrereviewBrief(db, PR, NOW, OWNER_PERSON_ID);
+    const b = buildPrereviewBrief(db, PR, NOW, [OWNER_PERSON_ID]);
     expect(b.target.itemId).toBe(prId);
     expect(b.target.number).toBe(7);
   });

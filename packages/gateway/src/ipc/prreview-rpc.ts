@@ -30,8 +30,8 @@ export class PrereviewRpcError extends Error {
 export interface PrereviewRpcCtx {
   readonly db: Database;
   readonly now: () => number;
-  /** The owner's person id (`prreview/prreview-owner.ts`); the brief quotes only that person's reviews. */
-  readonly resolveOwner: () => Promise<string | null>;
+  /** The owner's person ids (`prreview/prreview-owner.ts`); the brief quotes only their reviews. */
+  readonly resolveOwner: () => Promise<readonly string[]>;
 }
 
 export type PrereviewCaller = { readonly kind: ClientKind };

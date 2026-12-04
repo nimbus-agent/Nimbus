@@ -13,7 +13,7 @@ import {
   UnauthenticatedError,
 } from "../sync/types.ts";
 import { resolveGithubActorPersonId } from "./_lib/github/actor.ts";
-import { githubPrExternalId } from "./_lib/github/ids.ts";
+import { GITHUB_CURSOR_PREFIX, githubPrExternalId } from "./_lib/github/ids.ts";
 import {
   decodeGithubOpenPrs,
   encodeGithubOpenPrs,
@@ -46,7 +46,7 @@ import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "github";
-const CURSOR_PREFIX = "nimbus-ghub1:";
+const CURSOR_PREFIX = GITHUB_CURSOR_PREFIX;
 
 /** The resolved, VALID base of one sync/fetchOne call (the `ok: false` arm never reaches a request). */
 type GithubBase = ValidGithubBase;

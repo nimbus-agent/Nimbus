@@ -1,5 +1,8 @@
 import { reviewCommentExternalId } from "../../../index/review-comment-id.ts";
 
+/** The GitHub connector's sync-cursor prefix; the cursor's `login` is the authenticated user. */
+export const GITHUB_CURSOR_PREFIX = "nimbus-ghub1:";
+
 /**
  * GitHub item external ids shared by `github-sync.ts`, the events feed's review writer and the review pass.
  * A child id is its pull request's id plus a suffix, so a review fetched by both writers is one row.
