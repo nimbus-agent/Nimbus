@@ -75,11 +75,13 @@ export function readItemReviews(db: Database, id: string): unknown {
   if (row === null) return { found: false };
   const { externalId, ...pr } = row;
   const entry = (r: ReviewChildRow): Entry => toEntry(r, pr.service, externalId);
+  const reviews = listReviewRows(db, pr.service, pr.id);
   const comments = listCommentRows(db, pr.service, pr.id);
   return {
     found: true,
     pr,
-    reviews: listReviewRows(db, pr.service, pr.id).map(entry),
+    reviews: reviews.rows.map(entry),
+    reviewsTruncated: reviews.truncated,
     comments: comments.rows.map(entry),
     truncated: comments.truncated,
   };

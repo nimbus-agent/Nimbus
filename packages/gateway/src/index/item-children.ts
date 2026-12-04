@@ -60,17 +60,25 @@ const REVIEW_CHILD_COLUMNS = `id, type, url, COALESCE(body, body_preview) AS bod
   metadata, modified_at AS modifiedAt`;
 
 /**
- * The review and verdict children of a pull request: at most 100, oldest first. A comment-free read of
- * `item.parent_item_id`, scoped to the pull request's own service.
+ * The newest 100 `review` and `reviewer_state` children of a pull request, returned oldest first, and
+ * whether more exist (one extra row is read to know). The order and tie-break (`modified_at`, then `id`)
+ * match `listCommentRows`. A comment-free read of `item.parent_item_id`, scoped to the pull request's own
+ * service.
  */
-export function listReviewRows(db: Database, service: string, parentId: string): ReviewChildRow[] {
-  return db
+export function listReviewRows(
+  db: Database,
+  service: string,
+  parentId: string,
+): { rows: ReviewChildRow[]; truncated: boolean } {
+  const newest = db
     .query<ReviewChildRow, [string, string, number]>(
       `SELECT ${REVIEW_CHILD_COLUMNS} FROM item
         WHERE parent_item_id = ? AND service = ? AND type IN ('review', 'reviewer_state')
-        ORDER BY modified_at ASC, id ASC LIMIT ?`,
+        ORDER BY modified_at DESC, id DESC LIMIT ?`,
     )
-    .all(parentId, service, REVIEWS_READ_LIMIT);
+    .all(parentId, service, REVIEWS_READ_LIMIT + 1);
+  const truncated = newest.length > REVIEWS_READ_LIMIT;
+  return { rows: newest.slice(0, REVIEWS_READ_LIMIT).reverse(), truncated };
 }
 
 /**
