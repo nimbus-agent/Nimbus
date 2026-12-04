@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { resolveItemByUrl } from "../../../index/resolve-by-url.ts";
 import { createGitlabSyncable } from "../../gitlab-sync.ts";
 import {
   child,
@@ -15,6 +16,7 @@ import {
   route,
   setup,
 } from "./__fixtures__/review-pass-harness.ts";
+import { upsertFromMergeRequestEvent } from "./events.ts";
 
 /**
  * The GitLab review pass's malformed-payload, ordering and paging edges (Phase 8.5 slice 3), split from
@@ -89,6 +91,69 @@ describe("the GitLab review pass: the open-MR list", () => {
       action: "opened",
       opened_at_ms: Date.parse("2026-11-01T00:00:00Z"),
     });
+  });
+});
+
+describe("the GitLab review pass: the stored browser URL", () => {
+  const BROWSER = "https://gitlab.com/g/p/-/merge_requests/9";
+  const canonicalOf = (db: ReturnType<typeof setup>["db"]): unknown =>
+    (
+      db
+        .query("SELECT canonical_url FROM item WHERE service = 'gitlab' AND external_id = 'g/p!9'")
+        .get() as { canonical_url: unknown } | null
+    )?.canonical_url;
+
+  test.each([
+    ["with web_url", mrHit(9)],
+    ["without web_url", { ...mrHit(9), web_url: undefined }],
+    ["with a non-string web_url", { ...mrHit(9), web_url: 42 }],
+    [
+      "with a web_url that is not its own browser URL",
+      { ...mrHit(9), web_url: "https://evil.example/x" },
+    ],
+  ])(
+    "a stored MR re-listed %s keeps its canonical URL and resolves by its browser URL",
+    async (_n, hit) => {
+      const { db, ctx } = setup();
+      // A fetch-by-URL wrote the row under the browser URL (`gitlab-sync.ts` `fetchOne` passes `webUrl`).
+      upsertFromMergeRequestEvent({
+        ctx,
+        pathWithNamespace: "g/p",
+        iid: 9,
+        title: "mr 9",
+        actionName: "opened",
+        createdAt: "2026-11-01T00:00:00Z",
+        now: Date.now(),
+        webOrigin: "https://gitlab.com",
+        authorUsername: undefined,
+        authorName: undefined,
+        webUrl: BROWSER,
+      });
+      expect(canonicalOf(db)).toBe(BROWSER);
+      route([hit as Record<string, unknown>]);
+      await sync(ctx, cursor());
+      expect(visited()).toEqual([9]);
+      expect(canonicalOf(db)).toBe(BROWSER);
+      const found = resolveItemByUrl(db, BROWSER);
+      expect(found.found ? found.item.id : null).toBe(child(db, "g/p!9")?.id ?? "missing");
+    },
+  );
+
+  test("a re-list with its own web_url refreshes the stored row", async () => {
+    const { db, ctx } = setup();
+    route([{ ...mrHit(9), title: "renamed" }]);
+    await sync(ctx, cursor());
+    expect(canonicalOf(db)).toBe(BROWSER);
+    expect(
+      db.query("SELECT title FROM item WHERE service = 'gitlab' AND external_id = 'g/p!9'").get(),
+    ).toEqual({ title: "renamed" });
+  });
+
+  test("a new MR listed without web_url is still written, under the constructed URL", async () => {
+    const { db, ctx } = setup();
+    route([{ ...mrHit(9), web_url: undefined }]);
+    await sync(ctx, cursor());
+    expect(canonicalOf(db)).toBe("https://gitlab.com/g%2Fp/-/merge_requests/9");
   });
 });
 

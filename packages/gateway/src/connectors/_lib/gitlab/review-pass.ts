@@ -110,7 +110,20 @@ function nextLink(res: Response, current: string): string | null {
 
 type Fetched = { items: Record<string, unknown>[]; complete: boolean };
 
-/** Lists the owner's open merge requests (one page, one token) and upserts each as a `pr` row. */
+/**
+ * The list entry's `web_url`, only when it is exactly the unencoded browser URL the pass would build from the
+ * configured origin and the entry's own reference. `events.ts` warns that a remote-supplied URL could otherwise
+ * mint a row at an arbitrary resolve key; one that differs is treated as absent.
+ */
+function listedWebUrl(mr: Record<string, unknown>, webOrigin: string, open: GitlabOpenMr) {
+  const raw = stringField(mr, "web_url");
+  return raw === `${webOrigin}/${open.path}/-/merge_requests/${String(open.iid)}` ? raw : undefined;
+}
+
+/**
+ * Lists the owner's open merge requests (one page, one token) and upserts each as a `pr` row, under the list's
+ * own `web_url` so the stored browser URL (and the resolve key derived from it) survives the refresh.
+ */
 async function listOpenMrs(
   ctx: SyncContext,
   pat: string,
@@ -125,6 +138,11 @@ async function listOpenMrs(
   const now = Date.now();
   ctx.writeBatch(() => {
     for (const { rec: mr, open } of listed) {
+      const webUrl = listedWebUrl(mr, webOrigin, open);
+      // Without the list's own browser URL the write would store the constructed fallback as the canonical URL
+      // and overwrite a stored row's resolve key, so `items.resolve` by the browser URL would stop finding it.
+      // A stored row then stands as it is; only a new one is written with the fallback.
+      if (webUrl === undefined && ctx.itemExists(gitlabMrItemId(open))) continue;
       const author = asRecord(mr["author"]);
       upsertFromMergeRequestEvent({
         ctx,
@@ -135,6 +153,7 @@ async function listOpenMrs(
         createdAt: stringField(mr, "updated_at") ?? stringField(mr, "created_at"),
         now,
         webOrigin,
+        ...(webUrl === undefined ? {} : { webUrl }),
         authorUsername: author === undefined ? undefined : stringField(author, "username"),
         authorName: author === undefined ? undefined : stringField(author, "name"),
         mr: {
