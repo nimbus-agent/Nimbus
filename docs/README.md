@@ -1033,7 +1033,7 @@ Architecture is stabilizing; not all interfaces are frozen.
 3. Check issues tagged `good first issue`.
 4. Open a discussion before large PRs.
 
-**Adding a connector is the easiest way in.** First-party connectors live in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers); write one by following its [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). [`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) cannot generate one there yet: by default it still writes the layout this repository had before the connectors moved, `packages/mcp-connectors/<name>/`, and its relative imports do not resolve in the connectors repository. See [Contributing](./CONTRIBUTING.md#adding-a-new-mcp-connector).
+**Adding a connector is the easiest way in.** First-party connectors live in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers); write one by following its [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). [`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) 0.14.0 and later generates one there from a JSON spec: run it inside a nimbus-mcp-servers checkout, and apply the edits it prints. See [Contributing](./CONTRIBUTING.md#adding-a-new-mcp-connector).
 
 For workflow, verification commands, and PR expectations, see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Community standards are in [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
 
