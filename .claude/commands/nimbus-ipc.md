@@ -516,7 +516,7 @@ The append-only, BLAKE3-chained egress ledger — invariant `I29` / static `D22`
 | `egress.proveWindow` | request | Rows + completeness tier for `nimbus prove` (read; renderer-exposed) |
 | `egress.prune` | request | Sole mutation: HITL-gated continuing tombstone (I2). **CLI-only** |
 
-`egress.appended` is a `gateway.event` kind, not a method: `{ headId, rowCount }` (the newest committed row's `id` and the ledger's row count, nothing else), broadcast to every local connection after rows commit, coalesced to at most one per 250 ms (Phase 8.5, I29). Not carried over LAN; a client reads the new rows with `egress.list`.
+`egress.appended` is a `gateway.event` kind, not a method: `{ headId, rowCount }` (the newest committed row's `id` and the ledger's row count, nothing else), broadcast to every local connection after rows commit, coalesced to at most one per 250 ms (Phase 8.5, I29). Not carried over LAN; a client reads the new rows with `egress.list` (`since` is a timestamp, so it detects a missed row by an id gap above its previous maximum, or its largest id staying below `headId`, then re-reads with an earlier `since`).
 
 ---
 

@@ -107,7 +107,7 @@ This is unchanged `egress.list`, and the spec records the protocol so the client
 2. Keep the largest row `id` held and its `timestamp`.
 3. On a tick whose `headId` is greater than the largest id held, call `egress.list { since: <that timestamp> }` and drop rows whose `id` is not greater than the largest held (`since` is inclusive, so the boundary row comes back).
 4. If the page is full (the default `limit` is 1000), repeat from the new largest row.
-5. If the largest id held is still below `headId` after the pages run out, a row was stamped earlier than its predecessor (see Stated bounds): re-read a wider window, or the whole ledger.
+5. If the ids above the previous maximum have a gap, or the largest id held is still below `headId` after the pages run out, a row was stamped earlier than its predecessor (see Stated bounds): re-read with an earlier `since`, or the whole ledger. Ids of committed rows are contiguous (AUTOINCREMENT; a rolled-back insert's sequence rolls back with it), except across a prune, which a lower `rowCount` already signals.
 
 A `rowCount` lower than the count held means a prune ran; the client re-reads.
 
@@ -146,10 +146,10 @@ No new invariant and no static rule: the slice adds no trust boundary and no wri
 ## Stated bounds
 
 - **Local connections only.** A paired LAN peer gets no tick and keeps polling.
-- **No backlog.** A tick missed while disconnected is gone; `egress.head` on reconnect is the catch-up.
+- **No backlog.** A tick missed while disconnected is gone; `egress.list` (or `egress.head`'s count) on reconnect is the catch-up.
 - **Up to 250 ms late,** and several appends can share one tick.
 - **Committed, not fsynced.** The ledger runs WAL with `synchronous = NORMAL`, so a power loss in the instant after a commit can lose a row that a tick already announced. The tick promises what the ledger promises.
-- **`since` is a timestamp.** A row stamped earlier than its predecessor (a wall-clock step back) can fall outside a client's `since` window; the client detects it when the largest id it holds stays below `headId`.
+- **`since` is a timestamp.** A row stamped earlier than its predecessor (a wall-clock step back) can fall outside a client's `since` window; the client detects it by a gap in the ids above its previous maximum, or its largest id staying below `headId` (ids of committed rows are contiguous except across a prune, which a lower `rowCount` already signals); it then re-reads with an earlier `since`, or a full `egress.list`. A row stamped earlier than the held maximum can be missed with the largest id equal to `headId` (held id 10 at ts 100, row 11 at ts 90, row 12 at ts 101: `since: 100` returns only row 12), so the largest id alone is not enough.
 - **A tick per committed change of head, not per row.** A prune that deletes rows and appends its tombstone is one tick, with a lower `rowCount`.
 - **Every local session sees every tick,** including clients that never asked, as for every other `gateway.event`. Each tick costs one indexed read and one `COUNT(*)` of the ledger, at most four times a second, and only while rows are being appended.
 - The typed client handler ships separately, in `nimbus-client`.

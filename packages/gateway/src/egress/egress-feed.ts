@@ -87,7 +87,8 @@ function flush(f: BoundFeed): void {
 
 /**
  * Bind the feed to the gateway's own database. Reads the baseline head now, so the first tick is
- * for a genuinely new row. A second bind replaces the first. Returns an unbind.
+ * for a genuinely new row. It expects the ledger schema to exist (migrations run first), since the
+ * baseline is read at bind. A second bind replaces the first. Returns an unbind.
  */
 export function bindEgressFeed(
   db: Database,

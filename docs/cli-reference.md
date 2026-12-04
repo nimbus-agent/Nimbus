@@ -2044,7 +2044,7 @@ sources = ["pagerduty"]  # whose incident records may be pushed; [] pushes nothi
 
 ### `nimbus tail`
 
-Follow the gateway's operational event stream live: connector health transitions, watcher fires, sync completions, extension mutations, HITL prompts/resolutions and pushed on-call briefs — the categories a running gateway can tell a connected client about outside a direct IPC call.
+Follow the gateway's operational event stream live: connector health transitions, watcher fires, sync completions, extension mutations, HITL prompts/resolutions and pushed on-call briefs, composed briefings, incident records and egress-ledger commits — the categories a running gateway can tell a connected client about outside a direct IPC call.
 
 ```bash
 nimbus tail
@@ -2063,7 +2063,7 @@ On start it writes `Following gateway events (Ctrl-C to stop)…` to **stderr** 
 
 **`nimbus tail` is follow-only** — the same contract as `tail -f -n 0`. It shows only what happens *from the moment it connects*; there is no backfill of events that occurred before it started, and nothing it prints is persisted anywhere. Reaching for it after the fact (e.g. "what happened to that sync ten minutes ago?") will not work — that history exists only if some other subsystem records it (the egress ledger, `nimbus audit`), not here.
 
-**Deliberately excluded: per-item sync progress.** Every event on this stream is a `broadcastNotification` fan-out to *every* connected client, so a connector mid-sync emitting one event per item would flood every open `nimbus tail`, every desktop window and every other IPC client at once. The six categories above are the coarse-grained, operationally relevant subset; item-level detail stays out of the broadcast surface entirely.
+**Deliberately excluded: per-item sync progress.** Every event on this stream is a `broadcastNotification` fan-out to *every* connected client, so a connector mid-sync emitting one event per item would flood every open `nimbus tail`, every desktop window and every other IPC client at once. The categories above are the coarse-grained, operationally relevant subset; item-level detail stays out of the broadcast surface entirely.
 
 **Extension events can carry an empty `extensionId`.** On an `extension.stateChanged` event whose `action` is `"update"`, an `extensionId` of `""` does not name an extension — it means the originating `extension.update` request named no target at all. The gateway emits the event anyway rather than throwing on malformed input, so a blank id on an `update` action is a request-shape signal, not an id to look up.
 
