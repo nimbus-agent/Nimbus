@@ -516,6 +516,8 @@ The append-only, BLAKE3-chained egress ledger — invariant `I29` / static `D22`
 | `egress.proveWindow` | request | Rows + completeness tier for `nimbus prove` (read; renderer-exposed) |
 | `egress.prune` | request | Sole mutation: HITL-gated continuing tombstone (I2). **CLI-only** |
 
+`egress.appended` is a `gateway.event` kind, not a method: `{ headId, rowCount }` (the newest committed row's `id` and the ledger's row count, nothing else), broadcast to every local connection after rows commit, coalesced to at most one per 250 ms (Phase 8.5, I29). Not carried over LAN; a client reads the new rows with `egress.list` (`since` is a timestamp, so it detects a missed row by an id gap above its previous maximum, or its largest id staying below `headId`, then re-reads with an earlier `since`).
+
 ---
 
 ### `clip.*` — Web clipper (Phase 6 / Slice 9)
@@ -579,7 +581,7 @@ file is the authority for its method set.
 
 **`gateway.event`** is the single notification envelope behind `nimbus tail`: `{ kind, ts, payload }`,
 where `kind` is one of `watcher.fired`, `sync.completed`, `extension.stateChanged`, `hitl.requested`,
-`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding` and `incident.updateDrafted` (`GatewayEventKind` in `ipc/gateway-events.ts`).
+`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding`, `incident.updateDrafted` and `egress.appended` (`GatewayEventKind` in `ipc/gateway-events.ts`).
 `connector.healthChanged` keeps its own method name because the Tauri bridge matches on names. The
 two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt.
 
