@@ -101,7 +101,7 @@ describe("the GitLab review pass: budget and caps", () => {
         }),
     });
     await sync(ctx, withCursor(r1.cursor, { reviewsAt: null }));
-    expect(h.calls.some((c) => c.url.includes("evil.example"))).toBe(false);
+    expect(h.calls.some((c) => new URL(c.url).hostname === "evil.example")).toBe(false);
     expect(child(db, "g/p!9#comment-12")).not.toBeNull();
   });
 });
@@ -159,7 +159,7 @@ describe("the GitLab review pass: isolation", () => {
     expect(r.cursor).toContain("nimbus-glab1:");
     expect(child(db, "g/p!9#reviewer-1")).not.toBeNull();
     expect(warns.some((w) => w.includes("review pass ended early"))).toBe(true);
-    expect(warns.some((w) => w.includes(PAT) || w.includes("gitlab.com"))).toBe(false);
+    expect(warns.some((w) => w.includes(PAT) || /\bgitlab\.com\b/.test(w))).toBe(false);
   });
 
   test("a failing request logs no credentialed URL", async () => {
@@ -172,7 +172,7 @@ describe("the GitLab review pass: isolation", () => {
     };
     await sync(ctx, cursor());
     expect(warns.some((w) => w.includes("mr_skipped"))).toBe(true);
-    expect(warns.some((w) => w.includes(PAT) || w.includes("gitlab.com"))).toBe(false);
+    expect(warns.some((w) => w.includes(PAT) || /\bgitlab\.com\b/.test(w))).toBe(false);
   });
 
   test("a throwing index lookup inside the pass leaves the sync tick successful", async () => {

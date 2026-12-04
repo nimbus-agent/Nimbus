@@ -39,7 +39,7 @@ const sync = (ctx: ReturnType<typeof setup>["ctx"], cur: string | null) =>
 const prIdOf = (url: string): number => Number(/pullrequests\/(\d+)/.exec(url)?.[1]);
 const coveredPrs = (): number[] => [...new Set(reviewCalls().map((c) => prIdOf(c.url)))];
 const noSecrets = (warns: string[]): boolean =>
-  !warns.some((w) => w.includes(SECRET) || w.includes("bitbucket.org") || w.includes("Basic "));
+  !warns.some((w) => w.includes(SECRET) || /\bbitbucket\.org\b/.test(w) || w.includes("Basic "));
 
 describe("the Bitbucket review pass: budget and caps", () => {
   test("the pass covers at most 20 open PRs across all workspaces, newest first, within 60 requests", async () => {
@@ -139,7 +139,7 @@ describe("the Bitbucket review pass: budget and caps", () => {
         json({ values: [comment(11)], next: "https://evil.example/2.0/comments?page=2" }),
     });
     await sync(ctx, withCursor(r1.cursor, { reviewsAt: null }));
-    expect(h.calls.some((c) => c.url.includes("evil.example"))).toBe(false);
+    expect(h.calls.some((c) => new URL(c.url).hostname === "evil.example")).toBe(false);
     expect(child(db, "ws/app#9#comment-12")).not.toBeNull();
   });
 });

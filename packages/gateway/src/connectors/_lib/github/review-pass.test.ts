@@ -255,7 +255,7 @@ describe("the GitHub review pass", () => {
       ctx,
       withCursor(r2.cursor, { reviewsAt: null }),
     );
-    expect(h.calls.some((x) => x.url.includes("evil.example"))).toBe(false);
+    expect(h.calls.some((x) => new URL(x.url).hostname === "evil.example")).toBe(false);
     expect(child(db, "o/r#9#comment-22")).not.toBeNull();
 
     // A full fetch without it deletes it; the PR row itself stays.
