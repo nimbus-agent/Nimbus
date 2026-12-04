@@ -7,7 +7,7 @@ import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { isVecLoaded, tryLoadSqliteVec } from "../index/sqlite-vec-load.ts";
 import { hybridSearch } from "./hybrid.ts";
-import { loadBm25Hits, vectorCandidateLimit } from "./hybrid-internal.ts";
+import { loadBm25Hits, runVectorSearch, vectorCandidateLimit } from "./hybrid-internal.ts";
 import { buildVectorChunkQuery, vectorSearchChunks } from "./vec-store.ts";
 
 function vecAvailable(): boolean {
@@ -130,6 +130,9 @@ describe("buildVectorChunkQuery with a window", () => {
     const q = buildVectorChunkQuery({ queryEmbedding: QUERY, model: "m", limit: 5, service: "g" });
     expect(q.sql).not.toContain("modified_at");
     expect(q.params.length).toBe(4);
+  });
+
+  test("since: 0 is a bound: one >= term, its 0 param after the service param", () => {
     const zero = buildVectorChunkQuery({
       queryEmbedding: QUERY,
       model: "m",
@@ -137,8 +140,8 @@ describe("buildVectorChunkQuery with a window", () => {
       service: "g",
       since: 0,
     });
-    expect(zero.sql).toBe(q.sql);
-    expect(zero.params).toEqual(q.params);
+    expect(zero.sql).toContain("AND i.modified_at >= ?");
+    expect(zero.params.slice(2)).toEqual(["m", "g", 0]);
   });
 });
 
@@ -208,6 +211,23 @@ describe("vectorCandidateLimit and buildHybridSearchOptions", () => {
     expect(vectorCandidateLimit(1, { pointInTime: true, windowed: false })).toBe(500);
   });
 
+  test("sinceMs: 0 counts as windowed: the vector arm asks for the full 500 candidates", () => {
+    const seen: unknown[][] = [];
+    const fake = {
+      query: () => ({
+        all: (...params: unknown[]) => {
+          seen.push(params);
+          return [];
+        },
+      }),
+    } as unknown as Database;
+    const opts = { ...base, semantic: true, queryEmbedding: QUERY };
+    runVectorSearch(fake, opts, 10, undefined, "payment");
+    runVectorSearch(fake, { ...opts, since: 0 }, 10, undefined, "payment");
+    expect(seen.map((p) => p[1])).toEqual([250, 500]);
+    expect(seen[1]?.slice(2)).toEqual(["m", 0]);
+  });
+
   test("buildHybridSearchOptions maps sinceMs and untilMs to since and until, and sets neither when absent", () => {
     const db = new Database(":memory:");
     const b = { query: "q", embeddingModel: "m", contextChunks: 2 };
@@ -215,9 +235,67 @@ describe("vectorCandidateLimit and buildHybridSearchOptions", () => {
     const withWin = buildHybridSearchOptions(db, { sinceMs: 5, untilMs: 9 }, b, dual);
     expect(withWin.since).toBe(5);
     expect(withWin.until).toBe(9);
+    expect(buildHybridSearchOptions(db, { sinceMs: 0 }, b, dual).since).toBe(0);
     const none = buildHybridSearchOptions(db, {}, b, dual);
     expect("since" in none).toBe(false);
     expect("until" in none).toBe(false);
+    db.close();
+  });
+});
+
+describe("sinceMs: 0 and a pre-1970 modified_at", () => {
+  const PRE_1970 = -86_400_000;
+  const dual384 = { vec384: QUERY, vec1536: null, model1536: null } as never;
+  const noVec = { vec384: null, vec1536: null, model1536: null } as never;
+  const b = { query: "payment", embeddingModel: "local:minilm", contextChunks: 0 };
+
+  function seedEdge(db: Database, withVectors: boolean): void {
+    if (withVectors) {
+      tryLoadSqliteVec(db);
+      runIndexedSchemaMigrations(db, CURRENT_SCHEMA_VERSION);
+    } else {
+      LocalIndex.ensureSchema(db);
+    }
+    const rows: Array<[string, number]> = [
+      ["relic", PRE_1970],
+      ["fresh", 1000],
+    ];
+    rows.forEach(([ext, at], i) => {
+      put(db, ext, `payment ${ext}`, at);
+      if (!withVectors) return;
+      db.run("INSERT INTO vec_items_384 (rowid, embedding) VALUES (?, vec_f32(?))", [i + 1, QUERY]);
+      db.run(
+        `INSERT INTO embedding_chunk (item_id, chunk_index, chunk_text, vec_rowid, model, dims, embedded_at)
+         VALUES (?, 0, 'c', ?, 'local:minilm', 384, 1)`,
+        [`github:${ext}`, i + 1],
+      );
+    });
+  }
+
+  test("the keyword-only path and the hybrid BM25 arm agree: both exclude the item", () => {
+    const db = new Database(":memory:");
+    seedEdge(db, false);
+    const keyword = new LocalIndex(db).searchRanked({ name: "payment", limit: 10, sinceMs: 0 });
+    expect(keyword.map((r) => r.modifiedAt)).toEqual([1000]);
+    const hybrid = hybridSearch(db, {
+      ...buildHybridSearchOptions(db, { sinceMs: 0 }, b, noVec),
+      semantic: false,
+    });
+    expect(hybrid.map((r) => r.item.modified_at)).toEqual([1000]);
+    db.close();
+  });
+
+  test.skipIf(!VEC_AVAILABLE)("the hybrid vector arm excludes it too", () => {
+    const db = new Database(":memory:");
+    seedEdge(db, true);
+    const vecOnly = { ...b, query: "zzzunmatched" };
+    const unbounded = hybridSearch(db, buildHybridSearchOptions(db, {}, vecOnly, dual384));
+    expect(unbounded).toHaveLength(2);
+    const windowed = hybridSearch(
+      db,
+      buildHybridSearchOptions(db, { sinceMs: 0 }, vecOnly, dual384),
+    );
+    expect(windowed.map((r) => r.item.modified_at)).toEqual([1000]);
     db.close();
   });
 });

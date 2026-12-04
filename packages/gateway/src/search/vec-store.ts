@@ -103,7 +103,7 @@ export function buildVectorChunkQuery(options: VectorSearchChunkOptions): {
     sql += ` AND i.type = ?`;
     params.push(options.itemType);
   }
-  if (options.since !== undefined && options.since > 0) {
+  if (options.since !== undefined) {
     sql += ` AND i.modified_at >= ?`;
     params.push(options.since);
   }

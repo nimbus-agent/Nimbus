@@ -21,6 +21,10 @@ export type HybridSearchOptions = {
   limit: number;
   service?: string;
   itemType?: string;
+  /**
+   * Inclusive lower bound on `item.modified_at`. Any defined value bounds, 0 and negatives included:
+   * a pre-1970 filesystem mtime is stored negative, and the keyword-only path binds 0 as well.
+   */
   since?: number;
   /** Inclusive upper bound on `item.modified_at`, the counterpart of `since`. */
   until?: number;

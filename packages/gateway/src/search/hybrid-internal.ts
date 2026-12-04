@@ -82,7 +82,7 @@ export function loadBm25Hits(
     whereExtra += " AND i.type = ?";
     params.push(opts.itemType);
   }
-  if (opts.since !== undefined && opts.since > 0) {
+  if (opts.since !== undefined) {
     whereExtra += " AND i.modified_at >= ?";
     params.push(opts.since);
   }
@@ -131,7 +131,7 @@ export function vectorCandidateLimit(
 }
 
 function hasWindow(opts: HybridSearchOptions): boolean {
-  return (opts.since !== undefined && opts.since > 0) || opts.until !== undefined;
+  return opts.since !== undefined || opts.until !== undefined;
 }
 
 /** The scope filters of the vector arm: service, type, the modified_at window and the `--at` clause. */
@@ -142,7 +142,7 @@ function applyVectorFilters(
 ): void {
   if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
   if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
-  if (opts.since !== undefined && opts.since > 0) dualOpts.since = opts.since;
+  if (opts.since !== undefined) dualOpts.since = opts.since;
   if (opts.until !== undefined) dualOpts.until = opts.until;
   if (opts.at !== undefined) dualOpts.at = opts.at;
 }
