@@ -14,6 +14,7 @@ import {
   PrereviewError,
   type PrereviewMissReason,
 } from "../../prreview/prreview-build.ts";
+import { resolvePrereviewOwner } from "../../prreview/prreview-owner.ts";
 import { ROUTE_KEY_PREREVIEW } from "../http-route-auth.ts";
 import { json, notFound, requireScopedSurface } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
@@ -49,8 +50,10 @@ export async function handlePrereviewRead(
     return json({ error: "invalid_request", detail: "url must be a non-empty string" }, 400);
   }
   const nowMs = opts.nowMs?.() ?? Date.now();
+  // The brief quotes the owner's own reviews only; `prreview.run` resolves the owner the same way.
+  const owner = await resolvePrereviewOwner(db, opts.configDir);
   try {
-    const brief = buildPrereviewBrief(db, url, nowMs);
+    const brief = buildPrereviewBrief(db, url, nowMs, owner);
     return json({ markdown: `${renderPrereview(brief)}\n`, brief });
   } catch (e) {
     if (e instanceof PrereviewError) {

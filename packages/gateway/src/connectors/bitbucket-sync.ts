@@ -1,7 +1,6 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { PR_FILES_PAGE_SIZE, runPrFilePass } from "../prfiles/pr-file-fetch.ts";
 import { mapBitbucketPrFiles } from "../prfiles/pr-file-mapping.ts";
-import { plainTextFromHtml } from "../string/html-plain-text.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
@@ -12,12 +11,22 @@ import {
   type SyncResult,
   syncNoopResult,
 } from "../sync/types.ts";
+import {
+  type BitbucketReviewCursor,
+  decodeBitbucketReviewCursor,
+  encodeBitbucketReviewCursor,
+} from "./_lib/bitbucket/cursor.ts";
+import { bitbucketPrExternalId, upsertFromPullRequest } from "./_lib/bitbucket/pr-upsert.ts";
+import { runBitbucketReviewPass } from "./_lib/bitbucket/review-pass.ts";
+import { snapshotIntervalMs } from "./_lib/work-snapshot-run.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { readBitbucketCredential } from "./bitbucket-credential.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { buildPrMetadata, canonicalEpochMs, normalizeBitbucketPrState } from "./pr-meta.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
+
+// Re-exported: the PR metadata contract tests import it from here.
+export { bitbucketPrMetadata } from "./_lib/bitbucket/pr-upsert.ts";
 
 const SERVICE_ID = "bitbucket";
 const CURSOR_PREFIX = "nimbus-bbkt1:";
@@ -34,10 +43,16 @@ type BitbucketCursorV1 = {
   activeRepo: string | null;
   prNext: string | null;
   repositoryPagesExhausted: boolean;
+  /** The review pass's own fields (`_lib/bitbucket/review-pass.ts`); kept apart from the phase machine. */
+  review?: BitbucketReviewCursor;
 };
 
-function encodeCursor(c: BitbucketCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
+function encodeCursor(c: BitbucketCursorV1, review: BitbucketReviewCursor): string {
+  const { review: _carried, ...phase } = c;
+  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
+    ...phase,
+    ...encodeBitbucketReviewCursor(review),
+  });
 }
 
 function decodeCursor(raw: string | null): BitbucketCursorV1 | null {
@@ -69,154 +84,12 @@ function decodeCursor(raw: string | null): BitbucketCursorV1 | null {
     activeRepo: typeof activeRepo === "string" ? activeRepo : null,
     prNext: typeof prNext === "string" ? prNext : null,
     repositoryPagesExhausted,
+    review: decodeBitbucketReviewCursor(rec),
   };
-}
-
-function htmlHref(rec: Record<string, unknown>): string | null {
-  const links = asRecord(rec["links"]);
-  if (links === undefined) {
-    return null;
-  }
-  const html = asRecord(links["html"]);
-  if (html === undefined) {
-    return null;
-  }
-  return stringField(html, "href") ?? null;
 }
 
 function maxIso(a: string, b: string): string {
   return a > b ? a : b;
-}
-
-function normalizeBitbucketUserUuid(raw: string): string {
-  return raw
-    .replaceAll(/^\{|\}$/g, "")
-    .trim()
-    .toLowerCase();
-}
-
-/**
- * The `<repoFull>#<id>` external-id shape shared by `upsertFromPullRequest` and `fetchOne`. Both
- * MUST derive this from the same source — the API response's own `id` field — so the id
- * `fetchOne` returns can never diverge from the id the row was actually written under (e.g. a
- * caller URL's `/pull-requests/007` vs. the API's normalized `id: 7`).
- */
-function bitbucketPrExternalId(repoFull: string, id: number): string {
-  return `${repoFull}#${String(id)}`;
-}
-
-function prSourceBranch(pr: Record<string, unknown>): string | undefined {
-  const branch = asRecord(asRecord(pr["source"])?.["branch"]);
-  return branch === undefined ? undefined : stringField(branch, "name");
-}
-
-/**
- * The full `pr` metadata for one Bitbucket pull request. Bitbucket's PR resource carries no merge
- * timestamp (`updated_on` is the last change of any kind, not the merge), so `merged_at` is never
- * written and readers disclose Bitbucket where they need it (PR A2).
- */
-export function bitbucketPrMetadata(
-  repoFull: string,
-  pr: Record<string, unknown>,
-  authorDisplayName: string | undefined,
-): Record<string, unknown> {
-  const rawState = stringField(pr, "state");
-  return buildPrMetadata(
-    { id: numberField(pr, "id"), author: authorDisplayName },
-    {
-      state: normalizeBitbucketPrState(rawState),
-      stateRaw: rawState,
-      openedAtMs: canonicalEpochMs(stringField(pr, "created_on")),
-      repo: repoFull,
-      number: numberField(pr, "id"),
-      branch: prSourceBranch(pr),
-    },
-  );
-}
-
-/**
- * The upsert replaces the whole metadata object, so a response with no `source.branch` would erase
- * the branch already indexed. Carry it forward, as GitLab's rows do.
- */
-// lane-census: scope=pr service=bitbucket
-function withStoredBranch(
-  ctx: SyncContext,
-  externalId: string,
-  meta: Record<string, unknown>,
-): Record<string, unknown> {
-  if (meta["branch"] !== undefined) {
-    return meta;
-  }
-  const json = ctx.itemMetadata(itemPrimaryKey(SERVICE_ID, externalId));
-  if (json === null) {
-    return meta;
-  }
-  let stored: unknown;
-  try {
-    stored = JSON.parse(json) as unknown;
-  } catch {
-    return meta;
-  }
-  const branch = asRecord(stored)?.["branch"];
-  return typeof branch === "string" && branch !== "" ? { ...meta, branch } : meta;
-}
-
-function upsertFromPullRequest(
-  ctx: SyncContext,
-  repoFull: string,
-  pr: Record<string, unknown>,
-  now: number,
-  /**
-   * The exact, unencoded browser URL a caller is fetching-one-by, when there is one. Used
-   * VERBATIM for both `url` and `canonicalUrl` in place of the API's own `links.html.href` —
-   * mirrors `_lib/gitlab/events.ts`'s `GitlabEventUpsertFields.webUrl` exactly.
-   *
-   * MUST be sourced from the CALLER's own URL, never from anything the API response says: the
-   * response's `links.html.href` can legitimately differ from the caller's URL after a repo
-   * rename, or be absent entirely, either of which would otherwise leave `resolve_key` wrong or
-   * NULL. The periodic sync has no caller URL, so `webUrl` stays undefined there and its rows
-   * are byte-identical to before this fix.
-   */
-  webUrl?: string,
-): boolean {
-  const id = numberField(pr, "id");
-  if (id === undefined) {
-    return false;
-  }
-  const title = stringField(pr, "title") ?? `PR #${String(id)}`;
-  const desc = stringField(pr, "description") ?? "";
-  const updatedOn = stringField(pr, "updated_on");
-  const modified = updatedOn === undefined ? now : Date.parse(updatedOn);
-  const url = webUrl ?? htmlHref(pr);
-  const author = asRecord(pr["author"]);
-  const displayName = author === undefined ? undefined : stringField(author, "display_name");
-  const uuidRaw = author === undefined ? undefined : stringField(author, "uuid");
-  const bbUuid =
-    uuidRaw !== undefined && uuidRaw !== "" ? normalizeBitbucketUserUuid(uuidRaw) : undefined;
-  const authorId =
-    bbUuid !== undefined && bbUuid !== ""
-      ? ctx.resolvePerson({
-          bitbucketUuid: bbUuid,
-          displayName: displayName ?? bbUuid,
-        })
-      : null;
-  const externalId = bitbucketPrExternalId(repoFull, id);
-  const meta = withStoredBranch(ctx, externalId, bitbucketPrMetadata(repoFull, pr, displayName));
-  ctx.upsertItem({
-    service: SERVICE_ID,
-    type: "pr",
-    externalId,
-    title: title.length > 512 ? title.slice(0, 512) : title,
-    body: plainTextFromHtml(desc),
-    url,
-    canonicalUrl: url,
-    modifiedAt: Number.isFinite(modified) ? modified : now,
-    authorId,
-    metadata: meta,
-    pinned: false,
-    syncedAt: now,
-  });
-  return true;
 }
 
 function parseRepositoryFullNames(body: unknown): string[] {
@@ -480,6 +353,8 @@ async function runBitbucketPrFilePassBestEffort(
 
 export type BitbucketSyncableOptions = {
   ensureBitbucketMcpRunning: () => Promise<void>;
+  /** `[briefing] snapshot_interval_minutes`, read per sync so an edit applies without a restart. */
+  snapshotIntervalMinutes?: () => number;
 };
 
 export function createBitbucketSyncable(options: BitbucketSyncableOptions): Syncable {
@@ -518,6 +393,16 @@ export function createBitbucketSyncable(options: BitbucketSyncableOptions): Sync
               repositoryPagesExhausted: prev.repositoryPagesExhausted === true,
             };
 
+      // The review pass's cursor fields, and the workspaces seen so far: the connector keeps no list of
+      // its own, so they are collected from the repo names it lists and scans.
+      let review: BitbucketReviewCursor = prev?.review ?? {};
+      const workspaces = new Set<string>(review.workspaces ?? []);
+      const noteWorkspace = (repoFull: string): void => {
+        const [ws = "", slug = ""] = repoFull.split("/");
+        if (ws !== "" && slug !== "") workspaces.add(ws);
+      };
+      for (const r of state.pendingRepos) noteWorkspace(r);
+
       let upserted = 0;
       let bytesTransferred = 0;
       let maxUpdated = state.since;
@@ -532,8 +417,15 @@ export function createBitbucketSyncable(options: BitbucketSyncableOptions): Sync
         hasMore: boolean,
       ): Promise<SyncResult> => {
         await runBitbucketPrFilePassBestEffort(ctx, auth, Date.now());
+        // Last, and isolated inside: an error here ends the review pass only, never this tick.
+        review = await runBitbucketReviewPass(ctx, {
+          auth,
+          workspaces: [...workspaces],
+          stored: { ...review, workspaces: [...workspaces] },
+          intervalMs: snapshotIntervalMs(options.snapshotIntervalMinutes?.()),
+        });
         return {
-          cursor: encodeCursor(nextState),
+          cursor: encodeCursor(nextState, review),
           itemsUpserted: upserted,
           itemsDeleted: 0,
           hasMore,
@@ -621,6 +513,7 @@ export function createBitbucketSyncable(options: BitbucketSyncableOptions): Sync
           const { json } = await fetchJson(listUrl);
           repoListPagesFetched += 1;
           const names = parseRepositoryFullNames(json);
+          for (const n of names) noteWorkspace(n);
           const nextLink = stringFieldFromBody(json, "next") ?? null;
           state = {
             ...state,
@@ -641,6 +534,7 @@ export function createBitbucketSyncable(options: BitbucketSyncableOptions): Sync
             break;
           }
           reposScannedThisSync += 1;
+          noteWorkspace(repoFull);
           const segments = repoFull.split("/");
           const workspace = segments[0] ?? "";
           const repoSlug = segments.slice(1).join("/");

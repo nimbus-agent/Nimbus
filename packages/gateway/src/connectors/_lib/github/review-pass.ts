@@ -1,0 +1,252 @@
+import { itemPrimaryKey } from "../../../index/item-key.ts";
+import type { SyncContext } from "../../../sync/types.ts";
+import { repoFullFromRepositoryUrl } from "../../github-issue-meta.ts";
+import {
+  buildGithubEventHeaders,
+  throwGithubRateLimitErrorIfApplicable,
+} from "../../github-rest-support.ts";
+import { nextPageUrl } from "../../link-header.ts";
+import { asRecord, numberField, stringField } from "../../unknown-record.ts";
+import {
+  fetchPagesSameOrigin,
+  fetchReviewPage,
+  type PageResult,
+  REVIEW_PASS_LIMITS,
+  type ReviewPassRun,
+  reconcileChildren,
+  reviewPassOrder,
+  runReviewPass,
+  runRotatingPass,
+} from "../review-pass.ts";
+import { snapshotDue } from "../work-snapshot-run.ts";
+import { githubPrExternalId, githubReviewExternalId } from "./ids.ts";
+import { type GithubCommentKind, upsertReview, upsertReviewComment } from "./reviews.ts";
+
+/**
+ * The GitHub review pass (Phase 8.5 slice 3, "Reviews you receive"): the reviews, line comments and
+ * conversation comments on the owner's open pull requests, each written under its pull request.
+ *
+ * - **The open set** is the `authored_open` snapshot search's pull-request hits. `github-sync.ts` hands
+ *   them over when that search completed this tick, and keeps the newest {@link REVIEW_PASS_LIMITS}`.prs`
+ *   of them in its cursor, so the pass can run on its own cadence when the snapshot did not (it was not
+ *   due, or a rate limit stopped it before `authored_open`).
+ * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`. A tick on which the pass
+ *   could not take its first token does not count as an attempt, so a rate limit in the snapshot searches
+ *   does not skip it for a full interval.
+ * - **Budget:** `tryAcquire` only, through the shared budget, and a whole-pass deadline; every page a `GET`
+ *   with `redirect: "manual"`, `next` links followed only on the API's own origin. Any error ends the pass,
+ *   never the sync tick.
+ * - **Rotation:** `runRotatingPass` stamps each visited pull request's `fetchedAtMs` unless a budget stop
+ *   cut it short, so a page-capped one rotates instead of starving the rest.
+ * - **Reconciliation:** only for a pull request whose three fetches all completed untruncated.
+ */
+
+const SERVICE_ID = "github";
+const PAGE_SIZE = 100;
+const CHILD_TYPES = ["review", "review_comment"] as const;
+
+export type GithubOpenPr = {
+  readonly repo: string;
+  readonly number: number;
+  readonly updatedAtMs: number;
+  /** When a pass last visited it to an end other than a budget stop (`runRotatingPass`); null = never. */
+  readonly fetchedAtMs: number | null;
+};
+
+function newestFirst(prs: GithubOpenPr[]): GithubOpenPr[] {
+  return prs
+    .toSorted(
+      (a, b) =>
+        b.updatedAtMs - a.updatedAtMs || a.repo.localeCompare(b.repo) || a.number - b.number,
+    )
+    .slice(0, REVIEW_PASS_LIMITS.prs);
+}
+
+/** The pull-request hits of an `authored_open` search page, newest `updated_at` first, capped. */
+export function githubOpenPrsFromHits(items: readonly unknown[]): GithubOpenPr[] {
+  const out: GithubOpenPr[] = [];
+  for (const raw of items) {
+    const hit = asRecord(raw);
+    if (hit?.["pull_request"] === undefined) continue;
+    const repoUrl = stringField(hit, "repository_url");
+    const repo = repoUrl === undefined ? undefined : repoFullFromRepositoryUrl(repoUrl);
+    const number = numberField(hit, "number");
+    if (repo === undefined || number === undefined) continue;
+    const updated = Date.parse(stringField(hit, "updated_at") ?? "");
+    out.push({
+      repo,
+      number,
+      updatedAtMs: Number.isFinite(updated) ? updated : 0,
+      fetchedAtMs: null,
+    });
+  }
+  return newestFirst(out);
+}
+
+/** The cursor form: `[repo, number, updatedAtMs, fetchedAtMs]` tuples. */
+export function encodeGithubOpenPrs(
+  prs: readonly GithubOpenPr[],
+): Array<[string, number, number, number | null]> {
+  return prs.map((p) => [p.repo, p.number, p.updatedAtMs, p.fetchedAtMs]);
+}
+
+/** The cursor's open set, or null when it has none (never captured, or unreadable). */
+export function decodeGithubOpenPrs(raw: unknown): GithubOpenPr[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: GithubOpenPr[] = [];
+  for (const t of raw) {
+    if (!Array.isArray(t)) continue;
+    const [repo, number, updatedAtMs, fetchedRaw] = t as unknown[];
+    if (typeof repo !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(repo)) continue;
+    if (typeof number !== "number" || !Number.isSafeInteger(number) || number <= 0) continue;
+    if (typeof updatedAtMs !== "number" || !Number.isFinite(updatedAtMs)) continue;
+    // Absent (a cursor written before this field), null, or not a finite time: never fetched.
+    const fetchedAtMs =
+      typeof fetchedRaw === "number" && Number.isFinite(fetchedRaw) ? fetchedRaw : null;
+    out.push({ repo, number, updatedAtMs, fetchedAtMs });
+  }
+  return newestFirst(out);
+}
+
+/** One page of a GitHub list endpoint; the shared fetcher keeps errors free of any URL or header. */
+function fetchGithubPage(
+  ctx: SyncContext,
+  pat: string,
+  url: string,
+  signal: AbortSignal,
+): Promise<PageResult<Record<string, unknown>>> {
+  return fetchReviewPage(
+    ctx,
+    {
+      label: "GitHub review pass",
+      service: SERVICE_ID,
+      headers: buildGithubEventHeaders(pat, null),
+      checkRateLimit: (res) => throwGithubRateLimitErrorIfApplicable(ctx, res, "review pass"),
+      nextUrl: (res) => nextPageUrl(res.headers.get("link")),
+      signal,
+    },
+    url,
+  );
+}
+
+type Fetched = { items: Record<string, unknown>[]; complete: boolean };
+
+/** Fetches and writes one pull request's reviews and comments; reconciles them when all three completed. */
+async function passOnePr(
+  ctx: SyncContext,
+  pat: string,
+  restRoot: string,
+  pr: GithubOpenPr,
+  run: ReviewPassRun,
+): Promise<void> {
+  const parentId = itemPrimaryKey(SERVICE_ID, githubPrExternalId(pr.repo, pr.number));
+  const n = String(pr.number);
+  const q = `?per_page=${String(PAGE_SIZE)}`;
+  const pages = (path: string): Promise<Fetched> =>
+    fetchPagesSameOrigin(
+      `${restRoot}/repos/${pr.repo}/${path}${q}`,
+      (url) => fetchGithubPage(ctx, pat, url, run.signal),
+      run.budget,
+      REVIEW_PASS_LIMITS.pagesPerEndpoint,
+    );
+  const reviews = await pages(`pulls/${n}/reviews`);
+  const inline = await pages(`pulls/${n}/comments`);
+  const convo = await pages(`issues/${n}/comments`);
+  const now = Date.now();
+  const kept = new Set<string>();
+  const complete = reviews.complete && inline.complete && convo.complete;
+  ctx.writeBatch(() => {
+    for (const r of reviews.items) {
+      const id = numberField(r, "id");
+      if (id !== undefined && upsertReview(ctx, pr.repo, r, pr.number, now)) {
+        kept.add(githubReviewExternalId(pr.repo, pr.number, id));
+      }
+    }
+    const comments: Array<[Fetched, GithubCommentKind]> = [
+      [inline, "inline"],
+      [convo, "conversation"],
+    ];
+    for (const [fetched, kind] of comments) {
+      for (const c of fetched.items) {
+        const ext = upsertReviewComment(ctx, pr.repo, pr.number, c, kind, now);
+        if (ext !== undefined) kept.add(ext);
+      }
+    }
+    if (complete) reconcileChildren(ctx, parentId, kept, CHILD_TYPES);
+  });
+}
+
+export type GithubReviewPassInput = {
+  readonly pat: string;
+  readonly restRoot: string;
+  /** This tick's `authored_open` hits, when that search completed (their `fetchedAtMs` is not known). */
+  readonly freshOpenPrs: readonly GithubOpenPr[] | undefined;
+  /** The cursor's open set, with each pull request's `fetchedAtMs`; null when never captured. */
+  readonly storedOpenPrs: readonly GithubOpenPr[] | null;
+  readonly prevReviewsAt: number | null;
+  readonly intervalMs: number;
+  /** The pass deadline; default `REVIEW_PASS_DEADLINE_MS` (tests shorten it). */
+  readonly deadlineMs?: number;
+};
+
+export type GithubReviewPassResult = {
+  /** The cursor's next `reviewsAt`: unchanged when the pass did not start. */
+  readonly reviewsAt: number | null;
+  /** The cursor's next open set, each pull request's `fetchedAtMs` carried or freshly stamped. */
+  readonly openPrs: GithubOpenPr[] | null;
+};
+
+/** The fresh hits with each one's `fetchedAtMs` carried from the cursor; the cursor's set when none. */
+function currentOpenSet(input: GithubReviewPassInput): GithubOpenPr[] | null {
+  if (input.freshOpenPrs === undefined) return input.storedOpenPrs?.slice() ?? null;
+  const fetched = new Map(
+    (input.storedOpenPrs ?? []).map((p) => [`${p.repo}#${String(p.number)}`, p.fetchedAtMs]),
+  );
+  return input.freshOpenPrs.map((p) => ({
+    ...p,
+    fetchedAtMs: fetched.get(`${p.repo}#${String(p.number)}`) ?? null,
+  }));
+}
+
+/**
+ * Runs the pass when due, visiting the open set in `reviewPassOrder` (never-fetched and updated first, then
+ * the longest-unfetched), so a budget that covers a few pull requests per pass still reaches them all.
+ */
+export async function runGithubReviewPass(
+  ctx: SyncContext,
+  input: GithubReviewPassInput,
+): Promise<GithubReviewPassResult> {
+  const now = Date.now();
+  const openPrs = currentOpenSet(input);
+  if (openPrs === null || !snapshotDue(input.prevReviewsAt, now, input.intervalMs)) {
+    return { reviewsAt: input.prevReviewsAt, openPrs };
+  }
+  const stamped = new Map<GithubOpenPr, number>();
+  let nothingToVisit = false;
+  const { spent } = await runReviewPass(SERVICE_ID, ctx, input.deadlineMs, async (run) => {
+    // Inside the isolation too: an index read or a limiter that throws ends the pass, never the tick.
+    const prs = reviewPassOrder(openPrs).filter((p) =>
+      ctx.itemExists(itemPrimaryKey(SERVICE_ID, githubPrExternalId(p.repo, p.number))),
+    );
+    nothingToVisit = prs.length === 0;
+    await runRotatingPass({
+      service: SERVICE_ID,
+      logger: ctx.logger,
+      run,
+      prs,
+      unit: "pr",
+      visit: (pr) => passOnePr(ctx, input.pat, input.restRoot, pr, run),
+      stamp: (pr, at) => stamped.set(pr, at),
+    });
+  });
+  // Started: it spent a request, or it had nothing to visit (GitHub lists nothing of its own, so an empty
+  // open set costs no request; GitLab and Bitbucket always spend one listing it).
+  const started = spent > 0 || nothingToVisit;
+  return {
+    reviewsAt: started ? now : input.prevReviewsAt,
+    openPrs: openPrs.map((p) => {
+      const at = stamped.get(p);
+      return at === undefined ? p : { ...p, fetchedAtMs: at };
+    }),
+  };
+}

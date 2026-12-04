@@ -6,9 +6,9 @@ import {
   canonicalEpochMs,
   gitlabEventTransition,
   normalizeGitlabMrState,
-  type PrFields,
 } from "../../pr-meta.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
+import { storedPrFields } from "./stored-pr.ts";
 
 const SERVICE_ID = "gitlab";
 const MAX_PAGES_PER_SYNC = 8;
@@ -93,24 +93,6 @@ type GitlabItemShape = {
   externalId: (pathWithNamespace: string, iid: number) => string;
   urlSegment: string;
 };
-
-function storedPrFields(stored: Record<string, unknown> | null): PrFields {
-  if (stored === null) {
-    return {};
-  }
-  const st = stored["state"];
-  const state =
-    st === "open" || st === "merged" || st === "closed" || st === "unknown" ? st : undefined;
-  const raw = stored["state_raw"];
-  const branch = stored["branch"];
-  return {
-    state,
-    stateRaw: typeof raw === "string" ? raw : undefined,
-    openedAtMs: canonicalEpochMs(stored["opened_at_ms"]),
-    mergedAtMs: canonicalEpochMs(stored["merged_at"]),
-    branch: typeof branch === "string" ? branch : undefined,
-  };
-}
 
 type MrAuthor = { readonly login: string; readonly name?: string | undefined };
 

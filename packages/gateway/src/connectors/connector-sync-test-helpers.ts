@@ -64,6 +64,8 @@ export function silentSyncContextExtras(): Pick<
   | "scopedVaultView"
   | "accessToken"
   | "deleteItem"
+  | "deleteItemById"
+  | "listChildItems"
   | "countItems"
   | "itemExists"
   | "bodyFetchState"

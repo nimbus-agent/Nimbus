@@ -6,6 +6,7 @@ import type { TargetedFetchOutcome } from "../sync/targeted-fetch.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 import { fetchableOrUndefined } from "./_lib/fetchable.ts";
 import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
+import { readItemReviews } from "./items-reviews.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 /**
@@ -169,6 +170,22 @@ async function fetchOne(ctx: ItemsRpcCtx, caller: ItemsCaller, raw: unknown): Pr
   return await ctx.fetchItem(url, `ipc:${caller.kind}`);
 }
 
+function reviewsOf(ctx: ItemsRpcCtx, caller: ItemsCaller, raw: unknown): unknown {
+  // Checked before the params and before any query (I63): a refused kind never touches the index.
+  if (!isOwnerReadKind(caller.kind)) {
+    throw new ItemsRpcError(
+      -32000,
+      "ERR_ITEMS_REVIEWS_FORBIDDEN_CLIENT: items.reviews is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind",
+    );
+  }
+  const m = "items.reviews";
+  const p = objectOf(m, raw);
+  for (const key of Object.keys(p)) {
+    if (key !== "id") throw invalid(m, `unknown parameter "${key}"`);
+  }
+  return readItemReviews(ctx.db, str(m, p, "id"));
+}
+
 export async function dispatchItemsRpc(
   method: string,
   params: unknown,
@@ -178,5 +195,6 @@ export async function dispatchItemsRpc(
   return dispatchByMethod<ItemsRpcCtx, unknown>(method, params, ctx, {
     "items.resolve": (raw) => resolve(ctx, raw),
     "items.fetch": (raw) => fetchOne(ctx, caller, raw),
+    "items.reviews": (raw) => reviewsOf(ctx, caller, raw),
   });
 }

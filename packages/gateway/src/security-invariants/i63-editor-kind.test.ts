@@ -244,8 +244,9 @@ describe("I63 — a declared editor connection is served owner reads and refused
     dbs.push(db);
     seedGithubPr(db, { number: 1, files: ["src/a.ts"] });
     const url = "https://github.com/acme/web/pull/1";
+    const ctx = { db, now: () => 1, resolveOwner: async () => [] };
     const run = (c: typeof EDITOR | typeof MCP) =>
-      rejection(dispatchPrereviewRpc("prreview.run", { url }, { db, now: () => 1 }, c));
+      rejection(dispatchPrereviewRpc("prreview.run", { url }, ctx, c));
     expect((await run(EDITOR)) ?? "").not.toMatch(/ERR_PREREVIEW_FORBIDDEN_CLIENT/);
     // The fixture guard, as for the cost and audit reads: an mcp connection is refused the call.
     expect((await run(MCP)) ?? "resolved").toMatch(/ERR_PREREVIEW_FORBIDDEN_CLIENT/);
