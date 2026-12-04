@@ -5,6 +5,7 @@ import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
 import type { Syncable } from "../../../sync/types.ts";
 import { createBitbucketSyncable } from "../../bitbucket-sync.ts";
 import type { LazyConnectorMesh } from "../../lazy-mesh/index.ts";
+import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
 import {
   child,
   comment,
@@ -15,6 +16,7 @@ import {
   json,
   listCalls,
   listedPr,
+  PREFIX,
   participant,
   reviewCalls,
   route,
@@ -67,6 +69,28 @@ describe("the Bitbucket review pass: budget and caps", () => {
       expect(c.method).toBe("GET");
       expect(c.redirect).toBe("manual");
     }
+  });
+
+  test("a budget that runs dry partway through the workspaces keeps the PRs already listed", async () => {
+    const limiter = new ProviderRateLimiter();
+    let left = 3; // /user, wsa, wsb; wsc gets no token
+    limiter.acquire = async () => {};
+    limiter.tryAcquire = async () => left-- > 0;
+    const { db, ctx } = setup(limiter);
+    route([], {
+      list: (ws) =>
+        json({ values: [listedPr(ws === "wsa" ? 1 : 2, undefined, `${ws}/app`)], next: null }),
+    });
+    const r = await sync(ctx, cursor({ workspaces: ["wsa", "wsb", "wsc"] }));
+    expect(listCalls()).toHaveLength(2);
+    const open = decodeNimbusJsonCursorObject(r.cursor, PREFIX)?.["openPrs"] as unknown[][];
+    expect(open.map((t) => [t[0], t[1]]).sort()).toEqual([
+      ["wsa/app", 1],
+      ["wsb/app", 2],
+    ]);
+    expect(
+      db.query("SELECT count(*) AS n FROM item WHERE service = 'bitbucket' AND type = 'pr'").get(),
+    ).toEqual({ n: 2 });
   });
 
   test("a limiter with no tokens ends the pass before any request, and the sync tick still succeeds", async () => {

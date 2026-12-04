@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
-import { listChildItems } from "./item-children.ts";
+import { listChildItems, listDirectChildIds } from "./item-children.ts";
 import { itemPrimaryKey } from "./item-key.ts";
 import { deleteItemByPrimaryKey, upsertIndexedItem } from "./item-store.ts";
 import { LocalIndex } from "./local-index.ts";
@@ -191,6 +191,8 @@ describe("deleting a parent", () => {
       syncedAt: 1,
       parentItemId: self,
     });
+    // A row whose parent is itself is not its own child.
+    expect(listDirectChildIds(d, "github", self)).toEqual([]);
     expect(() => deleteItemByPrimaryKey(d, self, 5)).not.toThrow();
     expect(exists(d, self)).toBe(false);
     // One delete, so one existence marker: the row was not visited twice.

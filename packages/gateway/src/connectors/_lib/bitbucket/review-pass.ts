@@ -120,7 +120,8 @@ async function ownerUuid(
 
 /**
  * Lists the owner's open pull requests in each workspace (one page, one token each) and upserts the newest
- * 20 as `pr` rows. Null when the budget ran dry before every workspace was listed.
+ * 20 as `pr` rows. When the budget runs dry partway, the workspaces already listed are kept; null only when it
+ * ran dry before the first one (the stored open set then stands).
  */
 async function listOpenPrs(
   ctx: SyncContext,
@@ -130,8 +131,10 @@ async function listOpenPrs(
   budget: ReviewBudget,
 ): Promise<BitbucketOpenPr[] | null> {
   const all: Listed[] = [];
+  let listedAny = false;
   for (const ws of workspaces) {
-    if (!(await budget.take())) return null; // NOSONAR S9382: one budget, spent in order
+    if (!(await budget.take())) break; // NOSONAR S9382: one budget, spent in order
+    listedAny = true;
     const url = `${BITBUCKET_API_ROOT}/workspaces/${encodeURIComponent(ws)}/pullrequests/${encodeURIComponent(uuid)}?state=OPEN&sort=-updated_on&pagelen=${String(BITBUCKET_OPEN_PR_LIMIT)}`;
     try {
       const page = await fetchReviewPage(ctx, spec, url); // NOSONAR S9382: sequential, budgeted
@@ -159,6 +162,7 @@ async function listOpenPrs(
       );
     }
   }
+  if (!listedAny) return null;
   const top = newestFirst(all);
   const now = Date.now();
   ctx.writeBatch(() => {

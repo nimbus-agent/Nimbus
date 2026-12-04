@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { dispatchItemsRpc } from "../ipc/items-rpc.ts";
+import { dispatchItemsRpc, ItemsRpcError } from "../ipc/items-rpc.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 
 const dbs: Database[] = [];
@@ -24,12 +24,18 @@ function seeded(): Database {
   return db;
 }
 
-async function outcome(db: Database, kind: ClientKind): Promise<{ ok: unknown } | { err: string }> {
+async function outcome(
+  db: Database,
+  kind: ClientKind,
+): Promise<{ ok: unknown } | { err: string; code: number | undefined }> {
   try {
     const out = await dispatchItemsRpc("items.reviews", { id: "github:pr1" }, { db }, { kind });
     return { ok: out.kind === "hit" ? out.value : "miss" };
   } catch (e) {
-    return { err: e instanceof Error ? e.message : String(e) };
+    return {
+      err: e instanceof Error ? e.message : String(e),
+      code: e instanceof ItemsRpcError ? e.rpcCode : undefined,
+    };
   }
 }
 
@@ -46,6 +52,7 @@ describe("I63 items.reviews", () => {
       const prepare = spyOn(db, "prepare");
       const r = await outcome(db, kind);
       expect("err" in r && r.err).toMatch(/ERR_ITEMS_REVIEWS_FORBIDDEN_CLIENT/);
+      expect("code" in r && r.code).toBe(-32000);
       expect(query).toHaveBeenCalledTimes(0);
       expect(prepare).toHaveBeenCalledTimes(0);
     }
