@@ -3,6 +3,7 @@ import { askPeerFreeBusy, type ScheduleAskResult } from "../federation/schedule-
 import { scheduleConsent } from "../federation/schedule-consent-broker.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import { sendFederatedOverWire } from "./lan-client.ts";
 import type { BoxKeypair } from "./lan-crypto.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -10,8 +11,9 @@ import type { ClientKind } from "./server/client-kind.ts";
 /**
  * `scheduling.*` (Phase 10, OR-S4-SCHED): the LOCAL owner's two entry points to federated
  * scheduling. `scheduling.ask` asks a paired peer for free/busy blocks and intersects them with the
- * owner's own; `scheduling.respond` answers the prompt for a peer's inbound request. Both serve only
- * a connection that DECLARED `cli` or `ui` (the kind is the CONNECTION's, never a param). The whole
+ * owner's own; `scheduling.respond` answers the prompt for a peer's inbound request. Both are WRITES
+ * (one reaches a peer, the other approves) and serve only a connection that DECLARED an owner WRITE
+ * kind, `cli` or `ui`; `editor` is refused on purpose (I63; the kind is the CONNECTION's, never a param). The whole
  * namespace is LAN-forbidden (I5) and absent from the Tauri allowlist (I7): the answering side of
  * the wire is `federation.freeBusy`, served in `federation/federation-server.ts` through the gate.
  */
@@ -46,7 +48,7 @@ function record(params: unknown): Record<string, unknown> {
 }
 
 function requireOwner(kind: ClientKind): void {
-  if (kind !== "cli" && kind !== "ui") {
+  if (!isOwnerWriteKind(kind)) {
     throw new SchedulingRpcError(
       -32000,
       "ERR_SCHEDULING_FORBIDDEN_CLIENT: scheduling is served only to a connection that declared cli or ui",

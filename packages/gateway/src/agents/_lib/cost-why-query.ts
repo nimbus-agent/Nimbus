@@ -7,7 +7,7 @@
 // `finops/cost-why.ts` computes. Read only: no write, no network, no model; bound parameters only (I9).
 // Nothing is guessed from names: a deploy is listed only for a configured service, by its `nimbus_service_id`.
 import type { Database } from "bun:sqlite";
-
+import { bindingClauses } from "../../flags/flag-bindings.ts";
 import {
   distinctPrServiceColumns,
   type FeatureFlagBinding,
@@ -180,26 +180,6 @@ type FlagRow = {
   metadata: string;
   updated_at: number;
 };
-
-/** One `(service AND external_id)` clause per binding: `<project>:<flag>`, or the `<project>:` prefix by `substr`, never `LIKE`. */
-function bindingClauses(bindings: readonly FeatureFlagBinding[]): {
-  sql: string;
-  params: (string | number)[];
-} {
-  const clauses: string[] = [];
-  const params: (string | number)[] = [];
-  for (const b of bindings) {
-    if (b.flag === null) {
-      const prefix = `${b.project}:`;
-      clauses.push("(i.service = ? AND substr(i.external_id, 1, ?) = ?)");
-      params.push(b.service, prefix.length, prefix);
-    } else {
-      clauses.push("(i.service = ? AND i.external_id = ?)");
-      params.push(b.service, `${b.project}:${b.flag}`);
-    }
-  }
-  return { sql: clauses.join(" OR "), params };
-}
 
 /** Bound flag items whose own last change is in the window; newest first. */
 function selectFlags(

@@ -1,9 +1,8 @@
 # Security Policy
 
 Nimbus takes security seriously. The full security model and threat model live
-in [`docs/SECURITY.md`](../docs/SECURITY.md) and the central
-[nimbus-security](https://github.com/nimbus-agent/nimbus-security) repository;
-the invariant catalogue (I1–I61) lives in
+in [`docs/SECURITY.md`](../docs/SECURITY.md), with the full disclosure policy;
+the invariant catalogue (I1–I63) lives in
 [`docs/SECURITY-INVARIANTS.md`](../docs/SECURITY-INVARIANTS.md).
 
 ## Reporting a vulnerability
@@ -20,4 +19,4 @@ Nimbus is maintained by one person as a side project, so there is no guaranteed
 response time and no SLA. Reports are typically read within a week and
 prioritised by severity, and we will agree a coordinated-disclosure timeline
 with you. See the full policy, scope and safe-harbor terms in
-[nimbus-security](https://github.com/nimbus-agent/nimbus-security/blob/main/SECURITY.md).
+[`docs/SECURITY.md`](../docs/SECURITY.md#reporting-a-vulnerability).

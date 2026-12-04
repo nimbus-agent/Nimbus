@@ -16,6 +16,21 @@ test("prose types get the 16 KiB cap and everything else gets 512", () => {
   expect(bodyCapForItemType("argocd", "application")).toBe(BODY_MAX_DEFAULT);
 });
 
+test("received reviews and review comments get the long cap and are prose-heavy (V113)", () => {
+  const pairs: Array<[string, string]> = [
+    ["github", "review"],
+    ["github", "review_comment"],
+    ["gitlab", "review_comment"],
+    ["bitbucket", "review_comment"],
+  ];
+  for (const [service, type] of pairs) {
+    expect(bodyCapForItemType(service, type)).toBeGreaterThan(512);
+    expect(isProseHeavy(service, type)).toBe(true);
+  }
+  // A verdict row carries no body, so `reviewer_state` stays on the default cap.
+  expect(bodyCapForItemType("gitlab", "reviewer_state")).toBe(BODY_MAX_DEFAULT);
+});
+
 /**
  * The regression #1006's fix could have caused and #1005's fix had to survive.
  *

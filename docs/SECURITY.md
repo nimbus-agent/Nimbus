@@ -2,16 +2,15 @@
 
 ## Supported Versions
 
-Nimbus is in active development (**Phase 6 — Team** is complete; Spines **S1 — Local Brain** and **S2 — Local Compute Fleet** are complete; the pre-S3 close-out finished 2026-10-10, and S3 is next). Security fixes land on `main` and ship in the next patch release.
+Nimbus is in active development; [`roadmap.md`](./roadmap.md) holds the current phase. Security fixes land on `main` and ship in the next release.
 
 Only the latest release is supported. There is no long-term-support branch and no backport programme — if you are not on the newest tag, the fix is to upgrade.
 
 | Branch / Tag | Supported |
 |---|---|
 | `main` (HEAD) | ✅ Yes — tracks the upcoming version |
-| Latest `v1.x` release | ✅ Yes |
-| Older `v1.x` releases | ❌ No — upgrade to the latest patch |
-| All `v0.x` releases | ❌ No — upgrade to `v1.x` |
+| The latest release | ✅ Yes |
+| Every earlier release | ❌ No — upgrade to the latest release |
 
 ### Linux runtime support — glibc floor
 
@@ -25,9 +24,23 @@ macOS and Windows binaries are unaffected by this change.
 
 **Do not open a public GitHub issue for security vulnerabilities.**
 
-Report privately through **GitHub private vulnerability reporting** — use "Report a vulnerability" on the [Security tab](https://github.com/nimbus-agent/Nimbus/security/advisories/new). It is private to the maintainer, gives you a private fork to collaborate on a fix, and issues a CVE on publication. Filing requires a free GitHub account.
+Report privately through **GitHub private vulnerability reporting** on the affected repository — its **Security** tab → **Report a vulnerability**, or the link below. It is private to the maintainer, gives you a private fork to collaborate on a fix, and issues a CVE on publication. Filing requires a free GitHub account.
 
-This is the only reporting channel. Nimbus publishes no security email address and no PGP key: the project is maintained by one developer, and an unmonitored inbox drops reports silently. The full policy, scope and safe-harbor terms live in [nimbus-security](https://github.com/nimbus-agent/nimbus-security/blob/main/SECURITY.md).
+| Repository | Report a vulnerability |
+|---|---|
+| Gateway, CLI, desktop app, docs (`Nimbus`) | [Report](https://github.com/nimbus-agent/Nimbus/security/advisories/new) |
+| First-party MCP connectors (`nimbus-mcp-servers`) | [Report](https://github.com/nimbus-agent/nimbus-mcp-servers/security/advisories/new) |
+| `nimbus-sdk` — extension-authoring contract | [Report](https://github.com/nimbus-agent/nimbus-sdk/security/advisories/new) |
+| `nimbus-client` — typed IPC wrapper | [Report](https://github.com/nimbus-agent/nimbus-client/security/advisories/new) |
+| `nimbus-mcp` — the MCP server launcher | [Report](https://github.com/nimbus-agent/nimbus-mcp/security/advisories/new) |
+| `nimbus-vscode` — VS Code / Open VSX extension | [Report](https://github.com/nimbus-agent/nimbus-vscode/security/advisories/new) |
+| `nimbus-web-clipper` — Chrome / Firefox MV3 extension | [Report](https://github.com/nimbus-agent/nimbus-web-clipper/security/advisories/new) |
+| `create-nimbus-connector` — connector scaffolder | [Report](https://github.com/nimbus-agent/create-nimbus-connector/security/advisories/new) |
+| Packaging: `homebrew-tap`, `scoop-bucket`, `linux-repo` | [tap](https://github.com/nimbus-agent/homebrew-tap/security/advisories/new) · [scoop](https://github.com/nimbus-agent/scoop-bucket/security/advisories/new) · [linux](https://github.com/nimbus-agent/linux-repo/security/advisories/new) |
+
+If you are unsure which repository is affected, report against [`Nimbus`](https://github.com/nimbus-agent/Nimbus/security/advisories/new) and we will move it. Please do not open a public issue, discussion or pull request for a suspected vulnerability.
+
+This is the only reporting channel. Nimbus publishes no security email address and no PGP key: the project is maintained by one developer, and an unmonitored inbox or an unrotated key drops reports silently. If private reporting is genuinely unusable for you, open a public issue that says only "requesting a private security contact", with no technical detail, and we will arrange one.
 
 Include:
 
@@ -37,7 +50,9 @@ Include:
 - Your severity assessment (CVSS score if available)
 - Whether you believe it is platform-specific
 
-**What to expect.** Nimbus is maintained by one person as a side project, so there is no guaranteed response time and no SLA. Reports are typically read within a week. Fixes are prioritised by severity, and credential-exposure or HITL/egress-bypass reports jump the queue. We support coordinated disclosure and will agree a timeline with you; if you have not heard back in **30 days**, consider yourself free to disclose publicly. There is no bug-bounty programme.
+**What to expect.** Nimbus is maintained by one person as a side project, so there is no guaranteed response time and no SLA. Reports are typically read within a week. Fixes are prioritised by severity, and credential-exposure or HITL/egress-bypass reports jump the queue. We support coordinated disclosure and will agree a timeline with you; if you have not heard back in **30 days**, consider yourself free to disclose publicly. We confirm receipt when we first read a report, tell you whether we consider it in scope, and keep you updated as we work on a fix. Reporters who wish to be named are credited in the published advisory. There is no bug-bounty programme and no monetary reward.
+
+**Safe harbor.** We will not pursue or support legal action against researchers who, in good faith, report promptly, avoid privacy violations and data destruction, interact only with accounts and systems they own or have permission to test, and give us reasonable time to remediate before public disclosure.
 
 ---
 
@@ -288,7 +303,14 @@ Nimbus is designed to support security-sensitive operational environments. The p
 - Extension sandbox escape
 - IPC authentication bypass or privilege escalation
 - Prompt injection leading to unintended actions
+- Egress-ledger bypass — dispatching an outbound action that writes no ledger row
+- Signature-verification bypass for publisher extensions or the trust feed
+- The desktop renderer reaching an RCE-class method
+- A web-clipper token minted outside an owner-opened pairing window
+- SQL injection
 - Dependency vulnerabilities with direct exploitability in the Nimbus runtime
+
+These cover the AGPL-3.0 core and the MIT SDK and client, the first-party connectors, the MCP launcher, the VS Code extension and the browser extension.
 
 **Out of scope:**
 
@@ -296,6 +318,7 @@ Nimbus is designed to support security-sensitive operational environments. The p
 - Attacks requiring physical access to an unlocked or unencrypted machine — physical and OS security are your side of the boundary
 - Theoretical attacks with no practical exploit path against a correctly configured machine
 - Rate limiting or DoS on the local IPC socket (already local-only and owner-gated)
+- Social engineering, and findings solely in a third-party cloud API
 
 ---
 

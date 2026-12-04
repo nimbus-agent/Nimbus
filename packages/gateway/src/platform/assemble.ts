@@ -226,8 +226,7 @@ import {
 import {
   bootAgentsIntoHttpSidecar,
   bootBriefsIntoHttpSidecar,
-  bootResolveFetchableIntoHttpSidecar,
-  bootTargetedFetchIntoHttpSidecar,
+  wireTargetedFetch,
 } from "./assemble/http-sidecar-boot.ts";
 import {
   createLocalIndexWithEmbeddingRuntime,
@@ -572,10 +571,10 @@ export async function assemblePlatformServices(
     logger: syncLogger,
     rateLimiter,
     resolveServiceId,
-    // Shared template context — the scheduler overrides this per run
-    // (sync/scheduler.ts `runJob`) with the connector's actual persisted
-    // depth; this is only the safe pass-through default for any other caller.
+    // Shared template context: the scheduler overrides this per run (sync/scheduler.ts `runJob`) with the
+    // connector's persisted depth; this is only the safe pass-through default for any other caller.
     depth: "full",
+    configDir: paths.configDir,
     ...teamCredentialExtras,
     // The scheduler's configured-ness gate reads an approved extension's own credentials (the
     // grant's, which for a bound extension are the legacy keys). Answers nothing for an id no grant
@@ -709,8 +708,8 @@ export async function assemblePlatformServices(
     glossaryLlm: createGlossaryLlm(llmRegistry.llmRouter),
     decisionLlm: createDecisionLlm(llmRegistry.llmRouter),
     ...(dataDirRevoke === undefined ? {} : { filesystemSpawnGate: dataDirRevoke }),
-    // I15 (AD5b): whether this OS's sandbox can confine a user MCP server's write directory.
-    userMcpCanConfine: (policy) => sandboxRunner.canConfine(policy),
+    // I15: confines a user MCP write directory (AD5b) and the Infracost child (Phase 8 S5c).
+    sandboxRunner,
     extensionRuntimeEnabled,
     extensionSpawnGate: extensionSpawnGate.promise,
     continuityTable: migration.continuityTable,
@@ -987,17 +986,9 @@ export async function assemblePlatformServices(
 
   // Targeted fetch-on-miss (Task 11). Unconditional, like agents: reaching it requires the
   // `fetch` scope, which no legacy token carries and `nimbus clip pair --scopes` must name.
-  bootTargetedFetchIntoHttpSidecar({
-    db,
-    vault,
-    syncScheduler,
-    httpSidecarOpts,
-    logger: syncLogger,
-  });
-
-  // IMPORTANT 1 fix: wires `GET /v1/items/resolve`'s `fetchable` predicate. Unconditional, same
-  // as the fetch seam above — the route itself still requires the `resolve` scope.
-  bootResolveFetchableIntoHttpSidecar({ vault, httpSidecarOpts });
+  // Also wires the `fetchable` predicate for `GET /v1/items/resolve` (the route still needs the
+  // `resolve` scope) and hands the SAME two closures to the IPC server's `items.*` methods.
+  wireTargetedFetch({ db, vault, syncScheduler, logger: syncLogger, httpSidecarOpts, ipcOpts });
 
   const identityBoot = bootIdentityIntoIpcOpts({
     configDir: paths.configDir,

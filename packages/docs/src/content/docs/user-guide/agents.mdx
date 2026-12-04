@@ -33,10 +33,10 @@ Twelve ship today:
 | [`nimbus ghost`](#nimbus-ghost-file) | Who else knows this file? | Paired peers |
 | [`nimbus conflicts`](#nimbus-conflicts-file) | Is someone already working on this? | Paired peers |
 | [`nimbus huddle`](#nimbus-huddle) | What did the team do yesterday? | Paired peers |
-| [`nimbus janitor`](#nimbus-janitor-resource-ref) | Is this cloud resource still in use? | Local index |
+| [`nimbus janitor`](#nimbus-janitor-resource-ref) | Is this cloud resource still in use? | Paired peers |
 | [`nimbus preflight`](#nimbus-preflight-ref---namespace-ns) | Will this change break a downstream owner? | Paired peers |
 
-The four peer-backed agents return an honest gap note rather than a wrong
+The five peer-backed agents return an honest gap note rather than a wrong
 answer when you have no paired peers — see
 [Cross-colleague agents](#cross-colleague-agents) below.
 
@@ -242,6 +242,16 @@ stated deep in a long document is never silently missed.
 
 ---
 
+## `nimbus excellence [--team <owner> | --service <id>]`
+
+Answers *how are my services doing?* in one brief: the services in scope with
+their owners, the top 3 by recent change (merged PRs plus deploys over the
+window, 30 days by default), a DORA snapshot for each, stale feature flags and
+open incidents. Everything comes from the local index. Where a number cannot
+be measured, the brief says why instead of printing 0. The metrics read only
+the services you declare in `nimbus.toml`; a service known only from a catalog
+is listed with its owners.
+
 ## `nimbus owners [<path>]`
 
 Answers *who wrote this code, and how much?* — ranks people against a file,
@@ -253,9 +263,17 @@ many roots and files it covered, and which services it bound.
 **Read this before you trust the ranking: this is authorship-derived
 ownership, not accountability.** It answers *who wrote these lines*, from
 `git blame` — never *who is responsible for approving a change to them*.
-There is no CODEOWNERS file, no code-review data, and no on-call rotation
-anywhere in the local index. Treat the result as a starting point for who to
-ask, not an approval list — and every brief repeats this, not just this page.
+CODEOWNERS, code-review data and on-call rotations are not factored into the
+ranking. Treat it as a starting point for who to ask, not an approval list —
+and every brief repeats this, not just this page.
+
+For a file or directory, a separate **CODEOWNERS** section shows the owners
+the repository's CODEOWNERS assigns (with the rule's line), or says why there
+is no answer — not fetched yet, no CODEOWNERS, no matching rule, a repository
+no declared service lists — and the service line names the service's owners.
+`nimbus ask "who owns <file>?"` uses the same lookup, through the `who_owns` tool, which is
+offered only when a remote model vendor is configured: with `[llm].prefer_local` the local
+router has no tools, so `nimbus ask` cannot reach this lookup and `nimbus owners` is the way.
 
 ```bash
 nimbus owners
@@ -348,9 +366,11 @@ nimbus huddle --namespace project:zurich --json
 
 ### `nimbus janitor <resource-ref>`
 
-Answers *is this cloud resource still in use, and what breaks if I delete it?*
-— cross-references a resource against indexed deployments, dashboards, alerts,
-and on-call rotations, and reports how long it has been idle.
+Answers *is this cloud resource still in use by a teammate?* — it asks each paired teammate's gateway whether its index mentions the resource, and how
+recently, and proposes a cleanup only when every teammate answered and none mentioned it
+inside the window. It does not look at the cloud provider, and it does not read your own
+index — your own notes and tickets are the likeliest to mention the very resource you are
+about to clean up.
 
 ```bash
 nimbus janitor arn:aws:s3:::legacy-reports
@@ -359,9 +379,10 @@ nimbus janitor legacy-reports --cleanup aws.s3.bucket_delete
 nimbus janitor legacy-reports --allow-gaps --json
 ```
 
-`--allow-gaps` lets it reach a verdict even when some evidence lanes are
-missing; by default an incomplete sweep is called out rather than concluded
-from.
+A teammate whose gateway cannot be reached, answers with an error, answers with
+something this gateway cannot read, or paired with you but has no address to ask
+it at, is a gap — never counted as "not seen". By default any gap withholds the
+proposal; `--allow-gaps` lets it reach a verdict from the teammates who did answer.
 
 **Read-only until you approve.** The brief itself deletes nothing. A
 `--cleanup <action.type>` proposal is a *proposal*: it still passes your HITL

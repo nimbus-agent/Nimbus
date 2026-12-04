@@ -23,14 +23,17 @@ import {
   CostViewsRpcError,
   config,
   params,
-  requireOwner,
+  requireOwnerReader,
   windowOf,
 } from "./cost-views-rpc.ts";
+import { costWhyAttribution } from "./cost-why-attribution.ts";
+import { costWhyDatabricksAttribution } from "./cost-why-attribution-databricks.ts";
+import { costWhySnowflakeAttribution } from "./cost-why-attribution-snowflake.ts";
 
 /**
  * `cost.why` and `cost.rulesCheck` (Phase 7, the Cost Pack, slice 2). Reads of the local index only: no network,
- * no model, no egress row. Served only to a connection whose DECLARED kind is `cli` or `ui`; the `cost` namespace
- * is LAN-forbidden (I5) and neither is on the renderer allowlist (I7). A demo gateway answers from its seeded lines.
+ * no model, no egress row. Served only to a connection whose DECLARED kind is an owner READ kind, `cli`,
+ * `ui` or `editor` (I63); the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7). A demo gateway answers from its seeded lines.
  *
  * Static rule D48 keeps `finops/` free of deploys, pull requests and owners, so this layer joins the two halves:
  * `finops/cost-why.ts` computes the comparison, `agents/_lib/cost-why-query.ts` reads the change context for the
@@ -54,6 +57,8 @@ export type CostWhyResult = CostWhy & {
   readonly excludedSources: CostViewResult["excludedSources"];
   readonly notes: string[];
   readonly context: CostChangeContext[];
+  /** Phase 8 S4a: which dbt model, Airflow task or user ran the target's BigQuery queries (an estimate; text lines). */
+  readonly attribution: string[];
 };
 
 function targetParam(p: Record<string, unknown>): string {
@@ -98,7 +103,7 @@ function unknownTarget(
 }
 
 export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult | CostWhyEmpty {
-  requireOwner(ctx, "cost.why");
+  requireOwnerReader(ctx, "cost.why");
   const p = params(raw ?? {}, "cost.why", ["target", "period"]);
   const name = targetParam(p);
   const nowMs = (ctx.now ?? Date.now)();
@@ -139,6 +144,33 @@ export function handleCostWhy(raw: unknown, ctx: CostViewsRpcCtx): CostWhyResult
     excludedSources: [...both.excludedSources],
     notes: [...both.notes],
     context,
+    // A refused cost config applies no rules, so no target holds BigQuery, Snowflake or Databricks cost: no block.
+    attribution:
+      cfg.error === null
+        ? [
+            ...costWhyAttribution(ctx.db, {
+              lines: both.lines,
+              rules,
+              target,
+              range,
+              bigquery: cfg.bigquery,
+            }),
+            ...costWhySnowflakeAttribution(ctx.db, {
+              lines: both.lines,
+              rules,
+              target,
+              range,
+              snowflake: cfg.snowflake,
+            }),
+            ...costWhyDatabricksAttribution(ctx.db, {
+              lines: both.lines,
+              rules,
+              target,
+              range,
+              databricks: cfg.databricks,
+            }),
+          ]
+        : [],
   };
 }
 
@@ -146,7 +178,7 @@ export function handleCostRulesCheck(
   raw: unknown,
   ctx: CostViewsRpcCtx,
 ): CostRulesCheck & { readonly empty: boolean; readonly freshness: CostFreshness[] } {
-  requireOwner(ctx, "cost.rulesCheck");
+  requireOwnerReader(ctx, "cost.rulesCheck");
   const p = params(raw, "cost.rulesCheck", ["period"]);
   const nowMs = (ctx.now ?? Date.now)();
   const range = windowOf(p, "cost.rulesCheck", nowMs);

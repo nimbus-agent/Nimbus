@@ -122,6 +122,15 @@
  * download it would otherwise absorb is a different path), and folding registry traffic into it
  * would record a fetch and disclaim it in the same breath. `destination` is the owner's registry
  * NAME, never a raw URL.
+ *
+ * `iac_cost` is the SIXTEENTH member and an EGRESS class rather than a marker (Phase 8 S5c). It
+ * records one sandboxed `infracost breakdown` run: price lookups for a SCRUBBED copy of a settled
+ * Terraform plan, plus Infracost's own run event, to `pricing.api.infracost.io`. The sole appender
+ * is `egress/iac-cost-egress.ts`'s `recordIacCostEgress`, called by
+ * `connectors/lazy-mesh/iac-cost-runner.ts` BEFORE the spawn (an append failure means no spawn).
+ * Reusing an existing member was rejected for the EIGHTH time: `sync` is a connector sync run and
+ * `task` implies the executor dispatched it, neither true of a one-shot child the approval path
+ * starts; `session` must keep claiming `none` until its own appenders land.
  */
 export const EGRESS_SOURCE_TYPES = [
   "task", // gated connector action
@@ -139,6 +148,7 @@ export const EGRESS_SOURCE_TYPES = [
   "browser", // an outbound request made by the computer-use browser lane
   "tool", // an outbound request a runtime-generated tool made through the broker
   "registry", // an outbound fetch of an extension registry index, manifest or package
+  "iac_cost", // a sandboxed Infracost run pricing a scrubbed Terraform plan
 ] as const;
 
 export type EgressSourceType = (typeof EGRESS_SOURCE_TYPES)[number];

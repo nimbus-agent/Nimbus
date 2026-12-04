@@ -23,7 +23,7 @@ import { resetPersonaWarningsForTest } from "../config/persona.ts";
 import { DEFAULT_WATCHER_CHATOPS_CONFIG } from "../config/watcher-chatops-toml.ts";
 import { writeConnectorSecret } from "../connectors/connector-vault.ts";
 import { LazyConnectorMesh } from "../connectors/lazy-mesh/mesh.ts";
-import { THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
+import { ALL_NONE_COVERAGE, THIS_BINARY_COVERAGE } from "../egress/egress-coverage.ts";
 import { appendEgressEntry } from "../egress/egress-ledger.ts";
 import { coverageForWindow } from "../egress/egress-verify.ts";
 import { loadOrCreateFederationIdentity } from "../federation/federation-identity.ts";
@@ -31,6 +31,7 @@ import { writePagerdutyIncident } from "../incident/__fixtures__/trigger-writers
 import { LocalIndex } from "../index/local-index.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
+import { provenRpcOverSocket } from "../ipc/testing/prove-connection.test-helpers.ts";
 import type { ChatopsPoster } from "../oncall-push/push-sinks.ts";
 import type { Syncable } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
@@ -119,19 +120,7 @@ describe("appendBootMarkerOrWarn", () => {
 
     // No marker was appended (the append itself failed) — the window this process should have
     // covered stays indeterminate rather than reporting a falsely clean/covered state.
-    expect(coverageForWindow(db, { since: 2_000, until: 3_000 })).toEqual({
-      browser: "none",
-      chatops: "none",
-      task: "none",
-      mcp: "none",
-      http: "none",
-      session: "none",
-      sync: "none",
-      model: "none",
-      peer: "none",
-      registry: "none",
-      tool: "none",
-    });
+    expect(coverageForWindow(db, { since: 2_000, until: 3_000 })).toEqual(ALL_NONE_COVERAGE);
   });
 
   it("appends normally and warns nothing when the ledger is healthy", () => {
@@ -1258,11 +1247,10 @@ describe("assemblePlatformServices — in-process assembly", () => {
     expect(warning.value).toBe("tree");
   }, 30000);
 
-  // I-3(a) (final review, 2026-09-18): `clipHttpBaseUrl` used to be set from `clipHttpPort`
-  // OUTSIDE the `bootPolicy` gate, so a demo gateway with NIMBUS_HTTP_PORT set (inherited from
-  // whatever launched it) still advertised an HTTP origin over `clip.pair`'s `gatewayUrl` even
-  // though `bootPolicy.envSidecars` is false and no HTTP sidecar is listening there — `nimbus
-  // --demo clip pair` would print a URL nothing serves, possibly the REAL gateway's port.
+  // I-3(a) (final review, 2026-09-18): `clipHttpBaseUrl` was set from `clipHttpPort` OUTSIDE the
+  // `bootPolicy` gate, so a demo gateway with NIMBUS_HTTP_PORT set (inherited from its launcher)
+  // still advertised an HTTP origin over `clip.pair`'s `gatewayUrl` though `bootPolicy.envSidecars`
+  // is false and no sidecar listens — `nimbus --demo clip pair` printed a URL nothing serves.
   it("a demo-rooted gateway with NIMBUS_HTTP_PORT set advertises no clip gatewayUrl", async () => {
     const paths: PlatformPaths = { ...makePaths(), demo: true };
     rmSync(paths.configDir, { recursive: true, force: true });
@@ -1283,7 +1271,7 @@ describe("assemblePlatformServices — in-process assembly", () => {
       services = await assemblePlatformServices(paths, makeInMemoryVault(), NO_TRUST_FEED);
       await services.ipc.start();
 
-      const raw = await rpcOverSocket(services.ipc.listenPath, "clip.pair");
+      const raw = await provenRpcOverSocket(services.ipc.listenPath, paths.dataDir, "clip.pair");
       const res = JSON.parse(raw) as {
         result?: { gatewayUrl?: unknown };
         error?: { message?: string };

@@ -1332,7 +1332,7 @@ describe("tryDispatchPhase4Rpc", () => {
       const { ctx } = makeCtx({ localIndex: new LocalIndex(trackedDb()), configDir });
       const out = await tryDispatchPhase4Rpc(ctx, "catalog.list", {}, "c1");
       expect(out).not.toBe(phase4RpcSkipped);
-      expect((out as { agents: unknown[] }).agents).toHaveLength(17);
+      expect((out as { agents: unknown[] }).agents).toHaveLength(18);
     } finally {
       forgetLayeredConfigForTests(configDir);
       rmSync(configDir, { recursive: true, force: true });

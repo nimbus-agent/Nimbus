@@ -18,7 +18,7 @@ These are architectural constraints, not preferences. Contributions that violate
 |---|---|---|
 | 1 | **Local-first** | No user data or credentials leave the machine without an explicit user action |
 | 2 | **HITL is structural** | The consent gate lives in the executor (`executor.ts`), not in a prompt or config. It cannot be bypassed or made optional |
-| 3 | **No plaintext credentials** | Vault only — never in logs, IPC responses, config files, or environment variables |
+| 3 | **No plaintext credentials** | Vault only — never in logs, config files or environment variables; a secret crosses IPC only on a local connection that completed the gateway's key-file proof (I62), and only to or from the gateway |
 | 4 | **MCP as connector standard** | The Engine never calls cloud APIs directly; all external I/O goes through MCP connectors |
 | 5 | **Platform equality** | Windows, macOS, and Linux must work identically. All three CI runners must pass |
 | 6 | **No `any`** | Use `unknown` for external data; TypeScript strict mode is non-negotiable |
@@ -31,7 +31,7 @@ These are architectural constraints, not preferences. Contributions that violate
 ### 1. Set Up
 
 ```bash
-# Requires Bun v1.2+ (CI uses 1.3). Building the docs site also needs Node >= 22.12.
+# Requires Bun v1.4+ (CI uses 1.4; tar 8, the extension and registry archive library, needs it). Building the docs site also needs Node >= 22.12.
 git clone https://github.com/nimbus-agent/Nimbus.git
 cd Nimbus
 bun install
@@ -185,15 +185,17 @@ the `connectors/<id>/` layout, the manifest, the tool surface, credentials and t
 A connector that the gateway should also INDEX needs its sync handler and registry entry here, in
 this repository — adding one touches both repos.
 
-**[`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) cannot
-generate a connector for that repository yet.** Its default target is still the layout this
-repository had before the connectors moved out. It writes `packages/mcp-connectors/<name>/` under
-the current directory, its `src/server.ts` imports `../../shared/*`, and its TypeScript config
-extends `../../../tsconfig.base.json`. In the connectors repository a connector sits at
-`connectors/<id>/`, imports `../../../shared/*` and extends `../../tsconfig.base.json`. So neither
-the imports nor the `extends` resolve there, even when `--out-dir` points the output at
-`connectors/<id>/`. The generator also emits no `src/tools.ts`, which the guide asks for. Its own
-README says it has not been re-targeted.
+**[`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) 0.14.0
+and later generates a connector for that repository.** Run it from inside a nimbus-mcp-servers
+checkout. It writes `connectors/<id>/` in that repository's layout: a `src/server.ts` bootstrap, the
+tool surface in `src/tools.ts`, `../../../shared/*` imports and a TypeScript config extending
+`../../tsconfig.base.json`. It also adds the root `exports` entry, then prints the remaining edits
+(the connector count, the launcher eligibility counts and any `WRITES` entry) as exact text to
+apply. A spec with write tools declares their write safety (`writeScope.kinds`, and `mutates`,
+`recoverable` and `scopeTarget` on each write tool, plus `preState` when the write is not
+recoverable), and they register through the
+consent kit. Its release gate generates every fixture into a copy of that repository and runs the
+repository's own `bun run check`.
 
 Its `--standalone` output does not depend on that layout. It is for a connector that lives outside
 the connectors repository: a self-contained package that resolves its helpers from the published

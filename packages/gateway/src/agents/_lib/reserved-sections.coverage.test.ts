@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { buildRecordKindFixtures } from "../../incident/__fixtures__/data-brief.ts";
 import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
+import { buildExtraKindFixtures } from "./__fixtures__/extra-kind-fixtures.ts";
 import type { SynthInput } from "./brief-kinds.ts";
+import { EMPTY_COUNTS } from "./briefing-build.ts";
 import type { BriefingBrief } from "./briefing-types.ts";
 import type { ChangelogBrief } from "./changelog-types.ts";
 import type { DecisionsBrief } from "./decisions-types.ts";
@@ -108,7 +109,6 @@ describe("untrusted brief content cannot break extraction", () => {
       remote: false,
     });
     const out = await synthesize(HOSTILE_GLOSSARY, { runner });
-
     // Synthesis ran — it was not refused by a false extraction failure.
     expect(out.provenance).toMatchObject({ attempted: true, used: true });
     // The real gap note survived, exactly once.
@@ -306,6 +306,7 @@ const OWNERSHIP: OwnershipBrief = {
   target: null,
   parentDirectory: null,
   service: null,
+  codeowners: null,
   coverage: {
     lastPassAt: null,
     lastDurationMs: 0,
@@ -453,15 +454,7 @@ const BRIEFING: BriefingBrief = {
       emptyText: "No meetings today.",
     },
   ],
-  counts: {
-    meetings: 0,
-    onCallShifts: 0,
-    incidents: 0,
-    reviews: 0,
-    ticketsDue: 0,
-    unreadMail: 0,
-    unreadChat: 0,
-  },
+  counts: EMPTY_COUNTS,
   freshness: [{ section: "Calendar", text: "FRESHNESS-SENTINEL" }],
 };
 
@@ -512,7 +505,7 @@ const BY_KIND: Readonly<Record<SynthInput["kind"], SynthInput>> = {
   standup: STANDUP,
   briefing: BRIEFING,
   incident: INCIDENT,
-  ...buildRecordKindFixtures(),
+  ...buildExtraKindFixtures(),
 };
 
 const ALL_KINDS: readonly SynthInput[] = Object.values(BY_KIND);

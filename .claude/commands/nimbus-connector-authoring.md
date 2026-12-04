@@ -107,9 +107,9 @@ The gateway-side half — the sync handler and its mapper under `packages/gatewa
 
 ## Scaffold
 
-No generator produces a first-party connector today. Write it by hand from nimbus-mcp-servers' [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). Neither shortcut works there:
+Generate it with `create-nimbus-connector` 0.14.0+, or write it by hand from nimbus-mcp-servers' [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md); either way the result is held to that guide and its gates:
 
-- `create-nimbus-connector`'s default target is still the pre-move `packages/mcp-connectors/<name>/` layout. Its `../../shared/*` imports and `extends: "../../../tsconfig.base.json"` do not resolve in nimbus-mcp-servers, even with `--out-dir connectors/<id>`, and it emits no `src/tools.ts`. Its `--standalone` output is for a connector outside that repository.
+- `create-nimbus-connector` 0.14.0+ targets nimbus-mcp-servers by default: run inside a checkout, it writes `connectors/<id>/` (`src/server.ts` bootstrap, `src/tools.ts`, `../../../shared/*`, `../../tsconfig.base.json`), adds the root `exports` entry and prints the count and `WRITES` edits to apply. A spec declares `writeScope.kinds`, and each write tool `mutates`, `recoverable` and `scopeTarget`, plus `preState` exactly when it is not recoverable; write tools register through the consent kit. Its `--standalone` output is for a connector outside that repository.
 - `nimbus scaffold mcp` (alias `scaffold extension`) emits a standalone user MCP server, not a first-party connector, so its output is invisible to every connector gate.
 
 Then do the gateway half below.
@@ -126,13 +126,23 @@ Adding a connector touches both repositories. The connector half is in nimbus-mc
 - The docs page `packages/docs/src/content/docs/connectors/<id>.mdx`.
 - Sync/indexing (a `ConnectorSyncHandler`) is an owner decision; raise it, do not build it unasked.
 
+## A gateway-only connector (no MCP server)
+
+A read-only connector whose only job is to sync can live in the gateway alone, because gateway syncs call REST directly: `openai_billing`, `anthropic_billing` and `backstage` (Phase 8 S1c, `connectors/backstage-sync.ts`) do. There is no nimbus-mcp-servers release and no `BUNDLED_CONNECTORS` entry; `audit:connector-registry-drift` does not read `CONNECTOR_SERVICE_IDS`. The sites, most of them compile-coupled through `ConnectorServiceId`:
+
+- `connectors/connector-catalog.ts` (`CONNECTOR_SERVICE_IDS`, `CONNECTOR_SYNC_INTERVAL_MS`), `connectors/connector-secrets-manifest.ts`, `catalog/connector-catalog-meta.ts` (a `ConnectorCategory`), `connectors/connector-oauth-unsupported.ts` (without it the auth tests expect an OAuth profile), `sync/rate-limiter.ts` (`Provider`, `DEFAULT_QUOTAS`).
+- `platform/assemble-sync-registrations.ts`: `syncScheduler.register(createXSyncable())`. Do not add it to `gateway-syncable-ids.ts` (that list is local-only syncables with no vault keys).
+- Auth: a `PAT_CONNECTOR_AUTH_HANDLERS` entry. `ipc/connector-rpc-handlers/auth.ts` is baselined, so put the handler in its own file and use `auth-verify.ts` (`verifyBeforeStore`, `registerAndSucceed`). Add a `CREDENTIAL_PROBES` entry (`connectors/credential-probe.ts`) or `verifyBeforeStore` silently skips the probe and its egress row. Then the CLI applier (`packages/cli/src/commands/connector/auth-appliers*.ts`) and `TOKEN_CONNECTOR_AUTH_FLAGS` (`extensions/connector-requirements.ts`).
+- A user-supplied base URL goes through `connectors/safe-base-url.ts` and every request through `fetchSameOriginOnly`; read secrets with `ctx.getSecret("<key>")`, never a quoted `"<id>.<key>"` literal (static rule D11).
+- A full-snapshot sync that deletes what disappeared needs a `REPLACE_ITEM_SET_TYPES` entry (`index/item-set-store.ts`) and must prune only after a complete, validated read.
+
 ## Write tools on the gateway side
 
 A connector write tool is never reachable by itself: the gateway classifies every connector write in ONE row table, `packages/gateway/src/connectors/connector-writes/` (`index.ts` `CONNECTOR_WRITE_ROWS`, with the generated `manifest.generated.ts`; `connector-write-registry.ts` consumes it). A write tool with no row is refused, every row prompts the owner (I26, I2), is ledgered before dispatch (I29) and is refused over federation. Whether the model or an outside MCP agent is ever offered it is a separate, owner-opt-in decision (I53, I58, `nimbus connector writes enable`), so adding a write tool to a connector does not offer it to any model. Read the `nimbus-mcp-sink` skill and `docs/SECURITY-INVARIANTS.md` I26/I53/I54 before adding a row; an installed connector update that changes a tool's listed definition suspends an agent-approved tool until the owner approves it again.
 
 ## Authoring Checklist
 
-- [ ] Package created under `connectors/<name>/` in the connectors repo, by hand from its guide to adding a connector (see § Scaffold).
+- [ ] Package created under `connectors/<name>/` in the connectors repo, generated by `create-nimbus-connector` 0.14.0+ (with its printed edits applied) or by hand from its guide to adding a connector (see § Scaffold).
 - [ ] `nimbus.extension.json` populated with `id`, `displayName`, `version`, `entrypoint`, `runtime: "bun"`, `permissions`, `hitlRequired`, `syncInterval`, `minNimbusVersion`.
 - [ ] Every write tool registered through `createWriteToolRegistrar` (nimbus-mcp-servers `shared/consent-kit.ts`), and given a row in `CONNECTOR_WRITE_ROWS`.
 - [ ] Credentials read from `process.env` only; no Vault API calls.

@@ -40,7 +40,7 @@ import {
 import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
-import { isJenkinsConfigured } from "../../sync/connector-configured.ts";
+import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { HostActivity } from "../host-activity.ts";
@@ -217,6 +217,30 @@ export async function ensureGithubCircleCiSchedulerCompanions(
     localIndex.ensureConnectorSchedulerRegistration(
       "gcp_billing",
       defaultSyncIntervalMsForService("gcp_billing"),
+      Date.now(),
+    );
+    // Phase 8 S4a: BigQuery query attribution, idle until `[cost.bigquery] projects`.
+    localIndex.ensureConnectorSchedulerRegistration(
+      "bigquery_jobs",
+      defaultSyncIntervalMsForService("bigquery_jobs"),
+      Date.now(),
+    );
+  }
+  // Phase 8 S4c: Databricks usage attribution while the Databricks connector is configured; idle until
+  // `[cost.databricks] warehouse_id`.
+  if (await isConnectorConfigured(vault, "databricks_usage")) {
+    localIndex.ensureConnectorSchedulerRegistration(
+      "databricks_usage",
+      defaultSyncIntervalMsForService("databricks_usage"),
+      Date.now(),
+    );
+  }
+  // Phase 8 S4b: Snowflake usage attribution, while the key pair is stored (removal deletes it, so a removed
+  // companion stays removed); idle until `[cost.snowflake] warehouse`.
+  if (await isConnectorConfigured(vault, "snowflake_usage")) {
+    localIndex.ensureConnectorSchedulerRegistration(
+      "snowflake_usage",
+      defaultSyncIntervalMsForService("snowflake_usage"),
       Date.now(),
     );
   }

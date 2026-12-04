@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { envGet } from "./env.ts";
 import { demoModeRequested, deriveDemoPaths } from "./lib/demo-root.ts";
+import { defaultPosixSocketDir, effectiveUid, envNonEmpty } from "./lib/socket-dir.ts";
 
 export type CliPlatformPaths = {
   configDir: string;
@@ -24,18 +25,18 @@ export function resolveSocketPath(): string {
   return defaultSocketPath();
 }
 
+const SOCKET_FILE = "nimbus-gateway.sock";
+
 function defaultSocketPath(): string {
   switch (process.platform) {
     case "win32":
       return String.raw`\\.\pipe\nimbus-gateway`;
-    case "darwin": {
-      const tmp = envGet("TMPDIR") ?? "/tmp";
-      return join(tmp, "nimbus-gateway.sock");
-    }
-    default: {
-      const runtimeDir = envGet("XDG_RUNTIME_DIR") ?? tmpdir();
-      return join(runtimeDir, "nimbus-gateway.sock");
-    }
+    // IPC secrets S5: with TMPDIR / XDG_RUNTIME_DIR unset or empty, a private
+    // `<tmp>/nimbus-<euid>` folder — the gateway's derivation (`lib/socket-dir.ts`).
+    case "darwin":
+      return join(defaultPosixSocketDir("darwin", envGet, effectiveUid(), tmpdir()), SOCKET_FILE);
+    default:
+      return join(defaultPosixSocketDir("linux", envGet, effectiveUid(), tmpdir()), SOCKET_FILE);
   }
 }
 
@@ -98,9 +99,10 @@ function realCliPlatformPaths(): CliPlatformPaths {
     }
     default: {
       const home = homedir();
-      const configRoot = envGet("XDG_CONFIG_HOME") ?? join(home, ".config");
-      const dataRoot = envGet("XDG_DATA_HOME") ?? join(home, ".local", "share");
-      const cacheRoot = envGet("XDG_CACHE_HOME") ?? join(home, ".cache");
+      // An exported-but-empty variable reads as unset: honouring it gave a relative path (S5).
+      const configRoot = envNonEmpty(envGet, "XDG_CONFIG_HOME") ?? join(home, ".config");
+      const dataRoot = envNonEmpty(envGet, "XDG_DATA_HOME") ?? join(home, ".local", "share");
+      const cacheRoot = envNonEmpty(envGet, "XDG_CACHE_HOME") ?? join(home, ".cache");
       const configDir = configDirOverride() ?? join(configRoot, "nimbus");
       const dataDir = join(dataRoot, "nimbus");
       return {

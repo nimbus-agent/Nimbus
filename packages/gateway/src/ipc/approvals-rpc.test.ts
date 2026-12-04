@@ -11,7 +11,7 @@ import { NO_POLICY_OVERLAY } from "../engine/executor.ts";
 import type { AnswerSource, PlannedAction } from "../engine/types.ts";
 import { openMigratedMemoryDb } from "../index/migrated-db-template.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
-import { APPROVER_BY_KIND } from "../mcp-sink/capture-client-policy.ts";
+import { APPROVAL_READ_BY_KIND, APPROVER_BY_KIND } from "../mcp-sink/capture-client-policy.ts";
 import type { CaptureGateDeps } from "../mcp-sink/capture-gate.ts";
 import { CaptureAttemptLimiter, CaptureRefusalCounter } from "../mcp-sink/capture-rate-limit.ts";
 import { CaptureStore } from "../mcp-sink/capture-store.ts";
@@ -27,16 +27,7 @@ import { phase4RpcSkipped, type ServerCtx } from "./server/context.ts";
 import { tryDispatchPhase4Rpc } from "./server/dispatchers.ts";
 import type { CreateIpcServerOptions } from "./server/options.ts";
 
-const KINDS: readonly ClientKind[] = [
-  "cli",
-  "mcp",
-  "ui",
-  "http",
-  "chatops",
-  "fleet",
-  "push",
-  "unknown",
-];
+const KINDS = Object.keys(APPROVER_BY_KIND) as ClientKind[];
 const OWNER = { clientId: "o", kind: "cli" as const };
 const HOUR = 3_600_000;
 
@@ -199,12 +190,17 @@ describe("who may use approvals.*", () => {
   test("APPROVER_BY_KIND is true exactly for cli and ui", () => {
     for (const k of KINDS) expect(APPROVER_BY_KIND[k]).toBe(k === "cli" || k === "ui");
   });
-  test.each(KINDS.filter((k) => k !== "cli" && k !== "ui"))(
-    "%s is refused on all four methods and the gate is never reached",
+  test.each(KINDS.filter((k) => !APPROVER_BY_KIND[k]))(
+    "%s is refused approve/decline (and list/get unless a reader); the gate is never reached",
     async (kind) => {
       insertAction("cap_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-      const before = store.gets;
+      const reads = ["approvals.list", "approvals.get"];
       for (const m of APPROVALS_METHODS) {
+        const before = store.gets;
+        if (APPROVAL_READ_BY_KIND[kind] && reads.includes(m)) {
+          await call(m, { id: "cap_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }, { clientId: "x", kind });
+          continue;
+        }
         const e = await rpcError(
           call(
             m,
@@ -214,8 +210,8 @@ describe("who may use approvals.*", () => {
           ),
         );
         expect(e.code, `${kind} ${m}`).toBe("ERR_CAPTURE_FORBIDDEN_CLIENT");
+        expect(store.gets, `${kind} ${m}`).toBe(before);
       }
-      expect(store.gets).toBe(before);
       expect(store.get("cap_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")?.state).toBe("proposed");
     },
   );

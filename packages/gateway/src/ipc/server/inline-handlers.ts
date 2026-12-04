@@ -41,20 +41,18 @@ import { RpcMethodError } from "./rpc-error.ts";
 /**
  * Which callers may be offered the owner-registered user-MCP tools on an agent turn (I42, PR 2).
  *
- * Only the LOCAL OWNER: `cli`, `ui`, and `unknown` — the plain CLI never declares a kind, so it
- * arrives as `unknown`. Never `mcp` (an MCP client reaching the index through `nimbus mcp-server`),
- * `http` (a bearer-token holder), `chatops` (a shared room), `fleet` (unattended) or `push`.
+ * Only the LOCAL OWNER: `cli`, `ui`, `editor` and `unknown` (the plain CLI never declares a kind).
+ * Never `mcp`, `http` (a bearer-token holder), `chatops` (a shared room), `fleet` or `push`.
  *
- * TOTAL over `ClientKind` on purpose: a new kind is a compile error here until someone decides,
- * rather than silently inheriting either answer. The kind is the session's server-held one
- * (`ctx.getClientKind`), looked up for the connection the request ARRIVED on — never a param.
- * LAN peers never reach these handlers: the LanServer's `onMessage` dispatches federation RPC
- * only (`federation/federation-server.ts`), whatever `engine.askStream`'s LAN write-list entry
- * suggests.
+ * TOTAL over `ClientKind` on purpose: a new kind is a compile error here until someone decides.
+ * The kind is the session's server-held one (`ctx.getClientKind`), looked up for the connection
+ * the request ARRIVED on — never a param. LAN peers never reach these handlers: the LanServer's
+ * `onMessage` dispatches federation RPC only (`federation/federation-server.ts`).
  */
 export const USER_MCP_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   cli: true,
   ui: true,
+  editor: true, // `unknown` is true
   unknown: true,
   mcp: false,
   http: false,
@@ -76,6 +74,7 @@ export const USER_MCP_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
 export const CONNECTOR_WRITE_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   cli: true,
   ui: true,
+  editor: false, // the model's write door asks a person on this connection
   unknown: false,
   mcp: false,
   http: false,
@@ -94,6 +93,7 @@ export const CONNECTOR_WRITE_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>
 export const COMPUTER_USE_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
   cli: true,
   ui: false,
+  editor: false, // `cli` only (OR-MCU-1)
   unknown: false,
   mcp: false,
   http: false,

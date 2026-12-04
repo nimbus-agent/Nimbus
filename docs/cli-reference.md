@@ -874,7 +874,9 @@ nimbus decisions --json
 
 The read surface over the git-blame-derived ownership graph (schema **V51**): ranks who wrote a file or directory's lines, recency-weighted, and rolls a repository root up to the `[ci.service.<id>]` it is bound to. With no argument it prints a coverage summary (last-pass timestamp, roots/files covered, services bound).
 
-**This is authorship-derived ownership, not accountability.** It answers "who wrote this," from `git blame`, not "who is responsible for approving a change to it." There is no CODEOWNERS file, no code-review data, and no on-call rotation anywhere in the local index, so the ranking is a starting point for who to ask — never an approval list. Every brief says so explicitly via an unconditional gap note.
+**The ranking is authorship-derived ownership, not accountability.** It answers "who wrote this," from `git blame`, not "who is responsible for approving a change to it." CODEOWNERS, code-review data and on-call rotations are not factored into it, so it is a starting point for who to ask — never an approval list. Every brief says so explicitly via an unconditional gap note.
+
+**CODEOWNERS and the service's team (Phase 8 S1d-2).** For a path, a `### CODEOWNERS` section follows the ranking. It shows the owners the repository's CODEOWNERS assigns, with the rule's line, or says why there is no answer: `explicitly unowned (CODEOWNERS line N)`, `no rule in CODEOWNERS matches this path`, `the repository has no CODEOWNERS`, `not fetched yet (the GitHub or GitLab sync fetches it)`, `not fetched: CODEOWNERS is fetched only for repositories a declared service lists`, `could not be fetched: <detail>`, `CODEOWNERS is fetched only from GitHub and GitLab` or `no GitHub or GitLab repository is known for this root (the ownership pass binds an origin of the form owner/name)`. A directory is matched as a directory, so `/src/` owns `src`. A repository bound to several services lists them all (`Rolls up to one of several services: …`) instead of picking one. The `Rolls up to service` line names the service's owners with their source (`— owner group:default/payments-team (catalog-info)`); `--service` shows that line too. `nimbus ask "who owns <file>?"` answers from the same lookup through the `who_owns` tool. `who_owns` is offered only where the Mastra agent runs (with a remote model vendor), as `oncall_now` is; on the local-router path (`[llm].prefer_local`) there are no tools.
 
 ```text
 Usage: nimbus owners [<path>] [--service <name>] [--json] [--refresh]
@@ -1024,7 +1026,7 @@ Like `nimbus owners`/`nimbus pre-mortem`, `nimbus negotiate` **hard-rejects** an
 
 **Personal sources are off unless configured.** Confluence pages and chat messages are always in scope. Obsidian notes and Notion pages are mined only when their service is named in `[negotiate] personal_sources` in `nimbus.toml` — configuration IS the consent, following the `[glossary.terms]` precedent. The brief's `sources` block reports whether the opt-in is active and names the config key it reads. Entries are case-folded (`"Obsidian"` works), and an entry that names no recognised personal-document service is reported back in the brief as ignored rather than dropped in silence — "configured" means an entry actually widened the query, never merely that the key is present.
 
-**The ownership section is authorship-derived, exactly as `nimbus owners` says.** The lane reads the same precomputed `owns` edges, derived from recency-weighted `git blame`. Every brief states plainly that this is who wrote the lines, not who is formally accountable: there is no CODEOWNERS and no on-call rotation in the local index, and reviewer data (the `reviewed` edges the "PRs reviewed" section above is built from) is **not** factored into the ownership ranking.
+**The ownership section is authorship-derived, exactly as `nimbus owners` says.** The lane reads the same precomputed `owns` edges, derived from recency-weighted `git blame`. Every brief states plainly that this is who wrote the lines, not who is formally accountable: CODEOWNERS and on-call rotations are not factored into it, and reviewer data (the `reviewed` edges the "PRs reviewed" section above is built from) is **not** factored into the ownership ranking.
 
 **Seven limits every brief states plainly — not decoration, the point of the command:**
 
@@ -1155,6 +1157,30 @@ nimbus standup --json
 **Read-only:** never triggers HITL, never makes a live connector API call. Not reachable over the local HTTP API, nor as an MCP tool, nor from ChatOps — `agents.standup` is served on the local IPC socket and is on the Tauri `ALLOWED_METHODS` allowlist (I7, since the role-packs desktop change), where the caller is the local owner. Unlike `nimbus changelog`'s exclusion, the external exclusion is not a sequencing decision: this brief is owner-scoped by construction, so an external caller cannot ask about *itself* and would instead receive the gateway owner's day. An external surface for it needs a way to establish who is asking first. It **is** eligible for `nimbus fleet`, which is a different principal — owner-configured in advance, running in-process, and about its own owner.
 
 ---
+
+### `nimbus excellence`
+
+The eighteenth built-in agent: **how the services in scope are doing**, read from the local index only.
+
+```bash
+nimbus excellence
+nimbus excellence --team @acme/payments
+nimbus excellence --service checkout --since 14d --json
+```
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--service <id>` | One declared service (`[ci.service.<id>]` or `[metrics.dora.<id>]`). A catalog-only or unknown id is refused before the brief starts. Mutually exclusive with `--team`. |
+| `--team <owner>` | The services an owner owns (a `@handle`, an e-mail or a Backstage ref, as `nimbus services list --owned-by` matches it). |
+| `--since <duration>` | The window in whole days, `1d` to `90d` (default `30d`). |
+| `--format <markdown\|slack\|plain>` | A text transform over the brief's own Markdown. |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Output (Markdown):** `# Excellence · <scope>`, then `## Services` (each with its owners and their source; a catalog-only service is marked), `## Recent change` (the top 3 by merged PRs plus deploys, then every other declared service as active, with no recorded change, or not measurable with the reason), `## DORA` (four metrics for each ranked service: the value, or `not measured` with the gap), `## Flags` (stale, fresh and not-judged counts, up to 10 stale keys, providers bound but not synced, each binding that matches no indexed flag, services that bind no flags) and `## Incidents` (open records per service from its synced sources only, `200+` past 200, and the sources not synced; `no incident bindings` for a service bound to no incident source; `no incident records yet` while the incident engine has assembled no record at all, still naming the bound sources not synced; once any record exists, a synced source with none open reads `0 open`, and records whose status could not be determined are counted beside it (`2 of unknown status`), never folded into the open count; a Monte Carlo / Bigeye pair counts when either has synced, and names the other when it is connected but has never synced).
+
+**A lane that could not be computed says so, never 0.** Its failure is printed at the top of the brief and in its section (for example `recent change could not be computed: <reason>`), and a deploy count that cannot be measured reads `deploys not measured (<gap>)`. Stated bounds: the metrics lanes read declared services only (`[ci.service.<id>]` / `[metrics.dora.<id>]`; a catalog-only service is listed with its owners and nothing else, and `--service` naming one is refused); recent change counts merged PRs (GitHub and GitLab; a Bitbucket-bound service shows the `incomplete_merge_data` gap beside its merged-PR count, or `merged PRs not measured (incomplete_merge_data)` when no merge was counted) and deploys, the two integer counts, never deploys per day; DORA is computed for the top 3 (or the one `--service`); the open-incident count is per service from the incident records, reads `200+` past 200, and is replaced by `<source> not synced` when no bound incident source has synced; not on the desktop allowlist and not `nimbus fleet`-eligible (deferred: its digest extractor file is at its size cap); the 15-second target is not measured.
 
 ### `nimbus oncall`
 
@@ -1296,6 +1322,26 @@ nimbus cost waste --service vantage --json
 **Statuses and exit codes.** `waste` (exit 0): at least one candidate. `no_waste_found` (exit 0): FinOps data is indexed but no recommendation reads as waste (with `--kind`, none of that kind: recommendations of other kinds may still be waste, and the waste count still includes them); that does NOT mean your cloud has none, because nothing here scans the cloud. `no_data` (exit 1): no FinOps row of any kind is indexed. Notes name each cost service whose recommendations were last synced more than 24 hours ago, and cost rows indexed with no recommendations (the recommendation drain may have failed).
 
 **Bounds.** Only what the vendor recommends is visible: no cloud inventory is indexed and no resource ids are shown (a recommendation carries only a count of affected resources). The IPC method is `cost.waste` (the whole `cost` namespace is LAN-forbidden; it is not on the desktop allowlist). In the text output, vendor strings are stripped of control and direction-control characters and cut to 200 characters. The `--json` output carries the vendor strings unchanged (JSON escaping covers control characters, not direction-control characters, and nothing is cut), so treat them as untrusted text. Only `http(s)` documentation links are kept, in both outputs.
+
+### `nimbus cost carbon import`
+
+```bash
+nimbus cost carbon import ./watershed-export
+nimbus cost carbon import ./watershed-export --basis market --dry-run
+nimbus cost carbon import --remove watershed:0123456789abcdef
+```
+
+Imports your unzipped Watershed comprehensive footprint export (CSV) as monthly carbon figures (Phase 8 S5a-3) through `cost.carbonImport`, served only to the owner's terminal. The directory is resolved against the current directory; nothing is fetched. The footprint file and the `cloud_usage_and_spend` file are found by their headers; a `.zip` (unzip it first), a `.parquet` file or two candidate files are refused. `--basis` is `location` (default, `ghg_emissions_location_based_kgco2e`) or `market` (`ghg_emissions_market_based`). It prints the import id, the months and lines written, and how many rows were not cloud, did not join, or named a provider other than AWS, Azure or GCP. Re-importing the same export with the same basis writes nothing while the store still holds everything it wrote (an import partly replaced by a later one is applied again); `--remove <importId>` deletes one import. Exits 0 when the import ran (also unchanged or a dry run), 1 on a refusal.
+
+### `nimbus cost carbon`
+
+```bash
+nimbus cost carbon
+nimbus cost carbon --since 90d
+nimbus cost carbon --since 7d --json
+```
+
+The local carbon series (Phase 8 S5a-1 to S5a-3), read from the index through `cost.carbon` (owner-only: the CLI and the desktop; nothing is fetched). `--since` is `7d`, `30d` (default) or `90d`. It prints one block per carbon source (Cloud Carbon Footprint, estimated from usage, with kWh; Climatiq, a spend-based estimate with EXIOBASE factors, no kWh), and Watershed, your imported footprint, in monthly figures for each calendar month the window overlaps, never spread to days), each with its total kgCO2e, the days (or months) with data, the split by provider and the top ten provider/service pairs; the blocks are never added together. Then each carbon source's freshness and sync gap. Carbon figures are estimates, never money, and never part of a cost view. With no carbon source set up (no CCF or Climatiq key, no Watershed import) it prints how to set each up and exits 1; otherwise it exits 0, also when the window holds no estimate. `--json` prints the reply as the gateway sent it.
 
 ### `nimbus cost import`
 
@@ -1555,6 +1601,38 @@ Stated bounds:
 - **One source per provider, per day.** On each day the GCP sync has lines for, a `[cost.focus] dir` import's GCP lines of that day are set aside (`[cost] authoritative = { gcp = "focus" }` chooses the file instead).
 - **The FOCUS export is later.** Google's FOCUS export is in preview; reading it is a roadmap row for when it is generally available.
 
+#### `[cost.databricks]`: which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (Phase 8 S4c)
+
+```toml
+[cost.databricks]
+warehouse_id = "0123456789abcdef"   # the SQL warehouse the daily statement runs on (nothing is read until set)
+```
+
+Uses the Databricks connector's `databricks.host` and `databricks.token` (no auth of its own). The host must be a public workspace URL, `https://<workspace>.cloud.databricks.com`, `.azuredatabricks.net` or `.gcp.databricks.com`, with nothing after it but an optional `/`. The token's user needs `USE CATALOG system`, `USE SCHEMA` and `SELECT` on `system.billing`, and `CAN USE` on the warehouse. Once a day, source `databricks_usage` reads, per month, `system.billing.usage` (DBUs) and `system.billing.list_prices` (the list-price estimate). Only aggregates are stored: per day, workspace, attribution key and SKU, the DBUs used and, when a list price matched, its estimate. The attribution key, in order: a dbt model (`dbt_node_id` or `dbt_model` custom tag), an Airflow task (`airflow_dag_id` and `airflow_task_id` custom tags), the job id, the notebook id, the SQL warehouse id, the user (`run_as`, else the owner), else none. Stated bounds: SQL warehouse DBUs are attributed to the warehouse, not its queries; a job is named by id; private-link, custom and sovereign-cloud hosts are not read; at most 25 MiB of result rows per month; the current month ends at today. `nimbus connector remove databricks` removes the usage lines too.
+
+#### `[cost.snowflake]`: which dbt model, Airflow task, query tag or user used your Snowflake credits (Phase 8 S4b)
+
+```toml
+[cost.snowflake]
+warehouse = "COST_WH"     # the warehouse the daily statement runs on (nothing is read until set)
+role = "COST_READER"      # optional; needs the SNOWFLAKE.USAGE_VIEWER database role and USAGE on the warehouse
+credit_price_usd = 3.0    # optional, above 0 and at most 100; prices the estimate only
+```
+
+First store a key pair: `nimbus connector auth snowflake --account <account identifier> --user <name> --private-key-file <path>` (an unencrypted RSA key in PEM, PKCS#8 or PKCS#1; register its public key on the user with `ALTER USER ... SET RSA_PUBLIC_KEY`). The account is your `<org>-<account>` name (`myorg-myaccount`, or `myorg.myaccount`) or an account locator (`xy12345.us-east-2.aws`). It is checked with `SELECT CURRENT_USER()` before anything is stored. Once a day, source `snowflake_usage` signs a fresh JWT and reads, per month, `SNOWFLAKE.ACCOUNT_USAGE.QUERY_ATTRIBUTION_HISTORY` and `WAREHOUSE_METERING_HISTORY`. Only aggregates are stored: per day, warehouse and attribution key, the credits used. No query text or query id. The attribution key, in order: a dbt model (`node_id` in a JSON query tag, as dbt's query-tag macros set it), an Airflow task (`dag_id` and `task_id` in a JSON tag), any other query tag (its first 100 characters), the user, else none. Each warehouse's idle credits (metered compute not attributed to a query) are their own key, `(warehouse idle: <warehouse>)`. Stated bounds: `QUERY_ATTRIBUTION_HISTORY` lags by up to a few hours and omits very short queries, and the current month ends at today 00:00 UTC; cloud-services credits are not counted; the MCP `snowflake` connector still needs its own `snowflake.oauth_token` or `snowflake.key_pair_jwt`. `nimbus connector remove snowflake_usage` deletes `snowflake.user` and `snowflake.private_key`, and `snowflake.account` unless the MCP connector still has a token.
+
+#### `[cost.bigquery]`: which dbt model, Airflow task or user ran your BigQuery queries (Phase 8 S4a)
+
+```toml
+[cost.bigquery]
+projects = ["analytics-prod"]   # 1..10 project ids
+region = "us"                   # the BigQuery location of their jobs (default us)
+price_per_tib = 6.25            # USD per TiB billed, for the estimate (default: the US on-demand list price)
+max_bytes_billed = 53687091200  # the byte cap of each query (default 50 GiB)
+```
+
+Once a day, source `bigquery_jobs` (a companion of the GCP connector, with the same `gcp.*` credentials; the query runs in `gcp.project_id` and needs `bigquery.jobs.create` there and `bigquery.jobs.listAll` in each listed project) reads each listed project's `INFORMATION_SCHEMA.JOBS` for the month: finished query jobs only, never a script's parent (its children carry the bytes). Only aggregates are stored: per day, attribution key and pricing, the TiB billed (on demand) or slot-hours (reservation). No query text, job id or table name. The attribution key, in order: a dbt model (`node_id` label, set by dbt with `query-comment.job-label: true`; BigQuery label values cannot hold dots, so the key reads like `dbt:model_shop_orders`), an Airflow task (`airflow-dag` and `airflow-task` labels), a dbt run (`dbt_invocation_id` label), the user who ran it, else unattributed. These are quantity-only lines: they never appear in `cost products`, `cost internal`, the report or any total, because the money is already on your GCP billing lines. `nimbus cost why` uses them (below). A month with an unreadable row is not written, and a failed scan is retried at most once a day for the current month and once a week for a past month, as `[cost.gcp]`. Stated bounds: BigQuery only so far (Snowflake and Databricks are slices S4b and S4c); one region for all listed projects (a project in another region returns no jobs, and `cost why` says so); no notebook or job tier (a BigQuery query is itself the job); the estimate uses the on-demand list price you set, so it can differ from the bill (discounts, editions); reservation (capacity) jobs are shown as slot-time shares and never priced; the attribution is not added to the cost series; when `[[cost.rule]]`s split one project's BigQuery cost across targets, each target shows that whole project's attribution (the heading names the project).
+
 ### `nimbus cost products` and `nimbus cost internal`
 
 Cost per product (with its parts: the service and provider, and the env), and the internal cost (CI and the dev and test environments), computed from the local cost lines (`nimbus cost import`), the indexed Vantage rows for a provider with no raw lines, and your `[[cost.rule]]` allocation rules. Local index only: **no network call, no model, no egress row**.
@@ -1575,7 +1653,7 @@ nimbus cost products --allocation cluster
 
 **Allocation.** Each line goes to the first `[[cost.rule]]` whose every given match key matches (see the `[cost]` keys under Configuration). A line no rule matches, a rule that sets no product (or, for `internal`, no env), and a rule whose substituted value is not a safe name (letters, digits and `. _ : / @ + -`, 1 to 64 characters, no `..`, not starting with `/` or `@`) land in **unassigned**, with the reason and the amount per reason. Rules are applied when you read, so editing one re-applies it to the past at once. `internal` shows only lines whose env is in `[cost] internal_envs` (default `ci, dev, test, staging`); lines of other envs are one "other envs" line.
 
-**Currencies, freshness and sources.** Amounts are grouped by currency and never added across currencies: two currencies give two totals and no grand total. Each source shows its newest day; days from two days before today through today are marked provisional (a provider may still restate them), so a source whose newest day is older than that has no provisional days. When raw lines exist for a provider, its Vantage rows are excluded and the output says so; `[cost] authoritative = { aws = "vantage" }` picks the source per provider instead. On a day where Vantage rows come from two report configurations (an older `group_by`), only the newest synced one is used and a note counts those days. **"No cost data imported"** (exit 1) means nothing is stored at all; a period with no lines prints `0.00` in each currency seen before (exit 0). A refused `[cost]` config allocates nothing and exits 1, naming the error. The IPC methods are `cost.products` and `cost.internal`; they serve only a connection that declared the `cli` or `ui` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist yet.
+**Currencies, freshness and sources.** Amounts are grouped by currency and never added across currencies: two currencies give two totals and no grand total. Each source shows its newest day; days from two days before today through today are marked provisional (a provider may still restate them), so a source whose newest day is older than that has no provisional days. When raw lines exist for a provider (a cloud billing sync, a FOCUS import), the cost platforms' lines for it (Vantage, CloudHealth, and from S5a-4b Flexera One) are excluded and the output says so; with only platforms present, the first in that order is kept and each other is named (`another cost platform (vantage) already reports this provider`), so one bill is never counted twice. `[cost] authoritative = { aws = "vantage" }` picks the source per provider instead. On a day where Vantage rows come from two report configurations (an older `group_by`), only the newest synced one is used and a note counts those days. **"No cost data imported"** (exit 1) means nothing is stored at all; a period with no lines prints `0.00` in each currency seen before (exit 0). A refused `[cost]` config allocates nothing and exits 1, naming the error. The IPC methods are `cost.products` and `cost.internal`; they serve only a connection that declared the `cli`, `ui` or `editor` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist yet.
 
 ### `nimbus cost why` and `nimbus cost rules check`
 
@@ -1594,11 +1672,17 @@ nimbus cost rules check --period month
 
 **Targets.** A product name is read before a service of the same name, and the output says which it read. The name is looked up in both periods, so a cost that fell to zero is still found; an unknown name exits 1 listing the known products and services. A change from 0 reads `new` (no percent). Amounts are never added across currencies.
 
+**BigQuery attribution (Phase 8 S4a).** When the target holds GCP BigQuery cost in the period, `cost why` adds a block after the context: `BigQuery queries in <projects> (estimated at $X/TiB on demand, not added to the totals):`, the TiB and estimated USD with the share run by dbt or Airflow, only by a user, and unattributed, then the largest keys (unattributed is named `(no user)`). The projects are those of the target's BigQuery cost lines (all `[cost.bigquery] projects` when the lines carry none). `Gap:` lines name a BigQuery project that is not in `[cost.bigquery] projects`, a listed project with no query jobs read (its BigQuery cost may be storage only, or check the region), the sync's own reason when it could not read a project (no `gcp.project_id`, a refused read, the byte cap, an unreadable month), or no `[cost.bigquery] projects` at all. `--json` carries the block as `attribution` (text lines).
+
+**Snowflake attribution (Phase 8 S4b).** When the target holds Snowflake cost in the period (lines of provider `snowflake` or a FOCUS slug such as `snowflake-inc`, from a FOCUS import or a Vantage report grouped by `provider`; Nimbus has no Snowflake billing sync of its own), `cost why` adds: `Snowflake credits in account <account>, warehouses <list> (...):`, the credits (and, with `[cost.snowflake] credit_price_usd`, an estimate never added to the totals) with the share used by dbt, Airflow or a query tag, only by a user, and unattributed or warehouse idle, then the largest keys. `Gap:` lines say when `[cost.snowflake] warehouse` is not set, when no usage has been read yet, or the sync's own reason for the account (a refused read names the grants it needs). It is printed after the BigQuery block, in the same `attribution` lines.
+
+**Databricks attribution (Phase 8 S4c).** When the target holds Databricks spend in the period (provider `databricks` or a FOCUS slug such as `databricks-inc`, or any cloud line whose service name contains "Databricks", such as Azure Databricks), `cost why` adds: `Databricks DBUs in <host>, workspaces <ids> (estimated at list price, not added to the totals):`, the DBUs and estimate with the share used by dbt, Airflow, a job or a notebook, only by a user, and by a SQL warehouse or unattributed, how many DBUs had no list price, then the largest keys (a key whose DBUs are only partly priced says `about $X for N of them`). With no list price at all it shows DBUs only. `Gap:` lines say when `[cost.databricks] warehouse_id` is not set, when no usage has been read yet, or the sync's own reason (a refused host is listed as `databricks`). It is printed after the Snowflake block.
+
 **Flag changes (D8).** A service with `[ci.service.<id>] feature_flags` bindings also lists the bound flags (LaunchDarkly, Unleash, Split and Flagsmith) that changed in the period: `Flags changed: <key> (<environments>) at <ISO time>`, newest first, at most 10 with the rest counted (`--json`: `flags`, `flagsTruncated`). A flag is listed only when its own last change (`metadata.updated_at`) is in the period. Only the latest change of each flag is known (the index keeps no flag history), and the environments shown are those the flag has, since no per-environment change time is recorded; both are stated in a `Gap:` line. A bound flag with no recorded change time is counted in a `Gap:` line (`N bound flags have no recorded change time`), never listed. Where the time comes from: LaunchDarkly, the latest per-environment change; Split, the latest `lastUpdateTime` across at most 10 environments; Flagsmith, the latest environment feature-state `updated_at` across at most 10 environments (segment and identity overrides are not read, and the time can be when a change was authored or versioned rather than when it took effect; a Flagsmith binding says so in a `Gap:` line); Unleash, the newest change event of a flag under an `unleash:` binding (at most 200 bound flags a sync; unbound Unleash flags have no recorded time). A service with no bindings prints nothing about flags.
 
 **What is not guessed.** Deploys are listed only for a service configured with a `[ci.service.<id>]` or `[metrics.dora.<id>]` block, by the service id the deploy recorded; a service without one, a service with no repo (so no pull request can be joined) and a service with no ownership entry (`nimbus owners --refresh` derives one for a repo root bound to the service) each print a `Gap:` line. Owners are authorship-derived (git blame), not an approval list.
 
-**Exit codes.** `why`: 0 for a comparison; 1 for no cost data imported, an unknown target or an error. `rules check`: 0 for a check; 1 for a refused `[cost]` config, no cost data or an error. The IPC methods are `cost.why` and `cost.rulesCheck`; they serve only a connection that declared the `cli` or `ui` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist.
+**Exit codes.** `why`: 0 for a comparison; 1 for no cost data imported, an unknown target or an error. `rules check`: 0 for a check; 1 for a refused `[cost]` config, no cost data or an error. The IPC methods are `cost.why` and `cost.rulesCheck`; they serve only a connection that declared the `cli`, `ui` or `editor` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist.
 
 ### `nimbus cost report`
 
@@ -1624,7 +1708,7 @@ nimbus cost report checkout-weekly --json
 
 **Size caps.** A body is at most 12 000 characters for Slack and Teams and 100 000 for a Gmail or Outlook draft. A longer body first shortens `{breakdown}` and then `{top_movers}`, each ending in `… and N more`; a body that still does not fit is refused, never cut.
 
-**Exit codes.** 0 when every channel rendered with no refusal (and for the list); 1 for no cost data, an unknown report, a refused `[cost]` config, any channel error or door refusal, or an error. The IPC methods are `cost.reportList` and `cost.reportRender`; they serve only a connection that declared the `cli` or `ui` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist.
+**Exit codes.** 0 when every channel rendered with no refusal (and for the list); 1 for no cost data, an unknown report, a refused `[cost]` config, any channel error or door refusal, or an error. The IPC methods are `cost.reportList` and `cost.reportRender`; they serve only a connection that declared the `cli`, `ui` or `editor` kind, are LAN-forbidden (the whole `cost` namespace) and are not on the desktop allowlist.
 
 ### `nimbus cost report schedule`
 
@@ -1675,7 +1759,7 @@ Text from the index (a title, a sender) is stripped of control characters before
 | `[briefing] enabled` | `false` | |
 | `[briefing] schedule` | `"30 8 * * 1-5"` | a five-field cron expression that cannot fire more often than hourly |
 | `[briefing] tz` | the machine's zone | an IANA zone |
-| `[briefing] sections` | all seven | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`; the order is the order shown |
+| `[briefing] sections` | all eight | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor` |
 | `[briefing] retention_days` | `30` | 1 to 365 |
 | `[briefing] snapshot_interval_minutes` | `15` | 5 to 240 |
 | `[briefing.deadlines] enabled` | `false` | independent of `[briefing] enabled` |
@@ -1853,12 +1937,39 @@ A runbook cannot set approval behaviour (`approve`, `auto`, `yes`, `standing`, `
 | `[incident] anomaly_z` | `3` | Phase 10 IC8: 3 to 20; how many standard deviations above a service's own last 14 days an hour of new error issues, new alerts or failed CI runs must be to become an `anomaly` finding (only after 7 days of history; the deviation is divided by the standard deviation floored at 1, so a series that is always zero needs that many events in one hour). |
 | `[[incident.expect]]` | none | Phase 10 IC8: one table per expectation the radar checks every 15 minutes: `kind` (`deploy`, `ci_success`, `sync` or `item`), `service` (a `[ci.service.<id>]` id for `deploy` and `ci_success`, a connector id for `sync`, the connector service for `item`), `type` (the item type, `item` only) and `max_gap` (`<n>m`, `<n>h` or `<n>d`, 15m to 30d). At most 100; a bad or duplicate entry is skipped with a warning. An overdue expectation is a `radar` finding (`nimbus incident findings`) and a counts-only notification. |
 | `[ci.service.<id>] chat_aliases` | derived | When non-empty, the ONLY terms searched in chat for that service (3 to 64 characters, at most 50 entries, no control characters); by default the service id, its Sentry slugs and its repository names. Also accepted under `[metrics.dora.<id>]`. |
-| `[ci.service.<id>] feature_flags` | `[]` | Phase 7 slice 14: feature flags bound to this service for `nimbus cost why`, as `launchdarkly:<project>`, `launchdarkly:<project>:<flag>` and likewise `unleash:`, `split:` and `flagsmith:`. The project part is what the flag's id starts with: the LaunchDarkly project key, the Unleash project id, the Split workspace id, the Flagsmith numeric project id. Each part is 1 to 128 characters of letters, digits, `.`, `_` and `-`; at most 50 entries; an invalid entry is an error naming `[block.id].feature_flags`. Also accepted under `[metrics.dora.<id>]`. |
+| `[ci.service.<id>] feature_flags` | `[]` | Phase 7 slice 14: feature flags bound to this service for `nimbus cost why`, as `launchdarkly:<project>`, `launchdarkly:<project>:<flag>` and likewise `unleash:`, `split:` and `flagsmith:`. The project part is what the flag's id starts with: the LaunchDarkly project key, the Unleash project id, the Split workspace id, the Flagsmith numeric project id. Statsig has no project part (a Console key is one project): its bindings are `statsig:gate[:<id>]` and `statsig:dynamic_config[:<id>]`, and any other Statsig binding is an error. Each part is 1 to 128 characters of letters, digits, `.`, `_` and `-`; at most 50 entries; an invalid entry is an error naming `[block.id].feature_flags`. Also accepted under `[metrics.dora.<id>]`. |
 | `[ci.service.<id>] argocd_apps` | `[]` | Phase 10 IC5a: the Argo CD application names bound to this service (lower-case alphanumerics, `-` and `.`, at most 50). `nimbus incident remediate` proposes rolling one back to the history entry before the one the correlated deploy created; with none bound the rollback is listed "not available here". Also accepted under `[metrics.dora.<id>]`. |
 
 **Bounds.** A record is a snapshot at its version's assembly time; the chat lane is a literal phrase match; the change lane covers GitHub pull requests only (a GitLab or Bitbucket repository gets a gap); Monte Carlo, Bigeye and Jira Service Management reply shapes are checked against documentation only; and a deployment is "the last deployment before the alert", timing only, never a proven cause.
 
 ---
+
+### `nimbus flags list|show`
+
+Your indexed feature flags, and which are stale, from the local index only (Phase 8 S2a).
+
+```bash
+nimbus flags list [--stale] [--service <id>] [--environment <env>] [--limit N] [--json]
+nimbus flags show <service:key | key> [--json]
+```
+
+A LaunchDarkly flag is stale when it is on in every environment and unchanged for `[flags] stale_after_days` (default 90, valid 1–3650), or marked temporary and as old; an Unleash flag when Unleash marks it stale; a Flagsmith flag on in every environment and as old (once its per-environment state is indexed, Phase 8 S2b); a Statsig gate when Statsig marks it `STALE` (rule `statsig-stale`); other Statsig gates are counted as not judged. A Flagsmith flag with per-environment state but no change time is unverifiable. A Statsig dynamic config is listed as `not_applicable` and never judged. A Split flag (Phase 8 S2d) is stale under `split-single-treatment` when every environment serves one and the same treatment to everyone (not killed, no prerequisites, no whitelisted keys or segments, no targeting rules, full traffic allocation, a single 100% default bucket) and it is unchanged for `[flags] stale_after_days`; unlike LaunchDarkly and Flagsmith, where a flag off everywhere stays fresh, a split serving `off` to everyone everywhere is stale too (its code has one branch). It is stale under `split-killed-everywhere` when it is killed in every environment and as old. A Split flag is judged only when its workspace had at most 10 environments, every environment's definitions were read in full and the split has a state in each; otherwise it is not judged. Flagsmith flags whose per-environment state is not indexed, and Split flags without a complete state, are listed as not judged, and a LaunchDarkly flag with no change time as unverifiable; the report line after a list of flags counts both. Two answers carry no report line: a service that binds no flags prints that note instead, and an index with no flags at all says no feature flags are indexed (and which connectors provide them). A list cut by `--limit` says `showing N of M`. `--service` reads the service's `[ci.service.<id>] feature_flags` binding: an unknown id exits 1, and a service that binds no flags says so. `show` of an unknown key exits 1; a bare key that two services share asks for `<service>:<key>`. Stale flags also appear in the morning briefing (`[briefing] sections`, id `flags`).
+
+```toml
+[flags]
+stale_after_days = 90
+```
+
+### `nimbus services list|show`
+
+Your services, from the local index only (Phase 8 S1d-1, S1c): every service declared in `nimbus.toml` (`[ci.service.<id>]` / `[metrics.dora.<id>]`), every Component from a connected Backstage server, and every Backstage Component found in a `catalog-info.yaml` of a fetched repository.
+
+```bash
+nimbus services list [--owned-by <team>] [--declared] [--source nimbus.toml|backstage|catalog-info|CODEOWNERS] [--limit N] [--json]
+nimbus services show <id> [--json]
+```
+
+Each owner is printed with where it came from: a Backstage server's Component (`nimbus connector auth backstage`, Phase 8 S1c) first, then a `catalog-info.yaml` Component's `spec.owner`, else the catch-all rules of the repository's CODEOWNERS. A declared service whose repositories have not been fetched yet shows `— (CODEOWNERS not fetched)`, not "none" (an unreachable repository shows `— (repo files could not be fetched)` with the reason in `show`, and a Bitbucket-only service `— (CODEOWNERS is read only from GitHub and GitLab)`); the repository files are fetched by the GitHub and GitLab syncs (at most every six hours per repository), and the list ends with how many declared services are still waiting. `--owned-by` matches case-insensitively; a Backstage group can be named in full (`group:default/payments-team`) or short (`payments-team`, read as `group:default/payments-team`), a user as `user:<name>`, and a CODEOWNERS owner exactly as written (`@acme/payments`). `--declared` lists only `nimbus.toml` services; `--source` only services with a field from that source. A list cut by `--limit` says `showing N of M`. `show` of an unknown id exits 1. A Backstage Component is matched to a declared service by `catalog_ref = "[kind:][namespace/]name"` in `[ci.service.<id>]` / `[metrics.dora.<id>]` (kind defaults to `component`, namespace to `default`), else by name for a service with no `catalog_ref`; `show` prints `catalog_ref:`. A Backstage-only Component is its own service, named `<namespace>/<name>` when its name is taken.
 
 ### `nimbus statuspage draft`
 
@@ -2072,7 +2183,7 @@ nimbus huddle --namespace project:zurich --json
 
 ### `nimbus janitor`
 
-Answer "is this cloud resource still in use, and what breaks if I delete it?" — cross-references a resource against indexed deployments, dashboards, alerts, and on-call rotations, and reports how long it has been idle.
+Answer "is this cloud resource still in use by a teammate?" — asks each paired teammate's gateway whether its index mentions the resource, and how recently, and proposes a cleanup only when every teammate answered and none mentioned it inside the window. It does not look at the cloud provider, and it does not read your own index — your own notes and tickets are the likeliest to mention the very resource you are about to clean up. A teammate that cannot be asked, or answers with an error or something unreadable, is a gap, never "not seen".
 
 ```bash
 nimbus janitor arn:aws:s3:::legacy-reports
@@ -2087,12 +2198,12 @@ nimbus janitor legacy-reports --allow-gaps --json
 |---|---|
 | `--idle-days <n>` | Idle threshold in days (default: 14); must be a positive integer |
 | `--cleanup <action.type>` | Propose a cleanup action of this type. The action still passes the local owner's HITL gate before it executes — the brief itself never deletes anything |
-| `--allow-gaps` | Report a verdict even when some evidence lanes are missing (default: an incomplete sweep is called out rather than concluded from) |
+| `--allow-gaps` | Report a verdict from the teammates who did answer, even when some could not be asked or answered unreadably (default: any gap withholds the proposal) |
 | `--json` | Machine-readable JSON output (otherwise Markdown) |
 
-**Output (Markdown):** the idle verdict with its evidence, the referencing surfaces found, and — when `--cleanup` is given — the proposed action awaiting consent.
+**Output (Markdown):** one verdict — idle across N teammates (with the `--cleanup` command when given), still in use (each teammate who mentioned it, and how many days ago), proposal withheld, or no teammate's answer to go on — followed by a `## Gaps` section naming every teammate that could not be used, and why.
 
-**Read-only until approved:** the brief itself makes no writes; any `--cleanup` action is gated by HITL (invariant `I24`).
+**Read-only until approved:** the brief itself makes no writes; any `--cleanup` action is an ordinary `nimbus run` write, gated by HITL like every write (invariant `I2`).
 
 ---
 
@@ -2365,8 +2476,8 @@ than restated.
 `assessImpact`, `findConflicts`, `findDecisions`, `getGlossary`, `findOwners`,
 `checkResourceUsage`, `getPeerContext`, `getTeamHuddle`. Each starts an `agents.*` run and returns the markdown
 brief plus its typed findings once the matching `briefReady` notification arrives; the
-wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext` and
-`getTeamHuddle` reach paired peers across the federation mesh, not just this machine.
+wait is bounded at 60 s, overridable with `NIMBUS_MCP_TIMEOUT_MS`. `getPeerContext`,
+`getTeamHuddle` and `checkResourceUsage` reach paired peers across the federation mesh, not just this machine.
 
 Read results carry each item's `id` and an `agentAuthored` flag, so a client can pass an id
 back as `relatesTo` and can tell a captured note from indexed source data.
@@ -3851,6 +3962,13 @@ nimbus connector auth iac            # IaC CLIs (enable flag)
 # Observability / incident
 nimbus connector auth pagerduty      # API token; --username <email> (or env NIMBUS_PAGERDUTY_FROM_EMAIL) = a PagerDuty user's e-mail, the From header of incident writes
 nimbus connector auth grafana        # URL + API token
+nimbus connector auth statsig        # --token <console_api_key> (or NIMBUS_STATSIG_API_KEY); read-only gates, configs and experiments; Vault key statsig.api_key
+nimbus connector auth cloudhealth    # --token <api_key> (or NIMBUS_CLOUDHEALTH_API_KEY); probed against /olap_reports first; a daily sync of CloudHealth's AWS cost report (per account and service, USD) into the cost lines; Vault key cloudhealth.api_key
+nimbus connector auth flexera        # --token <refresh_token> --org-id <id> [--region us|eu|au] (or NIMBUS_FLEXERA_REFRESH_TOKEN); probed (token exchange, then the org's currency) first; a daily sync of Flexera One's cost data per provider, account and service, in the org's currency; Vault keys flexera.refresh_token, flexera.org_id, flexera.region (re-running without --region sets it back to us)
+nimbus connector auth cloud_carbon_footprint # --api-base <url> (or NIMBUS_CCF_URL); your self-hosted Cloud Carbon Footprint API, https or http only to this machine; probed (GET /api/regions/emissions-factors must answer a JSON list) before it is stored; a daily sync of its kgCO2e and kWh estimates, shown by `nimbus cost carbon` and never in a cost view
+nimbus connector auth climatiq       # --token <api_key> (or NIMBUS_CLIMATIQ_API_KEY); checked with a free factor search (GET /data/v1/search), never a billed estimate; a daily sync of spend-based carbon estimates for your own closed months ([cost.climatiq] activity_id, region, max_items), shown by `nimbus cost carbon` and never in a cost view
+nimbus connector auth snowflake      # --account <id> --user <name> --private-key-file <rsa_key.p8>; Snowflake usage attribution only (Phase 8 S4b): checked with SELECT CURRENT_USER() before storing; unencrypted RSA key; Vault keys snowflake.account, snowflake.user, snowflake.private_key
+nimbus connector auth backstage      # --api-base <url> --token <token> (or NIMBUS_BACKSTAGE_URL / NIMBUS_BACKSTAGE_TOKEN); read-only catalog, https, or http only to `localhost`, `127.0.0.1` or `[::1]`; Vault keys backstage.base_url, backstage.token
 nimbus connector auth sentry         # auth token + org slug + URL
 nimbus connector auth newrelic       # API key + account id
 nimbus connector auth datadog        # API key + app key + site
@@ -4175,7 +4293,7 @@ nimbus connector writes status        # the iac row lists directories, clouds, r
 nimbus connector writes disable iac   # drops the approved scope; no approval needed
 ```
 
-- `--workdir <dir>` (repeatable) is a directory Terraform may run in. It must exist, be a real directory (not a link, an 8.3 alias, a UNC or device path), be typeable in a confirm text (plain ASCII letters, digits, space and `_ - . / \ : # @ !`, at most 180 characters), and not be a filesystem or drive root, a folder that holds your home or temp folder, a Nimbus folder (including the temp folder Nimbus uses, the whole cache root and, on Linux, `XDG_RUNTIME_DIR`), or inside a `.terraform` folder, and it must not have a Git repository in it or beneath it (a `.git` folder or file at any depth; a plan or apply could plant hooks there, so point Terraform at a subdirectory without a repository). The same rules are checked again at the start of every run (the preflight), before each plan, show and apply child, and once more after the plan child has exited and before you are shown the plan: a plan can write a `.git` into the directory, and then the run is refused with the same message. Nimbus never deletes anything in your directory, so a refused or declined run can leave files the plan wrote, including a `.git`, which the next run refuses until you remove it. What is stored is its canonical spelling.
+- `--workdir <dir>` (repeatable) is a directory Terraform may run in. It must exist, be a real directory (not a link, an 8.3 alias, a UNC or device path), be typeable in a confirm text (plain ASCII letters, digits, space and `_ - . / \ : # @ !`, at most 180 characters), and not be a filesystem or drive root, a folder that holds your home or temp folder, a Nimbus folder (including the temp folder Nimbus uses, the whole cache root, the private socket folder `nimbus-<uid>` in the temp folder and, on Linux, `XDG_RUNTIME_DIR`), or inside a `.terraform` folder, and it must not have a Git repository in it or beneath it (a `.git` folder or file at any depth; a plan or apply could plant hooks there, so point Terraform at a subdirectory without a repository). The same rules are checked again at the start of every run (the preflight), before each plan, show and apply child, and once more after the plan child has exited and before you are shown the plan: a plan can write a `.git` into the directory, and then the run is refused with the same message. Nimbus never deletes anything in your directory, so a refused or declined run can leave files the plan wrote, including a `.git`, which the next run refuses until you remove it. What is stored is its canonical spelling.
 - `--cloud aws,azure,gcp` (a comma list or repeated) grants that cloud's stored credential and its exact hosts to the plan, init and apply children (the prompt names the environment variable names, never the values, and the hosts); `--region <r>` (repeatable) adds AWS regions; `--net <host[:port]>` (repeatable) adds hosts you type, such as a state backend. Giving any of these flags to another service is a usage error; at least one `--workdir` or `--cloud` is required. Enabling again replaces the whole scope behind a fresh approval.
 - The prompt also says what the host list means on this machine, read from the sandbox's live posture rather than the platform name: on Linux each child reaches only those hosts when the sandbox helper is found and working, and otherwise (no helper: the documented fallback) the network is all or nothing; on macOS only the ports; on Windows all or nothing. In every case but the first, a provisioner or provider in your configuration could send the credential to any host: on port 443 on macOS, on any port where the network is all or nothing. When the system cannot confine a network at all the prompt says Terraform will not start until it can.
 - A plan or apply downloads nothing: run `terraform init` first in each directory, yourself or (since connectors 0.21.0) with the `iac_terraform_init` write. A configuration whose providers are not installed fails the plan with `prepare: the prepare read failed`.
@@ -4183,6 +4301,8 @@ nimbus connector writes disable iac   # drops the approved scope; no approval ne
 - **The CloudFormation reads.** `iac_cloudformation_stack_get`, `iac_cloudformation_changesets_list` and `iac_cloudformation_changeset_get` run in the IaC runner too: the `iac` listing slot has no network, so until this fix they could not reach AWS from the gateway. Each read runs in its own `cfn` child, which reaches the CloudFormation and STS hosts of the approved region with the stored AWS credential and can write nothing (no scratch directory, no working directory, no run lock). A read therefore needs what a CloudFormation write needs: the aws cloud and the credential's region approved, with `nimbus connector writes enable iac --wave 4 --cloud aws --region <region>` (repeat any `--workdir` you approved before: enabling replaces the scope), and a stored AWS credential (`nimbus vault set aws.access_key_id` and `aws.secret_access_key`, or `aws.profile`). Without them the read answers with its own refusal, `iac: the CloudFormation reads ...`, which names the missing step.
 
 **What an apply prompt looks like.** The model asks to apply; Nimbus makes the plan itself, fixes its identity, and shows the owner (at the terminal, or in the desktop popup) the working directory, then the plan: `Deletes: D, Replaces: R, Creates: C, Updates: U` (with `, Moves: M` when the plan moves objects in the state without changing them, each shown as `[moved in the state] <from> -> <to> (<type>, <provider>)`), the Terraform version, `Plan SHA-256: <hash>`, the data-source reads, a drift block (`Drift: N objects changed outside Terraform (they differ from the last saved state):` then each object, `[changed outside Terraform]` or `[deleted outside Terraform]`, and for an update the NAMES of its changed attributes, never a value; `Drift: none reported by terraform` when there is none), one block per change (address, type, provider, the actions and the reason, `(moved from <address>)` when the object also moves in the state, and for an update the names of the attributes that change, with a value only for a non-sensitive scalar; sensitive values read `(sensitive)`, unknown ones `(known after apply)`), the output changes, and last `End of plan: N changes (D deletes, R replaces)`, then the typed-confirm line. You approve by typing `iac/apply /srv/infra/prod` exactly. A CloudFormation deploy shows the stack, the capabilities and the whole template (up to 51,200 bytes) and is approved by typing `iac/deploy <stack>`. A plan over 500 changes or 64 KiB of plan text is refused, never cut; the drift block has its own 16 KiB, 100-object budget, past which it is one summary line, so drift never refuses a plan. `--yes` and scripted consent deny it. The terminal asks one short line after the plan; the desktop popup keeps Approve disabled for a plan it cannot read.
+
+**Cost in the apply prompt (Phase 8 S5b, S5c).** A Terraform apply or destroy prompt carries a `Cost context` line under `Prepared:`: your own average daily spend on each cloud service the plan changes, from your cost lines (history, never this plan's cost). With `[iac] cost_estimator = "infracost"` in `nimbus.toml` (default `"history"`; read on every approval, so a change takes effect at the next one), an apply prompt with at least one change also carries `Cost (Infracost)`, for example `monthly $100.00 → $120.50 (+$20.50/month), Infracost list prices; informational, not part of the approval`, or `monthly $12.00, …` when there is no prior state; a currency other than USD is printed by its code and resources Infracost cannot price are counted. It needs the open-source Infracost CLI v0.10 on `PATH` and its key in the Vault: `nimbus vault set infracost.api_key` (the value is read from a hidden prompt). Each estimate runs `infracost breakdown` once in the sandbox, with its own empty home directory, no writable path, the key in its environment and nothing else of yours, and network only to `pricing.api.infracost.io`; it reads a scrubbed copy of the exact plan Nimbus hashed, with every sensitive value, variable, output and configuration literal removed except each provider's region or zone, which Infracost needs to price a resource in the right region (checked to look like a region name; a `var.` region is resolved by Nimbus). One `iac_cost` row is written to the egress ledger before it starts (`nimbus prove` counts it), and nothing runs for a drift check, a refresh-only apply or a plan with no changes. A missing CLI or key, a sandbox that cannot confine it, a timeout (60 s), an error or an output version other than v0.10's shows `not shown: <reason>` instead; the approval itself, the plan text and its hash never change. Stated bounds: Infracost's prices are list prices, not your bill; the non-sensitive attributes and the shape of the plan do reach Infracost's pricing API, with one run event (the CLI version, the OS, resource-type counts and unpriced component names; the project name is fixed to `plan`); the network is pinned to Infracost's host on Linux only (macOS allows port 443 to any host, Windows allows the internet or nothing); the newer `infracost scan` product is not supported.
 
 **What is refused, and the fixed text the model gets.** Before any child exists: `iac: the working directory is not an approved directory`, `iac: no cloud credential is granted for this change`, `iac: another run is using this working directory`, `iac: the working directory must be an absolute path` (and the other `iac: the input ...` shape checks), `preflight: the write has no typed confirmation` and `This channel cannot collect the typed confirmation this action requires.` (a ChatOps channel). In the prepare step: `prepare: the prepare read failed`, `prepare: the plan would change nothing`, `prepare: the change is too large to show in full`, `prepare: the plan could not be fixed and shown`. Refused on the model door alone: a CloudFormation deploy with `CAPABILITY_IAM` or `CAPABILITY_NAMED_IAM` (`iac: IAM capabilities are not available to the model; the owner applies those themselves`). Never offered to the model: `iac_terraform_destroy` (you run it yourself with the typed text `iac/destroy <dir>`), `iac_terraform_apply_refresh_only` (accept drift into state; typed text `iac/accept-drift <dir>`; `prepare: the plan changes infrastructure, so it cannot be accepted as drift` when the plan is not refresh-only), and Pulumi (`iac.pulumi.up: refused (saved update plans are experimental, OR-W34-2)` on every door). A Terraform apply that outlives 30 minutes is killed and reports that the infrastructure may be partly changed.
 
@@ -5563,7 +5683,7 @@ nimbus serve --port 7474        # Default port: 7474
 
 **Endpoints:**
 
-The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id` and `/v1/audit` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
+The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id`, `/v1/audit` and `/v1/incidents` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
 
 | Endpoint | Description |
 |---|---|
@@ -5571,6 +5691,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
+| `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`data` scope) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
 | `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
@@ -5578,6 +5699,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/people` | List people graph entries (`data` scope) |
 | `GET /v1/people/:id` | Get a single person record (`data` scope) |
 | `GET /v1/preflight/deploy` | Pre-deploy check: active P1 incidents, failing CI, merge conflicts |
+| `POST /v1/prereview` | A READ over POST, body `{ "url": "<PR URL>" }`: the same deterministic pre-review `nimbus pre-review` prints, as `{ markdown, brief }`; a miss answers `404` (`not_indexed`), `409` (`ambiguous`), `422` (`not_a_pr`) or `400` (`unresolvable_url`). Needs the `prereview` scope, which no token gains without the owner granting it, because the brief quotes your own past review text. Not on the write allowlist |
 
 **Write endpoints** — the complete `WRITE_ROUTE_ALLOWLIST` (invariant `I13`); every write not on this list is rejected:
 
@@ -6869,7 +6991,7 @@ nimbus people link person:abc123 person:def456
 Open a browser-extension pairing session and print the one-time code **plus the gateway URL** to enter in the extension's Options page. The code expires after 2 minutes. `--label` gives the paired device a human-readable name; if omitted the gateway assigns one.
 
 `--scopes` sets what the minted token is allowed to reach. It takes a comma-separated list drawn
-from seven names:
+from eight names:
 
 | Scope | Unlocks |
 |---|---|
@@ -6879,7 +7001,8 @@ from seven names:
 | `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
 | `fetch` | The targeted fetch-on-miss write: `POST /v1/items/fetch` — makes an outbound request through a configured connector, so it is a separate scope from `resolve`'s purely local reads |
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
-| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
+| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, `GET /v1/audit`, and `GET /v1/incidents?url=` (the incident record behind an alert page, since Phase 8 S3) (public until 2026-10-19; never granted to an older token automatically) |
+| `prereview` | `POST /v1/prereview`: the PR pre-review, which quotes your own past review text (Phase 8 S3; never granted to an older token automatically) |
 
 If `--scopes` is omitted, the minted token is granted `clip,briefs` — the two surfaces that shipped
 before scopes existed. **A client paired before this change holds exactly `clip,briefs` and gains
@@ -6915,6 +7038,8 @@ as `pair --scopes` above and replaces the label's scope set entirely (it is not 
 
 This is how a client paired before scopes existed picks up `agents`/`resolve`/`fetch` once a route
 consumes them, or how you narrow an over-broad grant without disrupting the device's existing token.
+The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data` and `prereview`
+(`POST /v1/prereview`, since Phase 8 S3; never granted to a legacy token).
 
 ```bash
 nimbus clip scopes work-chrome --set clip,briefs,agents
@@ -6986,6 +7111,8 @@ nimbus clip revoke --all
 ## Vault
 
 ### `nimbus vault set <key>`
+
+> **Secrets and the gateway proof (2026-12-02).** `vault set`, `vault get`, `connector auth` and every other command that sends or receives a secret first prove that the process on the socket is your gateway (the per-start key file in the data directory). If the proof fails, the command exits 1 without sending the secret: "Something other than your Nimbus gateway is answering on …" means another program holds the socket name; "its proof key … is missing or unreadable" usually means a gateway started by an older Nimbus is still running, so restart it with `nimbus stop && nimbus start` (otherwise the gateway log says why, on a line starting `ipc proof: unavailable`); "The Nimbus gateway restarted while connecting" means run the command again; "predates the proof" means the gateway on that socket is older than the CLI, so restart it; "could not publish its proof key" means the gateway log has an `ipc proof: unavailable` line saying why; "did not answer the gateway proof within 10 s" means a process holds the socket name but is not answering (no secret was sent); "closed during the proof" means the gateway went away mid-check, so run the command again.
 
 Store a secret in the Vault under the given key. At a terminal the value is read from a hidden prompt; with stdin piped it is read from stdin (one trailing newline is dropped). Every write asks for your approval, so a piped value also needs `NIMBUS_SCRIPT_CONSENT_SOURCE` to answer that prompt. A blank value or a cancelled prompt stores nothing.
 
@@ -7082,7 +7209,7 @@ nimbus audit replay pagerduty:PXXXXX --json   # the full stored record of every 
 
 Rebuilds what happened for one incident record from stored rows only (Phase 10 IC4): each **record version** (its assembly time, hash and the core keys that changed from the one before); each **Nimbus action linked to the record** (the actions the engine ran for it; the first producer of one is the remediation slice, so a record has none until then and the output says `No linked actions.`), grouped with the before-state and prepare reads run for it, with the verdict, who answered (`human`, `remote`, ...), the typed-confirmation outcome, the **prompt text exactly as shown to you** (up to 1,600 escaped characters, credential-redacted, `(cut)` when longer; its SHA-256 is of the text as shown, so it cannot be recomputed from the redacted stored text) and the egress row written beside the audit row (paired by order within the same millisecond and action type; `pairing ambiguous` when counts differ, `summary_mismatch` when the unhashed summary head does not name the record); the proposals section (`No proposals are recorded before IC5.`); and the **verification**: the audit and egress hash chains are verified over the rows the replay read, from the row before the first one read (its stored hash is the anchor) to the last, and the range is printed (`audit chain: ok over rows after #4 up to #9 (2 read, 5 verified)`), never a bare "verified". A replay prints the same bytes twice on one database. The prompt text of an incident-linked action is also in `nimbus audit export` and the audit shipper (owner ruling OR-IC4-2); every other action's audit row keeps the hash only.
 
-**Exit codes.** `0` both chains verified over the range read (or nothing was read); `1` a chain is broken in the range (the break is printed with the rest of the replay); `2` the id names no record. Needs a connection that declared `cli` or `ui`; not available over LAN or to the desktop renderer. Backed by the `audit.replay` method.
+**Exit codes.** `0` both chains verified over the range read (or nothing was read); `1` a chain is broken in the range (the break is printed with the rest of the replay); `2` the id names no record. Needs a connection that declared `cli`, `ui` or `editor`; not available over LAN or to the desktop renderer. Backed by the `audit.replay` method.
 
 ---
 
@@ -7502,8 +7629,10 @@ nimbus lan remove abc123
 | Platform | IPC Socket | Config Dir | Data Dir |
 |---|---|---|---|
 | Windows 10+ | `\\.\pipe\nimbus-gateway` | `%APPDATA%\Nimbus` | `%LOCALAPPDATA%\Nimbus\data` |
-| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` | `~/Library/Application Support/Nimbus` | `~/Library/Application Support/Nimbus` (same root as the config dir — there is no `/data` segment) |
-| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (falls back to the OS temp dir) | `~/.config/nimbus` | `~/.local/share/nimbus` |
+| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (when `TMPDIR` is unset or empty: `/tmp/nimbus-<uid>/nimbus-gateway.sock`, a private folder; see below) | `~/Library/Application Support/Nimbus` | `~/Library/Application Support/Nimbus` (same root as the config dir — there is no `/data` segment) |
+| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (when `XDG_RUNTIME_DIR` is unset or empty: `<temp dir>/nimbus-<uid>/nimbus-gateway.sock`, a private folder; see below) | `~/.config/nimbus` | `~/.local/share/nimbus` |
+
+**The private socket folder (since IPC secrets S5).** Without `XDG_RUNTIME_DIR` (Linux) or `TMPDIR` (macOS), the socket used to sit in the shared temp folder, where another local user could create it first. It now lives in `nimbus-<uid>` inside the temp folder (`<uid>` is your numeric user id). The gateway creates that folder with mode `0700` and refuses to start the IPC listener if it exists but is not a private folder you own (a symbolic link, not a folder, someone else's, or a mode other than `0700`). The CLI, the desktop app and `@nimbus-dev/client` 0.22+ refuse to connect to a socket in any folder named `nimbus-<uid>` in the same case. The message names the folder. To fix it, set `XDG_RUNTIME_DIR` (Linux) or `TMPDIR` (macOS) to a private folder, or remove the folder, then start Nimbus again. An exported but empty `XDG_RUNTIME_DIR`, `TMPDIR`, `XDG_CONFIG_HOME`, `XDG_DATA_HOME` or `XDG_CACHE_HOME` counts as unset.
 
 ---
 

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,7 +8,6 @@ import { processListeners } from "../../locality/listener-registry.ts";
 import type { ClientSession, SessionWrite } from "../session.ts";
 import {
   chmodListenSocketBestEffort,
-  removeStaleUnixSocketIfPresent,
   startBunUnixListener,
   startWin32NetServer,
 } from "./socket-listeners.ts";
@@ -41,45 +40,6 @@ function makeStubSession(state: StubState, write: SessionWrite): ClientSession {
     _write: write,
   } as unknown as ClientSession;
 }
-
-describe("removeStaleUnixSocketIfPresent", () => {
-  let tmpDir: string;
-
-  beforeEach(() => {
-    tmpDir = mkdtempSync(join(tmpdir(), "nimbus-sock-stale-"));
-  });
-
-  afterEach(() => {
-    try {
-      rmSync(tmpDir, { recursive: true, force: true });
-    } catch {
-      /* best-effort */
-    }
-  });
-
-  test("is a no-op when path does not exist", () => {
-    const p = join(tmpDir, "nope.sock");
-    expect(existsSync(p)).toBe(false);
-    expect(() => removeStaleUnixSocketIfPresent(p)).not.toThrow();
-    expect(existsSync(p)).toBe(false);
-  });
-
-  test("unlinks a stale regular file at the listen path", () => {
-    const p = join(tmpDir, "stale.sock");
-    writeFileSync(p, "x");
-    expect(existsSync(p)).toBe(true);
-    removeStaleUnixSocketIfPresent(p);
-    expect(existsSync(p)).toBe(false);
-  });
-
-  test("swallows unlink errors silently (path is a directory => EISDIR/EPERM)", () => {
-    const dirPath = join(tmpDir, "dir-as-socket");
-    mkdirSync(dirPath);
-    expect(existsSync(dirPath)).toBe(true);
-    expect(() => removeStaleUnixSocketIfPresent(dirPath)).not.toThrow();
-    expect(existsSync(dirPath)).toBe(true);
-  });
-});
 
 describe("chmodListenSocketBestEffort", () => {
   let tmpDir: string;

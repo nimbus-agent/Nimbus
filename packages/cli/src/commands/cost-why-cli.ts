@@ -110,6 +110,8 @@ type WhyResult = {
   excludedSources: { source: string; provider: string; reason: string }[];
   notes: string[];
   context: Context[];
+  /** Phase 8 S4a; absent from an older gateway. */
+  attribution?: string[];
 };
 type WhyEmpty = { empty: true; range: Range; previous: Range; context: [] };
 
@@ -234,6 +236,7 @@ function renderText(r: WhyResult, sink: CostWhySink): number {
     renderCurrencyCaveats(r, c, sink);
   }
   for (const ctx of r.context) renderContext(ctx, sink);
+  for (const line of r.attribution ?? []) sink.out(`${clean(line)}\n`);
   renderFooter(r, sink);
   return 0;
 }

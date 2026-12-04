@@ -10,6 +10,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   { kind: "exact", path: "packages/gateway/src/vault/darwin.ts" },
   { kind: "exact", path: "packages/gateway/src/vault/linux.ts" },
   { kind: "exact", path: "packages/gateway/src/vault/ffi-ptr.ts" },
+  // The IPC proof key file's Windows owner-only create/verify (advapi32/kernel32 via bun:ffi);
+  // its pure SDDL check is `platform/owner-only-sddl.ts`, which is NOT exempt.
+  { kind: "exact", path: "packages/gateway/src/platform/win32-owner-only-file.ts" },
 
   // ── Platform-gated — OS-specific; a single CI-Linux runner takes one branch per OS ──
   // The rationale is literal: each file below reaches a foreign OS's syscalls/binaries (bwrap,
@@ -285,6 +288,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // exemption is a reviewed fact about this file, not an inference from its name alone.
   { kind: "exact", path: "packages/gateway/src/computer-use/cu-types.ts" },
   { kind: "exact", path: "packages/gateway/src/ipc/workflow-invoke.ts" },
+  // ipc-client/index.ts: type-only re-exports of the transport (IPC secrets S1); every CLI
+  // connection is a ProvingIpcClient. Guardian header on the file forbids runtime exports.
+  { kind: "exact", path: "packages/cli/src/ipc-client/index.ts" },
   { kind: "exact", path: "packages/gateway/src/connectors/mapped-row.ts" },
   { kind: "exact", path: "packages/gateway/src/ipc/connector-rpc-handlers/context.ts" },
   { kind: "exact", path: "packages/gateway/src/connectors/lazy-mesh/slot.ts" },

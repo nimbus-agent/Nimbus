@@ -28,6 +28,8 @@ export const EGRESS_BEARING_CLIENT_KINDS: Readonly<
 > = Object.freeze({
   cli: null,
   ui: null,
+  // Same as `unknown` today: the editor's onward model egress is the extension's own, not ledgered here (I63 stated bound).
+  editor: null,
   unknown: null,
   mcp: "mcp",
   http: "http",

@@ -197,12 +197,11 @@ export function negotiateOwnershipDisclosures(o: NegotiateOwnership): {
       // reason; match it.
       line:
         "- this is authorship-derived ownership — who wrote the lines, not who is formally " +
-        "accountable. There is no CODEOWNERS and no on-call rotation in the index, and " +
-        "reviewer data (`reviewed` edges from GitHub PR reviews) is not factored into this " +
-        "ranking.",
-      // Sentence 2 carries the substantive facts — no CODEOWNERS, no on-call rotation,
-      // reviewer data not factored in — and was unanchored. Same shape as the window entry.
-      anchors: ["authorship-derived", "no CODEOWNERS and no on-call rotation"],
+        "accountable. CODEOWNERS and on-call rotations are not factored into this ranking, " +
+        "and reviewer data (`reviewed` edges from GitHub PR reviews) is not either.",
+      // Sentence 2 carries the substantive facts — CODEOWNERS, on-call rotations and reviewer
+      // data not factored in — and was unanchored. Same shape as the window entry.
+      anchors: ["authorship-derived", "CODEOWNERS and on-call rotations are not factored"],
     },
   };
 }

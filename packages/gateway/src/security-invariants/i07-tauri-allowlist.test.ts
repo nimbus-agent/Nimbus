@@ -33,6 +33,25 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(rust).not.toContain("toolgen.");
   });
 
+  // Regression guard (green on day one by design): `items.resolve` reads index membership and
+  // `items.fetch` makes a credentialed outbound call; neither is a renderer verb. By NAME, because
+  // the count cannot protect a one-for-one swap.
+  // `items.reviews` too: the owner's review threads are an editor read (I63), not a renderer one. Every quoted
+  // entry of the array body is checked, with no line anchors, so an inline `"a", "items.reviews",` fails too.
+  test("items.resolve, items.fetch and items.reviews are not renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    const head = "pub const ALLOWED_METHODS: &[&str] = &[";
+    const start = rust.indexOf(head);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = rust.slice(start + head.length, rust.indexOf("];", start));
+    const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(entries.length).toBe(141);
+    for (const m of ["items.resolve", "items.fetch", "items.reviews"]) {
+      expect(entries).not.toContain(m);
+    }
+  });
+
   test("allowlist_exact_size assertion is 141", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*141\s*\)/);

@@ -307,6 +307,22 @@ export function readCostLinesForAccountMonth(
   return rows.map(rowToLine);
 }
 
+/** The providers `source` stores lines for in one (billing account, month), sorted. Read only. */
+export function readProvidersForAccountMonth(
+  db: Database,
+  source: string,
+  target: { readonly billingAccountId: string; readonly month: string },
+): string[] {
+  const rows = db
+    .query(
+      `SELECT DISTINCT provider FROM cost_line
+        WHERE source = ? AND billing_account_id = ? AND billing_period = ?
+        ORDER BY provider`,
+    )
+    .all(source, target.billingAccountId, target.month) as { provider: string }[];
+  return rows.map((r) => r.provider);
+}
+
 export interface RepriceCostLinesResult {
   /** Lines priced again (their cost, currency or priced flag may be unchanged). */
   readonly repriced: number;
@@ -444,10 +460,16 @@ export function pruneCostLinesBefore(db: Database, cutoffDay: string): number {
 }
 
 /** Every currency the stored lines use (a zero-cost window is shown in these). */
-export function readCostLineCurrencies(db: Database): string[] {
+/** The currencies in the store; `excludeSources` leaves out sources whose lines carry no money (S4a). */
+export function readCostLineCurrencies(
+  db: Database,
+  excludeSources: ReadonlySet<string> = new Set(),
+): string[] {
+  const out =
+    excludeSources.size === 0 ? "" : ` WHERE source NOT IN (${placeholders(excludeSources.size)})`;
   return (
-    db.query("SELECT DISTINCT currency FROM cost_line ORDER BY currency").all() as {
-      currency: string;
-    }[]
+    db
+      .query(`SELECT DISTINCT currency FROM cost_line${out} ORDER BY currency`)
+      .all(...excludeSources) as { currency: string }[]
   ).map((r) => r.currency);
 }

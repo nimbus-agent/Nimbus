@@ -45,19 +45,26 @@ export function strOrNull(v: unknown): string | null {
 
 type ReviewRow = { body: string | null; modified_at: number; metadata: string | null };
 
+/**
+ * The owner's own reviews of `prs`. Since Phase 8.5 slice 3 the index also holds reviews OTHER people left on
+ * the owner's pull requests, so the read filters on `author_id IN (ownerPersonIds)` (`resolvePrereviewOwner`).
+ * It fails closed: an empty owner set gets no notes at all rather than everyone's.
+ */
 // lane-census: scope=review service=github
 export function reviewsFor(
   db: Database,
   repo: string,
   prs: ReadonlyMap<number, PrereviewPrRef>,
+  ownerPersonIds: readonly string[],
 ): PrereviewReviewNote[] {
-  if (prs.size === 0) return [];
+  if (prs.size === 0 || ownerPersonIds.length === 0) return [];
   const nums = [...prs.keys()];
   const marks = nums.map(() => "?").join(", ");
+  const owners = ownerPersonIds.map(() => "?").join(", ");
   const rows = db
     .query(
       `SELECT body, modified_at, metadata FROM item
-        WHERE service = 'github' AND type = 'review'
+        WHERE service = 'github' AND type = 'review' AND author_id IN (${owners})
           AND json_extract(metadata, '$.repo') = ?
           AND CAST(json_extract(metadata, '$.pr_number') AS INTEGER) IN (${marks})
           AND upper(json_extract(metadata, '$.state')) IN ('CHANGES_REQUESTED', 'COMMENTED')
@@ -65,7 +72,7 @@ export function reviewsFor(
         ORDER BY modified_at DESC, id ASC
         LIMIT ?`,
     )
-    .all(repo, ...nums, REVIEWS_SCANNED) as ReviewRow[];
+    .all(...ownerPersonIds, repo, ...nums, REVIEWS_SCANNED) as ReviewRow[];
   const out: PrereviewReviewNote[] = [];
   for (const r of rows) {
     const meta = parseMeta(r.metadata);

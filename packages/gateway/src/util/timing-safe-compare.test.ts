@@ -1,6 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import fc from "fast-check";
-import { constantTimeStringEqual, sha256HexEqualConstantTime } from "./timing-safe-compare.ts";
+import {
+  bytesEqualConstantTime,
+  constantTimeStringEqual,
+  sha256HexEqualConstantTime,
+} from "./timing-safe-compare.ts";
+
+describe("bytesEqualConstantTime", () => {
+  test("equal bytes are equal", () => {
+    expect(bytesEqualConstantTime(Uint8Array.of(1, 2, 3), Uint8Array.of(1, 2, 3))).toBe(true);
+    expect(bytesEqualConstantTime(new Uint8Array(0), new Uint8Array(0))).toBe(true);
+  });
+  test("one differing byte or a different length is unequal", () => {
+    expect(bytesEqualConstantTime(Uint8Array.of(1, 2, 3), Uint8Array.of(1, 2, 4))).toBe(false);
+    expect(bytesEqualConstantTime(Uint8Array.of(1, 2, 3), Uint8Array.of(1, 2))).toBe(false);
+    expect(bytesEqualConstantTime(Uint8Array.of(1, 2), Uint8Array.of(1, 2, 3))).toBe(false);
+  });
+});
 
 const HEX_A = "a".repeat(64);
 const HEX_B = "b".repeat(64);

@@ -32,6 +32,7 @@ import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
 import type { ForwardShareDeps, ReceiveShareDeps } from "../../share/share-forward.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { Updater } from "../../updater/updater.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
@@ -56,6 +57,7 @@ import type { MediaRpcCtx } from "../media-rpc.ts";
 import type { NotificationsRpcCtx } from "../notifications-rpc.ts";
 import type { OncallPushRpcCtx } from "../oncall-push-rpc.ts";
 import type { PolicyRpcCtx } from "../policy-rpc.ts";
+import type { ProofKeyPublisher } from "../proof/ipc-proof-server.ts";
 import type { ClientSession } from "../session.ts";
 import type { ShareRpcCtx } from "../share-rpc.ts";
 import type { ToolgenRpcCtx } from "../toolgen-rpc.ts";
@@ -71,6 +73,10 @@ export type CreateIpcServerOptions = {
   vault: NimbusVault;
   version: string;
   localIndex?: LocalIndex;
+  // Targeted fetch-on-miss over IPC (`items.fetch`) and the `fetchable` predicate for `items.resolve`:
+  // the SAME closures the HTTP sidecar gets (see `wireTargetedFetch`). Absent => items.fetch answers -32001.
+  fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
+  resolveFetchable?: () => Promise<(host: string) => boolean>;
   extensionsDir?: string;
   openUrl?: (url: string) => Promise<void>;
   syncScheduler?: SyncScheduler;
@@ -111,6 +117,10 @@ export type CreateIpcServerOptions = {
   // callback, dispatchMethod's `session.declareKind` arm) without reaching into server.ts internals
   // or calling the store's mutators directly from the test.
   clientKinds?: ClientKindStore;
+  /** Test seam: the proof key publisher (default: the key file in `dataDir`, design §5.1). */
+  proofKey?: ProofKeyPublisher;
+  /** Test seam: where the proof status line goes (default: a JSON line on stderr). */
+  proofLog?: (msg: string) => void;
   llmRegistry?: LlmRegistry;
   voiceService?: VoiceService;
   updater?: Updater;

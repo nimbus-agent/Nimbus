@@ -83,6 +83,16 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "cloud",
     "Anthropic's daily organization cost report, per workspace and model",
   ),
+  statsig: m(
+    "Statsig",
+    "feature-flags",
+    "Statsig feature gates, dynamic configs and experiments (read-only)",
+  ),
+  backstage: m(
+    "Backstage",
+    "code",
+    "Your Backstage software catalog: components, systems and teams (read-only)",
+  ),
   github_billing: m(
     "GitHub billing",
     "cloud",
@@ -108,6 +118,41 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
     "GCP cost",
     "cloud",
     "GCP cost lines from the Cloud Billing export to BigQuery, per project and service",
+  ),
+  climatiq: m(
+    "Climatiq",
+    "cloud",
+    "Spend-based carbon estimates (kgCO2e) for your own cloud spend, closed months (never money)",
+  ),
+  cloud_carbon_footprint: m(
+    "Cloud Carbon Footprint",
+    "cloud",
+    "Carbon (kgCO2e, kWh) per provider, service and day from your own Cloud Carbon Footprint",
+  ),
+  flexera: m(
+    "Flexera One",
+    "cloud",
+    "Cloud cost lines from Flexera One, per provider, account and service",
+  ),
+  cloudhealth: m(
+    "CloudHealth",
+    "cloud",
+    "AWS cost lines from your CloudHealth daily cost report, per account and service",
+  ),
+  databricks_usage: m(
+    "Databricks usage attribution",
+    "cloud",
+    "Which dbt model, Airflow task, job, notebook or user used your Databricks DBUs (never money)",
+  ),
+  snowflake_usage: m(
+    "Snowflake usage attribution",
+    "cloud",
+    "Which dbt model, Airflow task, query tag or user used your Snowflake credits (never money)",
+  ),
+  bigquery_jobs: m(
+    "BigQuery query attribution",
+    "cloud",
+    "Which dbt model, Airflow task or user ran your BigQuery queries (TiB billed per job, never money)",
   ),
   bitbucket: m("Bitbucket", "code", "Atlassian's Git code hosting service"),
   bitbucket_billing: m(

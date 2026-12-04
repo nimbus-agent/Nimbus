@@ -15,6 +15,50 @@ import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
 export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
+  // ── flags/stale-flags.ts (Phase 8 S2b, Statsig) ──────────────────────────────────────────
+  {
+    file: "packages/gateway/src/flags/stale-flags.ts",
+    key: "kind",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
+  },
+  {
+    file: "packages/gateway/src/flags/stale-flags.ts",
+    key: "statsig_type",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
+  },
+  // ── sync/repo-file-capabilities.ts (Phase 8 S1b) ─────────────────────────────────────────
+  {
+    file: "packages/gateway/src/sync/repo-file-capabilities.ts",
+    key: "service",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "boundRepoUrns reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
+  },
+  // ── servicecatalog/file-owner-lookup.ts (Phase 8 S1d-2) ─────────────────────────────────
+  {
+    file: "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
+    key: "service",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "declaredBinds reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
+  },
+  // ── servicecatalog/service-view.ts (Phase 8 S1d-1) ───────────────────────────────────────
+  {
+    file: "packages/gateway/src/servicecatalog/service-view.ts",
+    key: "service",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "declaredDrafts reads the `nimbus`/`service` items; their writer is projectOne in servicecatalog/declared-projection.ts, which passes the type as the SERVICE_ITEM_TYPE constant and the metadata as a spread, a shape the writer scan does not resolve.",
+  },
   // ── prreview/ ────────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/prreview/prreview-build.ts",
@@ -233,6 +277,23 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reads: 2,
     reason:
       "Jenkins writes no branch, so selectFailingCiRuns cannot judge its runs; it reports ci_not_evaluable via unevaluableCiServices(…, 'preflight_failing_runs') (metrics/ci-evaluability.ts), derived from the ci_run contract table.",
+  },
+  // -- index/resolve-by-ref.ts (Phase 8.5, items.resolve) --
+  {
+    file: "packages/gateway/src/index/resolve-by-ref.ts",
+    key: "repo",
+    category: "disclosed",
+    reads: 2,
+    reason:
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
+  },
+  {
+    file: "packages/gateway/src/index/resolve-by-ref.ts",
+    key: "branch",
+    category: "disclosed",
+    reads: 4,
+    reason:
+      "Jenkins writes neither `repo` nor `branch` (connectors/jenkins-sync.ts), so a ci_run branch lookup never finds a Jenkins run; recorded as a known gap under Phase 8.5 in docs/roadmap.md.",
   },
   {
     file: "packages/gateway/src/preflight/preflight.ts",

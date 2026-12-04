@@ -133,6 +133,18 @@ export const AGENT_CATALOG = Object.freeze({
   }),
   // Never "how it was resolved" (the index holds only the status) nor "the triggering PR"
   // (the deploy link is timing alone): both are disclosed gaps.
+  "agents.excellence": entry({
+    displayName: "Excellence",
+    description:
+      "How your services are doing: top 3 by recent change, DORA, stale flags and open incidents, per service.",
+    category: "operations",
+    roles: ["engineer", "manager"],
+    params: [
+      arm("service", "string", "Service", { group: "scope", arm: "service", required: false }),
+      arm("team", "string", "Team (owner)", { group: "scope", arm: "team", required: false }),
+      opt("windowDays", "number", "Window (days)"),
+    ],
+  }),
   "agents.oncall": entry({
     displayName: "On-call",
     description:

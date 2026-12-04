@@ -300,8 +300,8 @@ test("checkCatalogParams below VALIDATOR_FLOOR is indeterminate", () => {
 test("checkCatalogParams passes on the real tree", () => {
   const parsed = parseValidatorFields(readAgentsRpcValidatorSource());
   const catalog = catalogParamsByAgent();
-  // Every agent the catalog describes, not only the twelve external ones.
-  expect(Object.keys(catalog)).toHaveLength(17);
+  // Every agent the catalog describes, not only the thirteen external ones.
+  expect(Object.keys(catalog)).toHaveLength(18);
   expect(checkCatalogParams(parsed, catalog)).toEqual([]);
   // The parsed validators resolve to exactly the catalog's agents: an array `agent` is a shared
   // validator (flattened); `[]` is one no agent uses directly.

@@ -24,6 +24,7 @@ export {
   tryDispatchPreflightRpc,
   tryDispatchReindexRpc,
 } from "./dispatchers/index-rpcs.ts";
+export { tryDispatchItemsRpc } from "./dispatchers/items-rpcs.ts";
 export {
   dataRpcPlatform,
   tryDispatchCatalogRpc,
@@ -48,6 +49,7 @@ export { tryDispatchMigrationRpc } from "./dispatchers/migration-rpcs.ts";
 export {
   tryDispatchBriefingRpc,
   tryDispatchCostRpc,
+  tryDispatchFlagsRpc,
   tryDispatchIacDriftRpc,
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,
@@ -69,6 +71,7 @@ export {
   tryDispatchRegistryRpc,
   tryDispatchTrustRpc,
 } from "./dispatchers/platform-rpcs.ts";
+export { tryDispatchServicesRpc } from "./dispatchers/services-rpcs.ts";
 export {
   tryDispatchAdminRpc,
   tryDispatchClipRpc,

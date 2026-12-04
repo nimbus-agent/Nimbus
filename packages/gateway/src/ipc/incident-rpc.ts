@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { serviceFreshness } from "../agents/_lib/briefing-queries.ts";
+import { serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import { renderCascadeSection } from "../agents/_lib/incident-render.ts";
 import { renderInvestigation } from "../agents/_lib/investigation-render.ts";
 import { scanDebt } from "../debt/debt-scan.ts";
@@ -27,6 +27,7 @@ import { TRIGGER_SERVICES } from "../incident/trigger-sources.ts";
 import type { ServiceConfig } from "../metrics/dora-config.ts";
 import { RunbookError, type Runbooks } from "../runbook/runbook-run.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerReadKind, isOwnerWriteKind } from "./_lib/owner-kinds.ts";
 import { undoOrLatest } from "./incident-undo.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
@@ -58,15 +59,17 @@ import type { ClientKind } from "./server/client-kind.ts";
  * `runbookRun` runs ONE step through the same human-only executor as `remediate`, on THIS connection, so they are
  * never renderer-callable either.
  *
- * ALL FIFTEEN serve only a connection whose DECLARED kind is `cli` or `ui` (`requireOwnerKind`, called first by
- * every handler, before any query runs): a record holds capped titles of items from several services, and the
- * kind is the connection's (`ctx.getClientKind`), never a param. The whole namespace is LAN-forbidden (I5). The
- * renderer (I7) may call exactly five reads: `list`, `get`, `timeline` (IC10a), `proposals` and `findings` (IC10b);
- * `assemble` never. Of the five IC5a methods (`proposals`, `remediate`, `undo`, `advisory`, `advisorySet`), four can
- * START an action or flip the advisory switch and are never renderer-callable (the renderer can already answer a
- * consent prompt); `proposals` is the read, and from a `ui` connection it stores new proposals but revives none
- * (only the owner's terminal listing does). `remediate` and `undo` run the stored proposal through the LOCAL
- * owner execute() on THIS connection (`caller.clientId`), human answers only; advisory mode refuses them first.
+ * ALL check the DECLARED kind first, before any query: a record holds capped titles of items from several
+ * services, and the kind is the connection's (`ctx.getClientKind`), never a param. The eight reads (`list`, `get`,
+ * `timeline`, `debt`, `findings`, `runbooks`, `advisory`, `proposals`) serve `cli`, `ui` and `editor`
+ * (`requireOwnerReadKind`); the rest serve `cli` and `ui` only (`requireOwnerKind`, I63). The whole namespace is
+ * LAN-forbidden (I5). The renderer (I7) may call exactly five reads: `list`, `get`, `timeline` (IC10a),
+ * `proposals` and `findings` (IC10b); `assemble` never. Of the five IC5a methods (`proposals`, `remediate`,
+ * `undo`, `advisory`, `advisorySet`), four can START an action or flip the advisory switch and are never
+ * renderer-callable (the renderer can already answer a consent prompt); `proposals` is the read, and from a `ui`
+ * or `editor` connection it stores new proposals but revives none (only the owner's terminal listing does).
+ * `remediate` and `undo` run the stored proposal through the LOCAL owner execute() on THIS connection
+ * (`caller.clientId`), human answers only; advisory mode refuses them first.
  */
 export class IncidentRpcError extends Error {
   constructor(
@@ -105,21 +108,24 @@ export type IncidentRpcCaller = { readonly kind: ClientKind; readonly clientId?:
 
 export const INCIDENT_LIST_DEFAULT = 50;
 export const INCIDENT_LIST_MAX = 200;
-const OWNER_KINDS: ReadonlySet<ClientKind> = new Set<ClientKind>(["cli", "ui"]);
 
-/** True for a connection that declared `cli` or `ui`. The ONE owner-kind test (also used by `oncall.handoff`'s records). */
-export function isOwnerKind(kind: ClientKind): boolean {
-  return OWNER_KINDS.has(kind);
-}
-
-/** The ONE owner-kind check; loosening the reads later is a change to this function alone. */
+/** The owner-WRITE check: `cli` and `ui` only; `editor` is refused on purpose (I63). */
 export function requireOwnerKind(kind: ClientKind): void {
-  if (!isOwnerKind(kind)) {
+  if (!isOwnerWriteKind(kind)) {
     throw new IncidentRpcError(
       -32000,
       "ERR_INCIDENT_FORBIDDEN_CLIENT: incident records are served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind",
     );
   }
+}
+
+/** The owner-READ check: `cli`, `ui` and `editor` (I63). */
+export function requireOwnerReadKind(kind: ClientKind): void {
+  if (isOwnerReadKind(kind)) return;
+  throw new IncidentRpcError(
+    -32000,
+    "ERR_INCIDENT_FORBIDDEN_CLIENT: incident records are served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind",
+  );
 }
 
 export type IncidentSummary = {
@@ -632,41 +638,31 @@ export async function dispatchIncidentRpc(
   ctx: IncidentRpcCtx,
   caller: IncidentRpcCaller,
 ): Promise<RpcMissOrHit> {
+  // A read (I63): the kind check first, then the handler. `editor` is served these; never a write.
+  const read = (run: (raw: unknown) => unknown) => (raw: unknown) => {
+    requireOwnerReadKind(caller.kind);
+    return run(raw);
+  };
   return dispatchByMethod<IncidentRpcCtx, unknown>(method, params, ctx, {
-    "incident.list": (raw) => {
-      requireOwnerKind(caller.kind);
-      return list(ctx, raw);
-    },
-    "incident.get": (raw) => {
-      requireOwnerKind(caller.kind);
-      return get(ctx, raw);
-    },
-    "incident.timeline": (raw) => {
-      requireOwnerKind(caller.kind);
-      return timeline(ctx, raw);
-    },
+    "incident.list": read((raw) => list(ctx, raw)),
+    "incident.get": read((raw) => get(ctx, raw)),
+    "incident.timeline": read((raw) => timeline(ctx, raw)),
     "incident.investigate": async (raw) => {
       requireOwnerKind(caller.kind);
       return investigate(ctx, raw);
     },
-    "incident.debt": async (raw) => {
-      requireOwnerKind(caller.kind);
-      return debt(ctx, raw);
-    },
-    "incident.findings": (raw) => {
-      requireOwnerKind(caller.kind);
-      return findings(ctx, raw);
-    },
+    "incident.debt": read((raw) => debt(ctx, raw)),
+    "incident.findings": read((raw) => findings(ctx, raw)),
     "incident.assemble": async (raw) => {
       requireOwnerKind(caller.kind);
       return assemble(ctx, raw);
     },
     "incident.proposals": async (raw) => {
-      requireOwnerKind(caller.kind);
+      requireOwnerReadKind(caller.kind);
       const p = requireKeys("incident.proposals", raw, ["id", "revive"]);
       const id = parseId("incident.proposals", p);
-      // Only the owner's terminal listing revives a denied or expired proposal; the desktop's read does not, and
-      // a terminal caller can opt out with `revive: false` (the CLI's `--dry-run`). The param only narrows.
+      // Only the owner's terminal listing revives a denied or expired proposal; the desktop's and the editor's
+      // reads do not, and a terminal caller can opt out with `revive: false` (the CLI's `--dry-run`).
       const allowsRevive = parseReviveOptOut(p);
       const revive = caller.kind === "cli" && allowsRevive;
       return remediationCall(() => remediationOf(ctx).proposals(id, { revive }));
@@ -695,7 +691,7 @@ export async function dispatchIncidentRpc(
       return remediationCall(() => undoOrLatest(remediationOf(ctx), ctx.db, actionId, clientId));
     },
     "incident.runbooks": async (raw) => {
-      requireOwnerKind(caller.kind);
+      requireOwnerReadKind(caller.kind);
       const p = requireKeys("incident.runbooks", raw, ["id", "runbook"]);
       const id = parseId("incident.runbooks", p);
       const only =
@@ -719,11 +715,10 @@ export async function dispatchIncidentRpc(
       const step = parseStep("incident.runbookDone", p);
       return await runbookCall(() => runbooksOf(ctx).done({ ref: id, runbook, step }));
     },
-    "incident.advisory": (raw) => {
-      requireOwnerKind(caller.kind);
+    "incident.advisory": read((raw) => {
       requireKeys("incident.advisory", raw, []);
       return { advisory: remediationOf(ctx).advisory() };
-    },
+    }),
     "incident.advisorySet": (raw) => {
       requireOwnerKind(caller.kind);
       const p = requireKeys("incident.advisorySet", raw, ["on"]);

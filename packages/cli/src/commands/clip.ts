@@ -15,8 +15,9 @@ export const CLIP_USAGE = `Usage:
   nimbus clip list [--tag <t>] [--limit N] [--json]   list saved clips
   nimbus clip delete <id|url> | --all [--yes]         delete clips
 
-Scopes: clip, briefs, agents, resolve, fetch, egress, data (default: clip,briefs)
-  data: GET /v1/items, /v1/people and /v1/audit (raw index rows)`;
+Scopes: clip, briefs, agents, resolve, fetch, egress, data, prereview (default: clip,briefs)
+  data: GET /v1/items, /v1/people, /v1/audit and /v1/incidents (raw index rows)
+  prereview: POST /v1/prereview (quotes your own past review text; grant deliberately)`;
 
 export function formatStatus(
   devices: Array<{ label: string; fingerprint: string; scopes: readonly string[] }>,

@@ -9,6 +9,8 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   github_billing: "uses the same PAT as github",
   openai_billing:
     "uses an OpenAI organization admin key (Vault only; read for the costs endpoint alone)",
+  statsig: "uses a Statsig Console API key (read-only access to gates, configs and experiments)",
+  backstage: "uses a Backstage API token and your instance's base URL (read-only catalog access)",
   anthropic_billing:
     "uses an Anthropic organization admin key (Vault only; read for the cost report alone)",
   gitlab: "uses a PAT",
@@ -16,6 +18,14 @@ export const OAUTH_UNSUPPORTED_DETAILS: Partial<Record<ConnectorServiceId, strin
   aws_billing: "uses the same AWS credentials as aws",
   azure_billing: "uses the same service principal as azure",
   gcp_billing: "uses the same GCP credentials as gcp",
+  bigquery_jobs: "uses the same GCP credentials as gcp",
+  snowflake_usage: "uses the Snowflake key pair stored by nimbus connector auth snowflake",
+  databricks_usage: "uses the same Databricks host and token as databricks",
+  cloudhealth: "uses a CloudHealth API key (read-only cost reports)",
+  flexera: "uses a Flexera One refresh token (read-only cost data)",
+  climatiq: "uses a Climatiq API key (estimates carbon from your own spend)",
+  cloud_carbon_footprint:
+    "reads a self-hosted Cloud Carbon Footprint API by its address (no account)",
   bitbucket: "uses an Atlassian API token (app passwords are deprecated)",
   bitbucket_billing: "uses the same credential as bitbucket",
   jenkins_billing: "uses the same credential as jenkins",

@@ -238,25 +238,30 @@ function fetchOneUrlIsSupported(
 }
 
 /**
- * IMPORTANT 1 fix: builds the `GET /v1/items/resolve` `fetchable` predicate and assigns it onto
- * the caller's `httpSidecarOpts`. Derives the host map the SAME way `bootTargetedFetchIntoHttpSidecar`
- * does — fresh on every call, never cached — so a revoked credential stops advertising
- * `fetchable` on the very next resolve, not just the next fetch.
+ * Builds the `fetchable` predicate source for `GET /v1/items/resolve` and `items.resolve`. Derives
+ * the host map the SAME way `buildTargetedFetchItem` does — fresh on every call, never cached — so
+ * a revoked credential stops advertising `fetchable` on the very next resolve, not just the next fetch.
  */
-export function bootResolveFetchableIntoHttpSidecar(deps: {
-  vault: NimbusVault;
-  httpSidecarOpts: HttpSidecarOpts;
-}): void {
-  const { vault } = deps;
-  deps.httpSidecarOpts.resolveFetchable = async (): Promise<(host: string) => boolean> => {
+export function buildResolveFetchable(
+  vault: NimbusVault,
+): () => Promise<(host: string) => boolean> {
+  return async (): Promise<(host: string) => boolean> => {
     const hostMap = await deriveFetchHostMap(vault);
     return (host: string) => serviceForHost(hostMap, host) !== null;
   };
 }
 
+/** Thin caller of {@link buildResolveFetchable}: assigns it onto the HTTP sidecar options. */
+export function bootResolveFetchableIntoHttpSidecar(deps: {
+  vault: NimbusVault;
+  httpSidecarOpts: HttpSidecarOpts;
+}): void {
+  deps.httpSidecarOpts.resolveFetchable = buildResolveFetchable(deps.vault);
+}
+
 /**
- * Targeted-fetch-on-miss boot (Task 11): builds the `POST /v1/items/fetch` closure and assigns it
- * onto the caller's `httpSidecarOpts`, mirroring `bootAgentsIntoHttpSidecar`'s shape.
+ * Targeted-fetch-on-miss (Task 11): builds the closure behind `POST /v1/items/fetch` and the
+ * `items.fetch` IPC method. It is built ONCE (see `wireTargetedFetch`) and handed to both callers.
  *
  * The host map AND the http-origin map are both derived fresh on EVERY call — never cached at boot
  * — because a credential can be revoked while the gateway runs; a cached boundary would keep
@@ -267,31 +272,27 @@ export function bootResolveFetchableIntoHttpSidecar(deps: {
  * drift from it. `appendEgress` and `sync/scheduler.ts`'s `appendSyncEgress` (wired in
  * `createSchedulerWithMesh`, above) are the two closures THIS FILE builds around the SAME appender,
  * `egress/sync-egress.ts`'s `recordSyncEgress` — never the raw `appendEgressEntry`, which D22(b)
- * confines to `egress/*`. A THIRD closure around the same appender is wired separately, outside
- * this file, by `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps` — and it serves TWO
- * of the class's five appenders, since `media-pass.ts` hands that one closure to both
- * `multimodal/cloud-url-resolver.ts` (the credentialed byte-URL resolve round-trip) and
+ * confines to `egress/*`. The targeted-fetch closure is ONE closure with two callers (the HTTP
+ * route and the `items.fetch` IPC method). A further closure around the same appender is wired
+ * separately, outside this file, by `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`
+ * — and it serves TWO of the class's appenders, since `media-pass.ts` hands that one closure to
+ * both `multimodal/cloud-url-resolver.ts` (the credentialed byte-URL resolve round-trip) and
  * `multimodal/cloud-bytes.ts` (the byte-fetch attempt itself), neither of which is a targeted item
- * fetch. The FIFTH appender, `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes`,
+ * fetch. The last appender, `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes`,
  * calls `recordSyncEgress` directly rather than through a closure this file assembles.
  */
-export function bootTargetedFetchIntoHttpSidecar(deps: {
+export function buildTargetedFetchItem(deps: {
   db: Database;
   vault: NimbusVault;
   syncScheduler: SyncScheduler;
-  httpSidecarOpts: HttpSidecarOpts;
   /** Narrowed to the one method used, as `appendBootMarkerOrWarn` does: this is only ever the
    *  destination for a swallowed outcome-append failure. */
   logger: Pick<Logger, "warn">;
-}): void {
+}): (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome> {
   const { db, vault, syncScheduler, logger } = deps;
-  // `callerLabel` is threaded, not dropped. A closure taking only `url` stays ASSIGNABLE to the
-  // surface's `(url, callerLabel?)` type — TypeScript permits fewer parameters — so omitting it
-  // here would typecheck cleanly and silently leave every targeted-fetch row unattributed.
-  deps.httpSidecarOpts.fetchItem = async (
-    url: string,
-    callerLabel?: string,
-  ): Promise<TargetedFetchOutcome> => {
+  // `callerLabel` is threaded, not dropped: a closure taking only `url` would stay assignable to
+  // the `(url, callerLabel?)` type and silently leave every targeted-fetch row unattributed.
+  return async (url: string, callerLabel?: string): Promise<TargetedFetchOutcome> => {
     const [hostMap, httpOrigins, jiraBaseUrl] = await Promise.all([
       deriveFetchHostMap(vault),
       buildHttpOriginMap(vault),
@@ -313,4 +314,27 @@ export function bootTargetedFetchIntoHttpSidecar(deps: {
       callerLabel,
     );
   };
+}
+
+/**
+ * Builds the targeted-fetch and resolve-fetchable closures ONCE and assigns the same instances to
+ * the HTTP sidecar options and the IPC server options, so the two surfaces cannot drift.
+ */
+export function wireTargetedFetch(deps: {
+  db: Database;
+  vault: NimbusVault;
+  syncScheduler: SyncScheduler;
+  logger: Pick<Logger, "warn">;
+  httpSidecarOpts: HttpSidecarOpts;
+  ipcOpts: {
+    fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
+    resolveFetchable?: () => Promise<(host: string) => boolean>;
+  };
+}): void {
+  const fetchItem = buildTargetedFetchItem(deps);
+  const resolveFetchable = buildResolveFetchable(deps.vault);
+  deps.httpSidecarOpts.fetchItem = fetchItem;
+  deps.httpSidecarOpts.resolveFetchable = resolveFetchable;
+  deps.ipcOpts.fetchItem = fetchItem;
+  deps.ipcOpts.resolveFetchable = resolveFetchable;
 }

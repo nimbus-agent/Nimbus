@@ -47,7 +47,6 @@ AGENTS — read-only briefs over the local index
   nimbus impact <file-or-PR-url>     Reverse-dependency blast radius across services / pipelines
   nimbus why <ref>                   Why a line, file or PR is the way it is — six evidence lanes
   nimbus owners <path>               Who WROTE this code, from git blame (not an approval list)
-  nimbus janitor <resource>          Is this cloud resource still in use, and what breaks if I delete it
   nimbus glossary [<term>] [--limit <n>] [--json] [--refresh | --rebuild [--yes]]
                               The team's own terminology, mined from the local index
   nimbus decisions [--since 90d]     Decisions buried in chat and docs, corroborated against the graph
@@ -55,6 +54,7 @@ AGENTS — read-only briefs over the local index
   nimbus pre-review <pr-url>         Lint-plus checks for a PR from this repo's merged history and your own reviews
   nimbus negotiate [--since 90d]     Your own contribution record, for a compensation conversation
   nimbus changelog [--since 7d]      Merged PRs, deployments and incidents in one window, per service
+  nimbus excellence [--team <owner>] Top services by recent change: DORA, stale flags, open incidents
   nimbus standup [--since 24h]       What YOU did — PRs, reviews, tickets, incidents, Slack
   nimbus oncall [--service <name>]   Your active incident, the deploy before it, and what shipped
   nimbus oncall now [--service <id>] Who is on call right now, from the index (PagerDuty, Jira Service Management)
@@ -64,11 +64,14 @@ AGENTS — read-only briefs over the local index
   nimbus incident list [--cascade]|show <id>|timeline <id> [--version N] [--json]|investigate <id> [--live] [--json]  Incident records the gateway assembled from the local index, with the timeline, the live cascade and an index-only investigation (no model, nothing leaves the machine); --live also reads Sentry now, through the gate and the egress ledger
   nimbus incident remediate <id> [--pick N]|undo <act_id>|advisory on|off|status  The engine proposes remediations with evidence and a reversibility label; YOU run one (needs a terminal), undo a reversible one, or switch advisory mode
   nimbus statuspage draft [--out <file>]   A static status page (incidents, on call, DORA) written locally for you to review and publish
+  nimbus flags list [--stale] [--service <id>]   Your indexed feature flags, and which are stale ([flags] stale_after_days)
+  nimbus services list [--owned-by <team>]|show <id>   Your services (nimbus.toml, catalog-info.yaml, CODEOWNERS), each owner with its source
 
 AGENTS THAT NEED PAIRED PEERS — see TEAM below; these query the federation mesh
   nimbus conflicts <file>            Teammates with an open PR, ticket or branch on the same file
   nimbus ghost <file>                Ambient teammate context for a file, from paired peers
   nimbus huddle                      Team-scoped briefing across paired peers
+  nimbus janitor <resource>          Is this cloud resource still in use by a teammate
   nimbus preflight <ref> --namespace <ns>   Ask downstream owners to verify your candidate ref
 
 CONNECTORS & INDEX

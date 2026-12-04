@@ -65,16 +65,20 @@ function isRegisteredUserMcpService(db: Database, destination: string): boolean 
  * appends nothing there), `multimodal/cloud-bytes.ts`'s `fetchCloudBytes` (one row per FETCH
  * ATTEMPT, `method` `media.fetchBytes`, before each cloud byte-fetch of a Drive/Photos/OneDrive
  * artifact — a retried request appends again, since a retry really does dispatch a fresh outbound
- * request), and `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes` (one row,
+ * request), and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` (one row,
  * `method='connector.credentialProbe'`, destination = the service id, before the pre-store
  * credential probe that `nimbus connector auth` — and local-auth adoption — sends to
  * github/gitlab/bitbucket/jira/jenkins; a service with no probe makes no request and appends
  * nothing). The cloud-bytes pair is the reason a single Photos/OneDrive candidate produces TWO
  * rows: it makes two real outbound requests, and one row covering both would have meant a
  * candidate that failed at RESOLVE left no row at all for a request that had already gone out.
- * `packages/gateway/src/platform/assemble.ts` is the only production caller of the first two
- * seams; it injects a thin closure around this function into `new SyncScheduler(...)` and into
- * `TargetedFetchDeps`. The next two seams are wired together by
+ * `packages/gateway/src/platform/assemble.ts` (through its `platform/assemble/` helpers) is the
+ * only production caller of the first two seams; it injects a thin closure around this function
+ * into `new SyncScheduler(...)` and into `TargetedFetchDeps`. That targeted-fetch closure is built
+ * ONCE (`http-sidecar-boot.ts`'s `buildTargetedFetchItem`) and serves BOTH entry points —
+ * `POST /v1/items/fetch`, whose row `sourceId` is the verified clipper label, and the owner-only
+ * `items.fetch` IPC method, whose `sourceId` is `ipc:<kind>` (a prefix no clipper label may take,
+ * `clips/clip-token-store.ts`'s `assertClipLabelAllowed`). The next two seams are wired together by
  * `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`, whose single
  * `MediaCloudDeps.appendEgress` closure reaches both (`media-pass.ts` hands it to the resolver and
  * to the byte fetch alike). The fifth is called directly from `verifyBeforeStoreWithScopes` (or its

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
+import { ownerGateOf, REPO_ROOT, read } from "../../test/helpers/security-invariants.ts";
 
 describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
   test("lan-server.ts calls checkLanMethodAllowed before forwarding to onMessage", async () => {
@@ -46,6 +46,57 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     expect(() => checkLanMethodAllowed("index.rebodyCancel", peer)).toThrow(
       /ERR_METHOD_NOT_ALLOWED/,
     );
+  });
+
+  test("I5: the flags namespace is refused over LAN by a WHOLE-namespace `flags` entry (Phase 8 S2a)", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"flags",\s*$/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["flags.list", "flags.show"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
+  });
+
+  test("the items namespace is refused over LAN by a WHOLE-namespace entry", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"items",\s*$/m);
+    // Defence in depth: `items.fetch` is also a named write, so narrowing the namespace entry to
+    // selected methods would still leave a read-only peer refused.
+    expect(src).toMatch(/^\s*"items\.fetch",\s*$/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["items.resolve", "items.fetch"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
+  });
+
+  test("items.reviews is refused over LAN", async () => {
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      expect(() =>
+        checkLanMethodAllowed("items.reviews", { peerId: "peer:x", writeAllowed }),
+      ).toThrow(/ERR_METHOD_NOT_ALLOWED/);
+    }
+  });
+
+  test("I5: the services namespace is refused over LAN by a WHOLE-namespace `services` entry (Phase 8 S1d-1)", async () => {
+    const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
+    expect(src).toMatch(/^\s*"services",\s*$/m);
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["services.list", "services.show"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
   });
 
   test("I5: oncall.now is refused over LAN by the WHOLE-namespace `oncall` entry (MB3)", async () => {
@@ -153,9 +204,9 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       'is_method_allowed("iac.driftLatest") && !is_method_allowed("iac.driftCheck")',
     );
     const rpc = await read("packages/gateway/src/ipc/iac-drift-rpc.ts");
-    // the check is cli-only; the read also answers the desktop's declared kind
+    // the check is cli-only; the read answers every owner read kind, the desktop's among them (I63)
     expect(rpc).toContain('runnerOf(c, caller.kind, ["cli"], IAC_DRIFT_CLI_ONLY)');
-    expect(rpc).toContain('runnerOf(c, caller.kind, ["cli", "ui"], IAC_DRIFT_OWNER_ONLY)');
+    expect(rpc).toContain("runnerOf(c, caller.kind, isOwnerReadKind, IAC_DRIFT_OWNER_ONLY)");
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(lan).toMatch(/^\s*"iac",\s*$/m);
     // the page calls only the one read and builds no HTML from gateway text
@@ -190,11 +241,9 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
 
   test("I7/I5 (IC10a): each renderer-callable incident read still gates on the DECLARED kind first, the bridge declares ui, and the namespace is off the LAN", async () => {
     const rpc = await read("packages/gateway/src/ipc/incident-rpc.ts");
-    for (const m of [...INCIDENT_RENDERER_READS, "incident.assemble"]) {
-      const at = rpc.indexOf(`"${m}": `);
-      expect(at).toBeGreaterThan(0);
-      expect(rpc.slice(at, at + 140)).toContain("requireOwnerKind(caller.kind);");
-    }
+    // The reads gate on the owner READ kinds first (I63: `cli`, `ui`, `editor`); `assemble` on the WRITE kinds.
+    for (const m of INCIDENT_RENDERER_READS) expect(ownerGateOf(rpc, m), m).toBe("read");
+    expect(ownerGateOf(rpc, "incident.assemble")).toBe("write");
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).toMatch(/"method": "session\.declareKind",\s*"params": \{ "kind": "ui" \}/);
     const lan = await read("packages/gateway/src/ipc/lan-rpc.ts");

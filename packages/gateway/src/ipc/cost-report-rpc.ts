@@ -15,15 +15,15 @@ import {
   CostViewsRpcError,
   config,
   params,
-  requireOwner,
+  requireOwnerReader,
 } from "./cost-views-rpc.ts";
 
 /**
  * `cost.reportList` and `cost.reportRender` (Phase 7, the Cost Pack, slice 3): the configured
  * `[[cost.report]]` definitions, and a report rendered for each of its channels exactly as it would be posted.
  * Nothing is sent: delivery is a saved workflow (slice 4). Reads of the local index and the owner's template
- * files only — no network, no model, no egress row. Served only to a connection whose DECLARED kind is `cli`
- * or `ui`; the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7).
+ * files only — no network, no model, no egress row. Served only to a connection whose DECLARED kind is an
+ * owner READ kind, `cli`, `ui` or `editor` (I63); the `cost` namespace is LAN-forbidden (I5) and neither is on the renderer allowlist (I7).
  *
  * Static rule D48 keeps `finops/` free of the connector door code, so the render (pure, in `finops/`) and the
  * door detectors meet here: the template's own literal text and every rendered body are run through the same
@@ -160,7 +160,7 @@ export function handleCostReportList(
   raw: unknown,
   ctx: CostViewsRpcCtx,
 ): { reports: CostReportListEntry[]; configError: string | null } {
-  requireOwner(ctx, "cost.reportList");
+  requireOwnerReader(ctx, "cost.reportList");
   params(raw, "cost.reportList", []);
   const cfg = config(ctx);
   return {
@@ -177,7 +177,7 @@ export function handleCostReportList(
 }
 
 export function handleCostReportRender(raw: unknown, ctx: CostViewsRpcCtx): CostReportRenderResult {
-  requireOwner(ctx, "cost.reportRender");
+  requireOwnerReader(ctx, "cost.reportRender");
   const p = params(raw ?? {}, "cost.reportRender", ["name", "channel"]);
   const cfg = config(ctx);
   const def = findReport(cfg.reports, p["name"], cfg.error ?? cfg.reportsError);

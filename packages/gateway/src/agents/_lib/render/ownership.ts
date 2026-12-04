@@ -1,3 +1,4 @@
+import type { CodeownersAnswer } from "../../../servicecatalog/file-owner-lookup.ts";
 import type { OwnershipBrief, OwnershipTargetView } from "../ownership-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { assembleBrief } from "./_shared.ts";
@@ -48,14 +49,59 @@ function renderOwnershipTarget(heading: string, t: OwnershipTargetView | null): 
   return [`### ${heading} — ${t.displayPath}`, "", ...rows, renderOwnershipCounts(t), ""];
 }
 
+/** One line per CODEOWNERS outcome; none of them reads as "nobody owns this". */
+export function codeownersLine(a: CodeownersAnswer): string {
+  switch (a.status) {
+    case "found":
+      if (a.owners.length === 0) return `explicitly unowned (CODEOWNERS line ${String(a.line)})`;
+      return (a.lines ?? [a.line]).length > 1
+        ? `${a.owners.join(", ")} (CODEOWNERS lines ${(a.lines ?? []).join(", ")})`
+        : `${a.owners.join(", ")} (CODEOWNERS line ${String(a.line)})`;
+    case "no_match":
+      return "no rule in CODEOWNERS matches this path";
+    case "no_file":
+      return "the repository has no CODEOWNERS";
+    case "not_fetched":
+      return "not fetched yet (the GitHub or GitLab sync fetches it)";
+    case "not_bound":
+      return "not fetched: CODEOWNERS is fetched only for repositories a declared service lists";
+    case "fetch_failed":
+      return `could not be fetched: ${a.detail}`;
+    case "unsupported_provider":
+      return "CODEOWNERS is fetched only from GitHub and GitLab";
+    default:
+      return "no GitHub or GitLab repository is known for this root (the ownership pass binds an origin of the form owner/name)";
+  }
+}
+
+function renderCodeowners(a: CodeownersAnswer | null): string[] {
+  if (a === null) return [];
+  const heading =
+    a.status === "found" || a.status === "no_match"
+      ? `### CODEOWNERS — ${a.file}`
+      : "### CODEOWNERS";
+  return [heading, "", `  ${codeownersLine(a)}`, ""];
+}
+
+function serviceLine(s: NonNullable<OwnershipBrief["service"]>): string {
+  if ("ambiguous" in s) {
+    return `### Rolls up to one of several services: ${s.ambiguous.join(", ")} (the repository is bound to more than one)`;
+  }
+  const head = `### Rolls up to service: ${s.id}`;
+  if (s.owners.length === 0) return head;
+  const list = s.owners.map((o) => `${o.value} (${o.source})`).join(", ");
+  return `${head} — ${s.owners.length === 1 ? "owner" : "owners"} ${list}`;
+}
+
 export function renderOwnership(brief: OwnershipBrief, opts?: RenderOpts): string {
   const subject = brief.query.path ?? brief.query.service ?? "coverage";
   const header = `## Ownership · ${subject}`;
   const sections = [
     ...renderOwnershipTarget("Owners", brief.target),
+    ...renderCodeowners(brief.codeowners),
     ...renderOwnershipTarget("Directory", brief.parentDirectory),
   ];
-  const svc = brief.service === null ? [] : [`### Rolls up to service: ${brief.service.id}`, ""];
+  const svc = brief.service === null ? [] : [serviceLine(brief.service), ""];
   const cov = [
     "### Coverage",
     "",

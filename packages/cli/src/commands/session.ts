@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export async function runSession(args: string[]): Promise<void> {
@@ -11,7 +11,7 @@ export async function runSession(args: string[]): Promise<void> {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));
   }
 
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
 
   try {

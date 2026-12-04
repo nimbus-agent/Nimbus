@@ -1,8 +1,7 @@
 import { chmodSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayStatePath, isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 import {
@@ -57,7 +56,7 @@ const productionDeps: DoctorCoreDeps = {
   readGatewayState,
   isProcessAlive,
   gatewayStatePath,
-  makeClient: (socketPath) => new IPCClient(socketPath),
+  makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   fixKeyringDeps,
 };
 

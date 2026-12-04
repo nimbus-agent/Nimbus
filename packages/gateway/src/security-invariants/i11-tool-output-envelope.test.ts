@@ -65,6 +65,14 @@ describe("I11 — Tool-result envelope on the LLM-facing path", () => {
     expect(tool).not.toContain("wrapToolOutput(");
   });
 
+  test("who_owns (Phase 8 S1d-2) reaches the model only through wrapToolForLlm, and the tool file does not wrap itself", async () => {
+    const agent = stripComments(await read("packages/gateway/src/engine/agent.ts"));
+    expect(agent).toMatch(/who_owns:\s*wrapToolForLlm\(\s*"index",\s*"who_owns"/);
+    expect(agent).not.toMatch(/who_owns:\s*whoOwnsTool\b/);
+    const tool = stripComments(await read("packages/gateway/src/engine/who-owns-tool.ts"));
+    expect(tool).not.toContain("wrapToolOutput(");
+  });
+
   test("cu-tools.ts's four textual browser tools each independently route through the shared runTextualAction wrap+log site", async () => {
     // Per-tool, not per-file, AND bounded to each tool's OWN block (fix round 2). A per-file
     // check (above) cannot catch ONE tool silently skipping the shared wrap+log helper while its

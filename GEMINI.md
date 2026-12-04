@@ -4,9 +4,9 @@
 
 Nimbus is a **local-first AI agent framework**: a headless Bun Gateway that keeps a private SQLite index of the user's data across ~90 cloud services (full roster: `CONNECTOR_VAULT_SECRET_KEYS` in `packages/gateway/src/connectors/connector-secrets-manifest.ts`), optional `[[filesystem.roots]]` indexing, and the local filesystem via first-party MCP connectors, and runs multi-step agentic workflows on the user's behalf. Clients (CLI, Tauri 2.0 desktop) talk to the Gateway only over JSON-RPC 2.0 IPC.
 
-**Runtime:** Bun v1.2+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
+**Runtime:** Bun v1.4+ / TypeScript 7.x strict (two pins stay on TypeScript 6: `packages/docs`, because `astro check` refuses 7.0, and the root `typescript-compiler-api` alias used by `scripts/cleanup/`, `scripts/structure-audit/check-connector-hosts.ts` and `audit:boundaries`) · **Linter:** Biome · **License:** AGPL-3.0 (gateway/cli) + MIT (sdk)
 
-**Latest release:** `v11.24.0` <!-- x-release-please-version -->
+**Latest release:** `v12.2.0` <!-- x-release-please-version -->
 
 The line above is rewritten by release-please (an `extra-files` entry in `.release-please-config.json`); `audit:release-please` fails if it disagrees with the manifest. Keep it on its own line.
 
@@ -16,8 +16,8 @@ Companion file: [`CLAUDE.md`](./CLAUDE.md) is the canonical source; both must st
 
 - Phases 1–6 ✅; since 2026-11-26 the phase number is the build order (no spine slots; S5 was removed). The former slots are shipped records: **S1 Local Brain ✅, S2 Local Compute Fleet ✅, S3 Open Surface ✅** (MCP capture sink, extension runtime, role packs, the Phase 9.5 marketplace) and S4 below.
 - **S4 Autonomous Agent ✅ complete (2026-11-04 → 2026-11-26).** Shipped within it: Phase 9.7 (model connector writes, all four waves; 144 write rows since connectors 0.22.0's Unleash toggle and Split kill and restore), Phase 10 standing approvals / scheduled workflows / morning briefing / incident engine IC1–IC10 / LAN forward secrecy FS1–FS3 / FinOps / IaC drift / episodic memory / personalization / federated scheduling, Phase 17 on-call work, and Phase 28 (the agent door, AD1–AD8, enforced since v11.0.0; closed 2026-11-26 when acceptance A6 verified the Claude Code and Codex kits against the real agents, the last row of S4's exit condition). Rows moved out by owner rulings keep their places (LoRA in Phase 14, cost deletion in Phase 14 and data FinOps in Phase 8, both moved out of Phase 7 by its spec, the signed mobile approval in Phase 16).
-- **Phase 7, the Cost Pack, is open** (every cost slice shipped 2026-11-26 to 2026-11-28, and flag change times for Unleash, Split and Flagsmith on 2026-11-30; open: the owner's launch of the agent-door copy, and GCP's FOCUS export, which is still in preview), then 8, 9, 11 and on in number order (`docs/roadmap.md` § Build order; reordered and renumbered 2026-11-30: 8 Engineering Excellence, trimmed to the single-engineer core, 9 Desktop Distribution, 11 Compliance Receipts, 12 Security Engineering, 13 AI Engineering Loop, 14 Agent Evolution, 15 Vertical Personas, 16 Sovereign Mesh, 18 Mobile Companion); the team server is planned in Phase 19 (the old Phase 29), in the team band.
-- **Invariants I1–I61; schema V110.**
+- **Phase 7, the Cost Pack, is open** (every cost slice shipped 2026-11-26 to 2026-11-28, and flag change times for Unleash, Split and Flagsmith on 2026-11-30; open: the owner's launch of the agent-door copy, and GCP's FOCUS export, which is still in preview), **Phase 8, Engineering Excellence (the single-engineer core), is ✅ complete** (2026-11-30 → 2026-12-02); then 8.5, 9, 11 and on in number order (`docs/roadmap.md` § Build order; 8.5 Contextual Surfaces, the gateway work the editor waits on, proposed by the owner 2026-12-02; reordered and renumbered 2026-11-30: 9 Desktop Distribution, 11 Compliance Receipts, 12 Security Engineering, 13 AI Engineering Loop, 14 Agent Evolution, 15 Vertical Personas, 16 Sovereign Mesh, 18 Mobile Companion); the team server is planned in Phase 19 (the old Phase 29), in the team band.
+- **Invariants I1–I63; schema V113.**
 - **Several shipped capabilities are deliberately narrower than their names** (model access to generated tools and computer-use, remote vision, fleet idle detection, brief `## Gaps`). Read the claim in code and `docs/roadmap.md` before relying on one.
 
 Canonical sources: dated log [`docs/CHANGELOG.md`](./docs/CHANGELOG.md); status, acceptance criteria, owner rulings and stated bounds [`docs/roadmap.md`](./docs/roadmap.md); invariant detail [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md). **Do not grow this section into a changelog again** — record a shipped slice in those files, and here only when the summary above becomes false.
@@ -30,7 +30,7 @@ Architectural constraints, not preferences. Do not suggest changes that violate 
 
 1. **Local-first** — machine is the source of truth; cloud is a connector.
 2. **HITL (human-in-the-loop) is structural** — consent gate lives in the executor, not the prompt; cannot be bypassed or configured away.
-3. **No plaintext credentials** — Vault only (Windows DPAPI / macOS Keychain / Linux libsecret); never in logs/IPC/config.
+3. **No plaintext credentials** — Vault only (Windows DPAPI / macOS Keychain / Linux libsecret); never in logs or config. A secret crosses IPC only on a local connection that has completed the gateway's key-file proof (I62), and only to or from the gateway, the only Vault writer.
 4. **MCP as connector standard** — the engine never calls cloud APIs directly.
 5. **Platform equality** — Windows/macOS/Linux equally supported. PRs gate on Ubuntu **plus** a macOS and a Windows leg (`pr-quality-cross-platform`) running the SAME whole-repo `bun test` command as the push matrix.
 6. **AGPL-3.0 core / MIT SDK** — dual license is intentional; do not change license fields.
@@ -40,7 +40,7 @@ Architectural constraints, not preferences. Do not suggest changes that violate 
 
 ## Security Invariants
 
-Each live invariant (I1–I61) has a production wiring site + an enforcement test in `packages/gateway/src/security-invariants/`. **Full rationale, exact scope, stated bounds and anti-patterns:** [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) + the `nimbus-security-invariants` skill — read before adding/auditing any defense. Triple rule: wiring + docs + test land in the same commit; to retire one, delete the row, never leave drift.
+Each live invariant (I1–I63) has a production wiring site + an enforcement test in `packages/gateway/src/security-invariants/`. **Full rationale, exact scope, stated bounds and anti-patterns:** [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) + the `nimbus-security-invariants` skill — read before adding/auditing any defense. Triple rule: wiring + docs + test land in the same commit; to retire one, delete the row, never leave drift.
 
 | # | Rule (one line — the doc is authoritative) | Main site |
 | --- | --- | --- |
@@ -105,6 +105,8 @@ Each live invariant (I1–I61) has a production wiring site + an enforcement tes
 | I59 | imported workflows only via `importWorkflowBundle()` after owner approval (D50) | `automation/workflow-import.ts` |
 | I60 | saved generated tool reaches the model only by exact-id listing + per-call approval (D51) | `toolgen/toolgen-model-door.ts` |
 | I61 | episodic memory: owner turns only, local model + embedder, untrusted recall (D52) | `memory/episodic-*.ts` |
+| I62 | a secret-carrying IPC method runs only on a local connection that completed the key-file proof; LAN refuses all of them | `ipc/server/server.ts` |
+| I63 | a declared `editor` connection is served owner reads and refused every owner-only write and approval (`OWNER_READ_BY_KIND` / `OWNER_WRITE_BY_KIND` / `APPROVER_BY_KIND` / `CAPTURE_DECIDER_BY_KIND`) | `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` |
 
 Paths are relative to `packages/gateway/src/` unless they start with `ui/`.
 
@@ -137,7 +139,7 @@ Elsewhere (a change there is a PR in that repo):
 
 **Dependency rules:** `gateway` imports nothing from cli/ui. `cli` and `ui` reach the gateway IPC-only. `sdk` imports nothing from gateway/cli/ui. The gateway's ONLY static import from the connectors package is `setConnectorMode` (in `run-bundled-connector.ts`); the generated `connectors/bundled-connector-registry.ts` `import()`s each connector entrypoint. Circular dependencies are forbidden.
 
-**Prerequisites:** Bun v1.2+; Rust for the Tauri UI. Local `nimbus ask` can run through Ollama (`[llm].prefer_local = true` + `[llm].local_model`).
+**Prerequisites:** Bun v1.4+; Rust for the Tauri UI. Local `nimbus ask` can run through Ollama (`[llm].prefer_local = true` + `[llm].local_model`).
 
 ---
 
@@ -187,7 +189,7 @@ Full command catalogue: `nimbus-commands` skill. File locations: `nimbus-file-ma
 - [`docs/architecture.md`](./docs/architecture.md) — subsystem design, IPC catalogue, schema reference, and the design record ([§ Spine S2 Subsystems](./docs/architecture.md#spine-s2-subsystems)). Read before modifying a subsystem.
 - [`docs/roadmap.md`](./docs/roadmap.md) — phases, acceptance criteria, owner rulings, stated bounds.
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — the dated log of every shipped slice.
-- [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) — I1–I61 rationale + anti-patterns.
+- [`docs/SECURITY-INVARIANTS.md`](./docs/SECURITY-INVARIANTS.md) — I1–I63 rationale + anti-patterns.
 - [`docs/cli-reference.md`](./docs/cli-reference.md) — full CLI subcommand reference.
 
 ---

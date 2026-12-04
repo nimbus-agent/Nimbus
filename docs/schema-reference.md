@@ -1447,6 +1447,59 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V113 — the item parent link (Phase 8.5, reviews you receive, 2026-12-03)
+
+Authoritative source: `packages/gateway/src/index/item-parent-v113-sql.ts` (`migrateIndexedV112ToV113` in `index/migrations/column-steps.ts`).
+
+```sql
+ALTER TABLE item ADD COLUMN parent_item_id TEXT;   -- behind a PRAGMA table_info(item) probe
+CREATE INDEX IF NOT EXISTS idx_item_parent ON item(parent_item_id) WHERE parent_item_id IS NOT NULL;
+UPDATE item SET resolve_key = NULL WHERE type = 'review' AND resolve_key IS NOT NULL;
+```
+
+`parent_item_id` links a review or comment row (`review`, `reviewer_state`, `review_comment`) to its pull request's item id. It is a plain column, not a foreign key, and the partial index holds only the rows that have a parent.
+
+- **Upsert.** `upsertIndexedItem` takes an optional `parentItemId`. On conflict, `parent_item_id = COALESCE(excluded.parent_item_id, item.parent_item_id)`, so a write without a parent (GitHub's events feed re-writing a review) keeps the stored one.
+- **No resolve key for a child.** A child's URL is its pull request's URL plus a fragment, and the resolve key drops the fragment, so every review shared its pull request's key and `items.resolve` answered `ambiguous` for any pull request the owner reviewed. A row with a parent, given or stored, is written with `resolve_key` NULL, and the step clears the key on existing `review` rows.
+- **Delete.** `deleteItemByPrimaryKey` also deletes the item's direct children in the same service, each through the same per-item cleanup (graph entities, history, FTS). One level only, and a self-parented row is not followed. `listChildItems` (`index/item-children.ts`) lists children, always scoped to one service.
+- **No backfill.** Rows written before V113 have no parent until they are next written.
+
+## V112 — item ref lookup indexes (Phase 8.5, 2026-12-03)
+
+Authoritative source: `packages/gateway/src/index/resolve-ref-v112-sql.ts` (`simpleStep(111, 112, …)` in `index/migrations/runner.ts`).
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_item_ref_branch ON item (
+  type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.branch'), service
+) WHERE json_valid(metadata);
+
+CREATE INDEX IF NOT EXISTS idx_item_ref_number ON item (
+  service, type, json_extract(metadata,'$.repo'), json_extract(metadata,'$.number')
+) WHERE json_valid(metadata)
+  AND CASE WHEN json_valid(metadata) THEN json_type(metadata,'$.number') END = 'integer';
+```
+
+Make `items.resolve` by repository and branch, or by repository and number, an index probe rather than a table scan. The `CASE` guard on the number index exists because `metadata` is free-form and can be malformed, `json_type` throws on malformed JSON, and SQLite does not promise `AND` short-circuit order. The resolver's queries repeat both predicates byte for byte, or SQLite will not use the index.
+
+## V111 — repository files (Phase 8 S1b, 2026-11-30)
+
+Authoritative source: `packages/gateway/src/index/repo-file-v111-sql.ts` (`simpleStep(110, 111, …)` in `index/migrations/runner.ts`).
+
+```sql
+CREATE TABLE IF NOT EXISTS repo_file (
+  repo_urn TEXT NOT NULL,          -- <provider>:<providerId>, the ServiceConfig.repos form
+  path TEXT NOT NULL,              -- one of the allowlisted CODEOWNERS / catalog-info.yaml paths
+  status TEXT NOT NULL CHECK (status IN ('found', 'missing', 'over_cap', 'error')),
+  content TEXT,                    -- only for 'found' (the store refuses it otherwise)
+  size_bytes INTEGER,
+  detail TEXT,                     -- why, for 'error' (a fixed string, never a request message)
+  fetched_at INTEGER NOT NULL,
+  PRIMARY KEY (repo_urn, path)
+) WITHOUT ROWID;
+```
+
+One row per (repository, allowlisted path) the GitHub and GitLab syncs fetched from the default branch of a repository a declared service binds. A repository with no row was never fetched. Not the `item` table: never embedded or full-text indexed. Written only by `servicecatalog/repo-file-store.ts` (static rule `repo-file-confined`).
+
 ## V110 — cost line consumed quantity and priced flag (Phase 7, the Cost Pack, slice 8, 2026-11-28)
 
 Authoritative source: `packages/gateway/src/index/cost-line-quantity-v110-sql.ts` (the step is `migrateIndexedV109ToV110` in `index/migrations/column-steps.ts`, which reads the columns once and adds only the missing ones, so it is re-runnable).

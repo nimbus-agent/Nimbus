@@ -15,6 +15,13 @@ import {
   type JsonRpcNotification,
   type JsonRpcRequest,
 } from "../jsonrpc.ts";
+import { channelUnproven } from "../proof/channel-unproven.ts";
+import {
+  createIpcProofServer,
+  defaultProofKeyPublisher,
+  stderrProofLog,
+} from "../proof/ipc-proof-server.ts";
+import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
@@ -55,6 +62,7 @@ import type { BunSessionData, CreateIpcServerOptions } from "./options.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 import {
   chmodListenSocketBestEffort,
+  ensureListenFolderPrivate,
   removeStaleUnixSocketIfPresent,
   startBunUnixListener,
   startWin32NetServer,
@@ -87,6 +95,11 @@ export function createIpcServer(
   let workflowRunHandler: WorkflowRunHandler | undefined = options.workflowRun;
   const sessions = new Map<string, ClientSession>();
   const clientKinds = options.clientKinds ?? new ClientKindStore();
+  const proofLog = options.proofLog ?? stderrProofLog;
+  const proof = createIpcProofServer(
+    options.proofKey ?? defaultProofKeyPublisher(options.dataDir, options.listenPath, proofLog),
+    proofLog,
+  );
   const consentImpl = new ConsentCoordinatorImpl((clientId) => {
     const session = sessions.get(clientId);
     return session === undefined ? undefined : (n) => session.writeNotification(n);
@@ -130,6 +143,7 @@ export function createIpcServer(
     const session = new ClientSession(clientId, write, handleRpc, (cid) => {
       sessions.delete(cid);
       clientKinds.forget(cid);
+      proof.forget(cid);
       consentImpl.onClientDisconnect(cid);
       options.onClientDisconnected?.(cid);
     });
@@ -188,6 +202,15 @@ export function createIpcServer(
       return { kind: clientKinds.declare(clientId, p?.kind) };
     }
 
+    const proofOutcome = proof.tryHandle(clientId, method, params);
+    if (proofOutcome !== undefined) return proofOutcome.value;
+
+    // I62: a secret-carrying method runs only on a connection that completed the key-file proof.
+    // Before any routing, so no dispatcher below can be reached unproven.
+    if (SECRET_IPC_METHODS.has(method) && !proof.isProven(clientId)) {
+      throw channelUnproven();
+    }
+
     const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params);
     if (sessionOutcome !== sessionRpcSkipped) return sessionOutcome;
 
@@ -243,6 +266,39 @@ export function createIpcServer(
     }
   }
 
+  async function bindListener(): Promise<void> {
+    if (hostPlatform() === "win32") {
+      const handle = await startWin32NetServer(options.listenPath, attachSession, (fault) => {
+        // stderr is redirected into the daily gateway log by `spawnGateway`, so this reaches the
+        // same file the reader is already looking at. Pino's shape keeps existing greps working.
+        process.stderr.write(
+          `${JSON.stringify({
+            level: 50,
+            time: Date.now(),
+            pid: process.pid,
+            name: "ipc-pipe",
+            event: `pipe_server_${fault.event}`,
+            listenPath: options.listenPath,
+            err: fault.error === undefined ? null : String(fault.error.stack ?? fault.error),
+            msg: `IPC named-pipe server ${fault.event} after listen — clients will see ENOENT`,
+          })}\n`,
+        );
+      });
+      netServer = handle.netServer;
+      winSockets = handle.winSockets;
+      markExpectedClose = handle.markExpectedClose;
+      unregisterIpcListener = handle.unregisterListener;
+      return;
+    }
+
+    ensureListenFolderPrivate(options.listenPath, hostPlatform());
+    await removeStaleUnixSocketIfPresent(options.listenPath);
+    const handle = startBunUnixListener(options.listenPath, attachSession);
+    bunListener = handle.listener;
+    unregisterIpcListener = handle.unregisterListener;
+    chmodListenSocketBestEffort(options.listenPath);
+  }
+
   return {
     listenPath: options.listenPath,
     consent: consentImpl,
@@ -268,39 +324,24 @@ export function createIpcServer(
       return true;
     },
     async start(): Promise<void> {
-      if (hostPlatform() === "win32") {
-        const handle = await startWin32NetServer(options.listenPath, attachSession, (fault) => {
-          // stderr is redirected into the daily gateway log by `spawnGateway`, so this reaches the
-          // same file the reader is already looking at. Pino's shape keeps existing greps working.
-          process.stderr.write(
-            `${JSON.stringify({
-              level: 50,
-              time: Date.now(),
-              pid: process.pid,
-              name: "ipc-pipe",
-              event: `pipe_server_${fault.event}`,
-              listenPath: options.listenPath,
-              err: fault.error === undefined ? null : String(fault.error.stack ?? fault.error),
-              msg: `IPC named-pipe server ${fault.event} after listen — clients will see ENOENT`,
-            })}\n`,
-          );
-        });
-        netServer = handle.netServer;
-        winSockets = handle.winSockets;
-        markExpectedClose = handle.markExpectedClose;
-        unregisterIpcListener = handle.unregisterListener;
-        return;
+      // The key is staged before the bind and moved into place right after it (design §5.1): a
+      // client never reads an older key from this gateway, and a second gateway that loses the
+      // bind never replaces or deletes the live gateway's key.
+      proof.stage();
+      try {
+        await bindListener();
+      } catch (e) {
+        proof.abort();
+        throw e;
       }
-
-      removeStaleUnixSocketIfPresent(options.listenPath);
-      const handle = startBunUnixListener(options.listenPath, attachSession);
-      bunListener = handle.listener;
-      unregisterIpcListener = handle.unregisterListener;
-      chmodListenSocketBestEffort(options.listenPath);
+      proof.commit();
     },
 
     async stop(): Promise<void> {
       consentImpl.rejectAllPending("Gateway shutting down", "gateway shutting down");
+      // Retire the key while this gateway still holds the socket: a replacement can bind only
+      // after the release below, so the key it commits is never the one this stop deletes.
+      proof.stop();
       if (netServer !== undefined) {
         const s = netServer;
         netServer = undefined;

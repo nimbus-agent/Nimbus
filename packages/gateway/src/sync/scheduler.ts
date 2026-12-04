@@ -281,10 +281,10 @@ export class SyncScheduler {
         ...(this.ctx.scheduleItemEmbedding === undefined
           ? {}
           : { scheduleItemEmbedding: this.ctx.scheduleItemEmbedding }),
+        ...(this.ctx.configDir === undefined ? {} : { configDir: this.ctx.configDir }),
       },
-      // The scheduler types serviceId as `string`, but every value reaching here is a registry key
-      // — the same id space `CONNECTOR_VAULT_SECRET_KEYS` is keyed by. An id outside it simply
-      // resolves no secrets, which is the fail-closed direction.
+      // serviceId is typed `string`, but every value here is a registry key (the `CONNECTOR_VAULT_SECRET_KEYS`
+      // id space); an id outside it simply resolves no secrets, which is the fail-closed direction.
       serviceId as ConnectorServiceId,
     );
     return {

@@ -15,6 +15,7 @@
 // lines are kept and one gap names it) without holding back the other jobs; a month that reads as empty although it
 // holds lines is a `month_gap`, never a clear. When the configured rates differ from those recorded in the cursor,
 // the stored lines are priced again first (`repriceOwnCostLines`, no API call).
+
 import type { NimbusCostJenkinsConfig } from "../config/cost-jenkins-toml.ts";
 import { type CostRates, costRatesFingerprint, rateKeyFor } from "../finops/cost-rate-price.ts";
 import {
@@ -27,7 +28,6 @@ import {
   JENKINS_COST_SOURCE,
   jenkinsBuildLines,
 } from "../finops/jenkins-build-lines.ts";
-import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
@@ -45,6 +45,7 @@ import {
   jenkinsJobBuilds,
   jenkinsJobList,
 } from "./jenkins-cost-fetch.ts";
+import { safeBase } from "./safe-base-url.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
 export const JENKINS_BILLING_SERVICE_ID = JENKINS_COST_SOURCE;
@@ -201,19 +202,6 @@ async function hostMonth(s: RunState, host: string, month: string): Promise<Cost
   // (401/403) is permanent and does not hold it.
   const pending = incomplete.some((r) => !r.permanent);
   return { ...written, ...(pending ? { pending } : {}), ...(note === "" ? {} : { note }) };
-}
-
-/** The base as `{ root, host }` when it is https (http only to this machine), else null. */
-function safeBase(raw: string): { root: string; host: string } | null {
-  let base: URL;
-  try {
-    base = new URL(raw);
-  } catch {
-    return null;
-  }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
-  const ok = base.protocol === "https:" || (base.protocol === "http:" && loopback);
-  return ok ? { root: stripTrailingSlashes(raw), host: base.host } : null;
 }
 
 /** The Jenkins connector's base URL, user and token (trimmed) through the shared grant, or null when any is blank. */

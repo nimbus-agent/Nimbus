@@ -569,6 +569,7 @@ describe("I53 — a first-party connector write reaches the model only through t
     expect({ ...CONNECTOR_WRITE_OFFER_BY_KIND }).toEqual({
       cli: true,
       ui: true,
+      editor: false,
       unknown: false,
       mcp: false,
       http: false,
@@ -577,7 +578,6 @@ describe("I53 — a first-party connector write reaches the model only through t
       push: false,
     });
   });
-
   // The CALL, not the import: a leftover import must not satisfy the pin.
   const ASK_CALLS_DECLARE = /\bawait\s+declareCliClientKind\s*\(\s*client\s*\)/;
   const REPL_WIRES_DECLARE = /\bdeclareKind\s*:\s*declareCliClientKind\b/;

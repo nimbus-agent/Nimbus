@@ -73,6 +73,15 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `statuspage.model` (Phase 17): the page model behind `nimbus statuspage draft`. It restates the owner's
   // open incidents, on-call shifts and DORA scorecard, and is CLI-only (the owner decides what to publish).
   "statuspage",
+  // `flags.list` / `flags.show` (Phase 8 S2a): the owner's feature flags and which are stale, from the local index.
+  // CLI-only; a peer has no reason to enumerate the owner's flag inventory.
+  "flags",
+  // `services.list` / `services.show` (Phase 8 S1d-1): the owner's service catalog (declared services, catalog-info
+  // owners, CODEOWNERS), from the local index. CLI-only; a peer has no reason to enumerate the owner's services.
+  "services",
+  // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
+  // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
+  "items",
   // `cost.anomalies` and `cost.waste` (Phase 10 FinOps) - the WHOLE namespace. Daily spend per cloud service, team and
   // account, and the owner's waste candidates, restate the owner's cost index; a peer with a legitimate question has `federation.ask`.
   "cost",
@@ -133,6 +142,12 @@ const FORBIDDEN_OVER_LAN = new Set([
   "extension.remove",
   "extension.approveRun", // approves running third-party code unattended — CLI-only, like install
   "extension.revokeRun", // CLI-only alongside approveRun
+  "session.prove", // the local proven-channel handshake (design 2026-12-02 §5.2) — local socket only
+  "session.proveClient",
+  // Owner ruling 2026-12-03 (IPC secrets S4): connector credentials enter only through a local
+  // client that proved the gateway (I62). The LAN server dispatches federation methods only, so
+  // a peer never reached connector.auth; naming it here keeps that true if the LAN ever routes more.
+  "connector.auth",
   "extension.credentialSet", // writes an extension's credential into the owner's Vault — CLI-only
   "extension.credentialStatus", // which of an extension's credentials are set — CLI-only, like set
   "extension.eval", // runs an installed extension's eval suites in the sandbox — owner-approved, CLI-only
@@ -310,6 +325,9 @@ const WRITE_METHODS = new Set([
   "extension.enable",
   "extension.remove",
   "data.import",
+  // Also forbidden by the `items` namespace entry above; named here so narrowing that entry to
+  // selected methods would still leave a read-only peer refused (I5 defence in depth).
+  "items.fetch",
 ]);
 
 export interface LanPeerContext {

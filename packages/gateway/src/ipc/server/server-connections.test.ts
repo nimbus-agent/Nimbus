@@ -42,17 +42,23 @@ import type { AvailableUpdate } from "../../extensions/auto-update-types.ts";
 import { CURRENT_SCHEMA_VERSION, LocalIndex } from "../../index/local-index.ts";
 import { type ListenerReport, processListeners } from "../../locality/listener-registry.ts";
 import { createMockVault } from "../../vault/mock.ts";
+import {
+  deferred,
+  eventually,
+  LineClient,
+  openSockets,
+  proveLine,
+} from "../testing/server-connections.test-helpers.ts";
 import type { IPCServer } from "../types.ts";
 import { ClientKindStore } from "./client-kind.ts";
 import { createIpcServer } from "./server.ts";
 
 const servers: IPCServer[] = [];
-const sockets: net.Socket[] = [];
 const openDbs: Database[] = [];
 const dirs: string[] = [];
 
 afterEach(async () => {
-  for (const sock of sockets.splice(0)) sock.destroy();
+  for (const sock of openSockets.splice(0)) sock.destroy();
   for (const server of servers.splice(0)) await server.stop();
   for (const db of openDbs.splice(0)) db.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -70,14 +76,6 @@ function listenPath(): string {
     : join(tempDir("nimbus-srv-disc-"), "s.sock");
 }
 
-function deferred<T>(): { readonly promise: Promise<T>; readonly resolve: (value: T) => void } {
-  let resolve: (value: T) => void = () => {};
-  const promise = new Promise<T>((r) => {
-    resolve = r;
-  });
-  return { promise, resolve: (value) => resolve(value) };
-}
-
 /** Records the ids the server forgets — i.e. the moment it disposed a client's session. */
 class ObservedKinds extends ClientKindStore {
   readonly disposed = deferred<string>();
@@ -85,64 +83,6 @@ class ObservedKinds extends ClientKindStore {
     super.forget(clientId);
     this.disposed.resolve(clientId);
   }
-}
-
-/** An NDJSON client over `node:net` (unix socket or named pipe alike). */
-class LineClient {
-  private buffer = "";
-  private readonly received: Array<Record<string, unknown>> = [];
-  private readonly waiters: Array<() => void> = [];
-
-  private constructor(readonly socket: net.Socket) {
-    socket.setEncoding("utf8");
-    socket.on("data", (chunk: string) => {
-      this.buffer += chunk;
-      let nl = this.buffer.indexOf("\n");
-      while (nl >= 0) {
-        this.received.push(JSON.parse(this.buffer.slice(0, nl)) as Record<string, unknown>);
-        this.buffer = this.buffer.slice(nl + 1);
-        nl = this.buffer.indexOf("\n");
-      }
-      for (const wake of this.waiters.splice(0)) wake();
-    });
-  }
-
-  static async connect(path: string): Promise<LineClient> {
-    const socket = net.createConnection(path);
-    sockets.push(socket);
-    await new Promise<void>((resolve, reject) => {
-      socket.once("connect", () => resolve());
-      socket.once("error", reject);
-    });
-    return new LineClient(socket);
-  }
-
-  send(...messages: unknown[]): void {
-    this.socket.write(messages.map((m) => `${JSON.stringify(m)}\n`).join(""));
-  }
-
-  /** Every message received so far that matches `pred` — never waits. */
-  seen(pred: (m: Record<string, unknown>) => boolean): Array<Record<string, unknown>> {
-    return this.received.filter(pred);
-  }
-
-  /** The first received message matching `pred`, waiting for it if it has not arrived yet. */
-  async next(pred: (m: Record<string, unknown>) => boolean): Promise<Record<string, unknown>> {
-    for (;;) {
-      const hit = this.received.find(pred);
-      if (hit !== undefined) return hit;
-      await new Promise<void>((wake) => this.waiters.push(wake));
-    }
-  }
-}
-
-/** Yields to the event loop until `check` holds; bounded, so a regression fails instead of hanging. */
-async function eventually(check: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 2_000; i++) {
-    if (check()) return;
-    await new Promise<void>((r) => setImmediate(r));
-  }
-  throw new Error(`timed out waiting for ${what}`);
 }
 
 function freshIndex(): LocalIndex {
@@ -264,17 +204,21 @@ describe("createIpcServer — a request in flight when its client disconnects", 
     const vault = createMockVault();
     const kinds = new ObservedKinds();
     const path = listenPath();
+    const dataDir = join(tempDir("nimbus-conn-data-"), "data");
     const server = createIpcServer({
       listenPath: path,
       vault,
       version: "0.0.0-test",
       localIndex: index,
       clientKinds: kinds,
+      dataDir,
+      proofLog: () => {},
     });
     servers.push(server);
     await server.start();
 
     const client = await LineClient.connect(path);
+    await proveLine(client, path, dataDir);
     client.send({
       jsonrpc: "2.0",
       id: 1,
@@ -312,16 +256,20 @@ describe("createIpcServer — a connected client's approval round-trip", () => {
   test("the prompt goes to the requesting client's own session, and its denial is honoured", async () => {
     const vault = createMockVault();
     const path = listenPath();
+    const dataDir = join(tempDir("nimbus-conn-data-"), "data");
     const server = createIpcServer({
       listenPath: path,
       vault,
       version: "0.0.0-test",
       localIndex: freshIndex(),
+      dataDir,
+      proofLog: () => {},
     });
     servers.push(server);
     await server.start();
 
     const client = await LineClient.connect(path);
+    await proveLine(client, path, dataDir);
     // A second connected client: "its OWN session" is only a claim if someone else could have
     // been asked instead. A completed round-trip proves its session is attached before the
     // request below is made.

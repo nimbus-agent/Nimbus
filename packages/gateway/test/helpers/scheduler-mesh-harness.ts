@@ -15,6 +15,7 @@ import { setGatewayEventBroadcast } from "../../src/ipc/gateway-events.ts";
 import { createSchedulerWithMesh } from "../../src/platform/assemble/scheduler-mesh.ts";
 import type { SchedulerWithMesh } from "../../src/platform/assemble/scheduler-mesh-opts.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
+import type { SandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import type { NotificationService } from "../../src/platform/types.ts";
 import { ProviderRateLimiter } from "../../src/sync/rate-limiter.ts";
 import { unboundSyncCapabilities } from "../../src/sync/sync-capabilities.ts";
@@ -48,6 +49,19 @@ export type HarnessOptions = {
   /** Runs after the dirs exist and before the function under test is called. */
   readonly seed?: (db: Database, paths: PlatformPaths) => void;
 };
+
+/** A sandbox runner that confines every policy and never spawns (the mesh only asks `canConfine`). */
+function confiningSandboxRunner(): SandboxRunner {
+  return {
+    platform: "linux",
+    spawn: () => {
+      throw new Error("the scheduler harness never spawns");
+    },
+    isFullyActive: () => true,
+    degradedReason: () => null,
+    canConfine: () => null,
+  };
+}
 
 export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<SchedulerHarness> {
   const root = mkdtempSync(join(tmpdir(), "nimbus-sched-mesh-"));
@@ -106,7 +120,7 @@ export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<Sch
     syncLogger: logger,
     isConnectorAllowed: o.isConnectorAllowed ?? (() => true),
     ...(o.withSpawnGate === true ? { filesystemSpawnGate: Promise.resolve() } : {}),
-    ...(o.withUserMcpCanConfine === true ? { userMcpCanConfine: () => null } : {}),
+    ...(o.withUserMcpCanConfine === true ? { sandboxRunner: confiningSandboxRunner() } : {}),
     extensionRuntimeEnabled: o.extensionRuntimeEnabled ?? false,
     extensionSpawnGate: Promise.resolve(),
     continuityTable: [],

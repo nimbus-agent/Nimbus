@@ -23,6 +23,13 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
   "github:issue",
   "gitlab:issue",
   "bitbucket:issue",
+  // Reviews and comments left on the owner's pull requests (Phase 8.5, V113): paragraph-shaped review
+  // summaries and comment threads, so the long body cap keeps them whole. Indexed third-party text like an
+  // issue body, with the same routing. `reviewer_state` carries no body and stays in neither set.
+  "github:review",
+  "github:review_comment",
+  "gitlab:review_comment",
+  "bitbucket:review_comment",
   "snyk:vulnerability",
   // Zoom cloud-recording AI transcripts are transcribed speech with speaker
   // turns — genuinely paragraph-shaped natural language. Same hybrid-mode
@@ -74,6 +81,11 @@ export const PROSE_HEAVY_TYPES: ReadonlySet<string> = new Set([
  */
 export const LOCAL_ONLY_PROSE_TYPES: ReadonlySet<string> = new Set([
   "nimbus:web_clip",
+  // A declared service (Phase 8 S1a): its body lists every binding from the owner's own
+  // `nimbus.toml`, which can run past the 512-character default cap — membership here gives it the
+  // long cap so every binding stays searchable, and keeps the owner's config text on the local
+  // embedder (the same routing a non-prose type already gets).
+  "nimbus:service",
   // Multimodal understanding output (spec § 4). Derived captions and transcripts carry the FULL
   // semantic content of a private photo or recording. Routing them to the remote embedder would
   // keep the pixels on the machine while shipping everything extracted from them to OpenAI — with

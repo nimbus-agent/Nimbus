@@ -1,4 +1,5 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
+import { ProvingIpcClient } from "./ipc-proof/proving-ipc-client.ts";
 
 /**
  * Request-timeout budgets for the CLI's IPC clients, and the single constructor
@@ -68,6 +69,6 @@ export const INTERACTIVE_RPC_TIMEOUT_MS = 60 * 60 * 1_000;
  */
 export function createIpcClient(socketPath: string, requestTimeoutMs?: number): IPCClient {
   return requestTimeoutMs === undefined
-    ? new IPCClient(socketPath)
-    : new IPCClient(socketPath, { requestTimeoutMs });
+    ? new ProvingIpcClient(socketPath)
+    : new ProvingIpcClient(socketPath, { requestTimeoutMs });
 }

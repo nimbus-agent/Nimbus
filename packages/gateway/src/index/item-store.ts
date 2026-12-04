@@ -6,10 +6,12 @@ import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
 import { BODY_MAX_DEFAULT, BODY_PREVIEW_MAX, bodyCapForItemType, clampBody } from "./body-caps.ts";
 import { RAW_META_MAX_BYTES } from "./constants.ts";
+import { listDirectChildIds } from "./item-children.ts";
 import {
   deleteItemHistoryForService,
   readItemHistoryBefore,
@@ -86,6 +88,8 @@ export function upsertIndexedItem(
     metadata?: Record<string, unknown>;
     pinned?: boolean;
     syncedAt: number;
+    /** The parent item's id (V113): a review or comment's pull request. Kept when a later write omits it. */
+    parentItemId?: string;
   } & IndexedItemBodyInput,
   resolveServiceId?: ResolveServiceId,
 ): void {
@@ -116,7 +120,11 @@ export function upsertIndexedItem(
   // `canonicalizeUrl` is reused unchanged (`externalIdFor` hashes its output, so its rules are
   // clip identity). It does not throw: unparseable input comes back verbatim, which is acceptable
   // for a stored key because the READ side parse-checks before it canonicalizes.
-  const resolveSource = row.canonicalUrl ?? row.url ?? null;
+  //
+  // A row with a parent (V113) gets no key: its URL is the parent's plus a fragment, which the key drops, so
+  // it would collide with its pull request. The SQL repeats this for a stored parent the write omits.
+  const resolveSource =
+    row.parentItemId === undefined ? (row.canonicalUrl ?? row.url ?? null) : null;
   const resolveKey = resolveSource === null ? null : canonicalizeUrl(resolveSource);
   // Item history (IC1) and the warehouse schema history (V108) are written in the upsert's transaction.
   const historyBefore = readItemHistoryBefore(db, id, row.service, row.type);
@@ -125,8 +133,8 @@ export function upsertIndexedItem(
       db,
       `INSERT INTO item (
       id, service, type, external_id, title, body, body_preview, body_complete,
-      url, canonical_url, resolve_key, modified_at, author_id, metadata, synced_at, pinned
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      url, canonical_url, resolve_key, modified_at, author_id, metadata, synced_at, pinned, parent_item_id
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       service = excluded.service,
       type = excluded.type,
@@ -137,12 +145,13 @@ export function upsertIndexedItem(
       body_complete = excluded.body_complete,
       url = excluded.url,
       canonical_url = excluded.canonical_url,
-      resolve_key = excluded.resolve_key,
+      resolve_key = CASE WHEN item.parent_item_id IS NULL THEN excluded.resolve_key END,
       modified_at = excluded.modified_at,
       author_id = excluded.author_id,
       metadata = excluded.metadata,
       synced_at = excluded.synced_at,
-      pinned = excluded.pinned`,
+      pinned = excluded.pinned,
+      parent_item_id = COALESCE(excluded.parent_item_id, item.parent_item_id)`,
       [
         id,
         row.service,
@@ -160,6 +169,7 @@ export function upsertIndexedItem(
         meta,
         row.syncedAt,
         row.pinned === true ? 1 : 0,
+        row.parentItemId ?? null,
       ],
     );
   };
@@ -284,11 +294,27 @@ export function upsertNimbusItemIntoItemTable(
   }
 }
 
+/**
+ * Deletes one item and its direct children (V113), each through the same per-item cleanup (graph entities,
+ * history, and the FTS row by trigger). One level only: a child's own children stay. Children are scoped to
+ * the parent's service, and a self-parented row is not its own child (`index/item-children.ts`).
+ */
 export function deleteItemByPrimaryKey(
   db: Database,
   primaryKey: string,
   nowMs: number = Date.now(),
 ): void {
+  db.transaction(() => {
+    const parent = db.query("SELECT service FROM item WHERE id = ?").get(primaryKey) as {
+      service: string;
+    } | null;
+    const children = parent === null ? [] : listDirectChildIds(db, parent.service, primaryKey);
+    for (const childId of children) deleteOneItem(db, childId, nowMs);
+    deleteOneItem(db, primaryKey, nowMs);
+  })();
+}
+
+function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
   const row = db
     .query("SELECT id, service, type, metadata FROM item WHERE id = ?")
     .get(primaryKey) as {
@@ -332,6 +358,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);
     deleteCostLinesBySource(db, service);
+    deleteRepoFilesForProvider(db, service);
   })();
 }
 
@@ -406,93 +433,11 @@ export function selectItemMetadataJson(db: Database, itemId: string): string | n
   return row?.metadata ?? null;
 }
 
-/**
- * Distinct non-empty values of one `metadata` key across a service's indexed items.
- *
- * Generalises two byte-identical queries — GitHub's `$.repo` and GitLab's `$.project` — that
- * existed as separate module-private helpers. One capability serves both, and a third connector
- * wanting the same shape needs no new member.
- *
- * `metadataKey` is interpolated into a JSON path, so it is restricted to a conservative identifier
- * charset. It is never caller-supplied at runtime — every call site passes a literal — but the
- * guard is here rather than in a comment, because a JSON path is the one place in this file where
- * a bound parameter cannot do the job.
- */
-export function listDistinctMetadataValues(
-  db: Database,
-  service: string,
-  metadataKey: string,
-): string[] {
-  // `\w` is ASCII-only in JavaScript — it never becomes Unicode-aware, not even under `/u` — so
-  // it is exactly `[A-Za-z0-9_]` here and the guard is no wider than it reads.
-  if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
-    throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
-  }
-  const path = `$.${metadataKey}`;
-  const rows = db
-    .query<{ v: string | null }, [string, string, string, string]>(
-      `SELECT DISTINCT json_extract(metadata, ?) AS v
-       FROM item
-       WHERE service = ?
-         AND json_extract(metadata, ?) IS NOT NULL
-         AND length(trim(json_extract(metadata, ?))) > 0`,
-    )
-    .all(path, service, path, path);
-  const out: string[] = [];
-  for (const r of rows) {
-    const v = r.v?.trim() ?? "";
-    if (v !== "") {
-      out.push(v);
-    }
-  }
-  return out;
-}
+// Moved to `./item-metadata-values.ts` (V113, size cap); re-exported for existing importers.
+export {
+  listDistinctMetadataValues,
+  listDistinctMetadataValuesForOrigin,
+} from "./item-metadata-values.ts";
 
-/** Escapes backslash, `%` and `_` so a value is matched literally by `LIKE ? ESCAPE '\'`. */
-export function escapeLikeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, String.raw`\$&`);
-}
-
-/**
- * The bound `LIKE` pattern (for `url LIKE ? ESCAPE '\'`) that matches every URL on `webOrigin`
- * (`https://host[:port]`). The trailing `/` is part of the pattern, so `https://ghe.example.com`
- * never matches `https://ghe.example.com.evil.test/...`.
- */
-export function webOriginUrlLikePattern(webOrigin: string): string {
-  return `${escapeLikeLiteral(webOrigin)}/%`;
-}
-
-/**
- * `listDistinctMetadataValues`, restricted to rows whose `url` is on `webOrigin`. A row with a NULL
- * `url` never matches (fail closed): this feeds loops that turn indexed rows into outbound
- * requests, and a row that cannot prove which instance it came from must not produce one.
- */
-export function listDistinctMetadataValuesForOrigin(
-  db: Database,
-  service: string,
-  metadataKey: string,
-  webOrigin: string,
-): string[] {
-  if (!/^[A-Za-z_]\w*$/.test(metadataKey)) {
-    throw new Error(`unsafe metadata key ${JSON.stringify(metadataKey)}`);
-  }
-  const path = `$.${metadataKey}`;
-  const rows = db
-    .query<{ v: string | null }, [string, string, string, string, string]>(
-      String.raw`SELECT DISTINCT json_extract(metadata, ?) AS v
-       FROM item
-       WHERE service = ?
-         AND url LIKE ? ESCAPE '\'
-         AND json_extract(metadata, ?) IS NOT NULL
-         AND length(trim(json_extract(metadata, ?))) > 0`,
-    )
-    .all(path, service, webOriginUrlLikePattern(webOrigin), path, path);
-  const out: string[] = [];
-  for (const r of rows) {
-    const v = r.v?.trim() ?? "";
-    if (v !== "") {
-      out.push(v);
-    }
-  }
-  return out;
-}
+// Moved to `./like-pattern.ts` (Phase 8 S1b, size cap); re-exported for existing importers.
+export { escapeLikeLiteral, webOriginUrlLikePattern } from "./like-pattern.ts";

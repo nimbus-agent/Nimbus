@@ -34,7 +34,7 @@ export interface CostImportRpcCtx {
 
 const PROVIDERS: readonly FocusProvider[] = ["aws", "azure", "gcp"];
 
-function requireCliOwner(ctx: CostImportRpcCtx, method: string): void {
+export function requireCliOwner(ctx: CostImportRpcCtx, method: string): void {
   if (ctx.caller?.kind !== "cli") {
     throw new CostImportRpcError(
       -32000,
@@ -49,7 +49,7 @@ function requireCliOwner(ctx: CostImportRpcCtx, method: string): void {
   }
 }
 
-function objectParams(
+export function objectParams(
   params: unknown,
   method: string,
   allowed: readonly string[],

@@ -102,8 +102,8 @@ describe("Phase 28 AD4: audit.proveByProposer and audit.listByDoor", () => {
     "audit.listByDoor": { door: "agent" },
   };
 
-  test("both answer a connection that declared cli or ui", async () => {
-    for (const kind of ["cli", "ui"] as const) {
+  test("both answer a connection that declared cli, ui or editor (the owner read kinds, I63)", async () => {
+    for (const kind of ["cli", "ui", "editor"] as const) {
       for (const m of METHODS) {
         const out = await dispatchAuditRpc(m, PARAMS[m], {
           index: seededIndex(),
@@ -189,7 +189,7 @@ describe("Phase 28 AD4: audit.proveByProposer and audit.listByDoor", () => {
 });
 
 describe("Phase 10 IC4: audit.replay", () => {
-  test("serves only cli and ui, and refuses every other kind BEFORE the params and any read", async () => {
+  test("serves only cli, ui and editor, and refuses every other kind BEFORE the params and any read", async () => {
     for (const kind of ["mcp", "unknown", "http", "chatops", "fleet", "push", undefined] as const) {
       const err = await dispatchAuditRpc(
         "audit.replay",

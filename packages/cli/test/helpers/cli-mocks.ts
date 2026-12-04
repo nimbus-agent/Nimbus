@@ -57,6 +57,9 @@ declare global {
   var __nimbusCliFixture: CliTestFixture | undefined;
 }
 
+// The real exports (GatewayProofError, defaultProofKeyPath), captured before the module is mocked.
+const provingModuleReal = await import("../../src/lib/ipc-proof/proving-ipc-client.ts");
+
 const cancelSymbol = Symbol.for("clack:cancel");
 
 export function installCliMocks(): void {
@@ -90,43 +93,56 @@ export function installCliMocks(): void {
     ensureGatewayDirs: async (_paths: unknown): Promise<void> => {},
   }));
 
-  mock.module("../../src/ipc-client/index.ts", () => ({
-    IPCClient: class FakeIPCClient {
-      constructor(socketPath: string, opts?: { requestTimeoutMs?: number }) {
-        globalThis.__nimbusCliFixture?.clientConstructions?.push({ socketPath, opts });
-      }
-      async connect(): Promise<void> {
-        const ipc = globalThis.__nimbusCliFixture?.ipcClient;
-        const connectFn = ipc?.connect as (() => Promise<void>) | undefined;
-        if (connectFn !== undefined) {
-          await connectFn();
-        }
-      }
-      async disconnect(): Promise<void> {
-        const ipc = globalThis.__nimbusCliFixture?.ipcClient;
-        const disconnectFn = ipc?.disconnect as (() => Promise<void>) | undefined;
-        if (disconnectFn !== undefined) {
-          await disconnectFn();
-        }
-      }
-      async call<T>(method: string, params?: unknown): Promise<T> {
-        const ipc = globalThis.__nimbusCliFixture?.ipcClient;
-        if (ipc !== undefined) {
-          return (ipc.call as (m: string, p: unknown) => Promise<T>)(method, params);
-        }
-        return undefined as T;
-      }
-      onNotification(event: string, handler: (params: unknown) => void): void {
-        const ipc = globalThis.__nimbusCliFixture?.ipcClient;
-        const on = ipc?.onNotification as
-          | undefined
-          | ((e: string, h: (params: unknown) => void) => void);
-        if (on !== undefined) {
-          on(event, handler);
-        }
-      }
-    },
+  // Commands build their client through `ProvingIpcClient` (a subclass of the transport's
+  // `IPCClient`); a subclass captures its base when defined, so mocking `ipc-client` alone would
+  // not reach it. Both modules get the same fake. The proof handshake itself is tested in
+  // `src/lib/ipc-proof/` against a fake gateway on a real socket.
+  const FakeIPCClient = makeFakeIpcClient();
+  mock.module("../../src/lib/ipc-proof/proving-ipc-client.ts", () => ({
+    ...provingModuleReal,
+    ProvingIpcClient: FakeIPCClient,
   }));
+  mock.module("../../src/ipc-client/index.ts", () => ({
+    IPCClient: FakeIPCClient,
+  }));
+}
+
+function makeFakeIpcClient() {
+  return class FakeIPCClient {
+    constructor(socketPath: string, opts?: { requestTimeoutMs?: number }) {
+      globalThis.__nimbusCliFixture?.clientConstructions?.push({ socketPath, opts });
+    }
+    async connect(): Promise<void> {
+      const ipc = globalThis.__nimbusCliFixture?.ipcClient;
+      const connectFn = ipc?.connect as (() => Promise<void>) | undefined;
+      if (connectFn !== undefined) {
+        await connectFn();
+      }
+    }
+    async disconnect(): Promise<void> {
+      const ipc = globalThis.__nimbusCliFixture?.ipcClient;
+      const disconnectFn = ipc?.disconnect as (() => Promise<void>) | undefined;
+      if (disconnectFn !== undefined) {
+        await disconnectFn();
+      }
+    }
+    async call<T>(method: string, params?: unknown): Promise<T> {
+      const ipc = globalThis.__nimbusCliFixture?.ipcClient;
+      if (ipc !== undefined) {
+        return (ipc.call as (m: string, p: unknown) => Promise<T>)(method, params);
+      }
+      return undefined as T;
+    }
+    onNotification(event: string, handler: (params: unknown) => void): void {
+      const ipc = globalThis.__nimbusCliFixture?.ipcClient;
+      const on = ipc?.onNotification as
+        | undefined
+        | ((e: string, h: (params: unknown) => void) => void);
+      if (on !== undefined) {
+        on(event, handler);
+      }
+    }
+  };
 }
 
 installCliMocks();

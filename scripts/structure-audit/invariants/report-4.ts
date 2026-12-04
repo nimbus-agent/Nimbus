@@ -6,10 +6,12 @@ import type { FileEntry, Mode } from "./_shared.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
+import { checkIacCostAppenderConfinement } from "./iac-cost-egress.ts";
 import {
   checkBrokeredFetchLiteralConfinement,
   checkGeneratedManifestConfinement,
 } from "./migration-capture-toolgen.ts";
+import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
 import {
   checkFlatUpsertGraphEntityCoOwnedTypes,
@@ -118,6 +120,24 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D24 cost_line written or erased outside its store (rule cost-line-confined) - only finops/cost-line-store.ts writes it, only the import replaces a tuple's days, and only the owner erasures and the retention tick delete: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkIacCostAppenderConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D22 (iac-cost) recordIacCostEgress outside egress/iac-cost-egress.ts + connectors/lazy-mesh/iac-cost-runner.ts - an unrecorded or forged Infracost run; I29 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkRepoFileConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D24 repo_file written outside its store (rule repo-file-confined) - only servicecatalog/repo-file-store.ts writes it, reached from sync through sync/repo-file-capabilities.ts: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

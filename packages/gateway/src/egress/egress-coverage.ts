@@ -30,6 +30,7 @@ export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
   "http",
+  "iac_cost",
   "mcp",
   "model",
   "peer",
@@ -92,7 +93,8 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * of them: it reads no index row at all, only the owner's local `nimbus.toml`, answering which
  * configured service claims a repo URN. `POST /v1/items/fetch` on the same port DOES
  * make an outbound request and WILL append — but under `sync`, not `http`: the class tracks the
- * KIND of egress (a connector call), not the transport port it arrived on.
+ * KIND of egress (a connector call), not the transport port it arrived on. Its IPC twin,
+ * `items.fetch`, appends the same `sync` row through the same closure.
  *
  * `sync` is `per-run`, RAISED FROM `none`, and `per-run` — not `per-call` — is the honest
  * granularity for the class as a whole, not a hedge. FIVE appenders share ONE function
@@ -106,14 +108,16 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * (`method='media.resolveByteUrl'`; the Drive arm needs no round-trip and appends nothing);
  * `multimodal/cloud-bytes.ts`'s `appendEgress` appends one row per cloud media byte-fetch ATTEMPT
  * (`method='media.fetchBytes'`; a retry appends again), each of which alone would also be
- * `per-call`; and `ipc/connector-rpc-handlers/auth.ts`'s `verifyBeforeStoreWithScopes` appends one
+ * `per-call`; and `ipc/connector-rpc-handlers/auth-verify.ts`'s `verifyBeforeStoreWithScopes` appends one
  * row (`method='connector.credentialProbe'`, destination = the service id) before the pre-store
  * credential probe `nimbus connector auth` sends to github/gitlab/bitbucket/jira/jenkins, also
  * `per-call` alone. So ONE Photos/OneDrive candidate contributes TWO rows, because it makes two real
  * outbound requests — that is not double-counting, and collapsing them would have meant a candidate
  * failing at resolve left NO row for a request that had already gone out. The
- * first two closures are injected by `platform/assemble.ts` — the only production
- * `new SyncScheduler(...)` AND the sole builder of `targetedFetch`'s deps; the next two share one
+ * first two closures are injected by `platform/assemble.ts` (through its `platform/assemble/`
+ * helpers) — the only production `new SyncScheduler(...)` AND the sole builder of `targetedFetch`'s
+ * deps (`http-sidecar-boot.ts`'s `buildTargetedFetchItem`, ONE closure serving both targeted-fetch
+ * entry points: `POST /v1/items/fetch` and the `items.fetch` IPC method); the next two share one
  * closure injected by `multimodal/build-media-pass-deps.ts`'s `buildCloudBytesDeps`; the fifth is
  * called directly from `verifyBeforeStoreWithScopes` (or its injected `appendProbeEgress` test
  * seam). The vector reports the weakest of the five shapes it actually backs, exactly as
@@ -234,6 +238,10 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // an MCP client on either end (see that file's docstring for why). Per this file's own rule,
   // never ahead of that landing.
   tool: "per-call",
+  // RAISED from "none" (Phase 8 S5c) in the commit that wired `recordIacCostEgress`'s one caller,
+  // `connectors/lazy-mesh/iac-cost-runner.ts`, into the Terraform approval. `per-run`: one row stands
+  // for every pricing request (and the one run event) a single `infracost breakdown` makes.
+  iac_cost: "per-run",
 };
 
 /**
@@ -253,6 +261,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   peer: "none",
   registry: "none",
   tool: "none",
+  iac_cost: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

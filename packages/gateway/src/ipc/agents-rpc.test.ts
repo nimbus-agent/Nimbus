@@ -1031,8 +1031,8 @@ describe("dispatchAgentsRpc — agents.negotiate", () => {
 });
 
 describe("the externally-invokable agent set", () => {
-  test("the external agent set is exactly twelve and excludes the six", () => {
-    expect(EXTERNAL_AGENT_NAMES).toHaveLength(12);
+  test("the external agent set is exactly thirteen and excludes the six", () => {
+    expect(EXTERNAL_AGENT_NAMES).toHaveLength(13);
     for (const excluded of [
       "preflight",
       "premortem",
@@ -1047,15 +1047,15 @@ describe("the externally-invokable agent set", () => {
   });
 
   test("resolveExternalAgentMethod does not resolve prototype keys", () => {
-    expect(resolveExternalAgentMethod("constructor")).toBeNull();
-    expect(resolveExternalAgentMethod("toString")).toBeNull();
+    for (const k of ["constructor", "toString"]) expect(resolveExternalAgentMethod(k)).toBeNull();
   });
 
-  test("is exactly the twelve asynchronous, non-preflight, non-premortem agents", () => {
+  test("is exactly the thirteen asynchronous, non-preflight, non-premortem agents", () => {
     expect([...EXTERNAL_AGENT_NAMES]).toEqual([
       "catchup",
       "conflicts",
       "decisions",
+      "excellence",
       "expert",
       "ghost",
       "glossary",
@@ -1467,15 +1467,15 @@ describe("the forge-file arm", () => {
  */
 describe("agents.oncall — the external shape bound", () => {
   const EXTERNAL: readonly ClientKind[] = ["http", "mcp", "chatops"];
-  const LOCAL: readonly ClientKind[] = ["cli", "ui", "unknown", "fleet"];
-  // Kinds refused the owner-scoped shape. `push` is LOCAL (the gateway's own post-sync hook) but
-  // always names its incident, so it is refused the shape that would let it lose one.
+  const LOCAL: readonly ClientKind[] = ["cli", "ui", "editor", "unknown", "fleet"];
+  // Refused the owner-scoped shape. `push` is LOCAL but always names its incident, so it loses none.
   const OWNER_SCOPED_REFUSED: readonly ClientKind[] = [...EXTERNAL, "push"];
 
   test("the kind lists together cover every ClientKind exactly", () => {
     const ALL: Record<ClientKind, true> = {
       cli: true,
       ui: true,
+      editor: true,
       unknown: true,
       fleet: true,
       push: true,

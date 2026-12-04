@@ -85,7 +85,10 @@ describe("GHES source pins", () => {
     expect(enrich).toContain("url LIKE ? ESCAPE");
     const files = functionBody(read("prfiles/pr-file-fetch.ts"), "selectPrFileCandidates");
     expect(files).toContain("i.url LIKE");
-    const repos = functionBody(read("index/item-store.ts"), "listDistinctMetadataValuesForOrigin");
+    const repos = functionBody(
+      read("index/item-metadata-values.ts"),
+      "listDistinctMetadataValuesForOrigin",
+    );
     expect(repos).toContain("url LIKE ? ESCAPE");
   });
 
@@ -134,7 +137,10 @@ describe("GHES source pins", () => {
       expect(text, rel).not.toMatch(/\bfetchImpl\(/);
     }
     const probe = read("connectors/credential-probe.ts");
-    expect(probe).toMatch(/serviceId === "github"\s*\?\s*await fetchSameOriginOnly\(/);
+    expect(probe).toMatch(/const SAME_ORIGIN_PROBES[^;]*"github"/);
+    expect(probe).toMatch(
+      /SAME_ORIGIN_PROBES\.has\(serviceId\)\s*\?\s*await fetchSameOriginOnly\(/,
+    );
   });
 
   test("github_actions reads the base as a SHARED secret, not its own", () => {

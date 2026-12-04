@@ -401,7 +401,7 @@ See the [roadmap](./roadmap.md) for depth and remaining gaps per connector.
 
 ## Where the Project Is
 
-Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass. **Phases 1–6 are ✅ complete.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
+Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so is Phase 8 (2026-12-02); Phase 7 is open.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
 
 | Phase | Theme | Status |
 |---|---|---|
@@ -417,7 +417,8 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | S3 | Open Surface — the MCP capture sink, the extension runtime, role packs, the extension registry | ✅ Complete (2026-11-04) |
 | S4 | Autonomous Agent — connector write-enablement (Phase 9.7), standing approvals, scheduled workflows, the morning briefing and the incident engine (Phase 10), the On-Call Copilot (Phase 17) and the agent door (Phase 28) | ✅ Complete (2026-11-26) |
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
-| 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | Planned |
+| 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
+| 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind | Planned (proposed 2026-12-02) |
 | 9 | Desktop Distribution (*ships `desktop-v0.1.0`* Tauri signed installers + auto-update) | Planned |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
 | 12 | Security Engineering | Planned |
@@ -528,7 +529,7 @@ The published installers above bundle everything; these apply only if you build 
 
 ### Required on every platform
 
-- **[Bun v1.2+](https://bun.sh/docs/installation)** — runtime, package manager, test runner. Verify with `bun --version`.
+- **[Bun v1.4+](https://bun.sh/docs/installation)** — runtime, package manager, test runner. Verify with `bun --version`.
 - **Git** — for cloning the repo and the build's git-info embedding.
 - **A C++ build toolchain** — needed for the rare native dep that has no prebuilt binary for your platform.
   - Windows: [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) and Visual Studio Build Tools (Desktop development with C++ workload).
@@ -827,7 +828,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 
 | Layer | Technology |
 |---|---|
-| **Runtime** | [Bun v1.2+](https://bun.sh) — native TypeScript, fast startup, built-in SQLite |
+| **Runtime** | [Bun v1.4+](https://bun.sh) — native TypeScript, fast startup, built-in SQLite |
 | **Language** | TypeScript 7.x strict mode |
 | **Agent Framework** | [Mastra](https://mastra.ai) — structured agents, tool registration, workflow orchestration |
 | **Integration Protocol** | [Model Context Protocol](https://modelcontextprotocol.io) — all connectors speak MCP; Engine never calls cloud APIs directly |
@@ -880,7 +881,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 
 > **Note:** Nimbus's guarantees hold at the process boundary. It is not a firewall, antivirus, or VPN application; endpoint protection (AV/EDR), network security (VPN/Firewall), and OS-level hardening are your responsibility. See [SECURITY.md](./SECURITY.md) for the full boundary definition.
 
-Found a vulnerability? See [`SECURITY.md`](./SECURITY.md) and the [security model & disclosure policy](https://github.com/nimbus-agent/nimbus-security).
+Found a vulnerability? [`SECURITY.md`](./SECURITY.md#reporting-a-vulnerability) holds the disclosure policy, and the security model below it.
 
 ---
 
@@ -985,7 +986,7 @@ nimbus/
 │   ├── README.md             # this file — the repository landing page
 │   ├── architecture.md       # subsystem design, IPC catalogue, schema reference
 │   ├── SECURITY.md           # security model + vulnerability reporting
-│   ├── SECURITY-INVARIANTS.md# I1–I61 rationale + anti-patterns
+│   ├── SECURITY-INVARIANTS.md# I1–I63 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
 │   ├── cli-reference.md      # full CLI + nimbus.toml reference
@@ -1016,9 +1017,8 @@ Nimbus is a gateway plus a set of surfaces that talk to it. All of these are sep
 | [create-nimbus-connector](https://github.com/nimbus-agent/create-nimbus-connector) | Scaffolding generator for a new connector |
 | [nimbus-vscode](https://github.com/nimbus-agent/nimbus-vscode) | VS Code / Open VSX extension |
 | [nimbus-web-clipper](https://github.com/nimbus-agent/nimbus-web-clipper) | **Nimbus Companion** — the Chrome + Firefox MV3 browser extension (formerly "Nimbus Web Clipper"; the repo slug is unchanged); the gateway-side surface stays in this repo |
-| [awesome-nimbus](https://github.com/nimbus-agent/awesome-nimbus) | Curated connectors, recipes, extensions and resources |
 
-Three repositories that held only a vision and a build prompt (`nimbus-raycast`, `nimbus-statuspage` and `nimbus-postmortem`) were retired on 2026-11-12 without being built; [`roadmap.md` § Client surfaces](./roadmap.md#client-surfaces) says where each one's work went.
+Three repositories that held only a vision and a build prompt (`nimbus-raycast`, `nimbus-statuspage` and `nimbus-postmortem`) were retired on 2026-11-12 without being built; [`roadmap.md` § Client surfaces](./roadmap.md#client-surfaces) says where each one's work went. Four more were archived on 2026-12-03: `nimbus-security` (its policy is now [`SECURITY.md`](./SECURITY.md)), `awesome-nimbus` (a list with no community entries), `nimbus-benchmarks` (never published anything; the perf history lives in this repo) and `nimbus-connector-registry` (the registry shipped inside the gateway).
 
 The SDK and client are **MIT**, not AGPL — building on Nimbus does not pull the core's license into your project.
 
@@ -1033,7 +1033,7 @@ Architecture is stabilizing; not all interfaces are frozen.
 3. Check issues tagged `good first issue`.
 4. Open a discussion before large PRs.
 
-**Adding a connector is the easiest way in.** First-party connectors live in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers); write one by following its [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). [`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) cannot generate one there yet: by default it still writes the layout this repository had before the connectors moved, `packages/mcp-connectors/<name>/`, and its relative imports do not resolve in the connectors repository. See [Contributing](./CONTRIBUTING.md#adding-a-new-mcp-connector).
+**Adding a connector is the easiest way in.** First-party connectors live in [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers); write one by following its [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). [`create-nimbus-connector`](https://github.com/nimbus-agent/create-nimbus-connector) 0.14.0 and later generates one there from a JSON spec: run it inside a nimbus-mcp-servers checkout, and apply the edits it prints. See [Contributing](./CONTRIBUTING.md#adding-a-new-mcp-connector).
 
 For workflow, verification commands, and PR expectations, see [`CONTRIBUTING.md`](./CONTRIBUTING.md). Community standards are in [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md).
 
@@ -1050,7 +1050,6 @@ For workflow, verification commands, and PR expectations, see [`CONTRIBUTING.md`
 **Community:**
 
 - 💬 [GitHub Discussions](https://github.com/nimbus-agent/Nimbus/discussions) — questions, ideas, show-and-tell.
-- 🧩 [awesome-nimbus](https://github.com/nimbus-agent/awesome-nimbus) — connectors, recipes, extensions.
 
 ---
 

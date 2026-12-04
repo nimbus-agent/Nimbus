@@ -10,6 +10,7 @@ import {
   parseDoraRepoUrn,
   type ServiceConfig,
 } from "../metrics/dora-config.ts";
+import { normalizeCatalogRef } from "../servicecatalog/catalog-ref.ts";
 import { assertLayersReadable, layeredConfigText } from "./layered-config.ts";
 import {
   isTableHeader,
@@ -35,6 +36,7 @@ const SERVICE_CONFIG_KNOWN_KEYS: ReadonlySet<string> = new Set([
   "chat_aliases",
   "argocd_apps",
   "feature_flags",
+  "catalog_ref",
 ]);
 
 function materializeDeployWorkflowPattern(
@@ -115,6 +117,7 @@ const WHITESPACE_PATTERN = /\s/;
 const ARGOCD_APP_PATTERN = /^[a-z0-9][a-z0-9.-]{0,252}$/;
 
 const FLAG_SERVICES: ReadonlySet<string> = new Set([
+  "statsig",
   "launchdarkly",
   "unleash",
   "split",
@@ -136,8 +139,15 @@ function parseFeatureFlagBinding(entry: string, label: string): FeatureFlagBindi
     (flag !== undefined && !FLAG_PART_PATTERN.test(flag))
   ) {
     throw new Error(
-      `${label}.feature_flags entry '${entry}' must be <launchdarkly|unleash|split|flagsmith>:<project>[:<flag>], ` +
+      `${label}.feature_flags entry '${entry}' must be <launchdarkly|unleash|split|flagsmith|statsig>:<project>[:<flag>], ` +
         `each part matching ${String(FLAG_PART_PATTERN)}`,
+    );
+  }
+  // A Statsig Console key is one project, so its stored ids are gate:<id> / dynamic_config:<id>: the
+  // binding's second part is that kind, or the binding could match no row (and say nothing).
+  if (service === "statsig" && project !== "gate" && project !== "dynamic_config") {
+    throw new Error(
+      `${label}.feature_flags entry '${entry}': a Statsig binding is statsig:<gate|dynamic_config>[:<id>]`,
     );
   }
   return { service: service as FeatureFlagService, project, flag: flag ?? null };
@@ -173,6 +183,15 @@ function materializeBindingList(
  * IC4's cascade reads it, IC2 only stores it). A dangling `depends_on` target is not an error here: the two
  * tables are merged later, and the merge warns.
  */
+/** `catalog_ref = "[kind:][namespace/]name"` (Phase 8 S1c), normalized; absent is null. */
+function materializeCatalogRef(kv: Record<string, string>, label: string): string | null {
+  const raw = kv["catalog_ref"];
+  if (raw === undefined) return null;
+  const ref = normalizeCatalogRef(parseString(raw));
+  if (ref === null) throw new Error(`${label}.catalog_ref must be [kind:][namespace/]name`);
+  return ref;
+}
+
 function materializeBindings(
   kv: Record<string, string>,
   blockLabel: string,
@@ -186,9 +205,11 @@ function materializeBindings(
   | "chatAliases"
   | "argocdApps"
   | "featureFlags"
+  | "catalogRef"
 > {
   const label = `[${blockLabel}.${serviceId}]`;
   return {
+    catalogRef: materializeCatalogRef(kv, label),
     jsmAlertTags: materializeBindingList(kv, "jsm_alert_tags", label, (tag) => {
       if (tag.length > MAX_JSM_TAG_CHARS) {
         throw new Error(
@@ -347,6 +368,12 @@ function accumulateServiceTables(
     if (isTableHeader(trimmed)) {
       currentId = resolveServiceTableId(trimmed, tablePrefix, blockLabel, accum);
       continue;
+    }
+    // An unclosed `[<prefix><id>` is not a header, so it would be skipped and its keys attached to
+    // the previous table or dropped — silently losing the service. Reject it like any malformed
+    // block (the service catalog relies on a throw, never a quietly shorter service list).
+    if (trimmed.startsWith(tablePrefix)) {
+      throw new Error(`[${blockLabel}.*]: unclosed table header: ${trimmed}`);
     }
     if (currentId !== undefined) {
       applyServiceConfigLine(trimmed, currentId, blockLabel, accum);

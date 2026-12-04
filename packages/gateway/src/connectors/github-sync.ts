@@ -1,21 +1,27 @@
 import type { Database } from "bun:sqlite";
 
 import { itemPrimaryKey, webOriginUrlLikePattern } from "../index/item-store.ts";
-import type { PersonSyncHints } from "../people/person-types.ts";
-import { PR_FILES_PAGE_SIZE, runPrFilePass } from "../prfiles/pr-file-fetch.ts";
-import { mapGithubPrFiles } from "../prfiles/pr-file-mapping.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import {
   FETCH_ONE_TIMEOUT_MS,
   type FetchOneResult,
   RateLimitError,
-  retryAfterDateFromHeader,
   type Syncable,
   type SyncContext,
   type SyncResult,
   syncNoopResult,
   UnauthenticatedError,
 } from "../sync/types.ts";
+import { resolveGithubActorPersonId } from "./_lib/github/actor.ts";
+import { GITHUB_CURSOR_PREFIX, githubPrExternalId } from "./_lib/github/ids.ts";
+import {
+  decodeGithubOpenPrs,
+  encodeGithubOpenPrs,
+  type GithubOpenPr,
+  githubOpenPrsFromHits,
+  runGithubReviewPass,
+} from "./_lib/github/review-pass.ts";
+import { processPullRequestReviewPayload } from "./_lib/github/reviews.ts";
 import {
   applySnapshot,
   type SnapshotFetch,
@@ -29,13 +35,18 @@ import {
   githubIssueExternalId,
   repoFullFromRepositoryUrl,
 } from "./github-issue-meta.ts";
+import {
+  buildGithubEventHeaders,
+  throwGithubRateLimitErrorIfApplicable,
+} from "./github-rest-support.ts";
+import { runGithubSidePasses } from "./github-side-passes.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { buildPrMetadata, canonicalEpochMs, normalizeGithubPrState } from "./pr-meta.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "github";
-const CURSOR_PREFIX = "nimbus-ghub1:";
+const CURSOR_PREFIX = GITHUB_CURSOR_PREFIX;
 
 /** The resolved, VALID base of one sync/fetchOne call (the `ok: false` arm never reaches a request). */
 type GithubBase = ValidGithubBase;
@@ -66,17 +77,6 @@ async function readGithubPair(
 
 export function pullDetailUrl(restRoot: string, repoFull: string, num: number): string {
   return `${restRoot}/repos/${repoFull}/pulls/${String(num)}`;
-}
-
-export function pullFilesUrl(
-  restRoot: string,
-  repoFull: string,
-  num: number,
-  page: number,
-): string {
-  return `${restRoot}/repos/${repoFull}/pulls/${String(num)}/files?per_page=${String(
-    PR_FILES_PAGE_SIZE,
-  )}&page=${String(page)}`;
 }
 
 function extractLabelNames(raw: unknown): string[] {
@@ -185,12 +185,30 @@ function eventsUrlFor(restRoot: string, login: string): string {
   return `${restRoot}/users/${encodeURIComponent(login)}/events?per_page=${String(GITHUB_EVENTS_PAGE_SIZE)}`;
 }
 
-/** `snapAt`: epoch ms of the last "my open work" snapshot ATTEMPT (success or failure), or null. */
-type GithubSyncCursorV1 = { etag: string | null; login: string | null; snapAt: number | null };
+/**
+ * `snapAt`: epoch ms of the last "my open work" snapshot ATTEMPT (success or failure), or null.
+ * `reviewsAt`: the review pass's own last attempt; `openPrs`: the newest `authored_open` pull requests
+ * it works on (`_lib/github/review-pass.ts`), kept so it can run when the snapshot did not.
+ */
+type GithubSyncCursorV1 = {
+  etag: string | null;
+  login: string | null;
+  snapAt: number | null;
+  reviewsAt: number | null;
+  openPrs: GithubOpenPr[] | null;
+};
 
-function encodeCursor(c: GithubSyncCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, c);
+/** The review pass's fields are written only once they have a value, so an older cursor's shape is kept. */
+function encodeCursor({ reviewsAt, openPrs, ...c }: GithubSyncCursorV1): string {
+  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
+    ...c,
+    ...(reviewsAt === null ? {} : { reviewsAt }),
+    ...(openPrs === null ? {} : { openPrs: encodeGithubOpenPrs(openPrs) }),
+  });
 }
+
+const finiteOrNull = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
 
 function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
@@ -199,36 +217,13 @@ function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
   }
   const etag = rec["etag"];
   const login = rec["login"];
-  const snapAt = rec["snapAt"];
   return {
     etag: typeof etag === "string" ? etag : null,
     login: typeof login === "string" && login !== "" ? login : null,
-    snapAt: typeof snapAt === "number" && Number.isFinite(snapAt) ? snapAt : null,
+    snapAt: finiteOrNull(rec["snapAt"]),
+    reviewsAt: finiteOrNull(rec["reviewsAt"]),
+    openPrs: decodeGithubOpenPrs(rec["openPrs"]),
   };
-}
-
-function resolveGithubActorPersonId(
-  resolvePerson: SyncContext["resolvePerson"],
-  user: Record<string, unknown> | undefined,
-): string | null {
-  if (user === undefined) {
-    return null;
-  }
-  const login = stringField(user, "login");
-  if (login === undefined || login === "") {
-    return null;
-  }
-  const emailRaw = stringField(user, "email");
-  const email =
-    emailRaw !== undefined && emailRaw !== "" ? emailRaw.trim().toLowerCase() : undefined;
-  const hints: PersonSyncHints = {
-    displayName: login,
-    githubLogin: login,
-  };
-  if (email !== undefined) {
-    return resolvePerson({ ...hints, canonicalEmail: email });
-  }
-  return resolvePerson(hints);
 }
 
 function modifiedMsFromGithubTimestamps(
@@ -250,16 +245,6 @@ function modifiedMsFromGithubTimestamps(
     }
   }
   return fallbackMs;
-}
-
-/**
- * The `<repoFull>#<num>` external-id shape shared by `upsertPr` and `fetchOne`. Both MUST derive
- * this from the same source — the API response's own `number` field — so the id `fetchOne`
- * returns can never diverge from the id the row was actually written under (e.g. a caller URL's
- * `/pull/007` vs. the API's normalized `number: 7`).
- */
-function githubPrExternalId(repoFull: string, num: number): string {
-  return `${repoFull}#${String(num)}`;
 }
 
 const PR_STAT_KEYS = ["additions", "deletions", "changed_files", "commits"] as const;
@@ -406,61 +391,6 @@ export function upsertPr(
   });
 }
 
-function githubReviewExternalId(repoFull: string, prNum: number, reviewId: number): string {
-  return `${repoFull}#${String(prNum)}#review-${String(reviewId)}`;
-}
-
-/**
- * A review is indexed as its own item rather than as PR metadata: the item
- * upsert replaces `metadata` wholesale (`index/item-store.ts`), so a later
- * `PullRequestEvent` for the same PR would silently erase reviewer data stored
- * there. Separate rows cannot clobber one another.
- *
- * The events feed is the authenticated user's own activity, so `author_id` here
- * is always the local user — this indexes "PRs I reviewed", never "who reviewed
- * my PRs".
- */
-function upsertReview(
-  ctx: SyncContext,
-  repoFull: string,
-  review: Record<string, unknown>,
-  prNum: number,
-  now: number,
-): boolean {
-  const reviewId = numberField(review, "id");
-  if (reviewId === undefined) {
-    return false;
-  }
-  const user = asRecord(review["user"]);
-  const authorId = resolveGithubActorPersonId(ctx.resolvePerson, user);
-  const state = stringField(review, "state");
-  const body = stringField(review, "body");
-  const submitted = stringField(review, "submitted_at");
-  const modified = submitted === undefined ? now : Date.parse(submitted);
-  const htmlUrl = stringField(review, "html_url");
-
-  ctx.upsertItem({
-    service: SERVICE_ID,
-    type: "review",
-    externalId: githubReviewExternalId(repoFull, prNum, reviewId),
-    title: `Review on ${repoFull}#${String(prNum)}`,
-    body: body ?? "",
-    url: htmlUrl ?? null,
-    canonicalUrl: htmlUrl ?? null,
-    modifiedAt: Number.isFinite(modified) ? modified : now,
-    authorId,
-    metadata: {
-      repo: repoFull,
-      pr_number: prNum,
-      review_id: reviewId,
-      state: state ?? null,
-    },
-    pinned: false,
-    syncedAt: now,
-  });
-  return true;
-}
-
 function upsertFromIssue(
   ctx: SyncContext,
   repoFull: string,
@@ -517,28 +447,6 @@ function processPullRequestPayload(
   return true;
 }
 
-function processPullRequestReviewPayload(
-  ctx: SyncContext,
-  fullName: string,
-  payload: Record<string, unknown>,
-  now: number,
-): boolean {
-  const review = asRecord(payload["review"]);
-  const pr = asRecord(payload["pull_request"]);
-  if (review === undefined || pr === undefined) {
-    return false;
-  }
-  const num = numberField(pr, "number");
-  if (num === undefined) {
-    return false;
-  }
-  // Index the PR too, so the `reviewed` edge targets a titled item rather than a
-  // stub: 14 call sites inner-join `item` on `graph_entity.external_id`, and an
-  // item-less entity is invisible to all of them.
-  upsertPr(ctx, fullName, pr, now);
-  return upsertReview(ctx, fullName, review, num, now);
-}
-
 function processIssuesPayload(
   ctx: SyncContext,
   fullName: string,
@@ -574,24 +482,12 @@ export function processEvent(ctx: SyncContext, ev: Record<string, unknown>, now:
     return processPullRequestPayload(ctx, fullName, payload, now);
   }
   if (type === "PullRequestReviewEvent") {
-    return processPullRequestReviewPayload(ctx, fullName, payload, now);
+    return processPullRequestReviewPayload(ctx, fullName, payload, now, upsertPr);
   }
   if (type === "IssuesEvent") {
     return processIssuesPayload(ctx, fullName, payload, now);
   }
   return false;
-}
-
-function buildGithubEventHeaders(pat: string, etag: string | null): Record<string, string> {
-  const headers: Record<string, string> = {
-    Accept: "application/vnd.github+json",
-    "X-GitHub-Api-Version": "2022-11-28",
-    Authorization: `Bearer ${pat}`,
-  };
-  if (etag !== null && etag !== "") {
-    headers["If-None-Match"] = etag;
-  }
-  return headers;
 }
 
 function parseGithubEventsPayload(text: string): unknown[] {
@@ -605,34 +501,6 @@ function parseGithubEventsPayload(text: string): unknown[] {
     throw new TypeError("GitHub events: expected array");
   }
   return parsed;
-}
-
-export function throwGithubRateLimitErrorIfApplicable(
-  ctx: SyncContext,
-  res: Response,
-  label: string,
-): void {
-  if (res.status === 403) {
-    const remaining = res.headers.get("x-ratelimit-remaining");
-    const retryAfter = res.headers.get("retry-after");
-    // GitHub returns 403 OR 429 for secondary (abuse) limits, and documents
-    // `retry-after` as an independent signal: a secondary limit can arrive with
-    // primary quota still available. Keying only on `remaining === 0` misses
-    // every one of those and retries straight into the limit.
-    if (remaining === "0" || remaining === null || retryAfter !== null) {
-      const retryAt = retryAfterDateFromHeader(retryAfter, 60);
-      const ms = Math.max(1000, retryAt.getTime() - Date.now());
-      ctx.rateLimiter.penalise("github", ms);
-      throw new RateLimitError(retryAt, `GitHub ${label}: rate limited (403)`);
-    }
-    return;
-  }
-  if (res.status === 429) {
-    const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
-    const ms = Math.max(1000, retryAt.getTime() - Date.now());
-    ctx.rateLimiter.penalise("github", ms);
-    throw new RateLimitError(retryAt, `GitHub ${label}: rate limited (429)`);
-  }
 }
 
 export interface FallbackPrCandidate {
@@ -824,60 +692,6 @@ async function runPrDetailEnrichmentBestEffort(
   }
 }
 
-/**
- * Mirrors `runPrDetailEnrichmentBestEffort` exactly — same try/catch, same rethrow of
- * `RateLimitError`, same warn — and is called after BOTH of that function's call sites, including
- * the 304 (unchanged) path: `enrichPrDetail`'s own docstring records that skipping the unchanged
- * path once already drained a backlog at roughly zero on a low-activity account.
- */
-async function runPrFilePassBestEffort(
-  ctx: SyncContext,
-  pat: string,
-  now: number,
-  base: GithubBase,
-): Promise<void> {
-  try {
-    await runPrFilePass(ctx, {
-      service: SERVICE_ID,
-      nowMs: now,
-      scope: { webOrigin: base.webOrigin },
-      fetchPage: async (c, page) => {
-        const num = Number(c.externalId.slice(c.externalId.lastIndexOf("#") + 1));
-        if (!Number.isFinite(num)) return null;
-        const res = await fetchSameOriginOnly(pullFilesUrl(base.restRoot, c.repoFull, num, page), {
-          headers: buildGithubEventHeaders(pat, null),
-        });
-        if (res.status === 401) throw new UnauthenticatedError("GitHub pull files: 401");
-        throwGithubRateLimitErrorIfApplicable(ctx, res, "pull files");
-        if (!res.ok) return null;
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(await res.text()) as unknown;
-        } catch {
-          return null;
-        }
-        const rows = mapGithubPrFiles(parsed);
-        // A full page means there may be another; a short page is the last one.
-        return { rows, hasMore: Array.isArray(parsed) && parsed.length === PR_FILES_PAGE_SIZE };
-      },
-    });
-  } catch (err) {
-    if (err instanceof RateLimitError) throw err; // honor backoff
-    // The 401 thrown by the closure above must reach `sync/scheduler.ts`'s `runJob` catch — the
-    // only site that marks the connector `unauthenticated` and tells the user to re-run
-    // `nimbus connector auth`. `runPrFilePass` rethrows it out of its per-candidate catch for the
-    // same reason; swallowing it HERE would undo that one line later. The cost of propagating is
-    // this tick's events cursor, exactly as for `RateLimitError` above — a re-fetch of an
-    // idempotent feed, against a connector that otherwise reports healthy while it cannot
-    // authenticate.
-    if (err instanceof UnauthenticatedError) throw err;
-    ctx.logger.warn(
-      { service: SERVICE_ID, err: String(err) },
-      "PR changed-file pass failed (non-fatal)",
-    );
-  }
-}
-
 async function fetchAuthenticatedLogin(
   ctx: SyncContext,
   pat: string,
@@ -933,6 +747,7 @@ async function githubSnapshotSearch(
   base: GithubBase,
   q: string,
   signal: AbortSignal,
+  onComplete?: (items: readonly unknown[]) => void,
 ): Promise<SnapshotFetch> {
   await ctx.rateLimiter.acquire("github");
   const url = `${base.restRoot}/search/issues?q=${encodeURIComponent(q)}&per_page=${String(GITHUB_SNAPSHOT_PAGE_SIZE)}&sort=updated&order=desc`;
@@ -976,6 +791,7 @@ async function githubSnapshotSearch(
   if (skipped > 0) {
     ctx.logger.warn({ service: SERVICE_ID, skipped }, "github snapshot skipped unparseable hits");
   }
+  onComplete?.(items);
   return {
     kind: "complete",
     externalIds: ids,
@@ -1005,8 +821,9 @@ function githubSnapshotUpsertHit(
 
 /**
  * Runs the three snapshot searches when due and returns the cursor's new `snapAt` (an ATTEMPT, so a
- * failing provider is retried once per interval). Each relation is independent; a rate limit stops
- * the remaining searches rather than waiting out the penalty inside the sync.
+ * failing provider is retried once per interval) plus, when `authored_open` completed, its pull
+ * requests for the review pass. Each relation is independent; a rate limit stops the remaining
+ * searches rather than waiting out the penalty inside the sync.
  */
 async function runGithubSnapshots(
   ctx: SyncContext,
@@ -1015,19 +832,26 @@ async function runGithubSnapshots(
   prevSnapAt: number | null,
   intervalMs: number,
   timeoutMs?: number,
-): Promise<number | null> {
+): Promise<{ snapAt: number | null; openPrs?: GithubOpenPr[] }> {
   const now = Date.now();
-  if (!snapshotDue(prevSnapAt, now, intervalMs)) return prevSnapAt;
+  if (!snapshotDue(prevSnapAt, now, intervalMs)) return { snapAt: prevSnapAt };
   let limited = false;
+  let openPrs: GithubOpenPr[] | undefined;
   for (const { relation, q } of GITHUB_SNAPSHOT_SEARCHES) {
     if (limited) break;
+    const onComplete =
+      relation === "authored_open"
+        ? (items: readonly unknown[]) => {
+            openPrs = githubOpenPrsFromHits(items);
+          }
+        : undefined;
     await applySnapshot(
       ctx,
       SERVICE_ID,
       relation,
       async (signal) => {
         try {
-          return await githubSnapshotSearch(ctx, pat, base, q, signal);
+          return await githubSnapshotSearch(ctx, pat, base, q, signal, onComplete);
         } catch (err) {
           if (err instanceof RateLimitError) limited = true;
           throw err;
@@ -1036,7 +860,35 @@ async function runGithubSnapshots(
       timeoutMs,
     );
   }
-  return now;
+  return { snapAt: now, ...(openPrs === undefined ? {} : { openPrs }) };
+}
+
+/** The snapshot searches, then the review pass on their (or the cursor's) open set: the cursor's tail. */
+async function runSnapshotsAndReviews(
+  ctx: SyncContext,
+  pat: string,
+  base: GithubBase,
+  prev: GithubSyncCursorV1 | null,
+  intervalMs: number,
+  timeoutMs?: number,
+): Promise<Pick<GithubSyncCursorV1, "snapAt" | "reviewsAt" | "openPrs">> {
+  const snap = await runGithubSnapshots(
+    ctx,
+    pat,
+    base,
+    prev?.snapAt ?? null,
+    intervalMs,
+    timeoutMs,
+  );
+  const pass = await runGithubReviewPass(ctx, {
+    pat,
+    restRoot: base.restRoot,
+    freshOpenPrs: snap.openPrs,
+    storedOpenPrs: prev?.openPrs ?? null,
+    prevReviewsAt: prev?.reviewsAt ?? null,
+    intervalMs,
+  });
+  return { snapAt: snap.snapAt, ...pass };
 }
 
 async function syncGithubUserEvents(
@@ -1070,19 +922,19 @@ async function syncGithubUserEvents(
     // run it here too so a quiet account still drains. The cursor/return shape below is
     // otherwise byte-identical to before this fix.
     await runPrDetailEnrichmentBestEffort(ctx, pat, Date.now(), base);
-    await runPrFilePassBestEffort(ctx, pat, Date.now(), base);
-    const snapAt304 = await runGithubSnapshots(
+    await runGithubSidePasses(ctx, pat, Date.now(), base);
+    const tail304 = await runSnapshotsAndReviews(
       ctx,
       pat,
       base,
-      prev?.snapAt ?? null,
+      prev,
       snapIntervalMs,
       snapTimeoutMs,
     );
     return syncPassCursorSuccess(
       t0,
       bytesTransferred,
-      encodeCursor({ etag, login, snapAt: snapAt304 }),
+      encodeCursor({ etag, login, ...tail304 }),
       0,
     );
   }
@@ -1122,18 +974,11 @@ async function syncGithubUserEvents(
 
   // Best-effort detail enrichment for fallback-titled or stats-missing PRs (existing rows + this tick's events).
   await runPrDetailEnrichmentBestEffort(ctx, pat, now, base);
-  await runPrFilePassBestEffort(ctx, pat, now, base);
+  await runGithubSidePasses(ctx, pat, now, base);
 
-  const snapAt = await runGithubSnapshots(
-    ctx,
-    pat,
-    base,
-    prev?.snapAt ?? null,
-    snapIntervalMs,
-    snapTimeoutMs,
-  );
+  const tail = await runSnapshotsAndReviews(ctx, pat, base, prev, snapIntervalMs, snapTimeoutMs);
   const newEtag = res.headers.get("etag");
-  const nextCursor = encodeCursor({ etag: newEtag, login, snapAt });
+  const nextCursor = encodeCursor({ etag: newEtag, login, ...tail });
 
   return syncPassCursorSuccess(t0, bytesTransferred, nextCursor, upserted);
 }

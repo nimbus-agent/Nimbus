@@ -465,6 +465,7 @@ describe("user MCP spread", () => {
       "resolvePerson",
       "searchLocalIndex",
       "traverseGraph",
+      "who_owns",
     ];
     const { agent: plain } = createNimbusEngineAgent(baseDeps(localIndex));
     expect(Object.keys(await listTools(plain)).sort()).toEqual(builtIns);
