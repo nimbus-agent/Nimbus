@@ -6,7 +6,7 @@ import {
   earliestHistoryMs,
   pointInTimeDisclosure,
 } from "../index/item-history-at.ts";
-import { buildItemListSql } from "../index/item-list-query.ts";
+import { buildItemListSql, type ItemListQueryParams } from "../index/item-list-query.ts";
 import type { IndexedItem, LocalIndex } from "../index/local-index.ts";
 import type { NegationExplain } from "../index/negation-predicates.ts";
 import {
@@ -29,6 +29,12 @@ import { DiagnosticsRpcError } from "./diagnostics-rpc-error.ts";
 // file reads the same as before.
 type QueryExplain = NegationExplain;
 
+/** The keyset position of the last row of a page: `modified_at` and the index primary key (`item.id`). */
+export type QueryItemsCursor = {
+  readonly modifiedAt: number;
+  readonly indexPrimaryKey: string;
+};
+
 interface QueryItemsRequest {
   readonly sinceMs: number | undefined;
   readonly untilMs: number | undefined;
@@ -40,6 +46,8 @@ interface QueryItemsRequest {
   readonly explain: boolean;
   /** `--at` (Phase 10 IC1): the parsed instant, or undefined when the request is not point-in-time. */
   readonly atMs: number | undefined;
+  /** The keyset position to resume after, or undefined for the first page. */
+  readonly cursor: QueryItemsCursor | undefined;
 }
 
 /** A finite number floored to an int, or `undefined` for anything else. */
@@ -52,6 +60,39 @@ function stringArrayParam(v: unknown): string[] {
   return Array.isArray(v) ? (v as unknown[]).filter((x): x is string => typeof x === "string") : [];
 }
 
+/** `cursor` of `index.queryItems`: undefined/null is the first page; anything else must be exactly the two keys. */
+export function parseQueryCursor(raw: unknown): QueryItemsCursor | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const rec = asRecord(raw);
+  if (rec !== undefined && Object.keys(rec).length === 2) {
+    const modifiedAt = rec["modifiedAt"];
+    const key = rec["indexPrimaryKey"];
+    if (
+      typeof modifiedAt === "number" &&
+      Number.isFinite(modifiedAt) &&
+      typeof key === "string" &&
+      key.length > 0
+    ) {
+      return { modifiedAt, indexPrimaryKey: key };
+    }
+  }
+  throw new DiagnosticsRpcError(-32602, "cursor must be { modifiedAt, indexPrimaryKey }");
+}
+
+/** A cursor pages the plain listing only: the negation predicates answer from the current graph in one read. */
+export function assertCursorComposes(
+  hasCursor: boolean,
+  notTouching: string | undefined,
+  noDownstreamIncident: boolean,
+): void {
+  if (hasCursor && (notTouching !== undefined || noDownstreamIncident)) {
+    throw new DiagnosticsRpcError(
+      -32602,
+      "cursor does not compose with notTouching or noDownstreamIncident",
+    );
+  }
+}
+
 /**
  * `at` of `index.queryItems`. A present but unusable value is refused (never ignored), and `at` does not
  * compose with the negation predicates (they answer from the current graph) or with `sinceMs`/`untilMs`
@@ -62,6 +103,8 @@ function parseQueryAt(
   other: {
     /** True when the REQUEST carried `sinceMs` or `untilMs`, whatever its type: a malformed one is still a window. */
     readonly hasTimeWindow: boolean;
+    /** True when the REQUEST carried a `cursor`, whatever its shape: a malformed cursor is still a cursor. */
+    readonly hasCursor: boolean;
     readonly notTouching: string | undefined;
     readonly noDownstreamIncident: boolean;
   },
@@ -81,6 +124,12 @@ function parseQueryAt(
   }
   if (other.hasTimeWindow) {
     throw new DiagnosticsRpcError(-32602, "at does not compose with sinceMs or untilMs");
+  }
+  if (other.hasCursor) {
+    throw new DiagnosticsRpcError(
+      -32602,
+      "at does not compose with cursor (a point-in-time read is not paged)",
+    );
   }
   return atMs;
 }
@@ -151,7 +200,14 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
   const hasTimeWindow =
     (rec?.["sinceMs"] !== undefined && rec["sinceMs"] !== null) ||
     (rec?.["untilMs"] !== undefined && rec["untilMs"] !== null);
-  const atMs = parseQueryAt(rec?.["at"], { hasTimeWindow, notTouching, noDownstreamIncident });
+  const hasCursor = rec?.["cursor"] !== undefined && rec["cursor"] !== null;
+  const atMs = parseQueryAt(rec?.["at"], {
+    hasTimeWindow,
+    hasCursor,
+    notTouching,
+    noDownstreamIncident,
+  });
+  assertCursorComposes(hasCursor, notTouching, noDownstreamIncident);
 
   return {
     sinceMs,
@@ -163,6 +219,7 @@ function parseQueryItemsParams(params: unknown): QueryItemsRequest {
     noDownstreamIncident,
     explain,
     atMs,
+    cursor: parseQueryCursor(rec?.["cursor"]),
   };
 }
 
@@ -278,6 +335,7 @@ export function rpcIndexQueryItems(params: unknown, index: LocalIndex): unknown 
     noDownstreamIncident,
     explain,
     atMs,
+    cursor,
   } = parseQueryItemsParams(params);
   if (atMs !== undefined) {
     return pointInTimeQueryItems(index, { atMs, limit, services, types, explain });
@@ -323,14 +381,50 @@ export function rpcIndexQueryItems(params: unknown, index: LocalIndex): unknown 
     return negationResult(withMediaSourceSizes(outcome), limit);
   }
 
-  // Plain path — no negation predicate requested. `--explain` still works here: the spec (§ 5)
-  // requires it on ANY `query` invocation, not only negation ones, so it is attached on every
-  // return path rather than gated inside the negation branches above.
-  const items = index.listItems(baseParams).map(withMediaSourceSize);
-  if (!explain) {
-    return { items, meta: { limit, total: items.length } };
+  // Plain path � no negation predicate requested.
+  return plainQueryItems(index, baseParams, cursor, explain);
+}
+
+/**
+ * The plain listing, one page: reads `limit + 1` rows so `hasMore` is known without a count, and returns
+ * `nextCursor` (the last RETURNED row's position) only when more remain. `--explain` works here as on any
+ * `query` invocation (spec section 5), and shows the `limit + 1` actually sent.
+ */
+function plainQueryItems(
+  index: LocalIndex,
+  base: ItemListQueryParams & { limit: number },
+  cursor: QueryItemsCursor | undefined,
+  explain: boolean,
+): Record<string, unknown> {
+  const listed: ItemListQueryParams = {
+    ...base,
+    limit: base.limit + 1,
+    ...(cursor === undefined
+      ? {}
+      : { after: { modifiedAt: cursor.modifiedAt, id: cursor.indexPrimaryKey } }),
+  };
+  const fetched = index.listItems(listed);
+  const hasMore = fetched.length > base.limit;
+  const items = (hasMore ? fetched.slice(0, base.limit) : fetched).map(withMediaSourceSize);
+  const last = hasMore ? items.at(-1) : undefined;
+  const nextCursor = last === undefined ? null : cursorOf(last);
+  const value: Record<string, unknown> = {
+    items,
+    meta: { limit: base.limit, total: items.length },
+    hasMore,
+    nextCursor,
+  };
+  if (explain) {
+    const built = buildItemListSql(listed);
+    value["explain"] = { sql: built.sql, params: built.vals } satisfies QueryExplain;
   }
-  const built = buildItemListSql(baseParams);
-  const explainBlock: QueryExplain = { sql: built.sql, params: built.vals };
-  return { items, meta: { limit, total: items.length }, explain: explainBlock };
+  return value;
+}
+
+/** A row's keyset position. `rowToItem` always sets `modifiedAt`; a missing one is a bug, never a cursor. */
+function cursorOf(row: IndexedItem): QueryItemsCursor {
+  if (typeof row.modifiedAt !== "number") {
+    throw new DiagnosticsRpcError(-32603, "indexed row has no modifiedAt; cannot build a cursor");
+  }
+  return { modifiedAt: row.modifiedAt, indexPrimaryKey: row.indexPrimaryKey };
 }
