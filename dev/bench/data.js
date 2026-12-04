@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796365125225,
+  "lastUpdate": 1796368298404,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e35e3460b6499c33f4c46736a0358fee39f56f14",
-          "message": "feat(captures): purge a finished action's stored input; prune executed/failed after 90 days (#1667)\n\nCloses the act door's \"no owner deletion path\" follow-up from #1660.\nThis is the first of the four capture-sink follow-ups.\n\n## Problem\n\nAn `executed` or `failed` action capture kept the agent's verbatim\n`input` with no time limit. Retention pruned only `rejected` and\n`expired` rows, and `revoke` refuses every action. Revoke cannot simply\nbe reused: V69 ties a NULL `payload_json` to `state = 'revoked'`, and an\naction has no `revoked` state.\n\n## What ships\n\n- **`nimbus captures purge <id> [--json]`**, backed by the new owner\nmethod `captures.purge` and gate function `purgeCapture`.\n- Deletes ONE finished action row: `executed`, `failed`, `rejected` or\n`expired`.\n- The delete is guarded on the state just read, and it runs in one\ntransaction with a `capture.purge` audit row (`not_required`). That row\nrecords the capture id, action type and prior state, and never the\npayload.\n- A purge that loses a race writes nothing and reports\n`ERR_CAPTURE_STATE`.\n- Refuses a `proposed` action (reject it first), an `executing` one, and\nevery non-action kind (`revoke` is their path).\n- Owner-only. No TTY needed, and it works with the sink switched off,\nthe same as `reject`.\n- LAN-forbidden by namespace and not on the Tauri allowlist. Routing is\nby prefix, so `dispatchers.ts` is unchanged.\n- **Retention.** `executed` and `failed` rows are now pruned 90 days\nafter their decision, like `rejected` and `expired` rows.\n`pruneRejected` / `REJECTED_RETENTION_MS` are renamed `pruneFinished` /\n`FINISHED_RETENTION_MS`. `proposed` and `executing` rows are never\npruned, and a test pins that.\n- **Static D32(b)** now confines `purgeCapture` along with the four\nexisting gate entry points.\n- No migration, no new invariant, no egress class.\n\n## Bounds\n\nThese are stated in the docs:\n- Purge does not undo the action.\n- The executor's own audit row for the action stays, since the audit\nchain is append-only. That row went through `redactAuditPayload`.\n- An agent calling `capture_status` on a purged id gets\n`ERR_CAPTURE_NOT_FOUND`.\n\n## Behaviour change\n\nTwo tests pinned the old \"executed and failed are kept\" retention. They\nnow pin the new behaviour, with a boundary case at exactly the cutoff.\n\n## Tests\n\n- **Gate:** every finished state purges; proposed and executing are\nrefused and left untouched; non-action kinds are refused; MCP callers\nare refused; purge works with the sink off; a lost race writes no audit\nrow; the audit row carries no payload; a second purge returns NOT_FOUND.\n- **Store:** `deleteFinishedAction` checks the state guard, and\n`pruneFinished` covers the widened set of states.\n- **RPC:** the error mapping, and LAN denial.\n- **CLI:** argument parsing, the output line, `--json` and refusals.\n\n## Verification\n\n- `preflight:fast` passed.\n- 5,568 affected tests pass: CLI commands, mcp-sink, the capture RPC,\nsecurity-invariants, structure-audit, mcp-sink integration and\nipc/server.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus captures purge <id>` to remove a finished action’s\nstored input. Purging does not undo the action, and proposed,\nin-progress, and non-action captures cannot be purged.\n* **Changes**\n* Finished action captures—including executed and failed actions—are now\nautomatically removed after 90 days. Proposed and in-progress actions\nare retained.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T13:36:44Z",
-          "tree_id": "f71cbcbef5961f48a96ee3f19bf67f333b3624b2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e35e3460b6499c33f4c46736a0358fee39f56f14"
-        },
-        "date": 1792158470396,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 271.0854280000058,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 278.93068250000067,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 182.85570264999987,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e8a1e9f95d0ee8a213c17de936128fb1d1b7a9d",
+          "message": "feat(gateway): index the reviews on the owner's open pull requests, and items.reviews to read them (I63) (#2306)\n\n## Summary\n\nPhase 8.5 (Contextual Surfaces), slice 3: **reviews you receive**. For\neach of the owner's open, authored pull or merge requests on GitHub,\nGitLab and Bitbucket, the gateway now indexes the reviewers'\n**verdicts**, **line comments** and **conversation comments**, each\nlinked to its pull request. One owner-only IPC read,\n**`items.reviews`**, returns them for a pull request id from\n`items.resolve`.\n\n- **Schema V113:** a nullable, indexed `item.parent_item_id`.\n  - On upsert, `COALESCE` keeps a stored parent.\n  - A row with a parent has no `resolve_key`.\n- `deleteItemByPrimaryKey` also deletes the item's direct children, one\nlevel deep, with the same FTS, graph and history cleanup.\n- **Latent bug fixed:** every `review` row used to share its pull\nrequest's `resolve_key`, so `items.resolve` by URL answered \"ambiguous\"\nfor any pull request the owner had reviewed. V113 clears that key on\nexisting `review` rows. It is pinned through `items.resolve`,\n`prreview.run`, `POST /v1/prereview` and `agents.why` / `agents.impact`,\non a pull request with more children than `RESOLVE_CANDIDATE_CAP`.\n- **Item types:**\n- `review` holds GitHub review events. The id scheme, the metadata keys\nand GitHub's raw `state` casing are unchanged; `author_name` and the\nparent are added.\n- `reviewer_state` (new) holds GitLab and Bitbucket verdicts. It is a\nseparate type so that no immutable-event reader sees a mutable row.\n- `review_comment` (new) holds line and conversation comments on all\nthree forges.\n- **The review pass** runs once per `[briefing]\nsnapshot_interval_minutes`, shared across the three forges:\n  - Rate limiting: `tryAcquire` only, never `acquire`.\n  - Caps: 20 pull requests, 5 pages per endpoint, 60 requests.\n  - A 90 s deadline per pass.\n  - Isolated from the main sync tick.\n- Paging follows only same-origin `next` links, with `redirect:\n\"manual\"`.\n  - Every forge call is a `GET`.\n  - One shared page fetcher, and one shared rotating loop.\n- **Rotation:** each connector's cursor keeps the open set with a\nper-pull-request `fetchedAtMs`. Pull requests that are unfetched, or\nupdated since they were fetched, go first (newest first); the rest\nfollow, least recently fetched first. A busy pull request that hits the\npage cap still rotates.\n- **Reconciliation:** indexed children that a pull request's fetch no\nlonger returns are deleted, but only after **every** fetch for that pull\nrequest completed untruncated. A GitLab `/reviewers` 404 never deletes\nstored verdicts.\n- **The pre-review brief** now quotes only the owner's own past reviews.\n- The owner is the self person or the person whose GitHub login is the\nGitHub connector's login.\n  - It fails closed (no notes) when neither resolves.\n  - `buildPrereviewBrief` stays synchronous.\n- **`items.reviews`** returns:\n  - `{ found: true, pr, reviews, comments, truncated }`;\n  - reviews: at most 100, oldest first;\n  - comments: the newest 500, returned oldest first;\n- states normalised to `approved` / `changes_requested` / `commented` /\n`dismissed`;\n  - `inReplyTo`, the parent comment's entry id.\n\nIt is served only to owner read kinds (`cli`, `ui`, `editor`); any other\nkind gets `-32000 ERR_ITEMS_REVIEWS_FORBIDDEN_CLIENT` before any query.\n**I63** gains it among the served reads (triple rule, one commit).\n**I5** pins it refused over LAN, and **I7** pins it absent from the\nrenderer allowlist.\n\n## Related Issue\n\nRelates to the Phase 8.5 roadmap row \"Reviews you receive\"\n(`docs/roadmap.md`). Design:\n`docs/superpowers/specs/2026-12-03-reviews-received-design.md`; plan:\n`docs/superpowers/plans/2026-12-03-reviews-received.md`.\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue): the\n`items.resolve` collision\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change): extractions to keep baselined\nfiles at or under their baselines\n- [x] Documentation only: roadmap, CHANGELOG, architecture, schema\nreference, SECURITY-INVARIANTS\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome; only the 3 pre-existing infos in\nuntouched files)\n- [x] All existing tests pass (see Testing for the known Windows\nfailures)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures. Pass errors are fixed strings, and\ntests assert that the PAT and host never reach a warning.\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (the slice is read-only against every forge)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests. The Windows run\nis not authoritative; CI's Linux leg judges the coverage floors.\n\n## Decisions worth checking\n\n- **Rotation replaces \"newest first, every pass\".** Under GitHub's\nlimiter (burst 10) the plain newest-first order covered 1–4 pull\nrequests per pass, so the rest were never refreshed. A visit is recorded\non every outcome except a budget stop, a rate limit or the deadline.\n`complete` decides only whether to reconcile.\n- **The practical bound per pass is the limiter's burst**, not 60\nrequests: GitHub 10, GitLab 10, Bitbucket 5. The 90 s deadline also ends\na pass. The docs say both.\n- **The pre-review owner includes the GitHub connector's login person.**\nReview rows are authored by the person resolved from the GitHub login.\nWithout this, the owner's own past reviews would drop out whenever that\nperson isn't linked to the self person.\n- **A GitLab `/reviewers` 404 counts as complete for verdicts but\nreconciles only comments.** Older self-hosted servers lack the endpoint,\nand losing it must not delete stored verdicts.\n- **Bitbucket keeps no workspace list of its own.** Workspaces come from\nthe repos it syncs and are kept in the cursor.\n- **File-size baselines are only lowered.** `runner.ts`,\n`github-sync.ts`, `bitbucket-sync.ts` and\n`assemble-sync-registrations.ts` each had code moved out first.\n`events.ts` fell under 500 lines and left the baseline.\n- **For the owner, before the `@nimbus-dev/client` release freezes the\nshape:** `reviews` is the oldest 100 with no truncation flag, as the\nspec says. On a pull request with more than 100 verdicts the newest are\ndropped. Suggestion: the newest 100, still returned oldest first, plus a\n`reviewsTruncated` flag.\n\n## Stated bounds\n\n- Only open pull requests the owner authored are refreshed: the 20 most\nrecently updated per connector. Others keep what was indexed, and it\ngoes stale.\n- A pass runs once per snapshot interval (15 min by default) and is\nusually ended by the limiter's burst. A new comment can take one or more\nintervals to appear.\n- Deletions upstream are reconciled only for a pull request whose\nfetches all completed under the page caps. A busy pull request past 5\npages per endpoint never reconciles.\n- Not recorded:\n  - thread resolved state;\n  - GitLab verdicts on servers without `/reviewers`;\n  - graph edges for comments, or for GitLab and Bitbucket verdicts.\n- GitLab verdict time is when Nimbus first saw the verdict.\n- Rows indexed before V113 have no parent until they are next written.\n- Reviewer text is like any other indexed third-party text. It is\nsearchable by Ask under I11, readable by a paired LAN peer through the\n`index.*` reads, and sent to a remote embedder if one is configured.\n- The typed client method (`items.reviews` in `@nimbus-dev/client`) and\nthe nimbus-vscode surface ship separately.\n\n## Testing\n\n- [x] `bun run test` on the final head (`cb0da05b0`): 53,209 tests,\n52,566 pass, 10 fail. All 10 are pre-existing on Windows: 9 toolgen\n`ERR_TOOLGEN_SANDBOX_DEGRADED` and the `withServerListing` suite-order\nleak.\n- [x] `bun run preflight:fast` → `preflight PASSED`\n- [x] `bun test src/security-invariants/` passes\n- [x] `bun run typecheck`, `bun run lint`, `bunx markdownlint-cli2` on\nthe changed docs\n- Tested on Windows 11 only. The Ubuntu and macOS legs run in CI.\n\n## Notes for Reviewers\n\n- Each task was reviewed on its own, and the branch got a whole-branch\nreview. That review found four real defects, all fixed in the last five\ncommits:\n  - `inReplyTo` was always null;\n  - a page-capped pull request starved the rotation;\n  - there was no deadline per pass;\n  - the owner filter would have blanked the owner's own reviews.\n- **Known minor leftovers:**\n  - Bitbucket workspaces are never pruned.\n  - The cached Bitbucket owner uuid is never refreshed.\n- A failed Bitbucket workspace listing resets its pull requests'\nrotation position. This affects fairness only.\n  - `prreview-confinement.test.ts` checks direct imports only.\n  - Two docstrings in the `items` RPC files are stale.\n- The negotiate lane compares lower-case review states against stored\nupper-case ones. This predates the branch.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Reviews and comments on your open, authored pull requests are now\nindexed across GitHub, GitLab, and Bitbucket.\n* Retrieve pull-request details, review decisions, and comments through\nthe new `items.reviews` read. Results include reply links and indicate\nwhen comment lists are truncated.\n* Pre-review briefs now include review notes only when their authors\nmatch the resolved owner.\n* **Documentation**\n* Updated the changelog, roadmap, schema reference, architecture\ndocumentation, and security guidance for review indexing and access.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-04T07:04:33Z",
+          "tree_id": "1f3488156666a26e12238c9835824f67c4c50ef3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0e8a1e9f95d0ee8a213c17de936128fb1d1b7a9d"
+        },
+        "date": 1796368294205,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.47504759999646,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.48196124999922,
             "unit": "ms"
           }
         ]
