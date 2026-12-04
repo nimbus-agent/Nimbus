@@ -20,7 +20,6 @@ import {
 } from "./item-history.ts";
 import { itemPrimaryKey } from "./item-key.ts";
 import { runTrackedItemWrite } from "./item-write-tracking.ts";
-import { escapeLikeLiteral, webOriginUrlLikePattern } from "./like-pattern.ts";
 import { deleteSchemaHistoryForService } from "./schema-history.ts";
 
 export { itemPrimaryKey } from "./item-key.ts";
@@ -441,4 +440,4 @@ export {
 } from "./item-metadata-values.ts";
 
 // Moved to `./like-pattern.ts` (Phase 8 S1b, size cap); re-exported for existing importers.
-export { escapeLikeLiteral, webOriginUrlLikePattern };
+export { escapeLikeLiteral, webOriginUrlLikePattern } from "./like-pattern.ts";

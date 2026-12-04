@@ -333,7 +333,16 @@ export async function runReviewPass(
  * pass deadline, and a rate limit or a revoked credential (rethrown to the isolation). Whether a visit was
  * complete matters only to the visit itself, which reconciles on it.
  */
-export async function runRotatingPass<T>(o: {
+export async function runRotatingPass<T>(o: RotatingPass<T>): Promise<void> {
+  for (const pr of o.prs) {
+    await visitOrSkip(o, pr); // NOSONAR S9382: one budget, spent in order
+    if (o.run.budget.dry || o.run.signal.aborted) return; // a budget stop: this one is not stamped
+    o.stamp(pr, Date.now());
+  }
+}
+
+/** What {@link runRotatingPass} visits, and how. */
+export interface RotatingPass<T> {
   readonly service: string;
   readonly logger: SyncContext["logger"];
   readonly run: ReviewPassRun;
@@ -342,28 +351,35 @@ export async function runRotatingPass<T>(o: {
   readonly unit: "pr" | "mr";
   readonly visit: (pr: T) => Promise<unknown>;
   readonly stamp: (pr: T, atMs: number) => void;
-}): Promise<void> {
-  for (const pr of o.prs) {
-    try {
-      await o.visit(pr); // NOSONAR S9382: one budget, spent in order
-    } catch (err) {
-      if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
-      if (err instanceof ReviewPassDeadlineError || o.run.signal.aborted) {
-        throw err instanceof ReviewPassDeadlineError ? err : new ReviewPassDeadlineError(o.service);
-      }
-      // Any other failure skips this one (it is not reconciled) so one bad repository cannot starve the rest.
-      o.logger.warn(
-        {
-          service: o.service,
-          reviewPass: `${o.unit}_skipped`,
-          err: err instanceof Error ? err.message : "unknown",
-        },
-        o.unit === "mr"
-          ? "review pass skipped one merge request"
-          : "review pass skipped one pull request",
-      );
-    }
-    if (o.run.budget.dry || o.run.signal.aborted) return; // a budget stop: this one is not stamped
-    o.stamp(pr, Date.now());
+}
+
+/** Visits one pull request; a pass-ending failure is rethrown, any other is logged and skipped. */
+async function visitOrSkip<T>(o: RotatingPass<T>, pr: T): Promise<void> {
+  try {
+    await o.visit(pr);
+  } catch (err) {
+    rethrowIfPassEnding(o, err);
+    logSkipped(o, err);
   }
+}
+
+/** A rate limit or a revoked credential, then the pass deadline (thrown or already fired), end the pass. */
+function rethrowIfPassEnding<T>(o: RotatingPass<T>, err: unknown): void {
+  if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
+  if (err instanceof ReviewPassDeadlineError) throw err;
+  if (o.run.signal.aborted) throw new ReviewPassDeadlineError(o.service);
+}
+
+/** Any other failure skips this one (it is not reconciled) so one bad repository cannot starve the rest. */
+function logSkipped<T>(o: RotatingPass<T>, err: unknown): void {
+  o.logger.warn(
+    {
+      service: o.service,
+      reviewPass: `${o.unit}_skipped`,
+      err: err instanceof Error ? err.message : "unknown",
+    },
+    o.unit === "mr"
+      ? "review pass skipped one merge request"
+      : "review pass skipped one pull request",
+  );
 }

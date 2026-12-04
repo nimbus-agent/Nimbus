@@ -54,6 +54,9 @@ const CHILD_TYPES = ["reviewer_state", "review_comment"] as const;
 
 type Listed = { readonly rec: Record<string, unknown>; readonly open: BitbucketOpenPr };
 
+/** Plain UTF-16 code-unit order, the order a bare `sort()` gives strings. */
+const compareCodeUnits = (a: string, b: string): number => (a < b ? -1 : Number(a > b));
+
 const nextOfBody = (_res: Response, _current: string, parsed: unknown): string | null => {
   const next = asRecord(parsed)?.["next"];
   return typeof next === "string" && next !== "" ? next : null;
@@ -95,7 +98,7 @@ function parseListedPr(raw: Record<string, unknown>): Listed | undefined {
 
 function newestFirst(listed: Listed[]): Listed[] {
   return listed
-    .sort(
+    .toSorted(
       (a, b) =>
         b.open.updatedAtMs - a.open.updatedAtMs ||
         a.open.repo.localeCompare(b.open.repo) ||
@@ -119,6 +122,51 @@ async function ownerUuid(
 }
 
 /**
+ * Lists one workspace's open pull requests by the owner (one page, one token). Null when the budget is dry;
+ * empty when the workspace could not be listed, which skips it. A rate limit, a revoked credential or the pass
+ * deadline ends the pass instead.
+ */
+async function listWorkspace(
+  ctx: SyncContext,
+  spec: ReviewPageSpec,
+  uuid: string,
+  ws: string,
+  budget: ReviewBudget,
+): Promise<Listed[] | null> {
+  if (!(await budget.take())) return null;
+  const url = `${BITBUCKET_API_ROOT}/workspaces/${encodeURIComponent(ws)}/pullrequests/${encodeURIComponent(uuid)}?state=OPEN&sort=-updated_on&pagelen=${String(BITBUCKET_OPEN_PR_LIMIT)}`;
+  try {
+    const page = await fetchReviewPage(ctx, spec, url);
+    return page.items.map(parseListedPr).filter((l) => l !== undefined);
+  } catch (err) {
+    const endsPass =
+      err instanceof RateLimitError ||
+      err instanceof UnauthenticatedError ||
+      err instanceof ReviewPassDeadlineError;
+    if (endsPass) throw err;
+    ctx.logger.warn(
+      {
+        service: SERVICE_ID,
+        reviewPass: "workspace_skipped",
+        err: err instanceof Error ? err.message : "unknown",
+      },
+      "review pass skipped one workspace",
+    );
+    return [];
+  }
+}
+
+/** Upserts the newest 20 listed pull requests as `pr` rows; returns them as the open set. */
+function upsertNewest(ctx: SyncContext, all: Listed[]): BitbucketOpenPr[] {
+  const top = newestFirst(all);
+  const now = Date.now();
+  ctx.writeBatch(() => {
+    for (const { rec, open } of top) upsertFromPullRequest(ctx, open.repo, rec, now);
+  });
+  return top.map((t) => t.open);
+}
+
+/**
  * Lists the owner's open pull requests in each workspace (one page, one token each) and upserts the newest
  * 20 as `pr` rows. When the budget runs dry partway, the workspaces already listed are kept; null only when it
  * ran dry before the first one (the stored open set then stands).
@@ -133,42 +181,13 @@ async function listOpenPrs(
   const all: Listed[] = [];
   let listedAny = false;
   for (const ws of workspaces) {
-    if (!(await budget.take())) break; // NOSONAR S9382: one budget, spent in order
+    const listed = await listWorkspace(ctx, spec, uuid, ws, budget); // NOSONAR S9382: one budget, spent in order
+    if (listed === null) break;
     listedAny = true;
-    const url = `${BITBUCKET_API_ROOT}/workspaces/${encodeURIComponent(ws)}/pullrequests/${encodeURIComponent(uuid)}?state=OPEN&sort=-updated_on&pagelen=${String(BITBUCKET_OPEN_PR_LIMIT)}`;
-    try {
-      const page = await fetchReviewPage(ctx, spec, url); // NOSONAR S9382: sequential, budgeted
-      for (const rec of page.items) {
-        const listed = parseListedPr(rec);
-        if (listed !== undefined) all.push(listed);
-      }
-    } catch (err) {
-      // A rate limit, a revoked credential or the pass deadline ends the pass; one unlistable workspace
-      // does not.
-      if (
-        err instanceof RateLimitError ||
-        err instanceof UnauthenticatedError ||
-        err instanceof ReviewPassDeadlineError
-      ) {
-        throw err;
-      }
-      ctx.logger.warn(
-        {
-          service: SERVICE_ID,
-          reviewPass: "workspace_skipped",
-          err: err instanceof Error ? err.message : "unknown",
-        },
-        "review pass skipped one workspace",
-      );
-    }
+    all.push(...listed);
   }
   if (!listedAny) return null;
-  const top = newestFirst(all);
-  const now = Date.now();
-  ctx.writeBatch(() => {
-    for (const { rec, open } of top) upsertFromPullRequest(ctx, open.repo, rec, now);
-  });
-  return top.map((t) => t.open);
+  return upsertNewest(ctx, all);
 }
 
 const prPath = (pr: BitbucketPr): string => {
@@ -238,7 +257,7 @@ export async function runBitbucketReviewPass(
 ): Promise<BitbucketReviewCursor> {
   const now = Date.now();
   const next: BitbucketReviewCursor = { ...input.stored };
-  const workspaces = [...new Set(input.workspaces)].sort();
+  const workspaces = [...new Set(input.workspaces)].sort(compareCodeUnits);
   if (
     workspaces.length === 0 ||
     !snapshotDue(input.stored.reviewsAt ?? null, now, input.intervalMs)

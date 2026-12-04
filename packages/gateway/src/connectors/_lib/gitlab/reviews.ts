@@ -131,6 +131,62 @@ function timeOf(rec: Record<string, unknown>, keys: readonly string[], fallback:
   return fallback;
 }
 
+/** Where a note sits: a line comment (`inline`, with its path and line) when it has a `position`. */
+function notePlacement(note: Record<string, unknown>): Record<string, unknown> {
+  const position = asRecord(note["position"]);
+  if (position === undefined) return { kind: "conversation" };
+  const path = stringField(position, "new_path") ?? stringField(position, "old_path");
+  const line = numberField(position, "new_line") ?? numberField(position, "old_line");
+  return {
+    kind: "inline",
+    ...(path === undefined ? {} : { path }),
+    ...(line === undefined ? {} : { line }),
+  };
+}
+
+type DiscussionNote = {
+  readonly note: Record<string, unknown>;
+  readonly noteId: number;
+  /** The discussion's first note's id; undefined for that first note itself. */
+  readonly inReplyTo: number | undefined;
+};
+
+/** Writes one note as a `review_comment` row under its merge request; returns its external id. */
+function upsertNote(
+  ctx: SyncContext,
+  mr: GitlabMr,
+  webOrigin: string,
+  { note, noteId, inReplyTo }: DiscussionNote,
+  now: number,
+): string {
+  const who = whoIs(ctx, note["author"]);
+  const externalId = gitlabCommentExternalId(mr, noteId);
+  const url = `${mrUrl(webOrigin, mr)}#note_${String(noteId)}`;
+  ctx.upsertItem({
+    service: SERVICE_ID,
+    type: "review_comment",
+    externalId,
+    title: `Comment on ${mr.path}!${String(mr.iid)}`,
+    body: stringField(note, "body") ?? "",
+    url,
+    canonicalUrl: url,
+    modifiedAt: timeOf(note, ["updated_at", "created_at"], now),
+    authorId: who.authorId,
+    metadata: {
+      repo: mr.path,
+      number: mr.iid,
+      comment_id: noteId,
+      ...notePlacement(note),
+      ...(inReplyTo === undefined ? {} : { in_reply_to: inReplyTo }),
+      ...(who.name === undefined ? {} : { author_name: who.name }),
+    },
+    parentItemId: gitlabMrItemId(mr),
+    pinned: false,
+    syncedAt: now,
+  });
+  return externalId;
+}
+
 /**
  * One `/discussions` entry: its notes as `review_comment` rows. A note with a `position` is a line comment
  * (`inline`), any other a conversation comment; `system` notes (merged, labelled, pushed...) are skipped.
@@ -153,43 +209,7 @@ export function upsertDiscussionNotes(
     if (note === undefined || noteId === undefined || note["system"] === true) continue;
     const inReplyTo = firstId;
     firstId ??= noteId;
-    const who = whoIs(ctx, note["author"]);
-    const position = asRecord(note["position"]);
-    const path =
-      position === undefined
-        ? undefined
-        : (stringField(position, "new_path") ?? stringField(position, "old_path"));
-    const line =
-      position === undefined
-        ? undefined
-        : (numberField(position, "new_line") ?? numberField(position, "old_line"));
-    const externalId = gitlabCommentExternalId(mr, noteId);
-    const url = `${mrUrl(webOrigin, mr)}#note_${String(noteId)}`;
-    ctx.upsertItem({
-      service: SERVICE_ID,
-      type: "review_comment",
-      externalId,
-      title: `Comment on ${mr.path}!${String(mr.iid)}`,
-      body: stringField(note, "body") ?? "",
-      url,
-      canonicalUrl: url,
-      modifiedAt: timeOf(note, ["updated_at", "created_at"], now),
-      authorId: who.authorId,
-      metadata: {
-        repo: mr.path,
-        number: mr.iid,
-        comment_id: noteId,
-        kind: position === undefined ? "conversation" : "inline",
-        ...(path === undefined ? {} : { path }),
-        ...(line === undefined ? {} : { line }),
-        ...(inReplyTo === undefined ? {} : { in_reply_to: inReplyTo }),
-        ...(who.name === undefined ? {} : { author_name: who.name }),
-      },
-      parentItemId: gitlabMrItemId(mr),
-      pinned: false,
-      syncedAt: now,
-    });
-    written.push(externalId);
+    written.push(upsertNote(ctx, mr, webOrigin, { note, noteId, inReplyTo }, now));
   }
   return written;
 }

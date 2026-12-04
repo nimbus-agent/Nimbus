@@ -55,7 +55,7 @@ export type GithubOpenPr = {
 
 function newestFirst(prs: GithubOpenPr[]): GithubOpenPr[] {
   return prs
-    .sort(
+    .toSorted(
       (a, b) =>
         b.updatedAtMs - a.updatedAtMs || a.repo.localeCompare(b.repo) || a.number - b.number,
     )
@@ -67,7 +67,7 @@ export function githubOpenPrsFromHits(items: readonly unknown[]): GithubOpenPr[]
   const out: GithubOpenPr[] = [];
   for (const raw of items) {
     const hit = asRecord(raw);
-    if (hit === undefined || hit["pull_request"] === undefined) continue;
+    if (hit?.["pull_request"] === undefined) continue;
     const repoUrl = stringField(hit, "repository_url");
     const repo = repoUrl === undefined ? undefined : repoFullFromRepositoryUrl(repoUrl);
     const number = numberField(hit, "number");

@@ -195,6 +195,6 @@ export async function dispatchItemsRpc(
   return dispatchByMethod<ItemsRpcCtx, unknown>(method, params, ctx, {
     "items.resolve": (raw) => resolve(ctx, raw),
     "items.fetch": (raw) => fetchOne(ctx, caller, raw),
-    "items.reviews": async (raw) => reviewsOf(ctx, caller, raw),
+    "items.reviews": (raw) => reviewsOf(ctx, caller, raw),
   });
 }

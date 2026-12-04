@@ -66,7 +66,7 @@ function parseListedMr(raw: unknown): ListedMr | undefined {
 
 function newestFirst(listed: ListedMr[]): ListedMr[] {
   return listed
-    .sort(
+    .toSorted(
       (a, b) =>
         b.open.updatedAtMs - a.open.updatedAtMs ||
         a.open.path.localeCompare(b.open.path) ||
