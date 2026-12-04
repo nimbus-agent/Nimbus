@@ -2,13 +2,14 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Let the editor read what the owner decided before it connected. One owner-only IPC read, `audit.consentHistory`, returns the decided rows of `audit_log` newest first, with a cursor, as metadata only: audit id, action type, decision, answer source and timestamp.
+**Goal:** Let the editor read what the owner decided before it connected. One owner-only IPC read, `audit.consentHistory`, returns the decided rows of `audit_log` newest first, with a cursor, as metadata only: audit id, action type, decision, answer source and timestamp. The four existing `audit.*` reads that return payload content (`audit.list`, `audit.export`, `audit.exportAll`, `audit.toolCalls`) are served to the owner read kinds only (owner ruling 2026-12-04), and every in-repo caller keeps working.
 
 **Architecture:**
 
 - **The index.** Schema V114 adds a partial index on `audit_log(id)` over the decided rows, so a page is read in order and never scans the table.
 - **The read.** A new `audit/consent-history.ts` runs one fixed statement. It extracts `answerSource` inside SQLite behind `json_valid`, so `action_json` never reaches JavaScript, and narrows it to the recorded enum.
 - **The method.** `audit.consentHistory` in `ipc/audit-rpc.ts`, refused to every kind but `cli`, `ui` and `editor` before the params and any query (I63). LAN-forbidden by the existing `audit` namespace entry (I5); not renderer-callable (I7).
+- **The existing reads.** One gate, `requireAuditOwnerReader`, first in `audit.list` (moved into `audit-rpc.ts` from its `server.ts` switch arm), `audit.export`, `audit.exportAll` and `audit.toolCalls`. The CLI declares `cli` before its two reads; the desktop already declares `ui`.
 
 **Tech Stack:** Bun, TypeScript (strict), bun:sqlite, `bun test`, Biome.
 
@@ -30,13 +31,21 @@
 
 **The gate.**
 
-- Its first statement: `ctx.callerKind` absent or `!isOwnerReadKind(ctx.callerKind)` throws `AuditRpcError(-32000, "ERR_AUDIT_CONSENT_HISTORY_FORBIDDEN_CLIENT: …")`.
-- It runs before `paramsObject`, before `ensureIndex` and before any prepare.
-- `requireProofCaller` (`-32001`) is not changed.
+- One helper in `ipc/audit-rpc.ts`, `requireAuditOwnerReader(ctx, method)`: `ctx.callerKind` absent or `!isOwnerReadKind(ctx.callerKind)` throws `AuditRpcError(-32000, "ERR_AUDIT_FORBIDDEN_CLIENT: <method> is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind")`.
+- It is the first statement of `audit.consentHistory`, `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`: before `paramsObject` or any param parsing, before `ensureIndex` and before any prepare.
+- `requireProofCaller` (`-32001`, the three proof reads) is not changed. `audit.verify` and `audit.getSummary` stay ungated: they return no payload.
+- The kind is declared, not proven. Every doc line that names the gate says so.
 
-**No write.** The read appends no audit row and no egress row, and changes no state. No dispatcher, LAN, renderer or HTTP change.
+**No write.** The read appends no audit row and no egress row, and changes no state. No dispatcher (`core-rpcs.ts`, `phase4-router.ts`), LAN, renderer or HTTP change; `GET /v1/audit` is untouched.
 
-**Triple rule.** The I63 statement and stated bounds, the I5 and I7 sentences in `docs/SECURITY-INVARIANTS.md`, their tests (`security-invariants/i63-editor-kind-consent-history.test.ts`, the pins in `i05-lan-method-allowlist.test.ts` and `i07-tauri-allowlist.test.ts`) and the production wiring (the handler) land in the same commit (Task 3).
+**The gated reads keep their shape.** `audit.list` moved into `audit-rpc.ts` keeps its exact owner-kind behaviour: a non-number `limit` is 100, a number is floored and clamped to 1..1000, and with no index the answer is `[]`. Results of all four are byte-for-byte what they were.
+
+**Callers.** Every in-repo caller that reads one of the four is fixed in Task 4 (spec, What the code says, the callers table). The e2e reads go through a new owner helper on their own connection, so no existing e2e connection changes kind. nimbus-vscode's Audit sidebar, outside this repo, is a stated breaking change named in the CHANGELOG.
+
+**Triple rule.** Each gate's I63 text, its tests and its wiring land in one commit:
+
+- Task 3: `audit.consentHistory`, the I63 text naming it, the I5 and I7 sentences, `security-invariants/i63-editor-kind-audit-reads.test.ts` (created) and the pins in `i05-lan-method-allowlist.test.ts` and `i07-tauri-allowlist.test.ts`;
+- Task 4: the four existing reads, the I63 text naming them (and the widened "a declared kind is believed" bound), and their cases added to `i63-editor-kind-audit-reads.test.ts`.
 
 **Schema.**
 
@@ -52,12 +61,17 @@
   - `packages/gateway/src/index/migrations/runner.ts` (1129, at baseline). It must shrink: `migrateIndexedV15ToV16` and `llmModelsSyncStateHasContextWindowColumn` move to `column-steps.ts`;
   - `packages/gateway/src/index/migrations/runner.test.ts` (1122, at baseline) and `packages/gateway/src/index/local-index.ts` (1082, at baseline): edited in place only, one number each;
   - `packages/ui/src-tauri/src/gateway_bridge.rs` (1201, at baseline): not touched; the I7 pin is in the gateway test;
-  - `packages/gateway/src/security-invariants/i63-editor-kind.test.ts` (494, unbaselined, 6 lines left): not touched; the I63 tests go in a new file.
-- Headroom: `index/migrations/column-steps.ts` 179, `ipc/audit-rpc.ts` 310, `ipc/audit-rpc.test.ts` 237, `security-invariants/i05-lan-method-allowlist.test.ts` 430, `security-invariants/i07-tauri-allowlist.test.ts` 258 (all unbaselined, limit 500).
+  - `packages/gateway/src/security-invariants/i63-editor-kind.test.ts` (494, unbaselined, 6 lines left): not touched; the I63 tests go in a new file;
+  - `packages/gateway/src/ipc/server/inline-handlers.ts` (512, at baseline): shrinks when `rpcAuditList` is deleted; lower its baseline exactly;
+  - `packages/gateway/src/ipc/server/server.test.ts` (996, at baseline): its `audit.list` switch-arm test is rewritten in place, with no growth;
+  - `packages/gateway/test/e2e/user-mcp.e2e.test.ts` (1273, at baseline) and `packages/gateway/test/e2e/registry-acceptance.e2e.test.ts` (555, at baseline): each multi-line `client.call(... "audit.list" ...)` becomes one helper call, which pays for the import; neither file may grow.
+- Headroom (all unbaselined, limit 500):
+  - gateway: `index/migrations/column-steps.ts` 179, `ipc/audit-rpc.ts` 310 (the five gated handlers and the new one must fit; split the consent-history parsers into `ipc/audit-consent-history-params.ts` if it nears 500), `ipc/audit-rpc.test.ts` 237, `ipc/audit-rpc.edges.test.ts` 147, `ipc/audit-toolcalls-rpc.test.ts` 216, `ipc/server/server.ts` 382, `ipc/server/dispatchers-happy-paths.test.ts` 216, `security-invariants/i05-lan-method-allowlist.test.ts` 430, `security-invariants/i07-tauri-allowlist.test.ts` 258, `test/e2e/gateway-bind-first.e2e.test.ts` 393;
+  - CLI: `packages/cli/src/commands/audit.ts` 400, `audit.test.ts` 383, `audit-door.test.ts` 378.
 
 **Cross-platform.** LF line endings in every file. No path or newline assumptions; source pins normalise `\r\n`.
 
-**Coverage.** Per-file floors on CI Linux: 85% lines and 80% branches for every new or touched source file, `audit/consent-history.ts`, `index/audit-decision-v114-sql.ts` and `ipc/audit-rpc.ts` included. Every parser's refusal arm, the `null` narrowing of each bad `answerSource` shape, the absent-`callerKind` refusal and the last-page branch must each be exercised.
+**Coverage.** Per-file floors on CI Linux: 85% lines and 80% branches for every new or touched source file, `audit/consent-history.ts`, `index/audit-decision-v114-sql.ts`, `ipc/audit-rpc.ts` and `packages/cli/src/commands/audit.ts` included. Every parser's refusal arm, the `null` narrowing of each bad `answerSource` shape, the absent-`callerKind` refusal and the last-page branch must each be exercised.
 
 **Sonar.** Cognitive complexity ≤15 per function; no `.sort` inside an expression; no comparator-less `.sort`; no `NOSONAR`.
 
@@ -65,13 +79,13 @@
 
 **Gates**, run from the worktree root (`C:/gitrep/Nimbus-wt-consent`):
 
-- the tests next to the files the task touches, `cd packages/gateway && bun test <paths>`;
+- the tests next to the files the task touches, `cd packages/gateway && bun test <paths>` (or `cd packages/cli && bun test <paths>`);
 - `cd packages/gateway && bun test src/security-invariants/`, every task, because `preflight:fast` runs no bun test suites;
 - `bun run typecheck`;
 - `bun run preflight:fast` (expected output `preflight PASSED`);
 - `bunx markdownlint-cli2` on every changed Markdown file.
 
-**Never run whole-repo `bun test`.** The full suite is `bun run test`, in Task 4 only.
+**Never run whole-repo `bun test`.** The full suite is `bun run test`, in Task 5 only.
 
 ## Review Focus
 
@@ -80,6 +94,8 @@
 3. **A cut row cannot fail a page.** A row ending `…[truncated]` reads `answerSource: null` and the page returns. Pinned in Task 2.
 4. **The index is used and no page sorts.** `EXPLAIN QUERY PLAN` names `idx_audit_log_decision` and no `TEMP B-TREE` for every variant. Pinned in Task 2.
 5. **`runner.ts` shrinks and its baseline is lowered exactly.** Pinned in Task 1 by `bun run audit:file-size`.
+6. **No payload read is left open.** After Task 4, `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` refuse `unknown` and `mcp` before any prepare. `server.ts` has no `audit.list` arm left to bypass the gate. Pinned in Task 4.
+7. **No in-repo caller breaks.** The CLI declares `cli` before both reads; the desktop declares `ui`; the e2e and unit tests read as an owner. Pinned in Task 4, and by the full `bun run test` in Task 5.
 
 ---
 
@@ -180,17 +196,17 @@ Steps:
 **Files:**
 
 - Create (under `packages/gateway/src`):
-  - `security-invariants/i63-editor-kind-consent-history.test.ts`;
+  - `security-invariants/i63-editor-kind-audit-reads.test.ts` (Task 4 adds the four existing reads to it);
   - `ipc/audit-rpc-consent-history.test.ts` (or extend `ipc/audit-rpc.test.ts`, 237 lines, if it stays under 500).
 - Modify:
-  - `packages/gateway/src/ipc/audit-rpc.ts`: `handleConsentHistory`, its parsers (`parseCursor`-style helpers named for this method, so `audit.toolCalls`' parsers are not touched), and `"audit.consentHistory": handleConsentHistory` in `dispatchAuditRpc`;
+  - `packages/gateway/src/ipc/audit-rpc.ts`: `requireAuditOwnerReader(ctx, method)`, `handleConsentHistory`, its parsers (`parseCursor`-style helpers named for this method, so `audit.toolCalls`' parsers are not touched), and `"audit.consentHistory": handleConsentHistory` in `dispatchAuditRpc`;
   - `packages/gateway/src/security-invariants/i05-lan-method-allowlist.test.ts`: one test;
   - `packages/gateway/src/security-invariants/i07-tauri-allowlist.test.ts`: one test, parsing `ALLOWED_METHODS` as the `items.*` test does;
   - `docs/SECURITY-INVARIANTS.md`:
-    - I63: the method in "The sort (cost, the proof, …)", the handler in "Wired at", the new test in "Enforced by", and the `audit.list` / `audit.export` sentence in the stated bounds;
+    - I63: the method in "The sort (cost, the proof, …)" with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`, `requireAuditOwnerReader` in "Wired at", the new test in "Enforced by". No stated-bound sentence about `audit.list` / `audit.export` being open (the second ruling removed it; Task 4 closes them);
     - I5: one sentence in its Phase 8.5 paragraph;
     - I7: one sentence;
-  - `.claude/commands/nimbus-ipc.md`: an `audit.consentHistory` row in the `audit.*` table (params, result, owner read kinds with `-32000 ERR_AUDIT_CONSENT_HISTORY_FORBIDDEN_CLIENT`, LAN-forbidden, not on the Tauri allowlist, no side effects).
+  - `.claude/commands/nimbus-ipc.md`: an `audit.consentHistory` row in the `audit.*` table (params, result, owner read kinds with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`, LAN-forbidden, not on the Tauri allowlist, no side effects).
 
 **Interfaces:**
 
@@ -200,7 +216,7 @@ Steps:
 Steps:
 
 - [ ] **Step 1: Write the failing tests.**
-  - `i63-editor-kind-consent-history.test.ts`, through `dispatchAuditRpc` with a real migrated `LocalIndex` (or its `rawDb`, as the other `audit.*` tests build it):
+  - `i63-editor-kind-audit-reads.test.ts`, through `dispatchAuditRpc` with a real migrated `LocalIndex` (or its `rawDb`, as the other `audit.*` tests build it):
     - `"editor, cli and ui are served audit.consentHistory"`;
     - `"unknown, mcp, http, chatops, fleet and push are refused with -32000 before the database is prepared against"` (`spyOn` the database's `query` and `prepare`, both called 0 times);
     - `"an absent callerKind is refused the same way"`;
@@ -229,14 +245,81 @@ Steps:
 
 ---
 
-### Task 4: Docs and the full gate
+### Task 4: Gate `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` to owner kinds, and fix their callers
+
+**Spec:** Owner rulings → Second ruling; What the code says → the `audit.*` table and the callers table; Design → Gating the payload-bearing reads; Invariants (I63); Stated bounds.
+
+**Files:**
+
+- Create (under `packages/gateway`):
+  - `test/helpers/owner-audit-read.ts`: `readAuditAsOwner(socketPath: string, limit: number): Promise<unknown[]>`. It opens its own connection, sends `session.declareKind { kind: "cli" }`, calls `audit.list { limit }` and closes in a `finally`. It reuses the e2e files' connection style (NDJSON over the socket, or the named pipe on Windows); the exact client is the builder's call.
+- Modify:
+  - `packages/gateway/src/ipc/audit-rpc.ts`:
+    - `requireAuditOwnerReader(ctx, method)` as the first statement of `handleAuditExport`, which takes the method name so `audit.export` and `audit.exportAll` each name themselves, and of `handleAuditToolCalls`, before `parseToolCallsParams`;
+    - a new `handleAuditList` with the exact limit and no-index behaviour of `rpcAuditList`, registered as `"audit.list"`;
+  - `packages/gateway/src/ipc/server/server.ts`: delete the `case "audit.list"` arm and the `rpcAuditList` import;
+  - `packages/gateway/src/ipc/server/inline-handlers.ts`: delete `rpcAuditList`;
+  - `docs/structure-audit/file-size-baseline.json`: lower `inline-handlers.ts` to its exact new count;
+  - `packages/cli/src/commands/audit.ts`: `await declareCliClientKind(client)` as the first line of `runAuditList` and `runAuditExport` (the import exists);
+  - CLI tests: `packages/cli/src/commands/audit.test.ts` and `audit-door.test.ts` expect `session.declareKind { kind: "cli" }` before `audit.list` / `audit.exportAll`. The mock answers it.
+  - Gateway unit tests, owner callers made explicit:
+    - `ipc/audit-rpc.test.ts`, `ipc/audit-rpc.edges.test.ts` and `ipc/audit-toolcalls-rpc.test.ts` (its `indexCtxFromDb` helper) pass `callerKind: "cli"`;
+    - `ipc/server/dispatchers-happy-paths.test.ts`'s `audit.exportAll` case uses a `makeCtx` whose `getClientKind` returns `"cli"`;
+  - `packages/gateway/src/ipc/server/server.test.ts`: the test `"audit.list reaches rpcAuditList through the switch arm"` becomes, in place and with no growth, `"audit.list from an undeclared socket is refused with -32000"`, asserting `error.code === -32000` and the `ERR_AUDIT_FORBIDDEN_CLIENT` prefix;
+  - Gateway e2e tests: every `audit.list` read in `test/e2e/user-mcp.e2e.test.ts`, `registry-acceptance.e2e.test.ts` and `gateway-bind-first.e2e.test.ts` goes through `readAuditAsOwner(paths.socketPath, n)`, or for `gateway-bind-first` a `session.declareKind` raw call on a fresh client. No existing connection in those files changes kind, and the two baselined files do not grow;
+  - `security-invariants/i63-editor-kind-audit-reads.test.ts` (under `packages/gateway/src`, created in Task 3): the four reads;
+  - `docs/SECURITY-INVARIANTS.md` I63:
+    - "The sort (cost, the proof, …)": `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` beside `audit.consentHistory`, all through `requireAuditOwnerReader` with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`; `audit.verify` and `audit.getSummary` named as open to every kind, with no payload;
+    - "Enforced by": the four reads' cases;
+    - "Stated bounds": the "a process that declares `editor` is believed" sentence widens to every declared kind (honesty, not authorization);
+  - `.claude/commands/nimbus-ipc.md`: the `audit.*` table heading ("read-only; CLI-only" becomes "read-only; payload reads served to `cli` / `ui` / `editor` only"); the gate on the `audit.exportAll` and `audit.toolCalls` rows; new `audit.list` and `audit.export` rows (the table has none today).
+
+**Interfaces:**
+
+- Consumes `requireAuditOwnerReader` (Task 3).
+- Produces `handleAuditList` in the audit map, and `readAuditAsOwner` for e2e tests.
+- Removes `rpcAuditList` and the `audit.list` switch arm.
+
+Steps:
+
+- [ ] **Step 1: Write the failing tests.**
+  - `i63-editor-kind-audit-reads.test.ts`, for each of `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`:
+    - `"<method>: editor, cli and ui are served"`;
+    - `"<method>: unknown, mcp, http, chatops, fleet, push and an absent callerKind get -32000 ERR_AUDIT_FORBIDDEN_CLIENT before the database is prepared against"`;
+    - `"<method>: a refused kind gets the kind error even with invalid params"` (`audit.toolCalls { limit: 0 }`, `audit.list { limit: "x" }`);
+    - a source pin: `"requireAuditOwnerReader is the first statement of handleAuditList, handleAuditExport and handleAuditToolCalls"` (normalise `
+`);
+    - `"audit.verify and audit.getSummary still answer unknown and mcp; the three proof reads still refuse with -32001"`;
+    - `"server.ts has no audit.list arm and inline-handlers.ts no rpcAuditList"` (a source pin, comments stripped).
+  - In `ipc/audit-rpc.test.ts`: `"audit.list keeps its limit handling for an owner kind: a non-number is 100, a number is floored and clamped to 1..1000, and no index answers []"`.
+  - In `server.test.ts`: the rewritten undeclared-socket refusal.
+  - CLI: `"nimbus audit declares cli before audit.list"`, `"nimbus audit export declares cli before audit.exportAll"` and `"a failed declaration does not stop the read"`.
+- [ ] **Step 2: Run them.** `cd packages/gateway && bun test src/security-invariants/i63-editor-kind-audit-reads.test.ts src/ipc/audit-rpc.test.ts src/ipc/server/server.test.ts` and `cd packages/cli && bun test src/commands/audit.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement**, fix every caller in the Files block, and write the I63 text and the skill rows (triple rule: wiring, docs and test in this commit).
+- [ ] **Step 4: Run them**, plus:
+  - `cd packages/gateway && bun test src/ipc/audit-rpc src/ipc/audit-toolcalls-rpc.test.ts src/ipc/server/ src/security-invariants/`;
+  - `cd packages/gateway && bun test test/e2e/user-mcp.e2e.test.ts test/e2e/registry-acceptance.e2e.test.ts test/e2e/gateway-bind-first.e2e.test.ts`;
+  - `cd packages/cli && bun test src/commands/audit`;
+  - `cd packages/ui && bun test test/ipc test/pages/settings` (the desktop's callers are unchanged and must stay green);
+  - a repo-wide grep for `audit.list`, `audit.export`, `audit.exportAll`, `audit.toolCalls` and the client's `auditList` / `auditToolCalls`, confirming that no caller outside the callers table has appeared;
+  - `bun run audit:file-size` (expected: pass, with `inline-handlers.ts` below 512 and `user-mcp.e2e.test.ts` / `registry-acceptance.e2e.test.ts` not above baseline);
+  - `bun run audit:status-drift` and `bun run audit:doc-refs`;
+  - `bunx markdownlint-cli2 docs/SECURITY-INVARIANTS.md .claude/commands/nimbus-ipc.md`;
+  - `bun run typecheck` and `bun run preflight:fast`.
+
+  Expected: PASS.
+- [ ] **Step 5: Commit** `feat(gateway)!: serve audit.list, audit.export and audit.toolCalls to owner kinds only (I63)`. The `!` is the owner's call before the PR is opened: the change needs no action from a user of this repo's CLI or desktop, but a nimbus-vscode user's Audit sidebar fails until the extension declares `editor` (see CLAUDE.md, "A `!` means a USER must act"). Without the `!` the message is `feat(gateway): serve audit.list, audit.export and audit.toolCalls to owner kinds only (I63)`.
+
+---
+
+### Task 5: Docs and the full gate
 
 **Files:**
 
 - Modify:
   - `docs/roadmap.md`: in Phase 8.5's "Smaller reads for the editor" row, mark the consent-history sub-item shipped (✅ 2026-12-04) with the spec's stated bounds and "the typed client method ships separately, in `nimbus-client`"; the row itself stays open for its other sub-items. Update the Phase 8.5 status line and the phase table row. If the egress-feed slice has merged first, keep its tick and add this one beside it.
-  - `docs/CHANGELOG.md`: a 2026-12-04 entry in the house shape: what you can do now, how it works (V114, the read, the gate), stated bounds, known gaps (the cap that can cut `answerSource`; `audit.list` and `audit.export` unrestricted).
-  - `docs/architecture.md`: the `audit.consentHistory` line in the IPC catalogue's Audit block, and a `### Consent history (Phase 8.5, 2026-12-04)` section beside "Reviews you receive": the rows, the metadata-only shape, the partial index and why the composite one was rejected.
+  - `docs/CHANGELOG.md`: a 2026-12-04 entry in the house shape: what you can do now, how it works (V114, the read, the gate), stated bounds, known gaps (the cap that can cut `answerSource`). A separate **Behaviour change for non-owner kinds** line: `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` now refuse every kind but `cli`, `ui` and `editor` with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`. The CLI and the desktop are unaffected. nimbus-vscode's Audit sidebar (`@nimbus-dev/client` 0.20.0, undeclared) fails until the extension declares `editor`, and so does any other undeclared client of these methods. The kind is declared, not proven.
+  - `docs/architecture.md`: the `audit.consentHistory` line in the IPC catalogue's Audit block, the owner-kind gate on the `audit.exportAll` and `audit.toolCalls` lines (and `audit.list` / `audit.export` where the block names them), and a `### Consent history (Phase 8.5, 2026-12-04)` section beside "Reviews you receive": the rows, the metadata-only shape, the partial index and why the composite one was rejected.
 
 Steps:
 
