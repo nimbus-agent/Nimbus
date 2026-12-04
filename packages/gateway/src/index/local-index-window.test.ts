@@ -34,11 +34,12 @@ describe("a modified_at window on the keyword-only paths", () => {
     for (const name of ["ledger", undefined]) {
       const base = name === undefined ? { limit: 50 } : { name, limit: 50 };
       const plain = index.searchRanked(base);
-      const withKeys = index.searchRanked({ ...base });
-      expect(ids(withKeys)).toEqual(ids(plain));
+      expect(plain.length).toBe(6);
+      // A window that holds every row must rank exactly as no window does.
+      const wide = index.searchRanked({ ...base, sinceMs: 0, untilMs: 2 ** 40 });
+      expect(ids(wide)).toEqual(ids(plain));
       const asyncRes = await index.searchRankedAsync(base);
       expect(ids(asyncRes.items)).toEqual(ids(plain));
-      expect(plain.length).toBe(6);
     }
     db.close();
   });

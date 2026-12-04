@@ -70,6 +70,37 @@ describe("the BM25 arm with a window", () => {
   });
 });
 
+describe("loadBm25Hits statement shape", () => {
+  function capture(opts: Parameters<typeof loadBm25Hits>[4]): { sql: string; params: unknown[] } {
+    const seen: { sql: string; params: unknown[] } = { sql: "", params: [] };
+    const fake = {
+      query: (sql: string) => ({
+        all: (...params: unknown[]) => {
+          seen.sql = sql;
+          seen.params = params;
+          return [];
+        },
+      }),
+    } as unknown as Database;
+    loadBm25Hits(fake, "payment", 4, "github", opts);
+    return seen;
+  }
+
+  test("with no window the SQL has no modified_at term and the params are unchanged", () => {
+    const { sql, params } = capture({ ...base, itemType: "pr" });
+    expect(sql).not.toContain("modified_at <=");
+    expect(sql).not.toContain("modified_at >=");
+    expect(params).toEqual(["payment", "github", "pr", 60]);
+  });
+
+  test("with only until, the SQL gains one <= term and its param, ahead of the cap", () => {
+    const { sql, params } = capture({ ...base, until: 777 });
+    expect(sql).toContain("AND i.modified_at <= ?");
+    expect(sql).not.toContain("modified_at >=");
+    expect(params).toEqual(["payment", "github", 777, 60]);
+  });
+});
+
 describe("buildVectorChunkQuery with a window", () => {
   test("until adds AND i.modified_at <= ? after since and before at; at's params stay last", () => {
     const db = new Database(":memory:");

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { AtClause } from "../index/item-history-at.ts";
 
-import { vectorSearchChunksDual } from "./dual-search.ts";
+import { type DualSearchOptions, vectorSearchChunksDual } from "./dual-search.ts";
 import type { HybridIndexedItem, HybridSearchOptions, HybridSearchResult } from "./hybrid-types.ts";
 import type { VectorChunkHit } from "./vec-store.ts";
 
@@ -131,6 +130,46 @@ export function vectorCandidateLimit(
   return query.pointInTime || query.windowed ? 500 : Math.min(500, limit * 25);
 }
 
+function hasWindow(opts: HybridSearchOptions): boolean {
+  return (opts.since !== undefined && opts.since > 0) || opts.until !== undefined;
+}
+
+/** The scope filters of the vector arm: service, type, the modified_at window and the `--at` clause. */
+function applyVectorFilters(
+  dualOpts: DualSearchOptions,
+  opts: HybridSearchOptions,
+  serviceFilter: string | undefined,
+): void {
+  if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
+  if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
+  if (opts.since !== undefined && opts.since > 0) dualOpts.since = opts.since;
+  if (opts.until !== undefined) dualOpts.until = opts.until;
+  if (opts.at !== undefined) dualOpts.at = opts.at;
+}
+
+function dualVectorOptions(
+  opts: HybridSearchOptions,
+  limit: number,
+  serviceFilter: string | undefined,
+): DualSearchOptions {
+  const dualOpts: DualSearchOptions = {
+    limit: vectorCandidateLimit(limit, {
+      pointInTime: opts.at !== undefined,
+      windowed: hasWindow(opts),
+    }),
+  };
+  if (opts.queryEmbedding !== undefined) {
+    dualOpts.queryEmbedding384 = opts.queryEmbedding;
+    dualOpts.model384 = opts.embeddingModel;
+  }
+  if (opts.queryEmbedding1536 !== undefined && opts.embeddingModel1536 !== undefined) {
+    dualOpts.queryEmbedding1536 = opts.queryEmbedding1536;
+    dualOpts.model1536 = opts.embeddingModel1536;
+  }
+  applyVectorFilters(dualOpts, opts, serviceFilter);
+  return dualOpts;
+}
+
 export function runVectorSearch(
   db: Database,
   opts: HybridSearchOptions,
@@ -147,37 +186,7 @@ export function runVectorSearch(
   if (!has384 && !has1536) {
     return [];
   }
-  const dualOpts: {
-    queryEmbedding384?: Float32Array;
-    queryEmbedding1536?: Float32Array;
-    model384?: string;
-    model1536?: string;
-    limit: number;
-    service?: string;
-    itemType?: string;
-    since?: number;
-    until?: number;
-    at?: AtClause;
-  } = {
-    limit: vectorCandidateLimit(limit, {
-      pointInTime: opts.at !== undefined,
-      windowed: (opts.since !== undefined && opts.since > 0) || opts.until !== undefined,
-    }),
-  };
-  if (opts.queryEmbedding !== undefined) {
-    dualOpts.queryEmbedding384 = opts.queryEmbedding;
-    dualOpts.model384 = opts.embeddingModel;
-  }
-  if (opts.queryEmbedding1536 !== undefined && opts.embeddingModel1536 !== undefined) {
-    dualOpts.queryEmbedding1536 = opts.queryEmbedding1536;
-    dualOpts.model1536 = opts.embeddingModel1536;
-  }
-  if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
-  if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
-  if (opts.since !== undefined && opts.since > 0) dualOpts.since = opts.since;
-  if (opts.until !== undefined) dualOpts.until = opts.until;
-  if (opts.at !== undefined) dualOpts.at = opts.at;
-  return vectorSearchChunksDual(db, dualOpts);
+  return vectorSearchChunksDual(db, dualVectorOptions(opts, limit, serviceFilter));
 }
 
 export function dedupeHybridByCanonicalUrl(results: HybridSearchResult[]): HybridSearchResult[] {
