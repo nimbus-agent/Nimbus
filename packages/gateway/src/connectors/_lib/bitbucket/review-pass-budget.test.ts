@@ -80,7 +80,7 @@ describe("the Bitbucket review pass: budget and caps", () => {
 
   test("a budget that runs dry partway through the workspaces keeps the PRs already listed", async () => {
     const limiter = new ProviderRateLimiter();
-    let left = 3; // /user, wsa, wsb; wsc gets no token
+    let left = 2; // /user, wsa; wsb gets no token
     limiter.acquire = async () => {};
     limiter.tryAcquire = async () => left-- > 0;
     const { db, ctx } = setup(limiter);
@@ -89,15 +89,12 @@ describe("the Bitbucket review pass: budget and caps", () => {
         json({ values: [listedPr(ws === "wsa" ? 1 : 2, undefined, `${ws}/app`)], next: null }),
     });
     const r = await sync(ctx, cursor({ workspaces: ["wsa", "wsb", "wsc"] }));
-    expect(listCalls()).toHaveLength(2);
+    expect(listCalls()).toHaveLength(1);
     const open = decodeNimbusJsonCursorObject(r.cursor, PREFIX)?.["openPrs"] as unknown[][];
-    expect(open.map((t) => [t[0], t[1]]).sort()).toEqual([
-      ["wsa/app", 1],
-      ["wsb/app", 2],
-    ]);
+    expect(open.map((t) => [t[0], t[1]])).toEqual([["wsa/app", 1]]);
     expect(
       db.query("SELECT count(*) AS n FROM item WHERE service = 'bitbucket' AND type = 'pr'").get(),
-    ).toEqual({ n: 2 });
+    ).toEqual({ n: 1 });
   });
 
   test("a limiter with no tokens ends the pass before any request, and the sync tick still succeeds", async () => {

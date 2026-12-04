@@ -17,6 +17,7 @@ import {
 import { snapshotDue } from "../work-snapshot-run.ts";
 import {
   BITBUCKET_OPEN_PR_LIMIT,
+  BITBUCKET_WORKSPACES_PER_PASS,
   type BitbucketOpenPr,
   type BitbucketReviewCursor,
 } from "./cursor.ts";
@@ -32,11 +33,16 @@ import {
  * The Bitbucket review pass (Phase 8.5 slice 3, "Reviews you receive"): the reviewers' verdicts and the
  * line and conversation comments on the owner's open pull requests, each written under its pull request.
  *
- * - **The open set** is listed by the pass itself, once per workspace
+ * - **The open set** is listed by the pass itself, one page per workspace
  *   (`GET /workspaces/{ws}/pullrequests/{owner uuid}?state=OPEN&sort=-updated_on`), the owner's `uuid`
- *   coming from `GET /user` and cached in the cursor. The newest 20 across all workspaces are upserted as
- *   `pr` rows first (keeping a stored branch), then kept in the cursor with each one's `fetchedAtMs` for
- *   rotation.
+ *   coming from `GET /user` and cached in the cursor. Discovery is resumable: a pass lists at most
+ *   `BITBUCKET_WORKSPACES_PER_PASS` workspaces, round-robin from the cursor's `workspaceOffset`, so listing
+ *   never spends the limiter's whole burst (5) and the pull requests still get tokens. Each listed workspace's
+ *   entries replace its stored ones (carrying `fetchedAtMs`), the other workspaces' stay, and the newest 20 of
+ *   the merged set are kept in the cursor for rotation; the listed ones among them are upserted as `pr` rows
+ *   first (keeping a stored branch). A listing that fails or runs dry changes nothing for its workspace, and
+ *   the offset does not move past it. A new pull request in the k-th workspace from the offset is therefore
+ *   discovered within about ⌈k/2⌉ intervals.
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`.
  * - **Budget:** `tryAcquire` only, through the shared budget; every request a `GET` with
  *   `redirect: "manual"`, `next` links followed only on the API's own origin. A 429 goes through the shared
@@ -96,13 +102,10 @@ function parseListedPr(raw: Record<string, unknown>): Listed | undefined {
   };
 }
 
-function newestFirst(listed: Listed[]): Listed[] {
-  return listed
+function newestFirst(prs: readonly BitbucketOpenPr[]): BitbucketOpenPr[] {
+  return prs
     .toSorted(
-      (a, b) =>
-        b.open.updatedAtMs - a.open.updatedAtMs ||
-        a.open.repo.localeCompare(b.open.repo) ||
-        a.open.id - b.open.id,
+      (a, b) => b.updatedAtMs - a.updatedAtMs || a.repo.localeCompare(b.repo) || a.id - b.id,
     )
     .slice(0, BITBUCKET_OPEN_PR_LIMIT);
 }
@@ -123,8 +126,8 @@ async function ownerUuid(
 
 /**
  * Lists one workspace's open pull requests by the owner (one page, one token). Null when the budget is dry;
- * empty when the workspace could not be listed, which skips it. A rate limit, a revoked credential or the pass
- * deadline ends the pass instead.
+ * `"failed"` when the workspace could not be listed, which skips it for this pass. A rate limit, a revoked
+ * credential or the pass deadline ends the pass instead.
  */
 async function listWorkspace(
   ctx: SyncContext,
@@ -132,7 +135,7 @@ async function listWorkspace(
   uuid: string,
   ws: string,
   budget: ReviewBudget,
-): Promise<Listed[] | null> {
+): Promise<Listed[] | "failed" | null> {
   if (!(await budget.take())) return null;
   const url = `${BITBUCKET_API_ROOT}/workspaces/${encodeURIComponent(ws)}/pullrequests/${encodeURIComponent(uuid)}?state=OPEN&sort=-updated_on&pagelen=${String(BITBUCKET_OPEN_PR_LIMIT)}`;
   try {
@@ -152,42 +155,73 @@ async function listWorkspace(
       },
       "review pass skipped one workspace",
     );
-    return [];
+    return "failed";
   }
 }
 
-/** Upserts the newest 20 listed pull requests as `pr` rows; returns them as the open set. */
-function upsertNewest(ctx: SyncContext, all: Listed[]): BitbucketOpenPr[] {
-  const top = newestFirst(all);
+const keyOf = (p: { repo: string; id: number }): string => `${p.repo}#${String(p.id)}`;
+const workspaceOf = (repo: string): string => repo.split("/")[0] ?? "";
+
+/**
+ * Merges one workspace's listing into the open set: its stored entries (and any stored entry the listing
+ * names) are replaced by the listed ones, each keeping its stored `fetchedAtMs`; every other entry stays.
+ * Returns the newest 20 of the result.
+ */
+function mergeWorkspace(
+  stored: readonly BitbucketOpenPr[],
+  ws: string,
+  listed: readonly Listed[],
+): BitbucketOpenPr[] {
+  const fetched = new Map(stored.map((p) => [keyOf(p), p.fetchedAtMs]));
+  const listedKeys = new Set(listed.map((l) => keyOf(l.open)));
+  const kept = stored.filter((p) => workspaceOf(p.repo) !== ws && !listedKeys.has(keyOf(p)));
+  const fresh = listed.map((l) => ({ ...l.open, fetchedAtMs: fetched.get(keyOf(l.open)) ?? null }));
+  return newestFirst([...kept, ...fresh]);
+}
+
+/** Upserts the listed pull requests that made the open set as `pr` rows (keeping a stored branch). */
+function upsertKept(
+  ctx: SyncContext,
+  listed: readonly Listed[],
+  open: readonly BitbucketOpenPr[],
+): void {
+  const inSet = new Set(open.map(keyOf));
   const now = Date.now();
   ctx.writeBatch(() => {
-    for (const { rec, open } of top) upsertFromPullRequest(ctx, open.repo, rec, now);
+    for (const { rec, open: o } of listed) {
+      if (inSet.has(keyOf(o))) upsertFromPullRequest(ctx, o.repo, rec, now);
+    }
   });
-  return top.map((t) => t.open);
 }
 
 /**
- * Lists the owner's open pull requests in each workspace (one page, one token each) and upserts the newest
- * 20 as `pr` rows. When the budget runs dry partway, the workspaces already listed are kept; null only when it
- * ran dry before the first one (the stored open set then stands).
+ * Lists up to `BITBUCKET_WORKSPACES_PER_PASS` workspaces, round-robin from `next.workspaceOffset`, merging each
+ * into `next.openPrs` as it lands (so a later pass-ending error keeps what was already merged). The offset moves
+ * past a workspace only once it, and every one before it in this pass, was listed; a dry budget stops here.
  */
-async function listOpenPrs(
+async function discoverOpenPrs(
   ctx: SyncContext,
   spec: ReviewPageSpec,
   uuid: string,
   workspaces: readonly string[],
+  next: BitbucketReviewCursor,
   budget: ReviewBudget,
-): Promise<BitbucketOpenPr[] | null> {
-  const all: Listed[] = [];
-  let listedAny = false;
-  for (const ws of workspaces) {
+): Promise<void> {
+  const n = workspaces.length;
+  const start = (next.workspaceOffset ?? 0) % n;
+  let held = false;
+  for (let i = 0; i < Math.min(BITBUCKET_WORKSPACES_PER_PASS, n); i++) {
+    const ws = workspaces[(start + i) % n] ?? "";
     const listed = await listWorkspace(ctx, spec, uuid, ws, budget); // NOSONAR S9382: one budget, spent in order
-    if (listed === null) break;
-    listedAny = true;
-    all.push(...listed);
+    if (listed === null) return;
+    if (listed === "failed") {
+      held = true;
+      continue;
+    }
+    next.openPrs = mergeWorkspace(next.openPrs ?? [], ws, listed);
+    upsertKept(ctx, listed, next.openPrs);
+    if (!held) next.workspaceOffset = (start + i + 1) % n;
   }
-  if (!listedAny) return null;
-  return upsertNewest(ctx, all);
 }
 
 const prPath = (pr: BitbucketPr): string => {
@@ -244,8 +278,6 @@ export type BitbucketReviewPassInput = {
   readonly deadlineMs?: number;
 };
 
-const keyOf = (p: { repo: string; id: number }): string => `${p.repo}#${String(p.id)}`;
-
 /**
  * Runs the pass when due, visiting the open set in `reviewPassOrder` (never-fetched and updated first, then
  * the longest-unfetched), so a budget that covers a few pull requests per pass still reaches them all.
@@ -272,15 +304,13 @@ export async function runBitbucketReviewPass(
     const uuid = await ownerUuid(ctx, spec, input.stored.ownerUuid, run.budget);
     if (uuid === null) return;
     next.ownerUuid = uuid;
-    const listed = await listOpenPrs(ctx, spec, uuid, workspaces, run.budget);
-    if (listed === null) return;
-    const fetched = new Map((input.stored.openPrs ?? []).map((p) => [keyOf(p), p.fetchedAtMs]));
-    next.openPrs = listed.map((p) => ({ ...p, fetchedAtMs: fetched.get(keyOf(p)) ?? null }));
+    await discoverOpenPrs(ctx, spec, uuid, workspaces, next, run.budget);
+    // The visits spend what discovery left on the open set, the stored one when nothing was listed.
     await runRotatingPass({
       service: SERVICE_ID,
       logger: ctx.logger,
       run,
-      prs: reviewPassOrder(next.openPrs),
+      prs: reviewPassOrder(next.openPrs ?? []),
       unit: "pr",
       visit: (open) => passOnePr(ctx, spec, { repo: open.repo, id: open.id }, run.budget),
       stamp: (open, at) => stamped.set(keyOf(open), at),

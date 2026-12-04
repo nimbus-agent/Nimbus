@@ -5,6 +5,11 @@
 
 export const BITBUCKET_OPEN_PR_LIMIT = 20;
 export const BITBUCKET_MAX_WORKSPACES = 50;
+/**
+ * Workspaces the pass lists per run. Discovery resumes from the cursor's `workspaceOffset`, so a burst of 5 tokens
+ * still leaves some for pull requests however many workspaces the owner has.
+ */
+export const BITBUCKET_WORKSPACES_PER_PASS = 2;
 
 export type BitbucketOpenPr = {
   /** `workspace/slug`. */
@@ -24,6 +29,11 @@ export type BitbucketReviewCursor = {
   workspaces?: string[];
   /** The owner's open pull requests the pass works on, each with its `fetchedAtMs`. */
   openPrs?: BitbucketOpenPr[];
+  /**
+   * Where the next pass's workspace listing starts, an index into the sorted workspaces (taken modulo their
+   * count); absent in a cursor written before discovery was resumable, which then starts at the first.
+   */
+  workspaceOffset?: number;
 };
 
 const REPO_RE = /^[\w.-]{1,100}\/[\w.-]{1,100}$/;
@@ -68,6 +78,10 @@ export function decodeBitbucketReviewCursor(rec: Record<string, unknown>): Bitbu
   }
   const open = decodeOpenPrs(rec["openPrs"]);
   if (open !== undefined) out.openPrs = open;
+  const offset = rec["workspaceOffset"];
+  if (typeof offset === "number" && Number.isSafeInteger(offset) && offset >= 0) {
+    out.workspaceOffset = offset;
+  }
   return out;
 }
 
@@ -80,5 +94,6 @@ export function encodeBitbucketReviewCursor(c: BitbucketReviewCursor): Record<st
       ? {}
       : { workspaces: c.workspaces.slice(0, BITBUCKET_MAX_WORKSPACES) }),
     ...(c.openPrs === undefined ? {} : { openPrs: encodeOpenPrs(c.openPrs) }),
+    ...(c.workspaceOffset === undefined ? {} : { workspaceOffset: c.workspaceOffset }),
   };
 }
