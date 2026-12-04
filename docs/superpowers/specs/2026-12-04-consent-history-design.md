@@ -25,6 +25,16 @@ That restriction would be hollow while older `audit.*` reads hand whole rows, pa
 - Every in-repo caller that would break is fixed in this slice. A caller outside this repo is named as a stated breaking change, and the CHANGELOG calls this out as a behaviour change for non-owner kinds.
 - I63 gains these methods. The kind is a declaration, not proof (honesty, not authorization), and the docs say so.
 
+### Third ruling (binding, 2026-12-04): the gate lands in two steps
+
+- **Step 1, this slice.** For `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`:
+  - owner kinds (`cli`, `ui`, `editor`) are served, as before;
+  - any declared non-owner kind is refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query;
+  - undeclared connections are still served, and each logs a deprecation warning, once per connection per method. The warning is a fixed string naming the method and saying undeclared reads will be refused in a future release, with no payload and no connection detail.
+- `audit.consentHistory` refuses undeclared connections too: no released client calls it, so only owner kinds are served.
+- **Step 2, a later change.** Refusing undeclared connections waits for the `@nimbus-dev/client` release that adds `session.declareKind` and a nimbus-vscode release that declares `editor`. It is an open Phase 8.5 roadmap item tied to that client release. Until then, an undeclared local process can still read payloads, and the spec and I63 say so.
+- Task 4's commit is non-breaking (`feat(gateway):`); the CHANGELOG still carries a behaviour-change line.
+
 ## What the code says
 
 These findings shaped the design. None contradicts the rulings. Two correct a premise the rulings were written from, and both are recorded below and in the stated bounds.
@@ -48,29 +58,34 @@ These findings shaped the design. None contradicts the rulings. Two correct a pr
 
   | Method | Served by | Returns payload content? | Gated today? | This slice |
   | --- | --- | --- | --- | --- |
-  | `audit.list` | `ipc/server/inline-handlers.ts` `rpcAuditList` (a `server.ts` switch arm) → `LocalIndex.listAudit` | yes: `actionJson` of the newest 1 to 1000 rows | no | **gated** |
-  | `audit.export` | `audit-rpc.ts` `handleAuditExport` → `listAuditWithChain(10_000)` | yes: `actionJson` of up to 10,000 rows, with hashes | no | **gated** |
-  | `audit.exportAll` | same handler | yes, as `audit.export` | no | **gated** |
-  | `audit.toolCalls` | `audit-rpc.ts` → `db/tool-call-log.ts` `readToolCallLog` | yes: each tool call's `params` (parsed `params_json`) and `resultEnvelope` | no | **gated** |
+  | `audit.list` | `ipc/server/inline-handlers.ts` `rpcAuditList` (a `server.ts` switch arm) → `LocalIndex.listAudit` | yes: `actionJson` of the newest 1 to 1000 rows | no | **owner + undeclared (warned); declared non-owner refused** |
+  | `audit.export` | `audit-rpc.ts` `handleAuditExport` → `listAuditWithChain(10_000)` | yes: `actionJson` of up to 10,000 rows, with hashes | no | **as `audit.list`** |
+  | `audit.exportAll` | same handler | yes, as `audit.export` | no | **as `audit.list`** |
+  | `audit.toolCalls` | `audit-rpc.ts` → `db/tool-call-log.ts` `readToolCallLog` | yes: each tool call's `params` (parsed `params_json`) and `resultEnvelope` | no | **as `audit.list`** |
   | `audit.verify` | `audit-rpc.ts` → `db/audit-verify.ts` | no: `ok`, counts, the last verified id, and a reason naming a row id | no | unchanged |
   | `audit.getSummary` | `audit-rpc.ts` → `LocalIndex.getAuditSummary` | no: counts by status and by action-type prefix | no | unchanged |
   | `audit.proveByProposer` | `audit-rpc.ts` `requireProofCaller` | grouped agent-door actions with the client's label | yes, `-32001` | unchanged, keeps `-32001` |
   | `audit.listByDoor` | same | audit rows through one door | yes, `-32001` | unchanged, keeps `-32001` |
   | `audit.replay` | same | linked actions with the prompt shown to the owner | yes, `-32001` | unchanged, keeps `-32001` |
-  | `audit.consentHistory` | new | no: metadata only | new | served to owner read kinds |
+  | `audit.consentHistory` | new | no: metadata only | new | owner kinds only; undeclared refused too |
 
+- **How an undeclared connection's kind is represented.** `ClientKindStore` (`ipc/server/client-kind.ts`) holds a kind only for a connection that called `session.declareKind`, and `get(clientId)` answers `"unknown"` when none is held. `declare` stores `"unknown"` too when the declared string is not one of `RECOGNISED` (`cli`, `mcp`, `ui`, `editor`). `ServerCtx.getClientKind` is `clientKinds.get`, and `tryDispatchAuditRpc` always passes it as `callerKind`. So on the socket:
+  - an **undeclared** connection arrives as `callerKind === "unknown"`. That includes a connection that declared an unrecognised string, which is not a meaningful declaration, so the slice treats it as undeclared;
+  - the only **declared non-owner** kind a socket can claim is `mcp`. `http`, `chatops`, `fleet` and `push` are the gateway's internal kinds and are refused all the same;
+  - `callerKind` **absent** happens only for an in-process call to `dispatchAuditRpc` that passes no kind (no production caller does; tests do). It is refused, fail closed.
+- **Logging.** IPC dispatchers log through `pino` (`ipc/server/dispatchers/index-rpcs.ts`), whose output the gateway writes to its daily log. The kind store is forgotten on disconnect (`server.ts`, `clientKinds.forget(cid)`), and per-connection warning state can be forgotten at the same place.
 - **The HTTP route is separate.** `GET /v1/audit` (`ipc/http-server/data-reads.ts`) serves audit rows to a bearer token holding the `data` scope, which the owner grants deliberately (`ipc/http-route-auth.ts`, I13). It is not an `audit.*` method and is out of this ruling's scope.
 - **Who calls the four methods being gated.** Each caller is listed with the kind its connection declares:
 
   | Caller | Methods | Declared kind | Breaks? | Handling |
   | --- | --- | --- | --- | --- |
-  | CLI `nimbus audit` (list) and `nimbus audit export` (`packages/cli/src/commands/audit.ts` `runAuditList`, `runAuditExport`) | `audit.list`, `audit.exportAll` | none: `withGatewayIpc` declares nothing, and only `runAuditReplay` calls `declareCliClientKind` | yes | both call `declareCliClientKind` first, as `runAuditReplay` and `audit-door.ts` do |
+  | CLI `nimbus audit` (list) and `nimbus audit export` (`packages/cli/src/commands/audit.ts` `runAuditList`, `runAuditExport`) | `audit.list`, `audit.exportAll` | none: `withGatewayIpc` declares nothing, and only `runAuditReplay` calls `declareCliClientKind` | no in step 1 (warned); yes in step 2 | both call `declareCliClientKind` first, as `runAuditReplay` and `audit-door.ts` do |
   | Desktop: `ui/src/ipc/client.ts`, `AuditFeed.tsx`, `pages/settings/AuditPanel.tsx`, through the Tauri bridge | `audit.list`, `audit.export` | `ui`: the bridge writes `session.declareKind` as the first frame on every connection (`gateway_bridge.rs` `declare_kind_frame`) | no | none; the renderer allowlist is unchanged |
   | The MCP server and agent kits (`packages/cli/src/mcp/`, `.claude/commands`) | none | `mcp` | no | none |
-  | Gateway e2e tests: `test/e2e/gateway-bind-first.e2e.test.ts`, `registry-acceptance.e2e.test.ts`, `user-mcp.e2e.test.ts` | `audit.list` | undeclared (`user-mcp`'s owner connection), or a raw client | yes | the reads go through a new test helper that opens its own connection, declares `cli` and reads; the existing connections keep their kinds |
-  | Gateway unit tests: `ipc/audit-rpc.test.ts`, `audit-rpc.edges.test.ts`, `audit-toolcalls-rpc.test.ts`, `server/dispatchers-happy-paths.test.ts`, `server/server.test.ts` | all four | no `callerKind`, or `getClientKind: () => "unknown"` | yes | pass `callerKind: "cli"`; `server.test.ts`'s switch-arm test is rewritten in place to assert the refusal of an undeclared socket |
+  | Gateway e2e tests: `test/e2e/gateway-bind-first.e2e.test.ts`, `registry-acceptance.e2e.test.ts`, `user-mcp.e2e.test.ts` | `audit.list` | undeclared (`user-mcp`'s owner connection), or a raw client | no in step 1 (warned); yes in step 2 | the reads go through a new test helper that opens its own connection, declares `cli` and reads; the existing connections keep their kinds |
+  | Gateway unit tests: `ipc/audit-rpc.test.ts`, `audit-rpc.edges.test.ts`, `audit-toolcalls-rpc.test.ts`, `server/dispatchers-happy-paths.test.ts`, `server/server.test.ts` | all four | no `callerKind` (refused: absent fails closed), or `getClientKind: () => "unknown"` (served, warned) | yes, where `callerKind` is absent | pass `callerKind: "cli"`; `server.test.ts`'s switch-arm test is rewritten in place to assert that an undeclared socket is still served through the audit dispatcher |
   | CLI tests: `commands/audit.test.ts`, `commands/audit-door.test.ts` | `audit.list`, `audit.exportAll` | mock | yes (call order) | expect `session.declareKind` before the read |
-  | **Outside this repo:** nimbus-vscode's Audit sidebar (`src/sidebar/audit-view.ts`, `client.auditList()` through `@nimbus-dev/client` 0.20.0) | `audit.list` | none: neither the extension nor its pinned client calls `session.declareKind` | **yes** | a stated breaking change. The sidebar shows its error row until the extension declares `editor`. The same applies to any other `@nimbus-dev/client` user that calls `auditList` or `auditToolCalls` on an undeclared connection. |
+  | **Outside this repo:** nimbus-vscode's Audit sidebar (`src/sidebar/audit-view.ts`, `client.auditList()` through `@nimbus-dev/client` 0.20.0) | `audit.list` | none: neither the extension nor its pinned client calls `session.declareKind` | no in step 1 (served, warned); yes in step 2 | nothing in this slice. Step 2 waits for the client release that adds `session.declareKind` and a nimbus-vscode release that declares `editor`. |
 
   The docs that describe these methods (`.claude/commands/nimbus-ipc.md`, `docs/architecture.md`'s IPC catalogue, `docs/SECURITY-INVARIANTS.md`) are updated. `docs/cli-reference.md` is not: `nimbus audit` behaves the same.
 - **The `audit` namespace already carries the caller's kind.** `tryDispatchAuditRpc` (`ipc/server/dispatchers/core-rpcs.ts`) passes `callerKind` to `dispatchAuditRpc`, and `audit.proveByProposer`, `audit.listByDoor` and `audit.replay` gate on `isOwnerReadKind` through `requireProofCaller`, with an untyped `-32001`. The `hitl` namespace has no kind plumbing at all (`tryDispatchHitlRpc` passes only the database).
@@ -98,7 +113,7 @@ Measured with bun:sqlite on an in-memory copy of the post-V87 table (`ORDER BY i
 - Each entry carries exactly the audit row id, the action type, the decision, the answer source (or `null`) and the timestamp. Nothing from `action_json` but the validated answer source, which is extracted inside SQLite.
 - A partial index so a page costs the same whatever share of the table is decided.
 - Served to `cli`, `ui` and `editor`; refused to every other kind before any query; refused over LAN; not renderer-callable.
-- `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` served to the same three kinds and refused, before any query, to every other kind. The in-repo callers keep working.
+- `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`: served to the same three kinds; refused before any query to a declared non-owner kind; served to an undeclared connection with one deprecation warning per connection per method (step 1). The in-repo callers keep working, and the CLI declares `cli` so it is ready for step 2.
 
 ## Non-goals
 
@@ -122,7 +137,8 @@ This slice fails, even if it works, if any of the following happens:
 
 - The result carries any part of `action_json` other than a validated `answerSource` value, or `action_json` itself reaches JavaScript.
 - A connection whose kind is not an owner read kind reaches the database: no prepare, no query.
-- After the slice, a connection that is not an owner read kind can still read `action_json`, tool-call params or result envelopes through any `audit.*` method.
+- After the slice, a connection that declared a non-owner kind can still read `action_json`, tool-call params or result envelopes through any `audit.*` method. (An undeclared one can, until step 2; that is a stated bound.)
+- The deprecation warning carries a payload value, a client id or any connection detail, or is logged on every call instead of once per connection per method.
 - An in-repo caller (the CLI, the desktop, a test) is left broken by the new gate.
 - The read approves, declines, writes or appends anything: no audit row, no egress row, no state change.
 - A page reads the whole table, or a single malformed row fails the page.
@@ -213,7 +229,23 @@ No dispatcher change: `tryDispatchAuditRpc` already routes every `audit.*` metho
 
 ### Gating the payload-bearing reads
 
-`audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` each call `requireAuditOwnerReader(ctx, method)` as their first statement, before their params are parsed and before `ensureIndex`. Their params, results and other errors are unchanged.
+`audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` each call `requireAuditOwnerReader(ctx, method, "warn")` as their first statement, before their params are parsed and before `ensureIndex`. `audit.consentHistory` calls it with `"refuse"`. Their params, results and other errors are unchanged.
+
+**The gate** (`requireAuditOwnerReader(ctx, method, undeclared: "warn" | "refuse")`, in `ipc/audit-rpc.ts`), one ordered decision:
+
+1. `ctx.callerKind` absent: refuse.
+2. `isOwnerReadKind(ctx.callerKind)`: serve.
+3. `ctx.callerKind === "unknown"` and `undeclared === "warn"`: call `ctx.onUndeclaredRead?.(method)`, then serve.
+4. Otherwise: refuse with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`.
+
+Each check is its own line in sequence, never folded into a helper; the security-gate complexity rule in CLAUDE.md applies.
+
+**The warning, once per connection per method.** A new `ipc/server/undeclared-audit-reads.ts` exports:
+
+- `UNDECLARED_AUDIT_READ_WARNING(method)`, the fixed string: `"<method>: read on a connection that declared no kind; undeclared reads of <method> will be refused in a future release (declare the connection's kind with session.declareKind)"`;
+- `createUndeclaredAuditReads(warn: (method: string, line: string) => void)`, which returns `{ note(clientId, method), forget(clientId) }`. `note` calls `warn` only the first time it sees that `(clientId, method)` pair; the state is a `Map<clientId, Set<method>>`, at most four entries per connection.
+
+`server.ts` builds one per server, with `warn` defaulting to a module-level `pino` logger's `warn({ method }, line)` and overridable through a new optional `CreateIpcServerOptions.auditDeprecationWarn` (the test seam). It exposes `note` as `ServerCtx.noteUndeclaredAuditRead(clientId, method)` and calls `forget(cid)` beside `clientKinds.forget(cid)` on disconnect, so the state is bounded by the live connections. `tryDispatchAuditRpc` passes `onUndeclaredRead: (m) => ctx.noteUndeclaredAuditRead(clientId, m)`. The log line carries the method name and the fixed text only: no client id, no params, no row.
 
 - **`audit.list` moves into `dispatchAuditRpc`.** Today it is a switch arm in `ipc/server/server.ts` that calls `rpcAuditList` in `ipc/server/inline-handlers.ts`, a path with no caller kind. `tryDispatchAuditRpc` runs earlier in the chain (`phase4-router.ts`), so once `"audit.list"` is in the audit map, the switch arm is dead. The handler moves to `audit-rpc.ts` as `handleAuditList`, the switch arm and `rpcAuditList` are deleted, and `inline-handlers.ts` shrinks (512 lines, at baseline, lowered to the exact new count). The moved handler keeps its exact behaviour for owner kinds:
   - a non-number `limit` means 100;
@@ -221,6 +253,7 @@ No dispatcher change: `tryDispatchAuditRpc` already routes every `audit.*` metho
   - with no index, the answer is `[]`, not `-32603`.
 - **The CLI declares itself.** `runAuditList` and `runAuditExport` (`packages/cli/src/commands/audit.ts`) call `declareCliClientKind(client)` first, as `runAuditReplay` already does. The declaration is best-effort: on an older gateway without `session.declareKind`, the call fails silently and the read proceeds, and that gateway has no gate either.
 - **Tests that read as an owner say so.** Unit tests pass `callerKind: "cli"`. The e2e reads go through a new helper, `test/helpers/owner-audit-read.ts` under `packages/gateway`, which opens its own connection, declares `cli`, calls `audit.list` and closes. That keeps the kinds of the existing e2e connections (the undeclared owner connection in `user-mcp.e2e.test.ts`, whose kind other assertions depend on) exactly as they are. `user-mcp.e2e.test.ts` (1273) and `registry-acceptance.e2e.test.ts` (555) are at baseline. Each replaced call is a multi-line expression, so the helper's import fits without growth.
+- **Step 2 (later, not this slice):** drop the `"warn"` arm so `unknown` is refused, delete `undeclared-audit-reads.ts` and its wiring, and update I63. It waits for the `@nimbus-dev/client` release that adds `session.declareKind` and a nimbus-vscode release that declares `editor`. `docs/roadmap.md` gains it as an open Phase 8.5 item tied to that release.
 - **Not changed:** the desktop (its bridge declares `ui`), the renderer allowlist, LAN (the whole `audit` namespace is already refused), `audit.verify`, `audit.getSummary` and the three proof reads.
 
 ### Schema V114: the partial index
@@ -247,7 +280,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_log_decision ON audit_log(id)
 
 ### Invariants
 
-- **I63.** The "The sort (cost, the proof, drift, memory, scheduling and workflows)" paragraph gains `audit.consentHistory`, `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` among the reads served through `isOwnerReadKind`. Every other kind is refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before the params and any query (`requireAuditOwnerReader`). It names `audit.verify` and `audit.getSummary` as open to every kind because they carry no payload. "Wired at" names `requireAuditOwnerReader` in `ipc/audit-rpc.ts`. "Enforced by" names the new `security-invariants/i63-editor-kind-audit-reads.test.ts`. The stated bounds already say "a process that declares `editor` is believed (the kind is a claim on the user-only socket, not proof)"; that sentence widens to every declared kind. These gates are honesty, not authorization: any local process can declare `cli`. *(The draft of this spec added a bound saying `audit.list` and `audit.export` stayed open to any local process. The second ruling removes it.)* Triple rule: each gate's wiring, its statement text and its test land in one commit (Task 3 for `audit.consentHistory`, Task 4 for the other four).
+- **I63.** The "The sort (cost, the proof, drift, memory, scheduling and workflows)" paragraph gains `audit.consentHistory`, `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` among the reads served through `isOwnerReadKind`. A declared non-owner kind is refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before the params and any query (`requireAuditOwnerReader`). For the four existing reads an undeclared connection (`unknown`) is still served and warned once per connection per method; `audit.consentHistory` refuses it. It names `audit.verify` and `audit.getSummary` as open to every kind because they carry no payload. "Wired at" names `requireAuditOwnerReader` in `ipc/audit-rpc.ts`. "Enforced by" names the new `security-invariants/i63-editor-kind-audit-reads.test.ts`. The stated bounds already say "a process that declares `editor` is believed (the kind is a claim on the user-only socket, not proof)"; that sentence widens to every declared kind. These gates are honesty, not authorization: any local process can declare `cli`. The stated bounds also gain the step-1 caveat: until the client release that adds `session.declareKind` and a nimbus-vscode release that declares `editor`, an undeclared local process can still read payloads through `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`, with a warning in the log. *(The draft's bound that these reads stayed open to any local process is replaced by this narrower one.)* Triple rule: each gate's wiring, its statement text and its test land in one commit (Task 3 for `audit.consentHistory`, Task 4 for the other four).
 - **I5.** No statement change. Its Phase 8.5 paragraph gains one sentence naming `audit.consentHistory` as refused by the whole-namespace `audit` entry; `i05-lan-method-allowlist.test.ts` gains the pin.
 - **I7.** No statement change. One sentence names `audit.consentHistory` as not renderer-callable; `i07-tauri-allowlist.test.ts` gains the pin by name, with the count unchanged at 141.
 - **I4.** No change. The read reports what the gate recorded. The cap that can cut `answerSource` from a long row is an existing gap in I4's "each decision records its `answerSource`", recorded here as a stated bound and left for its own change.
@@ -259,15 +292,16 @@ No new invariant and no static rule. The slice adds a read under an existing gat
 
 - `packages/gateway/src/ipc/audit-rpc.ts`: `requireAuditOwnerReader`, the new handler, the moved `handleAuditList`, and the gate in the export and tool-call handlers.
 - `packages/gateway/src/ipc/server/server.ts` and `ipc/server/inline-handlers.ts`: the `audit.list` switch arm and `rpcAuditList` deleted; `docs/structure-audit/file-size-baseline.json` lowered for `inline-handlers.ts`.
+- `ipc/server/undeclared-audit-reads.ts` (new); `ipc/server/context.ts` (`noteUndeclaredAuditRead`); `ipc/server/options.ts` (`auditDeprecationWarn`); `server.ts` (builds the tracker, forgets on disconnect); `ipc/server/dispatchers/core-rpcs.ts` (`tryDispatchAuditRpc` passes `onUndeclaredRead`).
 - `packages/cli/src/commands/audit.ts`: `declareCliClientKind` in `runAuditList` and `runAuditExport`.
 - The test callers listed in What the code says, and the new `test/helpers/owner-audit-read.ts` under `packages/gateway`.
 - `docs/SECURITY-INVARIANTS.md`: I63, I5 and I7 as above.
 - `docs/schema-reference.md`: a V114 section. `CLAUDE.md` and `GEMINI.md`: "schema V114" (`audit:status-drift`).
 - `.claude/commands/nimbus-ipc.md`: an `audit.consentHistory` row in the `audit.*` table. The table's heading ("read-only; CLI-only") and its `audit.list`, `audit.exportAll` and `audit.toolCalls` rows state the owner-kind gate, and an `audit.export` row is added.
 - `docs/architecture.md`: the Audit block of the IPC catalogue (the new line and the gate on the others), and a short section under Phase 8.5.
-- `docs/roadmap.md`: the sub-item of "Smaller reads for the editor", and the Phase 8.5 status line and phase-table row.
+- `docs/roadmap.md`: the sub-item of "Smaller reads for the editor", the Phase 8.5 status line and phase-table row, and a new open Phase 8.5 item, step 2: refuse undeclared connections on the four audit reads, tied to the `@nimbus-dev/client` release that adds `session.declareKind` and a nimbus-vscode release that declares `editor`.
 - `docs/CHANGELOG.md`: the entry, with the behaviour change for non-owner kinds called out under its own label, and nimbus-vscode's Audit sidebar named.
-- Not touched: Tauri `ALLOWED_METHODS`, `ipc/lan-rpc.ts`, the I13 route list, `GET /v1/audit`, the dispatchers (`core-rpcs.ts`, `phase4-router.ts`).
+- Not touched: Tauri `ALLOWED_METHODS`, `ipc/lan-rpc.ts`, the I13 route list, `GET /v1/audit`, `phase4-router.ts`.
 
 ## Stated bounds
 
@@ -280,9 +314,10 @@ No new invariant and no static rule. The slice adds a read under an existing gat
 - **A filter that matches little scans the decision index.** A window or `decision` filter matching nothing reads every decided row below the cursor: bounded by the number of decisions ever made, not by the size of the table.
 - **No pending requests and no `requestId`.** A request appears once decided, and cannot be matched to the live event it raised.
 - **Upgrade cost.** V114 reads `audit_log` once to build the index.
-- **Behaviour change for non-owner kinds.** `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` now refuse `unknown`, `mcp`, `http`, `chatops`, `fleet` and `push` with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`. Every in-repo caller is fixed in this slice. Outside this repo:
-  - nimbus-vscode's Audit sidebar calls `audit.list` through `@nimbus-dev/client` 0.20.0 on an undeclared connection, so it shows its error row until the extension declares `editor`;
-  - any other client that reads these methods undeclared stops working the same way.
+- **Behaviour change for non-owner kinds.** `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls` now refuse a declared non-owner kind (`mcp`, and the internal `http`, `chatops`, `fleet` and `push`) with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`. An undeclared connection is still served and logs a deprecation warning. No released in-repo caller declares a non-owner kind and calls these methods, so nothing breaks. nimbus-vscode's Audit sidebar (undeclared, `@nimbus-dev/client` 0.20.0) keeps working and is warned.
+- **Until step 2, an undeclared local process can still read payloads** through those four methods. Only the warning marks it. Refusing it waits for the `@nimbus-dev/client` release that adds `session.declareKind` and a nimbus-vscode release that declares `editor` (an open Phase 8.5 roadmap item).
+- **A connection that declared an unrecognised kind counts as undeclared.** `ClientKindStore` resolves it to `unknown`.
+- **The warning is per connection.** A client that reconnects for each poll warns once per connection, so its log lines follow its reconnect rate, not its call rate.
 - **The kind is declared, not proven.** Every gate here is honesty, not authorization: a local process on the user-only socket that declares `cli` is served. What the gate does is keep processes that declare honestly (`mcp`) or not at all from reading payloads by default.
 - **`audit.verify` and `audit.getSummary` stay open** to every local kind. They return chain status and counts, no payload.
 - **`GET /v1/audit` is unchanged.** It serves audit rows to a bearer token holding the owner-granted `data` scope (I13).
@@ -290,7 +325,7 @@ No new invariant and no static rule. The slice adds a read under an existing gat
 
 ## Tests the plan must carry
 
-- `editor`, `cli` and `ui` are served. `unknown`, `mcp`, `http`, `chatops`, `fleet` and `push` get `-32000` `ERR_AUDIT_FORBIDDEN_CLIENT`, with the database never prepared against or queried, and before the params are validated (invalid params from a refused kind still get the kind error). An absent `callerKind` is refused the same way.
+- `audit.consentHistory`: `editor`, `cli` and `ui` are served. `unknown` (undeclared), `mcp`, `http`, `chatops`, `fleet` and `push` get `-32000` `ERR_AUDIT_FORBIDDEN_CLIENT`, with no warning logged, with the database never prepared against or queried, and before the params are validated (invalid params from a refused kind still get the kind error). An absent `callerKind` is refused the same way.
 - `not_required` rows never appear; `approved`, `rejected` and `standing_approved` rows do.
 - Each entry has exactly the keys `auditId`, `actionType`, `decision`, `answerSource` and `timestamp`. A sentinel string planted in a row's payload appears nowhere in the serialized result.
 - `answerSource` reads `human`, `delegate` and `remote` from executor-shaped rows. It is `null` for a row with no key, for a cut row ending `…[truncated]` (the page still returns), for `none`, for an unknown string and for a number, and a nested `action.answerSource` is not read.
@@ -304,11 +339,18 @@ No new invariant and no static rule. The slice adds a read under an existing gat
 - I7: `audit.consentHistory` is not an entry of `ALLOWED_METHODS`, whose count stays 141.
 - A source pin: the kind check is the first statement of the handler, before `paramsObject` (normalise `\r\n` before matching).
 - The four gated reads: for each of `audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`:
-  - `editor`, `cli` and `ui` are served the same result as before;
-  - `unknown`, `mcp`, `http`, `chatops`, `fleet`, `push` and an absent `callerKind` get `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`, with the database never prepared against, even with invalid params;
-  - a source pin puts `requireAuditOwnerReader` first in each handler.
+  - `editor`, `cli` and `ui` are served the same result as before, with no warning;
+  - `mcp`, `http`, `chatops`, `fleet`, `push` and an absent `callerKind` get `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`, with the database never prepared against, even with invalid params, and no warning;
+  - `unknown` is served the same result and the warning fires;
+  - a source pin puts `requireAuditOwnerReader` first in each handler, with `"warn"`, and in `handleConsentHistory` with `"refuse"`.
+- The four step-1 cases, end to end through the real IPC server for `audit.list` (`auditDeprecationWarn` captured):
+  - a socket that declared `cli` is served and nothing is warned;
+  - a socket that declared `mcp` is refused with `-32000` before any query, and nothing is warned;
+  - an undeclared socket is served and warned exactly once, with the fixed string for `audit.list`;
+  - a second `audit.list` from that same socket is served and not warned again; a different undeclared socket is warned once of its own; the same socket calling `audit.toolCalls` is warned once for that method.
+- The warning line equals `UNDECLARED_AUDIT_READ_WARNING(method)` exactly and contains no client id, no param value and no row content. After a disconnect the connection's warning state is gone (`forget`).
 - `audit.verify` and `audit.getSummary` still answer `unknown` and `mcp`. The three proof reads still refuse with `-32001`.
-- Through the real IPC server: an undeclared socket's `audit.list` is refused with `-32000`; a socket that declared `cli` is served; `server.ts` has no `audit.list` arm and `inline-handlers.ts` no `rpcAuditList`.
+- `server.ts` has no `audit.list` arm and `inline-handlers.ts` no `rpcAuditList`.
 - `audit.list` for an owner kind keeps its limit handling (non-number → 100, floor, clamp 1..1000) and answers `[]` with no index.
 - CLI: `nimbus audit` and `nimbus audit export` send `session.declareKind { kind: "cli" }` before their read, and still run when the declaration fails.
 - The e2e reads that used `audit.list` pass through the owner helper, and the other connections in those files keep their kinds.
