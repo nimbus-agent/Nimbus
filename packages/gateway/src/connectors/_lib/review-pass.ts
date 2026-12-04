@@ -124,6 +124,19 @@ export class ReviewPassDeadlineError extends Error {
   }
 }
 
+/** A signal that aborts when either does: the request's own timeout or the pass deadline. */
+function eitherAborts(a: AbortSignal, b: AbortSignal): AbortSignal {
+  const both = new AbortController();
+  if (a.aborted || b.aborted) {
+    both.abort();
+    return both.signal;
+  }
+  const abort = (): void => both.abort();
+  a.addEventListener("abort", abort, { once: true, signal: both.signal });
+  b.addEventListener("abort", abort, { once: true, signal: both.signal });
+  return both.signal;
+}
+
 /** What differs between the forges' page fetches; everything else is {@link fetchReviewJson}'s skeleton. */
 export interface ReviewPageSpec {
   /** Prefixes every error, e.g. `"GitLab review pass"`. Errors never carry a URL or a header. */
@@ -155,7 +168,7 @@ export async function fetchReviewJson(
   url: string,
 ): Promise<{ res: Response; parsed: unknown } | null> {
   const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
-  const signal = spec.signal === undefined ? timeout : AbortSignal.any([timeout, spec.signal]);
+  const signal = spec.signal === undefined ? timeout : eitherAborts(timeout, spec.signal);
   const failed = (): Error =>
     spec.signal?.aborted === true
       ? new ReviewPassDeadlineError(spec.label)
