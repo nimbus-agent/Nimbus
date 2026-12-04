@@ -4168,6 +4168,7 @@ const streamReq: JSONRPCRequest = {
 // egress.verify      — offline BLAKE3-chain verify, timing-safe (I10); a degraded chain reports `indeterminate`, never a false 0 (read; renderer-exposed)
 // egress.proveWindow — rows + completeness tier backing `nimbus prove "<query>"` (read; renderer-exposed)
 // egress.prune       — the SOLE ledger mutation: HITL-gated continuing tombstone (I2 frozen set; CLI/owner-only, NOT renderer-exposed)
+// egress.appended    — `gateway.event` kind, not a method: { headId, rowCount }, sent to every local connection when ledger rows commit; coalesced to 250 ms, never over LAN (I29)
 //
 // Spine S2 slice 1 — sandboxed code execution (invariant I33 / static D23):
 // exec.run             — the ONLY transport to `exec/exec-gate.ts` runExecution(). Refuses (before any
