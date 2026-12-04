@@ -52,6 +52,20 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     }
   });
 
+  // Regression guard (green on day one by design): the owner's consent history is an editor read (I63), and the
+  // desktop's audit panel needs nothing new. By NAME, parsed as the items.* test above, with the count unchanged.
+  test("audit.consentHistory is not renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    const head = "pub const ALLOWED_METHODS: &[&str] = &[";
+    const start = rust.indexOf(head);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = rust.slice(start + head.length, rust.indexOf("];", start));
+    const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(entries.length).toBe(141);
+    expect(entries).not.toContain("audit.consentHistory");
+  });
+
   test("allowlist_exact_size assertion is 141", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*141\s*\)/);
