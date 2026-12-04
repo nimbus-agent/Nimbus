@@ -228,6 +228,19 @@ describe("index.queryItems result shape and paging", () => {
     expect(page(index, { limit: 5, explain: true }).explain?.params).toEqual([6]);
   });
 
+  test("a row whose modified_at holds TEXT is an internal error, never a cursor", () => {
+    const { db, index } = fixture();
+    db.run("UPDATE item SET modified_at = 'abc' WHERE id = 'github:x0000'");
+    let err: unknown;
+    try {
+      page(index, { limit: 1 });
+    } catch (e) {
+      err = e;
+    }
+    expect(err).toBeInstanceOf(DiagnosticsRpcError);
+    expect((err as DiagnosticsRpcError).rpcCode).toBe(-32603);
+  });
+
   test("tied rows come back in id DESC order", () => {
     const { index } = fixture();
     const tied = page(index, { limit: 1000 }).items.filter((i) => i.modifiedAt === 1010);

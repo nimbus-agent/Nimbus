@@ -189,7 +189,7 @@ The point-in-time and negation results are unchanged and carry neither key.
 
 A call with no cursor returns what it returns today, with three differences, each recorded under Stated bounds:
 
-1. **Two new top-level keys**, `hasMore` and `nextCursor`. The published client (0.20.0 through 0.23.1) rebuilds the result from `items` and `meta` and drops them. The CLI's plain path prints `items` only; its negation and point-in-time output does not change. No in-repo caller reads the plain result whole.
+1. **Two new top-level keys**, `hasMore` and `nextCursor`. The published client (0.20.0 through 0.23.1) rebuilds the result from `items` and `meta` and drops them. The CLI's plain path prints `items` only; its negation and point-in-time output does not change. One in-repo caller does read it whole: `nimbus query --explain --json` (`packages/cli/src/commands/query.ts:277-283`) prints `{...r}`, so `hasMore` and `nextCursor` now appear there; the change is additive only.
 2. **The order among rows of equal `modified_at`** becomes `id DESC`, where today it is whatever the plan yields (the rowid order of `idx_item_modified_at`, or a temporary B-tree's). When such a tie straddles the limit, which of the tied rows the page keeps can change. The order between different timestamps, the filters, the limit and every item's content are unchanged.
 3. **`explain`** on the plain path shows the tiebreak in `sql`, and `limit + 1` in `params`: it reports what ran.
 

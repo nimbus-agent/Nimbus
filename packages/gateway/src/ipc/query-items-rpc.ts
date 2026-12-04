@@ -381,7 +381,7 @@ export function rpcIndexQueryItems(params: unknown, index: LocalIndex): unknown 
     return negationResult(withMediaSourceSizes(outcome), limit);
   }
 
-  // Plain path — no negation predicate requested.
+  // Plain path â€” no negation predicate requested.
   return plainQueryItems(index, baseParams, cursor, explain);
 }
 
@@ -423,7 +423,7 @@ function plainQueryItems(
 
 /** A row's keyset position. `rowToItem` always sets `modifiedAt`; a missing one is a bug, never a cursor. */
 function cursorOf(row: IndexedItem): QueryItemsCursor {
-  if (typeof row.modifiedAt !== "number") {
+  if (typeof row.modifiedAt !== "number" || !Number.isFinite(row.modifiedAt)) {
     throw new DiagnosticsRpcError(-32603, "indexed row has no modifiedAt; cannot build a cursor");
   }
   return { modifiedAt: row.modifiedAt, indexPrimaryKey: row.indexPrimaryKey };
