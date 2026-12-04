@@ -109,7 +109,7 @@ The gateway-side half — the sync handler and its mapper under `packages/gatewa
 
 No generator produces a first-party connector today. Write it by hand from nimbus-mcp-servers' [guide to adding a connector](https://github.com/nimbus-agent/nimbus-mcp-servers/blob/main/docs/adding-a-connector.md). Neither shortcut works there:
 
-- `create-nimbus-connector`'s default target is still the pre-move `packages/mcp-connectors/<name>/` layout. Its `../../shared/*` imports and `extends: "../../../tsconfig.base.json"` do not resolve in nimbus-mcp-servers, even with `--out-dir connectors/<id>`, and it emits no `src/tools.ts`. Its `--standalone` output is for a connector outside that repository.
+- `create-nimbus-connector` 0.14.0+ targets nimbus-mcp-servers by default: run inside a checkout, it writes `connectors/<id>/` (`src/server.ts` bootstrap, `src/tools.ts`, `../../../shared/*`, `../../tsconfig.base.json`), adds the root `exports` entry and prints the count and `WRITES` edits to apply. A spec's write tools declare `writeScope`, `mutates`, `recoverable`, `scopeTarget` and `preState`, and register through the consent kit. Its `--standalone` output is for a connector outside that repository.
 - `nimbus scaffold mcp` (alias `scaffold extension`) emits a standalone user MCP server, not a first-party connector, so its output is invisible to every connector gate.
 
 Then do the gateway half below.
