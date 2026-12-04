@@ -38,8 +38,10 @@ function replyReader(sock: net.Socket): (id: number) => Promise<Reply> {
     for (const [id, settle] of waiting) settle({ id, error: { message } });
     waiting.clear();
   };
-  sock.on("data", (chunk: Buffer) => {
-    buffer += chunk.toString("utf8");
+  // One decoder for the socket: a multibyte character split across two chunks stays whole.
+  sock.setEncoding("utf8");
+  sock.on("data", (chunk: string) => {
+    buffer += chunk;
     let nl = buffer.indexOf("\n");
     while (nl !== -1) {
       const line = buffer.slice(0, nl).trim();

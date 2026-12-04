@@ -304,14 +304,17 @@ describe("I63 diag.snapshot's audit tail carries no payload, for any caller", ()
   });
 
   test("diag.snapshot builds the tail through the diagAuditTailRow allowlist", () => {
-    const src = readFileSync(join(import.meta.dir, "..", "ipc", "diagnostics-rpc.ts"), "utf8");
-    expect(src).toContain(
+    // Comments stripped from both files: a commented-out line must not satisfy the pin, and
+    // the tail's doc comment names actionJson to say it is left out.
+    const code = (file: string): string =>
+      readFileSync(join(import.meta.dir, "..", "ipc", file), "utf8")
+        .replaceAll("\r\n", "\n")
+        .replaceAll(/\/\*[\s\S]*?\*\//g, "")
+        .replaceAll(/\/\/[^\n]*/g, "");
+    expect(code("diagnostics-rpc.ts")).toContain(
       "auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),",
     );
-    // Comments stripped: the doc comment names actionJson to say it is left out.
-    const tail = readFileSync(join(import.meta.dir, "..", "ipc", "diag-audit-tail.ts"), "utf8")
-      .replaceAll(/\/\*[\s\S]*?\*\//g, "")
-      .replaceAll(/\/\/[^\n]*/g, "");
+    const tail = code("diag-audit-tail.ts");
     expect(tail).toContain("id: entry.id,");
     expect(tail).not.toMatch(/actionJson|\.\.\.entry|delete /);
   });
