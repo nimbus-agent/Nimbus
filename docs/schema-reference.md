@@ -1447,6 +1447,20 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V114 — the audit decision index (Phase 8.5, consent history, 2026-12-04)
+
+Authoritative source: `packages/gateway/src/index/audit-decision-v114-sql.ts` (`simpleStep(113, 114, …)` in `index/migrations/runner.ts`).
+
+```sql
+CREATE INDEX IF NOT EXISTS idx_audit_log_decision ON audit_log(id)
+  WHERE hitl_status IN ('approved','rejected','standing_approved');
+```
+
+- **Why partial.** `audit.consentHistory` reads the newest decided rows in `id` order. A partial index on `id` is read in order, stops at the page limit, and holds only decided rows, so a page costs the same whatever share of the table is decided. A composite `(hitl_status, id)` index cannot serve `IN (...)` with `ORDER BY id DESC` in order. The read's query repeats the `IN` term byte for byte so SQLite can prove the index applies.
+- **Write cost.** Only a decided row adds an index entry. `not_required` rows, the bulk of the table, add none.
+- **No backfill.** No table or column changes. Building the index reads `audit_log` once at upgrade, in the step's transaction.
+- **Later rebuilds keep it.** V87's table rebuild snapshots every index of `audit_log` and re-creates it verbatim.
+
 ## V113 — the item parent link (Phase 8.5, reviews you receive, 2026-12-03)
 
 Authoritative source: `packages/gateway/src/index/item-parent-v113-sql.ts` (`migrateIndexedV112ToV113` in `index/migrations/column-steps.ts`).
