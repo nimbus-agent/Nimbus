@@ -110,7 +110,11 @@ describe("audit.consentHistory params", () => {
   test("a valid call returns { decisions, hasMore, nextCursor } and pages with nextCursor", async () => {
     const idx = indexWith(5);
     const first = await call(idx, { limit: 2 });
-    expect(Object.keys(first).toSorted()).toEqual(["decisions", "hasMore", "nextCursor"]);
+    expect(Object.keys(first).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      "decisions",
+      "hasMore",
+      "nextCursor",
+    ]);
     expect(first.decisions.map((d) => d.actionType)).toEqual(["t5", "t4"]);
     expect(first.hasMore).toBe(true);
     expect(first.nextCursor).toEqual({ id: first.decisions[1]?.auditId ?? -1 });

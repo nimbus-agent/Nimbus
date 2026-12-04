@@ -46,7 +46,12 @@ describe("diag.snapshot's audit tail", () => {
     const value = (out as { value: { auditLogTail: Array<Record<string, unknown>> } }).value;
     expect(value.auditLogTail).toHaveLength(1);
     const row = value.auditLogTail[0] ?? {};
-    expect(Object.keys(row).toSorted()).toEqual(["actionType", "hitlStatus", "id", "timestamp"]);
+    expect(Object.keys(row).toSorted((a, b) => a.localeCompare(b))).toEqual([
+      "actionType",
+      "hitlStatus",
+      "id",
+      "timestamp",
+    ]);
     expect(row).toMatchObject({
       actionType: "email.send",
       hitlStatus: "approved",

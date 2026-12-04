@@ -293,7 +293,12 @@ describe("I63 diag.snapshot's audit tail carries no payload, for any caller", ()
     const value = (out as { value: { auditLogTail: Array<Record<string, unknown>> } }).value;
     expect(value.auditLogTail.length).toBeGreaterThan(0);
     for (const row of value.auditLogTail) {
-      expect(Object.keys(row).toSorted()).toEqual(["actionType", "hitlStatus", "id", "timestamp"]);
+      expect(Object.keys(row).toSorted((a, b) => a.localeCompare(b))).toEqual([
+        "actionType",
+        "hitlStatus",
+        "id",
+        "timestamp",
+      ]);
     }
     expect(JSON.stringify(value)).not.toContain(sentinel);
   });
