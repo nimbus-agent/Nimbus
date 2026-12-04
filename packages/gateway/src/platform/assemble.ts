@@ -118,7 +118,7 @@ import { gitAwareRootPaths, loadRegisteredRoots } from "../index/registered-root
 import { createLiveInvestigator } from "../investigation/investigation-live.ts";
 import { resumePendingRemovals } from "../ipc/connector-rpc-handlers/index.ts";
 import type { EgressRpcCtx } from "../ipc/egress-rpc.ts";
-import { emitGatewayEvent, setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
+import { emitGatewayEvent } from "../ipc/gateway-events.ts";
 import { HTTP_API_DEPLOYMENT_TOKEN_VAULT_KEY } from "../ipc/http-auth.ts";
 import { createIpcServer } from "../ipc/index.ts";
 import { resolveCaptureCapability } from "../mcp-sink/capture-capability.ts";
@@ -218,6 +218,7 @@ import {
 } from "./assemble/federation-boot.ts";
 import { startFinopsSidecars } from "./assemble/finops-sidecars.ts";
 import { assembleFleetRuntime, fleetRpcCtxFor } from "./assemble/fleet-boot.ts";
+import { bindGatewayEventStreams } from "./assemble/gateway-event-binding.ts";
 import {
   collectSidecarsFromEnv,
   type HttpSidecarOpts,
@@ -1864,10 +1865,7 @@ export async function assemblePlatformServices(
   bindFederationBroadcasts(ipc, federationBooted);
   // Bind the live broadcast so identity.loginProgress/Done/Error reach subscribers (see identity-boot.ts).
   identityBoot?.bindLoginNotify((method, payload) => ipc.broadcast(method, payload));
-  // Same seam, same reason: the emitters are constructed during assemble, which runs before
-  // `createIpcServer(...)` exists. Until this line runs, every operational emit is dropped
-  // harmlessly — which is also what makes unit tests that never bind safe.
-  setGatewayEventBroadcast((method, params) => ipc.broadcast(method, params));
+  sidecarStops.push(bindGatewayEventStreams(ipc, db));
 
   bindChatopsLocalConsent(ipc, chatopsBoot, syncLogger);
 
