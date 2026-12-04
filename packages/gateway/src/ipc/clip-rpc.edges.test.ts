@@ -171,6 +171,31 @@ describe("clip.list — legacy rows whose nullable columns are empty", () => {
   });
 });
 
+describe("clip.list — order", () => {
+  test("clip.list without a tag orders clips tied on capturedAt by id DESC", async () => {
+    const db = indexDb();
+    const ids = ["https://c.com/1", "https://c.com/2", "https://c.com/3"].map(
+      (url, i) =>
+        ingestClip(db, {
+          url,
+          title: `T${i}`,
+          body: "two words",
+          mode: "article",
+          tags: [],
+          capturedAt: 5000,
+        }).id,
+    );
+    const want = ids.toSorted((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+    const read = async (params: Record<string, unknown>): Promise<string[]> => {
+      const out = await dispatchClipRpc("clip.list", params, deps({ db }).deps);
+      const clips = (out as { value: { clips: Array<{ id: string }> } }).value.clips;
+      return clips.map((c) => c.id);
+    };
+    expect(await read({})).toEqual(want);
+    expect(await read({ limit: 2 })).toEqual(want.slice(0, 2));
+  });
+});
+
 describe("clip.delete", () => {
   test("a non-string target matches nothing and deletes nothing", async () => {
     const db = indexDb();
