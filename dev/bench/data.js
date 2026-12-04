@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796379608490,
+  "lastUpdate": 1796383774616,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9eb42b12b4ce7e15b011b2af29126d999faf8c46",
-          "message": "fix(index): one pre-migration backup per upgrade, none on a fresh install (#1671)\n\nFixes the red Windows leg on `main`, and the product bug behind it.\n\n## What was red\n\nEvery push to `main` since 42102e06 failed `CI — TS/Bun (windows-2025) /\nUnit + Coverage` on one test, `Platform Abstraction Layer > returns a\nfull PlatformServices shape for the current OS`. It hit its 30 s timeout\non both attempts, at 32.8 s and 36.4 s on 64ab9828. It had been creeping\ntoward the limit for days: 27.7 s and 28.4 s on the last green run, 30.1\ns and 31.0 s on #1660. On the same run it took 16.5 s on macOS and 1.3 s\non Ubuntu. Locally, on Windows, it takes about 1.2 s.\n\n## Root cause, from a CPU profile of the boot\n\nOf a 1.3 s local `createPlatformServices()`, about 500 ms is\n`writePreMigrationBackup` → `vacuumAndGzip`. The runner wrote a full\npre-migration backup, a `VACUUM INTO` of the whole index plus a gzip,\n**before every indexed step**.\n\nA fresh database runs every step from version 0, so first boot wrote\n**70 backups of an empty database**. I counted 70 files in `backups/`\nafter one fresh migration run. That work is fsync-bound, and per\nCLAUDE.md the CI runners are 13–18× slower at temp-dir SQLite work, so\nthe cost pushed the test past its budget there and nowhere else.\n\nIt is also a real user-facing bug:\n- Every new install starts with 70 junk `.gz` files, which `nimbus db\nbackups list` shows.\n- Every upgrade across N versions copies the whole index N times.\n\n## Fix (`runner.ts`)\n\n- **One backup per run.** `oneBackupPerRun` writes a single backup\nlazily, before the first step that actually runs. Every later step's\n`MigrationRollbackError` reuses that path, which is accurate because the\nbackup predates all of them.\n- **No backup when the run starts at version 0.** Such a database has no\nschema, so there is nothing to restore.\n\nThe 30-day prune, the rollback error and the \"no pending step, no\nbackup\" behaviour are unchanged. Backups already on disk are untouched,\nand the existing prune removes them.\n\n## Tests\n\nThe tests that pinned the old behaviour now pin the new one:\n- `migration-rollback.test.ts`'s \"before each migration step\" test now\nasserts exactly one backup.\n- Three backup tests in `runner.test.ts` started from a fresh database\nand expected a file. They now start from an existing database.\n\nNew tests:\n- a multi-step run writes exactly one backup, named for its first step;\n- a fresh database writes none;\n- nothing pending writes none.\n\nRestoring the old per-step code makes both of the first two new tests\nfail.\n\n`preflight:fast` passed, and 1,843 tests pass across index, db,\nembedding, diagnostics, migrations integration, the `db` CLI and\nplatform.\n\n**What CI must confirm:** the Windows leg's PAL test time on this PR.\nLocally the fresh migration falls from 740 ms to about 200 ms.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Database upgrades now create one automatic backup before the first\npending migration, even when an upgrade spans multiple versions.\nRollback messages reference that same backup.\n* **Bug Fixes**\n* Fresh installs and runs with no pending migrations no longer create\nunnecessary backups.\n* **Documentation**\n* Updated migration and troubleshooting guidance to describe the backup\nbehavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T18:25:13+03:00",
-          "tree_id": "52a3aefe75d1db0d823ce13240bcee257ea65f55",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9eb42b12b4ce7e15b011b2af29126d999faf8c46"
-        },
-        "date": 1792165091106,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 267.91756740000017,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.31512870000404,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 188.21781920000103,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d21ea517d533f15964b7a7126a672f8a28e93a6b",
+          "message": "feat(gateway): egress.appended — a live egress head feed for the editor (#2310)\n\n## Summary\n\nPhase 8.5 (Contextual Surfaces), slice 4: **a live egress feed**, so the\neditor can stop polling `egress.list` / `egress.head`. This implements\nthe owner's ruling of 2026-12-04:\n\n- **The tick:**\n- When egress-ledger rows commit, every local connection gets one\n`gateway.event` of kind **`egress.appended`**.\n- The payload is exactly `{ headId, rowCount }`: the newest committed\nrow's integer id and the ledger's row count. It carries no row field.\n  - Clients read the rows through the unchanged `egress.list`.\n- **The feed (`egress/egress-feed.ts`):**\n- `appendEgressEntry` calls `noteEgressAppended(db)` as its last\nstatement. The hook does no database work and cannot throw. It only\nmarks the feed dirty and arms one unref'd 250 ms timer.\n- The timer reads committed state in one `SELECT`. While a transaction\nis open, it re-arms instead of reading.\n- It emits only when the head id changed. A failed or rolled-back append\nnever ticks; this includes a `pruneEgress` tombstone whose transaction\nis rolled back.\n- **Not a new method.** The tick is a `gateway.event` kind, sent by the\nexisting broadcast. Nothing changes in `lan-rpc.ts`, `lan-server.ts` or\nthe Tauri `ALLOWED_METHODS`.\n- **The binding** sits in the new\n`platform/assemble/gateway-event-binding.ts`, and\n`setGatewayEventBroadcast` moved there with its comment. Its unbind\njoins the stop list, which runs before the index closes.\n- `assemble.ts` shrank from 1944 to 1942 lines, and its baseline was\nlowered to match.\n- **I29** gains a paragraph, \"The head tick (Phase 8.5)\". The statement\nitself is unchanged.\n- The wiring, the paragraph and\n`security-invariants/i29-egress-feed.test.ts` land in one commit (triple\nrule).\n- **`nimbus tail`** shows the tick under a new `egress` category\n(`--filter egress`).\n\n## Related Issue\n\nThe Phase 8.5 roadmap row \"Smaller reads for the editor\": the\negress-subscription sub-item. The row stays open for its other four\nsub-items.\n\n- Design: `docs/superpowers/specs/2026-12-04-egress-feed-design.md`\n- Plan: `docs/superpowers/plans/2026-12-04-egress-feed.md`\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change): the event binding moved out of\n`assemble.ts`\n- [x] Documentation: roadmap, CHANGELOG, architecture, cli-reference,\nSECURITY-INVARIANTS (I29), and the IPC and egress skills\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (only the 3 pre-existing infos)\n- [x] All existing tests pass (see Testing for the known Windows\nfailures)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures. The tick carries only two integers.\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests:\n`gateway-event-binding.ts`, `gateway-events.ts` and `tail.ts` 100%\nlines, `egress-feed.ts` 96.6% lines. CI's Linux leg judges the branch\nfloors.\n\n## Stated bounds\n\n- **Local connections only.** A paired LAN peer gets no tick and keeps\npolling: the LAN server answers requests and cannot push.\n- **No backlog.** A tick missed while disconnected is gone. On\nreconnect, `egress.list` (or `egress.head`'s count) is the catch-up.\n- **Up to 250 ms late.** Several appends can share one tick.\n- **Committed, not fsynced.** The ledger uses WAL with `synchronous =\nNORMAL`, so a power loss just after a commit can lose a row a tick\nalready announced.\n- **`egress.list`'s `since` is a timestamp.** If the wall clock steps\nback, a row can fall outside a client's window. The client detects this\nin either of two ways, then re-reads with an earlier `since`:\n- a gap in the ids above its previous maximum (ids of committed rows are\ncontiguous except across a prune, which a lower `rowCount` signals);\n  - its largest id staying below `headId`.\n- **Each tick reads one indexed `MAX(id)` and a full `COUNT(*)`**, at\nmost four times a second, the same cost as `egress.head`.\n- The typed client handler ships separately, in `nimbus-client`.\n\n## Testing\n\n- [x] `bun run test` on `ce438ecac`: 53,334 tests; 52,667 pass, 657\nskip, 10 fail. All 10 are pre-existing on Windows: 9 toolgen\n`ERR_TOOLGEN_SANDBOX_DEGRADED` and the `withServerListing` suite-order\nleak. The last commit is docs plus one comment.\n- [x] `bun test src/egress/ src/security-invariants/` on the head: 801\npass, 0 fail\n- [x] `bun run preflight:fast` → `preflight PASSED`; `audit:file-size`,\n`audit:status-drift` and `audit:doc-refs` pass\n- [x] `bunx markdownlint-cli2` on the changed docs. The only errors left\nwere already in `.claude/commands/nimbus-egress.md` and `nimbus-ipc.md`\nbefore this branch.\n- Tested on Windows 11 only; the Ubuntu and macOS legs run in CI.\n\n## Notes for Reviewers\n\nEach task had its own review, then the branch had a whole-branch review.\nThat review found one honesty issue in the docs, fixed in the last\ncommit. The docs claimed a client notices a missed row whenever its\nlargest id stays below `headId`. That fails when a later row is stamped\npast the old `since`. The rule is now an id gap.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-04T11:18:42Z",
+          "tree_id": "f21702988a18147a49d186768032c55bda4ecdc4",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d21ea517d533f15964b7a7126a672f8a28e93a6b"
+        },
+        "date": 1796383768633,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.39129759999923,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 268.12015864999773,
             "unit": "ms"
           }
         ]
