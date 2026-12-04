@@ -18,7 +18,7 @@ nimbus query --sql "SELECT id, title FROM item WHERE pinned = 1 LIMIT 10" --pret
 
 With the Gateway started using **`nimbus serve`** (or equivalent HTTP sidecar flags), a **localhost-only** server exposes JSON endpoints such as:
 
-- `GET /v1/items` — same filter semantics as `index.queryItems` / `nimbus query` (shared SQL builder)
+- `GET /v1/items` — same filter semantics as `index.queryItems` / `nimbus query` (shared SQL builder), and the builder's order, `modified_at DESC, id DESC`; it has no cursor
 - `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/connectors`, `GET /v1/audit`, `GET /v1/health`
 
 There is **no auth** on localhost by design — bind address is loopback only.
