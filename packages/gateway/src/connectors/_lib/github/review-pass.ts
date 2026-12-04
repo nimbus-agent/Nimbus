@@ -1,5 +1,5 @@
 import { itemPrimaryKey } from "../../../index/item-key.ts";
-import { RateLimitError, type SyncContext, UnauthenticatedError } from "../../../sync/types.ts";
+import type { SyncContext } from "../../../sync/types.ts";
 import { repoFullFromRepositoryUrl } from "../../github-issue-meta.ts";
 import {
   buildGithubEventHeaders,
@@ -8,16 +8,15 @@ import {
 import { nextPageUrl } from "../../link-header.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
-  createReviewBudget,
   fetchPagesSameOrigin,
   fetchReviewPage,
   type PageResult,
   REVIEW_PASS_LIMITS,
-  type ReviewBudget,
+  type ReviewPassRun,
   reconcileChildren,
   reviewPassOrder,
-  runReviewPassIsolated,
-  trackingBudget,
+  runReviewPass,
+  runRotatingPass,
 } from "../review-pass.ts";
 import { snapshotDue } from "../work-snapshot-run.ts";
 import { githubPrExternalId, githubReviewExternalId } from "./ids.ts";
@@ -34,8 +33,11 @@ import { type GithubCommentKind, upsertReview, upsertReviewComment } from "./rev
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`. A tick on which the pass
  *   could not take its first token does not count as an attempt, so a rate limit in the snapshot searches
  *   does not skip it for a full interval.
- * - **Budget:** `tryAcquire` only, through the shared budget; every page a `GET` with `redirect: "manual"`,
- *   `next` links followed only on the API's own origin. Any error ends the pass, never the sync tick.
+ * - **Budget:** `tryAcquire` only, through the shared budget, and a whole-pass deadline; every page a `GET`
+ *   with `redirect: "manual"`, `next` links followed only on the API's own origin. Any error ends the pass,
+ *   never the sync tick.
+ * - **Rotation:** `runRotatingPass` stamps each visited pull request's `fetchedAtMs` unless a budget stop
+ *   cut it short, so a page-capped one rotates instead of starving the rest.
  * - **Reconciliation:** only for a pull request whose three fetches all completed untruncated.
  */
 
@@ -47,7 +49,7 @@ export type GithubOpenPr = {
   readonly repo: string;
   readonly number: number;
   readonly updatedAtMs: number;
-  /** When all three fetches for it last completed untruncated (`reviewPassOrder`); null = never. */
+  /** When a pass last visited it to an end other than a budget stop (`runRotatingPass`); null = never. */
   readonly fetchedAtMs: number | null;
 };
 
@@ -111,6 +113,7 @@ function fetchGithubPage(
   ctx: SyncContext,
   pat: string,
   url: string,
+  signal: AbortSignal,
 ): Promise<PageResult<Record<string, unknown>>> {
   return fetchReviewPage(
     ctx,
@@ -120,6 +123,7 @@ function fetchGithubPage(
       headers: buildGithubEventHeaders(pat, null),
       checkRateLimit: (res) => throwGithubRateLimitErrorIfApplicable(ctx, res, "review pass"),
       nextUrl: (res) => nextPageUrl(res.headers.get("link")),
+      signal,
     },
     url,
   );
@@ -127,25 +131,22 @@ function fetchGithubPage(
 
 type Fetched = { items: Record<string, unknown>[]; complete: boolean };
 
-/**
- * Fetches and writes one pull request's reviews and comments; reconciles them when all three completed.
- * Returns whether they all did (the caller then stamps the pull request's `fetchedAtMs`).
- */
+/** Fetches and writes one pull request's reviews and comments; reconciles them when all three completed. */
 async function passOnePr(
   ctx: SyncContext,
   pat: string,
   restRoot: string,
   pr: GithubOpenPr,
-  budget: ReviewBudget,
-): Promise<boolean> {
+  run: ReviewPassRun,
+): Promise<void> {
   const parentId = itemPrimaryKey(SERVICE_ID, githubPrExternalId(pr.repo, pr.number));
   const n = String(pr.number);
   const q = `?per_page=${String(PAGE_SIZE)}`;
   const pages = (path: string): Promise<Fetched> =>
     fetchPagesSameOrigin(
       `${restRoot}/repos/${pr.repo}/${path}${q}`,
-      (url) => fetchGithubPage(ctx, pat, url),
-      budget,
+      (url) => fetchGithubPage(ctx, pat, url, run.signal),
+      run.budget,
       REVIEW_PASS_LIMITS.pagesPerEndpoint,
     );
   const reviews = await pages(`pulls/${n}/reviews`);
@@ -173,7 +174,6 @@ async function passOnePr(
     }
     if (complete) reconcileChildren(ctx, parentId, kept, CHILD_TYPES);
   });
-  return complete;
 }
 
 export type GithubReviewPassInput = {
@@ -185,6 +185,8 @@ export type GithubReviewPassInput = {
   readonly storedOpenPrs: readonly GithubOpenPr[] | null;
   readonly prevReviewsAt: number | null;
   readonly intervalMs: number;
+  /** The pass deadline; default `REVIEW_PASS_DEADLINE_MS` (tests shorten it). */
+  readonly deadlineMs?: number;
 };
 
 export type GithubReviewPassResult = {
@@ -220,36 +222,26 @@ export async function runGithubReviewPass(
     return { reviewsAt: input.prevReviewsAt, openPrs };
   }
   const stamped = new Map<GithubOpenPr, number>();
-  let started = false;
-  await runReviewPassIsolated(SERVICE_ID, ctx.logger, async () => {
+  let nothingToVisit = false;
+  const { spent } = await runReviewPass(SERVICE_ID, ctx, input.deadlineMs, async (run) => {
     // Inside the isolation too: an index read or a limiter that throws ends the pass, never the tick.
     const prs = reviewPassOrder(openPrs).filter((p) =>
       ctx.itemExists(itemPrimaryKey(SERVICE_ID, githubPrExternalId(p.repo, p.number))),
     );
-    const budget = trackingBudget(createReviewBudget(SERVICE_ID, ctx.rateLimiter));
-    if (prs.length === 0) started = true;
-    for (const pr of prs) {
-      try {
-        const complete = await passOnePr(ctx, input.pat, input.restRoot, pr, budget); // NOSONAR S9382: one budget, spent in order
-        if (complete) stamped.set(pr, Date.now());
-      } catch (err) {
-        // A rate limit or a revoked token ends the pass; any other failure skips this pull request
-        // (it is not reconciled) so one bad repository cannot starve the rest.
-        if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
-        ctx.logger.warn(
-          {
-            service: SERVICE_ID,
-            reviewPass: "pr_skipped",
-            err: err instanceof Error ? err.message : "unknown",
-          },
-          "review pass skipped one pull request",
-        );
-      } finally {
-        if (budget.spent > 0) started = true;
-      }
-      if (budget.dry) break;
-    }
+    nothingToVisit = prs.length === 0;
+    await runRotatingPass({
+      service: SERVICE_ID,
+      logger: ctx.logger,
+      run,
+      prs,
+      unit: "pr",
+      visit: (pr) => passOnePr(ctx, input.pat, input.restRoot, pr, run),
+      stamp: (pr, at) => stamped.set(pr, at),
+    });
   });
+  // Started: it spent a request, or it had nothing to visit (GitHub lists nothing of its own, so an empty
+  // open set costs no request; GitLab and Bitbucket always spend one listing it).
+  const started = spent > 0 || nothingToVisit;
   return {
     reviewsAt: started ? now : input.prevReviewsAt,
     openPrs: openPrs.map((p) => {

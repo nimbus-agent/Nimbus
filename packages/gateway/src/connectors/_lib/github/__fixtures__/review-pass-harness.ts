@@ -86,6 +86,33 @@ export function setup(limiter: ProviderRateLimiter = plentifulLimiter()) {
   return { db, ctx, warns };
 }
 
+/** A limiter that grants `n` `tryAcquire` tokens per pass (`grant` refills), and never blocks `acquire`. */
+export function perPassLimiter(): ProviderRateLimiter & { grant(n: number): void } {
+  const l = new ProviderRateLimiter() as ProviderRateLimiter & { grant(n: number): void };
+  let left = 0;
+  l.acquire = async () => {};
+  l.tryAcquire = async () => {
+    if (left <= 0) return false;
+    left -= 1;
+    return true;
+  };
+  l.grant = (n) => {
+    left = n;
+  };
+  return l;
+}
+
+/**
+ * `setup` with the GitHub side passes (PR detail enrichment, PR changed files) given no candidates: they run
+ * before the review pass on every tick and would spend the per-pass tokens these tests count.
+ */
+export function setupPassOnly(limiter: ProviderRateLimiter) {
+  const s = setup(limiter);
+  s.ctx.prEnrichCandidates = () => [];
+  s.ctx.prFileCandidates = () => [];
+  return s;
+}
+
 export function prHit(num: number, updatedAt = "2026-11-02T00:00:00Z"): Record<string, unknown> {
   return {
     number: num,

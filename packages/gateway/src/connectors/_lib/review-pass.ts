@@ -46,11 +46,15 @@ export function createReviewBudget(
   };
 }
 
-/** A budget that also remembers it ran dry, so the pass stops at the first miss. */
+/**
+ * A budget that also remembers it ran dry, and refuses every later take: the pass stops at the first miss,
+ * even when the limiter would refill a token for the next request.
+ */
 export function trackingBudget(inner: ReviewBudget): ReviewBudget & { readonly dry: boolean } {
   let dry = false;
   return {
     async take() {
+      if (dry) return false;
       const ok = await inner.take();
       if (!ok) dry = true;
       return ok;
@@ -106,6 +110,20 @@ function sameOrigin(url: string, origin: string): boolean {
 /** One request's deadline (headers and body), so a stalled API cannot hold a scheduler slot. */
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/**
+ * The whole pass's deadline, combined with each request's own: without it 60 requests at 15 s each could hold
+ * a scheduler slot for 15 minutes. Reaching it is a budget stop (`ReviewPassDeadlineError`).
+ */
+export const REVIEW_PASS_DEADLINE_MS = 90_000;
+
+/** The pass reached its deadline: a budget stop, not a failure. Nothing is reconciled or stamped. */
+export class ReviewPassDeadlineError extends Error {
+  constructor(label: string) {
+    super(`${label}: pass deadline reached`);
+    this.name = "ReviewPassDeadlineError";
+  }
+}
+
 /** What differs between the forges' page fetches; everything else is {@link fetchReviewJson}'s skeleton. */
 export interface ReviewPageSpec {
   /** Prefixes every error, e.g. `"GitLab review pass"`. Errors never carry a URL or a header. */
@@ -121,28 +139,32 @@ export interface ReviewPageSpec {
   readonly itemsOf?: (parsed: unknown) => unknown[] | undefined;
   /** The next page's URL, from the response, the current URL and the parsed body. */
   readonly nextUrl: (res: Response, current: string, parsed: unknown) => string | null;
+  /** The pass's deadline (`ReviewPassRun.signal`); every request is aborted when it fires. */
+  readonly signal?: AbortSignal;
 }
 
 /**
  * One GET of a forge endpoint, up to the parsed JSON body. A transport failure (whose message can embed
  * a stored base URL) is replaced by a fixed one; 429 penalises the limiter and throws `RateLimitError`;
- * 401 throws `UnauthenticatedError` (ends the pass only, the isolation swallows it). Returns null after
- * `onNotFound` ran on a 404.
+ * 401 throws `UnauthenticatedError` (ends the pass only, the isolation swallows it); the pass deadline
+ * (`spec.signal`) throws `ReviewPassDeadlineError`. Returns null after `onNotFound` ran on a 404.
  */
 export async function fetchReviewJson(
   ctx: Pick<SyncContext, "rateLimiter">,
   spec: ReviewPageSpec,
   url: string,
 ): Promise<{ res: Response; parsed: unknown } | null> {
+  const timeout = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+  const signal = spec.signal === undefined ? timeout : AbortSignal.any([timeout, spec.signal]);
+  const failed = (): Error =>
+    spec.signal?.aborted === true
+      ? new ReviewPassDeadlineError(spec.label)
+      : new Error(`${spec.label}: request failed`);
   let res: Response;
   try {
-    res = await fetchSameOriginOnly(url, {
-      method: "GET",
-      headers: spec.headers,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+    res = await fetchSameOriginOnly(url, { method: "GET", headers: spec.headers, signal });
   } catch {
-    throw new Error(`${spec.label}: request failed`);
+    throw failed();
   }
   if (res.status === 429) {
     const retryAt = retryAfterDateFromHeader(res.headers.get("retry-after"), 60);
@@ -155,7 +177,12 @@ export async function fetchReviewJson(
     spec.onNotFound();
     return null;
   }
-  const text = await res.text();
+  let text: string;
+  try {
+    text = await res.text();
+  } catch {
+    throw failed();
+  }
   if (!res.ok) throw new Error(`${spec.label}: HTTP ${String(res.status)}`);
   try {
     return { res, parsed: JSON.parse(text) as unknown };
@@ -193,6 +220,10 @@ export async function runReviewPassIsolated(
   try {
     await fn();
   } catch (err) {
+    if (err instanceof ReviewPassDeadlineError) {
+      logger.info({ service, reviewPass: "deadline" }, "review pass reached its deadline");
+      return;
+    }
     logger.warn(
       { service, reviewPass: "failed", err: err instanceof Error ? err.message : "unknown" },
       "review pass ended early; the main sync is unaffected",
@@ -219,7 +250,10 @@ export function reconcileChildren(
 export interface ReviewPassCandidate {
   /** The forge's last-updated time of the pull request. */
   readonly updatedAtMs: number;
-  /** When every fetch for it last completed untruncated; null when that never happened. */
+  /**
+   * When a pass last visited it to an end other than a budget stop (`runRotatingPass`); null when never. Not
+   * a completeness mark: a page-capped pull request is stamped too, and never reconciled.
+   */
   readonly fetchedAtMs: number | null;
 }
 
@@ -227,8 +261,8 @@ export interface ReviewPassCandidate {
  * The order a pass visits the open set in, so a budget that covers only a few pull requests per pass still
  * reaches every one of them over successive passes:
  *
- * 1. pull requests never fully fetched, or updated since they were (`updatedAtMs > fetchedAtMs`), newest first;
- * 2. then every other one, the longest since its last full fetch first.
+ * 1. pull requests never visited, or updated since they were (`updatedAtMs > fetchedAtMs`), newest first;
+ * 2. then every other one, the longest since its last visit first.
  *
  * Unchanged pull requests are not skipped: on GitLab and Bitbucket a verdict need not bump the pull request's
  * updated time, so each must still come round. Ties keep the input order.
@@ -240,4 +274,83 @@ export function reviewPassOrder<T extends ReviewPassCandidate>(prs: readonly T[]
     .filter((p) => !stale(p))
     .sort((a, b) => (a.fetchedAtMs ?? 0) - (b.fetchedAtMs ?? 0));
   return [...first, ...rest];
+}
+
+/** One running pass: its request budget and its deadline. */
+export interface ReviewPassRun {
+  /** Refuses every take once dry, and every take once the deadline fired. */
+  readonly budget: ReviewBudget & { readonly dry: boolean };
+  /** Fires at the pass deadline; pass it as `ReviewPageSpec.signal`. */
+  readonly signal: AbortSignal;
+}
+
+/**
+ * Runs one pass under {@link runReviewPassIsolated}, with a fresh budget and a deadline of `deadlineMs`
+ * (default {@link REVIEW_PASS_DEADLINE_MS}). Returns the requests it spent, read even when the body threw.
+ */
+export async function runReviewPass(
+  service: Provider,
+  ctx: Pick<SyncContext, "rateLimiter" | "logger">,
+  deadlineMs: number | undefined,
+  body: (run: ReviewPassRun) => Promise<void>,
+): Promise<{ spent: number }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), deadlineMs ?? REVIEW_PASS_DEADLINE_MS);
+  const signal = controller.signal;
+  const inner = createReviewBudget(service, ctx.rateLimiter);
+  const budget = trackingBudget({
+    take: async () => !signal.aborted && (await inner.take()),
+    get spent() {
+      return inner.spent;
+    },
+  });
+  try {
+    await runReviewPassIsolated(service, ctx.logger, () => body({ budget, signal }));
+  } finally {
+    clearTimeout(timer);
+  }
+  return { spent: budget.spent };
+}
+
+/**
+ * Visits `prs` in order, one budget for all. A pull request's visit time is stamped (`stamp`) whatever the
+ * visit's outcome — complete, page-capped, cut short by an off-origin link, or failed with an ordinary error —
+ * so a pull request that can never complete still rotates to the back instead of being visited first on every
+ * pass. Three outcomes stamp nothing and end the pass: a budget stop (the budget ran dry during the visit), the
+ * pass deadline, and a rate limit or a revoked credential (rethrown to the isolation). Whether a visit was
+ * complete matters only to the visit itself, which reconciles on it.
+ */
+export async function runRotatingPass<T>(o: {
+  readonly service: string;
+  readonly logger: SyncContext["logger"];
+  readonly run: ReviewPassRun;
+  readonly prs: readonly T[];
+  /** `"pr"` or `"mr"`, for the skip log line's `reviewPass` value. */
+  readonly unit: "pr" | "mr";
+  readonly visit: (pr: T) => Promise<unknown>;
+  readonly stamp: (pr: T, atMs: number) => void;
+}): Promise<void> {
+  for (const pr of o.prs) {
+    try {
+      await o.visit(pr); // NOSONAR S9382: one budget, spent in order
+    } catch (err) {
+      if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
+      if (err instanceof ReviewPassDeadlineError || o.run.signal.aborted) {
+        throw err instanceof ReviewPassDeadlineError ? err : new ReviewPassDeadlineError(o.service);
+      }
+      // Any other failure skips this one (it is not reconciled) so one bad repository cannot starve the rest.
+      o.logger.warn(
+        {
+          service: o.service,
+          reviewPass: `${o.unit}_skipped`,
+          err: err instanceof Error ? err.message : "unknown",
+        },
+        o.unit === "mr"
+          ? "review pass skipped one merge request"
+          : "review pass skipped one pull request",
+      );
+    }
+    if (o.run.budget.dry || o.run.signal.aborted) return; // a budget stop: this one is not stamped
+    o.stamp(pr, Date.now());
+  }
 }

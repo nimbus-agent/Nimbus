@@ -1,17 +1,16 @@
-import { RateLimitError, type SyncContext, UnauthenticatedError } from "../../../sync/types.ts";
+import type { SyncContext } from "../../../sync/types.ts";
 import { nextPageUrl } from "../../link-header.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
-  createReviewBudget,
   fetchPagesSameOrigin,
   fetchReviewPage,
   type PageResult,
   REVIEW_PASS_LIMITS,
-  type ReviewBudget,
+  type ReviewPassRun,
   reconcileChildren,
   reviewPassOrder,
-  runReviewPassIsolated,
-  trackingBudget,
+  runReviewPass,
+  runRotatingPass,
 } from "../review-pass.ts";
 import { snapshotDue } from "../work-snapshot-run.ts";
 import { GITLAB_OPEN_MR_LIMIT, type GitlabOpenMr } from "./cursor.ts";
@@ -32,8 +31,11 @@ import {
  *   write path, so a stored field the list payload omits survives (`storedPrFields`). GitLab has no snapshot
  *   pass, so the set is kept in the cursor with each merge request's `fetchedAtMs` for rotation.
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`.
- * - **Budget:** `tryAcquire` only, through the shared budget; every page a `GET` with `redirect: "manual"`,
- *   `next` links followed only on the API's own origin. Any error ends the pass, never the sync tick.
+ * - **Budget:** `tryAcquire` only, through the shared budget, and a whole-pass deadline; every page a `GET`
+ *   with `redirect: "manual"`, `next` links followed only on the API's own origin. Any error ends the pass,
+ *   never the sync tick.
+ * - **Rotation:** `runRotatingPass` stamps each visited merge request's `fetchedAtMs` unless a budget stop
+ *   cut it short, so a page-capped one rotates instead of starving the rest.
  * - **Reconciliation:** only for a merge request whose fetches all completed untruncated. A `/reviewers`
  *   404 (a server without the endpoint) counts as complete for the discussions, but it says nothing about
  *   verdicts the server cannot report, so it reconciles `review_comment` rows only and never deletes a
@@ -78,6 +80,7 @@ function fetchGitlabPage(
   ctx: SyncContext,
   pat: string,
   url: string,
+  signal: AbortSignal,
   onNotFound?: () => void,
 ): Promise<PageResult<Record<string, unknown>>> {
   return fetchReviewPage(
@@ -87,6 +90,7 @@ function fetchGitlabPage(
       service: SERVICE_ID,
       headers: { "PRIVATE-TOKEN": pat, Accept: "application/json" },
       nextUrl: (res, current) => nextLink(res, current),
+      signal,
       ...(onNotFound === undefined ? {} : { onNotFound }),
     },
     url,
@@ -112,11 +116,11 @@ async function listOpenMrs(
   pat: string,
   apiBase: string,
   webOrigin: string,
-  budget: ReviewBudget,
+  run: ReviewPassRun,
 ): Promise<GitlabOpenMr[] | null> {
-  if (!(await budget.take())) return null;
+  if (!(await run.budget.take())) return null;
   const url = `${apiBase}/merge_requests?scope=created_by_me&state=opened&order_by=updated_at&sort=desc&per_page=${String(GITLAB_OPEN_MR_LIMIT)}`;
-  const page = await fetchGitlabPage(ctx, pat, url);
+  const page = await fetchGitlabPage(ctx, pat, url, run.signal);
   const listed = newestFirst(page.items.map(parseListedMr).filter((m) => m !== undefined));
   const now = Date.now();
   ctx.writeBatch(() => {
@@ -147,7 +151,7 @@ async function listOpenMrs(
 
 /**
  * Fetches and writes one merge request's verdicts and discussion notes; reconciles them when every fetch
- * completed. Returns whether they did (the caller then stamps its `fetchedAtMs`).
+ * completed.
  */
 async function passOneMr(
   ctx: SyncContext,
@@ -155,15 +159,15 @@ async function passOneMr(
   apiBase: string,
   webOrigin: string,
   mr: GitlabMr,
-  budget: ReviewBudget,
-): Promise<boolean> {
+  run: ReviewPassRun,
+): Promise<void> {
   const base = `${apiBase}/projects/${encodeURIComponent(mr.path)}/merge_requests/${String(mr.iid)}`;
   let reviewersMissing = false;
   const pages = (path: string, onNotFound?: () => void): Promise<Fetched> =>
     fetchPagesSameOrigin(
       `${base}/${path}?per_page=${String(PAGE_SIZE)}`,
-      (url) => fetchGitlabPage(ctx, pat, url, onNotFound),
-      budget,
+      (url) => fetchGitlabPage(ctx, pat, url, run.signal, onNotFound),
+      run.budget,
       REVIEW_PASS_LIMITS.pagesPerEndpoint,
     );
   const reviewers = await pages("reviewers", () => {
@@ -190,7 +194,6 @@ async function passOneMr(
       );
     }
   });
-  return complete;
 }
 
 export type GitlabReviewPassInput = {
@@ -201,6 +204,8 @@ export type GitlabReviewPassInput = {
   readonly storedOpenMrs: readonly GitlabOpenMr[] | undefined;
   readonly prevReviewsAt: number | null;
   readonly intervalMs: number;
+  /** The pass deadline; default `REVIEW_PASS_DEADLINE_MS` (tests shorten it). */
+  readonly deadlineMs?: number;
 };
 
 export type GitlabReviewPassResult = {
@@ -227,45 +232,22 @@ export async function runGitlabReviewPass(
   }
   let openMrs = stored;
   const stamped = new Map<string, number>();
-  let spent = 0;
-  await runReviewPassIsolated(SERVICE_ID, ctx.logger, async () => {
+  const { spent } = await runReviewPass(SERVICE_ID, ctx, input.deadlineMs, async (run) => {
     // Everything that can throw runs inside the isolation: a limiter or an index read that throws ends the
     // pass, never the tick.
-    const budget = trackingBudget(createReviewBudget(SERVICE_ID, ctx.rateLimiter));
-    try {
-      const listed = await listOpenMrs(ctx, input.pat, input.apiBase, input.webOrigin, budget);
-      if (listed === null) return;
-      const fetched = new Map((stored ?? []).map((m) => [keyOf(m), m.fetchedAtMs]));
-      openMrs = listed.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
-      for (const mr of reviewPassOrder(openMrs)) {
-        try {
-          const complete = await passOneMr(
-            ctx,
-            input.pat,
-            input.apiBase,
-            input.webOrigin,
-            mr,
-            budget,
-          ); // NOSONAR S9382: one budget, spent in order
-          if (complete) stamped.set(keyOf(mr), Date.now());
-        } catch (err) {
-          // A rate limit or a revoked token ends the pass; any other failure skips this merge request
-          // (it is not reconciled) so one bad project cannot starve the rest.
-          if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
-          ctx.logger.warn(
-            {
-              service: SERVICE_ID,
-              reviewPass: "mr_skipped",
-              err: err instanceof Error ? err.message : "unknown",
-            },
-            "review pass skipped one merge request",
-          );
-        }
-        if (budget.dry) break;
-      }
-    } finally {
-      spent = budget.spent;
-    }
+    const listed = await listOpenMrs(ctx, input.pat, input.apiBase, input.webOrigin, run);
+    if (listed === null) return;
+    const fetched = new Map((stored ?? []).map((m) => [keyOf(m), m.fetchedAtMs]));
+    openMrs = listed.map((m) => ({ ...m, fetchedAtMs: fetched.get(keyOf(m)) ?? null }));
+    await runRotatingPass({
+      service: SERVICE_ID,
+      logger: ctx.logger,
+      run,
+      prs: reviewPassOrder(openMrs),
+      unit: "mr",
+      visit: (mr) => passOneMr(ctx, input.pat, input.apiBase, input.webOrigin, mr, run),
+      stamp: (mr, at) => stamped.set(keyOf(mr), at),
+    });
   });
   return {
     reviewsAt: spent > 0 ? now : input.prevReviewsAt,

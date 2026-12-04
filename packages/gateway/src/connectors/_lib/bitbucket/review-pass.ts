@@ -1,7 +1,6 @@
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../../../sync/types.ts";
 import { asRecord, numberField, stringField } from "../../unknown-record.ts";
 import {
-  createReviewBudget,
   fetchPagesSameOrigin,
   fetchReviewJson,
   fetchReviewPage,
@@ -9,10 +8,11 @@ import {
   REVIEW_PASS_LIMITS,
   type ReviewBudget,
   type ReviewPageSpec,
+  ReviewPassDeadlineError,
   reconcileChildren,
   reviewPassOrder,
-  runReviewPassIsolated,
-  trackingBudget,
+  runReviewPass,
+  runRotatingPass,
 } from "../review-pass.ts";
 import { snapshotDue } from "../work-snapshot-run.ts";
 import {
@@ -40,8 +40,10 @@ import {
  * - **Cadence:** once per snapshot interval, on the cursor's own `reviewsAt`.
  * - **Budget:** `tryAcquire` only, through the shared budget; every request a `GET` with
  *   `redirect: "manual"`, `next` links followed only on the API's own origin. A 429 goes through the shared
- *   fetcher (limiter penalty and `RateLimitError`), not the main sync's plain-`Error` path. Any error ends
- *   the pass, never the sync tick.
+ *   fetcher (limiter penalty and `RateLimitError`), not the main sync's plain-`Error` path. A whole-pass
+ *   deadline bounds it too. Any error ends the pass, never the sync tick.
+ * - **Rotation:** `runRotatingPass` stamps each visited pull request's `fetchedAtMs` unless a budget stop
+ *   cut it short, so a page-capped one rotates instead of starving the rest.
  * - **Reconciliation:** only for a pull request whose detail and comments all completed untruncated.
  */
 
@@ -63,8 +65,9 @@ const valuesOf = (parsed: unknown): unknown[] | undefined => {
 };
 
 /** Page spec for Bitbucket: `{ values, next }` envelopes; errors carry the label and status only. */
-function pageSpec(auth: string): ReviewPageSpec {
+function pageSpec(auth: string, signal: AbortSignal): ReviewPageSpec {
   return {
+    signal,
     label: "Bitbucket review pass",
     service: SERVICE_ID,
     headers: { Authorization: auth, Accept: "application/json" },
@@ -137,8 +140,15 @@ async function listOpenPrs(
         if (listed !== undefined) all.push(listed);
       }
     } catch (err) {
-      // A rate limit or a revoked credential ends the pass; one unlistable workspace does not.
-      if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
+      // A rate limit, a revoked credential or the pass deadline ends the pass; one unlistable workspace
+      // does not.
+      if (
+        err instanceof RateLimitError ||
+        err instanceof UnauthenticatedError ||
+        err instanceof ReviewPassDeadlineError
+      ) {
+        throw err;
+      }
       ctx.logger.warn(
         {
           service: SERVICE_ID,
@@ -164,17 +174,14 @@ const prPath = (pr: BitbucketPr): string => {
 
 type Fetched = { items: Record<string, unknown>[]; complete: boolean };
 
-/**
- * Fetches and writes one pull request's verdicts and comments; reconciles them when every fetch completed.
- * Returns whether they did (the caller then stamps its `fetchedAtMs`).
- */
+/** Fetches and writes one pull request's verdicts and comments; reconciles them when every fetch completed. */
 async function passOnePr(
   ctx: SyncContext,
   spec: ReviewPageSpec,
   pr: BitbucketPr,
   budget: ReviewBudget,
-): Promise<boolean> {
-  if (!(await budget.take())) return false;
+): Promise<void> {
+  if (!(await budget.take())) return;
   const detail = asRecord((await fetchReviewJson(ctx, spec, prPath(pr)))?.parsed);
   if (detail === undefined) throw new TypeError("Bitbucket review pass: not an object");
   const participants = Array.isArray(detail["participants"])
@@ -201,7 +208,6 @@ async function passOnePr(
     }
     if (comments.complete) reconcileChildren(ctx, bitbucketPrItemId(pr), kept, CHILD_TYPES);
   });
-  return comments.complete;
 }
 
 export type BitbucketReviewPassInput = {
@@ -211,6 +217,8 @@ export type BitbucketReviewPassInput = {
   readonly workspaces: readonly string[];
   readonly stored: BitbucketReviewCursor;
   readonly intervalMs: number;
+  /** The pass deadline; default `REVIEW_PASS_DEADLINE_MS` (tests shorten it). */
+  readonly deadlineMs?: number;
 };
 
 const keyOf = (p: { repo: string; id: number }): string => `${p.repo}#${String(p.id)}`;
@@ -234,42 +242,26 @@ export async function runBitbucketReviewPass(
     return next;
   }
   const stamped = new Map<string, number>();
-  let spent = 0;
-  await runReviewPassIsolated(SERVICE_ID, ctx.logger, async () => {
+  const { spent } = await runReviewPass(SERVICE_ID, ctx, input.deadlineMs, async (run) => {
     // Everything that can throw runs inside the isolation: a limiter or an index read that throws ends the
     // pass, never the tick.
-    const budget = trackingBudget(createReviewBudget(SERVICE_ID, ctx.rateLimiter));
-    try {
-      const spec = pageSpec(input.auth);
-      const uuid = await ownerUuid(ctx, spec, input.stored.ownerUuid, budget);
-      if (uuid === null) return;
-      next.ownerUuid = uuid;
-      const listed = await listOpenPrs(ctx, spec, uuid, workspaces, budget);
-      if (listed === null) return;
-      const fetched = new Map((input.stored.openPrs ?? []).map((p) => [keyOf(p), p.fetchedAtMs]));
-      next.openPrs = listed.map((p) => ({ ...p, fetchedAtMs: fetched.get(keyOf(p)) ?? null }));
-      for (const open of reviewPassOrder(next.openPrs)) {
-        try {
-          const complete = await passOnePr(ctx, spec, { repo: open.repo, id: open.id }, budget); // NOSONAR S9382: one budget, spent in order
-          if (complete) stamped.set(keyOf(open), Date.now());
-        } catch (err) {
-          // A rate limit or a revoked credential ends the pass; any other failure skips this pull request
-          // (it is not reconciled) so one bad repository cannot starve the rest.
-          if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
-          ctx.logger.warn(
-            {
-              service: SERVICE_ID,
-              reviewPass: "pr_skipped",
-              err: err instanceof Error ? err.message : "unknown",
-            },
-            "review pass skipped one pull request",
-          );
-        }
-        if (budget.dry) break;
-      }
-    } finally {
-      spent = budget.spent;
-    }
+    const spec = pageSpec(input.auth, run.signal);
+    const uuid = await ownerUuid(ctx, spec, input.stored.ownerUuid, run.budget);
+    if (uuid === null) return;
+    next.ownerUuid = uuid;
+    const listed = await listOpenPrs(ctx, spec, uuid, workspaces, run.budget);
+    if (listed === null) return;
+    const fetched = new Map((input.stored.openPrs ?? []).map((p) => [keyOf(p), p.fetchedAtMs]));
+    next.openPrs = listed.map((p) => ({ ...p, fetchedAtMs: fetched.get(keyOf(p)) ?? null }));
+    await runRotatingPass({
+      service: SERVICE_ID,
+      logger: ctx.logger,
+      run,
+      prs: reviewPassOrder(next.openPrs),
+      unit: "pr",
+      visit: (open) => passOnePr(ctx, spec, { repo: open.repo, id: open.id }, run.budget),
+      stamp: (open, at) => stamped.set(keyOf(open), at),
+    });
   });
   if (spent > 0) next.reviewsAt = now;
   if (next.openPrs !== undefined) {

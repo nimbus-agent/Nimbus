@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
 import { createGithubSyncable } from "../../github-sync.ts";
 import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
 import {
@@ -8,11 +7,13 @@ import {
   ENSURE_MCP,
   h,
   installStubbedFetch,
+  json,
   PREFIX,
+  perPassLimiter,
   prHit,
   reviewCalls,
   route,
-  setup,
+  setupPassOnly,
   withCursor,
 } from "./__fixtures__/review-pass-harness.ts";
 
@@ -24,37 +25,17 @@ import {
 
 installStubbedFetch();
 
-/** A limiter that grants `n` `tryAcquire` tokens per pass (`grant` refills), and never blocks `acquire`. */
-function perPassLimiter(): ProviderRateLimiter & { grant(n: number): void } {
-  const l = new ProviderRateLimiter() as ProviderRateLimiter & { grant(n: number): void };
-  let left = 0;
-  l.acquire = async () => {};
-  l.tryAcquire = async () => {
-    if (left <= 0) return false;
-    left -= 1;
-    return true;
-  };
-  l.grant = (n) => {
-    left = n;
-  };
-  return l;
-}
-
-/**
- * `setup` with the GitHub side passes (PR detail enrichment, PR changed files) given no candidates: they run
- * before the review pass on every tick and would spend the per-pass tokens these tests count.
- */
-function setupPassOnly(limiter: ProviderRateLimiter) {
-  const s = setup(limiter);
-  s.ctx.prEnrichCandidates = () => [];
-  s.ctx.prFileCandidates = () => [];
-  return s;
-}
-
 /** The pull-request numbers the pass asked about, in first-request order. */
 const coveredPrs = (): number[] => [
   ...new Set(reviewCalls().map((c) => Number(/\/(\d+)\/(reviews|comments)/.exec(c.url)?.[1]))),
 ];
+
+/** A page whose `next` link always points at another page on the same origin. */
+const endless = (url: string): Response => {
+  const u = new URL(url);
+  u.searchParams.set("page", String(Number(u.searchParams.get("page") ?? "1") + 1));
+  return json([], { link: `<${u.toString()}>; rel="next"` });
+};
 
 const openPrsOf = (raw: string | null): unknown =>
   decodeNimbusJsonCursorObject(raw, PREFIX)?.["openPrs"];
@@ -113,29 +94,25 @@ describe("review pass rotation", () => {
     expect(coveredPrs()[0]).toBe(8);
   });
 
-  test("a PR's fetchedAtMs is stamped only by a complete fetch", async () => {
+  test("a page-capped PR is stamped, so the next PR still gets its turn on the next pass", async () => {
     const limiter = perPassLimiter();
     const { ctx } = setupPassOnly(limiter);
-    route([prHit(9)], {
-      convo: (_n, url) =>
-        new Response("[]", {
-          status: 200,
-          headers: {
-            link: `<${new URL(url).origin}/repos/o/r/issues/9/comments?page=2>; rel="next"`,
-          },
-        }),
+    // PR 9 (newest) can never complete: every endpoint pages past the 5-page cap, 15 requests a pass.
+    route([prHit(9, "2026-11-03T00:00:00Z"), prHit(8)], {
+      reviews: (n, url) => (n === 9 ? endless(url) : json([])),
+      inline: (n, url) => (n === 9 ? endless(url) : json([])),
+      convo: (n, url) => (n === 9 ? endless(url) : json([])),
     });
-    limiter.grant(100);
+    limiter.grant(15);
     const r1 = await createGithubSyncable(ENSURE_MCP).sync(ctx, cursor());
-    expect(openPrsOf(r1.cursor)).toEqual([["o/r", 9, Date.parse("2026-11-02T00:00:00Z"), null]]);
-    route([prHit(9)]);
-    limiter.grant(100);
-    const r2 = await createGithubSyncable(ENSURE_MCP).sync(
-      ctx,
-      withCursor(r1.cursor, { reviewsAt: null }),
-    );
-    const t = (openPrsOf(r2.cursor) as unknown[][])[0]?.[3];
-    expect(typeof t).toBe("number");
+    expect(coveredPrs()).toEqual([9]);
+    const t9 = (openPrsOf(r1.cursor) as unknown[][]).find((t) => t[1] === 9)?.[3];
+    expect(typeof t9).toBe("number");
+
+    h.calls = [];
+    limiter.grant(15);
+    await createGithubSyncable(ENSURE_MCP).sync(ctx, withCursor(r1.cursor, { reviewsAt: null }));
+    expect(coveredPrs()[0]).toBe(8);
   });
 
   test("an old cursor's three-element tuples still decode, and a bad fetchedAtMs counts as never fetched", async () => {
