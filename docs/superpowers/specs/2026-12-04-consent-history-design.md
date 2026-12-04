@@ -198,6 +198,8 @@ Entries are ordered by `auditId` descending. A client pages by passing `nextCurs
 
 One fixed statement, run through a cached `db.query`:
 
+> Implementation note: the code uses two statement variants (`consentHistorySql(withDecision)`) to keep `idx_audit_log_decision` usable: the literal `IN` term must stay as written, and a decision filter is an extra `AND hitl_status = ?` rather than the `(? IS NULL OR ...)` form below.
+
 ```sql
 SELECT id, action_type, hitl_status, timestamp,
        CASE WHEN json_valid(action_json)

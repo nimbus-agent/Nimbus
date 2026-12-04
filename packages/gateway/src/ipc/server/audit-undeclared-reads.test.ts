@@ -12,7 +12,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSeededInMemoryDb } from "../../../test/helpers/migrated-db-seed.ts";
@@ -148,5 +148,14 @@ describe("I63 step 1: audit.list through the real IPC server", () => {
       ["audit.list", UNDECLARED_AUDIT_READ_WARNING("audit.list")],
       ["audit.toolCalls", UNDECLARED_AUDIT_READ_WARNING("audit.toolCalls")],
     ]);
+  });
+
+  test("a note for a connection that is no longer a live session is a no-op (source pin)", () => {
+    // A request in flight when its socket closes can reach `note()` after `forget()`; without the
+    // liveness check it would re-create a Set for a dead clientId and the tracker would leak.
+    const src = readFileSync(new URL("./server.ts", import.meta.url), "utf8");
+    expect(src).toMatch(
+      /noteUndeclaredAuditRead:[^\n]*\n\s*sessions\.has\(clientId\) \? undeclaredAuditReads\.note\(clientId, method\) : undefined/,
+    );
   });
 });

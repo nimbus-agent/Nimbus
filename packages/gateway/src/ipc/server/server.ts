@@ -142,8 +142,9 @@ export function createIpcServer(
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),
+    // A request in flight when its socket closes must not re-create state for a forgotten client.
     noteUndeclaredAuditRead: (clientId: string, method: string) =>
-      undeclaredAuditReads.note(clientId, method),
+      sessions.has(clientId) ? undeclaredAuditReads.note(clientId, method) : undefined,
   };
 
   function attachSession(write: SessionWrite): ClientSession {
