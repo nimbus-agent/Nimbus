@@ -49,12 +49,10 @@ function defaultClearTimer(handle: unknown): void {
 
 /** The two committed-state reads: newest row id (0 when empty) and `COUNT(*)`. */
 export function readEgressHeadTick(db: Database): EgressHeadTick {
-  const head = db.query(`SELECT id FROM egress_ledger ORDER BY id DESC LIMIT 1`).get() as
-    | { id: number }
-    | null
-    | undefined;
-  const count = db.query(`SELECT COUNT(*) AS n FROM egress_ledger`).get() as { n: number } | null;
-  return { headId: head?.id ?? 0, rowCount: count?.n ?? 0 };
+  const row = db
+    .query(`SELECT COALESCE(MAX(id), 0) AS headId, COUNT(*) AS rowCount FROM egress_ledger`)
+    .get() as EgressHeadTick;
+  return { headId: row.headId, rowCount: row.rowCount };
 }
 
 function arm(f: BoundFeed): void {

@@ -177,14 +177,19 @@ describe("egress feed", () => {
   test("a failing append (malformed head hash) gives no tick", () => {
     appendEgressEntry(db, entry());
     bind();
-    db.run(`DROP TRIGGER IF EXISTS egress_ledger_no_update`);
-    try {
-      db.run(`UPDATE egress_ledger SET row_hash = 'bad'`);
-    } catch {
-      // an immutability trigger may refuse; then this case cannot be staged
-    }
+    db.run(`UPDATE egress_ledger SET row_hash = 'bad'`);
     expect(() => appendEgressEntry(db, entry({ timestamp: 101 }))).toThrow();
     expect(timers.armed).toHaveLength(0);
+  });
+
+  test("an append whose INSERT fails gives no tick", () => {
+    bind();
+    db.run(
+      `CREATE TEMP TRIGGER feed_test_refuse BEFORE INSERT ON egress_ledger BEGIN SELECT RAISE(ABORT, 'refused'); END`,
+    );
+    expect(() => appendEgressEntry(db, entry())).toThrow("refused");
+    expect(timers.armed).toHaveLength(0);
+    expect(ticks).toHaveLength(0);
   });
 
   test("a flush that finds the database in a transaction re-arms and does not read", () => {
@@ -245,7 +250,7 @@ describe("egress feed", () => {
     expect(second).toEqual([{ headId: 3, rowCount: 3 }]);
   });
 
-  test("the default timer is real and unref'd", async () => {
+  test("the default timer fires a tick", async () => {
     unbind = bindEgressFeed(db, (t) => ticks.push(t), { coalesceMs: 5 });
     appendEgressEntry(db, entry());
     await new Promise((r) => setTimeout(r, 40));
@@ -253,11 +258,26 @@ describe("egress feed", () => {
   });
 
   test("the tick's keys are exactly headId and rowCount", () => {
-    expect(Object.keys(readEgressHeadTick(db)).sort((a, b) => a.localeCompare(b))).toEqual([
-      "headId",
-      "rowCount",
-    ]);
+    expect(new Set(Object.keys(readEgressHeadTick(db)))).toEqual(new Set(["headId", "rowCount"]));
     expect(readEgressHeadTick(db)).toEqual({ headId: 0, rowCount: 0 });
+  });
+
+  test("an emitted tick carries the keys and no value of the appended row", () => {
+    bind();
+    appendEgressEntry(
+      db,
+      entry({ timestamp: 987654321, sourceId: "777", payloadSummary: "424242" }),
+    );
+    timers.fire();
+    const tick = ticks[0];
+    expect(new Set(Object.keys(tick ?? {}))).toEqual(new Set(["headId", "rowCount"]));
+    const row = db.query(`SELECT * FROM egress_ledger`).get() as Record<string, unknown>;
+    const values = Object.values(tick ?? {});
+    for (const [col, v] of Object.entries(row)) {
+      if (col === "id") continue;
+      expect(values).not.toContain(v);
+    }
+    expect(values).toContain(row["id"]);
   });
 
   test("the hook does no database work", () => {
