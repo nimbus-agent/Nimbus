@@ -182,7 +182,7 @@ broadcast as `watcher.fired` on the `gateway.event` envelope.
 
 ### `index.*` — Read-only index queries (plus CLI-only reembed)
 
-Read methods are available to LAN peers without `grant-write` and never mutate data. The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
+Read methods never mutate data. The LAN allowlist admits them (I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
 
 | Method | Type | Description |
 |---|---|---|
@@ -208,7 +208,7 @@ Read methods are available to LAN peers without `grant-write` and never mutate d
 
 ### `status.*` — Health and diagnostics (read-only)
 
-Available to LAN peers. Never mutates data.
+Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
 
 | Method | Type | Description |
 |---|---|---|
@@ -280,7 +280,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ---
 
-### `diag.*` — Diagnostics (read-only, available to LAN peers)
+### `diag.*` — Diagnostics (read-only; not reachable from a paired LAN peer, which dispatches only federation methods)
 
 | Method | Type | Description |
 |---|---|---|
