@@ -6,10 +6,12 @@ import type { LocalIndex } from "../index/local-index.ts";
 import { TOOL_CALL_LOG_V29_SCHEMA_SQL } from "../index/tool-call-log-v29-sql.ts";
 import { TOOL_CALL_PARAMS_V42_SQL } from "../index/tool-call-params-v42-sql.ts";
 import { AuditRpcError, dispatchAuditRpc } from "./audit-rpc.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
-function indexCtxFromDb(db: Database): { index: LocalIndex } {
+function indexCtxFromDb(db: Database): { index: LocalIndex; callerKind: ClientKind } {
   return {
     index: { getDatabase: () => db } as unknown as LocalIndex,
+    callerKind: "cli",
   };
 }
 

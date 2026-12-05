@@ -120,12 +120,11 @@ function harness(
     consentImpl: consentFor(answer),
     startedAtMs: Date.now(),
     streamRegistry: createStreamRegistry(),
-    broadcastNotification: (method, params) => {
-      broadcasts.push({ method, params });
-    },
+    broadcastNotification: (method, params) => void broadcasts.push({ method, params }),
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
   return { ctx, broadcasts };
 }

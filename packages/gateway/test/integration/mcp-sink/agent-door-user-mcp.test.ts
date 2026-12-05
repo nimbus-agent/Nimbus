@@ -139,9 +139,7 @@ function door() {
     listServerTools: async () => undefined,
     listUserMcpDefinitions: listUserMcp,
     tribalKbConfig: () => undefined,
-    userMcpPolicy: {
-      userMcpModelAccessAllowed: () => isUserMcpModelAccessEnabled(enforced()),
-    },
+    userMcpPolicy: { userMcpModelAccessAllowed: () => isUserMcpModelAccessEnabled(enforced()) },
     isServiceConfigured: createProposableServiceConfigured({
       vault: createMockVault(),
       isUserMcpRegistered: (id) => getUserMcpConnector(db, id) !== null,
@@ -276,6 +274,7 @@ function serverCtx(): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: (id: string) => kinds[id] ?? "unknown",
+    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

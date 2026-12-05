@@ -47,6 +47,7 @@ function makeCtx(fleetRpcCtx?: FleetRpcCtx): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 

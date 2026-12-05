@@ -14,6 +14,7 @@ import {
   ITEM_PARENT_V113_SQL,
 } from "../item-parent-v113-sql.ts";
 import { LAN_PEER_PROTO_V95_SQL } from "../lan-peer-proto-v95-sql.ts";
+import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
 import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
 import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
 import { USER_MCP_WRITE_V98_SQL } from "../user-mcp-write-v98-sql.ts";
@@ -175,5 +176,22 @@ export function migrateIndexedV112ToV113(db: Database, now: number): void {
     for (const sql of ITEM_PARENT_V113_SQL) dbExec(db, sql);
     dbExec(db, "PRAGMA user_version = 113");
     recordMigration(db, 113, ITEM_PARENT_V113_DESCRIPTION, now);
+  })();
+}
+
+function llmModelsSyncStateHasContextWindowColumn(db: Database): boolean {
+  const cols = db.query("PRAGMA table_info(sync_state)").all() as Array<{ name: string }>;
+  return cols.some((c) => c.name === "context_window_tokens");
+}
+
+/** V16 - `llm_models` and `sync_state.context_window_tokens` (moved here from `runner.ts`, unchanged). */
+export function migrateIndexedV15ToV16(db: Database, now: number): void {
+  db.transaction(() => {
+    dbExec(db, LLM_MODELS_V16_SQL);
+    if (!llmModelsSyncStateHasContextWindowColumn(db)) {
+      dbExec(db, LLM_CONTEXT_WINDOW_V16_ALTER_SQL.trim());
+    }
+    dbExec(db, "PRAGMA user_version = 16");
+    recordMigration(db, 16, "llm_models table + sync_state.context_window_tokens", now);
   })();
 }

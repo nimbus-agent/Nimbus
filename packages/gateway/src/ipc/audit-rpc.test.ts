@@ -39,7 +39,14 @@ describe("dispatchAuditRpc", () => {
   });
 
   test("audit.exportAll returns every row with chain fields", async () => {
-    const out = await dispatchAuditRpc("audit.exportAll", {}, { index: seededIndex() });
+    const out = await dispatchAuditRpc(
+      "audit.exportAll",
+      {},
+      {
+        index: seededIndex(),
+        callerKind: "cli",
+      },
+    );
     expect(out.kind).toBe("hit");
     if (out.kind === "hit") {
       const rows = out.value as Array<{ rowHash: string; prevHash: string }>;
@@ -85,8 +92,11 @@ describe("audit.getSummary", () => {
 describe("audit.export alias", () => {
   test("audit.export returns same shape as audit.exportAll", async () => {
     const idx = seededIndex();
-    const r1 = await dispatchAuditRpc("audit.exportAll", null, { index: seededIndex() });
-    const r2 = await dispatchAuditRpc("audit.export", null, { index: idx });
+    const r1 = await dispatchAuditRpc("audit.exportAll", null, {
+      index: seededIndex(),
+      callerKind: "cli",
+    });
+    const r2 = await dispatchAuditRpc("audit.export", null, { index: idx, callerKind: "cli" });
     expect(r1.kind).toBe("hit");
     expect(r2.kind).toBe("hit");
     const rows1 = (r1 as { kind: "hit"; value: unknown }).value as Array<{ rowHash: string }>;
@@ -233,5 +243,53 @@ describe("Phase 10 IC4: audit.replay", () => {
       { index: undefined, callerKind: "ui" },
     ).catch((e: unknown) => e);
     expect((err as AuditRpcError).rpcCode).toBe(-32603);
+  });
+});
+
+describe("audit.list (moved from the server's switch arm into dispatchAuditRpc)", () => {
+  test("audit.list keeps its limit handling for an owner kind: a non-number is 100, a number is floored and clamped to 1..1000, and no index answers []", async () => {
+    const limits: number[] = [];
+    const index = {
+      listAudit: (limit: number) => {
+        limits.push(limit);
+        return [{ id: limit }];
+      },
+    } as unknown as LocalIndex;
+    const cases: Array<[unknown, number]> = [
+      [undefined, 100],
+      [null, 100],
+      [{}, 100],
+      [{ limit: "many" }, 100],
+      [{ limit: Number.NaN }, 100],
+      [{ limit: Number.POSITIVE_INFINITY }, 100],
+      [{ limit: 5.9 }, 5],
+      [{ limit: 0 }, 1],
+      [{ limit: -3 }, 1],
+      [{ limit: 9999 }, 1000],
+      [{ limit: 1000 }, 1000],
+    ];
+    for (const [params, want] of cases) {
+      const out = await dispatchAuditRpc("audit.list", params, { index, callerKind: "cli" });
+      expect(out).toEqual({ kind: "hit", value: [{ id: want }] });
+    }
+    expect(limits).toEqual(cases.map(([, want]) => want));
+    const none = await dispatchAuditRpc(
+      "audit.list",
+      { limit: 5 },
+      { index: undefined, callerKind: "ui" },
+    );
+    expect(none).toEqual({ kind: "hit", value: [] });
+  });
+
+  test("audit.list returns the real rows newest first for an editor", async () => {
+    const idx = seededIndex();
+    idx.recordAudit({ actionType: "y", hitlStatus: "rejected", actionJson: "{}", timestamp: 2 });
+    const out = await dispatchAuditRpc(
+      "audit.list",
+      { limit: 10 },
+      { index: idx, callerKind: "editor" },
+    );
+    const rows = (out as { kind: "hit"; value: Array<{ actionType: string }> }).value;
+    expect(rows.map((r) => r.actionType)).toEqual(["y", "x"]);
   });
 });

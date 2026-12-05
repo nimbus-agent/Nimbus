@@ -113,6 +113,7 @@ function serverCtx(
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: (id: string) => kinds[id] ?? "unknown",
+    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 
@@ -1731,9 +1732,7 @@ describe("B3 act door: the KB-target and KB-child refusals at submit and at acce
     (
       db
         .query("SELECT COUNT(*) AS n FROM audit_log WHERE action_type = 'capture.submit'")
-        .get() as {
-        n: number;
-      }
+        .get() as { n: number }
     ).n;
 
   const REFUSED = { code: "ERR_CAPTURE_ACTION_REFUSED" };

@@ -211,6 +211,7 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
       getAgentInvokeHandler: () => undefined,
       getWorkflowRunHandler: () => undefined,
       getClientKind: () => "unknown",
+      noteUndeclaredAuditRead: () => {},
       // `as unknown as ServerCtx`, not `any`: tryDispatchDemoRpc reads only `ctx.options`, never
       // the class-typed `localIndex` field beyond `.getDatabase()`, so a hand-built fake is safe.
     } as unknown as ServerCtx;

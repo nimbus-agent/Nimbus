@@ -290,6 +290,7 @@ describe("I63 — a declared editor connection is served owner reads and refused
       const ctx = {
         options: { localIndex: { getDatabase: () => db } },
         getClientKind: () => kind,
+        noteUndeclaredAuditRead: () => {},
       } as unknown as ServerCtx;
       return (await tryDispatchOncallNowRpc(ctx, "oncall.handoff", {}, "c1")) as {
         status: string;

@@ -103,6 +103,7 @@ function makeCtx(overrides: Partial<CreateIpcServerOptions> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 
@@ -425,11 +426,10 @@ describe("an unserved verb inside a namespace is declined, not answered", () => 
 
   test("filesystem.* declines an unknown verb and writes no registered-roots file", async () => {
     const configDir = tempDir("disp-miss-fs-");
-    expect(
-      await tryDispatchFilesystemRpc(makeCtx({ configDir }), "filesystem.notAVerb", {
-        path: configDir,
-      }),
-    ).toBe(phase4RpcSkipped);
+    const out = await tryDispatchFilesystemRpc(makeCtx({ configDir }), "filesystem.notAVerb", {
+      path: configDir,
+    });
+    expect(out).toBe(phase4RpcSkipped);
     // The config dir starts empty (mkdtemp); a miss that wrote anything there would show up here.
     expect(readdirSync(configDir)).toEqual([]);
   });

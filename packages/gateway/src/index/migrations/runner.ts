@@ -15,6 +15,10 @@ import {
 } from "../agent-door-v97-sql.ts";
 import { API_ENDPOINT_V25_SCHEMA_SQL } from "../api-endpoint-v25-sql.ts";
 import { AUDIT_CHAIN_V18_SCHEMA_SQL } from "../audit-chain-v18-sql.ts";
+import {
+  AUDIT_DECISION_V114_DESCRIPTION,
+  AUDIT_DECISION_V114_SQL,
+} from "../audit-decision-v114-sql.ts";
 import { AUDIT_SESSION_V24_SCHEMA_SQL } from "../audit-session-v24-sql.ts";
 import { BODY_STORE_V48_SQL, ITEM_FTS_UPDATE_TRIGGER_SQL } from "../body-store-v48-sql.ts";
 import { BRIEFING_V93_SQL } from "../briefing-v93-sql.ts";
@@ -84,7 +88,6 @@ import { INCIDENT_RUNBOOK_V104_SQL } from "../incident-runbook-v104-sql.ts";
 import { ITEM_HISTORY_V94_SQL } from "../item-history-v94-sql.ts";
 import { KNOWN_NAMESPACES_V38_SQL } from "../known-namespaces-v38-sql.ts";
 import { LAN_PEERS_V19_SQL } from "../lan-peers-v19-sql.ts";
-import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
 import { LLM_TASK_DEFAULTS_V20_SQL } from "../llm-task-defaults-v20-sql.ts";
 import { MEDIA_GRANT_V59_SQL } from "../media-grant-v59-sql.ts";
 import { MEDIA_PASS_V58_SQL } from "../media-pass-v58-sql.ts";
@@ -147,6 +150,7 @@ import { WORKFLOW_V9_MIGRATION_SQL } from "../workflow-v9-sql.ts";
 import {
   migrateIndexedV3ToV4,
   migrateIndexedV4ToV5,
+  migrateIndexedV15ToV16,
   migrateIndexedV94ToV95,
   migrateIndexedV97ToV98,
   migrateIndexedV98ToV99,
@@ -304,22 +308,6 @@ function migrateIndexedV9ToV10(db: Database, now: number): void {
     );
     dbExec(db, "PRAGMA user_version = 10");
     recordMigration(db, 10, "extension + session_memory", now);
-  })();
-}
-
-function llmModelsSyncStateHasContextWindowColumn(db: Database): boolean {
-  const cols = db.query("PRAGMA table_info(sync_state)").all() as Array<{ name: string }>;
-  return cols.some((c) => c.name === "context_window_tokens");
-}
-
-function migrateIndexedV15ToV16(db: Database, now: number): void {
-  db.transaction(() => {
-    dbExec(db, LLM_MODELS_V16_SQL);
-    if (!llmModelsSyncStateHasContextWindowColumn(db)) {
-      dbExec(db, LLM_CONTEXT_WINDOW_V16_ALTER_SQL.trim());
-    }
-    dbExec(db, "PRAGMA user_version = 16");
-    recordMigration(db, 16, "llm_models table + sync_state.context_window_tokens", now);
   })();
 }
 
@@ -803,6 +791,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
   simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
   { fromVersion: 112, toVersion: 113, apply: migrateIndexedV112ToV113 },
+  simpleStep(113, 114, AUDIT_DECISION_V114_DESCRIPTION, AUDIT_DECISION_V114_SQL),
 ];
 
 export { RESOLVE_KEY_BACKFILL_CHUNK };
