@@ -296,16 +296,24 @@ describe("vectorSearchChunks — optional filters", () => {
     expect(hits).toHaveLength(0);
   });
 
-  test.skipIf(!VEC_AVAILABLE)("since filter — since=0 is treated as no filter", () => {
+  test.skipIf(!VEC_AVAILABLE)("since filter — since=0 is a bound, not 'no filter'", () => {
     const db = freshDb();
-    const now = Date.now();
     insertItem(db, {
       id: "i:1",
       service: "github",
       type: "issue",
-      modifiedAt: now - 100_000,
+      modifiedAt: 1000,
       chunkText: "old item",
       rowid: 1,
+      model: "openai:text-embedding-3-small",
+    });
+    insertItem(db, {
+      id: "i:pre1970",
+      service: "github",
+      type: "issue",
+      modifiedAt: -86_400_000,
+      chunkText: "pre-1970 item",
+      rowid: 2,
       model: "openai:text-embedding-3-small",
     });
     const v = new Float32Array(1536);
@@ -316,34 +324,26 @@ describe("vectorSearchChunks — optional filters", () => {
       limit: 10,
       since: 0,
     });
-    // since=0 → no filter applied (since > 0 is false) → item is returned
-    expect(hits).toHaveLength(1);
-    expect(hits[0]?.itemId).toBe("i:1");
+    // modified_at >= 0 admits the recent item and excludes the negative (pre-1970) one.
+    expect(hits.map((h) => h.itemId)).toEqual(["i:1"]);
   });
 
-  test.skipIf(!VEC_AVAILABLE)("since filter — negative since is treated as no filter", () => {
+  test.skipIf(!VEC_AVAILABLE)("since filter — a negative since is a bound too", () => {
     const db = freshDb();
-    const now = Date.now();
     insertItem(db, {
       id: "i:neg",
       service: "github",
       type: "issue",
-      modifiedAt: now - 100_000,
+      modifiedAt: -100_000,
       chunkText: "old item",
       rowid: 1,
       model: "openai:text-embedding-3-small",
     });
     const v = new Float32Array(1536);
     v[0] = 1;
-    const hits = vectorSearchChunks(db, {
-      queryEmbedding: v,
-      model: "openai:text-embedding-3-small",
-      limit: 10,
-      since: -1,
-    });
-    // since=-1 → since > 0 is false → no filter applied → item returned
-    expect(hits).toHaveLength(1);
-    expect(hits[0]?.itemId).toBe("i:neg");
+    const opts = { queryEmbedding: v, model: "openai:text-embedding-3-small", limit: 10 };
+    expect(vectorSearchChunks(db, { ...opts, since: -1 })).toHaveLength(0);
+    expect(vectorSearchChunks(db, { ...opts, since: -200_000 })).toHaveLength(1);
   });
 
   test.skipIf(!VEC_AVAILABLE)("since filter — recent items pass filter", () => {

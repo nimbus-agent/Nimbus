@@ -52,6 +52,13 @@ export function assertSemanticSearchReady(ctx: ServerCtx, semantic: boolean): vo
  * carries the disclosure.
  */
 function applyPointInTime(rec: Record<string, unknown>, query: IndexSearchQuery): void {
+  const present = (v: unknown): boolean => v !== undefined && v !== null;
+  if (present(rec["at"]) && (present(rec["sinceMs"]) || present(rec["untilMs"]))) {
+    throw new RpcMethodError(
+      -32602,
+      "index.searchRanked: at does not compose with sinceMs or untilMs",
+    );
+  }
   const atMs = parseSearchAt(rec["at"]);
   if (atMs === undefined) {
     return;
@@ -62,9 +69,37 @@ function applyPointInTime(rec: Record<string, unknown>, query: IndexSearchQuery)
   query.atMs = atMs;
 }
 
+/** A present bound is a non-negative safe integer; null and absent mean "no bound". */
+function optionalBound(
+  rec: Record<string, unknown>,
+  key: "sinceMs" | "untilMs",
+): number | undefined {
+  const raw = rec[key];
+  if (raw === undefined || raw === null) {
+    return undefined;
+  }
+  if (typeof raw !== "number" || !Number.isSafeInteger(raw) || raw < 0) {
+    throw new RpcMethodError(-32602, `index.searchRanked: ${key} must be a non-negative integer`);
+  }
+  return raw;
+}
+
+function parseSearchWindow(rec: Record<string, unknown>): { sinceMs?: number; untilMs?: number } {
+  const sinceMs = optionalBound(rec, "sinceMs");
+  const untilMs = optionalBound(rec, "untilMs");
+  if (sinceMs !== undefined && untilMs !== undefined && untilMs < sinceMs) {
+    throw new RpcMethodError(-32602, "index.searchRanked: untilMs must be >= sinceMs");
+  }
+  return {
+    ...(sinceMs === undefined ? {} : { sinceMs }),
+    ...(untilMs === undefined ? {} : { untilMs }),
+  };
+}
+
 export function buildSearchRankedQuery(rec: Record<string, unknown>): IndexSearchQuery {
   const query: IndexSearchQuery = { limit: clampedInt(rec["limit"], 1, 500, 20) };
   applyPointInTime(rec, query);
+  Object.assign(query, parseSearchWindow(rec));
   if (typeof rec["name"] === "string" && rec["name"] !== "") {
     query.name = rec["name"];
   }

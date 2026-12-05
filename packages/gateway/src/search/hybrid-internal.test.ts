@@ -307,13 +307,13 @@ describe("loadBm25Hits", () => {
     db.close();
   });
 
-  test("since=0 does NOT filter (guard: since > 0)", () => {
+  test("since=0 is a real lower bound: a negative modified_at is excluded", () => {
     const db = freshDb();
-    const now = Date.now();
     db.run(
       `INSERT INTO item (id, service, type, external_id, title, body_preview, modified_at, synced_at)
-       VALUES ('s:item', 's', 'note', 'i', 'searchable item', 'body', ?, ?)`,
-      [now, now],
+       VALUES ('s:item', 's', 'note', 'i', 'searchable item', 'body', ?, ?),
+              ('s:pre1970', 's', 'note', 'p', 'searchable relic', 'body', ?, ?)`,
+      [1000, 1000, -86_400_000, 1000],
     );
     const fts = ftsMatchQuery("searchable");
     const opts: HybridSearchOptions = {
@@ -323,7 +323,7 @@ describe("loadBm25Hits", () => {
       since: 0,
     };
     const hits = loadBm25Hits(db, fts, 10, undefined, opts);
-    expect(hits).toHaveLength(1);
+    expect(hits.map((h) => h.item.id)).toEqual(["s:item"]);
     db.close();
   });
 

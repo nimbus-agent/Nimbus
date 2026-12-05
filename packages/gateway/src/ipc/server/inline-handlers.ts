@@ -430,8 +430,8 @@ export async function rpcIndexSearchRanked(ctx: ServerCtx, params: unknown): Pro
     throw new RpcMethodError(-32602, "Invalid params");
   }
   const options = searchRankedOptions(rec);
-  assertSemanticSearchReady(ctx, options.semantic);
   const query = buildSearchRankedQuery(rec);
+  assertSemanticSearchReady(ctx, options.semantic);
   const result = await ctx.options.localIndex.searchRankedAsync(query, options);
   return shapeSearchRankedResult(result, rec["envelope"] === true);
 }
