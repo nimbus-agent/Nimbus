@@ -1,0 +1,48 @@
+---
+title: Dagster
+description: Index Dagster jobs from Cloud or self-hosted OSS and read them with list, get, and search tools.
+---
+
+The Dagster connector indexes jobs from a Dagster Cloud deployment or a self-hosted Dagster OSS instance into the local SQLite index and exposes read-only list, get, and search tools. Authentication uses a Dagster Cloud API token; unauthenticated OSS instances can use a non-empty placeholder.
+
+---
+
+## What's indexed
+
+- **Service id:** `dagster`
+- **Item type:** `dagster:job`
+
+Every 10 minutes, the sync sends one `repositoriesOrError → nodes[].pipelines[]` GraphQL query to `<base_url>/graphql` and flattens the repositories into jobs. Each job carries its name, repository, code location, description, `isJob` flag, tags, and canonical URL. The first version indexes jobs only; runs and assets are not indexed.
+
+## Authenticate
+
+For Dagster Cloud, set the deployment host root and API token:
+
+```bash
+nimbus vault set dagster.base_url https://<org>.dagster.cloud/<deployment>
+nimbus vault set dagster.api_token <your-dagster-cloud-api-token>
+```
+
+For self-hosted Dagster OSS, set the webserver root and any non-empty placeholder token:
+
+```bash
+nimbus vault set dagster.base_url http://localhost:3000
+nimbus vault set dagster.api_token placeholder
+```
+
+The connector sends the token in the `Dagster-Cloud-Api-Token` header. The base URL and token are injected at spawn as `DAGSTER_BASE_URL` and `DAGSTER_API_TOKEN`; Nimbus adds the configured host to the connector's network allow-list at runtime.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `dagster_list` | List jobs flattened from the repositories catalog, with an optional `limit`. |
+| `dagster_get` | Fetch one job by its `location:repository:jobName` id or by bare job name; the first name match wins. |
+| `dagster_search` | Case-insensitive substring search across job names, repositories, code locations, descriptions, and tag keys/values. |
+
+There are no write tools, so no HITL-gated actions are registered.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
