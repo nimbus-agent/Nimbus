@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796396856508,
+  "lastUpdate": 1796507054546,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8fd6e07cf07ac6d6440c2af50adcb277699b1468",
-          "message": "chore: release main (#1670)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.46.0</summary>\n\n##\n[7.46.0](https://github.com/nimbus-agent/Nimbus/compare/v7.45.0...v7.46.0)\n(2026-10-16)\n\n\n### Features\n\n* **captures:** batch accept proposed decisions, terms and links\n([#1668](https://github.com/nimbus-agent/Nimbus/issues/1668))\n([64ab982](https://github.com/nimbus-agent/Nimbus/commit/64ab98286e87b20500bf322bacd04c8cc136e005))\n* **captures:** purge a finished action's stored input; prune\nexecuted/failed after 90 days\n([#1667](https://github.com/nimbus-agent/Nimbus/issues/1667))\n([e35e346](https://github.com/nimbus-agent/Nimbus/commit/e35e3460b6499c33f4c46736a0358fee39f56f14))\n* **extensions:** run grants - approve an installed extension to run (S3\nextension runtime PR 2)\n([#1665](https://github.com/nimbus-agent/Nimbus/issues/1665))\n([37e2044](https://github.com/nimbus-agent/Nimbus/commit/37e2044edca30255e1b148f85cc5c0e3fc72e04e))\n* **negotiate:** stop crediting agent-caused issues, messages and pages\nto the owner\n([#1669](https://github.com/nimbus-agent/Nimbus/issues/1669))\n([6a7c84c](https://github.com/nimbus-agent/Nimbus/commit/6a7c84c193f5e4f5e45db68cc1d251822e542e1b))\n\n\n### Bug Fixes\n\n* **index:** one pre-migration backup per upgrade, none on a fresh\ninstall ([#1671](https://github.com/nimbus-agent/Nimbus/issues/1671))\n([9eb42b1](https://github.com/nimbus-agent/Nimbus/commit/9eb42b12b4ce7e15b011b2af29126d999faf8c46))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-16T20:19:57+03:00",
-          "tree_id": "f6d9bc07366a03f73959d49e2803c11d69fcdbec",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8fd6e07cf07ac6d6440c2af50adcb277699b1468"
-        },
-        "date": 1792172468489,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 193.36081535000122,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 191.3621311499992,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 268.20546860000434,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "90f264d2cfc9aaec16141a1b7157b2a73b5bfbb0",
+          "message": "feat(gateway): audit.consentHistory, and audit payload reads gated to owner kinds (step 1) (#2313)\n\n## Summary\n\nPhase 8.5 (Contextual Surfaces), slice 5: **consent history**. It also\nincludes step 1 of a two-step gate on the audit reads that return\npayloads. Everything here follows owner rulings dated 2026-12-04.\n\n- **`audit.consentHistory`**: a paged read of past consent decisions,\nnewest first.\n- **What it returns:** pages of `{ auditId, actionType, decision,\nanswerSource, timestamp }`, with a cursor `{ id }` and filters\n`sinceMs`, `untilMs` and `decision`. Pages hold 1–100 rows (default\n100).\n- **Metadata only.** `action_json` never reaches JavaScript.\n`answerSource` is pulled out inside SQLite, behind a `json_valid` guard.\n- **What it covers:** decisions only (`approved`, `rejected`,\n`standing_approved`). `not_required` rows are excluded.\n- **Who may call it:** only `cli`, `ui` and `editor` connections. Any\nother kind, and any connection that declared no kind, gets `-32000\nERR_AUDIT_FORBIDDEN_CLIENT` before any query.\n- **LAN and desktop renderer:** refused over LAN (I5), and absent from\nthe Tauri renderer allowlist (I7).\n- **Schema V114:** a partial index `idx_audit_log_decision ON\naudit_log(id)` over decided rows. `audit_log` is never pruned, so\nwithout the index every page would walk the whole table.\n- The query keeps the literal `IN (...)` term, so the index is used.\nWith a bound `decision`, the filter adds an extra `AND hitl_status = ?`,\nwhich makes two statement variants.\n  - A test asserts the query plan of both variants.\n- The V15→V16 step moved to `column-steps.ts` so that `runner.ts`\nshrinks.\n- **The audit payload gate, step 1.** It applies to `audit.list`,\n`audit.export`, `audit.exportAll` and `audit.toolCalls`:\n  - Owner kinds are served.\n- A declared non-owner kind (`mcp`, internal kinds) gets `-32000\nERR_AUDIT_FORBIDDEN_CLIENT` before any query.\n- An undeclared connection is still served. It logs one fixed-string\ndeprecation warning per connection per method, and that state is\nforgotten on disconnect.\n- `audit.list` moved out of the `server.ts` switch into `audit-rpc.ts`,\nwhere the caller's kind is known.\n- **Step 2 is not in this PR.** Refusing undeclared callers waits for\nthe `@nimbus-dev/client` release that adds `session.declareKind`, and a\nnimbus-vscode release that declares `editor`. nimbus-vscode's Audit\nsidebar calls `audit.list` without declaring a kind today. Step 2 is an\nopen roadmap item.\n- **`diag.snapshot`:** `auditLogTail` rows now carry only `{ id,\nactionType, hitlStatus, timestamp }`, for every caller. They are built\nas an allowlist projection.\n- **Callers:**\n  - `nimbus audit` and `nimbus audit export` now declare `cli`.\n  - The desktop bridge already declares `ui`.\n  - The e2e tests read through a new `readAuditAsOwner` helper.\n  - Every `ServerCtx` fake gained the new no-op.\n- **Invariants:** I63 gains the served read, the gate, the step-1 caveat\nand the diag tail (triple rule). I5 and I7 are pinned.\n\n## Behaviour change\n\nThese are not breaking for any released in-repo caller:\n\n- A connection that **declares** a non-owner kind is now refused by\n`audit.list`, `audit.export`, `audit.exportAll` and `audit.toolCalls`.\n- Undeclared connections are served with a deprecation warning.\n- `diag.snapshot`'s audit tail no longer carries `actionJson`.\n\n## Related Issue\n\nThe Phase 8.5 roadmap row \"Smaller reads for the editor\": the\nconsent-history sub-item. The row stays open.\n\n- Design: `docs/superpowers/specs/2026-12-04-consent-history-design.md`\n- Plan: `docs/superpowers/plans/2026-12-04-consent-history.md`\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Bug fix: audit payloads were readable by any local kind, including\n`mcp`, through `audit.*` and `diag.snapshot`\n- [x] Refactor: `audit.list` moved into `audit-rpc.ts`, and the V16 step\nmoved into `column-steps.ts`\n- [x] Documentation: roadmap, CHANGELOG, architecture, schema reference,\nSECURITY-INVARIANTS (I63, I5, I7), IPC skill\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (also `bun run\ntypecheck:tests`: 0 new)\n- [x] `bun run lint` passes (only the 3 pre-existing infos)\n- [x] All existing tests pass (see Testing for the known Windows\nfailures)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (this PR only reads past decisions)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests:\n- `consent-history.ts`, `diag-audit-tail.ts`,\n`undeclared-audit-reads.ts` and `audit-decision-v114-sql.ts`: 100% of\nlines.\n  - `audit-rpc.ts`: 99.3% of lines.\n  - CI's Linux leg judges the branch floors.\n\n## Stated bounds\n\n- **Until step 2, an undeclared local process can still read audit\npayloads.** The kind is self-declared, so it is honesty, not\nauthorization.\n- **`answerSource` can be `null`** for these rows:\n  - rows from before V87;\n  - decisions made without a prompt;\n  - rows written by gates other than the executor;\n  - payloads cut at the 4,096-character cap.\n- **Some `answerSource` values are client-reported.** `human`, `auto`\nand `script` are evidence, not authority. A value outside the recorded\nenum reads `null`.\n- **Some `rejected` rows mean nobody was asked**, for example a refusal,\nor an orphaned session closed at boot.\n- **`GET /v1/audit` is out of scope.** It is HTTP behind the\nowner-granted `data` scope (I13).\n- **Two routes outside `audit.*` still return audit-derived content.**\nBoth are recorded in I63 and opened as a roadmap follow-up:\n- `engine.getSessionTranscript` returns chat text to any local kind. The\nLAN allowlist admits it, but the LAN server dispatches only federation\nmethods, so no peer can reach it today.\n- The `getAuditLog` agent tool gives redacted payloads to the model, for\nany local caller of `engine.ask`.\n- **The V114 upgrade builds the index in one transaction, with no\nprogress report.** In memory it took 155 ms for 500k rows.\n\n## Testing\n\n- [x] `bun run test`: 52,740 pass, 657 skip, 10 fail. All 10 failures\nare pre-existing on Windows: 9 toolgen `ERR_TOOLGEN_SANDBOX_DEGRADED`,\nand the `withServerListing` suite-order leak.\n- [x] `bun test src/security-invariants/`: 813 pass, 0 fail\n- [x] `bun run preflight:fast` → `preflight PASSED`; `audit:file-size`,\n`audit:status-drift` and `audit:doc-refs` pass\n- [x] `bunx markdownlint-cli2` on the changed docs\n- **Not run locally:**\n- `user-mcp.e2e.test.ts`, because no sandbox is available on this\nWindows host. Its two changed reads are checked by `typecheck:tests`,\nand CI runs the file.\n- Tested on Windows 11 only. The Ubuntu and macOS legs run in CI.\n\n## Notes for Reviewers\n\nEach task was reviewed separately, and then the whole branch was\nreviewed. The reviews found:\n\n- a `ServerCtx` fake under `test/` that the plain typecheck does not\ncover. It is now fixed in all 25 fakes.\n- the `diag.snapshot` payload path. The owner ruled to redact it.\n- a regex that had lost its backslashes, which made one assertion\nvacuous.\n- a race in the undeclared-read tracker: a request still in flight could\nre-create state after disconnect.\n\nAll are fixed. Seven file-size baselines went down, and none went up.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-05T21:36:30Z",
+          "tree_id": "dbc65f7893f35dc919b8471c3c024651e3e520b1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/90f264d2cfc9aaec16141a1b7157b2a73b5bfbb0"
+        },
+        "date": 1796507050137,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 181.56558875000374,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 181.6550061500042,
             "unit": "ms"
           }
         ]
