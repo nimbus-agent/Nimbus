@@ -159,11 +159,7 @@ Everything Nimbus does ships in the open core: the gateway and the CLI under AGP
 | Phase 6 | Team | ✅ Complete |
 | Phase 7 | The Cost Pack | In progress — every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export (still in preview) are open |
 | Phase 8 | Engineering Excellence | ✅ Complete (2026-12-02) |
-<<<<<<< HEAD
-| Phase 8.5 | Contextual Surfaces | In progress (lookup, fetch, the `editor` connection kind and reviews you receive shipped 2026-12-03; the egress feed and the consent history 2026-12-04) |
-=======
-| Phase 8.5 | Contextual Surfaces | In progress (lookup, fetch, the `editor` connection kind and reviews you receive shipped 2026-12-03; the egress feed and the search window 2026-12-04) |
->>>>>>> origin/main
+| Phase 8.5 | Contextual Surfaces | In progress (lookup, fetch, the `editor` connection kind and reviews you receive shipped 2026-12-03; the egress feed, the search window and the consent history 2026-12-04) |
 | Phase 9 | Desktop Distribution | Planned |
 | Phase 9.5 | Marketplace Registry | ✅ Complete (2026-11-04) — all seven projects: project 1 (registry protocol and client, I44) ✅ 2026-10-18; project 2 (publishing) ✅ 2026-10-23; project 3 (trust layer, I48) ✅ 2026-10-27 in 5 PRs; project 4 (dependencies and starter packs) ✅ 2026-10-29 in 5 PRs; project 5 (`nimbus eval`, I49) ✅ 2026-10-30 in 5 PRs; project 6 (the quality layer, I51, I52) ✅ 2026-11-03 in 12 PRs; project 7 (author onboarding) ✅ 2026-11-04 in 4 PRs. The owner's non-buildable items and the open acceptance criteria are listed in [Owner's open items](#owners-open-items); the buildable remainders are in [Carried into S4](#carried-into-s4) |
 | Phase 10 | The Autonomous Agent | ✅ Complete (2026-11-26, with S4; the LoRA rows moved to Phase 14 and the cost rows to Phase 7) |
