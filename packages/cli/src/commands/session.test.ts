@@ -96,4 +96,47 @@ describe("runSession", () => {
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH } });
     await expect(runSession(["bogus"])).rejects.toThrow(/Usage: nimbus session/);
   });
+  it("'title <id> <words>' declares cli first, then sends session.setTitle", async () => {
+    const mock = createMockIpcClient([{ kind: "cli" }, { ok: true }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runSession(["title", "s1", "Fix", "login"]);
+    expect(mock.calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "session.setTitle", params: { sessionId: "s1", title: "Fix login" } },
+    ]);
+  });
+
+  it("'title <id>' with no title clears it", async () => {
+    const mock = createMockIpcClient([{ kind: "cli" }, { ok: true }]);
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+    await runSession(["title", "s1"]);
+    expect(mock.calls[1]).toEqual({
+      method: "session.setTitle",
+      params: { sessionId: "s1", title: null },
+    });
+  });
+
+  it("'pin' and 'unpin' send session.setPinned after declaring cli", async () => {
+    for (const [sub, pinned] of [
+      ["pin", true],
+      ["unpin", false],
+    ] as const) {
+      const mock = createMockIpcClient([{ kind: "cli" }, { ok: true }]);
+      setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+      await runSession([sub, "s1"]);
+      expect(mock.calls).toEqual([
+        { method: "session.declareKind", params: { kind: "cli" } },
+        { method: "session.setPinned", params: { sessionId: "s1", pinned } },
+      ]);
+    }
+  });
+
+  it("'title', 'pin' and 'unpin' without a sessionId throw usage and call nothing", async () => {
+    for (const sub of ["title", "pin", "unpin"]) {
+      const mock = createMockIpcClient([]);
+      setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH }, ipcClient: mock.client });
+      await expect(runSession([sub])).rejects.toThrow(new RegExp(`Usage: nimbus session ${sub}`));
+      expect(mock.calls).toEqual([]);
+    }
+  });
 });

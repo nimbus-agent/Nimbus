@@ -4,6 +4,18 @@ import { dbRun } from "../db/write.ts";
 import { readIndexedUserVersion } from "../index/migrations/runner.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import type { EpisodicMemory } from "./episodic-memory.ts";
+import {
+  deleteOrphanedSessionMeta,
+  deleteSessionMeta,
+  hasSessionMeta,
+  listSessionsWithMeta,
+  PINNED_SESSION_IDS_SQL,
+  type SessionListEntry,
+  setSessionPinned,
+  setSessionTitle,
+} from "./session-meta.ts";
+
+export type { SessionListEntry } from "./session-meta.ts";
 
 export type SessionMemoryRole = "user" | "assistant" | "tool";
 
@@ -204,12 +216,22 @@ export class SessionMemoryStore {
       return 0;
     }
     const cutoff = nowMs - ttlMs;
+    const meta = hasSessionMeta(this.db);
+    // A pinned session is kept until it is unpinned or cleared by id (owner ruling 2026-12-06).
     const rows = this.db
-      .query(`SELECT id FROM session_memory WHERE created_at < ?`)
+      .query(
+        meta
+          ? `SELECT id FROM session_memory WHERE created_at < ? AND session_id NOT IN (${PINNED_SESSION_IDS_SQL})`
+          : `SELECT id FROM session_memory WHERE created_at < ?`,
+      )
       .all(cutoff) as { id: number }[];
-    for (const r of rows) {
-      dbRun(this.db, `DELETE FROM session_memory WHERE id = ?`, [r.id]);
-    }
+    // One transaction: a delete that throws part way must not leave a label behind with its chunks gone.
+    this.db.transaction(() => {
+      for (const r of rows) {
+        dbRun(this.db, `DELETE FROM session_memory WHERE id = ?`, [r.id]);
+      }
+      if (meta) deleteOrphanedSessionMeta(this.db);
+    })();
     return rows.length;
   }
 
@@ -217,14 +239,60 @@ export class SessionMemoryStore {
     if (readIndexedUserVersion(this.db) < 10) {
       return;
     }
-    dbRun(this.db, `DELETE FROM session_memory WHERE session_id = ?`, [sessionId]);
+    this.db.transaction(() => {
+      dbRun(this.db, `DELETE FROM session_memory WHERE session_id = ?`, [sessionId]);
+      if (hasSessionMeta(this.db)) deleteSessionMeta(this.db, sessionId);
+    })();
   }
 
-  listSessions(): Array<{ sessionId: string; lastWriteAt: number; chunkCount: number }> {
+  /** `session.clear` with no id: deletes every session except the pinned ones, and returns how many were kept. */
+  clearUnpinned(): { kept: number } {
+    if (readIndexedUserVersion(this.db) < 10) {
+      return { kept: 0 };
+    }
+    if (!hasSessionMeta(this.db)) {
+      dbRun(this.db, `DELETE FROM session_memory`);
+      return { kept: 0 };
+    }
+    this.db.transaction(() => {
+      dbRun(
+        this.db,
+        `DELETE FROM session_memory WHERE session_id NOT IN (${PINNED_SESSION_IDS_SQL})`,
+      );
+      deleteOrphanedSessionMeta(this.db);
+    })();
+    const kept = this.db
+      .query(
+        `SELECT COUNT(DISTINCT session_id) AS n FROM session_memory WHERE session_id IN (${PINNED_SESSION_IDS_SQL})`,
+      )
+      .get() as { n: number };
+    return { kept: kept.n };
+  }
+
+  /** Sets or clears (`null`) a session's title. `found: false` when the session has no chunks or V115 is absent. */
+  setTitle(sessionId: string, title: string | null, nowMs: number): { found: boolean } {
+    if (!hasSessionMeta(this.db)) return { found: false };
+    return setSessionTitle(this.db, sessionId, title, nowMs);
+  }
+
+  /** Pins or unpins a session. `found: false` when the session has no chunks or V115 is absent. */
+  setPinned(
+    sessionId: string,
+    pinned: boolean,
+    nowMs: number,
+  ): { found: boolean; pinnedAt: number | null } {
+    if (!hasSessionMeta(this.db)) return { found: false, pinnedAt: null };
+    return setSessionPinned(this.db, sessionId, pinned, nowMs);
+  }
+
+  listSessions(): SessionListEntry[] {
     if (readIndexedUserVersion(this.db) < 10) {
       return [];
     }
-    return this.db
+    if (hasSessionMeta(this.db)) {
+      return listSessionsWithMeta(this.db);
+    }
+    const rows = this.db
       .query(
         `SELECT session_id AS sessionId,
                 MAX(created_at) AS lastWriteAt,
@@ -235,5 +303,6 @@ export class SessionMemoryStore {
          LIMIT 500`,
       )
       .all() as Array<{ sessionId: string; lastWriteAt: number; chunkCount: number }>;
+    return rows.map((r) => ({ ...r, title: null, pinned: false, pinnedAt: null }));
   }
 }

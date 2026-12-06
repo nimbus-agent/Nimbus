@@ -6865,18 +6865,21 @@ nimbus workflow delete weekly-cleanup
 
 ## Sessions
 
-### `nimbus session list` / `clear` / `recall`
+### `nimbus session list` / `clear` / `recall` / `title` / `pin` / `unpin`
 
-Inspect, clear, and recall content from RAG sessions. Each `nimbus ask` opens a session that accumulates context across turns; these subcommands operate on those sessions over the IPC `session.*` surface.
+Inspect, clear, label and recall content from RAG sessions. Each `nimbus ask` opens a session that accumulates context across turns; these subcommands operate on those sessions over the IPC `session.*` surface.
 
 ```bash
-nimbus session list                                # All active sessions (JSON)
-nimbus session clear                               # Clear every session
-nimbus session clear <sessionId>                   # Clear one session
+nimbus session list                                # Up to 500 stored sessions (JSON): pinned first, with title and pin
+nimbus session clear                               # Clear every session except pinned ones
+nimbus session clear <sessionId>                   # Clear one session, pinned or not
 nimbus session recall <sessionId> <query>          # Top-K=8 recall from the session's chunks
+nimbus session title <sessionId> [title…]          # Name a session (1–200 characters); no title clears it
+nimbus session pin <sessionId>                     # Pin a session
+nimbus session unpin <sessionId>                   # Unpin it
 ```
 
-Output is JSON in all forms.
+Output is JSON in all forms. `list` returns at most 500 sessions, pinned ones included, so a session past that cap is not shown but is not deleted. Session chunks expire `[session] memory_ttl_hours` (24 by default) after they were written. **A pinned session never expires**: its chat text is kept with no time limit until you unpin it or clear it by id, and unpinning makes it subject to the expiry again at the next hourly prune, which can delete it at once. `title`, `pin` and `unpin` (Phase 8.5) declare the connection as `cli` first; a session with no stored chunks is refused with `ERR_SESSION_NOT_FOUND`.
 
 ---
 
