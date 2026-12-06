@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix as posixPath, win32 as winPath } from "node:path";
+import { dirname, join, posix as posixPath, win32 as winPath } from "node:path";
 
 import { load as loadSqliteVec } from "sqlite-vec";
 
@@ -314,6 +314,23 @@ describe("the final failure is recorded and surfaced, not swallowed", () => {
     // The PAL's verdict travels with it — this is what turns "loadExtension failed" into a
     // sentence naming the cause and the remedy on macOS.
     expect(failure?.sqliteRuntime.length).toBeGreaterThan(0);
+  });
+
+  test("a sidecar found nowhere reports every searched path, not only the first", () => {
+    const overrideDir = mkdtempSync(join(tmpdir(), "nimbus-vec-sidecar-override-"));
+    const saved = process.env["NIMBUS_SIDECAR_DIR"];
+    process.env["NIMBUS_SIDECAR_DIR"] = overrideDir;
+    try {
+      expect(tryLoadSqliteVec(throwingDb("upstream boom"))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env["NIMBUS_SIDECAR_DIR"];
+      else process.env["NIMBUS_SIDECAR_DIR"] = saved;
+      rmSync(overrideDir, { recursive: true, force: true });
+    }
+    const name = sidecarFilename(process.platform);
+    const searched = lastVecLoadFailure()?.sidecarPath ?? "";
+    expect(searched).toContain(join(overrideDir, name));
+    expect(searched).toContain(join(dirname(process.execPath), name));
   });
 
   test("warns ONCE per distinct reason, not once per connection", () => {

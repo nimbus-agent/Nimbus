@@ -30,7 +30,7 @@ const log = pino({
 export interface VecLoadFailure {
   /** Message from the upstream `sqlite-vec` package's own `load()`. */
   readonly upstreamError: string;
-  /** Where the packaged sidecar was looked for. */
+  /** Where the packaged sidecar was loaded from, or, when absent, every searched path (`, `-joined). */
   readonly sidecarPath: string;
   /** Why the sidecar did not load — a thrown message, or that the file is absent. */
   readonly sidecarError: string;
@@ -79,7 +79,9 @@ function attemptSidecar(db: Database, baseDirs: readonly string[]): SidecarAttem
   const paths = baseDirs.map((d) => join(d, name));
   const found = paths.find((p) => existsSync(p));
   if (found === undefined) {
-    const path = paths[0] ?? name;
+    // Every searched location, in order, so the warning and `nimbus diagnose` show where vec0 was
+    // looked for (an override folder, the executable's folder, a macOS Frameworks folder).
+    const path = paths.length > 0 ? paths.join(", ") : name;
     log.debug({ sidecar: paths }, "sqlite-vec sidecar not found; semantic memory disabled");
     return { ok: false, path, error: "sidecar file not present" };
   }
