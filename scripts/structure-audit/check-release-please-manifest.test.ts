@@ -212,3 +212,69 @@ describe("auditReleasePleaseManifest — extra-files", () => {
     expect(result.errors[0]).toContain("missing");
   });
 });
+
+describe("auditReleasePleaseManifest — json extra-files", () => {
+  const JSON_PATH = "packages/ui/src-tauri/tauri.conf.json";
+  const CONFIG = JSON.stringify({
+    packages: {
+      ".": { "extra-files": [{ type: "json", path: JSON_PATH, jsonpath: "$.version" }] },
+    },
+  });
+  const base = (version: string) => ({
+    ".release-please-manifest.json": JSON.stringify({ ".": version }),
+    ".release-please-config.json": CONFIG,
+    "package.json": JSON.stringify({ name: "nimbus", version }),
+  });
+
+  test("json extra-file with matching version passes", () => {
+    const root = makeRepo({
+      ...base("12.3.0"),
+      [JSON_PATH]: JSON.stringify({ version: "12.3.0" }),
+    });
+    expect(auditReleasePleaseManifest(root)).toEqual({ ok: true, errors: [] });
+  });
+
+  test("json extra-file with a stale version fails with the exact message", () => {
+    const root = makeRepo({ ...base("12.3.0"), [JSON_PATH]: JSON.stringify({ version: "0.1.0" }) });
+    const result = auditReleasePleaseManifest(root);
+    expect(result.ok).toBe(false);
+    expect(result.errors).toEqual([`${JSON_PATH}: version 0.1.0 != manifest 12.3.0`]);
+  });
+
+  test("missing json extra-file fails", () => {
+    const result = auditReleasePleaseManifest(makeRepo(base("12.3.0")));
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain("missing");
+  });
+
+  test("json extra-file without a string version fails", () => {
+    const root = makeRepo({ ...base("12.3.0"), [JSON_PATH]: JSON.stringify({ name: "x" }) });
+    const result = auditReleasePleaseManifest(root);
+    expect(result.ok).toBe(false);
+    expect(result.errors[0]).toContain(JSON_PATH);
+  });
+
+  test("string extra-files are audited exactly as before", () => {
+    const root = makeRepo({
+      ".release-please-manifest.json": JSON.stringify({ ".": "2.4.1" }),
+      ".release-please-config.json": JSON.stringify({
+        packages: {
+          ".": {
+            "extra-files": [
+              "packages/gateway/src/version.ts",
+              { type: "json", path: JSON_PATH, jsonpath: "$.version" },
+            ],
+          },
+        },
+      }),
+      "package.json": JSON.stringify({ name: "nimbus", version: "2.4.1" }),
+      [JSON_PATH]: JSON.stringify({ version: "2.4.1" }),
+      "packages/gateway/src/version.ts":
+        'export const GATEWAY_VERSION = "1.12.0"; // x-release-please-version\n',
+    });
+    const result = auditReleasePleaseManifest(root);
+    expect(result.ok).toBe(false);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]).toContain("version.ts");
+  });
+});

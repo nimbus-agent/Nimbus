@@ -23,6 +23,8 @@ interface Semver {
 interface PackageConfig {
   readonly changelogPath: string;
   readonly extraFiles: readonly string[];
+  /** `type: "json"` extra-files with a `$.version` jsonpath: release-please rewrites that field. */
+  readonly jsonVersionFiles: readonly string[];
 }
 
 // Anchored, no nested quantifiers — linear on any input (see the ReDoS note in
@@ -82,6 +84,13 @@ function readJson(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8")) as unknown;
 }
 
+/** The path of a `{ type: "json", jsonpath: "$.version" }` extra-file entry, else nothing. */
+function jsonVersionPath(entry: unknown): string[] {
+  if (!isRecord(entry) || entry["type"] !== "json") return [];
+  const path = entry["path"];
+  return typeof path === "string" && entry["jsonpath"] === "$.version" ? [path] : [];
+}
+
 /**
  * Per-package `changelog-path` + `extra-files`, straight from
  * `.release-please-config.json`, so this gate follows the config rather than
@@ -111,6 +120,7 @@ function readPackageConfigs(repoRoot: string): Record<string, PackageConfig> {
       extraFiles: Array.isArray(extras)
         ? extras.filter((f): f is string => typeof f === "string")
         : [],
+      jsonVersionFiles: Array.isArray(extras) ? extras.flatMap(jsonVersionPath) : [],
     };
   }
   return out;
@@ -210,6 +220,40 @@ function auditExtraFiles(
   }
 }
 
+/**
+ * Every `type: "json"` extra-file's `$.version` must equal the manifest version, so the desktop
+ * shell (`tauri.conf.json`) and the workspace packages can never ship a version the release
+ * did not give them.
+ */
+function auditJsonExtraFiles(
+  repoRoot: string,
+  pkgPath: string,
+  manifestVersion: string,
+  config: PackageConfig,
+  errors: string[],
+): void {
+  for (const relPath of config.jsonVersionFiles) {
+    const abs = join(repoRoot, relPath);
+    if (!existsSync(abs)) {
+      errors.push(`${pkgPath}: extra-file ${relPath} is listed in ${CONFIG_FILENAME} but missing`);
+      continue;
+    }
+    let found: unknown;
+    try {
+      const parsed = readJson(abs);
+      found = isRecord(parsed) ? parsed["version"] : undefined;
+    } catch (err) {
+      errors.push(`${relPath}: not valid JSON: ${String(err)}`);
+      continue;
+    }
+    if (typeof found !== "string") {
+      errors.push(`${relPath}: has no string $.version for release-please to bump`);
+    } else if (found !== manifestVersion) {
+      errors.push(`${relPath}: version ${found} != manifest ${manifestVersion}`);
+    }
+  }
+}
+
 export function auditReleasePleaseManifest(repoRoot: string): AuditResult {
   const manifestPath = join(repoRoot, MANIFEST_FILENAME);
   if (!existsSync(manifestPath)) {
@@ -247,9 +291,14 @@ export function auditReleasePleaseManifest(repoRoot: string): AuditResult {
       );
     }
 
-    const config = configs[pkgPath] ?? { changelogPath: DEFAULT_CHANGELOG, extraFiles: [] };
+    const config = configs[pkgPath] ?? {
+      changelogPath: DEFAULT_CHANGELOG,
+      extraFiles: [],
+      jsonVersionFiles: [],
+    };
     auditChangelogHighWaterMark(repoRoot, pkgPath, manifestVersion, config, errors);
     auditExtraFiles(repoRoot, pkgPath, manifestVersion, config, errors);
+    auditJsonExtraFiles(repoRoot, pkgPath, manifestVersion, config, errors);
   }
 
   return { ok: errors.length === 0, errors };

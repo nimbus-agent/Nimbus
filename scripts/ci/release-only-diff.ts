@@ -25,6 +25,8 @@ export interface ManagedFiles {
   readonly versionFiles: ReadonlySet<string>;
   /** Files release-please writes prose into; any change is accepted. */
   readonly changelogs: ReadonlySet<string>;
+  /** `type: "json"` extra-files: release-please rewrites only their top-level `"version"` line. */
+  readonly jsonVersionFiles?: ReadonlySet<string>;
 }
 
 export interface Classification {
@@ -48,9 +50,13 @@ const PACKAGE_VERSION_LINE = /^\s*"version":\s*"[^"]*",?\s*$/;
 const MANIFEST_ENTRY_LINE = /^\s*"[^"]*":\s*"[^"]*",?\s*$/;
 const VERSION_MARKER = "x-release-please-version";
 
-function releaseOwnsLine(path: string, line: string): boolean {
+function releaseOwnsLine(path: string, line: string, managed: ManagedFiles): boolean {
   if (path === MANIFEST) return MANIFEST_ENTRY_LINE.test(line);
-  if (path === "package.json" || path.endsWith("/package.json")) {
+  if (
+    path === "package.json" ||
+    path.endsWith("/package.json") ||
+    managed.jsonVersionFiles?.has(path) === true
+  ) {
     return PACKAGE_VERSION_LINE.test(line);
   }
   return line.includes(VERSION_MARKER);
@@ -64,6 +70,7 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 export function releaseManagedFiles(config: unknown): ManagedFiles {
   const versionFiles = new Set<string>([MANIFEST]);
   const changelogs = new Set<string>();
+  const jsonVersionFiles = new Set<string>();
   const packages = isRecord(config) && isRecord(config["packages"]) ? config["packages"] : {};
   for (const [path, raw] of Object.entries(packages)) {
     const pkg = isRecord(raw) ? raw : {};
@@ -74,10 +81,12 @@ export function releaseManagedFiles(config: unknown): ManagedFiles {
     const extras = Array.isArray(pkg["extra-files"]) ? pkg["extra-files"] : [];
     for (const extra of extras) {
       const file = typeof extra === "string" ? extra : isRecord(extra) ? extra["path"] : undefined;
-      if (typeof file === "string") versionFiles.add(`${prefix}${file}`);
+      if (typeof file !== "string") continue;
+      versionFiles.add(`${prefix}${file}`);
+      if (isRecord(extra) && extra["type"] === "json") jsonVersionFiles.add(`${prefix}${file}`);
     }
   }
-  return { versionFiles, changelogs };
+  return { versionFiles, changelogs, jsonVersionFiles };
 }
 
 /** True when the removed and added lines are the same lines once every version string is masked. */
@@ -148,7 +157,7 @@ export function classifyDiff(diff: string, managed: ManagedFiles): Classificatio
       return { releaseOnly: false, reason: `${f.path} is not a release-managed file` };
     }
     const path = f.path;
-    if (![...f.removed, ...f.added].every((line) => releaseOwnsLine(path, line))) {
+    if (![...f.removed, ...f.added].every((line) => releaseOwnsLine(path, line, managed))) {
       return { releaseOnly: false, reason: `${path} changes a line release-please does not own` };
     }
     if (!isVersionOnlyChange(f.removed, f.added)) {
