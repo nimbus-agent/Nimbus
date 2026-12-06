@@ -75,6 +75,11 @@ function steps(wf: Workflow, name: string): readonly Step[] {
 }
 
 const BUILD = "build-desktop";
+
+/** Whether `text` reads `secrets.<name>` in any `${{ }}` expression, whatever its spacing. */
+function readsSecret(text: string, name: string): boolean {
+  return new RegExp(String.raw`\$\{\{[^}]*\bsecrets\.` + name + String.raw`\b[^}]*\}\}`).test(text);
+}
 const TAG_EXPR = "${{ needs.resolve-tag.outputs.tag }}";
 
 describe("release-desktop.yml", () => {
@@ -228,13 +233,21 @@ describe("release-desktop.yml", () => {
     expect(mac).toBeDefined();
     expect(mac?.env).toBeUndefined();
     expect(mac?.run).toContain(".dmg");
-    expect(desktop.text).not.toMatch(/secrets.(WINDOWS_|APPLE_)/);
+    expect(desktop.text).not.toMatch(/secrets\.(WINDOWS_|APPLE_)/);
+  });
+
+  test("secret detection finds a secret however the expression is spaced, and only that name", () => {
+    expect(readsSecret("x: ${{secrets.GPG_PASSPHRASE}}", "GPG_PASSPHRASE")).toBe(true);
+    expect(readsSecret("x: ${{ secrets.GPG_PASSPHRASE }}", "GPG_PASSPHRASE")).toBe(true);
+    expect(readsSecret("x: ${{\tsecrets.GPG_PASSPHRASE\n}}", "GPG_PASSPHRASE")).toBe(true);
+    expect(readsSecret("x: ${{ secrets.GPG_PASSPHRASE_OLD }}", "GPG_PASSPHRASE")).toBe(false);
+    expect(readsSecret("x: ${{ secrets.GPG_PASSPHRASE }}", "PASSPHRASE")).toBe(false);
   });
 
   test("the credential registry lists it as a consumer of exactly the GPG secrets", () => {
     for (const entry of CREDENTIAL_REGISTRY) {
       const listed = entry.consumedBy.includes(".github/workflows/release-desktop.yml");
-      const reads = desktop.text.includes(`secrets.${entry.name} `);
+      const reads = readsSecret(desktop.text, entry.name);
       expect([entry.name, listed]).toEqual([entry.name, reads]);
     }
   });

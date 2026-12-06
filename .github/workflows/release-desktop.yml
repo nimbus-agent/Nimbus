@@ -237,8 +237,8 @@ jobs:
       # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
       # and sandbox helper must be byte-identical to its staged input (as release.yml checks its
       # .rpm). Linux: the AppImage, the .deb and the .rpm, unpacked. macOS: the .app's
-      # Contents/MacOS. Windows: the copies tauri build places in target/<triple>/release, which
-      # the NSIS installer packs.
+      # Contents/MacOS. Windows: only tauri-build's copies in target/<triple>/release; the NSIS
+      # installer's payload itself is not unpacked here (slice 1).
       - name: Check the bundled binaries are the staged ones
         run: |
           set -euo pipefail

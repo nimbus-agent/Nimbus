@@ -26,6 +26,8 @@ describe("audit:boundaries skips Cargo build output", () => {
     const files: Record<string, string> = {
       "packages/ui/src/a.ts": 'import { b } from "./b.ts";\nexport const a: number = b;\n',
       "packages/ui/src/b.ts": "export const b = 1;\n",
+      // A SOURCE dir named target elsewhere is still audited: the exclude is anchored.
+      "packages/ui/src/target/c.ts": 'import { b } from "../b.ts";\nexport const c: number = b;\n',
       // Where the real generated asset sits (the real one is compressed bytes with a .js name).
       "packages/ui/src-tauri/target/release/build/nimbus-desktop-0/out/tauri-codegen-assets/x.js":
         "export const s = `\\u{zz}`;\n",
@@ -41,7 +43,7 @@ describe("audit:boundaries skips Cargo build output", () => {
     rmSync(fixture, { recursive: true, force: true });
   });
 
-  test("a file under src-tauri/target is never cruised", () => {
+  test("a file under src-tauri/target is never cruised; a source dir named target is", () => {
     const run = runCruise(REPO_ROOT, {
       cwd: fixture,
       config: ".dependency-cruiser.cjs",
@@ -49,6 +51,10 @@ describe("audit:boundaries skips Cargo build output", () => {
     });
     if (!run.ok) throw new Error(run.error);
     const sources = run.result.modules.map((m) => m.source).sort();
-    expect(sources).toEqual(["packages/ui/src/a.ts", "packages/ui/src/b.ts"]);
+    expect(sources).toEqual([
+      "packages/ui/src/a.ts",
+      "packages/ui/src/b.ts",
+      "packages/ui/src/target/c.ts",
+    ]);
   }, 60_000);
 });
