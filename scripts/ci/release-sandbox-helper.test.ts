@@ -43,7 +43,7 @@ describe("release.yml sandbox helper", () => {
     const step = steps("build-gateway").find((s) => s.run?.includes(MAKE) === true);
     expect(step).toBeDefined();
     expect(step?.if).toContain("matrix.target.os == 'linux'");
-    expect(step?.run).toContain("statically linked");
+    expect(step?.run).toContain("grep -q 'statically linked' <<< \"$helper_kind\"");
     expect(step?.run).toContain(HELPER);
   });
 
