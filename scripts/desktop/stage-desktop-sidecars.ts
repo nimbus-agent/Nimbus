@@ -180,6 +180,7 @@ interface ParsedArgs {
 }
 
 const VALUE_FLAGS = new Set(["--gateway", "--cli", "--sidecar-dir", "--target-triple", "--out"]);
+const BOOLEAN_FLAGS = new Set(["--verify", "--dev"]);
 
 function parseArgs(argv: readonly string[]): ParsedArgs {
   const flags = new Set<string>();
@@ -191,8 +192,12 @@ function parseArgs(argv: readonly string[]): ParsedArgs {
       if (v === undefined) throw new Error(`${a} needs a value`);
       values.set(a, v);
       i += 1;
-    } else {
+    } else if (BOOLEAN_FLAGS.has(a)) {
       flags.add(a);
+    } else {
+      // A typo such as `--verfy` must not fall through to a full staging run.
+      const valid = [...BOOLEAN_FLAGS, ...VALUE_FLAGS].join(", ");
+      throw new Error(`unknown argument "${a}"; valid flags: ${valid}`);
     }
   }
   return { flags, values };

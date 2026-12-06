@@ -46,8 +46,10 @@ jobs:
     outputs:
       ui: ${{ steps.changes.outputs.ui }}
       rust: ${{ steps.changes.outputs.rust }}
-      # "true" when the desktop bundle's inputs changed: the stager, the Tauri crate (its config
-      # files declare what is staged) or the desktop release workflow. Gates
+      # "true" when the desktop bundle's inputs changed: the stager, the scripts and native
+      # sources its `--dev` build runs (copy-vec0-sidecar, build-sqlite-darwin, both sandbox
+      # helpers), the root package.json (`desktop:stage`, `build:sandbox-helper*`), the Tauri
+      # crate (its config files declare what is staged) or the desktop release workflow. Gates
       # `pr-quality-desktop-stage`.
       desktop-stage: ${{ steps.changes.outputs.desktop-stage }}
       # code-changed=false when every changed file matches docs/, *.md,
@@ -99,7 +101,7 @@ jobs:
           CHANGED=$(git diff --name-only "$BASE" "${{ github.sha }}" 2>/dev/null || echo "")
           echo "ui=$(grep -qE '^packages/ui/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "rust=$(grep -qE '^packages/ui/src-tauri/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "desktop-stage=$(grep -qE '^(scripts/desktop/|packages/ui/src-tauri/|\.github/workflows/release-desktop\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "desktop-stage=$(grep -qE '^(scripts/desktop/|scripts/(copy-vec0-sidecar\.ts|build-sqlite-darwin\.ts|build-sandbox-helper-win32\.ps1)$|packages/gateway/src-native/sandbox-helper(-win32)?/|package\.json$|packages/ui/src-tauri/|\.github/workflows/release-desktop\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
           # Fail-safe: an empty diff (e.g. base resolution glitch) is treated as
           # "code might have changed" so we never skip the test suite on an

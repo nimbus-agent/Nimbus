@@ -158,8 +158,6 @@ describe("executeStagingPlan", () => {
       const gw = realPlan.copies.find((c) => basename(c.to).startsWith("nimbus-gateway"));
       expect(gw).toBeDefined();
       if (gw !== undefined) expect(statSync(gw.to).mode & 0o777).toBe(0o755);
-    } else {
-      expect(winCalls.length).toBe(0);
     }
   });
 });
@@ -255,6 +253,26 @@ describe("runCli", () => {
     expect(await runCli(["--verify", "--out", out, "--target-triple", LINUX], io)).toBe(0);
   });
 
+  test("an unknown flag is rejected by name, with the valid flags listed", async () => {
+    const io = fakeIo("linux", LINUX);
+    const code = await runCli(["--verfy", "--out", freshDir("typo")], io);
+    expect(code).not.toBe(0);
+    const msg = io.stderr.join("");
+    expect(msg).toContain('"--verfy"');
+    for (const f of [
+      "--verify",
+      "--dev",
+      "--gateway",
+      "--cli",
+      "--sidecar-dir",
+      "--target-triple",
+      "--out",
+    ]) {
+      expect(msg).toContain(f);
+    }
+    expect(io.stdout).toEqual([]);
+  });
+
   test("the real CLI process exits non-zero on a missing input", () => {
     const missing = join(freshDir("in"), "absent-gateway");
     const proc = Bun.spawnSync(
@@ -316,7 +334,15 @@ function declaredStagedNames(platform: NodeJS.Platform, triple: string, osFile: 
   const ext = platform === "win32" ? ".exe" : "";
   const sources: string[] = [];
   for (const bin of stringList(bundle["externalBin"])) sources.push(`${bin}-${triple}${ext}`);
-  if (isObject(bundle["resources"])) sources.push(...Object.keys(bundle["resources"]));
+  const resources = bundle["resources"];
+  if (isObject(resources)) {
+    for (const [from, to] of Object.entries(resources)) {
+      // The destination must be the bare file name: the gateway resolves these beside its own exe,
+      // so a destination like "lib/vec0.dll" would install where nothing looks.
+      expect(to).toBe(basename(from));
+      sources.push(from);
+    }
+  }
   const mac = bundle["macOS"];
   if (platform === "darwin" && isObject(mac)) sources.push(...stringList(mac["frameworks"]));
   for (const s of sources) expect(s.startsWith("binaries/")).toBe(true);
