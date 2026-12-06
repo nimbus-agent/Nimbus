@@ -66,11 +66,13 @@ describe("wrapServerSpec", () => {
   test("on Linux hands the wrapper what the env allowlist drops, and nothing on other systems", () => {
     const env = {
       NIMBUS_SANDBOX_HELPER_PATH: "/opt/helper",
+      NIMBUS_SIDECAR_DIR: "/usr/lib/Nimbus",
       XDG_RUNTIME_DIR: "/run/user/1000",
       GITHUB_PAT: "not-this",
     };
     expect(sandboxWrapperOnlyEnv(env, "linux")).toEqual({
       NIMBUS_SANDBOX_HELPER_PATH: "/opt/helper",
+      NIMBUS_SIDECAR_DIR: "/usr/lib/Nimbus",
       XDG_RUNTIME_DIR: "/run/user/1000",
     });
     expect(sandboxWrapperOnlyEnv(env, "win32")).toEqual({});
@@ -173,6 +175,7 @@ describe("wrapServerSpec", () => {
       "NIMBUS_SANDBOX_POLICY_JSON",
       "NIMBUS_SANDBOX_CWD",
       "NIMBUS_SANDBOX_HELPER_PATH",
+      "NIMBUS_SIDECAR_DIR",
       "XDG_RUNTIME_DIR",
     ]) {
       expect(() =>

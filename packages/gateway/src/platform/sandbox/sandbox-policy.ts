@@ -1,5 +1,6 @@
 import { parseNetworkEntry, type SandboxPermissions } from "@nimbus-dev/registry-format";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
+import { SIDECAR_DIR_ENV } from "../sidecar-dirs.ts";
 import { isValidWildcardHost } from "./net-wildcard-hosts.ts";
 
 /**
@@ -195,12 +196,18 @@ export const SANDBOX_CWD_ENV = "NIMBUS_SANDBOX_CWD";
 
 /**
  * What the Linux wrapper needs from the gateway's environment and a child never gets. The allowlist
- * in `extensionProcessEnv` (I1) rightly drops both, and that dropped the helper override: a gateway
- * that saw a helper reported per-host, while its wrapper found none and gave the child the whole
- * internet. The wrapper strips them from the child's environment. Not on Windows, where `win32.ts`
- * reads the same override and its e2e tests rely on a helper copied beside the runtime instead.
+ * in `extensionProcessEnv` (I1) rightly drops all three, and that dropped the helper override: a
+ * gateway that saw a helper reported per-host, while its wrapper found none and gave the child the
+ * whole internet. `NIMBUS_SIDECAR_DIR` is the same bug class: `resolveHelperPath` looks there before
+ * the executable's own folder, so a helper found only through it must be found by the wrapper too.
+ * The wrapper strips them from the child's environment. Not on Windows, where `win32.ts` reads the
+ * same override and its e2e tests rely on a helper copied beside the runtime instead.
  */
-const LINUX_WRAPPER_ONLY_ENV = ["NIMBUS_SANDBOX_HELPER_PATH", "XDG_RUNTIME_DIR"] as const;
+const LINUX_WRAPPER_ONLY_ENV = [
+  "NIMBUS_SANDBOX_HELPER_PATH",
+  SIDECAR_DIR_ENV,
+  "XDG_RUNTIME_DIR",
+] as const;
 
 /**
  * The observation channel (`network-observation-writer.ts`): where the wrapper writes what its
