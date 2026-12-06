@@ -16,7 +16,6 @@ function ctxOf(kind: ClientKind, withMemory: boolean): ServerCtx {
   return {
     options: { sessionMemoryStore: withMemory ? { episodic: memory } : {} },
     getClientKind: () => kind,
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

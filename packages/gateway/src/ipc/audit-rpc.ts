@@ -31,11 +31,6 @@ export type AuditRpcContext = {
    * do not read it.
    */
   callerKind?: ClientKind;
-  /**
-   * Told when an UNDECLARED (`unknown`) connection is served a read gated with `"warn"` by
-   * `requireAuditOwnerReader`, so the server can log its once-per-connection deprecation warning.
-   */
-  onUndeclaredRead?: (method: string) => void;
 };
 
 export class AuditRpcError extends Error {
@@ -166,12 +161,12 @@ function handleAuditVerify(
 }
 
 /**
- * `audit.list`: the newest audit rows, with `actionJson`. Gated first (I63, step 1: an undeclared
- * connection is served and warned). For a served kind: a non-number `limit` is 100, a number is
+ * `audit.list`: the newest audit rows, with `actionJson`. Gated first (I63: an undeclared connection
+ * is refused). For a served kind: a non-number `limit` is 100, a number is
  * floored and clamped to 1..1000, and no index answers `[]`.
  */
 function handleAuditList(params: unknown, ctx: AuditRpcContext): unknown {
-  requireAuditOwnerReader(ctx, "audit.list", "warn");
+  requireAuditOwnerReader(ctx, "audit.list");
   let limit = 100;
   const raw =
     params !== null && typeof params === "object"
@@ -186,7 +181,7 @@ function handleAuditList(params: unknown, ctx: AuditRpcContext): unknown {
 
 /** `audit.export` and `audit.exportAll`: up to 10,000 rows with their chain. `method` names the caller. */
 function handleAuditExport(method: string, ctx: AuditRpcContext): unknown {
-  requireAuditOwnerReader(ctx, method, "warn");
+  requireAuditOwnerReader(ctx, method);
   return ensureIndex(ctx).listAuditWithChain(10_000);
 }
 
@@ -195,7 +190,7 @@ function handleAuditGetSummary(_p: unknown, ctx: AuditRpcContext): unknown {
 }
 
 function handleAuditToolCalls(params: unknown, ctx: AuditRpcContext): unknown {
-  requireAuditOwnerReader(ctx, "audit.toolCalls", "warn");
+  requireAuditOwnerReader(ctx, "audit.toolCalls");
   const filter = parseToolCallsParams(params);
   const idx = ensureIndex(ctx);
   return readToolCallLog(idx.getDatabase(), filter);
@@ -332,27 +327,13 @@ function handleReplay(params: unknown, ctx: AuditRpcContext): unknown {
 
 /**
  * Step 1 of an `audit.*` read that returns payload content or the owner's decisions, BEFORE the params and any
- * read (I63). Served: a connection that declared an owner read kind (`cli`, `ui`, `editor`). An undeclared
- * (`unknown`) connection is served and noted only when `undeclared` is `"warn"`; every other kind, and an absent
- * one, is refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`. The kind is the connection's declaration, not proof.
+ * read (I63). Served: a connection that declared an owner read kind (`cli`, `ui`, `editor`). Every other kind,
+ * an undeclared (`unknown`) connection and an absent kind are refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`.
+ * The kind is the connection's declaration, not proof.
  */
-export function requireAuditOwnerReader(
-  ctx: AuditRpcContext,
-  method: string,
-  undeclared: "refuse" | "warn",
-): void {
+export function requireAuditOwnerReader(ctx: AuditRpcContext, method: string): void {
   const kind = ctx.callerKind;
-  // 1. No kind at all: refuse.
-  if (kind === undefined) throw auditForbiddenClient(method);
-  // 2. An owner read kind: serve.
-  if (isOwnerReadKind(kind)) return;
-  // 3. Undeclared, on a read still in its warn step: note it, then serve.
-  if (kind === "unknown" && undeclared === "warn") {
-    ctx.onUndeclaredRead?.(method);
-    return;
-  }
-  // 4. Every other kind, and `unknown` under "refuse": refuse.
-  throw auditForbiddenClient(method);
+  if (kind === undefined || !isOwnerReadKind(kind)) throw auditForbiddenClient(method);
 }
 
 function auditForbiddenClient(method: string): AuditRpcError {
@@ -431,7 +412,7 @@ function consentHistoryDecision(
  * The kind is checked first, before the params and any read; undeclared connections are refused (I63).
  */
 function handleConsentHistory(params: unknown, ctx: AuditRpcContext): ConsentHistoryPage {
-  requireAuditOwnerReader(ctx, "audit.consentHistory", "refuse");
+  requireAuditOwnerReader(ctx, "audit.consentHistory");
   const method = "audit.consentHistory";
   const p = paramsObject(params, method);
   consentHistoryKeys(p, method);

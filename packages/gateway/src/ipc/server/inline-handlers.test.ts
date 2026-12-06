@@ -92,7 +92,6 @@ function makeCtx(opts: CtxOpts = {}): ServerCtx {
     getAgentInvokeHandler: () => opts.agentInvokeHandler,
     getWorkflowRunHandler: () => opts.workflowRunHandler as never,
     getClientKind: () => opts.clientKind ?? "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
   return ctx;
 }

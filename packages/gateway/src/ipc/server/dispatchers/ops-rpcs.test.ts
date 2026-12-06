@@ -81,7 +81,6 @@ function ctxOf(over: Over = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: typeof kind === "function" ? kind : () => kind,
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

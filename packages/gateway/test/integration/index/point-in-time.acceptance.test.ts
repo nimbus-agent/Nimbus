@@ -242,7 +242,6 @@ function serverCtx(): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined as never,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

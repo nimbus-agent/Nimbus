@@ -58,7 +58,6 @@ function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

@@ -89,7 +89,6 @@ function harness(opts: {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => opts.kind,
-    noteUndeclaredAuditRead: () => {},
   };
   return { ctx, db, prompts };
 }

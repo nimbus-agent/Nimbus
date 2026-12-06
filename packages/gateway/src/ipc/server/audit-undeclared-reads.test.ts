@@ -1,10 +1,10 @@
 /**
  * audit-undeclared-reads.test.ts
  *
- * I63, step 1 of the gate on the payload-bearing `audit.*` reads, end to end through the real IPC
- * server: the connection's declared kind decides, an undeclared connection is still served and the
- * server logs one deprecation warning per connection per method (captured through
- * `auditDeprecationWarn`), and a declared non-owner kind is refused before any query.
+ * I63, step 2 of the gate on the payload-bearing `audit.*` reads, end to end through the real IPC
+ * server: the connection's declared kind decides. A connection that declared an owner read kind is
+ * served; an undeclared connection and a declared non-owner kind are refused with
+ * `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query.
  *
  * Driven over the real transport (a unix socket on POSIX, a named pipe on Windows) by `LineClient`.
  */
@@ -12,7 +12,7 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { openSeededInMemoryDb } from "../../../test/helpers/migrated-db-seed.ts";
@@ -21,7 +21,6 @@ import { createMockVault } from "../../vault/mock.ts";
 import { LineClient, openSockets } from "../testing/server-connections.test-helpers.ts";
 import type { IPCServer } from "../types.ts";
 import { createIpcServer } from "./server.ts";
-import { UNDECLARED_AUDIT_READ_WARNING } from "./undeclared-audit-reads.ts";
 
 const servers: IPCServer[] = [];
 const dbs: Database[] = [];
@@ -41,7 +40,7 @@ function listenPath(): string {
   return join(dir, "s.sock");
 }
 
-type Booted = { path: string; db: Database; warned: Array<[string, string]> };
+type Booted = { path: string; db: Database };
 
 async function boot(): Promise<Booted> {
   const db = openSeededInMemoryDb(CURRENT_SCHEMA_VERSION);
@@ -53,18 +52,16 @@ async function boot(): Promise<Booted> {
     actionJson: JSON.stringify({ path: "/notes.md" }),
     timestamp: 10,
   });
-  const warned: Array<[string, string]> = [];
   const path = listenPath();
   const server = createIpcServer({
     listenPath: path,
     vault: createMockVault(),
     version: "0.0.0-test",
     localIndex,
-    auditDeprecationWarn: (method, line) => warned.push([method, line]),
   });
   servers.push(server);
   await server.start();
-  return { path, db, warned };
+  return { path, db };
 }
 
 /** One request on `client`, answered with its whole JSON-RPC envelope. */
@@ -84,78 +81,68 @@ async function declared(path: string, kind: string): Promise<LineClient> {
   return client;
 }
 
-function rowsOf(reply: Record<string, unknown>): Array<{ actionType: string }> {
-  expect(reply["error"]).toBeUndefined();
-  return reply["result"] as Array<{ actionType: string }>;
+/** The reply is `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` for `method`, and carries no row. */
+function expectRefused(reply: Record<string, unknown>, method: string): void {
+  const error = reply["error"] as { code: number; message: string } | undefined;
+  expect(error?.code).toBe(-32000);
+  expect(error?.message.startsWith(`ERR_AUDIT_FORBIDDEN_CLIENT: ${method} `)).toBe(true);
+  expect(reply["result"]).toBeUndefined();
+  expect(JSON.stringify(reply)).not.toContain("notes.md");
 }
 
-describe("I63 step 1: audit.list through the real IPC server", () => {
-  test("a socket that declared cli is served and nothing is warned", async () => {
-    const { path, warned } = await boot();
+describe("I63 step 2: the payload-bearing audit reads through the real IPC server", () => {
+  test("a socket that declared cli is served audit.list", async () => {
+    const { path } = await boot();
     const cli = await declared(path, "cli");
-    const rows = rowsOf(await rpc(cli, "audit.list", { limit: 10 }));
+    const reply = await rpc(cli, "audit.list", { limit: 10 });
+    expect(reply["error"]).toBeUndefined();
+    const rows = reply["result"] as Array<{ actionType: string }>;
     expect(rows.map((r) => r.actionType)).toEqual(["file.write"]);
-    expect(warned).toEqual([]);
   });
 
-  test("a socket that declared mcp is refused with -32000 before any query, and nothing is warned", async () => {
-    const { path, db, warned } = await boot();
+  test("a socket that declared editor is served audit.toolCalls", async () => {
+    const { path } = await boot();
+    const editor = await declared(path, "editor");
+    const reply = await rpc(editor, "audit.toolCalls", {});
+    expect(reply["error"]).toBeUndefined();
+    expect(reply["result"]).toMatchObject({ toolCalls: [] });
+  });
+
+  test("an undeclared socket is refused all four reads before any query", async () => {
+    const { path, db } = await boot();
+    const undeclared = await LineClient.connect(path);
+    const query = spyOn(db, "query");
+    const prepare = spyOn(db, "prepare");
+    for (const [method, params] of [
+      ["audit.list", { limit: 10 }],
+      ["audit.export", {}],
+      ["audit.exportAll", {}],
+      ["audit.toolCalls", {}],
+    ] as const) {
+      expectRefused(await rpc(undeclared, method, params), method);
+    }
+    expect(query).toHaveBeenCalledTimes(0);
+    expect(prepare).toHaveBeenCalledTimes(0);
+  });
+
+  test("a socket that declared mcp is refused audit.list before any query", async () => {
+    const { path, db } = await boot();
     const mcp = await declared(path, "mcp");
     const query = spyOn(db, "query");
     const prepare = spyOn(db, "prepare");
-    const reply = await rpc(mcp, "audit.list", { limit: 10 });
-    const error = reply["error"] as { code: number; message: string };
-    expect(error.code).toBe(-32000);
-    expect(error.message).toMatch(/^ERR_AUDIT_FORBIDDEN_CLIENT: audit\.list /);
-    expect(reply["result"]).toBeUndefined();
+    expectRefused(await rpc(mcp, "audit.list", { limit: 10 }), "audit.list");
     expect(query).toHaveBeenCalledTimes(0);
     expect(prepare).toHaveBeenCalledTimes(0);
-    expect(warned).toEqual([]);
   });
 
-  test("an undeclared socket is served and warned exactly once, with the fixed string", async () => {
-    const { path, warned } = await boot();
-    const undeclared = await LineClient.connect(path);
-    const rows = rowsOf(await rpc(undeclared, "audit.list", { limit: 10 }));
-    expect(rows.map((r) => r.actionType)).toEqual(["file.write"]);
-    expect(warned).toEqual([["audit.list", UNDECLARED_AUDIT_READ_WARNING("audit.list")]]);
-    // The line names the method and nothing else: no param value, no row content.
-    expect(warned[0]?.[1]).not.toContain("notes.md");
-    expect(warned[0]?.[1]).not.toContain("10");
-  });
-
-  test("a second audit.list from the same undeclared socket is served and not warned again", async () => {
-    const { path, warned } = await boot();
-    const undeclared = await LineClient.connect(path);
-    rowsOf(await rpc(undeclared, "audit.list", { limit: 10 }));
-    rowsOf(await rpc(undeclared, "audit.list", { limit: 5 }));
-    expect(warned.map(([m]) => m)).toEqual(["audit.list"]);
-  });
-
-  test("another undeclared socket is warned once of its own, and the same socket is warned once for audit.toolCalls", async () => {
-    const { path, warned } = await boot();
-    const first = await LineClient.connect(path);
-    const second = await LineClient.connect(path);
-    rowsOf(await rpc(first, "audit.list", { limit: 10 }));
-    rowsOf(await rpc(second, "audit.list", { limit: 10 }));
-    rowsOf(await rpc(second, "audit.list", { limit: 10 }));
-    const calls = await rpc(first, "audit.toolCalls", {});
-    expect(calls["error"]).toBeUndefined();
-    expect(calls["result"]).toMatchObject({ toolCalls: [] });
-    await rpc(first, "audit.toolCalls", {});
-    expect(warned).toEqual([
-      ["audit.list", UNDECLARED_AUDIT_READ_WARNING("audit.list")],
-      ["audit.list", UNDECLARED_AUDIT_READ_WARNING("audit.list")],
-      ["audit.toolCalls", UNDECLARED_AUDIT_READ_WARNING("audit.toolCalls")],
-    ]);
-  });
-
-  test("a note for a connection that is no longer a live session is a no-op (source pin)", () => {
-    // A request in flight when its socket closes can reach `note()` after `forget()`; without the
-    // liveness check it would re-create a Set for a dead clientId and the tracker would leak.
-    const src = readFileSync(new URL("./server.ts", import.meta.url), "utf8");
-    expect(src).toMatch(
-      /noteUndeclaredAuditRead:[^\n]*\n\s*sessions\.has\(clientId\) \? undeclaredAuditReads\.note\(clientId, method\) : undefined/,
-    );
+  test("declaring after a refusal serves the same connection", async () => {
+    const { path } = await boot();
+    const client = await LineClient.connect(path);
+    expectRefused(await rpc(client, "audit.list", { limit: 10 }), "audit.list");
+    expect((await rpc(client, "session.declareKind", { kind: "editor" }))["result"]).toEqual({
+      kind: "editor",
+    });
+    const reply = await rpc(client, "audit.list", { limit: 10 });
+    expect(reply["error"]).toBeUndefined();
   });
 });

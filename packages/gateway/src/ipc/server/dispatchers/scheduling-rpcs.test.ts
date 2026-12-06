@@ -22,7 +22,6 @@ function ctx(opts: { booted: boolean; kind: string }): ServerCtx {
       ...(opts.booted ? { federationPairing: {} } : {}),
     },
     getClientKind: () => opts.kind,
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

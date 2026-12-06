@@ -26,7 +26,6 @@ function makeCtx(localIndex: LocalIndex): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined as never,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

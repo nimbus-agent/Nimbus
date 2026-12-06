@@ -39,7 +39,6 @@ function makeCtx(localIndex: LocalIndex, embeddingReadiness?: () => EmbeddingRea
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined as never,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 
