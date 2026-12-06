@@ -840,7 +840,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(out.state).toBe("rejected");
     expect(out.reason).toContain("did not come from a person");
     expect(await agent.call("capture.state", { id })).toMatchObject({ state: "rejected" });
-    const audit = await client.call<
+    const audit = await owner.c.call<
       Array<{ actionType: string; hitlStatus: string; actionJson: string }>
     >("audit.list", { limit: 30 });
     const echo = audit.filter(
@@ -1006,7 +1006,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(shown).toContain("Tool description (the server's own text, UNVERIFIED):");
     expect(shown).toContain('"text": "ad5a-approved"');
     expect(shown).toContain("Requested by: an outside agent (unverified)");
-    const audit = await client.call<
+    const audit = await owner.c.call<
       Array<{ actionType: string; hitlStatus: string; actionJson: string }>
     >("audit.list", { limit: 60 });
     const row = audit.find(
@@ -1069,7 +1069,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(mine?.suspended[0]?.nowSha12).not.toBeNull();
 
     // Exactly one suspension audit row, however many checks saw the change.
-    const audit = await client.call<Array<{ actionType: string }>>("audit.list", { limit: 200 });
+    const audit = await owner.c.call<Array<{ actionType: string }>>("audit.list", { limit: 200 });
     expect(audit.filter((r) => r.actionType === "connector.writes.agent.suspend")).toHaveLength(1);
 
     // Only a re-approval by name clears it.
