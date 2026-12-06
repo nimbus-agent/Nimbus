@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796574845615,
+  "lastUpdate": 1796576771664,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6dd1f89728486ffcfc51dc0b45b93336ed03aabd",
-          "message": "ci: run the Linux coverage suite with --parallel --no-isolate (#1679)\n\n## Summary\n\nThe Ubuntu `Unit + Coverage` job is the PR critical path. In the 80 PR\nruns measured 2026-10-10 → 10-16 it finished last in 43%, and its median\nwas 14 min. ~9.2 min of that is one step, which runs every package's\ntests **serially** with Istanbul instrumentation. This PR runs that step\nwith `--parallel --no-isolate`.\n\n**Why `--no-isolate` and not plain `--parallel`:** plain `--parallel`\nimplies `--isolate`, a fresh module registry per test file, so Istanbul\nre-instruments every source module once per test file. Two throwaway\nbenchmark runs on ubuntu-24.04 measured the same instrumented packages,\nsame tests:\n\n| shape | time | `audit:coverage-floor` | `audit:coverage-scopes` |\n|---|---|---|---|\n| serial (today; ~9.2 min in real CI runs, cold) | 5.7 min, on a runner\nthe previous step had warmed | — | — |\n| `--parallel` (isolated) | **14.8 min** | — | — |\n| **`--parallel --no-isolate`** | **4.7 min, cold** (22,756 + 4,334\ntests, all pass) | **ok** | **ok (23 scopes)** |\n| `--parallel --no-isolate`, e2e excluded | 4.0 min | **FAILED** (1\nfile) | ok |\n\nRuns 38965201727 and 38967055289; their lcovs are artifacts there.\n\n**What changes:**\n- `--parallel --no-isolate` on each package's instrumented `bun test`.\nEach worker keeps one global for every file it runs, so Istanbul\ninstruments each module once per worker. It also keeps this leg's\nprocess shape: files in one worker see each other's leftovers, as they\ndid in the one-process run, so cross-file `mock.module` leakage stays\ncatchable here. The macOS/Windows legs are the isolated ones.\n- `--parallel` on the uninstrumented `bun test scripts`, the shape the\nmacOS/Windows legs already run those files in.\n- **The e2e trees stay in the instrumented run.** Excluding them saves\n~40 s but fails the per-file coverage floor: they carry coverage.\n- **Docs:** `CLAUDE.md` and `GEMINI.md` (kept identical) said this leg\n\"runs each package serially in one process\".\n\n## Related Issue\n\nNone. This is item 3 of the CI-speed plan (#1676, #1675, #1677 are the\nothers).\n\n## Type of Change\n\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (the benchmark run above ran the whole\ninstrumented suite in this shape: all pass)\n- [x] New behaviour is covered by tests (CI-only flag change; the\nbenchmark is the evidence)\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (only CI files change)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] No source files changed. The coverage floor and scopes passed on\nthe `--no-isolate` lcov in the benchmark, and this PR's own run gates on\nthem again.\n\n## Testing\n\n- `bun run preflight:fast` passed; `bun test scripts/ci\nscripts/preflight.test.ts` passed.\n- This PR's own `Unit + Coverage` job is the real measurement: its test\nstep should drop from ~9 min to ~5.\n\n## Notes for Reviewers\n\n- **Conflict with #1676.** It edits the same CLAUDE.md/GEMINI.md\nparagraph a sentence later. Whichever lands second gets a trivial\nrebase; I will do it.\n- **Not done, deliberately:** running the UI vitest coverage\nconcurrently with this step. That would save under a minute and adds CPU\ncontention on the same 4 cores.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-17T07:12:46+03:00",
-          "tree_id": "64680619d3768f300574625adbaba9904f2162c4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6dd1f89728486ffcfc51dc0b45b93336ed03aabd"
-        },
-        "date": 1792210938424,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 256.15151059999624,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 254.03677480000079,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 253.31219234999844,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "28ddc7cef2b6d80fc6d742c404ded3da3723ac2d",
+          "message": "feat(gateway): offer the getAuditLog agent tool on the owner's turns only (Phase 8.5, I63) (#2328)\n\n## Summary\n\nPhase 8.5, the second half of \"Gate the other audit-derived routes\"\n(owner ruling 2026-12-06: gate both; the transcript half is #2326). This\ncloses the row and Phase 8.5's open rows.\n\nThe `getAuditLog` agent tool hands the model the owner's recent audit\nrows, with `actionJson` redacted. Until now it was offered on every\nmodel turn, so an outside agent on an `mcp` connection could ask a\nquestion and get an answer built from those rows.\n\n- **The offer:**\n- `AUDIT_LOG_TOOL_OFFER_BY_KIND` (`ipc/_lib/owner-kinds.ts`, total over\n`ClientKind`) offers `cli`, `ui` and `editor`.\n- The IPC entry decides from the connection's kind and records\n`auditLogToolOffered: true` in the turn's request context.\n- `agent.invoke`, `workflow.run` and `engine.askStream` all build that\ncontext through `requestStoreFor` / `agentInvokeRequestStore`\n(`ipc/server/agent-invoke-params.ts`), so no entry can skip the\ndecision.\n- **Closed by default:** the tool is listed\n(`withoutUnofferedAuditLogTool`, in `otherToolsFor`) only when the flag\nis present. A stale call outside an offered turn reads no rows.\n- That leaves out `mcp` and undeclared turns, the internal kinds,\nChatOps (an empty context) and any run outside an IPC entry.\n- **Unchanged:** `engine.ask` and the other entries stay open to every\nkind. Only the model's tool list changes.\n- **Moved:** the tool went from `engine/agent.ts` into\n`engine/audit-log-tool.ts`. `agent.ts` and `inline-handlers.ts` shrink,\nand `inline-handlers.ts` drops off the size baseline.\n- **Tests:**\n  - `security-invariants/i63-editor-kind-audit-log-tool.test.ts`:\n    - The table covers every kind.\n    - The store builders set the flag for exactly the offered kinds.\n- The real agent lists the tool on an offered kind's turn, and not on a\nwithheld kind's or outside a turn.\n- A source pin checks that every `agentRequestContext.run` in\n`inline-handlers.ts` takes a store from the kind-aware builders, and\nthat ChatOps runs in an empty context.\n- `engine/audit-log-tool.test.ts`: the four `getAuditLog` tests moved\nhere from `agent.test.ts` and now run on an owner turn, plus the offer\ntest and the stale-call test.\n- The redaction, coverage-census and point-in-time census tests run\ntheir listings on an owner turn, or no longer expect the tool off one.\n- **Docs:**\n- `SECURITY-INVARIANTS.md` I63: wired-at, enforced-by and stated bounds.\n  - `architecture.md`.\n  - `roadmap.md`: the row is `[x]`.\n  - `CHANGELOG.md`.\n\nNot breaking: no user has to act. A non-owner turn's model simply has\none read tool fewer.\n\n### Stated bounds\n\n- The kind is a declaration, not proof.\n- On an owner turn the tool behaves as before: redacted rows, limit 1 to\n1000.\n- `GET /v1/audit` is unchanged. It still needs a bearer token with the\n`data` scope.\n\n## Test plan\n\n- [x] `bun run preflight:fast`\n- [x] `bun test packages/gateway/src/engine packages/gateway/src/ipc\npackages/gateway/src/security-invariants`: 8090 pass, 0 fail.\n- [ ] CI\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCTqKxDenKQ9GXeCWD\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security**\n* The audit-log tool is available only during turns from CLI, UI, and\neditor connections. Other connection types, including ChatOps, cannot\naccess audit rows through the agent.\n  * Calls made when the tool wasn’t offered return no audit entries.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-06T16:58:24Z",
+          "tree_id": "d88170a443e39586bbd38bf297cdd7bc0968dce1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/28ddc7cef2b6d80fc6d742c404ded3da3723ac2d"
+        },
+        "date": 1796576766526,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 201.30062110000253,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 199.46447064999847,
             "unit": "ms"
           }
         ]
