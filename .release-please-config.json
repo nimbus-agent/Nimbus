@@ -15,7 +15,11 @@
         "packages/gateway/src/version.ts",
         "CLAUDE.md",
         "GEMINI.md",
-        { "type": "json", "path": "packages/ui/src-tauri/tauri.conf.json", "jsonpath": "$.version" },
+        {
+          "type": "json",
+          "path": "packages/ui/src-tauri/tauri.conf.json",
+          "jsonpath": "$.version"
+        },
         { "type": "json", "path": "packages/ui/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "packages/gateway/package.json", "jsonpath": "$.version" },
         { "type": "json", "path": "packages/cli/package.json", "jsonpath": "$.version" }
