@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796542033417,
+  "lastUpdate": 1796547665079,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "39c70ad3f7d337ccd451962658daa12d10fa2bb9",
-          "message": "chore: release main (#1674)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.46.0</summary>\n\n##\n[7.46.0](https://github.com/nimbus-agent/Nimbus/compare/v7.45.0...v7.46.0)\n(2026-10-16)\n\n\n### Features\n\n* **captures:** batch accept proposed decisions, terms and links\n([#1668](https://github.com/nimbus-agent/Nimbus/issues/1668))\n([64ab982](https://github.com/nimbus-agent/Nimbus/commit/64ab98286e87b20500bf322bacd04c8cc136e005))\n* **captures:** purge a finished action's stored input; prune\nexecuted/failed after 90 days\n([#1667](https://github.com/nimbus-agent/Nimbus/issues/1667))\n([e35e346](https://github.com/nimbus-agent/Nimbus/commit/e35e3460b6499c33f4c46736a0358fee39f56f14))\n* **extensions:** run grants - approve an installed extension to run (S3\nextension runtime PR 2)\n([#1665](https://github.com/nimbus-agent/Nimbus/issues/1665))\n([37e2044](https://github.com/nimbus-agent/Nimbus/commit/37e2044edca30255e1b148f85cc5c0e3fc72e04e))\n* **negotiate:** stop crediting agent-caused issues, messages and pages\nto the owner\n([#1669](https://github.com/nimbus-agent/Nimbus/issues/1669))\n([6a7c84c](https://github.com/nimbus-agent/Nimbus/commit/6a7c84c193f5e4f5e45db68cc1d251822e542e1b))\n\n\n### Bug Fixes\n\n* **demo:** retry the demo-root delete for real on Windows; size the PAL\nboot test for CI\n([#1673](https://github.com/nimbus-agent/Nimbus/issues/1673))\n([a264732](https://github.com/nimbus-agent/Nimbus/commit/a2647325c37f99bba373512c5a1b545022e94116))\n* **index:** one pre-migration backup per upgrade, none on a fresh\ninstall ([#1671](https://github.com/nimbus-agent/Nimbus/issues/1671))\n([9eb42b1](https://github.com/nimbus-agent/Nimbus/commit/9eb42b12b4ce7e15b011b2af29126d999faf8c46))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-16T18:36:57Z",
-          "tree_id": "1e55c7c64a2967c35d64a3f5847ca0826c8b83de",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/39c70ad3f7d337ccd451962658daa12d10fa2bb9"
-        },
-        "date": 1792176220908,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 165.49361635000494,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 169.24093759999997,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 202.26192254999842,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d5bc0504562e771733da6ef9b96a40936b60f145",
+          "message": "chore: release main (#2321)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.3.0</summary>\n\n##\n[12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0)\n(2026-12-06)\n\n\n### Features\n\n* **gateway:** a keyset cursor on index.queryItems\n([#2317](https://github.com/nimbus-agent/Nimbus/issues/2317))\n([de228c1](https://github.com/nimbus-agent/Nimbus/commit/de228c1187121e95a6b0b3529a16ad35c5e8b75d))\n* **gateway:** a sinceMs/untilMs window on index.searchRanked\n([#2314](https://github.com/nimbus-agent/Nimbus/issues/2314))\n([6172e01](https://github.com/nimbus-agent/Nimbus/commit/6172e01f251664801d920127b14a0d9407c4a084))\n* **gateway:** audit.consentHistory, and audit payload reads gated to\nowner kinds (step 1)\n([#2313](https://github.com/nimbus-agent/Nimbus/issues/2313))\n([90f264d](https://github.com/nimbus-agent/Nimbus/commit/90f264d2cfc9aaec16141a1b7157b2a73b5bfbb0))\n* **gateway:** egress.appended — a live egress head feed for the editor\n([#2310](https://github.com/nimbus-agent/Nimbus/issues/2310))\n([d21ea51](https://github.com/nimbus-agent/Nimbus/commit/d21ea517d533f15964b7a7126a672f8a28e93a6b))\n\n\n### Bug Fixes\n\n* **gateway:** items.reviews returns the newest 100 reviews and says\nwhen there are more\n([#2309](https://github.com/nimbus-agent/Nimbus/issues/2309))\n([84d714f](https://github.com/nimbus-agent/Nimbus/commit/84d714f99eab8e8577f50bcf497d81acd3d6d4b4))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-06T10:53:49+02:00",
+          "tree_id": "ad747d2decc0738dc4c000fc91e62102a0e94af9",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d5bc0504562e771733da6ef9b96a40936b60f145"
+        },
+        "date": 1796547661215,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.6971998999972,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.45557724999964,
             "unit": "ms"
           }
         ]
