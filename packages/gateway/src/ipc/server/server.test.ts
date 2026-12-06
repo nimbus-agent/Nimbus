@@ -293,7 +293,7 @@ describe("createIpcServer — RPC dispatch arms", () => {
     }
   });
 
-  test("audit.list from an undeclared socket is still served through the audit dispatcher", async () => {
+  test("audit.list from an undeclared socket reaches the audit dispatcher and is refused there (I63)", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     const localIndex = new LocalIndex(db);
@@ -315,8 +315,8 @@ describe("createIpcServer — RPC dispatch arms", () => {
         params: { limit: 10 },
       })}\n`,
     );
-    const res = JSON.parse(line) as { result?: unknown; error?: unknown };
-    expect(Array.isArray(res.result)).toBe(true);
+    const res = JSON.parse(line) as { error?: { code: number; message: string } };
+    expect(res.error?.message.startsWith("ERR_AUDIT_FORBIDDEN_CLIENT: audit.list ")).toBe(true);
   });
 
   test("engine.cancelStream reaches createCancelStreamHandler", async () => {

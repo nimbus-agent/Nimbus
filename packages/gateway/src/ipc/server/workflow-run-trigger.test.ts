@@ -59,7 +59,6 @@ function harness(kind: ClientKind): {
       return { runId: "r", status: "done", dryRun: false, stepResults: [] };
     },
     getClientKind: () => kind,
-    noteUndeclaredAuditRead: () => {},
     streamRegistry: createStreamRegistry(),
   } as unknown as ServerCtx;
   return { ctx, seen };

@@ -71,7 +71,6 @@ function ctxWith(overrides: Partial<ServerCtx["options"]>, prompts: string[]): S
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

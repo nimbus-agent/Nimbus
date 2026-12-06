@@ -52,7 +52,6 @@ function makeCtx(opts: { index: boolean; incident: boolean; kind: ClientKind }):
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => opts.kind,
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

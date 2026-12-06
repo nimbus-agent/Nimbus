@@ -39,7 +39,6 @@ function makeCtx(
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => kind,
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

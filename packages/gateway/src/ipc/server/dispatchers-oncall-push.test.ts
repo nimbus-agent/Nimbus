@@ -80,7 +80,6 @@ function makeCtx(extra: Record<string, unknown> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 const withRuntime = (rt: OncallPushRuntime): ServerCtx =>

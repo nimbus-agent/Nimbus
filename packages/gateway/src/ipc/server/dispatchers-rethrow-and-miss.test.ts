@@ -103,7 +103,6 @@ function makeCtx(overrides: Partial<CreateIpcServerOptions> = {}): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
 }
 

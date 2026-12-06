@@ -128,7 +128,6 @@ function harness(
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
-    noteUndeclaredAuditRead: () => {},
   };
   return { ctx, broadcasts };
 }

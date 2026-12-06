@@ -151,72 +151,17 @@ describe("requireAuditOwnerReader", () => {
     return undefined;
   }
 
-  for (const undeclared of ["refuse", "warn"] as const) {
-    test(`${undeclared}: owner read kinds pass, declared non-owner kinds and an absent kind are refused, nothing is noted`, () => {
-      const noted: string[] = [];
-      const onUndeclaredRead = (m: string): void => {
-        noted.push(m);
-      };
-      for (const kind of ["cli", "ui", "editor"] as const) {
-        expect(
-          refusal(() =>
-            requireAuditOwnerReader(
-              { index: undefined, callerKind: kind, onUndeclaredRead },
-              method,
-              undeclared,
-            ),
-          ),
-        ).toBeUndefined();
-      }
-      for (const kind of refusedKinds) {
-        expect(
-          refusal(() =>
-            requireAuditOwnerReader(
-              { index: undefined, callerKind: kind, onUndeclaredRead },
-              method,
-              undeclared,
-            ),
-          ),
-        ).toBe(-32000);
-      }
+  test("owner read kinds pass; unknown, declared non-owner kinds and an absent kind are refused", () => {
+    for (const kind of ["cli", "ui", "editor"] as const) {
       expect(
-        refusal(() =>
-          requireAuditOwnerReader({ index: undefined, onUndeclaredRead }, method, undeclared),
-        ),
+        refusal(() => requireAuditOwnerReader({ index: undefined, callerKind: kind }, method)),
+      ).toBeUndefined();
+    }
+    for (const kind of ["unknown", ...refusedKinds] as const) {
+      expect(
+        refusal(() => requireAuditOwnerReader({ index: undefined, callerKind: kind }, method)),
       ).toBe(-32000);
-      expect(noted).toEqual([]);
-    });
-  }
-
-  test("refuse: an undeclared (unknown) connection is refused and nothing is noted", () => {
-    const noted: string[] = [];
-    const ctx = {
-      index: undefined,
-      callerKind: "unknown" as const,
-      onUndeclaredRead: (m: string): void => {
-        noted.push(m);
-      },
-    };
-    expect(refusal(() => requireAuditOwnerReader(ctx, method, "refuse"))).toBe(-32000);
-    expect(noted).toEqual([]);
-  });
-
-  test("warn: an undeclared (unknown) connection is served and noted with the method", () => {
-    const noted: string[] = [];
-    const ctx = {
-      index: undefined,
-      callerKind: "unknown" as const,
-      onUndeclaredRead: (m: string): void => {
-        noted.push(m);
-      },
-    };
-    expect(refusal(() => requireAuditOwnerReader(ctx, method, "warn"))).toBeUndefined();
-    expect(noted).toEqual([method]);
-    // With no hook wired, the read is still served.
-    expect(
-      refusal(() =>
-        requireAuditOwnerReader({ index: undefined, callerKind: "unknown" }, method, "warn"),
-      ),
-    ).toBeUndefined();
+    }
+    expect(refusal(() => requireAuditOwnerReader({ index: undefined }, method))).toBe(-32000);
   });
 });

@@ -45,7 +45,6 @@ function harness(kind: ClientKind, handler?: Handler) {
         return { runId: "new-run", status: "done", dryRun: false, stepResults: [] };
       }),
     getClientKind: () => kind,
-    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
   return { ctx, seen };
 }
