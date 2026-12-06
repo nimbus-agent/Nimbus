@@ -4058,7 +4058,7 @@ const streamReq: JSONRPCRequest = {
 //   deletes `gcp.auth_source`.
 
 // Session rehydration (Phase 4 WS6)
-// engine.getSessionTranscript(params: { sessionId, limit? }) -> { turns: AgentTurn[] }
+// engine.getSessionTranscript(params: { sessionId, limit? }) -> { turns: AgentTurn[] }  (owner read kinds only, I63; ERR_TRANSCRIPT_FORBIDDEN_CLIENT otherwise)
 // engine.cancelStream(params: { streamId }) -> { ok: true }
 //   (cannot cancel a workflow run — see workflow.cancel above)
 

@@ -7,7 +7,10 @@ import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
 import { createCancelStreamHandler } from "../engine-cancel-stream.ts";
-import { createGetSessionTranscriptHandler } from "../engine-get-session-transcript.ts";
+import {
+  createGetSessionTranscriptHandler,
+  requireTranscriptReader,
+} from "../engine-get-session-transcript.ts";
 import {
   errorResponse,
   isRequest,
@@ -68,7 +71,13 @@ import {
 } from "./socket-listeners.ts";
 import { rpcVaultOrMethodNotFound } from "./vault-dispatch.ts";
 
-async function rpcGetSessionTranscript(ctx: ServerCtx, params: unknown): Promise<unknown> {
+async function rpcGetSessionTranscript(
+  ctx: ServerCtx,
+  clientId: string,
+  params: unknown,
+): Promise<unknown> {
+  // I63: the kind first, before the index check, the params and any read.
+  requireTranscriptReader(ctx.getClientKind(clientId));
   const li = ctx.options.localIndex;
   if (li === undefined) {
     throw new RpcMethodError(
@@ -257,7 +266,7 @@ export function createIpcServer(
       case "engine.cancelStream":
         return createCancelStreamHandler(ctx.streamRegistry)(params);
       case "engine.getSessionTranscript":
-        return await rpcGetSessionTranscript(ctx, params);
+        return await rpcGetSessionTranscript(ctx, clientId, params);
       default:
         return await rpcVaultOrMethodNotFound(ctx, method, params, clientId);
     }
