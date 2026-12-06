@@ -225,10 +225,13 @@ export class SessionMemoryStore {
           : `SELECT id FROM session_memory WHERE created_at < ?`,
       )
       .all(cutoff) as { id: number }[];
-    for (const r of rows) {
-      dbRun(this.db, `DELETE FROM session_memory WHERE id = ?`, [r.id]);
-    }
-    if (meta) deleteOrphanedSessionMeta(this.db);
+    // One transaction: a delete that throws part way must not leave a label behind with its chunks gone.
+    this.db.transaction(() => {
+      for (const r of rows) {
+        dbRun(this.db, `DELETE FROM session_memory WHERE id = ?`, [r.id]);
+      }
+      if (meta) deleteOrphanedSessionMeta(this.db);
+    })();
     return rows.length;
   }
 

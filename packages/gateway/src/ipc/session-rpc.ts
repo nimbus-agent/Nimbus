@@ -68,7 +68,7 @@ function handleSessionClear(params: unknown, store: SessionMemoryStore): unknown
 
 const TITLE_MAX = 200;
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to refuse control characters.
-const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * The owner's labels on the owner's own sessions (Phase 8.5, I63's named carve-out `SESSION_LABEL_BY_KIND`): served

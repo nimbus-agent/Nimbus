@@ -87,6 +87,8 @@ describe("session.setTitle", () => {
     ["a line break", "a\nb"],
     ["a tab", "a\tb"],
     ["a DEL", "a\u007fb"],
+    ["a C1 control (U+0085)", "a\u0085b"],
+    ["a C1 control (U+009B, CSI)", "a\u009bb"],
     ["a number", 5],
     ["a missing title", undefined],
   ] as const) {
