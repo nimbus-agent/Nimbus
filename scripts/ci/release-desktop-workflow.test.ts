@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { load as loadYaml } from "js-yaml";
 
 import { jobsWithoutTimeout } from "../audit/workflow-lint.ts";
+import { CREDENTIAL_REGISTRY } from "../release/credential-registry.ts";
 import { REPO_ROOT } from "../structure-audit/lib.ts";
 
 /**
@@ -203,13 +204,13 @@ describe("release-desktop.yml", () => {
     const verify = all.findIndex((s) => s.run?.includes("bun run desktop:stage -- --verify"));
     const build = all.findIndex((s) => s.run?.includes("tauri build"));
     expect(stage).toBeGreaterThanOrEqual(0);
-    expect(verify).toBeGreaterThanOrEqual(stage);
+    expect(verify).toBeGreaterThan(stage);
     expect(build).toBeGreaterThan(verify);
     // The artifact path takes the sidecars from the gateway artifact's own directory.
     expect(all[stage]?.run).toContain('SIDECAR_DIR="dist/nimbus-gateway-${ARTIFACT_TARGET}"');
   });
 
-  test("passes each bundle to the signing seams with release.yml's env", () => {
+  test("GPG-signs the Linux bundles; the Windows and macOS seams get their files but no secrets", () => {
     const all = steps(desktop.doc, BUILD);
     const gpg = all.find((s) => s.run?.includes("scripts/sign-linux-gpg.sh"));
     expect(gpg?.env).toEqual({
@@ -217,16 +218,66 @@ describe("release-desktop.yml", () => {
       GPG_PASSPHRASE: "${{ secrets.GPG_PASSPHRASE }}",
     });
     for (const ext of [".AppImage", ".deb", ".rpm"]) expect(gpg?.run).toContain(ext);
+    // Slice 1 ruling: signing only the outer .dmg / installer would leave the inner .app / exes
+    // unsigned, so these seams stay no-ops until slice 7 adds the env and the inner signing.
     const win = all.find((s) => s.run?.includes("scripts/sign/sign-windows.ps1"));
-    expect(win?.env).toEqual(
-      release.doc.jobs["build-msi"]?.steps?.find((s) => s.run?.includes("sign-windows.ps1"))?.env,
-    );
+    expect(win).toBeDefined();
+    expect(win?.env).toBeUndefined();
     expect(win?.run).toContain("-setup.exe");
     const mac = all.find((s) => s.run?.includes("scripts/sign/sign-macos.sh"));
-    expect(mac?.env).toEqual(
-      release.doc.jobs["build-pkg"]?.steps?.find((s) => s.run?.includes("sign-macos.sh"))?.env,
-    );
+    expect(mac).toBeDefined();
+    expect(mac?.env).toBeUndefined();
     expect(mac?.run).toContain(".dmg");
+    expect(desktop.text).not.toMatch(/secrets.(WINDOWS_|APPLE_)/);
+  });
+
+  test("the credential registry lists it as a consumer of exactly the GPG secrets", () => {
+    for (const entry of CREDENTIAL_REGISTRY) {
+      const listed = entry.consumedBy.includes(".github/workflows/release-desktop.yml");
+      const reads = desktop.text.includes(`secrets.${entry.name} `);
+      expect([entry.name, listed]).toEqual([entry.name, reads]);
+    }
+  });
+
+  test("checks the bundled gateway, CLI and helper are byte-identical to the staged inputs", () => {
+    const all = steps(desktop.doc, BUILD);
+    const build = all.findIndex((s) => s.run?.includes("tauri build"));
+    const check = all.findIndex((s) => s.run?.includes('cmp "$bundled" "$staged"'));
+    const firstSign = all.findIndex((s) => s.run?.includes("sign-"));
+    expect(check).toBeGreaterThan(build);
+    expect(firstSign).toBeGreaterThan(check);
+    const run = all[check]?.run ?? "";
+    for (const needle of [
+      "--appimage-extract",
+      "dpkg-deb -x",
+      "rpm2cpio",
+      "Contents/MacOS",
+      'STAGED="packages/ui/src-tauri/binaries"',
+      "nimbus-sandbox-helper",
+    ]) {
+      expect(run).toContain(needle);
+    }
+  });
+
+  test("restores the Rust cache without saving the release target/ into ci-rust's key", () => {
+    const setup = steps(desktop.doc, BUILD).find(
+      (s) => s.uses === "./.github/actions/setup-rust-tauri",
+    );
+    expect(setup?.with).toEqual({ "run-checks": "false", "cache-save": "false" });
+    const action = loadYaml(
+      readFileSync(join(REPO_ROOT, ".github", "actions", "setup-rust-tauri", "action.yml"), "utf8"),
+    ) as { inputs: Record<string, { default?: string }>; runs: { steps: Step[] } };
+    expect(action.inputs["cache-save"]?.default).toBe("true");
+    const caches = action.runs.steps.filter((s) => s.uses?.startsWith("actions/cache") === true);
+    const save = caches.find((s) => s.uses?.startsWith("actions/cache@") === true);
+    const restore = caches.find((s) => s.uses?.startsWith("actions/cache/restore@") === true);
+    expect(save?.if).toBe("inputs.cache-save != 'false'");
+    expect(restore?.if).toBe("inputs.cache-save == 'false'");
+    expect(restore?.with).toEqual(save?.with);
+  });
+
+  test("says a dispatch needs a tag that contains desktop:stage", () => {
+    expect(desktop.text).toContain("A dispatch works only for tags whose tree has `desktop:stage`");
   });
 
   test("uploads workflow artifacts only, never a release asset", () => {

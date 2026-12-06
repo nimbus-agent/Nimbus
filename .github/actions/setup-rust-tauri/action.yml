@@ -8,6 +8,13 @@ inputs:
     description: Run rustfmt, clippy and cargo test (set to false to only install and cache)
     required: false
     default: "true"
+  cache-save:
+    description: >
+      Save the Cargo cache at the end of the job (default). Set to "false" to restore only — a
+      release-profile build (release-desktop.yml) must not write its sidecars and bundles into the
+      key ci-rust and pr-quality share.
+    required: false
+    default: "true"
 
 runs:
   using: composite
@@ -34,7 +41,21 @@ runs:
       uses: ./.github/actions/setup-rust-toolchain
 
     - name: Rust cache (Tauri)
+      if: inputs.cache-save != 'false'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          packages/ui/src-tauri/target/
+        key: ${{ runner.os }}-cargo-${{ hashFiles('packages/ui/src-tauri/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-
+
+    - name: Rust cache, restore only (Tauri)
+      if: inputs.cache-save == 'false'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/.cargo/registry/index/

@@ -2,8 +2,13 @@ name: Release desktop
 
 # Builds the desktop app (Tauri) on the four release targets from the gateway and CLI the Release
 # run already built, and uploads each leg's bundles as a WORKFLOW ARTIFACT. Phase 9 slice 1: no
-# GitHub Release asset is published from here, and the signing steps are the same seams release.yml
-# calls (no-ops until the certificates land in slice 7) so that slice only fills them in.
+# GitHub Release asset is published from here. Linux bundles get release.yml's GPG detached
+# signatures. The Windows and macOS sign steps receive their files but NO certificate env, so they
+# are no-ops: slice 7 adds the env together with signing the inner exes and the inner .app.
+#
+# A dispatch works only for tags whose tree has `desktop:stage` (scripts/desktop/
+# stage-desktop-sidecars.ts): the first tag cut after this workflow landed (v12.4.0 onwards).
+# Acceptance is that first tag's automatic workflow_run.
 #
 # Separate from release.yml by owner ruling (the desktop publishes separately): a desktop failure
 # never blocks the headless release.
@@ -123,6 +128,9 @@ jobs:
         uses: ./.github/actions/setup-rust-tauri
         with:
           run-checks: "false"
+          # Restore only: this release-profile target/ (sidecars, bundles) must not be saved into
+          # the cache key ci-rust and pr-quality-rust share.
+          cache-save: "false"
 
       # Tauri names each externalBin `<name>-<triple>`; a runner whose host is not the leg's triple
       # would bundle binaries built for another architecture under the wrong name.
@@ -135,11 +143,11 @@ jobs:
             exit 1
           fi
 
-      # AppImage bundling (linuxdeploy) needs patchelf and file; setup-rust-tauri installs only
-      # what compiling the crate needs.
+      # AppImage bundling (linuxdeploy) needs patchelf and file; rpm2cpio + cpio unpack the .rpm for
+      # the byte-for-byte check below. setup-rust-tauri installs only what compiling the crate needs.
       - name: Install Linux bundling tools
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y patchelf file xdg-utils
+        run: sudo apt-get install -y patchelf file xdg-utils rpm2cpio cpio
 
       # workflow_run: the Release run's own artifacts. Each lands in dist/<artifact name>/, as in
       # release.yml's publish-release: the gateway artifact holds the gateway binary and its
@@ -225,6 +233,66 @@ jobs:
           NO_STRIP: "true"
         run: bunx tauri build --target "$TRIPLE"
 
+      # A Bun-compiled binary carries its program after the ELF/Mach-O/PE image, so any strip,
+      # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
+      # and sandbox helper must be byte-identical to its staged input (as release.yml checks its
+      # .rpm). Linux: the AppImage, the .deb and the .rpm, unpacked. macOS: the .app's
+      # Contents/MacOS. Windows: the copies tauri build places in target/<triple>/release, which
+      # the NSIS installer packs.
+      - name: Check the bundled binaries are the staged ones
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          STAGED="packages/ui/src-tauri/binaries"
+          RELEASE_DIR="packages/ui/src-tauri/target/${TRIPLE}/release"
+          BUNDLE="${RELEASE_DIR}/bundle"
+          EXT=""
+          compare() {
+            local bundled="$1" staged="${STAGED}/$2-${TRIPLE}${EXT}"
+            if ! cmp "$bundled" "$staged"; then
+              echo "::error::$bundled is not byte-identical to the staged $staged"
+              exit 1
+            fi
+            echo "identical: $bundled"
+          }
+          case "$RUNNER_OS" in
+            Linux)
+              stems="nimbus-gateway nimbus nimbus-sandbox-helper"
+              appimages=("$BUNDLE"/appimage/*.AppImage)
+              debs=("$BUNDLE"/deb/*.deb)
+              rpms=("$BUNDLE"/rpm/*.rpm)
+              if [ "${#appimages[@]}" -ne 1 ] || [ "${#debs[@]}" -ne 1 ] || [ "${#rpms[@]}" -ne 1 ]; then
+                echo "::error::expected one .AppImage, one .deb and one .rpm under $BUNDLE"
+                exit 1
+              fi
+              work="$(mktemp -d)"
+              appimage="$(realpath "${appimages[0]}")"
+              chmod +x "$appimage"
+              mkdir -p "$work/appimage" "$work/deb" "$work/rpm"
+              (cd "$work/appimage" && "$appimage" --appimage-extract >/dev/null)
+              dpkg-deb -x "${debs[0]}" "$work/deb"
+              rpm2cpio "${rpms[0]}" | (cd "$work/rpm" && cpio -idm --quiet)
+              for root in "$work/appimage/squashfs-root" "$work/deb" "$work/rpm"; do
+                for stem in $stems; do compare "$root/usr/bin/$stem" "$stem"; done
+              done
+              ;;
+            macOS)
+              apps=("$BUNDLE"/macos/*.app)
+              if [ "${#apps[@]}" -ne 1 ]; then
+                echo "::error::expected one .app under $BUNDLE/macos, found ${#apps[@]}"
+                exit 1
+              fi
+              for stem in nimbus-gateway nimbus; do compare "${apps[0]}/Contents/MacOS/$stem" "$stem"; done
+              ;;
+            Windows)
+              EXT=".exe"
+              for stem in nimbus-gateway nimbus nimbus-sandbox-helper; do
+                compare "$RELEASE_DIR/$stem.exe" "$stem"
+              done
+              ;;
+            *) echo "::error::unknown RUNNER_OS $RUNNER_OS"; exit 1 ;;
+          esac
+
       - name: Sign the Linux bundles (GPG)
         if: runner.os == 'Linux'
         env:
@@ -245,28 +313,21 @@ jobs:
             bash scripts/sign-linux-gpg.sh "$f"
           done
 
-      - name: Sign the Windows installer (seam — no-op until certs land)
+      # No certificate env in slice 1 (see the header): sign-windows.ps1 skips. Slice 7 adds the
+      # env together with signing the exes inside the installer.
+      - name: Sign the Windows installer (seam — no-op until slice 7)
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
-          WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $bundle = "packages/ui/src-tauri/target/$env:TRIPLE/release/bundle/nsis"
           $exes = @(Get-ChildItem -Path $bundle -Filter "*-setup.exe")
           if ($exes.Count -ne 1) { throw "expected one NSIS *-setup.exe under $bundle, found $($exes.Count)" }
           ./scripts/sign/sign-windows.ps1 -Target $exes[0].FullName
 
-      - name: Sign the macOS disk image (seam — no-op until certs land)
+      # No certificate env in slice 1 (see the header): sign-macos.sh skips. Codesigning the .dmg
+      # alone would leave the .app inside it unsigned; slice 7 adds the env and signs the .app.
+      - name: Sign the macOS disk image (seam — no-op until slice 7)
         if: runner.os == 'macOS'
-        env:
-          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
-          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
-          APPLE_DEVELOPER_ID_INSTALLER: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER }}
-          APPLE_NOTARY_ID: ${{ secrets.APPLE_NOTARY_ID }}
-          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
         run: |
           set -euo pipefail
           shopt -s nullglob
