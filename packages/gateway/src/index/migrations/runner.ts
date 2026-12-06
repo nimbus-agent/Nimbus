@@ -3,10 +3,9 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { CONNECTOR_REMOVE_INTENT_V15_SQL } from "../../connectors/remove-intent.ts";
-import { computeAuditRowHash } from "../../db/audit-chain.ts";
 import { vacuumAndGzip } from "../../db/vacuum-gzip.ts";
 import { readJournalMode } from "../../db/writable-pragmas.ts";
-import { dbExec, dbRun, dbStmtRun } from "../../db/write.ts";
+import { dbExec, dbRun } from "../../db/write.ts";
 import {
   CAPTURE_DOOR_V97_COUNT_SQL,
   CAPTURE_DOOR_V97_PROBE_SQL,
@@ -14,7 +13,6 @@ import {
   CONNECTOR_WRITE_DOOR_APPROVAL_V97_SQL,
 } from "../agent-door-v97-sql.ts";
 import { API_ENDPOINT_V25_SCHEMA_SQL } from "../api-endpoint-v25-sql.ts";
-import { AUDIT_CHAIN_V18_SCHEMA_SQL } from "../audit-chain-v18-sql.ts";
 import {
   AUDIT_DECISION_V114_DESCRIPTION,
   AUDIT_DECISION_V114_SQL,
@@ -148,6 +146,7 @@ import { WORKFLOW_IMPORT_V101_SQL } from "../workflow-import-v101-sql.ts";
 import { WORKFLOW_RUN_COLUMNS_V23_SQL } from "../workflow-run-columns-v23-sql.ts";
 import { WORKFLOW_SCHEDULE_V89_SQL } from "../workflow-schedule-v89-sql.ts";
 import { WORKFLOW_V9_MIGRATION_SQL } from "../workflow-v9-sql.ts";
+import { migrateIndexedV17ToV18 } from "./audit-chain-step.ts";
 import {
   migrateIndexedV3ToV4,
   migrateIndexedV4ToV5,
@@ -312,40 +311,6 @@ function migrateIndexedV9ToV10(db: Database, now: number): void {
   })();
 }
 
-function backfillAuditChain(db: Database): void {
-  const rows = db
-    .query(
-      `SELECT id, action_type, hitl_status, action_json, timestamp FROM audit_log ORDER BY id ASC`,
-    )
-    .all() as Array<{
-    id: number;
-    action_type: string;
-    hitl_status: string;
-    action_json: string;
-    timestamp: number;
-  }>;
-  let prev = "0".repeat(64);
-  const update = db.prepare(`UPDATE audit_log SET row_hash = ?, prev_hash = ? WHERE id = ?`);
-  // A statement from db.prepare() must be finalized explicitly: bun:sqlite only
-  // auto-releases the db.query() cache, so an unfinalized handle makes a later
-  // db.close() a silent no-op and pins the database file open (#969).
-  try {
-    for (const r of rows) {
-      const row = computeAuditRowHash({
-        prevHash: prev,
-        actionType: r.action_type,
-        hitlStatus: r.hitl_status,
-        actionJson: r.action_json,
-        timestamp: r.timestamp,
-      });
-      dbStmtRun(update, row, prev, r.id);
-      prev = row;
-    }
-  } finally {
-    update.finalize();
-  }
-}
-
 /**
  * V67→V68 is hand-written rather than a `simpleStep`: between the decision_record rebuild and the
  * hold table's drop it must COUNT the restored evidence, and a SQL list cannot throw on a count.
@@ -430,15 +395,6 @@ function migrateIndexedV51ToV52(db: Database, now: number): void {
     dbExec(db, ITEM_FTS_UPDATE_TRIGGER_SQL);
     dbExec(db, "PRAGMA user_version = 52");
     recordMigration(db, 52, "item.resolve_key + idx_item_resolve_key (resolve-by-URL v52)", now);
-  })();
-}
-
-function migrateIndexedV17ToV18(db: Database, now: number): void {
-  db.transaction(() => {
-    dbExec(db, AUDIT_CHAIN_V18_SCHEMA_SQL);
-    backfillAuditChain(db);
-    dbExec(db, "PRAGMA user_version = 18");
-    recordMigration(db, 18, "audit_log BLAKE3 chain (row_hash + prev_hash) + _meta", now);
   })();
 }
 

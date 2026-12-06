@@ -25,7 +25,12 @@ import { USER_MCP_WRITE_V98_SQL } from "../user-mcp-write-v98-sql.ts";
  * suites rewind `user_version` and run every step again).
  */
 
-function recordMigration(db: Database, version: number, description: string, now: number): void {
+export function recordMigration(
+  db: Database,
+  version: number,
+  description: string,
+  now: number,
+): void {
   dbRun(
     db,
     `INSERT OR IGNORE INTO _schema_migrations (version, description, applied_at) VALUES (?, ?, ?)`,

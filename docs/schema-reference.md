@@ -1447,6 +1447,24 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V115 — session titles and pins (Phase 8.5, 2026-12-06)
+
+Authoritative source: `packages/gateway/src/index/session-meta-v115-sql.ts` (`simpleStep(114, 115, …)` in `index/migrations/runner.ts`).
+
+```sql
+CREATE TABLE IF NOT EXISTS session_meta (
+  session_id  TEXT PRIMARY KEY,
+  title       TEXT,
+  pinned_at   INTEGER,
+  updated_at  INTEGER NOT NULL
+);
+```
+
+- **Why a table of its own.** A session exists only as a `session_id` on `session_memory` chunks (V10); a title is per session, not per chunk. One row per titled or pinned session; the store deletes a row that has neither.
+- **No foreign key.** `session_memory` has no session row to point at. The store keeps the two consistent: `deleteSession` and the no-id clear delete labels in the same transaction as the chunks, and the TTL prune deletes unpinned labels with no chunks left.
+- **A pin is retention.** `pinned_at IS NOT NULL` excludes the session's chunks from the `[session] memory_ttl_hours` prune and from a no-id clear.
+- **No backfill.** A new, empty table.
+
 ## V114 — the audit decision index (Phase 8.5, consent history, 2026-12-04)
 
 Authoritative source: `packages/gateway/src/index/audit-decision-v114-sql.ts` (`simpleStep(113, 114, …)` in `index/migrations/runner.ts`).
