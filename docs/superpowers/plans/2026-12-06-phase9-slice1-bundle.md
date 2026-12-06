@@ -23,6 +23,7 @@
 - Verify with `bun run preflight:fast` plus the touched suites before every push.
 
 **Plan decisions that refine the spec (implementer: do not "fix" these back):**
+
 - `Cargo.toml`'s version is **not** a release-please extra-file: Tauri takes the app version from `tauri.conf.json`, and bumping `Cargo.toml` would leave `Cargo.lock`'s root entry stale (no release-please updater for it). `tauri.conf.json` and the three `package.json`s are.
 - The Linux `nimbus-channel` marker is `desktop` for all three Linux bundles (one build produces `.AppImage`, `.deb` and `.rpm` from the same resources). The `.deb`/`.rpm` channel (`apt`/`yum`) is set by their `/usr/local/bin` wrapper's environment in slice 3; the env var already outranks the marker.
 
@@ -41,10 +42,12 @@
 A PR in the SDK repo; merge and release it before Task 3. Follow that repo's conventions (its own tests, conformance corpus if `distribution-channel` has one, CHANGELOG, release-please). Memory note: the SDK's published surface stays dependency-free.
 
 **Files (in nimbus-sdk):**
+
 - Modify: `src/distribution-channel.ts`
 - Test: its existing `distribution-channel` test file
 
 **Interfaces:**
+
 - Produces: `type DistributionChannel` gains `"desktop"`; `resolveDistributionChannel(opts?: { env?; execPath?; realpath?; readFile?: (path: string) => string | null; platform?: NodeJS.Platform })`; `CHANNEL_MARKER_FILENAME = "nimbus-channel"` exported; `channelUpgradeHint("desktop")` returns exactly `"Installed with the Nimbus desktop app — updates come through the app."`
 - Precedence: env marker → `nimbus-channel` file → path heuristics.
 - Marker locations, in order: `<NIMBUS_SIDECAR_DIR>/nimbus-channel` when that env value is non-empty and absolute (on Linux, Tauri puts resources in `/usr/lib/<product>/`, not beside the `/usr/bin` sidecars, so the desktop's Linux launchers in slices 2–3 set it); then, relative to `realpath(execPath)` (fall back to the unresolved path as `resolveSafely` does): `<dir>/nimbus-channel`; and, only when `platform === "darwin"` and `<dir>` ends with `.app/Contents/MacOS`, `<dir>/../Resources/nimbus-channel`. Content: strip a leading BOM, trim whitespace; accepted only if in `KNOWN_CHANNELS`.
@@ -58,6 +61,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 2: Gateway — one ordered list of sidecar directories
 
 **Files:**
+
 - Create: `packages/gateway/src/platform/sidecar-dirs.ts`
 - Create: `packages/gateway/src/platform/sidecar-dirs.test.ts`
 - Modify: `packages/gateway/src/index/sqlite-vec-load.ts:75-80,137,200-204` (`attemptSidecar` tries each dir)
@@ -69,6 +73,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 - Test: existing tests of those four files gain the cases below
 
 **Interfaces:**
+
 - Produces: `export const SIDECAR_DIR_ENV = "NIMBUS_SIDECAR_DIR";` and
   `export function sidecarSearchDirs(execPath: string, env: Readonly<Record<string, string | undefined>>, platform: NodeJS.Platform, pathApi?: typeof import("node:path").posix): string[]`
   — order: `env.NIMBUS_SIDECAR_DIR` if non-empty and absolute (per `pathApi`); `dirname(execPath)`; on `darwin` only, when `dirname(execPath)` ends with `.app/Contents/MacOS`, `join(dirname, "..", "Frameworks")` normalised. No duplicates. `pathApi` defaults to `node:path` (win32 tests pass `path.win32`, linux tests `path.posix`).
@@ -85,10 +90,12 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 3: Pin the SDK; the updater and `nimbus update` answer the desktop channel
 
 **Files:**
+
 - Modify: `packages/gateway/package.json`, `packages/cli/package.json` (`@nimbus-dev/sdk` → the Task 1 release), `bun.lock`
 - Test: `packages/gateway/src/updater/factory.test.ts`, `packages/cli/src/commands/update-channel.test.ts` (or the existing tests beside them)
 
 **Interfaces:**
+
 - Consumes: Task 1's `"desktop"` channel and hint.
 - No production code change is expected: `createUpdaterFromConfig` already returns no updater for any non-null channel other than an uncorroborated `msi`, and `resolveUpdateChannel` passes non-`msi` channels through. The tests pin that.
 
@@ -100,6 +107,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 4: One version everywhere
 
 **Files:**
+
 - Modify: `.release-please-config.json` (`extra-files`)
 - Modify: `packages/ui/src-tauri/tauri.conf.json:4`, `packages/ui/package.json`, `packages/gateway/package.json`, `packages/cli/package.json` (`version` → current root version, `12.3.0` at the time of writing — read `.release-please-manifest.json`)
 - Modify: `scripts/structure-audit/check-release-please-manifest.ts` (`auditExtraFiles`)
@@ -107,6 +115,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 - Test: `scripts/structure-audit/check-release-please-manifest.test.ts`, `scripts/ci/release-only-diff.test.ts` (a release diff touching `packages/ui/src-tauri/tauri.conf.json`'s version line is release-only)
 
 **Interfaces:**
+
 - `extra-files` entries are objects: `{ "type": "json", "path": "<file>", "jsonpath": "$.version" }` for the four JSON files; existing string entries stay.
 - The audit gains: every `type: "json"` extra-file's value at its `jsonpath` (only `$.version` needs supporting) equals the manifest's root version; a mismatch is reported as `<path>: version <found> != manifest <expected>`.
 
@@ -119,10 +128,12 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 5: Build the Linux sandbox helper in `build-gateway`
 
 **Files:**
+
 - Modify: `.github/workflows/release.yml` — `build-gateway`: a Linux-only step after *Copy sqlite-vec sidecar* that runs `make -C packages/gateway/src-native/sandbox-helper`, checks `file` reports `statically linked` (the same here-string form as today), copies it to `dist/nimbus-sandbox-helper`; `Upload artifact` path list gains `dist/nimbus-sandbox-helper` (update the comment block that enumerates the per-platform entries). `publish-release` *Linux installers*: delete the `make`/`file`/`grep` lines and copy from `dist/nimbus-gateway-linux-x64/nimbus-sandbox-helper` instead, and add `dist/headless-bundle/nimbus-sandbox-helper` to the existing `chmod +x` line (`download-artifact` drops the executable bit; `make` used to leave it set).
 - Create: `scripts/ci/release-sandbox-helper.test.ts`
 
 **Interfaces:**
+
 - Produces: the `nimbus-gateway-linux-x64` artifact contains `nimbus-sandbox-helper` (consumed by `publish-release` and Task 7).
 
 - [ ] **Step 1: Write a failing static test** that parses `release.yml` (reuse whatever YAML parsing the existing `scripts/ci/*.test.ts` workflow tests use) and asserts: `build-gateway` has a step running `make -C packages/gateway/src-native/sandbox-helper` guarded by `matrix.target.os == 'linux'`; that step contains `statically linked`; the upload `path` includes `dist/nimbus-sandbox-helper`; `publish-release` contains no `make -C packages/gateway/src-native/sandbox-helper`; `publish-release`'s `chmod +x` covers `dist/headless-bundle/nimbus-sandbox-helper`.
@@ -134,6 +145,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 6: Stage sidecars into the Tauri crate; declare them
 
 **Files:**
+
 - Create: `scripts/desktop/stage-desktop-sidecars.ts` (+ `.test.ts`)
 - Create: `packages/ui/src-tauri/tauri.windows.conf.json`, `tauri.macos.conf.json`, `tauri.linux.conf.json`
 - Modify: `packages/ui/src-tauri/tauri.conf.json` (`bundle.targets` removed from the base — set per OS; `externalBin` common entries)
@@ -147,6 +159,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 - Modify: `scripts/lib/preflight-gates.ts` only if a gate references the Tauri build inputs (check; the `tauri` exclusion at :224 stays)
 
 **Interfaces:**
+
 - Produces:
   `export interface StageInputs { platform: NodeJS.Platform; targetTriple: string; gatewayPath: string; cliPath: string; sidecarDir: string; }`
   `export interface StagePlan { copies: ReadonlyArray<{ from: string; to: string }>; marker: { path: string; content: "desktop" } }`
@@ -174,10 +187,12 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 7: `release-desktop.yml` — unsigned desktop builds as workflow artifacts
 
 **Files:**
+
 - Create: `.github/workflows/release-desktop.yml`
 - Create: `scripts/ci/release-desktop-workflow.test.ts`
 
 **Interfaces:**
+
 - Consumes: the Release run's artifacts, by their **real names**: `nimbus-gateway-{linux-x64,macos-x64,macos-arm64,windows-x64}` and `nimbus-cli-{…same}` (Task 5 adds the Linux helper to the gateway one); Task 6's `desktop:stage`.
 - Triggers: `workflow_run: { workflows: ["Release"], types: [completed] }`; `workflow_dispatch: { inputs: { tag_name: { required: true } } }`.
 - **A `resolve-tag` job runs first** (`ubuntu-24.04`, `timeout-minutes: 5`, `permissions: {}`): its `if:` for `workflow_run` requires `github.event.workflow_run.conclusion == 'success'` and `github.event.workflow_run.event == 'push'`; it reads `TAG` from `env` (`github.event.workflow_run.head_branch || inputs.tag_name` — set in `env:`, never `${{ }}` inside `run`), validates it against `^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`, and writes it to `$GITHUB_OUTPUT`. Every later job uses `needs.resolve-tag.outputs.tag` — in `actions/checkout`'s `ref: refs/tags/${{ needs.resolve-tag.outputs.tag }}` (an expression, since `with:` does not expand shell variables) and via `env:` in `run` blocks.
@@ -197,6 +212,7 @@ A PR in the SDK repo; merge and release it before Task 3. Follow that repo's con
 ### Task 8: Docs
 
 **Files:**
+
 - Modify: `docs/roadmap.md` § Phase 9 — the *Desktop Release Vehicle* rows: tick nothing yet except note slice 1 shipped under `build-ui` (renamed `build-desktop` in `release-desktop.yml`); replace the four Acceptance Criteria with the spec's Acceptance list; move *HITL diff view + edit-before-approve* to Phase 14 with a *(moved 2026-12-06, owner ruling)* note; mark *Track the gateway as a release-please component* superseded by the one-version rule; add the owner decisions 1–9 under the phase as a dated ruling block.
 - Modify: `docs/architecture.md` — a *Desktop bundle* subsection: the staged layout per OS, `NIMBUS_SIDECAR_DIR` and the search order, the `nimbus-channel` marker and channel precedence, `release-desktop.yml`'s place in the release flow.
 - Modify: `docs/CHANGELOG.md` — dated entry for slice 1.
