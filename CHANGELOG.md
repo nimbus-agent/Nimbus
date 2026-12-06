@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0) (2026-12-06)
+
+
+### Features
+
+* **gateway:** refuse undeclared audit reads (Phase 8.5, step 2 of the audit gate, I63) ([#2325](https://github.com/nimbus-agent/Nimbus/issues/2325)) ([7df9dab](https://github.com/nimbus-agent/Nimbus/commit/7df9dab15307e80be4776507fe9698a76d102db8))
+* **gateway:** session titles and pins, and a pin that survives clear-all and the TTL (Phase 8.5, I63) ([#2322](https://github.com/nimbus-agent/Nimbus/issues/2322)) ([509d6b0](https://github.com/nimbus-agent/Nimbus/commit/509d6b0eda18f2f0092e7d827e3bf4bc289e713c))
+
 ## [12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0) (2026-12-06)
 
 
