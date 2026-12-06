@@ -1,6 +1,6 @@
 import type { SessionMemoryStore } from "../memory/session-memory-store.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
-import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
+import { isSessionLabelKind } from "./_lib/owner-kinds.ts";
 import { asRecord } from "./connector-rpc-shared.ts";
 import { requireTrimmedStringField } from "./rpc-params.ts";
 import type { ClientKind } from "./server/client-kind.ts";
@@ -71,12 +71,12 @@ const TITLE_MAX = 200;
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 /**
- * The owner's labels on the owner's own sessions (Phase 8.5, I63): served to the owner read kinds (`cli`, `ui`,
- * `editor`) and refused to every other kind, and to an undeclared connection, before the params are read.
- * The kind is the connection's declaration, not proof.
+ * The owner's labels on the owner's own sessions (Phase 8.5, I63's named carve-out `SESSION_LABEL_BY_KIND`): served
+ * to `cli`, `ui` and `editor`, and refused to every other kind, and to an undeclared connection, before the params
+ * are read. The kind is the connection's declaration, not proof.
  */
 function requireOwnerKind(method: string, kind: ClientKind): void {
-  if (!isOwnerReadKind(kind)) {
+  if (!isSessionLabelKind(kind)) {
     throw new SessionRpcError(
       -32000,
       `ERR_SESSION_FORBIDDEN_CLIENT: ${method} is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind`,

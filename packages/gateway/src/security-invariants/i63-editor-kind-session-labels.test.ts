@@ -9,6 +9,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { SESSION_LABEL_BY_KIND } from "../ipc/_lib/owner-kinds.ts";
 import type { ClientKind } from "../ipc/server/client-kind.ts";
 import type { ServerCtx } from "../ipc/server/context.ts";
 import { tryDispatchSessionRpc } from "../ipc/server/dispatchers/phase4-router.ts";
@@ -79,5 +80,18 @@ describe("I63 session.setTitle / session.setPinned", () => {
         expect(run).toHaveBeenCalledTimes(0);
       }
     }
+  });
+
+  test("the carve-out is its own table: cli, ui and editor, and nothing else", async () => {
+    expect(
+      Object.entries(SESSION_LABEL_BY_KIND)
+        .filter(([, ok]) => ok)
+        .map(([k]) => k)
+        .sort(),
+    ).toEqual(["cli", "editor", "ui"]);
+    // The read table never serves a write (I63 anti-pattern): the handler gates on the label table only.
+    const src = await Bun.file(new URL("../ipc/session-rpc.ts", import.meta.url)).text();
+    expect(src).toContain("isSessionLabelKind(kind)");
+    expect(src).not.toMatch(/isOwnerReadKind|OWNER_READ_BY_KIND/);
   });
 });

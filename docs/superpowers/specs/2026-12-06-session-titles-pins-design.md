@@ -28,7 +28,7 @@ Today a session exists only as a `session_id` on `session_memory` rows (V10). Th
   - refuse a `sessionId` with no `session_memory` rows with `-32602 ERR_SESSION_NOT_FOUND`, so no label is ever created for a session that does not exist;
   - refuse unknown parameters with `-32602`;
   - delete the `session_meta` row when it ends up with no title and no pin.
-- **Audience (builder's call, recorded under I63):** `cli`, `ui` and `editor` only, through `isOwnerReadKind`. Any other kind, and an undeclared connection, gets `-32000 ERR_SESSION_FORBIDDEN_CLIENT` before any query. These are the owner's labels on the owner's own sessions, so the editor gets them even though it is refused owner writes. No released client calls them, so refusing undeclared connections breaks nothing. Both methods are added to `FORBIDDEN_OVER_LAN` and are not renderer-callable (no `session.*` method is).
+- **Audience (builder's call, recorded under I63):** `cli`, `ui` and `editor` only, through a named I63 carve-out, `SESSION_LABEL_BY_KIND` (owner ruling 2026-12-06), never the read table. Any other kind, and an undeclared connection, gets `-32000 ERR_SESSION_FORBIDDEN_CLIENT` before any query. These are the owner's labels on the owner's own sessions, so the editor gets them even though it is refused owner writes. No released client calls them, so refusing undeclared connections breaks nothing. Both methods are added to `FORBIDDEN_OVER_LAN` and are not renderer-callable (no `session.*` method is).
 - **`session.list`:**
   - each entry gains `title` (string or `null`), `pinned` (boolean) and `pinnedAt` (number or `null`);
   - the order is pinned first (newest pin first), then `lastWriteAt` descending;
