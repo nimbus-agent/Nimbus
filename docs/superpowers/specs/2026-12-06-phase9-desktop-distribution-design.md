@@ -155,8 +155,13 @@ Notifications are not part of the choice: the gateway already delivers them on e
   `<name>-<target-triple>` naming), plus on Windows/Linux `binaries/nimbus-sandbox-helper`.
 - **Native libraries sit beside `nimbus-gateway`** (vec0 on every OS; `libsqlite3.dylib` on
   macOS), so the existing `dirname(process.execPath)` lookups work unchanged however the gateway is
-  started — by the app or from a terminal. On macOS `externalBin` lands in `Contents/MacOS/`; the
-  build places the libraries there too (not `Contents/Resources`). Where Tauri cannot place a file
+  started — by the app or from a terminal — on Windows and Linux. **macOS is the exception:**
+  `externalBin` lands in `Contents/MacOS/`, but non-executable files and dylibs there break code
+  signing and notarization (D8), so the dylibs go in `Contents/Frameworks/`
+  (`bundle.macOS.frameworks`) and the `nimbus-channel` marker in `Contents/Resources/`
+  (`bundle.resources`). The gateway and CLI gain a macOS fallback: when
+  `dirname(process.execPath)` ends in `.app/Contents/MacOS`, look in `../Frameworks` for the
+  dylibs and `../Resources` for the marker. Where Tauri cannot place a file
   beside the sidecar, **the gateway gains `NIMBUS_SIDECAR_DIR`** as a fallback directory, with this
   precedence for the sandbox helper: explicit `NIMBUS_SANDBOX_HELPER_PATH` (fail-closed when set, as
   today) → `NIMBUS_SIDECAR_DIR` → `dirname(process.execPath)` → `/usr/lib/nimbus/bin` (Linux); and
@@ -171,7 +176,7 @@ Notifications are not part of the choice: the gateway already delivers them on e
   already runs (`build-gateway`, `build-cli`, `copy-vec0-sidecar.ts`, the sandbox-helper builds),
   so the desktop bundle and the headless archives contain byte-identical binaries.
 - **The channel is a sibling marker file, not an env var.** The build writes `nimbus-channel`
-  beside `nimbus`/`nimbus-gateway` containing `desktop` (NSIS, `.app`, AppImage) or `apt`/`yum`
+  beside `nimbus`/`nimbus-gateway` (on macOS in `Contents/Resources/`, above) containing `desktop` (NSIS, `.app`, AppImage) or `apt`/`yum`
   (desktop `.deb`/`.rpm`, which update through the package manager — D5). The CLI and the gateway
   read it when `NIMBUS_DISTRIBUTION_CHANNEL` is unset, so a terminal `nimbus update` on Windows or
   macOS knows it is a desktop install with no wrapper. The NSIS pre-install hook deletes a stale
@@ -311,7 +316,7 @@ Notifications are not part of the choice: the gateway already delivers them on e
     keychain and are untouched); (3) stop the gateway; (4) decompress the backup to a temp file
     beside the DB, delete `<db>-wal` and `<db>-shm` (a newer WAL replayed onto the older DB
     corrupts it), and swap the DB file in atomically; (5) run the installer. If no migration ran,
-    steps 3–4 are skipped. If the backup is missing, rollback is refused with that reason rather
+    step 4 is skipped (the gateway is always stopped before the installer runs). If the backup is missing, rollback is refused with that reason rather
     than leaving an older gateway facing newer data.
 - **The gateway updater in a desktop install.** `updater/factory.ts` treats channel `desktop` (read
   from the `nimbus-channel` marker, D1) like a package-manager channel (no gateway updater). `nimbus update` in a desktop install prints that
@@ -342,10 +347,17 @@ Notifications are not part of the choice: the gateway already delivers them on e
   desktop legs failed has no desktop assets until the re-run; the previous `desktop-latest.json`
   stays the update target.
 - **`publish-linux-repo.yml` stays the only publisher of the apt/dnf repos.** It rebuilds the repo
-  site from scratch each run, so a second publisher would overwrite it or be overwritten. It gains
-  a `workflow_run` trigger on `release-desktop.yml` too (its existing concurrency group serialises
-  the two), keeps `nimbus-headless` required, and includes `nimbus-desktop` `.deb`/`.rpm` (verified
-  against `SHA256SUMS-desktop`) whenever the release carries them.
+  site from scratch each run, so a second publisher would overwrite it or be overwritten. It keeps
+  `nimbus-headless` required and includes `nimbus-desktop` `.deb`/`.rpm` (verified against
+  `SHA256SUMS-desktop`) whenever the release carries them. It is **not** chained by `workflow_run`
+  on `release-desktop.yml`: that run executes on the default branch, so its `head_branch` is `main`,
+  never the tag, and the existing tag guard would skip it. Instead, after attaching the desktop
+  assets of a stable tag, `publish-desktop` dispatches it with
+  `gh workflow run publish-linux-repo.yml -f tag_name=<tag>` (its existing manual input; a
+  `workflow_dispatch` sent with `GITHUB_TOKEN` does start a run, so the job only needs
+  `actions: write`). Its existing concurrency group serialises this with the Release-triggered run.
+  `release-desktop.yml` itself resolves its tag from the Release run's `head_branch` (a tag push)
+  or its own `workflow_dispatch` input.
 - The `desktop-v*` tag in the roadmap's acceptance criteria is retired; the criteria are rewritten
   against `vX.Y.Z`.
 - `ci.yml` keeps its E2E `tauri build`; a PR-time check builds the bundle layout on one OS so a
