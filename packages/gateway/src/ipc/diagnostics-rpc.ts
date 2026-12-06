@@ -648,7 +648,7 @@ export function dispatchDiagnosticsRpc(
     case "index.health":
       return rpcIndexHealth(params, ctx);
     case "index.queryItems":
-      return { kind: "hit", value: rpcIndexQueryItems(params, requireLocalIndex(ctx)) };
+      return { kind: "hit", value: rpcIndexQueryItems(params, ctx.localIndex) };
     case "index.querySql":
       return rpcIndexQuerySql(params, ctx);
     case "diag.slowQueries":

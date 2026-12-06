@@ -182,7 +182,7 @@ broadcast as `watcher.fired` on the `gateway.event` envelope.
 
 ### `index.*` — Read-only index queries (plus CLI-only reembed)
 
-Read methods never mutate data. The LAN allowlist admits them (I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
+Read methods never mutate data. The LAN allowlist admits them (except `index.demoSymbol`, which is LAN-forbidden; I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
 
 | Method | Type | Description |
 |---|---|---|

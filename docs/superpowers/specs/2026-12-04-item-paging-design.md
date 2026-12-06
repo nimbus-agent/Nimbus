@@ -148,14 +148,14 @@ SELECT id, service, type, external_id, title, body_preview, url, canonical_url,
 ```
 
 - **Both values are bound** (I9). The predicate is appended after the window filters and before the `at` clause, so the documented "`at` is the last conjunct" order holds (it never meets a cursor anyway).
-- **The tiebreak applies to every caller of the builder**, not only to the paged call. A paged read's first page is a call with no cursor, so it must already be in the cursor's order; and one builder with two orders would be a trap for the next caller. The other callers (`GET /v1/items`, `clip.list`, the federated answer, the negation and point-in-time paths, the benchmark) see only the order among rows of equal `modified_at` become defined; the cost is measured above as nil. None of them sets `after`; `federation/query-gate.ts` passes three named keys, so no peer value can reach it.
+- **The tiebreak applies to every caller of the builder**, not only to the paged call. A paged read's first page is a call with no cursor, so it must already be in the cursor's order; and one builder with two orders would be a trap for the next caller. The other callers (`GET /v1/items`, untagged `clip.list`, the federated answer, the negation and point-in-time paths, the benchmark) see only the order among rows of equal `modified_at` become defined; the cost is measured above as nil. None of them sets `after`; `federation/query-gate.ts` passes three named keys, so no peer value can reach it.
 - **Fetch `limit + 1`.** The plain path asks `listItems` for one row more than `limit`, sets `hasMore` from whether it came back, and drops it, as `audit.toolCalls` does (`db/tool-call-log.ts:163-164`).
 
 ### The cursor
 
 - **Structured, not opaque.** It matches the house shape (`audit.toolCalls`' `{ calledAt, id }`, `audit.consentHistory`'s `{ id }`). Opacity would hide nothing: both values are already in the item the client holds.
 - **A position, not a snapshot.** Each page is a fresh read of the current index. What a pass can miss or see twice, exactly (a "pass" being one walk from a no-cursor call to `nextCursor: null`):
-  - with fixed filters across pages, a row present for the whole pass whose `(modified_at, id)` does not change appears **exactly once**;
+  - with fixed filters across pages, a row present for the whole pass that matches those filters throughout and whose `(modified_at, id)` does not change appears **exactly once**;
   - a row inserted, or moved by an update, to a position the pass has already passed (newer than the cursor) is **missed** by this pass;
   - a row inserted, or moved, to a position not yet reached is **seen** on a later page;
   - a row already returned whose `modified_at` moves *later* is **not returned again**; one whose `modified_at` moves *earlier* than the cursor is **returned twice**;
@@ -233,12 +233,12 @@ None. The editor's Index sidebar calls with no filter, which `idx_item_modified_
 
 ## Stated bounds
 
-- **A pass is not a snapshot.** Each page reads the index as it is then. A row whose `modified_at` moves newer than the cursor, into the part already read, is **missed by that pass**; one that moves older than the cursor after it was returned can be **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. With fixed filters across pages, a row unchanged for the whole pass appears exactly once.
+- **A pass is not a snapshot.** Each page reads the index as it is then. A row whose `modified_at` moves newer than the cursor, into the part already read, is **missed by that pass**; one that moves older than the cursor after it was returned can be **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. With fixed filters across pages, a row unchanged and matching those filters for the whole pass appears exactly once.
 - **There is no reliable catch-up.** `modified_at` is the connector's time, not the gateway's (for `gitlab:pr`, `bitbucket:pr` and three other pairs not even the provider's change clock), so `sinceMs = <when the pass began>` does not find the rows written during it. A client that must see them starts a new pass from the top.
 - **Deletions are silent.** A deleted row disappears from later pages; nothing reports it.
 - **The cursor is not bound to the filters**, and is not checked against the index: it is a position.
 - **`at`, `notTouching` and `noDownstreamIncident` are not paged.** A cursor alongside any of them is `-32602`, and their results carry no `nextCursor`.
-- **Tie order changes for every caller of `buildItemListSql`**: `index.queryItems` (all three paths), `GET /v1/items`, `clip.list` and the federated answer. Only the order among rows of equal `modified_at` changes, to `id DESC`, and with it which tied rows a limit keeps.
+- **Tie order changes for every caller of `buildItemListSql`**: `index.queryItems` (all three paths), `GET /v1/items`, untagged `clip.list` (tagged `clip.list` uses separate SQL ordered only by `modified_at`) and the federated answer. Only the order among rows of equal `modified_at` changes, to `id DESC`, and with it which tied rows a limit keeps.
 - **`meta.total` is still the page length**, not a count of matching rows. There is no total count.
 - **Per-page cost with one service or one type alone.** Such a page sorts every matching row, as the same call does today: about 45 ms per page for 100,000 rows of one type, so walking all of them costs about 45 s of gateway time at 100 per page, or 4.5 s at 1000. A rare service can instead walk `idx_item_modified_at` past other services' rows (10 ms per page measured, bounded by the table size).
 - **Audience unchanged.** Every local connection kind, declared or not, including `mcp`, as today. A cursor makes walking the whole index easier, but reads nothing that windowed calls on `untilMs` could not already read. Not reachable over LAN (the LAN server dispatches federation methods only), not renderer-callable, no HTTP cursor.

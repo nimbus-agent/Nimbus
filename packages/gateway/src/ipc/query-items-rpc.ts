@@ -1,3 +1,5 @@
+import type { Database } from "bun:sqlite";
+
 import { asRecord } from "../connectors/unknown-record.ts";
 import {
   annotateStateAt,
@@ -326,7 +328,7 @@ function pointInTimeQueryItems(
   return value;
 }
 
-export function rpcIndexQueryItems(params: unknown, index: LocalIndex): unknown {
+export function rpcIndexQueryItems(params: unknown, index: LocalIndex | undefined): unknown {
   const {
     sinceMs,
     untilMs,
@@ -339,6 +341,9 @@ export function rpcIndexQueryItems(params: unknown, index: LocalIndex): unknown 
     atMs,
     cursor,
   } = parseQueryItemsParams(params);
+  if (index === undefined) {
+    throw new DiagnosticsRpcError(-32603, "Local index is not available");
+  }
   if (atMs !== undefined) {
     return pointInTimeQueryItems(index, { atMs, limit, services, types, explain });
   }
@@ -409,7 +414,7 @@ function plainQueryItems(
   const hasMore = fetched.length > base.limit;
   const items = (hasMore ? fetched.slice(0, base.limit) : fetched).map(withMediaSourceSize);
   const last = hasMore ? items.at(-1) : undefined;
-  const nextCursor = last === undefined ? null : cursorOf(last);
+  const nextCursor = last === undefined ? null : cursorOf(index.getDatabase(), last);
   const value: Record<string, unknown> = {
     items,
     meta: { limit: base.limit, total: items.length },
@@ -423,10 +428,23 @@ function plainQueryItems(
   return value;
 }
 
-/** A row's keyset position. `rowToItem` always sets `modifiedAt`; a missing one is a bug, never a cursor. */
-function cursorOf(row: IndexedItem): QueryItemsCursor {
+/**
+ * A row's keyset position. Rejects missing/non-finite timestamps and non-numeric SQLite storage
+ * types (e.g. TEXT `'0x10'`, which `Number()` coerces to `16` even though SQLite sorts TEXT after
+ * INTEGER).
+ */
+function cursorOf(db: Database, row: IndexedItem): QueryItemsCursor {
   if (typeof row.modifiedAt !== "number" || !Number.isFinite(row.modifiedAt)) {
     throw new DiagnosticsRpcError(-32603, "indexed row has no modifiedAt; cannot build a cursor");
+  }
+  const stored = db
+    .query("SELECT typeof(modified_at) AS t FROM item WHERE id = ?")
+    .get(row.indexPrimaryKey) as { t?: string } | null;
+  if (stored !== null && stored.t !== "integer" && stored.t !== "real") {
+    throw new DiagnosticsRpcError(
+      -32603,
+      "indexed row has non-numeric modifiedAt; cannot build a cursor",
+    );
   }
   return { modifiedAt: row.modifiedAt, indexPrimaryKey: row.indexPrimaryKey };
 }

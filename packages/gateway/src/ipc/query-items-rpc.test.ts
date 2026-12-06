@@ -208,7 +208,14 @@ describe("index.queryItems result shape and paging", () => {
 
   test("the point-in-time and negation results have no hasMore or nextCursor key", () => {
     const { db, index } = fixture();
-    const at = rpcIndexQueryItems({ at: "2026-01-01T00:00:01Z" }, index) as object;
+    const atIso = "2026-01-01T00:00:01Z";
+    const at = rpcIndexQueryItems({ at: atIso, services: ["slack"] }, index) as {
+      items?: unknown[];
+      asOf?: { atMs?: number };
+    };
+    expect(Array.isArray(at.items)).toBe(true);
+    expect(at.items?.length).toBeGreaterThan(0);
+    expect(at.asOf?.atMs).toBe(Date.parse(atIso));
     expect("hasMore" in at).toBe(false);
     expect("nextCursor" in at).toBe(false);
 
@@ -254,16 +261,18 @@ describe("index.queryItems result shape and paging", () => {
   });
 
   test("a row whose modified_at holds TEXT is an internal error, never a cursor", () => {
-    const { db, index } = fixture();
-    db.run("UPDATE item SET modified_at = 'abc' WHERE id = 'github:x0000'");
-    let err: unknown;
-    try {
-      page(index, { limit: 1 });
-    } catch (e) {
-      err = e;
+    for (const badValue of ["abc", "0x10"]) {
+      const { db, index } = fixture();
+      db.run("UPDATE item SET modified_at = ? WHERE id = 'github:x0000'", [badValue]);
+      let err: unknown;
+      try {
+        page(index, { limit: 1 });
+      } catch (e) {
+        err = e;
+      }
+      expect(err).toBeInstanceOf(DiagnosticsRpcError);
+      expect((err as DiagnosticsRpcError).rpcCode).toBe(-32603);
     }
-    expect(err).toBeInstanceOf(DiagnosticsRpcError);
-    expect((err as DiagnosticsRpcError).rpcCode).toBe(-32603);
   });
 
   test("tied rows come back in id DESC order", () => {
@@ -272,7 +281,7 @@ describe("index.queryItems result shape and paging", () => {
     expect(keys(tied)).toEqual(keys(tied).toSorted(compareDesc));
   });
 
-  test("the index.queryItems arm still answers -32603 with no local index", async () => {
+  test("the index.queryItems arm still answers -32603 with no local index, and -32602 for invalid params first", async () => {
     const ctx = {
       dataDir: "x",
       configDir: "x",
@@ -288,5 +297,18 @@ describe("index.queryItems result shape and paging", () => {
     }
     expect(err).toBeInstanceOf(DiagnosticsRpcError);
     expect((err as DiagnosticsRpcError).rpcCode).toBe(-32603);
+
+    let invalidErr: unknown;
+    try {
+      await dispatchDiagnosticsRpc(
+        "index.queryItems",
+        { cursor: { modifiedAt: "bad", indexPrimaryKey: "x" } },
+        ctx,
+      );
+    } catch (e) {
+      invalidErr = e;
+    }
+    expect(invalidErr).toBeInstanceOf(DiagnosticsRpcError);
+    expect((invalidErr as DiagnosticsRpcError).rpcCode).toBe(-32602);
   });
 });
