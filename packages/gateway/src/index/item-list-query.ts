@@ -35,6 +35,13 @@ export type ItemListQueryParams = {
    */
   readonly idInSql?: { readonly sql: string; readonly vals: readonly (string | number)[] };
   /**
+   * Keyset cursor: a position in the total order `modified_at DESC, id DESC`. Returns only the rows
+   * strictly after it, via `(modified_at, id) < (?, ?)`. Both values are bound, never interpolated.
+   * `id` is `item.id` (the index primary key), never `external_id`. The row at the position need not
+   * still exist.
+   */
+  readonly after?: { readonly modifiedAt: number; readonly id: string };
+  /**
    * Point-in-time admit clause (`--at`, Phase 10 IC1): built by `buildAtClause(db, atMs, "item")` (this
    * query's `FROM item` is unaliased, so the clause names the table). AND-ed as the LAST conjunct; its
    * bound parameters follow every other filter's and precede `LIMIT`. Federation never sets it.
@@ -84,6 +91,10 @@ export function buildItemListSql(params: ItemListQueryParams): {
     filters.push("modified_at <= ?");
     vals.push(params.untilMs);
   }
+  if (params.after !== undefined) {
+    filters.push("(modified_at, id) < (?, ?)");
+    vals.push(params.after.modifiedAt, params.after.id);
+  }
   if (params.at !== undefined) {
     filters.push(params.at.sql);
     vals.push(...params.at.params);
@@ -91,7 +102,7 @@ export function buildItemListSql(params: ItemListQueryParams): {
   const where = filters.length > 0 ? `WHERE ${filters.join(" AND ")}` : "";
   const sql = `SELECT id, service, type, external_id, title, body_preview, url, canonical_url,
                       modified_at, author_id, metadata, synced_at, pinned
-               FROM item ${where} ORDER BY modified_at DESC LIMIT ?`;
+               FROM item ${where} ORDER BY modified_at DESC, id DESC LIMIT ?`;
   vals.push(params.limit);
   return { sql, vals };
 }

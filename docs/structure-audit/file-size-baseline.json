@@ -319,7 +319,7 @@
     "packages/gateway/src/ipc/connector-rpc.test.ts": 555,
     "packages/gateway/src/ipc/data-rpc.test.ts": 614,
     "packages/gateway/src/ipc/diagnostics-rpc.test.ts": 2371,
-    "packages/gateway/src/ipc/diagnostics-rpc.ts": 1058,
+    "packages/gateway/src/ipc/diagnostics-rpc.ts": 711,
     "packages/gateway/src/ipc/federation-rpc.test.ts": 1246,
     "packages/gateway/src/ipc/federation-rpc.ts": 697,
     "packages/gateway/src/ipc/fleet-rpc.test.ts": 901,

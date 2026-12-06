@@ -72,8 +72,25 @@ describe("buildItemListSql (additional branches)", () => {
     expect(sql).not.toContain("WHERE");
     expect(sql).not.toContain("body,");
     expect(sql).toContain("body_preview");
-    expect(sql).toMatch(/FROM item\s+ORDER BY modified_at DESC LIMIT \?/);
+    expect(sql).toMatch(/FROM item\s+ORDER BY modified_at DESC, id DESC LIMIT \?/);
     expect(vals).toEqual([5]);
+  });
+
+  test("after appends one bound row-value conjunct after the window and before at", () => {
+    const { sql, vals } = buildItemListSql({
+      services: ["github"],
+      types: [],
+      sinceMs: 100,
+      untilMs: 900,
+      after: { modifiedAt: 500, id: "github:x" },
+      at: { sql: "AT_CLAUSE", params: [7] },
+      limit: 10,
+    });
+    expect(sql).toContain("modified_at <= ? AND (modified_at, id) < (?, ?) AND AT_CLAUSE");
+    expect(vals).toEqual(["github", 100, 900, 500, "github:x", 7, 10]);
+    expect(sql).not.toContain("500");
+    expect(sql).not.toContain("github:x");
+    expect(sql).not.toContain(" OR ");
   });
 
   test("ids restricts with an IN (...) clause, AND-ed with other filters", () => {

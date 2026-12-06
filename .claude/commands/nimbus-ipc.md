@@ -182,11 +182,11 @@ broadcast as `watcher.fired` on the `gateway.event` envelope.
 
 ### `index.*` — Read-only index queries (plus CLI-only reembed)
 
-Read methods are available to LAN peers without `grant-write` and never mutate data. The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
+Read methods never mutate data. The LAN allowlist admits them (except `index.demoSymbol`, which is LAN-forbidden; I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
 
 | Method | Type | Description |
 |---|---|---|
-| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`) |
+| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations. A pass is a position, not a snapshot: a row that moves newer than the cursor, into the part already read, is missed; one that moves older can appear twice (see `docs/architecture.md`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
 | `index.searchRanked` | request | Ranked hybrid BM25 + vector search. Params: `name`, `service`, `itemType`, `limit`, `semantic`, `contextChunks`, `envelope`, `at`, `sinceMs`, `untilMs`. The window is inclusive on `modified_at`, applied before ranking, `null` or absent is unbounded, and `at` alongside it is `-32602` |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
@@ -208,7 +208,7 @@ Read methods are available to LAN peers without `grant-write` and never mutate d
 
 ### `status.*` — Health and diagnostics (read-only)
 
-Available to LAN peers. Never mutates data.
+Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
 
 | Method | Type | Description |
 |---|---|---|
@@ -280,7 +280,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ---
 
-### `diag.*` — Diagnostics (read-only, available to LAN peers)
+### `diag.*` — Diagnostics (read-only; not reachable from a paired LAN peer, which dispatches only federation methods)
 
 | Method | Type | Description |
 |---|---|---|
