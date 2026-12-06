@@ -2,6 +2,7 @@ import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.ts";
+import { upsertGraphEntity, upsertGraphRelation } from "../graph/relationship-graph.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { compareDesc } from "../testing/compare-desc.ts";
 import { type DiagnosticsRpcContext, dispatchDiagnosticsRpc } from "./diagnostics-rpc.ts";
@@ -206,11 +207,35 @@ describe("index.queryItems result shape and paging", () => {
   });
 
   test("the point-in-time and negation results have no hasMore or nextCursor key", () => {
-    const { index } = fixture();
+    const { db, index } = fixture();
     const at = rpcIndexQueryItems({ at: "2026-01-01T00:00:01Z" }, index) as object;
     expect("hasMore" in at).toBe(false);
     expect("nextCursor" in at).toBe(false);
-    const neg = rpcIndexQueryItems({ noDownstreamIncident: true }, index) as object;
+
+    insertRow(db, "github:dep-bad", "github", "deployment", 1050);
+    insertRow(db, "github:dep-clean", "github", "deployment", 1060);
+    const badDep = upsertGraphEntity(db, {
+      type: "deployment",
+      externalId: "github:dep-bad",
+      label: "dep-bad",
+    });
+    const inc = upsertGraphEntity(db, {
+      type: "incident",
+      externalId: "pagerduty:inc-1",
+      label: "inc-1",
+    });
+    upsertGraphRelation(db, badDep, inc, "correlates_with", 0);
+    upsertGraphEntity(db, {
+      type: "deployment",
+      externalId: "github:dep-clean",
+      label: "dep-clean",
+    });
+
+    const neg = rpcIndexQueryItems({ noDownstreamIncident: true }, index) as {
+      items?: unknown[];
+    };
+    expect(Array.isArray(neg.items)).toBe(true);
+    expect(neg.items?.length).toBeGreaterThan(0);
     expect("hasMore" in neg).toBe(false);
     expect("nextCursor" in neg).toBe(false);
   });

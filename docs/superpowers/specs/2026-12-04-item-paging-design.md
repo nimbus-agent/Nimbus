@@ -102,7 +102,7 @@ What this shows:
 
 - **The tiebreak costs nothing measurable.** Where a single-column index serves the order, SQLite sorts only within each group of equal `modified_at` (`LAST TERM`), and still stops at the limit.
 - **The row-value predicate is the one to use**, and V74's composite index seeks on it directly.
-- **No page costs more than today's first page.** The one expensive shape, a single service or a single type with no other filter, already sorts every matching row on every call today; paging repeats that cost per page rather than adding a new one.
+- **Per-page cost stays bounded, with no new sort shape.** Unfiltered pages stay in the low single-digit milliseconds (0.15 ms on the first page, 4.0 ms on the slowest page of 300,000 rows; a rare service walks past other services up to 10.2 ms), and the one expensive shape, a single service or a single type with no other filter, already sorts every matching row on every call today; paging repeats that cost per page rather than adding a new one.
 
 ### File-size baselines (`docs/structure-audit/file-size-baseline.json`)
 
@@ -155,7 +155,7 @@ SELECT id, service, type, external_id, title, body_preview, url, canonical_url,
 
 - **Structured, not opaque.** It matches the house shape (`audit.toolCalls`' `{ calledAt, id }`, `audit.consentHistory`'s `{ id }`). Opacity would hide nothing: both values are already in the item the client holds.
 - **A position, not a snapshot.** Each page is a fresh read of the current index. What a pass can miss or see twice, exactly (a "pass" being one walk from a no-cursor call to `nextCursor: null`):
-  - a row present for the whole pass whose `(modified_at, id)` does not change appears **exactly once**;
+  - with fixed filters across pages, a row present for the whole pass whose `(modified_at, id)` does not change appears **exactly once**;
   - a row inserted, or moved by an update, to a position the pass has already passed (newer than the cursor) is **missed** by this pass;
   - a row inserted, or moved, to a position not yet reached is **seen** on a later page;
   - a row already returned whose `modified_at` moves *later* is **not returned again**; one whose `modified_at` moves *earlier* than the cursor is **returned twice**;
@@ -233,7 +233,7 @@ None. The editor's Index sidebar calls with no filter, which `idx_item_modified_
 
 ## Stated bounds
 
-- **A pass is not a snapshot.** Each page reads the index as it is then. A row whose `modified_at` moves newer than the cursor, into the part already read, is **missed by that pass**; one that moves older than the cursor after it was returned can be **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. A row unchanged for the whole pass appears exactly once.
+- **A pass is not a snapshot.** Each page reads the index as it is then. A row whose `modified_at` moves newer than the cursor, into the part already read, is **missed by that pass**; one that moves older than the cursor after it was returned can be **returned twice**; a row inserted above the cursor is missed and one inserted below it is seen. With fixed filters across pages, a row unchanged for the whole pass appears exactly once.
 - **There is no reliable catch-up.** `modified_at` is the connector's time, not the gateway's (for `gitlab:pr`, `bitbucket:pr` and three other pairs not even the provider's change clock), so `sinceMs = <when the pass began>` does not find the rows written during it. A client that must see them starts a new pass from the top.
 - **Deletions are silent.** A deleted row disappears from later pages; nothing reports it.
 - **The cursor is not bound to the filters**, and is not checked against the index: it is a position.
