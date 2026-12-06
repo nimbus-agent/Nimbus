@@ -221,7 +221,7 @@ export function createIpcServer(
       throw channelUnproven();
     }
 
-    const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params);
+    const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params, clientId);
     if (sessionOutcome !== sessionRpcSkipped) return sessionOutcome;
 
     const automationOutcome = await tryDispatchAutomationRpc(

@@ -236,8 +236,10 @@ export class SessionMemoryStore {
     if (readIndexedUserVersion(this.db) < 10) {
       return;
     }
-    dbRun(this.db, `DELETE FROM session_memory WHERE session_id = ?`, [sessionId]);
-    if (hasSessionMeta(this.db)) deleteSessionMeta(this.db, sessionId);
+    this.db.transaction(() => {
+      dbRun(this.db, `DELETE FROM session_memory WHERE session_id = ?`, [sessionId]);
+      if (hasSessionMeta(this.db)) deleteSessionMeta(this.db, sessionId);
+    })();
   }
 
   /** `session.clear` with no id: deletes every session except the pinned ones, and returns how many were kept. */
@@ -249,11 +251,13 @@ export class SessionMemoryStore {
       dbRun(this.db, `DELETE FROM session_memory`);
       return { kept: 0 };
     }
-    dbRun(
-      this.db,
-      `DELETE FROM session_memory WHERE session_id NOT IN (${PINNED_SESSION_IDS_SQL})`,
-    );
-    deleteOrphanedSessionMeta(this.db);
+    this.db.transaction(() => {
+      dbRun(
+        this.db,
+        `DELETE FROM session_memory WHERE session_id NOT IN (${PINNED_SESSION_IDS_SQL})`,
+      );
+      deleteOrphanedSessionMeta(this.db);
+    })();
     const kept = this.db
       .query(
         `SELECT COUNT(DISTINCT session_id) AS n FROM session_memory WHERE session_id IN (${PINNED_SESSION_IDS_SQL})`,

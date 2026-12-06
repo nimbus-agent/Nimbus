@@ -2,9 +2,21 @@ import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { isVecLoaded, tryLoadSqliteVec } from "../index/sqlite-vec-load.ts";
 import { SessionMemoryStore } from "./session-memory-store.ts";
 
 const HOUR = 3_600_000;
+
+// The store's prune and its chunk deletes run the vec delete triggers, so like session-memory-store.test.ts
+// this suite needs sqlite-vec.
+function vecAvailable(): boolean {
+  const db = new Database(":memory:");
+  tryLoadSqliteVec(db);
+  const ok = isVecLoaded(db);
+  db.close();
+  return ok;
+}
+const VEC_AVAILABLE = vecAvailable();
 
 function freshStore(version = 115): { db: Database; store: SessionMemoryStore } {
   const db = new Database(":memory:");
@@ -33,7 +45,7 @@ function metaCount(db: Database): number {
   return (db.query("SELECT COUNT(*) AS n FROM session_meta").get() as { n: number }).n;
 }
 
-describe("session titles and pins (V115)", () => {
+describe.skipIf(!VEC_AVAILABLE)("session titles and pins (V115)", () => {
   test("an unlabelled session lists with no title and no pin", () => {
     const { db, store } = freshStore();
     chunk(db, "a", 10);
@@ -91,6 +103,16 @@ describe("session titles and pins (V115)", () => {
     store.setPinned("a", true, 2);
     store.setTitle("a", null, 3);
     expect(store.listSessions()[0]).toMatchObject({ title: null, pinned: true, pinnedAt: 2 });
+    db.close();
+  });
+
+  test("unpinning an untitled session deletes its label row", () => {
+    const { db, store } = freshStore();
+    chunk(db, "a", 10);
+    store.setPinned("a", true, 1);
+    expect(metaCount(db)).toBe(1);
+    store.setPinned("a", false, 2);
+    expect(metaCount(db)).toBe(0);
     db.close();
   });
 
@@ -165,8 +187,13 @@ describe("session titles and pins (V115)", () => {
     expect(store.setTitle("a", "t", 1)).toEqual({ found: false });
     expect(store.setPinned("a", true, 1)).toEqual({ found: false, pinnedAt: null });
     expect(store.pruneExpired(HOUR, 10 * HOUR)).toBe(1);
-    store.clearUnpinned();
+    store.deleteSession("a");
+    expect(chunkCount(db, "a")).toBe(0);
+    expect(store.clearUnpinned()).toEqual({ kept: 0 });
     expect(chunkCount(db, "b")).toBe(0);
+    expect(
+      db.query("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'session_meta'").get(),
+    ).toEqual({ n: 0 });
     db.close();
   });
 });

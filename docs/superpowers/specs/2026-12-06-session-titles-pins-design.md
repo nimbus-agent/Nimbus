@@ -41,7 +41,7 @@ Today a session exists only as a `session_id` on `session_memory` rows (V10). Th
 - **`pruneExpired`:** skips every chunk of a pinned session, and deletes `session_meta` rows that are unpinned and have no chunks left.
 - **Unpinning:** an unpinned session is subject to the TTL again at the next hourly prune, which can delete it at once if its chunks are older than the TTL.
 - **Pre-V115 store:** with `user_version < 115`, the store behaves exactly as it does today.
-- **CLI:** `nimbus session title <sessionId> [title…]` (no title clears it), `nimbus session pin <sessionId>` and `nimbus session unpin <sessionId>`. The `session` command declares `cli` first.
+- **CLI:** `nimbus session title <sessionId> [title…]` (no title clears it), `nimbus session pin <sessionId>` and `nimbus session unpin <sessionId>`. The three new subcommands declare `cli` first; `list`, `clear` and `recall` are unchanged.
 
 ## Stated bounds
 

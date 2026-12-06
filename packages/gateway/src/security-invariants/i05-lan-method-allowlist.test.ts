@@ -86,6 +86,17 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     }
   });
 
+  test("session.setTitle and session.setPinned are refused over LAN", async () => {
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["session.setTitle", "session.setPinned"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
+  });
+
   test("audit.consentHistory is refused over LAN", async () => {
     const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
     for (const writeAllowed of [true, false]) {

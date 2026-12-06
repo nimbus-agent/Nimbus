@@ -64,6 +64,9 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
     expect(entries.length).toBe(141);
     expect(entries).not.toContain("audit.consentHistory");
+    // Session titles and pins (Phase 8.5) are editor and CLI labels; the desktop reaches no session.* method.
+    expect(entries).not.toContain("session.setTitle");
+    expect(entries).not.toContain("session.setPinned");
   });
 
   test("allowlist_exact_size assertion is 141", async () => {
