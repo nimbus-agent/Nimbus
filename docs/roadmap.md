@@ -1844,6 +1844,26 @@ Stated bounds: a process running as the same user, or as an administrator, can r
 
 **Goal:** Publish the Tauri desktop UI as signed, OS-gatekeeper-clean release artifacts. The desktop UI itself was built in Phase 4 (WS5-A through WS5-D, all `[x]` in [§ Phase 4](#phase-4--presence-)); what slipped from `v0.1.0` was the release vehicle — signed installers, per-OS build matrix, Gatekeeper / SmartScreen handling, and the Tauri-specific security audit follow-ups. This phase delivers the `desktop-v0.1.0` tag, gated independently of the headless `v0.1.0` and `vscode-v0.1.0` tags.
 
+#### Owner rulings and slice 1 (2026-12-06)
+
+Owner decisions of 2026-12-06 (a brainstorm; the build is split into seven slices, signing last):
+
+1. **Signing comes last.** Every slice ships unsigned builds first; OS code signing (Apple notarization, Windows signing) is the final slice.
+2. **The desktop installer bundles the gateway and the CLI.** Nothing else needs installing.
+3. **Lifecycle B: tray from login.** First run turns start-at-login on (a setting turns it off); at login the app starts hidden in the tray and runs the gateway; closing the window hides it; **Quit Nimbus** in the tray stops the app and the gateway.
+4. **Installing over an existing CLI install behaves like an upgrade.** Data, config, Vault entries, connectors and extensions carry over; the old CLI is replaced, not shadowed.
+5. **Scope of the carried rows.** In: the native file picker for `data.import` (S4-F6, with the S4-F5/S7-F7 path validation), the profile-switch broadcast (S4-F8), the perf surfaces S3/S5 and the `nimbus desktop` shim. Out: *HITL diff view + edit-before-approve* moves to Phase 14; *track the gateway as a release-please component* is replaced by the single-version rule.
+6. **The desktop shell owns the OS integration** (supervision, start-at-login, self-update) through Tauri's maintained plugins; the gateway changes little.
+7. **Unsigned desktop builds go out publicly right away, labelled experimental**, with written steps for getting past Gatekeeper and SmartScreen, until the signing slice lands.
+8. **Rollback restores the pre-migration backup** when the update migrated the index; whatever was written to the index since the update is lost, and the rollback screen says so before the owner confirms.
+9. **Desktop publishes separately from the headless release.** A failing desktop leg never blocks or kills a gateway/CLI release; the desktop job attaches afterwards and can be re-run.
+
+**Slice 1 (the bundle) shipped 2026-12-06.** What exists: the desktop app bundles the compiled gateway, the CLI and their sidecars (`bun run desktop:stage`), per-OS Tauri configs, one version across the app and the workspace packages, the `desktop` distribution channel, and `.github/workflows/release-desktop.yml` building UNSIGNED artifacts on the four release targets. What does not exist yet: the supervisor, start-at-login and tray, the upgrade-over-CLI migration, self-update and rollback, the release publish and `desktop-latest.json`, and signing. Notes recorded for later slices (open, not shipped):
+
+- **Linux resource location (slice 3).** Tauri may install bundled resources under `/usr/lib/<productName>/` in the `.deb`/`.rpm`; the slice that wires the installers must make `vec0.so` and the `nimbus-channel` marker findable there (for example by setting `NIMBUS_SIDECAR_DIR`).
+- **Desktop vs headless packages (slice 3).** The desktop and headless `.deb`/`.rpm` overlap on files, and the `.deb` Package name needs a decision; `Replaces`/`Conflicts` are that slice's work.
+- **Unpinned build downloads (slice 7).** `tauri build` downloads linuxdeploy and NSIS unpinned; pin and verify them in the signing and hardening slice.
+
 #### Dependencies
 
 - Phase 4 WS5 (Tauri UI code-complete in-tree)
@@ -1856,16 +1876,16 @@ Stated bounds: a process running as the same user, or as an administrator, can r
 
 The Tauri desktop UI was code-complete in Phase 4 (WS5-A through WS5-D) but did not ship as a release artifact in `v0.1.0`. Phase 9 is the release vehicle: signed installers, a per-OS `build-ui` matrix in `release.yml`, and the Tauri-specific security audit follow-ups deferred from B1. The desktop tag is `desktop-v0.1.0`, gated independently of the headless `v0.1.0` and `vscode-v0.1.0` tags.
 
-- [ ] **`build-ui` release-pipeline job** — add a per-OS matrix (windows-latest, macos-13, macos-14, ubuntu-24.04) to `.github/workflows/release.yml` that runs `cd packages/ui && bunx tauri build` and uploads the `.msi` / `.dmg` / `.AppImage` / `.deb` artifacts; gated on the same `desktop-v[0-9]+.[0-9]+.[0-9]+` tag pattern, parallel to the existing headless gateway/CLI jobs
+- [ ] **`build-ui` release-pipeline job** *(slice 1 shipped 2026-12-06 as `build-desktop` in the separate `.github/workflows/release-desktop.yml`, see the ruling block below; the row stays open until the release publish and the signed legs land)* — the four-target build runs after each Release and uploads UNSIGNED `nimbus-desktop-<target>` workflow artifacts (30 days) with the bundled binaries byte-checked against the staged inputs; it publishes nothing to the Release yet. Its first real run is the first release tag cut after slice 1 merges.
 - [ ] **macOS Gatekeeper notarization** — Apple Developer Program enrollment ($99/yr); `codesign` + `notarytool` + `stapler` integrated into the macOS leg of `build-ui`; produces a notarized `.dmg` that opens without user override
 - [ ] **Windows Authenticode signing** — EV code-signing certificate procurement (~$470–$840/yr); `signtool.exe` integrated into the Windows leg of `build-ui`; produces an `.msi` that passes SmartScreen reputation
 - [ ] **Linux desktop bundle GPG signatures** — extend the existing `sign-linux-gpg.sh` to cover the `.AppImage` and `.deb` Tauri bundles produced by `build-ui`
-- [ ] **Track the gateway as a `release-please` component** *(moved from Phase 4 § Security audit follow-ups (B1), 2026-11-26)* — so `packages/gateway/package.json` + `packages/gateway/src/version.ts` (`GATEWAY_VERSION` constant) are auto-bumped on release. **Half done (corrected 2026-10-10):** `version.ts` is already bumped by release-please, as an `extra-files` entry on the root package (since #762, 2026-07-17); what remains is `packages/gateway/package.json`, still at `0.1.0`, or tracking the gateway as a separate component.
+- [x] **Track the gateway as a `release-please` component** *(moved from Phase 4 § Security audit follow-ups (B1), 2026-11-26; superseded 2026-12-06 by the one-version rule)* — replaced, not built as a component: `tauri.conf.json` and the `packages/{ui,gateway,cli}/package.json` versions are `json` `extra-files` of the root release-please package, so one version covers the app, the gateway and the CLI (`GATEWAY_VERSION` in `version.ts` was already bumped this way). `audit:release-please` checks every one of them; `Cargo.toml` is deliberately not managed. Shipped in slice 1.
 - [ ] **Tauri-native file picker for `data.import` (S4-F6)** — see [§ Phase 4 → Security audit follow-ups (B1)](#security-audit-follow-ups-b1); the same UI-rebuild PR also handles the `extension.install` path-validation work (S4-F5 / S7-F7)
 - [ ] **Profile-switch global broadcast refactor (S4-F8)** — Rust-side window-registry refactor; folded into the S4-F6 UI-rebuild PR
 - [ ] **Linux `invokeInstaller`** *(re-homed from Phase 4 § Security audit follow-ups (B1), 2026-10-10)* — POSIX binary swap + restart helper. Production supplies no `invokeInstaller` on any platform (`updater/factory.ts`), so `nimbus update` refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything.
 - [ ] **macOS + Windows `invokeInstaller`** *(re-homed from the same B1 list, 2026-10-10)* — gated on the signing certificates above; that row's "(Phase 13 (now Phase 9) entry)" pointed here before an entry existed.
-- [ ] **HITL diff view + edit-before-approve** *(re-homed from Phase 4 § Desktop Application WS5-B, 2026-10-10)* — a diff view for file/code changes in the consent popup, and optional editing of the payload before approving. Overlaps [Phase 9.7 § Wave 1](#phase-97--connector-write-enablement-the-acting-roster)'s *HITL consent preview renderer*; build one renderer, not two.
+- → **HITL diff view + edit-before-approve** — moved to [Phase 14](#phase-14--agent-evolution--ai-v2) *(moved 2026-12-06, owner ruling)*
 - [ ] **`desktop-v0.1.0` smoke pass** — every section in [`docs/release/manual-smoke-desktop.md`](./release/manual-smoke-desktop.md) green on Windows + both macOS arches + Ubuntu 24.04
 - [ ] **`nimbus desktop` CLI shim (optional)** — a thin `packages/cli/src/commands/desktop.ts` command that locates and launches the installed Tauri app, so users can launch the desktop UI from the same CLI surface they use for everything else
 - [ ] **Perf surfaces S3 (dashboard first paint) + S5 (HITL popup paint) — renderer instrumentation** — the two desktop perf-bench UX surfaces are stubbed (`renderer instrumentation pending (Tauri perf marks)` in `packages/gateway/src/perf/surfaces/bench-dashboard-first-paint.ts` + `bench-hitl-popup.ts`; both return `[]` → `samples_count=0 → skipped(stub)`, so they gate nothing today). Instrument the Tauri renderer to emit first-paint / popup-paint perf marks (Paint Timing API → a stdout/IPC marker the bench driver reads — mirrors the S4 TUI `[tui] first-frame` marker pattern), implement the two drivers, drop the stubs, and confirm/adjust their `gateClass` (both are provisionally `trend` in `slo-thresholds.ts`; reclassify per whether the implemented driver spawns a process). Thresholds are already pinned (S3 ≤1500 ms ref / ≤7500 ms GHA; S5 ≤200 ms ref / ≤1000 ms GHA). Closing these completes the S1–S11 perf surface set so the reference runner gates the full surface roster. (Deferred here from the perf-strategy workstream because faithful first-paint timing needs the launchable desktop UI this phase delivers.)
@@ -1885,10 +1905,17 @@ Native package-manager distribution; gated independently of the desktop tag, may
 
 #### Acceptance Criteria
 
-- `desktop-v0.1.0` produces `.dmg` (notarized, both arches), `.msi` (Authenticode-signed), `.AppImage` and `.deb` (GPG-detached signatures) as release artifacts.
-- A user double-clicking the macOS `.dmg` and the Windows `.msi` from a clean OS install is not blocked by Gatekeeper or SmartScreen.
-- The smoke checklist in `manual-smoke-desktop.md` is ✅/⚠ on every row.
-- The Tauri auto-update path (Ed25519 signature verify + rollback) round-trips against a live update manifest from `desktop-v0.1.0` to a hypothetical `desktop-v0.1.1`.
+*(Replaced 2026-12-06; the `desktop-v*` tag is retired, the desktop app ships with each `vX.Y.Z` release.)*
+
+- A `vX.Y.Z` release carries `Nimbus_<v>_x64-setup.exe`, `.dmg` (x86_64, aarch64), `.AppImage`, `.deb`, `.rpm`, the updater artifacts and `desktop-latest.json`; Linux outputs GPG-signed.
+- On a clean machine of each OS, installing the desktop app alone gives a working gateway and a working `nimbus` in a new terminal.
+- On a machine with each headless channel installed and data present, installing the desktop app keeps the data and leaves exactly one `nimbus` on PATH, of the desktop's version.
+- An older desktop installer over newer data refuses with a message and changes nothing.
+- After login, the tray is present and the gateway is running without a window; Quit stops both.
+- An update from release N to N+1 round-trips, and rollback to N works both when N+1 migrated the index (the backup is restored, the loss was shown before confirming) and when it did not.
+- A deliberately failed desktop leg leaves the headless release published and `desktop-latest.json` unchanged; re-running the desktop job completes the release.
+- `manual-smoke-desktop.md` is ✅/⚠ on every row on all four targets.
+- After the signing slice (slice 7): no Gatekeeper or SmartScreen block on a first launch.
 
 ---
 
@@ -2481,6 +2508,10 @@ User-facing trust surfaces. "AI safety" as a product feature, not a marketing wo
 - Phase 4 Plugin API v1
 - Phase 10 standing approvals (Phase 14 explicitly **opts out**; the dependency confirms the gate exists, not that it extends)
 - All prior platform phases stable — this phase inherits, never overrides
+
+#### Carried in from Phase 9
+
+- [ ] **HITL diff view + edit-before-approve** *(moved from Phase 9 § Desktop Release Vehicle, 2026-12-06, owner ruling)* *(re-homed from Phase 4 § Desktop Application WS5-B, 2026-10-10)* — a diff view for file/code changes in the consent popup, and optional editing of the payload before approving. Overlaps [Phase 9.7 § Wave 1](#phase-97--connector-write-enablement-the-acting-roster)'s *HITL consent preview renderer*; build one renderer, not two.
 
 #### Core — Multimodal I/O
 
