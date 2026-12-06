@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796564124849,
+  "lastUpdate": 1796566622840,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "32f11d6ffe3f179cdb9f23591d3851cb8c8237d8",
-          "message": "ci: cut the Windows leg's time and retries, and drop the coverage jobs that enforced nothing (#1676)\n\n## Summary\n\nPR CI takes a median of 22–23 min to a verdict (p90 31–33). The Windows\nleg retried in 41% of PR runs and went red in 20%. `main` has gone red\non 73% of pushes since #1651, almost always on Windows. Those figures\ncover 80 PR runs and 40 pushes, 2026-10-10 → 10-16. This is the first of\nsix CI-speed PRs. It fixes the Windows leg's causes and removes 12 jobs\nper PR.\n\n### 1. The Windows shards were split by the wrong timings\n\n`bun test --shard` cuts the path-sorted file list into contiguous\nhalves. Where it cuts comes from per-file timings recorded on `main`'s\nmacOS/Windows push leg, and that leg ran with Istanbul instrumentation.\n\n- **The cut lands in the wrong place.** Instrumentation slows CPU-bound\nunit files about 3× and disk-bound files not at all. Shard 2/2, which\nholds all of `test/integration`, `test/e2e` and `scripts/`, got ~78% of\nthe real work. In run 38949021174 the per-file sums were 930 s for 1/2\nand 3,218 s for 2/2, while the timings table predicted 3,098 s and 3,089\ns.\n- **It is the norm.** 2/2 was the slower shard in 40 of 41 runs, at a\nmedian 2.47×.\n- **Nothing used the coverage.** macOS/Windows coverage was never merged\nor uploaded. The floor and the scopes are Linux-only, and #1651 already\nnoted the shards are never merged.\n- **It made `main` slow and red.** An instrumented attempt took 22–27\nmin on windows-2025, so two attempts met the 60-min job ceiling.\n\n**Change:** the macOS/Windows push leg now runs uninstrumented, with the\nsame temp setup as the PR shards. The timings it records are then the PR\nshards' own conditions, and `main`'s Windows leg runs at PR speed. The\nparity test now also asserts the push leg loads no coverage preload,\nbecause a preload there is a sharding defect.\n\n### 2. Windows temp files were on the slowest disk\n\nA throwaway benchmark job (run 38961969858) measured four TEMP locations\non a windows-2025 runner, two repetitions each:\n\n| TEMP location | SQLite commit | Fresh index migration | 10 disk-heavy\ntest files |\n|---|---|---|---|\n| C: default | 16 ms | 1.6 s | 113 s / 105 s |\n| **Dev Drive VHDX on C: (current, #1649)** | 16–20 ms | 1.5–1.9 s |\n**139 s / 153 s** |\n| Dev Drive VHDX on D: | 2.7–3.0 ms | 0.3 s | 128 s / 140 s |\n| **Plain directory on D:** | **1.4 ms** | **0.2 s** | **93 s / 96 s** |\n\n- **D: is the fast disk.** It is the runner's local \"Temporary Storage\"\nvolume, and the checkout already lives there.\n- **The Dev Drive did not help.** #1649's Dev Drive was a VHDX file on\nC:, so it kept C:'s flush latency and added a layer, making it the\nslowest option for the real tests.\n- **Defender's real-time protection was OFF** on every runner logged.\n\n**Change:** `setup-windows-dev-drive.ps1` becomes\n`setup-windows-temp.ps1`, which points TEMP/TMP at a plain directory on\nthe workspace's drive. That drive is derived from `GITHUB_WORKSPACE`\nrather than hard-coded. The script is still fail-soft and keeps the\nDefender exclusions as insurance.\n\n### 3. A retry re-ran the whole shard\n\nOn windows-2025 2/2, a retry cost ~13 min to recover one test that timed\nout on a starved runner, and 2/2 needed one in 14 of 41 runs. On the\npush leg a retry cost ~25 min.\n\n**Change:** a new `scripts/ci/test-with-retry.ts` runs the suite for\nboth macOS/Windows legs. When attempt 1 fails, the retry re-runs **only\nthe failing files**, as long as the JUnit report accounts for every\nfailure Bun counted. Otherwise it re-runs the whole command, as today:\n\n- Bun leaves a file that throws while loading out of the JUnit entirely.\nMeasured on 1.4.3, it prints an \"Unhandled error between tests\" block\ninstead, so a JUnit-only retry could go green with that file still\nbroken.\n- Any of these therefore forces the full re-run: an `N error` line or an\nunhandled-error block, a fail count the JUnit cannot match test for\ntest, a missing report, or no Bun summary because the attempt was\nkilled, crashed or hung.\n\nTwo related fixes:\n\n- **The suite's output can no longer use up the annotation quota.**\nGitHub keeps 10 warnings and 10 errors per step, and the suite's own\noutput used to spend them before the retry warnings were printed. That\nis why \"Retry masked a failure\" survived on only 10 jobs. The output is\nnow fenced with `::stop-commands::`, and the script writes its own\nannotations from the JUnit: at most 10 of each kind, with file and line,\nthe retry summary first.\n- **Stale reports are removed.** A report left over from an earlier\nattempt is deleted before each attempt, so a stale report can never make\nan attempt look attributable.\n\n### 4. The 12 per-area coverage jobs enforced nothing\n\nEvery one ran `bun test <subset> --coverage\n--coverage-threshold-lines=N`. Bun has no such flag (CLAUDE.md already\nsays so), so they re-ran tests the suite had already run. The floors are\nenforced by `audit:coverage-scopes` over the merged lcov in\n`unit-coverage`. The jobs also ran after `unit-coverage` and finished\nlast on the PR critical path in 23 of 38 runs, about 2 min of tail. On\neach push they were ~30 jobs.\n\n**Change:** both jobs are deleted, and `audit:coverage-gate-pal`, which\nonly validated their matrix, is retired. The only work unique to them\nmoved:\n\n- **Linux `integration` job:** builds the sandbox helper, runs cppcheck\non it, sets CAP_NET_ADMIN, then runs its sandbox tests against the real\nbinary. This runs after the integration tests, which have always run\nwithout a helper built, and on `!cancelled()` so a red integration step\ncannot hide it.\n- **Windows `unit-coverage` job:** the helper's `--check-caps` probe.\n\nThe per-area Codecov flag uploads go away; the merged coverage upload\nstays. None of the removed checks is a required context (verified\nagainst ruleset 14784377), and their 96 entries in the ci-latency\nbaseline were pruned.\n\n## What this PR's own CI can and cannot show\n\n- **Visible now:**\n  - the TEMP move, as faster disk-heavy files on both Windows shards;\n  - the 12 jobs gone;\n  - the new retry and annotations, if a test fails.\n- **Visible only after merge:** the rebalanced shards. This PR's shards\nstill split by the old, instrumented timings, so its own split is\nlopsided. The first push to `main` after merge records uninstrumented\ntimings, and the next PR splits by them.\n\n## Related Issue\n\nNone. This is item 1 of the CI-speed plan; #1675, the fresh-database\nfast path, is item 2.\n\n## Type of Change\n\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test scripts/ci\nscripts/structure-audit scripts/audit scripts/preflight.test.ts`: 1,407\npass)\n- [x] New behaviour is covered by tests (`test-with-retry.test.ts`, 30\ntests; one new parity assertion)\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (only CI files change)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] `scripts/ci/test-with-retry.ts` is covered by its own tests: JUnit\nparsing, summary parsing, the retry plan, argv rewriting, the report\nmerge, annotation caps and escaping, and the whole flow through an\ninjected runner. `scripts/` is outside the coverage floor, as before.\n\n## Testing\n\n**The retry rule came from real Bun 1.4.3 output.** Before writing it I\nran probe files under `bun test --parallel --reporter=junit`, covering\nassertion failures, timeouts, an error between tests, a file that throws\nat import, failing `beforeAll`/`afterAll`/`beforeEach` hooks and nested\ndescribes. The test fixtures are that output.\n\n**Local checks, all passing:**\n- `bun run preflight:fast`: 35/35 gates;\n- `audit:workflow-lint` (25 workflows, 216 bash bodies);\n- `audit:action-sha-pins`;\n- the preflight drift test;\n- the cross-platform parity test, with its predicates updated to find\nthe new command lines and still \"exactly one\" each.\n\n## Notes for Reviewers\n\n- **What changes for whoever triages a red leg:**\n  - The live log no longer becomes annotations.\n- Failing tests appear as `::error` annotations with file and line, at\nmost 10 per step.\n- Flaky tests (failed in attempt 1, passed in the retry) appear as\n`Flaky test` warnings.\n  - The step summary lists every attempt-1 failure.\n- **`unit-coverage`'s `timeout-minutes` goes from 60 to 70.** The\nmacOS/Windows step now caps each of its two attempts at 1500 s, and two\ncapped attempts plus setup and uploads come to about 61 min worst case.\n- **Docs updated:**\n  - `CLAUDE.md` and `GEMINI.md`, kept identical;\n  - `docs/CONTRIBUTING.md`;\n- the `nimbus-preflight` skill, which also had a stale \"pinned to\n`oven/bun:1.3`\" line; both Docker scripts pin `1.4`;\n  - the `nimbus-commands` skill;\n  - a superseded note in `docs/infrastructure-roadmap.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **CI Improvements**\n* Coverage checks now run as part of existing CI jobs, with coverage\nfloors enforced against merged test results.\n* Failed tests receive one retry; when failures can be identified, CI\nreruns only the affected test files.\n  * Windows CI now uses temporary storage on the workspace drive.\n* Desktop end-to-end tests can run on main-branch pushes even if the\nTypeScript test suite fails.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T21:22:13Z",
-          "tree_id": "6d95f24bb412815f164bde4eb97cbfdff4f92c9c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/32f11d6ffe3f179cdb9f23591d3851cb8c8237d8"
-        },
-        "date": 1792186809975,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 239.29710610000112,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 239.94985249999917,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 229.178568549997,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0ed99a64bb0239a2b7c9d9895540f1f68af52c08",
+          "message": "chore(cli): move the @nimbus-dev/client pin to ^0.24.0, the typed Phase 8.5 surface (#2324)\n\n## Summary\n\n`@nimbus-dev/client` 0.24.0 is on npm with the typed Phase 8.5 surface\n(nimbus-client #111, #113). This moves the CLI pin from `^0.23.1` to\n`^0.24.0` and records the release.\n\n- **What the client adds:**\n- `NimbusClient.open({ kind })` declares the connection kind\n(`session.declareKind`), and `client.declaredKind` reports the kind the\ngateway kept.\n- `sessionSetTitle`, `sessionSetPinned`, `itemsResolveUrl`,\n`itemsResolveRef`, `itemsFetch`, `itemsReviews`, `auditConsentHistory`,\n`subscribeEgressAppended`.\n- A `cursor` on `queryItems`, and `sinceMs` / `untilMs` on\n`searchRanked`.\n- **CLI:** no code change. It declares its kind through its own helper\nand uses none of the new methods yet.\n- **`docs/CHANGELOG.md`:** a dated entry.\n- **`docs/roadmap.md` (Phase 8.5):**\n- The first acceptance criterion (a typed client release can resolve and\nfetch) is ticked.\n- \"Refuse undeclared audit reads\" is now blocked only on the\nnimbus-vscode release that declares `editor`.\n\n### Not breaking\n\nA dependency bump inside the CLI. No user action.\n\n## Test plan\n\n- [x] `bun run preflight:fast`\n- [x] `bun test packages/cli/src`: 7012 pass\n- [ ] CI\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCTqKxDenKQ9GXeCWD\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated release notes with details about client connection-kind\ndeclarations, cursor-based access, search windows, and compatibility\nwith older gateways.\n* Updated the roadmap to mark item lookup and retrieval as complete; the\neditor integration release remains pending.\n* **Updates**\n  * The CLI now uses client version 0.24.0.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-06T14:06:11Z",
+          "tree_id": "3ebe73be853e18cb3958a039c734862b688259f3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0ed99a64bb0239a2b7c9d9895540f1f68af52c08"
+        },
+        "date": 1796566616749,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 268.67837125000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 269.71533090000014,
             "unit": "ms"
           }
         ]
