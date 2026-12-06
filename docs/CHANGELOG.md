@@ -18,6 +18,11 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-06: Phase 8.5, Contextual Surfaces: the `getAuditLog` agent tool is offered only on the owner's turns (extends I63; no schema change, no new IPC method; owner ruling 2026-12-06).**
+  What changed: the model's `getAuditLog` tool hands it the owner's recent audit rows (`actionJson` redacted). It is now listed only on a turn from a connection that declared `cli`, `ui` or `editor` (`AUDIT_LOG_TOOL_OFFER_BY_KIND`). The IPC entry decides from the connection's kind and records it in the turn's request context; `engine.ask`, `engine.askStream`, `agent.invoke` and `workflow.run` all build that context in one place (`requestStoreFor`). An `mcp` agent's turn, an undeclared one, a ChatOps mention and any run outside an IPC entry are not offered the tool, and a stale call reads no rows. `engine.ask` and the other entries stay open to every kind; only the tool list changes. The tool moved from `engine/agent.ts` to `engine/audit-log-tool.ts`.
+  Who must act: nobody. A non-owner turn's model loses one read tool.
+  Stated bounds: the kind is a declaration, not proof; on an owner turn the tool behaves as before (redacted rows, limit 1 to 1000). This closes Phase 8.5's "Gate the other audit-derived routes" row.
+
 - **2026-12-06: Phase 8.5, Contextual Surfaces: session transcripts are served to the owner's surfaces only (extends I63; no schema change, no new IPC method; owner ruling 2026-12-06).**
   What changed: `engine.getSessionTranscript` returns a session's chat text verbatim from the audit log. It is now served to connections that declared `cli`, `ui` or `editor`, and refused to every other kind, an undeclared connection included, with `-32000 ERR_TRANSCRIPT_FORBIDDEN_CLIENT`, before the local-index check, the params and any read. It is also added to `FORBIDDEN_OVER_LAN`, so a LAN peer is refused it if LAN dispatch is ever widened (the LAN server routes federation methods only today).
   Who must act: a script that reads transcripts over the socket must declare its kind first. nimbus-vscode 0.25.0 declares `editor`, so its chat resume keeps working; an older nimbus-vscode loses chat resume until updated. The desktop app declares `ui`; the CLI does not call the method.

@@ -2,7 +2,6 @@ import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { transitionHealth } from "../connectors/health.ts";
-import { appendAuditEntry } from "../db/audit-chain.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import type {
@@ -728,100 +727,6 @@ describe("listConnectors", () => {
     expect(p.connectors).toContain("filesystem");
     expect(p.connectors).toContain("github");
     localIndexHandle = undefined;
-  });
-});
-
-describe("getAuditLog", () => {
-  test("non-object input uses default limit and returns entries", async () => {
-    const { db, localIndex } = freshIndex();
-    const ts = Date.now();
-    appendAuditEntry(db, {
-      actionType: "test.simple",
-      hitlStatus: "not_required",
-      actionJson: JSON.stringify({ note: "ok" }),
-      timestamp: ts,
-    });
-    const { agent } = createNimbusEngineAgent({
-      localIndex,
-      vendor: TEST_VENDOR,
-      egressDb: TEST_EGRESS_DB,
-      agentModel: "openai/gpt-4o-mini",
-    });
-    const tool = await getTool(agent, "getAuditLog");
-    const env = parseEnvelope(await tool.execute(null));
-    const p = env.payload as { entries: unknown[] };
-    expect(Array.isArray(p.entries)).toBe(true);
-    expect(p.entries).toHaveLength(1);
-  });
-
-  test("limit clamps high (1000) and low (1)", async () => {
-    const { db, localIndex } = freshIndex();
-    const ts = Date.now();
-    for (let i = 0; i < 3; i++) {
-      appendAuditEntry(db, {
-        actionType: "test.row",
-        hitlStatus: "not_required",
-        actionJson: JSON.stringify({ i }),
-        timestamp: ts + i,
-      });
-    }
-    const { agent } = createNimbusEngineAgent({
-      localIndex,
-      vendor: TEST_VENDOR,
-      egressDb: TEST_EGRESS_DB,
-      agentModel: "openai/gpt-4o-mini",
-    });
-    const tool = await getTool(agent, "getAuditLog");
-    const envHigh = parseEnvelope(await tool.execute({ limit: 9999 }));
-    expect((envHigh.payload as { entries: unknown[] }).entries).toHaveLength(3);
-    const envLow = parseEnvelope(await tool.execute({ limit: 0 }));
-    expect((envLow.payload as { entries: unknown[] }).entries).toHaveLength(1);
-  });
-
-  test("redacts sensitive keys in persisted action_json", async () => {
-    const { db, localIndex } = freshIndex();
-    appendAuditEntry(db, {
-      actionType: "test.creds",
-      hitlStatus: "approved",
-      actionJson: JSON.stringify({
-        token: "secret-VALUE",
-        nested: { password: "xyz" },
-      }),
-      timestamp: Date.now(),
-    });
-    const { agent } = createNimbusEngineAgent({
-      localIndex,
-      vendor: TEST_VENDOR,
-      egressDb: TEST_EGRESS_DB,
-      agentModel: "openai/gpt-4o-mini",
-    });
-    const tool = await getTool(agent, "getAuditLog");
-    const env = parseEnvelope(await tool.execute({ limit: 10 }));
-    const p = env.payload as { entries: Array<{ actionJson: string }> };
-    const row = p.entries[0];
-    expect(row).toBeDefined();
-    expect(row?.actionJson).not.toContain("secret-VALUE");
-    expect(row?.actionJson).toContain("[REDACTED]");
-  });
-
-  test("malformed action_json falls back to redacting the raw string", async () => {
-    const { db, localIndex } = freshIndex();
-    appendAuditEntry(db, {
-      actionType: "test.bad",
-      hitlStatus: "not_required",
-      actionJson: "not-json-at-all",
-      timestamp: Date.now(),
-    });
-    const { agent } = createNimbusEngineAgent({
-      localIndex,
-      vendor: TEST_VENDOR,
-      egressDb: TEST_EGRESS_DB,
-      agentModel: "openai/gpt-4o-mini",
-    });
-    const tool = await getTool(agent, "getAuditLog");
-    const env = parseEnvelope(await tool.execute({ limit: 1 }));
-    const p = env.payload as { entries: Array<{ actionJson: string }> };
-    expect(p.entries[0]?.actionJson).toContain("not-json-at-all");
   });
 });
 

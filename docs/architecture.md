@@ -4059,6 +4059,7 @@ const streamReq: JSONRPCRequest = {
 
 // Session rehydration (Phase 4 WS6)
 // engine.getSessionTranscript(params: { sessionId, limit? }) -> { turns: AgentTurn[] }  (owner read kinds only, I63; ERR_TRANSCRIPT_FORBIDDEN_CLIENT otherwise)
+// The getAuditLog agent tool is offered only on an owner read kind's turn (AUDIT_LOG_TOOL_OFFER_BY_KIND, I63).
 // engine.cancelStream(params: { streamId }) -> { ok: true }
 //   (cannot cancel a workflow run — see workflow.cancel above)
 
