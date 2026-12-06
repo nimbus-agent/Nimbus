@@ -92,7 +92,13 @@ describe("the Windows desktop installer's install folder", () => {
   test("both install paths are covered: the GUI init hook and the silent pre-install hook", () => {
     const text = hooksText();
     expect(text).toMatch(/^!define MUI_CUSTOMFUNCTION_GUIINIT NimbusGuiInit$/m);
-    expect(text).toMatch(/^Function NimbusGuiInit$/m);
+    expect(text).toMatch(
+      /^Function NimbusGuiInit\s+!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT\s+FunctionEnd$/m,
+    );
+    // The macro moves only the data-root default (with or without a trailing separator).
+    expect(text).toMatch(
+      /!macro NIMBUS_MOVE_OFF_DATA_ROOT\s+\$\{If\} \$INSTDIR == "\$\{NIMBUS_DATA_ROOT\}"\s+\$\{OrIf\} \$INSTDIR == "\$\{NIMBUS_DATA_ROOT\}\\"\s+StrCpy \$INSTDIR "\$\{NIMBUS_INSTALL_DIR\}"/,
+    );
     // Tauri calls SetOutPath $INSTDIR before this hook, so the hook must set it again.
     expect(text).toMatch(
       /!macro NSIS_HOOK_PREINSTALL\s+\$\{If\} \$\{Silent\}\s+!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT\s+SetOutPath \$INSTDIR/,
