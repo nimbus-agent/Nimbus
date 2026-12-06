@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796507054546,
+  "lastUpdate": 1796542033417,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "69d5e9d9c57883e2f02e8dc7468776988d0bb964",
-          "message": "feat(ui): read-only desktop Captures page (#1672)\n\nThe fourth and last capture-sink follow-up, after #1667 (purge), #1668\n(batch accept) and #1669 (`negotiate` lane). It closes \"any desktop UI\".\n\n## What ships\n\n- **Tauri allowlist 107 → 109.** `captures.list` and `captures.get`\nonly, both read-only. The gateway already treats the `ui` client kind as\na capture owner, so the gateway does not change; only a doc comment\ndoes.\n- Nothing added can write, spawn a process or reach the network, which\nsettles the I7 check.\n- `captures.accept`, `reject`, `revoke`, `purge` and every MCP-facing\n`capture.*` method stay off. The Rust test pins each by name.\n- The I28 source test now asserts that the exact set of `capture(s).*`\nentries is `[\"captures.get\", \"captures.list\"]`.\n- **The `/captures` page.**\n- **List:** newest first, up to 200, with kind tabs and a state filter.\nEach row shows title, kind, state, client label and age, plus time left\nfor a proposed action. It refreshes every 60 s and has a Refresh button.\n- **Detail** (selected through `?id=`): every field `captures.get`\nreturns, including native status, result URL as **text, not a link**,\nerror code and payload size. The payload is shown as pretty JSON under\n\"agent-authored text\", or \"payload cleared\" for a revoked capture.\n- **Escaping.** React escapes markup. In addition,\n`lib/escape-invisible.ts` shows every invisible, bidi or control\ncharacter as `\\u{XXXX}`, so the text you read matches what is stored\n(Trojan Source). It covers the gateway's own `invisible-text.ts` ranges\nplus C0/C1 controls, and is applied to every string the agent could\ninfluence.\n- **No actions in the UI.** The detail pane prints the relevant terminal\ncommand (`nimbus captures accept|reject|revoke|purge <id>`) as\nselectable text, with \"Accepting, rejecting, revoking and purging happen\nin a terminal\". List rows are links, not buttons. A test asserts that no\nbutton names an owner verb.\n- **Contract fixture.** `packages/ui/test/fixtures/captures.json` is\npinned by a gateway-side test, `capture-rpc.contract.test.ts`, which\nproduces the real `captures.list` and `captures.get` output from a\nmigrated database and compares key sets, so the UI types cannot drift\nfrom the wire.\n\n**Bounds, stated in the docs:**\n- `captures.list` runs the existing action-expiry sweep. Opening the\npage can therefore mark overdue proposed actions `expired`, with an\naudit row, exactly as `nimbus captures list` does.\n- The renderer now sees the verbatim input of agent-proposed actions, in\nyour own app on your own machine.\n- The fixture holds no action rows, because submitting an action needs\nconnector routing. The action-only fields are compared by key, not by\nvalue.\n\n## Tests\n\n- UI: 14 page tests, the escape-helper test and the sidebar test, 25 in\nall.\n- Rust: `allowlist_captures_reads_only`, plus the count assertion.\n- Gateway: the contract test, and the I7 and I28 source tests.\n- Disabling `showInvisible` makes the escaping test fail.\n\n`preflight:fast` passed, `typecheck:tests` reports 0 new errors, and 291\ncontract and security-invariant tests pass. The implementer's run also\npassed `cargo test` (41/41) and the full UI suite (1,032/1,032).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n- **New Features**\n- Added a read-only Captures page with kind and state filters, automatic\nand manual refresh, and detail views for capture payloads and metadata.\n- Capture details show applicable terminal commands; capture actions\nremain unavailable in the desktop interface.\n- Invisible and bidirectional characters in capture text are displayed\nvisibly.\n- **Security**\n- The desktop app can access capture listings and details, while capture\nactions remain restricted to the terminal.\n- **Behavior**\n  - Opening the page may expire overdue proposed actions.\n- **Tests**\n- Added coverage for capture browsing, details, filtering, refresh, and\nsafe text display.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-16T21:17:44+03:00",
-          "tree_id": "f858405dbd9eb5c338e5452d20ea98b829b381d7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/69d5e9d9c57883e2f02e8dc7468776988d0bb964"
-        },
-        "date": 1792175086415,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 155.54280610000242,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 152.85764989999623,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 181.6550061500042,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "de228c1187121e95a6b0b3529a16ad35c5e8b75d",
+          "message": "feat(gateway): a keyset cursor on index.queryItems (#2317)\n\n## Summary\n\nThis is Phase 8.5 (Contextual Surfaces), slice 7: **a keyset cursor on\n`index.queryItems`**. Today the editor can only page this read by\nre-reading from the start. With this change, a local client pages the\nplain read with `cursor: { modifiedAt, indexPrimaryKey }`, which is the\nposition of the last item it holds, and reads `hasMore` and `nextCursor`\nfrom the result. `nextCursor` is `null` on the last page.\n\n- **The cursor**\n  - `modifiedAt` is the item's `modified_at`.\n- `indexPrimaryKey` is the index's own `item.id`. The wire item's `id`\nis not used, because it is the external id and is not unique.\n- **The SQL.** One bound row-value predicate, `(modified_at, id) < (?,\n?)`, is added to the shared item-list builder under the total order\n`modified_at DESC, id DESC`. It is served by `idx_item_modified_at` and\nV74's composite index. The read asks for `limit + 1` rows to know\nwhether another page exists, and never returns the extra row.\n- Paging equals one full read for every filter shape, at limits 1, 7 and\n100, through the builder and through the RPC. That includes tie groups\nthat straddle a page boundary.\n- The query plans for the editor's unfiltered read and for service plus\ntype are pinned with and without `ANALYZE`, so losing either index fails\na test.\n- **Validation and refusals**\n- A cursor alongside `at`, `notTouching` or `noDownstreamIncident` is\nrefused with `-32602`. The check is on raw presence, before the cursor\nis parsed.\n- `modifiedAt` must be a safe integer and `indexPrimaryKey` a non-empty\nstring; anything else is `-32602`.\n  - `limit` keeps its clamp of 1 to 1000, default 50.\n- `nextCursor` is built only from the last row's real, finite values.\nAnything else is `-32603`, never a default.\n- **The handler moved** out of `ipc/diagnostics-rpc.ts` into\n`ipc/query-items-rpc.ts`, and `DiagnosticsRpcError` moved into a leaf\nmodule. `diagnostics-rpc.ts` went from 1,058 to 711 lines, and its\nbaseline was lowered to match.\n- **No migration, no new method, no audience change.**\n- **LAN wording corrected.** Several docs said `index.*`, `status.*` and\n`diag.*` reads reach paired LAN peers. They don't: the LAN server\ndispatches only `dispatchFederationRpc`, whose table holds\n`federation.*` and `team.auditMerged`. The corrected docs are\n`nimbus-ipc.md`, `nimbus-architecture.md` and the roadmap's *Reviews you\nreceive* row.\n\n## Behaviour change\n\nThese changes are not breaking:\n\n- **Tie order is now defined for every caller of the builder.** The\norder among rows with equal `modified_at` is now `id DESC` for every\ncaller: `index.queryItems`, `GET /v1/items`, untagged `clip.list`, the\nfederated answer, and the `nimbus ask` negation tools. Before, it was\nundefined. So which tied rows a `limit` keeps can change. Tagged\n`clip.list` has its own SQL and is unchanged.\n- **The plain result gains `hasMore` and `nextCursor`.**\n- Published `@nimbus-dev/client` 0.20–0.23 rebuilds the result from\n`items` and `meta` and drops them.\n- The CLI prints only `items`, except `nimbus query --explain --json`,\nwhich prints the result whole.\n- **`explain` shows the tiebreak and `limit + 1`.**\n\n## Related Issue\n\nThe Phase 8.5 roadmap row \"Smaller reads for the editor\": the cursor\nsub-item. The row stays open.\n\n- Design: `docs/superpowers/specs/2026-12-04-item-paging-design.md`\n- Plan: `docs/superpowers/plans/2026-12-04-item-paging.md`\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change): the handler and\n`DiagnosticsRpcError` moved out of `diagnostics-rpc.ts`\n- [x] Documentation: roadmap, CHANGELOG, architecture, IPC and\narchitecture skills, `query-and-http.mdx`, LAN-reach corrections\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors (also `bun run\ntypecheck:tests`: 0 new)\n- [x] `bun run lint` passes (only the 3 pre-existing infos)\n- [x] All existing tests pass (see Testing for the known Windows\nfailures)\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] Cursor values are bound parameters, never interpolated (I9)\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests:\n  - `item-list-query.ts`: 95.7% of lines.\n  - `diagnostics-rpc-error.ts`: 100%.\n- `query-items-rpc.ts`: 100% of the new lines. A subset run shows 86.9%\noverall; the uncovered lines are moved negation and `at` code, which the\n`diagnostics-rpc` tests cover.\n  - CI's Linux leg judges the branch floors.\n\n## Stated bounds\n\n- **A pass is a position, not a snapshot.**\n- A row whose `modified_at` moves newer than the cursor, into the part\nalready read, is missed.\n  - A row whose `modified_at` moves older can appear twice.\n  - Rows inserted above the cursor are missed, and deletions are silent.\n- **There is no reliable catch-up**, because `modified_at` is the\nconnector's clock.\n- **The cursor is not bound to the filters**, so a client that changes\nfilters mid-pass gets a mixed pass.\n- **`meta.total` is the page length.**\n- **A filter on one service alone, or one type alone, sorts every\nmatching row on each page.** The architecture section states the cost.\n- **An older gateway ignores `cursor`**, so a client must stop when\n`nextCursor` is missing.\n- **There is no cursor in the CLI, `GET /v1/items` or the MCP tools.**\n- **The typed client method ships separately**, in `nimbus-client`.\n\n## Testing\n\n- [x] `bun run test`: 53,385 tests; 52,718 pass, 10 fail. All 10\nfailures are pre-existing on Windows: 9 toolgen\n`ERR_TOOLGEN_SANDBOX_DEGRADED`, and the `withServerListing` suite-order\nleak.\n- [x] `bun test src/ipc/ src/index/` on the head: 6,452 pass, 0 fail\n- [x] `bun test src/security-invariants/`: 783 pass, 0 fail\n- [x] `bun run preflight:fast` → `preflight PASSED`. `audit:file-size`,\n`audit:status-drift` and `audit:doc-refs` pass.\n- [x] `bunx markdownlint-cli2` on the changed docs: no new errors. The 7\nin `nimbus-ipc.md` and one in `query-and-http.mdx` were there before.\n- [x] Every changed file is valid UTF-8 (iconv scan).\n- Tested on Windows 11 only. The Ubuntu and macOS legs run in CI.\n\n## Notes for Reviewers\n\nEach task had its own review, and then the whole branch was reviewed.\nThe reviews found and fixed:\n\n- an em dash in a comment written as a cp1252 byte, which made\n`query-items-rpc.ts` invalid UTF-8;\n- a `nextCursor` guard that would have let a NaN through;\n- nested-ternary test comparators, replaced by one helper;\n- `parseQueryItemsParams` at about 18 cognitive complexity, now about 9;\n- the Phase 8.5 status line, which was not updated;\n- ambiguous wording about which rows a pass misses.\n\n**Merge coordination with #2313 and #2314.** This branch shares no code\nwith either. Whichever of the three lands later has to resolve the\nconflicts below, keeping both sides. I will resolve them on that branch.\n\n- Doc conflicts in `docs/CHANGELOG.md` (the top insert),\n`docs/roadmap.md` (lines 162, 1807 and 1819) and `docs/architecture.md`.\n- With #2313, also a small import-block conflict in\n`diagnostics-rpc.ts`.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added cursor-based pagination to `index.queryItems`, with `hasMore`\nand `nextCursor` indicators. Pages use a consistent order; cursors\ncannot be combined with point-in-time or negation filters.\n* **Improvements**\n* Item lists now use a stable order when items share the same\nmodification time.\n* **Documentation**\n* Clarified that read-only queries are not accessible to paired LAN\npeers, and documented pagination behavior and limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-06T09:19:05+02:00",
+          "tree_id": "1213a8c7eec3340b0473d3340c1d6a44da1eb21b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/de228c1187121e95a6b0b3529a16ad35c5e8b75d"
+        },
+        "date": 1796542027253,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.30688744999824,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 202.26192254999842,
             "unit": "ms"
           }
         ]
