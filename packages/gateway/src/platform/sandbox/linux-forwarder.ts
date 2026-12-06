@@ -25,6 +25,7 @@ import {
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { posix } from "node:path";
+import { sidecarCandidates } from "../sidecar-dirs.ts";
 import { linuxPrivateSocketFolder, linuxRuntimeFolders } from "../socket-dir.ts";
 import { isAtOrAbove, spellingsOf, trimmed } from "./forwarder-paths.ts";
 import { isIpv4Literal } from "./net-address-rules.ts";
@@ -97,9 +98,8 @@ export function resolveHelperPath(
 ): string | null {
   const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
   if (override !== undefined && override !== "") return exists(override) ? override : null;
-  const beside = posix.join(posix.dirname(execPath), HELPER_NAME);
-  if (exists(beside)) return beside;
-  return exists(INSTALLED_HELPER) ? INSTALLED_HELPER : null;
+  const dirs = sidecarCandidates(HELPER_NAME, execPath, env, "linux", posix);
+  return dirs.find(exists) ?? (exists(INSTALLED_HELPER) ? INSTALLED_HELPER : null);
 }
 
 /**

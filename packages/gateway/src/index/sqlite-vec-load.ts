@@ -1,8 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import pino from "pino";
 import { load as loadSqliteVec } from "sqlite-vec";
+import { sidecarSearchDirs } from "../platform/sidecar-dirs.ts";
 import { ensureFullSqlite, sidecarFilename } from "../platform/sqlite-runtime.ts";
 import { healVecTables } from "./vec-tables-heal.ts";
 
@@ -72,12 +73,17 @@ interface SidecarAttempt {
   readonly error: string;
 }
 
-function attemptSidecar(db: Database, baseDir: string): SidecarAttempt {
-  const path = join(baseDir, sidecarFilename(process.platform));
-  if (!existsSync(path)) {
-    log.debug({ sidecar: path }, "sqlite-vec sidecar not found; semantic memory disabled");
+/** Try each directory in order; the first file that exists decides (loaded or its error). */
+function attemptSidecar(db: Database, baseDirs: readonly string[]): SidecarAttempt {
+  const name = sidecarFilename(process.platform);
+  const paths = baseDirs.map((d) => join(d, name));
+  const found = paths.find((p) => existsSync(p));
+  if (found === undefined) {
+    const path = paths[0] ?? name;
+    log.debug({ sidecar: paths }, "sqlite-vec sidecar not found; semantic memory disabled");
     return { ok: false, path, error: "sidecar file not present" };
   }
+  const path = found;
   try {
     db.loadExtension(path);
     log.debug({ via: "sidecar", sidecar: path }, "sqlite-vec loaded");
@@ -126,6 +132,10 @@ function warnVecUnavailable(failure: VecLoadFailure): void {
   );
 }
 
+function defaultSidecarDirs(): string[] {
+  return sidecarSearchDirs(process.execPath, process.env, process.platform);
+}
+
 export function tryLoadSqliteVec(db: Database): boolean {
   try {
     loadSqliteVec(db);
@@ -134,7 +144,7 @@ export function tryLoadSqliteVec(db: Database): boolean {
   } catch (e) {
     const upstreamError = e instanceof Error ? e.message : String(e);
     log.debug({ err: upstreamError }, "upstream sqlite-vec load failed; trying sidecar");
-    const sidecar = attemptSidecar(db, dirname(process.execPath));
+    const sidecar = attemptSidecar(db, defaultSidecarDirs());
     if (sidecar.ok) {
       return true;
     }
@@ -197,9 +207,6 @@ export function ensureSqliteVecForConnection(db: Database, indexedUserVersion: n
   return loaded;
 }
 
-export function tryLoadFromSidecar(
-  db: Database,
-  baseDir: string = dirname(process.execPath),
-): boolean {
-  return attemptSidecar(db, baseDir).ok;
+export function tryLoadFromSidecar(db: Database, baseDir?: string): boolean {
+  return attemptSidecar(db, baseDir === undefined ? defaultSidecarDirs() : [baseDir]).ok;
 }

@@ -340,3 +340,36 @@ describe("the final failure is recorded and surfaced, not swallowed", () => {
     },
   );
 });
+
+describe("tryLoadFromSidecar with NIMBUS_SIDECAR_DIR", () => {
+  const withEnv = (dir: string, fn: () => void): void => {
+    const prev = process.env["NIMBUS_SIDECAR_DIR"];
+    process.env["NIMBUS_SIDECAR_DIR"] = dir;
+    try {
+      fn();
+    } finally {
+      if (prev === undefined) delete process.env["NIMBUS_SIDECAR_DIR"];
+      else process.env["NIMBUS_SIDECAR_DIR"] = prev;
+    }
+  };
+  const dbRecording = (calls: string[]): Database =>
+    ({ loadExtension: (p: string) => void calls.push(p) }) as unknown as Database;
+
+  test("loads from NIMBUS_SIDECAR_DIR when absent beside the exe", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "nimbus-vec-envdir-"));
+    const file = join(tmp, sidecarFilename(process.platform));
+    writeFileSync(file, "");
+    const calls: string[] = [];
+    withEnv(tmp, () => expect(tryLoadFromSidecar(dbRecording(calls))).toBe(true));
+    expect(calls).toEqual([file]);
+  });
+
+  test("an explicit baseDir does not consult NIMBUS_SIDECAR_DIR", () => {
+    const envDir = mkdtempSync(join(tmpdir(), "nimbus-vec-envdir-"));
+    writeFileSync(join(envDir, sidecarFilename(process.platform)), "");
+    const explicit = mkdtempSync(join(tmpdir(), "nimbus-vec-explicit-empty-"));
+    const calls: string[] = [];
+    withEnv(envDir, () => expect(tryLoadFromSidecar(dbRecording(calls), explicit)).toBe(false));
+    expect(calls).toEqual([]);
+  });
+});
