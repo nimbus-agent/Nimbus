@@ -1,6 +1,21 @@
 import type { Database } from "bun:sqlite";
 
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 import { RpcMethodError } from "./server/rpc-error.ts";
+
+/**
+ * I63: a session's chat text is served only to the owner's read kinds (`cli`, `ui`, `editor`), checked
+ * before the params and any read. Every other kind, an undeclared connection included, gets
+ * `-32000 ERR_TRANSCRIPT_FORBIDDEN_CLIENT`. The kind is the connection's declaration, not proof.
+ */
+export function requireTranscriptReader(kind: ClientKind): void {
+  if (isOwnerReadKind(kind)) return;
+  throw new RpcMethodError(
+    -32000,
+    "ERR_TRANSCRIPT_FORBIDDEN_CLIENT: engine.getSessionTranscript is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind",
+  );
+}
 
 export type GetSessionTranscriptParams = {
   readonly sessionId: string;
