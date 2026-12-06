@@ -3,8 +3,10 @@ import type { AgentRequestContext } from "../../engine/agent-request-context.ts"
 import { GAS_LIMIT_REACHED_NOTIFICATION, type GasLimitEvent } from "../../engine/step-budget.ts";
 import { type AtTimeError, parseAtParam } from "../../util/point-in-time-parse.ts";
 import { gatewayZone } from "../../util/zoned-time.ts";
+import { AUDIT_LOG_TOOL_OFFER_BY_KIND } from "../_lib/owner-kinds.ts";
 import type { AgentInvokeContext } from "../agent-invoke.ts";
 import type { ClientSession } from "../session.ts";
+import type { ClientKind } from "./client-kind.ts";
 import { RpcMethodError } from "./rpc-error.ts";
 
 /** What `dispatchAgentInvoke` reads from the wire, parsed and validated, before any handler runs. */
@@ -101,11 +103,26 @@ export function parseAgentInvokeParams(params: unknown): AgentInvokeRequest {
   };
 }
 
-export function agentInvokeRequestStore(req: AgentInvokeRequest): AgentRequestContext {
+/**
+ * A turn's request context, built at an IPC entry: the session, and the audit-log tool offer decided
+ * from the connection's declared kind (I63, `AUDIT_LOG_TOOL_OFFER_BY_KIND`). Every IPC entry that runs a
+ * model turn builds its store here, so no entry can forget the decision.
+ */
+export function requestStoreFor(
+  sessionId: string | undefined,
+  kind: ClientKind,
+): AgentRequestContext {
   const store: AgentRequestContext = {};
-  if (req.sessionId !== undefined) {
-    store.sessionId = req.sessionId;
-  }
+  if (sessionId !== undefined) store.sessionId = sessionId;
+  if (AUDIT_LOG_TOOL_OFFER_BY_KIND[kind]) store.auditLogToolOffered = true;
+  return store;
+}
+
+export function agentInvokeRequestStore(
+  req: AgentInvokeRequest,
+  kind: ClientKind,
+): AgentRequestContext {
+  const store = requestStoreFor(req.sessionId, kind);
   if (req.pointInTimeMs !== undefined) {
     store.pointInTimeMs = req.pointInTimeMs;
   }

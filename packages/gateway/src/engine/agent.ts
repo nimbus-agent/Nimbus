@@ -5,7 +5,6 @@ import { Agent } from "@mastra/core/agent";
 import { ModelRouterLanguageModel } from "@mastra/core/llm";
 import { createTool } from "@mastra/core/tools";
 
-import { redactAuditPayload } from "../audit/format-audit-payload.ts";
 import { buildComputerUseTools } from "../computer-use/cu-tools.ts";
 import type { NimbusPersonalizationToml } from "../config/personalization-toml.ts";
 import { Config } from "../config.ts";
@@ -37,6 +36,7 @@ import {
 import { clipToolString, parseSearchLocalIndexArgs } from "./agent-search-args.ts";
 import { AGENT_ENVELOPE_NOTE, AGENT_TOOL_GUIDANCE } from "./agent-tool-guidance.ts";
 import type { CollectedToolCall } from "./ask-explain-types.ts";
+import { createAuditLogTool, withoutUnofferedAuditLogTool } from "./audit-log-tool.ts";
 import {
   buildSearchLocalIndexHealthExtras,
   formatConnectorHealthCaveatForIndexSearch,
@@ -445,29 +445,7 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
       }),
   });
 
-  const getAuditLog = createTool({
-    id: "getAuditLog",
-    description: "Return recent HITL audit rows from the local index (newest first).",
-    execute: (inputData: unknown) =>
-      Promise.try(() => {
-        const q = asRecord(inputData) ?? {};
-        const limit =
-          typeof q["limit"] === "number" && Number.isFinite(q["limit"])
-            ? Math.min(1000, Math.max(1, Math.floor(q["limit"])))
-            : 20;
-        const raw = deps.localIndex.listAudit(limit);
-        const entries = raw.map((row) => {
-          let parsed: unknown;
-          try {
-            parsed = JSON.parse(row.actionJson) as unknown;
-          } catch {
-            parsed = row.actionJson;
-          }
-          return { ...row, actionJson: redactAuditPayload(parsed) };
-        });
-        return { entries };
-      }),
-  });
+  const getAuditLog = createAuditLogTool(deps.localIndex);
 
   const recallSessionMemory =
     deps.sessionMemoryStore === undefined
@@ -614,7 +592,8 @@ export function createNimbusEngineAgent(deps: NimbusEngineAgentDeps): {
   // `tools` is a DynamicArgument (@mastra/core agent.d.ts:876), resolved PER REQUEST, so a tool
   // registered mid-session becomes visible; async is part of that contract.
   const otherToolsFor = async (): Promise<ToolsInput> => ({
-    ...baseTools,
+    // I63: `getAuditLog` only on a turn whose IPC entry offered it (an owner read kind).
+    ...withoutUnofferedAuditLogTool(baseTools),
     // I35 (OR-MCU-1): the computer-use tools of the ONE session this turn's request context binds
     // (the owner's `cli` turn), each call through `runAction`, approvals unicast (OR-MCU-2).
     ...(() => {

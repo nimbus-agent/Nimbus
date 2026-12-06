@@ -60,6 +60,12 @@ export type AgentRequestContext = {
    */
   computerUse?: ComputerUseBinding;
   /**
+   * I63 (Phase 8.5): `true` ONLY when the IPC entry decided this turn's connection is an owner read kind
+   * (`AUDIT_LOG_TOOL_OFFER_BY_KIND`: `cli`, `ui`, `editor`). Absent, the `getAuditLog` tool is not listed and a
+   * stale call reads nothing (`engine/audit-log-tool.ts`).
+   */
+  auditLogToolOffered?: true;
+  /**
    * The instant a point-in-time turn (`nimbus ask --at`, Phase 10 IC1) answers for. Present ONLY on such
    * a turn: `toolsFor` then offers the three time-aware tools and nothing else, and the index tools pass
    * the instant to the index. Set by the IPC entry and again by `runAsk`, so the store always agrees with

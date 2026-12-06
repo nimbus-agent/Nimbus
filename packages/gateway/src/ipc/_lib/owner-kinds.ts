@@ -65,3 +65,21 @@ export const SESSION_LABEL_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
 export function isSessionLabelKind(kind: ClientKind): boolean {
   return SESSION_LABEL_BY_KIND[kind];
 }
+
+/**
+ * The kinds whose model turns are offered the `getAuditLog` agent tool (I63, Phase 8.5, owner ruling 2026-12-06):
+ * `cli`, `ui` and `editor`, the kinds already served the audit reads. The tool hands the model the owner's recent
+ * audit rows (redacted); an outside agent's turn (`mcp`), an undeclared one and the internal kinds are not offered
+ * it. Its own table, not `OWNER_READ_BY_KIND`, because it decides what a model is given. TOTAL over `ClientKind`.
+ */
+export const AUDIT_LOG_TOOL_OFFER_BY_KIND: Readonly<Record<ClientKind, boolean>> = {
+  cli: true,
+  ui: true,
+  editor: true,
+  unknown: false,
+  mcp: false,
+  http: false,
+  chatops: false,
+  fleet: false,
+  push: false,
+};
