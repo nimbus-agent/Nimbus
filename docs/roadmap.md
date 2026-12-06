@@ -1860,7 +1860,7 @@ Owner decisions of 2026-12-06 (a brainstorm; the build is split into seven slice
 
 **Slice 1 (the bundle) shipped 2026-12-06.** What exists: the desktop app bundles the compiled gateway, the CLI and their sidecars (`bun run desktop:stage`), per-OS Tauri configs, one version across the app and the workspace packages, the `desktop` distribution channel, and `.github/workflows/release-desktop.yml` building UNSIGNED artifacts on the four release targets. What does not exist yet: the supervisor, start-at-login and tray, the upgrade-over-CLI migration, self-update and rollback, the release publish and `desktop-latest.json`, and signing. Notes recorded for later slices (open, not shipped):
 
-- **Linux resource location (slice 3).** Tauri may install bundled resources under `/usr/lib/<productName>/` in the `.deb`/`.rpm`; the slice that wires the installers must make `vec0.so` and the `nimbus-channel` marker findable there (for example by setting `NIMBUS_SIDECAR_DIR`).
+- **Linux resource location (slice 3).** Every Linux bundle puts Tauri resources under `usr/lib/<productName>/`, not beside the binaries: `/usr/lib/Nimbus/` from the `.deb`/`.rpm`, and `usr/lib/Nimbus/` inside the AppImage's AppDir too. So on every Linux bundle the gateway finds neither `vec0.so` nor the `nimbus-channel` marker until the slice that wires the launchers sets `NIMBUS_SIDECAR_DIR` (or an equivalent).
 - **Desktop vs headless packages (slice 3).** The desktop and headless `.deb`/`.rpm` overlap on files, and the `.deb` Package name needs a decision; `Replaces`/`Conflicts` are that slice's work.
 - **Unpinned build downloads (slice 7).** `tauri build` downloads linuxdeploy and NSIS unpinned; pin and verify them in the signing and hardening slice.
 
