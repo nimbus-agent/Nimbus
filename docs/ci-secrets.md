@@ -29,11 +29,11 @@ Which secrets could move to environment scope as the workflows stand:
 | --- | --- |
 | `SECRET_AUDITOR_CLIENT_ID` | — read only by `secret-health:check`; **safe to move** |
 | `SECRET_AUDITOR_PRIVATE_KEY` | — read only by `secret-health:check`; **safe to move** |
-| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo` |
+| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo`, `release-desktop:build-desktop` |
 | `UPDATER_SIGNING_KEY` | `release:build-gateway` |
 | `WINGET_PAT` | `publish-package-managers:winget` |
-| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
-| `APPLE_*` (7) | `release:build-pkg` |
+| `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi`, `release-desktop:build-desktop` |
+| `APPLE_*` (7) | `release:build-pkg`, `release-desktop:build-desktop` |
 | `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
 
 Everything not listed (`SONAR_TOKEN`, `BENCHER_API_KEY`, `NIMBUS_CHECKS_TOKEN`,
@@ -56,18 +56,18 @@ at repository scope.
 | --- | --- | --- | --- |
 | `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
 | `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
-| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml` |
-| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml` |
+| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml` |
+| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml` |
 | `UPDATER_SIGNING_KEY` | Signing the auto-updater manifest | Ed25519 private key | `release.yml` |
-| `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
-| `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |
-| `APPLE_CERT_P12_BASE64` | macOS signing the `.pkg` | base64 of a `.p12` | `release.yml` |
-| `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml` |
-| `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml` |
-| `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml` |
-| `APPLE_DEVELOPER_ID_INSTALLER` | macOS installer signing identity | Cert common-name | `release.yml` |
-| `APPLE_NOTARY_ID` | Apple notarization | Apple ID e-mail | `release.yml` |
-| `APPLE_NOTARY_PASSWORD` | Apple notarization | App-specific password | `release.yml` |
+| `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml`, `release-desktop.yml` |
+| `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml`, `release-desktop.yml` |
+| `APPLE_CERT_P12_BASE64` | macOS signing the `.pkg` | base64 of a `.p12` | `release.yml`, `release-desktop.yml` |
+| `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml`, `release-desktop.yml` |
+| `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml`, `release-desktop.yml` |
+| `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml`, `release-desktop.yml` |
+| `APPLE_DEVELOPER_ID_INSTALLER` | macOS installer signing identity | Cert common-name | `release.yml`, `release-desktop.yml` |
+| `APPLE_NOTARY_ID` | Apple notarization | Apple ID e-mail | `release.yml`, `release-desktop.yml` |
+| `APPLE_NOTARY_PASSWORD` | Apple notarization | App-specific password | `release.yml`, `release-desktop.yml` |
 | `WINGET_PAT` | winget submission PR | **Classic** PAT — `public_repo` + `workflow` scopes | `publish-package-managers.yml` |
 | `VSCE_PAT` | VS Code Marketplace publish | Azure DevOps PAT — Marketplace (Manage) | `publish-vscode.yml` |
 | `OVSX_PAT` | Open VSX publish | Open VSX token | `publish-vscode.yml` |
