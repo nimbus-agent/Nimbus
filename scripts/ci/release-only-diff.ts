@@ -46,6 +46,8 @@ const VERSION = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?/g;
  * - every `extra-files` entry: lines carrying release-please's `x-release-please-version` marker,
  *   which is exactly the set of lines its generic updater rewrites.
  */
+// Bound: this matches a "version" line at ANY nesting depth, because a context-free
+// `--unified=0` diff cannot tell depth. Safe today: tauri.conf.json has no other "version" key.
 const PACKAGE_VERSION_LINE = /^\s*"version":\s*"[^"]*",?\s*$/;
 const MANIFEST_ENTRY_LINE = /^\s*"[^"]*":\s*"[^"]*",?\s*$/;
 const VERSION_MARKER = "x-release-please-version";
@@ -83,7 +85,9 @@ export function releaseManagedFiles(config: unknown): ManagedFiles {
       const file = typeof extra === "string" ? extra : isRecord(extra) ? extra["path"] : undefined;
       if (typeof file !== "string") continue;
       versionFiles.add(`${prefix}${file}`);
-      if (isRecord(extra) && extra["type"] === "json") jsonVersionFiles.add(`${prefix}${file}`);
+      if (isRecord(extra) && extra["type"] === "json" && extra["jsonpath"] === "$.version") {
+        jsonVersionFiles.add(`${prefix}${file}`);
+      }
     }
   }
   return { versionFiles, changelogs, jsonVersionFiles };

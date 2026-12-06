@@ -96,6 +96,23 @@ describe("releaseManagedFiles", () => {
   });
 });
 
+describe("releaseManagedFiles json extra-files", () => {
+  test("a $.version json entry is a json version file; another jsonpath is not", () => {
+    const m = releaseManagedFiles({
+      packages: {
+        ".": {
+          "extra-files": [
+            { type: "json", path: "a.json", jsonpath: "$.version" },
+            { type: "json", path: "b.json", jsonpath: "$.other" },
+          ],
+        },
+      },
+    });
+    expect(m.jsonVersionFiles?.has("a.json")).toBe(true);
+    expect(m.jsonVersionFiles?.has("b.json")).toBe(false);
+  });
+});
+
 describe("json extra-files", () => {
   const managed = releaseManagedFiles({
     packages: {
