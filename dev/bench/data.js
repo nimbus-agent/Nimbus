@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796569496914,
+  "lastUpdate": 1796574845615,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9d72efd626a1ad888f7b7b6d3532ca913ed18d10",
-          "message": "ci: keep one \"Flaky tests on CI\" issue listing the tests a retry masked (#1681)\n\n## Summary\n\nThe macOS and Windows test legs retry a failed suite once. A retry that\npasses turns the leg green, and the only record left is a warning\nannotation on that one job. Nothing aggregates those warnings, so a test\ncan flake for weeks without anyone fixing it. This PR adds a nightly\nworkflow that keeps ONE issue listing those tests, worst first, so they\nget fixed instead of retried.\n\n- **`.github/workflows/flaky-tests.yml`** runs daily at 05:41 UTC and on\n`workflow_dispatch`.\n- It runs `bun scripts/ci/flaky-tests-report.ts --days 7 --write-issue`.\n- Permissions are `contents: read` at workflow level; the job adds\n`actions: read`, `checks: read` and `issues: write`.\n- A repo-wide concurrency group, so two runs cannot both open the issue.\n  - SHA pins identical to `ci.yml`, and no dependency install.\n- Only `schedule` and `dispatch` trigger it, so `issues: write` never\nruns PR code.\n- **`scripts/ci/flaky-tests-report.ts`** reads the `CI` runs of the last\nN days, skipping cancelled ones.\n- **Call budget:** one check-runs call per run, with `filter=all` so\nlegs from re-run attempts count, then annotations only for macOS/Windows\ntest legs that have any. A busy week is ~340 `GITHUB_TOKEN` requests,\nagainst 1,000/h.\n- **What counts as flaky:** a `Flaky test` annotation, which since #1676\nmeans \"failed attempt 1, passed the retry\". The older shell-loop format\n(`(fail) name [Nms]`) is also read, but only on legs that concluded\n`success`, because that loop printed those lines before the retry and\nthey alone only mean \"failed once\".\n- **The issue:** a row per test with leg-run count, PR/push split, legs,\nfirst and last seen, and three example job links. It is edited in place\nwhile rows exist, closed with a comment when a night finds none, and\nreopened by the next flaky test.\n- **Annotation text is untrusted:** PR code can print workflow commands.\nEvery test name, path and label is rendered inside an escaped code span,\nwhich blocks mentions, links and table breakage.\n\n**Also: a fix to #1676's `test-with-retry.ts`, found while building\nthis.** If the retry left no JUnit report (killed by the cap, or\ncrashed), every attempt-1 failure was annotated `Flaky test`, claiming\nthe retry passed it. It now names a test flaky only when the retry's\nreport exists and shows it passing. There is a new test for it.\n\n## Related Issue\n\nNone. This is item 6 (last) of the CI-speed plan.\n\n## Type of Change\n\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test scripts/ci`: 247 pass)\n- [x] New behaviour is covered by tests (`flaky-tests-report.test.ts`:\n60; `test-with-retry.test.ts`: +1)\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (only CI files change)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] Both scripts have their own tests; `scripts/` is outside the\ncoverage floor. The report was also mutation-checked: 8 deliberate\nregressions were each caught. Examples: legacy lines counted on red\nlegs, inconclusive retries counted, cancelled runs kept, no 5xx retry,\nno body-length guard.\n\n## Testing\n\n**Real dry run against this repository** (`bun\nscripts/ci/flaky-tests-report.ts --days 7`, read-only):\n- 336 requests in 41 s, covering 100 runs and 251 legs.\n- It found **21 flaky tests**. The 3-day window was led by `install.ps1\ninstalls from a served release` (5 leg runs, all `windows-2025, 2/2`),\nthe real-Chromium `isSubmitControl` test, and a macOS\n`reapAppContainersAtBoot` case.\n- The File column is empty in today's data because every run so far\npredates #1676's annotations, which carry it.\n\nOther checks, all passing: `audit:workflow-lint` (26 workflows),\n`audit:action-sha-pins`, `audit:workflow-run-triggers`,\n`audit:doc-refs`, and `bun run preflight:fast` (35 gates).\n\n## Notes for Reviewers\n\n- **The first run** happens at 05:41 UTC after merge, or on demand from\nthe Actions tab. It opens the issue and creates the `flaky-tests` label.\n- **If the call budget ever gets tight,** batching the annotation reads\nthrough GraphQL `nodes(ids:)` would replace ~230 of the ~340 requests\nwith ~5.\n- **Docs:** one paragraph each in `docs/CONTRIBUTING.md` and the\n`nimbus-preflight` skill.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-17T07:00:35+03:00",
-          "tree_id": "c654c26688642a1afaa7fc1e6fc44f0791f7bc16",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9d72efd626a1ad888f7b7b6d3532ca913ed18d10"
-        },
-        "date": 1792210082556,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 164.52420424999656,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 162.21208855000333,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.18380540000433,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "395348b3d01b523bd80c698642faaee6aaf8b60c",
+          "message": "feat(gateway): serve session transcripts to the owner's surfaces only (Phase 8.5, I63) (#2326)\n\n## Summary\n\nPhase 8.5, the first half of \"Gate the other audit-derived routes\"\n(owner ruling 2026-12-06: gate both).\n\n`engine.getSessionTranscript` returns a session's chat text verbatim\nfrom the audit log. Until now any local process could read it, with no\nkind check.\n\n- **The gate:** `requireTranscriptReader(kind)`\n(`ipc/engine-get-session-transcript.ts`, over `isOwnerReadKind`) is the\nfirst statement of `rpcGetSessionTranscript`.\n  - It serves `cli`, `ui` and `editor`.\n- Every other kind, an undeclared connection included, gets `-32000\nERR_TRANSCRIPT_FORBIDDEN_CLIENT`, before the local-index check, the\nparams and any read.\n- **LAN:** the method joins `FORBIDDEN_OVER_LAN` as a full method. No\nLAN peer reaches it today, because the LAN server routes federation\nmethods only. The entry keeps it closed if that ever widens.\n- **Callers:**\n- nimbus-vscode 0.25.0 declares `editor`, so chat resume keeps working.\n  - The desktop app declares `ui`.\n  - The CLI doesn't call the method.\n  - No other caller exists in the repo.\n- **Tests:**\n  - `security-invariants/i63-editor-kind-transcript.test.ts`:\n    - The gate across every `ClientKind`, with a totality check.\n    - A source pin that the check comes first.\n    - The LAN refusal.\n  - `ipc/server/transcript-kind.test.ts`, through the real IPC server:\n    - Each owner kind is served the turns.\n- An undeclared and an `mcp` socket are refused before any query, with\nno turn text in the reply.\n    - Invalid params from an undeclared socket are refused for the kind.\n    - A refused connection is served once it declares.\n    - A declared owner without a local index still gets `-32603`.\n  - `i05-lan-method-allowlist.test.ts` pins the LAN entry.\n- In `server.test.ts`, the undeclared case now expects the refusal. The\nobsolete \"index present\" case moved to the new file.\n- **Docs:**\n- `SECURITY-INVARIANTS.md`: the I63 wiring, enforced-by and stated\nbounds, and the LAN note.\n  - `architecture.md`.\n  - `roadmap.md`: the row records the half that shipped.\n  - `CHANGELOG.md`.\n\nNot marked breaking, following the ruling on #2325: an nimbus-vscode\nolder than 0.25.0, or a script that declares no kind, loses transcript\nreads until it declares a kind. The CHANGELOG names who must act.\n\n### Stated bounds\n\n- The kind is a declaration, not proof.\n- The `getAuditLog` agent tool is the other half of this follow-up, in\nthe next PR.\n\n## Test plan\n\n- [x] `bun run preflight:fast`\n- [x] `bun test packages/gateway/src/ipc\npackages/gateway/src/security-invariants`: 6117 pass, 0 fail.\n- [ ] CI\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCTqKxDenKQ9GXeCWD\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security**\n* Session transcripts are now available only to declared CLI, UI, and\neditor connections. Requests from other or undeclared connection types\nare refused before transcript data is accessed.\n* Session transcript access is blocked over LAN, regardless of LAN write\npermissions.\n* **Documentation**\n* Updated security and architecture documentation to describe the\ntranscript access restrictions and their error response.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-06T18:25:01+02:00",
+          "tree_id": "d7e68a55e56decc4d90dd37ff2c3dda8fc387aa3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/395348b3d01b523bd80c698642faaee6aaf8b60c"
+        },
+        "date": 1796574839459,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 254.0105468999991,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 253.31219234999844,
             "unit": "ms"
           }
         ]
