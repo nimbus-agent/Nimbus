@@ -45,13 +45,19 @@ jobs:
       contents: read
     outputs:
       ui: ${{ steps.changes.outputs.ui }}
-      rust: ${{ steps.changes.outputs.rust }}
+      # `rust` and `desktop-stage` are forced "false" for a release-only PR (`release-only` below),
+      # as `code-changed` is: release-please's PR rewrites `packages/ui/src-tauri/tauri.conf.json`,
+      # `packages/ui/package.json` and the root `package.json`, which would otherwise fire both on
+      # every release PR. A skipped job counts as passing in `pr-quality-required`. `ui` is left
+      # as it is: its PR consumer also needs the `ci:e2e-desktop` label, and on push (where the
+      # release merge lands) `release-only` is never computed.
+      rust: ${{ steps.release-only.outputs.release-only != 'true' && steps.changes.outputs.rust || 'false' }}
       # "true" when the desktop bundle's inputs changed: the stager, the scripts and native
       # sources its `--dev` build runs (copy-vec0-sidecar, build-sqlite-darwin, both sandbox
       # helpers), the root package.json (`desktop:stage`, `build:sandbox-helper*`), the Tauri
       # crate (its config files declare what is staged) or the desktop release workflow. Gates
       # `pr-quality-desktop-stage`.
-      desktop-stage: ${{ steps.changes.outputs.desktop-stage }}
+      desktop-stage: ${{ steps.release-only.outputs.release-only != 'true' && steps.changes.outputs.desktop-stage || 'false' }}
       # code-changed=false when every changed file matches docs/, *.md,
       # LICENSE*, CHANGELOG*, or .github/*.md. Gates the heavy TS/Bun and
       # cross-platform PR jobs so docs-only PRs still get a structure audit
