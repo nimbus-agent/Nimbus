@@ -202,6 +202,22 @@ jobs:
           bun run build:sandbox-helper:win32
           Copy-Item packages/gateway/src-native/sandbox-helper-win32/nimbus-sandbox-helper.exe dist/
 
+      # nimbus-sandbox-helper (I15): the Linux bubblewrap helper, built ONCE here so it travels in
+      # the nimbus-gateway-linux-x64 artifact to every consumer (publish-release, the desktop
+      # release) instead of each one running make. Static, so one build runs on every Linux target,
+      # whatever its libc.
+      - name: Build sandbox helper (Linux)
+        if: matrix.target.os == 'linux'
+        run: |
+          set -euo pipefail
+          make -C packages/gateway/src-native/sandbox-helper
+          HELPER=packages/gateway/src-native/sandbox-helper/nimbus-sandbox-helper
+          # Captured, then matched with a here-string: no pipe, so no SIGPIPE under pipefail.
+          helper_kind="$(file "$HELPER")"
+          echo "$helper_kind"
+          grep -q 'statically linked' <<< "$helper_kind"
+          cp "$HELPER" dist/nimbus-sandbox-helper
+
       - name: Sign binary (Linux GPG)
         if: matrix.target.os == 'linux'
         timeout-minutes: 15
@@ -224,7 +240,8 @@ jobs:
       # + <bin>.sig per target — without the sidecars, build-update-manifest.ts
       # fails with ENOENT and the v0.1.0 latest.json was never produced.
       #
-      # vec0.*, libsqlite3.dylib and nimbus-sandbox-helper.exe are SECOND/THIRD/FOURTH path entries
+      # vec0.*, libsqlite3.dylib, nimbus-sandbox-helper.exe and nimbus-sandbox-helper are
+      # SECOND/THIRD/FOURTH/FIFTH path entries
       # rather than part of the glob above, which is anchored on the binary's name. All live under
       # dist/, so the least-common-ancestor stays dist/ and every file still lands at the artifact
       # root. The downstream `Stage release assets`, `Compute SHA256SUMS` and `Flatten artifact dir`
@@ -232,8 +249,9 @@ jobs:
       # asset — they ship inside the archives and installers, which is where a user's binary can
       # actually find them.
       #
-      # Two of the three are per-platform: nimbus-sandbox-helper.exe exists only on the windows leg
-      # and libsqlite3.dylib only on the two macOS legs. upload-artifact's `if-no-files-found: error`
+      # Three of the four are per-platform: nimbus-sandbox-helper.exe exists only on the windows leg,
+      # nimbus-sandbox-helper (no extension) only on the linux leg, and libsqlite3.dylib only on the
+      # two macOS legs. upload-artifact's `if-no-files-found: error`
       # triggers only when NONE of the listed paths resolve to a file, so each one's absence
       # elsewhere is a silent no-op for that line rather than a failure — the binary and vec0.*
       # entries always match.
@@ -246,6 +264,7 @@ jobs:
             dist/vec0.*
             dist/libsqlite3.dylib
             dist/nimbus-sandbox-helper.exe
+            dist/nimbus-sandbox-helper
           if-no-files-found: error
           retention-days: 30
 
@@ -546,15 +565,10 @@ jobs:
           cp dist/nimbus-gateway-linux-x64/nimbus-gateway-linux-x64 dist/headless-bundle/nimbus-gateway
           cp dist/nimbus-cli-linux-x64/nimbus-cli-linux-x64 dist/headless-bundle/nimbus
           cp dist/nimbus-gateway-linux-x64/vec0.so dist/headless-bundle/vec0.so
-          chmod +x dist/headless-bundle/nimbus-gateway dist/headless-bundle/nimbus
-          # The sandbox helper. Static, so one build runs on every Linux target, whatever its libc.
-          make -C packages/gateway/src-native/sandbox-helper
-          HELPER=packages/gateway/src-native/sandbox-helper/nimbus-sandbox-helper
-          # Captured, then matched with a here-string: no pipe, so no SIGPIPE under pipefail.
-          helper_kind="$(file "$HELPER")"
-          echo "$helper_kind"
-          grep -q 'statically linked' <<< "$helper_kind"
-          cp "$HELPER" dist/headless-bundle/nimbus-sandbox-helper
+          # The sandbox helper comes from the gateway artifact (built and checked static in
+          # build-gateway). download-artifact drops the executable bit, so it is restored here.
+          cp dist/nimbus-gateway-linux-x64/nimbus-sandbox-helper dist/headless-bundle/nimbus-sandbox-helper
+          chmod +x dist/headless-bundle/nimbus-gateway dist/headless-bundle/nimbus dist/headless-bundle/nimbus-sandbox-helper
           V="${GITHUB_REF_NAME#v}"
           bun scripts/package-linux-installers.ts \
             --bundle dist/headless-bundle \
