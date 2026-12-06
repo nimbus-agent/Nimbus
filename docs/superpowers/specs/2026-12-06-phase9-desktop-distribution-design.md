@@ -153,18 +153,35 @@ Notifications are not part of the choice: the gateway already delivers them on e
 
 - `bundle.externalBin`: `binaries/nimbus-gateway` and `binaries/nimbus` (Tauri's
   `<name>-<target-triple>` naming), plus on Windows/Linux `binaries/nimbus-sandbox-helper`.
-- Native libraries that must sit beside the gateway (vec0; macOS `libsqlite3.dylib`) cannot rely on
-  `dirname(process.execPath)` matching where Tauri places resources. **The gateway gains one env
-  override, `NIMBUS_SIDECAR_DIR`**, consulted first by the vec0 loader, the macOS sqlite runtime and
-  both sandbox-helper lookups; the supervisor sets it to the resolved directory. Headless installs
-  do not set it and behave exactly as today. (Builder: if Tauri's placement puts every file in the
-  executable's directory on all three OSes, the override is still added — one rule beats per-OS
-  luck — but may then be a no-op in practice.)
+- **Native libraries sit beside `nimbus-gateway`** (vec0 on every OS; `libsqlite3.dylib` on
+  macOS), so the existing `dirname(process.execPath)` lookups work unchanged however the gateway is
+  started — by the app or from a terminal. On macOS `externalBin` lands in `Contents/MacOS/`; the
+  build places the libraries there too (not `Contents/Resources`). Where Tauri cannot place a file
+  beside the sidecar, **the gateway gains `NIMBUS_SIDECAR_DIR`** as a fallback directory, with this
+  precedence for the sandbox helper: explicit `NIMBUS_SANDBOX_HELPER_PATH` (fail-closed when set, as
+  today) → `NIMBUS_SIDECAR_DIR` → `dirname(process.execPath)` → `/usr/lib/nimbus/bin` (Linux); and
+  for vec0/libsqlite: `NIMBUS_SIDECAR_DIR` → `dirname(process.execPath)`. The supervisor and the
+  Linux wrapper set it; terminal launches on Windows/macOS do not need it because the files are
+  siblings.
+- **Bundle targets are explicit per OS** (`tauri.conf.json` `targets: "all"` today would also build
+  a WiX MSI on Windows): `nsis` on Windows, `app`+`dmg` on macOS, `appimage`+`deb`+`rpm` on Linux.
+  The crate's package name (`Cargo.toml` `name = "app"` today) and the Linux package name become
+  `nimbus-desktop`.
 - A build script stages these files per target triple from the same build steps `release.yml`
   already runs (`build-gateway`, `build-cli`, `copy-vec0-sidecar.ts`, the sandbox-helper builds),
   so the desktop bundle and the headless archives contain byte-identical binaries.
-- `NIMBUS_DISTRIBUTION_CHANNEL=desktop` is set by the supervisor for the gateway, and by the
-  installed CLI shim/link (D4) for CLI invocations.
+- **The channel is a sibling marker file, not an env var.** The build writes `nimbus-channel`
+  beside `nimbus`/`nimbus-gateway` containing `desktop` (NSIS, `.app`, AppImage) or `apt`/`yum`
+  (desktop `.deb`/`.rpm`, which update through the package manager — D5). The CLI and the gateway
+  read it when `NIMBUS_DISTRIBUTION_CHANNEL` is unset, so a terminal `nimbus update` on Windows or
+  macOS knows it is a desktop install with no wrapper. The NSIS pre-install hook deletes a stale
+  per-user `NIMBUS_DISTRIBUTION_CHANNEL=msi` left by the headless MSI. `updater/factory.ts` treats
+  `desktop` like a package-manager channel.
+- **The Linux sandbox helper is built in `build-gateway`.** Today only the Windows helper is a
+  `build-gateway` artifact; the Linux one is built inside `publish-release`
+  (`make -C packages/gateway/src-native/sandbox-helper` + the static-link check). That step moves to
+  `build-gateway`'s Linux leg and the binary joins its uploaded artifact, consumed by both
+  `publish-release` and the desktop build, so the binaries stay byte-identical.
 
 ### D2. Supervisor
 
@@ -175,8 +192,22 @@ Notifications are not part of the choice: the gateway already delivers them on e
   re-runs `nimbus start`, with backoff, and after repeated failures shows a tray state (red) and a
   window banner with the log path from `gateway.json`. It never restarts in a tight loop.
 - **Quit Nimbus** runs `nimbus stop` (bundled) and then exits. Closing the main window hides it.
-- `shell_start_gateway` and the `PATH` spawn permission are removed; the capability allows only the
-  bundled sidecars (`sidecar: true`).
+- The supervisor passes `--no-wizard` to `nimbus start` (no first-run CLI hints from a GUI
+  launch). On Windows every supervisor spawn uses `CREATE_NO_WINDOW` so login and Quit flash no
+  console.
+- **Version check on connect.** `nimbus start` reuses any reachable gateway without checking its
+  version (`start.ts`), so after connecting the supervisor calls `diag.getVersion` (already
+  allowlisted): an older gateway is stopped and the bundled one started; a newer one is left
+  running and the window shows the downgrade-refusal banner.
+- **All gateway spawning happens in Rust with fixed argument lists.** `shell_start_gateway` and
+  every `shell:*` permission in `capabilities/default.json` are removed — a capability authorizes
+  the webview, so even a sidecar-only shell grant would let a compromised renderer run `nimbus`
+  around I7. If nothing else in the renderer uses `tauri-plugin-shell`, the plugin is removed. The
+  offline banner's "start gateway" button calls a Rust command that asks the supervisor to start.
+- **Window behaviour.** `main` is declared `"visible": false` and `setup()` shows it unless the
+  launch carried `--hidden`, so a login launch never flashes a window. A `CloseRequested` handler
+  hides `main` instead of exiting. The tray's existing Quit (which exits directly today) becomes
+  **Quit Nimbus**: stop the gateway, then exit.
 - `tauri-plugin-single-instance`: a second launch (from the Start menu, Dock, or autostart racing a
   manual start) focuses the existing window instead of starting a second tray.
 - If a gateway of a **different version** is already running (an old headless one not stopped by
@@ -194,28 +225,35 @@ Notifications are not part of the choice: the gateway already delivers them on e
   if anything in the gateway reports autostart state to the UI, it must not contradict the shell.
 - Tray additions: a status line (gateway running / starting / stopped with version), and
   **Quit Nimbus** replacing *Quit*. A left click on the tray icon opens the dashboard (today
-  ignored), on Windows and Linux; macOS keeps menu-on-click convention.
+  ignored) on Windows; macOS keeps the menu-on-click convention; on Linux, GNOME/AppIndicator opens
+  the menu on left click and emits no click event, so *Open Dashboard* stays the first menu item and
+  the smoke doc records the limitation.
 
 ### D4. Upgrade over an existing headless install
 
 | Channel found | What the desktop install does |
 |---|---|
-| Windows MSI | NSIS pre-install hook stops a running gateway (`nimbus stop`, then process wait/kill), uninstalls the MSI per-user (`msiexec /x`, no admin), then installs. The user PATH entry for `%LOCALAPPDATA%\Programs\Nimbus\bin` is re-pointed at the desktop's CLI location (or the desktop installs its CLI there). |
+| Windows MSI | NSIS pre-install hook stops a running gateway (`nimbus stop`, then process wait/kill), finds the installed headless MSI's ProductCode dynamically (by its UpgradeCode, or the `HKCU\…\Uninstall\*` entries — never a hardcoded GUID), uninstalls it per-user (`msiexec /x`, no admin), clears a stale `NIMBUS_DISTRIBUTION_CHANNEL=msi`, then installs. The user PATH entry for `%LOCALAPPDATA%\Programs\Nimbus\bin` is re-pointed at the desktop's CLI location (or the desktop installs its CLI there). |
 | Windows `install.ps1` | Same stop; the hook removes the script-installed binaries from `…\Programs\Nimbus\bin`, and the PATH entry is re-pointed as above. |
-| macOS `.pkg` / `install.sh` (`~/.local/bin`) | A `.dmg` cannot run install steps, so the app does it on first launch: stop the old gateway, replace `~/.local/bin/nimbus` (and `nimbus-gateway`) with symlinks into the app bundle, forget the `dev.nimbus.headless` receipt (`pkgutil --forget`, no admin for a user-domain receipt; builder verifies). |
-| Linux `.deb`/`.rpm` (`nimbus-headless`) | The `nimbus-desktop` package declares `Replaces`/`Conflicts`/`Provides: nimbus-headless` (and the rpm equivalents) and installs `/usr/local/bin/nimbus` pointing at its bundled CLI; the package manager treats it as an upgrade. Published to the same apt/dnf repos as headless. |
-| Linux tarball / AppImage (`~/.local/bin`) | First launch offers to link `~/.local/bin/nimbus` to the bundled CLI (the AppImage case links to a stable extracted path or a wrapper that runs `<AppImage> --cli`; builder decides the mechanism). |
+| macOS `.pkg` / `install.sh` (`~/.local/bin`) | A `.dmg` cannot run install steps, so the app does it on first launch. If it is running from `/Volumes/…` or an App Translocation path, it first asks the user to move `Nimbus.app` to `/Applications` (or `~/Applications`) and does no linking until then. Then: stop the old gateway, replace `~/.local/bin/nimbus` (and `nimbus-gateway`) with symlinks into the app bundle, forget the `dev.nimbus.headless` receipt (`pkgutil --forget`, no admin for a user-domain receipt; builder verifies). |
+| Linux `.deb`/`.rpm` (`nimbus-headless`) | The `nimbus-desktop` package declares `Replaces`/`Conflicts`/`Provides: nimbus-headless` (and the rpm equivalents) and owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`; the package manager treats it as an upgrade. It carries **everything the headless package's install scripts do**: `Depends`/`Requires: bubblewrap`, and the same `bwrapApparmorInstallShell`/`bwrapApparmorRemoveShell` `postinst`/`postrm` (`scripts/package-linux-installers.ts`). Because `nimbus-headless`'s `postrm remove` deletes the bubblewrap AppArmor profile during the replacement, `nimbus-desktop`'s `postinst` must (re)install it after — the smoke pass checks sandboxing works after an apt upgrade on Ubuntu 24.04. Published to the same apt/dnf repos as headless (D6). |
+| Linux tarball / AppImage (`~/.local/bin`) | First launch offers to link `~/.local/bin/nimbus` (see the AppImage CLI rule below). |
 
 - **`nimbus` on PATH for a clean install (my call, from the builder check).** Windows: the NSIS
   installer adds its CLI directory to the user PATH (no admin), as the MSI does today. macOS: first
   launch links `~/.local/bin/nimbus` into the bundle and, if `~/.local/bin` is not on PATH, adds the
   same sentinel-marked profile block `install.sh` already writes (reuse its code). Linux `.deb`/`.rpm`:
   a wrapper at `/usr/local/bin/nimbus` (the path `nimbus-headless` owns, so `Replaces` transfers the
-  file) that sets `NIMBUS_DISTRIBUTION_CHANNEL=desktop` and `NIMBUS_SIDECAR_DIR` and execs the
-  sidecar where Tauri placed it. AppImage: first launch writes a small wrapper script to
-  `~/.local/bin/nimbus` that runs `<AppImage path> --cli "$@"` (the app's `main` dispatches `--cli`
-  to the bundled CLI); if the AppImage moves, the wrapper says so. The same profile-block rule
-  applies.
+  file) that sets `NIMBUS_SIDECAR_DIR` and execs the sidecar where Tauri placed it; its channel
+  comes from the `nimbus-channel` marker (`apt`/`yum`, D1), so `nimbus update` and the app agree
+  that updates come from the package manager. **AppImage:** `main()` intercepts `--cli` as its very
+  first step, before Tauri, GTK or single-instance initialise (so it works over SSH with no
+  `DISPLAY` and is never forwarded to the running GUI). It then extracts the CLI, gateway and
+  sidecars into a build-id-keyed user cache directory — the scheme the headless AppImage already
+  uses (`package-linux-installers.ts`) — and execs the CLI from there, so a backgrounded gateway
+  never runs from the `/tmp/.mount_*` FUSE mount. First launch writes `~/.local/bin/nimbus` as a
+  wrapper running `<AppImage path> --cli "$@"`; if the AppImage moves, the wrapper says so. The same
+  profile-block rule applies.
 - **Windows install directory.** The NSIS per-user default must not resolve to
   `%LOCALAPPDATA%\Nimbus`, which is the gateway's **data** directory. Install to
   `%LOCALAPPDATA%\Programs\Nimbus` (override via the NSIS template/hook if Tauri's default differs;
@@ -223,8 +261,11 @@ Notifications are not part of the choice: the gateway already delivers them on e
 - **Data never moves.** Every channel uses the same data and config directories; the new gateway
   runs its normal migrations on first start.
 - **Downgrade is refused, in two places.** (a) The gateway gains a refusal when the index's
-  `user_version` is newer than its code's target — a new typed error, raised before any write, with
-  a message naming both versions. This is a correctness fix that also protects headless users.
+  `user_version` is newer than its code's target — a new typed error with a message naming both
+  versions. It is the **first** operation of `runIndexedSchemaMigrations`, before
+  `MIGRATIONS_LEDGER_SQL` and `backfillMigrationsLedger` (which today run before the version is
+  read, `runner.ts:1041–1044`), and the builder audits `LocalIndex.ensureSchema`'s callers for any
+  earlier DDL or writing PRAGMA on boot. This is a correctness fix that also protects headless users.
   (b) Before replacing anything, the installer hook (Windows) or first-launch step (macOS, Linux
   links) compares versions and stops with a message if the installed one is newer. Linux packages
   get this from the package manager's version ordering.
@@ -251,23 +292,29 @@ Notifications are not part of the choice: the gateway already delivers them on e
   environment. It is separate from the Ed25519 key behind the gateway's `latest.json` and from OS
   code signing, and it is needed from the first desktop release (before decision 1's signing slice).
   Losing it strands every install, so the owner keeps an offline backup.
-- **Rollback.** The release's update flow keeps one release of history: the app can install the
-  previous release's `desktop-latest.json` (the asset of tag `vPREV`, discovered from the current
-  manifest's `notes`/a `previous` field the build script writes) using a `version_comparator` that
-  accepts an older version. It is offered (a) automatically when the newly installed gateway fails
-  its readiness check twice after an update, and (b) from Settings → Updates. A failed signature
-  check installs nothing (Tauri default).
-  - **Data (decision 8).** If the update migrated the index, rollback stops the gateway, restores
-    the pre-migration backup the migration runner already writes (`index/migrations/runner.ts`
-    `MigrationBackupOptions`), then installs the previous release. The confirmation names the
-    backup's time and says index changes since then are lost (Vault entries live in the OS
-    keychain and are untouched). If no migration ran, rollback is a plain version swap. If the
-    backup is missing, rollback is refused with that reason rather than leaving an older gateway
-    facing newer data. Builder: the app needs to know, for the current install, whether a
-    migration ran and where its backup is — record it at first start of a new version (a small
-    file beside `gateway.json`, or read from the runner's ledger).
-- **The gateway updater in a desktop install.** `updater/factory.ts` treats channel `desktop` like
-  a package-manager channel (no gateway updater). `nimbus update` in a desktop install prints that
+- **Rollback (NSIS, `.app`, AppImage; `.deb`/`.rpm` roll back through the package manager).**
+  - **The target comes from the user's own machine, never from a manifest.** Before applying an
+    update the app records the version it is leaving (validated `^\d+\.\d+\.\d+$`) in a small
+    local file beside `gateway.json`; rollback may only go to that version, from that tag's pinned
+    GitHub release URL (`…/releases/download/v<prev>/desktop-latest.json`), through a
+    `version_comparator` that accepts exactly that older version. A tampered or newer manifest
+    cannot pick the target, and a user who skipped releases rolls back to what they actually ran.
+  - **On first start of a new version** the gateway records in the same file whether the migration
+    runner ran and the path of its backup (`index/migrations/runner.ts` `MigrationBackupOptions`;
+    gzipped `.db.gz`).
+  - **Offered** (a) automatically when the newly installed gateway fails its readiness check twice
+    after an update, and (b) from Settings → Updates. A failed signature check installs nothing
+    (Tauri default).
+  - **Order, so a failure part-way never strands the user (decision 8):** (1) download and verify
+    the previous release's artifact first, touching no data; (2) show the confirmation, naming the
+    backup's time and saying index changes since then are lost (Vault entries live in the OS
+    keychain and are untouched); (3) stop the gateway; (4) decompress the backup to a temp file
+    beside the DB, delete `<db>-wal` and `<db>-shm` (a newer WAL replayed onto the older DB
+    corrupts it), and swap the DB file in atomically; (5) run the installer. If no migration ran,
+    steps 3–4 are skipped. If the backup is missing, rollback is refused with that reason rather
+    than leaving an older gateway facing newer data.
+- **The gateway updater in a desktop install.** `updater/factory.ts` treats channel `desktop` (read
+  from the `nimbus-channel` marker, D1) like a package-manager channel (no gateway updater). `nimbus update` in a desktop install prints that
   updates come through the Nimbus app and asks the running app to check now: the gateway emits a
   `updater.desktopCheckRequested` notification the shell subscribes to. If the app is not running,
   the message says to open it. Builder: the existing `updater.*` renderer consumers
@@ -279,20 +326,26 @@ Notifications are not part of the choice: the gateway already delivers them on e
   `packages/ui/src-tauri/Cargo.toml` (and `Cargo.lock`'s package entry if required),
   `packages/ui/package.json`, `packages/gateway/package.json`, `packages/cli/package.json`. All
   carry the root version; a test asserts they agree (extending `audit:release-please` or a sibling).
-- `release.yml` gains a `build-desktop` matrix on the four existing runners. It consumes the
-  `build-gateway`/`build-cli` artifacts (no rebuild), stages sidecars (D1), runs `tauri build`
-  with updater artifacts on, GPG-signs the Linux outputs with `sign-linux-gpg.sh`, and passes
-  Windows/macOS outputs through the existing no-op signing seams (`sign-windows.ps1`,
-  `sign-macos.sh`) so the signing slice only fills them in.
-- **Separate publishing (decision 9).** `publish-release` does not depend on `build-desktop`; the
-  headless release ships exactly as today. A `publish-desktop` job (or a separate workflow on
-  `workflow_run` of Release, matching `publish-linux-repo.yml`, and re-runnable by
-  `workflow_dispatch` with a tag input) attaches the desktop artifacts and a desktop
-  `SHA256SUMS-desktop` (+ GPG signature) to the existing release. It uploads
+- **Separate workflow (decision 9).** The desktop build is **not** a job in `release.yml`: a
+  failing job there would mark the Release run failed, and `publish-linux-repo.yml` publishes only
+  on `workflow_run.conclusion == 'success'`, so a desktop failure would block the headless apt/dnf
+  publish. Instead a new `release-desktop.yml` runs on `workflow_run` of Release (success only) and
+  on `workflow_dispatch` with a tag input (the re-run path). Its `build-desktop` matrix on the four
+  existing runners downloads the Release run's `build-gateway`/`build-cli` artifacts (no rebuild;
+  `workflow_dispatch` falls back to the release's attached binaries), stages sidecars (D1), runs
+  `tauri build` with updater artifacts on, GPG-signs the Linux outputs with `sign-linux-gpg.sh`, and
+  passes Windows/macOS outputs through the existing no-op signing seams (`sign-windows.ps1`,
+  `sign-macos.sh`) so the signing slice only fills them in. Its `publish-desktop` job attaches the
+  artifacts and `SHA256SUMS-desktop` (+ GPG signature) to the existing release, then uploads
   `desktop-latest.json` **last, and only when every desktop leg succeeded**, so the updater never
-  points at a missing artifact; skipped for prerelease tags, like `update-manifest`. The desktop
-  `.deb`/`.rpm` join the apt/dnf repos from that job. A release whose desktop legs failed has no
-  desktop assets until the re-run; the previous `desktop-latest.json` stays the update target.
+  points at a missing artifact; skipped for prerelease tags, like `update-manifest`. A release whose
+  desktop legs failed has no desktop assets until the re-run; the previous `desktop-latest.json`
+  stays the update target.
+- **`publish-linux-repo.yml` stays the only publisher of the apt/dnf repos.** It rebuilds the repo
+  site from scratch each run, so a second publisher would overwrite it or be overwritten. It gains
+  a `workflow_run` trigger on `release-desktop.yml` too (its existing concurrency group serialises
+  the two), keeps `nimbus-headless` required, and includes `nimbus-desktop` `.deb`/`.rpm` (verified
+  against `SHA256SUMS-desktop`) whenever the release carries them.
 - The `desktop-v*` tag in the roadmap's acceptance criteria is retired; the criteria are rewritten
   against `vX.Y.Z`.
 - `ci.yml` keeps its E2E `tauri build`; a PR-time check builds the bundle layout on one OS so a
@@ -302,7 +355,10 @@ Notifications are not part of the choice: the gateway already delivers them on e
 
 - **S4-F6 native file picker.** `data.import` takes its path from a Rust-side dialog command that
   returns a token, not a renderer-supplied path string; the renderer can no longer name an
-  arbitrary file. With it, S4-F5/S7-F7 path validation for the `extension.install` handler
+  arbitrary file. **`data.import` leaves `ALLOWED_METHODS`** (and `NO_TIMEOUT_METHODS`), so
+  `rpc_call` cannot forward raw params; a dedicated Rust command resolves the token to the path and
+  calls the gateway itself. The allowlist count tests, `audit:status-drift`'s `ALLOWED_METHODS` list
+  and the `nimbus-tauri-allowlist` docs move with it (I7). With it, S4-F5/S7-F7 path validation for the `extension.install` handler
   (`ipc/automation-rpc/extension-install.ts`; not renderer-reachable since its allowlist removal).
   Builder reads the B1 findings in `docs/roadmap.md` § Phase 4 → Security audit follow-ups.
 - **S4-F8 global broadcast.** Wire `GLOBAL_BROADCAST_METHODS` (today dead code) through a
@@ -329,7 +385,8 @@ Notifications are not part of the choice: the gateway already delivers them on e
 
 ## Slices (proposed order; the plan may split further)
 
-1. **Bundle** — D1 + D6 version sync + `build-desktop` producing unsigned artifacts as workflow
+1. **Bundle** — D1 (including moving the Linux sandbox-helper build into `build-gateway`) + D6
+   version sync + `release-desktop.yml`'s `build-desktop` producing unsigned artifacts as workflow
    artifacts (not yet attached to releases).
 2. **Supervisor and tray** — D2, D3.
 3. **Upgrade and downgrade** — D4, including the gateway's newer-schema refusal.
