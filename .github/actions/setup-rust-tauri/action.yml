@@ -45,6 +45,35 @@ runs:
         restore-keys: |
           ${{ runner.os }}-cargo-
 
+    # tauri-build (build.rs) refuses to compile unless every `externalBin`, `resources` and
+    # (macOS) `frameworks` entry in tauri.conf.json + tauri.<os>.conf.json exists. Clippy and
+    # `cargo test` only need the files to EXIST — nothing is bundled from here — so they get empty
+    # placeholders. Plain shell, no Bun: `pr-quality-rust` and `ci-rust` call this action without
+    # `setup-nimbus-ci`. The real staging is `bun run desktop:stage` (scripts/desktop/
+    # stage-desktop-sidecars.ts); `stage-desktop-sidecars.test.ts` holds these names equal to it.
+    - name: Placeholder sidecars for tauri-build (Tauri)
+      if: inputs.run-checks == 'true'
+      shell: bash
+      working-directory: packages/ui/src-tauri
+      run: |
+        set -euo pipefail
+        triple="$(rustc --print host-tuple)"
+        mkdir -p binaries
+        case "${RUNNER_OS}" in
+          Windows)
+            names="nimbus-gateway-${triple}.exe nimbus-${triple}.exe nimbus-sandbox-helper-${triple}.exe vec0.dll nimbus-channel" ;;
+          macOS)
+            names="nimbus-gateway-${triple} nimbus-${triple} vec0.dylib libsqlite3.dylib nimbus-channel" ;;
+          Linux)
+            names="nimbus-gateway-${triple} nimbus-${triple} nimbus-sandbox-helper-${triple} vec0.so nimbus-channel" ;;
+          *) echo "::error::unknown RUNNER_OS ${RUNNER_OS}"; exit 1 ;;
+        esac
+        for n in ${names}; do
+          # Never clobber a real staged file (a self-hosted runner, a local `act` run).
+          [ -e "binaries/${n}" ] || : > "binaries/${n}"
+        done
+        ls -l binaries
+
     - name: Rustfmt (Tauri)
       if: inputs.run-checks == 'true'
       shell: bash

@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["nsis"],
+    "externalBin": [
+      "binaries/nimbus-gateway",
+      "binaries/nimbus",
+      "binaries/nimbus-sandbox-helper"
+    ],
+    "resources": {
+      "binaries/vec0.dll": "vec0.dll",
+      "binaries/nimbus-channel": "nimbus-channel"
+    }
+  }
+}

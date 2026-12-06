@@ -46,6 +46,10 @@ jobs:
     outputs:
       ui: ${{ steps.changes.outputs.ui }}
       rust: ${{ steps.changes.outputs.rust }}
+      # "true" when the desktop bundle's inputs changed: the stager, the Tauri crate (its config
+      # files declare what is staged) or the desktop release workflow. Gates
+      # `pr-quality-desktop-stage`.
+      desktop-stage: ${{ steps.changes.outputs.desktop-stage }}
       # code-changed=false when every changed file matches docs/, *.md,
       # LICENSE*, CHANGELOG*, or .github/*.md. Gates the heavy TS/Bun and
       # cross-platform PR jobs so docs-only PRs still get a structure audit
@@ -95,6 +99,7 @@ jobs:
           CHANGED=$(git diff --name-only "$BASE" "${{ github.sha }}" 2>/dev/null || echo "")
           echo "ui=$(grep -qE '^packages/ui/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "rust=$(grep -qE '^packages/ui/src-tauri/' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "desktop-stage=$(grep -qE '^(scripts/desktop/|packages/ui/src-tauri/|\.github/workflows/release-desktop\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
           # Fail-safe: an empty diff (e.g. base resolution glitch) is treated as
           # "code might have changed" so we never skip the test suite on an
@@ -267,6 +272,44 @@ jobs:
 
       - name: Setup Rust + Tauri checks
         uses: ./.github/actions/setup-rust-tauri
+
+  # Desktop staging — the real `desktop:stage -- --dev` on Linux, then the stager's own
+  # `--verify`, at PR time. The desktop app's `externalBin`/`resources` are declared in
+  # packages/ui/src-tauri/tauri*.conf.json and produced by scripts/desktop/stage-desktop-sidecars.ts;
+  # `pr-quality-rust` only creates empty placeholders, and `e2e-desktop-pr` is label-gated, so
+  # without this job a PR could break the staging that every desktop build runs first.
+  pr-quality-desktop-stage:
+    name: PR quality — Desktop staging (ubuntu-24.04)
+    if: github.event_name == 'pull_request' && needs.filter.outputs.desktop-stage == 'true'
+    needs: filter
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+
+      # `--dev` reads the target triple from `rustc --print host-tuple`.
+      - name: Setup Rust
+        uses: ./.github/actions/setup-rust-toolchain
+
+      - name: Stage the desktop sidecars (host build)
+        run: bun run desktop:stage -- --dev
+
+      - name: Assert the staged layout
+        run: bun scripts/desktop/stage-desktop-sidecars.ts --verify
 
   # Cross-platform gate — the non-Linux half of the PR test gate.
   # The full 3-OS matrix runs on push to main, but that catches platform
@@ -795,6 +838,7 @@ jobs:
       - filter
       - pr-quality-ts
       - pr-quality-rust
+      - pr-quality-desktop-stage
       - pr-quality-cross-platform
       - pr-quality-duplication
       - pr-quality-onnx-cleanroom
@@ -824,7 +868,7 @@ jobs:
           # empty list would otherwise skip the loop entirely and report green —
           # turning the one job that exists to catch failures into a rubber
           # stamp. Keep EXPECTED in step with the `needs:` list above.
-          EXPECTED=8
+          EXPECTED=9
           count=$(printf '%s\n' ${RESULTS} | grep -c . || true)
           if [[ "${count}" -ne "${EXPECTED}" ]]; then
             echo "::error::expected ${EXPECTED} gate results, got ${count} (${RESULTS}) — the needs: list and this check have drifted"
@@ -955,6 +999,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-playwright-
 
+      # The desktop app bundles the gateway, the CLI and their sidecars (`externalBin`/`resources`
+      # in packages/ui/src-tauri/tauri*.conf.json); tauri-build refuses to start without them.
+      - name: Stage the desktop sidecars (host build)
+        run: bun run desktop:stage -- --dev
+
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build
 
@@ -1047,6 +1096,11 @@ jobs:
           key: ${{ runner.os }}-playwright-${{ hashFiles('bun.lock') }}
           restore-keys: |
             ${{ runner.os }}-playwright-
+
+      # The desktop app bundles the gateway, the CLI and their sidecars (`externalBin`/`resources`
+      # in packages/ui/src-tauri/tauri*.conf.json); tauri-build refuses to start without them.
+      - name: Stage the desktop sidecars (host build)
+        run: bun run desktop:stage -- --dev
 
       - name: Build Tauri app
         run: cd packages/ui && bunx tauri build

@@ -42,6 +42,7 @@
     "prepare": "bun run build:console && bun run build:workers",
     "build:debug": "bun scripts/build-debug.ts",
     "build:release": "bun scripts/build-release.ts",
+    "desktop:stage": "bun scripts/desktop/stage-desktop-sidecars.ts",
     "typecheck": "bun run --filter '*' --sequential typecheck && tsc -p scripts/tsconfig.json && tsc -p packages/github-actions/registry-action/tsconfig.json",
     "typecheck:no-docs": "bun run --filter '!@nimbus/docs' --sequential typecheck && tsc -p scripts/tsconfig.json && tsc -p packages/github-actions/registry-action/tsconfig.json",
     "typecheck:tests": "bun scripts/typecheck-tests/check.ts",

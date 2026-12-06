@@ -1,5 +1,5 @@
 [package]
-name = "app"
+name = "nimbus-desktop"
 version = "0.1.0"
 description = "Nimbus desktop Tauri shell — thin bridge to the headless Bun Gateway over JSON-RPC 2.0 IPC."
 authors = ["Nimbus contributors"]
