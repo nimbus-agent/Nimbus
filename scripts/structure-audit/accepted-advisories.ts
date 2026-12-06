@@ -121,6 +121,20 @@ export const ACCEPTED_ADVISORIES: readonly AcceptedAdvisory[] = [
     owner: "asafgolombek",
   },
   {
+    ghsa: "GHSA-c6wh-w8c3-cv3g",
+    package: "glob",
+    severity: "moderate",
+    noFixReason:
+      "The advisory covers <=14.0.5 and 10.5.0 is installed through the same chain as GHSA-3g3m-2fjr-6pw4: babel-plugin-istanbul 8.0.0 requires test-exclude ^7.0.1, and test-exclude 7.0.2 requires glob ^10.4.1, so a fixed glob (>14.0.5) is multiple majors above what any installed dependent accepts.",
+    reachability:
+      "Dev-only, the same chain as GHSA-3g3m-2fjr-6pw4 (`bun why glob`: dev nimbus > babel-plugin-istanbul > test-exclude > glob). Nothing that ships contains it. The flaw requires a root/cwd path containing braces with an absolute ignore pattern; test-exclude only runs over this repository's own tree using this repository's own coverage config.",
+    unblockedBy:
+      "test-exclude releases with a fixed glob (>14.0.5) and babel-plugin-istanbul takes it. Then `bun audit` stops reporting this and the row must be deleted.",
+    acceptedOn: "2026-12-05",
+    recheckBy: "2026-12-31",
+    owner: "asafgolombek",
+  },
+  {
     ghsa: "GHSA-c859-jr93-m5j4",
     package: "minimatch",
     severity: "moderate",

@@ -121,6 +121,11 @@ export type CreateIpcServerOptions = {
   proofKey?: ProofKeyPublisher;
   /** Test seam: where the proof status line goes (default: a JSON line on stderr). */
   proofLog?: (msg: string) => void;
+  /**
+   * Test seam: where the I63 step-1 deprecation warning for an undeclared `audit.*` read goes
+   * (default: the `ipc-audit` pino logger's `warn`). `line` is the fixed string, nothing more.
+   */
+  auditDeprecationWarn?: (method: string, line: string) => void;
   llmRegistry?: LlmRegistry;
   voiceService?: VoiceService;
   updater?: Updater;

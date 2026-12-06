@@ -57,7 +57,7 @@ async function toolCalls(
   idx: LocalIndex,
   params: Record<string, unknown>,
 ): Promise<ToolCallsValue> {
-  const out = await dispatchAuditRpc("audit.toolCalls", params, { index: idx });
+  const out = await dispatchAuditRpc("audit.toolCalls", params, { index: idx, callerKind: "cli" });
   expect(out.kind).toBe("hit");
   return (out as { kind: "hit"; value: ToolCallsValue }).value;
 }
@@ -71,6 +71,7 @@ beforeAll(() => {
 async function refusal(params: Record<string, unknown>): Promise<string> {
   const err: unknown = await dispatchAuditRpc("audit.toolCalls", params, {
     index: refusalIndex,
+    callerKind: "cli",
   }).then(
     (v) => new Error(`resolved: ${JSON.stringify(v)}`),
     (e: unknown) => e,

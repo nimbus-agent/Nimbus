@@ -430,8 +430,8 @@ export async function rpcIndexSearchRanked(ctx: ServerCtx, params: unknown): Pro
     throw new RpcMethodError(-32602, "Invalid params");
   }
   const options = searchRankedOptions(rec);
-  assertSemanticSearchReady(ctx, options.semantic);
   const query = buildSearchRankedQuery(rec);
+  assertSemanticSearchReady(ctx, options.semantic);
   const result = await ctx.options.localIndex.searchRankedAsync(query, options);
   return shapeSearchRankedResult(result, rec["envelope"] === true);
 }
@@ -442,18 +442,6 @@ export function rpcConsentRespond(ctx: ServerCtx, clientId: string, params: unkn
     throw new RpcMethodError(err.code, err.message);
   }
   return { ok: true };
-}
-
-export function rpcAuditList(ctx: ServerCtx, params: unknown): unknown {
-  const rec = asRecord(params);
-  let limit = 100;
-  if (rec !== undefined && typeof rec["limit"] === "number" && Number.isFinite(rec["limit"])) {
-    limit = Math.min(1000, Math.max(1, Math.floor(rec["limit"])));
-  }
-  if (ctx.options.localIndex === undefined) {
-    return [];
-  }
-  return ctx.options.localIndex.listAudit(limit);
 }
 
 export function dispatchEngineAskStream(

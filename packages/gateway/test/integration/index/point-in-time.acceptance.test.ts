@@ -242,6 +242,7 @@ function serverCtx(): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined as never,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   };
 }
 
@@ -378,9 +379,7 @@ describe("every entry point returns the same admitted set", () => {
       })) as string;
       const payload = JSON.parse(
         /^<tool_output [^>]*>([\s\S]*)<\/tool_output>$/.exec(body)?.[1] ?? "null",
-      ) as {
-        items: Array<{ id: string }>;
-      };
+      ) as { items: Array<{ id: string }> };
       expect(sorted(payload.items.map((i) => i.id))).toEqual(sorted(EXPECTED_ADMITTED));
     });
   });

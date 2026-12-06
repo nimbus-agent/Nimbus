@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
 // --- TestIpcClient + until copied verbatim from local-auth.e2e.test.ts ---
 
@@ -704,9 +705,8 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(await agent.call("capture.state", { id: sub.id })).toMatchObject({ state: "executed" });
     // What the executor actually dispatched: the agent's input verbatim, under the gateway-chosen
     // `<serviceId>_<tool>` key (the I42 pairing), in the gate's own approved audit row.
-    const audit = await client.call<
-      Array<{ actionType: string; hitlStatus: string; actionJson: string }>
-    >("audit.list", { limit: 20 });
+    type Row = { actionType: string; hitlStatus: string; actionJson: string };
+    const audit = await readAuditAsOwner<Row>(paths.socketPath, 20);
     const dispatched = audit.find(
       (r) => r.actionType === "mcp_echo_srv.echo" && r.actionJson.includes("from-the-agent"),
     );
@@ -817,9 +817,9 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(owner.prompts[0]).toContain('"text": "via-approvals"');
     expect(prompts).toHaveLength(before);
 
-    const audit = await client.call<Array<{ actionType: string; actionJson: string }>>(
-      "audit.list",
-      { limit: 30 },
+    const audit = await readAuditAsOwner<{ actionType: string; actionJson: string }>(
+      paths.socketPath,
+      30,
     );
     const row = audit.find(
       (r) => r.actionType === "mcp_echo_srv.echo" && r.actionJson.includes("via-approvals"),

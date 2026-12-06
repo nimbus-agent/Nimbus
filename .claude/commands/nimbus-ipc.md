@@ -188,7 +188,7 @@ Read methods never mutate data. The LAN allowlist admits them (I5), but a paired
 |---|---|---|
 | `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations. A pass is a position, not a snapshot: a row that moves newer than the cursor, into the part already read, is missed; one that moves older can appear twice (see `docs/architecture.md`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
-| `index.searchRanked` | request | Ranked hybrid BM25 + vector search |
+| `index.searchRanked` | request | Ranked hybrid BM25 + vector search. Params: `name`, `service`, `itemType`, `limit`, `semantic`, `contextChunks`, `envelope`, `at`, `sinceMs`, `untilMs`. The window is inclusive on `modified_at`, applied before ranking, `null` or absent is unbounded, and `at` alongside it is `-32602` |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
@@ -284,7 +284,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 | Method | Type | Description |
 |---|---|---|
-| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health) |
+| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health). Its `auditLogTail` is the newest 10 audit rows as `{ id, actionType, hitlStatus, timestamp }` only, never `actionJson`, for every caller (I63) |
 | `diag.slowQueries` | request | Recent slow queries from ring buffer |
 
 ---
@@ -587,16 +587,19 @@ two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt
 
 ---
 
-### `audit.*` — Audit log (read-only; CLI-only)
+### `audit.*` — Audit log (read-only; payload reads served to `cli` / `ui` / `editor` only)
 
 | Method | Type | Description |
 |---|---|---|
-| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log |
-| `audit.exportAll` | request | Export the full audit log as a JSON array |
-| `audit.getSummary` | request | Aggregate audit summary |
-| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`). NOT LAN-callable, NOT in the Tauri allowlist |
+| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log. Open to every kind (no payload) |
+| `audit.list` | request | `{ limit? }` (a non-number is 100; floored, clamped to 1-1000) -> the newest audit rows with `actionJson`; `[]` with no index. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.exportAll` | request | Export the audit log (up to 10,000 rows, with chain hashes) as a JSON array. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.export` | request | Alias of `audit.exportAll`, used by the desktop's audit panel. Same gate |
+| `audit.getSummary` | request | Aggregate audit summary. Open to every kind (counts only, no payload) |
+| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`): each call's params and result envelope. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). NOT LAN-callable, NOT in the Tauri allowlist |
 | `audit.proveByProposer` | request | `{ sinceMs?, untilMs?, proposer? }` -> outside-agent actions grouped by the client's own (UNVERIFIED) label, with a completeness check of the audit log against the egress ledger (Phase 28 AD4). `cli`/`ui`/`editor` connections only (-32001 otherwise); LAN-forbidden, NOT in the Tauri allowlist |
 | `audit.listByDoor` | request | `{ door, proposer?, sinceMs?, untilMs?, limit? }` -> audit rows through one door (`agent`/`model`/`workflow`/`other`), newest first, with `scanCut`. Same caller rule |
+| `audit.consentHistory` | request | `{ cursor?: { id }, limit? (1-100, default 100), sinceMs?, untilMs?, decision? ('approved' \| 'rejected' \| 'standing_approved') }` -> `{ decisions: [{ auditId, actionType, decision, answerSource, timestamp }], hasMore, nextCursor }`, the owner's recorded consent decisions newest first, metadata only (never `action_json`; Phase 8.5). `cli`/`ui`/`editor` connections only: every other kind, an undeclared one included, gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). LAN-forbidden, NOT in the Tauri allowlist; no side effects |
 
 ---
 

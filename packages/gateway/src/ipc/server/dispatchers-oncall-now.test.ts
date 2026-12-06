@@ -33,6 +33,7 @@ function makeCtx(withIndex: boolean, extra: Record<string, unknown> = {}): Serve
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",
+    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 

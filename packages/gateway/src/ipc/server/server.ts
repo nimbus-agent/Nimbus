@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, unlinkSync } from "node:fs";
 import type net from "node:net";
 import { platform } from "node:os";
+import pino from "pino";
 import type { Updater } from "../../updater/updater.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
@@ -53,7 +54,6 @@ import {
 import {
   dispatchAgentInvoke,
   dispatchEngineAskStream,
-  rpcAuditList,
   rpcConsentRespond,
   rpcGatewayPing,
   rpcIndexSearchRanked,
@@ -67,7 +67,10 @@ import {
   startBunUnixListener,
   startWin32NetServer,
 } from "./socket-listeners.ts";
+import { createUndeclaredAuditReads } from "./undeclared-audit-reads.ts";
 import { rpcVaultOrMethodNotFound } from "./vault-dispatch.ts";
+
+const auditLog = pino({ name: "ipc-audit", level: process.env["NIMBUS_LOG_LEVEL"] ?? "info" });
 
 async function rpcGetSessionTranscript(ctx: ServerCtx, params: unknown): Promise<unknown> {
   const li = ctx.options.localIndex;
@@ -96,6 +99,9 @@ export function createIpcServer(
   const sessions = new Map<string, ClientSession>();
   const clientKinds = options.clientKinds ?? new ClientKindStore();
   const proofLog = options.proofLog ?? stderrProofLog;
+  const undeclaredAuditReads = createUndeclaredAuditReads(
+    options.auditDeprecationWarn ?? ((method, line) => auditLog.warn({ method }, line)),
+  );
   const proof = createIpcProofServer(
     options.proofKey ?? defaultProofKeyPublisher(options.dataDir, options.listenPath, proofLog),
     proofLog,
@@ -136,6 +142,9 @@ export function createIpcServer(
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),
+    // A request in flight when its socket closes must not re-create state for a forgotten client.
+    noteUndeclaredAuditRead: (clientId: string, method: string) =>
+      sessions.has(clientId) ? undeclaredAuditReads.note(clientId, method) : undefined,
   };
 
   function attachSession(write: SessionWrite): ClientSession {
@@ -143,6 +152,7 @@ export function createIpcServer(
     const session = new ClientSession(clientId, write, handleRpc, (cid) => {
       sessions.delete(cid);
       clientKinds.forget(cid);
+      undeclaredAuditReads.forget(cid);
       proof.forget(cid);
       consentImpl.onClientDisconnect(cid);
       options.onClientDisconnected?.(cid);
@@ -253,8 +263,6 @@ export function createIpcServer(
         return await dispatchAgentInvoke(ctx, session, clientId, params);
       case "consent.respond":
         return rpcConsentRespond(ctx, clientId, params);
-      case "audit.list":
-        return rpcAuditList(ctx, params);
       case "engine.askStream":
         return dispatchEngineAskStream(ctx, session, clientId, params);
       case "engine.cancelStream":

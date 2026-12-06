@@ -5,6 +5,13 @@ import {
   type ProposerProof,
   proveByProposer,
 } from "../audit/agent-door-proof.ts";
+import {
+  CONSENT_HISTORY_PAGE_MAX,
+  type ConsentDecisionStatus,
+  type ConsentHistoryPage,
+  type ConsentHistoryQuery,
+  readConsentHistory,
+} from "../audit/consent-history.ts";
 import { chainVerifiers, replayIncident } from "../audit/incident-replay.ts";
 import { verifyAuditChain } from "../db/audit-verify.ts";
 import { readToolCallLog, type ToolCallLogFilter } from "../db/tool-call-log.ts";
@@ -18,10 +25,17 @@ import type { ClientKind } from "./server/client-kind.ts";
 export type AuditRpcContext = {
   index: LocalIndex | undefined;
   /**
-   * The asking connection's DECLARED kind, from the server (never a param). Only the two Phase 28
-   * AD4 proof methods read it; absent, they refuse.
+   * The asking connection's DECLARED kind, from the server (never a param). Every gated read checks
+   * it first: the three proof reads (`requireProofCaller`) and the payload and consent reads
+   * (`requireAuditOwnerReader`); absent, all of them refuse. `audit.verify` and `audit.getSummary`
+   * do not read it.
    */
   callerKind?: ClientKind;
+  /**
+   * Told when an UNDECLARED (`unknown`) connection is served a read gated with `"warn"` by
+   * `requireAuditOwnerReader`, so the server can log its once-per-connection deprecation warning.
+   */
+  onUndeclaredRead?: (method: string) => void;
 };
 
 export class AuditRpcError extends Error {
@@ -151,7 +165,28 @@ function handleAuditVerify(
   return result;
 }
 
-function handleAuditExport(_p: unknown, ctx: AuditRpcContext): unknown {
+/**
+ * `audit.list`: the newest audit rows, with `actionJson`. Gated first (I63, step 1: an undeclared
+ * connection is served and warned). For a served kind: a non-number `limit` is 100, a number is
+ * floored and clamped to 1..1000, and no index answers `[]`.
+ */
+function handleAuditList(params: unknown, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, "audit.list", "warn");
+  let limit = 100;
+  const raw =
+    params !== null && typeof params === "object"
+      ? (params as Record<string, unknown>)["limit"]
+      : undefined;
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    limit = Math.min(1000, Math.max(1, Math.floor(raw)));
+  }
+  if (ctx.index === undefined) return [];
+  return ctx.index.listAudit(limit);
+}
+
+/** `audit.export` and `audit.exportAll`: up to 10,000 rows with their chain. `method` names the caller. */
+function handleAuditExport(method: string, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, method, "warn");
   return ensureIndex(ctx).listAuditWithChain(10_000);
 }
 
@@ -160,6 +195,7 @@ function handleAuditGetSummary(_p: unknown, ctx: AuditRpcContext): unknown {
 }
 
 function handleAuditToolCalls(params: unknown, ctx: AuditRpcContext): unknown {
+  requireAuditOwnerReader(ctx, "audit.toolCalls", "warn");
   const filter = parseToolCallsParams(params);
   const idx = ensureIndex(ctx);
   return readToolCallLog(idx.getDatabase(), filter);
@@ -292,6 +328,128 @@ function handleReplay(params: unknown, ctx: AuditRpcContext): unknown {
   }
 }
 
+// ---- Phase 8.5: the owner's consent history (I63) -----------------------------------------------
+
+/**
+ * Step 1 of an `audit.*` read that returns payload content or the owner's decisions, BEFORE the params and any
+ * read (I63). Served: a connection that declared an owner read kind (`cli`, `ui`, `editor`). An undeclared
+ * (`unknown`) connection is served and noted only when `undeclared` is `"warn"`; every other kind, and an absent
+ * one, is refused with `-32000 ERR_AUDIT_FORBIDDEN_CLIENT`. The kind is the connection's declaration, not proof.
+ */
+export function requireAuditOwnerReader(
+  ctx: AuditRpcContext,
+  method: string,
+  undeclared: "refuse" | "warn",
+): void {
+  const kind = ctx.callerKind;
+  // 1. No kind at all: refuse.
+  if (kind === undefined) throw auditForbiddenClient(method);
+  // 2. An owner read kind: serve.
+  if (isOwnerReadKind(kind)) return;
+  // 3. Undeclared, on a read still in its warn step: note it, then serve.
+  if (kind === "unknown" && undeclared === "warn") {
+    ctx.onUndeclaredRead?.(method);
+    return;
+  }
+  // 4. Every other kind, and `unknown` under "refuse": refuse.
+  throw auditForbiddenClient(method);
+}
+
+function auditForbiddenClient(method: string): AuditRpcError {
+  return new AuditRpcError(
+    -32000,
+    `ERR_AUDIT_FORBIDDEN_CLIENT: ${method} is served only to the owner's own surfaces (the CLI, the desktop and the editor), on a connection that declared its kind`,
+  );
+}
+
+const CONSENT_HISTORY_KEYS: ReadonlySet<string> = new Set([
+  "cursor",
+  "limit",
+  "sinceMs",
+  "untilMs",
+  "decision",
+]);
+const CONSENT_DECISIONS: readonly ConsentDecisionStatus[] = [
+  "approved",
+  "rejected",
+  "standing_approved",
+];
+
+function consentHistoryKeys(p: Record<string, unknown>, method: string): void {
+  for (const key of Object.keys(p)) {
+    if (!CONSENT_HISTORY_KEYS.has(key)) {
+      throw new AuditRpcError(-32602, `${method}: unknown parameter "${key}"`);
+    }
+  }
+}
+
+function consentHistoryCursor(p: Record<string, unknown>, method: string): number | undefined {
+  if (!("cursor" in p) || p["cursor"] === undefined) return undefined;
+  const v = p["cursor"];
+  if (v === null || typeof v !== "object" || Array.isArray(v)) {
+    throw new AuditRpcError(-32602, `${method}: cursor must be an object { id }`);
+  }
+  const c = v as Record<string, unknown>;
+  const keys = Object.keys(c);
+  const id = c["id"];
+  if (keys.length !== 1 || keys[0] !== "id" || !isNonNegativeInteger(id) || id < 1) {
+    throw new AuditRpcError(-32602, `${method}: cursor must be { id } with id a positive integer`);
+  }
+  return id;
+}
+
+function consentHistoryLimit(p: Record<string, unknown>, method: string): number {
+  if (!("limit" in p) || p["limit"] === undefined) return CONSENT_HISTORY_PAGE_MAX;
+  const v = p["limit"];
+  if (!isNonNegativeInteger(v) || v < 1 || v > CONSENT_HISTORY_PAGE_MAX) {
+    throw new AuditRpcError(
+      -32602,
+      `${method}: limit must be an integer in [1, ${String(CONSENT_HISTORY_PAGE_MAX)}]`,
+    );
+  }
+  return v;
+}
+
+function consentHistoryDecision(
+  p: Record<string, unknown>,
+  method: string,
+): ConsentDecisionStatus | undefined {
+  if (!("decision" in p) || p["decision"] === undefined) return undefined;
+  const v = p["decision"];
+  const decision = CONSENT_DECISIONS.find((d) => d === v);
+  if (decision === undefined) {
+    throw new AuditRpcError(
+      -32602,
+      `${method}: decision must be one of ${CONSENT_DECISIONS.join(", ")}`,
+    );
+  }
+  return decision;
+}
+
+/**
+ * `audit.consentHistory`: the owner's recorded consent decisions, newest first, metadata only (no `action_json`).
+ * The kind is checked first, before the params and any read; undeclared connections are refused (I63).
+ */
+function handleConsentHistory(params: unknown, ctx: AuditRpcContext): ConsentHistoryPage {
+  requireAuditOwnerReader(ctx, "audit.consentHistory", "refuse");
+  const method = "audit.consentHistory";
+  const p = paramsObject(params, method);
+  consentHistoryKeys(p, method);
+  const beforeId = consentHistoryCursor(p, method);
+  const limit = consentHistoryLimit(p, method);
+  const { sinceMs, untilMs } = windowOf(p, method);
+  const decision = consentHistoryDecision(p, method);
+  const query: ConsentHistoryQuery = {
+    limit,
+    ...(beforeId === undefined ? {} : { beforeId }),
+    ...(sinceMs === undefined ? {} : { sinceMs }),
+    ...(untilMs === undefined ? {} : { untilMs }),
+    ...(decision === undefined ? {} : { decision }),
+  };
+  const idx = ensureIndex(ctx);
+  return readConsentHistory(idx.rawDb, query);
+}
+
 export async function dispatchAuditRpc(
   method: string,
   params: unknown,
@@ -299,12 +457,14 @@ export async function dispatchAuditRpc(
 ): Promise<RpcMissOrHit> {
   return dispatchByMethod<AuditRpcContext>(method, params, ctx, {
     "audit.verify": handleAuditVerify,
-    "audit.exportAll": handleAuditExport,
-    "audit.export": handleAuditExport,
+    "audit.list": handleAuditList,
+    "audit.exportAll": (_p, c) => handleAuditExport("audit.exportAll", c),
+    "audit.export": (_p, c) => handleAuditExport("audit.export", c),
     "audit.getSummary": handleAuditGetSummary,
     "audit.toolCalls": handleAuditToolCalls,
     "audit.proveByProposer": handleProveByProposer,
     "audit.listByDoor": handleListByDoor,
     "audit.replay": handleReplay,
+    "audit.consentHistory": handleConsentHistory,
   });
 }

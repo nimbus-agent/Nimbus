@@ -45,7 +45,6 @@ import type { SyncStatus } from "../sync/types.ts";
 import { deleteChatReadMarkersForService } from "./chat-read-marker-store.ts";
 import { buildHybridSearchOptions } from "./hybrid-search-options.ts";
 import {
-  type AtClause,
   annotateStateAt,
   buildAtClause,
   buildAtGapClause,
@@ -67,6 +66,7 @@ import {
   runIndexedSchemaMigrations,
 } from "./migrations/runner.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
+import { type IndexSearchQuery, searchFiltersAndParams } from "./search-filters.ts";
 import {
   type BackfillPassProgress,
   retrievalFromOutcome,
@@ -79,6 +79,7 @@ import { ensureSqliteVecForConnection } from "./sqlite-vec-load.ts";
 export type { TraverseGraphOptions, TraverseGraphResult } from "../graph/relationship-graph.ts";
 export { RAW_META_MAX_BYTES } from "./constants.ts";
 export type { RankedIndexItem } from "./ranked-item.ts";
+export type { IndexSearchQuery } from "./search-filters.ts";
 
 /**
  * A `NimbusItem` plus the index primary key (`service:external_id`).
@@ -101,18 +102,6 @@ export type AuditEntry = {
   hitlStatus: "approved" | "rejected" | "not_required" | "standing_approved";
   actionJson: string;
   timestamp: number;
-};
-
-export type IndexSearchQuery = {
-  service?: string;
-  itemType?: string;
-  name?: string;
-  limit?: number;
-  /**
-   * Point-in-time instant (`--at`, Phase 10 IC1): answer as the index stood then. The admit clause
-   * (`buildAtClause`) is built once per call and applied inside every arm's statement, before ranking.
-   */
-  atMs?: number;
 };
 
 type AuditLogRow = {
@@ -309,7 +298,7 @@ export interface LanPeerRow {
   proto_version: number;
 }
 
-export const CURRENT_SCHEMA_VERSION = 113;
+export const CURRENT_SCHEMA_VERSION = 114;
 
 // `role_pack_card_dismissed`: the desktop's "Try a role pack" card, set once when an upgraded user
 // dismisses it so it never returns (role packs P5).
@@ -595,34 +584,6 @@ export class LocalIndex {
     }
   }
 
-  private static searchFiltersAndParams(
-    query: IndexSearchQuery,
-    at?: AtClause,
-  ): {
-    filters: string[];
-    params: Array<string | number>;
-    whereExtra: string;
-  } {
-    const filters: string[] = [];
-    const params: Array<string | number> = [];
-
-    if (query.service !== undefined && query.service !== "") {
-      filters.push("i.service = ?");
-      params.push(query.service);
-    }
-    if (query.itemType !== undefined && query.itemType !== "") {
-      filters.push("i.type = ?");
-      params.push(query.itemType);
-    }
-    if (at !== undefined) {
-      filters.push(at.sql);
-      params.push(...at.params);
-    }
-
-    const whereExtra = filters.length > 0 ? `AND ${filters.join(" AND ")}` : "";
-    return { filters, params, whereExtra };
-  }
-
   private searchWithFtsOrderRank(
     fts: string,
     whereExtra: string,
@@ -672,7 +633,7 @@ export class LocalIndex {
       }
 
       const at = query.atMs === undefined ? undefined : buildAtClause(this.db, query.atMs, "i");
-      const { filters, params, whereExtra } = LocalIndex.searchFiltersAndParams(query, at);
+      const { filters, params, whereExtra } = searchFiltersAndParams(query, at);
 
       let rows: ItemRow[];
       let normBm25: number[];
@@ -740,7 +701,7 @@ export class LocalIndex {
       query.service === undefined || query.service === "" ? undefined : [query.service];
     const historyStartMs = earliestHistoryMs(this.db, services);
     const gap = buildAtGapClause(this.db, atMs, "i");
-    const { whereExtra, params } = LocalIndex.searchFiltersAndParams(query, gap);
+    const { whereExtra, params } = searchFiltersAndParams(query, gap);
     const nameQ = query.name?.trim() ?? "";
     let row: { n: number };
     if (nameQ === "") {

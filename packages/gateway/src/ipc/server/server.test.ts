@@ -293,7 +293,7 @@ describe("createIpcServer — RPC dispatch arms", () => {
     }
   });
 
-  test("audit.list reaches rpcAuditList through the switch arm", async () => {
+  test("audit.list from an undeclared socket is still served through the audit dispatcher", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     const localIndex = new LocalIndex(db);
@@ -316,7 +316,7 @@ describe("createIpcServer — RPC dispatch arms", () => {
       })}\n`,
     );
     const res = JSON.parse(line) as { result?: unknown; error?: unknown };
-    expect(res.result !== undefined || res.error !== undefined).toBe(true);
+    expect(Array.isArray(res.result)).toBe(true);
   });
 
   test("engine.cancelStream reaches createCancelStreamHandler", async () => {

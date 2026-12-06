@@ -44,6 +44,7 @@ function makeCtx(wired: boolean, kind: ClientKind): ServerCtx {
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => kind,
+    noteUndeclaredAuditRead: () => {},
   } as unknown as ServerCtx;
 }
 
