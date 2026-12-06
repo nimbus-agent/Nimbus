@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, posix as posixPath, win32 as winPath } from "node:path";
 
@@ -342,6 +342,15 @@ describe("the final failure is recorded and surfaced, not swallowed", () => {
 });
 
 describe("tryLoadFromSidecar with NIMBUS_SIDECAR_DIR", () => {
+  const made: string[] = [];
+  const mk = (prefix: string): string => {
+    const d = mkdtempSync(join(tmpdir(), prefix));
+    made.push(d);
+    return d;
+  };
+  afterEach(() => {
+    for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
   const withEnv = (dir: string, fn: () => void): void => {
     const prev = process.env["NIMBUS_SIDECAR_DIR"];
     process.env["NIMBUS_SIDECAR_DIR"] = dir;
@@ -356,7 +365,7 @@ describe("tryLoadFromSidecar with NIMBUS_SIDECAR_DIR", () => {
     ({ loadExtension: (p: string) => void calls.push(p) }) as unknown as Database;
 
   test("loads from NIMBUS_SIDECAR_DIR when absent beside the exe", () => {
-    const tmp = mkdtempSync(join(tmpdir(), "nimbus-vec-envdir-"));
+    const tmp = mk("nimbus-vec-envdir-");
     const file = join(tmp, sidecarFilename(process.platform));
     writeFileSync(file, "");
     const calls: string[] = [];
@@ -365,9 +374,9 @@ describe("tryLoadFromSidecar with NIMBUS_SIDECAR_DIR", () => {
   });
 
   test("an explicit baseDir does not consult NIMBUS_SIDECAR_DIR", () => {
-    const envDir = mkdtempSync(join(tmpdir(), "nimbus-vec-envdir-"));
+    const envDir = mk("nimbus-vec-envdir-");
     writeFileSync(join(envDir, sidecarFilename(process.platform)), "");
-    const explicit = mkdtempSync(join(tmpdir(), "nimbus-vec-explicit-empty-"));
+    const explicit = mk("nimbus-vec-explicit-empty-");
     const calls: string[] = [];
     withEnv(envDir, () => expect(tryLoadFromSidecar(dbRecording(calls), explicit)).toBe(false));
     expect(calls).toEqual([]);

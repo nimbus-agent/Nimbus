@@ -23,6 +23,7 @@ export function helperPath(
   exists: (p: string) => boolean = existsSync,
 ): string {
   const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
+  // An empty value is deliberately still a SET override (fail-closed): never fall through on it.
   if (override !== undefined) return override;
   const dirs = sidecarSearchDirs(execPath, env, "win32", win32Path);
   const hit = dirs.map((d) => win32Path.join(d, HELPER_EXE)).find((p) => exists(p));

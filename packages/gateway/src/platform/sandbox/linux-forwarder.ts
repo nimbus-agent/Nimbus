@@ -98,8 +98,8 @@ export function resolveHelperPath(
 ): string | null {
   const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
   if (override !== undefined && override !== "") return exists(override) ? override : null;
-  const dirs = sidecarCandidates(HELPER_NAME, execPath, env, "linux", posix);
-  return dirs.find(exists) ?? (exists(INSTALLED_HELPER) ? INSTALLED_HELPER : null);
+  const candidates = sidecarCandidates(HELPER_NAME, execPath, env, "linux", posix);
+  return candidates.find(exists) ?? (exists(INSTALLED_HELPER) ? INSTALLED_HELPER : null);
 }
 
 /**

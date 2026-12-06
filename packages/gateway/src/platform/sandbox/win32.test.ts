@@ -341,7 +341,7 @@ describe("helperPath", () => {
 
   it("returns a set override verbatim, never the sidecar helper", () => {
     const e = { ...env, NIMBUS_SANDBOX_HELPER_PATH: String.raw`E:\missing.exe` };
-    expect(helperPath(EXE, e, () => true)).toBe(String.raw`E:\missing.exe`);
+    expect(helperPath(EXE, e, (p) => p === SIDE_HELPER)).toBe(String.raw`E:\missing.exe`);
   });
 
   it("defaults beside the exe when nothing exists", () => {
