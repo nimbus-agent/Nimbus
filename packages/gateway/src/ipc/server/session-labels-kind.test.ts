@@ -31,7 +31,7 @@ afterEach(async () => {
 });
 
 function listenPath(): string {
-  if (platform() === "win32") return String.raw`\.\pipe\nimbus-session-labels-` + randomUUID();
+  if (platform() === "win32") return String.raw`\\.\pipe\nimbus-session-labels-` + randomUUID();
   const dir = mkdtempSync(join(tmpdir(), "nimbus-session-labels-"));
   dirs.push(dir);
   return join(dir, "s.sock");
