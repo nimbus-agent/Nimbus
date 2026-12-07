@@ -3748,6 +3748,22 @@ injected functions built in `ipc/capture-rpc.ts` and `platform/assemble.ts`; (g)
 (comment-stripped) appears under `mcp-sink/` only in `capture-validate.ts`. Bound as D32(a): a dynamically composed
 string evades a text scan; capability confinement is the primary defense.
 
+## Desktop bundle
+
+Phase 9 slice 1. The Tauri desktop app (`packages/ui`) ships the compiled gateway and CLI inside the installer, so installing the app alone gives a working gateway and a `nimbus` command. Only the bundle exists so far; the supervisor, tray, upgrade-over-CLI and self-update are later slices.
+
+**Staged layout.** `bun run desktop:stage` (`scripts/desktop/stage-desktop-sidecars.ts`; `--dev` builds host binaries, `--verify` checks the layout) stages the sidecars into a git-ignored `binaries` folder beside `packages/ui/src-tauri/tauri.conf.json` (generated, so absent from a clean checkout), and per-OS configs (`tauri.windows.conf.json`, `tauri.macos.conf.json`, `tauri.linux.conf.json`) declare them. The crate is `nimbus-desktop`. Windows builds an NSIS installer; macOS an `.app` plus `.dmg` with `vec0.dylib` and `libsqlite3.dylib` as Frameworks and the `nimbus-channel` marker in Resources; Linux an AppImage, `.deb` and `.rpm` with the sandbox helper (built once in `release.yml`'s `build-gateway` and carried in the `nimbus-gateway-linux-x64` artifact).
+
+**Windows install folder.** The NSIS installer is per-user and installs to `%LOCALAPPDATA%\Programs\Nimbus`, beside the headless MSI's `%LOCALAPPDATA%\Programs\Nimbus\bin`. Tauri's per-user default, `%LOCALAPPDATA%\Nimbus`, is the gateway's data root (index, logs, extensions, sandbox; `platform/paths.ts`), and every sandboxed Bun child may read the gateway executable's folder (`exec/exec-runtimes.ts`), so an app installed there would expose the data root to every confined child. `packages/ui/src-tauri/nsis/installer-hooks.nsh` (wired by `bundle.windows.nsis.installerHooks`) replaces that default in `.onGUIInit` (interactive and passive installs, so the directory page shows the new folder and a folder the owner picks there is kept) and, for silent installs, in `NSIS_HOOK_PREINSTALL` before any file is copied or the registry records the folder. `scripts/desktop/nsis-install-dir.test.ts` holds it there.
+
+**Sidecar search order.** `sidecarSearchDirs` (`packages/gateway/src/platform/sidecar-dirs.ts`) is the one ordered list used to find `vec0`, `libsqlite` and the sandbox helper: `NIMBUS_SIDECAR_DIR` (absolute and non-empty only), then the directory of the running executable, then on macOS `../Frameworks` inside a `.app`. `vec0` and `libsqlite` use this list. The sandbox helper tries `NIMBUS_SANDBOX_HELPER_PATH` first (fail-closed: a set path that names nothing refuses rather than falling through), then this list, then on Linux alone `/usr/lib/nimbus/bin/nimbus-sandbox-helper`.
+
+**Distribution channel.** `@nimbus-dev/sdk` 3.0.0 (RFC-0022 in nimbus-sdk) adds the `desktop` channel. Precedence: the `NIMBUS_DISTRIBUTION_CHANNEL` environment variable, then a `nimbus-channel` marker file, then path heuristics. The marker is looked up at `$NIMBUS_SIDECAR_DIR/nimbus-channel` (absolute only), beside the resolved executable, and on macOS in `../Resources/nimbus-channel` inside `*.app/Contents/MacOS`. On the desktop channel `nimbus update` defers to the app.
+
+**One version.** `tauri.conf.json` and the `ui`, `gateway` and `cli` `package.json` versions follow the root release-please version (`json` `extra-files`, checked by `audit:release-please`); `Cargo.toml` is not managed.
+
+**Release flow.** `.github/workflows/release-desktop.yml` is separate from `release.yml`, so a failing desktop leg never blocks a gateway or CLI release. It runs after each Release (`workflow_run`, the tag validated) or by dispatch with a tag that contains `desktop:stage`, builds the UNSIGNED app on the four release targets, byte-checks the bundled binaries against the staged inputs, makes Linux GPG detached signatures only (the Windows and macOS signing seams receive files but no secrets until the signing slice), and uploads `nimbus-desktop-<target>` workflow artifacts for 30 days. It publishes nothing to the Release yet. A PR-time required job, `pr-quality-desktop-stage`, runs the stager's layout check; `audit:boundaries` skips the Tauri crate's git-ignored `target` build folder.
+
 ## OS notifications
 
 **Shipped 2026-10-10 (pre-S3 item E).** Until then the only `NotificationService` was

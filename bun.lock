@@ -52,7 +52,7 @@
         "@clack/prompts": "^1.9.0",
         "@nimbus-dev/client": "^0.24.0",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "ink": "^8.0.0",
         "pino": "^10.4.0",
         "react": "^19.3.1",
@@ -87,7 +87,7 @@
         "@mastra/mcp": "^2.10.0",
         "@nimbus-dev/connectors": "^0.23.4",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "@noble/hashes": "^2.4.0",
         "@scure/bip39": "^2.4.0",
         "@sigstore/bundle": "5.0.1",
@@ -121,7 +121,7 @@
       "name": "@nimbus-dev/registry-format",
       "version": "0.0.0",
       "dependencies": {
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "semver": "^7.8.6",
         "tar": "^8.0.5",
         "tweetnacl": "^1.0.3",
@@ -621,7 +621,7 @@
 
     "@nimbus-dev/registry-format": ["@nimbus-dev/registry-format@workspace:packages/registry-format"],
 
-    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
+    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@3.0.0", "", {}, "sha512-Z74VSIUiUFoTaA7MxqqVSn6IWTLnoyaA0IgfnyuopS3EC0t0qIDFBuYGINVVfLCuStyhz/DMY1zx0GBJlRTdlw=="],
 
     "@nimbus/cli": ["@nimbus/cli@workspace:packages/cli"],
 
@@ -2532,6 +2532,10 @@
     "@mastra/core/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "@mswjs/interceptors/@open-draft/deferred-promise": ["@open-draft/deferred-promise@2.2.0", "", {}, "sha512-CecwLWx3rhxVQF6V4bAgPS5t+So2sTbPgAzafKkVizyi7tlwpcFpdFqq+wqF2OwNBmqFuu6tOyouTuxgpMfzmA=="],
+
+    "@nimbus-dev/client/@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
+
+    "@nimbus-dev/connectors/@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
 
     "@nimbus/docs/@astrojs/check": ["@astrojs/check@0.9.12", "", { "dependencies": { "@astrojs/language-server": "^2.17.3", "chokidar": "^5.0.0", "kleur": "^4.1.5", "yargs": "^18.2.0" }, "peerDependencies": { "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "astro-check": "./bin/astro-check.js" } }, "sha512-hazpqxIfZWj2VhyPyR0pOEQ/IhFDM/2nIApL96zMXABdD8NrUKYDmhxTy7h+drTDl9MQG/Sd1ET/4amadVJUUA=="],
 

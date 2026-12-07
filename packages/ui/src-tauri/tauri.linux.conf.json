@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["appimage", "deb", "rpm"],
+    "externalBin": [
+      "binaries/nimbus-gateway",
+      "binaries/nimbus",
+      "binaries/nimbus-sandbox-helper"
+    ],
+    "resources": {
+      "binaries/vec0.so": "vec0.so",
+      "binaries/nimbus-channel": "nimbus-channel"
+    }
+  }
+}

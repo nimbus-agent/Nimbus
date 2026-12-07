@@ -13,6 +13,16 @@ import {
 } from "../../platform/sandbox/sandbox-policy.ts";
 import type { ServerSpec } from "./slot.ts";
 
+/**
+ * What this OS's wrapper reads and the I1 allowlist drops, for a child under `manifest`. On Linux
+ * only a networked child's wrapper needs it, so a no-network spawn keeps exactly the baseline env
+ * there; on Windows every wrapper gets the sidecar dir (`sandboxWrapperOnlyEnv`).
+ */
+export function wrapperOnlyEnvFor(manifest: ExtensionManifest): Record<string, string> {
+  const network = declaresNetwork(policyFromManifest(manifest));
+  return sandboxWrapperOnlyEnv(process.env, process.platform, network);
+}
+
 function wrapWithCwd(
   spec: ServerSpec,
   manifest: ExtensionManifest,
@@ -26,8 +36,7 @@ function wrapWithCwd(
     args,
     env: {
       ...spec.env,
-      // A child with no network needs neither, so a no-network spawn keeps exactly the baseline env.
-      ...(declaresNetwork(policyFromManifest(manifest)) ? sandboxWrapperOnlyEnv() : {}),
+      ...wrapperOnlyEnvFor(manifest),
       ...wrapperEnv,
       [SANDBOX_POLICY_ENV]: JSON.stringify({
         ...policyFromManifest(manifest),
