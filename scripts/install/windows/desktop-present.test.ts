@@ -57,11 +57,23 @@ function extractFunction(name: string): string {
   throw new Error(`${name}: unbalanced braces`);
 }
 
+test("Test-NimbusDesktopInstalled asks what the MSI's RegistrySearch asks: a non-empty UninstallString", () => {
+  const fn = extractFunction("Test-NimbusDesktopInstalled");
+  expect(fn).toMatch(/\[string\]\$ValueName = 'UninstallString'/);
+  expect(fn).toContain(".GetValue($ValueName, $null)");
+  expect(fn).toContain("[string]::IsNullOrEmpty(");
+});
+
+// Read-only probes of the real HKCU, an accepted exception: creating test keys would be worse.
 test.skipIf(skip)("Test-NimbusDesktopInstalled reads the key without creating it", async () => {
   const absent = `HKCU:\\Software\\NimbusTest-${crypto.randomUUID()}-absent`;
+  // MenuShowDelay is a default per-user value ("400"); the GUID-named value never exists, and
+  // HKCU:\Software exists with no UninstallString.
   const script = `${extractFunction("Test-NimbusDesktopInstalled")}
 @(
   (Test-NimbusDesktopInstalled '${absent}'),
+  (Test-NimbusDesktopInstalled 'HKCU:\\Control Panel\\Desktop' 'MenuShowDelay'),
+  (Test-NimbusDesktopInstalled 'HKCU:\\Control Panel\\Desktop' 'NimbusTest-${crypto.randomUUID()}'),
   (Test-NimbusDesktopInstalled 'HKCU:\\Software'),
   (Test-Path '${absent}')
 ) | ConvertTo-Json -Compress`;
@@ -75,5 +87,27 @@ test.skipIf(skip)("Test-NimbusDesktopInstalled reads the key without creating it
   });
   const [stdout, exitCode] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
   expect(exitCode).toBe(0);
-  expect(JSON.parse(stdout.trim())).toEqual([false, true, false]);
+  expect(JSON.parse(stdout.trim())).toEqual([false, true, false, false, false]);
+});
+
+// Tauri names the desktop's per-user uninstall key after productName. The MSI's launch condition,
+// install.ps1, the installer's GUI downgrade check and the smoke all read that key by name, so a
+// rename would silently turn all three refusals off.
+test("the desktop's uninstall key is named after tauri.conf.json's productName", () => {
+  const confPath = join(import.meta.dir, "..", "..", "..", "packages", "ui", "src-tauri");
+  const conf: unknown = JSON.parse(readFileSync(join(confPath, "tauri.conf.json"), "utf8"));
+  const productName =
+    typeof conf === "object" && conf !== null && "productName" in conf
+      ? conf.productName
+      : undefined;
+  expect(productName).toBe("Nimbus");
+  expect(ARP_KEY.split("\\").at(-1)).toBe(String(productName));
+  expect(src).toContain(`'HKCU:\\${ARP_KEY}'`);
+  const hooks = readFileSync(join(confPath, "nsis", "installer-hooks.nsh"), "utf8");
+  expect(hooks).toContain(`ReadRegStr $1 HKCU "${ARP_KEY}" "DisplayVersion"`);
+  const smoke = readFileSync(
+    join(import.meta.dir, "..", "..", "desktop", "windows-upgrade-smoke.ps1"),
+    "utf8",
+  );
+  expect(smoke).toContain(`$arpKey = 'HKCU:\\${ARP_KEY}'`);
 });

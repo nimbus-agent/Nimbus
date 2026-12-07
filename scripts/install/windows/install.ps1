@@ -327,9 +327,14 @@ function Test-StaleMsiChannel {
 
 # The desktop app (Tauri NSIS) registers a per-user ARP entry keyed by its product name. It already
 # ships the nimbus CLI, so a second, headless copy would only create two owners of one install.
+# The test is the MSI's (nimbus.wxs RegistrySearch): the key's UninstallString is set and non-empty.
 function Test-NimbusDesktopInstalled {
-  param([string]$ArpKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus')
-  return [bool](Test-Path -LiteralPath $ArpKeyPath)
+  param(
+    [string]$ArpKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus',
+    [string]$ValueName = 'UninstallString'
+  )
+  if (-not (Test-Path -LiteralPath $ArpKeyPath)) { return $false }
+  return (-not [string]::IsNullOrEmpty([string](Get-Item -LiteralPath $ArpKeyPath).GetValue($ValueName, $null)))
 }
 
 # Preflight a cmdlet this script depends on, with an actionable message --
