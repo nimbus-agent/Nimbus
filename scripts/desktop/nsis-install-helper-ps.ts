@@ -90,6 +90,33 @@ export function createPsRunner(): PsRunner {
   };
 }
 
+/** Runs a script file with `-File`, under the same host and module path as `createPsRunner`. */
+export async function runPsFile(
+  file: string,
+  args: string[],
+  env: Record<string, string>,
+): Promise<{ code: number; stdout: string; stderr: string }> {
+  const proc = Bun.spawn(
+    [
+      psHost ?? "pwsh",
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-File",
+      file,
+      ...args,
+    ],
+    { env: { ...psEnv(), ...env }, stdout: "pipe", stderr: "pipe" },
+  );
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { code, stdout, stderr };
+}
+
 /** A PowerShell single-quoted literal. */
 export function q(value: string): string {
   return `'${value.replaceAll("'", "''")}'`;

@@ -125,8 +125,13 @@ describe("windows-upgrade-smoke.ps1 refuses to run off a GitHub Actions Windows 
     const timeoutArm =
       /\} else \{\r?\n\s+Stop-Process -Id \$p\.Id[\s\S]*?\r?\n {2}\}\r?\n/.exec(scriptText)?.[0] ??
       "";
-    expect(timeoutArm).toContain("Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState))");
-    expect(timeoutArm).toMatch(/Stop-Process -Id \$spawned -Force/);
+    expect(timeoutArm).toContain("$stateText = [IO.File]::ReadAllText($gatewayState)");
+    expect(timeoutArm).toContain("$spawned = Get-NimbusStatePid $stateText");
+    // The helper's liveness and name check guards the kill: a stale pid is never stopped.
+    expect(timeoutArm).toMatch(
+      /if \(Test-ShouldRunNimbusStop \$stateText \$spawnedName\) \{ Stop-Process -Id \$spawned -Force/,
+    );
+    expect(timeoutArm.match(/Stop-Process -Id \$spawned/g)?.length).toBe(1);
   });
 
   test("step 6 writes the user PATH through the helper's Set-UserPath (which broadcasts)", () => {

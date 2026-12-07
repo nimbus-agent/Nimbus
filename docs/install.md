@@ -66,7 +66,7 @@ not do this yet.
 On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
 WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
 install stops and shows the error, and the uninstaller asks
-"Continue uninstalling anyway?". Yes uninstalls without stopping Nimbus or removing the PATH entry
+"Continue uninstalling anyway?". Yes uninstalls, though it may not have stopped Nimbus or removed the PATH entry
 (run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
 
 ## Linux repositories (apt / yum)

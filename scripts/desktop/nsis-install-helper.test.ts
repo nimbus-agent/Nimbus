@@ -226,7 +226,8 @@ describe("nimbus-install-helper.ps1 source rules", () => {
   });
 
   test("the helper dot-sources its lib from its own folder, before any function", () => {
-    const dot = src.indexOf(". (Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1')");
+    expect(src).toContain("$NimbusLib = Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1'");
+    const dot = src.indexOf("try { . $NimbusLib }");
     expect(dot).toBeGreaterThan(src.indexOf("param("));
     expect(dot).toBeLessThan(src.indexOf("\nfunction "));
     // The lib only declares functions: no param block, no entry point, no side effect.

@@ -25,7 +25,19 @@ param(
 # The pure functions (versions, the PreInstall plan, PATH edits, stop decisions) live in the lib
 # beside this file. Both always ship together: the install hooks extract both, and both are bundle
 # resources the uninstall hook runs from $INSTDIR only when both are there.
-. (Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1')
+# A missing or unloadable lib stops here with exit 1 and one stdout line, before any action.
+$NimbusLib = Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1'
+if (-not (Test-Path -LiteralPath $NimbusLib -PathType Leaf)) {
+  [Console]::Out.WriteLine('Nimbus setup is incomplete: nimbus-install-helper-lib.ps1 is missing next to the helper.')
+  exit 1
+}
+$NimbusPreviousEap = $ErrorActionPreference
+$ErrorActionPreference = 'Stop'
+try { . $NimbusLib } catch {
+  [Console]::Out.WriteLine(("Nimbus setup is incomplete: nimbus-install-helper-lib.ps1 could not be loaded: $_" -replace '\s*\r?\n\s*', ' '))
+  exit 1
+}
+$ErrorActionPreference = $NimbusPreviousEap
 
 # ---------------------------------------------------------------- actions (paths are parameters)
 

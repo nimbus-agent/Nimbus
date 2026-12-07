@@ -235,9 +235,16 @@ try {
   } else {
     Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
     # The gateway it may already have spawned would outlive it and hold bin\ open.
-    $spawned = $null
-    try { $spawned = Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState)) } catch { $spawned = $null }
-    if ($null -ne $spawned) { Stop-Process -Id $spawned -Force -ErrorAction SilentlyContinue }
+    # Only a live Nimbus gateway or CLI under that pid, the helper's own check: a stale pid may
+    # belong to an unrelated process.
+    $stateText = $null
+    try { $stateText = [IO.File]::ReadAllText($gatewayState) } catch { $stateText = $null }
+    $spawned = Get-NimbusStatePid $stateText
+    $spawnedProc = $null
+    if ($null -ne $spawned) { $spawnedProc = Get-Process -Id $spawned -ErrorAction SilentlyContinue }
+    $spawnedName = $null
+    if ($spawnedProc) { $spawnedName = $(if ($spawnedProc.Path) { $spawnedProc.Path } else { $spawnedProc.ProcessName }) }
+    if (Test-ShouldRunNimbusStop $stateText $spawnedName) { Stop-Process -Id $spawned -Force -ErrorAction SilentlyContinue }
   }
   Get-Content -LiteralPath $startOut, $startErr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
   if (-not $exited) { Fail 'nimbus start did not exit within 180 s (stopped it and the gateway gateway.json names; its output is above)' }
