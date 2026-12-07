@@ -92,8 +92,10 @@ describe("the Windows desktop installer's install folder", () => {
   test("both install paths are covered: the GUI init hook and the silent pre-install hook", () => {
     const text = hooksText();
     expect(text).toMatch(/^!define MUI_CUSTOMFUNCTION_GUIINIT NimbusGuiInit$/m);
+    // The GUI downgrade check runs first (skipped when silent); the move off the data root is
+    // the function's last statement.
     expect(text).toMatch(
-      /^Function NimbusGuiInit\s+!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT\s+FunctionEnd$/m,
+      /^Function NimbusGuiInit\s+\$\{IfNot\} \$\{Silent\}[\s\S]*?\$\{EndIf\}\s+!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT\s+FunctionEnd$/m,
     );
     // The macro moves only the data-root default (with or without a trailing separator).
     expect(text).toMatch(
@@ -105,6 +107,146 @@ describe("the Windows desktop installer's install folder", () => {
     );
   });
 });
+
+/** The body of `!macro NAME ...` up to its `!macroend`. */
+function macroBody(text: string, name: string): string {
+  const m = new RegExp(`^!macro ${name}\\b[^\\n]*\\n([\\s\\S]*?)^!macroend$`, "m").exec(text);
+  if (m?.[1] === undefined) throw new Error(`installer-hooks.nsh defines no macro ${name}`);
+  return m[1];
+}
+
+/** The body of `Function NAME` up to its `FunctionEnd`. */
+function functionBody(text: string, name: string): string {
+  const m = new RegExp(`^Function ${name}\\n([\\s\\S]*?)^FunctionEnd$`, "m").exec(text);
+  if (m?.[1] === undefined) throw new Error(`installer-hooks.nsh defines no function ${name}`);
+  return m[1];
+}
+
+function bundleConfig(): Record<string, unknown> {
+  const conf: unknown = JSON.parse(
+    readFileSync(join(SRC_TAURI, "tauri.windows.conf.json"), "utf8"),
+  );
+  const bundle = isRecord(conf) ? conf["bundle"] : undefined;
+  return isRecord(bundle) ? bundle : {};
+}
+
+const HELPER = "nimbus-install-helper.ps1";
+
+describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () => {
+  test("Tauri's own downgrade check is on (silent, passive and update modes)", () => {
+    const windows = bundleConfig()["windows"];
+    expect(isRecord(windows) ? windows["allowDowngrades"] : undefined).toBe(false);
+  });
+
+  test("the helper is a bundle resource installed beside the app, for the uninstaller", () => {
+    const resources = bundleConfig()["resources"];
+    expect(isRecord(resources) ? resources[`nsis/${HELPER}`] : undefined).toBe(HELPER);
+    expect(existsSync(join(SRC_TAURI, "nsis", HELPER))).toBe(true);
+  });
+
+  test("NIMBUS_HOOKS_DIR is the hooks file's folder, defined at top level", () => {
+    const text = hooksText();
+    const topLevel = text
+      .replace(/^!macro [\s\S]*?^!macroend$/gm, "")
+      .replace(/^Function [\s\S]*?^FunctionEnd$/gm, "");
+    expect(topLevel).toMatch(/^!define NIMBUS_HOOKS_DIR "\$\{__FILEDIR__\}"$/m);
+  });
+
+  test("the install hooks extract the helper from the hooks folder, which holds it", () => {
+    const body = macroBody(hooksText(), "NIMBUS_RUN_BUNDLED_HELPER");
+    expect(body).toMatch(/^\s*InitPluginsDir$/m);
+    const file =
+      /^\s*File "\/oname=\$PLUGINSDIR\\([^"]+)" "\$\{NIMBUS_HOOKS_DIR\}\\([^"]+)"$/m.exec(body);
+    expect(file?.[1]).toBe(HELPER);
+    expect(file?.[2]).toBe(HELPER);
+    // ${NIMBUS_HOOKS_DIR} is the folder of the hooks file the conf names.
+    const hooks = String(nsisConfig()["installerHooks"]);
+    expect(existsSync(join(SRC_TAURI, hooks, "..", String(file?.[2])))).toBe(true);
+    expect(body).toMatch(
+      /!insertmacro NIMBUS_EXEC_HELPER "\$PLUGINSDIR\\nimbus-install-helper\.ps1" \$\{PHASE\} ""/,
+    );
+  });
+
+  test("pre-install moves off the data root before it runs the helper", () => {
+    const body = macroBody(hooksText(), "NSIS_HOOK_PREINSTALL");
+    const move = body.indexOf("!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT");
+    const helper = body.indexOf("!insertmacro NIMBUS_RUN_BUNDLED_HELPER PreInstall");
+    expect(move).toBeGreaterThanOrEqual(0);
+    expect(helper).toBeGreaterThan(move);
+  });
+
+  test("post-install runs the PostInstall phase", () => {
+    expect(macroBody(hooksText(), "NSIS_HOOK_POSTINSTALL")).toMatch(
+      /^\s*!insertmacro NIMBUS_RUN_BUNDLED_HELPER PostInstall$/m,
+    );
+  });
+
+  test("pre-uninstall runs the installed helper, with -Update only in update mode", () => {
+    const body = macroBody(hooksText(), "NSIS_HOOK_PREUNINSTALL");
+    // NSIS forbids File in an uninstaller: the helper is the copy installed as a resource.
+    expect(body).not.toMatch(/^\s*File\s/m);
+    expect(body).toMatch(/\$\{If\} \$\{FileExists\} "\$INSTDIR\\nimbus-install-helper\.ps1"/);
+    const exec =
+      '!insertmacro NIMBUS_EXEC_HELPER "$INSTDIR\\nimbus-install-helper.ps1" PreUninstall';
+    expect(body).toMatch(
+      new RegExp(
+        String.raw`\$\{If\} \$UpdateMode = 1\s+${escapeRegExp(exec)} "-Update"\s+\$\{Else\}\s+${escapeRegExp(exec)} ""\s+\$\{EndIf\}`,
+      ),
+    );
+    expect(body.match(/-Update/g)?.length).toBe(1);
+  });
+
+  test("every MessageBox answers itself in a silent run", () => {
+    const boxes = hooksText()
+      .split("\n")
+      .filter((line) => /\bMessageBox\b/.test(line) && !line.trim().startsWith(";"));
+    expect(boxes.length).toBeGreaterThanOrEqual(3);
+    for (const line of boxes) expect(line).toMatch(/\/SD IDOK\s*$/);
+  });
+
+  test("the GUI path refuses a downgrade from the installer's own file version", () => {
+    const body = functionBody(hooksText(), "NimbusGuiInit");
+    expect(body).toMatch(
+      /ReadRegStr \$\w+ HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nimbus" "DisplayVersion"/,
+    );
+    expect(body).toMatch(/\$\{GetFileVersion\} "\$EXEPATH" \$\w+/);
+    expect(body).toMatch(/\$\{VersionCompare\} /);
+    expect(body).toMatch(
+      /MessageBox MB_ICONSTOP "A newer Nimbus \(\$\w+\) is installed\. This installer is \$\w+; install Nimbus \$\w+ or newer instead\." \/SD IDOK/,
+    );
+    expect(body).toMatch(/^\s*Quit$/m);
+    // Compiled at the template's line 32: neither ${VERSION} nor the Tauri plugin exists yet.
+    // The NSIS define reference, spelled without a template placeholder (as above).
+    expect(body).not.toContain(`$\{VERSION}`);
+    expect(body).not.toContain("nsis_tauri_utils");
+    expect(body.indexOf("Quit")).toBeLessThan(body.indexOf("NIMBUS_MOVE_OFF_DATA_ROOT"));
+  });
+
+  test("the helper runs under 64-bit Windows PowerShell and stops the installer on refusal", () => {
+    const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
+    expect(body).toMatch(
+      /\$\{If\} \$\{RunningX64\}\s+StrCpy (\$\w+) "\$WINDIR\\Sysnative\\WindowsPowerShell\\v1\.0\\powershell\.exe"\s+\$\{Else\}\s+StrCpy \1 "\$SYSDIR\\WindowsPowerShell\\v1\.0\\powershell\.exe"\s+\$\{EndIf\}/,
+    );
+    const exec = /nsExec::ExecToStack '([^']+)'/.exec(body)?.[1];
+    expect(exec).toBeDefined();
+    expect(exec).toMatch(
+      /^"\$\w+" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "\$\{SCRIPT\}" -Phase \$\{PHASE\} \$\{EXTRA\} -InstallerVersion "\$\{VERSION\}" -InstDir "\$\w+"$/,
+    );
+    // A trailing backslash would escape -InstDir's closing quote.
+    expect(body).toMatch(/StrCpy \$\w+ \$INSTDIR\s/);
+    expect(body).toMatch(/\$\{If\} \$\w+ == "\\"\s+StrCpy (\$\w+) \1 -1/);
+    expect(body).toMatch(
+      /\$\{If\} \$\w+ == "3"\s+MessageBox MB_ICONSTOP "\$\w+" \/SD IDOK\s+SetErrorLevel 3\s+Abort/,
+    );
+    expect(body).toMatch(
+      /\$\{ElseIf\} \$\w+ != "0"\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+SetErrorLevel 2\s+Abort/,
+    );
+  });
+});
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
 describe("the Windows uninstaller forgets the first launch", () => {
   test("a non-update uninstall deletes the app's first-run marker", () => {

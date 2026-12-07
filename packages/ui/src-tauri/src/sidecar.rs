@@ -73,14 +73,29 @@ pub fn cli_env(p: &BundledPaths) -> [(&'static str, OsString); 2] {
     ]
 }
 
+/// Variables the spawned CLI must not inherit. `NIMBUS_DISTRIBUTION_CHANNEL` would override the
+/// bundle's `nimbus-channel` marker (found through `NIMBUS_SIDECAR_DIR`): an installer started
+/// from a shell that still carries the retired MSI's `msi` value must not make the app's gateway
+/// report the MSI channel.
+pub const CLI_ENV_REMOVED: [&str; 1] = ["NIMBUS_DISTRIBUTION_CHANNEL"];
+
+/// The environment both CLI builders give the child: the fixed `cli_env` values, minus
+/// `CLI_ENV_REMOVED`.
+fn apply_cli_env(cmd: &mut std::process::Command, p: &BundledPaths) {
+    for (k, v) in cli_env(p) {
+        cmd.env(k, v);
+    }
+    for k in CLI_ENV_REMOVED {
+        cmd.env_remove(k);
+    }
+}
+
 /// A timed-out CLI is killed on drop; the gateway it spawned is detached and
 /// survives.
 pub fn cli_command(p: &BundledPaths, verb: CliVerb) -> Command {
     let mut cmd = Command::new(&p.cli);
     cmd.args(cli_args(verb));
-    for (k, v) in cli_env(p) {
-        cmd.env(k, v);
-    }
+    apply_cli_env(cmd.as_std_mut(), p);
     cmd.kill_on_drop(true)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -97,9 +112,7 @@ pub fn cli_std_command(p: &BundledPaths, verb: CliVerb) -> std::process::Command
     use std::os::windows::process::CommandExt;
     let mut cmd = std::process::Command::new(&p.cli);
     cmd.args(cli_args(verb));
-    for (k, v) in cli_env(p) {
-        cmd.env(k, v);
-    }
+    apply_cli_env(&mut cmd, p);
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());

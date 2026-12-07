@@ -105,7 +105,7 @@ async fn cli_command_is_fully_fixed() {
         let args: Vec<_> = std_cmd.get_args().collect();
         assert_eq!(args, cli_args(verb));
         let envs: Vec<_> = std_cmd.get_envs().collect();
-        assert_eq!(envs.len(), 2);
+        assert_eq!(envs.len(), 3);
         for (k, v) in cli_env(&p) {
             assert!(
                 envs.iter()
@@ -126,7 +126,7 @@ fn cli_std_command_is_fully_fixed() {
         let args: Vec<_> = cmd.get_args().collect();
         assert_eq!(args, cli_args(verb));
         let envs: Vec<_> = cmd.get_envs().collect();
-        assert_eq!(envs.len(), 2);
+        assert_eq!(envs.len(), 3);
         for (k, v) in cli_env(&p) {
             assert!(
                 envs.iter()
@@ -134,5 +134,40 @@ fn cli_std_command_is_fully_fixed() {
                 "missing env {k}"
             );
         }
+    }
+}
+
+/// `get_envs()` yields a removed variable as `(key, None)`.
+fn assert_channel_dropped(cmd: &std::process::Command, p: &BundledPaths) {
+    let envs: Vec<_> = cmd.get_envs().collect();
+    assert!(
+        envs.iter()
+            .any(|(k, v)| *k == std::ffi::OsStr::new("NIMBUS_DISTRIBUTION_CHANNEL") && v.is_none()),
+        "NIMBUS_DISTRIBUTION_CHANNEL is not removed"
+    );
+    for (k, v) in cli_env(p) {
+        assert!(
+            envs.iter()
+                .any(|(ek, ev)| *ek == std::ffi::OsStr::new(k) && *ev == Some(v.as_os_str())),
+            "missing env {k}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn cli_command_drops_inherited_channel() {
+    let d = std::env::temp_dir();
+    let p = bundled_paths(&d, &d, Os::Windows);
+    for verb in [CliVerb::Start, CliVerb::Stop] {
+        assert_channel_dropped(cli_command(&p, verb).as_std(), &p);
+    }
+}
+
+#[test]
+fn cli_std_command_drops_inherited_channel() {
+    let d = std::env::temp_dir();
+    let p = bundled_paths(&d, &d, Os::Windows);
+    for verb in [CliVerb::Start, CliVerb::Stop] {
+        assert_channel_dropped(&cli_std_command(&p, verb), &p);
     }
 }
