@@ -4,6 +4,9 @@ mod gateway_endpoint;
 mod hitl_popup;
 mod ipc_proof;
 mod quick_query;
+// used by the supervisor (Phase 9 slice 2 task 2)
+#[allow(dead_code)]
+mod sidecar;
 mod tray;
 mod updater;
 
