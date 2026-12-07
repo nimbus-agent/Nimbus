@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmDirWithRetry } from "../../../test/helpers/rm-dir-with-retry.ts";
@@ -140,16 +140,25 @@ describe("a WAL-mode newer index with a leftover -wal", () => {
   const sha = (path: string): string =>
     createHash("sha256").update(readFileSync(path)).digest("hex");
 
-  /** WAL index at SCHEMA_VERSION + 1 whose last row lives only in `-wal`: the writer stays open. */
-  function makeLiveWalIndex(path: string): Database {
+  /**
+   * A WAL index at SCHEMA_VERSION + 1 whose last rows live ONLY in `-wal`, with NO live connection
+   * (a crashed gateway's leftover). Snapshot db + wal while the writer is open, close the writer
+   * (which checkpoints and deletes the -wal), then restore the snapshot.
+   */
+  function makeOrphanWalIndex(path: string): void {
     const writer = new Database(path);
     writer.run("PRAGMA journal_mode = WAL");
     writer.run("PRAGMA wal_autocheckpoint = 0");
     writer.run("CREATE TABLE marker (v TEXT)");
     writer.run("INSERT INTO marker VALUES ('kept')");
     writer.run(`PRAGMA user_version = ${String(LocalIndex.SCHEMA_VERSION + 1)}`);
+    const dbBytes = readFileSync(path);
+    const walBytes = readFileSync(`${path}-wal`);
+    writer.close();
+    for (const f of [path, `${path}-wal`, `${path}-shm`]) rmSync(f, { force: true });
+    writeFileSync(path, dbBytes);
+    writeFileSync(`${path}-wal`, walBytes);
     expect(existsSync(`${path}-wal`)).toBe(true);
-    return writer;
   }
 
   for (const [name, open] of [
@@ -162,24 +171,23 @@ describe("a WAL-mode newer index with a leftover -wal", () => {
   ] as const) {
     test(`${name} refuses without checkpointing the -wal into nimbus.db`, () => {
       const path = join(dir, "nimbus.db");
-      const writer = makeLiveWalIndex(path);
-      try {
-        const before = sha(path);
-        const err = caughtOf(() => open(dir));
-        expect(err).toBeInstanceOf(IndexSchemaNewerError);
-        expect(sha(path)).toBe(before);
-        expect(existsSync(`${path}-wal`)).toBe(true);
-        expect(existsSync(join(dir, "backups"))).toBe(false);
-        const version = (writer.query("PRAGMA user_version").get() as { user_version: number })
-          .user_version;
-        expect(version).toBe(LocalIndex.SCHEMA_VERSION + 1);
-        expect(writer.query("SELECT v FROM marker").get()).toEqual({ v: "kept" });
-        expect(
-          (writer.query("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode,
-        ).toBe("wal");
-      } finally {
-        writer.close();
-      }
+      makeOrphanWalIndex(path);
+      const before = [sha(path), sha(`${path}-wal`)];
+      const err = caughtOf(() => open(dir));
+      expect(err).toBeInstanceOf(IndexSchemaNewerError);
+      expect(existsSync(`${path}-wal`)).toBe(true);
+      expect([sha(path), sha(`${path}-wal`)]).toEqual(before);
+      expect(existsSync(join(dir, "backups"))).toBe(false);
+      // Only now open it again: the rows were in the leftover -wal and are intact.
+      const check = new Database(path, { readonly: true });
+      const version = (check.query("PRAGMA user_version").get() as { user_version: number })
+        .user_version;
+      expect(version).toBe(LocalIndex.SCHEMA_VERSION + 1);
+      expect(check.query("SELECT v FROM marker").get()).toEqual({ v: "kept" });
+      expect(
+        (check.query("PRAGMA journal_mode").get() as { journal_mode: string }).journal_mode,
+      ).toBe("wal");
+      check.close();
     });
   }
 
