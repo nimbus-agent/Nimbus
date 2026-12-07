@@ -1134,18 +1134,6 @@ mod tests {
     }
 }
 
-use tauri_plugin_shell::ShellExt;
-
-#[tauri::command]
-pub async fn shell_start_gateway(app: AppHandle) -> Result<(), String> {
-    app.shell()
-        .command("nimbus")
-        .args(["start"])
-        .spawn()
-        .map(|_child| ())
-        .map_err(|e| format!("Failed to launch nimbus: {e} (is it on PATH?)"))
-}
-
 #[tauri::command]
 pub async fn get_pending_hitl(state: State<'_, HitlInbox>) -> Result<Vec<PendingHitl>, String> {
     Ok(state.snapshot())

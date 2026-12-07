@@ -1,20 +1,38 @@
+mod autostart;
 mod bridge_proof;
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;
 mod ipc_proof;
 mod quick_query;
+mod sidecar;
+mod supervisor;
+mod supervisor_cli;
+mod supervisor_run;
 mod tray;
 mod updater;
+mod window_life;
 
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
-use tauri::Manager;
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use updater::ApplyTracker;
+use window_life::{
+    close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
+        // First, so a second launch hands over to the running app before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if should_show_on_second_instance(&argv) {
+                tray::focus_main(app);
+            }
+        }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -24,7 +42,8 @@ pub fn run() {
         .manage(ApplyTracker::new())
         .invoke_handler(tauri::generate_handler![
             gateway_bridge::rpc_call,
-            gateway_bridge::shell_start_gateway,
+            supervisor_run::supervisor_start,
+            supervisor_run::supervisor_state,
             gateway_bridge::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
@@ -32,7 +51,17 @@ pub fn run() {
             hitl_popup::close_hitl_popup,
             updater::updater_apply_started,
             updater::updater_apply_finished,
+            autostart::autostart_get,
+            autostart::autostart_set,
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if close_hides(window.label()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -43,6 +72,7 @@ pub fn run() {
             }
             tray::init_tray(app.handle())?;
             updater::install_listener(app.handle());
+            autostart::first_run(app.handle());
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
@@ -70,6 +100,15 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
+            // `main` starts hidden (tauri.conf.json); only a login launch leaves it that way.
+            // After the activation policy, so macOS shows it as an Accessory app.
+            if !is_hidden_launch(std::env::args()) {
+                tray::focus_main(app.handle());
+            }
+
+            // Before the bridge task, so the supervisor hears its first `connected`.
+            supervisor_run::spawn(app.handle());
+
             let handle = app.handle().clone();
             let state = handle.state::<BridgeState>();
             let bridge_for_task = state.inner().clone();
@@ -78,6 +117,37 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(on_run_event);
+}
+
+fn on_run_event(app: &AppHandle, event: RunEvent) {
+    match event {
+        // Sent without a code only when the last window was destroyed (`main` hides instead):
+        // stop the gateway first. `quit` ends in `app.exit(0)`, which arrives with a code and is
+        // let through.
+        RunEvent::ExitRequested { code, api, .. } if intercept_exit(code) => {
+            api.prevent_exit();
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { supervisor_run::quit(&app).await });
+        }
+        // An OS quit never sends ExitRequested: macOS Cmd+Q or logout (`applicationWillTerminate`)
+        // and a Windows session end (tao's `WM_ENDSESSION`, which then calls
+        // `std::process::exit`) arrive here directly. Stop the gateway, bounded, unless Quit
+        // already did or it is a newer gateway. A Linux logout that kills the app with a signal
+        // never reaches this.
+        RunEvent::Exit
+            if stop_on_exit(
+                supervisor_run::quit_started(),
+                supervisor_run::current_phase(app),
+            ) =>
+        {
+            supervisor_run::stop_on_exit_blocking(app);
+        }
+        // A macOS relaunch from Finder or Spotlight arrives here, not at single-instance.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => tray::focus_main(app),
+        _ => {}
+    }
 }

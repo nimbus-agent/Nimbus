@@ -31,6 +31,7 @@ import { ConnectorsPanel } from "./pages/settings/ConnectorsPanel";
 import { DataPanel } from "./pages/settings/DataPanel";
 import { ModelPanel } from "./pages/settings/ModelPanel";
 import { ProfilesPanel } from "./pages/settings/ProfilesPanel";
+import { StartupPanel } from "./pages/settings/StartupPanel";
 import { TelemetryPanel } from "./pages/settings/TelemetryPanel";
 import { UpdatesPanel } from "./pages/settings/UpdatesPanel";
 import { HitlStub } from "./pages/stubs/HitlStub";
@@ -80,6 +81,7 @@ const router = createBrowserRouter(
         <Route path="data" element={<DataPanel />} />
         <Route path="telemetry" element={<TelemetryPanel />} />
         <Route path="updates" element={<UpdatesPanel />} />
+        <Route path="startup" element={<StartupPanel />} />
       </Route>
       <Route path="marketplace" element={<Marketplace />} />
       <Route path="watchers" element={<Watchers />} />

@@ -66,10 +66,23 @@ describe("RootLayout", () => {
     expect(screen.getByText("child")).toBeTruthy();
   });
 
-  it("renders the offline banner when disconnected", () => {
+  it("renders the offline banner when disconnected", async () => {
     useNimbusStore.setState({ connectionState: "disconnected" });
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === "supervisor_state"
+        ? {
+            phase: "running",
+            logPath: null,
+            gatewayVersion: null,
+            appVersion: "12.3.0",
+            detail: null,
+          }
+        : [],
+    );
     renderWith();
-    expect(screen.getByText(/Gateway is not running/i)).toBeTruthy();
+    // Before the supervisor's first state the banner says it is starting.
+    expect(screen.getByText("Starting Nimbus…")).toBeTruthy();
+    expect(await screen.findByText(/Gateway is not running/i)).toBeTruthy();
     expect(screen.getByText("child")).toBeTruthy();
   });
 

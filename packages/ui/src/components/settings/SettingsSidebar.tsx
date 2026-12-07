@@ -14,6 +14,7 @@ const ENTRIES: ReadonlyArray<SettingsEntry> = [
   { to: "/settings/data", label: "Data" },
   { to: "/settings/telemetry", label: "Telemetry" },
   { to: "/settings/updates", label: "Updates" },
+  { to: "/settings/startup", label: "Startup" },
 ];
 
 export function SettingsSidebar(): ReactNode {

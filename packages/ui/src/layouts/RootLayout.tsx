@@ -3,7 +3,7 @@ import { emit } from "@tauri-apps/api/event";
 import { useCallback, useEffect } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { Sidebar } from "../components/chrome/Sidebar";
-import { GatewayOfflineBanner } from "../components/GatewayOfflineBanner";
+import { GatewayStatusBanner } from "../components/GatewayOfflineBanner";
 import { HotkeyFailedBanner } from "../components/HotkeyFailedBanner";
 import { UpdaterRestartChrome } from "../components/updater/UpdaterRestartChrome";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
@@ -115,7 +115,7 @@ export function RootLayout() {
 
   return (
     <div className="h-screen flex flex-col">
-      {offline && <GatewayOfflineBanner />}
+      <GatewayStatusBanner offline={offline} />
       <HotkeyFailedBanner />
       <UpdaterRestartChrome />
       <div className="flex flex-1 min-h-0">
