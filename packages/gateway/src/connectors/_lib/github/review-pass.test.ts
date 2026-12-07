@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
+import type { SyncContext } from "../../../sync/types.ts";
 import { createGithubSyncable } from "../../github-sync.ts";
 import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
 import {
@@ -200,6 +201,25 @@ describe("the GitHub review pass", () => {
     ];
     expect(covered).toEqual(Array.from({ length: 20 }, (_, i) => 25 - i));
     expect(reviewCalls()).toHaveLength(60);
+  });
+
+  test("a sync the owner forced runs the snapshot searches and the pass inside their interval", async () => {
+    const first = setup();
+    route([prHit(9)]);
+    const r1 = await createGithubSyncable(ENSURE_MCP).sync(first.ctx, cursor());
+    expect(reviewCalls()).toHaveLength(3);
+
+    // Inside the interval, a scheduled run skips both; a forced one (a new pull request, a reply
+    // the owner is waiting on) searches again and visits the pull request again.
+    h.calls = [];
+    route([prHit(9), prHit(10)]);
+    const forced = { ...first.ctx, forced: true } as SyncContext;
+    const r2 = await createGithubSyncable(ENSURE_MCP).sync(forced, r1.cursor);
+    expect(h.calls.filter((c) => c.url.includes("/search/issues")).length).toBeGreaterThan(0);
+    expect(reviewCalls()).toHaveLength(6);
+    expect(decodeNimbusJsonCursorObject(r2.cursor, PREFIX)?.["reviewsAt"]).not.toBe(
+      decodeNimbusJsonCursorObject(r1.cursor, PREFIX)?.["reviewsAt"],
+    );
   });
 
   test("the pass runs at most once per snapshot interval, independent of the snapshot searches' rate limit", async () => {
