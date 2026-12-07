@@ -13,7 +13,22 @@ import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import { missingVecTables } from "../index/vec-tables-heal.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 
-export function setupDb(dbPath: string): Database {
+/**
+ * The two sqlite-vec steps {@link setupDb} runs after the migrations. A parameter so a test can
+ * reach the arms the real extension never takes on a healthy runner: vec unavailable (the handle
+ * is still returned, without vector tables) and vec loaded but a table unrecoverable (refused).
+ */
+export interface SetupDbVecDeps {
+  readonly ensureVec: (db: Database, userVersion: number) => boolean;
+  readonly missingVec: (db: Database, userVersion: number) => string[];
+}
+
+const REAL_VEC_DEPS: SetupDbVecDeps = {
+  ensureVec: ensureSqliteVecForConnection,
+  missingVec: missingVecTables,
+};
+
+export function setupDb(dbPath: string, vec: SetupDbVecDeps = REAL_VEC_DEPS): Database {
   // A Worker is its own realm with its own `bun:sqlite`, so the main thread having installed a
   // full SQLite proves nothing here — and THIS is the connection that writes vectors. Must run
   // before the open below. No-op off darwin. See platform/sqlite-runtime.ts.
@@ -43,8 +58,8 @@ export function setupDb(dbPath: string): Database {
     dbPath,
   });
   const userVersion = readIndexedUserVersion(db);
-  const vecLoaded = ensureSqliteVecForConnection(db, userVersion);
-  const missingVec = vecLoaded ? missingVecTables(db, userVersion) : [];
+  const vecLoaded = vec.ensureVec(db, userVersion);
+  const missingVec = vecLoaded ? vec.missingVec(db, userVersion) : [];
   if (missingVec.length > 0) {
     db.close();
     throw new Error(
