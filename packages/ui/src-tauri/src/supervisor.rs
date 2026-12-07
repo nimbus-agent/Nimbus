@@ -1,0 +1,345 @@
+//! The desktop supervisor's restart and version policy: a pure state machine with no Tauri or
+//! tokio types. `supervisor_run.rs` feeds it events and carries out the actions it returns.
+//!
+//! The generation rule: `gen` names the current attempt and every action carries it. It moves on
+//! Boot, OwnerStart, Quit, each new restart cycle and each replacement. An event that carries any
+//! other `gen` is stale and changes nothing, so a superseded backoff, start, timeout or version
+//! reply is harmless.
+
+use std::cmp::Ordering;
+use std::time::Duration;
+
+use serde::Serialize;
+
+/// The delay before the 1st and the 2nd restart after a failed start.
+pub const BACKOFF: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(5)];
+/// The failed start that makes the state `failed`.
+pub const MAX_FAILED_STARTS: u32 = 3;
+/// A successful `nimbus start` not followed by `connected` within this counts as a failure.
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    Starting,
+    Checking,
+    Running,
+    Failed,
+    NewerGateway,
+    Stopping,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Boot,
+    Connected,
+    Disconnected,
+    StartFinished {
+        gen: u64,
+        ok: bool,
+        log_path: Option<String>,
+        detail: Option<String>,
+    },
+    ConnectTimeout {
+        gen: u64,
+    },
+    VersionChecked {
+        gen: u64,
+        result: Result<String, String>,
+    },
+    StopFinished {
+        gen: u64,
+    },
+    OwnerStart,
+    Quit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    RunStart { gen: u64, after: Duration },
+    RunStop { gen: u64 },
+    CheckVersion { gen: u64 },
+    ArmConnectTimeout { gen: u64, after: Duration },
+    Exit,
+    None,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct StateSnapshot {
+    pub phase: Phase,
+    pub log_path: Option<String>,
+    pub gateway_version: Option<String>,
+    pub app_version: String,
+    pub detail: Option<String>,
+}
+
+pub struct Policy {
+    phase: Phase,
+    gen: u64,
+    failures: u32,
+    /// An older gateway is being stopped so the bundled one can start.
+    replacing: bool,
+    log_path: Option<String>,
+    detail: Option<String>,
+    gateway_version: Option<String>,
+    app_version: String,
+}
+
+const CONNECT_TIMEOUT_DETAIL: &str = "nimbus start succeeded, but the gateway did not connect";
+
+impl Policy {
+    pub fn new(app_version: &str) -> Self {
+        Self {
+            phase: Phase::Starting,
+            gen: 0,
+            failures: 0,
+            replacing: false,
+            log_path: None,
+            detail: None,
+            gateway_version: None,
+            app_version: app_version.to_string(),
+        }
+    }
+
+    /// The current generation, mirrored by the runner for its after-lock check.
+    pub fn gen(&self) -> u64 {
+        self.gen
+    }
+
+    pub fn snapshot(&self) -> StateSnapshot {
+        StateSnapshot {
+            phase: self.phase,
+            log_path: self.log_path.clone(),
+            gateway_version: self.gateway_version.clone(),
+            app_version: self.app_version.clone(),
+            detail: self.detail.clone(),
+        }
+    }
+
+    pub fn on(&mut self, e: Event) -> Action {
+        match e {
+            Event::Boot => self.start_now(),
+            Event::StartFinished {
+                gen,
+                ok,
+                log_path,
+                detail,
+            } => self.on_start_finished(gen, ok, log_path, detail),
+            Event::ConnectTimeout { gen } => {
+                if gen != self.gen || self.phase != Phase::Starting {
+                    return Action::None;
+                }
+                self.record_failure(None, Some(CONNECT_TIMEOUT_DETAIL.to_string()))
+            }
+            Event::Connected => self.on_connected(),
+            Event::VersionChecked { gen, result } => self.on_version(gen, result),
+            Event::Disconnected => self.on_disconnected(),
+            Event::StopFinished { gen } => self.on_stop_finished(gen),
+            Event::OwnerStart => {
+                if self.phase == Phase::Stopping {
+                    return Action::None;
+                }
+                self.failures = 0;
+                self.replacing = false;
+                self.start_now()
+            }
+            Event::Quit => {
+                if self.phase == Phase::Stopping {
+                    return Action::None;
+                }
+                self.replacing = false;
+                self.gen += 1;
+                self.phase = Phase::Stopping;
+                Action::RunStop { gen: self.gen }
+            }
+        }
+    }
+
+    /// A new attempt that starts at once (Boot, OwnerStart).
+    fn start_now(&mut self) -> Action {
+        self.gen += 1;
+        self.phase = Phase::Starting;
+        self.log_path = None;
+        self.detail = None;
+        Action::RunStart {
+            gen: self.gen,
+            after: Duration::ZERO,
+        }
+    }
+
+    fn on_start_finished(
+        &mut self,
+        gen: u64,
+        ok: bool,
+        log_path: Option<String>,
+        detail: Option<String>,
+    ) -> Action {
+        // In any phase but Starting the bridge already connected (for example to a reused
+        // gateway before the start command returned): nothing to wait for.
+        if gen != self.gen || self.phase != Phase::Starting {
+            return Action::None;
+        }
+        if ok {
+            if log_path.is_some() {
+                self.log_path = log_path;
+            }
+            return Action::ArmConnectTimeout {
+                gen: self.gen,
+                after: CONNECT_TIMEOUT,
+            };
+        }
+        self.record_failure(log_path, detail)
+    }
+
+    fn record_failure(&mut self, log_path: Option<String>, detail: Option<String>) -> Action {
+        self.failures += 1;
+        if log_path.is_some() {
+            self.log_path = log_path;
+        }
+        self.detail = detail;
+        if self.failures < MAX_FAILED_STARTS {
+            let idx = (self.failures - 1) as usize;
+            let after = BACKOFF[idx.min(BACKOFF.len() - 1)];
+            return Action::RunStart {
+                gen: self.gen,
+                after,
+            };
+        }
+        self.phase = Phase::Failed;
+        Action::None
+    }
+
+    fn on_connected(&mut self) -> Action {
+        if self.replacing {
+            return Action::None;
+        }
+        match self.phase {
+            Phase::Starting | Phase::Failed | Phase::Running => {
+                self.failures = 0;
+                self.gen += 1;
+                self.phase = Phase::Checking;
+                self.detail = None;
+                Action::CheckVersion { gen: self.gen }
+            }
+            Phase::Checking | Phase::NewerGateway | Phase::Stopping => Action::None,
+        }
+    }
+
+    fn on_version(&mut self, gen: u64, result: Result<String, String>) -> Action {
+        if gen != self.gen || self.phase != Phase::Checking {
+            return Action::None;
+        }
+        let version = match result {
+            Ok(v) => v,
+            Err(reason) => {
+                log::warn!("supervisor: diag.getVersion failed ({reason}); treating as running");
+                self.phase = Phase::Running;
+                return Action::None;
+            }
+        };
+        let order = compare_versions(&version, &self.app_version);
+        self.gateway_version = Some(version);
+        match order {
+            Some(Ordering::Less) => {
+                self.replacing = true;
+                self.gen += 1;
+                self.phase = Phase::Starting;
+                Action::RunStop { gen: self.gen }
+            }
+            Some(Ordering::Greater) => {
+                self.phase = Phase::NewerGateway;
+                Action::None
+            }
+            Some(Ordering::Equal) => {
+                self.phase = Phase::Running;
+                Action::None
+            }
+            None => {
+                log::warn!(
+                    "supervisor: cannot compare gateway version {:?} with app version {:?}",
+                    self.gateway_version,
+                    self.app_version
+                );
+                self.phase = Phase::Running;
+                Action::None
+            }
+        }
+    }
+
+    fn on_disconnected(&mut self) -> Action {
+        if self.replacing {
+            return Action::None;
+        }
+        match self.phase {
+            Phase::Running | Phase::Checking | Phase::NewerGateway => {
+                self.gen += 1;
+                self.phase = Phase::Starting;
+                Action::RunStart {
+                    gen: self.gen,
+                    after: BACKOFF[0],
+                }
+            }
+            Phase::Starting | Phase::Failed | Phase::Stopping => Action::None,
+        }
+    }
+
+    fn on_stop_finished(&mut self, gen: u64) -> Action {
+        if gen != self.gen {
+            return Action::None;
+        }
+        if self.phase == Phase::Stopping {
+            return Action::Exit;
+        }
+        if self.replacing {
+            self.replacing = false;
+            self.phase = Phase::Starting;
+            return Action::RunStart {
+                gen: self.gen,
+                after: Duration::ZERO,
+            };
+        }
+        Action::None
+    }
+}
+
+/// The runner's after-lock check: a start whose `gen` is no longer current must not spawn.
+pub fn still_current(current: u64, gen: u64) -> bool {
+    current == gen
+}
+
+fn major_minor_patch(v: &str) -> Option<(u64, u64, u64)> {
+    let core = v.trim().split(['-', '+']).next()?;
+    let mut parts = core.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+/// Compares `major.minor.patch` only (pre-release and build suffixes are ignored). `None` when
+/// either side cannot be parsed.
+pub fn compare_versions(gateway: &str, app: &str) -> Option<Ordering> {
+    Some(major_minor_patch(gateway)?.cmp(&major_minor_patch(app)?))
+}
+
+/// The path from the last `Log:` line of `nimbus start`'s output. A failed start deletes
+/// `gateway.json` but still prints this line.
+pub fn log_path_from_output(out: &str) -> Option<String> {
+    out.lines()
+        .filter_map(|line| line.trim_start().strip_prefix("Log:"))
+        .map(str::trim)
+        .rfind(|p| !p.is_empty())
+        .map(str::to_string)
+}
+
+#[cfg(test)]
+#[path = "supervisor_tests.rs"]
+mod tests;
+
+#[cfg(test)]
+#[path = "supervisor_owner_tests.rs"]
+mod owner_tests;

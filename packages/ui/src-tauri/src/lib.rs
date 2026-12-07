@@ -4,9 +4,9 @@ mod gateway_endpoint;
 mod hitl_popup;
 mod ipc_proof;
 mod quick_query;
-// used by the supervisor (Phase 9 slice 2 task 2)
-#[allow(dead_code)]
 mod sidecar;
+mod supervisor;
+mod supervisor_run;
 mod tray;
 mod updater;
 
@@ -17,7 +17,6 @@ use updater::ApplyTracker;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -27,7 +26,8 @@ pub fn run() {
         .manage(ApplyTracker::new())
         .invoke_handler(tauri::generate_handler![
             gateway_bridge::rpc_call,
-            gateway_bridge::shell_start_gateway,
+            supervisor_run::supervisor_start,
+            supervisor_run::supervisor_state,
             gateway_bridge::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
@@ -72,6 +72,9 @@ pub fn run() {
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // Before the bridge task, so the supervisor hears its first `connected`.
+            supervisor_run::spawn(app.handle());
 
             let handle = app.handle().clone();
             let state = handle.state::<BridgeState>();
