@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796621511335,
+  "lastUpdate": 1796666958179,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d1dfd2ca27d7acef45e0a05961a2156c508dc136",
-          "message": "ci: stop PR comments from cancelling the CLA check of a new commit (#1683)\n\n## Summary\n\n#1679 sat BLOCKED for almost seven hours with every check it showed\ngreen. Its head commit had no `cla` result, and `cla` is one of the ten\nrequired checks: the CLA run for that commit was cancelled before it\nstarted.\n\nEvery comment on a PR starts the CLA workflow, and the job's `if:` skips\nall but the sign and `recheck` comments. But a run joins the\nworkflow-level concurrency group, `cla-<PR number>`, when it is created,\nbefore that `if:` is read, and GitHub cancels a group's pending run\nwhenever a newer one joins. On #1679:\n\n- 21:22:58 UTC: the CLA job for the previous push was created. It waited\n5½ minutes for a runner during that evening's burst on the Free plan,\nthen ran for 7 seconds.\n- 21:26:38: the run for the new head commit was queued behind it,\npending.\n- 21:28:21: a reply on the PR started a comment run, which evicted the\npending run. The comment run's job was then skipped, so nothing ever\nreported on the head commit.\n\nRe-running the cancelled run unblocked #1679. This PR fixes the cause: a\nrun the job's `if:` will skip now gets a group of its own,\n`cla-skipped-<run id>`, so it can neither wait behind a real run nor\nevict one. Runs that do work still share the per-PR group as before:\nevery `pull_request_target` run, and sign or `recheck` comments on a PR.\n\nThe group repeats the job's condition. The new\n`scripts/ci/cla-concurrency.test.ts` fails if the two copies stop\naccepting the same comments.\n\nIt is rare: 1 of 344 `pull_request_target` runs in the last 30 days. The\nTeam plan shortens the queue wait that opened the window, but does not\nclose it.\n\n## Related Issue\n\nNone. Found while checking why #1679 stayed blocked.\n\n## Type of Change\n\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes, Biome format + lint\n- [x] All existing tests pass: `bun test scripts/ci` plus the CLA and\nactions-allowlist audits, 314 pass\n- [x] New behaviour is covered by tests: `cla-concurrency.test.ts`, 3\ntests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction: only CI files change\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage\n\n- [x] Only a workflow and a test change; `scripts/` is outside the\ncoverage floor.\n\n## Testing\n\n- `bun test scripts/ci/cla-concurrency.test.ts`: 3 pass. Red-proved\ntwice: with the old group restored, all 3 fail; with an extra phrase\nadded to the group's list only, the phrase test fails.\n- Parsed with js-yaml, the folded `group:` is a single line.\n- `bun run preflight:fast` passed, including `audit:workflow-lint` and\n`audit:action-sha-pins`.\n\n## Notes for Reviewers\n\n- **This PR cannot prove itself.** `pull_request_target` and\n`issue_comment` runs use the workflow from `main`, so this PR's own CLA\ncheck still runs under the old group. The fix applies to PRs pushed\nafter it merges.\n- **Why not job-level concurrency**, which would not need the condition\ntwice: GitHub's docs do not say whether a job skipped by its `if:` still\njoins a job-level group. A group of its own is correct whatever the\nanswer is.\n- The six other repos that `audit:cla-coverage` covers carry the same\n`cla.yml` and the same flaw. This changes only this repo's copy.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated the CLA check workflow so runs that do not meet its execution\nconditions no longer replace pending qualifying runs. This keeps\nrelevant CLA checks from being displaced by unrelated workflow runs.\n* Added automated checks to verify that workflow grouping and execution\nconditions stay aligned.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-17T08:36:34+03:00",
-          "tree_id": "0e68bbb9173424979099c2efdf588a7452b35882",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d1dfd2ca27d7acef45e0a05961a2156c508dc136"
-        },
-        "date": 1792216050301,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.77294649999783,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.97384790000285,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.45490415000458,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b186399fe8fc57e0a1723b864cc14dde93c93cc4",
+          "message": "feat(desktop): supervise the bundled gateway from the tray, start at login, and drop the PATH spawn (Phase 9 slice 2) (#2333)\n\nPhase 9 slice 2 (Desktop Distribution): the desktop app now owns its\ngateway and lives in the tray from login.\n\n## What changes\n\n**Supervisor** (`packages/ui/src-tauri/src/supervisor*.rs`,\n`sidecar.rs`)\n- The app starts the bundled gateway through the bundled CLI, `nimbus\nstart --no-wizard`. It uses absolute paths and a fixed argument list,\nsets `NIMBUS_GATEWAY_EXECUTABLE` and `NIMBUS_SIDECAR_DIR`, and adds\n`CREATE_NO_WINDOW` on Windows.\n- Restarts use backoff: 1 s, then 5 s. After three failures without 60 s\nof stable running between them, the app shows a failed state with the\nlog path.\n- A start that never connects times out after 15 s.\n- On connect it calls `diag.getVersion`:\n- An older gateway is stopped and the bundled one started, at most once\nper owner action.\n- A newer gateway is left running, with a banner. If that newer gateway\nexits, the app does not start its older one.\n- A pure policy with a generation counter makes stale backoffs, starts\nand replies harmless. CLI commands are serialised, and a start re-checks\nits generation once it holds the lock, so nothing starts a gateway after\nQuit.\n- The app reads the CLI's output with a bounded grace period once the\nCLI exits, so a gateway that inherits the CLI's pipes cannot hang a\nstart.\n\n**Window and tray** (`window_life.rs`, `tray.rs`, `lib.rs`)\n- Window behaviour:\n  - A `--hidden` launch from login creates no visible window.\n  - Closing the main window hides it.\n- The app is single-instance, and on macOS a relaunch from Finder\narrives as `RunEvent::Reopen`.\n- Tray:\n- The first menu item is a status line, and the icon goes red when the\ngateway has failed.\n  - **Quit Nimbus** stops the gateway, then exits.\n  - On Windows a left click opens the dashboard.\n- When the app terminates any other way (an OS quit, a session end), it\nruns a bounded `nimbus stop` (5 s), except for a newer gateway it does\nnot own.\n\n**Start at login** (`autostart.rs`, Settings → Startup)\n- `tauri-plugin-autostart` (macOS LaunchAgent) is turned on at first run\nand launches with `--hidden`.\n- Settings → Startup has a toggle that reads the OS state directly, and\nthe Welcome page mentions it.\n- Dev builds never register a login item.\n- The Windows uninstaller deletes the first-run marker.\n\n**Removed: the PATH spawn.** `shell_start_gateway`, every `shell:*`\ncapability and `tauri-plugin-shell` are gone. The renderer starts the\ngateway only through the `supervisor_start` app command.\n\n**Dependencies**\n- Added `tauri-plugin-single-instance` and `tauri-plugin-autostart`.\n- Added tokio's `process` feature.\n- Bumped `serde_json` to 1.0.157 (RUSTSEC-2026-0649/0650).\n- `deny.toml` ignores RUSTSEC-2026-0370/0371/0372: unmaintained\nzvariant/zbus crates that the single-instance plugin pulls in on Linux.\n- `bun.lock` workspace versions are refreshed to 12.3.0, a slice-1\nleftover.\n\n**Docs:** `docs/architecture.md`, `docs/roadmap.md`, `docs/CHANGELOG.md`\nand `docs/release/manual-smoke-desktop.md` (§1.5b).\n\n## Stated bounds\n- A terminal `nimbus stop` in a desktop install is followed by a\nrestart. The app owns the gateway, and **Quit Nimbus** is the way to\nstop it.\n- On Linux, GNOME/AppIndicator opens the tray menu on a left click, so\n*Open Dashboard* stays the first item. After a Linux logout the gateway\nmay outlive the session if logind keeps user processes.\n- A bridge disconnect counts toward the restart limit.\n- On macOS and Linux a reinstall keeps the first-run marker. Uninstall\nis slice 3.\n- On Windows a reinstall, or a manual upgrade through the installer,\ncounts as an uninstall and turns start-at-login back on. Only a\n`/UPDATE` run (the self-updater, slice 4) keeps the owner's choice.\n- An OS quit that arrives while a gateway start's CLI is already running\ncan leave that gateway up. The exit stop never runs once the running\ngateway is known to be newer.\n- The macOS-only code is compiled first by `release-desktop.yml`.\nNothing has run in a real desktop session yet; slice 6 is the manual\nsmoke pass.\n\n## Verification\n- `cargo test --all-features`: 216 pass. Clippy with `-D warnings`, `fmt\n--check` and `cargo deny check` are clean.\n- vitest: 1437 pass.\n- `typecheck`, `typecheck:tests` (0 new), `audit:doc-refs`,\n`audit:status-drift`, `audit:file-size` and `preflight:fast` all pass.\n- Review: each of the 5 tasks was reviewed on spec and quality, and\nevery finding was fixed, minors included. A whole-branch review\nfollowed, with one fix wave and a scoped re-review. The plan was\napproved by an independent reviewer (Antigravity, round 3).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGpCJ5Jr3CnDM34Ygx\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop startup now manages the bundled gateway, retries failed\nstarts, and reports gateway status and recovery options.\n* Nimbus can run in the system tray, hide when its window is closed, and\nfocus an existing window when launched again.\n* Added a Startup setting to control whether Nimbus starts at login;\nfirst launch enables this by default.\n* The app now starts hidden and provides clearer tray status and quit\nbehavior.\n\n* **Bug Fixes**\n* Gateway shutdown is handled when quitting or when the operating system\nends the session.\n* Older gateways are replaced when appropriate; newer gateways are left\nrunning.\n\n* **Documentation**\n* Updated desktop lifecycle guidance, release notes, and manual\nsmoke-check instructions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-07T18:00:07Z",
+          "tree_id": "a30512c5c38c69d03072b667764f587b829f5d3c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b186399fe8fc57e0a1723b864cc14dde93c93cc4"
+        },
+        "date": 1796666953676,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 194.10251574999873,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.8582070000015,
             "unit": "ms"
           }
         ]
