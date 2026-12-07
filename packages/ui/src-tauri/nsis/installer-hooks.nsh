@@ -48,8 +48,11 @@ FunctionEnd
 ; An uninstall forgets the first launch, so a reinstall turns start-at-login on again (Tauri's
 ; uninstaller has just removed the login item). The marker is the app's
 ; app_config_dir()\desktop-first-run (src/autostart.rs), and app_config_dir on Windows is
-; %APPDATA%\<identifier> (tauri.conf.json). An update (/UPDATE) keeps it, as Tauri keeps the
-; login item, so an owner's "off" survives updates.
+; %APPDATA%\<identifier> (tauri.conf.json). A reinstall, or a manual upgrade through the
+; installer (its "uninstall before installing" page runs this uninstaller without /UPDATE),
+; counts as an uninstall: Tauri removes the login item and this resets start-at-login to on at
+; the next launch, undoing an owner's "off". Only a /UPDATE run (the self-updater, slice 4)
+; keeps the marker and the login item, so the owner's choice survives only that.
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     SetShellVarContext current

@@ -147,6 +147,14 @@ fn still_current_compares_generations() {
 }
 
 #[test]
+fn no_start_runs_once_a_quit_has_begun() {
+    assert!(should_run_start(4, 4, false));
+    assert!(!should_run_start(4, 4, true));
+    assert!(!should_run_start(5, 4, false));
+    assert!(!should_run_start(5, 4, true));
+}
+
+#[test]
 fn compare_versions_uses_major_minor_patch_only() {
     assert_eq!(compare_versions("12.3.0", "12.10.0"), Some(Ordering::Less));
     assert_eq!(

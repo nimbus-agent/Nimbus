@@ -374,6 +374,12 @@ pub fn still_current(current: u64, gen: u64) -> bool {
     current == gen
 }
 
+/// The runner's after-lock check for a start: it must still be current, and no quit (Quit
+/// Nimbus, or the stop that runs when the OS ends the app) may have begun.
+pub fn should_run_start(current: u64, gen: u64, quitting: bool) -> bool {
+    !quitting && still_current(current, gen)
+}
+
 fn major_minor_patch(v: &str) -> Option<(u64, u64, u64)> {
     let core = v.trim().split(['-', '+']).next()?;
     let mut parts = core.split('.');

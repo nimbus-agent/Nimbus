@@ -18,7 +18,8 @@ use crate::sidecar::{
     bundled_paths, check_present, cli_command, cli_std_command, BundledPaths, CliVerb,
 };
 use crate::supervisor::{
-    log_path_from_output, still_current, Action, Event, Phase, Policy, StateSnapshot,
+    log_path_from_output, should_run_start, still_current, Action, Event, Phase, Policy,
+    StateSnapshot,
 };
 use crate::supervisor_cli::{run_bounded_blocking, run_child, CliRun};
 
@@ -135,8 +136,11 @@ pub fn current_phase(app: &AppHandle) -> Option<Phase> {
 
 /// The app is terminating without Quit (macOS `applicationWillTerminate`, for one): runs the
 /// bundled `nimbus stop` synchronously, for at most `EXIT_STOP_LIMIT`, then kills it. Blocks
-/// the calling (main) thread; there is no runtime left to await on.
+/// the calling (main) thread; there is no runtime left to await on. The quit flag is set first,
+/// so no start that has yet to take the CLI lock begins; a start whose CLI is already running
+/// can still leave its gateway up (a stated bound).
 pub fn stop_on_exit_blocking(app: &AppHandle) {
+    QUITTING.store(true, Ordering::SeqCst);
     let paths = match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
         Ok(p) => p,
         Err(e) => {
@@ -282,8 +286,13 @@ async fn run_cli(app: &AppHandle, verb: CliVerb, limit: Duration) -> CliRun {
 
 async fn run_start(ctx: Ctx, gen: u64) {
     let guard = ctx.cli_lock.lock().await;
-    // A Quit or a newer attempt superseded this start while it waited for the lock.
-    if !still_current(ctx.gen.load(Ordering::SeqCst), gen) {
+    // A Quit, the OS ending the app (`stop_on_exit_blocking`) or a newer attempt superseded this
+    // start while it waited for the lock.
+    if !should_run_start(
+        ctx.gen.load(Ordering::SeqCst),
+        gen,
+        QUITTING.load(Ordering::SeqCst),
+    ) {
         return;
     }
     let run = run_cli(&ctx.app, CliVerb::Start, START_TIMEOUT).await;

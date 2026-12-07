@@ -81,7 +81,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] Launching a second instance focuses the first (macOS: relaunching the app shows the window).
 - [ ] **Quit Nimbus** stops the gateway, then exits.
 - [ ] macOS: Cmd+Q, and a logout, stop the gateway (a bounded 5 s `nimbus stop`) before the app exits. Windows: a sign-out or shutdown runs the same stop within the time Windows allows; otherwise the gateway ends with the session. Linux: a logout may leave the gateway running if logind keeps user processes (`KillUserProcesses=no`), a stated bound.
-- [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: uninstall (not an update) and reinstall, and start-at-login is on again.
+- [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: turn it off, then uninstall and reinstall (or run a newer installer by hand, which uninstalls first): start-at-login is on again (a stated bound; only the self-updater's `/UPDATE` run keeps "off").
 
 ### 1.6 IPC method allowlist
 
