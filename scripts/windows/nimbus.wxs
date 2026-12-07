@@ -17,6 +17,8 @@
 
     <!-- The desktop app (Tauri NSIS) already ships the CLI and gateway; refuse to install a second -->
     <!-- copy over it. Its per-user ARP key is named "Nimbus"; this MSI's own is keyed by ProductCode. -->
+    <!-- The Launch condition also refuses an MSI-to-MSI major upgrade on a machine that has since -->
+    <!-- gained the desktop app, on purpose: the desktop app owns the CLI. -->
     <Property Id="NIMBUSDESKTOP">
       <RegistrySearch Id="NimbusDesktopArp" Bitness="always64" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus" Name="UninstallString" Type="raw" />
     </Property>

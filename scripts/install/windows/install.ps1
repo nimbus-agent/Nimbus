@@ -633,6 +633,12 @@ if ($Local -and $FromRelease) {
 # `.\install.ps1 -FromRelease 2.3.0` would silently install 2.2.0 instead.
 $NeedFetch = $FromRelease -or ((-not $HaveLocal) -and (-not $Local))
 
+# The desktop app already includes the CLI: refuse on every path (dry run, fetch, local) before
+# anything is downloaded, prompted for, stopped or swapped.
+if (Test-NimbusDesktopInstalled) {
+  throw "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+}
+
 # -DryRun must "print planned actions and exit" -- touching nothing,
 # including the network. Handle the remote-fetch case here, before
 # Get-NimbusRelease (which downloads, verifies, and extracts) ever runs.
@@ -726,10 +732,6 @@ try {
   if (-not $Yes) {
     $answer = Read-Host "Continue? [y/N]"
     if ($answer -notmatch '^(y|yes)$') { Write-Host "Aborted."; exit 1 }
-  }
-
-  if (Test-NimbusDesktopInstalled) {
-    throw "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
   }
 
   if (-not (Test-Path $InstallDir)) {

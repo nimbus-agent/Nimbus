@@ -26,6 +26,11 @@ test("install.ps1 refuses to install over the desktop app, before it stops or sw
   expect(check).toBeLessThan(src.indexOf("New-Item -ItemType Directory -Path $InstallDir"));
   expect(check).toBeLessThan(src.indexOf("$stopResult = Stop-NimbusForInstall"));
   expect(check).toBeLessThan(src.indexOf("Install-NimbusFilesAtomic -InstallDir"));
+  // Every path refuses first: dry runs, the prompt and the download included.
+  expect(check).toBeLessThan(src.indexOf("if ($DryRun -and $NeedFetch)"));
+  expect(check).toBeLessThan(src.indexOf('Read-Host "Continue?'));
+  expect(check).toBeLessThan(src.indexOf("Get-NimbusRelease -Version $FromRelease"));
+  expect(check).toBeGreaterThan(src.indexOf("$NeedFetch = "));
   expect(src).toMatch(/if \(Test-NimbusDesktopInstalled\) \{\s*throw "/);
 });
 
