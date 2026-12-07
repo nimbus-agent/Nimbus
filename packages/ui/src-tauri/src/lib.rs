@@ -1,3 +1,4 @@
+mod autostart;
 mod bridge_proof;
 mod gateway_bridge;
 mod gateway_endpoint;
@@ -26,6 +27,10 @@ pub fn run() {
                 tray::focus_main(app);
             }
         }))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -44,6 +49,8 @@ pub fn run() {
             hitl_popup::close_hitl_popup,
             updater::updater_apply_started,
             updater::updater_apply_finished,
+            autostart::autostart_get,
+            autostart::autostart_set,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -63,6 +70,7 @@ pub fn run() {
             }
             tray::init_tray(app.handle())?;
             updater::install_listener(app.handle());
+            autostart::first_run(app.handle());
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
