@@ -1,6 +1,6 @@
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are GitHub Actions `${{ }}` expressions read from the workflows, not JS templates.
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -142,7 +142,6 @@ function workflow(name: string): { text: string; doc: Workflow } {
 
 const smoke = workflow("desktop-windows-upgrade-smoke.yml");
 const desktop = workflow("release-desktop.yml");
-const release = workflow("release.yml");
 const SMOKE_RUN = "./scripts/desktop/windows-upgrade-smoke.ps1";
 
 describe("desktop-windows-upgrade-smoke.yml", () => {
@@ -210,9 +209,9 @@ describe("desktop-windows-upgrade-smoke.yml", () => {
     for (const c of scriptCalls) expect(c).toContain("--repo $env:GITHUB_REPOSITORY");
   });
 
-  test("pins every action to a SHA release.yml already uses", () => {
+  test("pins every action to a SHA release-desktop.yml already uses", () => {
     const pinned = new Set(
-      [...release.text.matchAll(/uses:\s*(\S+@[0-9a-f]{40})/g)].map((m) => m[1]),
+      [...desktop.text.matchAll(/uses:\s*(\S+@[0-9a-f]{40})/g)].map((m) => m[1]),
     );
     const used = [...smoke.text.matchAll(/uses:\s*(\S+)/g)]
       .map((m) => m[1] ?? "")
@@ -231,7 +230,11 @@ describe("release-desktop.yml runs the same smoke on its Windows leg", () => {
     expect(check).toBeGreaterThanOrEqual(0);
     expect(run).toBe(check + 1);
     const s = steps[run];
-    expect(s?.if).toBe("runner.os == 'Windows'");
+    // A rebuild of a tag cut before slice 3b has no smoke script (and no helper): skipped.
+    expect(s?.if).toBe(
+      "runner.os == 'Windows' && hashFiles('scripts/desktop/windows-upgrade-smoke.ps1') != ''",
+    );
+    expect(existsSync(SCRIPT)).toBe(true);
     expect(s?.shell).toBe("powershell");
     expect(s?.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
     // The job env's TAG is the resolved tag: its own MSI, never a newer one.

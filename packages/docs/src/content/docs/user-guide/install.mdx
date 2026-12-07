@@ -122,7 +122,7 @@ nimbus --version
 ```
 
 Prefer a packaged install? `nimbus-headless-windows-x64.msi` is on the same
-release page (that one does require administrator).
+release page. It installs per-user too and needs no administrator.
 
 **SmartScreen note:** Windows may show an "unrecognised app" warning. Click
 **More info → Run anyway**.
@@ -237,7 +237,8 @@ same MSI) or deletes `install.ps1`'s files from
 `%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instead. Your data and
 configuration stay where they are; open a new terminal so `nimbus` is the
 desktop's copy. If the headless install is newer than the desktop installer,
-it refuses and changes nothing. A scoop install is not removed and its entry
+it refuses and changes nothing. A scoop install is not removed, and the
+installer may not stop its gateway, so run `nimbus stop` first; its entry
 stays first on your PATH, so run `scoop uninstall nimbus` to use the desktop's
 `nimbus`.
 

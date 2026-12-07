@@ -53,8 +53,9 @@ the desktop's folder, `%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instea
 and configuration (`%LOCALAPPDATA%\Nimbus`, `%APPDATA%\Nimbus`) stay where they are. Open a new
 terminal afterwards so `nimbus` is the desktop's copy. If the headless install is newer than the
 desktop installer, the installer refuses and changes nothing; install a desktop version at least as
-new. A scoop install is not removed: its shims entry comes first on your PATH, so run
-`scoop uninstall nimbus` if you want the desktop's `nimbus`.
+new. A scoop install is not removed, and the installer may not stop its gateway (it never
+force-stops one it did not install), so run `nimbus stop` first. Its shims entry comes first on
+your PATH, so run `scoop uninstall nimbus` if you want the desktop's `nimbus`.
 
 The other direction is refused: while the desktop app is installed, the headless MSI and
 `install.ps1` stop with "The Nimbus desktop app is installed and already includes the nimbus CLI"

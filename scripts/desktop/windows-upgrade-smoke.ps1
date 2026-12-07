@@ -17,7 +17,9 @@
 #   1. install the tag's MSI per-user;  2. start its gateway, write a data sentinel;
 #   3. install the desktop app silently: the MSI is gone, PATH and channel are the desktop's, data
 #      survives;  4. reinstall the same version: one PATH entry;  5. uninstall: PATH entry gone,
-#      nothing running, data survives;  6. a headless install reporting 99.0.0 is refused.
+#      nothing running, data survives;  6. the same over an install.ps1 layout (bin\ files and
+#      PATH entry gone, one desktop entry), then uninstall;  7. a headless install reporting
+#      99.0.0 is refused and nothing changes.
 #
 # Windows PowerShell 5.1 compatible. The helper (packages/ui/src-tauri/nsis/nimbus-install-helper.ps1)
 # is dot-sourced for its pure functions and its MSI/CLI probes; its phases are never run from here.
@@ -129,14 +131,62 @@ function Get-NimbusProcesses {
   return @($all | Where-Object { Test-NimbusWatchedProcess -ExePath $_.Path -WatchDirs $WatchDirs -Names $nimbusNames })
 }
 
-# name|length|sha256 of every file in $Dir (empty when it does not exist), for "unchanged" checks.
+# relative path|length|sha256 of every file under $Dir, recursively, skipping anything under
+# $Exclude (empty when $Dir does not exist), for "unchanged" checks.
 function Get-DirSnapshot {
-  param([string]$Dir)
+  param([string]$Dir, [string]$Exclude)
   if (-not (Test-Path -LiteralPath $Dir -PathType Container)) { return '' }
-  $lines = Get-ChildItem -LiteralPath $Dir -File -Force | Sort-Object Name | ForEach-Object {
-    "$($_.Name)|$($_.Length)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
-  }
+  $root = (Resolve-Path -LiteralPath $Dir).Path.TrimEnd('\') + '\'
+  $skip = $null
+  if ($Exclude) { $skip = $Exclude.TrimEnd('\') + '\' }
+  $lines = Get-ChildItem -LiteralPath $Dir -File -Force -Recurse |
+    Where-Object { $null -eq $skip -or -not $_.FullName.StartsWith($skip, [StringComparison]::OrdinalIgnoreCase) } |
+    Sort-Object FullName | ForEach-Object {
+      "$($_.FullName.Substring($root.Length))|$($_.Length)|$((Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash)"
+    }
   return (@($lines) -join "`n")
+}
+
+# The tag's zip, expanded once: the install.ps1 layout's files.
+function Get-HeadlessZipDir {
+  $zipDir = Join-Path $work 'zip'
+  if (-not (Test-Path -LiteralPath (Join-Path $zipDir 'nimbus.exe') -PathType Leaf)) {
+    Invoke-Native 'gh release download (zip)' { gh release download $Tag --repo $env:GITHUB_REPOSITORY --pattern 'nimbus-headless-windows-x64.zip' --dir $work --clobber }
+    Expand-Archive -LiteralPath (Join-Path $work 'nimbus-headless-windows-x64.zip') -DestinationPath $zipDir -Force
+  }
+  return $zipDir
+}
+
+# An install.ps1-style install without running install.ps1 (which refuses while the desktop app is
+# installed, and whose download and signature steps are not under test): the zip's files in bin\.
+function Install-HeadlessScriptLayout {
+  $zipDir = Get-HeadlessZipDir
+  New-Item -ItemType Directory -Force -Path $binDir | Out-Null
+  foreach ($f in $headlessFiles) { Copy-Item -LiteralPath (Join-Path $zipDir $f) -Destination (Join-Path $binDir $f) -Force }
+}
+
+# Runs the installed uninstaller silently and asserts it cleaned up.
+function Invoke-DesktopUninstall {
+  param([string]$SentinelText)
+  $uninstaller = ([string](Get-ArpValue 'UninstallString')).Trim().Trim('"')
+  if ([string]::IsNullOrEmpty($uninstaller)) { $uninstaller = Join-Path $desktopDir 'uninstall.exe' }
+  Assert-That (Test-Path -LiteralPath $uninstaller -PathType Leaf) "the uninstaller $uninstaller exists"
+  # _?= keeps the uninstaller in place (else it copies itself to %TEMP% and returns at once); it
+  # must be the last argument and is never quoted.
+  $code = Invoke-Waited -FilePath $uninstaller -Arguments @('/S', "_?=$desktopDir")
+  Assert-That ($code -eq 0) "the uninstaller /S exited 0 (got $code)"
+  Assert-That ((Get-UserPathCount $desktopDir) -eq 0) "the user PATH no longer contains $desktopDir"
+  Assert-That (@(Get-NimbusProcesses).Count -eq 0) 'no Nimbus process is running'
+  Assert-Sentinel $SentinelText
+  Assert-That (-not (Test-Path -LiteralPath $arpKey)) 'the desktop uninstall key is gone'
+}
+
+# The desktop CLI is the staged one, and the uninstall key names the desktop version.
+function Assert-DesktopInstalled {
+  $cliVersion = Get-NimbusCliVersion -Cli (Join-Path $desktopDir 'nimbus.exe')
+  Assert-That ($cliVersion -eq $ExpectedCliVersion) "$desktopDir\nimbus.exe --version is $ExpectedCliVersion (got '$cliVersion')"
+  $displayVersion = Get-ArpValue 'DisplayVersion'
+  Assert-That ($displayVersion -eq $Version) "the desktop uninstall key's DisplayVersion is $Version (got '$displayVersion')"
 }
 
 function Assert-Sentinel {
@@ -179,14 +229,18 @@ try {
   $startErr = Join-Path $work 'start.err.log'
   $p = Start-Process -FilePath (Join-Path $binDir 'nimbus.exe') -ArgumentList @('start', '--no-wizard') -PassThru -RedirectStandardOutput $startOut -RedirectStandardError $startErr
   $null = $p.Handle
-  if (-not $p.WaitForExit(180000)) { Fail 'nimbus start did not exit within 180 s' }
-  $p.WaitForExit()
+  $exited = $p.WaitForExit(180000)
+  if ($exited) { $p.WaitForExit() } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
   Get-Content -LiteralPath $startOut, $startErr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
+  if (-not $exited) { Fail 'nimbus start did not exit within 180 s (stopped it; its output is above)' }
   Assert-That ($p.ExitCode -eq 0) "bin\nimbus.exe start --no-wizard exited 0 (got $($p.ExitCode))"
   $deadline = (Get-Date).AddSeconds(60)
   $gatewayPid = $null
   while ($null -eq $gatewayPid -and (Get-Date) -lt $deadline) {
-    if (Test-Path -LiteralPath $gatewayState -PathType Leaf) { $gatewayPid = Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState)) }
+    if (Test-Path -LiteralPath $gatewayState -PathType Leaf) {
+      # The gateway may be writing it: a sharing violation is retried, not fatal.
+      try { $gatewayPid = Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState)) } catch { $gatewayPid = $null }
+    }
     if ($null -eq $gatewayPid) { Start-Sleep -Milliseconds 500 }
   }
   Assert-That ($null -ne $gatewayPid) "$gatewayState names a gateway pid ($gatewayPid)"
@@ -207,10 +261,7 @@ try {
   Assert-Sentinel $sentinelText
   Assert-That (@(Get-NimbusProcesses -WatchDirs @($binDir)).Count -eq 0) "nothing runs from $binDir"
   Assert-That ($null -eq (Get-Process -Id $gatewayPid -ErrorAction SilentlyContinue)) "the headless gateway (pid $gatewayPid) has exited"
-  $cliVersion = Get-NimbusCliVersion -Cli (Join-Path $desktopDir 'nimbus.exe')
-  Assert-That ($cliVersion -eq $ExpectedCliVersion) "$desktopDir\nimbus.exe --version is $ExpectedCliVersion (got '$cliVersion')"
-  $displayVersion = Get-ArpValue 'DisplayVersion'
-  Assert-That ($displayVersion -eq $Version) "the desktop uninstall key's DisplayVersion is $Version (got '$displayVersion')"
+  Assert-DesktopInstalled
 
   Write-Step '4. reinstall the same version silently'
   $code = Invoke-Setup
@@ -218,29 +269,30 @@ try {
   Assert-That ((Get-UserPathCount $desktopDir) -eq 1) "the user PATH holds exactly one $desktopDir entry"
 
   Write-Step '5. uninstall the desktop app silently'
-  $uninstaller = ([string](Get-ArpValue 'UninstallString')).Trim().Trim('"')
-  if ([string]::IsNullOrEmpty($uninstaller)) { $uninstaller = Join-Path $desktopDir 'uninstall.exe' }
-  Assert-That (Test-Path -LiteralPath $uninstaller -PathType Leaf) "the uninstaller $uninstaller exists"
-  # _?= keeps the uninstaller in place (else it copies itself to %TEMP% and returns at once); it
-  # must be the last argument and is never quoted.
-  $code = Invoke-Waited -FilePath $uninstaller -Arguments @('/S', "_?=$desktopDir")
-  Assert-That ($code -eq 0) "the uninstaller /S exited 0 (got $code)"
-  Assert-That ((Get-UserPathCount $desktopDir) -eq 0) "the user PATH no longer contains $desktopDir"
-  Assert-That (@(Get-NimbusProcesses).Count -eq 0) 'no Nimbus process is running'
-  Assert-Sentinel $sentinelText
-  Assert-That (-not (Test-Path -LiteralPath $arpKey)) 'the desktop uninstall key is gone'
+  Invoke-DesktopUninstall $sentinelText
 
-  Write-Step '6. a newer headless install (install.ps1 layout, reporting 99.0.0) is refused'
-  Invoke-Native 'gh release download (zip)' { gh release download $Tag --repo $env:GITHUB_REPOSITORY --pattern 'nimbus-headless-windows-x64.zip' --dir $work --clobber }
-  $zipDir = Join-Path $work 'zip'
-  Expand-Archive -LiteralPath (Join-Path $work 'nimbus-headless-windows-x64.zip') -DestinationPath $zipDir -Force
-  New-Item -ItemType Directory -Force -Path $binDir | Out-Null
-  foreach ($f in $headlessFiles) { Copy-Item -LiteralPath (Join-Path $zipDir $f) -Destination (Join-Path $binDir $f) -Force }
+  Write-Step '6. install the desktop app silently over an install.ps1 layout, then uninstall'
+  Install-HeadlessScriptLayout
+  # As an install.ps1 install leaves it: bin\ on the user PATH (written raw, as REG_EXPAND_SZ).
+  Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Type ExpandString -Value (Add-PathEntry (Get-UserPathRaw -KeyPath 'HKCU:\Environment') $binDir).Path
+  Assert-That ((Get-UserPathCount $binDir) -eq 1) "the user PATH contains $binDir"
+  $code = Invoke-Setup
+  Assert-That ($code -eq 0) "the desktop setup /S over the install.ps1 layout exited 0 (got $code)"
+  $left = @($headlessFiles | Where-Object { Test-Path -LiteralPath (Join-Path $binDir $_) })
+  Assert-That ($left.Count -eq 0) "$binDir no longer holds the Nimbus files (left: $($left -join ', '))"
+  Assert-That ((Get-UserPathCount $binDir) -eq 0) "the user PATH no longer contains $binDir"
+  Assert-That ((Get-UserPathCount $desktopDir) -eq 1) "the user PATH holds exactly one $desktopDir entry"
+  Assert-Sentinel $sentinelText
+  Assert-DesktopInstalled
+  Invoke-DesktopUninstall $sentinelText
+
+  Write-Step '7. a newer headless install (install.ps1 layout, reporting 99.0.0) is refused'
+  Install-HeadlessScriptLayout
   $binBefore = Get-DirSnapshot $binDir
-  $desktopBefore = Get-DirSnapshot $desktopDir
+  $desktopBefore = Get-DirSnapshot $desktopDir -Exclude $binDir
   $logBefore = 0
   if (Test-Path -LiteralPath $helperLog) { $logBefore = [IO.File]::ReadAllText($helperLog).Length }
-  # Step 5 removed the uninstall key, so the desktop GUI check and Tauri's own downgrade check
+  # Step 6's uninstall removed the uninstall key, so the desktop GUI check and Tauri's own downgrade check
   # have nothing to compare: only the helper's headless check can refuse here.
   Assert-That (-not (Test-Path -LiteralPath $arpKey)) 'no desktop uninstall key before the refusal run'
   $env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION = '99.0.0'
@@ -251,7 +303,7 @@ try {
   if (Test-Path -LiteralPath $helperLog) { $logText = [IO.File]::ReadAllText($helperLog).Substring($logBefore) }
   Assert-That ($logText.Contains('plan: Refuse:99.0.0')) 'the helper refused because of the 99.0.0 headless install'
   Assert-That ((Get-DirSnapshot $binDir) -eq $binBefore) "$binDir is unchanged"
-  Assert-That ((Get-DirSnapshot $desktopDir) -eq $desktopBefore) "$desktopDir gained no files"
+  Assert-That ((Get-DirSnapshot $desktopDir -Exclude $binDir) -eq $desktopBefore) "nothing under $desktopDir (outside bin\) changed"
   Assert-That (-not (Test-Path -LiteralPath $arpKey)) 'no desktop uninstall key was written'
 
   Write-Host ''
