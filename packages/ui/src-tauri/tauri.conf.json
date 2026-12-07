@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nimbus",
-  "version": "12.3.0",
+  "version": "12.4.0",
   "identifier": "dev.nimbus.desktop",
   "build": {
     "frontendDist": "../dist",
