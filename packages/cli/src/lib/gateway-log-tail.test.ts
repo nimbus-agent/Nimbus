@@ -59,11 +59,30 @@ describe("findRefusalMessage", () => {
     expect(findRefusalMessage(p, Buffer.byteLength(old))).toBeNull();
   });
 
-  test("null when absent, and null when the file is missing", () => {
+  test("null when absent", () => {
     const p = join(dir, "g.log");
     writeFileSync(p, "[gateway] ready\n");
     expect(findRefusalMessage(p, 0)).toBeNull();
+  });
+
+  test("null when the file is missing", () => {
     expect(findRefusalMessage(join(dir, "missing.log"), 0)).toBeNull();
+  });
+
+  test("returns the last of two refusals", () => {
+    const p = join(dir, "g.log");
+    const older = REFUSAL.replace("V9999", "V9998");
+    writeFileSync(p, `[gateway] fatal: ${older}\n[gateway] fatal: ${REFUSAL}\n`);
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
+  });
+
+  test("finds the refusal inside a pino JSON line", () => {
+    const p = join(dir, "g.log");
+    writeFileSync(
+      p,
+      `${JSON.stringify({ level: 60, time: 1, msg: `fatal ${REFUSAL} exiting` })}\n`,
+    );
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
   });
 });
 

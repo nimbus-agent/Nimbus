@@ -50,7 +50,7 @@ describe("nimbus start with a newer index", () => {
       mkdirSync(dataDir, { recursive: true });
       const dbPath = join(dataDir, "nimbus.db");
       const seed = new Database(dbPath, { create: true });
-      seed.exec("PRAGMA user_version = 9999");
+      seed.run("PRAGMA user_version = 9999");
       seed.close();
 
       const proc = Bun.spawn({
