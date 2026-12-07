@@ -52,7 +52,7 @@ that same MSI) or deletes `install.ps1`'s files from `%LOCALAPPDATA%\Programs\Ni
 the desktop's folder, `%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instead of `bin`. Your data
 and configuration (`%LOCALAPPDATA%\Nimbus`, `%APPDATA%\Nimbus`) stay where they are. Open a new
 terminal afterwards so `nimbus` is the desktop's copy. If the headless install is newer than the
-desktop installer, the installer refuses and changes nothing; install a desktop version at least as
+desktop installer, the installer refuses and removes nothing; install a desktop version at least as
 new. A scoop install is not removed, and the installer may not stop its gateway (it never
 force-stops one it did not install), so run `nimbus stop` first. Its shims entry comes first on
 your PATH, so run `scoop uninstall nimbus` if you want the desktop's `nimbus`.
@@ -62,6 +62,12 @@ The other direction is refused: while the desktop app is installed, the headless
 and change nothing. Uninstall the desktop app first if you want a CLI-only install. Uninstalling the
 desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS and Linux do
 not do this yet.
+
+On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
+WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
+install stops and shows the error, and the uninstaller asks
+"Continue uninstalling anyway?". Yes uninstalls without stopping Nimbus or removing the PATH entry
+(run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
 
 ## Linux repositories (apt / yum)
 

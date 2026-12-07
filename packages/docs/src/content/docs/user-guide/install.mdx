@@ -237,7 +237,7 @@ same MSI) or deletes `install.ps1`'s files from
 `%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instead. Your data and
 configuration stay where they are; open a new terminal so `nimbus` is the
 desktop's copy. If the headless install is newer than the desktop installer,
-it refuses and changes nothing. A scoop install is not removed, and the
+it refuses and removes nothing. A scoop install is not removed, and the
 installer may not stop its gateway, so run `nimbus stop` first; its entry
 stays first on your PATH, so run `scoop uninstall nimbus` to use the desktop's
 `nimbus`.
@@ -246,6 +246,13 @@ The other way round is refused: while the desktop app is installed, the
 headless MSI and `install.ps1` stop with "The Nimbus desktop app is installed
 and already includes the nimbus CLI" and change nothing. Uninstall the desktop
 app first if you want a CLI-only install. macOS and Linux do not do this yet.
+
+On a machine locked down by Group Policy (an execution policy of AllSigned
+or RemoteSigned) or by WDAC or AppLocker (Constrained Language Mode), the
+installer's PowerShell helper cannot run: the install stops and shows the error,
+and the uninstaller asks "Continue uninstalling anyway?". Yes uninstalls
+without stopping Nimbus or removing the PATH entry (run `nimbus stop` first);
+No, and every silent uninstall, keeps the app installed.
 
 ---
 
@@ -302,7 +309,9 @@ remove instead of reporting success.
 
 The uninstaller removes the binaries and the PATH modification. (There is no
 autostart entry to remove: the headless installers never create one.) On Linux and macOS
-it does not stop a running Gateway, so run `nimbus stop` first. It does **not**
+it does not stop a running Gateway, so run `nimbus stop` first. Neither does
+uninstalling the Windows MSI from Apps & features, so run `nimbus stop` before
+that too. It does **not**
 delete your data or configuration — your indexed data and credentials are
 preserved. For a complete removal, delete them yourself:
 
