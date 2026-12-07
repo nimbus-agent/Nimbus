@@ -50,7 +50,7 @@ export function StartupPanel() {
             onToggle(e.target.checked).catch(() => undefined);
           }}
         />
-        Start Nimbus at login
+        <span>Start Nimbus at login</span>
       </label>
     </section>
   );
