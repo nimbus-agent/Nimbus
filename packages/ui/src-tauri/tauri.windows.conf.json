@@ -12,7 +12,8 @@
     "resources": {
       "binaries/vec0.dll": "vec0.dll",
       "binaries/nimbus-channel": "nimbus-channel",
-      "nsis/nimbus-install-helper.ps1": "nimbus-install-helper.ps1"
+      "nsis/nimbus-install-helper.ps1": "nimbus-install-helper.ps1",
+      "nsis/nimbus-install-helper-lib.ps1": "nimbus-install-helper-lib.ps1"
     },
     "windows": {
       "allowDowngrades": false,

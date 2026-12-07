@@ -22,187 +22,10 @@ param(
   [switch]$Update
 )
 
-# ---------------------------------------------------------------- pure functions
-
-function Test-NimbusSemver {
-  param([AllowNull()][string]$Text)
-  if ([string]::IsNullOrEmpty($Text)) { return $false }
-  return ($Text -match '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$')
-}
-
-# -1, 0 or 1 by semver precedence (build metadata ignored). Throws on a non-semver string.
-function Compare-NimbusVersion {
-  param([string]$a, [string]$b)
-  $re = '^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$'
-  $ma = [regex]::Match([string]$a, $re)
-  $mb = [regex]::Match([string]$b, $re)
-  if (-not $ma.Success) { throw "Not a semver version: '$a'" }
-  if (-not $mb.Success) { throw "Not a semver version: '$b'" }
-  foreach ($g in 1, 2, 3) {
-    $x = [decimal]$ma.Groups[$g].Value
-    $y = [decimal]$mb.Groups[$g].Value
-    if ($x -ne $y) { return [Math]::Sign($x - $y) }
-  }
-  $pa = $ma.Groups[4].Value
-  $pb = $mb.Groups[4].Value
-  if ($pa -eq '' -and $pb -eq '') { return 0 }
-  if ($pa -eq '') { return 1 }
-  if ($pb -eq '') { return -1 }
-  $ia = $pa.Split('.')
-  $ib = $pb.Split('.')
-  for ($k = 0; $k -lt [Math]::Min($ia.Length, $ib.Length); $k++) {
-    $na = $ia[$k] -match '^\d+$'
-    $nb = $ib[$k] -match '^\d+$'
-    if ($na -and $nb) { $c = [Math]::Sign([decimal]$ia[$k] - [decimal]$ib[$k]) }
-    elseif ($na) { $c = -1 }
-    elseif ($nb) { $c = 1 }
-    else { $c = [Math]::Sign([string]::CompareOrdinal($ia[$k], $ib[$k])) }
-    if ($c -ne 0) { return $c }
-  }
-  return [Math]::Sign($ia.Length - $ib.Length)
-}
-
-# The last non-empty line of `nimbus --version` output, if it is semver; else $null.
-function ConvertTo-NimbusVersion {
-  param([AllowNull()][string]$Text)
-  if ([string]::IsNullOrEmpty($Text)) { return $null }
-  $lines = @($Text -split '\r?\n' | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne '' })
-  if ($lines.Count -eq 0) { return $null }
-  $last = $lines[$lines.Count - 1]
-  if (Test-NimbusSemver $last) { return $last }
-  return $null
-}
-
-# An MSI VersionString as semver: a 4-part numeric x.y.z.w keeps x.y.z; anything else is $null.
-function ConvertTo-NimbusMsiVersion {
-  param([AllowNull()][string]$Text)
-  if (Test-NimbusSemver $Text) { return $Text }
-  if ([string]$Text -match '^(\d+\.\d+\.\d+)\.\d+$') { return $Matches[1] }
-  return $null
-}
-function ConvertTo-NimbusInstDir { param([string]$Dir); $d = $Dir.TrimEnd('\'); if ($d -match '^[A-Za-z]:(\\\.)?$') { return $d.Substring(0, 2) + '\' }; return $d } # NSIS passes a drive root as X:\.
-
-# PATH segments are equal case-insensitively, ignoring a trailing backslash, raw or expanded. Both
-# edits keep every other segment byte-for-byte (empty ones included) and report whether they
-# changed anything, so the caller writes only a real change.
-function Test-PathSegmentEqual {
-  param([string]$segment, [string]$entry)
-  $key = $entry.Trim().TrimEnd('\')
-  if ($key -eq '' -or $segment.Trim() -eq '') { return $false }
-  if ($segment.Trim().TrimEnd('\') -ieq $key) { return $true }
-  return ([Environment]::ExpandEnvironmentVariables($segment).Trim().TrimEnd('\') -ieq $key)
-}
-
-function Add-PathEntry {
-  param([AllowNull()][string]$path, [string]$entry)
-  $path = [string]$path
-  $present = @($path -split ';' | Where-Object { Test-PathSegmentEqual $_ $entry })
-  if ($entry.Trim() -eq '' -or $present.Count -gt 0) { return [pscustomobject]@{ Path = $path; Changed = $false } }
-  if ($path -eq '' -or $path.EndsWith(';')) { $new = $path + $entry } else { $new = $path + ';' + $entry }
-  return [pscustomobject]@{ Path = $new; Changed = $true }
-}
-
-function Remove-PathEntry {
-  param([AllowNull()][string]$path, [string]$entry)
-  $path = [string]$path
-  $all = $path -split ';'
-  $kept = @($all | Where-Object { -not (Test-PathSegmentEqual $_ $entry) })
-  if ($kept.Count -eq $all.Count) { return [pscustomobject]@{ Path = $path; Changed = $false } }
-  return [pscustomobject]@{ Path = ($kept -join ';'); Changed = $true }
-}
-
-# CI-only: Task 4's downgrade step stands a fake newer version in for install.ps1's.
-function Get-NimbusTestVersionOverride {
-  param([AllowNull()][string]$githubActions, [AllowNull()][string]$value)
-  if ($githubActions -ne 'true') { return $null }
-  if (-not (Test-NimbusSemver $value)) { return $null }
-  return $value
-}
-
-# The PreInstall steps, in order, for the detected state. A non-semver headless version counts as
-# unknown (older). Refuses when any known headless version is newer than the installer.
-function Get-NimbusPreInstallPlan {
-  param([hashtable]$State)
-  $newest = $null
-  foreach ($v in @($State.MsiVersion, $State.ScriptVersion)) {
-    if (Test-NimbusSemver $v) {
-      if ($null -eq $newest -or (Compare-NimbusVersion $v $newest) -gt 0) { $newest = $v }
-    }
-  }
-  if ($null -ne $newest -and (Compare-NimbusVersion $newest $State.InstallerVersion) -gt 0) {
-    return [string[]]@("Refuse:$newest")
-  }
-  $steps = @("StopNimbus")
-  if (-not [string]::IsNullOrEmpty($State.MsiProductCode)) { $steps += "UninstallMsi" }
-  if (@($State.ScriptBinFiles | Where-Object { $_ }).Count -gt 0) { $steps += "RemoveScriptFiles" }
-  $steps += "ClearStaleChannel"
-  $steps += "RemoveBinPathEntry"
-  return [string[]]$steps
-}
-
-function Get-NimbusScriptFileNames {
-  $all = @()
-  foreach ($n in "nimbus.exe", "nimbus-gateway.exe", "nimbus-sandbox-helper.exe", "vec0.dll") { $all += $n, "$n.old", "$n.new" }
-  return $all
-}
-
-# The Nimbus base name of an executable path or process name: leaf, minus a trailing .old/.new
-# left by install.ps1's staged replace, minus .exe, lower-cased ("nimbus-gateway.exe.old" ->
-# "nimbus-gateway").
-function ConvertTo-NimbusExeBase {
-  param([AllowNull()][string]$NameOrPath)
-  $leaf = ([string]$NameOrPath -split '[\\/]')[-1]
-  return ($leaf -replace '\.(old|new)$', '' -replace '\.exe$', '').ToLowerInvariant()
-}
-
-# True when $ExePath is a Nimbus executable ($Names, base names) under one of $WatchDirs. A folder
-# the user picked may hold other programs; only Nimbus's own executables ever match.
-function Test-NimbusWatchedProcess {
-  param([AllowNull()][string]$ExePath, [string[]]$WatchDirs, [string[]]$Names)
-  if ([string]::IsNullOrEmpty($ExePath)) { return $false }
-  if ($Names -notcontains (ConvertTo-NimbusExeBase $ExePath)) { return $false }
-  foreach ($d in @($WatchDirs | Where-Object { $_ })) {
-    if ($ExePath.StartsWith($d.TrimEnd('\', '/') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
-  }
-  return $false
-}
-
-# The PID gateway.json names, or $null when the text is missing, not JSON or has no positive
-# integral pid.
-function Get-NimbusStatePid {
-  param([AllowNull()][string]$stateJson)
-  if ([string]::IsNullOrEmpty($stateJson)) { return $null }
-  try { $o = ConvertFrom-Json -InputObject $stateJson } catch { return $null }
-  if ($null -eq $o -or $o -isnot [System.Management.Automation.PSCustomObject]) { return $null }
-  $p = $o.pid
-  if ($null -eq $p -or $p -isnot [ValueType] -or $p -is [bool]) { return $null }
-  if ([double]$p -le 0 -or [double]$p -ne [Math]::Floor([double]$p)) { return $null }
-  return [int]$p
-}
-
-# `nimbus stop` terminates whatever PID gateway.json names, unchecked. Run it only when that PID
-# is alive ($processName is its name or path, $null when no such process) and is a Nimbus gateway
-# or CLI; after a crash or reboot the PID may belong to an unrelated process.
-function Test-ShouldRunNimbusStop {
-  param([AllowNull()][string]$stateJson, [AllowNull()][string]$processName)
-  if ($null -eq (Get-NimbusStatePid $stateJson)) { return $false }
-  if ([string]::IsNullOrEmpty($processName)) { return $false }
-  return (@("nimbus-gateway", "nimbus") -contains (ConvertTo-NimbusExeBase $processName))
-}
-
-function Test-MsiExitAccepted {
-  param([int]$code)
-  return (@(0, 1605, 3010) -contains $code)
-}
-
-# Throws when any watched Nimbus process survived the stop: files are never copied over one.
-function Assert-NoNimbusSurvivors {
-  param([object[]]$Survivors)
-  $left = @($Survivors | Where-Object { $_ })
-  if ($left.Count -eq 0) { return }
-  $what = ($left | ForEach-Object { "$($_.ProcessName) pid $($_.Id)" }) -join ', '
-  throw "Nimbus is still running ($what) and could not be stopped. Run 'nimbus stop' (or end those processes), then run this installer again."
-}
+# The pure functions (versions, the PreInstall plan, PATH edits, stop decisions) live in the lib
+# beside this file. Both always ship together: the install hooks extract both, and both are bundle
+# resources the uninstall hook runs from $INSTDIR only when both are there.
+. (Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1')
 
 # ---------------------------------------------------------------- actions (paths are parameters)
 
@@ -255,6 +78,15 @@ function Wait-NimbusWatchedExit {
   return @(Get-NimbusWatchedProcesses -WatchDirs $WatchDirs -Names $Names)
 }
 
+# gateway.json's text, or $null when $Path is empty, missing or unreadable (locked by a writer,
+# or denied). Unreadable is logged and not fatal: the stop step then skips `nimbus stop` and
+# still waits for, and force-stops, what runs under the watched dirs.
+function Read-NimbusGatewayState {
+  param([AllowNull()][string]$Path)
+  if ([string]::IsNullOrEmpty($Path) -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $null }
+  try { return [System.IO.File]::ReadAllText($Path) } catch { Write-NimbusLog "gateway.json unreadable: $_"; return $null }
+}
+
 # Ends the desktop app (it would restart its gateway), asks the gateway gateway.json names to stop
 # through the first CLI that exists (only when that PID is a live Nimbus process), waits, then
 # force-stops what is left under the watched dirs. Throws if anything there is still running.
@@ -267,10 +99,7 @@ function Stop-NimbusProcesses {
   }
   Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names @("nimbus-desktop") -TimeoutSec 10 | Out-Null
 
-  $stateJson = $null
-  if ($GatewayStatePath -and (Test-Path -LiteralPath $GatewayStatePath -PathType Leaf)) {
-    $stateJson = [System.IO.File]::ReadAllText($GatewayStatePath)
-  }
+  $stateJson = Read-NimbusGatewayState -Path $GatewayStatePath
   $statePid = Get-NimbusStatePid $stateJson
   $procName = $null
   if ($null -ne $statePid) {
@@ -416,7 +245,7 @@ function Invoke-NimbusPreInstall {
     $scriptVersion = Get-NimbusCliVersion -Cli $binCli
     if ($null -eq $scriptVersion) { Write-NimbusLog "headless version unknown; proceeding as if older" }
   }
-  $override = Get-NimbusTestVersionOverride $env:GITHUB_ACTIONS $env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION
+  $override = Get-NimbusTestVersionOverride $env:GITHUB_ACTIONS $env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION $scriptVersion
   if ($null -ne $override -and $files.Count -gt 0) {
     Write-NimbusLog "TEST: headless version overridden to $override"
     $scriptVersion = $override

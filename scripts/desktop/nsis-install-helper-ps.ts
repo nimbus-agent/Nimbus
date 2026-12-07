@@ -3,36 +3,36 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
- * Test support for `packages/ui/src-tauri/nsis/nimbus-install-helper.ps1` (Phase 9 slice 3b):
- * extracts the helper's functions by name and runs them in Windows PowerShell 5.1 (on Windows) or
- * pwsh (elsewhere, when present). Only pure functions, or functions given temp-dir paths, are run;
- * the helper's phases never are.
+ * Test support for `packages/ui/src-tauri/nsis/nimbus-install-helper.ps1` and the pure functions it
+ * dot-sources from `nimbus-install-helper-lib.ps1` (Phase 9 slice 3b): extracts functions by name
+ * from either file and runs them in Windows PowerShell 5.1 (on Windows) or pwsh (elsewhere, when
+ * present). Only pure functions, or functions given temp-dir paths, are run; the helper's phases
+ * never are.
  */
 
-export const HELPER = join(
-  import.meta.dir,
-  "..",
-  "..",
-  "packages",
-  "ui",
-  "src-tauri",
-  "nsis",
-  "nimbus-install-helper.ps1",
-);
+const NSIS_DIR = join(import.meta.dir, "..", "..", "packages", "ui", "src-tauri", "nsis");
+export const HELPER = join(NSIS_DIR, "nimbus-install-helper.ps1");
+export const HELPER_LIB = join(NSIS_DIR, "nimbus-install-helper-lib.ps1");
 export const helperSrc = existsSync(HELPER) ? readFileSync(HELPER, "utf8") : "";
+export const helperLibSrc = existsSync(HELPER_LIB) ? readFileSync(HELPER_LIB, "utf8") : "";
 
 const isWindows = process.platform === "win32";
 // Windows PowerShell 5.1 is what the installer runs; elsewhere pwsh if present.
 const psHost = isWindows ? Bun.which("powershell.exe") : Bun.which("pwsh");
 export const noPowerShell = !psHost;
 
+/** The text of `function NAME { ... }` from the helper or its lib (each name is in exactly one). */
 export function extractFunction(name: string): string {
-  const start = helperSrc.indexOf(`function ${name} {`);
-  if (start === -1) throw new Error(`${name} not found in nimbus-install-helper.ps1`);
+  const found = [helperSrc, helperLibSrc].filter((src) => src.includes(`function ${name} {`));
+  if (found.length !== 1) {
+    throw new Error(`${name} found in ${found.length} of nimbus-install-helper{,-lib}.ps1`);
+  }
+  const src = found[0] ?? "";
+  const start = src.indexOf(`function ${name} {`);
   let depth = 0;
-  for (let i = start; i < helperSrc.length; i++) {
-    if (helperSrc[i] === "{") depth++;
-    else if (helperSrc[i] === "}" && --depth === 0) return helperSrc.slice(start, i + 1);
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === "{") depth++;
+    else if (src[i] === "}" && --depth === 0) return src.slice(start, i + 1);
   }
   throw new Error(`${name}: unbalanced braces`);
 }

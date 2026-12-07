@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import {
   createPsRunner,
+  helperLibSrc as libSrc,
   noPowerShell as skip,
   helperSrc as src,
 } from "./nsis-install-helper-ps.ts";
@@ -103,6 +104,33 @@ ConvertTo-Json -Compress -InputObject @{ r = $r; threw = $threw }`,
     );
     expect(out).toEqual({ a: "99.0.0", b: null, c: null, d: null, e: null });
   });
+
+  // The override only ever raises install.ps1's version, so it cannot hide a real newer install.
+  test("test version override applies only when newer than the real headless version", async () => {
+    const out = await ps.run(
+      ["Test-NimbusSemver", "Compare-NimbusVersion", "Get-NimbusTestVersionOverride"],
+      `ConvertTo-Json -Compress -InputObject @{
+  unknown = (Get-NimbusTestVersionOverride 'true' '99.0.0' $null)
+  older = (Get-NimbusTestVersionOverride 'true' '99.0.0' '12.3.0')
+  same = (Get-NimbusTestVersionOverride 'true' '99.0.0' '99.0.0')
+  newer = (Get-NimbusTestVersionOverride 'true' '99.0.0' '100.0.0')
+  offCi = (Get-NimbusTestVersionOverride '' '99.0.0' '12.3.0')
+}`,
+    );
+    expect(out).toEqual({
+      unknown: "99.0.0",
+      older: "99.0.0",
+      same: null,
+      newer: null,
+      offCi: null,
+    });
+  });
+
+  test("PreInstall passes the real install.ps1 version to the override", () => {
+    expect(src).toMatch(
+      /\$override = Get-NimbusTestVersionOverride \$env:GITHUB_ACTIONS \$env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION \$scriptVersion\n/,
+    );
+  });
 });
 
 describe.skipIf(skip)("nimbus-install-helper.ps1 PreInstall plan", () => {
@@ -182,17 +210,32 @@ describe("nimbus-install-helper.ps1 source rules", () => {
     expect(src).not.toMatch(/(Get|Set)EnvironmentVariable\(\s*"Path"/i);
   });
 
-  test("helper has no PS7-only syntax", () => {
-    expect(src.length).toBeGreaterThan(0);
-    const code = src
-      .split(/\r?\n/)
-      .map((line) => line.replace(/^\s*#.*$/, ""))
-      .join("\n");
-    expect(code).not.toContain("??");
-    expect(code).not.toContain("?.");
-    expect(code).not.toMatch(/\s\?\s[^:\n]*\s:\s/);
-    expect(code).not.toMatch(/\[semver\]/i);
-    expect(code).not.toMatch(/SemanticVersion/);
+  test("helper and lib have no PS7-only syntax", () => {
+    for (const text of [src, libSrc]) {
+      expect(text.length).toBeGreaterThan(0);
+      const code = text
+        .split(/\r?\n/)
+        .map((line) => line.replace(/^\s*#.*$/, ""))
+        .join("\n");
+      expect(code).not.toContain("??");
+      expect(code).not.toContain("?.");
+      expect(code).not.toMatch(/\s\?\s[^:\n]*\s:\s/);
+      expect(code).not.toMatch(/\[semver\]/i);
+      expect(code).not.toMatch(/SemanticVersion/);
+    }
+  });
+
+  test("the helper dot-sources its lib from its own folder, before any function", () => {
+    const dot = src.indexOf(". (Join-Path $PSScriptRoot 'nimbus-install-helper-lib.ps1')");
+    expect(dot).toBeGreaterThan(src.indexOf("param("));
+    expect(dot).toBeLessThan(src.indexOf("\nfunction "));
+    // The lib only declares functions: no param block, no entry point, no side effect.
+    expect(libSrc).not.toMatch(/^param\(/m);
+    expect(libSrc).not.toContain("$MyInvocation");
+    expect(libSrc).not.toMatch(/&\s+(\$\w+|\S+\.exe)\b/i);
+    expect(libSrc).not.toMatch(
+      /\b(Set-ItemProperty|Remove-Item|Stop-Process|Get-Process|New-Object|Add-Type)\b/,
+    );
   });
 
   test("every native call is judged by exit code", () => {

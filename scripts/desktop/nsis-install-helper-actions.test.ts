@@ -2,7 +2,14 @@ import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { createPsRunner, HELPER, q, noPowerShell as skip } from "./nsis-install-helper-ps.ts";
+import {
+  createPsRunner,
+  HELPER,
+  HELPER_LIB,
+  helperSrc,
+  q,
+  noPowerShell as skip,
+} from "./nsis-install-helper-ps.ts";
 
 /**
  * The Windows desktop installer's helper (Phase 9 slice 3b): the PATH edits, the stop decisions,
@@ -209,15 +216,59 @@ describe.skipIf(skip)("nimbus-install-helper.ps1 file actions on temp dirs", () 
     expect(out).toEqual({ present: "nimbus.exe,vec0.dll.new", absent: "" });
   });
 
-  // Parses (never runs) the whole helper, so a syntax error outside the extracted functions,
-  // which only an installer would otherwise reach, fails here.
-  test("the helper parses without errors", async () => {
+  // Parses (never runs) the whole helper and its lib, so a syntax error outside the extracted
+  // functions, which only an installer would otherwise reach, fails here.
+  test.each([HELPER, HELPER_LIB])("%s parses without errors", async (file) => {
     const out = await ps.run(
       [],
       `$tokens = $null; $errors = $null
-[System.Management.Automation.Language.Parser]::ParseFile(${q(HELPER)}, [ref]$tokens, [ref]$errors) | Out-Null
-ConvertTo-Json -Compress -InputObject (@($errors | ForEach-Object { $_.Message }) -join ' | ')`,
+$ast = [System.Management.Automation.Language.Parser]::ParseFile(${q(file)}, [ref]$tokens, [ref]$errors)
+ConvertTo-Json -Compress -InputObject @((@($errors | ForEach-Object { $_.Message }) -join ' | '), $ast.EndBlock.Statements.Count)`,
     );
-    expect(out).toBe("");
+    expect(Array.isArray(out) ? out[0] : out).toBe("");
+    // A missing file parses to an empty script with no errors: this proves it was read.
+    expect(Array.isArray(out) ? Number(out[1]) : 0).toBeGreaterThan(0);
+  });
+
+  // An unreadable gateway.json (locked by a writer, or denied) must not abort the install: the
+  // stop step goes on to the watched-dir wait and force-stop without `nimbus stop`.
+  test("Read-NimbusGatewayState logs an unreadable gateway.json and returns null", async () => {
+    const dir = join(ps.scratch, "state");
+    mkdirSync(dir, { recursive: true });
+    const state = join(dir, "gateway.json");
+    writeFileSync(state, '{"pid":4242}');
+    const log = join(dir, "helper.log");
+    const out = await ps.run(
+      ["Write-NimbusLog", "Read-NimbusGatewayState"],
+      `$script:NimbusLogPath = ${q(log)}
+$ok = Read-NimbusGatewayState -Path ${q(state)}
+$missing = Read-NimbusGatewayState -Path ${q(join(dir, "absent.json"))}
+$none = Read-NimbusGatewayState -Path ''
+$lock = [System.IO.File]::Open(${q(state)}, 'Open', 'ReadWrite', 'None')
+try { $locked = Read-NimbusGatewayState -Path ${q(state)} } finally { $lock.Dispose() }
+ConvertTo-Json -Compress -InputObject @($ok, $missing, $none, $locked, [System.IO.File]::ReadAllText(${q(log)}))`,
+    );
+    expect(Array.isArray(out) ? out.slice(0, 4) : out).toEqual(['{"pid":4242}', null, null, null]);
+    expect(Array.isArray(out) ? String(out[4]) : "").toMatch(/gateway\.json unreadable: /);
+  });
+
+  test("Stop-NimbusProcesses reads gateway.json only through Read-NimbusGatewayState", () => {
+    const stop = /function Stop-NimbusProcesses \{[\s\S]*?\n\}/.exec(helperSrc)?.[0] ?? "";
+    expect(stop).toContain("$stateJson = Read-NimbusGatewayState -Path $GatewayStatePath");
+    expect(stop).not.toContain("ReadAllText");
+  });
+
+  // Dot-sourcing defines functions only (the phases run when the script is invoked, never when
+  // dot-sourced), so this proves the helper finds its lib beside it, as the smoke script relies on.
+  test("dot-sourcing the helper brings in the lib's functions", async () => {
+    const out = await ps.run(
+      [],
+      `. ${q(HELPER)}
+ConvertTo-Json -Compress -InputObject @(
+  (Add-PathEntry 'C:\\A' 'C:\\B').Path,
+  [bool](Get-Command Set-UserPath -ErrorAction SilentlyContinue)
+)`,
+    );
+    expect(out).toEqual(["C:\\A;C:\\B", true]);
   });
 });
