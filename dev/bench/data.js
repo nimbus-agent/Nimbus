@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796576771664,
+  "lastUpdate": 1796621511335,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "200cd105e92867c861dfa6da9eea6164c6aae297",
-          "message": "chore: release main (#1678)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>7.47.1</summary>\n\n##\n[7.47.1](https://github.com/nimbus-agent/Nimbus/compare/v7.47.0...v7.47.1)\n(2026-10-17)\n\n\n### Performance Improvements\n\n* **index:** build a fresh database without a flush per migration step\n([#1675](https://github.com/nimbus-agent/Nimbus/issues/1675))\n([9a0330f](https://github.com/nimbus-agent/Nimbus/commit/9a0330f69b267e2ee9d57e5383a0517b8d5eb3e4))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-17T07:13:10+03:00",
-          "tree_id": "70df65a6fbaa602ce1fe998784d1f4c7da09850b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/200cd105e92867c861dfa6da9eea6164c6aae297"
-        },
-        "date": 1792211378783,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 165.88983384999992,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 165.44237585000192,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 199.46447064999847,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "8d45e5501b2f22d4f48efede49f8409716e4c748",
+          "message": "feat: bundle the gateway and CLI into the desktop app, built unsigned per OS (Phase 9 slice 1) (#2329)\n\nPhase 9 (Desktop Distribution), slice 1: the desktop app now carries the\ngateway, the CLI and their sidecars, at one version, and a new workflow\nbuilds it unsigned on the four release targets. Nothing is published\nyet; supervisor, tray, upgrade-over-CLI, self-update and signing are\nlater slices. The owner's nine Phase 9 decisions are recorded in\n`docs/roadmap.md`.\n\n## What changes\n\n- **Sidecar lookup** (`packages/gateway/src/platform/sidecar-dirs.ts`):\nvec0, libsqlite and the sandbox helper are searched in\n`NIMBUS_SIDECAR_DIR` (absolute, non-empty) → the executable's folder →\non macOS `../Frameworks` inside a `.app`. `NIMBUS_SANDBOX_HELPER_PATH`\nstays first and fail-closed; Linux keeps `/usr/lib/nimbus/bin` as the\nhelper's last resort. With the variable unset and no `.app`, headless\ninstalls load exactly what they loaded before. The Linux sandbox wrapper\nnow receives `NIMBUS_SIDECAR_DIR` (wrapper-only, stripped from the\nchild; I1/I15 docs updated) so the gateway and its wrapper agree on the\nhelper. A missing vec0 now names every path searched.\n- **SDK 3.0.0**: the gateway, CLI and registry-format pin\n`@nimbus-dev/sdk ^3.0.0`, which adds the `desktop` channel read from a\n`nimbus-channel` marker (nimbus-sdk#302, RFC-0022). On that channel\n`nimbus update` defers to the app. The registry action's bundle is\nrebuilt for it.\n- **One version**: `tauri.conf.json` and the ui/gateway/cli\n`package.json` versions follow the root release-please version (json\nextra-files, kept in release-please's own JSON form);\n`audit:release-please` checks them; `release-only-diff.ts` treats their\nversion lines as release-owned, and release-only PRs skip the rust and\ndesktop-stage jobs.\n- **Build**: release.yml builds the Linux sandbox helper once, in\n`build-gateway`. `bun run desktop:stage` stages the sidecars into\n`packages/ui/src-tauri/binaries` (`--dev` builds host binaries,\n`--verify` checks the layout); per-OS Tauri configs (Windows NSIS; macOS\n`.app` + `.dmg` with dylibs in Frameworks; Linux AppImage/deb/rpm); the\ncrate is `nimbus-desktop`; a required PR job `pr-quality-desktop-stage`.\n- **Windows install folder**: NSIS hooks install the app to\n`%LOCALAPPDATA%\\Programs\\Nimbus`, never Tauri's default\n`%LOCALAPPDATA%\\Nimbus` — that is the gateway's data root, and sandboxed\nchildren may read the gateway executable's folder.\n- **`release-desktop.yml`**: after each Release (tag validated) or by\ndispatch, builds the unsigned app on the four targets, byte-checks the\nbundled binaries against the staged inputs, signs Linux bundles with\ndetached GPG signatures, and uploads 30-day `nimbus-desktop-<target>`\nartifacts. The Windows/macOS sign seams receive the files but no secrets\nuntil the signing slice.\n- `audit:boundaries` skips `packages/ui/src-tauri/target/` (local Tauri\nbuild output).\n- Docs: roadmap (Phase 9 rulings, acceptance list, HITL diff view moved\nto Phase 14, release-please row superseded), architecture \"Desktop\nbundle\", CHANGELOG, cli-reference, sandbox, SECURITY-INVARIANTS.\n\n## Not breaking\n\nNo existing user has to change anything: headless installs resolve\nsidecars and channels exactly as before, and the new env variable is\noptional.\n\n## Known open items (recorded in the roadmap)\n\n- Linux: Tauri puts resources under `usr/lib/<productName>/` in every\nbundle, so vec0 and the marker are not found until slice 3 sets\n`NIMBUS_SIDECAR_DIR`; desktop vs headless deb/rpm file overlap and the\ndeb Package name (slice 3).\n- linuxdeploy and NSIS are downloaded unpinned during `tauri build`\n(slice 7 hardening).\n- The workflow's first real run is the first release tag cut after this\nmerges (`v12.3.0` predates `desktop:stage`).\n\n## Testing\n\n- `bun run preflight:fast` — PASSED on the final tree.\n- Suites touched by the slice: 2617 pass, 0 fail (310 Linux/macOS-only\nskips on the Windows host); security-invariants 824 pass.\n- Local Windows `desktop:stage -- --dev` + `bunx tauri build` produced\n`Nimbus_12.3.0_x64-setup.exe` with `nimbus-gateway.exe`, `nimbus.exe`,\n`nimbus-sandbox-helper.exe`, `vec0.dll` and `nimbus-channel` as\nsiblings; clippy clean, `cargo test` 122/122.\n- Not verifiable on Windows: the macOS Frameworks placement and the\nLinux bundle layout — the workflow's byte-check steps fail loudly on the\nfirst tag run if either is wrong.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added desktop app packages for Linux, macOS, and Windows, bundling the\ngateway, CLI, and required sidecars.\n* Added desktop build artifacts for four platform targets, along with\ndevelopment staging and verification.\n* Improved native sidecar discovery, including support for a configured\nsidecar directory.\n* Desktop-channel update checks now direct users to update through the\ndesktop app.\n\n* **Bug Fixes**\n* Windows desktop installs now use a dedicated Programs folder, separate\nfrom the app’s data directory.\n\n* **Documentation**\n  * Added desktop distribution, setup, and packaging guidance.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-07T05:24:35Z",
+          "tree_id": "cb56c6b0a0e7ebd04bfed6b1fa9602b6a921720f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/8d45e5501b2f22d4f48efede49f8409716e4c748"
+        },
+        "date": 1796621507114,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 183.5240421500017,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.45490415000458,
             "unit": "ms"
           }
         ]
