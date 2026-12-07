@@ -39,13 +39,23 @@ pub fn first_run(app: &AppHandle) {
     if first_run_action(dir.join(MARKER).exists()) == FirstRun::Nothing {
         return;
     }
-    if let Err(err) = app.autolaunch().enable() {
-        // Still mark, so the toggle shows the real (off) state and we do not retry on every launch.
-        log::warn!("autostart: enabling start-at-login failed: {err}");
-    }
-    if let Err(err) = write_marker(&dir) {
+    // Mark first: if the marker cannot be written, enabling would be repeated on every launch
+    // and undo an owner's "off".
+    let marked = write_marker(&dir);
+    if let Err(err) = &marked {
         log::warn!("autostart: writing the first-run marker failed: {err}");
     }
+    if should_enable_after_mark(marked.is_ok()) {
+        if let Err(err) = app.autolaunch().enable() {
+            // The marker stays, so the toggle shows the real (off) state.
+            log::warn!("autostart: enabling start-at-login failed: {err}");
+        }
+    }
+}
+
+/// Enable only once the marker is safely on disk.
+pub fn should_enable_after_mark(marker_written: bool) -> bool {
+    marker_written
 }
 
 #[tauri::command]

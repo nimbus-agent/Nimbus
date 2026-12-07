@@ -5,6 +5,7 @@ import { PanelHeader } from "../../components/settings/PanelHeader";
 
 export function StartupPanel() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -21,12 +22,15 @@ export function StartupPanel() {
   }, [load]);
 
   const onToggle = async (next: boolean) => {
+    setBusy(true);
     try {
       // Show what the login item really is afterwards, not what was asked for.
       setEnabled(await invoke<boolean>("autostart_set", { enabled: next }));
       setError(null);
     } catch (e) {
       setError(String(e));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -41,7 +45,7 @@ export function StartupPanel() {
         <input
           type="checkbox"
           checked={enabled === true}
-          disabled={enabled === null}
+          disabled={enabled === null || busy}
           onChange={(e) => {
             onToggle(e.target.checked).catch(() => undefined);
           }}

@@ -33,6 +33,23 @@ describe("StartupPanel", () => {
     await waitFor(() => expect(box.checked).toBe(false));
   });
 
+  it("disables the checkbox while autostart_set is pending", async () => {
+    let finish: (v: boolean) => void = () => undefined;
+    invokeMock.mockResolvedValueOnce(true).mockImplementationOnce(
+      () =>
+        new Promise<boolean>((r) => {
+          finish = r;
+        }),
+    );
+    render(<StartupPanel />);
+    const box = (await screen.findByRole("checkbox")) as HTMLInputElement;
+    await waitFor(() => expect(box.checked).toBe(true));
+    fireEvent.click(box);
+    await waitFor(() => expect(box.disabled).toBe(true));
+    finish(false);
+    await waitFor(() => expect(box.disabled).toBe(false));
+  });
+
   it("shows the error when the command rejects", async () => {
     invokeMock.mockRejectedValueOnce("login item unavailable");
     render(<StartupPanel />);
