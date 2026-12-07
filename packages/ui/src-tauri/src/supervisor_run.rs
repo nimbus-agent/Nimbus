@@ -9,7 +9,6 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Listener, Manager, State};
-use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::task::AbortHandle;
 
@@ -19,6 +18,7 @@ use crate::sidecar::{bundled_paths, check_present, cli_command, BundledPaths, Cl
 use crate::supervisor::{
     log_path_from_output, still_current, Action, Event, Policy, StateSnapshot,
 };
+use crate::supervisor_cli::{run_child, CliRun};
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -119,7 +119,8 @@ fn action_gen(a: &Action) -> Option<u64> {
         Action::RunStart { gen, .. }
         | Action::RunStop { gen }
         | Action::CheckVersion { gen }
-        | Action::ArmConnectTimeout { gen, .. } => Some(*gen),
+        | Action::ArmConnectTimeout { gen, .. }
+        | Action::ArmStable { gen, .. } => Some(*gen),
         Action::Exit | Action::None => None,
     }
 }
@@ -192,6 +193,15 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
                 }
             });
         }
+        Action::ArmStable { gen, after } => {
+            let waited = delay(after, delays);
+            let tx = ctx.tx.clone();
+            tokio::spawn(async move {
+                if waited.await {
+                    let _ = tx.send(Event::Stable { gen });
+                }
+            });
+        }
         Action::RunStop { gen } => {
             tokio::spawn(run_stop(ctx.clone(), gen));
         }
@@ -215,76 +225,12 @@ fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
     Ok(bundled_paths(exe_dir, &resource_dir, current_os()))
 }
 
-/// The outcome of one CLI run: its exit status and combined output, or why it did not finish.
-struct CliRun {
-    ok: bool,
-    output: String,
-    detail: Option<String>,
-}
-
-async fn drain<R: AsyncRead + Unpin>(r: Option<R>) -> String {
-    let mut buf = Vec::new();
-    if let Some(mut r) = r {
-        let _ = r.read_to_end(&mut buf).await;
-    }
-    String::from_utf8_lossy(&buf).into_owned()
-}
-
-/// Runs the bundled CLI; the caller holds the CLI lock. A run past `limit` is killed and waited
-/// for. Killing the CLI never kills the gateway it spawned (detached on Windows, `unref`'d and
-/// writing to its own log elsewhere; `start_kill` signals only the CLI's pid).
+/// Runs the bundled CLI; the caller holds the CLI lock.
 async fn run_cli(app: &AppHandle, verb: CliVerb, limit: Duration) -> CliRun {
-    let failed = |detail: String| CliRun {
-        ok: false,
-        output: String::new(),
-        detail: Some(detail),
-    };
-    let paths = match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
-        Ok(p) => p,
-        Err(e) => return failed(e),
-    };
-    let mut child = match cli_command(&paths, verb).spawn() {
-        Ok(c) => c,
-        Err(e) => return failed(format!("cannot run {}: {e}", paths.cli.display())),
-    };
-    let (stdout, stderr) = (child.stdout.take(), child.stderr.take());
-    let finished = tokio::time::timeout(limit, async {
-        let (out, err) = tokio::join!(drain(stdout), drain(stderr));
-        (child.wait().await, format!("{out}\n{err}"))
-    })
-    .await;
-    match finished {
-        Ok((Ok(status), output)) => {
-            let detail = (!status.success()).then(|| failure_detail(&output, &status.to_string()));
-            CliRun {
-                ok: status.success(),
-                output,
-                detail,
-            }
-        }
-        Ok((Err(e), output)) => CliRun {
-            ok: false,
-            output,
-            detail: Some(format!("waiting for the CLI failed: {e}")),
-        },
-        Err(_) => {
-            let _ = child.start_kill();
-            let _ = child.wait().await;
-            failed(format!(
-                "the CLI did not finish within {} s",
-                limit.as_secs()
-            ))
-        }
+    match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
+        Ok(paths) => run_child(cli_command(&paths, verb), limit).await,
+        Err(e) => CliRun::failed(e),
     }
-}
-
-/// The last non-empty output line, else the exit status.
-fn failure_detail(output: &str, status: &str) -> String {
-    output
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty())
-        .map_or_else(|| format!("the CLI exited with {status}"), str::to_string)
 }
 
 async fn run_start(ctx: Ctx, gen: u64) {
@@ -305,6 +251,11 @@ async fn run_start(ctx: Ctx, gen: u64) {
 
 async fn run_stop(ctx: Ctx, gen: u64) {
     let guard = ctx.cli_lock.lock().await;
+    // A superseded replacement stop must not stop the gateway a newer start reused. Quit's
+    // stop is always current: nothing moves `gen` once the phase is Stopping.
+    if !still_current(ctx.gen.load(Ordering::SeqCst), gen) {
+        return;
+    }
     let run = run_cli(&ctx.app, CliVerb::Stop, STOP_TIMEOUT).await;
     drop(guard);
     if !run.ok {
@@ -371,19 +322,8 @@ mod tests {
             action_gen(&Action::ArmConnectTimeout { gen: 4, after: d }),
             Some(4)
         );
+        assert_eq!(action_gen(&Action::ArmStable { gen: 5, after: d }), Some(5));
         assert_eq!(action_gen(&Action::Exit), None);
         assert_eq!(action_gen(&Action::None), None);
-    }
-
-    #[test]
-    fn failure_detail_prefers_the_last_output_line() {
-        assert_eq!(
-            failure_detail("a\nGateway failed\n\n", "exit 1"),
-            "Gateway failed"
-        );
-        assert_eq!(
-            failure_detail("\n \n", "exit code: 1"),
-            "the CLI exited with exit code: 1"
-        );
     }
 }

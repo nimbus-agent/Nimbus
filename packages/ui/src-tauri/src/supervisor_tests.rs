@@ -50,7 +50,10 @@ pub(super) fn running() -> (Policy, u64) {
             gen,
             result: Ok(APP.into())
         }),
-        Action::None
+        Action::ArmStable {
+            gen,
+            after: STABLE_AFTER
+        }
     );
     assert_eq!(p.snapshot().phase, Phase::Running);
     (p, gen)
@@ -183,7 +186,7 @@ fn connected_in_starting_checks_the_version() {
 }
 
 #[test]
-fn connected_in_failed_checks_the_version_and_resets_failures() {
+fn connected_in_failed_checks_the_version_without_resetting_failures() {
     let (mut p, gen) = booted();
     for _ in 0..MAX_FAILED_STARTS {
         let _ = p.on(start_failed(gen, None, None));
@@ -192,22 +195,15 @@ fn connected_in_failed_checks_the_version_and_resets_failures() {
         Action::CheckVersion { gen } => gen,
         other => panic!("expected CheckVersion, got {other:?}"),
     };
-    // failures were reset: after a disconnect, the next failure backs off 1 s again.
     let _ = p.on(Event::VersionChecked {
         gen: g,
         result: Ok(APP.into()),
     });
-    let g2 = match p.on(Event::Disconnected) {
-        Action::RunStart { gen, .. } => gen,
-        other => panic!("expected RunStart, got {other:?}"),
-    };
-    assert_eq!(
-        p.on(start_failed(g2, None, None)),
-        Action::RunStart {
-            gen: g2,
-            after: BACKOFF[0]
-        }
-    );
+    // Connected alone does not reset failures: a crash before Stable fails at once.
+    assert_eq!(p.on(Event::Disconnected), Action::None);
+    let s = p.snapshot();
+    assert_eq!(s.phase, Phase::Failed);
+    assert_eq!(s.detail.as_deref(), Some(CRASH_LOOP_DETAIL));
 }
 
 #[test]
@@ -296,7 +292,10 @@ fn newer_gateway_is_left_running() {
             gen,
             result: Ok("13.0.0".into())
         }),
-        Action::None
+        Action::ArmStable {
+            gen,
+            after: STABLE_AFTER
+        }
     );
     let s = p.snapshot();
     assert_eq!(s.phase, Phase::NewerGateway);
@@ -312,7 +311,10 @@ fn version_check_error_keeps_running() {
             gen,
             result: Err("ERR_TIMEOUT".into())
         }),
-        Action::None
+        Action::ArmStable {
+            gen,
+            after: STABLE_AFTER
+        }
     );
     assert_eq!(p.snapshot().phase, Phase::Running);
 }
@@ -325,7 +327,10 @@ fn unparsable_version_keeps_running() {
             gen,
             result: Ok("dev".into())
         }),
-        Action::None
+        Action::ArmStable {
+            gen,
+            after: STABLE_AFTER
+        }
     );
     let s = p.snapshot();
     assert_eq!(s.phase, Phase::Running);

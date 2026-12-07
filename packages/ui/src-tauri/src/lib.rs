@@ -6,6 +6,7 @@ mod ipc_proof;
 mod quick_query;
 mod sidecar;
 mod supervisor;
+mod supervisor_cli;
 mod supervisor_run;
 mod tray;
 mod updater;

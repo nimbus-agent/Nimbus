@@ -16,7 +16,15 @@ pub const BACKOFF: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(
 /// The failed start that makes the state `failed`.
 pub const MAX_FAILED_STARTS: u32 = 3;
 /// A successful `nimbus start` not followed by `connected` within this counts as a failure.
+/// It must stay larger than the bridge's longest reconnect delay (10 s, the backoff in
+/// `gateway_bridge.rs` `connect_and_run`), or a healthy start could time out before the bridge
+/// next dials.
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+/// How long a gateway must stay connected before its earlier failures are forgotten.
+pub const STABLE_AFTER: Duration = Duration::from_secs(60);
+/// The `failed` detail after the gateway disconnected `MAX_FAILED_STARTS` times without
+/// staying up for `STABLE_AFTER`.
+pub const CRASH_LOOP_DETAIL: &str = "The gateway stopped repeatedly.";
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -50,6 +58,10 @@ pub enum Event {
     StopFinished {
         gen: u64,
     },
+    /// The gateway stayed up for `STABLE_AFTER` since `ArmStable { gen }`.
+    Stable {
+        gen: u64,
+    },
     OwnerStart,
     Quit,
 }
@@ -60,6 +72,7 @@ pub enum Action {
     RunStop { gen: u64 },
     CheckVersion { gen: u64 },
     ArmConnectTimeout { gen: u64, after: Duration },
+    ArmStable { gen: u64, after: Duration },
     Exit,
     None,
 }
@@ -80,6 +93,10 @@ pub struct Policy {
     failures: u32,
     /// An older gateway is being stopped so the bundled one can start.
     replacing: bool,
+    /// A replacement was already tried since Boot or the owner's last Start Gateway.
+    replaced_once: bool,
+    /// The bridge's last report: set by Connected, cleared by Disconnected.
+    bridge_connected: bool,
     log_path: Option<String>,
     detail: Option<String>,
     gateway_version: Option<String>,
@@ -95,6 +112,8 @@ impl Policy {
             gen: 0,
             failures: 0,
             replacing: false,
+            replaced_once: false,
+            bridge_connected: false,
             log_path: None,
             detail: None,
             gateway_version: None,
@@ -119,7 +138,10 @@ impl Policy {
 
     pub fn on(&mut self, e: Event) -> Action {
         match e {
-            Event::Boot => self.start_now(),
+            Event::Boot => {
+                self.replaced_once = false;
+                self.start_now()
+            }
             Event::StartFinished {
                 gen,
                 ok,
@@ -136,12 +158,19 @@ impl Policy {
             Event::VersionChecked { gen, result } => self.on_version(gen, result),
             Event::Disconnected => self.on_disconnected(),
             Event::StopFinished { gen } => self.on_stop_finished(gen),
+            Event::Stable { gen } => {
+                if gen == self.gen && matches!(self.phase, Phase::Running | Phase::NewerGateway) {
+                    self.failures = 0;
+                }
+                Action::None
+            }
             Event::OwnerStart => {
                 if self.phase == Phase::Stopping {
                     return Action::None;
                 }
                 self.failures = 0;
                 self.replacing = false;
+                self.replaced_once = false;
                 self.start_now()
             }
             Event::Quit => {
@@ -184,6 +213,11 @@ impl Policy {
             if log_path.is_some() {
                 self.log_path = log_path;
             }
+            if self.bridge_connected {
+                // The start reused the gateway the bridge is still connected to (for example
+                // after a replacement stop that failed): no Connected will come.
+                return self.check_version();
+            }
             return Action::ArmConnectTimeout {
                 gen: self.gen,
                 after: CONNECT_TIMEOUT,
@@ -210,19 +244,31 @@ impl Policy {
         Action::None
     }
 
+    /// Failures are not reset here: only a `Stable` gateway or the owner's Start Gateway does.
     fn on_connected(&mut self) -> Action {
+        self.bridge_connected = true;
         if self.replacing {
             return Action::None;
         }
         match self.phase {
-            Phase::Starting | Phase::Failed | Phase::Running => {
-                self.failures = 0;
-                self.gen += 1;
-                self.phase = Phase::Checking;
-                self.detail = None;
-                Action::CheckVersion { gen: self.gen }
-            }
+            Phase::Starting | Phase::Failed | Phase::Running => self.check_version(),
             Phase::Checking | Phase::NewerGateway | Phase::Stopping => Action::None,
+        }
+    }
+
+    fn check_version(&mut self) -> Action {
+        self.gen += 1;
+        self.phase = Phase::Checking;
+        self.detail = None;
+        Action::CheckVersion { gen: self.gen }
+    }
+
+    /// Running or NewerGateway: the gateway is up, and the stable window starts.
+    fn settle(&mut self, phase: Phase) -> Action {
+        self.phase = phase;
+        Action::ArmStable {
+            gen: self.gen,
+            after: STABLE_AFTER,
         }
     }
 
@@ -234,40 +280,43 @@ impl Policy {
             Ok(v) => v,
             Err(reason) => {
                 log::warn!("supervisor: diag.getVersion failed ({reason}); treating as running");
-                self.phase = Phase::Running;
-                return Action::None;
+                return self.settle(Phase::Running);
             }
         };
         let order = compare_versions(&version, &self.app_version);
-        self.gateway_version = Some(version);
+        self.gateway_version = Some(version.clone());
         match order {
+            Some(Ordering::Less) if self.replaced_once => {
+                // One replacement per owner cycle: stopping it again would loop forever.
+                self.phase = Phase::Failed;
+                self.detail = Some(format!(
+                    "An older Nimbus gateway (v{version}) is still running and could not be stopped."
+                ));
+                Action::None
+            }
             Some(Ordering::Less) => {
                 self.replacing = true;
+                self.replaced_once = true;
                 self.gen += 1;
                 self.phase = Phase::Starting;
                 Action::RunStop { gen: self.gen }
             }
-            Some(Ordering::Greater) => {
-                self.phase = Phase::NewerGateway;
-                Action::None
-            }
-            Some(Ordering::Equal) => {
-                self.phase = Phase::Running;
-                Action::None
-            }
+            Some(Ordering::Greater) => self.settle(Phase::NewerGateway),
+            Some(Ordering::Equal) => self.settle(Phase::Running),
             None => {
                 log::warn!(
-                    "supervisor: cannot compare gateway version {:?} with app version {:?}",
-                    self.gateway_version,
+                    "supervisor: cannot compare gateway version {version:?} with app version {:?}",
                     self.app_version
                 );
-                self.phase = Phase::Running;
-                Action::None
+                self.settle(Phase::Running)
             }
         }
     }
 
+    /// An unexpected disconnect counts as a failure, so a gateway that crashes right after
+    /// connecting reaches `failed` instead of restarting forever.
     fn on_disconnected(&mut self) -> Action {
+        self.bridge_connected = false;
         if self.replacing {
             return Action::None;
         }
@@ -275,10 +324,7 @@ impl Policy {
             Phase::Running | Phase::Checking | Phase::NewerGateway => {
                 self.gen += 1;
                 self.phase = Phase::Starting;
-                Action::RunStart {
-                    gen: self.gen,
-                    after: BACKOFF[0],
-                }
+                self.record_failure(None, Some(CRASH_LOOP_DETAIL.to_string()))
             }
             Phase::Starting | Phase::Failed | Phase::Stopping => Action::None,
         }
@@ -343,3 +389,7 @@ mod tests;
 #[cfg(test)]
 #[path = "supervisor_owner_tests.rs"]
 mod owner_tests;
+
+#[cfg(test)]
+#[path = "supervisor_restart_tests.rs"]
+mod restart_tests;

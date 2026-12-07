@@ -1,0 +1,106 @@
+use super::*;
+use std::process::Stdio;
+use std::time::Instant;
+
+/// A shell command with piped output, as `sidecar::cli_command` configures the real CLI.
+fn shell(script: &str) -> Command {
+    #[cfg(unix)]
+    let mut cmd = Command::new("sh");
+    #[cfg(unix)]
+    cmd.args(["-c", script]);
+    #[cfg(windows)]
+    let mut cmd = Command::new("cmd");
+    #[cfg(windows)]
+    cmd.args(["/C", script]);
+    cmd.kill_on_drop(true)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    cmd
+}
+
+/// The CLI exits at once but leaves a grandchild holding its stdout open, as a gateway that
+/// inherits the CLI's pipe handles would. The run must end when the CLI does, plus the grace,
+/// and keep the `Log:` line.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_inheriting_grandchild_does_not_hold_the_run_open() {
+    let started = Instant::now();
+    let run = run_child(
+        shell("sleep 20 & echo \"Log: /tmp/x.log\""),
+        Duration::from_secs(90),
+    )
+    .await;
+    assert!(started.elapsed() < Duration::from_secs(5), "{run:?}");
+    assert!(run.ok, "{run:?}");
+    assert!(run.output.contains("Log: /tmp/x.log"), "{run:?}");
+}
+
+/// The Windows twin: `start /B` runs `ping` with the CLI's inherited handles; its output in our
+/// pipe proves it holds them.
+#[cfg(windows)]
+#[tokio::test]
+async fn an_inheriting_grandchild_does_not_hold_the_run_open() {
+    let started = Instant::now();
+    let run = run_child(
+        shell("start /B ping -n 7 127.0.0.1 & echo Log: C:\\x.log"),
+        Duration::from_secs(90),
+    )
+    .await;
+    assert!(started.elapsed() < Duration::from_secs(5), "{run:?}");
+    assert!(run.ok, "{run:?}");
+    assert!(run.output.contains("Log: C:\\x.log"), "{run:?}");
+    assert!(run.output.contains("127.0.0.1"), "{run:?}");
+}
+
+#[tokio::test]
+async fn a_failing_cli_reports_its_last_line() {
+    #[cfg(unix)]
+    let script = "echo 'Log: /l/g.log'; echo 'gateway did not start' >&2; exit 3";
+    #[cfg(windows)]
+    let script = "echo Log: C:\\l\\g.log& echo gateway did not start 1>&2& exit /b 3";
+    let run = run_child(shell(script), Duration::from_secs(30)).await;
+    assert!(!run.ok, "{run:?}");
+    assert!(run.output.contains("g.log"), "{run:?}");
+    assert_eq!(run.detail.as_deref(), Some("gateway did not start"));
+}
+
+#[tokio::test]
+async fn a_cli_past_its_limit_is_killed() {
+    #[cfg(unix)]
+    let script = "echo started; exec sleep 30";
+    #[cfg(windows)]
+    let script = "echo started& ping -n 4 127.0.0.1 >NUL";
+    let started = Instant::now();
+    let run = run_child(shell(script), Duration::from_secs(1)).await;
+    assert!(started.elapsed() < Duration::from_secs(10), "{run:?}");
+    assert!(!run.ok, "{run:?}");
+    assert_eq!(
+        run.detail.as_deref(),
+        Some("the CLI did not finish within 1 s")
+    );
+    assert!(run.output.contains("started"), "{run:?}");
+}
+
+#[tokio::test]
+async fn a_missing_program_fails_without_panicking() {
+    let mut cmd = Command::new("nimbus-supervisor-test-no-such-program");
+    cmd.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let run = run_child(cmd, Duration::from_secs(5)).await;
+    assert!(!run.ok);
+    assert!(run
+        .detail
+        .as_deref()
+        .is_some_and(|d| d.starts_with("cannot run the CLI")));
+}
+
+#[test]
+fn failure_detail_prefers_the_last_output_line() {
+    assert_eq!(
+        failure_detail("a\nGateway failed\n\n", "exit 1"),
+        "Gateway failed"
+    );
+    assert_eq!(
+        failure_detail("\n \n", "exit code: 1"),
+        "the CLI exited with exit code: 1"
+    );
+}
