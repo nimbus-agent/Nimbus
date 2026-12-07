@@ -83,6 +83,16 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] macOS: Cmd+Q, and a logout, stop the gateway (a bounded 5 s `nimbus stop`) before the app exits. Windows: a sign-out or shutdown runs the same stop within the time Windows allows; otherwise the gateway ends with the session. Linux: a logout may leave the gateway running if logind keeps user processes (`KillUserProcesses=no`), a stated bound.
 - [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: turn it off, then uninstall and reinstall (or run a newer installer by hand, which uninstalls first): start-at-login is on again (a stated bound; only the self-updater's `/UPDATE` run keeps "off").
 
+### 1.5c Windows: installing over a headless install (Phase 9 slice 3b)
+
+CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-smoke.ps1`); these rows check it on a real machine, through the interactive installer as well as `/S`. Note your data before each row (for example `nimbus status` and a search you know the answer to).
+
+- [ ] **MSI to desktop.** With the headless `nimbus-headless-windows-x64.msi` installed and its gateway running, run the desktop installer: the gateway is stopped, the MSI is gone from Add/Remove Programs, `%LOCALAPPDATA%\Programs\Nimbus\bin` holds no Nimbus files, the user PATH holds `%LOCALAPPDATA%\Programs\Nimbus` and not `...\bin`, `NIMBUS_DISTRIBUTION_CHANNEL` is no longer set for the user, and in a new terminal `nimbus --version` is the desktop's version and your data is all there.
+- [ ] **`install.ps1` to desktop.** The same with an `install.ps1` install (no MSI): its four files are deleted from `bin\` (and `bin\` too if that left it empty), and the rest as above.
+- [ ] **A newer headless install is refused.** With a headless install newer than the desktop installer, run the installer interactively: it shows "A newer Nimbus (x) is installed. This installer is y; install Nimbus x or newer instead." and stops. Run it with `/S`: it exits non-zero (3) with no window. Either way nothing is removed or changed (`%TEMP%\nimbus-desktop-install.log` records the refusal as `plan: Refuse:<x>`).
+- [ ] **The headless installers refuse to go over the desktop app.** With the desktop app installed, the MSI and `install.ps1` both refuse with "The Nimbus desktop app is installed and already includes the nimbus CLI. ..." and change nothing.
+- [ ] **Reinstall and uninstall.** Run the same desktop installer again: the user PATH still holds exactly one `%LOCALAPPDATA%\Programs\Nimbus` entry. Uninstall from Add/Remove Programs: the app and the gateway are stopped, that PATH entry is gone, and `%LOCALAPPDATA%\Nimbus` and `%APPDATA%\Nimbus` are untouched.
+
 ### 1.6 IPC method allowlist
 
 - [ ] DevTools console: `window.__nimbus.call("admin.reset")` (or any unlisted method) → `MethodNotAllowedError`; no Rust panic.

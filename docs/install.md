@@ -44,6 +44,24 @@ for the AppImage and for a copy kept anywhere else.
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
 RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless`.
 
+### Windows: moving to the desktop app
+
+The Nimbus desktop app bundles the gateway and the CLI. On Windows, installing it over a headless
+install is an upgrade: the installer stops Nimbus, uninstalls the headless MSI (a winget install is
+that same MSI) or deletes `install.ps1`'s files from `%LOCALAPPDATA%\Programs\Nimbus\bin`, and puts
+the desktop's folder, `%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instead of `bin`. Your data
+and configuration (`%LOCALAPPDATA%\Nimbus`, `%APPDATA%\Nimbus`) stay where they are. Open a new
+terminal afterwards so `nimbus` is the desktop's copy. If the headless install is newer than the
+desktop installer, the installer refuses and changes nothing; install a desktop version at least as
+new. A scoop install is not removed: its shims entry comes first on your PATH, so run
+`scoop uninstall nimbus` if you want the desktop's `nimbus`.
+
+The other direction is refused: while the desktop app is installed, the headless MSI and
+`install.ps1` stop with "The Nimbus desktop app is installed and already includes the nimbus CLI"
+and change nothing. Uninstall the desktop app first if you want a CLI-only install. Uninstalling the
+desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS and Linux do
+not do this yet.
+
 ## Linux repositories (apt / yum)
 
 For auto-updating Linux installs, add the signed Nimbus repository. The repository
