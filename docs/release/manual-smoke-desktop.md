@@ -69,9 +69,19 @@ Each platform runs every section. Record observations inline. Mark blocked items
 
 ### 1.5 Gateway-offline + hotkey-conflict banners
 
-- [ ] `nimbus stop` → "Gateway is offline" banner appears in the main window within 2 s.
-- [ ] **Start Gateway** spawns `nimbus start`; banner clears on reconnect.
+- [ ] With the app running, `nimbus stop` in a terminal: the status banner shows the gateway restarting and clears once the app has started it again (the app owns the gateway; **Quit Nimbus** in the tray is the way to stop it).
+- [ ] After three failed restarts inside 60 s the banner shows the failed state and the tray status line says so; the app never starts anything from `PATH` (only the bundled CLI, by absolute path).
+- [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so.
 - [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the toolbar shows the conflict banner; **Dismiss** hides it for the session.
+
+### 1.5b Tray, window lifecycle and start-at-login (Phase 9 slice 2)
+
+- [ ] The tray status line is the first menu item; **Open Dashboard** opens the window; on Windows a left click opens it too (on Linux GNOME/AppIndicator a left click opens the menu).
+- [ ] Closing the window hides it; the app and the gateway keep running.
+- [ ] Launching a second instance focuses the first (macOS: relaunching the app shows the window).
+- [ ] **Quit Nimbus** stops the gateway, then exits.
+- [ ] An OS shutdown or logout request stops the gateway before the app exits.
+- [ ] First run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running.
 
 ### 1.6 IPC method allowlist
 

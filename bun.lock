@@ -44,7 +44,7 @@
     },
     "packages/cli": {
       "name": "@nimbus/cli",
-      "version": "0.1.0",
+      "version": "12.3.0",
       "bin": {
         "nimbus": "./dist/nimbus",
       },
@@ -81,7 +81,7 @@
     },
     "packages/gateway": {
       "name": "@nimbus/gateway",
-      "version": "0.1.0",
+      "version": "12.3.0",
       "dependencies": {
         "@mastra/core": "^1.85.0",
         "@mastra/mcp": "^2.10.0",
@@ -134,7 +134,7 @@
     },
     "packages/ui": {
       "name": "@nimbus/ui",
-      "version": "0.1.0",
+      "version": "12.3.0",
       "dependencies": {
         "@tauri-apps/api": "^2.12.5",
         "@tauri-apps/plugin-clipboard-manager": "^2.5.0",

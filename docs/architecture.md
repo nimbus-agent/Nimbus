@@ -3750,7 +3750,7 @@ string evades a text scan; capability confinement is the primary defense.
 
 ## Desktop bundle
 
-Phase 9 slice 1. The Tauri desktop app (`packages/ui`) ships the compiled gateway and CLI inside the installer, so installing the app alone gives a working gateway and a `nimbus` command. Only the bundle exists so far; the supervisor, tray, upgrade-over-CLI and self-update are later slices.
+Phase 9 slice 1. The Tauri desktop app (`packages/ui`) ships the compiled gateway and CLI inside the installer, so installing the app alone gives a working gateway and a `nimbus` command. Slice 1 is the bundle; slice 2 (below, "Desktop supervisor and lifecycle") adds the supervisor, tray and start-at-login; upgrade-over-CLI, self-update and rollback are later slices.
 
 **Staged layout.** `bun run desktop:stage` (`scripts/desktop/stage-desktop-sidecars.ts`; `--dev` builds host binaries, `--verify` checks the layout) stages the sidecars into a git-ignored `binaries` folder beside `packages/ui/src-tauri/tauri.conf.json` (generated, so absent from a clean checkout), and per-OS configs (`tauri.windows.conf.json`, `tauri.macos.conf.json`, `tauri.linux.conf.json`) declare them. The crate is `nimbus-desktop`. Windows builds an NSIS installer; macOS an `.app` plus `.dmg` with `vec0.dylib` and `libsqlite3.dylib` as Frameworks and the `nimbus-channel` marker in Resources; Linux an AppImage, `.deb` and `.rpm` with the sandbox helper (built once in `release.yml`'s `build-gateway` and carried in the `nimbus-gateway-linux-x64` artifact).
 
@@ -3763,6 +3763,18 @@ Phase 9 slice 1. The Tauri desktop app (`packages/ui`) ships the compiled gatewa
 **One version.** `tauri.conf.json` and the `ui`, `gateway` and `cli` `package.json` versions follow the root release-please version (`json` `extra-files`, checked by `audit:release-please`); `Cargo.toml` is not managed.
 
 **Release flow.** `.github/workflows/release-desktop.yml` is separate from `release.yml`, so a failing desktop leg never blocks a gateway or CLI release. It runs after each Release (`workflow_run`, the tag validated) or by dispatch with a tag that contains `desktop:stage`, builds the UNSIGNED app on the four release targets, byte-checks the bundled binaries against the staged inputs, makes Linux GPG detached signatures only (the Windows and macOS signing seams receive files but no secrets until the signing slice), and uploads `nimbus-desktop-<target>` workflow artifacts for 30 days. It publishes nothing to the Release yet. A PR-time required job, `pr-quality-desktop-stage`, runs the stager's layout check; `audit:boundaries` skips the Tauri crate's git-ignored `target` build folder.
+
+## Desktop supervisor and lifecycle
+
+Phase 9 slice 2. The Tauri shell (`packages/ui/src-tauri`) owns the gateway process; the gateway changes nothing.
+
+**Supervisor.** The app starts the gateway with the bundled CLI, `nimbus start --no-wizard`, and stops it with `nimbus stop`, always by absolute path (no `PATH` lookup), with `CREATE_NO_WINDOW` on Windows and `NIMBUS_GATEWAY_EXECUTABLE` (the bundled gateway) and `NIMBUS_SIDECAR_DIR` (the resource folder) in the environment. Restarts back off 1 s then 5 s; three failures inside 60 s of stable running enter a failed state; a connect waits at most 15 s. On connect the app calls `diag.getVersion`: an older gateway is stopped and the bundled one started, at most once per owner cycle; a newer one is left running and the banner says so. `GatewayStatusBanner` is always mounted and shows the state. The PATH-based `shell_start_gateway` command, every `shell:*` capability and `tauri-plugin-shell` are gone (the app never spawns anything from `PATH`), so the I7 allowlist in `gateway_bridge.rs` is unchanged.
+
+**Window and tray lifecycle.** The tray menu's first item is the status line; **Open Dashboard** and **Quit Nimbus** follow. Quit stops the gateway, then exits; an OS quit request (shutdown, logout) does the same. Closing the window hides it. The app is single-instance (on macOS a relaunch arrives as `RunEvent::Reopen` and shows the window). On Windows a left click on the tray icon opens the dashboard; on Linux GNOME/AppIndicator it opens the menu.
+
+**Start at login.** `tauri-plugin-autostart` (a LaunchAgent on macOS) is enabled on first run, after the first-run mark is written, and the app then starts with `--hidden`: tray and gateway, no window. Settings, Startup toggles it (locked while a change is saving) and the Welcome page names it.
+
+**Stated bounds.** A terminal `nimbus stop` in a desktop install is followed by a restart; Quit is the way to stop. A bridge blip counts toward the restart limit. The single-instance plugin pulls unmaintained `zvariant`/`zbus` crates on Linux (RUSTSEC-2026-0370 to -0372, ignored in `deny.toml`). Not yet run in a real desktop session (slice 6); the macOS-only code is first compiled by `release-desktop.yml`.
 
 ## OS notifications
 
