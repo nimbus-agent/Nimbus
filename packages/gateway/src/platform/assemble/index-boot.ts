@@ -38,6 +38,7 @@ import {
   type SemanticSearchDeps,
 } from "../../index/local-index.ts";
 import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { refuseNewerIndexSchema } from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
@@ -69,6 +70,13 @@ export function openGatewaySqlite(
   tightenToOwnerOnly(`${dbPath}-wal`);
   tightenToOwnerOnly(`${dbPath}-shm`);
   const db = new Database(dbPath);
+  // First, before any writing PRAGMA: converting a newer index to WAL would already change it.
+  try {
+    refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
+  } catch (err) {
+    db.close();
+    throw err;
+  }
   // Before ensureSchema: migrations write, and this is the handle that converts
   // nimbus.db to WAL for every other connection (journal_mode is a file property).
   applyWritablePragmas(db);

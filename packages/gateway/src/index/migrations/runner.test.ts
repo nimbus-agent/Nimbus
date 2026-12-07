@@ -20,13 +20,13 @@ import { join } from "node:path";
 import { canonicalizeUrl } from "../../util/url-canonical.ts";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
 import {
-  MigrationRollbackError,
   maxRegisteredIndexedSchemaVersion,
   pruneOldBackups,
   RESOLVE_KEY_BACKFILL_CHUNK,
   readIndexedUserVersion,
   runIndexedSchemaMigrations,
 } from "./runner.ts";
+import { IndexSchemaNewerError, MigrationRollbackError } from "./schema-refusal.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -114,11 +114,11 @@ describe("runIndexedSchemaMigrations — idempotent re-run skip", () => {
     db.close();
   });
 
-  it("calling with lower target after higher target is a no-op (ver >= target)", () => {
+  it("a lower target after a higher one refuses the newer index (V3 found, V2 supported)", () => {
     const db = freshDb();
     runIndexedSchemaMigrations(db, 3);
-    // now at v3; calling with v2 should not throw and should keep v3
-    expect(() => runIndexedSchemaMigrations(db, 2)).not.toThrow();
+    expect(() => runIndexedSchemaMigrations(db, 2)).toThrow(IndexSchemaNewerError);
+    expect(() => runIndexedSchemaMigrations(db, 2)).toThrow(/V3.*up to V2/);
     expect(userVersion(db)).toBe(3);
     db.close();
   });
