@@ -15,6 +15,13 @@
     <MajorUpgrade DowngradeErrorMessage="A newer version of Nimbus is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
+    <!-- The desktop app (Tauri NSIS) already ships the CLI and gateway; refuse to install a second -->
+    <!-- copy over it. Its per-user ARP key is named "Nimbus"; this MSI's own is keyed by ProductCode. -->
+    <Property Id="NIMBUSDESKTOP">
+      <RegistrySearch Id="NimbusDesktopArp" Bitness="always64" Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus" Name="UninstallString" Type="raw" />
+    </Property>
+    <Launch Condition="Installed OR NOT NIMBUSDESKTOP" Message="The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." />
+
     <!-- ARP metadata (Add/Remove Programs). Uninstall is handled natively by the MSI. -->
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/nimbus-agent/Nimbus" />
     <Property Id="ARPNOREPAIR" Value="1" />

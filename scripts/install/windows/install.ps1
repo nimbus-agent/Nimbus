@@ -325,6 +325,13 @@ function Test-StaleMsiChannel {
   return ($null -ne $Value -and $Value -ieq 'msi')
 }
 
+# The desktop app (Tauri NSIS) registers a per-user ARP entry keyed by its product name. It already
+# ships the nimbus CLI, so a second, headless copy would only create two owners of one install.
+function Test-NimbusDesktopInstalled {
+  param([string]$ArpKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus')
+  return [bool](Test-Path -LiteralPath $ArpKeyPath)
+}
+
 # Preflight a cmdlet this script depends on, with an actionable message --
 # mirrors install.sh's require_cmd. Do not let the user see a raw
 # "term not recognized" error.
@@ -719,6 +726,10 @@ try {
   if (-not $Yes) {
     $answer = Read-Host "Continue? [y/N]"
     if ($answer -notmatch '^(y|yes)$') { Write-Host "Aborted."; exit 1 }
+  }
+
+  if (Test-NimbusDesktopInstalled) {
+    throw "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
   }
 
   if (-not (Test-Path $InstallDir)) {
