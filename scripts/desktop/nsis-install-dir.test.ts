@@ -105,3 +105,21 @@ describe("the Windows desktop installer's install folder", () => {
     );
   });
 });
+
+describe("the Windows uninstaller forgets the first launch", () => {
+  test("a non-update uninstall deletes the app's first-run marker", () => {
+    // Tauri's app_config_dir() on Windows is %APPDATA%\<identifier>; the marker's name is
+    // autostart.rs's MARKER. Both are read from source, so a rename here cannot drift.
+    const conf: unknown = JSON.parse(readFileSync(join(SRC_TAURI, "tauri.conf.json"), "utf8"));
+    const identifier = isRecord(conf) ? conf["identifier"] : undefined;
+    expect(typeof identifier).toBe("string");
+    const autostart = readFileSync(join(SRC_TAURI, "src", "autostart.rs"), "utf8");
+    const marker = /^const MARKER: &str = "([^"]+)";$/m.exec(autostart)?.[1];
+    expect(marker).toBeDefined();
+    const target = win32.join("$APPDATA", String(identifier), String(marker));
+    const hook = /!macro NSIS_HOOK_POSTUNINSTALL\s+([\s\S]*?)!macroend/.exec(hooksText())?.[1];
+    expect(hook).toBeDefined();
+    expect(hook).toMatch(/^\s*\$\{If\} \$UpdateMode <> 1\s+SetShellVarContext current\s+Delete "/);
+    expect(hook).toContain(`Delete "${target}"`);
+  });
+});

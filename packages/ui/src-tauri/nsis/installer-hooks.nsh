@@ -44,3 +44,15 @@ FunctionEnd
     SetOutPath $INSTDIR
   ${EndIf}
 !macroend
+
+; An uninstall forgets the first launch, so a reinstall turns start-at-login on again (Tauri's
+; uninstaller has just removed the login item). The marker is the app's
+; app_config_dir()\desktop-first-run (src/autostart.rs), and app_config_dir on Windows is
+; %APPDATA%\<identifier> (tauri.conf.json). An update (/UPDATE) keeps it, as Tauri keeps the
+; login item, so an owner's "off" survives updates.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+    SetShellVarContext current
+    Delete "$APPDATA\dev.nimbus.desktop\desktop-first-run"
+  ${EndIf}
+!macroend

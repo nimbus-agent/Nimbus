@@ -1,5 +1,5 @@
 //! Start at login. The login-item plugin is added in `lib.rs` with the `--hidden` flag; this
-//! file decides when to turn it on (once, on the first launch) and gives the Settings toggle
+//! file decides when to turn it on (once, on a release build's first launch) and gives the Settings toggle
 //! its two commands. The renderer never gets the plugin's own JS API or an `autostart:*`
 //! capability: the toggle reads the plugin's real state each time and stores nothing.
 
@@ -10,19 +10,25 @@ use tauri_plugin_autostart::ManagerExt;
 
 const MARKER: &str = "desktop-first-run";
 
+/// What the launch does about start-at-login, given the marker and (once tried) its write.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-pub enum FirstRun {
-    EnableAndMark,
+pub enum FirstRunPlan {
+    /// Not the first launch, or the marker could not be written: leave start-at-login as is.
     Nothing,
+    /// The first launch: write the marker, then ask again with the write's outcome.
+    Mark,
+    /// The marker is on disk: turn start-at-login on.
+    MarkThenEnable,
 }
 
-/// A launch with no marker file is the first one: turn start-at-login on, then leave the
-/// marker so an owner's later "off" is never undone.
-pub fn first_run_action(marker_exists: bool) -> FirstRun {
-    if marker_exists {
-        FirstRun::Nothing
-    } else {
-        FirstRun::EnableAndMark
+/// A launch with no marker file is the first one. The marker is written first and
+/// start-at-login is enabled only once it is on disk: a marker that cannot be written would
+/// otherwise re-enable it on every launch and undo an owner's later "off".
+pub fn first_run_plan(marker_exists: bool, write_ok: Option<bool>) -> FirstRunPlan {
+    match (marker_exists, write_ok) {
+        (true, _) | (false, Some(false)) => FirstRunPlan::Nothing,
+        (false, None) => FirstRunPlan::Mark,
+        (false, Some(true)) => FirstRunPlan::MarkThenEnable,
     }
 }
 
@@ -32,30 +38,30 @@ fn write_marker(dir: &Path) -> std::io::Result<()> {
 }
 
 pub fn first_run(app: &AppHandle) {
+    // A dev build would register `target/debug` as the login item and write the marker the
+    // installed app shares.
+    if cfg!(debug_assertions) {
+        log::info!("autostart: dev build; first-run start-at-login skipped");
+        return;
+    }
     let Ok(dir) = app.path().app_config_dir() else {
         log::warn!("autostart: no app config dir; start-at-login left unchanged");
         return;
     };
-    if first_run_action(dir.join(MARKER).exists()) == FirstRun::Nothing {
+    let marker_exists = dir.join(MARKER).exists();
+    if first_run_plan(marker_exists, None) != FirstRunPlan::Mark {
         return;
     }
-    // Mark first: if the marker cannot be written, enabling would be repeated on every launch
-    // and undo an owner's "off".
     let marked = write_marker(&dir);
     if let Err(err) = &marked {
         log::warn!("autostart: writing the first-run marker failed: {err}");
     }
-    if should_enable_after_mark(marked.is_ok()) {
+    if first_run_plan(marker_exists, Some(marked.is_ok())) == FirstRunPlan::MarkThenEnable {
         if let Err(err) = app.autolaunch().enable() {
             // The marker stays, so the toggle shows the real (off) state.
             log::warn!("autostart: enabling start-at-login failed: {err}");
         }
     }
-}
-
-/// Enable only once the marker is safely on disk.
-pub fn should_enable_after_mark(marker_written: bool) -> bool {
-    marker_written
 }
 
 #[tauri::command]

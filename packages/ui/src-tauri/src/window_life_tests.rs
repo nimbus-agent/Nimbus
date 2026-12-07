@@ -173,6 +173,23 @@ fn intercept_exit_only_for_os_initiated_exits() {
 }
 
 #[test]
+fn stop_on_exit_only_without_quit_and_never_for_a_newer_gateway() {
+    for phase in [
+        None,
+        Some(Phase::Starting),
+        Some(Phase::Checking),
+        Some(Phase::Running),
+        Some(Phase::Failed),
+    ] {
+        assert!(stop_on_exit(false, phase), "{phase:?}");
+        assert!(!stop_on_exit(true, phase), "{phase:?}");
+    }
+    assert!(!stop_on_exit(false, Some(Phase::NewerGateway)));
+    assert!(!stop_on_exit(true, Some(Phase::NewerGateway)));
+    assert!(!stop_on_exit(true, Some(Phase::Stopping)));
+}
+
+#[test]
 fn icon_choice_failed_is_red_without_template_on_every_os() {
     for renderer in [
         TrayIconState::Normal,

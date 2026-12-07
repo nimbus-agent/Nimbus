@@ -82,11 +82,21 @@ pub fn close_hides(label: &str) -> bool {
     label == MAIN_LABEL
 }
 
-/// True for an exit the OS or the user started (logout, Cmd+Q): the app stops the gateway
-/// first. `app.exit(n)` (the supervisor's own exit, an updater restart) arrives with a code
-/// and is let through, so Quit never loops.
+/// True for `ExitRequested` without a code, which the runtime sends only when the last window
+/// was destroyed (rare here: `main` hides instead of closing); the app stops the gateway first.
+/// `app.exit(n)` (the supervisor's own exit, an updater restart) arrives with a code and is let
+/// through, so Quit never loops. An OS quit (macOS Cmd+Q or logout, a Windows session end)
+/// never arrives here: see `stop_on_exit`.
 pub fn intercept_exit(code: Option<i32>) -> bool {
     code.is_none()
+}
+
+/// On `RunEvent::Exit`: true when the app is ending without Quit Nimbus having stopped the
+/// gateway (macOS `applicationWillTerminate` and a Windows session end reach `Exit` with no
+/// `ExitRequested`), so a bounded `nimbus stop` runs. Never for a newer gateway: it is not
+/// this app's to stop.
+pub fn stop_on_exit(quit_started: bool, phase: Option<Phase>) -> bool {
+    !quit_started && phase != Some(Phase::NewerGateway)
 }
 
 /// The tray image for the supervisor's phase and the renderer's last state. A failed gateway

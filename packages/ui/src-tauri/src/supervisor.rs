@@ -25,6 +25,9 @@ pub const STABLE_AFTER: Duration = Duration::from_secs(60);
 /// The `failed` detail after the gateway disconnected `MAX_FAILED_STARTS` times without
 /// staying up for `STABLE_AFTER`.
 pub const CRASH_LOOP_DETAIL: &str = "The gateway stopped repeatedly.";
+/// The `failed` detail when a newer gateway this app did not start disconnects. The app does
+/// not start its own older gateway on its own.
+pub const NEWER_GATEWAY_STOPPED_DETAIL: &str = "The newer Nimbus gateway stopped. This app is older; update the app, or click Start Gateway to run this app's gateway.";
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -177,10 +180,16 @@ impl Policy {
                 if self.phase == Phase::Stopping {
                     return Action::None;
                 }
+                let owns_gateway = self.phase != Phase::NewerGateway;
                 self.replacing = false;
                 self.gen += 1;
                 self.phase = Phase::Stopping;
-                Action::RunStop { gen: self.gen }
+                if owns_gateway {
+                    Action::RunStop { gen: self.gen }
+                } else {
+                    // A newer gateway is not this app's to stop.
+                    Action::Exit
+                }
             }
         }
     }
@@ -256,10 +265,13 @@ impl Policy {
         }
     }
 
+    /// The version is cleared, so a check that fails (or a gateway replaced since) never shows
+    /// the previous gateway's version.
     fn check_version(&mut self) -> Action {
         self.gen += 1;
         self.phase = Phase::Checking;
         self.detail = None;
+        self.gateway_version = None;
         Action::CheckVersion { gen: self.gen }
     }
 
@@ -321,7 +333,15 @@ impl Policy {
             return Action::None;
         }
         match self.phase {
-            Phase::Running | Phase::Checking | Phase::NewerGateway => {
+            // The app is older than the gateway that stopped: starting its own would put an older
+            // gateway in the newer one's place. The owner decides (Start Gateway).
+            Phase::NewerGateway => {
+                self.gen += 1;
+                self.phase = Phase::Failed;
+                self.detail = Some(NEWER_GATEWAY_STOPPED_DETAIL.to_string());
+                Action::None
+            }
+            Phase::Running | Phase::Checking => {
                 self.gen += 1;
                 self.phase = Phase::Starting;
                 self.record_failure(None, Some(CRASH_LOOP_DETAIL.to_string()))

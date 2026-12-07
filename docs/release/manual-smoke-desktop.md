@@ -70,8 +70,8 @@ Each platform runs every section. Record observations inline. Mark blocked items
 ### 1.5 Gateway-offline + hotkey-conflict banners
 
 - [ ] With the app running, `nimbus stop` in a terminal: the status banner shows the gateway restarting and clears once the app has started it again (the app owns the gateway; **Quit Nimbus** in the tray is the way to stop it).
-- [ ] After three failed restarts inside 60 s the banner shows the failed state and the tray status line says so; the app never starts anything from `PATH` (only the bundled CLI, by absolute path).
-- [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so.
+- [ ] After three failures without 60 s of stable running between them the banner shows the failed state and the tray status line says so; the app never starts anything from `PATH` (only the bundled CLI, by absolute path).
+- [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so; stop that newer gateway and the banner shows the failed state with **Start Gateway** (the app does not start its older gateway on its own); **Quit Nimbus** while the newer one runs leaves it running.
 - [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the toolbar shows the conflict banner; **Dismiss** hides it for the session.
 
 ### 1.5b Tray, window lifecycle and start-at-login (Phase 9 slice 2)
@@ -80,8 +80,8 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] Closing the window hides it; the app and the gateway keep running.
 - [ ] Launching a second instance focuses the first (macOS: relaunching the app shows the window).
 - [ ] **Quit Nimbus** stops the gateway, then exits.
-- [ ] An OS shutdown or logout request stops the gateway before the app exits.
-- [ ] First run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running.
+- [ ] macOS: Cmd+Q, and a logout, stop the gateway (a bounded 5 s `nimbus stop`) before the app exits. Windows: a sign-out or shutdown runs the same stop within the time Windows allows; otherwise the gateway ends with the session. Linux: a logout may leave the gateway running if logind keeps user processes (`KillUserProcesses=no`), a stated bound.
+- [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: uninstall (not an update) and reinstall, and start-at-login is on again.
 
 ### 1.6 IPC method allowlist
 

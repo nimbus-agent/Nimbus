@@ -377,19 +377,44 @@ fn disconnect_from_running_restarts_after_one_second() {
 }
 
 #[test]
-fn disconnect_from_newer_gateway_restarts() {
+fn newer_gateway_disconnect_goes_failed() {
     let (mut p, gen) = checking();
     let _ = p.on(Event::VersionChecked {
         gen,
         result: Ok("99.0.0".into()),
     });
+    // No RunStart: the app never starts its older gateway on its own.
+    assert_eq!(p.on(Event::Disconnected), Action::None);
+    assert_eq!(p.gen(), gen + 1);
+    let s = p.snapshot();
+    assert_eq!(s.phase, Phase::Failed);
+    assert_eq!(s.detail.as_deref(), Some(NEWER_GATEWAY_STOPPED_DETAIL));
+    // The owner's Start Gateway starts this app's gateway.
     assert_eq!(
-        p.on(Event::Disconnected),
+        p.on(Event::OwnerStart),
         Action::RunStart {
-            gen: gen + 1,
-            after: BACKOFF[0]
+            gen: gen + 2,
+            after: Duration::ZERO
         }
     );
+}
+
+#[test]
+fn a_new_check_clears_the_previous_gateway_version() {
+    let (mut p, _) = running();
+    assert_eq!(p.snapshot().gateway_version.as_deref(), Some(APP));
+    let g = match p.on(Event::Connected) {
+        Action::CheckVersion { gen } => gen,
+        other => panic!("expected CheckVersion, got {other:?}"),
+    };
+    assert_eq!(p.snapshot().gateway_version, None);
+    let _ = p.on(Event::VersionChecked {
+        gen: g,
+        result: Err("ERR_TIMEOUT".into()),
+    });
+    let s = p.snapshot();
+    assert_eq!(s.phase, Phase::Running);
+    assert_eq!(s.gateway_version, None);
 }
 
 #[test]

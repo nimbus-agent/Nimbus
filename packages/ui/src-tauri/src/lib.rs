@@ -16,7 +16,9 @@ mod window_life;
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use updater::ApplyTracker;
-use window_life::{close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance};
+use window_life::{
+    close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -122,12 +124,26 @@ pub fn run() {
 
 fn on_run_event(app: &AppHandle, event: RunEvent) {
     match event {
-        // Logout, Cmd+Q, a session end: stop the gateway first. `quit` ends in `app.exit(0)`,
-        // which arrives with a code and is let through.
+        // Sent without a code only when the last window was destroyed (`main` hides instead):
+        // stop the gateway first. `quit` ends in `app.exit(0)`, which arrives with a code and is
+        // let through.
         RunEvent::ExitRequested { code, api, .. } if intercept_exit(code) => {
             api.prevent_exit();
             let app = app.clone();
             tauri::async_runtime::spawn(async move { supervisor_run::quit(&app).await });
+        }
+        // An OS quit never sends ExitRequested: macOS Cmd+Q or logout (`applicationWillTerminate`)
+        // and a Windows session end (tao's `WM_ENDSESSION`, which then calls
+        // `std::process::exit`) arrive here directly. Stop the gateway, bounded, unless Quit
+        // already did or it is a newer gateway. A Linux logout that kills the app with a signal
+        // never reaches this.
+        RunEvent::Exit
+            if stop_on_exit(
+                supervisor_run::quit_started(),
+                supervisor_run::current_phase(app),
+            ) =>
+        {
+            supervisor_run::stop_on_exit_blocking(app);
         }
         // A macOS relaunch from Finder or Spotlight arrives here, not at single-instance.
         #[cfg(target_os = "macos")]

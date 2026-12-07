@@ -14,17 +14,21 @@ use tokio::task::AbortHandle;
 
 use crate::bridge_proof::{self, BridgeState};
 use crate::gateway_endpoint::current_os;
-use crate::sidecar::{bundled_paths, check_present, cli_command, BundledPaths, CliVerb};
-use crate::supervisor::{
-    log_path_from_output, still_current, Action, Event, Policy, StateSnapshot,
+use crate::sidecar::{
+    bundled_paths, check_present, cli_command, cli_std_command, BundledPaths, CliVerb,
 };
-use crate::supervisor_cli::{run_child, CliRun};
+use crate::supervisor::{
+    log_path_from_output, still_current, Action, Event, Phase, Policy, StateSnapshot,
+};
+use crate::supervisor_cli::{run_bounded_blocking, run_child, CliRun};
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 const VERSION_TIMEOUT: Duration = Duration::from_secs(5);
 const QUIT_DEADLINE: Duration = Duration::from_secs(120);
+/// The bound on the synchronous `nimbus stop` when the app terminates without Quit.
+const EXIT_STOP_LIMIT: Duration = Duration::from_secs(5);
 
 /// Managed state: the way into the runner, and the latest snapshot for `supervisor_state`.
 pub struct SupervisorHandle {
@@ -103,7 +107,8 @@ fn first_quit(flag: &AtomicBool) -> bool {
 }
 
 /// Stops the gateway, then exits. If the supervisor has not exited within 120 s, exits anyway.
-/// The tray's Quit Nimbus and an OS-initiated exit (`lib.rs`, `RunEvent::ExitRequested`) call it.
+/// The tray's Quit Nimbus and an exit requested without a code (`lib.rs`,
+/// `RunEvent::ExitRequested`: the last window was destroyed) call it.
 pub async fn quit(app: &AppHandle) {
     if !first_quit(&QUITTING) {
         return;
@@ -114,6 +119,36 @@ pub async fn quit(app: &AppHandle) {
         }
     }
     app.exit(0);
+}
+
+/// True once Quit Nimbus (or an intercepted exit) has started the supervisor's own stop.
+pub fn quit_started() -> bool {
+    QUITTING.load(Ordering::SeqCst)
+}
+
+/// The supervisor's latest phase; `None` before it was spawned.
+pub fn current_phase(app: &AppHandle) -> Option<Phase> {
+    let h = app.try_state::<SupervisorHandle>()?;
+    let phase = h.latest.lock().ok()?.phase;
+    Some(phase)
+}
+
+/// The app is terminating without Quit (macOS `applicationWillTerminate`, for one): runs the
+/// bundled `nimbus stop` synchronously, for at most `EXIT_STOP_LIMIT`, then kills it. Blocks
+/// the calling (main) thread; there is no runtime left to await on.
+pub fn stop_on_exit_blocking(app: &AppHandle) {
+    let paths = match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
+        Ok(p) => p,
+        Err(e) => {
+            log::warn!("supervisor: no stop on exit: {e}");
+            return;
+        }
+    };
+    match run_bounded_blocking(cli_std_command(&paths, CliVerb::Stop), EXIT_STOP_LIMIT) {
+        Ok(true) => {}
+        Ok(false) => log::warn!("supervisor: nimbus stop on exit failed"),
+        Err(e) => log::warn!("supervisor: nimbus stop on exit: {e}"),
+    }
 }
 
 /// The bridge emits `gateway://connection-state` with a JSON string payload (`"\"connected\""`).

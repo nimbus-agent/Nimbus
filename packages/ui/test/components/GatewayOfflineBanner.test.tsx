@@ -72,6 +72,14 @@ describe("GatewayStatusBanner", () => {
     expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("shows starting, never 'not running', before the supervisor's first state", async () => {
+    invokeMock.mockImplementation(() => new Promise(() => undefined));
+    render(<GatewayStatusBanner offline={true} />);
+    expect(screen.getByText("Starting Nimbus…")).toBeTruthy();
+    expect(screen.queryByText(/Gateway is not running/)).toBeNull();
+    expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it("shows checking as starting", async () => {
     await renderWith(snapshot("checking"));
     expect(screen.getByText("Starting Nimbus…")).toBeTruthy();
@@ -126,8 +134,11 @@ describe("GatewayStatusBanner", () => {
 
   it("ignores a malformed snapshot", async () => {
     const { container } = await renderWith([]);
-    expect(container.firstChild).toBeNull();
+    // Nothing valid has arrived: the banner keeps its pre-state "starting".
+    expect(screen.getByText("Starting Nimbus…")).toBeTruthy();
     act(() => fire("supervisor://state", { phase: "exploded" }));
+    expect(screen.getByText("Starting Nimbus…")).toBeTruthy();
+    act(() => fire("supervisor://state", snapshot("running")));
     expect(container.firstChild).toBeNull();
   });
 

@@ -104,3 +104,48 @@ fn failure_detail_prefers_the_last_output_line() {
         "the CLI exited with exit code: 1"
     );
 }
+
+/// A blocking shell command with no output, as `sidecar::cli_std_command` configures the CLI.
+fn std_shell(script: &str) -> std::process::Command {
+    #[cfg(unix)]
+    let mut cmd = std::process::Command::new("sh");
+    #[cfg(unix)]
+    cmd.args(["-c", script]);
+    #[cfg(windows)]
+    let mut cmd = std::process::Command::new("cmd");
+    #[cfg(windows)]
+    cmd.args(["/C", script]);
+    cmd.stdout(Stdio::null()).stderr(Stdio::null());
+    cmd
+}
+
+#[test]
+fn a_blocking_run_reports_the_exit_status() {
+    assert_eq!(
+        run_bounded_blocking(std_shell("exit 0"), Duration::from_secs(30)),
+        Ok(true)
+    );
+    assert_eq!(
+        run_bounded_blocking(std_shell("exit 3"), Duration::from_secs(30)),
+        Ok(false)
+    );
+}
+
+#[test]
+fn a_blocking_run_past_its_limit_is_killed() {
+    #[cfg(unix)]
+    let script = "exec sleep 30";
+    #[cfg(windows)]
+    let script = "ping -n 30 127.0.0.1";
+    let started = Instant::now();
+    let run = run_bounded_blocking(std_shell(script), Duration::from_secs(1));
+    assert!(started.elapsed() < Duration::from_secs(10), "{run:?}");
+    assert_eq!(run, Err("the CLI did not finish within 1 s".to_string()));
+}
+
+#[test]
+fn a_blocking_run_of_a_missing_program_fails() {
+    let cmd = std::process::Command::new("nimbus-supervisor-test-no-such-program");
+    let run = run_bounded_blocking(cmd, Duration::from_secs(5));
+    assert!(run.is_err_and(|d| d.starts_with("cannot run the CLI")));
+}

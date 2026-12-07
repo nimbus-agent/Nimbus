@@ -79,6 +79,12 @@ fn stable_in_newer_gateway_resets_failures() {
     );
     let _ = p.on(Event::Stable { gen: g });
     assert_eq!(p.snapshot().phase, Phase::NewerGateway);
+    // The newer gateway stops (Failed, no restart), and this app's own version comes back.
+    assert_eq!(p.on(Event::Disconnected), Action::None);
+    let g = check_gen(p.on(Event::Connected));
+    let _ = version(&mut p, g, APP);
+    assert_eq!(p.snapshot().phase, Phase::Running);
+    // The first failure's count was reset: the next crash waits the first backoff again.
     crash_and_reconnect(&mut p, BACKOFF[0]);
 }
 

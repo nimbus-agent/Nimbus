@@ -127,9 +127,22 @@ fn build_menu(
         .build()
 }
 
-/// Rebuilds the menu from the stored connectors and status. The locks are released before
-/// the menu is built.
+/// Rebuilds the menu from the stored connectors and status. Like `apply_icon`, the read, the
+/// build and `set_menu` run together on the main thread, so rebuilds apply one at a time and
+/// the last one applied always read the latest state; the renderer's command and the
+/// supervisor can no longer apply an older snapshot last. The locks are released before the
+/// menu is built.
 fn rebuild_menu(app: &AppHandle) -> tauri::Result<()> {
+    let handle = app.clone();
+    app.run_on_main_thread(move || {
+        if let Err(e) = rebuild_menu_now(&handle) {
+            log::warn!("tray: menu rebuild failed: {e}");
+        }
+    })
+}
+
+/// The body of `rebuild_menu`; call only on the main thread.
+fn rebuild_menu_now(app: &AppHandle) -> tauri::Result<()> {
     let Some(state) = app.try_state::<TrayMenuState>() else {
         return Ok(());
     };

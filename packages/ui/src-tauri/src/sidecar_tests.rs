@@ -115,3 +115,24 @@ async fn cli_command_is_fully_fixed() {
         }
     }
 }
+
+#[test]
+fn cli_std_command_is_fully_fixed() {
+    let d = std::env::temp_dir();
+    let p = bundled_paths(&d, &d, Os::Linux);
+    for verb in [CliVerb::Start, CliVerb::Stop] {
+        let cmd = cli_std_command(&p, verb);
+        assert_eq!(cmd.get_program(), p.cli.as_os_str());
+        let args: Vec<_> = cmd.get_args().collect();
+        assert_eq!(args, cli_args(verb));
+        let envs: Vec<_> = cmd.get_envs().collect();
+        assert_eq!(envs.len(), 2);
+        for (k, v) in cli_env(&p) {
+            assert!(
+                envs.iter()
+                    .any(|(ek, ev)| *ek == std::ffi::OsStr::new(k) && *ev == Some(v.as_os_str())),
+                "missing env {k}"
+            );
+        }
+    }
+}

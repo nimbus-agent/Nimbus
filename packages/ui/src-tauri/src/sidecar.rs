@@ -89,6 +89,25 @@ pub fn cli_command(p: &BundledPaths, verb: CliVerb) -> Command {
     cmd
 }
 
+/// The same fixed command as `cli_command`, for the one blocking caller: the bounded
+/// `nimbus stop` that runs when the app is terminated (`lib.rs`, `RunEvent::Exit`), where no
+/// async runtime can be awaited. Output is discarded; the caller bounds the wait and kills it.
+pub fn cli_std_command(p: &BundledPaths, verb: CliVerb) -> std::process::Command {
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+    let mut cmd = std::process::Command::new(&p.cli);
+    cmd.args(cli_args(verb));
+    for (k, v) in cli_env(p) {
+        cmd.env(k, v);
+    }
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd
+}
+
 #[cfg(test)]
 #[path = "sidecar_tests.rs"]
 mod tests;

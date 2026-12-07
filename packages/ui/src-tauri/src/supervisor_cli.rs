@@ -4,7 +4,8 @@
 //! gateway that `nimbus start` spawns can inherit the CLI's pipe handles (Windows handle
 //! inheritance, or a POSIX child that keeps the fds), and then the pipes reach EOF only when the
 //! gateway exits. So once the CLI has exited, the reads get a short grace and whatever they read
-//! by then is the output.
+//! by then is the output. On Windows an aborted read on an inherited pipe cannot be cancelled:
+//! it holds one blocking-pool thread until that gateway exits.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -107,6 +108,41 @@ pub async fn run_child(mut cmd: Command, limit: Duration) -> CliRun {
             output,
             detail: Some(e.to_string()),
         },
+    }
+}
+
+/// How often `run_bounded_blocking` checks whether its child has exited.
+const BLOCKING_POLL: Duration = Duration::from_millis(50);
+
+/// Spawns `cmd` and blocks the calling thread for at most `limit` while it runs; a child still
+/// running then is killed and reaped. `Ok(true)` only for a successful exit. For the one caller
+/// that cannot await: the app's termination (`lib.rs`, `RunEvent::Exit`).
+pub fn run_bounded_blocking(
+    mut cmd: std::process::Command,
+    limit: Duration,
+) -> Result<bool, String> {
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot run the CLI: {e}"))?;
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok(status.success()),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(BLOCKING_POLL),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "the CLI did not finish within {} s",
+                    limit.as_secs()
+                ));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("waiting for the CLI failed: {e}"));
+            }
+        }
     }
 }
 

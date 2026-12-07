@@ -108,6 +108,21 @@ fn quit_during_replace_exits_not_restarts() {
 }
 
 #[test]
+fn quit_in_newer_gateway_exits_without_stop() {
+    let (mut p, gen) = checking();
+    let _ = p.on(Event::VersionChecked {
+        gen,
+        result: Ok("99.0.0".into()),
+    });
+    assert_eq!(p.snapshot().phase, Phase::NewerGateway);
+    // The newer gateway is not this app's: no `nimbus stop`.
+    assert_eq!(p.on(Event::Quit), Action::Exit);
+    assert_eq!(p.gen(), gen + 1);
+    assert_eq!(p.snapshot().phase, Phase::Stopping);
+    assert_eq!(p.on(Event::Quit), Action::None);
+}
+
+#[test]
 fn second_quit_is_ignored() {
     let (mut p, _) = running();
     let _ = p.on(Event::Quit);

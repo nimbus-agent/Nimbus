@@ -124,7 +124,9 @@ export function GatewayStatusBanner({ offline }: { offline: boolean }) {
     </button>
   );
 
-  const phase = state?.phase ?? "running";
+  // Before the first snapshot the app is still launching: never flash "not running" with an
+  // enabled Start Gateway.
+  const phase = state?.phase ?? "starting";
   if (phase === "running" && !offline) return null;
 
   let message: ReactNode;
