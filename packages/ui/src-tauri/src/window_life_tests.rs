@@ -98,6 +98,66 @@ fn status_line_before_the_first_snapshot_reads_starting() {
 }
 
 #[test]
+fn tray_refresh_rebuilds_the_menu_only_when_the_label_changes() {
+    let running = snap(Phase::Running, Some("12.3.0"));
+    let mut with_detail = running.clone();
+    with_detail.detail = Some("something".to_string());
+    with_detail.log_path = Some("/tmp/gateway.log".to_string());
+    assert_eq!(
+        tray_refresh(Some(&running), &with_detail),
+        TrayRefresh {
+            menu: false,
+            icon: false
+        }
+    );
+    assert_eq!(
+        tray_refresh(Some(&running), &snap(Phase::Running, Some("12.4.0"))),
+        TrayRefresh {
+            menu: true,
+            icon: false
+        }
+    );
+}
+
+#[test]
+fn tray_refresh_reapplies_the_icon_when_the_phase_changes() {
+    // Starting and Checking share a label but not a phase.
+    assert_eq!(
+        tray_refresh(
+            Some(&snap(Phase::Starting, None)),
+            &snap(Phase::Checking, None)
+        ),
+        TrayRefresh {
+            menu: false,
+            icon: true
+        }
+    );
+    assert_eq!(
+        tray_refresh(
+            Some(&snap(Phase::Running, None)),
+            &snap(Phase::Failed, None)
+        ),
+        TrayRefresh {
+            menu: true,
+            icon: true
+        }
+    );
+}
+
+#[test]
+fn tray_refresh_first_snapshot() {
+    // The initial menu already reads "Gateway starting…".
+    assert_eq!(
+        tray_refresh(None, &snap(Phase::Starting, None)),
+        TrayRefresh {
+            menu: false,
+            icon: true
+        }
+    );
+    assert!(tray_refresh(None, &snap(Phase::Running, None)).menu);
+}
+
+#[test]
 fn only_main_hides_on_close() {
     assert!(close_hides("main"));
     assert!(!close_hides("quick-query"));

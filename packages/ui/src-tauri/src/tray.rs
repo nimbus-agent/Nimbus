@@ -3,11 +3,11 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::tray::{TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
 use crate::supervisor::{Phase, StateSnapshot};
-use crate::window_life::{icon_choice, status_line, IconKind, TrayIconState};
+use crate::window_life::{icon_choice, status_line, tray_refresh, IconKind, TrayIconState};
 
 const TRAY_ID: &str = "nimbus-tray";
 
@@ -24,20 +24,28 @@ pub struct ConnectorMenuEntry {
     pub health: String,
 }
 
+/// The two inputs of `icon_choice`, under one lock so the icon is never chosen from a phase
+/// and a renderer state read at different times.
+struct IconInputs {
+    status: Option<StateSnapshot>,
+    renderer: TrayIconState,
+}
+
 /// Everything the tray is rebuilt from. The connectors (from the renderer), the supervisor's
 /// snapshot and the renderer's icon state each change on their own; no update drops another's.
 pub struct TrayMenuState {
     connectors: Mutex<Vec<ConnectorMenuEntry>>,
-    status: Mutex<Option<StateSnapshot>>,
-    renderer_icon: Mutex<TrayIconState>,
+    inputs: Mutex<IconInputs>,
 }
 
 impl TrayMenuState {
     fn new() -> Self {
         Self {
             connectors: Mutex::new(Vec::new()),
-            status: Mutex::new(None),
-            renderer_icon: Mutex::new(TrayIconState::Normal),
+            inputs: Mutex::new(IconInputs {
+                status: None,
+                renderer: TrayIconState::Normal,
+            }),
         }
     }
 }
@@ -130,7 +138,7 @@ fn rebuild_menu(app: &AppHandle) -> tauri::Result<()> {
         .lock()
         .map(|c| c.clone())
         .unwrap_or_default();
-    let status = state.status.lock().ok().and_then(|s| s.clone());
+    let status = state.inputs.lock().ok().and_then(|i| i.status.clone());
     let menu = build_menu(app, &items, status.as_ref())?;
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         tray.set_menu(Some(menu))?;
@@ -138,32 +146,30 @@ fn rebuild_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// The supervisor's phase, or `Starting` before its first snapshot.
-fn current_phase(state: &TrayMenuState) -> Phase {
-    state
-        .status
-        .lock()
-        .ok()
-        .and_then(|s| s.as_ref().map(|s| s.phase))
-        .unwrap_or(Phase::Starting)
-}
-
-/// Shows the icon `icon_choice` picks for the stored phase and renderer state.
-fn apply_icon(app: &AppHandle, tray: &TrayIcon) {
-    let Some(state) = app.try_state::<TrayMenuState>() else {
-        return;
-    };
-    let renderer = state
-        .renderer_icon
-        .lock()
-        .map(|r| *r)
-        .unwrap_or(TrayIconState::Normal);
-    let (kind, as_template) =
-        icon_choice(current_phase(&state), renderer, cfg!(target_os = "macos"));
-    if let Ok(image) = Image::from_bytes(icon_bytes(kind)) {
-        let _ = tray.set_icon(Some(image));
-        let _ = tray.set_icon_as_template(as_template);
-    }
+/// Shows the icon `icon_choice` picks for the stored phase and renderer state. It runs on the
+/// main thread, where the tray calls run inline, so the lock is held from the read through
+/// `set_icon` without waiting on another thread, and applies run one at a time: the last one
+/// applied always reads the latest pair.
+fn apply_icon(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let (Some(state), Some(tray)) = (
+            handle.try_state::<TrayMenuState>(),
+            handle.tray_by_id(TRAY_ID),
+        ) else {
+            return;
+        };
+        let Ok(inputs) = state.inputs.lock() else {
+            return;
+        };
+        // `Starting` before the supervisor's first snapshot.
+        let phase = inputs.status.as_ref().map_or(Phase::Starting, |s| s.phase);
+        let (kind, as_template) = icon_choice(phase, inputs.renderer, cfg!(target_os = "macos"));
+        if let Ok(image) = Image::from_bytes(icon_bytes(kind)) {
+            let _ = tray.set_icon(Some(image));
+            let _ = tray.set_icon_as_template(as_template);
+        }
+    });
 }
 
 #[tauri::command]
@@ -179,19 +185,28 @@ pub async fn set_connectors_menu(
     rebuild_menu(&app).map_err(|e| e.to_string())
 }
 
-/// Stores the supervisor's snapshot, then rebuilds the menu and re-applies the icon, so
-/// leaving `Failed` restores the renderer's icon at once.
+/// Stores the supervisor's snapshot. The menu is rebuilt only when the status line's text
+/// changes (a rebuild can close an open menu), and the icon is re-applied when the phase
+/// changes, so leaving `Failed` restores the renderer's icon at once.
 pub fn set_status(app: &AppHandle, snapshot: &StateSnapshot) {
-    if let Some(state) = app.try_state::<TrayMenuState>() {
-        if let Ok(mut s) = state.status.lock() {
-            *s = Some(snapshot.clone());
+    let Some(state) = app.try_state::<TrayMenuState>() else {
+        return;
+    };
+    let refresh = {
+        let Ok(mut inputs) = state.inputs.lock() else {
+            return;
+        };
+        let refresh = tray_refresh(inputs.status.as_ref(), snapshot);
+        inputs.status = Some(snapshot.clone());
+        refresh
+    };
+    if refresh.menu {
+        if let Err(e) = rebuild_menu(app) {
+            log::warn!("tray: menu rebuild failed: {e}");
         }
     }
-    if let Err(e) = rebuild_menu(app) {
-        log::warn!("tray: menu rebuild failed: {e}");
-    }
-    if let Some(tray) = app.tray_by_id(TRAY_ID) {
-        apply_icon(app, &tray);
+    if refresh.icon {
+        apply_icon(app);
     }
 }
 
@@ -226,11 +241,11 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
             return;
         };
         if let Some(state) = app_for_listener.try_state::<TrayMenuState>() {
-            if let Ok(mut r) = state.renderer_icon.lock() {
-                *r = change.icon;
+            if let Ok(mut inputs) = state.inputs.lock() {
+                inputs.renderer = change.icon;
             }
         }
-        apply_icon(&app_for_listener, &tray);
+        apply_icon(&app_for_listener);
         let tooltip = if change.badge > 0 {
             format!("Nimbus ({} pending)", change.badge)
         } else {

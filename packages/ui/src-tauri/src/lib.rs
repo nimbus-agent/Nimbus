@@ -63,10 +63,6 @@ pub fn run() {
             }
             tray::init_tray(app.handle())?;
             updater::install_listener(app.handle());
-            // `main` starts hidden (tauri.conf.json); only a login launch leaves it that way.
-            if !is_hidden_launch(std::env::args()) {
-                tray::focus_main(app.handle());
-            }
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
@@ -93,6 +89,12 @@ pub fn run() {
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            // `main` starts hidden (tauri.conf.json); only a login launch leaves it that way.
+            // After the activation policy, so macOS shows it as an Accessory app.
+            if !is_hidden_launch(std::env::args()) {
+                tray::focus_main(app.handle());
+            }
 
             // Before the bridge task, so the supervisor hears its first `connected`.
             supervisor_run::spawn(app.handle());

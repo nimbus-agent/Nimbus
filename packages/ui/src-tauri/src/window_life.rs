@@ -60,6 +60,23 @@ pub fn status_line(s: Option<&StateSnapshot>) -> String {
     s.map_or_else(|| STARTING_LABEL.to_string(), status_label)
 }
 
+/// What a new supervisor snapshot changes in the tray.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct TrayRefresh {
+    /// The status line's text changed: rebuild the menu (a rebuild can close an open menu,
+    /// so a change only to `detail` or `log_path` does not).
+    pub menu: bool,
+    /// The phase changed: re-apply the icon (`Failed` is red whatever the renderer says).
+    pub icon: bool,
+}
+
+pub fn tray_refresh(old: Option<&StateSnapshot>, new: &StateSnapshot) -> TrayRefresh {
+    TrayRefresh {
+        menu: status_line(old) != status_label(new),
+        icon: old.map(|s| s.phase) != Some(new.phase),
+    }
+}
+
 /// True when closing this window should hide it (the dashboard) rather than close it.
 pub fn close_hides(label: &str) -> bool {
     label == MAIN_LABEL

@@ -3,7 +3,7 @@
 //! commands are serialised through one mutex, and every snapshot change is emitted as
 //! `supervisor://state`.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -93,9 +93,21 @@ pub fn supervisor_state(state: State<'_, SupervisorHandle>) -> Result<StateSnaps
         .map_err(|_| "supervisor state unavailable".to_string())
 }
 
+/// Set by the first `quit`; a later call (a second click, Quit then an OS exit) returns at once
+/// and the first call's 120 s fallback stays the only one.
+static QUITTING: AtomicBool = AtomicBool::new(false);
+
+/// True only for the first call on this flag.
+fn first_quit(flag: &AtomicBool) -> bool {
+    !flag.swap(true, Ordering::SeqCst)
+}
+
 /// Stops the gateway, then exits. If the supervisor has not exited within 120 s, exits anyway.
 /// The tray's Quit Nimbus and an OS-initiated exit (`lib.rs`, `RunEvent::ExitRequested`) call it.
 pub async fn quit(app: &AppHandle) {
+    if !first_quit(&QUITTING) {
+        return;
+    }
     if let Some(h) = app.try_state::<SupervisorHandle>() {
         if h.send(Event::Quit).is_ok() {
             tokio::time::sleep(QUIT_DEADLINE).await;
@@ -310,6 +322,14 @@ mod tests {
             version_from_reply(Err("ERR_TIMEOUT".into())),
             Err("ERR_TIMEOUT".to_string())
         );
+    }
+
+    #[test]
+    fn only_the_first_quit_proceeds() {
+        let flag = AtomicBool::new(false);
+        assert!(first_quit(&flag));
+        assert!(!first_quit(&flag));
+        assert!(!first_quit(&flag));
     }
 
     #[test]
