@@ -224,3 +224,31 @@ describe("nimbus-install-helper.ps1 source rules", () => {
     }
   });
 });
+
+describe.skipIf(skip)("nimbus-install-helper.ps1 -InstDir", () => {
+  // The installer strips -InstDir's trailing backslash and passes a drive root as `X:\.`
+  // (installer-hooks.nsh, NIMBUS_EXEC_HELPER); `X:` alone would be drive-relative.
+  test("ConvertTo-NimbusInstDir gives a drive root back its separator", async () => {
+    const out = await ps.run(
+      ["ConvertTo-NimbusInstDir"],
+      String.raw`ConvertTo-Json -Compress -InputObject @(
+  (ConvertTo-NimbusInstDir 'C:\.'),
+  (ConvertTo-NimbusInstDir 'd:'),
+  (ConvertTo-NimbusInstDir 'C:\'),
+  (ConvertTo-NimbusInstDir 'C:\Users\o\AppData\Local\Programs\Nimbus\'),
+  (ConvertTo-NimbusInstDir 'C:\Apps\.Nimbus')
+)`,
+    );
+    expect(out).toEqual([
+      "C:\\",
+      "d:\\",
+      "C:\\",
+      String.raw`C:\Users\o\AppData\Local\Programs\Nimbus`,
+      String.raw`C:\Apps\.Nimbus`,
+    ]);
+  });
+
+  test("the entry point normalizes -InstDir through it", () => {
+    expect(src).toMatch(/^\s*\$InstDir = ConvertTo-NimbusInstDir \$InstDir$/m);
+  });
+});

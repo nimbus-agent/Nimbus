@@ -37,24 +37,32 @@
 ; $TEMP\nimbus-desktop-install.log. The message is read from nsExec's output (no file).
 ; The installer is 32-bit, so $SYSDIR is SysWOW64; a 32-bit PowerShell cannot read the
 ; paths of 64-bit processes, which the helper's stop step needs, hence Sysnative.
-; -InstDir is last and has no trailing "\", which would escape its closing quote.
+; -InstDir is last and has no trailing "\", which would escape its closing quote; a drive
+; root goes as X:\. (X: alone is drive-relative). A helper still running after 15 minutes
+; makes nsExec return "timeout", which takes the failure branch.
 !macro NIMBUS_EXEC_HELPER SCRIPT PHASE EXTRA
   Push $R0
   Push $R1
   Push $R2
   Push $R3
-  ${If} ${RunningX64}
-    StrCpy $R2 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
-  ${Else}
-    StrCpy $R2 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
-  ${EndIf}
   StrCpy $R3 $INSTDIR
   StrCpy $R0 $R3 1 -1
   ${If} $R0 == "\"
     StrCpy $R3 $R3 -1
   ${EndIf}
+  StrLen $R0 $R3
+  StrCpy $R2 $R3 1 1
+  ${If} $R0 = 2
+  ${AndIf} $R2 == ":"
+    StrCpy $R3 "$R3\."
+  ${EndIf}
+  ${If} ${RunningX64}
+    StrCpy $R2 "$WINDIR\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+  ${Else}
+    StrCpy $R2 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+  ${EndIf}
   DetailPrint "Nimbus install helper: ${PHASE}"
-  nsExec::ExecToStack '"$R2" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -Phase ${PHASE} ${EXTRA} -InstallerVersion "${VERSION}" -InstDir "$R3"'
+  nsExec::ExecToStack /TIMEOUT=900000 '"$R2" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "${SCRIPT}" -Phase ${PHASE} ${EXTRA} -InstallerVersion "${VERSION}" -InstDir "$R3"'
   Pop $R0
   Pop $R1
   ; Drop the trailing line break, then keep the last line (PowerShell's own errors, if
@@ -86,7 +94,11 @@
     SetErrorLevel 3
     Abort
   ${ElseIf} $R0 != "0"
-    MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: $R1. Log: $TEMP\nimbus-desktop-install.log" /SD IDOK
+    !if "${PHASE}" == "PreUninstall"
+      MessageBox MB_ICONSTOP "Nimbus could not be uninstalled: $R1. Log: $TEMP\nimbus-desktop-install.log" /SD IDOK
+    !else
+      MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: $R1. Log: $TEMP\nimbus-desktop-install.log" /SD IDOK
+    !endif
     SetErrorLevel 2
     Abort
   ${EndIf}

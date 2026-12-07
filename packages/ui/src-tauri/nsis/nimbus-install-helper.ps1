@@ -80,6 +80,7 @@ function ConvertTo-NimbusMsiVersion {
   if ([string]$Text -match '^(\d+\.\d+\.\d+)\.\d+$') { return $Matches[1] }
   return $null
 }
+function ConvertTo-NimbusInstDir { param([string]$Dir); $d = $Dir.TrimEnd('\'); if ($d -match '^[A-Za-z]:(\\\.)?$') { return $d.Substring(0, 2) + '\' }; return $d } # NSIS passes a drive root as X:\.
 
 # PATH segments are equal case-insensitively, ignoring a trailing backslash, raw or expanded. Both
 # edits keep every other segment byte-for-byte (empty ones included) and report whether they
@@ -458,7 +459,7 @@ function Invoke-NimbusInstallHelper {
     Write-NimbusLog "== $Phase installer=$InstallerVersion instdir=$InstDir update=$IsUpdate"
     if ([string]::IsNullOrEmpty($Phase)) { throw "-Phase is required." }
     if ([string]::IsNullOrEmpty($InstDir)) { throw "-InstDir is required." }
-    $InstDir = $InstDir.TrimEnd('\')
+    $InstDir = ConvertTo-NimbusInstDir $InstDir
     $paths = @{
       BinDir       = Join-Path $env:LOCALAPPDATA "Programs\Nimbus\bin"
       # The CLI's Windows dataDir (packages/cli/src/paths.ts) + gateway.json (lib/gateway-process.ts).

@@ -210,7 +210,26 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
       /ReadRegStr \$\w+ HKCU "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Nimbus" "DisplayVersion"/,
     );
     expect(body).toMatch(/\$\{GetFileVersion\} "\$EXEPATH" \$\w+/);
-    expect(body).toMatch(/\$\{VersionCompare\} /);
+    // Direction: the installed core (DisplayVersion cut at its first "-") is the FIRST operand
+    // and the installer's own file version the SECOND, so result 1 means "installed is newer".
+    const disp = /ReadRegStr (\$\w+) HKCU "[^"]+" "DisplayVersion"/.exec(body)?.[1];
+    const own = /\$\{GetFileVersion\} "\$EXEPATH" (\$\w+)/.exec(body)?.[1];
+    expect(disp).toBeDefined();
+    expect(own).toBeDefined();
+    const d = escapeRegExp(String(disp));
+    const cut = new RegExp(
+      String.raw`StrCpy (\$\w+) ${d} 1 (\$\w+)[\s\S]*?\$\{OrIf\} \1 == "-"`,
+    ).exec(body);
+    expect(cut).not.toBeNull();
+    const core = new RegExp(
+      String.raw`StrCpy (\$\w+) ${d} ${escapeRegExp(String(cut?.[2]))}\n`,
+    ).exec(body)?.[1];
+    expect(core).toBeDefined();
+    expect(body).toMatch(
+      new RegExp(
+        String.raw`\$\{VersionCompare\} ${escapeRegExp(String(core))} ${escapeRegExp(String(own))} (\$\w+)\s+\$\{If\} \1 = 1\s`,
+      ),
+    );
     expect(body).toMatch(
       /MessageBox MB_ICONSTOP "A newer Nimbus \(\$\w+\) is installed\. This installer is \$\w+; install Nimbus \$\w+ or newer instead\." \/SD IDOK/,
     );
@@ -227,7 +246,8 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     expect(body).toMatch(
       /\$\{If\} \$\{RunningX64\}\s+StrCpy (\$\w+) "\$WINDIR\\Sysnative\\WindowsPowerShell\\v1\.0\\powershell\.exe"\s+\$\{Else\}\s+StrCpy \1 "\$SYSDIR\\WindowsPowerShell\\v1\.0\\powershell\.exe"\s+\$\{EndIf\}/,
     );
-    const exec = /nsExec::ExecToStack '([^']+)'/.exec(body)?.[1];
+    // A hung helper (or a stuck msiexec) returns "timeout" after 15 minutes: the failure branch.
+    const exec = /nsExec::ExecToStack \/TIMEOUT=900000 '([^']+)'/.exec(body)?.[1];
     expect(exec).toBeDefined();
     expect(exec).toMatch(
       /^"\$\w+" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "\$\{SCRIPT\}" -Phase \$\{PHASE\} \$\{EXTRA\} -InstallerVersion "\$\{VERSION\}" -InstDir "\$\w+"$/,
@@ -235,11 +255,19 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     // A trailing backslash would escape -InstDir's closing quote.
     expect(body).toMatch(/StrCpy \$\w+ \$INSTDIR\s/);
     expect(body).toMatch(/\$\{If\} \$\w+ == "\\"\s+StrCpy (\$\w+) \1 -1/);
+    // A drive root (`C:\` stripped to `C:`, which is drive-relative) is passed as `C:\.`.
+    expect(body).toMatch(
+      /StrLen (\$\w+) (\$\w+)\s+StrCpy (\$\w+) \2 1 1\s+\$\{If\} \1 = 2\s+\$\{AndIf\} \3 == ":"\s+StrCpy \2 "\2\\\."\s+\$\{EndIf\}/,
+    );
     expect(body).toMatch(
       /\$\{If\} \$\w+ == "3"\s+MessageBox MB_ICONSTOP "\$\w+" \/SD IDOK\s+SetErrorLevel 3\s+Abort/,
     );
+  });
+
+  test("a failed helper names the phase's job: uninstalling, or preparing for an install", () => {
+    const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
     expect(body).toMatch(
-      /\$\{ElseIf\} \$\w+ != "0"\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+SetErrorLevel 2\s+Abort/,
+      /\$\{ElseIf\} \$\w+ != "0"\s+!if "\$\{PHASE\}" == "PreUninstall"\s+MessageBox MB_ICONSTOP "Nimbus could not be uninstalled: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!else\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!endif\s+SetErrorLevel 2\s+Abort/,
     );
   });
 });
