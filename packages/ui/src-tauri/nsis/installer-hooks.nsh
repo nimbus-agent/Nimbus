@@ -39,7 +39,7 @@
 ; paths of 64-bit processes, which the helper's stop step needs, hence Sysnative.
 ; -InstDir is last and has no trailing "\", which would escape its closing quote; a drive
 ; root goes as X:\. (X: alone is drive-relative). A helper still running after 15 minutes
-; makes nsExec return "timeout", which takes the failure branch.
+; makes nsExec return "timeout": its own failure box, which says the helper may still run.
 !macro NIMBUS_EXEC_HELPER SCRIPT PHASE EXTRA
   Push $R0
   Push $R1
@@ -86,6 +86,16 @@
       ${ExitDo}
     ${EndIf}
   ${Loop}
+  ; nsExec gave up waiting; the helper (or the msiexec it started) may still be running.
+  ${If} $R0 == "timeout"
+    !if "${PHASE}" == "PreUninstall"
+      MessageBox MB_ICONSTOP "Nimbus uninstall timed out after 15 minutes; the install helper may still be running. Log: $TEMP\nimbus-desktop-install.log" /SD IDOK
+    !else
+      MessageBox MB_ICONSTOP "Nimbus setup timed out after 15 minutes; the install helper may still be running. Log: $TEMP\nimbus-desktop-install.log" /SD IDOK
+    !endif
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
   ${If} $R1 == ""
     StrCpy $R1 "the install helper exited with $R0 and no message"
   ${EndIf}

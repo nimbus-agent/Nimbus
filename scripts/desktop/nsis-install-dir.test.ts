@@ -270,6 +270,22 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
       /\$\{ElseIf\} \$\w+ != "0"\s+!if "\$\{PHASE\}" == "PreUninstall"\s+MessageBox MB_ICONSTOP "Nimbus could not be uninstalled: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!else\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!endif\s+SetErrorLevel 2\s+Abort/,
     );
   });
+
+  test("an nsExec timeout gets its own box, saying the helper may still be running", () => {
+    const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
+    // nsExec returns the string "timeout" in place of an exit code after /TIMEOUT.
+    const exitVar = /nsExec::ExecToStack [^\n]+\n\s+Pop (\$\w+)/.exec(body)?.[1];
+    expect(exitVar).toBeDefined();
+    const v = escapeRegExp(String(exitVar));
+    const timeout = new RegExp(
+      String.raw`\$\{If\} ${v} == "timeout"\s+!if "\$\{PHASE\}" == "PreUninstall"\s+MessageBox MB_ICONSTOP "Nimbus uninstall timed out after 15 minutes; the install helper may still be running\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!else\s+MessageBox MB_ICONSTOP "Nimbus setup timed out after 15 minutes; the install helper may still be running\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!endif\s+SetErrorLevel 2\s+Abort\s+\$\{EndIf\}`,
+    );
+    expect(body).toMatch(timeout);
+    // It comes before the generic failure branch, which would otherwise print "exited with timeout".
+    expect(body.indexOf('== "timeout"')).toBeLessThan(body.indexOf('!= "0"'));
+    // The 15 minutes in the text is the /TIMEOUT value.
+    expect(body).toContain("/TIMEOUT=900000");
+  });
 });
 
 function escapeRegExp(s: string): string {
