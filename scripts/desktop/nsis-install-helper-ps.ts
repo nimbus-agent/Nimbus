@@ -1,0 +1,96 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+/**
+ * Test support for `packages/ui/src-tauri/nsis/nimbus-install-helper.ps1` (Phase 9 slice 3b):
+ * extracts the helper's functions by name and runs them in Windows PowerShell 5.1 (on Windows) or
+ * pwsh (elsewhere, when present). Only pure functions, or functions given temp-dir paths, are run;
+ * the helper's phases never are.
+ */
+
+export const HELPER = join(
+  import.meta.dir,
+  "..",
+  "..",
+  "packages",
+  "ui",
+  "src-tauri",
+  "nsis",
+  "nimbus-install-helper.ps1",
+);
+export const helperSrc = existsSync(HELPER) ? readFileSync(HELPER, "utf8") : "";
+
+const isWindows = process.platform === "win32";
+// Windows PowerShell 5.1 is what the installer runs; elsewhere pwsh if present.
+const psHost = isWindows ? Bun.which("powershell.exe") : Bun.which("pwsh");
+export const noPowerShell = !psHost;
+
+export function extractFunction(name: string): string {
+  const start = helperSrc.indexOf(`function ${name} {`);
+  if (start === -1) throw new Error(`${name} not found in nimbus-install-helper.ps1`);
+  let depth = 0;
+  for (let i = start; i < helperSrc.length; i++) {
+    if (helperSrc[i] === "{") depth++;
+    else if (helperSrc[i] === "}" && --depth === 0) return helperSrc.slice(start, i + 1);
+  }
+  throw new Error(`${name}: unbalanced braces`);
+}
+
+function psEnv(): Record<string, string | undefined> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  if (isWindows) {
+    // Point 5.1 at its own module root; an inherited pwsh PSModulePath shadows its modules.
+    const systemRoot = process.env["SystemRoot"];
+    if (!systemRoot) throw new Error("SystemRoot is unset; cannot locate Windows PowerShell 5.1");
+    env["PSModulePath"] = join(systemRoot, "system32", "WindowsPowerShell", "v1.0", "Modules");
+  }
+  return env;
+}
+
+export interface PsRunner {
+  /** Runs `body` after the named functions; returns the parsed JSON on stdout's last line. */
+  run(functions: string[], body: string): Promise<unknown>;
+  /** A fresh temp dir for this file's fixtures. */
+  readonly scratch: string;
+  dispose(): void;
+}
+
+export function createPsRunner(): PsRunner {
+  const scratch = mkdtempSync(join(tmpdir(), "nimbus-install-helper-test-"));
+  let seq = 0;
+  return {
+    scratch,
+    dispose: () => rmSync(scratch, { recursive: true, force: true }),
+    async run(functions, body) {
+      const file = join(scratch, `t${++seq}.ps1`);
+      const script = `$ErrorActionPreference = 'Stop'\n${functions.map(extractFunction).join("\n")}\n${body}\n`;
+      writeFileSync(file, script, "utf8");
+      const proc = Bun.spawn(
+        [
+          psHost ?? "pwsh",
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-File",
+          file,
+        ],
+        { env: psEnv(), stdout: "pipe", stderr: "pipe" },
+      );
+      const [stdout, stderr, exitCode] = await Promise.all([
+        new Response(proc.stdout).text(),
+        new Response(proc.stderr).text(),
+        proc.exited,
+      ]);
+      if (exitCode !== 0) throw new Error(`PowerShell exited ${exitCode}: ${stderr}${stdout}`);
+      const lines = stdout.trim().split(/\r?\n/);
+      return JSON.parse(lines[lines.length - 1] ?? "null");
+    },
+  };
+}
+
+/** A PowerShell single-quoted literal. */
+export function q(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}

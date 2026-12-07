@@ -41,8 +41,7 @@ function Compare-NimbusVersion {
   foreach ($g in 1, 2, 3) {
     $x = [decimal]$ma.Groups[$g].Value
     $y = [decimal]$mb.Groups[$g].Value
-    if ($x -lt $y) { return -1 }
-    if ($x -gt $y) { return 1 }
+    if ($x -ne $y) { return [Math]::Sign($x - $y) }
   }
   $pa = $ma.Groups[4].Value
   $pb = $mb.Groups[4].Value
@@ -51,28 +50,16 @@ function Compare-NimbusVersion {
   if ($pb -eq '') { return -1 }
   $ia = $pa.Split('.')
   $ib = $pb.Split('.')
-  $n = [Math]::Min($ia.Length, $ib.Length)
-  for ($k = 0; $k -lt $n; $k++) {
+  for ($k = 0; $k -lt [Math]::Min($ia.Length, $ib.Length); $k++) {
     $na = $ia[$k] -match '^\d+$'
     $nb = $ib[$k] -match '^\d+$'
-    if ($na -and $nb) {
-      $x = [decimal]$ia[$k]
-      $y = [decimal]$ib[$k]
-      if ($x -lt $y) { return -1 }
-      if ($x -gt $y) { return 1 }
-    } elseif ($na) {
-      return -1
-    } elseif ($nb) {
-      return 1
-    } else {
-      $c = [string]::CompareOrdinal($ia[$k], $ib[$k])
-      if ($c -lt 0) { return -1 }
-      if ($c -gt 0) { return 1 }
-    }
+    if ($na -and $nb) { $c = [Math]::Sign([decimal]$ia[$k] - [decimal]$ib[$k]) }
+    elseif ($na) { $c = -1 }
+    elseif ($nb) { $c = 1 }
+    else { $c = [Math]::Sign([string]::CompareOrdinal($ia[$k], $ib[$k])) }
+    if ($c -ne 0) { return $c }
   }
-  if ($ia.Length -lt $ib.Length) { return -1 }
-  if ($ia.Length -gt $ib.Length) { return 1 }
-  return 0
+  return [Math]::Sign($ia.Length - $ib.Length)
 }
 
 # The last non-empty line of `nimbus --version` output, if it is semver; else $null.
@@ -86,23 +73,41 @@ function ConvertTo-NimbusVersion {
   return $null
 }
 
-# PATH entries are equal case-insensitively, ignoring a trailing backslash.
+# An MSI VersionString as semver: a 4-part numeric x.y.z.w keeps x.y.z; anything else is $null.
+function ConvertTo-NimbusMsiVersion {
+  param([AllowNull()][string]$Text)
+  if (Test-NimbusSemver $Text) { return $Text }
+  if ([string]$Text -match '^(\d+\.\d+\.\d+)\.\d+$') { return $Matches[1] }
+  return $null
+}
+
+# PATH segments are equal case-insensitively, ignoring a trailing backslash, raw or expanded. Both
+# edits keep every other segment byte-for-byte (empty ones included) and report whether they
+# changed anything, so the caller writes only a real change.
+function Test-PathSegmentEqual {
+  param([string]$segment, [string]$entry)
+  $key = $entry.Trim().TrimEnd('\')
+  if ($key -eq '' -or $segment.Trim() -eq '') { return $false }
+  if ($segment.Trim().TrimEnd('\') -ieq $key) { return $true }
+  return ([Environment]::ExpandEnvironmentVariables($segment).Trim().TrimEnd('\') -ieq $key)
+}
+
 function Add-PathEntry {
   param([AllowNull()][string]$path, [string]$entry)
-  $segments = @([string]$path -split ';' | Where-Object { $_.Trim() -ne '' })
-  $key = $entry.Trim().TrimEnd('\')
-  $present = @($segments | Where-Object { $_.Trim().TrimEnd('\') -ieq $key })
-  if ($key -ne '' -and $present.Count -eq 0) { $segments += $entry }
-  return ($segments -join ';')
+  $path = [string]$path
+  $present = @($path -split ';' | Where-Object { Test-PathSegmentEqual $_ $entry })
+  if ($entry.Trim() -eq '' -or $present.Count -gt 0) { return [pscustomobject]@{ Path = $path; Changed = $false } }
+  if ($path -eq '' -or $path.EndsWith(';')) { $new = $path + $entry } else { $new = $path + ';' + $entry }
+  return [pscustomobject]@{ Path = $new; Changed = $true }
 }
 
 function Remove-PathEntry {
   param([AllowNull()][string]$path, [string]$entry)
-  $key = $entry.Trim().TrimEnd('\')
-  $segments = @([string]$path -split ';' | Where-Object {
-      $_.Trim() -ne '' -and $_.Trim().TrimEnd('\') -ine $key
-    })
-  return ($segments -join ';')
+  $path = [string]$path
+  $all = $path -split ';'
+  $kept = @($all | Where-Object { -not (Test-PathSegmentEqual $_ $entry) })
+  if ($kept.Count -eq $all.Count) { return [pscustomobject]@{ Path = $path; Changed = $false } }
+  return [pscustomobject]@{ Path = ($kept -join ';'); Changed = $true }
 }
 
 # CI-only: Task 4's downgrade step stands a fake newer version in for install.ps1's.
@@ -135,10 +140,67 @@ function Get-NimbusPreInstallPlan {
 }
 
 function Get-NimbusScriptFileNames {
-  $names = @("nimbus.exe", "nimbus-gateway.exe", "nimbus-sandbox-helper.exe", "vec0.dll")
   $all = @()
-  foreach ($n in $names) { $all += $n; $all += "$n.old"; $all += "$n.new" }
+  foreach ($n in "nimbus.exe", "nimbus-gateway.exe", "nimbus-sandbox-helper.exe", "vec0.dll") { $all += $n, "$n.old", "$n.new" }
   return $all
+}
+
+# The Nimbus base name of an executable path or process name: leaf, minus a trailing .old/.new
+# left by install.ps1's staged replace, minus .exe, lower-cased ("nimbus-gateway.exe.old" ->
+# "nimbus-gateway").
+function ConvertTo-NimbusExeBase {
+  param([AllowNull()][string]$NameOrPath)
+  $leaf = ([string]$NameOrPath -split '[\\/]')[-1]
+  return ($leaf -replace '\.(old|new)$', '' -replace '\.exe$', '').ToLowerInvariant()
+}
+
+# True when $ExePath is a Nimbus executable ($Names, base names) under one of $WatchDirs. A folder
+# the user picked may hold other programs; only Nimbus's own executables ever match.
+function Test-NimbusWatchedProcess {
+  param([AllowNull()][string]$ExePath, [string[]]$WatchDirs, [string[]]$Names)
+  if ([string]::IsNullOrEmpty($ExePath)) { return $false }
+  if ($Names -notcontains (ConvertTo-NimbusExeBase $ExePath)) { return $false }
+  foreach ($d in @($WatchDirs | Where-Object { $_ })) {
+    if ($ExePath.StartsWith($d.TrimEnd('\', '/') + '\', [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+  }
+  return $false
+}
+
+# The PID gateway.json names, or $null when the text is missing, not JSON or has no positive
+# integral pid.
+function Get-NimbusStatePid {
+  param([AllowNull()][string]$stateJson)
+  if ([string]::IsNullOrEmpty($stateJson)) { return $null }
+  try { $o = ConvertFrom-Json -InputObject $stateJson } catch { return $null }
+  if ($null -eq $o -or $o -isnot [System.Management.Automation.PSCustomObject]) { return $null }
+  $p = $o.pid
+  if ($null -eq $p -or $p -isnot [ValueType] -or $p -is [bool]) { return $null }
+  if ([double]$p -le 0 -or [double]$p -ne [Math]::Floor([double]$p)) { return $null }
+  return [int]$p
+}
+
+# `nimbus stop` terminates whatever PID gateway.json names, unchecked. Run it only when that PID
+# is alive ($processName is its name or path, $null when no such process) and is a Nimbus gateway
+# or CLI; after a crash or reboot the PID may belong to an unrelated process.
+function Test-ShouldRunNimbusStop {
+  param([AllowNull()][string]$stateJson, [AllowNull()][string]$processName)
+  if ($null -eq (Get-NimbusStatePid $stateJson)) { return $false }
+  if ([string]::IsNullOrEmpty($processName)) { return $false }
+  return (@("nimbus-gateway", "nimbus") -contains (ConvertTo-NimbusExeBase $processName))
+}
+
+function Test-MsiExitAccepted {
+  param([int]$code)
+  return (@(0, 1605, 3010) -contains $code)
+}
+
+# Throws when any watched Nimbus process survived the stop: files are never copied over one.
+function Assert-NoNimbusSurvivors {
+  param([object[]]$Survivors)
+  $left = @($Survivors | Where-Object { $_ })
+  if ($left.Count -eq 0) { return }
+  $what = ($left | ForEach-Object { "$($_.ProcessName) pid $($_.Id)" }) -join ', '
+  throw "Nimbus is still running ($what) and could not be stopped. Run 'nimbus stop' (or end those processes), then run this installer again."
 }
 
 # ---------------------------------------------------------------- actions (paths are parameters)
@@ -174,15 +236,10 @@ function Remove-ScriptFiles {
   }
 }
 
-# Processes running a Nimbus binary from under one of $WatchDirs. Only Nimbus's own executables
-# count: a folder the user picked may hold other programs, and those are never stopped.
 function Get-NimbusWatchedProcesses {
   param([string[]]$WatchDirs, [string[]]$Names)
-  $prefixes = @($WatchDirs | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\', '/') + '\' })
   return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-      $p = $_
-      $p.Id -ne $PID -and $p.Path -and ($Names -contains $p.ProcessName) -and
-      @($prefixes | Where-Object { $p.Path.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+      $_.Id -ne $PID -and (Test-NimbusWatchedProcess -ExePath $_.Path -WatchDirs $WatchDirs -Names $Names)
     })
 }
 
@@ -197,11 +254,11 @@ function Wait-NimbusWatchedExit {
   return @(Get-NimbusWatchedProcesses -WatchDirs $WatchDirs -Names $Names)
 }
 
-# Ends the desktop app (it would restart its gateway), asks the gateway to stop through the first
-# CLI that exists, waits, then force-stops what is left under the watched dirs. Throws if anything
-# there is still running: files are never copied over a running gateway.
+# Ends the desktop app (it would restart its gateway), asks the gateway gateway.json names to stop
+# through the first CLI that exists (only when that PID is a live Nimbus process), waits, then
+# force-stops what is left under the watched dirs. Throws if anything there is still running.
 function Stop-NimbusProcesses {
-  param([string[]]$WatchDirs, [string[]]$CliCandidates, [int]$GraceSec = 20, [int]$ForceSec = 10)
+  param([string[]]$WatchDirs, [string[]]$CliCandidates, [string]$GatewayStatePath, [int]$GraceSec = 20, [int]$ForceSec = 10)
   $names = @("nimbus-desktop", "nimbus", "nimbus-gateway", "nimbus-sandbox-helper")
   foreach ($p in @(Get-NimbusWatchedProcesses -WatchDirs $WatchDirs -Names @("nimbus-desktop"))) {
     Write-NimbusLog "ending nimbus-desktop pid $($p.Id) ($($p.Path))"
@@ -209,16 +266,28 @@ function Stop-NimbusProcesses {
   }
   Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names @("nimbus-desktop") -TimeoutSec 10 | Out-Null
 
+  $stateJson = $null
+  if ($GatewayStatePath -and (Test-Path -LiteralPath $GatewayStatePath -PathType Leaf)) {
+    $stateJson = [System.IO.File]::ReadAllText($GatewayStatePath)
+  }
+  $statePid = Get-NimbusStatePid $stateJson
+  $procName = $null
+  if ($null -ne $statePid) {
+    $proc = Get-Process -Id $statePid -ErrorAction SilentlyContinue
+    if ($proc) { $procName = $(if ($proc.Path) { $proc.Path } else { $proc.ProcessName }) }
+  }
   $cli = @($CliCandidates | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) }) | Select-Object -First 1
-  if ($cli) {
+  if (-not (Test-ShouldRunNimbusStop $stateJson $procName)) {
+    Write-NimbusLog "skipping 'nimbus stop': gateway.json pid '$statePid' is not a live Nimbus process ('$procName')"
+  } elseif (-not $cli) {
+    Write-NimbusLog "no Nimbus CLI found to run 'nimbus stop'"
+  } else {
     $previous = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     $out = & $cli stop 2>&1
     $code = $LASTEXITCODE
     $ErrorActionPreference = $previous
-    Write-NimbusLog "$cli stop exited $code`: $((@($out) | ForEach-Object { [string]$_ }) -join ' | ')"
-  } else {
-    Write-NimbusLog "no Nimbus CLI found to run 'nimbus stop'"
+    Write-NimbusLog "$cli stop (pid $statePid) exited $code`: $((@($out) | ForEach-Object { [string]$_ }) -join ' | ')"
   }
 
   $left = @(Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names $names -TimeoutSec $GraceSec)
@@ -229,34 +298,28 @@ function Stop-NimbusProcesses {
     }
     $left = @(Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names $names -TimeoutSec $ForceSec)
   }
-  if ($left.Count -gt 0) {
-    $what = ($left | ForEach-Object { "$($_.ProcessName) pid $($_.Id)" }) -join ', '
-    throw "Nimbus is still running ($what) and could not be stopped. Run 'nimbus stop' (or end those processes), then run this installer again."
-  }
+  Assert-NoNimbusSurvivors -Survivors $left
 }
 
-# The headless MSI by UpgradeCode, through late-bound COM (5.1 has no interop assembly).
-# Returns @{ ProductCode; Version } of the newest related product, or $null.
-function Get-NimbusMsiProduct {
+# Every headless MSI product registered under the UpgradeCode, through late-bound COM (5.1 has
+# no interop assembly): @{ ProductCode; Version } each, Version as semver or $null.
+function Get-NimbusMsiProducts {
   param([string]$UpgradeCode)
   $installer = New-Object -ComObject WindowsInstaller.Installer
   $it = $installer.GetType()
   $related = $it.InvokeMember('RelatedProducts', 'GetProperty', $null, $installer, @($UpgradeCode))
   $rt = $related.GetType()
   $count = [int]$rt.InvokeMember('Count', 'GetProperty', $null, $related, $null)
-  $best = $null
+  $products = @()
   for ($n = 0; $n -lt $count; $n++) {
     $code = [string]$rt.InvokeMember('Item', 'GetProperty', $null, $related, @($n))
-    $version = [string]$it.InvokeMember('ProductInfo', 'GetProperty', $null, $installer, @($code, 'VersionString'))
-    Write-NimbusLog "headless MSI found: $code version $version"
-    if ($null -eq $best) {
-      $best = @{ ProductCode = $code; Version = $version }
-    } elseif ((Test-NimbusSemver $version) -and (-not (Test-NimbusSemver $best.Version) -or (Compare-NimbusVersion $version $best.Version) -gt 0)) {
-      $best = @{ ProductCode = $code; Version = $version }
-    }
+    $raw = [string]$it.InvokeMember('ProductInfo', 'GetProperty', $null, $installer, @($code, 'VersionString'))
+    $version = ConvertTo-NimbusMsiVersion $raw
+    Write-NimbusLog "headless MSI found: $code version '$raw' (semver '$version')"
+    if ($null -eq $version) { Write-NimbusLog "WARNING: MSI $code has a VersionString '$raw' that is not semver; its version is unknown and cannot block a downgrade" }
+    $products += @{ ProductCode = $code; Version = $version }
   }
-  if ($count -gt 1) { Write-NimbusLog "more than one headless MSI is registered; removing $($best.ProductCode)" }
-  return $best
+  return $products
 }
 
 function Invoke-MsiUninstall {
@@ -268,7 +331,7 @@ function Invoke-MsiUninstall {
   $code = $LASTEXITCODE
   $ErrorActionPreference = $previous
   Write-NimbusLog "msiexec exited $code"
-  if (@(0, 1605, 3010) -notcontains $code) {
+  if (-not (Test-MsiExitAccepted $code)) {
     throw "Removing the headless Nimbus MSI failed (msiexec exit $code; see $MsiLogPath)."
   }
 }
@@ -309,12 +372,19 @@ public static extern IntPtr SendMessageTimeout(
   }
 }
 
-# Writes the user PATH (only when it changed) and broadcasts the change.
+# The user PATH exactly as stored (%VAR% entries unexpanded), from $KeyPath (HKCU:\Environment).
+function Get-UserPathRaw {
+  param([string]$KeyPath)
+  if (-not (Test-Path -LiteralPath $KeyPath)) { return '' }
+  return [string](Get-Item -LiteralPath $KeyPath).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+}
+
+# Applies a Remove/Add-PathEntry result: writes REG_EXPAND_SZ and broadcasts, only on a change.
 function Set-UserPath {
-  param([AllowNull()][string]$Current, [string]$Value)
-  if ([string]$Current -ceq $Value) { Write-NimbusLog "user PATH unchanged"; return }
-  [Environment]::SetEnvironmentVariable("Path", $Value, "User")
-  Write-NimbusLog "user PATH set to: $Value"
+  param([string]$KeyPath, [object]$Edit)
+  if (-not $Edit.Changed) { Write-NimbusLog "user PATH unchanged"; return }
+  Set-ItemProperty -LiteralPath $KeyPath -Name Path -Value $Edit.Path -Type ExpandString
+  Write-NimbusLog "user PATH set to: $($Edit.Path)"
   Send-NimbusEnvironmentChange
 }
 
@@ -330,12 +400,17 @@ function Clear-StaleMsiChannel {
 # ---------------------------------------------------------------- phases
 
 function Invoke-NimbusPreInstall {
-  param([string]$InstallerVersion, [string]$InstDir, [string]$BinDir)
+  param([string]$InstallerVersion, [string]$InstDir, [hashtable]$Paths)
   if (-not (Test-NimbusSemver $InstallerVersion)) { throw "InstallerVersion '$InstallerVersion' is not semver." }
-  $msi = Get-NimbusMsiProduct -UpgradeCode '{7E9F3C2A-1B4D-4E6F-9A8C-2D5E1F0B3C7A}'
-  $files = @(Get-NimbusScriptFiles -BinDir $BinDir)
+  $binDir = $Paths.BinDir
+  $msis = @(Get-NimbusMsiProducts -UpgradeCode '{7E9F3C2A-1B4D-4E6F-9A8C-2D5E1F0B3C7A}')
+  $msiVersion = $null
+  foreach ($m in $msis) {
+    if ($m.Version -and ($null -eq $msiVersion -or (Compare-NimbusVersion $m.Version $msiVersion) -gt 0)) { $msiVersion = $m.Version }
+  }
+  $files = @(Get-NimbusScriptFiles -BinDir $binDir)
   $scriptVersion = $null
-  $binCli = Join-Path $BinDir "nimbus.exe"
+  $binCli = Join-Path $binDir "nimbus.exe"
   if (Test-Path -LiteralPath $binCli -PathType Leaf) {
     $scriptVersion = Get-NimbusCliVersion -Cli $binCli
     if ($null -eq $scriptVersion) { Write-NimbusLog "headless version unknown; proceeding as if older" }
@@ -346,8 +421,8 @@ function Invoke-NimbusPreInstall {
     $scriptVersion = $override
   }
   $state = @{
-    MsiProductCode   = $(if ($msi) { $msi.ProductCode } else { $null })
-    MsiVersion       = $(if ($msi) { $msi.Version } else { $null })
+    MsiProductCode   = $(if ($msis.Count -gt 0) { $msis[0].ProductCode } else { $null })
+    MsiVersion       = $msiVersion
     ScriptBinFiles   = $files
     ScriptVersion    = $scriptVersion
     InstallerVersion = $InstallerVersion
@@ -362,14 +437,11 @@ function Invoke-NimbusPreInstall {
   foreach ($step in $plan) {
     Write-NimbusLog "step: $step"
     switch ($step) {
-      "StopNimbus" { Stop-NimbusProcesses -WatchDirs @($InstDir, $BinDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), $binCli) }
-      "UninstallMsi" { Invoke-MsiUninstall -ProductCode $state.MsiProductCode -MsiLogPath (Join-Path $env:TEMP "nimbus-msi-uninstall.log") }
-      "RemoveScriptFiles" { Remove-ScriptFiles -BinDir $BinDir }
+      "StopNimbus" { Stop-NimbusProcesses -WatchDirs @($InstDir, $binDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), $binCli) -GatewayStatePath $Paths.GatewayState }
+      "UninstallMsi" { foreach ($m in $msis) { Invoke-MsiUninstall -ProductCode $m.ProductCode -MsiLogPath $Paths.MsiLog } }
+      "RemoveScriptFiles" { Remove-ScriptFiles -BinDir $binDir }
       "ClearStaleChannel" { Clear-StaleMsiChannel }
-      "RemoveBinPathEntry" {
-        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-        Set-UserPath -Current $userPath -Value (Remove-PathEntry $userPath $BinDir)
-      }
+      "RemoveBinPathEntry" { Set-UserPath -KeyPath $Paths.EnvKey -Edit (Remove-PathEntry (Get-UserPathRaw -KeyPath $Paths.EnvKey) $binDir) }
       default { throw "unknown plan step '$step'" }
     }
   }
@@ -387,21 +459,24 @@ function Invoke-NimbusInstallHelper {
     if ([string]::IsNullOrEmpty($Phase)) { throw "-Phase is required." }
     if ([string]::IsNullOrEmpty($InstDir)) { throw "-InstDir is required." }
     $InstDir = $InstDir.TrimEnd('\')
-    $binDir = Join-Path $env:LOCALAPPDATA "Programs\Nimbus\bin"
-    $cliCandidates = @((Join-Path $InstDir "nimbus.exe"), (Join-Path $binDir "nimbus.exe"))
+    $paths = @{
+      BinDir       = Join-Path $env:LOCALAPPDATA "Programs\Nimbus\bin"
+      # The CLI's Windows dataDir (packages/cli/src/paths.ts) + gateway.json (lib/gateway-process.ts).
+      GatewayState = Join-Path $env:LOCALAPPDATA "Nimbus\data\gateway.json"
+      MsiLog       = Join-Path $env:TEMP "nimbus-msi-uninstall.log"
+      EnvKey       = 'HKCU:\Environment'
+    }
     switch ($Phase) {
-      "PreInstall" { $code = Invoke-NimbusPreInstall -InstallerVersion $InstallerVersion -InstDir $InstDir -BinDir $binDir }
+      "PreInstall" { $code = Invoke-NimbusPreInstall -InstallerVersion $InstallerVersion -InstDir $InstDir -Paths $paths }
       "PostInstall" {
-        $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-        Set-UserPath -Current $userPath -Value (Add-PathEntry (Remove-PathEntry $userPath $binDir) $InstDir)
+        $removed = Remove-PathEntry (Get-UserPathRaw -KeyPath $paths.EnvKey) $paths.BinDir
+        $added = Add-PathEntry $removed.Path $InstDir
+        Set-UserPath -KeyPath $paths.EnvKey -Edit ([pscustomobject]@{ Path = $added.Path; Changed = ($removed.Changed -or $added.Changed) })
         $code = 0
       }
       "PreUninstall" {
-        Stop-NimbusProcesses -WatchDirs @($InstDir, $binDir) -CliCandidates $cliCandidates
-        if (-not $IsUpdate) {
-          $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
-          Set-UserPath -Current $userPath -Value (Remove-PathEntry $userPath $InstDir)
-        }
+        Stop-NimbusProcesses -WatchDirs @($InstDir, $paths.BinDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), (Join-Path $paths.BinDir "nimbus.exe")) -GatewayStatePath $paths.GatewayState
+        if (-not $IsUpdate) { Set-UserPath -KeyPath $paths.EnvKey -Edit (Remove-PathEntry (Get-UserPathRaw -KeyPath $paths.EnvKey) $InstDir) }
         $code = 0
       }
     }
