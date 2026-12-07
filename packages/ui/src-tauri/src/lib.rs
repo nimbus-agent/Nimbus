@@ -10,14 +10,22 @@ mod supervisor_cli;
 mod supervisor_run;
 mod tray;
 mod updater;
+mod window_life;
 
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
-use tauri::Manager;
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use updater::ApplyTracker;
+use window_life::{close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // First, so a second launch hands over to the running app before anything else starts.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if should_show_on_second_instance(&argv) {
+                tray::focus_main(app);
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -37,6 +45,14 @@ pub fn run() {
             updater::updater_apply_started,
             updater::updater_apply_finished,
         ])
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if close_hides(window.label()) {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
         .setup(|app| {
             if cfg!(debug_assertions) {
                 app.handle().plugin(
@@ -47,6 +63,10 @@ pub fn run() {
             }
             tray::init_tray(app.handle())?;
             updater::install_listener(app.handle());
+            // `main` starts hidden (tauri.conf.json); only a login launch leaves it that way.
+            if !is_hidden_launch(std::env::args()) {
+                tray::focus_main(app.handle());
+            }
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
@@ -85,6 +105,23 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(on_run_event);
+}
+
+fn on_run_event(app: &AppHandle, event: RunEvent) {
+    match event {
+        // Logout, Cmd+Q, a session end: stop the gateway first. `quit` ends in `app.exit(0)`,
+        // which arrives with a code and is let through.
+        RunEvent::ExitRequested { code, api, .. } if intercept_exit(code) => {
+            api.prevent_exit();
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { supervisor_run::quit(&app).await });
+        }
+        // A macOS relaunch from Finder or Spotlight arrives here, not at single-instance.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => tray::focus_main(app),
+        _ => {}
+    }
 }

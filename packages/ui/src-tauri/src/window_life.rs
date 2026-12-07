@@ -1,0 +1,91 @@
+//! Pure decisions behind the desktop app's window life and tray status. The Tauri wiring in
+//! `lib.rs` and `tray.rs` stays a line or two per OS and calls these, so the logic is tested
+//! on every OS even though CI compiles only Ubuntu.
+
+use serde::Deserialize;
+
+use crate::supervisor::{Phase, StateSnapshot};
+
+/// The login-item launch flag (the autostart plugin passes exactly this).
+const HIDDEN_FLAG: &str = "--hidden";
+/// The only window whose close hides it instead of closing it.
+const MAIN_LABEL: &str = "main";
+const STARTING_LABEL: &str = "Gateway starting…";
+
+/// The icon the renderer last asked for over `tray://state-changed`.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum TrayIconState {
+    Normal,
+    Amber,
+    Red,
+}
+
+/// Which tray image to show. `Template` is macOS's monochrome menu-bar image.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum IconKind {
+    Normal,
+    Amber,
+    Red,
+    Template,
+}
+
+/// True when the app was launched from the login item (`--hidden`, matched exactly).
+pub fn is_hidden_launch<I: IntoIterator<Item = String>>(args: I) -> bool {
+    args.into_iter().any(|a| a == HIDDEN_FLAG)
+}
+
+/// A second launch shows the dashboard unless it is itself a login launch.
+pub fn should_show_on_second_instance(args: &[String]) -> bool {
+    !is_hidden_launch(args.iter().cloned())
+}
+
+/// The tray's status line for a supervisor snapshot.
+pub fn status_label(s: &StateSnapshot) -> String {
+    let versioned = |base: &str| match &s.gateway_version {
+        Some(v) => format!("{base} (v{v})"),
+        None => base.to_string(),
+    };
+    match s.phase {
+        Phase::Running => versioned("Gateway running"),
+        Phase::Starting | Phase::Checking => STARTING_LABEL.to_string(),
+        Phase::Failed => "Gateway stopped — open Nimbus for details".to_string(),
+        Phase::NewerGateway => versioned("Newer gateway running"),
+        Phase::Stopping => "Stopping…".to_string(),
+    }
+}
+
+/// The status line before the supervisor has published its first snapshot.
+pub fn status_line(s: Option<&StateSnapshot>) -> String {
+    s.map_or_else(|| STARTING_LABEL.to_string(), status_label)
+}
+
+/// True when closing this window should hide it (the dashboard) rather than close it.
+pub fn close_hides(label: &str) -> bool {
+    label == MAIN_LABEL
+}
+
+/// True for an exit the OS or the user started (logout, Cmd+Q): the app stops the gateway
+/// first. `app.exit(n)` (the supervisor's own exit, an updater restart) arrives with a code
+/// and is let through, so Quit never loops.
+pub fn intercept_exit(code: Option<i32>) -> bool {
+    code.is_none()
+}
+
+/// The tray image for the supervisor's phase and the renderer's last state. A failed gateway
+/// is always red; otherwise the renderer decides, and macOS shows its template for `Normal`.
+pub fn icon_choice(phase: Phase, renderer: TrayIconState, is_macos: bool) -> (IconKind, bool) {
+    if phase == Phase::Failed {
+        return (IconKind::Red, false);
+    }
+    match renderer {
+        TrayIconState::Normal if is_macos => (IconKind::Template, true),
+        TrayIconState::Normal => (IconKind::Normal, false),
+        TrayIconState::Amber => (IconKind::Amber, false),
+        TrayIconState::Red => (IconKind::Red, false),
+    }
+}
+
+#[cfg(test)]
+#[path = "window_life_tests.rs"]
+mod tests;

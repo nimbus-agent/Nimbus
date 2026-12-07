@@ -53,6 +53,14 @@ ignore = [
   #     (the Linux gtk3 stack under tray-icon). Proc-macro, build-time only.
   #     Revisit when Tauri moves its tray stack off gtk-rs 0.18.
   "RUSTSEC-2024-0370",
+  # --- zvariant 5.15.1, zbus_names 4.3.5, zvariant_derive 5.15.1: unmaintained
+  #     (folded into zbus upstream; no safe upgrade yet). Transitive via zbus
+  #     5.19.0 under tauri-plugin-single-instance 2.5.5, which reaches the
+  #     running app over D-Bus on Linux (Phase 9 slice 2). Revisit when the
+  #     plugin moves to a zbus without these crates.
+  "RUSTSEC-2026-0370",
+  "RUSTSEC-2026-0371",
+  "RUSTSEC-2026-0372",
 ]
 
 [licenses]

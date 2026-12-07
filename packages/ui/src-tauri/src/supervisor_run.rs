@@ -94,8 +94,7 @@ pub fn supervisor_state(state: State<'_, SupervisorHandle>) -> Result<StateSnaps
 }
 
 /// Stops the gateway, then exits. If the supervisor has not exited within 120 s, exits anyway.
-// Wired to the tray's Quit and to OS-initiated exits in Phase 9 slice 2 task 3.
-#[allow(dead_code)]
+/// The tray's Quit Nimbus and an OS-initiated exit (`lib.rs`, `RunEvent::ExitRequested`) call it.
 pub async fn quit(app: &AppHandle) {
     if let Some(h) = app.try_state::<SupervisorHandle>() {
         if h.send(Event::Quit).is_ok() {
@@ -160,6 +159,7 @@ fn publish(app: &AppHandle, latest: &Mutex<StateSnapshot>, snap: StateSnapshot) 
     }
     *current = snap.clone();
     drop(current);
+    crate::tray::set_status(app, &snap);
     let _ = app.emit(STATE_EVENT, snap);
 }
 
