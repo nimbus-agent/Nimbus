@@ -96,7 +96,7 @@ function useSupervisorState(): SupervisorState | null {
  * The gateway's state as the desktop supervisor sees it. Renders for every phase but `running`;
  * a `running` gateway the bridge has not reached yet (`offline`) still offers Start Gateway.
  */
-export function GatewayStatusBanner({ offline }: { offline: boolean }) {
+export function GatewayStatusBanner({ offline }: Readonly<{ offline: boolean }>) {
   const state = useSupervisorState();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
