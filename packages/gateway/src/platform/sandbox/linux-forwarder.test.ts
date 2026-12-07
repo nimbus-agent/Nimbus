@@ -15,11 +15,10 @@ import {
   createForwarderDir,
   ForwarderSocketPathError,
   forwarderPathRefusal,
-  helperOverrideRefusal,
   openForwarderSession,
-  resolveHelperPath,
   runForwarderStartProbe,
 } from "./linux-forwarder.ts";
+import { helperOverrideRefusal, resolveHelperPath } from "./linux-helper-path.ts";
 import { type ForwardEntry, planForwardEntries } from "./net-forward-host.ts";
 import { declaresNetwork, type SandboxPolicy } from "./sandbox-policy.ts";
 

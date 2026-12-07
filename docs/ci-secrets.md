@@ -29,7 +29,7 @@ Which secrets could move to environment scope as the workflows stand:
 | --- | --- |
 | `SECRET_AUDITOR_CLIENT_ID` | — read only by `secret-health:check`; **safe to move** |
 | `SECRET_AUDITOR_PRIVATE_KEY` | — read only by `secret-health:check`; **safe to move** |
-| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo` |
+| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo`, `release-desktop:build-desktop` |
 | `UPDATER_SIGNING_KEY` | `release:build-gateway` |
 | `WINGET_PAT` | `publish-package-managers:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
@@ -56,8 +56,8 @@ at repository scope.
 | --- | --- | --- | --- |
 | `RELEASE_BOT_CLIENT_ID` | Minting Nimbus Release Bot tokens | GitHub App client ID | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
 | `RELEASE_BOT_PRIVATE_KEY` | Minting Nimbus Release Bot tokens | GitHub App private key (PEM) | `release.yml`, `release-please.yml`, `publish-package-managers.yml`, `publish-linux-repo.yml`, `secret-health.yml` |
-| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml` |
-| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml` |
+| `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml` |
+| `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml` |
 | `UPDATER_SIGNING_KEY` | Signing the auto-updater manifest | Ed25519 private key | `release.yml` |
 | `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
 | `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |

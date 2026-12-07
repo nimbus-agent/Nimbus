@@ -1,6 +1,7 @@
 import { type ChildProcess, execFile, spawn, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { win32 as win32Path } from "node:path";
+import { sidecarSearchDirs } from "../sidecar-dirs.ts";
 import { canonicalPath, canonicalPolicyPaths } from "./canonical-path.ts";
 import type { SandboxPolicy } from "./sandbox-policy.ts";
 import type { SandboxRunner, SandboxSpawnOptions } from "./sandbox-runner.ts";
@@ -9,12 +10,24 @@ import { attachGrantReleaseIf, type HelperRun, releaseGrantsFor } from "./win32-
 
 export { profileNameFor } from "./win32-argv.ts";
 
-function defaultHelperPath(): string {
-  return join(dirname(process.execPath), "nimbus-sandbox-helper.exe");
-}
+const HELPER_EXE = "nimbus-sandbox-helper.exe";
 
-export function helperPath(): string {
-  return process.env["NIMBUS_SANDBOX_HELPER_PATH"] ?? defaultHelperPath();
+/**
+ * A set `NIMBUS_SANDBOX_HELPER_PATH` is returned verbatim (never falls through; `probeHelper`
+ * fails closed when it is missing). Otherwise the first sidecar directory holding the helper,
+ * else the beside-the-exe default, so "not found at" still names a path.
+ */
+export function helperPath(
+  execPath: string = process.execPath,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  exists: (p: string) => boolean = existsSync,
+): string {
+  const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
+  // An empty value is deliberately still a SET override (fail-closed): never fall through on it.
+  if (override !== undefined) return override;
+  const dirs = sidecarSearchDirs(execPath, env, "win32", win32Path);
+  const hit = dirs.map((d) => win32Path.join(d, HELPER_EXE)).find((p) => exists(p));
+  return hit ?? win32Path.join(win32Path.dirname(execPath), HELPER_EXE);
 }
 
 interface HelperState {

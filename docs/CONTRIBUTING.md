@@ -47,6 +47,15 @@ bun test packages/gateway/src/db     # a quick, scoped test run to prove the too
 
 The whole suite is large and slow; while you work, run the tests for the area you touched. Before pushing, run `bun run preflight:fast` (about 2–3 minutes of static gates).
 
+**Working on the desktop app (`packages/ui`, Tauri).** The desktop app bundles the compiled gateway, the CLI and their sidecars, so `tauri dev`, `tauri build`, `cargo clippy` and `cargo test` in `packages/ui/src-tauri` all fail on a fresh checkout until those are staged into the git-ignored `binaries` folder beside `packages/ui/src-tauri/tauri.conf.json`. Stage them once, and again after a gateway or CLI change you want the app to run:
+
+```bash
+bun run desktop:stage -- --dev                                   # builds both binaries + sidecars for this machine (needs Rust; on Windows the MSVC toolset)
+bun scripts/desktop/stage-desktop-sidecars.ts --verify           # lists anything still missing
+```
+
+If a Tauri command fails with a missing `binaries/…` file, run the `--verify` line: it names each missing file.
+
 ### 3. Find Something to Work On
 
 - Issues tagged [`good first issue`](https://github.com/nimbus-agent/Nimbus/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the best starting point

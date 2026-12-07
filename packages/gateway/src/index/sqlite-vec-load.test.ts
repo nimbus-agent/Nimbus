@@ -1,8 +1,8 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, posix as posixPath, win32 as winPath } from "node:path";
+import { dirname, join, posix as posixPath, win32 as winPath } from "node:path";
 
 import { load as loadSqliteVec } from "sqlite-vec";
 
@@ -316,6 +316,23 @@ describe("the final failure is recorded and surfaced, not swallowed", () => {
     expect(failure?.sqliteRuntime.length).toBeGreaterThan(0);
   });
 
+  test("a sidecar found nowhere reports every searched path, not only the first", () => {
+    const overrideDir = mkdtempSync(join(tmpdir(), "nimbus-vec-sidecar-override-"));
+    const saved = process.env["NIMBUS_SIDECAR_DIR"];
+    process.env["NIMBUS_SIDECAR_DIR"] = overrideDir;
+    try {
+      expect(tryLoadSqliteVec(throwingDb("upstream boom"))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env["NIMBUS_SIDECAR_DIR"];
+      else process.env["NIMBUS_SIDECAR_DIR"] = saved;
+      rmSync(overrideDir, { recursive: true, force: true });
+    }
+    const name = sidecarFilename(process.platform);
+    const searched = lastVecLoadFailure()?.sidecarPath ?? "";
+    expect(searched).toContain(join(overrideDir, name));
+    expect(searched).toContain(join(dirname(process.execPath), name));
+  });
+
   test("warns ONCE per distinct reason, not once per connection", () => {
     // A gateway opens dozens of connections. Warning on each would be noise, and noise is how a
     // real signal gets filtered out — which is the failure mode this whole change is about.
@@ -339,4 +356,46 @@ describe("the final failure is recorded and surfaced, not swallowed", () => {
       expect(vecLoadWarnCountForTest()).toBe(0);
     },
   );
+});
+
+describe("tryLoadFromSidecar with NIMBUS_SIDECAR_DIR", () => {
+  const made: string[] = [];
+  const mk = (prefix: string): string => {
+    const d = mkdtempSync(join(tmpdir(), prefix));
+    made.push(d);
+    return d;
+  };
+  afterEach(() => {
+    for (const d of made.splice(0)) rmSync(d, { recursive: true, force: true });
+  });
+  const withEnv = (dir: string, fn: () => void): void => {
+    const prev = process.env["NIMBUS_SIDECAR_DIR"];
+    process.env["NIMBUS_SIDECAR_DIR"] = dir;
+    try {
+      fn();
+    } finally {
+      if (prev === undefined) delete process.env["NIMBUS_SIDECAR_DIR"];
+      else process.env["NIMBUS_SIDECAR_DIR"] = prev;
+    }
+  };
+  const dbRecording = (calls: string[]): Database =>
+    ({ loadExtension: (p: string) => void calls.push(p) }) as unknown as Database;
+
+  test("loads from NIMBUS_SIDECAR_DIR when absent beside the exe", () => {
+    const tmp = mk("nimbus-vec-envdir-");
+    const file = join(tmp, sidecarFilename(process.platform));
+    writeFileSync(file, "");
+    const calls: string[] = [];
+    withEnv(tmp, () => expect(tryLoadFromSidecar(dbRecording(calls))).toBe(true));
+    expect(calls).toEqual([file]);
+  });
+
+  test("an explicit baseDir does not consult NIMBUS_SIDECAR_DIR", () => {
+    const envDir = mk("nimbus-vec-envdir-");
+    writeFileSync(join(envDir, sidecarFilename(process.platform)), "");
+    const explicit = mk("nimbus-vec-explicit-empty-");
+    const calls: string[] = [];
+    withEnv(envDir, () => expect(tryLoadFromSidecar(dbRecording(calls), explicit)).toBe(false));
+    expect(calls).toEqual([]);
+  });
 });

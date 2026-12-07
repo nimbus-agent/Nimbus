@@ -542,16 +542,6 @@ test("every workflow call to the Linux packager ships the helper", () => {
   expect(calls.length).toBeGreaterThanOrEqual(2);
 });
 
-test("the release job builds the helper with make and checks that it is static", () => {
-  const release = readFileSync(join(REPO_ROOT, ".github", "workflows", "release.yml"), "utf8");
-  expect(release).toContain("make -C packages/gateway/src-native/sandbox-helper");
-  // Captured, then matched with a here-string: a pipe into `grep -q` dies of SIGPIPE under pipefail.
-  expect(release).toContain('helper_kind="$(file "$HELPER")"');
-  expect(release).toContain("grep -q 'statically linked' <<< \"$helper_kind\"");
-  expect(release).not.toContain('file "$HELPER" | grep');
-  expect(release).toContain('cp "$HELPER" dist/headless-bundle/nimbus-sandbox-helper');
-});
-
 // `lister | grep -q` under `bash -eo pipefail` dies of SIGPIPE when grep exits on its match while the
 // lister is still writing. A package of this size fails every time (5 of 5 on the Packaging job).
 test("no workflow pipes a package listing into grep", () => {

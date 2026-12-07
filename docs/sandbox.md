@@ -139,8 +139,9 @@ before it connects.
 
 **The helper.** `nimbus-sandbox-helper` ships in every Linux package (`.deb`, `.rpm`, tarball,
 AppImage, and the Homebrew formula on Linux) at mode 755, a static binary with no file capability and no setuid bit; it needs
-no `setcap` and no `libcap`. The gateway looks for it at `NIMBUS_SANDBOX_HELPER_PATH`, else beside
-the gateway executable, else `/usr/lib/nimbus/bin/nimbus-sandbox-helper`.
+no `setcap` and no `libcap`. The gateway looks for it at `NIMBUS_SANDBOX_HELPER_PATH`, else in the sidecar
+search list (`NIMBUS_SIDECAR_DIR` when set to an absolute path, then the gateway executable's directory),
+else `/usr/lib/nimbus/bin/nimbus-sandbox-helper`.
 
 - **No helper found:** the sandbox degrades to all-or-nothing network. A connector with a
   non-empty `permissions.network` gets the **whole internet**; one with none gets no

@@ -83,7 +83,18 @@ module.exports = {
     },
     includeOnly: "^packages/",
     exclude: {
-      path: ["\\.test\\.ts$", "\\.test\\.tsx$", "/dist/", "node_modules", "/__fixtures__/"],
+      // `^packages/ui/src-tauri/target/`: git-ignored Cargo output, anchored so a source dir named
+      // `target` elsewhere is still audited. A local `tauri build` leaves generated (and
+      // unparsable) `tauri-codegen-assets/*.js` under `packages/ui/src-tauri/target/`
+      // (check-boundaries-build-output.test.ts).
+      path: [
+        "\\.test\\.ts$",
+        "\\.test\\.tsx$",
+        "/dist/",
+        "^packages/ui/src-tauri/target/",
+        "node_modules",
+        "/__fixtures__/",
+      ],
     },
   },
 };

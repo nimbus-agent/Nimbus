@@ -31,7 +31,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 
 ---
 
-> **Tauri desktop UI sections were extracted to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md).** Sections 1 (App shell + onboarding), 2 (Dashboard + tray + HITL popup), and 3 (Settings panels) gate the future `desktop-v0.1.0` tag and do not block this release.
+> **Tauri desktop UI sections were extracted to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md).** Sections 1 (App shell + onboarding), 2 (Dashboard + tray + HITL popup), and 3 (Settings panels) gate the desktop app's publish for a release and do not block its headless binaries.
 
 ---
 
