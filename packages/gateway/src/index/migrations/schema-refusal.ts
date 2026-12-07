@@ -42,9 +42,8 @@ export class MigrationRollbackError extends Error {
 
 /** Throws `IndexSchemaNewerError` when the index's `user_version` exceeds `supportedVersion`. Read-only. */
 export function refuseNewerIndexSchema(db: Database, supportedVersion: number): void {
-  const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
-  const v = row?.user_version;
-  const found = typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0;
+  const row = db.query("PRAGMA user_version").get() as { user_version: number } | null;
+  const found = row?.user_version ?? 0;
   if (found > supportedVersion) {
     throw new IndexSchemaNewerError(found, supportedVersion);
   }

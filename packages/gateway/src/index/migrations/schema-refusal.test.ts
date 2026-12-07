@@ -27,8 +27,8 @@ afterEach(() => {
 /** A rollback-journal database file at `version`, closed again. */
 function makeNewerIndex(path: string, version: number): void {
   const db = new Database(path);
-  db.exec("PRAGMA journal_mode = DELETE");
-  db.exec(`PRAGMA user_version = ${String(version)}`);
+  db.run("PRAGMA journal_mode = DELETE");
+  db.run(`PRAGMA user_version = ${String(version)}`);
   db.close();
 }
 
@@ -56,7 +56,7 @@ describe("refuseNewerIndexSchema", () => {
   test("newer version is refused with both numbers", () => {
     const path = join(dir, "a.db");
     const db = new Database(path);
-    db.exec("PRAGMA user_version = 120");
+    db.run("PRAGMA user_version = 120");
     const err = caughtOf(() => refuseNewerIndexSchema(db, 115));
     db.close();
     expect(err).toBeInstanceOf(IndexSchemaNewerError);
@@ -73,7 +73,7 @@ describe("refuseNewerIndexSchema", () => {
 
   test("equal version is accepted", () => {
     const db = new Database(join(dir, "b.db"));
-    db.exec("PRAGMA user_version = 115");
+    db.run("PRAGMA user_version = 115");
     expect(() => refuseNewerIndexSchema(db, 115)).not.toThrow();
     db.close();
   });
