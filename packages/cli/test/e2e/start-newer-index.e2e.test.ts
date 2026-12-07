@@ -35,6 +35,7 @@ function isolatedEnv(root: string): Record<string, string> {
     APPDATA: root,
     XDG_DATA_HOME: root,
     XDG_CONFIG_HOME: root,
+    XDG_CACHE_HOME: join(root, ".cache"),
     XDG_RUNTIME_DIR: root,
     HOME: root,
     USERPROFILE: root,
