@@ -230,9 +230,17 @@ try {
   $p = Start-Process -FilePath (Join-Path $binDir 'nimbus.exe') -ArgumentList @('start', '--no-wizard') -PassThru -RedirectStandardOutput $startOut -RedirectStandardError $startErr
   $null = $p.Handle
   $exited = $p.WaitForExit(180000)
-  if ($exited) { $p.WaitForExit() } else { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }
+  if ($exited) {
+    $p.WaitForExit()
+  } else {
+    Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+    # The gateway it may already have spawned would outlive it and hold bin\ open.
+    $spawned = $null
+    try { $spawned = Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState)) } catch { $spawned = $null }
+    if ($null -ne $spawned) { Stop-Process -Id $spawned -Force -ErrorAction SilentlyContinue }
+  }
   Get-Content -LiteralPath $startOut, $startErr -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "    $_" }
-  if (-not $exited) { Fail 'nimbus start did not exit within 180 s (stopped it; its output is above)' }
+  if (-not $exited) { Fail 'nimbus start did not exit within 180 s (stopped it and the gateway gateway.json names; its output is above)' }
   Assert-That ($p.ExitCode -eq 0) "bin\nimbus.exe start --no-wizard exited 0 (got $($p.ExitCode))"
   $deadline = (Get-Date).AddSeconds(60)
   $gatewayPid = $null
@@ -273,8 +281,9 @@ try {
 
   Write-Step '6. install the desktop app silently over an install.ps1 layout, then uninstall'
   Install-HeadlessScriptLayout
-  # As an install.ps1 install leaves it: bin\ on the user PATH (written raw, as REG_EXPAND_SZ).
-  Set-ItemProperty -LiteralPath 'HKCU:\Environment' -Name Path -Type ExpandString -Value (Add-PathEntry (Get-UserPathRaw -KeyPath 'HKCU:\Environment') $binDir).Path
+  # As an install.ps1 install leaves it: bin\ on the user PATH (the helper's own write: raw, as
+  # REG_EXPAND_SZ, then WM_SETTINGCHANGE).
+  Set-UserPath -KeyPath 'HKCU:\Environment' -Edit (Add-PathEntry (Get-UserPathRaw -KeyPath 'HKCU:\Environment') $binDir)
   Assert-That ((Get-UserPathCount $binDir) -eq 1) "the user PATH contains $binDir"
   $code = Invoke-Setup
   Assert-That ($code -eq 0) "the desktop setup /S over the install.ps1 layout exited 0 (got $code)"
@@ -297,8 +306,7 @@ try {
   Assert-That (-not (Test-Path -LiteralPath $arpKey)) 'no desktop uninstall key before the refusal run'
   $env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION = '99.0.0'
   try { $code = Invoke-Setup } finally { Remove-Item Env:\NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION -ErrorAction SilentlyContinue }
-  Assert-That ($code -ne 0) "the setup /S over a newer headless install exited non-zero (got $code)"
-  if ($code -ne 3) { Write-Host "::warning::the refusal exited $code, not the hooks' error level 3" }
+  Assert-That ($code -eq 3) "the setup /S over a newer headless install exited 3, the hooks' refusal error level (got $code)"
   $logText = ''
   if (Test-Path -LiteralPath $helperLog) { $logText = [IO.File]::ReadAllText($helperLog).Substring($logBefore) }
   Assert-That ($logText.Contains('plan: Refuse:99.0.0')) 'the helper refused because of the 99.0.0 headless install'

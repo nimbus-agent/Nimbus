@@ -112,6 +112,29 @@ describe("windows-upgrade-smoke.ps1 refuses to run off a GitHub Actions Windows 
     expect(clear).toBeGreaterThan(set);
     expect(scriptText.match(/NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION/g)?.length).toBe(2);
   });
+
+  test("the refusal run must exit 3, the hooks' refusal error level, with no warning fallback", () => {
+    expect(scriptText).toContain(
+      'Assert-That ($code -eq 3) "the setup /S over a newer headless install exited 3',
+    );
+    expect(scriptText).not.toContain("::warning::");
+    expect(scriptText).not.toContain("install exited non-zero");
+  });
+
+  test("a timed-out nimbus start also stops the gateway gateway.json names", () => {
+    const timeoutArm =
+      /\} else \{\r?\n\s+Stop-Process -Id \$p\.Id[\s\S]*?\r?\n {2}\}\r?\n/.exec(scriptText)?.[0] ??
+      "";
+    expect(timeoutArm).toContain("Get-NimbusStatePid ([IO.File]::ReadAllText($gatewayState))");
+    expect(timeoutArm).toMatch(/Stop-Process -Id \$spawned -Force/);
+  });
+
+  test("step 6 writes the user PATH through the helper's Set-UserPath (which broadcasts)", () => {
+    expect(scriptText).toContain(
+      String.raw`Set-UserPath -KeyPath 'HKCU:\Environment' -Edit (Add-PathEntry (Get-UserPathRaw -KeyPath 'HKCU:\Environment') $binDir)`,
+    );
+    expect(scriptText).not.toMatch(/Set-ItemProperty[^\n]*-Name Path/);
+  });
 });
 
 interface Step {
@@ -154,6 +177,9 @@ describe("desktop-windows-upgrade-smoke.yml", () => {
     expect(pr.paths).toEqual([
       "packages/ui/src-tauri/nsis/**",
       "packages/ui/src-tauri/tauri.windows.conf.json",
+      "packages/ui/src-tauri/tauri.conf.json",
+      "scripts/desktop/stage-desktop-sidecars.ts",
+      ".github/actions/setup-rust-tauri/**",
       "scripts/desktop/windows-upgrade-smoke.ps1",
       "scripts/windows/nimbus.wxs",
       "scripts/install/windows/install.ps1",

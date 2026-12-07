@@ -18,6 +18,9 @@ on:
     paths:
       - "packages/ui/src-tauri/nsis/**"
       - "packages/ui/src-tauri/tauri.windows.conf.json"
+      - "packages/ui/src-tauri/tauri.conf.json"
+      - "scripts/desktop/stage-desktop-sidecars.ts"
+      - ".github/actions/setup-rust-tauri/**"
       - "scripts/desktop/windows-upgrade-smoke.ps1"
       - "scripts/windows/nimbus.wxs"
       - "scripts/install/windows/install.ps1"
