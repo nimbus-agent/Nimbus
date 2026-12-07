@@ -7,6 +7,7 @@ import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import {
   readIndexedUserVersion,
   refuseNewerIndexFile,
+  refuseNewerIndexSchema,
 } from "../index/migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import { missingVecTables } from "../index/vec-tables-heal.ts";
@@ -22,8 +23,19 @@ export function setupDb(dbPath: string): Database {
   // `index/local-index.ts:279`, which routes the identical PRAGMA through `dbRun`.
   // Before the read-write open: the worker opens the same file in its own realm, and a
   // read-write open+close would checkpoint a newer index's leftover `-wal`.
-  refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
+  const probe = refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
   const db = new Database(dbPath);
+  if (probe === "hot-journal") {
+    // A hot rollback journal the read-only probe could not roll back: check the version here,
+    // FIRST, on the writable handle (its first read is SQLite's crash recovery to the last
+    // commit), before the journal-mode PRAGMA and the migrations.
+    try {
+      refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+  }
   applyWritablePragmas(db);
   const dir = dirname(dbPath);
   runIndexedSchemaMigrations(db, LocalIndex.SCHEMA_VERSION, {

@@ -40,6 +40,7 @@ import {
 import {
   readIndexedUserVersion,
   refuseNewerIndexFile,
+  refuseNewerIndexSchema,
 } from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
@@ -57,6 +58,13 @@ function loadOpenapiConfig(configDir: string): OpenapiConfig {
 
 export type EmbeddingRuntime = ConcreteEmbeddingRuntime | null;
 
+/** `nimbus.db` and its sidecars to owner-only (a no-op on Windows). */
+function ownerOnlyIndexFiles(dbPath: string): void {
+  ensureOwnerOnlyFile(dbPath);
+  tightenToOwnerOnly(`${dbPath}-wal`);
+  tightenToOwnerOnly(`${dbPath}-shm`);
+}
+
 export function openGatewaySqlite(
   dataDir: string,
   sidecarStops: Array<() => void>,
@@ -69,13 +77,23 @@ export function openGatewaySqlite(
   // First, on a read-only handle, before ANY write-capable step (the chmod below, the writable
   // open, its PRAGMAs): a read-write open+close would checkpoint a leftover `-wal` into a newer
   // index, and a chmod touches it. No schema, data or journal-mode change reaches a newer index.
-  refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
+  const probe = refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
   // Owner-only before the first open, so SQLite creates `-wal`/`-shm` with the same mode; the
-  // sidecars of an older install are tightened explicitly.
-  ensureOwnerOnlyFile(dbPath);
-  tightenToOwnerOnly(`${dbPath}-wal`);
-  tightenToOwnerOnly(`${dbPath}-shm`);
+  // sidecars of an older install are tightened explicitly. Not yet when the version is unchecked.
+  if (probe !== "hot-journal") ownerOnlyIndexFiles(dbPath);
   const db = new Database(dbPath);
+  if (probe === "hot-journal") {
+    // A hot rollback journal the read-only probe could not roll back: check the version here,
+    // FIRST, on the writable handle (its first read is SQLite's crash recovery to the last
+    // commit), before the chmod, the journal-mode PRAGMA and the migrations.
+    try {
+      refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    ownerOnlyIndexFiles(dbPath);
+  }
   // Before ensureSchema: migrations write, and this is the handle that converts
   // nimbus.db to WAL for every other connection (journal_mode is a file property).
   applyWritablePragmas(db);

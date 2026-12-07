@@ -193,7 +193,118 @@ describe("a WAL-mode newer index with a leftover -wal", () => {
 
   test("a missing file is a fresh install: nothing to refuse and nothing created", () => {
     const path = join(dir, "absent.db");
-    expect(() => refuseNewerIndexFile(path, LocalIndex.SCHEMA_VERSION)).not.toThrow();
+    expect(refuseNewerIndexFile(path, LocalIndex.SCHEMA_VERSION)).toBe("absent");
     expect(existsSync(path)).toBe(false);
   });
+});
+
+describe("a rollback-journal index with a hot journal (a crash mid-write)", () => {
+  const sha = (path: string): string =>
+    createHash("sha256").update(readFileSync(path)).digest("hex");
+
+  /**
+   * A rollback-journal index at `version` holding one committed `marker` row, left as a crash
+   * mid-transaction leaves it: uncommitted pages spilled into `nimbus.db` and the originals in a
+   * hot `nimbus.db-journal`. Snapshot both while the transaction is open (a tiny cache forces the
+   * spill), roll back and close, then restore the snapshot: the same bytes a killed writer leaves.
+   */
+  function makeHotJournalIndex(path: string, version: number): void {
+    const writer = new Database(path);
+    writer.run("PRAGMA journal_mode = DELETE");
+    writer.run("CREATE TABLE marker (v TEXT)");
+    writer.run("INSERT INTO marker VALUES ('committed')");
+    writer.run(`PRAGMA user_version = ${String(version)}`);
+    writer.run("PRAGMA cache_size = 1");
+    writer.run("BEGIN");
+    for (let i = 0; i < 500; i++) {
+      writer.run("INSERT INTO marker VALUES (?)", [`uncommitted-${"x".repeat(200)}-${String(i)}`]);
+    }
+    const dbBytes = readFileSync(path);
+    const journalBytes = readFileSync(`${path}-journal`);
+    writer.run("ROLLBACK");
+    writer.close();
+    for (const f of [path, `${path}-journal`]) rmSync(f, { force: true });
+    writeFileSync(path, dbBytes);
+    writeFileSync(`${path}-journal`, journalBytes);
+    assertHotJournal(path);
+  }
+
+  /**
+   * Self-validation: the journal exists with a live (non-zeroed) header, and a read-only handle
+   * cannot read the file because of it. Without this the tests below could pass on a journal
+   * SQLite would ignore.
+   */
+  function assertHotJournal(path: string): void {
+    const journal = readFileSync(`${path}-journal`);
+    expect(journal.length).toBeGreaterThan(28);
+    expect(journal.subarray(0, 8).equals(Buffer.alloc(8))).toBe(false);
+    const ro = new Database(path, { readonly: true });
+    const err = caughtOf(() => ro.query("PRAGMA user_version").get());
+    ro.close();
+    expect((err as { code?: unknown } | undefined)?.code).toBe("SQLITE_READONLY_ROLLBACK");
+  }
+
+  function committedRows(path: string): number {
+    const db = new Database(path, { readonly: true });
+    const n = (db.query("SELECT count(*) AS n FROM marker").get() as { n: number }).n;
+    db.close();
+    return n;
+  }
+
+  test("the read-only probe defers on a hot journal and changes nothing", () => {
+    const path = join(dir, "nimbus.db");
+    makeHotJournalIndex(path, LocalIndex.SCHEMA_VERSION + 1);
+    const before = [sha(path), sha(`${path}-journal`)];
+    expect(refuseNewerIndexFile(path, LocalIndex.SCHEMA_VERSION)).toBe("hot-journal");
+    expect([sha(path), sha(`${path}-journal`)]).toEqual(before);
+  });
+
+  for (const [name, open, dbIn] of [
+    [
+      "openGatewaySqlite",
+      (d: string) => {
+        const { db } = openGatewaySqlite(d, []);
+        db.close();
+      },
+      (d: string) => d,
+    ],
+    [
+      "setupDb",
+      (d: string) => {
+        setupDb(join(d, "nimbus.db")).close();
+      },
+      (d: string) => {
+        const sub = join(d, "worker");
+        mkdirSync(sub);
+        return sub;
+      },
+    ],
+  ] as const) {
+    test(`${name} recovers and opens a SUPPORTED index with a hot journal`, () => {
+      const sub = dbIn(dir);
+      const path = join(sub, "nimbus.db");
+      makeHotJournalIndex(path, 0);
+      const err = caughtOf(() => open(sub));
+      expect(err).toBeUndefined();
+      expect(existsSync(`${path}-journal`)).toBe(false);
+      expect(committedRows(path)).toBe(1);
+      expect(inspect(path).version).toBe(LocalIndex.SCHEMA_VERSION);
+    });
+
+    test(`${name} still refuses a NEWER index with a hot journal, changing nothing else`, () => {
+      const sub = dbIn(dir);
+      const path = join(sub, "nimbus.db");
+      makeHotJournalIndex(path, LocalIndex.SCHEMA_VERSION + 1);
+      const err = caughtOf(() => open(sub));
+      expect(err).toBeInstanceOf(IndexSchemaNewerError);
+      const after = inspect(path);
+      expect(after.journal).toBe("delete");
+      expect(after.version).toBe(LocalIndex.SCHEMA_VERSION + 1);
+      expect(after.tables).not.toContain("_schema_migrations");
+      expect(existsSync(`${path}-wal`)).toBe(false);
+      expect(existsSync(join(sub, "backups"))).toBe(false);
+      // The only change is SQLite's crash recovery: back to the last committed state.
+      expect(committedRows(path)).toBe(1);
+    });
+  }
 });

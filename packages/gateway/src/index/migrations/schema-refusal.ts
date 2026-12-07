@@ -68,18 +68,52 @@ export function refuseNewerIndexSchema(db: Database, supportedVersion: number): 
 }
 
 /**
+ * What {@link refuseNewerIndexFile} could establish without refusing:
+ * - `absent`: no file yet (a fresh install), nothing to probe;
+ * - `supported`: the read-only probe read a `user_version` this code supports;
+ * - `hot-journal`: the probe could not read the file because a hot rollback journal needs rolling
+ *   back, which a read-only handle cannot do. The version is UNCHECKED: the caller must run
+ *   {@link refuseNewerIndexSchema} on its writable handle immediately after opening it, before any
+ *   chmod, PRAGMA or migration.
+ */
+export type IndexFileProbe = "absent" | "supported" | "hot-journal";
+
+/** bun:sqlite's `SQLiteError` for "a hot journal needs rollback but the handle is read-only". */
+const SQLITE_READONLY_ROLLBACK_CODE = "SQLITE_READONLY_ROLLBACK";
+const SQLITE_READONLY_ROLLBACK_ERRNO = 776;
+
+function isHotJournalRollbackError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const { code, errno } = err as { code?: unknown; errno?: unknown };
+  return code === SQLITE_READONLY_ROLLBACK_CODE || errno === SQLITE_READONLY_ROLLBACK_ERRNO;
+}
+
+/**
  * Probes an existing index file on a READ-ONLY handle and refuses a newer one, before any caller
  * opens it read-write. A read-write open followed by a close would checkpoint a leftover `-wal`
  * into `nimbus.db` (and the caller's owner-only chmod would touch it); a read-only handle does
  * neither. A missing file is a fresh install: nothing to probe.
+ *
+ * One probe failure is not fatal: a crash mid-write in rollback-journal mode (WAL unavailable)
+ * leaves a hot `nimbus.db-journal`, and a read-only handle cannot roll it back
+ * (`SQLITE_READONLY_ROLLBACK`). Failing there would block an otherwise supported index that the
+ * writable open recovers, so the probe returns `hot-journal` and the caller checks the version on
+ * its writable handle instead. That handle's first read rolls the journal back, which is SQLite's
+ * crash recovery to the last committed state (every open does it), so it is acceptable even for a
+ * newer index; it makes no schema, data or journal-mode change. Every other error propagates.
  */
-export function refuseNewerIndexFile(dbPath: string, supportedVersion: number): void {
-  if (!existsSync(dbPath)) return;
+export function refuseNewerIndexFile(dbPath: string, supportedVersion: number): IndexFileProbe {
+  if (!existsSync(dbPath)) return "absent";
   ensureFullSqlite();
-  const probe = new Database(dbPath, { readonly: true });
+  let probe: Database | undefined;
   try {
+    probe = new Database(dbPath, { readonly: true });
     refuseNewerIndexSchema(probe, supportedVersion);
+    return "supported";
+  } catch (err) {
+    if (isHotJournalRollbackError(err)) return "hot-journal";
+    throw err;
   } finally {
-    probe.close();
+    probe?.close();
   }
 }
