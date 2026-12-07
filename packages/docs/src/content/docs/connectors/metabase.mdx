@@ -1,16 +1,18 @@
 ---
 title: Metabase
-description: Index Metabase dashboards. Read-only.
+description: Index Metabase dashboards and saved questions (cards). Read-only.
 ---
 
-The Metabase connector indexes dashboard metadata into the local SQLite index and exposes read tools for dashboards. Read-only — there are no write tools.
+The Metabase connector indexes dashboard and saved-question (card) metadata into the local SQLite index and exposes read tools for dashboards. Read-only — there are no write tools.
 
 ---
 
 ## What's indexed
 
 - **Service id:** `metabase`
-- **Item types:** `metabase:dashboard`
+- **Item types:** `dashboard`, `card`
+
+The sync reads `GET /api/collection`, `GET /api/dashboard` and `GET /api/card` every 10 minutes. From `/api/card` it indexes saved questions only; models and metrics are skipped.
 
 ## Authenticate
 
@@ -19,7 +21,7 @@ nimbus vault set metabase.url      # your Metabase server URL, e.g. https://meta
 nimbus vault set metabase.api_key  # your Metabase API key
 ```
 
-Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`).
+Metabase has no `nimbus connector auth` flow; each `nimbus vault set` prompts for the value (input is hidden) and asks for your approval. Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`).
 
 ## Read tools (no HITL)
 
