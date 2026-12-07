@@ -2,6 +2,18 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0) (2026-12-07)
+
+
+### Features
+
+* bundle the gateway and CLI into the desktop app, built unsigned per OS (Phase 9 slice 1) ([#2329](https://github.com/nimbus-agent/Nimbus/issues/2329)) ([8d45e55](https://github.com/nimbus-agent/Nimbus/commit/8d45e5501b2f22d4f48efede49f8409716e4c748))
+* **desktop:** supervise the bundled gateway from the tray, start at login, and drop the PATH spawn (Phase 9 slice 2) ([#2333](https://github.com/nimbus-agent/Nimbus/issues/2333)) ([b186399](https://github.com/nimbus-agent/Nimbus/commit/b186399fe8fc57e0a1723b864cc14dde93c93cc4))
+* **gateway:** offer the getAuditLog agent tool on the owner's turns only (Phase 8.5, I63) ([#2328](https://github.com/nimbus-agent/Nimbus/issues/2328)) ([28ddc7c](https://github.com/nimbus-agent/Nimbus/commit/28ddc7cef2b6d80fc6d742c404ded3da3723ac2d))
+* **gateway:** refuse undeclared audit reads (Phase 8.5, step 2 of the audit gate, I63) ([#2325](https://github.com/nimbus-agent/Nimbus/issues/2325)) ([7df9dab](https://github.com/nimbus-agent/Nimbus/commit/7df9dab15307e80be4776507fe9698a76d102db8))
+* **gateway:** serve session transcripts to the owner's surfaces only (Phase 8.5, I63) ([#2326](https://github.com/nimbus-agent/Nimbus/issues/2326)) ([395348b](https://github.com/nimbus-agent/Nimbus/commit/395348b3d01b523bd80c698642faaee6aaf8b60c))
+* **gateway:** session titles and pins, and a pin that survives clear-all and the TTL (Phase 8.5, I63) ([#2322](https://github.com/nimbus-agent/Nimbus/issues/2322)) ([509d6b0](https://github.com/nimbus-agent/Nimbus/commit/509d6b0eda18f2f0092e7d827e3bf4bc289e713c))
+
 ## [12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0) (2026-12-06)
 
 
