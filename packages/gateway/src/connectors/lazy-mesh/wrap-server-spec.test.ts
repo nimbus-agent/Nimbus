@@ -63,7 +63,7 @@ describe("wrapServerSpec", () => {
     expect(wrapped.args.slice(2)).toEqual(["nimbus-gateway", "__nimbus-connector", "github"]);
   });
 
-  test("on Linux hands the wrapper what the env allowlist drops, and nothing on other systems", () => {
+  test("hands each OS's wrapper what its env allowlist drops and that wrapper reads", () => {
     const env = {
       NIMBUS_SANDBOX_HELPER_PATH: "/opt/helper",
       NIMBUS_SIDECAR_DIR: "/usr/lib/Nimbus",
@@ -75,9 +75,17 @@ describe("wrapServerSpec", () => {
       NIMBUS_SIDECAR_DIR: "/usr/lib/Nimbus",
       XDG_RUNTIME_DIR: "/run/user/1000",
     });
-    expect(sandboxWrapperOnlyEnv(env, "win32")).toEqual({});
+    // The Linux helper serves only networked children.
+    expect(sandboxWrapperOnlyEnv(env, "linux", false)).toEqual({});
+    // The Windows helper confines every child: the sidecar dir goes either way, the override never.
+    for (const network of [true, false]) {
+      expect(sandboxWrapperOnlyEnv(env, "win32", network)).toEqual({
+        NIMBUS_SIDECAR_DIR: "/usr/lib/Nimbus",
+      });
+    }
     expect(sandboxWrapperOnlyEnv(env, "darwin")).toEqual({});
     expect(sandboxWrapperOnlyEnv({ XDG_RUNTIME_DIR: "" }, "linux")).toEqual({});
+    expect(sandboxWrapperOnlyEnv({ NIMBUS_SIDECAR_DIR: "" }, "win32")).toEqual({});
   });
 
   describe.skipIf(process.platform !== "linux")("the wrapper-only variables", () => {

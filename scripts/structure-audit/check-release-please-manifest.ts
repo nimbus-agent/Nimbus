@@ -174,6 +174,16 @@ function auditChangelogHighWaterMark(
 }
 
 /**
+ * Where release-please finds an `extra-files` entry, relative to the repo root: release-please
+ * resolves it against the package's own path (a leading `/` is dropped first), and the root
+ * package's path is the file as listed. `packages/sdk` + `meta.json` is `packages/sdk/meta.json`.
+ */
+export function extraFilePath(pkgPath: string, listed: string): string {
+  const file = listed.replace(/^[/\\]+/, "");
+  return pkgPath === "." ? file : `${pkgPath.replace(/[/\\]+$/, "")}/${file}`;
+}
+
+/**
  * Every `extra-files` line carrying the `x-release-please-version` annotation
  * must spell the manifest version. release-please rewrites those lines on
  * release; nothing else checked that they landed, so a missed extra-file
@@ -191,7 +201,8 @@ function auditExtraFiles(
   config: PackageConfig,
   errors: string[],
 ): void {
-  for (const relPath of config.extraFiles) {
+  for (const listed of config.extraFiles) {
+    const relPath = extraFilePath(pkgPath, listed);
     const abs = join(repoRoot, relPath);
     if (!existsSync(abs)) {
       errors.push(`${pkgPath}: extra-file ${relPath} is listed in ${CONFIG_FILENAME} but missing`);
@@ -232,7 +243,8 @@ function auditJsonExtraFiles(
   config: PackageConfig,
   errors: string[],
 ): void {
-  for (const relPath of config.jsonVersionFiles) {
+  for (const listed of config.jsonVersionFiles) {
+    const relPath = extraFilePath(pkgPath, listed);
     const abs = join(repoRoot, relPath);
     if (!existsSync(abs)) {
       errors.push(`${pkgPath}: extra-file ${relPath} is listed in ${CONFIG_FILENAME} but missing`);

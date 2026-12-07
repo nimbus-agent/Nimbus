@@ -200,8 +200,9 @@ export const SANDBOX_CWD_ENV = "NIMBUS_SANDBOX_CWD";
  * gateway that saw a helper reported per-host, while its wrapper found none and gave the child the
  * whole internet. `NIMBUS_SIDECAR_DIR` is the same bug class: `resolveHelperPath` looks there before
  * the executable's own folder, so a helper found only through it must be found by the wrapper too.
- * The wrapper strips them from the child's environment. Not on Windows, where `win32.ts` reads the
- * same override and its e2e tests rely on a helper copied beside the runtime instead.
+ * The wrapper strips them from the child's environment. The helper override is not forwarded on
+ * Windows, where `win32.ts` reads the same override and its e2e tests rely on a helper copied beside
+ * the runtime instead; `NIMBUS_SIDECAR_DIR` is (`WIN32_WRAPPER_ONLY_ENV`).
  */
 const LINUX_WRAPPER_ONLY_ENV = [
   "NIMBUS_SANDBOX_HELPER_PATH",
@@ -250,13 +251,30 @@ export function isSandboxWrapperOnlyEnv(key: string): boolean {
   return WRAPPER_ONLY_ENV.has(key);
 }
 
+/**
+ * What the Windows wrapper needs from the gateway's environment: `NIMBUS_SIDECAR_DIR`, which
+ * `win32.ts` `helperPath` reads before the executable's own folder. The Windows helper confines
+ * EVERY spawn (AppContainer), not only a networked one, so it goes to every wrapper; without it a
+ * gateway that found the helper there would hand its wrapper none, and the wrapper refuses to spawn.
+ * The helper override stays out (see `LINUX_WRAPPER_ONLY_ENV`).
+ */
+const WIN32_WRAPPER_ONLY_ENV = [SIDECAR_DIR_ENV] as const;
+
+/**
+ * The gateway's own values of the wrapper-only keys this platform's wrapper reads, set and
+ * non-empty. `network` is whether the child declares any: the Linux helper serves only networked
+ * children, so a no-network Linux spawn gets nothing; the Windows helper serves every child.
+ */
 export function sandboxWrapperOnlyEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: NodeJS.Platform = process.platform,
+  network = true,
 ): Record<string, string> {
-  if (platform !== "linux") return {};
+  let keys: readonly string[] = [];
+  if (platform === "linux" && network) keys = LINUX_WRAPPER_ONLY_ENV;
+  else if (platform === "win32") keys = WIN32_WRAPPER_ONLY_ENV;
   const out: Record<string, string> = {};
-  for (const key of LINUX_WRAPPER_ONLY_ENV) {
+  for (const key of keys) {
     const value = env[key];
     if (value !== undefined && value !== "") out[key] = value;
   }

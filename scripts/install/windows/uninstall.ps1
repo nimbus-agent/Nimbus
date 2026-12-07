@@ -161,4 +161,4 @@ if ($failed.Count -gt 0) {
 }
 
 Write-Host "Nimbus uninstalled. Your data ($env:LOCALAPPDATA\Nimbus) and config ($env:APPDATA\Nimbus) were kept; delete them yourself for a complete removal."
-Write-Host "The Nimbus desktop app, if installed, is separate ($env:LOCALAPPDATA\Programs\Nimbus): remove it from Settings > Apps."
+Write-Host "The Nimbus desktop app, if installed, is separate (by default in $env:LOCALAPPDATA\Programs\Nimbus): remove it from Settings > Apps."

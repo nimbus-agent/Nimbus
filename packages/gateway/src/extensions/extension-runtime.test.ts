@@ -14,17 +14,16 @@ import { basename, dirname, join } from "node:path";
 import { insertExtensionRow } from "../automation/extension-store.ts";
 import { userMcpManifestFromRow } from "../connectors/lazy-mesh/user-mcp.ts";
 import { NO_USER_MCP_WRITE_GRANT } from "../connectors/lazy-mesh/user-mcp-write-grant.ts";
+import { wrapperOnlyEnvFor } from "../connectors/lazy-mesh/wrap-server-spec.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { DEFAULT_RUNTIME_LAYOUT, type RuntimeLayout } from "../platform/runtime-layout.ts";
 import { extensionStageRootFor, sandboxCwdFor } from "../platform/sandbox/sandbox-cwd.ts";
 import {
-  declaresNetwork,
   policyFromManifest,
   SANDBOX_CWD_ENV,
   SANDBOX_OBSERVATION_FILE_ENV,
   SANDBOX_OBSERVATION_LABEL_ENV,
   SANDBOX_POLICY_ENV,
-  sandboxWrapperOnlyEnv,
 } from "../platform/sandbox/sandbox-policy.ts";
 import { wrapperChildEnv } from "../platform/sandbox/sandbox-wrapper.ts";
 import { MockVault } from "../vault/mock.ts";
@@ -256,8 +255,8 @@ describe("buildExtensionSpawnSpec", () => {
       // The observation channel, for the wrapper alone (it strips both before the child).
       SANDBOX_OBSERVATION_FILE_ENV,
       SANDBOX_OBSERVATION_LABEL_ENV,
-      // The wrapper strips this pair before the child, and only a network policy on Linux gets it.
-      ...Object.keys(declaresNetwork(policyFromManifest(manifest)) ? sandboxWrapperOnlyEnv() : {}),
+      // The wrapper strips these before the child (Linux: network policies; Windows: every spawn).
+      ...Object.keys(wrapperOnlyEnvFor(manifest)),
     ]);
     for (const k of Object.keys(spec.env)) expect(allowed.has(k)).toBe(true);
     // The working directory is the fresh stage itself, never the long-lived per-policy leaf.

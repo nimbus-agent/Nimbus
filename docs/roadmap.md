@@ -631,7 +631,7 @@ Acceptance criteria (met):
 
 > **Release gate:** `v0.1.0` ships only the headless gateway + CLI binaries and the VS Code extension. The Tauri desktop UI release vehicle (signed installers, build-ui matrix, Gatekeeper / SmartScreen handling) was moved out of `v0.1.0` and into Phase 13 (now Phase 9) — see [§ Phase 9 → Desktop Release Vehicle](#desktop-release-vehicle). The desktop UI code itself is complete in this phase; what slipped is publishing it as a release artifact.
 >
-> The end-to-end manual smoke checklist for headless releases lives at [`docs/release/manual-smoke-headless.md`](./release/manual-smoke-headless.md) and covers TUI + VS Code only. The Tauri-only checklist for the future `desktop-v0.1.0` tag lives at [`docs/release/manual-smoke-desktop.md`](./release/manual-smoke-desktop.md).
+> The end-to-end manual smoke checklist for headless releases lives at [`docs/release/manual-smoke-headless.md`](./release/manual-smoke-headless.md) and covers TUI + VS Code only. The Tauri-only checklist for the desktop app's publish in a `vX.Y.Z` release lives at [`docs/release/manual-smoke-desktop.md`](./release/manual-smoke-desktop.md).
 
 #### Dependencies
 
@@ -645,7 +645,7 @@ Acceptance criteria (met):
 
 #### Desktop Application (Tauri 2.0)
 
-> **Code complete; release vehicle deferred to Phase 13 (now Phase 9).** Every WS5 item below is implemented and tested in-tree, but publishing signed Tauri installers as release artifacts moved out of the `v0.1.0` release gate and into Phase 9 — see [§ Phase 9 → Desktop Release Vehicle](#desktop-release-vehicle). The Tauri smoke checklist no longer gates `v0.1.0`; it gates the future `desktop-v0.1.0` tag.
+> **Code complete; release vehicle deferred to Phase 13 (now Phase 9).** Every WS5 item below is implemented and tested in-tree, but publishing signed Tauri installers as release artifacts moved out of the `v0.1.0` release gate and into Phase 9 — see [§ Phase 9 → Desktop Release Vehicle](#desktop-release-vehicle). The Tauri smoke checklist no longer gates `v0.1.0`; it gates the desktop app's publish in a `vX.Y.Z` release.
 
 - [x] **App shell foundation (WS5-A)** — React 19 + Tailwind v4 + Radix + Zustand v5 + React Router v7 scaffolding; Rust Tauri 2.0 bridge with compile-time `ALLOWED_METHODS` allowlist (6 methods); system tray + `Ctrl/Cmd+Shift+N` Quick Query popup (frameless, 560×220, auto-close after stream); three-step onboarding wizard (Welcome → Connect → Syncing); first-run routing; macOS accessory mode; CI unit coverage gate (≥80% lines / ≥75% branches)
 - [x] **System tray enhancements (WS5-B)** — aggregate-health icon (green → amber → red); pending-HITL badge; "Connectors ▸" submenu populated from `set_connectors_menu`; click navigates to Dashboard and flashes the matching tile
@@ -731,7 +731,7 @@ These items resolve deferred decisions from Phase 3.
 
 #### Security audit follow-ups (B1)
 
-Items deferred from the Phase 4 internal security audit (B1, 2026-04-25; summary in [`docs/SECURITY.md`](./SECURITY.md#security-audits)). The High, Medium, and Low PRs (`#112`, `#113`, commit `806453a`) closed all 78 unique findings; these three remain open. S6-F1 (Updater production wiring) shipped in PR #312 — the `Updater` state machine is now instantiated in gateway startup, so `nimbus update --check` and the startup `updater.updateAvailable` notification run against a live state object. Full end-to-end auto-update awaits six follow-ups tracked separately (see below). The two Tauri-specific items (S4-F6, S4-F8) gate the future `desktop-v0.1.0` tag — see [§ Phase 13 (now Phase 9) → Desktop Release Vehicle](#desktop-release-vehicle).
+Items deferred from the Phase 4 internal security audit (B1, 2026-04-25; summary in [`docs/SECURITY.md`](./SECURITY.md#security-audits)). The High, Medium, and Low PRs (`#112`, `#113`, commit `806453a`) closed all 78 unique findings; these three remain open. S6-F1 (Updater production wiring) shipped in PR #312 — the `Updater` state machine is now instantiated in gateway startup, so `nimbus update --check` and the startup `updater.updateAvailable` notification run against a live state object. Full end-to-end auto-update awaits six follow-ups tracked separately (see below). The two Tauri-specific items (S4-F6, S4-F8) gate the desktop app's publish — see [§ Phase 13 (now Phase 9) → Desktop Release Vehicle](#desktop-release-vehicle).
 
 - → **Tauri-native file picker for `data.import` (S4-F6)** — duplicate; tracked in [Phase 9 § Desktop Release Vehicle](#desktop-release-vehicle) *(deduplicated 2026-11-26)*
 - → **Profile-switch global broadcast refactor (S4-F8)** — duplicate; tracked in [Phase 9 § Desktop Release Vehicle](#desktop-release-vehicle) *(deduplicated 2026-11-26)*
@@ -1842,7 +1842,7 @@ Stated bounds: a process running as the same user, or as an administrator, can r
 
 **Moved up to Phase 9 on 2026-11-30 (owner ruling).** The desktop app is built; the signed installers this phase ships are the cheapest way left to reach people who do not use a terminal, so the phase comes right after Phase 8 instead of last before the team band. The owner's signing certificates ([Reach](#reach-the-owners-track)) are the first thing it waits on.
 
-**Goal:** Publish the Tauri desktop UI as signed, OS-gatekeeper-clean release artifacts. The desktop UI itself was built in Phase 4 (WS5-A through WS5-D, all `[x]` in [§ Phase 4](#phase-4--presence-)); what slipped from `v0.1.0` was the release vehicle — signed installers, per-OS build matrix, Gatekeeper / SmartScreen handling, and the Tauri-specific security audit follow-ups. This phase delivers the `desktop-v0.1.0` tag, gated independently of the headless `v0.1.0` and `vscode-v0.1.0` tags.
+**Goal:** Publish the Tauri desktop UI as signed, OS-gatekeeper-clean release artifacts. The desktop UI itself was built in Phase 4 (WS5-A through WS5-D, all `[x]` in [§ Phase 4](#phase-4--presence-)); what slipped from `v0.1.0` was the release vehicle — signed installers, per-OS build matrix, Gatekeeper / SmartScreen handling, and the Tauri-specific security audit follow-ups. This phase delivers the desktop app in each `vX.Y.Z` release, published separately from that release's headless binaries (the `desktop-v*` tag was retired 2026-12-06).
 
 #### Owner rulings and slice 1 (2026-12-06)
 
@@ -1874,7 +1874,7 @@ Owner decisions of 2026-12-06 (a brainstorm; the build is split into seven slice
 
 #### Desktop Release Vehicle
 
-The Tauri desktop UI was code-complete in Phase 4 (WS5-A through WS5-D) but did not ship as a release artifact in `v0.1.0`. Phase 9 is the release vehicle: signed installers, a per-OS `build-ui` matrix in `release.yml`, and the Tauri-specific security audit follow-ups deferred from B1. The desktop tag is `desktop-v0.1.0`, gated independently of the headless `v0.1.0` and `vscode-v0.1.0` tags.
+The Tauri desktop UI was code-complete in Phase 4 (WS5-A through WS5-D) but did not ship as a release artifact in `v0.1.0`. Phase 9 is the release vehicle: signed installers, a per-OS `build-ui` matrix in `release.yml`, and the Tauri-specific security audit follow-ups deferred from B1. The desktop app ships in each `vX.Y.Z` release, published separately from its headless binaries (no `desktop-v*` tag since 2026-12-06).
 
 - [ ] **`build-ui` release-pipeline job** *(slice 1 shipped 2026-12-06 as `build-desktop` in the separate `.github/workflows/release-desktop.yml`, see the ruling block below; the row stays open until the release publish and the signed legs land)* — the four-target build runs after each Release and uploads UNSIGNED `nimbus-desktop-<target>` workflow artifacts (30 days) with the bundled binaries byte-checked against the staged inputs; it publishes nothing to the Release yet. Its first real run is the first release tag cut after slice 1 merges.
 - [ ] **macOS Gatekeeper notarization** — Apple Developer Program enrollment ($99/yr); `codesign` + `notarytool` + `stapler` integrated into the macOS leg of `build-ui`; produces a notarized `.dmg` that opens without user override
@@ -1886,13 +1886,13 @@ The Tauri desktop UI was code-complete in Phase 4 (WS5-A through WS5-D) but did 
 - [ ] **Linux `invokeInstaller`** *(re-homed from Phase 4 § Security audit follow-ups (B1), 2026-10-10)* — POSIX binary swap + restart helper. Production supplies no `invokeInstaller` on any platform (`updater/factory.ts`), so `nimbus update` refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything.
 - [ ] **macOS + Windows `invokeInstaller`** *(re-homed from the same B1 list, 2026-10-10)* — gated on the signing certificates above; that row's "(Phase 13 (now Phase 9) entry)" pointed here before an entry existed.
 - → **HITL diff view + edit-before-approve** — moved to [Phase 14](#phase-14--agent-evolution--ai-v2) *(moved 2026-12-06, owner ruling)*
-- [ ] **`desktop-v0.1.0` smoke pass** — every section in [`docs/release/manual-smoke-desktop.md`](./release/manual-smoke-desktop.md) green on Windows + both macOS arches + Ubuntu 24.04
+- [ ] **Desktop smoke pass** — every section in [`docs/release/manual-smoke-desktop.md`](./release/manual-smoke-desktop.md) green on Windows + both macOS arches + Ubuntu 24.04
 - [ ] **`nimbus desktop` CLI shim (optional)** — a thin `packages/cli/src/commands/desktop.ts` command that locates and launches the installed Tauri app, so users can launch the desktop UI from the same CLI surface they use for everything else
 - [ ] **Perf surfaces S3 (dashboard first paint) + S5 (HITL popup paint) — renderer instrumentation** — the two desktop perf-bench UX surfaces are stubbed (`renderer instrumentation pending (Tauri perf marks)` in `packages/gateway/src/perf/surfaces/bench-dashboard-first-paint.ts` + `bench-hitl-popup.ts`; both return `[]` → `samples_count=0 → skipped(stub)`, so they gate nothing today). Instrument the Tauri renderer to emit first-paint / popup-paint perf marks (Paint Timing API → a stdout/IPC marker the bench driver reads — mirrors the S4 TUI `[tui] first-frame` marker pattern), implement the two drivers, drop the stubs, and confirm/adjust their `gateClass` (both are provisionally `trend` in `slo-thresholds.ts`; reclassify per whether the implemented driver spawns a process). Thresholds are already pinned (S3 ≤1500 ms ref / ≤7500 ms GHA; S5 ≤200 ms ref / ≤1000 ms GHA). Closing these completes the S1–S11 perf surface set so the reference runner gates the full surface roster. (Deferred here from the perf-strategy workstream because faithful first-paint timing needs the launchable desktop UI this phase delivers.)
 
 #### Stretch — Channel Reach (does not gate phase completion)
 
-Native package-manager distribution; gated independently of the desktop tag, may ship as `headless-channel-v0.1.x` after `desktop-v0.1.0` is green.
+Native package-manager distribution; gated independently of the desktop tag, may ship once the desktop app is published in a `vX.Y.Z` release (the `desktop-v*` tag was retired 2026-12-06).
 
 - [ ] **Homebrew formula** (macOS / Linux) — `brew install nimbus`; tap maintained alongside the release pipeline
 - [ ] **winget package** (Windows) — submitted to the Microsoft community repository; auto-updated on each `v*` tag
@@ -3567,7 +3567,7 @@ Defeating the cold start — Nimbus's wow is proportional to how much it has ind
 Beside the spine, not a slot in it. Nimbus has shipped far more than it has been shown to anyone, and the items below are the ones no amount of code could finish. On 2026-11-12 the owner took them on, to be done within three months (owner ruling OR-ECO-2, [§ Direction](#direction)).
 
 - [ ] **Signing certificates bought** [NEW] — an Apple Developer Program membership and a Windows code-signing certificate. The signed desktop release below waits on this. *(Note 2026-11-30: with Desktop Distribution moved to Phase 9, the desktop release is the first thing that needs the Apple enrollment; Phase 18, the Mobile Companion, reuses it for its App Store submission.)*
-- [ ] **The signed desktop release and a working auto-update** — [Phase 9](#phase-9--desktop-distribution)'s rows (*`build-ui` release-pipeline job*, *macOS Gatekeeper notarization*, *Windows Authenticode signing*, the two *`invokeInstaller`* rows and the *`desktop-v0.1.0` smoke pass*), which stay where they are. The desktop app is also the approval surface [Phase 28](#phase-28--the-agent-door) wants.
+- [ ] **The signed desktop release and a working auto-update** — [Phase 9](#phase-9--desktop-distribution)'s rows (*`build-ui` release-pipeline job*, *macOS Gatekeeper notarization*, *Windows Authenticode signing*, the two *`invokeInstaller`* rows and the *Desktop smoke pass*), which stay where they are. The desktop app is also the approval surface [Phase 28](#phase-28--the-agent-door) wants.
 - [ ] **`registry.nimbus-agent.dev` live, with the official packs** — the existing [owner's open items](#owners-open-items) for hosting, the liveness setup and the curated starter packs, which stay where they are.
 - [ ] **A private alpha** [NEW] — five to ten engineers, each watched through a first run; what goes wrong is filed as issues; each is asked again after two weeks.
 - [ ] **The positioning switch** [NEW] — the README headline, the docs site, the repository description, the store listings and the MCP Registry description change in the release that ships the agent door, not before. The copy is held in [`launch-messaging.md`](./launch-messaging.md).

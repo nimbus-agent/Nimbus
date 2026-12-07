@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import { auditReleasePleaseManifest } from "./check-release-please-manifest.ts";
+import { auditReleasePleaseManifest, extraFilePath } from "./check-release-please-manifest.ts";
 
 function makeRepo(layout: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "release-please-audit-"));
@@ -252,6 +252,44 @@ describe("auditReleasePleaseManifest — json extra-files", () => {
     const result = auditReleasePleaseManifest(root);
     expect(result.ok).toBe(false);
     expect(result.errors[0]).toContain(JSON_PATH);
+  });
+
+  test("a non-root package's extra-files resolve from the package, as release-please does", () => {
+    const config = JSON.stringify({
+      packages: {
+        ".": {},
+        "packages/sdk": {
+          "extra-files": [
+            { type: "json", path: "meta.json", jsonpath: "$.version" },
+            "/src/version.ts",
+          ],
+        },
+      },
+    });
+    const layout = (sdkMeta: string) => ({
+      ".release-please-manifest.json": JSON.stringify({ ".": "2.4.1", "packages/sdk": "0.3.0" }),
+      ".release-please-config.json": config,
+      "package.json": JSON.stringify({ name: "nimbus", version: "2.4.1" }),
+      "packages/sdk/package.json": JSON.stringify({ name: "sdk", version: "0.3.0" }),
+      "packages/sdk/src/version.ts": 'export const V = "0.3.0"; // x-release-please-version\n',
+      // A same-named root file must not stand in for the package's own.
+      "meta.json": JSON.stringify({ version: "0.3.0" }),
+      "packages/sdk/meta.json": sdkMeta,
+    });
+    expect(auditReleasePleaseManifest(makeRepo(layout('{"version":"0.3.0"}')))).toEqual({
+      ok: true,
+      errors: [],
+    });
+    const stale = auditReleasePleaseManifest(makeRepo(layout('{"version":"0.2.0"}')));
+    expect(stale.errors).toEqual(["packages/sdk/meta.json: version 0.2.0 != manifest 0.3.0"]);
+  });
+
+  test("extraFilePath: the root package keeps the path, any other package prefixes its own", () => {
+    expect(extraFilePath(".", "packages/ui/src-tauri/tauri.conf.json")).toBe(
+      "packages/ui/src-tauri/tauri.conf.json",
+    );
+    expect(extraFilePath("packages/sdk", "meta.json")).toBe("packages/sdk/meta.json");
+    expect(extraFilePath("packages/sdk/", "/src/v.ts")).toBe("packages/sdk/src/v.ts");
   });
 
   test("string extra-files are audited exactly as before", () => {

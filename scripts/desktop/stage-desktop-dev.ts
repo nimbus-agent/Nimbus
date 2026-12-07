@@ -95,6 +95,10 @@ export function buildDevInputs(platform: NodeJS.Platform = process.platform): {
   const gatewayPath = join(outDir, `nimbus-gateway${ext}`);
   const cliPath = join(outDir, `nimbus${ext}`);
   run([process.execPath, "run", "build:console"]);
+  // The gateway embeds the pre-bundled workers (`src/workers/embedded-workers.ts`); `bun build
+  // --compile` does not rebuild them, so a stale bundle would hide a worker edit. Same step, same
+  // place, as `packages/gateway/compile-gateway.ts`.
+  run([process.execPath, "run", "build:workers"]);
   compile("gateway", gatewayPath);
   compile("cli", cliPath);
   run([process.execPath, join(REPO_ROOT, "scripts", "copy-vec0-sidecar.ts"), "--dest", outDir]);
