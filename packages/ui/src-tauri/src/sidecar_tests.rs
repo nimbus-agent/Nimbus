@@ -1,5 +1,6 @@
 use super::*;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 #[test]
 fn windows_paths_have_exe_suffix() {
@@ -44,32 +45,45 @@ fn env_names_gateway_and_sidecar_dir() {
     assert_eq!(env[1].1, p.sidecar_dir.as_os_str());
 }
 
-fn unique_dir(tag: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("nimbus-sidecar-{tag}-{}", std::process::id()));
-    std::fs::create_dir_all(&d).expect("io");
-    d
+static COUNTER: AtomicU64 = AtomicU64::new(0);
+
+/// A unique temp dir that is removed on drop, even when an assertion fails.
+struct TempDir(PathBuf);
+
+impl TempDir {
+    fn new(tag: &str) -> Self {
+        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
+        let d =
+            std::env::temp_dir().join(format!("nimbus-sidecar-{tag}-{}-{n}", std::process::id()));
+        std::fs::create_dir_all(&d).expect("io");
+        Self(d)
+    }
+}
+
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 #[test]
 fn missing_cli_is_an_error_naming_the_path() {
-    let d = unique_dir("missing-cli");
-    let p = bundled_paths(&d, &d, Os::Linux);
+    let t = TempDir::new("missing-cli");
+    let p = bundled_paths(&t.0, &t.0, Os::Linux);
     let err = check_present(&p).expect_err("must fail");
     assert!(err.contains("bundled CLI not found at"), "{err}");
     assert!(err.contains(&p.cli.display().to_string()), "{err}");
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
 fn missing_gateway_is_an_error_naming_the_path() {
-    let d = unique_dir("missing-gw");
-    let p = bundled_paths(&d, &d, Os::Linux);
+    let t = TempDir::new("missing-gw");
+    let p = bundled_paths(&t.0, &t.0, Os::Linux);
     std::fs::write(&p.cli, b"x").expect("io");
     let err = check_present(&p).expect_err("must fail");
     assert!(err.contains("bundled gateway not found at"), "{err}");
     std::fs::write(&p.gateway, b"x").expect("io");
     assert!(check_present(&p).is_ok());
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -81,9 +95,23 @@ fn cli_path_is_absolute_when_exe_dir_is() {
 }
 
 #[tokio::test]
-async fn cli_command_uses_the_absolute_program() {
+async fn cli_command_is_fully_fixed() {
     let d = std::env::temp_dir();
     let p = bundled_paths(&d, &d, Os::Linux);
-    let cmd = cli_command(&p, CliVerb::Stop);
-    assert_eq!(cmd.as_std().get_program(), p.cli.as_os_str());
+    for verb in [CliVerb::Start, CliVerb::Stop] {
+        let cmd = cli_command(&p, verb);
+        let std_cmd = cmd.as_std();
+        assert_eq!(std_cmd.get_program(), p.cli.as_os_str());
+        let args: Vec<_> = std_cmd.get_args().collect();
+        assert_eq!(args, cli_args(verb));
+        let envs: Vec<_> = std_cmd.get_envs().collect();
+        assert_eq!(envs.len(), 2);
+        for (k, v) in cli_env(&p) {
+            assert!(
+                envs.iter()
+                    .any(|(ek, ev)| *ek == std::ffi::OsStr::new(k) && *ev == Some(v.as_os_str())),
+                "missing env {k}"
+            );
+        }
+    }
 }
