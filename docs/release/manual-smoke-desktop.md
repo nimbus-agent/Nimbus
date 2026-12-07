@@ -82,7 +82,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] **Quit Nimbus** stops the gateway, then exits.
 - [ ] macOS: Cmd+Q, and a logout, stop the gateway (a bounded 5 s `nimbus stop`) before the app exits. Windows: a sign-out or shutdown runs the same stop within the time Windows allows; otherwise the gateway ends with the session. Linux: a logout may leave the gateway running if logind keeps user processes (`KillUserProcesses=no`), a stated bound.
 - [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: turn it off, then uninstall and reinstall (or run a newer installer by hand, which uninstalls first): start-at-login is on again (a stated bound; only the self-updater's `/UPDATE` run keeps "off").
-- [ ] Newer index (Phase 9 slice 3a): stop the gateway, then with a copy of the data dir whose `nimbus.db` has `PRAGMA user_version` above this build's schema, click **Start Gateway**. The banner shows `ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…` and the file is unchanged.
+- [ ] Newer index (Phase 9 slice 3a): stop the gateway, then with a copy of the data dir whose `nimbus.db` has `PRAGMA user_version` above this build's schema, click **Start Gateway**. The banner shows `ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…` and the index gets no schema, data or journal-mode change (`user_version` is still the newer number).
 
 ### 1.6 IPC method allowlist
 

@@ -37,8 +37,10 @@ import {
   type LocalIndexOptions,
   type SemanticSearchDeps,
 } from "../../index/local-index.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
-import { refuseNewerIndexSchema } from "../../index/migrations/schema-refusal.ts";
+import {
+  readIndexedUserVersion,
+  refuseNewerIndexFile,
+} from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
@@ -64,19 +66,16 @@ export function openGatewaySqlite(
   // only works while no database is open, and without it `loadExtension` — and therefore
   // sqlite-vec — cannot work at all. No-op off darwin. See platform/sqlite-runtime.ts.
   ensureFullSqlite();
+  // First, on a read-only handle, before ANY write-capable step (the chmod below, the writable
+  // open, its PRAGMAs): a read-write open+close would checkpoint a leftover `-wal` into a newer
+  // index, and a chmod touches it. No schema, data or journal-mode change reaches a newer index.
+  refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
   // Owner-only before the first open, so SQLite creates `-wal`/`-shm` with the same mode; the
   // sidecars of an older install are tightened explicitly.
   ensureOwnerOnlyFile(dbPath);
   tightenToOwnerOnly(`${dbPath}-wal`);
   tightenToOwnerOnly(`${dbPath}-shm`);
   const db = new Database(dbPath);
-  // First, before any writing PRAGMA: converting a newer index to WAL would already change it.
-  try {
-    refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
-  } catch (err) {
-    db.close();
-    throw err;
-  }
   // Before ensureSchema: migrations write, and this is the handle that converts
   // nimbus.db to WAL for every other connection (journal_mode is a file property).
   applyWritablePragmas(db);

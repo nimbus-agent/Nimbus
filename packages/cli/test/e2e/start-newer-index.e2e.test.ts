@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +14,23 @@ import { fileURLToPath } from "node:url";
 const cliEntry = fileURLToPath(new URL("../../src/index.ts", import.meta.url));
 const pathsModule = fileURLToPath(new URL("../../src/paths.ts", import.meta.url));
 
+/** Selectors that would point the child at a real profile, config dir, socket or gateway binary. */
+const SELECTOR_VARS = [
+  "NIMBUS_DEMO",
+  "NIMBUS_CONFIG_DIR",
+  "NIMBUS_GATEWAY_SOCKET",
+  "NIMBUS_PROFILE",
+  "NIMBUS_GATEWAY_EXECUTABLE",
+];
+
 function isolatedEnv(root: string): Record<string, string> {
+  const base: Record<string, string> = { ...(process.env as Record<string, string>) };
+  for (const k of SELECTOR_VARS) delete base[k];
   return {
-    ...(process.env as Record<string, string>),
+    ...base,
+    TMPDIR: root,
+    TEMP: root,
+    TMP: root,
     LOCALAPPDATA: root,
     APPDATA: root,
     XDG_DATA_HOME: root,
@@ -28,10 +42,24 @@ function isolatedEnv(root: string): Record<string, string> {
   };
 }
 
+/** Kills the pid an isolated `gateway.json` names, if the run left one behind. */
+function killRecordedGateway(dataDir: string | undefined): void {
+  if (dataDir === undefined) return;
+  const statePath = join(dataDir, "gateway.json");
+  if (!existsSync(statePath)) return;
+  try {
+    const pid = (JSON.parse(readFileSync(statePath, "utf8")) as { pid?: unknown }).pid;
+    if (typeof pid === "number" && pid > 0 && pid !== process.pid) process.kill(pid);
+  } catch {
+    /* already gone, or unreadable: nothing left to kill */
+  }
+}
+
 describe("nimbus start with a newer index", () => {
   test("exits 1 and ends with the refusal; the index is untouched", async () => {
     const root = mkdtempSync(join(tmpdir(), "nimbus-start-newer-"));
     const env = isolatedEnv(root);
+    let dataDir: string | undefined;
     try {
       const resolver = Bun.spawn({
         cmd: [
@@ -43,12 +71,13 @@ describe("nimbus start with a newer index", () => {
         stderr: "pipe",
         env,
       });
-      const dataDir = (await new Response(resolver.stdout).text()).trim();
+      const resolved = (await new Response(resolver.stdout).text()).trim();
       await resolver.exited;
-      expect(dataDir.startsWith(root)).toBe(true);
+      expect(resolved.startsWith(root)).toBe(true);
+      dataDir = resolved;
 
-      mkdirSync(dataDir, { recursive: true });
-      const dbPath = join(dataDir, "nimbus.db");
+      mkdirSync(resolved, { recursive: true });
+      const dbPath = join(resolved, "nimbus.db");
       const seed = new Database(dbPath, { create: true });
       seed.run("PRAGMA user_version = 9999");
       seed.close();
@@ -72,6 +101,7 @@ describe("nimbus start with a newer index", () => {
       check.close();
       expect(row.user_version).toBe(9999);
     } finally {
+      killRecordedGateway(dataDir);
       rmSync(root, { recursive: true, force: true });
     }
   }, 90_000);

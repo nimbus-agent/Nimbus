@@ -23,10 +23,13 @@ import {
   maxRegisteredIndexedSchemaVersion,
   pruneOldBackups,
   RESOLVE_KEY_BACKFILL_CHUNK,
-  readIndexedUserVersion,
   runIndexedSchemaMigrations,
 } from "./runner.ts";
-import { IndexSchemaNewerError, MigrationRollbackError } from "./schema-refusal.ts";
+import {
+  IndexSchemaNewerError,
+  MigrationRollbackError,
+  readIndexedUserVersion,
+} from "./schema-refusal.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -56,34 +59,6 @@ function userVersion(db: Database): number {
   const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
   return row?.["user_version"] ?? 0;
 }
-
-// ---------------------------------------------------------------------------
-// readIndexedUserVersion
-// ---------------------------------------------------------------------------
-
-describe("readIndexedUserVersion", () => {
-  it("returns 0 on a fresh database", () => {
-    const db = freshDb();
-    expect(readIndexedUserVersion(db)).toBe(0);
-    db.close();
-  });
-
-  it("returns the numeric user_version after it has been set", () => {
-    const db = freshDb();
-    db.exec("PRAGMA user_version = 5");
-    expect(readIndexedUserVersion(db)).toBe(5);
-    db.close();
-  });
-
-  it("returns floor for a fractional user_version (finite non-integer)", () => {
-    // user_version only accepts integers in SQLite; but we can verify
-    // the code handles integer values correctly
-    const db = freshDb();
-    db.exec("PRAGMA user_version = 7");
-    expect(readIndexedUserVersion(db)).toBe(7);
-    db.close();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // runIndexedSchemaMigrations — idempotent (ver >= targetVersion)

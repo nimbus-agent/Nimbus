@@ -160,7 +160,11 @@ import {
   migrateIndexedV112ToV113,
 } from "./column-steps.ts";
 import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
-import { MigrationRollbackError, refuseNewerIndexSchema } from "./schema-refusal.ts";
+import {
+  MigrationRollbackError,
+  readIndexedUserVersion,
+  refuseNewerIndexSchema,
+} from "./schema-refusal.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -169,12 +173,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-export function readIndexedUserVersion(db: Database): number {
-  const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
-  const v = row?.user_version;
-  return typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0;
-}
 
 function recordMigration(db: Database, version: number, description: string, now: number): void {
   dbRun(

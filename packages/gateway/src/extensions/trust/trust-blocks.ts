@@ -23,7 +23,7 @@ import {
 } from "@nimbus-dev/registry-format";
 
 import type { ExtensionRow } from "../../automation/extension-store.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { ExtensionManifest } from "../manifest.ts";
 import {
   type BlockCandidateRow,

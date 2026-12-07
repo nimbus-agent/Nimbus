@@ -20,11 +20,10 @@ import { rmDirWithRetry } from "../../../test/helpers/rm-dir-with-retry.ts";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
 import {
   isFreshIndexDatabase,
-  readIndexedUserVersion,
   runIndexedSchemaMigrations,
   withRelaxedSyncForFreshBuild,
 } from "./runner.ts";
-import { MigrationRollbackError } from "./schema-refusal.ts";
+import { MigrationRollbackError, readIndexedUserVersion } from "./schema-refusal.ts";
 
 /** `PRAGMA synchronous` levels, as SQLite reports them. */
 const OFF = 0;

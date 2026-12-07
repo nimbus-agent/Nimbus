@@ -3,8 +3,11 @@ import { dirname, join } from "node:path";
 import { applyWritablePragmas } from "../db/writable-pragmas.ts";
 import { dbRun } from "../db/write.ts";
 import { LocalIndex } from "../index/local-index.ts";
-import { readIndexedUserVersion, runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { refuseNewerIndexSchema } from "../index/migrations/schema-refusal.ts";
+import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import {
+  readIndexedUserVersion,
+  refuseNewerIndexFile,
+} from "../index/migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import { missingVecTables } from "../index/vec-tables-heal.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
@@ -17,15 +20,10 @@ export function setupDb(dbPath: string): Database {
   // Named `db`, not `d`: D12's receiver pattern keys on the `db` suffix this repo uses for a
   // `Database` handle, so a one-letter binding is a handle the rule cannot see. Same shape as
   // `index/local-index.ts:279`, which routes the identical PRAGMA through `dbRun`.
+  // Before the read-write open: the worker opens the same file in its own realm, and a
+  // read-write open+close would checkpoint a newer index's leftover `-wal`.
+  refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
   const db = new Database(dbPath);
-  // Before the writing PRAGMAs: the worker opens the same file in its own realm, and
-  // `applyWritablePragmas` would already convert a newer index's journal mode.
-  try {
-    refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
-  } catch (err) {
-    db.close();
-    throw err;
-  }
   applyWritablePragmas(db);
   const dir = dirname(dbPath);
   runIndexedSchemaMigrations(db, LocalIndex.SCHEMA_VERSION, {
