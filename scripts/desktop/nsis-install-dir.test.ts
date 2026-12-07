@@ -131,6 +131,7 @@ function bundleConfig(): Record<string, unknown> {
 }
 
 const HELPER = "nimbus-install-helper.ps1";
+const HELPER_LIB = "nimbus-install-helper-lib.ps1";
 
 describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () => {
   test("Tauri's own downgrade check is on (silent, passive and update modes)", () => {
@@ -138,10 +139,12 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     expect(isRecord(windows) ? windows["allowDowngrades"] : undefined).toBe(false);
   });
 
-  test("the helper is a bundle resource installed beside the app, for the uninstaller", () => {
+  test("the helper and its lib are bundle resources installed beside the app", () => {
     const resources = bundleConfig()["resources"];
-    expect(isRecord(resources) ? resources[`nsis/${HELPER}`] : undefined).toBe(HELPER);
-    expect(existsSync(join(SRC_TAURI, "nsis", HELPER))).toBe(true);
+    for (const name of [HELPER, HELPER_LIB]) {
+      expect(isRecord(resources) ? resources[`nsis/${name}`] : undefined).toBe(name);
+      expect(existsSync(join(SRC_TAURI, "nsis", name))).toBe(true);
+    }
   });
 
   test("NIMBUS_HOOKS_DIR is the hooks file's folder, defined at top level", () => {
@@ -152,16 +155,24 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     expect(topLevel).toMatch(/^!define NIMBUS_HOOKS_DIR "\$\{__FILEDIR__\}"$/m);
   });
 
-  test("the install hooks extract the helper from the hooks folder, which holds it", () => {
+  test("the install hooks extract the helper and its lib from the hooks folder", () => {
     const body = macroBody(hooksText(), "NIMBUS_RUN_BUNDLED_HELPER");
     expect(body).toMatch(/^\s*InitPluginsDir$/m);
-    const file =
-      /^\s*File "\/oname=\$PLUGINSDIR\\([^"]+)" "\$\{NIMBUS_HOOKS_DIR\}\\([^"]+)"$/m.exec(body);
-    expect(file?.[1]).toBe(HELPER);
-    expect(file?.[2]).toBe(HELPER);
+    const files = [
+      ...body.matchAll(
+        /^\s*File "\/oname=\$PLUGINSDIR\\([^"]+)" "\$\{NIMBUS_HOOKS_DIR\}\\([^"]+)"$/gm,
+      ),
+    ];
+    // The helper dot-sources the lib from its own folder, so both land in $PLUGINSDIR.
+    expect(files.map((f) => [f[1], f[2]])).toEqual([
+      [HELPER, HELPER],
+      [HELPER_LIB, HELPER_LIB],
+    ]);
     // ${NIMBUS_HOOKS_DIR} is the folder of the hooks file the conf names.
     const hooks = String(nsisConfig()["installerHooks"]);
-    expect(existsSync(join(SRC_TAURI, hooks, "..", String(file?.[2])))).toBe(true);
+    for (const f of files) {
+      expect(existsSync(join(SRC_TAURI, hooks, "..", String(f[2])))).toBe(true);
+    }
     expect(body).toMatch(
       /!insertmacro NIMBUS_EXEC_HELPER "\$PLUGINSDIR\\nimbus-install-helper\.ps1" \$\{PHASE\} ""/,
     );
@@ -185,7 +196,11 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     const body = macroBody(hooksText(), "NSIS_HOOK_PREUNINSTALL");
     // NSIS forbids File in an uninstaller: the helper is the copy installed as a resource.
     expect(body).not.toMatch(/^\s*File\s/m);
-    expect(body).toMatch(/\$\{If\} \$\{FileExists\} "\$INSTDIR\\nimbus-install-helper\.ps1"/);
+    // Either file missing (a 3a-era install has neither) skips, as a missing helper always did.
+    expect(body).toMatch(
+      /^\s*\$\{If\} \$\{FileExists\} "\$INSTDIR\\nimbus-install-helper\.ps1"\n\s*\$\{AndIf\} \$\{FileExists\} "\$INSTDIR\\nimbus-install-helper-lib\.ps1"\n/m,
+    );
+    expect(body).toMatch(/\$\{Else\}\s+DetailPrint "[^"]*skipping PreUninstall"\s+\$\{EndIf\}\s*$/);
     const exec =
       '!insertmacro NIMBUS_EXEC_HELPER "$INSTDIR\\nimbus-install-helper.ps1" PreUninstall';
     expect(body).toMatch(
@@ -196,12 +211,16 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     expect(body.match(/-Update/g)?.length).toBe(1);
   });
 
-  test("every MessageBox answers itself in a silent run", () => {
+  test("every MessageBox answers itself in a silent run, and a question answers No", () => {
     const boxes = hooksText()
       .split("\n")
       .filter((line) => /\bMessageBox\b/.test(line) && !line.trim().startsWith(";"));
-    expect(boxes.length).toBeGreaterThanOrEqual(3);
-    for (const line of boxes) expect(line).toMatch(/\/SD IDOK\s*$/);
+    expect(boxes.length).toBeGreaterThanOrEqual(4);
+    for (const line of boxes) {
+      if (/\bMB_YESNO\b/.test(line)) expect(line).toMatch(/" \/SD IDNO IDYES`$/);
+      else expect(line).toMatch(/\/SD IDOK\s*$/);
+    }
+    expect(boxes.filter((line) => /\bMB_YESNO\b/.test(line)).length).toBe(1);
   });
 
   test("the GUI path refuses a downgrade from the installer's own file version", () => {
@@ -264,29 +283,68 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
     );
   });
 
-  test("a failed helper names the phase's job: uninstalling, or preparing for an install", () => {
-    const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
-    expect(body).toMatch(
-      /\$\{ElseIf\} \$\w+ != "0"\s+!if "\$\{PHASE\}" == "PreUninstall"\s+MessageBox MB_ICONSTOP "Nimbus could not be uninstalled: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!else\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: \$\w+\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!endif\s+SetErrorLevel 2\s+Abort/,
+  test("an install-phase failure stops setup: a timeout box first, then the generic box", () => {
+    const { exitVar, msgVar, install } = execArms();
+    const v = escapeRegExp(exitVar);
+    const m = escapeRegExp(msgVar);
+    // nsExec returns the string "timeout" in place of an exit code after /TIMEOUT.
+    expect(install).toMatch(
+      new RegExp(
+        String.raw`\$\{If\} ${v} == "timeout"\s+MessageBox MB_ICONSTOP "Nimbus setup timed out after 15 minutes; the install helper may still be running\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+SetErrorLevel 2\s+Abort\s+\$\{EndIf\}`,
+      ),
     );
+    expect(install).toMatch(
+      new RegExp(
+        String.raw`\$\{ElseIf\} ${v} != "0"\s+MessageBox MB_ICONSTOP "Nimbus setup could not prepare this computer: ${m}\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+SetErrorLevel 2\s+Abort`,
+      ),
+    );
+    // The timeout box comes before the generic one, which would print "exited with timeout".
+    expect(install.indexOf('== "timeout"')).toBeLessThan(install.indexOf('!= "0"'));
+    expect(install).not.toMatch(/MB_YESNO|IDYES/);
+    // The 15 minutes in the text is the /TIMEOUT value.
+    expect(macroBody(hooksText(), "NIMBUS_EXEC_HELPER")).toContain("/TIMEOUT=900000");
   });
 
-  test("an nsExec timeout gets its own box, saying the helper may still be running", () => {
-    const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
-    // nsExec returns the string "timeout" in place of an exit code after /TIMEOUT.
-    const exitVar = /nsExec::ExecToStack [^\n]+\n\s+Pop (\$\w+)/.exec(body)?.[1];
-    expect(exitVar).toBeDefined();
-    const v = escapeRegExp(String(exitVar));
-    const timeout = new RegExp(
-      String.raw`\$\{If\} ${v} == "timeout"\s+!if "\$\{PHASE\}" == "PreUninstall"\s+MessageBox MB_ICONSTOP "Nimbus uninstall timed out after 15 minutes; the install helper may still be running\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!else\s+MessageBox MB_ICONSTOP "Nimbus setup timed out after 15 minutes; the install helper may still be running\. Log: \$TEMP\\nimbus-desktop-install\.log" \/SD IDOK\s+!endif\s+SetErrorLevel 2\s+Abort\s+\$\{EndIf\}`,
+  // A Group Policy execution policy or Constrained Language Mode fails the helper on every run;
+  // the owner must still be able to uninstall.
+  test("a PreUninstall failure asks whether to uninstall anyway; a silent run answers No", () => {
+    const { exitVar, msgVar, uninstall } = execArms();
+    const v = escapeRegExp(exitVar);
+    const m = escapeRegExp(msgVar);
+    // Any failure (an exit code other than 0, nsExec's "error" or "timeout") reaches the
+    // question; a timeout names itself in the message.
+    expect(uninstall).toMatch(
+      new RegExp(
+        String.raw`^\s*\$\{If\} ${v} != "0"\n\s*\$\{If\} ${v} == "timeout"\n\s*StrCpy ${m} "the install helper timed out after 15 minutes and may still be running"\n\s*\$\{EndIf\}\n`,
+        "m",
+      ),
     );
-    expect(body).toMatch(timeout);
-    // It comes before the generic failure branch, which would otherwise print "exited with timeout".
-    expect(body.indexOf('== "timeout"')).toBeLessThan(body.indexOf('!= "0"'));
-    // The 15 minutes in the text is the /TIMEOUT value.
-    expect(body).toContain("/TIMEOUT=900000");
+    // Yes goes on; No (and /S, through /SD IDNO) sets error level 2 and aborts.
+    expect(uninstall).toMatch(
+      new RegExp(
+        String.raw`\$\{If\} \$\{Cmd\} \`MessageBox MB_YESNO\|MB_ICONEXCLAMATION "Nimbus could not stop cleanly before uninstalling: ${m}\. Log: \$TEMP\\nimbus-desktop-install\.log\$\\r\$\\n\$\\r\$\\nContinue uninstalling anyway\?" \/SD IDNO IDYES\`\n\s*DetailPrint "[^"\n]*"\n\s*\$\{Else\}\n\s*SetErrorLevel 2\n\s*Abort\n\s*\$\{EndIf\}`,
+      ),
+    );
+    // No other way out of the uninstall arm: no stop box, no refusal, no unconditional abort.
+    expect(uninstall.match(/\bAbort\b/g)?.length).toBe(1);
+    expect(uninstall).not.toMatch(/MB_ICONSTOP|SetErrorLevel 3/);
   });
 });
+
+/** The PreUninstall arm (`!if`) and the install-phase arm (`!else`) of NIMBUS_EXEC_HELPER. */
+function execArms(): { exitVar: string; msgVar: string; uninstall: string; install: string } {
+  const body = macroBody(hooksText(), "NIMBUS_EXEC_HELPER");
+  // nsExec pushes the exit code (or "timeout" / "error"), then the output.
+  const pops = /nsExec::ExecToStack [^\n]+\n\s+Pop (\$\w+)\n\s+Pop (\$\w+)/.exec(body);
+  const arms =
+    /^\s*!if "\$\{PHASE\}" == "PreUninstall"\n([\s\S]*?)^\s*!else\n([\s\S]*?)^\s*!endif$/m.exec(
+      body,
+    );
+  if (!pops?.[1] || !pops[2] || arms?.[1] === undefined || arms[2] === undefined) {
+    throw new Error("NIMBUS_EXEC_HELPER has no exit/output pops or no PreUninstall/install arms");
+  }
+  return { exitVar: pops[1], msgVar: pops[2], uninstall: arms[1], install: arms[2] };
+}
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
