@@ -282,8 +282,12 @@ package is y; install Nimbus x or newer instead."; install a desktop version at
 least as new. With apt nothing changes. With `dnf swap` the refusal stops the
 desktop package, but dnf still removes `nimbus-headless`: your data stays, and
 `sudo dnf install nimbus-headless` puts the CLI back. If you also ran
-`install.sh`, its `~/.local/bin/nimbus` comes first on your PATH; delete it to
-use the package's `nimbus`.
+`install.sh`, its `~/.local/bin/nimbus` comes first on your PATH. Run
+`nimbus stop` first, then delete its files:
+`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway ~/.local/bin/nimbus-sandbox-helper ~/.local/bin/vec0.so`.
+On Fedora / RHEL, `sudo`'s `secure_path` leaves out `/usr/local/bin`, so
+`sudo nimbus` runs the bare binary without its sidecar folder; do not run
+`nimbus` with sudo.
 
 To uninstall, run `sudo apt remove nimbus` or `sudo dnf remove nimbus`: it
 stops the app and the gateway and keeps your data. The login entry the app
