@@ -32,6 +32,30 @@ function balancedFrom(src: string, from: number, open = "{", close = "}"): strin
   throw new Error("unbalanced");
 }
 
+/** The top-level, trimmed arguments of a balanced `( … )` span (empty trailing comma dropped). */
+function topLevelArgs(parens: string): string[] {
+  const args: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of parens.slice(1, -1)) {
+    if (ch === "(" || ch === "{" || ch === "[") depth++;
+    else if (ch === ")" || ch === "}" || ch === "]") depth--;
+    if (ch === "," && depth === 0) {
+      args.push(current.trim());
+      current = "";
+    } else current += ch;
+  }
+  if (current.trim() !== "") args.push(current.trim());
+  return args;
+}
+
+/** The arguments of the first `callee(` at or after `from`. */
+function argsOfCall(src: string, callee: string, from: number): string[] {
+  const at = src.indexOf(`${callee}(`, from);
+  if (from < 0 || at < 0) throw new Error(`missing ${callee}(`);
+  return topLevelArgs(balancedFrom(src, at + callee.length, "(", ")"));
+}
+
 function blockAfter(src: string, marker: string): string {
   const at = src.indexOf(marker);
   if (at < 0) throw new Error(`missing ${marker}`);
@@ -107,8 +131,35 @@ describe("lib.rs setup runs the first-launch step before everything that needs i
     const arm = /RunEvent::Exit\s+if\s+stop_on_exit\(/.exec(LIB);
     expect(arm).not.toBeNull();
     const openParen = (arm?.index ?? -1) + (arm?.[0].length ?? 0) - 1;
-    const args = balancedFrom(LIB, openParen, "(", ")");
-    expect(args).toContain("supervisor_run::booted()");
+    const args = topLevelArgs(balancedFrom(LIB, openParen, "(", ")"));
+    // `stop_on_exit(quit_started, booted, phase)`: a swap of the two flags must fail here.
+    expect(args).toEqual([
+      "supervisor_run::quit_started()",
+      "supervisor_run::booted()",
+      "supervisor_run::current_phase(app)",
+    ]);
+  });
+});
+
+describe("first_launch.rs run falls back without a stray login item (I1)", () => {
+  const RUN = blockAfter(read("first_launch.rs"), "pub async fn run(");
+
+  test("exactly two fallbacks: unresolved paths, then a failed blocking task", () => {
+    expect(count(RUN, "fallback(")).toBe(2);
+  });
+
+  test("a resolve failure passes no location", () => {
+    const args = argsOfCall(RUN, "fallback", RUN.indexOf("match resolve("));
+    expect(args[1]).toBe("None");
+    expect(args[2]).toContain("cli-link: skipped: ");
+  });
+
+  test("a join failure passes the location copied out before spawn_blocking", () => {
+    const copied = RUN.indexOf("let location = setup.location;");
+    expect(copied).toBeGreaterThan(-1);
+    expect(copied).toBeLessThan(RUN.indexOf("spawn_blocking("));
+    const args = argsOfCall(RUN, "fallback", RUN.indexOf("match joined"));
+    expect(args[1]).toBe("Some(location)");
   });
 });
 
