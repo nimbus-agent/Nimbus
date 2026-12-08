@@ -293,6 +293,26 @@ jobs:
             *) echo "::error::unknown RUNNER_OS $RUNNER_OS"; exit 1 ;;
           esac
 
+      # Phase 9 slice 3b: on this disposable runner, the installer just built upgrades the headless
+      # MSI and the install.ps1 layout of the SAME tag (never a newer MSI on a rebuild of an older
+      # tag), refuses a newer headless install, and its uninstaller cleans up the user PATH. The
+      # staged CLI is this tag's, so the expected CLI version is the tag's. Windows PowerShell 5.1,
+      # which the installer runs the helper under (scripts/desktop/windows-upgrade-smoke.ps1).
+      # A rebuild of a tag cut before slice 3b has neither the smoke script nor an installer with
+      # the helper, so the step is skipped there.
+      - name: Prove the upgrade over a headless install (Windows)
+        if: runner.os == 'Windows' && hashFiles('scripts/desktop/windows-upgrade-smoke.ps1') != ''
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $bundle = "packages/ui/src-tauri/target/$env:TRIPLE/release/bundle/nsis"
+          $exes = @(Get-ChildItem -Path $bundle -Filter "*-setup.exe")
+          if ($exes.Count -ne 1) { throw "expected one NSIS *-setup.exe under $bundle, found $($exes.Count)" }
+          $desktopVersion = (Get-Content -Raw packages/ui/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          ./scripts/desktop/windows-upgrade-smoke.ps1 -Setup $exes[0].FullName -Version $desktopVersion -ExpectedCliVersion ($env:TAG -replace '^v', '') -Tag $env:TAG
+          if ($LASTEXITCODE -ne 0) { throw "windows-upgrade-smoke.ps1 exited $LASTEXITCODE" }
+
       - name: Sign the Linux bundles (GPG)
         if: runner.os == 'Linux'
         env:

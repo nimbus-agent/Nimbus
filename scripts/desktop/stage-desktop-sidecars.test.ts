@@ -1,5 +1,13 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -340,6 +348,13 @@ function declaredStagedNames(platform: NodeJS.Platform, triple: string, osFile: 
       // The destination must be the bare file name: the gateway resolves these beside its own exe,
       // so a destination like "lib/vec0.dll" would install where nothing looks.
       expect(to).toBe(basename(from));
+      // A tracked source file (the Windows install helper and its lib,
+      // nsis/nimbus-install-helper.ps1 and nsis/nimbus-install-helper-lib.ps1) is bundled from
+      // the repo, not staged: it must exist in the checkout instead.
+      if (!from.startsWith("binaries/")) {
+        expect(existsSync(join(TAURI_DIR, from))).toBe(true);
+        continue;
+      }
       sources.push(from);
     }
   }

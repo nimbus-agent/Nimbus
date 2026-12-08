@@ -325,6 +325,18 @@ function Test-StaleMsiChannel {
   return ($null -ne $Value -and $Value -ieq 'msi')
 }
 
+# The desktop app (Tauri NSIS) registers a per-user ARP entry keyed by its product name. It already
+# ships the nimbus CLI, so a second, headless copy would only create two owners of one install.
+# The test is the MSI's (nimbus.wxs RegistrySearch): the key's UninstallString is set and non-empty.
+function Test-NimbusDesktopInstalled {
+  param(
+    [string]$ArpKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus',
+    [string]$ValueName = 'UninstallString'
+  )
+  if (-not (Test-Path -LiteralPath $ArpKeyPath)) { return $false }
+  return (-not [string]::IsNullOrEmpty([string](Get-Item -LiteralPath $ArpKeyPath).GetValue($ValueName, $null)))
+}
+
 # Preflight a cmdlet this script depends on, with an actionable message --
 # mirrors install.sh's require_cmd. Do not let the user see a raw
 # "term not recognized" error.
@@ -625,6 +637,12 @@ if ($Local -and $FromRelease) {
 # without this a user who extracts 2.2.0 and runs
 # `.\install.ps1 -FromRelease 2.3.0` would silently install 2.2.0 instead.
 $NeedFetch = $FromRelease -or ((-not $HaveLocal) -and (-not $Local))
+
+# The desktop app already includes the CLI: refuse on every path (dry run, fetch, local) before
+# anything is downloaded, prompted for, stopped or swapped.
+if (Test-NimbusDesktopInstalled) {
+  throw "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+}
 
 # -DryRun must "print planned actions and exit" -- touching nothing,
 # including the network. Handle the remote-fetch case here, before

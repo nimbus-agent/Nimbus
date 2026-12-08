@@ -6,9 +6,12 @@ description: Install Nimbus on Windows, macOS, or Linux. Per-user, no admin requ
 import { Tabs, TabItem } from "@astrojs/starlight/components";
 
 Nimbus installs per-user — no administrator or sudo access required on any
-platform. The installer places the `nimbus` binary on your PATH and creates a
-data directory. It does **not** configure autostart on any platform — you start
-the Gateway yourself with `nimbus init` or `nimbus start`.
+platform. The headless installers on this page place the `nimbus` binary on
+your PATH and create a data directory. They do **not** configure autostart —
+you start the Gateway yourself with `nimbus init` or `nimbus start`. The
+desktop app is different: it bundles the Gateway and the CLI, turns
+start-at-login on at its first run (Settings → Startup turns it off) and runs
+the Gateway from the tray.
 
 ---
 
@@ -119,7 +122,7 @@ nimbus --version
 ```
 
 Prefer a packaged install? `nimbus-headless-windows-x64.msi` is on the same
-release page (that one does require administrator).
+release page. It installs per-user too and needs no administrator.
 
 **SmartScreen note:** Windows may show an "unrecognised app" warning. Click
 **More info → Run anyway**.
@@ -222,8 +225,34 @@ not duplicate PATH entries.
 The installer performs a case-insensitive PATH segment check before writing —
 it will not add a duplicate entry if `Nimbus\bin` is already present.
 
-None of the installers configure autostart on any platform — start the Gateway
-yourself with `nimbus init` or `nimbus start`.
+None of the headless installers configure autostart on any platform — start
+the Gateway yourself with `nimbus init` or `nimbus start`.
+
+#### Moving to the desktop app on Windows
+
+Installing the desktop app over a headless install is an upgrade. The desktop
+installer stops Nimbus, uninstalls the headless MSI (a winget install is that
+same MSI) or deletes `install.ps1`'s files from
+`%LOCALAPPDATA%\Programs\Nimbus\bin`, and puts its own folder,
+`%LOCALAPPDATA%\Programs\Nimbus`, on your user PATH instead. Your data and
+configuration stay where they are; open a new terminal so `nimbus` is the
+desktop's copy. If the headless install is newer than the desktop installer,
+it refuses and removes nothing. A scoop install is not removed, and the
+installer may not stop its gateway, so run `nimbus stop` first; its entry
+stays first on your PATH, so run `scoop uninstall nimbus` to use the desktop's
+`nimbus`.
+
+The other way round is refused: while the desktop app is installed, the
+headless MSI and `install.ps1` stop with "The Nimbus desktop app is installed
+and already includes the nimbus CLI" and change nothing. Uninstall the desktop
+app first if you want a CLI-only install. macOS and Linux do not do this yet.
+
+On a machine locked down by Group Policy (an execution policy of AllSigned
+or RemoteSigned) or by WDAC or AppLocker (Constrained Language Mode), the
+installer's PowerShell helper cannot run: the install stops and shows the error,
+and the uninstaller asks "Continue uninstalling anyway?". Yes uninstalls,
+though it may not have stopped Nimbus or removed the PATH entry (run `nimbus stop` first);
+No, and every silent uninstall, keeps the app installed.
 
 ---
 
@@ -279,8 +308,10 @@ remove instead of reporting success.
 </Tabs>
 
 The uninstaller removes the binaries and the PATH modification. (There is no
-autostart entry to remove: the installers never create one.) On Linux and macOS
-it does not stop a running Gateway, so run `nimbus stop` first. It does **not**
+autostart entry to remove: the headless installers never create one.) On Linux and macOS
+it does not stop a running Gateway, so run `nimbus stop` first. Neither does
+uninstalling the Windows MSI from Apps & features, so run `nimbus stop` before
+that too. It does **not**
 delete your data or configuration — your indexed data and credentials are
 preserved. For a complete removal, delete them yourself:
 
