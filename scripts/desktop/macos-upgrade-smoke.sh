@@ -133,7 +133,7 @@ receipt_anywhere && fail "a $RECEIPT_ID receipt already exists"
 ok "no headless install, no receipt, no Nimbus process, no installed app"
 AGENTS_BEFORE="$(ls -1 "$LAUNCH_AGENTS" 2>/dev/null || true)"
 show "$LAUNCH_AGENTS before" "$AGENTS_BEFORE"
-echo "  rc files before (name:PATH markers): $(rc_markers)"
+echo "  rc files before (name:PATH markers): $(rc_markers); SHELL=${SHELL:-<unset>}"
 prepare_keychain
 
 # ---------------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ ok "the receipt is on neither volume"
 log_has "cli-link: Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." || fail "cli-link.log does not say it stopped the $HEADLESS_N headless gateway process(es)"
 [ -z "$(pids_of_comm "$HEADLESS_GATEWAY")" ] || fail "the headless gateway still runs"
 ok "the headless gateway was stopped"
-check_path_blocks
+defer_check check_path_blocks
 [ -f "$SENTINEL" ] || fail "the data sentinel is gone"
 ok "the data sentinel survived"
 out="$(NIMBUS_QUIET=1 "$LOCAL_BIN/nimbus" --version 2>&1)" || { show "nimbus --version" "$out"; fail "nimbus --version failed"; }
@@ -248,7 +248,7 @@ assert_links_into "after the launch over install.sh"
 [ ! -e "$LOCAL_BIN/vec0.dylib" ] || fail "$LOCAL_BIN/vec0.dylib is still there"
 [ ! -e "$LOCAL_BIN/libsqlite3.dylib" ] || fail "$LOCAL_BIN/libsqlite3.dylib is still there"
 ok "install.sh's sidecars are gone"
-check_path_blocks
+defer_check check_path_blocks
 quit_app
 
 # ---------------------------------------------------------------------------------------------
@@ -293,4 +293,5 @@ ok "nothing changed: the wrapper and the receipt stay, and no bundled gateway ru
 kill_app
 
 echo
+finish_deferred
 echo "macos-upgrade-smoke: every step passed"

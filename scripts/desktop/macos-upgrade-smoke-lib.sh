@@ -27,6 +27,7 @@ INSTALLED_APP=/Applications/Nimbus.app
 BUNDLE_GATEWAY="$INSTALLED_APP/Contents/MacOS/nimbus-gateway"
 RECEIPT_ID=dev.nimbus.headless
 APP_PID=""
+CURRENT_STEP=""
 LAUNCHES=0
 
 ok() {
@@ -35,6 +36,7 @@ ok() {
 
 step() {
   echo
+  CURRENT_STEP="step ${1%%:*}"
   echo "== $MODE step $*"
 }
 
@@ -241,6 +243,21 @@ new_launch_agents_naming_nimbus() {
     if grep -qi nimbus <<<"$name" || grep -qi nimbus "$f" 2>/dev/null; then echo "$f"; fi
   done
   return 0
+}
+
+# A failed check whose later steps still yield evidence: its failure is printed now and the run
+# fails at its end (finish_deferred), never passes. Only check_path_blocks is deferred. The check
+# runs in a subshell, so its `fail` exits only that; `fail` is an explicit exit, which an `if`
+# condition does not suspend the way it suspends `set -e`.
+DEFERRED=""
+defer_check() {
+  if ! ("$@"); then
+    DEFERRED="$DEFERRED [$CURRENT_STEP: $*]"
+  fi
+}
+
+finish_deferred() {
+  [ -z "$DEFERRED" ] || fail "every other check passed, but these deferred checks failed:$DEFERRED"
 }
 
 # Review F6: every rc file that holds the PATH marker holds exactly one block, and at least one

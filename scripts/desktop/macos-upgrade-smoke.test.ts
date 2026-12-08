@@ -236,6 +236,24 @@ describe("macos-upgrade-smoke.sh, statically", () => {
     expect(fn).toContain('[ "$zsh_reads" = "true" ] || fail');
   });
 
+  test("F6 is deferred, never dropped: a failure still fails the run, after the later steps", () => {
+    const calls = codeLines.filter((l) => l.includes("check_path_blocks"));
+    expect(calls).toEqual(["defer_check check_path_blocks", "defer_check check_path_blocks"]);
+    expect(libText).toContain(
+      'defer_check() {\n  if ! ("$@"); then\n    DEFERRED="$DEFERRED [$CURRENT_STEP: $*]"\n  fi\n}',
+    );
+    expect(libText).toContain(
+      'finish_deferred() {\n  [ -z "$DEFERRED" ] || fail "every other check passed, but these deferred checks failed:$DEFERRED"\n}',
+    );
+    // The last two code lines: the deferred verdict, then the success line.
+    expect(codeLines.slice(-2)).toEqual([
+      "finish_deferred",
+      'echo "macos-upgrade-smoke: every step passed"',
+    ]);
+    // Nothing else is deferred.
+    expect(allLines.filter((l) => l.includes("defer_check ")).length).toBe(2);
+  });
+
   test("step 1 checks no link and no login item while the move dialog is open", () => {
     const s1 = stepText(1);
     expect(s1).toContain('hdiutil attach -nobrowse -readonly "$DMG"');
