@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { adhocSignCommand } from "../lib/adhoc-sign.ts";
 import { type CliIo, exeExt, REPO_ROOT } from "./stage-desktop-sidecars.ts";
 
 /**
@@ -54,15 +55,6 @@ function compile(pkg: "gateway" | "cli", outfile: string): void {
     ],
     join(REPO_ROOT, "packages", pkg),
   );
-}
-
-/**
- * The ad hoc re-sign `release.yml` runs after each macOS compile. `bun build --compile` keeps
- * bun's own signature, which is invalid once the payload is embedded, and a binary so signed is
- * refused its own keychain items in a later process.
- */
-export function adhocSignCommand(path: string, identifier: string): string[] {
-  return ["codesign", "--force", "-s", "-", "--identifier", identifier, path];
 }
 
 function stageDarwinSqlite(outDir: string): void {

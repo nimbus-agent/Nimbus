@@ -2,8 +2,6 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { adhocSignCommand } from "./stage-desktop-dev.ts";
-
 /**
  * `desktop:stage -- --dev` compiles the gateway with `bun build --compile`, which embeds the
  * pre-bundled workers from `packages/gateway/dist/workers` without rebuilding them. The workers must
@@ -18,18 +16,6 @@ test("the dev build rebuilds the workers before it compiles the gateway", () => 
   expect(workers).toBeGreaterThan(0);
   expect(gateway).toBeGreaterThan(0);
   expect(workers).toBeLessThan(gateway);
-});
-
-test("adhocSignCommand is an ad hoc codesign with the identifier, the path last", () => {
-  expect(adhocSignCommand("/stage/nimbus-gateway", "dev.nimbus.gateway")).toEqual([
-    "codesign",
-    "--force",
-    "-s",
-    "-",
-    "--identifier",
-    "dev.nimbus.gateway",
-    "/stage/nimbus-gateway",
-  ]);
 });
 
 test("on macOS the dev build re-signs both binaries right after compiling them", () => {
