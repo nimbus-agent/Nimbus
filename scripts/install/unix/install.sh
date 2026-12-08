@@ -339,6 +339,41 @@ gateway_running_from_target() {
   return "$ps_status"
 }
 
+# The macOS desktop app ships its own CLI and links ${INSTALL_DIR}/nimbus{,-gateway} into its
+# bundle, so a `cp` here would write this binary INTO Nimbus.app through the link. Present: either
+# link points into a .app (in any folder, even dangling), or the bundle is in /Applications or
+# ~/Applications. The .pkg's preinstall (package-macos-installer.sh) runs the same test.
+SYSTEM_APPS_DIR="${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"   # testing seam; unset in real use
+DESKTOP_FOUND=""
+desktop_app_present() {
+  for name in nimbus nimbus-gateway; do
+    if [ -L "${INSTALL_DIR}/${name}" ]; then
+      case "$(readlink "${INSTALL_DIR}/${name}" 2>/dev/null || true)" in
+        *.app/Contents/MacOS/*) DESKTOP_FOUND="${INSTALL_DIR}/${name}"; return 0 ;;
+      esac
+    fi
+  done
+  for apps in "${SYSTEM_APPS_DIR}" "${HOME}/Applications"; do
+    if [ -e "${apps}/Nimbus.app/Contents/MacOS/nimbus-gateway" ]; then
+      DESKTOP_FOUND="${apps}/Nimbus.app"; return 0
+    fi
+  done
+  return 1
+}
+
+refuse_over_desktop_app() {
+  echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
+  echo "  Found: ${DESKTOP_FOUND}" >&2
+  exit 1
+}
+
+# Whether rc file $1 has the PATH block's first line as a WHOLE line (at most one trailing CR).
+# The desktop app's has_marker (cli_link_rc.rs) is the same rule; every writer skips such a file.
+CR="$(printf '\r')"
+has_path_marker() {
+  grep -qxF -e "$BEGIN_MARKER" -e "${BEGIN_MARKER}${CR}" "$1" 2>/dev/null
+}
+
 # `cp` onto a running executable fails with "Text file busy", and under `set -e` that aborts the
 # script with the CLI replaced and the gateway, vec0.so and the helper not. So refuse while nothing
 # has changed. The gateway does not restart itself, so the user has to stop it.
@@ -358,6 +393,9 @@ if [ ! -x "$NIMBUS_SRC" ] || [ ! -x "$GATEWAY_SRC" ]; then
   NIMBUS_SRC="${SCRIPT_DIR}/bin/nimbus"
   GATEWAY_SRC="${SCRIPT_DIR}/bin/nimbus-gateway"
 fi
+
+# Before any download, and on --dry-run too: the answer would be the same.
+if desktop_app_present; then refuse_over_desktop_app; fi
 
 # An explicit --from-release always forces remote mode, even when binaries
 # are staged beside the script -- release.yml ships install.sh INSIDE both
@@ -406,8 +444,13 @@ if [ ! -x "$NIMBUS_SRC" ] || [ ! -x "$GATEWAY_SRC" ]; then
 fi
 
 # Detect rc files to update — use positional parameters to preserve paths with spaces.
+# macOS: zsh is the default shell and never reads .profile, so for a zsh user (or an unset or empty
+# $SHELL) .zshrc comes first, created if missing. The desktop app's rc_targets is the same rule.
 set --
-[ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc"
+case "$(uname -s):${SHELL:-}" in
+  Darwin:|Darwin:*/zsh) set -- "${HOME}/.zshrc" ;;
+  *) [ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc" ;;
+esac
 [ -f "${HOME}/.bash_profile" ] && set -- "$@" "${HOME}/.bash_profile"
 [ -f "${HOME}/.bashrc" ] && set -- "$@" "${HOME}/.bashrc"
 # If none exist, default to ~/.profile (POSIX-portable login shell file).
@@ -447,6 +490,7 @@ fi
 
 # Again, because a prompt above can sit for as long as the user likes.
 refuse_if_gateway_running
+if desktop_app_present; then refuse_over_desktop_app; fi
 
 cp "$NIMBUS_SRC" "${INSTALL_DIR}/nimbus"
 cp "$GATEWAY_SRC" "${INSTALL_DIR}/nimbus-gateway"
@@ -485,23 +529,14 @@ for cand in "${SCRIPT_DIR}/libsqlite3.dylib" "${SCRIPT_DIR}/bin/libsqlite3.dylib
   fi
 done
 
-# Append marker block to rc files (idempotent — strip first if present).
+# Append the marker block to each rc file that lacks it (created if missing). Idempotent: the
+# block's only variable is INSTALL_DIR, which is always ${HOME}/.local/bin.
 BLOCK="${BEGIN_MARKER}
 export PATH=\"${INSTALL_DIR}:\$PATH\"
 ${END_MARKER}"
 
 for rc in "$@"; do
-  # Create rc file if missing.
-  [ -f "$rc" ] || touch "$rc"
-  # Strip any pre-existing nimbus block.
-  if grep -qF "$BEGIN_MARKER" "$rc" 2>/dev/null && grep -qF "$END_MARKER" "$rc" 2>/dev/null; then
-    awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
-      $0==b {skip=1; next}
-      skip && $0==e {skip=0; next}
-      !skip {print}
-    ' "$rc" > "${rc}.tmp.nimbus" && mv "${rc}.tmp.nimbus" "$rc"
-  fi
-  # Append fresh block.
+  has_path_marker "$rc" && continue
   printf "\n%s\n" "$BLOCK" >> "$rc"
 done
 

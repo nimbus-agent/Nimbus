@@ -22,7 +22,10 @@ for rc in "${HOME}/.zshrc" "${HOME}/.bash_profile" "${HOME}/.bashrc" "${HOME}/.p
   fi
 done
 
-# Forget the pkg receipt (user domain) so a reinstall is clean.
+# Forget the pkg receipt so a reinstall is clean, on every volume that may hold it: a user-domain
+# install records it under $HOME, a system-domain one under /. Each attempt is independent; one
+# that needs root fails quietly and never prompts.
+pkgutil --volume "$HOME" --forget dev.nimbus.headless >/dev/null 2>&1 || true
 pkgutil --forget dev.nimbus.headless >/dev/null 2>&1 || true
 
 echo "✓ Nimbus uninstalled."
