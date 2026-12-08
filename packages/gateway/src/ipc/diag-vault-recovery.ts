@@ -2,6 +2,7 @@ import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import { classifyVaultKey, connectorsForVaultKeys } from "../vault/vault-key-classes.ts";
 import { REGENERATE_GROUP_LABEL } from "../vault/vault-recovery-messages.ts";
 
+// Re-exported so the size-budgeted `diagnostics-rpc.ts` imports the type and builder in one line.
 export type { UnreadableVaultLedger };
 
 /**

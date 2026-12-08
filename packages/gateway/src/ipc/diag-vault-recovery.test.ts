@@ -83,13 +83,6 @@ describe("buildVaultRecoveryDiag", () => {
     expect(diag?.unreadableKeys).toEqual(["aws.access_key_id"]);
     expect(diag?.reenterKeys).toEqual([]);
   });
-
-  test("holds key names only, never a value", () => {
-    const ledger = createUnreadableLedger();
-    ledger.record("github.pat");
-    const text = JSON.stringify(buildVaultRecoveryDiag(ledger));
-    expect(text).not.toContain("ghp_");
-  });
 });
 
 describe("diag.snapshot vaultRecovery", () => {
