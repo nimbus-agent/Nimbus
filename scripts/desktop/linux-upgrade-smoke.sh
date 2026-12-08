@@ -267,7 +267,8 @@ for f in "$WRAPPER" "$GATEWAY_WRAPPER"; do
   [ -x "$f" ] || fail "$f is not executable"
   ok "$f is nimbus's and executable"
 done
-[ "$(command -v nimbus)" = "$WRAPPER" ] || fail "nimbus on PATH is $(command -v nimbus), not $WRAPPER"
+# -ef, not =: Fedora 42 merges sbin into bin, so PATH may name it /usr/local/sbin/nimbus.
+[ "$(command -v nimbus)" -ef "$WRAPPER" ] || fail "nimbus on PATH is $(command -v nimbus), not $WRAPPER"
 out="$(NIMBUS_QUIET=1 nimbus --version 2>&1)" || { show "nimbus --version" "$out"; fail "nimbus --version failed"; }
 grep -qxF "$X" <<<"$out" || { show "nimbus --version" "$out"; fail "nimbus --version is not the staged CLI's $X"; }
 ok "nimbus --version is $X"
