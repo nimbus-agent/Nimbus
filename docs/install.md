@@ -42,7 +42,8 @@ changing nothing, while a gateway is running from its directory. See [Direct dow
 for the AppImage and for a copy kept anywhere else.
 
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
-RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless`.
+RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop
+package: `sudo dnf remove nimbus` / `sudo apt remove nimbus`).
 
 ### Windows: moving to the desktop app
 
@@ -60,14 +61,41 @@ your PATH, so run `scoop uninstall nimbus` if you want the desktop's `nimbus`.
 The other direction is refused: while the desktop app is installed, the headless MSI and
 `install.ps1` stop with "The Nimbus desktop app is installed and already includes the nimbus CLI"
 and change nothing. Uninstall the desktop app first if you want a CLI-only install. Uninstalling the
-desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS and Linux do
-not do this yet.
+desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS does not do
+this yet; for Linux see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package).
 
 On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
 WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
 install stops and shows the error, and the uninstaller asks
 "Continue uninstalling anyway?". Yes uninstalls, though it may not have stopped Nimbus or removed the PATH entry
 (run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
+
+### Linux: moving to the desktop package
+
+**Available once the desktop `.deb` and `.rpm` are published with a release** (they are built and
+tested today, but not yet attached to the release or the apt/yum repositories). The desktop package
+is named `nimbus`; it owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same
+paths as `nimbus-headless`, so only one of the two can be installed.
+
+- **Debian / Ubuntu:** `sudo apt install ./Nimbus_<v>_amd64.deb` is the upgrade. apt asks before it
+  removes `nimbus-headless`, then the package stops a running headless gateway (SIGTERM, then
+  SIGKILL after 10 s) and puts the AppArmor profile for bubblewrap back, so sandboxing keeps
+  working on Ubuntu 24.04.
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./Nimbus-<v>-1.x86_64.rpm` is the upgrade. A
+  plain `sudo dnf install ./Nimbus-<v>-1.x86_64.rpm` is refused while `nimbus-headless` is
+  installed (both packages own `/usr/local/bin/nimbus`), and nothing changes.
+
+Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. If
+the installed `nimbus-headless` is newer than the desktop package, the install is refused with "A
+newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead."; install a
+desktop version at least as new. With apt nothing changes. With `dnf swap` the refusal stops the
+desktop package, but dnf still removes `nimbus-headless`: your data stays, and
+`sudo dnf install nimbus-headless` puts the CLI back. If you also ran `install.sh`, its
+`~/.local/bin/nimbus` comes first on your PATH; delete it to use the package's `nimbus`.
+
+To uninstall: `sudo apt remove nimbus` or `sudo dnf remove nimbus`. It stops the app and the gateway
+and keeps your data. The login entry the app created stays behind (a package may not touch your home
+directory); remove it with `rm ~/.config/autostart/Nimbus.desktop`.
 
 ## Linux repositories (apt / yum)
 
