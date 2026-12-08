@@ -299,9 +299,18 @@ fn evaluate_logs_a_failed_link() {
     );
     assert!(matches!(ev.plan, LinkPlan::Link(_)), "{:?}", ev.plan);
     assert!(matches!(ev.executed, Some(Err(_))), "{:?}", ev.executed);
+    // On unix the PATH block is written before the links fail (I2); off unix nothing is.
     let logs = sys.logs();
-    assert_eq!(logs.len(), 1, "{logs:?}");
-    assert!(logs[0].starts_with("cli-link: failed: "), "{logs:?}");
+    let failed: Vec<&String> = logs
+        .iter()
+        .filter(|l| l.starts_with("cli-link: failed: "))
+        .collect();
+    assert_eq!(failed.len(), 1, "{logs:?}");
+    assert_eq!(logs.last(), failed.first().copied(), "{logs:?}");
+    assert!(
+        !logs.iter().any(|l| l.starts_with("cli-link: linked ")),
+        "{logs:?}"
+    );
 }
 
 /// A fake installed bundle with `Contents/MacOS/{nimbus,nimbus-gateway}` and our plist,
@@ -340,7 +349,9 @@ fn evaluate_links_a_clean_home() {
     let target = std::fs::read_link(paths.local_bin.join("nimbus")).expect("io");
     assert_eq!(target, paths.bundle.join("Contents/MacOS/nimbus"));
     assert!(
-        sys.logs()[0].starts_with("cli-link: linked "),
+        sys.logs()
+            .iter()
+            .any(|l| l.starts_with("cli-link: linked ")),
         "{:?}",
         sys.logs()
     );
@@ -420,4 +431,33 @@ async fn conclude_shows_no_dialog_for_a_link() {
     })
     .await;
     assert_eq!(out, PROCEED);
+}
+
+/// I1: when the step cannot decide, a login item is registered only where `outcome_for` would
+/// register one (an installed app, or a dev run); `autostart::first_run` is once-only, so a
+/// `/Volumes` path registered here would stick.
+#[test]
+fn fallback_outcome_registers_a_login_item_only_where_outcome_for_would() {
+    assert_eq!(fallback_outcome(None), PROCEED_NO_LOGIN);
+    assert_eq!(fallback_outcome(Some(Location::Installed)), PROCEED);
+    assert_eq!(fallback_outcome(Some(Location::NotABundle)), PROCEED);
+    for loc in MOVABLE {
+        assert_eq!(fallback_outcome(Some(loc)), PROCEED_NO_LOGIN, "{loc:?}");
+    }
+}
+
+#[test]
+fn fallback_records_its_line_in_the_log_file() {
+    let t = TempDir::new("fl-fallback");
+    let file = t.0.join("logs").join("cli-link.log");
+    let out = fallback(Some(&file), None, "cli-link: skipped: no home");
+    assert_eq!(out, PROCEED_NO_LOGIN);
+    let text = std::fs::read_to_string(&file).expect("io");
+    let (stamp, rest) = text.trim_end().split_once(' ').expect("stamp");
+    assert!(stamp.ends_with('Z'), "{text}");
+    assert_eq!(rest, "cli-link: skipped: no home");
+    assert_eq!(
+        fallback(None, Some(Location::DiskImage), "cli-link: x"),
+        PROCEED_NO_LOGIN
+    );
 }

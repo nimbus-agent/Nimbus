@@ -139,22 +139,27 @@ impl LinkSystem for RealSystem {
     }
 
     fn log(&self, line: &str) {
-        let Some(file) = &self.log_file else {
-            return;
-        };
-        if let Some(dir) = file.parent() {
-            let _ = std::fs::create_dir_all(dir);
+        if let Some(file) = &self.log_file {
+            append_log_line(file, line);
         }
-        let secs = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs());
-        if let Ok(mut f) = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(file)
-        {
-            let _ = writeln!(f, "{} {line}", utc_timestamp(secs));
-        }
+    }
+}
+
+/// Appends `<UTC timestamp> <line>` to `file` (R-LOG), creating its folder. Best effort: a
+/// release build has no other log. Also the first-launch step's own fallback record (I1).
+pub fn append_log_line(file: &Path, line: &str) {
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        let _ = writeln!(f, "{} {line}", utc_timestamp(secs));
     }
 }
 

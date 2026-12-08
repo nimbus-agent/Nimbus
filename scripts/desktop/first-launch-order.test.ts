@@ -17,25 +17,25 @@ function read(file: string): string {
   return readFileSync(join(SRC, file), "utf8").replaceAll("\r\n", "\n");
 }
 
-/** The brace-balanced block that starts at the first `{` at or after `from`. */
-function blockFrom(src: string, from: number): string {
-  const open = src.indexOf("{", from);
-  if (from < 0 || open < 0) throw new Error("block not found");
+/** The balanced `open`…`close` span that starts at the first `open` at or after `from`. */
+function balancedFrom(src: string, from: number, open = "{", close = "}"): string {
+  const start = src.indexOf(open, from);
+  if (from < 0 || start < 0) throw new Error(`${open} not found`);
   let depth = 0;
-  for (let i = open; i < src.length; i++) {
-    if (src[i] === "{") depth++;
-    else if (src[i] === "}") {
+  for (let i = start; i < src.length; i++) {
+    if (src[i] === open) depth++;
+    else if (src[i] === close) {
       depth--;
-      if (depth === 0) return src.slice(open, i + 1);
+      if (depth === 0) return src.slice(start, i + 1);
     }
   }
-  throw new Error("unbalanced block");
+  throw new Error("unbalanced");
 }
 
 function blockAfter(src: string, marker: string): string {
   const at = src.indexOf(marker);
   if (at < 0) throw new Error(`missing ${marker}`);
-  return blockFrom(src, at);
+  return balancedFrom(src, at);
 }
 
 function count(haystack: string, needle: string): number {
@@ -48,6 +48,10 @@ function offsets(src: string, needles: string[]): number[] {
     expect(count(src, n), n).toBe(1);
     return src.indexOf(n);
   });
+}
+
+function expectAscending(order: number[]): void {
+  expect([...order].sort((a, b) => a - b)).toEqual(order);
 }
 
 const LIB = read("lib.rs");
@@ -63,15 +67,16 @@ describe("lib.rs setup runs the first-launch step before everything that needs i
   });
 
   test("the step is awaited, then the window, the login item, boot and the bridge, in order", () => {
-    const order = offsets(SPAWNED, [
-      "first_launch::run(&handle).await",
-      "FirstLaunch::Quit",
-      "tray::focus_main(",
-      "autostart::first_run(",
-      "supervisor_run::boot(",
-      "connect_and_run(",
-    ]);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expectAscending(
+      offsets(SPAWNED, [
+        "first_launch::run(&handle).await",
+        "FirstLaunch::Quit",
+        "tray::focus_main(",
+        "autostart::first_run(",
+        "supervisor_run::boot(",
+        "connect_and_run(",
+      ]),
+    );
   });
 
   test("Quit exits and returns before the window is shown", () => {
@@ -80,7 +85,7 @@ describe("lib.rs setup runs the first-launch step before everything that needs i
       SPAWNED.indexOf("tray::focus_main("),
     );
     expect(quitArm).toContain(".exit(0)");
-    expect(quitArm).toContain("return");
+    expect(quitArm).toMatch(/\breturn;/);
   });
 
   test("the window opens only on a launch that is not hidden", () => {
@@ -97,10 +102,13 @@ describe("lib.rs setup runs the first-launch step before everything that needs i
     expect(count(LIB, "autostart::first_run(")).toBe(1);
   });
 
-  test("an OS exit passes booted() to stop_on_exit", () => {
-    const exitArm = LIB.slice(LIB.indexOf("RunEvent::Exit"), LIB.indexOf("stop_on_exit_blocking"));
-    expect(exitArm).toContain("stop_on_exit(");
-    expect(exitArm).toContain("supervisor_run::booted()");
+  test("an OS exit passes booted() inside stop_on_exit's arguments", () => {
+    // The `RunEvent::Exit` arm itself, not `RunEvent::ExitRequested`.
+    const arm = /RunEvent::Exit\s+if\s+stop_on_exit\(/.exec(LIB);
+    expect(arm).not.toBeNull();
+    const openParen = (arm?.index ?? -1) + (arm?.[0].length ?? 0) - 1;
+    const args = balancedFrom(LIB, openParen, "(", ")");
+    expect(args).toContain("supervisor_run::booted()");
   });
 });
 
@@ -108,25 +116,32 @@ describe("supervisor_run.rs boots only when told to (R-PREBOOT)", () => {
   test("spawn sends no Boot; boot does, after finding the handle", () => {
     expect(blockAfter(SUPERVISOR, "pub fn spawn(")).not.toContain("Event::Boot");
     const boot = blockAfter(SUPERVISOR, "pub fn boot(");
-    const order = offsets(boot, [
-      "try_state::<SupervisorHandle>()",
-      "BOOTED.store(true",
-      "Event::Boot",
-    ]);
-    expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(count(SUPERVISOR, "BOOTED.store(")).toBe(1);
+    expectAscending(
+      offsets(boot, ["try_state::<SupervisorHandle>()", "boot_in(&LIFE", "Event::Boot"]),
+    );
   });
 
-  test("quit checks quit_sends_stop before sending Quit", () => {
+  test("boot_in refuses after a quit and sends under the same lock (M4)", () => {
+    const bootIn = blockAfter(SUPERVISOR, "fn boot_in(");
+    expectAscending(offsets(bootIn, ["if l.quitting", "l.booted = true", "send()"]));
+    expect(count(SUPERVISOR, "booted = true")).toBe(1);
+  });
+
+  test("quit exits before sending Quit unless the supervisor booted", () => {
     const quit = blockAfter(SUPERVISOR, "pub async fn quit(");
-    const check = quit.indexOf("quit_sends_stop(");
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(quit.indexOf("Event::Quit"));
+    const cond = "if !quit_sends_stop(booted())";
+    const at = quit.indexOf(cond);
+    expect(at).toBeGreaterThan(-1);
+    const early = balancedFrom(quit, at + cond.length);
+    expect(early).toContain("app.exit(0);");
+    expect(early).toMatch(/\breturn;/);
+    const earlyEnd = quit.indexOf(early, at) + early.length;
+    expect(earlyEnd).toBeLessThan(quit.indexOf("Event::Quit"));
   });
 
   test("the renderer's Start Gateway refuses before boot", () => {
     const start = blockAfter(SUPERVISOR, "pub fn supervisor_start(");
-    expect(start).toContain("booted()");
+    expect(start).toContain("if !booted()");
     expect(start).toContain("Nimbus is still setting up");
   });
 });
@@ -134,13 +149,11 @@ describe("supervisor_run.rs boots only when told to (R-PREBOOT)", () => {
 describe("the Task 2-3 lint allowances are gone (F1)", () => {
   test("lib.rs declares the cli_link modules without allow attributes", () => {
     expect(LIB).not.toContain("allow(dead_code)");
+    expect(LIB).not.toContain("allow(unused");
   });
 
-  test("cli_link.rs and cli_link_exec.rs re-export without a temporary allow", () => {
+  test("cli_link.rs and cli_link_exec.rs carry no temporary allow", () => {
     expect(read("cli_link.rs")).not.toContain("allow(unused_imports)");
-    const exec = read("cli_link_exec.rs");
-    const real = exec.indexOf("pub use real::RealSystem;");
-    expect(real).toBeGreaterThan(-1);
-    expect(exec.slice(exec.lastIndexOf("\n", real - 2), real)).not.toContain("allow(");
+    expect(read("cli_link_exec.rs")).not.toContain("allow(");
   });
 });

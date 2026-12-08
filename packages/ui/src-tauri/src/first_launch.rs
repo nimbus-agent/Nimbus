@@ -8,7 +8,7 @@
 //! (R-LOG) and the native dialogs. A debug build and every OS but macOS skip the step (R-DEV).
 
 use std::future::Future;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use tauri::{AppHandle, Manager};
 
@@ -16,7 +16,9 @@ use crate::cli_link::{
     bundle_of_exe, install_location, plan_cli_link, refusal_message, version_parses, LinkPlan,
     Location,
 };
-use crate::cli_link_exec::{execute, gather_facts, run_cleanup, LinkPaths, LinkSystem, RealSystem};
+use crate::cli_link_exec::{
+    append_log_line, execute, gather_facts, run_cleanup, LinkPaths, LinkSystem, RealSystem,
+};
 
 /// The step's log, in the app's log dir (R-LOG).
 const LOG_FILE: &str = "cli-link.log";
@@ -39,6 +41,7 @@ pub enum FirstLaunch {
 /// The outcome of a plan. `keep_running` is the Q1 dialog's answer (`None` when none was
 /// shown). A failed link (`executed` is `Some(Err)`, already logged) still proceeds, as every
 /// other plan does: the app runs its own bundled gateway whatever `~/.local/bin` holds.
+/// `_executed` is kept for the call contract (review M7): no execute result changes the outcome.
 pub fn outcome_for(
     plan: &LinkPlan,
     _executed: Option<&Result<(), String>>,
@@ -198,6 +201,25 @@ where
     outcome_for(&ev.plan, ev.executed.as_ref(), keep_running)
 }
 
+/// The outcome when the step could not decide (I1): no dialog was shown and nothing may be
+/// assumed, so the login item follows `outcome_for`'s rule for the location, when it is known:
+/// only an installed app (or a dev run) registers one. `autostart::first_run` runs once ever, so
+/// a `/Volumes` path registered here would stay.
+pub fn fallback_outcome(location: Option<Location>) -> FirstLaunch {
+    FirstLaunch::Proceed {
+        login_item: matches!(location, Some(Location::Installed | Location::NotABundle)),
+    }
+}
+
+/// Records `line` in `cli-link.log` (a release build has no other log) and falls back.
+fn fallback(log_file: Option<&Path>, location: Option<Location>, line: &str) -> FirstLaunch {
+    log::warn!("{line}");
+    if let Some(file) = log_file {
+        append_log_line(file, line);
+    }
+    fallback_outcome(location)
+}
+
 /// Everything the step needs from the running app.
 struct Setup {
     sys: RealSystem,
@@ -212,7 +234,7 @@ fn canonical_or_raw(path: PathBuf) -> PathBuf {
     std::fs::canonicalize(&path).unwrap_or(path)
 }
 
-fn resolve(app: &AppHandle) -> Result<Setup, String> {
+fn resolve(app: &AppHandle, log_file: Option<PathBuf>) -> Result<Setup, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate the app: {e}"))?;
     let exe = canonical_or_raw(exe);
     let bundle = bundle_of_exe(&exe);
@@ -221,7 +243,6 @@ fn resolve(app: &AppHandle) -> Result<Setup, String> {
         .home_dir()
         .map_err(|e| format!("cannot locate the home folder: {e}"))?;
     let home = canonical_or_raw(home);
-    let log_file = app.path().app_log_dir().ok().map(|d| d.join(LOG_FILE));
     let location = install_location(bundle.as_deref(), &home);
     let paths = LinkPaths::new(&home, bundle.as_deref().unwrap_or(&exe));
     let sys = RealSystem {
@@ -250,19 +271,32 @@ async fn ask_native(app: &AppHandle, sys: &RealSystem, prompt: Prompt) -> bool {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
         .message(prompt.body)
-        .title(prompt.title)
+        .title(prompt.title.clone())
         .kind(MessageDialogKind::Warning)
         .buttons(buttons)
         .show(move |ok| {
             let _ = tx.send(ok);
         });
-    // A dialog that never answers counts as its default button.
-    let ok = rx.await.unwrap_or(true);
-    if prompt.buttons == Buttons::QuitOrKeepRunning {
-        let label = if ok { QUIT_LABEL } else { KEEP_LABEL };
-        sys.log(&format!("cli-link: move dialog answered: {label}"));
+    // A dialog that fails to show reports Cancel: for Q1 that is Keep Running, so nothing is
+    // linked and no login item is registered, the safe direction. A dialog that never answers
+    // blocks this task, and the launch with it. A callback dropped unanswered is logged on its
+    // own line and treated as Cancel.
+    match rx.await {
+        Ok(ok) => {
+            if prompt.buttons == Buttons::QuitOrKeepRunning {
+                let label = if ok { QUIT_LABEL } else { KEEP_LABEL };
+                sys.log(&format!("cli-link: move dialog answered: {label}"));
+            }
+            ok
+        }
+        Err(_) => {
+            sys.log(&format!(
+                "cli-link: dialog \"{}\" closed without an answer",
+                prompt.title
+            ));
+            false
+        }
     }
-    ok
 }
 
 /// Runs the step on a macOS release build; every other build proceeds at once. Await it before
@@ -272,13 +306,19 @@ pub async fn run(app: &AppHandle) -> FirstLaunch {
     if cfg!(debug_assertions) || !cfg!(target_os = "macos") {
         return PROCEED;
     }
-    let setup = match resolve(app) {
+    // First, and on its own, so a failure to resolve anything else is still recorded (I1).
+    let log_file = app.path().app_log_dir().ok().map(|d| d.join(LOG_FILE));
+    let setup = match resolve(app, log_file.clone()) {
         Ok(s) => s,
         Err(e) => {
-            log::warn!("cli-link: skipped: {e}");
-            return PROCEED;
+            return fallback(
+                log_file.as_deref(),
+                None,
+                &format!("cli-link: skipped: {e}"),
+            )
         }
     };
+    let location = setup.location;
     let app_version = setup.app_version.clone();
     let joined = tauri::async_runtime::spawn_blocking(move || {
         let ev = evaluate(
@@ -294,8 +334,8 @@ pub async fn run(app: &AppHandle) -> FirstLaunch {
     let (sys, ev) = match joined {
         Ok(done) => done,
         Err(e) => {
-            log::warn!("cli-link: the step did not finish: {e}");
-            return PROCEED;
+            let line = format!("cli-link: the step did not finish: {e}");
+            return fallback(log_file.as_deref(), Some(location), &line);
         }
     };
     conclude(&ev, &app_version, |prompt| ask_native(app, &sys, prompt)).await
