@@ -332,8 +332,10 @@ export async function assemblePlatformServices(
   // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
   // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
-  // Before the first Vault read (LLM registry, policy anchor): macOS Vault recovery; never throws.
-  await sweepUnreadableVaultKeysOrWarn({ vault, ledger: vaultLedger, db, logger: syncLogger });
+  // OAuth migration first (a token it restores is never parked), then macOS Vault recovery, before
+  // the LLM registry and policy anchor reads. A locked keychain still fails the migration fast.
+  await migrateToPerServiceOAuthKeys(vault);
+  await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
   // ones whose extension is gone, or they accumulate across every install/uninstall cycle. Deleting
   // a profile does not remove the ACEs its SID holds, so the reap is followed by a sweep of the
@@ -425,8 +427,6 @@ export async function assemblePlatformServices(
     sidecarStops,
   );
   await ensureGithubCircleCiSchedulerCompanions(localIndex, vault);
-
-  await migrateToPerServiceOAuthKeys(vault);
 
   await resumePendingRemovals(vault, localIndex);
 

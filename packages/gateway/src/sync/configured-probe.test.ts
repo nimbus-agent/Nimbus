@@ -2,15 +2,25 @@
  * macOS Vault recovery, Task 4: a connector whose credential another build stored is
  * `unauthenticated`, never `not_configured`; the run stops before the egress row and `sync()`.
  */
+
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import os from "node:os";
+import { join, sep } from "node:path";
+import { Glob } from "bun";
 import pino from "pino";
+
+import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
 
 import { getConnectorHealth, transitionHealth } from "../connectors/health.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { createUnreadableLedger } from "../vault/unreadable-ledger.ts";
 import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
-import { probeConnectorConfigured, recordingVault } from "./configured-probe.ts";
+import {
+  CredentialUnreadableError,
+  probeConnectorConfigured,
+  recordingVault,
+} from "./configured-probe.ts";
 import { ProviderRateLimiter } from "./rate-limiter.ts";
 import { SyncScheduler } from "./scheduler.ts";
 import { unboundSyncCapabilities } from "./sync-capabilities.ts";
@@ -49,8 +59,12 @@ describe("probeConnectorConfigured", () => {
     const err = await probeConnectorConfigured({ ...c, vaultLedger: c.ledger }, "github").catch(
       (e: unknown) => e,
     );
+    expect(err).toBeInstanceOf(CredentialUnreadableError);
     expect(err).toBeInstanceOf(UnauthenticatedError);
-    expect((err as UnauthenticatedError).detail).toBe(connectorUnreadableDetail("github"));
+    expect((err as CredentialUnreadableError).detail as string).toBe(
+      connectorUnreadableDetail("github"),
+    );
+    expect((err as CredentialUnreadableError).message).toBe(connectorUnreadableDetail("github"));
     expect(c.ledger.connectors()).toEqual(["github"]);
   });
 
@@ -178,5 +192,60 @@ describe("the scheduler records an unreadable credential as unauthenticated", ()
     expect(t.egress).toEqual([]);
     await t.sched.stop();
     t.db.close();
+  });
+});
+
+/**
+ * The three spellings that make an `unauthenticated` event set `configured = 1`, each allowed
+ * only in this file's subject (`sync/configured-probe.ts`). Comments are stripped first.
+ */
+const ONE_PRODUCER_NEEDLES = [
+  "new CredentialUnreadableError(",
+  "as CredentialUnreadableDetail",
+  "credentialUnreadable:",
+] as const;
+const PRODUCER = "sync/configured-probe.ts";
+
+function producerViolations(files: ReadonlyMap<string, string>): string[] {
+  const out: string[] = [];
+  for (const [rel, source] of files) {
+    if (rel === PRODUCER) continue;
+    const src = stripComments(source);
+    for (const needle of ONE_PRODUCER_NEEDLES) {
+      if (src.includes(needle)) out.push(`${rel}: ${needle}`);
+    }
+  }
+  return out.sort();
+}
+
+describe("the M4 detail that flips configured = 1 has one producer", () => {
+  test("no non-test gateway file but configured-probe.ts makes one", () => {
+    const srcDir = join(import.meta.dir, "..");
+    const files = new Map<string, string>();
+    for (const rel of new Glob("**/*.ts").scanSync(srcDir)) {
+      const posix = rel.split(sep).join("/");
+      if (posix.endsWith(".test.ts")) continue;
+      files.set(posix, readFileSync(join(srcDir, rel), "utf8"));
+    }
+    expect(files.has(PRODUCER)).toBe(true);
+    for (const needle of ONE_PRODUCER_NEEDLES) {
+      expect(stripComments(files.get(PRODUCER) ?? "")).toContain(needle);
+    }
+    expect(producerViolations(files)).toEqual([]);
+  });
+
+  test("the check can fail", () => {
+    const files = new Map([
+      [PRODUCER, "throw new CredentialUnreadableError(id);"],
+      ["connectors/x-sync.ts", 'throw new CredentialUnreadableError("x");'],
+      ["connectors/y-sync.ts", "const d = text as CredentialUnreadableDetail;"],
+      ["connectors/z-sync.ts", 'emit({ type: "unauthenticated", credentialUnreadable: d });'],
+      ["connectors/ok.ts", "// new CredentialUnreadableError( in a comment"],
+    ]);
+    expect(producerViolations(files)).toEqual([
+      "connectors/x-sync.ts: new CredentialUnreadableError(",
+      "connectors/y-sync.ts: as CredentialUnreadableDetail",
+      "connectors/z-sync.ts: credentialUnreadable:",
+    ]);
   });
 });

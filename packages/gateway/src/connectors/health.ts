@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
 import { emitConnectorHealthChanged } from "../ipc/gateway-events.ts";
+import type { CredentialUnreadableDetail } from "../sync/types.ts";
 
 function jitterBelowMs(maxExclusive: number): number {
   const word = new Uint32Array(1);
@@ -50,7 +50,7 @@ export type HealthEvent =
   /** A credential IS present — clears the flag above. */
   | { type: "configured" }
   | { type: "rate_limited"; retryAfter: Date }
-  | { type: "unauthenticated"; detail?: string | undefined }
+  | { type: "unauthenticated"; credentialUnreadable?: CredentialUnreadableDetail | undefined }
   | { type: "transient_error"; error: string; attempt: number }
   | { type: "persistent_error"; error: string }
   | { type: "paused"; reason?: string }
@@ -332,7 +332,7 @@ export function transitionHealth(
   let backoffAttempt: number = current?.backoff_attempt ?? 0;
   let lastError: string | null = current?.last_error ?? null;
   let reason: string | null = null;
-  const detail = event.type === "unauthenticated" ? event.detail : undefined;
+  const detail = event.type === "unauthenticated" ? event.credentialUnreadable : undefined;
 
   switch (event.type) {
     case "sync_success":
@@ -414,7 +414,7 @@ export function transitionHealth(
       last_error: lastError,
     });
     appendHistory(db, connectorId, fromState, effectiveState, reason, now);
-    // Vault recovery (M4) only: a `configured = 0` row would otherwise still read `not_configured`.
+    // Vault recovery (M4) only, branded: a `configured = 0` row would else read `not_configured`.
     if (detail !== undefined) {
       dbRun(db, "UPDATE sync_state SET configured = 1 WHERE connector_id = ?", [connectorId]);
     }

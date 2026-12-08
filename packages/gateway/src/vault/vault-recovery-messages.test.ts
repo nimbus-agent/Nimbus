@@ -17,40 +17,49 @@ test("M1 is exact", () => {
 test("M2 with every part", () => {
   expect(
     unreadableBootNotice({
-      count: 3,
+      count: 4,
       groups: ["policy", "chatops"],
       connectors: ["github", "slack"],
       reenter: ["openai.api_key"],
+      reinstallPublishers: ["acme"],
     }),
   ).toBe(
-    "vault: 3 saved secret(s) were stored by a different Nimbus build and this build cannot read them (macOS keychain). New keys were generated for: policy signing key, ChatOps channel salt. Sign in again to: github, slack. Re-enter: openai.api_key. Run nimbus doctor for the commands.",
+    "vault: 4 saved secret(s) were stored by a different Nimbus build and this build cannot read them (macOS keychain). Deleted, and replaced when next needed: policy signing key, ChatOps channel salt. Sign in again to: github, slack. Re-enter: openai.api_key. Reinstall the extensions from: acme. Run nimbus doctor for the commands.",
   );
 });
 
 test("M2 omits empty parts", () => {
-  expect(unreadableBootNotice({ count: 1, groups: [], connectors: ["github"], reenter: [] })).toBe(
+  expect(
+    unreadableBootNotice({
+      count: 1,
+      groups: [],
+      connectors: ["github"],
+      reenter: [],
+      reinstallPublishers: [],
+    }),
+  ).toBe(
     "vault: 1 saved secret(s) were stored by a different Nimbus build and this build cannot read them (macOS keychain). Sign in again to: github. Run nimbus doctor for the commands.",
   );
 });
 
-test("M3 exact line per group", () => {
+test("M3 exact line per group: the key was deleted; only the policy key is made at this start", () => {
   expect(regeneratedNotice("policy")).toBe(
-    "vault: the policy signing key could not be read, so Nimbus generated a new one. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
+    "vault: the policy signing key could not be read, so Nimbus deleted it and generates a new one at this start. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
   );
   expect(regeneratedNotice("share")).toBe(
-    "vault: the share signing key could not be read, so Nimbus generated a new one. Shares and receipts made before now carry the old public key.",
+    "vault: the share signing key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Shares and receipts made before now carry the old public key.",
   );
   expect(regeneratedNotice("toolgen")).toBe(
-    "vault: the generated-tool signing key could not be read, so Nimbus generated a new one. Saved generated tools are disabled until you save them again.",
+    "vault: the generated-tool signing key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Saved generated tools are disabled until you save them again.",
   );
   expect(regeneratedNotice("federation")).toBe(
-    "vault: the team identity key could not be read, so Nimbus generated a new one. Paired peers must pair again: nimbus team pair.",
+    "vault: the team identity key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Paired peers must pair again: nimbus team pair.",
   );
   expect(regeneratedNotice("chatops")).toBe(
-    "vault: the ChatOps channel salt could not be read, so Nimbus generated a new one. Channel hashes before and after now differ.",
+    "vault: the ChatOps channel salt could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Channel hashes before and after now differ.",
   );
   expect(regeneratedNotice("backup")).toBe(
-    "vault: the backup recovery phrase could not be read. Your next nimbus data export shows a new phrase; backups made before need the old one.",
+    "vault: the backup recovery phrase could not be read, so Nimbus deleted it. Your next nimbus data export shows a new phrase; backups made before need the old one.",
   );
 });
 

@@ -7,7 +7,7 @@ import {
   getConnectorHealth,
   transitionHealth,
 } from "../connectors/health.ts";
-import { probeConnectorConfigured } from "./configured-probe.ts";
+import { probeConnectorConfigured, unauthenticatedHealthEvent } from "./configured-probe.ts";
 import { isOnline } from "./connectivity.ts";
 import { reconcileConnectorSyncState, recordSuccessfulRun } from "./connector-sync-state.ts";
 import {
@@ -934,7 +934,7 @@ export class SyncScheduler {
       return;
     }
     if (err instanceof UnauthenticatedError) {
-      transitionHealth(this.db, job.serviceId, { type: "unauthenticated", detail: err.detail });
+      transitionHealth(this.db, job.serviceId, unauthenticatedHealthEvent(err));
       void this.notify?.(
         "Nimbus connector lost authentication",
         `${job.serviceId} connector lost authentication. Run: nimbus connector auth ${job.serviceId}`,

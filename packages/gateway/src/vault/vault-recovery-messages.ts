@@ -15,22 +15,28 @@ export const REGENERATE_GROUP_LABEL: Readonly<Record<RegenerateGroup, string>> =
   backup: "backup recovery phrase",
 };
 
+/**
+ * M3 says what is true when it is logged: the old item was DELETED. Only the policy key is
+ * generated again on the same start (`ensureAnchorKeypair` runs at every boot); every other
+ * feature makes its new key when it is next used (a share, a saved tool, `[federation]`, ChatOps,
+ * the next export).
+ */
 const REGENERATED_NOTICE: Readonly<Record<RegenerateGroup, string>> = {
   policy:
-    "vault: the policy signing key could not be read, so Nimbus generated a new one. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
+    "vault: the policy signing key could not be read, so Nimbus deleted it and generates a new one at this start. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
   share:
-    "vault: the share signing key could not be read, so Nimbus generated a new one. Shares and receipts made before now carry the old public key.",
+    "vault: the share signing key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Shares and receipts made before now carry the old public key.",
   toolgen:
-    "vault: the generated-tool signing key could not be read, so Nimbus generated a new one. Saved generated tools are disabled until you save them again.",
+    "vault: the generated-tool signing key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Saved generated tools are disabled until you save them again.",
   federation:
-    "vault: the team identity key could not be read, so Nimbus generated a new one. Paired peers must pair again: nimbus team pair.",
+    "vault: the team identity key could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Paired peers must pair again: nimbus team pair.",
   chatops:
-    "vault: the ChatOps channel salt could not be read, so Nimbus generated a new one. Channel hashes before and after now differ.",
+    "vault: the ChatOps channel salt could not be read, so Nimbus deleted it; a new one is generated when it is next needed. Channel hashes before and after now differ.",
   backup:
-    "vault: the backup recovery phrase could not be read. Your next nimbus data export shows a new phrase; backups made before need the old one.",
+    "vault: the backup recovery phrase could not be read, so Nimbus deleted it. Your next nimbus data export shows a new phrase; backups made before need the old one.",
 };
 
-/** M3: logged once per regenerated group. */
+/** M3: logged once per deleted group. */
 export function regeneratedNotice(group: RegenerateGroup): string {
   return REGENERATED_NOTICE[group];
 }
@@ -40,23 +46,34 @@ export function connectorUnreadableDetail(serviceId: string): string {
   return `Nimbus cannot read this connector's saved credential: a different Nimbus build stored it (macOS keychain). Sign in again: nimbus connector auth ${serviceId}`;
 }
 
-/** M2: the once-per-boot summary. Empty parts are omitted with their sentence. */
+/** M2 (and, spelled out in the CLI, M5): the gateway-own groups whose items were deleted. */
+const DELETED_GROUPS_LEAD = "Deleted, and replaced when next needed:";
+
+/**
+ * M2: the once-per-boot summary. Empty parts are omitted with their sentence. `reinstallPublishers`
+ * names the publishers whose I16 key is unreadable: their remedy is a reinstall, as in doctor's
+ * M5, never re-entry.
+ */
 export function unreadableBootNotice(p: {
   count: number;
   groups: readonly RegenerateGroup[];
   connectors: readonly string[];
   reenter: readonly string[];
+  reinstallPublishers: readonly string[];
 }): string {
   const parts = [
     `vault: ${String(p.count)} saved secret(s) were stored by a different Nimbus build and this build cannot read them (macOS keychain).`,
   ];
   if (p.groups.length > 0) {
     parts.push(
-      `New keys were generated for: ${p.groups.map((g) => REGENERATE_GROUP_LABEL[g]).join(", ")}.`,
+      `${DELETED_GROUPS_LEAD} ${p.groups.map((g) => REGENERATE_GROUP_LABEL[g]).join(", ")}.`,
     );
   }
   if (p.connectors.length > 0) parts.push(`Sign in again to: ${p.connectors.join(", ")}.`);
   if (p.reenter.length > 0) parts.push(`Re-enter: ${p.reenter.join(", ")}.`);
+  if (p.reinstallPublishers.length > 0) {
+    parts.push(`Reinstall the extensions from: ${p.reinstallPublishers.join(", ")}.`);
+  }
   parts.push("Run nimbus doctor for the commands.");
   return parts.join(" ");
 }

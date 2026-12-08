@@ -12,7 +12,7 @@ export type { UnreadableVaultLedger };
  * needs is computed here. Key NAMES and publisher ids only: no value is ever read for this.
  */
 export interface VaultRecoveryDiag {
-  /** Owner- and reinstall-class keys, sorted. Gateway-own keys are regenerated, so never here. */
+  /** Owner- and reinstall-class keys, sorted. Gateway-own keys are deleted, so never here. */
   unreadableKeys: string[];
   /** Connectors to sign in to again, sorted. */
   connectors: string[];
@@ -20,7 +20,7 @@ export interface VaultRecoveryDiag {
   reenterKeys: string[];
   /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
   reinstallPublishers: string[];
-  /** Labels of the gateway-own key groups regenerated this run. */
+  /** Labels of the gateway-own key groups deleted this run (each replaced when next needed). */
   regenerated: string[];
 }
 

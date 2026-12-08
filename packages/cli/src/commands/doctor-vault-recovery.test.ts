@@ -57,7 +57,7 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
       "[fail] Vault: 4 saved secret(s) cannot be read by this Nimbus build (a different build stored them).",
       "       Sign in again: nimbus connector auth github",
       "       Re-enter: nimbus vault set identity.oidc.client_secret, nimbus vault set openai.api_key",
-      "       New keys were generated for: policy signing key, share signing key",
+      "       Deleted, and replaced when next needed: policy signing key, share signing key",
       "       Reinstall: nimbus extension install <id> (extensions from acme, beta-pub)",
     ]);
   });

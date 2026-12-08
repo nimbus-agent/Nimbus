@@ -16,7 +16,8 @@ function stringList(raw: Record<string, unknown>, field: string): string[] {
  * `diag.snapshot.vaultRecovery` (key names and publisher ids only): the CLI cannot classify a
  * Vault key itself. Prints nothing and returns 0 when the field is absent (an older gateway, or
  * not macOS), malformed, or names no unreadable key; otherwise prints the block and returns 1.
- * Regenerated gateway keys alone never fail doctor, because their features already made new ones.
+ * Deleted gateway-own keys alone never fail doctor: there is nothing for the owner to enter, and
+ * each feature makes a new key when it is next needed (the policy key on the same start).
  */
 export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unknown }): number {
   const raw = snap.vaultRecovery;
@@ -39,7 +40,7 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
     console.log(`${INDENT}Re-enter: ${reenter.map((key) => `nimbus vault set ${key}`).join(", ")}`);
   }
   if (regenerated.length > 0) {
-    console.log(`${INDENT}New keys were generated for: ${regenerated.join(", ")}`);
+    console.log(`${INDENT}Deleted, and replaced when next needed: ${regenerated.join(", ")}`);
   }
   if (publishers.length > 0) {
     console.log(

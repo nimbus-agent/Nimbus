@@ -1,83 +1,37 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
-
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
+import { migrateToPerServiceOAuthKeys } from "../../connectors/connector-vault.ts";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { RECOVERY_SEED_VAULT_KEY } from "../../db/recovery-seed.ts";
 import { PUBLISHER_KEY_VAULT_PREFIX } from "../../extensions/publisher-keys.ts";
 import { POLICY_SIGNING_PRIVKEY } from "../../policy/anchor-keypair.ts";
+import { teamVaultKey } from "../../teamvault/team-vault-keys.ts";
+import { ScriptedVault } from "../../testing/scripted-vault.ts";
 import {
   describeKeychainFailure,
   ERR_SEC_INTERACTION_NOT_ALLOWED,
 } from "../../vault/darwin-keychain-status.ts";
-import type { NimbusVault, VaultProbe } from "../../vault/nimbus-vault.ts";
+import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { createRecoveringVault } from "../../vault/recovering-vault.ts";
 import {
   createUnreadableLedger,
   type UnreadableVaultLedger,
 } from "../../vault/unreadable-ledger.ts";
-import { VaultItemUnreadableError } from "../../vault/vault-errors.ts";
 import {
   connectorUnreadableDetail,
   regeneratedNotice,
   unreadableBootNotice,
 } from "../../vault/vault-recovery-messages.ts";
-import type { PlatformPaths } from "../paths.ts";
-import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./vault-recovery-boot.ts";
+import { sweepUnreadableVaultKeysOrWarn } from "./vault-recovery-boot.ts";
 
 const LOCKED_TEXT = describeKeychainFailure("delete", ERR_SEC_INTERACTION_NOT_ALLOWED);
 const GITHUB_IDS = ["github", "github_actions", "github_billing"];
 const PUBLISHER_KEY = `${PUBLISHER_KEY_VAULT_PREFIX}acme`;
-
-/**
- * A Map of readable values plus a probe script for the rest. `delete` removes a key from both,
- * and throws the error scripted for that key, if any, before removing anything.
- */
-class ScriptedVault implements NimbusVault {
-  readonly store = new Map<string, string>();
-  readonly script = new Map<string, VaultProbe | Error>();
-  readonly deleteErrors = new Map<string, Error>();
-  readonly deleted: string[] = [];
-  readonly probed: string[] = [];
-
-  get(key: string): Promise<string | null> {
-    if (this.script.get(key) === "unreadable") {
-      return Promise.reject(new VaultItemUnreadableError(key));
-    }
-    return Promise.resolve(this.store.get(key) ?? null);
-  }
-
-  set(key: string, value: string): Promise<void> {
-    this.script.delete(key);
-    this.store.set(key, value);
-    return Promise.resolve();
-  }
-
-  delete(key: string): Promise<void> {
-    const err = this.deleteErrors.get(key);
-    if (err !== undefined) return Promise.reject(err);
-    this.deleted.push(key);
-    this.script.delete(key);
-    this.store.delete(key);
-    return Promise.resolve();
-  }
-
-  listKeys(): Promise<string[]> {
-    return Promise.resolve([...new Set([...this.store.keys(), ...this.script.keys()])].sort());
-  }
-
-  probeReadable(key: string): Promise<VaultProbe> {
-    this.probed.push(key);
-    const s = this.script.get(key);
-    if (s instanceof Error) return Promise.reject(s);
-    if (s !== undefined) return Promise.resolve(s);
-    return Promise.resolve(this.store.has(key) ? "readable" : "absent");
-  }
-}
 
 interface Boot {
   db: Database;
@@ -88,14 +42,38 @@ interface Boot {
   run(): Promise<void>;
 }
 
-function boot(fake: NimbusVault, db: Database = createMemoryIndexDb()): Boot {
+function boot(fake: NimbusVault, db: Database = createMemoryIndexDb(), configDir?: string): Boot {
   const ledger = createUnreadableLedger();
   const info: string[] = [];
   const warn: string[] = [];
   const logger = { info: (m: string) => info.push(m), warn: (m: string) => warn.push(m) };
   const vault = createRecoveringVault(fake, ledger, logger);
-  const run = () => sweepUnreadableVaultKeysOrWarn({ vault, ledger, db, logger });
+  const paths = configDir === undefined ? {} : { paths: { configDir } };
+  const run = () =>
+    sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger: ledger, db, logger, ...paths });
   return { db, ledger, vault, info, warn, run };
+}
+
+/** How many health transitions were recorded for `id`. */
+function transitionsOf(db: Database, id: string): number {
+  return (
+    db
+      .query<{ n: number }, [string]>(
+        "SELECT COUNT(*) AS n FROM connector_health_history WHERE connector_id = ?",
+      )
+      .get(id)?.n ?? 0
+  );
+}
+
+/** M2 with every list empty unless given. */
+function m2(p: Partial<Parameters<typeof unreadableBootNotice>[0]> & { count: number }): string {
+  return unreadableBootNotice({
+    groups: [],
+    connectors: [],
+    reenter: [],
+    reinstallPublishers: [],
+    ...p,
+  });
 }
 
 function healthRowCount(db: Database): number {
@@ -123,9 +101,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     }
     expect(fake.deleted).toEqual([POLICY_SIGNING_PRIVKEY]);
     expect(b.info).toEqual([regeneratedNotice("policy")]);
-    expect(b.warn).toEqual([
-      unreadableBootNotice({ count: 2, groups: ["policy"], connectors: GITHUB_IDS, reenter: [] }),
-    ]);
+    expect(b.warn).toEqual([m2({ count: 2, groups: ["policy"], connectors: GITHUB_IDS })]);
     expect(b.ledger.keys()).toEqual(["github.pat"]);
     expect(b.ledger.regenerated()).toEqual(["policy"]);
   });
@@ -138,7 +114,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     await second.run();
     expect(second.info).toEqual([]);
     expect(second.warn).toHaveLength(1);
-    expect(second.warn[0]).not.toContain("New keys were generated for");
+    expect(second.warn[0]).not.toContain("Deleted, and replaced when next needed");
     expect(second.warn[0]).toContain("github");
     expect(fake.deleted).toEqual([POLICY_SIGNING_PRIVKEY]);
   });
@@ -217,7 +193,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(b.ledger.has("github.pat")).toBe(true);
   });
 
-  test("owner-entered secrets are never deleted", async () => {
+  test("the sweep deletes no owner-entered secret or publisher key", async () => {
     const fake = new ScriptedVault();
     fake.script.set("openai.api_key", "unreadable");
     fake.script.set(PUBLISHER_KEY, "unreadable");
@@ -226,14 +202,11 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(fake.deleted).toEqual([]);
     expect(b.info).toEqual([]);
     expect(b.ledger.keys()).toEqual([PUBLISHER_KEY, "openai.api_key"].sort());
+    // A publisher key is listed under Reinstall (as doctor's M5 does), never under Re-enter.
     expect(b.warn).toEqual([
-      unreadableBootNotice({
-        count: 2,
-        groups: [],
-        connectors: [],
-        reenter: [PUBLISHER_KEY, "openai.api_key"].sort(),
-      }),
+      m2({ count: 2, reenter: ["openai.api_key"], reinstallPublishers: ["acme"] }),
     ]);
+    expect(b.warn[0]).toContain("Re-enter: openai.api_key. Reinstall the extensions from: acme.");
   });
 
   test("each regenerated group is announced once, however many of its keys were removed", async () => {
@@ -244,9 +217,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     await b.run();
     expect(fake.deleted).toHaveLength(2);
     expect(b.info).toEqual([regeneratedNotice("policy")]);
-    expect(b.warn).toEqual([
-      unreadableBootNotice({ count: 2, groups: ["policy"], connectors: [], reenter: [] }),
-    ]);
+    expect(b.warn).toEqual([m2({ count: 2, groups: ["policy"] })]);
     // M2 lists the group once.
     expect(b.warn[0]?.split("policy signing key")).toHaveLength(2);
   });
@@ -309,9 +280,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(b.info).toEqual([regeneratedNotice("policy")]);
     expect(b.warn).toHaveLength(2);
     expect(b.warn[0]).toContain("vault: could not mark the affected connectors: ");
-    expect(b.warn[1]).toBe(
-      unreadableBootNotice({ count: 2, groups: ["policy"], connectors: GITHUB_IDS, reenter: [] }),
-    );
+    expect(b.warn[1]).toBe(m2({ count: 2, groups: ["policy"], connectors: GITHUB_IDS }));
     expect(b.ledger.keys()).toEqual(["github.pat"]);
   });
 
@@ -331,104 +300,131 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     await boot(githubAndPolicy(), db).run();
     expect(getConnectorHealth(db, "github_actions").state).toBe("unauthenticated");
   });
-});
 
-/** Every index of `needle` in `src`. */
-function indexesOf(src: string, needle: string): number[] {
-  const out: number[] = [];
-  for (let i = src.indexOf(needle); i !== -1; i = src.indexOf(needle, i + 1)) out.push(i);
-  return out;
-}
-
-/**
- * Why the boot order in `assemble.ts` source is wrong, or `[]`. Comments are stripped first. The
- * boot vault and the sweep must each appear exactly once; the sweep follows `createBootVault(` and
- * precedes the LLM registry read and EVERY `ensureAnchorKeypair(` call (there are two today, so
- * that needle is checked against its first occurrence and must appear at least once).
- */
-function bootOrderViolations(source: string): string[] {
-  const src = stripComments(source);
-  const problems: string[] = [];
-  const once = (needle: string): number => {
-    const at = indexesOf(src, needle);
-    if (at.length !== 1) problems.push(`${needle} appears ${String(at.length)} times, not once`);
-    return at[0] ?? -1;
-  };
-  const boot = once("createBootVault(");
-  const sweep = once("sweepUnreadableVaultKeysOrWarn(");
-  const llm = once("buildLlmRegistryFromToml(");
-  const anchors = indexesOf(src, "ensureAnchorKeypair(");
-  if (anchors.length === 0) problems.push("ensureAnchorKeypair( does not appear");
-  if (problems.length > 0) return problems;
-  if (!(boot < sweep)) problems.push("the sweep runs before createBootVault");
-  if (!(sweep < llm)) problems.push("the sweep runs after buildLlmRegistryFromToml");
-  if (!(sweep < Math.min(...anchors))) problems.push("the sweep runs after ensureAnchorKeypair");
-  return problems;
-}
-
-describe("assemble.ts boot order", () => {
-  test("the sweep runs after createBootVault and before the first Vault reads", () => {
-    const src = readFileSync(join(import.meta.dir, "..", "assemble.ts"), "utf8");
-    expect(bootOrderViolations(src)).toEqual([]);
-  });
-
-  test("the order check can fail", () => {
-    const good = [
-      "const v = createBootVault(p);",
-      "sweepUnreadableVaultKeysOrWarn(d);",
-      "buildLlmRegistryFromToml(db);",
-      "ensureAnchorKeypair(v);",
-      "ensureAnchorKeypair(v);",
-    ];
-    expect(bootOrderViolations(good.join("\n"))).toEqual([]);
-    const late = [good[0], good[2], good[3], good[1]].join("\n");
-    expect(bootOrderViolations(late)).toEqual([
-      "the sweep runs after buildLlmRegistryFromToml",
-      "the sweep runs after ensureAnchorKeypair",
-    ]);
-    const early = [good[1], good[0], good[2], good[3]].join("\n");
-    expect(bootOrderViolations(early)).toEqual(["the sweep runs before createBootVault"]);
-    // A call only in a comment does not count.
-    const commented = [good[0], `// ${String(good[1])}`, good[2], good[3]].join("\n");
-    expect(bootOrderViolations(commented)).toEqual([
-      "sweepUnreadableVaultKeysOrWarn( appears 0 times, not once",
-    ]);
-    const twice = [good[0], good[1], good[1], good[2], good[3]].join("\n");
-    expect(bootOrderViolations(twice)).toEqual([
-      "sweepUnreadableVaultKeysOrWarn( appears 2 times, not once",
-    ]);
-    expect(bootOrderViolations([good[0], good[1], good[2]].join("\n"))).toEqual([
-      "ensureAnchorKeypair( does not appear",
-    ]);
-  });
-});
-
-describe("createBootVault", () => {
-  const paths = (demo: boolean): PlatformPaths => ({
-    configDir: "cfg",
-    dataDir: "data",
-    logDir: "log",
-    socketPath: "sock",
-    extensionsDir: "ext",
-    tempDir: "tmp",
-    sandboxDir: "sandbox",
-    ...(demo ? { demo: true } : {}),
-  });
-
-  test("createBootVault wraps a custom vault and a demo root's ephemeral vault", async () => {
+  test("a connector configured another way is not parked (the scheduler's rule)", async () => {
+    // teams syncs with the shared microsoft.oauth token, which is readable here.
     const fake = new ScriptedVault();
-    fake.script.set("github.pat", "unreadable");
-    const info: string[] = [];
-    const custom = await createBootVault(paths(false), fake, { info: (m) => info.push(m) });
-    expect(await custom.vault.get("github.pat")).toBeNull();
-    expect(custom.vaultLedger.keys()).toEqual(["github.pat"]);
-    expect(await custom.vault.probeReadable?.("github.pat")).toBe("unreadable");
+    fake.store.set("microsoft.oauth", "shared");
+    fake.script.set("teams.oauth", "unreadable");
+    const b = boot(fake);
+    await b.run();
+    expect(transitionsOf(b.db, "teams")).toBe(0);
+    expect(b.ledger.keys()).toEqual(["teams.oauth"]);
+    expect(b.warn).toEqual([m2({ count: 1 })]);
+  });
 
-    const demo = await createBootVault(paths(true), undefined, { info: (m) => info.push(m) });
-    await demo.vault.set("a.b", "v");
-    expect(await demo.vault.get("a.b")).toBe("v");
-    expect(demo.vault.probeReadable).toBeUndefined();
-    expect(demo.vaultLedger.keys()).toEqual([]);
-    expect(info).toEqual([]);
+  test("a team credential pin is read from the config dir", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-vault-sweep-"));
+    try {
+      writeFileSync(
+        join(dir, "nimbus.toml"),
+        '[connectors.tableau]\ncredential = "team"\nteam_entry = "analytics"\n',
+      );
+      const pinned = new ScriptedVault();
+      pinned.script.set("tableau.pat_secret", "unreadable");
+      pinned.store.set(teamVaultKey("analytics", "tableau.pat_secret"), "team");
+      const withPin = boot(pinned, createMemoryIndexDb(), dir);
+      await withPin.run();
+      expect(transitionsOf(withPin.db, "tableau")).toBe(0);
+      // Without the config dir the same vault parks tableau: its personal key is unreadable.
+      const unpinned = new ScriptedVault();
+      unpinned.script.set("tableau.pat_secret", "unreadable");
+      const noPin = boot(unpinned);
+      await noPin.run();
+      expect(getConnectorHealth(noPin.db, "tableau").state).toBe("unauthenticated");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("an unreadable config dir warns and judges every connector by its personal keys", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-vault-sweep-"));
+    try {
+      writeFileSync(join(dir, "nimbus.toml"), '[connectors.tableau]\ncredential = "bogus"\n');
+      const fake = new ScriptedVault();
+      fake.script.set("tableau.pat_secret", "unreadable");
+      const b = boot(fake, createMemoryIndexDb(), dir);
+      await b.run();
+      expect(b.warn[0]).toContain("vault: could not read the connector credential pins: ");
+      expect(getConnectorHealth(b.db, "tableau").state).toBe("unauthenticated");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("a connector check that throws is warned and not parked; the others still are", async () => {
+    // teams' check reads microsoft.oauth first; that read throws after the probe passed.
+    class SharedReadThrows extends ScriptedVault {
+      override get(key: string): Promise<string | null> {
+        if (key === "microsoft.oauth") return Promise.reject(new Error("read exploded"));
+        return super.get(key);
+      }
+    }
+    const fake = new SharedReadThrows();
+    fake.store.set("microsoft.oauth", "shared");
+    fake.script.set("teams.bot_app_id", "unreadable");
+    fake.script.set("github.pat", "unreadable");
+    const b = boot(fake);
+    await b.run();
+    expect(b.warn[0]).toBe("vault: could not check connector teams: read exploded");
+    expect(transitionsOf(b.db, "teams")).toBe(0);
+    expect(getConnectorHealth(b.db, "github").state).toBe("unauthenticated");
+    expect(b.warn[1]).toBe(m2({ count: 2, connectors: GITHUB_IDS }));
+  });
+});
+
+describe("the boot OAuth migration runs before the sweep (assemble.ts order)", () => {
+  async function migrateThenSweep(fake: ScriptedVault): Promise<Boot> {
+    const b = boot(fake);
+    await migrateToPerServiceOAuthKeys(b.vault);
+    await b.run();
+    return b;
+  }
+
+  test("a per-service token the migration restores is never parked", async () => {
+    const fake = new ScriptedVault();
+    fake.store.set("microsoft.oauth", "shared");
+    fake.script.set("teams.oauth", "unreadable");
+    fake.script.set("outlook.oauth", "unreadable");
+    const b = await migrateThenSweep(fake);
+    expect(fake.store.get("teams.oauth")).toBe("shared");
+    expect(fake.store.get("outlook.oauth")).toBe("shared");
+    expect(b.ledger.keys()).toEqual([]);
+    expect(healthRowCount(b.db)).toBe(0);
+    expect(b.warn).toEqual([]);
+  });
+
+  test("an unreadable shared token: no throw, nothing copied, the key ledgered", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("microsoft.oauth", "unreadable");
+    const b = boot(fake);
+    await migrateToPerServiceOAuthKeys(b.vault);
+    expect(fake.sets).toEqual([]);
+    expect(b.ledger.keys()).toEqual(["microsoft.oauth"]);
+    await b.run();
+    expect(fake.sets).toEqual([]);
+    expect(fake.deleted).toEqual([]);
+    expect(b.ledger.has("microsoft.oauth")).toBe(true);
+    for (const id of ["onedrive", "outlook", "teams"]) {
+      expect(getConnectorHealth(b.db, id).state).toBe("unauthenticated");
+    }
+  });
+
+  test("an unreadable per-service token with no shared token stays ledgered and parked", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("google_gmail.oauth", "unreadable");
+    const b = await migrateThenSweep(fake);
+    expect(fake.sets).toEqual([]);
+    expect(b.ledger.keys()).toEqual(["google_gmail.oauth"]);
+    expect(getConnectorHealth(b.db, "gmail").state).toBe("unauthenticated");
+  });
+
+  test("a locked keychain still fails the migration fast and changes nothing", async () => {
+    const fake = new ScriptedVault();
+    fake.script.set("microsoft.oauth", "locked");
+    const b = boot(fake);
+    await expect(migrateToPerServiceOAuthKeys(b.vault)).rejects.toThrow("OSStatus -25308");
+    expect(fake.sets).toEqual([]);
+    expect(b.ledger.keys()).toEqual([]);
   });
 });

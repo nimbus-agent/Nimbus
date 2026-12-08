@@ -22,7 +22,7 @@ export function createRecoveringVault(
     ledger.clear(key);
     if (!stored) return;
     const cls = classifyVaultKey(key);
-    // M3 once per group, at the moment the new key really exists (a `get` recorded it after boot).
+    // M3 once per group, when the unreadable item is replaced (a `get` recorded it after the sweep).
     if (cls.kind === "regenerate" && ledger.markRegenerated(cls.group)) {
       log?.info(regeneratedNotice(cls.group));
     }

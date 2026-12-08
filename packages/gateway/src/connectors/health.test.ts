@@ -1,6 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { setGatewayEventBroadcast } from "../ipc/gateway-events.ts";
+import { CredentialUnreadableError, unauthenticatedHealthEvent } from "../sync/configured-probe.ts";
+import { UnauthenticatedError } from "../sync/types.ts";
+import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
 import { createMemoryIndexDb } from "./connector-sync-test-helpers.ts";
 import {
   deleteConnectorHealthRow,
@@ -163,18 +166,22 @@ describe("health reads and housekeeping", () => {
   });
 });
 
-describe("transitionHealth: unauthenticated with a detail (Vault recovery, M4)", () => {
+describe("transitionHealth: unauthenticated with an unreadable credential (Vault recovery, M4)", () => {
+  const D = connectorUnreadableDetail("gh");
+  const UNREADABLE = unauthenticatedHealthEvent(new CredentialUnreadableError("gh"));
+
   function seenEvents(): Array<Record<string, unknown>> {
     const seen: Array<Record<string, unknown>> = [];
     setGatewayEventBroadcast((_method, params) => seen.push(params as Record<string, unknown>));
     return seen;
   }
 
-  test("unauthenticated with detail sets lastError to the detail", () => {
+  test("unauthenticated with an unreadable credential sets lastError to M4", () => {
     const db = fresh();
-    const snap = transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    expect(UNREADABLE as unknown).toEqual({ type: "unauthenticated", credentialUnreadable: D });
+    const snap = transitionHealth(db, "gh", UNREADABLE);
     expect(snap.state).toBe("unauthenticated");
-    expect(snap.lastError).toBe("D");
+    expect(snap.lastError).toBe(D);
     expect(getConnectorHealthHistory(db, "gh")[0]?.reason).toBe(
       "unauthenticated (credential unreadable)",
     );
@@ -188,12 +195,18 @@ describe("transitionHealth: unauthenticated with a detail (Vault recovery, M4)",
     expect(getConnectorHealthHistory(db, "gh")[0]?.reason).toBe("unauthenticated (401/403)");
   });
 
-  test("unauthenticated with detail from a configured = 0 row reads unauthenticated", () => {
+  test("an unreadable credential on a configured = 0 row reads unauthenticated", () => {
     const db = fresh();
     expect(transitionHealth(db, "gh", { type: "not_configured" }).state).toBe("not_configured");
-    const snap = transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    const snap = transitionHealth(db, "gh", UNREADABLE);
     expect(snap.state).toBe("unauthenticated");
-    expect(snap.lastError).toBe("D");
+    expect(snap.lastError).toBe(D);
+  });
+
+  test("a plain UnauthenticatedError maps to the ordinary 401 event", () => {
+    expect(
+      unauthenticatedHealthEvent(new UnauthenticatedError("401", { resumeCursor: "c" })),
+    ).toEqual({ type: "unauthenticated" });
   });
 
   test("an ordinary 401 on a configured = 0 row leaves the configured flag alone (P9)", () => {
@@ -209,13 +222,13 @@ describe("transitionHealth: unauthenticated with a detail (Vault recovery, M4)",
     expect(row?.configured).toBe(0);
   });
 
-  test("the health-changed event carries the detail as degradationReason", () => {
+  test("the health-changed event carries M4 as degradationReason", () => {
     const db = fresh();
     const seen = seenEvents();
-    transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    transitionHealth(db, "gh", UNREADABLE);
     transitionHealth(db, "other", { type: "unauthenticated" });
     expect(seen).toHaveLength(2);
-    expect(seen[0]?.["degradationReason"]).toBe("D");
+    expect(seen[0]?.["degradationReason"]).toBe(D);
     expect(seen[0]?.["reason"]).toBe("unauthenticated (credential unreadable)");
     expect(seen[1]?.["degradationReason"]).toBe("unauthenticated (401/403)");
   });

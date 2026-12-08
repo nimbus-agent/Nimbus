@@ -1,6 +1,16 @@
 import type { Database } from "bun:sqlite";
 
+import {
+  loadNimbusConnectorsFromConfigDir,
+  type TeamCredentialConnector,
+} from "../../config/nimbus-toml-connectors.ts";
 import { transitionHealth } from "../../connectors/health.ts";
+import {
+  CredentialUnreadableError,
+  probeConnectorConfigured,
+  unauthenticatedHealthEvent,
+} from "../../sync/configured-probe.ts";
+import type { SyncContext } from "../../sync/types.ts";
 import { createNimbusVault } from "../../vault/factory.ts";
 import type { NimbusVault, VaultProbe } from "../../vault/nimbus-vault.ts";
 import { createRecoveringVault } from "../../vault/recovering-vault.ts";
@@ -10,11 +20,7 @@ import {
   type UnreadableVaultLedger,
 } from "../../vault/unreadable-ledger.ts";
 import { classifyVaultKey, connectorsForVaultKeys } from "../../vault/vault-key-classes.ts";
-import {
-  connectorUnreadableDetail,
-  regeneratedNotice,
-  unreadableBootNotice,
-} from "../../vault/vault-recovery-messages.ts";
+import { regeneratedNotice, unreadableBootNotice } from "../../vault/vault-recovery-messages.ts";
 import type { PlatformPaths } from "../paths.ts";
 
 /**
@@ -33,9 +39,11 @@ export async function createBootVault(
 
 export interface VaultRecoverySweepDeps {
   vault: NimbusVault;
-  ledger: UnreadableVaultLedger;
+  vaultLedger: UnreadableVaultLedger;
   db: Database;
   logger: { info(msg: string): void; warn(msg: string): void };
+  /** For the `[connectors.<id>]` credential pins; omitted, every connector reads personal. */
+  paths?: Pick<PlatformPaths, "configDir">;
 }
 
 function errorText(err: unknown): string {
@@ -74,20 +82,24 @@ async function probeUnreadableKeys(
   return unreadable;
 }
 
-/** M3 for each group whose items are really gone; `markRegenerated` keeps it once per group. */
+/**
+ * M3 for each group whose items are really gone (M3 says "deleted"; only the policy key is made
+ * again on this start); `markRegenerated` keeps it once per group.
+ */
 function announceRegenerated(
   groups: Iterable<RegenerateGroup>,
-  d: Pick<VaultRecoverySweepDeps, "ledger" | "logger">,
+  d: Pick<VaultRecoverySweepDeps, "vaultLedger" | "logger">,
 ): void {
   for (const group of groups) {
-    if (d.ledger.markRegenerated(group)) d.logger.info(regeneratedNotice(group));
+    if (d.vaultLedger.markRegenerated(group)) d.logger.info(regeneratedNotice(group));
   }
 }
 
 /**
  * Phase 2: delete each unreadable gateway-own (`regenerate`-class) key through `vault.delete`,
  * the I64-guarded path, so a keychain that locked since phase 1 refuses before deleting. The
- * feature's own `ensure*` then generates a new key on first use. Returns the groups removed, in
+ * feature's own `ensure*` then generates a new key when it is next needed: the policy key later
+ * in this boot (`ensureAnchorKeypair`), the others on first use. Returns the groups removed, in
  * order, or `null` when a delete failed: the groups already removed are announced (their items
  * are gone, so the next boot would never see them), the failure is warned, and phase 3 is
  * skipped on purpose — an M2 over a half-finished sweep would name groups not removed.
@@ -115,41 +127,85 @@ async function removeUnreadableGatewayKeys(
   return deletedGroups;
 }
 
+/** The `[connectors.<id>]` credential pin, read the way the scheduler's context reads it. */
+function credentialPinFor(
+  d: Pick<VaultRecoverySweepDeps, "paths" | "logger">,
+): SyncContext["credentialFor"] {
+  const personal = { credential: "personal" as const };
+  if (d.paths === undefined) return () => personal;
+  try {
+    const pins = loadNimbusConnectorsFromConfigDir(d.paths.configDir);
+    return (service) => pins.get(service as TeamCredentialConnector) ?? personal;
+  } catch (err) {
+    // The connectors config reloads (and reports) later in boot; here every pin reads personal.
+    d.logger.warn(`vault: could not read the connector credential pins: ${errorText(err)}`);
+    return () => personal;
+  }
+}
+
 /**
- * Phase 3: ledger each owner-entered key (never deleted: it stays until the owner stores a new
- * value), mark the affected connectors `unauthenticated` with M4, and log one M2.
+ * The connectors to park: each one an unreadable owner key names (`connectorsForVaultKeys`),
+ * kept only when the scheduler's own rule (`probeConnectorConfigured`) finds it unconfigured
+ * BECAUSE of a ledgered key. A connector configured another way (a readable shared OAuth key, an
+ * AWS profile, a team credential pin) is left alone, as its next sync would leave it. The rule
+ * reads the Vault only: no network, no spawned process. Stated bound: no extension run grant is
+ * consulted here (the scheduler passes one), so a bound legacy id is judged by its manifest keys.
  */
-function recordAndAnnounce(
+async function unreadableConnectors(
+  ownerKeys: readonly string[],
+  d: VaultRecoverySweepDeps,
+): Promise<Map<string, CredentialUnreadableError>> {
+  const ctx = { vault: d.vault, vaultLedger: d.vaultLedger, credentialFor: credentialPinFor(d) };
+  const out = new Map<string, CredentialUnreadableError>();
+  for (const id of connectorsForVaultKeys(ownerKeys)) {
+    try {
+      await probeConnectorConfigured(ctx, id);
+    } catch (err) {
+      if (err instanceof CredentialUnreadableError) out.set(id, err);
+      else d.logger.warn(`vault: could not check connector ${id}: ${errorText(err)}`);
+    }
+  }
+  return out;
+}
+
+/**
+ * Phase 3: ledger each owner-entered and publisher key (never deleted: each stays until the owner
+ * stores a new value or reinstalls), mark the connectors that are unconfigured because of them
+ * `unauthenticated` with M4, and log one M2.
+ */
+async function recordAndAnnounce(
   unreadable: readonly string[],
   groups: ReadonlySet<RegenerateGroup>,
   d: VaultRecoverySweepDeps,
-): void {
+): Promise<void> {
   const ownerKeys: string[] = [];
   const reenter: string[] = [];
+  const publishers = new Set<string>();
   for (const key of unreadable) {
-    const kind = classifyVaultKey(key).kind;
-    if (kind !== "owner" && kind !== "reinstall") continue;
-    d.ledger.record(key);
-    if (kind === "owner") ownerKeys.push(key);
+    const cls = classifyVaultKey(key);
+    if (cls.kind === "reinstall") publishers.add(cls.publisherId);
+    if (cls.kind !== "owner" && cls.kind !== "reinstall") continue;
+    d.vaultLedger.record(key);
+    if (cls.kind !== "owner") continue;
+    ownerKeys.push(key);
     if (connectorsForVaultKeys([key]).length === 0) reenter.push(key);
   }
-  const connectors = connectorsForVaultKeys(ownerKeys);
+  const parked = await unreadableConnectors(ownerKeys, d);
   try {
-    for (const id of connectors) {
-      transitionHealth(d.db, id, {
-        type: "unauthenticated",
-        detail: connectorUnreadableDetail(id),
-      });
-    }
+    for (const [id, err] of parked) transitionHealth(d.db, id, unauthenticatedHealthEvent(err));
   } catch (err) {
     // A health write failed: boot goes on, the keys stay ledgered, and M2 below still names them.
     d.logger.warn(`vault: could not mark the affected connectors: ${errorText(err)}`);
   }
-  if (unreadable.length > 0) {
-    d.logger.warn(
-      unreadableBootNotice({ count: unreadable.length, groups: [...groups], connectors, reenter }),
-    );
-  }
+  d.logger.warn(
+    unreadableBootNotice({
+      count: unreadable.length,
+      groups: [...groups],
+      connectors: [...parked.keys()],
+      reenter,
+      reinstallPublishers: [...publishers].sort(),
+    }),
+  );
 }
 
 /**
@@ -164,5 +220,5 @@ export async function sweepUnreadableVaultKeysOrWarn(d: VaultRecoverySweepDeps):
   if (unreadable === null || unreadable.length === 0) return;
   const groups = await removeUnreadableGatewayKeys(unreadable, d);
   if (groups === null) return;
-  recordAndAnnounce(unreadable, groups, d);
+  await recordAndAnnounce(unreadable, groups, d);
 }

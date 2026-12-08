@@ -227,9 +227,18 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
  */
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
-  /** `UnauthenticatedError` only: the text recorded as the connector's `lastError` / `degradationReason`. */
-  readonly detail?: string;
 }
+
+declare const CREDENTIAL_UNREADABLE: unique symbol;
+
+/**
+ * M4 for a connector whose saved credential this build cannot read (macOS Vault recovery). An
+ * `unauthenticated` health event that carries one also sets `sync_state.configured = 1`
+ * (`connectors/health.ts`), so the brand keeps that side effect to ONE producer:
+ * `CredentialUnreadableError` in `sync/configured-probe.ts` (pinned by its test). A connector's own
+ * 401 is a plain `UnauthenticatedError` and cannot carry it.
+ */
+export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
 export class RateLimitError extends Error {
   readonly retryAfter: Date;
@@ -244,12 +253,10 @@ export class RateLimitError extends Error {
 
 export class UnauthenticatedError extends Error {
   readonly resumeCursor: string | undefined;
-  readonly detail: string | undefined;
   constructor(message = "Connector authentication expired or revoked", options?: SyncStopOptions) {
     super(message);
     this.name = "UnauthenticatedError";
     this.resumeCursor = options?.resumeCursor;
-    this.detail = options?.detail;
   }
 }
 
