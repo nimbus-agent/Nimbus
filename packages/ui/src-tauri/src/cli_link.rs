@@ -391,4 +391,4 @@ mod parse_tests;
 
 #[cfg(test)]
 #[path = "cli_link_test_util.rs"]
-mod test_util;
+pub(crate) mod test_util;

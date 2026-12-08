@@ -3,6 +3,9 @@ mod bridge_proof;
 // Phase 9 slice 3d: nothing outside its tests calls this until the first-launch step is wired in.
 #[cfg_attr(not(test), allow(dead_code))]
 mod cli_link;
+// Phase 9 slice 3d: the first-launch step's side effects; nothing calls them until Task 4.
+#[cfg_attr(not(test), allow(dead_code))]
+mod cli_link_exec;
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;

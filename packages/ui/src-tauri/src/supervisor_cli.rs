@@ -146,6 +146,62 @@ pub fn run_bounded_blocking(
     }
 }
 
+/// How long `run_bounded_output_blocking` waits for its reader once the child is gone.
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+
+/// Like `run_bounded_blocking`, but returns the child's stdout as well (stdin and stderr are
+/// null). Stdout is drained on its own thread, so a full pipe never blocks the child. A child
+/// past `limit` is killed and reaped and gives `Err`. The reader is then waited for at most a
+/// short grace: a grandchild that inherited the pipe cannot hold this call open.
+pub fn run_bounded_output_blocking(
+    mut cmd: std::process::Command,
+    limit: Duration,
+) -> Result<(bool, String), String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot run the CLI: {e}"))?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    if let Some(mut out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = out.read_to_end(&mut buf);
+            let _ = tx.send(buf);
+        });
+    }
+    let read = |rx: &std::sync::mpsc::Receiver<Vec<u8>>| {
+        rx.recv_timeout(OUTPUT_GRACE)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default()
+    };
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok((status.success(), read(&rx))),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(BLOCKING_POLL),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = read(&rx);
+                return Err(format!(
+                    "the CLI did not finish within {} s",
+                    limit.as_secs()
+                ));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = read(&rx);
+                return Err(format!("waiting for the CLI failed: {e}"));
+            }
+        }
+    }
+}
+
 /// The last non-empty output line, else the exit status.
 pub fn failure_detail(output: &str, status: &str) -> String {
     output
