@@ -21,6 +21,9 @@ interface Step {
   readonly "timeout-minutes"?: number;
 }
 interface Job {
+  readonly strategy?: {
+    readonly matrix?: { readonly target?: readonly { readonly os?: string }[] };
+  };
   readonly "timeout-minutes"?: number;
   readonly steps?: readonly Step[];
 }
@@ -71,15 +74,19 @@ for (const [jobId, build, identifier, before] of CASES) {
     test("the step runs on both macOS targets only", () => {
       const cond = resign(jobId).if;
       expect(cond).toBe("startsWith(matrix.target.os, 'macos')");
-      // The matrix os values: "macos" and "macos-arm64" match the prefix; linux and windows do not.
-      for (const [os, matches] of [
-        ["macos", true],
-        ["macos-arm64", true],
-        ["linux", false],
-        ["windows", false],
-      ] as const) {
-        expect(os.startsWith("macos")).toBe(matches);
-      }
+      // Evaluate the `if:` prefix test against the job's real matrix os values.
+      const osValues = (release.jobs[jobId]?.strategy?.matrix?.target ?? []).map((t) => t.os);
+      expect(osValues.length).toBeGreaterThan(0);
+      const matched = osValues.filter((os) => os?.startsWith("macos"));
+      expect(matched.length).toBe(2);
+      expect(osValues.filter((os) => !os?.startsWith("macos")).sort()).toEqual([
+        "linux",
+        "windows",
+      ]);
+    });
+
+    test("the job has exactly one ad hoc re-sign step", () => {
+      expect(stepsOf(jobId).filter((s) => s.name === RESIGN).length).toBe(1);
     });
 
     test(`it signs ad hoc with the ${identifier} identifier and asserts Signature=adhoc`, () => {

@@ -43,6 +43,6 @@ test("on macOS the dev build re-signs both binaries right after compiling them",
   expect(resign).toBeLessThan(vec0);
   const block = body.slice(body.lastIndexOf("if (", resign), vec0);
   expect(block).toContain('platform === "darwin"');
-  expect(block).toContain('"dev.nimbus.gateway"');
-  expect(block).toContain('"dev.nimbus.cli"');
+  expect(block).toContain('adhocSignCommand(gatewayPath, "dev.nimbus.gateway")');
+  expect(block).toContain('adhocSignCommand(cliPath, "dev.nimbus.cli")');
 });
