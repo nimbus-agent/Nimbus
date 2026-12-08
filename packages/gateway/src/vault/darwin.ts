@@ -4,14 +4,21 @@ import { join } from "node:path";
 
 import type { PlatformPaths } from "../platform/paths.ts";
 import {
+  deleteKeychainItemGuarded,
+  type KeychainPrimitives,
+  resolveKeychainRefusal,
+} from "./darwin-keychain-ops.ts";
+import {
   describeKeychainFailure,
   ERR_SEC_ITEM_NOT_FOUND,
   ERR_SEC_SUCCESS,
+  isInteractionBlockedStatus,
   type KeychainOp,
 } from "./darwin-keychain-status.ts";
 import { addressAsPointer } from "./ffi-ptr.ts";
 import { compareVaultKeysAlphabetically, validateVaultKeyOrThrow } from "./key-format.ts";
-import type { NimbusVault } from "./nimbus-vault.ts";
+import type { NimbusVault, VaultProbe } from "./nimbus-vault.ts";
+import { VaultItemUnreadableError } from "./vault-errors.ts";
 
 const SERVICE = "dev.nimbus";
 
@@ -71,6 +78,16 @@ const security = dlopen(SECURITY_FRAMEWORK_PATH, {
     args: [FFIType.pointer, FFIType.pointer],
     returns: FFIType.int32_t,
   },
+  /** The keychain an item lives in; the copied ref must be `CFRelease`d. */
+  SecKeychainItemCopyKeychain: {
+    args: [FFIType.pointer, FFIType.pointer],
+    returns: FFIType.int32_t,
+  },
+  /** A keychain's status bits (`SecKeychainStatus`, a UInt32). */
+  SecKeychainGetStatus: {
+    args: [FFIType.pointer, FFIType.pointer],
+    returns: FFIType.int32_t,
+  },
 });
 
 const coreFoundation = dlopen(
@@ -119,6 +136,88 @@ function denyKeychainUserInteraction(): void {
 }
 
 denyKeychainUserInteraction();
+
+/**
+ * Attributes-only find: null password length and data, so the keychain never hands back the
+ * secret. It succeeds on an item another build owns, and even in a locked keychain (probe 2c, 4d).
+ */
+function keychainFindItemRef(key: string): { status: number; itemRef: bigint } {
+  const svcBuf = Buffer.from(SERVICE);
+  const keyBuf = Buffer.from(key, "utf8");
+  const itemRefBuf = Buffer.alloc(8);
+  const status = security.symbols.SecKeychainFindGenericPassword(
+    null,
+    svcBuf.length,
+    ptr(svcBuf),
+    keyBuf.length,
+    ptr(keyBuf),
+    null,
+    null,
+    ptr(itemRefBuf),
+  );
+  // `Buffer.alloc` zero-fills, so a call that writes no ref leaves 0n; the caller releases the rest.
+  return { status, itemRef: itemRefBuf.readBigUInt64LE(0) };
+}
+
+/**
+ * Whether the item's OWN keychain reports `kSecUnlockStateStatus` (bit 1; the probe saw 2 locked,
+ * 7 unlocked). `undefined` when unknown: a zero ref, a failed call or a throw.
+ */
+function keychainItemUnlocked(itemRef: bigint): boolean | undefined {
+  if (itemRef === 0n) return undefined;
+  const keychainBuf = Buffer.alloc(8);
+  let keychainRef = 0n;
+  try {
+    const copied = security.symbols.SecKeychainItemCopyKeychain(
+      addressAsPointer(itemRef),
+      ptr(keychainBuf),
+    );
+    if (copied !== ERR_SEC_SUCCESS) return undefined;
+    keychainRef = keychainBuf.readBigUInt64LE(0);
+    if (keychainRef === 0n) return undefined;
+    const statusBuf = Buffer.alloc(4);
+    const got = security.symbols.SecKeychainGetStatus(
+      addressAsPointer(keychainRef),
+      ptr(statusBuf),
+    );
+    if (got !== ERR_SEC_SUCCESS) return undefined;
+    const bits = statusBuf.readUInt32LE(0);
+    return (bits & 1) === 1;
+  } catch {
+    return undefined;
+  } finally {
+    if (keychainRef !== 0n) {
+      try {
+        coreFoundation.symbols.CFRelease(addressAsPointer(keychainRef));
+      } catch {
+        /* best-effort */
+      }
+    }
+  }
+}
+
+/** The ONLY `SecKeychainItemDelete` call: reached only through `deleteKeychainItemGuarded` (I64). */
+function keychainDeleteItem(itemRef: bigint): number {
+  return security.symbols.SecKeychainItemDelete(addressAsPointer(itemRef));
+}
+
+/** Best-effort `CFRelease`; a no-op on `0n`, because `CFRelease(NULL)` crashes the process. */
+function releaseKeychainRef(ref: bigint): void {
+  if (ref === 0n) return;
+  try {
+    coreFoundation.symbols.CFRelease(addressAsPointer(ref));
+  } catch {
+    /* best-effort */
+  }
+}
+
+/** The real FFI binding of the keychain primitives; the decisions live in `darwin-keychain-ops.ts`. */
+export const DARWIN_KEYCHAIN_PRIMITIVES: KeychainPrimitives = {
+  findItemRef: keychainFindItemRef,
+  itemKeychainUnlocked: keychainItemUnlocked,
+  deleteItem: keychainDeleteItem,
+  release: releaseKeychainRef,
+};
 
 export class DarwinKeychainVault implements NimbusVault {
   private readonly vaultDir: string;
@@ -169,34 +268,6 @@ export class DarwinKeychainVault implements NimbusVault {
       keys.push(key);
     }
     await this.writeIndex(keys);
-  }
-
-  private freePasswordDataIfPresent(pwdLen: number, pwdPtr: bigint): void {
-    if (pwdLen > 0 && pwdPtr !== 0n) {
-      security.symbols.SecKeychainItemFreeContent(null, addressAsPointer(pwdPtr));
-    }
-  }
-
-  private deleteKeychainItemAndRelease(itemRef: bigint, op: KeychainOp): void {
-    if (itemRef === 0n) {
-      return;
-    }
-    const delStatus = security.symbols.SecKeychainItemDelete(addressAsPointer(itemRef));
-    if (delStatus !== ERR_SEC_SUCCESS) {
-      throw new Error(describeKeychainFailure(op, delStatus));
-    }
-    coreFoundation.symbols.CFRelease(addressAsPointer(itemRef));
-  }
-
-  private bestEffortReleaseItemRef(itemRef: bigint): void {
-    if (itemRef === 0n) {
-      return;
-    }
-    try {
-      coreFoundation.symbols.CFRelease(addressAsPointer(itemRef));
-    } catch {
-      /* best-effort */
-    }
   }
 
   private readPlainPasswordFromKeychainPointer(pwdLen: number, pwdPtr: bigint): string {
@@ -263,32 +334,11 @@ export class DarwinKeychainVault implements NimbusVault {
     }
   }
 
-  private isSecItemNotFoundStatus(status: number): boolean {
-    return status === ERR_SEC_ITEM_NOT_FOUND;
-  }
-
-  private throwIfDeleteLookupFailed(status: number, op: KeychainOp): void {
-    if (status !== ERR_SEC_SUCCESS) {
-      throw new Error(describeKeychainFailure(op, status));
-    }
-  }
-
-  private performKeychainDeleteAfterSuccessfulLookup(
-    pwdLen: number,
-    pwdPtr: bigint,
-    itemRef: bigint,
-    op: KeychainOp,
-  ): void {
-    try {
-      this.freePasswordDataIfPresent(pwdLen, pwdPtr);
-      this.deleteKeychainItemAndRelease(itemRef, op);
-    } catch (err) {
-      this.bestEffortReleaseItemRef(itemRef);
-      throw err;
-    }
-  }
-
   /**
+   * The ONLY delete path (`set()` and `delete()` both come here). An attributes-only lookup, so an
+   * item another build owns can still be replaced, and the delete is refused unless the item's
+   * keychain is known unlocked (I64, `deleteKeychainItemGuarded`).
+   *
    * `op` is the caller's operation, not necessarily "delete": `set()` clears any
    * existing item first, so a keychain that refuses this lookup must report the
    * failure as a failed *store*. Reporting "delete failed" during `nimbus init`
@@ -299,18 +349,7 @@ export class DarwinKeychainVault implements NimbusVault {
    * did.
    */
   private deleteKeychainOnly(key: string, op: KeychainOp): void {
-    const { status, passwordLengthBuf, passwordDataOutBuf, itemRefBuf } =
-      this.keychainFindGenericPassword(key);
-
-    if (this.isSecItemNotFoundStatus(status)) {
-      return;
-    }
-    this.throwIfDeleteLookupFailed(status, op);
-
-    const pwdLen = passwordLengthBuf.readUInt32LE(0);
-    const pwdPtr = passwordDataOutBuf.readBigUInt64LE(0);
-    const itemRef = itemRefBuf.readBigUInt64LE(0);
-    this.performKeychainDeleteAfterSuccessfulLookup(pwdLen, pwdPtr, itemRef, op);
+    deleteKeychainItemGuarded(DARWIN_KEYCHAIN_PRIMITIVES, key, op);
   }
 
   async set(key: string, value: string): Promise<void> {
@@ -349,6 +388,14 @@ export class DarwinKeychainVault implements NimbusVault {
         return null;
       }
       if (status !== ERR_SEC_SUCCESS) {
+        // A refusal of an item whose keychain is known unlocked: another build owns it. A locked
+        // (or unknown) keychain keeps the #932 fail-fast text unchanged.
+        if (
+          isInteractionBlockedStatus(status) &&
+          resolveKeychainRefusal(DARWIN_KEYCHAIN_PRIMITIVES, key, status) === "foreign"
+        ) {
+          throw new VaultItemUnreadableError(key);
+        }
         throw new Error(describeKeychainFailure("read", status));
       }
 
@@ -366,6 +413,35 @@ export class DarwinKeychainVault implements NimbusVault {
       }
 
       return plain;
+    });
+  }
+
+  /**
+   * What `get(key)` would give, without its value: a successful data find frees the bytes at
+   * once, never building a JS string, so a boot sweep can classify every key with no secret in
+   * the JS heap.
+   */
+  probeReadable(key: string): Promise<VaultProbe> {
+    return Promise.try((): VaultProbe => {
+      validateVaultKeyOrThrow(key);
+      const { status, passwordDataOutBuf, itemRefBuf } = this.keychainFindGenericPassword(key);
+      if (status === ERR_SEC_SUCCESS) {
+        const pwdPtr = passwordDataOutBuf.readBigUInt64LE(0);
+        const itemRef = itemRefBuf.readBigUInt64LE(0);
+        try {
+          this.releaseFindGenericPasswordOutputs(pwdPtr, itemRef);
+        } catch (err) {
+          this.bestEffortReleaseFindGenericPasswordOutputs(pwdPtr, itemRef);
+          throw err;
+        }
+        return "readable";
+      }
+      if (status === ERR_SEC_ITEM_NOT_FOUND) return "absent";
+      if (isInteractionBlockedStatus(status)) {
+        const refusal = resolveKeychainRefusal(DARWIN_KEYCHAIN_PRIMITIVES, key, status);
+        return refusal === "foreign" ? "unreadable" : "locked";
+      }
+      throw new Error(describeKeychainFailure("read", status));
     });
   }
 
