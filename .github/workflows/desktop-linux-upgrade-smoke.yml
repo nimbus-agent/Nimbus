@@ -157,6 +157,7 @@ jobs:
           if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
           requires="$(rpm -qp --requires "$RPM")"
           if ! grep -qx 'bubblewrap' <<<"$requires"; then echo "::error::the rpm does not require bubblewrap"; exit 1; fi
+          set -x
           work="$(mktemp -d)"
           appimage="$(realpath "$APPIMAGE")"
           chmod +x "$appimage"
