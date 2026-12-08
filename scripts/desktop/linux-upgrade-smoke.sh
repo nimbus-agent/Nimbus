@@ -332,9 +332,11 @@ ok "nimbus update reads the channel through the wrapper: $want_hint"
 [ -f "$SENTINEL" ] || fail "the data sentinel is gone after the desktop install"
 ok "the data sentinel survived"
 if [ "$MODE" = "deb" ]; then
+  # apt runs dpkg on a pty (Dpkg::Use-Pty), so maintainer-script lines end in \r\n: the
+  # whole-line matches below drop the \r first.
   left="$(pids_of_exe "$HEADLESS_GATEWAY")"
   [ -z "$left" ] || fail "the headless gateway still runs after the desktop install (pids $left)"
-  grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"$install_out" || fail "the desktop install did not report stopping the $HEADLESS_N headless gateway process(es)"
+  grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"${install_out//$'\r'/}" || fail "the desktop install did not report stopping the $HEADLESS_N headless gateway process(es)"
   ok "the headless gateway was stopped"
   out="$(nimbus doctor 2>&1)" || true
   grep -qF "[ok] Sandbox: the network forwarder can start here." <<<"$out" || { show "nimbus doctor" "$out"; fail "nimbus doctor could not start the network forwarder after the upgrade"; }
@@ -396,7 +398,7 @@ ok "the data sentinel survived"
 if [ "$MODE" = "deb" ]; then
   left="$(pids_of_exe "$DESKTOP_GATEWAY")"
   [ -z "$left" ] || fail "the desktop gateway still runs after removing nimbus (pids $left)"
-  grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"$out" || fail "removing nimbus did not report stopping the $GATEWAY_N desktop gateway process(es)"
+  grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"${out//$'\r'/}" || fail "removing nimbus did not report stopping the $GATEWAY_N desktop gateway process(es)"
   ok "the desktop gateway was stopped"
   if [ "$HAD_PROFILE" = "true" ]; then
     [ ! -e "$PROFILE" ] || fail "$PROFILE is still there after removing nimbus"

@@ -187,12 +187,14 @@ describe("linux-upgrade-smoke.sh, statically", () => {
       '"A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};"',
     );
     expect(packaging).toContain("Stopped $nimbus_n running Nimbus process(es) from $nimbus_exe.");
-    // The stop lines are matched whole, with the count recorded when each gateway started.
+    // The stop lines are matched whole, with the count recorded when each gateway started, after
+    // dropping the \r that apt's dpkg pty puts on every maintainer-script line.
+    const noCr = "//$'\\r'/}";
     expect(scriptText).toContain(
-      'grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"$install_out"',
+      `grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"\${install_out${noCr}"`,
     );
     expect(scriptText).toContain(
-      'grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"$out"',
+      `grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"\${out${noCr}"`,
     );
   });
 
