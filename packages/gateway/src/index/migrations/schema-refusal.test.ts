@@ -113,7 +113,9 @@ describe("a newer index gets no schema, data or journal-mode change", () => {
   test("openGatewaySqlite refuses before converting the journal mode", () => {
     const path = join(dir, "nimbus.db");
     makeNewerIndex(path, LocalIndex.SCHEMA_VERSION + 1);
-    const err = caughtOf(() => openGatewaySqlite(dir, []));
+    const sidecarStops: Array<() => void> = [];
+    const err = caughtOf(() => openGatewaySqlite(dir, sidecarStops));
+    for (const stop of sidecarStops) stop();
     expect(err).toBeInstanceOf(IndexSchemaNewerError);
     const after = inspect(path);
     expect(after.journal).toBe("delete");
@@ -162,7 +164,17 @@ describe("a WAL-mode newer index with a leftover -wal", () => {
   }
 
   for (const [name, open] of [
-    ["openGatewaySqlite", (d: string) => openGatewaySqlite(d, [])],
+    [
+      "openGatewaySqlite",
+      (d: string) => {
+        const sidecarStops: Array<() => void> = [];
+        try {
+          openGatewaySqlite(d, sidecarStops);
+        } finally {
+          for (const stop of sidecarStops) stop();
+        }
+      },
+    ],
     ["setupDb", (d: string) => setupDb(join(d, "nimbus.db"))],
     [
       "refuseNewerIndexFile",
@@ -263,8 +275,14 @@ describe("a rollback-journal index with a hot journal (a crash mid-write)", () =
     [
       "openGatewaySqlite",
       (d: string) => {
-        const { db } = openGatewaySqlite(d, []);
-        db.close();
+        const sidecarStops: Array<() => void> = [];
+        let opened: ReturnType<typeof openGatewaySqlite> | undefined;
+        try {
+          opened = openGatewaySqlite(d, sidecarStops);
+        } finally {
+          for (const stop of sidecarStops) stop();
+          opened?.db.close();
+        }
       },
       (d: string) => d,
     ],
