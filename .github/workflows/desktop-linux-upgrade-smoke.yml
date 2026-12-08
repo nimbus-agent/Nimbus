@@ -1,0 +1,207 @@
+name: Desktop Linux upgrade smoke
+
+# Phase 9 slice 3c: proves on a disposable runner that the desktop .deb and .rpm built from THIS
+# ref upgrade a `nimbus-headless` install (the latest release's packages), stop its running
+# gateway, keep the sandbox working, refuse a newer headless install, and that removing the
+# desktop package cleans up. The deb runs on the ubuntu-24.04 runner itself (AppArmor and the
+# userns restriction live in the host kernel); the rpm runs in a fedora:42 container. The steps
+# and assertions live in scripts/desktop/linux-upgrade-smoke.sh.
+#
+# release-desktop.yml checks out refs/tags/<tag>, so it can never test a branch; this workflow
+# checks out the triggering ref and stages the branch's own binaries (`desktop:stage -- --dev`),
+# because the latest release predates the CLI's channel-marker reading. The staged CLI's version is
+# therefore the root package.json's. It also builds the AppImage, so each format's channel marker
+# is checked before a release depends on it.
+#
+# Not a required check: it installs real software on the runner and takes a full Tauri build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/ui/src-tauri/tauri.linux.conf.json"
+      - "packages/ui/src-tauri/tauri.conf.json"
+      - "scripts/desktop/stage-desktop-sidecars.ts"
+      - "scripts/desktop/linux-packaging.ts"
+      - "scripts/desktop/linux-upgrade-smoke.sh"
+      - "scripts/package-linux-installers.ts"
+      - "scripts/release/rpm-spec.ts"
+      - "packages/cli/src/commands/doctor-bwrap.ts"
+      - ".github/actions/setup-rust-tauri/**"
+      - ".github/workflows/desktop-linux-upgrade-smoke.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  upgrade-smoke:
+    name: Linux desktop packages upgrade over a headless install
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    env:
+      TRIPLE: x86_64-unknown-linux-gnu
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Setup Rust + Tauri
+        uses: ./.github/actions/setup-rust-tauri
+        with:
+          run-checks: "false"
+          # Restore only, as in release-desktop.yml: a release-profile target/ must not be saved
+          # into the cache key ci-rust and pr-quality-rust share.
+          cache-save: "false"
+
+      - name: Check the host triple
+        run: |
+          set -euo pipefail
+          host="$(rustc --print host-tuple)"
+          if [ "$host" != "$TRIPLE" ]; then
+            echo "::error::runner host triple is $host, this job builds $TRIPLE"
+            exit 1
+          fi
+
+      # AppImage bundling needs patchelf and file; rpm builds the fake headless rpm and reads the
+      # built ones; rpm2cpio + cpio unpack the rpm. dbus-x11, gnome-keyring and libsecret-tools
+      # are scripts/linux/linux-dbus-tests.sh's session bus and keyring, which `nimbus start` needs.
+      - name: Install Linux packaging and session tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y patchelf file xdg-utils rpm rpm2cpio cpio dbus-x11 gnome-keyring libsecret-tools
+
+      - name: Resolve the latest release and download its headless packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if ! [[ "$TAG" =~ $re ]]; then
+            echo "::error::the latest release tag '$TAG' is not vMAJOR.MINOR.PATCH[-pre]"
+            exit 1
+          fi
+          VERSION="${TAG#v}"
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless_${VERSION}_amd64.deb" --pattern "nimbus-headless-${VERSION}-x86_64.rpm" --dir dist/smoke-headless
+          ls -la dist/smoke-headless
+
+      - name: Stage the desktop sidecars (this branch's binaries)
+        run: bun run desktop:stage -- --dev
+
+      - name: Verify the staged layout
+        run: bun run desktop:stage -- --verify
+
+      # setup-rust-tauri restores target/ from cache; an earlier run's packages must not be the
+      # ones this job tests.
+      - name: Clear stale bundles
+        run: rm -rf "packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+
+      # NO_STRIP: linuxdeploy strips every ELF it puts in the AppImage, which would cut off the
+      # Bun-compiled gateway's and CLI's appended program (as in release-desktop.yml).
+      - name: Build the desktop deb, rpm and AppImage
+        working-directory: packages/ui
+        env:
+          NO_STRIP: "true"
+        run: bunx tauri build --bundles deb,rpm,appimage --target "$TRIPLE" --config src-tauri/binaries/linux/packages.conf.json
+
+      - name: Check the packages' names, relations and channel markers
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          want() {
+            if [ "$2" != "$3" ]; then echo "::error::$1 is '$2', expected '$3'"; exit 1; fi
+            echo "ok: $1 = '$3'"
+          }
+          OVERLAY=packages/ui/src-tauri/binaries/linux/packages.conf.json
+          DEB="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/deb/*.deb)"
+          RPM="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/rpm/*.rpm)"
+          APPIMAGE="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/appimage/*.AppImage)"
+          dpkg-deb -f "$DEB"
+          want "deb Package" "$(dpkg-deb -f "$DEB" Package)" nimbus
+          for field in Conflicts Replaces Provides; do
+            key="$(tr '[:upper:]' '[:lower:]' <<<"$field")"
+            want "deb $field" "$(dpkg-deb -f "$DEB" "$field")" "$(jq -r --arg k "$key" '.bundle.linux.deb[$k] | join(", ")' "$OVERLAY")"
+          done
+          case ", $(dpkg-deb -f "$DEB" Depends)," in
+            *", bubblewrap,"*) echo "ok: deb Depends has bubblewrap" ;;
+            *) echo "::error::the deb's Depends lacks bubblewrap"; exit 1 ;;
+          esac
+          want "rpm Name" "$(rpm -qp --qf '%{NAME}' "$RPM")" nimbus
+          want "rpm Obsoletes" "$(rpm -qp --obsoletes "$RPM" | sed 's/[[:space:]]*$//')" nimbus-headless
+          provides="$(rpm -qp --provides "$RPM")"
+          echo "rpm Provides:"; echo "$provides"
+          if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
+          requires="$(rpm -qp --requires "$RPM")"
+          if ! grep -qx 'bubblewrap' <<<"$requires"; then echo "::error::the rpm does not require bubblewrap"; exit 1; fi
+          work="$(mktemp -d)"
+          appimage="$(realpath "$APPIMAGE")"
+          chmod +x "$appimage"
+          mkdir -p "$work/appimage" "$work/deb" "$work/rpm"
+          (cd "$work/appimage" && "$appimage" --appimage-extract >/dev/null)
+          dpkg-deb -x "$DEB" "$work/deb"
+          rpm2cpio "$RPM" | (cd "$work/rpm" && cpio -idm --quiet)
+          for pair in "appimage/squashfs-root:desktop" "deb:apt" "rpm:yum"; do
+            marker="$work/${pair%%:*}/usr/lib/Nimbus/nimbus-channel"
+            want "${pair%%:*} channel marker" "$(cat "$marker" 2>/dev/null || true)" "${pair##*:}"
+          done
+
+      - name: Build the newer fake headless packages (99.0.0)
+        run: bash scripts/desktop/linux-upgrade-smoke.sh fake-headless --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+
+      - name: Run the deb upgrade smoke (this runner)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          DESKTOP_DEB="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/deb/*.deb)"
+          HEADLESS_DEB="$(one dist/smoke-headless/nimbus-headless_*_amd64.deb)"
+          FAKE_DEB="$(one dist/smoke-fake-headless/nimbus-headless_99.0.0_amd64.deb)"
+          VERSION="$(jq -r .version packages/ui/src-tauri/tauri.conf.json)"
+          CLI_VERSION="$(jq -r .version package.json)"
+          bash scripts/ci/run-with-optional-dbus.sh bash scripts/desktop/linux-upgrade-smoke.sh deb --desktop "$DESKTOP_DEB" --headless "$HEADLESS_DEB" --fake-newer "$FAKE_DEB" --version "$VERSION" --cli-version "$CLI_VERSION"
+
+      # The container sees only the workspace mount, so every package path is workspace-relative.
+      # fake-headless already ran on the runner: the container needs no Bun.
+      - name: Run the rpm upgrade smoke (fedora:42)
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          DESKTOP_RPM="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/rpm/*.rpm)"
+          HEADLESS_RPM="$(one dist/smoke-headless/nimbus-headless-*-x86_64.rpm)"
+          FAKE_RPM="$(one dist/smoke-fake-headless/nimbus-headless-99.0.0-x86_64.rpm)"
+          VERSION="$(jq -r .version packages/ui/src-tauri/tauri.conf.json)"
+          CLI_VERSION="$(jq -r .version package.json)"
+          docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42 \
+            bash -c 'dnf install -y findutils procps-ng coreutils && exec bash scripts/desktop/linux-upgrade-smoke.sh rpm "$@"' _ \
+            --desktop "$DESKTOP_RPM" --headless "$HEADLESS_RPM" --fake-newer "$FAKE_RPM" --version "$VERSION" --cli-version "$CLI_VERSION"

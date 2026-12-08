@@ -77,7 +77,9 @@ jobs:
     name: Build desktop — ${{ matrix.target.artifact_target }}
     needs: resolve-tag
     runs-on: ${{ matrix.target.runner }}
-    timeout-minutes: 60
+    # 90: the Linux leg also builds the fake-headless rpm (zstd 19), pulls fedora:42 and installs
+    # the WebKit/GTK dependencies twice for the upgrade smoke (Phase 9 slice 3c).
+    timeout-minutes: 90
     permissions:
       contents: read
       # download-artifact from the upstream Release run (another run's artifacts).
@@ -145,9 +147,13 @@ jobs:
 
       # AppImage bundling (linuxdeploy) needs patchelf and file; rpm2cpio + cpio unpack the .rpm for
       # the byte-for-byte check below. setup-rust-tauri installs only what compiling the crate needs.
+      # rpm builds the upgrade smoke's fake headless rpm and reads the built one; dbus-x11,
+      # gnome-keyring and libsecret-tools give the smoke's `nimbus start` a session bus and keyring.
       - name: Install Linux bundling tools
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y patchelf file xdg-utils rpm2cpio cpio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf file xdg-utils rpm rpm2cpio cpio dbus-x11 gnome-keyring libsecret-tools
 
       # workflow_run: the Release run's own artifacts. Each lands in dist/<artifact name>/, as in
       # release.yml's publish-release: the gateway artifact holds the gateway binary and its
@@ -227,11 +233,23 @@ jobs:
 
       # NO_STRIP: linuxdeploy strips every ELF it puts in the AppImage, and the gateway and CLI are
       # Bun-compiled binaries whose program is appended to the ELF — stripping would cut it off.
+      # Linux (Phase 9 slice 3c): the staged overlay carries the deb's versioned Conflicts/Replaces/
+      # Provides on nimbus-headless. A tag cut before 3c has no overlay and builds as before.
       - name: Build the desktop app
         working-directory: packages/ui
         env:
           NO_STRIP: "true"
-        run: bunx tauri build --target "$TRIPLE"
+        run: |
+          set -euo pipefail
+          config=()
+          case "$RUNNER_OS" in
+            Linux)
+              if [ -f src-tauri/binaries/linux/packages.conf.json ]; then
+                config=(--config src-tauri/binaries/linux/packages.conf.json)
+              fi
+              ;;
+          esac
+          bunx tauri build --target "$TRIPLE" ${config[@]+"${config[@]}"}
 
       # A Bun-compiled binary carries its program after the ELF/Mach-O/PE image, so any strip,
       # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
@@ -275,6 +293,31 @@ jobs:
               for root in "$work/appimage/squashfs-root" "$work/deb" "$work/rpm"; do
                 for stem in $stems; do compare "$root/usr/bin/$stem" "$stem"; done
               done
+              # Phase 9 slice 3c: each format's own channel marker, and the deb/rpm relations to
+              # nimbus-headless. A tag cut before 3c has no overlay and ships `desktop` in all three.
+              if [ -f "$STAGED/linux/packages.conf.json" ]; then
+                want() {
+                  if [ "$2" != "$3" ]; then echo "::error::$1 is '$2', expected '$3'"; exit 1; fi
+                  echo "ok: $1 = '$3'"
+                }
+                for pair in "appimage/squashfs-root:desktop" "deb:apt" "rpm:yum"; do
+                  marker="$work/${pair%%:*}/usr/lib/Nimbus/nimbus-channel"
+                  want "${pair%%:*} channel marker" "$(cat "$marker" 2>/dev/null || true)" "${pair##*:}"
+                done
+                want "deb Package" "$(dpkg-deb -f "${debs[0]}" Package)" nimbus
+                for field in Conflicts Replaces Provides; do
+                  key="$(tr '[:upper:]' '[:lower:]' <<<"$field")"
+                  want "deb $field" "$(dpkg-deb -f "${debs[0]}" "$field")" "$(jq -r --arg k "$key" '.bundle.linux.deb[$k] | join(", ")' "$STAGED/linux/packages.conf.json")"
+                done
+                case ", $(dpkg-deb -f "${debs[0]}" Depends)," in
+                  *", bubblewrap,"*) echo "ok: deb Depends has bubblewrap" ;;
+                  *) echo "::error::the deb's Depends lacks bubblewrap"; exit 1 ;;
+                esac
+                want "rpm Name" "$(rpm -qp --qf '%{NAME}' "${rpms[0]}")" nimbus
+                want "rpm Obsoletes" "$(rpm -qp --obsoletes "${rpms[0]}" | sed 's/[[:space:]]*$//')" nimbus-headless
+                provides="$(rpm -qp --provides "${rpms[0]}")"
+                if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
+              fi
               ;;
             macOS)
               apps=("$BUNDLE"/macos/*.app)
@@ -312,6 +355,40 @@ jobs:
           $desktopVersion = (Get-Content -Raw packages/ui/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           ./scripts/desktop/windows-upgrade-smoke.ps1 -Setup $exes[0].FullName -Version $desktopVersion -ExpectedCliVersion ($env:TAG -replace '^v', '') -Tag $env:TAG
           if ($LASTEXITCODE -ne 0) { throw "windows-upgrade-smoke.ps1 exited $LASTEXITCODE" }
+
+      # Phase 9 slice 3c: on this disposable runner, the deb just built upgrades THIS tag's
+      # nimbus-headless deb (never a newer one on a rebuild of an older tag), stops its running
+      # gateway, keeps the sandbox working, refuses a newer headless package, and removing it cleans
+      # up; the rpm does the same in a fedora:42 container, without the gateway and sandbox steps.
+      # The staged CLI is this tag's, so the expected CLI version is the tag's. Every package path
+      # is under the workspace, the only directory the container sees. A rebuild of a tag cut
+      # before 3c has no smoke script, so the step is skipped there.
+      - name: Prove the upgrade over a headless install (Linux)
+        if: runner.os == 'Linux' && hashFiles('scripts/desktop/linux-upgrade-smoke.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          VERSION="$(jq -r .version packages/ui/src-tauri/tauri.conf.json)"
+          CLI_VERSION="${TAG#v}"
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless_*_amd64.deb" --pattern "nimbus-headless-*-x86_64.rpm" --dir dist/smoke-headless
+          bash scripts/desktop/linux-upgrade-smoke.sh fake-headless --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+          DESKTOP_DEB="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/deb/*.deb)"
+          HEADLESS_DEB="$(one dist/smoke-headless/nimbus-headless_*_amd64.deb)"
+          FAKE_DEB="$(one dist/smoke-fake-headless/nimbus-headless_99.0.0_amd64.deb)"
+          bash scripts/ci/run-with-optional-dbus.sh bash scripts/desktop/linux-upgrade-smoke.sh deb --desktop "$DESKTOP_DEB" --headless "$HEADLESS_DEB" --fake-newer "$FAKE_DEB" --version "$VERSION" --cli-version "$CLI_VERSION"
+          DESKTOP_RPM="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/rpm/*.rpm)"
+          HEADLESS_RPM="$(one dist/smoke-headless/nimbus-headless-*-x86_64.rpm)"
+          FAKE_RPM="$(one dist/smoke-fake-headless/nimbus-headless-99.0.0-x86_64.rpm)"
+          docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42 \
+            bash -c 'dnf install -y findutils procps-ng coreutils && exec bash scripts/desktop/linux-upgrade-smoke.sh rpm "$@"' _ \
+            --desktop "$DESKTOP_RPM" --headless "$HEADLESS_RPM" --fake-newer "$FAKE_RPM" --version "$VERSION" --cli-version "$CLI_VERSION"
 
       - name: Sign the Linux bundles (GPG)
         if: runner.os == 'Linux'

@@ -1,0 +1,355 @@
+// biome-ignore-all lint/suspicious/noTemplateCurlyInString: these strings are GitHub Actions `${{ }}` expressions and shell `${VAR}` text read from the workflow and the script, not JS templates.
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { load as loadYaml } from "js-yaml";
+
+import { jobsWithoutTimeout } from "../audit/workflow-lint.ts";
+
+/**
+ * `scripts/desktop/linux-upgrade-smoke.sh` installs and removes the real `nimbus-headless` and
+ * desktop packages, starts gateways and lets the package scripts signal them, so it must only ever
+ * run on a disposable GitHub Actions Linux runner (Phase 9 slice 3c). These tests run ONLY its
+ * guard, always with at least one of GITHUB_ACTIONS / RUNNER_OS unset or refusing, and with package
+ * paths that do not exist, so a broken guard would still stop at argument validation before any
+ * side effect. The rest is pinned statically: the script's shape and the PR workflow that runs it.
+ */
+
+setDefaultTimeout(30_000);
+
+const REPO = join(import.meta.dir, "..", "..");
+const SCRIPT = join(import.meta.dir, "linux-upgrade-smoke.sh");
+const scriptText = existsSync(SCRIPT) ? readFileSync(SCRIPT, "utf8") : "";
+const WORKFLOWS = join(REPO, ".github", "workflows");
+const GUARD_MESSAGE =
+  "linux-upgrade-smoke.sh runs only on a disposable GitHub Actions Linux runner (GITHUB_ACTIONS=true and RUNNER_OS=Linux)";
+
+const bash = Bun.which("bash");
+const scratch = mkdtempSync(join(tmpdir(), "nimbus-linux-upgrade-smoke-test-"));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+async function runGuarded(
+  githubActions: string | undefined,
+  runnerOs: string | undefined,
+): Promise<{ code: number; out: string }> {
+  const env: Record<string, string | undefined> = { ...process.env };
+  delete env["GITHUB_ACTIONS"];
+  delete env["RUNNER_OS"];
+  if (githubActions !== undefined) env["GITHUB_ACTIONS"] = githubActions;
+  if (runnerOs !== undefined) env["RUNNER_OS"] = runnerOs;
+  const missing = (name: string): string => join(scratch, "does-not-exist", name);
+  const proc = Bun.spawn(
+    [
+      bash ?? "bash",
+      SCRIPT,
+      "deb",
+      "--desktop",
+      missing("Nimbus_0.0.1_amd64.deb"),
+      "--headless",
+      missing("nimbus-headless_0.0.1_amd64.deb"),
+      "--fake-newer",
+      missing("nimbus-headless_99.0.0_amd64.deb"),
+      "--version",
+      "0.0.1",
+      "--cli-version",
+      "0.0.1",
+    ],
+    { env, stdout: "pipe", stderr: "pipe" },
+  );
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
+  return { code, out: stdout + stderr };
+}
+
+describe("linux-upgrade-smoke.sh refuses to run off a GitHub Actions Linux runner", () => {
+  test.skipIf(!bash)("outside GitHub Actions (on a Linux runner OS)", async () => {
+    const r = await runGuarded(undefined, "Linux");
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(GUARD_MESSAGE);
+  });
+
+  test.skipIf(!bash)("in GitHub Actions on a non-Linux runner", async () => {
+    const r = await runGuarded("true", "Windows");
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(GUARD_MESSAGE);
+  });
+
+  test.skipIf(!bash)("with neither variable set", async () => {
+    const r = await runGuarded(undefined, undefined);
+    expect(r.code).toBe(2);
+    expect(r.out).toContain(GUARD_MESSAGE);
+  });
+});
+
+/** The script's lines that the shell runs: no shebang, no comments, no blank lines. */
+const codeLines = scriptText
+  .split("\n")
+  .map((l) => l.trimEnd())
+  .filter((l) => l.trim() !== "" && !l.trim().startsWith("#"));
+
+describe("linux-upgrade-smoke.sh, statically", () => {
+  test("the guard is the first statement and tests both variables", () => {
+    expect(scriptText.startsWith("#!/usr/bin/env bash\n")).toBe(true);
+    expect(codeLines.slice(0, 4)).toEqual([
+      'if [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_OS:-}" != "Linux" ]; then',
+      `  echo "${GUARD_MESSAGE}" >&2`,
+      "  exit 2",
+      "fi",
+    ]);
+  });
+
+  test("every package install, reinstall and removal runs through $SUDO", () => {
+    const commands = codeLines.filter((l) =>
+      /\b(?:apt-get (?:install|remove)|dnf (?:install|remove|reinstall))\b/.test(l),
+    );
+    expect(commands.length).toBeGreaterThanOrEqual(12);
+    for (const c of commands) {
+      expect([c, /\$SUDO (?:apt-get|dnf) /.test(c)]).toEqual([c, true]);
+    }
+  });
+
+  test("apt runs non-interactively and every package argument is made absolute", () => {
+    expect(codeLines).toContain("export DEBIAN_FRONTEND=noninteractive");
+    for (const v of ["DESKTOP", "HEADLESS", "FAKE_NEWER"]) {
+      expect(scriptText).toContain(`${v}="$(realpath -e -- "$${v}")"`);
+    }
+  });
+
+  test("ownership and package checks match exact names, never a nimbus prefix", () => {
+    expect(scriptText).toContain("dpkg -S");
+    expect(scriptText).toContain("grep -q '^nimbus: '");
+    expect(scriptText).toContain("grep -q '^nimbus-headless: '");
+    // Every grep pattern that names nimbus is anchored to a whole package name.
+    const patterns = [...scriptText.matchAll(/\bgrep -q[A-Za-z]* ('[^']*'|"[^"]*")/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(patterns.length).toBeGreaterThan(5);
+    for (const p of patterns.filter((x) => x.includes("nimbus"))) {
+      expect(["'^nimbus: '", "'^nimbus-headless: '"]).toContain(p);
+    }
+    const rpmQf = codeLines.filter((l) => l.includes("rpm -qf"));
+    expect(rpmQf.length).toBeGreaterThan(0);
+    for (const l of rpmQf) expect(l).toContain("--qf '%{NAME}");
+    expect(scriptText).toContain("dpkg-query -W -f='${db:Status-Status}'");
+    expect(scriptText).toContain("rpm -q --qf '%{NAME}'");
+  });
+
+  test("nimbus update and nimbus doctor are captured with || true, their output asserted", () => {
+    const captures = codeLines.filter((l) => /\$\(.*nimbus (?:update|doctor)\b/.test(l));
+    expect(captures.length).toBe(2);
+    for (const c of captures) expect(c.endsWith("|| true")).toBe(true);
+  });
+
+  test("the refused install records the command's own exit code, not a negated one", () => {
+    const refused =
+      /if out="\$\(\$SUDO (?:apt-get|dnf) install -y "\$DESKTOP" [^)]*\)"; then\s+rc=0\s+else\s+rc=\$\?\s+fi/g;
+    expect([...scriptText.matchAll(refused)].length).toBe(2);
+    // `if ! cmd; then rc=$?` would record the negated status, which is always 0.
+    expect(scriptText).not.toMatch(/if ! [^\n]*\n\s*rc=\$\?/);
+  });
+
+  test("$HOME is read only for the sentinel path", () => {
+    const uses = codeLines.filter((l) => l.includes("$HOME") || l.includes("${HOME"));
+    expect(uses).toEqual(['SENTINEL="$HOME/.local/share/nimbus/smoke-sentinel"']);
+    expect(scriptText).not.toMatch(/~\//);
+  });
+
+  test("the refusal text it expects is the packages' own", () => {
+    const packaging = readFileSync(join(import.meta.dir, "linux-packaging.ts"), "utf8");
+    expect(packaging).toContain(
+      '"A newer Nimbus (<installed>) is installed. This package is <V>; install Nimbus <installed> or newer instead."',
+    );
+    expect(scriptText).toContain(
+      '"A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};"',
+    );
+    expect(packaging).toContain("Stopped $nimbus_n running Nimbus process(es) from $nimbus_exe.");
+    expect(scriptText).toContain("grep -qF 'Stopped '");
+  });
+
+  test("stays under the 500-line limit", () => {
+    expect(scriptText.split("\n").length).toBeLessThan(500);
+  });
+});
+
+interface Step {
+  readonly name?: string;
+  readonly if?: string;
+  readonly run?: string;
+  readonly uses?: string;
+  readonly "working-directory"?: string;
+  readonly env?: Record<string, string>;
+  readonly with?: Record<string, string | boolean>;
+}
+interface Job {
+  readonly "runs-on"?: string;
+  readonly "timeout-minutes"?: number;
+  readonly permissions?: Record<string, string>;
+  readonly steps?: readonly Step[];
+}
+interface Workflow {
+  readonly on: Record<string, unknown>;
+  readonly permissions?: unknown;
+  readonly jobs: Record<string, Job>;
+}
+
+function workflow(name: string): { text: string; doc: Workflow } {
+  const path = join(WORKFLOWS, name);
+  const text = existsSync(path) ? readFileSync(path, "utf8") : "on: {}\njobs: {}\n";
+  return { text, doc: loadYaml(text) as Workflow };
+}
+
+/**
+ * The package paths a `docker run … fedora:42` rpm smoke passes, resolved through the
+ * `NAME="$(one <path>…)"` assignments in the same run text. The container sees only the
+ * `-v "$PWD:/w"` mount, so each must be workspace-relative.
+ */
+function dockerSmokePackagePaths(run: string): Record<string, string> {
+  const at = run.indexOf("docker run");
+  if (at < 0) return {};
+  const docker = run.slice(at);
+  const out: Record<string, string> = {};
+  for (const m of docker.matchAll(/--(desktop|headless|fake-newer) "\$\{?(\w+)\}?"/g)) {
+    const flag = m[1] ?? "";
+    const name = m[2] ?? "";
+    const assigned = new RegExp(`\\b${name}="\\$\\(one ([^ )]+)`).exec(run);
+    out[flag] = assigned?.[1] ?? `<unassigned ${name}>`;
+  }
+  return out;
+}
+
+const smoke = workflow("desktop-linux-upgrade-smoke.yml");
+const desktop = workflow("release-desktop.yml");
+const SMOKE_RUN = "scripts/desktop/linux-upgrade-smoke.sh";
+
+describe("desktop-linux-upgrade-smoke.yml", () => {
+  const job = smoke.doc.jobs["upgrade-smoke"];
+  const steps = job?.steps ?? [];
+  const at = (needle: string): number => steps.findIndex((s) => s.run?.includes(needle));
+
+  test("runs by hand and on a PR touching the Linux packaging", () => {
+    expect(smoke.doc.on["workflow_dispatch"]).toBeNull();
+    const pr = smoke.doc.on["pull_request"] as { paths?: string[] };
+    expect(pr.paths).toEqual([
+      "packages/ui/src-tauri/tauri.linux.conf.json",
+      "packages/ui/src-tauri/tauri.conf.json",
+      "scripts/desktop/stage-desktop-sidecars.ts",
+      "scripts/desktop/linux-packaging.ts",
+      "scripts/desktop/linux-upgrade-smoke.sh",
+      "scripts/package-linux-installers.ts",
+      "scripts/release/rpm-spec.ts",
+      "packages/cli/src/commands/doctor-bwrap.ts",
+      ".github/actions/setup-rust-tauri/**",
+      ".github/workflows/desktop-linux-upgrade-smoke.yml",
+    ]);
+  });
+
+  test("one ubuntu-24.04 job with a 90-minute timeout and read-only contents", () => {
+    expect(Object.keys(smoke.doc.jobs)).toEqual(["upgrade-smoke"]);
+    expect(job?.["runs-on"]).toBe("ubuntu-24.04");
+    expect(job?.["timeout-minutes"]).toBe(90);
+    expect(jobsWithoutTimeout(smoke.text)).toEqual([]);
+    expect(smoke.doc.permissions).toEqual({});
+    expect(job?.permissions).toEqual({ contents: "read" });
+  });
+
+  test("checks out the triggering ref without persisting credentials", () => {
+    const checkout = steps.find((s) => s.uses?.startsWith("actions/checkout@") === true);
+    expect(checkout?.with).toEqual({ "persist-credentials": false });
+  });
+
+  test("updates apt before installing the packaging and session tools", () => {
+    const tools = steps[at("apt-get install -y patchelf")]?.run ?? "";
+    expect(tools.indexOf("sudo apt-get update")).toBeGreaterThanOrEqual(0);
+    expect(tools.indexOf("sudo apt-get update")).toBeLessThan(tools.indexOf("apt-get install"));
+    for (const p of ["rpm", "rpm2cpio", "cpio", "dbus-x11", "gnome-keyring", "libsecret-tools"]) {
+      expect(tools).toMatch(new RegExp(`\\s${p}(\\s|$)`));
+    }
+  });
+
+  test("downloads the latest release's headless packages, stages --dev, verifies, builds, smokes", () => {
+    const download = at("gh release download");
+    const stage = at("bun run desktop:stage -- --dev");
+    const verify = at("bun run desktop:stage -- --verify");
+    const build = at("bunx tauri build");
+    const fake = at(`${SMOKE_RUN} fake-headless`);
+    const deb = at(`${SMOKE_RUN} deb`);
+    const rpm = at("docker run");
+    expect(download).toBeGreaterThanOrEqual(0);
+    expect(stage).toBeGreaterThan(download);
+    expect(verify).toBeGreaterThan(stage);
+    expect(build).toBeGreaterThan(verify);
+    expect(fake).toBeGreaterThan(build);
+    expect(deb).toBeGreaterThan(fake);
+    expect(rpm).toBeGreaterThan(deb);
+    const dl = steps[download];
+    expect(dl?.env?.["GH_TOKEN"]).toBe("${{ github.token }}");
+    expect(dl?.run).toContain('--repo "$GITHUB_REPOSITORY"');
+    expect(dl?.run).toContain('--pattern "nimbus-headless_${VERSION}_amd64.deb"');
+    expect(dl?.run).toContain('--pattern "nimbus-headless-${VERSION}-x86_64.rpm"');
+    expect(dl?.run).toContain("--dir dist/smoke-headless");
+    const b = steps[build];
+    expect(b?.["working-directory"]).toBe("packages/ui");
+    expect(b?.env?.["NO_STRIP"]).toBe("true");
+    expect(b?.run).toContain("--config src-tauri/binaries/linux/packages.conf.json");
+    expect(steps[fake]?.run).toContain("--version 99.0.0 --out dist/smoke-fake-headless");
+    // The --dev binaries are this branch's: their version is the root package.json's.
+    expect(steps[deb]?.run).toContain(
+      `bash scripts/ci/run-with-optional-dbus.sh bash ${SMOKE_RUN} deb`,
+    );
+    expect(steps[deb]?.run).toContain("jq -r .version package.json");
+  });
+
+  test("asserts the built packages' names, relations and channel markers before the smokes", () => {
+    const check = at("dpkg-deb -f");
+    expect(check).toBeGreaterThan(at("bunx tauri build"));
+    expect(check).toBeLessThan(at(`${SMOKE_RUN} deb`));
+    const run = steps[check]?.run ?? "";
+    for (const needle of [
+      "Package",
+      "Conflicts",
+      "Replaces",
+      "Provides",
+      "Depends",
+      "bubblewrap",
+      "rpm -qp --qf '%{NAME}'",
+      "rpm -qp --obsoletes",
+      "rpm -qp --provides",
+      "--appimage-extract",
+      '"appimage/squashfs-root:desktop"',
+      '"deb:apt"',
+      '"rpm:yum"',
+      "/usr/lib/Nimbus/nimbus-channel",
+    ]) {
+      expect(run).toContain(needle);
+    }
+  });
+
+  test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {
+    const run = steps[at("docker run")]?.run ?? "";
+    expect(run).toContain(
+      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42',
+    );
+    const paths = dockerSmokePackagePaths(run);
+    expect(Object.keys(paths).sort()).toEqual(["desktop", "fake-newer", "headless"]);
+    expect(paths["desktop"]?.startsWith("packages/ui/")).toBe(true);
+    expect(paths["headless"]?.startsWith("dist/smoke-headless/")).toBe(true);
+    expect(paths["fake-newer"]?.startsWith("dist/smoke-fake-headless/")).toBe(true);
+    expect(run).not.toContain("RUNNER_TEMP");
+  });
+
+  test("pins every action to a SHA release-desktop.yml already uses", () => {
+    const pinned = new Set(
+      [...desktop.text.matchAll(/uses:\s*(\S+@[0-9a-f]{40})/g)].map((m) => m[1]),
+    );
+    const used = [...smoke.text.matchAll(/uses:\s*(\S+)/g)]
+      .map((m) => m[1] ?? "")
+      .filter((u) => !u.startsWith("./"));
+    expect(used.length).toBeGreaterThan(0);
+    for (const u of used) expect(pinned.has(u)).toBe(true);
+  });
+});
