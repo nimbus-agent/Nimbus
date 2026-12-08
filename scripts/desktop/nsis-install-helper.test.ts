@@ -128,7 +128,7 @@ ConvertTo-Json -Compress -InputObject @{ r = $r; threw = $threw }`,
 
   test("PreInstall passes the real install.ps1 version to the override", () => {
     expect(src).toMatch(
-      /\$override = Get-NimbusTestVersionOverride \$env:GITHUB_ACTIONS \$env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION \$scriptVersion\n/,
+      /\$override = Get-NimbusTestVersionOverride \$env:GITHUB_ACTIONS \$env:NIMBUS_INSTALL_HELPER_TEST_HEADLESS_VERSION \$scriptVersion\r?\n/,
     );
   });
 });
