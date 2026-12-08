@@ -113,13 +113,15 @@ export const RULE_ANCHORS: readonly string[] = [
   // while scanning nothing the moment `iterateSourceFiles()` stopped reaching `toolgen/` — the same
   // inert-guard failure mode D23/D28 exist to catch.
   "packages/gateway/src/toolgen/toolgen-broker.ts",
-  // D30 — anchored on the embedding worker, the entry point whose absence would be least visible
-  // (a separate Bun `Worker` realm with its own connection, and the one that WRITES the vectors)
-  // and a file the rule SCANS: it carries a real value-import of `Database`, so the rule has to
-  // read it and check the init is there. Not `platform/sqlite-runtime.ts`, which the rule permits
-  // by virtue of defining `ensureFullSqlite` and whose presence would therefore prove nothing.
-  // Same shape as the D23/D28/D29 anchors above.
-  "packages/gateway/src/embedding/embedding-worker.ts",
+  // D30 — anchored on the embedding worker's database module (`setupDb`, called by the worker
+  // entry `embedding-worker.ts`), the open whose absence would be least visible (a separate Bun
+  // `Worker` realm with its own connection, and the one that WRITES the vectors) and a file the
+  // rule SCANS: it carries a real value-import of `Database`, so the rule has to read it and check
+  // the init is there. Not the worker entry itself, which since Phase 9 slice 3a imports no
+  // `Database` and so would prove nothing about whether the rule can see one. Not
+  // `platform/sqlite-runtime.ts`, which the rule permits by virtue of defining `ensureFullSqlite`
+  // and whose presence would therefore prove nothing. Same shape as the D23/D28/D29 anchors above.
+  "packages/gateway/src/embedding/embedding-worker-db.ts",
   // D31 — anchored on one of the six real listen sites, a file the rule SCANS: it carries a real
   // `Bun.serve(` call AND names `registerListener`, so the rule has to read it and confirm the
   // registration is there rather than reporting clean on an empty scan. Not

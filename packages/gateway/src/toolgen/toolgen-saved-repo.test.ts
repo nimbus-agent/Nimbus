@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
-import { readIndexedUserVersion, runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import {
   deleteSavedTool,
   getSavedTool,

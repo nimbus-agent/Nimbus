@@ -3,11 +3,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import {
-  readIndexedUserVersion,
-  runIndexedSchemaMigrations,
-} from "../../../../src/index/migrations/runner.ts";
+import { runIndexedSchemaMigrations } from "../../../../src/index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../../../src/index/migrations/schema-refusal.ts";
 
 describe("V29 — tool_call_log audit table migration", () => {
   let tmpDir: string;

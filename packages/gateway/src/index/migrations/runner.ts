@@ -160,6 +160,11 @@ import {
   migrateIndexedV112ToV113,
 } from "./column-steps.ts";
 import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+import {
+  MigrationRollbackError,
+  readIndexedUserVersion,
+  refuseNewerIndexSchema,
+} from "./schema-refusal.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -168,12 +173,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-export function readIndexedUserVersion(db: Database): number {
-  const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
-  const v = row?.user_version;
-  return typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0;
-}
 
 function recordMigration(db: Database, version: number, description: string, now: number): void {
   dbRun(
@@ -844,24 +843,6 @@ export type MigrationBackupOptions = {
   dbPath: string;
 };
 
-export class MigrationRollbackError extends Error {
-  readonly migrationVersion: number;
-  readonly backupPath: string | null;
-  override readonly cause: unknown;
-
-  constructor(version: number, backupPath: string | null, cause: unknown) {
-    const hint =
-      backupPath === null
-        ? " No backup was available (in-memory or missing DB path)."
-        : ` A pre-migration backup was saved to: ${backupPath}`;
-    super(`Migration v${String(version)} failed and was rolled back.${hint}`);
-    this.name = "MigrationRollbackError";
-    this.migrationVersion = version;
-    this.backupPath = backupPath;
-    this.cause = cause;
-  }
-}
-
 /**
  * The pre-migration backup policy for ONE `runIndexedSchemaMigrations` call: at most one backup,
  * written lazily before the first step that actually runs, and its path reused for every later
@@ -1038,6 +1019,7 @@ export function runIndexedSchemaMigrations(
   targetVersion: number,
   backupOptions?: MigrationBackupOptions,
 ): void {
+  refuseNewerIndexSchema(db, targetVersion);
   dbExec(db, MIGRATIONS_LEDGER_SQL);
   backfillMigrationsLedger(db);
 

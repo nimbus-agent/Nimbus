@@ -7,7 +7,7 @@ import {
   runConversationalAgent,
 } from "../engine/run-conversational-agent.ts";
 import type { WorkflowTrigger } from "../engine/types.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { type LearningConfig, learnFromStepRun } from "../standing/approval-learning.ts";
 import { type DeclaredQueryResult, runDeclaredQuery } from "./declared-query.ts";
 import {

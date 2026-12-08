@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { dbRun } from "../../db/write.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 
 /** The schema version that introduced `registry_liveness_state`. */
 export const LIVENESS_SCHEMA_VERSION = 80;
