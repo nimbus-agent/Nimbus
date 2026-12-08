@@ -45,11 +45,18 @@ impl RealSystem {
         cmd
     }
 
-    fn receipt_on(volume: Option<&Path>) -> Option<String> {
+    /// The receipt's version on `volume`; a missing receipt is `None`, and so is a `pkgutil` that
+    /// could not run or finish, which is logged (the step goes on: an unknown version).
+    fn receipt_on(&self, volume: Option<&Path>) -> Option<String> {
         let cmd = Self::pkgutil(volume, &["--pkg-info", PKG_RECEIPT_ID]);
         match run_bounded_output_blocking(cmd, PROBE_LIMIT) {
             Ok((true, out)) => parse_pkg_info_version(&out),
-            _ => None,
+            Ok((false, _)) => None,
+            Err(e) => {
+                let on = volume.map_or_else(|| "/".to_string(), |v| v.display().to_string());
+                self.log(&format!("cli-link: receipt on {on} unknown: {e}"));
+                None
+            }
         }
     }
 }
@@ -97,19 +104,26 @@ impl LinkSystem for RealSystem {
         cmd.arg("--version").env("NIMBUS_QUIET", "1");
         match run_bounded_output_blocking(cmd, PROBE_LIMIT) {
             Ok((true, out)) => parse_cli_version(&out),
-            _ => None,
+            Ok((false, _)) => None,
+            Err(e) => {
+                self.log(&format!(
+                    "cli-link: version of {} unknown: {e}",
+                    cli.display()
+                ));
+                None
+            }
         }
     }
 
     fn receipt_version(&self) -> Option<String> {
-        let [a, b] = self.volumes().map(Self::receipt_on);
+        let [a, b] = self.volumes().map(|v| self.receipt_on(v));
         newest_version(a.as_deref(), b.as_deref())
     }
 
     fn forget_receipt(&self) -> Result<(), String> {
         let mut failed = Vec::new();
         for volume in self.volumes() {
-            if Self::receipt_on(volume).is_none() {
+            if self.receipt_on(volume).is_none() {
                 continue;
             }
             let cmd = Self::pkgutil(volume, &["--forget", PKG_RECEIPT_ID]);

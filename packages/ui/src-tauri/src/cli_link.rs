@@ -17,8 +17,6 @@ pub use parse::*;
 
 #[path = "cli_link_rc.rs"]
 mod rc;
-// F1: nothing outside the tests reads the PATH rule until Task 4 wires the step; remove then.
-#[cfg_attr(not(test), allow(unused_imports))]
 pub use rc::*;
 
 /// The `.pkg` receipt id of the headless install.

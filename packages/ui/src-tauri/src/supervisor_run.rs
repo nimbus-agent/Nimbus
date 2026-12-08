@@ -22,6 +22,7 @@ use crate::supervisor::{
     StateSnapshot,
 };
 use crate::supervisor_cli::{run_bounded_blocking, run_child, CliRun};
+use crate::window_life::quit_sends_stop;
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -56,8 +57,12 @@ struct Ctx {
     cli_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
-/// Starts the supervisor: manages its handle, listens to the bridge's connection state and
-/// sends `Boot`. Call before the bridge task starts so no `connected` is missed.
+/// Set only by [`boot`]: from then on the supervisor owns the gateway (R-PREBOOT).
+static BOOTED: AtomicBool = AtomicBool::new(false);
+
+/// Starts the supervisor: manages its handle and listens to the bridge's connection state. Call
+/// before the bridge task starts so no `connected` is missed. It does not boot: [`boot`] does,
+/// once the first-launch step has finished (R-ORDER).
 pub fn spawn(app: &AppHandle) {
     let policy = Policy::new(&app.package_info().version.to_string());
     let (tx, rx) = unbounded_channel();
@@ -74,7 +79,6 @@ pub fn spawn(app: &AppHandle) {
         }
     });
 
-    let _ = tx.send(Event::Boot);
     let ctx = Ctx {
         app: app.clone(),
         tx,
@@ -84,8 +88,29 @@ pub fn spawn(app: &AppHandle) {
     tauri::async_runtime::spawn(run_loop(ctx, rx, policy, latest));
 }
 
+/// Hands the gateway to the supervisor: marks it booted and sends `Boot`. Without a spawned
+/// supervisor it changes nothing, so an exit still never stops a gateway the app does not own.
+pub fn boot(app: &AppHandle) {
+    let Some(h) = app.try_state::<SupervisorHandle>() else {
+        log::warn!("supervisor: boot before spawn; the gateway is not started");
+        return;
+    };
+    BOOTED.store(true, Ordering::SeqCst);
+    if let Err(e) = h.send(Event::Boot) {
+        log::warn!("supervisor: boot: {e}");
+    }
+}
+
+/// True once [`boot`] has run.
+pub fn booted() -> bool {
+    BOOTED.load(Ordering::SeqCst)
+}
+
 #[tauri::command]
 pub fn supervisor_start(state: State<'_, SupervisorHandle>) -> Result<(), String> {
+    if !booted() {
+        return Err("Nimbus is still setting up".into());
+    }
     state.send(Event::OwnerStart)
 }
 
@@ -109,9 +134,14 @@ fn first_quit(flag: &AtomicBool) -> bool {
 
 /// Stops the gateway, then exits. If the supervisor has not exited within 120 s, exits anyway.
 /// The tray's Quit Nimbus and an exit requested without a code (`lib.rs`,
-/// `RunEvent::ExitRequested`: the last window was destroyed) call it.
+/// `RunEvent::ExitRequested`: the last window was destroyed) call it. Before `boot` it exits at
+/// once and stops nothing (R-PREBOOT).
 pub async fn quit(app: &AppHandle) {
     if !first_quit(&QUITTING) {
+        return;
+    }
+    if !quit_sends_stop(booted()) {
+        app.exit(0);
         return;
     }
     if let Some(h) = app.try_state::<SupervisorHandle>() {
@@ -264,7 +294,8 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
     }
 }
 
-fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
+/// The bundled CLI and gateway beside the running app (also the first-launch step's `nimbus stop`).
+pub(crate) fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate the app: {e}"))?;
     let exe_dir = exe
         .parent()

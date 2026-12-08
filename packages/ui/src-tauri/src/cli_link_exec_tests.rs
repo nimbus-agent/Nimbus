@@ -346,6 +346,24 @@ fn real_system_log_appends_timestamped_lines() {
     assert!(text.ends_with('\n'));
 }
 
+/// A version probe that cannot run is unknown (the step goes on) and says why in the log.
+/// Nothing is executed: the CLI path does not exist.
+#[test]
+fn real_cli_version_that_cannot_run_is_unknown_and_logged() {
+    let t = TempDir::new("real-cli-version");
+    let file = t.0.join("cli-link.log");
+    let sys = RealSystem {
+        bundled: crate::sidecar::bundled_paths(&t.0, &t.0, crate::gateway_endpoint::Os::Mac),
+        home: t.0.clone(),
+        log_file: Some(file.clone()),
+    };
+    let cli = t.0.join("no-such-nimbus");
+    assert_eq!(sys.cli_version(&cli), None);
+    let text = std::fs::read_to_string(&file).expect("io");
+    let expected = format!("cli-link: version of {} unknown: cannot run", cli.display());
+    assert!(text.contains(&expected), "{text}");
+}
+
 /// F3: the exec module builds every path from the injected home. Its non-test source never
 /// reads the environment, names the home variable, or hardcodes a macOS user folder. The
 /// needles are built by concatenation so this file never contains them.

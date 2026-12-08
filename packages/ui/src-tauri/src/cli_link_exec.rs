@@ -19,14 +19,10 @@ use crate::cli_link::{
 
 #[path = "cli_link_real.rs"]
 mod real;
-// F1: nothing outside the tests constructs it until Task 4 wires the step; remove then.
-#[cfg_attr(not(test), allow(unused_imports))]
 pub use real::RealSystem;
 
 #[path = "cli_link_stop.rs"]
 mod stop;
-// Off unix only the tests call it (`execute` is a stub there).
-#[cfg_attr(not(test), allow(unused_imports))]
 pub use stop::stop_headless;
 
 /// How much of a regular file R-IDENTIFY reads.
@@ -107,12 +103,10 @@ impl LinkPaths {
         self.local_bin.join(name)
     }
 
-    #[cfg(unix)]
     fn temp_link(&self, name: &str) -> PathBuf {
         self.local_bin.join(format!(".{name}.nimbus-link"))
     }
 
-    #[cfg(unix)]
     fn bundle_exe(&self, name: &str) -> PathBuf {
         self.bundle.join("Contents").join("MacOS").join(name)
     }
@@ -221,9 +215,12 @@ fn rc_markers(home: &Path, shell: Option<&str>) -> Vec<(&'static str, bool)> {
 }
 
 /// Carries out a `Link` plan in order: stop, links, removals, receipt, PATH. Nothing is linked
-/// when the stop fails. The caller logs an `Err` as `cli-link: failed: <detail>`.
-#[cfg(unix)]
+/// when the stop fails. The caller logs an `Err` as `cli-link: failed: <detail>`. Off unix it
+/// does nothing: the app links only on macOS.
 pub fn execute(sys: &dyn LinkSystem, paths: &LinkPaths, steps: &LinkSteps) -> Result<(), String> {
+    if cfg!(not(unix)) {
+        return Err("unsupported".to_string());
+    }
     if steps.stop_headless {
         stop_headless(sys, &paths.headless_gateway_exes())?;
     }
@@ -239,19 +236,8 @@ pub fn execute(sys: &dyn LinkSystem, paths: &LinkPaths, steps: &LinkSteps) -> Re
     Ok(())
 }
 
-/// Linking needs `std::os::unix::fs::symlink`; the app links only on macOS.
-#[cfg(not(unix))]
-pub fn execute(
-    _sys: &dyn LinkSystem,
-    _paths: &LinkPaths,
-    _steps: &LinkSteps,
-) -> Result<(), String> {
-    Err("unsupported".to_string())
-}
-
 /// Each link is made as `.<name>.nimbus-link` and renamed over `<name>`, gateway first, so the
 /// swap is atomic and `nimbus` is never absent. A stale temp link is removed first (I11).
-#[cfg(unix)]
 fn link_both(paths: &LinkPaths) -> Result<(), String> {
     let fail = |what: &str, p: &Path, e: std::io::Error| format!("{what} {}: {e}", p.display());
     std::fs::create_dir_all(&paths.local_bin)
@@ -264,12 +250,19 @@ fn link_both(paths: &LinkPaths) -> Result<(), String> {
             }
             _ => {}
         }
-        std::os::unix::fs::symlink(paths.bundle_exe(name), &tmp)
-            .map_err(|e| fail("cannot create", &tmp, e))?;
+        symlink(paths.bundle_exe(name), &tmp).map_err(|e| fail("cannot create", &tmp, e))?;
         let entry = paths.entry(name);
         std::fs::rename(&tmp, &entry).map_err(|e| fail("cannot replace", &entry, e))?;
     }
     Ok(())
+}
+
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
+/// Never reached: `execute` refuses off unix before linking.
+#[cfg(not(unix))]
+fn symlink<P, Q>(_original: P, _link: Q) -> std::io::Result<()> {
+    Err(std::io::ErrorKind::Unsupported.into())
 }
 
 /// R-CLEANUP after the links, then R-RECEIPT. Deletes only the named files and, when empty,
