@@ -161,6 +161,30 @@ describe("the GitHub review pass", () => {
     expect(metaOf(child(db, "o/r#9#comment-13"))["line"]).toBe(7);
   });
 
+  test("a file-level comment keeps its path and carries no line", async () => {
+    const { db, ctx } = setup();
+    // GitHub reports line 1 (and original_line 1) for a comment on a whole file; that is not a
+    // line anyone commented on, so a reader would anchor the comment to the file's first line.
+    route([prHit(9)], {
+      inline: () =>
+        json([
+          {
+            id: 14,
+            body: "x",
+            path: "src/c.ts",
+            subject_type: "file",
+            line: 1,
+            original_line: 1,
+            user: { login: "a" },
+          },
+        ]),
+    });
+    await createGithubSyncable(ENSURE_MCP).sync(ctx, cursor());
+    const meta = metaOf(child(db, "o/r#9#comment-14"));
+    expect(meta["path"]).toBe("src/c.ts");
+    expect(Object.hasOwn(meta, "line")).toBe(false);
+  });
+
   test("the pass covers at most 20 open pull requests, most recently updated first", async () => {
     const { ctx } = setup();
     // 25 PRs, numbered 1..25, with PR n updated n minutes after the epoch below; the search order is
