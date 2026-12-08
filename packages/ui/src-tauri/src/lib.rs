@@ -1,5 +1,8 @@
 mod autostart;
 mod bridge_proof;
+// Phase 9 slice 3d: nothing outside its tests calls this until the first-launch step is wired in.
+#[cfg_attr(not(test), allow(dead_code))]
+mod cli_link;
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;
