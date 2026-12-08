@@ -1,9 +1,6 @@
+use super::test_util::{p, TempDir};
 use super::*;
-use std::path::{Path, PathBuf};
-
-fn p(s: &str) -> PathBuf {
-    PathBuf::from(s)
-}
+use std::path::Path;
 
 // ---- where the app runs from (R-LOCATION) ----
 
@@ -72,23 +69,33 @@ fn constants_are_the_spec_values() {
     assert_eq!(PATH_BEGIN, "# >>> nimbus PATH >>>");
     assert_eq!(PATH_END, "# <<< nimbus PATH <<<");
     assert_eq!(RC_CANDIDATES, [".zshrc", ".bash_profile", ".bashrc"]);
-    assert_eq!(
-        RC_MARKER_FILES,
-        [
-            ".zshrc",
-            ".zprofile",
-            ".bash_profile",
-            ".bashrc",
-            ".profile"
-        ]
-    );
     assert_eq!(RC_FALLBACK, ".profile");
+    assert_eq!(sibling_name("nimbus"), Some("nimbus-gateway"));
+    assert_eq!(sibling_name("nimbus-gateway"), Some("nimbus"));
+    assert_eq!(sibling_name("other"), None);
+}
+
+#[test]
+fn app_bundle_id_is_the_tauri_identifier() {
+    let conf = include_str!("../tauri.conf.json");
+    assert!(
+        conf.contains(&format!("\"identifier\": \"{APP_BUNDLE_ID}\"")),
+        "tauri.conf.json identifier drifted from APP_BUNDLE_ID"
+    );
 }
 
 // ---- what each ~/.local/bin entry is (R-IDENTIFY) ----
 
 const PKG_WRAPPER_NIMBUS: &str = "#!/bin/sh\nexport NIMBUS_DISTRIBUTION_CHANNEL=pkg\nexport NIMBUS_UPDATER_DISABLE=1\nexec \"${HOME}/.local/nimbus/bin/nimbus\" \"$@\"\n";
 const PKG_WRAPPER_GATEWAY: &str = "#!/bin/sh\nexport NIMBUS_DISTRIBUTION_CHANNEL=pkg\nexport NIMBUS_UPDATER_DISABLE=1\nexec \"${HOME}/.local/nimbus/bin/nimbus-gateway\" \"$@\"\n";
+const MACHO: [u8; 8] = [0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01];
+
+fn ours(version: Option<&str>) -> BundleInfo {
+    BundleInfo {
+        identifier: Some(APP_BUNDLE_ID.to_string()),
+        version: version.map(str::to_string),
+    }
+}
 
 fn symlink_probe(target: &str, dangling: bool) -> EntryProbe {
     EntryProbe {
@@ -114,17 +121,28 @@ fn file_probe(head: &[u8], sibling_is_file: bool) -> EntryProbe {
 }
 
 #[test]
-fn classify() {
-    let live = symlink_probe("/Applications/Nimbus.app/Contents/MacOS/nimbus", false);
+fn classify_links() {
+    let nimbus = "/Applications/Nimbus.app/Contents/MacOS/nimbus";
+    let live = symlink_probe(nimbus, false);
     assert_eq!(
-        classify_entry("nimbus", Some(&live), Some("12.4.0")),
+        classify_entry("nimbus", Some(&live), Some(&ours(Some("12.4.0")))),
         EntryKind::Link {
             bundle: p("/Applications/Nimbus.app"),
             dangling: false,
             version: Some("12.4.0".to_string()),
         }
     );
-    let gone = symlink_probe("/Applications/Nimbus.app/Contents/MacOS/nimbus", true);
+    // Our bundle without a readable version is still ours.
+    assert_eq!(
+        classify_entry("nimbus", Some(&live), Some(&ours(None))),
+        EntryKind::Link {
+            bundle: p("/Applications/Nimbus.app"),
+            dangling: false,
+            version: None,
+        }
+    );
+    // A dangling link has no bundle to read; it is re-pointable.
+    let gone = symlink_probe(nimbus, true);
     assert_eq!(
         classify_entry("nimbus", Some(&gone), None),
         EntryKind::Link {
@@ -133,18 +151,40 @@ fn classify() {
             version: None,
         }
     );
+    // M4: a live link is ours only into a bundle with our identifier.
+    let other_app = symlink_probe("/Applications/Other.app/Contents/MacOS/nimbus", false);
+    let other = BundleInfo {
+        identifier: Some("com.example.other".to_string()),
+        version: Some("99.0.0".to_string()),
+    };
+    assert_eq!(
+        classify_entry("nimbus", Some(&other_app), Some(&other)),
+        EntryKind::Foreign
+    );
+    let unknown = BundleInfo {
+        identifier: None,
+        version: Some("1.0.0".to_string()),
+    };
+    assert_eq!(
+        classify_entry("nimbus", Some(&live), Some(&unknown)),
+        EntryKind::Foreign
+    );
+    assert_eq!(
+        classify_entry("nimbus", Some(&live), None),
+        EntryKind::Foreign
+    );
     // A link into a bundle, but to the other name, is not ours.
     let crossed = symlink_probe(
         "/Applications/Nimbus.app/Contents/MacOS/nimbus-gateway",
         false,
     );
     assert_eq!(
-        classify_entry("nimbus", Some(&crossed), None),
+        classify_entry("nimbus", Some(&crossed), Some(&ours(None))),
         EntryKind::Foreign
     );
     let repo = symlink_probe("/Users/u/src/Nimbus/dist/nimbus", false);
     assert_eq!(
-        classify_entry("nimbus", Some(&repo), None),
+        classify_entry("nimbus", Some(&repo), Some(&ours(None))),
         EntryKind::Foreign
     );
     let unreadable = EntryProbe {
@@ -155,7 +195,10 @@ fn classify() {
         classify_entry("nimbus", Some(&unreadable), None),
         EntryKind::Foreign
     );
+}
 
+#[test]
+fn classify_files() {
     let wrapper = file_probe(PKG_WRAPPER_NIMBUS.as_bytes(), false);
     assert_eq!(
         classify_entry("nimbus", Some(&wrapper), None),
@@ -208,34 +251,16 @@ fn classify() {
     assert_eq!(classify_entry("nimbus", None, None), EntryKind::Absent);
 }
 
-/// A unique temp dir, removed on drop. Never the real HOME.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(tag: &str) -> Self {
-        use std::sync::atomic::{AtomicU64, Ordering};
-        static COUNTER: AtomicU64 = AtomicU64::new(0);
-        let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-        let d =
-            std::env::temp_dir().join(format!("nimbus-cli-link-{tag}-{}-{n}", std::process::id()));
-        std::fs::create_dir_all(&d).expect("io");
-        Self(d)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 #[test]
-fn probe_link_target_is_none_for_a_regular_file_or_a_missing_entry() {
+fn probe_helpers_on_plain_files() {
     let t = TempDir::new("plain");
     let file = t.0.join("nimbus");
     std::fs::write(&file, b"x").expect("io");
     assert_eq!(probe_link_target(&file), None);
     assert_eq!(probe_link_target(&t.0.join("missing")), None);
+    assert!(followed_is_file(&file));
+    assert!(!followed_is_file(&t.0));
+    assert!(!followed_is_file(&t.0.join("missing")));
 }
 
 #[cfg(unix)]
@@ -252,14 +277,13 @@ fn probe_link_target_resolves_relative_targets_and_decides_dangling() {
     // A relative target resolves against the link's own directory and is canonicalized.
     let rel = bin.join("nimbus");
     symlink("../Nimbus.app/Contents/MacOS/nimbus", &rel).expect("io");
-    let got = probe_link_target(&rel).expect("a link");
     let want = std::fs::canonicalize(macos.join("nimbus")).expect("io");
     assert_eq!(
-        got,
-        LinkTarget {
+        probe_link_target(&rel),
+        Some(LinkTarget {
             path: want.clone(),
             dangling: false
-        }
+        })
     );
 
     // An absolute dangling target is kept as written.
@@ -273,6 +297,7 @@ fn probe_link_target_resolves_relative_targets_and_decides_dangling() {
             dangling: true
         })
     );
+    assert!(!followed_is_file(&dang));
 
     // A relative dangling target is still made absolute.
     let rel_dang = bin.join("other");
@@ -289,7 +314,7 @@ fn probe_link_target_resolves_relative_targets_and_decides_dangling() {
     let probe = EntryProbe {
         is_symlink: true,
         link: probe_link_target(&rel),
-        is_file: true,
+        is_file: followed_is_file(&rel),
         head: Vec::new(),
         sibling_is_file: false,
     };
@@ -300,11 +325,50 @@ fn probe_link_target_resolves_relative_targets_and_decides_dangling() {
         .expect("bundle")
         .to_path_buf();
     assert_eq!(
-        classify_entry("nimbus", Some(&probe), Some("1.0.0")),
+        classify_entry("nimbus", Some(&probe), Some(&ours(Some("1.0.0")))),
         EntryKind::Link {
             bundle,
             dangling: false,
             version: Some("1.0.0".to_string())
         }
+    );
+}
+
+/// I2: a crash between the two renames leaves `nimbus-gateway` linked to the app and `nimbus`
+/// still the install.sh binary. The sibling check follows the link, so `nimbus` stays ours.
+#[test]
+fn crash_between_renames_keeps_the_script_binary_ours() {
+    let probe = file_probe(&MACHO, true);
+    assert_eq!(
+        classify_entry("nimbus", Some(&probe), None),
+        EntryKind::ScriptBinary
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn crash_between_renames_on_disk() {
+    use std::os::unix::fs::symlink;
+    let t = TempDir::new("crash");
+    let macos = t.0.join("Nimbus.app").join("Contents").join("MacOS");
+    std::fs::create_dir_all(&macos).expect("io");
+    std::fs::write(macos.join("nimbus-gateway"), b"bin").expect("io");
+    let bin = t.0.join("bin");
+    std::fs::create_dir_all(&bin).expect("io");
+    symlink(macos.join("nimbus-gateway"), bin.join("nimbus-gateway")).expect("io");
+    std::fs::write(bin.join("nimbus"), MACHO).expect("io");
+
+    let sibling = sibling_name("nimbus").expect("sibling");
+    let probe = EntryProbe {
+        is_symlink: false,
+        link: probe_link_target(&bin.join("nimbus")),
+        is_file: followed_is_file(&bin.join("nimbus")),
+        head: MACHO.to_vec(),
+        sibling_is_file: followed_is_file(&bin.join(sibling)),
+    };
+    assert!(probe.sibling_is_file);
+    assert_eq!(
+        classify_entry("nimbus", Some(&probe), None),
+        EntryKind::ScriptBinary
     );
 }

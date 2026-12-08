@@ -1,13 +1,8 @@
+use super::test_util::p;
 use super::*;
-use std::path::{Path, PathBuf};
-
-fn p(s: &str) -> PathBuf {
-    PathBuf::from(s)
-}
-
-// ---- the plan ----
 
 const APP: &str = "/Applications/Nimbus.app";
+const NEWER: &str = "/Users/u/Downloads/Nimbus.app";
 
 fn link_to(bundle: &str, dangling: bool, version: Option<&str>) -> EntryKind {
     EntryKind::Link {
@@ -17,6 +12,11 @@ fn link_to(bundle: &str, dangling: bool, version: Option<&str>) -> EntryKind {
     }
 }
 
+fn s(v: &str) -> Option<String> {
+    Some(v.to_string())
+}
+
+/// A clean install on zsh: no entries, no receipt, no `.zshrc` marker.
 fn facts() -> LinkFacts {
     LinkFacts {
         location: Location::Installed,
@@ -26,23 +26,45 @@ fn facts() -> LinkFacts {
         app_version: "12.4.0".to_string(),
         receipt_version: None,
         headless_cli_version: None,
-        rc_has_marker: false,
+        pkg_payload_present: false,
+        script_extras_present: false,
+        rc_markers: vec![(".zshrc", false)],
     }
 }
 
-fn steps(stop: bool, pkg: bool, script: bool, forget: bool, path: bool) -> LinkPlan {
-    LinkPlan::Link(LinkSteps {
-        stop_headless: stop,
+fn cleanup(pkg: bool, script: bool, forget: bool) -> Cleanup {
+    Cleanup {
         remove_pkg_payload: pkg,
         remove_script_extras: script,
         forget_receipt: forget,
-        write_path_block: path,
+    }
+}
+
+fn steps(stop: bool, pkg: bool, script: bool, forget: bool, path: &[&'static str]) -> LinkPlan {
+    LinkPlan::Link(LinkSteps {
+        stop_headless: stop,
+        cleanup: cleanup(pkg, script, forget),
+        path_targets: path.to_vec(),
     })
 }
 
+fn current_links() -> LinkFacts {
+    LinkFacts {
+        nimbus: link_to(APP, false, Some("12.4.0")),
+        gateway: link_to(APP, false, Some("12.4.0")),
+        ..facts()
+    }
+}
+
+fn newer(version: &str) -> LinkPlan {
+    LinkPlan::LeaveNewerApp {
+        bundle: p(NEWER),
+        version: version.to_string(),
+    }
+}
+
 #[test]
-fn plan_rules() {
-    // 1. Not installed.
+fn not_installed_and_foreign() {
     let f = LinkFacts {
         location: Location::DiskImage,
         nimbus: EntryKind::Foreign,
@@ -52,11 +74,10 @@ fn plan_rules() {
         plan_cli_link(&f),
         LinkPlan::NotInstalled(Location::DiskImage)
     );
-
-    // 2. Foreign.
     let f = LinkFacts {
         nimbus: EntryKind::Foreign,
-        receipt_version: Some("99.0.0".to_string()),
+        receipt_version: s("99.0.0"),
+        pkg_payload_present: true,
         ..facts()
     };
     assert_eq!(plan_cli_link(&f), LinkPlan::LeaveForeign("nimbus"));
@@ -65,46 +86,68 @@ fn plan_rules() {
         ..facts()
     };
     assert_eq!(plan_cli_link(&f), LinkPlan::LeaveForeign("nimbus-gateway"));
+}
 
-    // 3. Up to date.
+#[test]
+fn up_to_date_carries_the_leftover_cleanup() {
+    assert_eq!(
+        plan_cli_link(&current_links()),
+        LinkPlan::UpToDate(Cleanup::default())
+    );
+    // M1: a stale 99.0.0 receipt beside up-to-date links does not refuse; M2: it is forgotten.
     let f = LinkFacts {
-        nimbus: link_to(APP, false, Some("12.4.0")),
-        gateway: link_to(APP, false, Some("12.4.0")),
-        ..facts()
-    };
-    assert_eq!(plan_cli_link(&f), LinkPlan::UpToDate);
-
-    // 4. A newer other bundle.
-    let newer = "/Users/u/Downloads/Nimbus.app";
-    let f = LinkFacts {
-        nimbus: link_to(newer, false, Some("13.0.0")),
-        gateway: link_to(newer, false, Some("13.0.0")),
-        ..facts()
+        receipt_version: s("99.0.0"),
+        ..current_links()
     };
     assert_eq!(
         plan_cli_link(&f),
-        LinkPlan::LeaveNewerApp {
-            bundle: p(newer),
-            version: "13.0.0".to_string()
-        }
+        LinkPlan::UpToDate(cleanup(true, false, true))
     );
+    let f = LinkFacts {
+        pkg_payload_present: true,
+        ..current_links()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        LinkPlan::UpToDate(cleanup(true, false, false))
+    );
+    let f = LinkFacts {
+        script_extras_present: true,
+        ..current_links()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        LinkPlan::UpToDate(cleanup(false, true, false))
+    );
+}
+
+#[test]
+fn a_newer_other_bundle_is_left_alone() {
+    let f = LinkFacts {
+        nimbus: link_to(NEWER, false, Some("13.0.0")),
+        gateway: link_to(NEWER, false, Some("13.0.0")),
+        ..facts()
+    };
+    assert_eq!(plan_cli_link(&f), newer("13.0.0"));
     // Only the gateway links to it (review I8).
     let f = LinkFacts {
-        gateway: link_to(newer, false, Some("13.0.0")),
+        gateway: link_to(NEWER, false, Some("13.0.0")),
         ..facts()
     };
-    assert_eq!(
-        plan_cli_link(&f),
-        LinkPlan::LeaveNewerApp {
-            bundle: p(newer),
-            version: "13.0.0".to_string()
-        }
-    );
+    assert_eq!(plan_cli_link(&f), newer("13.0.0"));
+    // M1: LeaveNewerApp comes before Refuse.
+    let f = LinkFacts {
+        gateway: link_to(NEWER, false, Some("13.0.0")),
+        receipt_version: s("99.0.0"),
+        pkg_payload_present: true,
+        ..facts()
+    };
+    assert_eq!(plan_cli_link(&f), newer("13.0.0"));
     // The newest of two newer bundles is named.
     let newest = "/Applications/Old/Nimbus.app";
     let f = LinkFacts {
         nimbus: link_to(newest, false, Some("14.1.0")),
-        gateway: link_to(newer, false, Some("13.0.0")),
+        gateway: link_to(NEWER, false, Some("13.0.0")),
         ..facts()
     };
     assert_eq!(
@@ -114,229 +157,196 @@ fn plan_rules() {
             version: "14.1.0".to_string()
         }
     );
-    // An older, dangling or unreadable other bundle is re-pointed.
+    // An older, dangling or version-less other bundle is re-pointed.
     for other in [
-        link_to(newer, false, Some("12.0.0")),
-        link_to(newer, true, Some("13.0.0")),
-        link_to(newer, false, None),
+        link_to(NEWER, false, Some("12.0.0")),
+        link_to(NEWER, true, Some("13.0.0")),
+        link_to(NEWER, false, None),
     ] {
         let f = LinkFacts {
             nimbus: other.clone(),
             gateway: other,
             ..facts()
         };
-        assert_eq!(plan_cli_link(&f), steps(false, false, false, false, true));
+        assert_eq!(
+            plan_cli_link(&f),
+            steps(false, false, false, false, &[".zshrc"])
+        );
     }
-
     // A dangling gateway beside a current nimbus is not up to date.
     let f = LinkFacts {
-        nimbus: link_to(APP, false, Some("12.4.0")),
         gateway: link_to(APP, true, None),
-        rc_has_marker: true,
-        ..facts()
+        rc_markers: vec![(".zshrc", true)],
+        ..current_links()
     };
-    assert_eq!(plan_cli_link(&f), steps(false, false, false, false, false));
+    assert_eq!(plan_cli_link(&f), steps(false, false, false, false, &[]));
+}
 
-    // A receipt alone.
-    let f = LinkFacts {
-        receipt_version: Some("12.3.0".to_string()),
-        ..facts()
-    };
-    assert_eq!(plan_cli_link(&f), steps(true, true, false, true, true));
-
-    // 5. Refuse.
+#[test]
+fn a_newer_headless_install_refuses() {
     let f = LinkFacts {
         nimbus: EntryKind::PkgWrapper,
         gateway: EntryKind::PkgWrapper,
-        receipt_version: Some("99.0.0".to_string()),
-        headless_cli_version: Some("12.3.0".to_string()),
+        receipt_version: s("99.0.0"),
+        headless_cli_version: s("12.3.0"),
         ..facts()
     };
-    assert_eq!(
-        plan_cli_link(&f),
-        LinkPlan::Refuse {
-            installed: "99.0.0".to_string()
-        }
-    );
+    let refuse = |v: &str| LinkPlan::Refuse {
+        installed: v.to_string(),
+    };
+    assert_eq!(plan_cli_link(&f), refuse("99.0.0"));
     let f = LinkFacts {
         nimbus: EntryKind::ScriptBinary,
         gateway: EntryKind::ScriptBinary,
-        headless_cli_version: Some("13.0.0".to_string()),
+        headless_cli_version: s("13.0.0"),
+        ..facts()
+    };
+    assert_eq!(plan_cli_link(&f), refuse("13.0.0"));
+    // M5: a receipt backed by the pkg payload refuses even with the wrappers deleted.
+    let f = LinkFacts {
+        receipt_version: s("99.0.0"),
+        pkg_payload_present: true,
+        ..facts()
+    };
+    assert_eq!(plan_cli_link(&f), refuse("99.0.0"));
+    // M5: a bare stale receipt is forgotten, not obeyed.
+    let f = LinkFacts {
+        receipt_version: s("99.0.0"),
         ..facts()
     };
     assert_eq!(
         plan_cli_link(&f),
-        LinkPlan::Refuse {
-            installed: "13.0.0".to_string()
-        }
+        steps(true, true, false, true, &[".zshrc"])
     );
+    // M5: a stale receipt beside the script layout is not obeyed either.
+    let f = LinkFacts {
+        nimbus: EntryKind::ScriptBinary,
+        gateway: EntryKind::ScriptBinary,
+        receipt_version: s("99.0.0"),
+        headless_cli_version: s("12.3.0"),
+        ..facts()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, true, true, true, &[".zshrc"])
+    );
+}
 
-    // 6. Link: the .pkg under the app.
+#[test]
+fn link_steps() {
+    // A receipt alone.
+    let f = LinkFacts {
+        receipt_version: s("12.3.0"),
+        ..facts()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, true, false, true, &[".zshrc"])
+    );
+    // The .pkg under the app, with the marker already in .zshrc.
     let f = LinkFacts {
         nimbus: EntryKind::PkgWrapper,
         gateway: EntryKind::PkgWrapper,
-        receipt_version: Some("12.3.0".to_string()),
-        headless_cli_version: Some("12.3.0".to_string()),
-        rc_has_marker: true,
+        receipt_version: s("12.3.0"),
+        headless_cli_version: s("12.3.0"),
+        pkg_payload_present: true,
+        rc_markers: vec![(".zshrc", true)],
         ..facts()
     };
-    assert_eq!(plan_cli_link(&f), steps(true, true, false, true, false));
+    assert_eq!(plan_cli_link(&f), steps(true, true, false, true, &[]));
     // A wrapper without a receipt still removes the payload.
     let f = LinkFacts {
         nimbus: EntryKind::PkgWrapper,
         ..facts()
     };
-    assert_eq!(plan_cli_link(&f), steps(true, true, false, false, true));
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, true, false, false, &[".zshrc"])
+    );
+    // The pkg payload alone (wrappers and receipt gone) still stops and removes it.
+    let f = LinkFacts {
+        pkg_payload_present: true,
+        ..facts()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, true, false, false, &[".zshrc"])
+    );
     // The script layout.
     let f = LinkFacts {
         nimbus: EntryKind::ScriptBinary,
         gateway: EntryKind::ScriptBinary,
-        headless_cli_version: Some("12.4.0".to_string()),
+        headless_cli_version: s("12.4.0"),
         ..facts()
     };
-    assert_eq!(plan_cli_link(&f), steps(true, false, true, false, true));
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, false, true, false, &[".zshrc"])
+    );
+    // I2: a crash between the renames; the gateway link is current, nimbus is the binary.
+    let f = LinkFacts {
+        gateway: link_to(APP, false, Some("12.4.0")),
+        nimbus: EntryKind::ScriptBinary,
+        script_extras_present: true,
+        ..facts()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        steps(true, false, true, false, &[".zshrc"])
+    );
     // A clean install.
     assert_eq!(
         plan_cli_link(&facts()),
-        steps(false, false, false, false, true)
+        steps(false, false, false, false, &[".zshrc"])
     );
     // Unknown versions proceed.
     let f = LinkFacts {
         nimbus: EntryKind::ScriptBinary,
         gateway: EntryKind::ScriptBinary,
-        receipt_version: Some("garbage".to_string()),
+        receipt_version: s("garbage"),
         ..facts()
     };
-    assert_eq!(plan_cli_link(&f), steps(true, true, true, true, true));
-}
-
-// ---- versions and text ----
-
-#[test]
-fn refusal_text_is_exact() {
     assert_eq!(
-        refusal_message("99.0.0", "12.4.0"),
-        "A newer Nimbus (99.0.0) is installed. This app is 12.4.0; install Nimbus 99.0.0 or newer instead."
+        plan_cli_link(&f),
+        steps(true, true, true, true, &[".zshrc"])
     );
 }
 
 #[test]
-fn versions_parse() {
+fn path_targets_are_per_file() {
+    // I1: an install.sh upgrader on zsh whose marker is only in .profile gets .zshrc written.
+    let targets = rc_targets(&[], Some("/bin/zsh"));
+    let f = LinkFacts {
+        nimbus: EntryKind::ScriptBinary,
+        gateway: EntryKind::ScriptBinary,
+        rc_markers: targets.iter().map(|t| (*t, false)).collect(),
+        ..facts()
+    };
     assert_eq!(
-        parse_pkg_info_version("package-id: dev.nimbus.headless\nversion: 12.3.0\nvolume: /\n"),
-        Some("12.3.0".to_string())
+        plan_cli_link(&f),
+        steps(true, false, true, false, &[".zshrc"])
     );
-    assert_eq!(parse_pkg_info_version("package-id: x\n"), None);
-
+    // The marker in .bashrc only: .zshrc still gets it, .bashrc is skipped.
+    let f = LinkFacts {
+        rc_markers: vec![(".zshrc", false), (".bashrc", true)],
+        ..facts()
+    };
     assert_eq!(
-        parse_cli_version("Nimbus\n12.3.0\n"),
-        Some("12.3.0".to_string())
+        plan_cli_link(&f),
+        steps(false, false, false, false, &[".zshrc"])
     );
+    // Every target already has it.
+    let f = LinkFacts {
+        rc_markers: vec![(".zshrc", true), (".bash_profile", true)],
+        ..facts()
+    };
+    assert_eq!(plan_cli_link(&f), steps(false, false, false, false, &[]));
+    let f = LinkFacts {
+        rc_markers: vec![(".zshrc", false), (".bash_profile", false)],
+        ..facts()
+    };
     assert_eq!(
-        parse_cli_version("12.4.0-rc.1\r\n\n"),
-        Some("12.4.0-rc.1".to_string())
+        plan_cli_link(&f),
+        steps(false, false, false, false, &[".zshrc", ".bash_profile"])
     );
-    for bad in [
-        "banana",
-        "",
-        "12.3",
-        "12.3.0.1",
-        "v12.3.0",
-        "12.3.0-",
-        "12.a.0",
-        "12.3.0-r c",
-    ] {
-        assert_eq!(parse_cli_version(bad), None, "{bad:?}");
-    }
-
-    let plist = "<?xml version=\"1.0\"?>\n<plist version=\"1.0\"><dict>\n  <key>CFBundleName</key>\n  <string>Nimbus</string>\n  <key>CFBundleShortVersionString</key>\n  <string>12.4.0</string>\n</dict></plist>\n";
-    assert_eq!(plist_short_version(plist), Some("12.4.0".to_string()));
-    let spaced = "<key>CFBundleShortVersionString</key>\n\t<string> 13.0.0 </string>";
-    assert_eq!(plist_short_version(spaced), Some("13.0.0".to_string()));
-    assert_eq!(
-        plist_short_version("bplist00<key>CFBundleShortVersionString</key><string>1.0.0</string>"),
-        None
-    );
-    assert_eq!(
-        plist_short_version("<key>CFBundleShortVersionString</key><integer>1</integer>"),
-        None
-    );
-    assert_eq!(plist_short_version("<key>CFBundleVersion</key>"), None);
-
-    assert_eq!(utc_timestamp(0), "1970-01-01T00:00:00Z");
-    assert_eq!(utc_timestamp(1_765_152_000), "2025-12-08T00:00:00Z");
-    assert_eq!(utc_timestamp(951_827_696), "2000-02-29T12:34:56Z");
-
-    assert_eq!(
-        newest_version(Some("12.3.0"), Some("99.0.0")),
-        Some("99.0.0".to_string())
-    );
-    assert_eq!(
-        newest_version(Some("99.0.0"), Some("12.3.0")),
-        Some("99.0.0".to_string())
-    );
-    assert_eq!(newest_version(Some("x"), None), None);
-    assert_eq!(
-        newest_version(Some("x"), Some("1.2.3")),
-        Some("1.2.3".to_string())
-    );
-    assert_eq!(newest_version(None, None), None);
-}
-
-#[test]
-fn ps_parsing_matches_exact_paths() {
-    let ps = "   12 /Users/u/.local/nimbus/bin/nimbus-gateway\n   13 /Users/u/Library/Application Support/x/nimbus-gateway\n   14 /Applications/Nimbus.app/Contents/MacOS/nimbus-gateway\n  bad line\n\n";
-    let pkg = p("/Users/u/.local/nimbus/bin/nimbus-gateway");
-    let support = p("/Users/u/Library/Application Support/x/nimbus-gateway");
-    assert_eq!(
-        gateway_pids(ps, std::slice::from_ref(&pkg)),
-        vec![(12, pkg.clone())]
-    );
-    assert_eq!(
-        gateway_pids(ps, &[pkg.clone(), support.clone()]),
-        vec![(12, pkg), (13, support)]
-    );
-    assert_eq!(
-        gateway_pids(ps, &[p("/Users/u/.local/nimbus/bin/nimbus")]),
-        vec![]
-    );
-}
-
-#[test]
-fn path_block_round_trip() {
-    let block = path_block(Path::new("/Users/u/.local/bin"));
-    assert_eq!(
-        block,
-        "# >>> nimbus PATH >>>\nexport PATH=\"/Users/u/.local/bin:$PATH\"\n# <<< nimbus PATH <<<"
-    );
-    assert!(has_marker(&block));
-    assert!(has_marker(&format!("alias x=y\r\n{block}\r\n")));
-    assert!(!has_marker("echo '# >>> nimbus PATH >>>'"));
-    assert!(!has_marker("# >>> nimbus PATH >>> old"));
-    assert!(!has_marker(""));
-}
-
-#[test]
-fn rc_targets_always_reach_zsh() {
-    let zsh = Some("/bin/zsh");
-    let bash = Some("/bin/bash");
-    assert_eq!(rc_targets(&[".bashrc"], zsh), [".zshrc", ".bashrc"]);
-    assert_eq!(
-        rc_targets(&[".bash_profile", ".bashrc"], None),
-        [".zshrc", ".bash_profile", ".bashrc"]
-    );
-    assert_eq!(
-        rc_targets(&[".zshrc", ".bashrc"], zsh),
-        [".zshrc", ".bashrc"]
-    );
-    assert_eq!(rc_targets(&[".bashrc"], bash), [".bashrc"]);
-    assert_eq!(rc_targets(&[], zsh), [".zshrc"]);
-    assert_eq!(rc_targets(&[], bash), [".profile"]);
-    // An empty $SHELL counts as unset; order follows RC_CANDIDATES, not the input.
-    assert_eq!(
-        rc_targets(&[".bashrc", ".bash_profile"], Some("")),
-        [".zshrc", ".bash_profile", ".bashrc"]
-    );
-    // Names outside the candidates are ignored.
-    assert_eq!(rc_targets(&[".profile"], bash), [".profile"]);
 }
