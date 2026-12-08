@@ -351,8 +351,8 @@ export class DarwinKeychainVault implements NimbusVault {
 
   /**
    * The ONLY delete path (`set()` and `delete()` both come here). An attributes-only lookup, so an
-   * item another build owns can still be replaced, and the delete is refused unless the item's
-   * keychain is known unlocked (I64, `deleteKeychainItemGuarded`).
+   * item another build owns can still be replaced, and the delete is refused unless both the item's
+   * keychain and the default keychain are known unlocked (I64, `deleteKeychainItemGuarded`).
    *
    * `op` is the caller's operation, not necessarily "delete": `set()` clears any
    * existing item first, so a keychain that refuses this lookup must report the
