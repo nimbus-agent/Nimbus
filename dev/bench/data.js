@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796717868789,
+  "lastUpdate": 1796719310919,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ac8a60064f64ef3942db29357d2c6c057984c52f",
-          "message": "test: fix three flakes the retry was hiding, and stop test fixtures becoming annotations (#1687)\n\n## Summary\n\nThe flaky-test report over the last 7 days lists 25 tests that failed\nonce and passed on the retry. Most of them predate the fixes that landed\ntoday: #1676 moved Windows TEMP to the fast disk, #1680 fixed the\nsandbox-profile races, and #1685 dealt with the macOS child-exit hang.\nSince #1676 merged, four kinds still fail. This PR fixes three, and\nstops the Linux job from turning test fixtures into annotations.\n\n**1. `browser.test.ts` — a fixed sleep raced the fake browser.** The\negress test emits a paused request, sleeps 60 ms, then asserts. On a\nloaded macOS runner the ledger row landed inside the 60 ms but\n`Fetch.continueRequest` had not yet reached the fake: run 39007501201,\nline 398. Of the file's 18 fixed sleeps, 10 came before an assertion\nthat something HAPPENED, and those now wait for that condition through a\nsmall `until()` helper. The 8 before an assertion that something did NOT\nhappen stay, since a slow runner can make them pass too easily but never\nfail them. One test was strengthened on the way: \"every row is\nauthorized\" passed vacuously while no row had landed, so it now waits\nuntil all three requests are answered and checks that none was failed.\n\n**2. `QueryInput.test.tsx` — the same pattern in the TUI.** \"Up cycles\nto oldest entry and stops\" pressed Up, waited 10 ms, and read the frame;\non Windows the frame still said `three` when `two` was expected (run\n38969407327). The 8 waits before a positive assertion now use the file's\nown `waitFor`, which its other history tests already used.\n\n**3. `win32.coverage.test.ts` — the macOS child-exit bug again.** A case\nthat waits on the stand-in helper's `exit` sat out its 60 s timeout on\nmacOS (run 38969543608). This is the Bun bug from #1685:\noven-sh/bun#41024, where a `node:child_process` child inside a\n`--parallel` worker exits without Bun noticing. Both cases now run on\nLinux only. Its symlinked paths make Linux canonicalise both spellings\ntoo, so Linux still checks everything the cases claim.\n\n**4. No more fake annotations on the green Linux job.** `bun test\nscripts` runs tests of gates whose output IS workflow commands: the\ndemo-tour judge, the credential-health report, and the native-deps and\nconnector-skew audits. Unfenced, each fixture line became a real\nannotation, 22 per run and mostly red \"failure\" ones, spending the\nstep's 10-error quota. That one command is now fenced with\n`::stop-commands::`, the way `test-with-retry.ts` fences the\nmacOS/Windows legs. A failing test is still annotated: the JUnit report\nstep runs `if: always()` over every report, this one included, and the\nmacOS/Windows legs run the same files.\n\n**Not fixed here, on purpose:**\n\n- `exec-sandbox.test.ts` \"BLOCKS loopback\" timed out twice on macOS. It\nis the same Bun bug, but it proves the macOS sandbox blocks loopback, so\nit has to keep running there. Bun's own timeout ends it at 60 s, and the\ntargeted retry re-runs only that file.\n- The older flakes: `install.ps1` ×6, real Chromium on Windows ×4,\ntoolgen ×5 and the rest have not recurred since #1676 and #1680. The\nnightly flaky-tests issue will show any that come back.\n\n## Related Issue\n\nNone. From the flaky-tests report, `bun scripts/ci/flaky-tests-report.ts\n--days 7`.\n\n## Type of Change\n\n- [x] Tests / CI\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes, Biome format + lint\n- [x] All existing tests pass: the three files, 76 pass and 2 skip on\nWindows; `bun test scripts/ci scripts/preflight.test.ts`, 282 pass\n- [x] New behaviour is covered by tests: test-only change; the `until()`\nfailure mode is checked below\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction: no product code changes\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage\n\n- [x] No source files change. The coverage floor is computed on Linux,\nwhere the two win32 cases still run.\n\n## Testing\n\n- The three files on Windows: 76 pass, 2 skip. The skips are the win32\ncases, which never ran on Windows. The real-Chromium tests ran against\nthe local browser.\n- `until()` fails fast and says why: pointed at a frame that is never\nsent, the test failed in 4 s with `gave up after 4000 ms waiting for\nFetch.neverSent`.\n- `bun run preflight:fast` passed; `audit:workflow-lint` parsed the\nedited step.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Improved the reliability of automated checks by waiting for observable\nresults instead of relying on fixed delays.\n* Restricted platform-specific coverage checks to Linux, where they are\nsupported.\n* **Chores**\n* Updated test workflow output handling to prevent test output from\nbeing interpreted as workflow commands while preserving failure status.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-17T06:32:06Z",
-          "tree_id": "cceea4352f36bc185c41860850a8c9b7aab0d7cf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ac8a60064f64ef3942db29357d2c6c057984c52f"
-        },
-        "date": 1792219534149,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 152.30327250000065,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 157.7750392499991,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.10233970000044,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fbd9e80925446728d22562946f0bbf6a3e453a03",
+          "message": "feat(desktop): the Windows desktop installer upgrades a headless install and refuses downgrades (Phase 9 slice 3b) (#2342)\n\nPhase 9 slice 3b (Desktop Distribution, spec D4, Windows): installing\nthe desktop app over a headless install (MSI or `install.ps1`) now\nbehaves as an upgrade, and every downgrade is refused.\n\n## What changes\n- **`nimbus-install-helper.ps1`** (plus its pure-function library\n`nimbus-install-helper-lib.ps1`) runs from the NSIS installer hooks\nthrough 64-bit Windows PowerShell 5.1 (Sysnative). Before the install,\nit:\n- stops the gateway. It asks `nimbus stop` only when the pid in\n`gateway.json` is a live Nimbus process. It then waits for the Nimbus\nexecutables in the watched folders to exit, and force-stops only those;\n- uninstalls every headless MSI under its UpgradeCode, per user, with\n`msiexec /x`;\n  - removes the files `install.ps1` left behind;\n  - clears a stale `NIMBUS_DISTRIBUTION_CHANNEL=msi`;\n- moves the user PATH from the headless `bin` folder to the desktop\nfolder. It reads and writes the raw `REG_EXPAND_SZ` value, touches only\nour entries, and broadcasts the change.\n- **Downgrades are refused before anything is removed:**\n- over a newer headless install, the helper exits 3 with a one-line\nmessage;\n- over a newer desktop app, Tauri's `allowDowngrades: false` refuses in\nsilent, passive and update modes, and a new check in `NimbusGuiInit`\n(`GetFileVersion` + `VersionCompare` against the uninstall key's\n`DisplayVersion`) refuses in the GUI.\n- **Uninstall** stops the gateway and removes the desktop PATH entry.\nData stays. If the helper fails (for example, Group Policy blocks\nunsigned scripts), an interactive uninstall asks \"Continue uninstalling\nanyway?\". A silent uninstall answers No and stays fail-closed.\n- **The desktop app's spawned CLI** drops an inherited\n`NIMBUS_DISTRIBUTION_CHANNEL`, so the bundle marker decides the channel\n(`sidecar.rs`).\n- **The headless MSI and `install.ps1` refuse to install over the\ndesktop app.** The MSI uses a `RegistrySearch` + `Launch` condition;\n`install.ps1` uses `Test-NimbusDesktopInstalled`. Both check for a\nnon-empty `UninstallString`.\n- **CI:** `desktop-windows-upgrade-smoke.yml` runs the real flow on a\ndisposable `windows-2025` runner for PRs that touch these paths:\n  1. MSI install;\n  2. headless gateway start;\n  3. desktop `/S` upgrade;\n  4. reinstall;\n  5. uninstall;\n  6. upgrade over the `install.ps1` layout;\n  7. refusal of a newer headless install (exit 3 exactly).\n\n`release-desktop.yml` runs the same smoke when the script exists at the\ntag.\n\n## Stated bounds\n- **Group Policy and Constrained Language Mode:** a Group Policy\nexecution policy of AllSigned or RemoteSigned, or WDAC/AppLocker\nConstrained Language Mode, makes the helper fail.\n  - Install fails closed.\n- Uninstall asks whether to continue; answering Yes may not have stopped\nNimbus or cleaned the user PATH.\n- **The helper's message is one line;** the full detail is in\n`%TEMP%\\nimbus-desktop-install.log`.\n- **15-minute timeout:** the helper times out after 15 minutes, and the\nmessage says it may still be running.\n- **Prerelease versions:** the GUI downgrade check compares version\ncores, so a GUI install of `12.3.0` over `12.3.0-rc.1`, or the reverse,\nis allowed.\n- **\"Removes nothing\":** a refused install removes nothing. Tauri's\nWebView2 check has already run, and `$INSTDIR` may exist.\n\n## Verification\n- **Real Windows smoke:** green on `317d6d855`, `0b83dcbca` (with step\n6) and `fcacbddf3` (after the final fixes). It covered the MSI upgrade,\nthe `install.ps1`-layout upgrade, reinstall, uninstall and the refusal\nof a newer install.\n- **Scoped tests:** `bun test scripts/desktop/ scripts/install/windows/\nscripts/ci/` passes. Helper tests run real PowerShell 5.1 against temp\npaths only.\n- **Local gates:** `preflight:fast`, `audit:doc-refs`,\n`audit:status-drift` and `audit:workflow-lint` pass.\n- **NSIS build:** `bunx tauri build --bundles nsis` compiles the hooks\nwith both helper files embedded.\n- **Not driven by CI:** the \"Continue uninstalling anyway?\" Yes path. It\nis compiled and pinned by source tests, but a silent run always answers\nNo.\n\n## Core docs\nUpdated: `docs/CHANGELOG.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/install.md`,\n`packages/docs/src/content/docs/user-guide/install.mdx`,\n`docs/release/manual-smoke-desktop.md`.\n\nUnchanged, on purpose:\n- `docs/README.md`: no new document or entry point.\n- `CLAUDE.md`/`GEMINI.md`: the status summary stays true. No invariant,\nschema or command is added.\n- `docs/cli-reference.md`: no CLI flag or subcommand changes. The CLI\nchange is the environment the desktop sidecar passes it.\n\n## Rulings I made\n- **Force-stop:** limited to Nimbus executables under the watched\nfolders, which is stricter than the plan, so unrelated apps in a\nuser-picked folder are never killed.\n- **`nimbus stop`:** runs only when the pid in `gateway.json` is a live\nNimbus process.\n- **PATH:** raw `HKCU\\Environment` read and `REG_EXPAND_SZ` write, only\nwhen our entry changes. This keeps `%VAR%` entries unexpanded.\n- **`install.ps1`'s desktop check:** placed before its dry-run exit.\n- **Uninstall:** a failure asks \"Continue uninstalling anyway?\" (silent\nstays fail-closed), so the owner is never locked out of uninstall.\n- **Helper split:** pure functions moved into\n`nimbus-install-helper-lib.ps1`, because the 500-line cap was blocking\nfixes. A missing or broken library refuses with one clear line.\n- **Refusal exit code:** asserted as exactly 3 in the smoke, after the\nfirst CI run showed it is real under `/S`.\n- **Bracketed paths:** no bound for install paths containing `[` or `]`.\nA real run from such a folder works, so claiming otherwise would be\nfalse.\n- **Test isolation exception:** `desktop-present.test.ts` reads, never\nwrites, real HKCU keys. Creating test keys would be worse than reading\nexisting ones.\n- **Existing problems outside this PR:** left for follow-up PRs:\n  - the CLI's `nimbus stop` does not check the pid's process name;\n  - `install.ps1` writes PATH as `REG_SZ`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGpCJ5Jr3CnDM34Ygx\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Windows desktop installation can replace an existing headless\ninstallation, preserving user data while updating the command-line PATH\nentry.\n* The desktop installer blocks downgrades when a newer headless version\nis installed. Headless installers now refuse to run while the desktop\napp is installed.\n* **Documentation**\n* Added Windows installation and upgrade guidance, including installer\nbehavior, uninstall considerations, and PowerShell policy restrictions.\n* **Tests**\n* Added automated Windows upgrade checks for installation, reinstall,\nuninstall, data preservation, and downgrade refusal.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-08T08:31:01Z",
+          "tree_id": "398f325485db65605f1f6d0d4067cce3fa3ab669",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fbd9e80925446728d22562946f0bbf6a3e453a03"
+        },
+        "date": 1796719304965,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 274.0794647500006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 274.7536672500013,
             "unit": "ms"
           }
         ]
