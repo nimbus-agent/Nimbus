@@ -227,6 +227,8 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
  */
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
+  /** `UnauthenticatedError` only: the text recorded as the connector's `lastError` / `degradationReason`. */
+  readonly detail?: string;
 }
 
 export class RateLimitError extends Error {
@@ -242,10 +244,12 @@ export class RateLimitError extends Error {
 
 export class UnauthenticatedError extends Error {
   readonly resumeCursor: string | undefined;
+  readonly detail: string | undefined;
   constructor(message = "Connector authentication expired or revoked", options?: SyncStopOptions) {
     super(message);
     this.name = "UnauthenticatedError";
     this.resumeCursor = options?.resumeCursor;
+    this.detail = options?.detail;
   }
 }
 
