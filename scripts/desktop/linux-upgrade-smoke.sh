@@ -21,8 +21,8 @@
 #   3. install the desktop package: headless is gone, the wrappers, channel and sandbox are the
 #      desktop's, the headless gateway was stopped, data survives;  4. (deb) start the desktop
 #      gateway, then reinstall the same version: nothing is stopped, the same gateway still runs;
-#   5. remove the package: wrappers gone, (deb) step 4's gateway stopped, data survives;  6. a newer headless is installed: the desktop package is refused, nothing
-#      changes.
+#   5. remove the package: wrappers gone, (deb) step 4's gateway stopped, data survives;
+#   6. a newer headless is installed: the desktop package is refused, nothing changes.
 #
 # rpm (owner ruling 2026-12-08): the desktop rpm declares no relation to nimbus-headless, so in
 # step 3 a plain `dnf install` is refused by rpm's file-conflict check (both own the
@@ -204,6 +204,21 @@ wait_for_exe() {
   return 1
 }
 
+# Print how many processes run <exe> once that count holds across two 1-second polls (up to 15 s).
+# wait_for_exe returns on the first match, and a second process may still be starting.
+settled_count_of_exe() {
+  local prev cur same=0 _
+  prev="$(count_of_exe "$1")"
+  for _ in $(seq 1 15); do
+    sleep 1
+    cur="$(count_of_exe "$1")"
+    if [ "$cur" = "$prev" ]; then same=$((same + 1)); else same=0; fi
+    if [ "$same" -ge 2 ]; then echo "$cur"; return 0; fi
+    prev="$cur"
+  done
+  return 1
+}
+
 show() {
   echo "----- $1 -----"
   printf '%s\n' "$2"
@@ -280,7 +295,7 @@ if [ "$MODE" = "deb" ]; then
   step "2: start the headless gateway"
   out="$("$WRAPPER" start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the headless nimbus start failed"; }
   wait_for_exe "$HEADLESS_GATEWAY" || { show "nimbus start" "$out"; fail "no process runs $HEADLESS_GATEWAY after nimbus start"; }
-  HEADLESS_N="$(count_of_exe "$HEADLESS_GATEWAY")"
+  HEADLESS_N="$(settled_count_of_exe "$HEADLESS_GATEWAY")" || fail "the count of $HEADLESS_GATEWAY processes did not settle"
   ok "the headless gateway runs ($HEADLESS_N process(es): $(pids_of_exe "$HEADLESS_GATEWAY" | tr '\n' ' '))"
 fi
 
@@ -353,8 +368,8 @@ if [ "$MODE" = "deb" ]; then
   # A running desktop gateway across the reinstall: prerm/postrm `upgrade` must not stop it.
   out="$(nimbus start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the desktop nimbus start failed"; }
   wait_for_exe "$DESKTOP_GATEWAY" || { show "nimbus start" "$out"; fail "no process runs $DESKTOP_GATEWAY after nimbus start"; }
+  GATEWAY_N="$(settled_count_of_exe "$DESKTOP_GATEWAY")" || fail "the count of $DESKTOP_GATEWAY processes did not settle"
   GATEWAY_PIDS="$(pids_of_exe "$DESKTOP_GATEWAY")"
-  GATEWAY_N="$(count_of_exe "$DESKTOP_GATEWAY")"
   ok "nimbus start runs the desktop gateway ($GATEWAY_N process(es): $(tr '\n' ' ' <<<"$GATEWAY_PIDS"))"
   out="$($SUDO apt-get install --reinstall -y "$DESKTOP" 2>&1 </dev/null)" || { show "reinstall" "$out"; fail "reinstalling the desktop package failed"; }
 else

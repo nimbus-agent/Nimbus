@@ -217,6 +217,36 @@ describe("linux-upgrade-smoke.sh, statically", () => {
     expect(step5).not.toContain("nimbus start");
   });
 
+  test("the recorded gateway counts wait for a stable count, not the first match", () => {
+    // wait_for_exe returns on the first matching process; a second one starting a moment later
+    // would make the exact Stopped-line count flaky, so each count is taken once it holds steady.
+    const helper = scriptText.slice(
+      scriptText.indexOf("settled_count_of_exe() {"),
+      scriptText.indexOf("\n}\n", scriptText.indexOf("settled_count_of_exe() {")),
+    );
+    expect(helper).toContain("sleep 1");
+    expect(helper).toContain('if [ "$same" -ge 2 ]; then echo "$cur"; return 0; fi');
+    expect(helper).toContain("return 1");
+    expect(scriptText).toContain(
+      'HEADLESS_N="$(settled_count_of_exe "$HEADLESS_GATEWAY")" || fail',
+    );
+    expect(scriptText).toContain('GATEWAY_N="$(settled_count_of_exe "$DESKTOP_GATEWAY")" || fail');
+    expect(scriptText).not.toMatch(/_N="\$\(count_of_exe /);
+    // The pids are read after the count settles, so they agree with it.
+    expect(scriptText.indexOf('GATEWAY_PIDS="$(pids_of_exe "$DESKTOP_GATEWAY")"')).toBeGreaterThan(
+      scriptText.indexOf('GATEWAY_N="$(settled_count_of_exe'),
+    );
+  });
+
+  test("the header's prose lines (not the usage lines) stay within 100 columns", () => {
+    const header = scriptText.slice(0, scriptText.indexOf("\nif ["));
+    const prose = header.split("\n").filter((l) => !l.startsWith("#   linux-upgrade-smoke.sh "));
+    for (const line of prose) expect(line.length).toBeLessThanOrEqual(100);
+    expect(header).toContain(
+      "#   6. a newer headless is installed: the desktop package is refused, nothing changes.",
+    );
+  });
+
   test("a running process counts by its exe, live or deleted", () => {
     expect(scriptText).toContain(
       'pid_runs_exe() {\n  local target\n  target="$(readlink "/proc/$1/exe" 2>/dev/null)" || return 1\n  [ "$target" = "$2" ] || [ "$target" = "$2 (deleted)" ]\n}',
