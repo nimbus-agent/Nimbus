@@ -47,6 +47,10 @@ function errorText(err: unknown): string {
  * (the toolgen credential sweep deletes them). The first `locked` stops with no log and nothing
  * changed: the first real read then fails fast with the #932 text. A throw (any status that is
  * not "interaction blocked") warns once and changes nothing.
+ *
+ * Stated bound: only keys `listKeys()` names (on macOS, `.keyindex.json`) are probed. An item that
+ * is in the keychain but missing from the index is not swept: it is ledgered on its first `get`,
+ * and a gateway-own key is regenerated with M3 when it is set (`createRecoveringVault`).
  */
 async function probeUnreadableKeys(
   vault: NimbusVault,
@@ -130,8 +134,16 @@ function recordAndAnnounce(
     if (connectorsForVaultKeys([key]).length === 0) reenter.push(key);
   }
   const connectors = connectorsForVaultKeys(ownerKeys);
-  for (const id of connectors) {
-    transitionHealth(d.db, id, { type: "unauthenticated", detail: connectorUnreadableDetail(id) });
+  try {
+    for (const id of connectors) {
+      transitionHealth(d.db, id, {
+        type: "unauthenticated",
+        detail: connectorUnreadableDetail(id),
+      });
+    }
+  } catch (err) {
+    // A health write failed: boot goes on, the keys stay ledgered, and M2 below still names them.
+    d.logger.warn(`vault: could not mark the affected connectors: ${errorText(err)}`);
   }
   if (unreadable.length > 0) {
     d.logger.warn(
@@ -152,10 +164,5 @@ export async function sweepUnreadableVaultKeysOrWarn(d: VaultRecoverySweepDeps):
   if (unreadable === null || unreadable.length === 0) return;
   const groups = await removeUnreadableGatewayKeys(unreadable, d);
   if (groups === null) return;
-  try {
-    recordAndAnnounce(unreadable, groups, d);
-  } catch (err) {
-    // A health write failed: boot goes on, and each owner key is still ledgered on its first read.
-    d.logger.warn(`vault: could not record the unreadable saved secrets: ${errorText(err)}`);
-  }
+  recordAndAnnounce(unreadable, groups, d);
 }

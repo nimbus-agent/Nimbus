@@ -1,5 +1,9 @@
 import type { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 
 import { createMemoryIndexDb } from "../../connectors/connector-sync-test-helpers.ts";
 import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
@@ -297,14 +301,18 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(b.ledger.keys()).toEqual([]);
   });
 
-  test("a failed health write in phase 3 warns instead of stopping boot", async () => {
+  test("a failed health write in phase 3 warns, still ledgers the owner keys and logs M2", async () => {
     const db = createMemoryIndexDb();
     db.close();
     const b = boot(githubAndPolicy(), db);
     await b.run();
     expect(b.info).toEqual([regeneratedNotice("policy")]);
-    expect(b.warn).toHaveLength(1);
-    expect(b.warn[0]).toContain("could not record the unreadable saved secrets");
+    expect(b.warn).toHaveLength(2);
+    expect(b.warn[0]).toContain("vault: could not mark the affected connectors: ");
+    expect(b.warn[1]).toBe(
+      unreadableBootNotice({ count: 2, groups: ["policy"], connectors: GITHUB_IDS, reenter: [] }),
+    );
+    expect(b.ledger.keys()).toEqual(["github.pat"]);
   });
 
   test("a non-Error throw is reported by its text", async () => {
@@ -322,6 +330,76 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(getConnectorHealth(db, "github_actions").state).toBe("not_configured");
     await boot(githubAndPolicy(), db).run();
     expect(getConnectorHealth(db, "github_actions").state).toBe("unauthenticated");
+  });
+});
+
+/** Every index of `needle` in `src`. */
+function indexesOf(src: string, needle: string): number[] {
+  const out: number[] = [];
+  for (let i = src.indexOf(needle); i !== -1; i = src.indexOf(needle, i + 1)) out.push(i);
+  return out;
+}
+
+/**
+ * Why the boot order in `assemble.ts` source is wrong, or `[]`. Comments are stripped first. The
+ * boot vault and the sweep must each appear exactly once; the sweep follows `createBootVault(` and
+ * precedes the LLM registry read and EVERY `ensureAnchorKeypair(` call (there are two today, so
+ * that needle is checked against its first occurrence and must appear at least once).
+ */
+function bootOrderViolations(source: string): string[] {
+  const src = stripComments(source);
+  const problems: string[] = [];
+  const once = (needle: string): number => {
+    const at = indexesOf(src, needle);
+    if (at.length !== 1) problems.push(`${needle} appears ${String(at.length)} times, not once`);
+    return at[0] ?? -1;
+  };
+  const boot = once("createBootVault(");
+  const sweep = once("sweepUnreadableVaultKeysOrWarn(");
+  const llm = once("buildLlmRegistryFromToml(");
+  const anchors = indexesOf(src, "ensureAnchorKeypair(");
+  if (anchors.length === 0) problems.push("ensureAnchorKeypair( does not appear");
+  if (problems.length > 0) return problems;
+  if (!(boot < sweep)) problems.push("the sweep runs before createBootVault");
+  if (!(sweep < llm)) problems.push("the sweep runs after buildLlmRegistryFromToml");
+  if (!(sweep < Math.min(...anchors))) problems.push("the sweep runs after ensureAnchorKeypair");
+  return problems;
+}
+
+describe("assemble.ts boot order", () => {
+  test("the sweep runs after createBootVault and before the first Vault reads", () => {
+    const src = readFileSync(join(import.meta.dir, "..", "assemble.ts"), "utf8");
+    expect(bootOrderViolations(src)).toEqual([]);
+  });
+
+  test("the order check can fail", () => {
+    const good = [
+      "const v = createBootVault(p);",
+      "sweepUnreadableVaultKeysOrWarn(d);",
+      "buildLlmRegistryFromToml(db);",
+      "ensureAnchorKeypair(v);",
+      "ensureAnchorKeypair(v);",
+    ];
+    expect(bootOrderViolations(good.join("\n"))).toEqual([]);
+    const late = [good[0], good[2], good[3], good[1]].join("\n");
+    expect(bootOrderViolations(late)).toEqual([
+      "the sweep runs after buildLlmRegistryFromToml",
+      "the sweep runs after ensureAnchorKeypair",
+    ]);
+    const early = [good[1], good[0], good[2], good[3]].join("\n");
+    expect(bootOrderViolations(early)).toEqual(["the sweep runs before createBootVault"]);
+    // A call only in a comment does not count.
+    const commented = [good[0], `// ${String(good[1])}`, good[2], good[3]].join("\n");
+    expect(bootOrderViolations(commented)).toEqual([
+      "sweepUnreadableVaultKeysOrWarn( appears 0 times, not once",
+    ]);
+    const twice = [good[0], good[1], good[1], good[2], good[3]].join("\n");
+    expect(bootOrderViolations(twice)).toEqual([
+      "sweepUnreadableVaultKeysOrWarn( appears 2 times, not once",
+    ]);
+    expect(bootOrderViolations([good[0], good[1], good[2]].join("\n"))).toEqual([
+      "ensureAnchorKeypair( does not appear",
+    ]);
   });
 });
 

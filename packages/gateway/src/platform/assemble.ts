@@ -328,9 +328,9 @@ export async function assemblePlatformServices(
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops);
-  // I29: record what THIS binary observes before anything can emit egress. Without a covering
-  // marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema made V44);
-  // non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, it never stops boot.
+  // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
+  // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
+  // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
   // Before the first Vault read (LLM registry, policy anchor): macOS Vault recovery; never throws.
   await sweepUnreadableVaultKeysOrWarn({ vault, ledger: vaultLedger, db, logger: syncLogger });
