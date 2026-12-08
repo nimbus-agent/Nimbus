@@ -166,6 +166,55 @@ fn execute_links_a_pkg_layout() {
         paths.home.join(".zshrc").display()
     )));
     assert_eq!(sys.ps_calls.get(), 0, "no stop was asked for");
+    // I2 (Task 4): PATH before the links, cleanup and receipt after them.
+    let logs = sys.logs.borrow();
+    let at = |prefix: &str| logs.iter().position(|l| l.starts_with(prefix));
+    let path_at = at("cli-link: PATH block added to ").expect("path");
+    let link_at = at("cli-link: linked ").expect("link");
+    let removed_at = at("cli-link: removed ").expect("removed");
+    let forgot_at = at("cli-link: receipt ").expect("receipt");
+    assert!(
+        path_at < link_at && link_at < removed_at && removed_at < forgot_at,
+        "{logs:?}"
+    );
+}
+
+/// I2 (Task 4): a cut after the PATH write but before the links leaves the block and no links,
+/// so the next launch still plans a Link; that run's marker check writes no second block.
+#[test]
+fn a_link_that_fails_after_the_path_write_is_retried_without_a_second_block() {
+    let t = TempDir::new("exec-cut");
+    let paths = fake_home(&t.0, "12.4.0");
+    write_pkg_wrappers(&paths);
+    // A non-empty folder where the temp link goes: `remove_file` fails, so linking fails.
+    let blocker = paths.local_bin.join(".nimbus-gateway.nimbus-link");
+    std::fs::create_dir_all(blocker.join("x")).expect("io");
+    let sys = FakeSystem::new(&[]);
+    assert!(execute(&sys, &paths, &steps(false, false, false, true)).is_err());
+    assert!(!sys.logged("cli-link: linked"));
+    let zshrc = paths.home.join(".zshrc");
+    let block = path_block(&paths.local_bin);
+    assert_eq!(
+        std::fs::read_to_string(&zshrc)
+            .expect("io")
+            .matches(&block)
+            .count(),
+        1
+    );
+    std::fs::remove_dir_all(&blocker).expect("io");
+    let again = FakeSystem::new(&[]);
+    assert_eq!(
+        execute(&again, &paths, &steps(false, false, false, true)),
+        Ok(())
+    );
+    assert_linked(&paths);
+    assert_eq!(
+        std::fs::read_to_string(&zshrc)
+            .expect("io")
+            .matches(&block)
+            .count(),
+        1
+    );
 }
 
 #[test]

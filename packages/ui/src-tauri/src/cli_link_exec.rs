@@ -1,13 +1,15 @@
 //! Phase 9 slice 3d: the side effects of the macOS first-launch step, behind one seam.
 //!
 //! [`gather_facts`] observes `<HOME>/.local/bin` (no file is executed to identify it), and
-//! [`execute`] carries out a [`LinkSteps`]: stop the headless gateway (R-STOP), swap the links
-//! atomically, remove only files known to be ours (R-CLEANUP), forget the receipt
-//! (R-RECEIPT), write the PATH blocks (R-PATH), and log each action (R-LOG). Every process,
+//! [`execute`] carries out a [`LinkSteps`]: stop the headless gateway (R-STOP), write the PATH
+//! blocks (R-PATH), swap the links atomically, remove only files known to be ours (R-CLEANUP),
+//! forget the receipt (R-RECEIPT), and log each action (R-LOG). Every process,
 //! signal, receipt and log write goes through [`LinkSystem`]; every path is built from the
 //! injected [`LinkPaths`], never from the environment.
 
 use std::io::{Read, Write};
+#[cfg(unix)]
+use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -19,7 +21,7 @@ use crate::cli_link::{
 
 #[path = "cli_link_real.rs"]
 mod real;
-pub use real::RealSystem;
+pub use real::{append_log_line, RealSystem};
 
 #[path = "cli_link_stop.rs"]
 mod stop;
@@ -214,9 +216,8 @@ fn rc_markers(home: &Path, shell: Option<&str>) -> Vec<(&'static str, bool)> {
         .collect()
 }
 
-/// Carries out a `Link` plan in order: stop, links, removals, receipt, PATH. Nothing is linked
-/// when the stop fails. The caller logs an `Err` as `cli-link: failed: <detail>`. Off unix it
-/// does nothing: the app links only on macOS.
+/// Runs a `Link` plan: stop, PATH, links, removals, receipt (a cut before the links is retried
+/// next launch; the marker keeps one block). The caller logs an `Err`. Unix only (macOS links).
 pub fn execute(sys: &dyn LinkSystem, paths: &LinkPaths, steps: &LinkSteps) -> Result<(), String> {
     if cfg!(not(unix)) {
         return Err("unsupported".to_string());
@@ -224,6 +225,7 @@ pub fn execute(sys: &dyn LinkSystem, paths: &LinkPaths, steps: &LinkSteps) -> Re
     if steps.stop_headless {
         stop_headless(sys, &paths.headless_gateway_exes())?;
     }
+    write_path_blocks(sys, paths, &steps.path_targets);
     link_both(paths)?;
     sys.log(&format!(
         "cli-link: linked {} and {} to {}",
@@ -232,7 +234,6 @@ pub fn execute(sys: &dyn LinkSystem, paths: &LinkPaths, steps: &LinkSteps) -> Re
         paths.bundle.display()
     ));
     run_cleanup(sys, paths, &steps.cleanup);
-    write_path_blocks(sys, paths, &steps.path_targets);
     Ok(())
 }
 
@@ -257,8 +258,6 @@ fn link_both(paths: &LinkPaths) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(unix)]
-use std::os::unix::fs::symlink;
 /// Never reached: `execute` refuses off unix before linking.
 #[cfg(not(unix))]
 fn symlink<P, Q>(_original: P, _link: Q) -> std::io::Result<()> {

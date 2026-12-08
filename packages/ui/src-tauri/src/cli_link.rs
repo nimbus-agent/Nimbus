@@ -263,7 +263,7 @@ pub struct Cleanup {
     pub forget_receipt: bool,
 }
 
-/// The side effects of a link event: stop, links, cleanup, PATH.
+/// The side effects of a link event, in `execute`'s order: stop, PATH, links, cleanup.
 #[derive(Debug, PartialEq, Eq, Clone)]
 pub struct LinkSteps {
     pub stop_headless: bool,
