@@ -20,7 +20,7 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 - **2026-12-07: a GitHub comment on a whole file is indexed with its path and no line (fix; gateway; no schema change, IPC method, invariant or HITL type).**
   What changed: GitHub reports a file-level pull-request comment (`subject_type: "file"`) with `line: 1` and `original_line: 1`. The review pass and the events feed copied that into the `review_comment` row, so `items.reviews` and every reader showed the comment on the file's first line. It now keeps its `path` and carries no `line`, the shape a reader already treats as "on the file". Found by nimbus-vscode's review walkthrough against a live 12.3.0 gateway.
-  Who must act: nobody. A row already indexed keeps `line: 1` until its pull request's next review pass rewrites it.
+  Who must act: nobody. A row already indexed keeps `line: 1` until its pull request's next review pass rewrites it. That pass visits only the owner's open pull requests, so a comment on one that closed before this release keeps `line: 1` for good.
   Stated bounds: GitHub only. GitLab (a `position` with neither `new_line` nor `old_line`) and Bitbucket (an `inline` with neither `to` nor `from`) already index a file comment with no line, since their APIs send none.
 
 - **2026-12-07: Phase 9, Desktop Distribution, slice 2: the desktop app supervises its bundled gateway, lives in the tray and starts at login (no schema change, no new IPC method; owner decisions 2026-12-06).**
