@@ -64,6 +64,17 @@ chmod +x ./nimbus-gateway-macos-<arch>
 
 If the problem persists, the download is likely corrupted — re-run `nimbus-verify.sh` and re-download if hashes don't match.
 
+### Nimbus cannot read a saved secret after an upgrade
+
+Nimbus is not signed with a Developer ID yet, so macOS can refuse a build the keychain items that an earlier build saved. After an upgrade, `nimbus doctor` then shows a `[fail] Vault:` block and the affected connectors read `unauthenticated`. Nothing was deleted: the gateway left your own secrets in place and says which ones it cannot read.
+
+- Sign in again to each connector `nimbus doctor` names: `nimbus connector auth <id>`.
+- Re-enter any other secret it lists: `nimbus vault set <key>`.
+- Keys Nimbus made for itself (policy, share and tool signing, the federation identity, the chat salt, the backup recovery seed) are regenerated with a notice at startup. Teammates must pair with you again, org policies must be signed again, and a backup made before the upgrade needs the recovery phrase you wrote down then.
+- Expect this once per cross-version upgrade until Nimbus ships with a Developer ID signature.
+
+`nimbus vault get <key>` names the key in the same situation. If you ever need to remove an item by hand (not needed in the normal flow): `security delete-generic-password -s dev.nimbus -a <key>`, then restart the gateway.
+
 ### "arch: Bad CPU type in executable"
 
 You downloaded the wrong architecture. `uname -m` to check; re-download the matching archive.

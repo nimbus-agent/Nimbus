@@ -1645,6 +1645,16 @@ The Vault provides a single typed interface over the native secret manager of ea
 | macOS | `SecItemAdd` / `SecItemCopyMatching` | Item locked when screen locks; requires app entitlement |
 | Linux | `org.freedesktop.secrets` via `libsecret` | Session keyring; integrates with GNOME Keyring and KWallet |
 
+### macOS recovery of unreadable items
+
+A macOS build can be refused a keychain item that a different Nimbus build saved (the item's access list names the old code identity). The Vault handles this without losing the item and without reading it as absent by accident:
+
+- **Classes** (`packages/gateway/src/vault/vault-key-classes.ts`): every key is *regenerate* (exactly nine gateway-own keys: the policy, share and toolgen signing keys, the federation identity, the chatops salt and the backup recovery seed; matched exactly, never by prefix), *owner* (connector credentials, LLM vendor keys, OIDC, team vault, extension credentials, HTTP tokens; Nimbus never deletes these) or *fail-closed* (`extension.publisher_key.*`: absent, so I16 and I48 hold; the remedy is a reinstall).
+- **Ledger and wrapper** (`vault/unreadable-ledger.ts`, `vault/recovering-vault.ts`): `RecoveringVault` wraps the real Vault. A `get` that the OS refuses reads as `null` and is ledgered; a later `set` or `delete` through Nimbus clears the entry (a regenerate-class `set` logs the regeneration notice). `probeReadable` is an attributes-only lookup (no password data requested), so a probe never returns a secret.
+- **Boot sweep** (`platform/assemble/vault-recovery-boot.ts`): runs after the boot marker and before the first Vault read, pinned by an order test on `assemble.ts`. It probes every listed key and stops on any locked keychain; deletes unreadable regenerate-class items through the I64 guard and logs one notice per group; then ledgers owner keys, marks the connectors that read them `unauthenticated` (with the sign-in command as `lastError`) and logs one summary naming them. The scheduler does the same for a connector first found unreadable later (it skips the sync and the egress row).
+- **I64** (`vault/darwin-keychain-ops.ts`): a delete follows an attributes-only find and needs the item's keychain and the default keychain unlocked, in that order; unknown counts as locked. The two FFI calls are not atomic, which is a stated bound. See [`SECURITY-INVARIANTS.md` § I64](./SECURITY-INVARIANTS.md).
+- **Surfaces:** `diag.snapshot` gains `vaultRecovery` (five fields: the unreadable owner keys, the regenerated groups and the reinstall and re-enter lists, names only; absent on a gateway with no ledger), `vault.get` raises `-32000` with the key named when the key is ledgered and the read is `null` (no new method; still I62 and LAN-forbidden), and `data.export` returns `skippedUnreadable` (the keys left out of the bundle). The CLI prints them in `nimbus doctor` and `nimbus data export`. The release binaries are re-signed ad hoc right after the compile so a build can read its own items in a later process; Developer ID signing is Phase 9 slice 7.
+
 ### Vault API
 
 ```typescript
