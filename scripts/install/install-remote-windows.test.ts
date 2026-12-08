@@ -229,17 +229,12 @@ async function runInstallPs1(args: string[], env: Record<string, string | undefi
 }
 
 /**
- * install.ps1 always writes the real HKCU\Environment User PATH (its `Path`
- * value, as REG_EXPAND_SZ), regardless of the sandboxed LOCALAPPDATA a test
- * passes in — that install-dir registry write is not something a test can
- * sandbox away on Windows. (Elsewhere there is no HKCU\Environment and
- * install.ps1 skips the edit, which is also why running this file's tests via
- * `pwsh` on Linux CI is side-effect-free: nothing to clean up there.)
- * Every test below uses a fresh, uniquely-named LOCALAPPDATA specifically so
- * this cleanup can surgically remove only the PATH segment IT added, never
- * anything a real user's shell put there. Like install.ps1, it reads the value
- * raw and writes REG_EXPAND_SZ: the .NET `SetEnvironmentVariable` API would
- * expand (and so destroy) every `%VAR%` entry in the user's PATH.
+ * install.ps1 always writes the real HKCU\Environment `Path` (REG_EXPAND_SZ),
+ * whatever sandboxed LOCALAPPDATA a test passes in. (Off Windows there is no
+ * HKCU\Environment and install.ps1 skips the edit: nothing to clean up.) Each
+ * test uses a uniquely-named LOCALAPPDATA so this removes only the segment IT
+ * added. Like install.ps1 it reads raw and writes REG_EXPAND_SZ: .NET's
+ * `SetEnvironmentVariable` would expand every `%VAR%` entry for good.
  */
 async function cleanupUserPathContaining(fragment: string): Promise<void> {
   if (process.platform !== "win32") return;
