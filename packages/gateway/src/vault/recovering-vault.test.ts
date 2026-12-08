@@ -9,7 +9,7 @@ import type { NimbusVault, VaultProbe } from "./nimbus-vault.ts";
 import { createRecoveringVault } from "./recovering-vault.ts";
 import { createUnreadableLedger } from "./unreadable-ledger.ts";
 import { VaultItemUnreadableError } from "./vault-errors.ts";
-import { regeneratedNotice } from "./vault-recovery-messages.ts";
+import { replacedNotice } from "./vault-recovery-messages.ts";
 
 const CANARY = "sk-CANARY-123";
 const BLOCKED_STATUS = ERR_SEC_INTERACTION_NOT_ALLOWED;
@@ -81,7 +81,7 @@ describe("createRecoveringVault", () => {
     expect(ledger.keys()).toEqual([]);
   });
 
-  test("set of a regenerate-class key logs M3 once per group", async () => {
+  test("set of a regenerate-class key logs M3's replace form once per group", async () => {
     const inner = new FakeInnerVault();
     inner.foreign.add(POLICY_SIGNING_PRIVKEY);
     inner.foreign.add(POLICY_SIGNING_PUBKEY);
@@ -90,7 +90,9 @@ describe("createRecoveringVault", () => {
     await vault.get(POLICY_SIGNING_PUBKEY);
     await vault.set(POLICY_SIGNING_PRIVKEY, "a");
     await vault.set(POLICY_SIGNING_PUBKEY, "b");
-    expect(logs).toEqual([regeneratedNotice("policy")]);
+    expect(logs).toEqual([replacedNotice("policy")]);
+    expect(logs[0]).toContain("so Nimbus replaced it with a new one.");
+    expect(logs[0]).not.toContain("deleted");
     expect(ledger.regenerated()).toEqual(["policy"]);
   });
 

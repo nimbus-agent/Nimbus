@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { stripComments } from "../structure-audit/lib.ts";
 import { adhocSignCommand } from "./adhoc-sign.ts";
 
 const REPO = join(import.meta.dir, "..", "..");
@@ -27,6 +28,26 @@ function resignViolations(src: string, compiled: string, call: string): string[]
   if (guard === -1 || guard < compileAt) out.push("the re-sign is not inside a darwin-only block");
   else if (src.slice(guard, signAt).includes("}"))
     out.push("the darwin block closes before the re-sign");
+  return out;
+}
+
+const PASSTHROUGH = "...process.argv.slice(2)";
+
+/**
+ * Why `scripts/compile-cli.ts` does not forward extra argv to `bun build` the way the old
+ * one-liner did, or `[]`: the spread must close the compile's argv (after the outfile) and appear
+ * nowhere else. Comments are stripped first.
+ */
+function passthroughViolations(source: string): string[] {
+  const src = stripComments(source);
+  const compileEnd = src.indexOf('"the compile"');
+  const outfile = src.indexOf('join("dist", "nimbus")');
+  const at = src.indexOf(PASSTHROUGH);
+  if (at === -1 || compileEnd === -1 || at > compileEnd) return ["the compile drops extra argv"];
+  const out: string[] = [];
+  const rest = src.slice(at + PASSTHROUGH.length, compileEnd).replace(/[\s,\]]/g, "");
+  if (at < outfile || rest !== "") out.push("extra argv is not the compile's last argument");
+  if (src.indexOf(PASSTHROUGH, at + 1) !== -1) out.push("extra argv reaches more than the compile");
   return out;
 }
 
@@ -70,6 +91,22 @@ describe("local builds re-sign on macOS right after the compile", () => {
         'adhocSignCommand(join(cliPkgDir, "dist", "nimbus"), "dev.nimbus.cli")',
       ),
     ).toEqual([]);
+  });
+
+  test("compile-cli passes extra argv through to the compile, not to codesign", () => {
+    expect(passthroughViolations(read("scripts", "compile-cli.ts"))).toEqual([]);
+    // Can fail: dropped, placed before the outfile, or handed to the re-sign instead.
+    const argv = (tail: string) =>
+      `runOrExit([process.execPath, "build", "--outfile", join("dist", "nimbus")${tail}], "the compile");`;
+    expect(passthroughViolations(argv(""))).toEqual(["the compile drops extra argv"]);
+    expect(passthroughViolations(argv(", ...process.argv.slice(2), x"))).toEqual([
+      "extra argv is not the compile's last argument",
+    ]);
+    expect(
+      passthroughViolations(
+        `${argv(", ...process.argv.slice(2)")}\nrunOrExit([...sign, ...process.argv.slice(2)], "the ad hoc re-sign");`,
+      ),
+    ).toEqual(["extra argv reaches more than the compile"]);
   });
 
   test("the check can fail", () => {

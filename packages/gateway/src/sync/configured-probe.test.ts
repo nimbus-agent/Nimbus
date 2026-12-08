@@ -196,14 +196,29 @@ describe("the scheduler records an unreadable credential as unauthenticated", ()
 });
 
 /**
- * The three spellings that make an `unauthenticated` event set `configured = 1`, each allowed
- * only in this file's subject (`sync/configured-probe.ts`). Comments are stripped first.
+ * The three spellings the producer (`sync/configured-probe.ts`) uses to make an `unauthenticated`
+ * event that sets `configured = 1`. It must contain each of them.
  */
 const ONE_PRODUCER_NEEDLES = [
   "new CredentialUnreadableError(",
   "as CredentialUnreadableDetail",
   "credentialUnreadable:",
 ] as const;
+
+/**
+ * Every way to make one, each allowed only in the producer: the three above, the angle-bracket
+ * cast, and a subclass (whose `super(...)` would mint a detail without naming `new`). Matched on
+ * comment-stripped source, whitespace-tolerant; reported by its label.
+ */
+const FORBIDDEN_ELSEWHERE: ReadonlyArray<readonly [label: string, pattern: RegExp]> = [
+  ["new CredentialUnreadableError(", /\bnew\s+CredentialUnreadableError\s*\(/],
+  ["as CredentialUnreadableDetail", /\bas\s+CredentialUnreadableDetail\b/],
+  // As an object key only (after `{` or `,`), so health.ts's `? event.credentialUnreadable :` read
+  // and its `credentialUnreadable?:` type member do not count; the shorthand form is caught too.
+  ["credentialUnreadable:", /[{,]\s*credentialUnreadable\s*(?::|[,}])/],
+  ["<CredentialUnreadableDetail>", /<\s*CredentialUnreadableDetail\s*>/],
+  ["extends CredentialUnreadableError", /\bextends\s+CredentialUnreadableError\b/],
+];
 const PRODUCER = "sync/configured-probe.ts";
 
 function producerViolations(files: ReadonlyMap<string, string>): string[] {
@@ -211,8 +226,8 @@ function producerViolations(files: ReadonlyMap<string, string>): string[] {
   for (const [rel, source] of files) {
     if (rel === PRODUCER) continue;
     const src = stripComments(source);
-    for (const needle of ONE_PRODUCER_NEEDLES) {
-      if (src.includes(needle)) out.push(`${rel}: ${needle}`);
+    for (const [label, pattern] of FORBIDDEN_ELSEWHERE) {
+      if (pattern.test(src)) out.push(`${rel}: ${label}`);
     }
   }
   return out.sort();
@@ -241,8 +256,17 @@ describe("the M4 detail that flips configured = 1 has one producer", () => {
       ["connectors/y-sync.ts", "const d = text as CredentialUnreadableDetail;"],
       ["connectors/z-sync.ts", 'emit({ type: "unauthenticated", credentialUnreadable: d });'],
       ["connectors/ok.ts", "// new CredentialUnreadableError( in a comment"],
+      ["connectors/a-sync.ts", "const d = <CredentialUnreadableDetail>text;"],
+      ["connectors/b-sync.ts", "class Mine extends CredentialUnreadableError {}"],
+      ["connectors/c-sync.ts", "const d = < CredentialUnreadableDetail >text;"],
+      ["connectors/d-sync.ts", 'emit({ type: "unauthenticated", credentialUnreadable });'],
+      ["connectors/e-sync.ts", "const v = e.type === 'u' ? e.credentialUnreadable : undefined;"],
     ]);
     expect(producerViolations(files)).toEqual([
+      "connectors/a-sync.ts: <CredentialUnreadableDetail>",
+      "connectors/b-sync.ts: extends CredentialUnreadableError",
+      "connectors/c-sync.ts: <CredentialUnreadableDetail>",
+      "connectors/d-sync.ts: credentialUnreadable:",
       "connectors/x-sync.ts: new CredentialUnreadableError(",
       "connectors/y-sync.ts: as CredentialUnreadableDetail",
       "connectors/z-sync.ts: credentialUnreadable:",

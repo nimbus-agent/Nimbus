@@ -2,7 +2,7 @@ import type { NimbusVault } from "./nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "./unreadable-ledger.ts";
 import { VaultItemUnreadableError } from "./vault-errors.ts";
 import { classifyVaultKey } from "./vault-key-classes.ts";
-import { regeneratedNotice } from "./vault-recovery-messages.ts";
+import { replacedNotice } from "./vault-recovery-messages.ts";
 
 /**
  * Wraps the platform vault so a keychain item another Nimbus build owns reads as ABSENT: `get`
@@ -22,9 +22,10 @@ export function createRecoveringVault(
     ledger.clear(key);
     if (!stored) return;
     const cls = classifyVaultKey(key);
-    // M3 once per group, when the unreadable item is replaced (a `get` recorded it after the sweep).
+    // M3 once per group, replace form: the new key was just stored over the unreadable one (a `get`
+    // recorded it; the sweep did not delete it), so the notice says "replaced", not "deleted".
     if (cls.kind === "regenerate" && ledger.markRegenerated(cls.group)) {
-      log?.info(regeneratedNotice(cls.group));
+      log?.info(replacedNotice(cls.group));
     }
   };
   const vault: NimbusVault = {

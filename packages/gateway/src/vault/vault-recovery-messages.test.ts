@@ -4,6 +4,7 @@ import {
   connectorUnreadableDetail,
   REGENERATE_GROUP_LABEL,
   regeneratedNotice,
+  replacedNotice,
   unreadableBootNotice,
   unreadableItemMessage,
 } from "./vault-recovery-messages.ts";
@@ -61,6 +62,34 @@ test("M3 exact line per group: the key was deleted; only the policy key is made 
   expect(regeneratedNotice("backup")).toBe(
     "vault: the backup recovery phrase could not be read, so Nimbus deleted it. Your next nimbus data export shows a new phrase; backups made before need the old one.",
   );
+});
+
+test("M3 replace form, exact per group: the key was replaced; same consequence as the deleted form", () => {
+  expect(replacedNotice("policy")).toBe(
+    "vault: the policy signing key could not be read, so Nimbus replaced it with a new one. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
+  );
+  expect(replacedNotice("share")).toBe(
+    "vault: the share signing key could not be read, so Nimbus replaced it with a new one. Shares and receipts made before now carry the old public key.",
+  );
+  expect(replacedNotice("toolgen")).toBe(
+    "vault: the generated-tool signing key could not be read, so Nimbus replaced it with a new one. Saved generated tools are disabled until you save them again.",
+  );
+  expect(replacedNotice("federation")).toBe(
+    "vault: the team identity key could not be read, so Nimbus replaced it with a new one. Paired peers must pair again: nimbus team pair.",
+  );
+  expect(replacedNotice("chatops")).toBe(
+    "vault: the ChatOps channel salt could not be read, so Nimbus replaced it with a new one. Channel hashes before and after now differ.",
+  );
+  expect(replacedNotice("backup")).toBe(
+    "vault: the backup recovery phrase could not be read, so Nimbus replaced it with a new one. Backups made before need the old one.",
+  );
+  // Same lead as the deleted form up to "so Nimbus", for every group.
+  for (const group of Object.keys(REGENERATE_GROUP_LABEL) as Array<
+    keyof typeof REGENERATE_GROUP_LABEL
+  >) {
+    const lead = regeneratedNotice(group).split(", so Nimbus")[0];
+    expect(replacedNotice(group).startsWith(`${String(lead)}, so Nimbus replaced it`)).toBe(true);
+  }
 });
 
 test("M4 names the connector", () => {

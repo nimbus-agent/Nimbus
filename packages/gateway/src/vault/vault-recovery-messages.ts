@@ -36,9 +36,34 @@ const REGENERATED_NOTICE: Readonly<Record<RegenerateGroup, string>> = {
     "vault: the backup recovery phrase could not be read, so Nimbus deleted it. Your next nimbus data export shows a new phrase; backups made before need the old one.",
 };
 
-/** M3: logged once per deleted group. */
+/** M3: logged once per deleted group (the boot sweep). */
 export function regeneratedNotice(group: RegenerateGroup): string {
   return REGENERATED_NOTICE[group];
+}
+
+/**
+ * M3, replace form: logged by the recovering vault when a feature's `ensure*` stores a new key
+ * over one a `get` found unreadable (an item the sweep did not see). At that moment the new key
+ * exists, so it says "replaced"; each consequence sentence is the same as in the deleted form.
+ */
+const REPLACED_NOTICE: Readonly<Record<RegenerateGroup, string>> = {
+  policy:
+    "vault: the policy signing key could not be read, so Nimbus replaced it with a new one. Policies signed with the old key must be signed again, and peers that pinned it must pin the new one.",
+  share:
+    "vault: the share signing key could not be read, so Nimbus replaced it with a new one. Shares and receipts made before now carry the old public key.",
+  toolgen:
+    "vault: the generated-tool signing key could not be read, so Nimbus replaced it with a new one. Saved generated tools are disabled until you save them again.",
+  federation:
+    "vault: the team identity key could not be read, so Nimbus replaced it with a new one. Paired peers must pair again: nimbus team pair.",
+  chatops:
+    "vault: the ChatOps channel salt could not be read, so Nimbus replaced it with a new one. Channel hashes before and after now differ.",
+  backup:
+    "vault: the backup recovery phrase could not be read, so Nimbus replaced it with a new one. Backups made before need the old one.",
+};
+
+/** M3, replace form: once per group, when the new key is stored over an unreadable one. */
+export function replacedNotice(group: RegenerateGroup): string {
+  return REPLACED_NOTICE[group];
 }
 
 /** M4: a connector's `lastError` / `degradationReason`. */

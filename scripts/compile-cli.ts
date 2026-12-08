@@ -33,6 +33,9 @@ runOrExit(
     "--compile",
     "--outfile",
     join("dist", "nimbus"),
+    // Extra argv reaches `bun build`, as it did when `build` was the bare one-liner
+    // (`bun run build --minify` in packages/cli).
+    ...process.argv.slice(2),
   ],
   "the compile",
 );
