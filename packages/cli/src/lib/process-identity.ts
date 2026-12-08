@@ -35,8 +35,8 @@ const GATEWAY_IMAGE_STEMS: readonly string[] = ["nimbus-gateway", "bun"];
 
 /** The last path segment of `image`, case kept. */
 function imageBase(image: string): string {
-  const parts = image.trim().split(/[\\/]/);
-  return parts.at(-1) ?? "";
+  const trimmed = image.trim();
+  return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1);
 }
 
 /** Windows and macOS: the base name lower-cased, a trailing `.exe` dropped. */
@@ -124,9 +124,36 @@ export function parsePsComm(stdout: string, exitCode: number): ProcessImageLooku
   return { status: "unknown", detail: `ps exited ${String(exitCode)}` };
 }
 
-async function runHidden(argv: string[]): Promise<{ stdout: string; code: number } | string> {
+/** The slice of a spawned process {@link runHidden} reads; `Bun.spawn`'s result satisfies it. */
+export type HiddenProcess = {
+  readonly stdout: unknown;
+  readonly exited: Promise<number>;
+  readonly signalCode: string | number | null;
+};
+
+export type SpawnHidden = (
+  argv: string[],
+  options: {
+    stdin: "ignore";
+    stdout: "pipe";
+    stderr: "ignore";
+    windowsHide: true;
+    timeout: number;
+  },
+) => HiddenProcess;
+
+const bunSpawnHidden: SpawnHidden = (argv, options) => Bun.spawn(argv, options);
+
+/** A finished lookup command, or a string saying why it did not finish. */
+export type RunHidden = (argv: string[]) => Promise<{ stdout: string; code: number } | string>;
+
+/** Runs a lookup command hidden, with a timeout; `spawn` is injectable for tests. */
+export async function runHidden(
+  argv: string[],
+  spawn: SpawnHidden = bunSpawnHidden,
+): Promise<{ stdout: string; code: number } | string> {
   try {
-    const proc = Bun.spawn(argv, {
+    const proc = spawn(argv, {
       stdin: "ignore",
       stdout: "pipe",
       stderr: "ignore",
@@ -150,9 +177,13 @@ async function runHidden(argv: string[]): Promise<{ stdout: string; code: number
  * Linux reads `/proc/<pid>/comm` directly: slim container images (the Bun Docker image among
  * them) ship without `ps`. The file is world-readable; a missing `/proc/<pid>` is a dead pid.
  */
-export async function readLinuxComm(pid: number, procRoot = "/proc"): Promise<ProcessImageLookup> {
+export async function readLinuxComm(
+  pid: number,
+  procRoot = "/proc",
+  read: (path: string) => Promise<string> = (path) => readFile(path, "utf8"),
+): Promise<ProcessImageLookup> {
   try {
-    const comm = (await readFile(join(procRoot, String(pid), "comm"), "utf8")).trim();
+    const comm = (await read(join(procRoot, String(pid), "comm"))).trim();
     return comm === ""
       ? { status: "unknown", detail: "empty comm" }
       : { status: "alive", image: comm };
@@ -165,20 +196,38 @@ export async function readLinuxComm(pid: number, procRoot = "/proc"): Promise<Pr
   }
 }
 
-/** The real lookup; tests of callers inject their own {@link LookupProcessImage}. */
-export const lookupProcessImage: LookupProcessImage = async (pid) => {
+/** What {@link lookupProcessImageOn} reaches: the platform, the command runner, the comm reader. */
+export type ProcessLookupDeps = {
+  readonly platform: NodeJS.Platform;
+  readonly run: RunHidden;
+  readonly readComm: (pid: number) => Promise<ProcessImageLookup>;
+};
+
+/** The lookup with its platform and I/O injected, so every platform's arm runs on every OS. */
+export async function lookupProcessImageOn(
+  pid: number,
+  deps: ProcessLookupDeps,
+): Promise<ProcessImageLookup> {
   if (!Number.isSafeInteger(pid) || pid <= 0) {
     return { status: "unknown", detail: `pid ${String(pid)} is not a process id` };
   }
-  if (process.platform === "win32") {
-    const r = await runHidden(["tasklist", "/FI", `PID eq ${String(pid)}`, "/FO", "CSV", "/NH"]);
+  if (deps.platform === "win32") {
+    const r = await deps.run(["tasklist", "/FI", `PID eq ${String(pid)}`, "/FO", "CSV", "/NH"]);
     return typeof r === "string"
       ? { status: "unknown", detail: r }
       : parseTasklistCsv(r.stdout, r.code, pid);
   }
-  if (process.platform === "linux") {
-    return readLinuxComm(pid);
+  if (deps.platform === "linux") {
+    return deps.readComm(pid);
   }
-  const r = await runHidden(["ps", "-p", String(pid), "-o", "comm="]);
+  const r = await deps.run(["ps", "-p", String(pid), "-o", "comm="]);
   return typeof r === "string" ? { status: "unknown", detail: r } : parsePsComm(r.stdout, r.code);
-};
+}
+
+/** The real lookup; tests of callers inject their own {@link LookupProcessImage}. */
+export const lookupProcessImage: LookupProcessImage = (pid) =>
+  lookupProcessImageOn(pid, {
+    platform: process.platform,
+    run: (argv) => runHidden(argv),
+    readComm: (p) => readLinuxComm(p),
+  });
