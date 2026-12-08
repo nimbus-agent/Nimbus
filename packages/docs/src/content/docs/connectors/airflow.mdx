@@ -1,0 +1,42 @@
+---
+title: Apache Airflow
+description: Index DAG definitions and the last week of DAG runs from a self-hosted Apache Airflow through its stable REST API, read-only.
+---
+
+The Apache Airflow connector indexes the DAGs of a self-hosted Airflow instance, and the runs of the last seven days, into the local SQLite index, and exposes three read tools for DAGs to the agent. It talks to the Airflow stable REST API v1 (`/api/v1`) with HTTP Basic auth (username and password). It is read-only: there are no write tools.
+
+---
+
+## What's indexed
+
+- **Service id:** `airflow`
+- **Item types:** `dag`, `dag_run`
+
+The sync walks `GET /api/v1/dags`, 100 DAGs a page, every 10 minutes, in one forward pass of at most 20 pages (2,000 DAGs). Each DAG keeps its `dag_id`, paused and active flags, owners, description, schedule interval, tags, source file location (`fileloc`), next scheduled run and last-parsed time, with a link to the DAG's grid view.
+
+A second, best-effort pass then reads the DAG runs that started in the last 7 days (`GET /api/v1/dags/~/dagRuns`, newest first, at most 5 pages of 100). A failure there never fails the DAG sync. Each run keeps its state, outcome, start, end, duration and run type (scheduled, manual, …). When a run in that window failed, the sync also lists failed task instances (at most 3 pages of 100) and records the failed task ids on their run. Run rows are metadata only: the run's `conf` (its parameters, which can hold data) is never read. Older runs are deleted by a daily pass after `[orchestration] run_retention_days` (default 30, `7..365`); DAG rows are not pruned by it.
+
+## Authenticate
+
+```bash
+nimbus vault set airflow.base_url
+nimbus vault set airflow.username
+nimbus vault set airflow.password
+```
+
+Each `vault set` reads the value from a hidden prompt and asks for your approval. All three keys are required (Airflow is self-hosted, so there is no default host). Airflow has no `nimbus connector auth` flow: that command prints that it uses HTTP Basic auth with a username, password and base URL. The Gateway injects the keys at spawn as `AIRFLOW_URL`, `AIRFLOW_USERNAME` and `AIRFLOW_PASSWORD`, and requests go to `<base_url>/api/v1/...` with an `Authorization: Basic` header. The connector's manifest lists no network host: the Gateway adds the host from `airflow.base_url` to the sandbox allow-list at spawn. A user with read access to the DAGs API is enough (the `Viewer` role on the default RBAC setup).
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `airflow_list` | List DAGs, 100 per page; optional `offset` selects the page start. |
+| `airflow_get` | One DAG by its `dag_id`. |
+| `airflow_search` | Case-insensitive substring search over `dag_id`, description, owners and tag names, within the first page of 100 DAGs only. |
+
+There are no write tools; the connector's `hitlRequired` list is empty.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
