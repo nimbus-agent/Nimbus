@@ -3,6 +3,23 @@ import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
 import { isConnectorConfigured } from "./connector-configured.ts";
 import { type SyncRuntimeContext, UnauthenticatedError } from "./types.ts";
 
+/** A pass-through vault that appends every key whose `get` returned `null` to `absent`. */
+export function recordingVault(inner: NimbusVault, absent: string[]): NimbusVault {
+  const vault: NimbusVault = {
+    get: async (key) => {
+      const value = await inner.get(key);
+      if (value === null) absent.push(key);
+      return value;
+    },
+    set: (key, value) => inner.set(key, value),
+    delete: (key) => inner.delete(key),
+    listKeys: (prefix) => inner.listKeys(prefix),
+  };
+  const probe = inner.probeReadable?.bind(inner);
+  if (probe !== undefined) vault.probeReadable = (key) => probe(key);
+  return vault;
+}
+
 /**
  * The scheduler's configured-ness gate, with macOS Vault recovery folded in. Runs
  * `isConnectorConfigured` over a pass-through vault that records every key whose `get` came back
@@ -25,19 +42,8 @@ export async function probeConnectorConfigured(
 ): Promise<boolean> {
   const ledger = ctx.vaultLedger;
   const absent: string[] = [];
-  const inner = ctx.vault;
-  const recording: NimbusVault = {
-    get: async (key) => {
-      const value = await inner.get(key);
-      if (value === null) absent.push(key);
-      return value;
-    },
-    set: (key, value) => inner.set(key, value),
-    delete: (key) => inner.delete(key),
-    listKeys: (prefix) => inner.listKeys(prefix),
-  };
   const configured = await isConnectorConfigured(
-    recording,
+    recordingVault(ctx.vault, absent),
     serviceId,
     ctx.extensionCredentialsFor,
     ctx.credentialFor,

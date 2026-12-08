@@ -10,7 +10,7 @@ import { getConnectorHealth, transitionHealth } from "../connectors/health.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { createUnreadableLedger } from "../vault/unreadable-ledger.ts";
 import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
-import { probeConnectorConfigured } from "./configured-probe.ts";
+import { probeConnectorConfigured, recordingVault } from "./configured-probe.ts";
 import { ProviderRateLimiter } from "./rate-limiter.ts";
 import { SyncScheduler } from "./scheduler.ts";
 import { unboundSyncCapabilities } from "./sync-capabilities.ts";
@@ -54,6 +54,20 @@ describe("probeConnectorConfigured", () => {
     expect(c.ledger.connectors()).toEqual(["github"]);
   });
 
+  test("the recording vault forwards probeReadable only when the inner vault has one", async () => {
+    const plain = recordingVault(createMemoryVault(), []);
+    expect(plain.probeReadable).toBeUndefined();
+    const seen: string[] = [];
+    const inner = createMemoryVault();
+    inner.probeReadable = async (key) => {
+      seen.push(key);
+      return "unreadable";
+    };
+    const wrapped = recordingVault(inner, []);
+    expect(await wrapped.probeReadable?.("github.pat")).toBe("unreadable");
+    expect(seen).toEqual(["github.pat"]);
+  });
+
   test("a derived connector is classified by the keys its probe read", async () => {
     const c = probeCtx({}, ["aws.access_key_id"]);
     const err = await probeConnectorConfigured({ ...c, vaultLedger: c.ledger }, "athena").catch(
@@ -74,6 +88,7 @@ function build(unreadable: readonly string[]) {
   const db = openMemoryIndexDatabase();
   const ledger = createUnreadableLedger();
   for (const key of unreadable) ledger.record(key);
+  const vault = createMemoryVault();
   const egress: string[] = [];
   const notes: string[] = [];
   let syncCalls = 0;
@@ -81,7 +96,7 @@ function build(unreadable: readonly string[]) {
     {
       ...unboundSyncCapabilities(),
       db,
-      vault: createMemoryVault(),
+      vault,
       vaultLedger: ledger,
       logger: pino({ level: "silent" }),
       rateLimiter: new ProviderRateLimiter(),
@@ -111,7 +126,7 @@ function build(unreadable: readonly string[]) {
         return { cursor: null, itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
       },
     });
-  return { db, sched, egress, notes, register, syncCalls: () => syncCalls };
+  return { db, sched, vault, egress, notes, register, syncCalls: () => syncCalls };
 }
 
 describe("the scheduler records an unreadable credential as unauthenticated", () => {
@@ -134,8 +149,20 @@ describe("the scheduler records an unreadable credential as unauthenticated", ()
     transitionHealth(t.db, "github", { type: "not_configured" });
     await t.sched.forceSync("github").catch(() => undefined);
     expect(getConnectorHealth(t.db, "github").state).toBe("unauthenticated");
+    // A control connector that IS configured: its sync proves the started scheduler ran a tick.
+    await t.vault.set("linear.api_key", "k");
+    const ran = Promise.withResolvers<void>();
+    t.sched.register({
+      serviceId: "linear",
+      defaultIntervalMs: 60_000,
+      initialSyncDepthDays: 30,
+      async sync(): Promise<SyncResult> {
+        ran.resolve();
+        return { cursor: null, itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
+      },
+    });
     t.sched.start();
-    await Bun.sleep(150);
+    await ran.promise;
     await t.sched.stop();
     expect(t.syncCalls()).toBe(0);
     expect(t.notes).toEqual(["Nimbus connector lost authentication"]);
