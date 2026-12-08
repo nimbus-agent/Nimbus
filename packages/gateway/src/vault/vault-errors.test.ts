@@ -10,5 +10,5 @@ test("M1 names the key and carries no value parameter", () => {
   expect(e.key).toBe("github.pat");
   expect(e.name).toBe("VaultItemUnreadableError");
   expect(e).toBeInstanceOf(Error);
-  expect(VaultItemUnreadableError.length).toBe(1);
+  expect(VaultItemUnreadableError).toHaveLength(1);
 });

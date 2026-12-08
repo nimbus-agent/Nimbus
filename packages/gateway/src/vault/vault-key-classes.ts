@@ -14,6 +14,7 @@ import {
   TOOLGEN_SIGNING_PRIVKEY,
   TOOLGEN_SIGNING_PUBKEY,
 } from "../toolgen/toolgen-keypair.ts";
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { RegenerateGroup } from "./vault-recovery-messages.ts";
 
 export type VaultKeyClass =
@@ -91,5 +92,5 @@ export function connectorsForVaultKeys(keys: Iterable<string>): string[] {
       for (const s of SHARED_CREDENTIAL_SERVICES[key] ?? []) out.add(s);
     }
   }
-  return [...out].sort();
+  return [...out].sort(codeUnitCompare);
 }

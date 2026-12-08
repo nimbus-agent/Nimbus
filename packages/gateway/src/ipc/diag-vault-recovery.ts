@@ -1,3 +1,4 @@
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import { classifyVaultKey, connectorsForVaultKeys } from "../vault/vault-key-classes.ts";
 import { REGENERATE_GROUP_LABEL } from "../vault/vault-recovery-messages.ts";
@@ -41,10 +42,10 @@ export function buildVaultRecoveryDiag(
   }
   const connectors = new Set([...connectorsForVaultKeys(ownerKeys), ...ledger.connectors()]);
   return {
-    unreadableKeys: [...ownerKeys, ...reinstallKeys].sort(),
-    connectors: [...connectors].sort(),
+    unreadableKeys: [...ownerKeys, ...reinstallKeys].sort(codeUnitCompare),
+    connectors: [...connectors].sort(codeUnitCompare),
     reenterKeys: ownerKeys.filter((key) => connectorsForVaultKeys([key]).length === 0),
-    reinstallPublishers: [...publishers].sort(),
+    reinstallPublishers: [...publishers].sort(codeUnitCompare),
     regenerated: ledger.regenerated().map((group) => REGENERATE_GROUP_LABEL[group]),
   };
 }

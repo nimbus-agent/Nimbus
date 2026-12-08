@@ -1,3 +1,4 @@
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import {
   describeKeychainFailure,
   ERR_SEC_INTERACTION_NOT_ALLOWED,
@@ -48,7 +49,9 @@ export class ScriptedVault implements NimbusVault {
   }
 
   listKeys(): Promise<string[]> {
-    return Promise.resolve([...new Set([...this.store.keys(), ...this.script.keys()])].sort());
+    return Promise.resolve(
+      [...new Set([...this.store.keys(), ...this.script.keys()])].sort(codeUnitCompare),
+    );
   }
 
   probeReadable(key: string): Promise<VaultProbe> {

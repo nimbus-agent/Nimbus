@@ -11,6 +11,7 @@ import {
   unauthenticatedHealthEvent,
 } from "../../sync/configured-probe.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import { createNimbusVault } from "../../vault/factory.ts";
 import type { NimbusVault, VaultProbe } from "../../vault/nimbus-vault.ts";
 import { createRecoveringVault } from "../../vault/recovering-vault.ts";
@@ -67,7 +68,7 @@ async function probeUnreadableKeys(
 ): Promise<string[] | null> {
   const unreadable: string[] = [];
   try {
-    for (const key of [...(await vault.listKeys())].sort()) {
+    for (const key of [...(await vault.listKeys())].sort(codeUnitCompare)) {
       if (classifyVaultKey(key).kind === "ephemeral") continue;
       const result = await probe(key);
       if (result === "locked") return null;
@@ -205,7 +206,7 @@ async function recordAndAnnounce(
       groups: [...groups],
       connectors: connectorsForVaultKeys(ownerKeys),
       reenter,
-      reinstallPublishers: [...publishers].sort(),
+      reinstallPublishers: [...publishers].sort(codeUnitCompare),
     }),
   );
 }

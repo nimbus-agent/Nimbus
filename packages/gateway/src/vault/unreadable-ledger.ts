@@ -1,3 +1,4 @@
+import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { RegenerateGroup } from "./vault-recovery-messages.ts";
 
 export type { RegenerateGroup };
@@ -29,7 +30,7 @@ export function createUnreadableLedger(): UnreadableVaultLedger {
       recorded.delete(key);
     },
     has: (key) => recorded.has(key),
-    keys: () => [...recorded].sort(),
+    keys: () => [...recorded].sort(codeUnitCompare),
     markConnector: (serviceId, keys) => {
       const set = connectorKeys.get(serviceId) ?? new Set<string>();
       for (const k of keys) set.add(k);
@@ -39,7 +40,7 @@ export function createUnreadableLedger(): UnreadableVaultLedger {
       [...connectorKeys.entries()]
         .filter(([, keys]) => [...keys].some((k) => recorded.has(k)))
         .map(([id]) => id)
-        .sort(),
+        .sort(codeUnitCompare),
     markRegenerated: (group) => {
       if (groups.has(group)) return false;
       groups.add(group);

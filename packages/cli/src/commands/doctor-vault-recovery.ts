@@ -37,7 +37,8 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
     console.log(`${INDENT}Sign in again: ${cmds.join(", ")}`);
   }
   if (reenter.length > 0) {
-    console.log(`${INDENT}Re-enter: ${reenter.map((key) => `nimbus vault set ${key}`).join(", ")}`);
+    const cmds = reenter.map((key) => `nimbus vault set ${key}`);
+    console.log(`${INDENT}Re-enter: ${cmds.join(", ")}`);
   }
   if (regenerated.length > 0) {
     console.log(`${INDENT}Deleted, and replaced when next needed: ${regenerated.join(", ")}`);
