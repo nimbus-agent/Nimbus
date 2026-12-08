@@ -344,6 +344,8 @@ Stop the running Gateway process.
 nimbus stop
 ```
 
+`nimbus stop` signals the pid in `gateway.json` only after checking that the pid is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is not signalled: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. The exit code is `0` in every case.
+
 ---
 
 ### `nimbus status`

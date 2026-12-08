@@ -171,7 +171,8 @@ function Get-NimbusStatePid {
   return [int]$p
 }
 
-# `nimbus stop` terminates whatever PID gateway.json names, unchecked. Run it only when that PID
+# `nimbus stop` before 2026-12-08 terminated whatever PID gateway.json names, unchecked, and the
+# helper runs whichever CLI is installed, possibly such an older one. Run it only when that PID
 # is alive ($processName is its name or path, $null when no such process) and is a Nimbus gateway
 # or CLI; after a crash or reboot the PID may belong to an unrelated process.
 function Test-ShouldRunNimbusStop {

@@ -496,7 +496,7 @@
     "scripts/ci/flaky-tests-report.ts": 939,
     "scripts/ci/test-with-retry.test.ts": 573,
     "scripts/ci/test-with-retry.ts": 658,
-    "scripts/install/install-remote-windows.test.ts": 776,
+    "scripts/install/install-remote-windows.test.ts": 775,
     "scripts/install/install-remote.test.ts": 599,
     "scripts/package-linux-installers.test.ts": 553,
     "scripts/package-linux-installers.ts": 543,

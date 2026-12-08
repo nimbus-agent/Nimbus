@@ -223,7 +223,11 @@ not duplicate PATH entries.
 | PATH update | User `PATH` registry key under `HKCU\Environment` |
 
 The installer performs a case-insensitive PATH segment check before writing —
-it will not add a duplicate entry if `Nimbus\bin` is already present.
+it will not add a duplicate entry if `Nimbus\bin` is already present. It reads
+the `Path` value as stored and writes it back as `REG_EXPAND_SZ`, only when it
+adds the entry, so entries such as `%JAVA_HOME%\bin` stay unexpanded (installers
+before 2026-12-08 expanded them for good). `uninstall.ps1` removes the entry
+the same way.
 
 None of the headless installers configure autostart on any platform — start
 the Gateway yourself with `nimbus init` or `nimbus start`.
