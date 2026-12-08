@@ -8,8 +8,38 @@
       "binaries/nimbus-sandbox-helper"
     ],
     "resources": {
-      "binaries/vec0.so": "vec0.so",
-      "binaries/nimbus-channel": "nimbus-channel"
+      "binaries/vec0.so": "vec0.so"
+    },
+    "linux": {
+      "appimage": {
+        "files": {
+          "/usr/lib/Nimbus/nimbus-channel": "binaries/nimbus-channel"
+        }
+      },
+      "deb": {
+        "depends": ["bubblewrap"],
+        "files": {
+          "/usr/lib/Nimbus/nimbus-channel": "binaries/linux/nimbus-channel-apt",
+          "/usr/local/bin/nimbus": "binaries/linux/nimbus",
+          "/usr/local/bin/nimbus-gateway": "binaries/linux/nimbus-gateway"
+        },
+        "preInstallScript": "binaries/linux/deb-preinst",
+        "postInstallScript": "binaries/linux/deb-postinst",
+        "preRemoveScript": "binaries/linux/deb-prerm",
+        "postRemoveScript": "binaries/linux/deb-postrm"
+      },
+      "rpm": {
+        "depends": ["bubblewrap"],
+        "files": {
+          "/usr/lib/Nimbus/nimbus-channel": "binaries/linux/nimbus-channel-yum",
+          "/usr/local/bin/nimbus": "binaries/linux/nimbus",
+          "/usr/local/bin/nimbus-gateway": "binaries/linux/nimbus-gateway"
+        },
+        "preInstallScript": "binaries/linux/rpm-pre",
+        "postInstallScript": "binaries/linux/rpm-post",
+        "preRemoveScript": "binaries/linux/rpm-preun",
+        "postRemoveScript": "binaries/linux/rpm-postun"
+      }
     }
   }
 }

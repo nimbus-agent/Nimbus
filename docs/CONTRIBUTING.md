@@ -56,6 +56,8 @@ bun scripts/desktop/stage-desktop-sidecars.ts --verify           # lists anythin
 
 If a Tauri command fails with a missing `binaries/…` file, run the `--verify` line: it names each missing file.
 
+On Linux the stager also writes `binaries/linux/`: the `/usr/local/bin` wrappers, the channel markers, the deb and rpm package scripts and `packages.conf.json`, rendered by `scripts/desktop/linux-packaging.ts`. Several embed the version in `tauri.conf.json`, so stage again after a version bump; `--verify` reports each file that no longer matches as stale. A `tauri build` that makes the `.deb`/`.rpm` must pass `--config src-tauri/binaries/linux/packages.conf.json` (run from `packages/ui`), or the `.deb` carries no relations to `nimbus-headless`.
+
 ### 3. Find Something to Work On
 
 - Issues tagged [`good first issue`](https://github.com/nimbus-agent/Nimbus/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the best starting point

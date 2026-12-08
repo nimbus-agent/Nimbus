@@ -23,6 +23,7 @@ interface Step {
   readonly run?: string;
   readonly uses?: string;
   readonly shell?: string;
+  readonly "working-directory"?: string;
   readonly env?: Record<string, string>;
   readonly with?: Record<string, string | number | boolean>;
 }
@@ -303,7 +304,7 @@ describe("release-desktop.yml", () => {
     expect(upload?.with?.["name"]).toBe("nimbus-desktop-${{ matrix.target.artifact_target }}");
     expect(upload?.with?.["retention-days"]).toBe(30);
     expect(job(desktop.doc, BUILD).permissions).toEqual({ contents: "read", actions: "read" });
-    expect(job(desktop.doc, BUILD)["timeout-minutes"]).toBe(60);
+    expect(job(desktop.doc, BUILD)["timeout-minutes"]).toBe(90);
   });
 
   test("pins every action to a SHA release.yml already uses", () => {
@@ -315,5 +316,119 @@ describe("release-desktop.yml", () => {
       .filter((u) => !u.startsWith("./"));
     expect(used.length).toBeGreaterThan(0);
     for (const u of used) expect(pinned.has(u)).toBe(true);
+  });
+});
+
+/**
+ * The package paths a `docker run … fedora:42` rpm smoke passes, resolved through the
+ * `NAME="$(one <path>…)"` assignments in the same run text. The container sees only the
+ * `-v "$PWD:/w:ro"` mount, so each must be workspace-relative. The mount is read-only: the
+ * root container installs about 270 packages, and in a release that runs before the signing step.
+ */
+function dockerSmokePackagePaths(run: string): Record<string, string> {
+  const at = run.indexOf("docker run");
+  if (at < 0) return {};
+  const out: Record<string, string> = {};
+  for (const m of run.slice(at).matchAll(/--(desktop|headless|fake-newer) "\$\{?(\w+)\}?"/g)) {
+    const name = m[2] ?? "";
+    const assigned = new RegExp(`\\b${name}="\\$\\(one ([^ )]+)`).exec(run);
+    out[m[1] ?? ""] = assigned?.[1] ?? `<unassigned ${name}>`;
+  }
+  return out;
+}
+
+/** Phase 9 slice 3c: the Linux packages' overlay, markers, relations and the upgrade smoke. */
+describe("release-desktop.yml, Linux packages (Phase 9 slice 3c)", () => {
+  const all = steps(desktop.doc, BUILD);
+  const OVERLAY_GUARD = "[ -f src-tauri/binaries/linux/packages.conf.json ]";
+  const MARKER_GUARD = '[ -f "$STAGED/linux/packages.conf.json" ]';
+  const LINUX_SMOKE = "scripts/desktop/linux-upgrade-smoke.sh";
+
+  test("the build passes the deb relations overlay, from packages/ui, only when it exists", () => {
+    const build = all.find((s) => s.run?.includes("tauri build"));
+    expect(build?.["working-directory"]).toBe("packages/ui");
+    const run = build?.run ?? "";
+    expect(run).toContain('case "$RUNNER_OS" in');
+    expect(run).toContain(`if ${OVERLAY_GUARD}; then`);
+    expect(run).toContain("--config src-tauri/binaries/linux/packages.conf.json");
+    expect(run.indexOf(OVERLAY_GUARD)).toBeLessThan(run.indexOf("--config"));
+    expect(run).not.toContain("packages/ui/");
+  });
+
+  test("the bundled-binaries check runs the shared package checks, post-3c only", () => {
+    const run = all.find((s) => s.run?.includes('cmp "$bundled" "$staged"'))?.run ?? "";
+    const guard = run.indexOf(`if ${MARKER_GUARD}; then`);
+    expect(guard).toBeGreaterThan(0);
+    const call =
+      'bash scripts/desktop/linux-package-checks.sh --bundle "$BUNDLE" --overlay "$STAGED/linux/packages.conf.json"';
+    expect(run.indexOf(call)).toBeGreaterThan(guard);
+    // The same script desktop-linux-upgrade-smoke.yml runs on every PR; no inline copy remains.
+    expect(run).not.toContain("dpkg-deb -f");
+    expect(run).not.toContain("rpm -qp");
+    expect(run).not.toContain("nimbus-channel");
+    const checks = readFileSync(
+      join(REPO_ROOT, "scripts", "desktop", "linux-package-checks.sh"),
+      "utf8",
+    );
+    expect(checks).toContain("/usr/lib/Nimbus/nimbus-channel");
+  });
+
+  test("a corrupt rpm payload fails loudly before the tolerated rpm2cpio exit", () => {
+    const run = all.find((s) => s.run?.includes('cmp "$bundled" "$staged"'))?.run ?? "";
+    const verify = run.indexOf('rpm -K --nosignature "${rpms[0]}"');
+    expect(verify).toBeGreaterThan(0);
+    expect(verify).toBeLessThan(run.indexOf('{ rpm2cpio "${rpms[0]}" || true; }'));
+  });
+
+  test("installs rpm and the session tools after an apt-get update", () => {
+    const run = all.find((s) => s.name === "Install Linux bundling tools")?.run ?? "";
+    const update = run.indexOf("sudo apt-get update");
+    expect(update).toBeGreaterThanOrEqual(0);
+    expect(update).toBeLessThan(run.indexOf("apt-get install"));
+    for (const p of ["rpm", "dbus-x11", "gnome-keyring", "libsecret-tools", "rpm2cpio", "cpio"]) {
+      expect(run).toMatch(new RegExp(`\\s${p}(\\s|$)`));
+    }
+  });
+
+  test("the Linux smoke runs after the Windows smoke and before the GPG signing", () => {
+    const windows = all.findIndex((s) => s.run?.includes("windows-upgrade-smoke.ps1"));
+    const linux = all.findIndex((s) => s.run?.includes(LINUX_SMOKE));
+    const gpg = all.findIndex((s) => s.name === "Sign the Linux bundles (GPG)");
+    expect(windows).toBeGreaterThan(0);
+    expect(linux).toBeGreaterThan(windows);
+    expect(linux).toBeLessThan(gpg);
+    const s = all[linux];
+    // A rebuild of a tag cut before slice 3c has no smoke script: skipped.
+    expect(s?.if).toBe(
+      "runner.os == 'Linux' && hashFiles('scripts/desktop/linux-upgrade-smoke.sh') != ''",
+    );
+    expect(s?.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+  });
+
+  test("the Linux smoke installs THIS tag's headless packages and expects THIS tag's CLI", () => {
+    const run = all.find((s) => s.run?.includes(LINUX_SMOKE))?.run ?? "";
+    expect(run).toContain(
+      'gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless_*_amd64.deb" --pattern "nimbus-headless-*-x86_64.rpm" --dir dist/smoke-headless',
+    );
+    expect(run).toContain('CLI_VERSION="${TAG#v}"');
+    expect(run).toContain(`bash ${LINUX_SMOKE} fake-headless`);
+    expect(run).toContain("--version 99.0.0 --out dist/smoke-fake-headless");
+    expect(run).toContain(`bash scripts/ci/run-with-optional-dbus.sh bash ${LINUX_SMOKE} deb`);
+    expect(run.indexOf("fake-headless")).toBeLessThan(run.indexOf(`${LINUX_SMOKE} deb`));
+    expect(run.indexOf(`${LINUX_SMOKE} deb`)).toBeLessThan(run.indexOf("docker run"));
+  });
+
+  test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {
+    const run = all.find((s) => s.run?.includes(LINUX_SMOKE))?.run ?? "";
+    expect(run).toContain(
+      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w:ro" -w /w fedora:42',
+    );
+    expect(run).not.toContain('-v "$PWD:/w" ');
+    const paths = dockerSmokePackagePaths(run);
+    expect(Object.keys(paths).sort()).toEqual(["desktop", "fake-newer", "headless"]);
+    expect(paths["desktop"]?.startsWith("packages/ui/")).toBe(true);
+    expect(paths["headless"]?.startsWith("dist/")).toBe(true);
+    expect(paths["fake-newer"]?.startsWith("dist/")).toBe(true);
+    expect(run).not.toContain("RUNNER_TEMP");
   });
 });
