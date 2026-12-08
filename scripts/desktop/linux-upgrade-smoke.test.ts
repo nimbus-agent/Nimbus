@@ -105,7 +105,7 @@ describe("linux-upgrade-smoke.sh, statically", () => {
 
   test("every package install, reinstall and removal runs through $SUDO", () => {
     const commands = codeLines.filter((l) =>
-      /\b(?:apt-get (?:install|remove)|dnf (?:install|remove|reinstall))\b/.test(l),
+      /\b(?:apt-get (?:install|remove)|dnf (?:install|remove|reinstall|swap))\b/.test(l),
     );
     expect(commands.length).toBeGreaterThanOrEqual(12);
     for (const c of commands) {
@@ -145,12 +145,31 @@ describe("linux-upgrade-smoke.sh, statically", () => {
     for (const c of captures) expect(c.endsWith("|| true")).toBe(true);
   });
 
-  test("the refused install records the command's own exit code, not a negated one", () => {
-    const refused =
-      /if out="\$\(\$SUDO (?:apt-get|dnf) install -y "\$DESKTOP" [^)]*\)"; then\s+rc=0\s+else\s+rc=\$\?\s+fi/g;
-    expect([...scriptText.matchAll(refused)].length).toBe(2);
+  test("a refused command records its own exit code, not a negated one", () => {
+    expect(scriptText).toContain(
+      'refused() {\n  if out="$("$@" 2>&1 </dev/null)"; then\n    rc=0\n  else\n    rc=$?\n  fi\n}',
+    );
     // `if ! cmd; then rc=$?` would record the negated status, which is always 0.
     expect(scriptText).not.toMatch(/if ! [^\n]*\n\s*rc=\$\?/);
+    expect(codeLines.filter((l) => l.includes("rc=$?")).length).toBe(1);
+    expect(
+      codeLines.filter((l) => l.includes('refused $SUDO apt-get install -y "$DESKTOP"')).length,
+    ).toBe(1);
+  });
+
+  test("rpm (owner ruling 2026-12-08): a plain install over headless is refused, dnf swap upgrades", () => {
+    const step3 = scriptText.slice(scriptText.indexOf('step "3:'), scriptText.indexOf('step "4:'));
+    const plain = step3.indexOf('refused $SUDO dnf install -y "$DESKTOP"');
+    const swap = step3.indexOf('$SUDO dnf swap -y nimbus-headless "$DESKTOP"');
+    expect(plain).toBeGreaterThan(0);
+    expect(swap).toBeGreaterThan(plain);
+    expect(step3).toContain('grep -qF "conflicts with file from package"');
+    const step6 = scriptText.slice(scriptText.indexOf('step "6:'));
+    expect(step6).toContain('refused $SUDO dnf install -y "$DESKTOP"');
+    // The %pre refusal still guards an explicit swap; what dnf then does to the newer headless is
+    // recorded, not asserted (a stated bound).
+    expect(step6).toContain('refused $SUDO dnf swap -y nimbus-headless "$DESKTOP"');
+    expect(scriptText).not.toContain("--allowerasing");
   });
 
   test("$HOME is read only for the sentinel path", () => {
@@ -318,6 +337,7 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
       "bubblewrap",
       "rpm -qp --qf '%{NAME}'",
       "rpm -qp --obsoletes",
+      "rpm -qp --conflicts",
       "rpm -qp --provides",
       "--appimage-extract",
       '"appimage/squashfs-root:desktop"',
@@ -327,6 +347,9 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
     ]) {
       expect(run).toContain(needle);
     }
+    // Owner ruling 2026-12-08: the rpm declares no Obsoletes and no Conflicts on anything.
+    expect(run).toMatch(/want "rpm Obsoletes" "\$\(rpm -qp --obsoletes [^)]*\)" ""/);
+    expect(run).toMatch(/want "rpm Conflicts" "\$\(rpm -qp --conflicts [^)]*\)" ""/);
   });
 
   test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {

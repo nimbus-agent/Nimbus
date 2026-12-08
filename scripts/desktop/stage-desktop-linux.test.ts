@@ -258,11 +258,13 @@ describe("tauri.linux.conf.json declares the generated files", () => {
     });
   });
 
-  test("relations: bubblewrap on both, rpm obsoletes headless, the deb's versioned ones are the overlay's", () => {
+  // Owner ruling 2026-12-08: the rpm never replaces nimbus-headless on its own. A failed %pre
+  // does not stop dnf5's obsolete-erase, so an Obsoletes could erase a NEWER headless; the shared
+  // /usr/local/bin files make rpm refuse a plain install instead, and `dnf swap` is the upgrade.
+  test("relations: bubblewrap on both, no rpm relation to headless, the deb's versioned ones are the overlay's", () => {
     expect(deb["depends"]).toEqual(["bubblewrap"]);
     expect(rpm["depends"]).toEqual(["bubblewrap"]);
-    expect(rpm["obsoletes"]).toEqual(["nimbus-headless"]);
-    for (const key of ["provides", "conflicts"]) expect(key in rpm).toBe(false);
+    for (const key of ["obsoletes", "provides", "conflicts"]) expect(key in rpm).toBe(false);
     for (const key of ["provides", "conflicts", "replaces"]) expect(key in deb).toBe(false);
   });
 

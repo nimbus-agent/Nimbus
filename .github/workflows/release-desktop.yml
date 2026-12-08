@@ -317,7 +317,9 @@ jobs:
                   *) echo "::error::the deb's Depends lacks bubblewrap"; exit 1 ;;
                 esac
                 want "rpm Name" "$(rpm -qp --qf '%{NAME}' "${rpms[0]}")" nimbus
-                want "rpm Obsoletes" "$(rpm -qp --obsoletes "${rpms[0]}" | sed 's/[[:space:]]*$//')" nimbus-headless
+                # No rpm relation to nimbus-headless: `dnf swap` is the upgrade (ruling 2026-12-08).
+                want "rpm Obsoletes" "$(rpm -qp --obsoletes "${rpms[0]}")" ""
+                want "rpm Conflicts" "$(rpm -qp --conflicts "${rpms[0]}")" ""
                 provides="$(rpm -qp --provides "${rpms[0]}")"
                 if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
               fi
@@ -362,7 +364,8 @@ jobs:
       # Phase 9 slice 3c: on this disposable runner, the deb just built upgrades THIS tag's
       # nimbus-headless deb (never a newer one on a rebuild of an older tag), stops its running
       # gateway, keeps the sandbox working, refuses a newer headless package, and removing it cleans
-      # up; the rpm does the same in a fedora:42 container, without the gateway and sandbox steps.
+      # up. The rpm, in a fedora:42 container without the gateway and sandbox steps, proves a plain
+      # install over headless is refused by the file conflict and `dnf swap` upgrades instead.
       # The staged CLI is this tag's, so the expected CLI version is the tag's. Every package path
       # is under the workspace, the only directory the container sees. A rebuild of a tag cut
       # before 3c has no smoke script, so the step is skipped there.

@@ -23,6 +23,12 @@
 #   5. (deb) start the desktop gateway, then remove the package: wrappers gone, gateway stopped,
 #      data survives;  6. a newer headless is installed: the desktop package is refused, nothing
 #      changes.
+#
+# rpm (owner ruling 2026-12-08): the desktop rpm declares no relation to nimbus-headless, so in
+# step 3 a plain `dnf install` is refused by rpm's file-conflict check (both own the
+# /usr/local/bin wrappers) and `dnf swap nimbus-headless <rpm>` is the upgrade. Step 6 asserts the
+# plain install is refused, then records (without asserting) what an explicit swap does to the
+# newer headless once the desktop %pre refuses: dnf5 runs the erase anyway (a stated bound).
 if [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_OS:-}" != "Linux" ]; then
   echo "linux-upgrade-smoke.sh runs only on a disposable GitHub Actions Linux runner (GITHUB_ACTIONS=true and RUNNER_OS=Linux)" >&2
   exit 2
@@ -198,6 +204,24 @@ version_gt() {
   [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -n 1)" = "$1" ]
 }
 
+# Run a command that is expected to fail: its output in `out`, its own exit status in `rc`.
+refused() {
+  if out="$("$@" 2>&1 </dev/null)"; then
+    rc=0
+  else
+    rc=$?
+  fi
+}
+
+# nimbus-headless <version> is still installed and owns the wrapper, and nimbus is not installed.
+assert_headless_intact() {
+  pkg_installed nimbus-headless || fail "nimbus-headless is no longer installed ($1)"
+  [ "$(pkg_version nimbus-headless)" = "$2" ] || fail "nimbus-headless is no longer $2 ($1)"
+  owner_is "$WRAPPER" nimbus-headless || fail "$WRAPPER is no longer owned by nimbus-headless ($1)"
+  pkg_installed nimbus && fail "nimbus is installed ($1)"
+  ok "nimbus-headless $2 is installed and owns $WRAPPER, and nimbus is not installed ($1)"
+}
+
 # ---------------------------------------------------------------------------------------------
 step "0: preconditions"
 [[ "$V" =~ $SEMVER ]] || fail "--version '$V' is not a semver"
@@ -254,7 +278,17 @@ step "3: install the desktop package over it"
 if [ "$MODE" = "deb" ]; then
   out="$($SUDO apt-get install -y "$DESKTOP" 2>&1 </dev/null)" || { show "install" "$out"; fail "installing the desktop package failed"; }
 else
-  out="$($SUDO dnf install -y "$DESKTOP" 2>&1 </dev/null)" || { show "install" "$out"; fail "installing the desktop package failed"; }
+  # No Obsoletes (owner ruling 2026-12-08): rpm's file-conflict check refuses a plain install
+  # before the transaction changes anything.
+  # shellcheck disable=SC2086 # $SUDO is empty or a command, split on purpose
+  refused $SUDO dnf install -y "$DESKTOP"
+  show "plain install over headless (exit $rc)" "$out"
+  [ "$rc" -ne 0 ] || fail "a plain install of the desktop rpm over headless exited 0"
+  grep -qF "conflicts with file from package" <<<"$out" || fail "the plain install was not refused by a file conflict"
+  ok "a plain install is refused by the file conflict (exit $rc)"
+  assert_headless_intact "after the refused plain install" "$h"
+  out="$($SUDO dnf swap -y nimbus-headless "$DESKTOP" 2>&1 </dev/null)" || { show "swap" "$out"; fail "swapping nimbus-headless for the desktop rpm failed"; }
+  ok "swapping nimbus-headless for the desktop rpm succeeded"
 fi
 show "install" "$out"
 install_out="$out"
@@ -352,29 +386,39 @@ fi
 [ "$(pkg_version nimbus-headless)" = "$FAKE_VERSION" ] || fail "nimbus-headless $FAKE_VERSION did not install"
 ok "nimbus-headless $FAKE_VERSION is installed"
 if [ "$MODE" = "deb" ]; then
-  if out="$($SUDO apt-get install -y "$DESKTOP" 2>&1 </dev/null)"; then
-    rc=0
-  else
-    rc=$?
-  fi
+  # The versioned Conflicts/Replaces do not reach 99.0.0, so the desktop preinst refuses.
+  # shellcheck disable=SC2086 # $SUDO is empty or a command, split on purpose
+  refused $SUDO apt-get install -y "$DESKTOP"
+  show "refused install (exit $rc)" "$out"
+  [ "$rc" -ne 0 ] || fail "the desktop install over a newer headless exited 0"
+  ok "the desktop install exited $rc"
+  grep -qF "A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};" <<<"$out" || fail "the refusal did not print the newer-headless message"
+  ok "the refusal names both versions"
+  assert_headless_intact "after the refused install" "$FAKE_VERSION"
 else
-  if out="$($SUDO dnf install -y "$DESKTOP" 2>&1 </dev/null)"; then
-    rc=0
+  # A plain install never reaches the scriptlets: the file conflict refuses it first.
+  # shellcheck disable=SC2086 # $SUDO is empty or a command, split on purpose
+  refused $SUDO dnf install -y "$DESKTOP"
+  show "refused plain install (exit $rc)" "$out"
+  [ "$rc" -ne 0 ] || fail "a plain install of the desktop rpm over a newer headless exited 0"
+  grep -qF "conflicts with file from package" <<<"$out" || fail "the plain install was not refused by a file conflict"
+  ok "a plain install is refused by the file conflict (exit $rc)"
+  assert_headless_intact "after the refused plain install" "$FAKE_VERSION"
+  # An explicit swap reaches the desktop %pre, which must refuse. What dnf5 then does with the
+  # erase half of the swap is recorded, not asserted: a stated bound (owner ruling 2026-12-08).
+  # shellcheck disable=SC2086 # $SUDO is empty or a command, split on purpose
+  refused $SUDO dnf swap -y nimbus-headless "$DESKTOP"
+  show "refused swap (exit $rc)" "$out"
+  [ "$rc" -ne 0 ] || fail "swapping an older desktop rpm over a newer headless exited 0"
+  grep -qF "A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};" <<<"$out" || fail "the swap's %pre refusal did not print the newer-headless message"
+  ok "the desktop %pre refuses the swap with both versions (exit $rc)"
+  pkg_installed nimbus && fail "nimbus is installed after the refused swap"
+  if pkg_installed nimbus-headless && [ "$(pkg_version nimbus-headless)" = "$FAKE_VERSION" ]; then
+    echo "::notice::linux-upgrade-smoke (rpm): after the refused swap, nimbus-headless $FAKE_VERSION is still installed"
   else
-    rc=$?
+    echo "::notice::linux-upgrade-smoke (rpm): after the refused swap, dnf erased nimbus-headless $FAKE_VERSION anyway (stated bound)"
   fi
 fi
-show "refused install (exit $rc)" "$out"
-[ "$rc" -ne 0 ] || fail "the desktop install over a newer headless exited 0"
-ok "the desktop install exited $rc"
-grep -qF "A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};" <<<"$out" || fail "the refusal did not print the newer-headless message"
-ok "the refusal names both versions"
-pkg_installed nimbus-headless || fail "nimbus-headless is no longer installed after the refusal"
-[ "$(pkg_version nimbus-headless)" = "$FAKE_VERSION" ] || fail "nimbus-headless is no longer $FAKE_VERSION after the refusal"
-owner_is "$WRAPPER" nimbus-headless || fail "$WRAPPER is no longer owned by nimbus-headless after the refusal"
-ok "nimbus-headless $FAKE_VERSION is installed and owns $WRAPPER"
-pkg_installed nimbus && fail "nimbus is installed after the refusal"
-ok "nimbus is not installed"
 
 echo
 echo "linux-upgrade-smoke ($MODE): every step passed"

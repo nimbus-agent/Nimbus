@@ -370,10 +370,14 @@ describe("release-desktop.yml, Linux packages (Phase 9 slice 3c)", () => {
       "Provides",
       "bubblewrap",
       "rpm -qp --obsoletes",
+      "rpm -qp --conflicts",
       "rpm -qp --provides",
     ]) {
       expect(guarded).toContain(needle);
     }
+    // Owner ruling 2026-12-08: the rpm declares no Obsoletes and no Conflicts on anything.
+    expect(guarded).toMatch(/want "rpm Obsoletes" "\$\(rpm -qp --obsoletes [^)]*\)" ""/);
+    expect(guarded).toMatch(/want "rpm Conflicts" "\$\(rpm -qp --conflicts [^)]*\)" ""/);
     expect(run.indexOf("nimbus-channel")).toBeGreaterThan(guard);
   });
 

@@ -151,7 +151,10 @@ jobs:
             *) echo "::error::the deb's Depends lacks bubblewrap"; exit 1 ;;
           esac
           want "rpm Name" "$(rpm -qp --qf '%{NAME}' "$RPM")" nimbus
-          want "rpm Obsoletes" "$(rpm -qp --obsoletes "$RPM" | sed 's/[[:space:]]*$//')" nimbus-headless
+          # Owner ruling 2026-12-08: no rpm relation to nimbus-headless. The shared /usr/local/bin
+          # files make rpm refuse a plain install over headless; `dnf swap` is the upgrade.
+          want "rpm Obsoletes" "$(rpm -qp --obsoletes "$RPM")" ""
+          want "rpm Conflicts" "$(rpm -qp --conflicts "$RPM")" ""
           provides="$(rpm -qp --provides "$RPM")"
           echo "rpm Provides:"; echo "$provides"
           if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
