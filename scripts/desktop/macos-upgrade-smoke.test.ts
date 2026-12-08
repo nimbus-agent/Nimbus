@@ -4,10 +4,6 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { load as loadYaml } from "js-yaml";
-
-import { jobsWithoutTimeout } from "../audit/workflow-lint.ts";
-
 /**
  * `scripts/desktop/macos-upgrade-smoke.sh` (and the helpers it sources from
  * `macos-upgrade-smoke-lib.sh`) installs real `.pkg`s into the user's home, mounts a disk image,
@@ -15,19 +11,17 @@ import { jobsWithoutTimeout } from "../audit/workflow-lint.ts";
  * must only ever run on a disposable GitHub Actions macOS runner (Phase 9 slice 3d). These tests
  * run ONLY the two guards, always with at least one of GITHUB_ACTIONS / RUNNER_OS unset or
  * refusing, and with paths that do not exist, so a broken guard would still stop at argument
- * validation before any side effect. The rest is pinned statically: the script's shape and the PR
- * workflow that runs it.
+ * validation before any side effect. The rest is pinned statically: the script's shape (the PR
+ * workflow is pinned by `macos-upgrade-smoke-workflow.test.ts`).
  */
 
 setDefaultTimeout(30_000);
 
-const REPO = join(import.meta.dir, "..", "..");
 const SCRIPT = join(import.meta.dir, "macos-upgrade-smoke.sh");
 const LIB = join(import.meta.dir, "macos-upgrade-smoke-lib.sh");
 const read = (p: string): string => (existsSync(p) ? readFileSync(p, "utf8") : "");
 const scriptText = read(SCRIPT);
 const libText = read(LIB);
-const WORKFLOWS = join(REPO, ".github", "workflows");
 const GUARD_MESSAGE =
   "macos-upgrade-smoke.sh runs only on a disposable GitHub Actions macOS runner (GITHUB_ACTIONS=true and RUNNER_OS=macOS)";
 const LIB_GUARD_MESSAGE =
@@ -172,7 +166,9 @@ describe("macos-upgrade-smoke.sh, statically", () => {
   test("the app is started only through launch(), never through open", () => {
     for (const l of allLines) expect([l, /\bopen\s+-/.test(l)]).toEqual([l, false]);
     const direct = allLines.filter((l) => l.includes('/Contents/MacOS/$EXE"'));
-    expect(direct).toEqual(['  "$1/Contents/MacOS/$EXE" >"$RUNNER_TEMP/app-$LAUNCHES.log" 2>&1 &']);
+    expect(direct).toEqual([
+      '  SHELL="${LAUNCH_SHELL:-$SHELL}" "$1/Contents/MacOS/$EXE" >"$RUNNER_TEMP/app-$LAUNCHES.log" 2>&1 &',
+    ]);
     expect(libText).toContain("launch() {\n  LAUNCHES=$((LAUNCHES + 1))");
     expect(scriptText).toContain(
       'EXE="$(defaults read "$APP/Contents/Info" CFBundleExecutable)" || fail',
@@ -192,6 +188,7 @@ describe("macos-upgrade-smoke.sh, statically", () => {
         'AUTOSTART_MARKER="$HOME/Library/Application Support/dev.nimbus.desktop/desktop-first-run"',
         'SENTINEL="$HOME/Library/Application Support/Nimbus/smoke-sentinel"',
         '  out="$(pkgutil --volume "$HOME" --pkgs 2>/dev/null || true)"',
+        '    rc="$HOME/$f"',
         '    rc="$HOME/$f"',
       ].sort(),
     );
@@ -227,18 +224,76 @@ describe("macos-upgrade-smoke.sh, statically", () => {
     expect(stepText(0)).not.toContain("ditto");
   });
 
-  test("F6: each rc file with a marker holds exactly one block, and a file zsh reads holds one", () => {
+  test("F6: one block in each marked rc file, and the marked files are exactly the writer's targets", () => {
     const fn = libText.slice(libText.indexOf("rc_markers() {"));
     expect(fn).toContain("for f in .zshrc .zprofile .bash_profile .bashrc .profile; do");
     expect(fn).toContain('n="$(grep -cxF "# >>> nimbus PATH >>>" "$rc" || true)"');
     expect(fn).toContain('[ "$n" -eq 1 ] || fail');
-    expect(fn).toContain(".zshrc | .zprofile) zsh_reads=true ;;");
-    expect(fn).toContain('[ "$zsh_reads" = "true" ] || fail');
+    expect(fn).toContain('expected="$(expected_rc_targets "$1" "$2")"');
+    expect(fn).toContain('[ "$(sorted_words "$marked")" = "$(sorted_words "$expected")" ] ||');
   });
 
-  test("F6 is deferred, never dropped: a failure still fails the run, after the later steps", () => {
-    const calls = codeLines.filter((l) => l.includes("check_path_blocks"));
-    expect(calls).toEqual(["defer_check check_path_blocks", "defer_check check_path_blocks"]);
+  test("F6: step 2 checks the .pkg's blocks for this shell; step 4 proves the app's own write for zsh", () => {
+    const s2 = stepText(2);
+    expect(s2).toContain('defer_check check_path_blocks "${SHELL:-}" "$RC_EXISTING_0"');
+    expect(s2).toContain('[ "$(log_count "PATH block added")" = "0" ] || fail');
+    expect(stepText(0)).toContain('RC_EXISTING_0="$(existing_rc_files)"');
+    const s4 = stepText(4);
+    const strip = s4.indexOf("strip_path_blocks");
+    const before = s4.indexOf('rc_before="$(existing_rc_files)"');
+    const shell = s4.indexOf("LAUNCH_SHELL=/bin/zsh");
+    const launch = s4.indexOf('launch "$INSTALLED_APP"');
+    expect(strip).toBeGreaterThan(s4.indexOf("sh install.sh --yes"));
+    expect(before).toBeGreaterThan(strip);
+    expect(shell).toBeGreaterThan(before);
+    expect(launch).toBeGreaterThan(shell);
+    expect(s4.indexOf('LAUNCH_SHELL=""')).toBeGreaterThan(launch);
+    expect(s4).toContain(
+      'log_has "cli-link: PATH block added to ${LOCAL_BIN%/.local/bin}/.zshrc" || fail',
+    );
+    expect(s4).toContain('defer_check check_path_blocks /bin/zsh "$rc_before"');
+  });
+
+  // The function alone, extracted and run without the rest of the file: pure word logic, no guard
+  // is bypassed and nothing on the system is read. The cases are cli_link_rc.rs rc_targets's.
+  const expectedFn = libText.slice(
+    libText.indexOf("expected_rc_targets() {"),
+    libText.indexOf("\n}\n", libText.indexOf("expected_rc_targets() {")) + 3,
+  );
+  const RC_CASES: ReadonlyArray<[string, string, string]> = [
+    ["/bin/zsh", "", ".zshrc"],
+    ["", "", ".zshrc"],
+    ["/bin/bash", "", ".profile"],
+    ["/bin/bash", ".bash_profile .bashrc", ".bash_profile .bashrc"],
+    ["/bin/zsh", ".bash_profile .bashrc", ".zshrc .bash_profile .bashrc"],
+    ["/bin/bash", ".zshrc .bashrc", ".zshrc .bashrc"],
+    ["/bin/zsh", ".zshrc", ".zshrc"],
+  ];
+  for (const [shell, existing, want] of RC_CASES) {
+    test.skipIf(!bash)(`expected_rc_targets ${shell || "<unset>"} [${existing}] = ${want}`, () => {
+      expect(expectedFn).toContain('"" | */zsh) out=" .zshrc" ;;');
+      const r = Bun.spawnSync(
+        [
+          bash ?? "bash",
+          "-c",
+          `${expectedFn}\nexpected_rc_targets "$1" "$2"`,
+          "_",
+          shell,
+          existing,
+        ],
+        { env: { PATH: process.env["PATH"] ?? "" } },
+      );
+      expect(r.stdout.toString()).toBe(want);
+    });
+  }
+
+  test("F6 and doctor are deferred, never dropped: a failure still fails the run, after the later steps", () => {
+    const calls = codeLines.filter((l) => l.startsWith("defer_check "));
+    expect(calls).toEqual([
+      'defer_check check_path_blocks "${SHELL:-}" "$RC_EXISTING_0"',
+      "defer_check check_doctor",
+      'defer_check check_path_blocks /bin/zsh "$rc_before"',
+    ]);
     expect(libText).toContain(
       'defer_check() {\n  if ! ("$@"); then\n    DEFERRED="$DEFERRED [$CURRENT_STEP: $*]"\n  fi\n}',
     );
@@ -251,7 +306,7 @@ describe("macos-upgrade-smoke.sh, statically", () => {
       'echo "macos-upgrade-smoke: every step passed"',
     ]);
     // Nothing else is deferred.
-    expect(allLines.filter((l) => l.includes("defer_check ")).length).toBe(2);
+    expect(allLines.filter((l) => /^\s*defer_check /.test(l)).length).toBe(3);
   });
 
   test("step 1 checks no link and no login item while the move dialog is open", () => {
@@ -332,144 +387,5 @@ describe("macos-upgrade-smoke.sh, statically", () => {
   test("both files stay under the 500-line limit", () => {
     expect(scriptText.split("\n").length).toBeLessThan(500);
     expect(libText.split("\n").length).toBeLessThan(500);
-  });
-});
-
-interface Step {
-  readonly name?: string;
-  readonly if?: string;
-  readonly run?: string;
-  readonly uses?: string;
-  readonly "working-directory"?: string;
-  readonly env?: Record<string, string>;
-  readonly with?: Record<string, string | boolean>;
-}
-interface Job {
-  readonly "runs-on"?: string;
-  readonly "timeout-minutes"?: number;
-  readonly permissions?: Record<string, string>;
-  readonly strategy?: {
-    readonly "fail-fast"?: boolean;
-    readonly matrix?: { readonly include?: ReadonlyArray<Record<string, string>> };
-  };
-  readonly env?: Record<string, string>;
-  readonly steps?: readonly Step[];
-}
-interface Workflow {
-  readonly on: Record<string, unknown>;
-  readonly permissions?: unknown;
-  readonly jobs: Record<string, Job>;
-}
-
-function workflow(name: string): { text: string; doc: Workflow } {
-  const path = join(WORKFLOWS, name);
-  const text = existsSync(path) ? readFileSync(path, "utf8") : "on: {}\njobs: {}\n";
-  return { text, doc: loadYaml(text) as Workflow };
-}
-
-const smoke = workflow("desktop-macos-upgrade-smoke.yml");
-const desktop = workflow("release-desktop.yml");
-const SMOKE_RUN = "scripts/desktop/macos-upgrade-smoke.sh";
-
-describe("desktop-macos-upgrade-smoke.yml", () => {
-  const job = smoke.doc.jobs["upgrade-smoke"];
-  const steps = job?.steps ?? [];
-  const at = (needle: string): number => steps.findIndex((s) => s.run?.includes(needle));
-
-  test("runs by hand and on a PR touching the first-launch step, the installers or the smoke", () => {
-    expect(smoke.doc.on["workflow_dispatch"]).toBeNull();
-    const pr = smoke.doc.on["pull_request"] as { paths?: string[] };
-    expect(pr.paths).toEqual([
-      "packages/ui/src-tauri/src/cli_link*.rs",
-      "packages/ui/src-tauri/src/first_launch*.rs",
-      "packages/ui/src-tauri/src/lib.rs",
-      "packages/ui/src-tauri/src/supervisor_run.rs",
-      "packages/ui/src-tauri/src/sidecar.rs",
-      "packages/ui/src-tauri/src/autostart.rs",
-      "packages/ui/src-tauri/src/window_life.rs",
-      "packages/ui/src-tauri/src/supervisor_cli.rs",
-      "packages/ui/src-tauri/Cargo.toml",
-      "packages/ui/src-tauri/tauri.conf.json",
-      "packages/ui/src-tauri/tauri.macos.conf.json",
-      "packages/gateway/src/platform/sidecar-dirs.ts",
-      "scripts/desktop/stage-desktop-sidecars.ts",
-      "scripts/desktop/stage-desktop-dev.ts",
-      "scripts/install/unix/install.sh",
-      "scripts/package-macos-installer.sh",
-      "scripts/macos/**",
-      "scripts/desktop/macos-upgrade-smoke.sh",
-      "scripts/desktop/macos-upgrade-smoke-lib.sh",
-      ".github/actions/setup-rust-tauri/**",
-      ".github/workflows/desktop-macos-upgrade-smoke.yml",
-    ]);
-  });
-
-  test("one job on both macOS runners, a 90-minute timeout, fail-fast off, read-only contents", () => {
-    expect(Object.keys(smoke.doc.jobs)).toEqual(["upgrade-smoke"]);
-    expect(job?.["runs-on"]).toBe("${{ matrix.runner }}");
-    expect(job?.["timeout-minutes"]).toBe(90);
-    expect(jobsWithoutTimeout(smoke.text)).toEqual([]);
-    expect(smoke.doc.permissions).toEqual({});
-    expect(job?.permissions).toEqual({ contents: "read" });
-    expect(job?.strategy?.["fail-fast"]).toBe(false);
-    expect(job?.strategy?.matrix?.include).toEqual([
-      { runner: "macos-15-intel", triple: "x86_64-apple-darwin", arch: "x64" },
-      { runner: "macos-15", triple: "aarch64-apple-darwin", arch: "arm64" },
-    ]);
-    expect(job?.env).toEqual({ TRIPLE: "${{ matrix.triple }}", ARCH: "${{ matrix.arch }}" });
-  });
-
-  test("checks out the triggering ref without persisting credentials", () => {
-    const checkout = steps.find((s) => s.uses?.startsWith("actions/checkout@") === true);
-    expect(checkout?.with).toEqual({ "persist-credentials": false });
-  });
-
-  test("downloads the latest release's headless .pkg and tarball, stages --dev, builds app+dmg, smokes", () => {
-    const download = at("gh release download");
-    const stage = at("bun run desktop:stage -- --dev");
-    const verify = at("bun run desktop:stage -- --verify");
-    const clear = at("rm -rf");
-    const build = at("bunx tauri build");
-    const fake = at(`${SMOKE_RUN} fake-pkg`);
-    const run = at(`${SMOKE_RUN} run`);
-    expect(download).toBeGreaterThanOrEqual(0);
-    expect(stage).toBeGreaterThan(download);
-    expect(verify).toBeGreaterThan(stage);
-    expect(clear).toBeGreaterThan(verify);
-    expect(build).toBeGreaterThan(clear);
-    expect(fake).toBeGreaterThan(build);
-    expect(run).toBeGreaterThan(fake);
-    const dl = steps[download];
-    expect(dl?.env?.["GH_TOKEN"]).toBe("${{ github.token }}");
-    expect(dl?.run).toContain(
-      'gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless-macos-${ARCH}.pkg" --pattern "nimbus-headless-macos-${ARCH}.tar.gz" --dir dist/smoke-headless',
-    );
-    expect(dl?.run).toContain('echo "tag=$TAG" >> "$GITHUB_OUTPUT"');
-    const b = steps[build];
-    expect(b?.["working-directory"]).toBe("packages/ui");
-    expect(b?.run).toBe('bunx tauri build --bundles app,dmg --target "$TRIPLE"');
-    expect(steps[fake]?.run).toContain(
-      `bash ${SMOKE_RUN} fake-pkg --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless`,
-    );
-    const r = steps[run]?.run ?? "";
-    // The --dev binaries are this branch's: the CLI's version is the root package.json's.
-    expect(r).toContain('CLI_VERSION="$(jq -er .version package.json)"');
-    expect(r).toContain('VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"');
-    expect(r).toContain('--headless-version "${TAG#v}"');
-    expect(r).toContain(
-      '--fake-newer-pkg "$(one dist/smoke-fake-headless/nimbus-headless-fake-99.0.0.pkg)"',
-    );
-    expect(steps[run]?.env?.["TAG"]).toBe("${{ steps.release.outputs.tag }}");
-  });
-
-  test("pins every action to a SHA release-desktop.yml already uses", () => {
-    const pinned = new Set(
-      [...desktop.text.matchAll(/uses:\s*(\S+@[0-9a-f]{40})/g)].map((m) => m[1]),
-    );
-    const used = [...smoke.text.matchAll(/uses:\s*(\S+)/g)]
-      .map((m) => m[1] ?? "")
-      .filter((u) => !u.startsWith("./"));
-    expect(used.length).toBeGreaterThan(0);
-    for (const u of used) expect(pinned.has(u)).toBe(true);
   });
 });

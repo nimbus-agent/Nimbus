@@ -27,6 +27,7 @@ INSTALLED_APP=/Applications/Nimbus.app
 BUNDLE_GATEWAY="$INSTALLED_APP/Contents/MacOS/nimbus-gateway"
 RECEIPT_ID=dev.nimbus.headless
 APP_PID=""
+LAUNCH_SHELL=""
 CURRENT_STEP=""
 LAUNCHES=0
 
@@ -161,10 +162,11 @@ wait_log() {
   fail "cli-link.log has fewer than $min line(s) with '$text' after ${secs}s"
 }
 
-# Starts the app's executable directly (never `open`), so it inherits this environment (R-SMOKE).
+# Starts the app's executable directly (never `open`), so it inherits this environment (R-SMOKE);
+# LAUNCH_SHELL, when set, is the $SHELL it sees.
 launch() {
   LAUNCHES=$((LAUNCHES + 1))
-  "$1/Contents/MacOS/$EXE" >"$RUNNER_TEMP/app-$LAUNCHES.log" 2>&1 &
+  SHELL="${LAUNCH_SHELL:-$SHELL}" "$1/Contents/MacOS/$EXE" >"$RUNNER_TEMP/app-$LAUNCHES.log" 2>&1 &
   APP_PID=$!
   ok "launched $1 (pid $APP_PID)"
 }
@@ -201,7 +203,7 @@ kill_app() {
 
 # Kills the app, then stops the gateway its supervisor started (a killed app runs no exit hook).
 quit_app() {
-  local i stop_out=""
+  local i sig stop_out=""
   kill_app
   for i in $(seq 1 60); do
     if [ -z "$(gateway_pids)" ]; then
@@ -210,6 +212,15 @@ quit_app() {
     fi
     # Again every 10 s: a gateway that has not yet written gateway.json gives stop nothing to stop.
     if [ $((i % 10)) -eq 1 ]; then stop_out="$("$LOCAL_BIN/nimbus" stop 2>&1)" || true; fi
+    # A gateway stop cannot reach (no gateway.json) is signalled, loudly, so the next step starts
+    # clean: SIGTERM at 30 s, SIGKILL at 45 s.
+    if [ "$i" -eq 30 ] || [ "$i" -eq 45 ]; then
+      echo "::warning::macos-upgrade-smoke: nimbus stop left gateway(s) $(gateway_pids | tr '\n' ' ')running for ${i}s; signalling them"
+      sig=TERM
+      [ "$i" -eq 45 ] && sig=KILL
+      # shellcheck disable=SC2046 # one pid per word
+      kill -s "$sig" $(gateway_pids) 2>/dev/null || true
+    fi
     sleep 1
   done
   show "nimbus stop" "$stop_out"
@@ -247,9 +258,9 @@ new_launch_agents_naming_nimbus() {
 }
 
 # A failed check whose later steps still yield evidence: its failure is printed now and the run
-# fails at its end (finish_deferred), never passes. Only check_path_blocks is deferred. The check
-# runs in a subshell, so its `fail` exits only that; `fail` is an explicit exit, which an `if`
-# condition does not suspend the way it suspends `set -e`.
+# fails at its end (finish_deferred), never passes. Only check_path_blocks and check_doctor are
+# deferred. The check runs in a subshell, so its `fail` exits only that; `fail` is an explicit
+# exit, which an `if` condition does not suspend the way it suspends `set -e`.
 DEFERRED=""
 defer_check() {
   if ! ("$@"); then
@@ -261,8 +272,11 @@ finish_deferred() {
   [ -z "$DEFERRED" ] || fail "every other check passed, but these deferred checks failed:$DEFERRED"
 }
 
-# Review F6: every rc file that holds the PATH marker holds exactly one block, and at least one
-# file zsh reads (.zshrc, .zprofile) holds it, so a new Terminal finds `nimbus`.
+# Controller ruling (F6, after run 48108016791): the expected PATH-block files are derived from
+# the shell the writer saw, with the app's own rule (cli_link_rc.rs rc_targets): `.zshrc` first when
+# $SHELL is unset, empty or ends in /zsh; then each of .zshrc, .bash_profile, .bashrc that existed;
+# `.profile` when that is empty. The check: one block in every marked file, and the marked files
+# are exactly the expected ones (so no zsh file for a bash shell, and the reverse).
 
 # `<name>:<marker count>` for each rc file that exists.
 rc_markers() {
@@ -276,8 +290,41 @@ rc_markers() {
   printf '%s' "${seen:- (none)}"
 }
 
+# The rc_targets candidates that exist now, as words.
+existing_rc_files() {
+  local entry out=""
+  for entry in $(rc_markers); do
+    case "${entry%%:*}" in
+      .zshrc | .bash_profile | .bashrc) out="$out ${entry%%:*}" ;;
+    esac
+  done
+  printf '%s' "${out# }"
+}
+
+# rc_targets(<existing words>, <shell>), as words.
+expected_rc_targets() {
+  local shell="$1" existing=" $2 " out="" name
+  case "$shell" in
+    "" | */zsh) out=" .zshrc" ;;
+  esac
+  for name in .zshrc .bash_profile .bashrc; do
+    case "$existing" in
+      *" $name "*) case "$out " in *" $name "*) ;; *) out="$out $name" ;; esac ;;
+    esac
+  done
+  [ -n "$out" ] || out=" .profile"
+  printf '%s' "${out# }"
+}
+
+# Words, one per line, sorted, joined by spaces.
+sorted_words() {
+  # shellcheck disable=SC2086 # split into words on purpose
+  printf '%s\n' $1 | sort | tr '\n' ' '
+}
+
+# check_path_blocks <shell the writer saw> <rc candidates that existed before the write>
 check_path_blocks() {
-  local entry f n zsh_reads=false any=false seen
+  local entry f n seen marked="" expected
   seen="$(rc_markers)"
   for entry in $seen; do
     f="${entry%%:*}"
@@ -285,14 +332,46 @@ check_path_blocks() {
     [ "$n" = "(none)" ] && continue
     [ "$n" -eq 0 ] && continue
     [ "$n" -eq 1 ] || fail "$f holds $n nimbus PATH blocks, not 1 (rc files:$seen)"
-    any=true
-    case "$f" in
-      .zshrc | .zprofile) zsh_reads=true ;;
-    esac
+    marked="$marked $f"
   done
-  [ "$any" = "true" ] || fail "no rc file holds the nimbus PATH block (rc files:$seen)"
-  [ "$zsh_reads" = "true" ] || fail "no file zsh reads (.zshrc, .zprofile) holds the nimbus PATH block (rc files:$seen)"
-  ok "each rc file with the PATH marker holds one block, and zsh reads one (rc files:$seen)"
+  expected="$(expected_rc_targets "$1" "$2")"
+  [ "$(sorted_words "$marked")" = "$(sorted_words "$expected")" ] ||
+    fail "for SHELL=${1:-<unset>} the PATH block belongs in exactly: $expected; it is in:${marked:- nothing} (rc files:$seen)"
+  ok "for SHELL=${1:-<unset>} the PATH block is once in each of: $expected (rc files:$seen)"
+}
+
+# Removes every nimbus PATH block from the rc files, keeping each file (step 4's zsh launch).
+strip_path_blocks() {
+  local f rc
+  for f in .zshrc .zprofile .bash_profile .bashrc .profile; do
+    rc="$HOME/$f"
+    [ -f "$rc" ] || continue
+    awk '$0 == "# >>> nimbus PATH >>>" { skip = 1; next } skip && $0 == "# <<< nimbus PATH <<<" { skip = 0; next } !skip { print }' "$rc" >"$rc.smoke-tmp"
+    cat "$rc.smoke-tmp" >"$rc"
+    rm -f "$rc.smoke-tmp"
+  done
+  ok "removed the nimbus PATH blocks (rc files:$(rc_markers))"
+}
+
+# Why a gateway is not answering: the processes, `nimbus status`, the data dir and the newest logs
+# (the CLI's and the gateway's, in <data dir>/logs), and a sample of each bundled gateway.
+gateway_diagnostics() {
+  local data_dir logs pid ps_out f
+  data_dir="$(dirname "$SENTINEL")"
+  logs="$data_dir/logs"
+  ps_out="$(ps -axww -o pid,ppid,etime,stat,command)"
+  show "Nimbus processes" "$(grep -i nimbus <<<"$ps_out" || true)"
+  show "nimbus status" "$("$LOCAL_BIN/nimbus" status 2>&1 </dev/null || true)"
+  show "$data_dir" "$(ls -la "$data_dir" 2>&1 || true)"
+  show "$logs" "$(ls -lat "$logs" 2>&1 || true)"
+  for f in "$logs"/*; do
+    [ -f "$f" ] || continue
+    show "$f (last 80 lines)" "$(tail -n 80 "$f" 2>&1 || true)"
+  done
+  for pid in $(pids_of_comm "$BUNDLE_GATEWAY"); do
+    show "sample of the bundled gateway (pid $pid)" "$(sample "$pid" 2 2>&1 | head -n 120 || true)"
+  done
+  return 0
 }
 
 # Each link is a symlink to <bundle>/Contents/MacOS/<name>.

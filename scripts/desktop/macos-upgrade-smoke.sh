@@ -115,6 +115,26 @@ REVERSE_REFUSAL="The Nimbus desktop app is installed and already includes the ni
 unset NIMBUS_SQLITE_PATH
 trap 'if [ -n "$APP_PID" ]; then kill -9 "$APP_PID" 2>/dev/null || true; fi' EXIT
 
+# R-REALPATH: doctor's Vector search line is the running gateway's own report, so it needs the
+# supervisor's gateway READY (gateway.json is written only then), not just its process. Asked
+# for up to 120 s; when it never answers, gateway_diagnostics says why (run 48108016791 saw a
+# bundled gateway process but no gateway.json for 120 s).
+check_doctor() {
+  local out="" _
+  for _ in $(seq 1 60); do
+    out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
+    grep -qF "Vector search:" <<<"$out" && break
+    sleep 2
+  done
+  show "nimbus doctor" "$out"
+  if ! grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out"; then
+    gateway_diagnostics
+    fail "nimbus doctor did not load sqlite-vec"
+  fi
+  grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out" || fail "nimbus doctor did not use the bundle's libsqlite3.dylib (R-REALPATH)"
+  ok "R-REALPATH: the bundled gateway loads the bundle's SQLite and sqlite-vec"
+}
+
 # ---------------------------------------------------------------------------------------------
 step "0: preconditions"
 [[ "$V" =~ $SEMVER ]] || fail "--version '$V' is not a semver"
@@ -134,6 +154,7 @@ ok "no headless install, no receipt, no Nimbus process, no installed app"
 AGENTS_BEFORE="$(ls -1 "$LAUNCH_AGENTS" 2>/dev/null || true)"
 show "$LAUNCH_AGENTS before" "$AGENTS_BEFORE"
 echo "  rc files before (name:PATH markers): $(rc_markers); SHELL=${SHELL:-<unset>}"
+RC_EXISTING_0="$(existing_rc_files)"
 prepare_keychain
 
 # ---------------------------------------------------------------------------------------------
@@ -193,7 +214,10 @@ ok "the receipt is on neither volume"
 log_has "cli-link: Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." || fail "cli-link.log does not say it stopped the $HEADLESS_N headless gateway process(es)"
 [ -z "$(pids_of_comm "$HEADLESS_GATEWAY")" ] || fail "the headless gateway still runs"
 ok "the headless gateway was stopped"
-defer_check check_path_blocks
+# The blocks here are the .pkg postinstall's (run by `installer` from this shell); the app adds
+# none, because an rc file already holds the marker (R-PATH).
+defer_check check_path_blocks "${SHELL:-}" "$RC_EXISTING_0"
+[ "$(log_count "PATH block added")" = "0" ] || fail "the app added a PATH block although an rc file already held one"
 [ -f "$SENTINEL" ] || fail "the data sentinel is gone"
 ok "the data sentinel survived"
 out="$(NIMBUS_QUIET=1 "$LOCAL_BIN/nimbus" --version 2>&1)" || { show "nimbus --version" "$out"; fail "nimbus --version failed"; }
@@ -202,17 +226,7 @@ ok "nimbus --version is $X"
 out="$("$LOCAL_BIN/nimbus" update 2>&1 </dev/null)" || true
 grep -qF "Installed with the Nimbus desktop app" <<<"$out" || { show "nimbus update" "$out"; fail "nimbus update does not name the desktop app"; }
 ok "nimbus update reads the desktop channel"
-# The Vector search line is the running gateway's own report (its status snapshot): the
-# supervisor's gateway process exists before it has written gateway.json, so ask until it answers.
-for _ in $(seq 1 60); do
-  out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
-  grep -qF "Vector search:" <<<"$out" && break
-  sleep 2
-done
-show "nimbus doctor" "$out"
-grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out" || fail "nimbus doctor did not load sqlite-vec"
-grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out" || fail "nimbus doctor did not use the bundle's libsqlite3.dylib (R-REALPATH)"
-ok "R-REALPATH: the CLI behind the link loads the bundle's SQLite and sqlite-vec"
+defer_check check_doctor
 [ -e "$AUTOSTART_MARKER" ] || fail "the installed app did not set up its login item ($AUTOSTART_MARKER)"
 ok "the installed app set up its login item: $(new_launch_agents_naming_nimbus | tr '\n' ' ')"
 quit_app
@@ -247,14 +261,21 @@ fi
 [ -f "$LOCAL_BIN/vec0.dylib" ] || fail "install.sh put no vec0.dylib in $LOCAL_BIN"
 ok "install.sh installed its binaries and sidecars into $LOCAL_BIN"
 mv "$PARKED_APP" "$INSTALLED_APP"
+# The app's own PATH write, for a zsh user (the runner's shell is bash): with no block in any rc
+# file, a launch that links writes one to rc_targets(existing, /bin/zsh), .zshrc first.
+strip_path_blocks
+rc_before="$(existing_rc_files)"
+LAUNCH_SHELL=/bin/zsh
 launch "$INSTALLED_APP"
+LAUNCH_SHELL=""
 wait_log "cli-link: linked" 120 2
 wait_for_comm "$BUNDLE_GATEWAY" 120 || fail "the supervisor started no $BUNDLE_GATEWAY within 120 s"
 assert_links_into "after the launch over install.sh"
 [ ! -e "$LOCAL_BIN/vec0.dylib" ] || fail "$LOCAL_BIN/vec0.dylib is still there"
 [ ! -e "$LOCAL_BIN/libsqlite3.dylib" ] || fail "$LOCAL_BIN/libsqlite3.dylib is still there"
 ok "install.sh's sidecars are gone"
-defer_check check_path_blocks
+log_has "cli-link: PATH block added to ${LOCAL_BIN%/.local/bin}/.zshrc" || fail "the app did not log a PATH block added to .zshrc for SHELL=/bin/zsh"
+defer_check check_path_blocks /bin/zsh "$rc_before"
 quit_app
 
 # ---------------------------------------------------------------------------------------------
