@@ -9,12 +9,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   type CliIo,
   executeStagingPlan,
+  expectedSidecarPaths,
+  expectedStagedPaths,
   planDesktopStaging,
   runCli,
   type StageInputs,
@@ -150,8 +152,15 @@ describe("executeStagingPlan", () => {
       const calls: Array<{ path: string; mode: number }> = [];
       executeStagingPlan(plan, platform, { chmod: (path, mode) => calls.push({ path, mode }) });
       const execs = plan.copies.map((c) => c.to).filter((p) => basename(p).startsWith("nimbus"));
-      expect(calls.map((c) => c.path).sort()).toEqual(execs.sort());
-      expect(calls.every((c) => c.mode === 0o755)).toBe(true);
+      const generated = new Set(plan.generated.map((g) => g.path));
+      const copyCalls = calls.filter((c) => !generated.has(c.path));
+      expect(copyCalls.map((c) => c.path).sort()).toEqual(execs.sort());
+      expect(copyCalls.every((c) => c.mode === 0o755)).toBe(true);
+      // Linux also chmods each generated packaging file to its own mode; elsewhere there are none.
+      expect(calls.filter((c) => generated.has(c.path))).toEqual(
+        plan.generated.map((g) => ({ path: g.path, mode: g.mode })),
+      );
+      expect(generated.size).toBe(platform === "linux" ? 13 : 0);
     }
     const { plan: winPlan } = materialize("win32", WIN);
     const winCalls: string[] = [];
@@ -360,8 +369,20 @@ function declaredStagedNames(platform: NodeJS.Platform, triple: string, osFile: 
   }
   const mac = bundle["macOS"];
   if (platform === "darwin" && isObject(mac)) sources.push(...stringList(mac["frameworks"]));
+  // Linux packages: each format's `files` sources and its maintainer `*Script` paths.
+  const linux = bundle["linux"];
+  for (const format of ["appimage", "deb", "rpm"]) {
+    const section = platform === "linux" && isObject(linux) ? linux[format] : undefined;
+    if (!isObject(section)) continue;
+    const files = section["files"];
+    if (isObject(files)) sources.push(...Object.values(files).map(String));
+    for (const [k, v] of Object.entries(section)) {
+      if (k.endsWith("Script") && typeof v === "string") sources.push(v);
+    }
+  }
   for (const s of sources) expect(s.startsWith("binaries/")).toBe(true);
-  return sources.map((s) => s.slice("binaries/".length)).sort();
+  // The deb and rpm share the wrapper sources.
+  return [...new Set(sources.map((s) => s.slice("binaries/".length)))].sort();
 }
 
 describe("Tauri config files agree with the stager", () => {
@@ -371,11 +392,16 @@ describe("Tauri config files agree with the stager", () => {
     ["darwin", MAC, "tauri.macos.conf.json"],
     ["linux", LINUX, "tauri.linux.conf.json"],
   ] as const) {
-    test(`${osFile}: declared externalBin/resources/frameworks == verifyStagedLayout`, () => {
-      const expected = verifyStagedLayout(platform, triple, empty)
-        .map((p) => basename(p))
-        .sort();
-      expect(declaredStagedNames(platform, triple, osFile)).toEqual(expected);
+    test(`${osFile}: declared externalBin/resources/frameworks/files == expectedStagedPaths`, () => {
+      // `linux/packages.conf.json` is the `tauri build --config` overlay: passed, never declared.
+      const overlay = "linux/packages.conf.json";
+      const staged = expectedStagedPaths(platform, triple, empty).map((p) =>
+        relative(empty, p).split("\\").join("/"),
+      );
+      expect(staged.includes(overlay)).toBe(platform === "linux");
+      const declared = declaredStagedNames(platform, triple, osFile);
+      expect(declared).not.toContain(overlay);
+      expect(declared).toEqual(staged.filter((p) => p !== overlay).sort());
     });
   }
 
@@ -410,7 +436,8 @@ describe("Tauri config files agree with the stager", () => {
         .split(/\s+/)
         .filter((n) => n !== "")
         .sort();
-      const expected = verifyStagedLayout(platform, shellTriple, empty)
+      // tauri-build checks only externalBin/resources/frameworks: the sidecars and the marker.
+      const expected = expectedSidecarPaths(platform, shellTriple, empty)
         .map((p) => basename(p))
         .sort();
       expect(declared).toEqual(expected);

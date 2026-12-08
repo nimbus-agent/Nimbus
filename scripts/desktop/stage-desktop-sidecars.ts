@@ -1,7 +1,20 @@
 #!/usr/bin/env bun
-import { chmodSync, copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  HEADLESS_PACKAGE,
+  LINUX_PACKAGE_VERSION_PATTERN,
+  linuxPackagingFiles,
+} from "./linux-packaging.ts";
 
 /**
  * Stage the gateway, the CLI and their sidecars into `packages/ui/src-tauri/binaries/`, where the
@@ -14,7 +27,10 @@ import { fileURLToPath } from "node:url";
  *   - `vec0.dll|.dylib|.so` and, on macOS, `libsqlite3.dylib`, under their own names: the gateway
  *     resolves them through `platform/sidecar-dirs.ts` (beside the exe on Windows/Linux, and
  *     `../Frameworks` inside a macOS `.app`);
- *   - `nimbus-channel`, holding `desktop` with no newline — the install-channel marker.
+ *   - `nimbus-channel`, holding `desktop` with no newline — the install-channel marker;
+ *   - on Linux, `linux/`: the generated package scripts, CLI wrappers, per-format channel markers
+ *     and the `tauri build --config` overlay (`linux-packaging.ts`), which embed the version
+ *     `tauri.conf.json` names. `tauri.linux.conf.json` declares all but the overlay.
  *
  * The planner is pure; `main` executes the plan. `--verify` is the single source of the
  * "staged layout is incomplete" message (CI's staging check and a fresh checkout's contributor
@@ -32,12 +48,15 @@ export interface StageInputs {
 export interface StagePlan {
   copies: ReadonlyArray<{ from: string; to: string }>;
   marker: { path: string; content: "desktop" };
+  generated: ReadonlyArray<{ path: string; content: string; mode: number }>;
 }
 
 export const REPO_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 export const DEFAULT_OUT_DIR = join(REPO_ROOT, "packages", "ui", "src-tauri", "binaries");
 export const STAGE_HINT = "run `bun run desktop:stage -- --dev` from the repo root";
 export const CHANNEL_MARKER = "nimbus-channel";
+/** Under `outDir`: the generated Linux package scripts, wrappers, markers and overlay. */
+export const LINUX_PACKAGING_DIR = "linux";
 
 export function exeExt(platform: NodeJS.Platform): string {
   return platform === "win32" ? ".exe" : "";
@@ -98,11 +117,63 @@ function plannedCopies(
   return copies;
 }
 
-export function planDesktopStaging(inputs: StageInputs, outDir: string): StagePlan {
+export const DESKTOP_CONF_PATH = join(REPO_ROOT, "packages", "ui", "src-tauri", "tauri.conf.json");
+
+/** The desktop version V: `tauri.conf.json` `.version`, validated as the Linux packages need it. */
+export function readDesktopVersion(confPath: string = DESKTOP_CONF_PATH): string {
+  let version: unknown;
+  try {
+    const conf: unknown = JSON.parse(readFileSync(confPath, "utf8"));
+    version = typeof conf === "object" && conf !== null ? Reflect.get(conf, "version") : undefined;
+  } catch (e) {
+    throw new Error(`cannot read the desktop version from ${confPath}: ${errorText(e)}`);
+  }
+  if (typeof version !== "string" || !LINUX_PACKAGE_VERSION_PATTERN.test(version)) {
+    throw new Error(
+      `${confPath}: version ${JSON.stringify(version)} does not match ${LINUX_PACKAGE_VERSION_PATTERN}`,
+    );
+  }
+  return version;
+}
+
+function errorText(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** The generated Linux packaging files (none elsewhere); V is read only on Linux, when not given. */
+function plannedGenerated(
+  platform: NodeJS.Platform,
+  outDir: string,
+  version: string | undefined,
+): StagePlan["generated"] {
+  if (platform !== "linux") return [];
+  return linuxPackagingFiles(version ?? readDesktopVersion()).map((f) => ({
+    path: join(outDir, LINUX_PACKAGING_DIR, f.name),
+    content: f.content,
+    mode: f.mode,
+  }));
+}
+
+export function planDesktopStaging(
+  inputs: StageInputs,
+  outDir: string,
+  version?: string,
+): StagePlan {
   return {
     copies: plannedCopies(inputs, outDir).map(({ from, to }) => ({ from, to })),
     marker: { path: join(outDir, CHANNEL_MARKER), content: "desktop" },
+    generated: plannedGenerated(inputs.platform, outDir, version),
   };
+}
+
+/** The sidecars and the marker: what tauri-build checks (externalBin/resources/frameworks). */
+export function expectedSidecarPaths(
+  platform: NodeJS.Platform,
+  targetTriple: string,
+  outDir: string,
+): string[] {
+  const inputs = { platform, targetTriple, gatewayPath: "", cliPath: "", sidecarDir: "" };
+  return [...plannedCopies(inputs, outDir).map((c) => c.to), join(outDir, CHANNEL_MARKER)];
 }
 
 /** Every path a complete staging of `platform` leaves in `outDir`. */
@@ -110,21 +181,60 @@ export function expectedStagedPaths(
   platform: NodeJS.Platform,
   targetTriple: string,
   outDir: string,
+  version?: string,
 ): string[] {
-  const plan = planDesktopStaging(
-    { platform, targetTriple, gatewayPath: "", cliPath: "", sidecarDir: "" },
-    outDir,
-  );
-  return [...plan.copies.map((c) => c.to), plan.marker.path];
+  return [
+    ...expectedSidecarPaths(platform, targetTriple, outDir),
+    ...plannedGenerated(platform, outDir, version).map((g) => g.path),
+  ];
 }
 
-/** The missing staged paths (empty = complete). */
+/**
+ * The missing staged paths, plus on Linux a stale `linux/packages.conf.json` (one whose deb
+ * relations name another version than V). Empty = complete.
+ */
 export function verifyStagedLayout(
   platform: NodeJS.Platform,
   targetTriple: string,
   outDir: string,
+  version?: string,
 ): string[] {
-  return expectedStagedPaths(platform, targetTriple, outDir).filter((p) => !existsSync(p));
+  const v = platform === "linux" ? (version ?? readDesktopVersion()) : version;
+  const problems = expectedStagedPaths(platform, targetTriple, outDir, v).filter(
+    (p) => !existsSync(p),
+  );
+  if (platform === "linux" && v !== undefined) {
+    const overlay = join(outDir, LINUX_PACKAGING_DIR, "packages.conf.json");
+    if (existsSync(overlay)) {
+      const staged = overlayVersion(overlay);
+      if (staged !== v) {
+        problems.push(
+          `${overlay} (stale: its version is ${staged ?? "unreadable"}, tauri.conf.json is ${v})`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/** The version the overlay's `conflicts[0]` (`nimbus-headless (<= V)`) names, or undefined. */
+function overlayVersion(path: string): string | undefined {
+  let conflicts: unknown;
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+    conflicts = ["bundle", "linux", "deb", "conflicts"].reduce<unknown>(
+      (node, key) =>
+        typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined,
+      parsed,
+    );
+  } catch {
+    return undefined;
+  }
+  const first: unknown = Array.isArray(conflicts) ? conflicts[0] : undefined;
+  if (typeof first !== "string") return undefined;
+  const prefix = `${HEADLESS_PACKAGE} (<= `;
+  if (!first.startsWith(prefix) || !first.endsWith(")")) return undefined;
+  return first.slice(prefix.length, -1);
 }
 
 /** An `externalBin` destination: `<stem>-<triple><ext>` for one of the platform's stems. */
@@ -156,10 +266,16 @@ export function executeStagingPlan(
   }
   mkdirSync(dirname(plan.marker.path), { recursive: true });
   writeFileSync(plan.marker.path, plan.marker.content);
+  for (const g of plan.generated) {
+    mkdirSync(dirname(g.path), { recursive: true });
+    writeFileSync(g.path, g.content);
+  }
   if (platform === "win32") return;
   for (const c of plan.copies) {
     if (isExecutableDest(c.to, platform)) deps.chmod(c.to, 0o755);
   }
+  // Each its own mode, 0o644 included: writeFileSync's mode applies only to a new file.
+  for (const g of plan.generated) deps.chmod(g.path, g.mode);
 }
 
 // ── CLI ─────────────────────────────────────────────────────────────────────────────────────
@@ -224,9 +340,11 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
 function stage(args: ParsedArgs, io: CliIo): number {
   const outDir = resolve(args.values.get("--out") ?? DEFAULT_OUT_DIR);
   const triple = args.values.get("--target-triple") ?? io.hostTriple();
+  // Linux packages embed V; read it once, before `--dev`'s long build, for staging and `--verify`.
+  const version = io.platform === "linux" ? readDesktopVersion() : undefined;
 
   if (args.flags.has("--verify")) {
-    const missing = verifyStagedLayout(io.platform, triple, outDir);
+    const missing = verifyStagedLayout(io.platform, triple, outDir, version);
     if (missing.length > 0) {
       io.err(formatMissing(missing, "the staged desktop layout is incomplete"));
       return 1;
@@ -243,6 +361,7 @@ function stage(args: ParsedArgs, io: CliIo): number {
   const plan = planDesktopStaging(
     { platform: io.platform, targetTriple: triple, ...source },
     outDir,
+    version,
   );
   const missing = plan.copies.map((c) => c.from).filter((p) => !existsSync(p));
   if (missing.length > 0) {
@@ -250,7 +369,8 @@ function stage(args: ParsedArgs, io: CliIo): number {
     return 1;
   }
   executeStagingPlan(plan, io.platform);
-  io.out(`stage-desktop-sidecars: staged ${String(plan.copies.length + 1)} files into ${outDir}\n`);
+  const count = plan.copies.length + 1 + plan.generated.length;
+  io.out(`stage-desktop-sidecars: staged ${String(count)} files into ${outDir}\n`);
   return 0;
 }
 
