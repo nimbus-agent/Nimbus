@@ -201,14 +201,15 @@ kill_app() {
 
 # Kills the app, then stops the gateway its supervisor started (a killed app runs no exit hook).
 quit_app() {
-  local _ stop_out
+  local i stop_out=""
   kill_app
-  stop_out="$("$LOCAL_BIN/nimbus" stop 2>&1)" || true
-  for _ in $(seq 1 60); do
+  for i in $(seq 1 60); do
     if [ -z "$(gateway_pids)" ]; then
       ok "no nimbus-gateway runs"
       return 0
     fi
+    # Again every 10 s: a gateway that has not yet written gateway.json gives stop nothing to stop.
+    if [ $((i % 10)) -eq 1 ]; then stop_out="$("$LOCAL_BIN/nimbus" stop 2>&1)" || true; fi
     sleep 1
   done
   show "nimbus stop" "$stop_out"

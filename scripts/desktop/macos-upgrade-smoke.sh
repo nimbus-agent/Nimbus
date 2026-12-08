@@ -202,7 +202,13 @@ ok "nimbus --version is $X"
 out="$("$LOCAL_BIN/nimbus" update 2>&1 </dev/null)" || true
 grep -qF "Installed with the Nimbus desktop app" <<<"$out" || { show "nimbus update" "$out"; fail "nimbus update does not name the desktop app"; }
 ok "nimbus update reads the desktop channel"
-out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
+# The Vector search line is the running gateway's own report (its status snapshot): the
+# supervisor's gateway process exists before it has written gateway.json, so ask until it answers.
+for _ in $(seq 1 60); do
+  out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
+  grep -qF "Vector search:" <<<"$out" && break
+  sleep 2
+done
 show "nimbus doctor" "$out"
 grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out" || fail "nimbus doctor did not load sqlite-vec"
 grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out" || fail "nimbus doctor did not use the bundle's libsqlite3.dylib (R-REALPATH)"
