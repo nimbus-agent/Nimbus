@@ -64,17 +64,25 @@ export function renderCliWrapper(target: "nimbus" | "nimbus-gateway"): string {
  * up to 10 one-second polls, then SIGKILL to the survivors. Prints one line when it stopped
  * anything. It never fails, so it cannot fail the script around it. POSIX: no `local`, so every
  * variable carries the `nimbus_` prefix.
+ *
+ * `nimbus_pid_is_exe PID EXE` is the one matcher. The script runs as root, so a pid is re-checked
+ * in every poll and right before SIGKILL: once its exe is no longer EXE (our process exited and
+ * the pid was reused), it counts as gone and is never signalled again.
  */
 export function stopExesShell(): string {
   return [
+    "nimbus_pid_is_exe() {",
+    '    nimbus_target=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1',
+    '    [ "$nimbus_target" = "$2" ] || [ "$nimbus_target" = "$2 (deleted)" ]',
+    "}",
     "nimbus_stop_exes() {",
     '    for nimbus_exe in "$@"; do',
     '        nimbus_pids=""',
     "        for nimbus_link in /proc/[0-9]*/exe; do",
-    '            nimbus_target=$(readlink "$nimbus_link" 2>/dev/null) || continue',
-    '            if [ "$nimbus_target" = "$nimbus_exe" ] || [ "$nimbus_target" = "$nimbus_exe (deleted)" ]; then',
-    `                nimbus_pid=\${nimbus_link#/proc/}`,
-    `                nimbus_pids="$nimbus_pids \${nimbus_pid%/exe}"`,
+    `            nimbus_pid=\${nimbus_link#/proc/}`,
+    `            nimbus_pid=\${nimbus_pid%/exe}`,
+    '            if nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"; then',
+    '                nimbus_pids="$nimbus_pids $nimbus_pid"',
     "            fi",
     "        done",
     '        [ -n "$nimbus_pids" ] || continue',
@@ -87,7 +95,7 @@ export function stopExesShell(): string {
     '        while [ "$nimbus_i" -lt 10 ]; do',
     '            nimbus_left=""',
     "            for nimbus_pid in $nimbus_pids; do",
-    '                if kill -0 "$nimbus_pid" 2>/dev/null; then',
+    '                if kill -0 "$nimbus_pid" 2>/dev/null && nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"; then',
     '                    nimbus_left="$nimbus_left $nimbus_pid"',
     "                fi",
     "            done",
@@ -97,7 +105,9 @@ export function stopExesShell(): string {
     "            nimbus_i=$((nimbus_i + 1))",
     "        done",
     "        for nimbus_pid in $nimbus_pids; do",
-    '            kill -KILL "$nimbus_pid" 2>/dev/null || true',
+    '            if nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"; then',
+    '                kill -KILL "$nimbus_pid" 2>/dev/null || true',
+    "            fi",
     "        done",
     '        echo "Stopped $nimbus_n running Nimbus process(es) from $nimbus_exe."',
     "    done",
@@ -185,17 +195,35 @@ export function renderDebPrerm(): string {
   return script([stopExesShell()], debCase("remove", arm));
 }
 
-/** Only on remove and purge: an upgrade also runs postrm, and must keep the profile. */
-export function renderDebPostrm(): string {
-  return script([], debCase("remove|purge", bwrapApparmorRemoveShell(false)));
+/**
+ * Indent every non-empty line of a shell block by `n` spaces. Leading blanks mean nothing to the
+ * shell, and the shared `doctor-bwrap.ts` blocks hold no heredoc, so behaviour is unchanged.
+ */
+function indentShell(block: string, n: number): string {
+  if (block.includes("<<")) throw new Error("linux-packaging: refusing to indent a heredoc");
+  const pad = " ".repeat(n);
+  return block
+    .split("\n")
+    .map((l) => (l === "" ? l : pad + l))
+    .join("\n");
 }
 
-/** R-PREINST, rpm: `rpm -q` counts only when it exits 0; compared with `sort -V` in rpm's order. */
+/** Only on remove and purge: an upgrade also runs postrm, and must keep the profile. */
+export function renderDebPostrm(): string {
+  return script([], debCase("remove|purge", indentShell(bwrapApparmorRemoveShell(false), 8)));
+}
+
+/**
+ * R-PREINST, rpm: `rpm -q` counts only when it exits 0 (when nothing is installed it prints "not
+ * installed" to stdout and exits 1). One version per line, so two installed versions never
+ * concatenate; the highest is kept and compared with `sort -V` in rpm's order.
+ */
 export function renderRpmPre(version: string): string {
   assertVersion(version);
   const rpmV = rpmVersion(version);
   const body = [
-    `installed=$(rpm -q --qf '%{VERSION}' ${HEADLESS_PACKAGE} 2>/dev/null) || installed=""`,
+    String.raw`installed=$(rpm -q --qf '%{VERSION}\n' ${HEADLESS_PACKAGE} 2>/dev/null) || installed=""`,
+    String.raw`installed=$(printf '%s\n' "$installed" | sort -V | tail -n 1) || installed=""`,
     `if [ -n "$installed" ] && nimbus_version_gt "$installed" "${rpmV}"; then`,
     `    echo "${refusal("installed", rpmV)}" >&2`,
     "    exit 1",
@@ -219,7 +247,7 @@ export function renderRpmPreun(): string {
 
 /** `$1` is 0 on erase, 1 or more on upgrade: remove the profile only on erase. */
 export function renderRpmPostun(): string {
-  return script([], rpmOnErase(bwrapApparmorRemoveShell(false)));
+  return script([], rpmOnErase(indentShell(bwrapApparmorRemoveShell(false), 4)));
 }
 
 /** The `tauri build --config` overlay with the versioned deb relations (R-DEB-REL). */

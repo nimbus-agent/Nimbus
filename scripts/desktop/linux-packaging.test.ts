@@ -27,6 +27,16 @@ import {
 const STOP_HEADLESS = "nimbus_stop_exes /usr/lib/nimbus/bin/nimbus-gateway";
 const STOP_DESKTOP = "nimbus_stop_exes /usr/bin/nimbus-desktop /usr/bin/nimbus-gateway";
 const STOP_DEF = "nimbus_stop_exes() {";
+const PID_IS_EXE_DEF = "nimbus_pid_is_exe() {";
+
+/** Every non-empty line of `block` prefixed with `n` spaces. */
+function indent(block: string, n: number): string {
+  const pad = " ".repeat(n);
+  return block
+    .split("\n")
+    .map((l) => (l === "" ? l : pad + l))
+    .join("\n");
+}
 
 function allScripts(): Record<string, string> {
   return {
@@ -110,11 +120,13 @@ describe("linux packaging renderers", () => {
 
   test("deb postrm removes the profile only on remove or purge", () => {
     const script = renderDebPostrm();
-    const removal = bwrapApparmorRemoveShell(false);
+    // The shared block, indented into the arm (shell ignores leading blanks; no heredoc inside).
+    expect(bwrapApparmorRemoveShell(false)).not.toContain("<<");
+    const removal = indent(bwrapApparmorRemoveShell(false), 8);
     expect(count(script, removal)).toBe(1);
     const arm = caseArm(script, "remove|purge");
     expect(arm).not.toBeNull();
-    expect(arm).toContain(removal.trimEnd());
+    expect(arm).toBe(removal.trimEnd());
     // No other arm: `upgrade` (and anything else) falls through the case and reaches `exit 0`.
     expect(count(script, ";;")).toBe(1);
     expect(script).not.toContain("upgrade");
@@ -128,9 +140,11 @@ describe("linux packaging renderers", () => {
     expect(arm).toContain(STOP_DESKTOP);
     expect(count(script, "nimbus_stop_exes /")).toBe(1);
     expect(count(script, ";;")).toBe(1);
-    expect(STOP_DESKTOP.indexOf("/usr/bin/nimbus-desktop")).toBeLessThan(
-      STOP_DESKTOP.indexOf("/usr/bin/nimbus-gateway"),
-    );
+    // The app stops before the gateway, so the supervisor cannot restart it.
+    const desktopAt = arm?.indexOf("/usr/bin/nimbus-desktop") ?? -1;
+    const gatewayAt = arm?.indexOf("/usr/bin/nimbus-gateway") ?? -1;
+    expect(desktopAt).toBeGreaterThan(0);
+    expect(gatewayAt).toBeGreaterThan(desktopAt);
   });
 
   test("rpm scriptlets gate on $1", () => {
@@ -140,9 +154,9 @@ describe("linux packaging renderers", () => {
     expect(count(preun, "nimbus_stop_exes /")).toBe(1);
 
     const postun = renderRpmPostun();
-    const removal = bwrapApparmorRemoveShell(false);
+    const removal = indent(bwrapApparmorRemoveShell(false), 4);
     const postunBlock = eqZeroBlock(postun);
-    expect(postunBlock).toContain(removal.trimEnd());
+    expect(postunBlock).toBe(removal.trimEnd());
     expect(count(postun, removal)).toBe(1);
 
     // Nothing in the postinst is dpkg-specific, so %post is the same script.
@@ -161,7 +175,12 @@ describe("linux packaging renderers", () => {
     expect(deb).toContain("exit 1");
 
     const rpm = renderRpmPre("12.4.0-rc.1");
-    expect(rpm).toContain("rpm -q --qf '%{VERSION}' nimbus-headless");
+    // One version per line, so two installed versions never concatenate; the highest is kept.
+    expect(rpm).toContain(String.raw`rpm -q --qf '%{VERSION}\n' nimbus-headless 2>/dev/null`);
+    expect(rpm).toContain(
+      String.raw`installed=$(printf '%s\n' "$installed" | sort -V | tail -n 1) || installed=""`,
+    );
+    expect(rpm.indexOf("rpm -q")).toBeLessThan(rpm.indexOf("| sort -V | tail -n 1) ||"));
     expect(rpm).toContain("This package is 12.4.0~rc.1;");
     expect(rpm).toContain(
       "A newer Nimbus ($installed) is installed. This package is 12.4.0~rc.1; install Nimbus $installed or newer instead.",
@@ -256,11 +275,27 @@ describe("linux packaging renderers", () => {
   // It sends real signals, so it is never executed in a unit test; the CI smoke runs it.
   test("stop function by source only", () => {
     const fn = stopExesShell();
-    expect(fn.startsWith(STOP_DEF)).toBe(true);
+    expect(fn.startsWith(PID_IS_EXE_DEF)).toBe(true);
+    expect(count(fn, STOP_DEF)).toBe(1);
     expect(fn).toContain("/proc/[0-9]*/exe");
-    expect(fn).toMatch(/readlink "\$nimbus_link"/);
-    expect(fn).toContain('[ "$nimbus_target" = "$nimbus_exe" ]');
-    expect(fn).toContain('[ "$nimbus_target" = "$nimbus_exe (deleted)" ]');
+    // One matcher: the pid's exe link is the path, or the path deleted (apt removed the binary).
+    const helper = fn.slice(0, fn.indexOf(STOP_DEF));
+    expect(helper).toContain('nimbus_target=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1');
+    expect(helper).toContain(
+      '[ "$nimbus_target" = "$2" ] || [ "$nimbus_target" = "$2 (deleted)" ]',
+    );
+    const body = fn.slice(fn.indexOf(STOP_DEF));
+    // Used to collect the pids, in every poll, and right before SIGKILL: a pid that now runs
+    // another exe (reused after our process exited) counts as gone and is never signalled.
+    expect(count(body, 'nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"')).toBe(3);
+    expect(body).toContain(
+      'if kill -0 "$nimbus_pid" 2>/dev/null && nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"; then',
+    );
+    const killLine = body.indexOf("kill -KILL");
+    const lastCheck = body.lastIndexOf('if nimbus_pid_is_exe "$nimbus_pid" "$nimbus_exe"; then');
+    expect(lastCheck).toBeGreaterThan(body.indexOf("sleep 1"));
+    expect(killLine).toBeGreaterThan(lastCheck);
+    expect(body.slice(lastCheck, killLine)).not.toContain("done");
 
     const term = fn.indexOf("kill -TERM");
     const poll = fn.indexOf("kill -0");
@@ -283,7 +318,7 @@ describe("linux packaging renderers", () => {
     // `kill -0` is the poll's probe: its status is the answer, so it is only ever an `if`
     // condition (where `set -e` does not apply) and never swallowed with `|| true`.
     for (const line of fn.split("\n").filter((l) => l.includes("kill -0"))) {
-      expect(line).toMatch(/^\s*if kill -0 "\$nimbus_pid" 2>\/dev\/null; then$/);
+      expect(line).toMatch(/^\s*if kill -0 "\$nimbus_pid" 2>\/dev\/null && nimbus_pid_is_exe /);
     }
     expect(count(fn, "kill ")).toBe(3);
     expect(fn).toContain('echo "Stopped $nimbus_n running Nimbus process(es) from $nimbus_exe."');
@@ -379,6 +414,40 @@ describe("linux packaging renderers", () => {
       expect(`${newer.stdout}${newer.stderr}`).toContain(
         "A newer Nimbus (99.0.0) is installed. This package is 12.4.0; install Nimbus 99.0.0 or newer instead.",
       );
+    },
+  );
+
+  test.skipIf(process.platform !== "linux")(
+    "rpm %pre keeps the highest of several installed versions",
+    () => {
+      // A stub `rpm` on a temp PATH: impossible inputs that touch no package database.
+      const run = (rpmBody: string) => {
+        const dir = tempDir();
+        const stubs = join(dir, "bin");
+        mkdirSync(stubs);
+        writeFileSync(join(stubs, "rpm"), `#!/bin/sh\n${rpmBody}\n`, "utf8");
+        chmodSync(join(stubs, "rpm"), 0o755);
+        const script = join(dir, "pre");
+        writeFileSync(script, renderRpmPre("12.4.0"), "utf8");
+        return spawnSync("/bin/sh", [script, "1"], {
+          encoding: "utf8",
+          env: { ...process.env, PATH: `${stubs}${delimiter}${process.env["PATH"] ?? ""}` },
+        });
+      };
+
+      // rpm -q prints "not installed" to stdout and exits 1: that output must not count.
+      const absent = run('echo "package nimbus-headless is not installed"\nexit 1');
+      expect({ status: absent.status, stderr: absent.stderr }).toEqual({ status: 0, stderr: "" });
+
+      // Two installed versions, older first: the newer one is compared, not "12.0.099.0.0".
+      const two = run(String.raw`printf '12.0.0\n99.0.0\n'`);
+      expect(two.status).toBe(1);
+      expect(two.stderr).toContain(
+        "A newer Nimbus (99.0.0) is installed. This package is 12.4.0; install Nimbus 99.0.0 or newer instead.",
+      );
+
+      const older = run(String.raw`printf '12.3.0\n11.0.0\n'`);
+      expect({ status: older.status, stderr: older.stderr }).toEqual({ status: 0, stderr: "" });
     },
   );
 });
