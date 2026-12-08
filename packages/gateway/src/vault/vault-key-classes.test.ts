@@ -108,3 +108,31 @@ test("shared keys fan out", () => {
 test("object-prototype names are not shared keys", () => {
   expect(connectorsForVaultKeys(["constructor", "toString"])).toEqual([]);
 });
+
+test("toolgen keys that are not the credential shape are owner", () => {
+  for (const k of [
+    "toolgen.x",
+    "toolgen.",
+    "toolgen..host",
+    "toolgen.t1.",
+    "toolgen.t 1.h",
+    "toolgen.t1.a.b",
+  ]) {
+    expect(classifyVaultKey(k)).toEqual({ kind: "owner" });
+  }
+  expect(classifyVaultKey(`toolgen.${"a".repeat(65)}.h`)).toEqual({ kind: "owner" });
+});
+
+test("hosts with every escape character still classify as ephemeral", () => {
+  for (const host of ["a_b-c.example.com", "localhost", "API.Example.COM"]) {
+    expect(classifyVaultKey(toolCredentialKey("tool_1-x", host))).toEqual({ kind: "ephemeral" });
+  }
+});
+
+test("publisher key edge cases are owner", () => {
+  expect(classifyVaultKey(PUBLISHER_KEY_VAULT_PREFIX)).toEqual({ kind: "owner" });
+  expect(classifyVaultKey(`${PUBLISHER_KEY_FP_VAULT_PREFIX}${"a".repeat(32)}.`)).toEqual({
+    kind: "owner",
+  });
+  expect(classifyVaultKey(PUBLISHER_KEY_FP_VAULT_PREFIX)).toEqual({ kind: "owner" });
+});

@@ -41,10 +41,12 @@ const REGENERATE_KEYS: ReadonlyMap<string, RegenerateGroup> = new Map<string, Re
 
 /**
  * Per-tool credentials are `toolgen.<toolId>.<host-slug>` (`toolCredentialKey`, which composes
- * the key and exports no prefix of its own). The boot sweep deletes them, so they are
- * ephemeral, except the signing keys under `TOOLGEN_SIGNING_KEY_PREFIX`.
+ * the key and exports no pattern of its own). `assertSafeToolId` confines a tool id to
+ * `[A-Za-z0-9_-]{1,64}`, and the slug escapes every `.`, so it holds no dot. Only that exact
+ * shape is ephemeral (the boot sweep deletes it); anything else, such as `toolgen.x`, is the
+ * owner's. The signing keys are checked first, so they never reach this rule.
  */
-const TOOLGEN_CREDENTIAL_PREFIX = "toolgen.";
+const TOOLGEN_CREDENTIAL_SHAPE = /^toolgen\.[A-Za-z0-9_-]{1,64}\.[^.]+$/;
 
 function publisherIdAfter(rest: string): string | null {
   const dot = rest.indexOf(".");
@@ -64,7 +66,7 @@ export function classifyVaultKey(key: string): VaultKeyClass {
     const id = key.slice(PUBLISHER_KEY_VAULT_PREFIX.length);
     if (id.length > 0) return { kind: "reinstall", publisherId: id };
   }
-  if (key.startsWith(TOOLGEN_CREDENTIAL_PREFIX) && !key.startsWith(TOOLGEN_SIGNING_KEY_PREFIX)) {
+  if (TOOLGEN_CREDENTIAL_SHAPE.test(key) && !key.startsWith(TOOLGEN_SIGNING_KEY_PREFIX)) {
     return { kind: "ephemeral" };
   }
   return { kind: "owner" };

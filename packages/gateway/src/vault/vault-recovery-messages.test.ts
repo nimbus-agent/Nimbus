@@ -67,3 +67,14 @@ test("labels cover the six groups and no other", () => {
   expect(REGENERATE_GROUP_LABEL.toolgen).toBe("generated-tool signing key");
   expect(REGENERATE_GROUP_LABEL.federation).toBe("team identity key");
 });
+
+test("every group label is exact", () => {
+  expect(REGENERATE_GROUP_LABEL).toEqual({
+    policy: "policy signing key",
+    share: "share signing key",
+    toolgen: "generated-tool signing key",
+    federation: "team identity key",
+    chatops: "ChatOps channel salt",
+    backup: "backup recovery phrase",
+  });
+});
