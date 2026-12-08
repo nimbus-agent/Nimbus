@@ -40,6 +40,16 @@ function expectNoRcFile(home: string) {
   for (const rc of RC_FILES) expect(existsSync(join(home, rc))).toBe(false);
 }
 
+const MISSING_APP_HINT = "  (it points to a missing app; remove it to continue)";
+
+/** A dangling `~/.local/bin/nimbus` into a deleted bundle (review M4); returns the link. */
+async function danglingLink(f: ShFixture): Promise<string> {
+  await mkdir(f.localBin, { recursive: true });
+  const link = join(f.localBin, "nimbus");
+  await symlink(join(f.home, "Gone", "Nimbus.app", "Contents", "MacOS", "nimbus"), link);
+  return link;
+}
+
 /** The ways the desktop app can be present; each returns the bundle file that must not change. */
 const PRESENT: Record<string, (f: ShFixture) => Promise<string>> = {
   "~/.local/bin/nimbus links into an app bundle": async (f) => {
@@ -81,6 +91,7 @@ describe.skipIf(isWindows)("install.sh refuses to install over the desktop app (
         const bundleFile = await setup(f);
         const r = install(f, ["--yes", "--local"]);
         expect(r.stderr).toContain(DESKTOP_MESSAGE);
+        expect(r.stderr).not.toContain(MISSING_APP_HINT);
         expect(r.exitCode).toBe(1);
         expect(readFileSync(bundleFile, "utf8")).toBe("ORIGINAL");
         expectNoRcFile(f.home);
@@ -89,6 +100,19 @@ describe.skipIf(isWindows)("install.sh refuses to install over the desktop app (
       SH_TEST_TIMEOUT_MS,
     );
   }
+
+  test(
+    "install.sh refuses over a dangling app link and says to remove it",
+    async () => {
+      const f = await makeShFixture(true);
+      const link = await danglingLink(f);
+      const r = install(f, ["--yes", "--local"]);
+      expect(r.stderr).toContain(`${DESKTOP_MESSAGE}\n  Found: ${link}\n${MISSING_APP_HINT}\n`);
+      expect(r.exitCode).toBe(1);
+      expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    },
+    SH_TEST_TIMEOUT_MS,
+  );
 
   test(
     "install.sh refuses with --dry-run too, local and remote, before any download",
@@ -155,12 +179,26 @@ describe.skipIf(isWindows)("the .pkg preinstall refuses to install over the desk
         await writeFile(join(f.stage, "preinstall"), preinstall());
         const r = runSh(join(f.stage, "preinstall"), [], installerEnv(f));
         expect(r.stderr).toContain(DESKTOP_MESSAGE);
+        expect(r.stderr).not.toContain(MISSING_APP_HINT);
         expect(r.exitCode).toBe(1);
         expect(readFileSync(bundleFile, "utf8")).toBe("ORIGINAL");
       },
       SH_TEST_TIMEOUT_MS,
     );
   }
+
+  test(
+    "preinstall refuses over a dangling app link and says to remove it",
+    async () => {
+      const f = await makeShFixture(false);
+      const link = await danglingLink(f);
+      await writeFile(join(f.stage, "preinstall"), preinstall());
+      const r = runSh(join(f.stage, "preinstall"), [], installerEnv(f));
+      expect(r.stderr).toContain(`${DESKTOP_MESSAGE}\n  Found: ${link}\n${MISSING_APP_HINT}\n`);
+      expect(r.exitCode).toBe(1);
+    },
+    SH_TEST_TIMEOUT_MS,
+  );
 
   test(
     "preinstall exits 0 without the app, even beside a .pkg install's wrappers",
@@ -210,30 +248,97 @@ describe("the refusal's wiring (source)", () => {
   });
 });
 
-describe.skipIf(isWindows)("uninstall-nimbus.sh forgets the receipt on every volume (F13)", () => {
-  test(
-    "it forgets under --volume $HOME and under / even when the first succeeds",
-    async () => {
-      const source = readFileSync(UNINSTALL_SH, "utf8");
-      // The fake below is found only through PATH: an absolute pkgutil would reach the real one.
-      expect(source).not.toMatch(/\/pkgutil/);
-      expect(source).toContain('pkgutil --volume "$HOME" --forget dev.nimbus.headless');
+/** uninstall-nimbus.sh in the fixture's HOME with a logging fake `pkgutil` first on PATH. */
+async function uninstall(f: ShFixture) {
+  const source = readFileSync(UNINSTALL_SH, "utf8");
+  // The fake is found only through PATH: an absolute pkgutil would reach the real one.
+  expect(source).not.toMatch(/\/pkgutil/);
+  const fakeBin = join(f.work, "fake-bin");
+  await mkdir(fakeBin, { recursive: true });
+  const log = join(f.work, "pkgutil.log");
+  await writeExecutable(join(fakeBin, "pkgutil"), `#!/bin/sh\necho "$*" >> '${log}'\nexit 0\n`);
+  const r = runSh(UNINSTALL_SH, [], installerEnv(f, { PATH: `${fakeBin}:${HOST_PATH}` }));
+  const calls = existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [];
+  return { ...r, calls };
+}
 
+const BLOCK_LF =
+  '# >>> nimbus PATH >>>\nexport PATH="/x/.local/bin:$PATH"\n# <<< nimbus PATH <<<\n';
+
+/** A .pkg install's leftovers: payload dir, the uninstaller, and wrappers for `wrappers`. */
+async function pkgLeftovers(f: ShFixture, wrappers: string[]) {
+  await mkdir(join(f.home, ".local", "nimbus", "bin"), { recursive: true });
+  await writeFile(join(f.home, ".local", "nimbus", "bin", "nimbus"), "payload");
+  await mkdir(f.localBin, { recursive: true });
+  await writeExecutable(join(f.localBin, "uninstall-nimbus"), "#!/bin/sh\n");
+  for (const w of wrappers) await writeExecutable(join(f.localBin, w), "#!/bin/sh\nexec x\n");
+}
+
+describe.skipIf(isWindows)("uninstall-nimbus.sh", () => {
+  test(
+    "it forgets under --volume $HOME and under / even when the first succeeds (F13)",
+    async () => {
+      expect(readFileSync(UNINSTALL_SH, "utf8")).toContain(
+        'pkgutil --volume "$HOME" --forget dev.nimbus.headless',
+      );
       const f = await makeShFixture(false);
-      const fakeBin = join(f.work, "fake-bin");
-      await mkdir(fakeBin, { recursive: true });
-      const log = join(f.work, "pkgutil.log");
-      await writeExecutable(join(fakeBin, "pkgutil"), `#!/bin/sh\necho "$*" >> '${log}'\nexit 0\n`);
       await writeFile(join(f.home, ".zshrc"), "alias x=y\n");
-      const env = installerEnv(f, { PATH: `${fakeBin}:${HOST_PATH}` });
-      const r = runSh(UNINSTALL_SH, [], env);
+      const r = await uninstall(f);
       expect(r.exitCode).toBe(0);
-      const calls = readFileSync(log, "utf8").trim().split("\n");
-      expect(calls).toEqual([
+      expect(r.calls).toEqual([
         `--volume ${f.home} --forget dev.nimbus.headless`,
         "--forget dev.nimbus.headless",
       ]);
       expect(await readdir(f.home)).toEqual([".zshrc"]);
+    },
+    SH_TEST_TIMEOUT_MS,
+  );
+
+  // Review I1: the desktop app's links and the PATH block they need survive the old uninstaller.
+  const LINKED: Array<[string, string, string]> = [
+    ["~/.local/bin/nimbus links into an app bundle", "nimbus", "nimbus-gateway"],
+    ["only nimbus-gateway links (relatively) into a bundle", "nimbus-gateway", "nimbus"],
+  ];
+  for (const [setupName, linked, wrapper] of LINKED) {
+    test(
+      `it keeps the desktop app's link and PATH block when ${setupName}`,
+      async () => {
+        const f = await makeShFixture(false);
+        const bundleFile = await PRESENT[setupName]?.(f);
+        await pkgLeftovers(f, [wrapper]);
+        const zshrc = `alias x=y\n${BLOCK_LF}`;
+        await writeFile(join(f.home, ".zshrc"), zshrc);
+        const r = await uninstall(f);
+        expect(r.exitCode).toBe(0);
+        const link = join(f.localBin, linked);
+        expect(r.stdout).toContain(`Left ${link}: it links into the Nimbus desktop app.`);
+        expect(lstatSync(link).isSymbolicLink()).toBe(true);
+        expect(readFileSync(bundleFile ?? "", "utf8")).toBe("ORIGINAL");
+        expect(readFileSync(join(f.home, ".zshrc"), "utf8")).toBe(zshrc);
+        expect(existsSync(join(f.localBin, wrapper))).toBe(false);
+        expect(existsSync(join(f.localBin, "uninstall-nimbus"))).toBe(false);
+        expect(existsSync(join(f.home, ".local", "nimbus"))).toBe(false);
+        expect(r.calls.length).toBe(2);
+      },
+      SH_TEST_TIMEOUT_MS,
+    );
+  }
+
+  test(
+    "with no app link it removes everything, and strips a CRLF block as well as an LF one (M1)",
+    async () => {
+      const f = await makeShFixture(false);
+      await pkgLeftovers(f, ["nimbus", "nimbus-gateway"]);
+      const crlf = BLOCK_LF.replaceAll("\n", "\r\n");
+      await writeFile(join(f.home, ".zshrc"), `alias x=y\r\n${crlf}alias z=w\r\n`);
+      await writeFile(join(f.home, ".bashrc"), `alias x=y\n${BLOCK_LF}alias z=w\n`);
+      const r = await uninstall(f);
+      expect(r.exitCode).toBe(0);
+      expect(r.stdout).not.toContain("Left ");
+      expect(readFileSync(join(f.home, ".zshrc"), "utf8")).toBe("alias x=y\r\nalias z=w\r\n");
+      expect(readFileSync(join(f.home, ".bashrc"), "utf8")).toBe("alias x=y\nalias z=w\n");
+      expect(await readdir(f.localBin)).toEqual([]);
+      expect(existsSync(join(f.home, ".local", "nimbus"))).toBe(false);
     },
     SH_TEST_TIMEOUT_MS,
   );

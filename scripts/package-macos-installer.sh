@@ -87,6 +87,7 @@ done
 if [ -n "$found" ]; then
   echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
   echo "  Found: ${found}" >&2
+  [ -e "$found" ] || echo "  (it points to a missing app; remove it to continue)" >&2
   exit 1
 fi
 exit 0

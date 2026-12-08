@@ -364,6 +364,7 @@ desktop_app_present() {
 refuse_over_desktop_app() {
   echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
   echo "  Found: ${DESKTOP_FOUND}" >&2
+  [ -e "$DESKTOP_FOUND" ] || echo "  (it points to a missing app; remove it to continue)" >&2
   exit 1
 }
 

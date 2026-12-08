@@ -74,16 +74,25 @@ interface RcCase {
   expected: string[];
 }
 
+/** The Rust test's `let <name> = Some("<shell>");` bindings, plus `None` (run as `""`). */
+function rustShellBindings(): Record<string, string> {
+  const out: Record<string, string> = { None: "" };
+  for (const m of rcTestsRs.matchAll(/let (\w+) = Some\("((?:[^"\\]|\\.)*)"\);/g)) {
+    if (m[1]) out[m[1]] = unescapeRust(m[2] ?? "");
+  }
+  return out;
+}
+
 /** Every `assert_eq!(rc_targets(&[…], shell), […])` in the Rust tests. */
 function rustRcCases(): RcCase[] {
-  const shells: Record<string, string> = { zsh: "/bin/zsh", bash: "/bin/bash", None: "" };
+  const shells = rustShellBindings();
   const re =
-    /assert_eq!\(\s*rc_targets\(&\[([^\]]*)\],\s*(zsh|bash|None|Some\("([^"]*)"\))\),\s*\[([^\]]*)\]\s*\)/g;
-  return [...rcTestsRs.matchAll(re)].map((m) => ({
-    existing: rustStrList(m[1] ?? ""),
-    shell: m[3] ?? shells[m[2] ?? ""] ?? "",
-    expected: rustStrList(m[4] ?? ""),
-  }));
+    /assert_eq!\(\s*rc_targets\(&\[([^\]]*)\],\s*(\w+|Some\("([^"]*)"\))\),\s*\[([^\]]*)\]\s*\)/g;
+  return [...rcTestsRs.matchAll(re)].map((m) => {
+    const shell = m[3] ?? shells[m[2] ?? ""];
+    if (shell === undefined) throw new Error(`cli_link_parse_tests.rs: unbound shell ${m[2]}`);
+    return { existing: rustStrList(m[1] ?? ""), shell, expected: rustStrList(m[4] ?? "") };
+  });
 }
 
 /** Every `assert!(has_marker("…"))` / `assert!(!has_marker("…"))` with a plain literal. */
@@ -148,6 +157,9 @@ describe("the Rust source of truth parses", () => {
     expect(rcRs).toContain('shell.is_none_or(|s| s.is_empty() || s.ends_with("/zsh"))');
     // A regex that silently matched nothing would make the loops below vacuous.
     expect(rustRcCases().length).toBeGreaterThanOrEqual(8);
+    const shells = rustShellBindings();
+    expect(shells["zsh"]?.endsWith("/zsh")).toBe(true);
+    expect(shells["bash"]?.endsWith("/zsh")).toBe(false);
     expect(rustMarkerCases().length).toBeGreaterThanOrEqual(6);
   });
 });
@@ -167,6 +179,14 @@ describe.skipIf(isWindows)("the shell writers agree with cli_link_rc.rs (F9)", (
             return existsSync(p) && readFileSync(p, "utf8").includes(block);
           });
           expect({ case: c, written }).toEqual({ case: c, written: c.expected });
+          // No stray file: a candidate outside the targets and the pre-existing files is absent.
+          const stray = [...RC_CANDIDATES, RC_FALLBACK].filter(
+            (name) =>
+              !c.expected.includes(name) &&
+              !c.existing.includes(name) &&
+              existsSync(join(f.home, name)),
+          );
+          expect({ case: c, stray }).toEqual({ case: c, stray: [] });
         }
       },
       SH_TEST_TIMEOUT_MS,
