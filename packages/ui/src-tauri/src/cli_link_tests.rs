@@ -88,6 +88,7 @@ fn app_bundle_id_is_the_tauri_identifier() {
 
 const PKG_WRAPPER_NIMBUS: &str = "#!/bin/sh\nexport NIMBUS_DISTRIBUTION_CHANNEL=pkg\nexport NIMBUS_UPDATER_DISABLE=1\nexec \"${HOME}/.local/nimbus/bin/nimbus\" \"$@\"\n";
 const PKG_WRAPPER_GATEWAY: &str = "#!/bin/sh\nexport NIMBUS_DISTRIBUTION_CHANNEL=pkg\nexport NIMBUS_UPDATER_DISABLE=1\nexec \"${HOME}/.local/nimbus/bin/nimbus-gateway\" \"$@\"\n";
+#[cfg(unix)]
 const MACHO: [u8; 8] = [0xcf, 0xfa, 0xed, 0xfe, 0x07, 0x00, 0x00, 0x01];
 
 fn ours(version: Option<&str>) -> BundleInfo {
@@ -336,15 +337,7 @@ fn probe_link_target_resolves_relative_targets_and_decides_dangling() {
 
 /// I2: a crash between the two renames leaves `nimbus-gateway` linked to the app and `nimbus`
 /// still the install.sh binary. The sibling check follows the link, so `nimbus` stays ours.
-#[test]
-fn crash_between_renames_keeps_the_script_binary_ours() {
-    let probe = file_probe(&MACHO, true);
-    assert_eq!(
-        classify_entry("nimbus", Some(&probe), None),
-        EntryKind::ScriptBinary
-    );
-}
-
+/// Needs real symlinks, so it runs on the macOS and Linux legs.
 #[cfg(unix)]
 #[test]
 fn crash_between_renames_on_disk() {
