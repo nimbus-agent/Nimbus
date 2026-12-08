@@ -229,23 +229,27 @@ async function runInstallPs1(args: string[], env: Record<string, string | undefi
 }
 
 /**
- * install.ps1 always writes the real HKCU\Environment User PATH via .NET's
- * `Environment.SetEnvironmentVariable(..., "User")`, regardless of the
- * sandboxed LOCALAPPDATA a test passes in — that install-dir registry write
- * is not something a test can sandbox away on Windows. (On non-Windows this
- * call is a documented no-op, which is also why running this file's tests
- * via `pwsh` on Linux CI is side-effect-free: nothing to clean up there.)
+ * install.ps1 always writes the real HKCU\Environment User PATH (its `Path`
+ * value, as REG_EXPAND_SZ), regardless of the sandboxed LOCALAPPDATA a test
+ * passes in — that install-dir registry write is not something a test can
+ * sandbox away on Windows. (Elsewhere there is no HKCU\Environment and
+ * install.ps1 skips the edit, which is also why running this file's tests via
+ * `pwsh` on Linux CI is side-effect-free: nothing to clean up there.)
  * Every test below uses a fresh, uniquely-named LOCALAPPDATA specifically so
  * this cleanup can surgically remove only the PATH segment IT added, never
- * anything a real user's shell put there.
+ * anything a real user's shell put there. Like install.ps1, it reads the value
+ * raw and writes REG_EXPAND_SZ: the .NET `SetEnvironmentVariable` API would
+ * expand (and so destroy) every `%VAR%` entry in the user's PATH.
  */
 async function cleanupUserPathContaining(fragment: string): Promise<void> {
   if (process.platform !== "win32") return;
   const script = `
-    $p = [Environment]::GetEnvironmentVariable('PATH','User')
+    $ErrorActionPreference = 'Stop'
+    $k = 'HKCU:\\Environment'
+    $p = [string](Get-Item -LiteralPath $k).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
     if ($p) {
       $clean = ($p -split ';' | Where-Object { $_ -notlike '*${fragment}*' }) -join ';'
-      if ($clean -ne $p) { [Environment]::SetEnvironmentVariable('PATH', $clean, 'User') }
+      if ($clean -ne $p) { Set-ItemProperty -LiteralPath $k -Name Path -Value $clean -Type ExpandString }
     }
   `;
   const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-Command", script], {
