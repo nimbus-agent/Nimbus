@@ -9,10 +9,11 @@
 # packages: it unpacks them into a temp dir (running the AppImage's own --appimage-extract) and
 # checks
 #   - each format's /usr/lib/Nimbus/nimbus-channel marker: AppImage `desktop`, deb `apt`, rpm `yum`;
-#   - the deb: Package `nimbus`, Conflicts/Replaces/Provides equal to the overlay's, Depends has
-#     bubblewrap;
-#   - the rpm: Name `nimbus`, no Obsoletes and no Conflicts (owner ruling 2026-12-08: `dnf swap` is
-#     the upgrade), no nimbus-headless in Provides, Requires has bubblewrap.
+#   - the deb: Package `nimbus`, Version V (the overlay's `nimbus-headless (= V)`),
+#     Conflicts/Replaces/Provides equal to the overlay's, Depends has bubblewrap;
+#   - the rpm: Name `nimbus`, Version V (prerelease `-` as `~`), no Obsoletes and no Conflicts
+#     (owner ruling 2026-12-08: `dnf swap` is the upgrade), no nimbus-headless in Provides,
+#     Requires has bubblewrap.
 # Each failure prints ::error:: and exits 1; bad arguments exit 2.
 set -euo pipefail
 shopt -s nullglob
@@ -60,9 +61,19 @@ DEB="$(one "$BUNDLE"/deb/*.deb)"
 RPM="$(one "$BUNDLE"/rpm/*.rpm)"
 APPIMAGE="$(one "$BUNDLE"/appimage/*.AppImage)"
 
+# The version V the overlay was rendered at, from its `nimbus-headless (= V)` Provides: both
+# packages must be built at it, or the relations and the preinst/%pre refusals name another one.
+provides0="$(jq -er '.bundle.linux.deb.provides[0]' "$OVERLAY")" || fail "the overlay has no deb provides"
+V=""
+case "$provides0" in
+  "nimbus-headless (= "*")") V="${provides0#"nimbus-headless (= "}"; V="${V%")"}" ;;
+esac
+[ -n "$V" ] || fail "cannot read V from the overlay's deb provides '$provides0'"
+
 # --- deb -------------------------------------------------------------------------------------
 dpkg-deb -f "$DEB"
 want "deb Package" "$(dpkg-deb -f "$DEB" Package)" nimbus
+want "deb Version" "$(dpkg-deb -f "$DEB" Version)" "$V"
 for field in Conflicts Replaces Provides; do
   key="$(tr '[:upper:]' '[:lower:]' <<<"$field")"
   exp="$(jq -er --arg k "$key" '.bundle.linux.deb[$k] | join(", ")' "$OVERLAY")" || fail "the overlay has no deb $key"
@@ -78,6 +89,8 @@ esac
 # A corrupt payload must fail here, loudly: the rpm2cpio below ignores its own exit status.
 rpm -K --nosignature "$RPM" || fail "rpm -K: the rpm's digests do not verify"
 want "rpm Name" "$(rpm -qp --qf '%{NAME}' "$RPM")" nimbus
+# rpm spells a prerelease with `~` (Tauri's to_rpm_version; rpmVersion in rpm-spec.ts).
+want "rpm Version" "$(rpm -qp --qf '%{VERSION}' "$RPM")" "${V//-/\~}"
 want "rpm Obsoletes" "$(rpm -qp --obsoletes "$RPM")" ""
 want "rpm Conflicts" "$(rpm -qp --conflicts "$RPM")" ""
 provides="$(rpm -qp --provides "$RPM")"

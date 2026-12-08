@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import {
@@ -22,6 +22,8 @@ import {
   renderRpmPreun,
   stopExesShell,
   versionGtShell,
+  WRAPPER_ENV,
+  WRAPPER_ENV_REMOVED,
 } from "./linux-packaging.ts";
 
 const STOP_HEADLESS = "nimbus_stop_exes /usr/lib/nimbus/bin/nimbus-gateway";
@@ -91,12 +93,31 @@ describe("linux packaging renderers", () => {
           "#!/bin/sh",
           "export NIMBUS_SIDECAR_DIR=/usr/lib/Nimbus",
           "export NIMBUS_GATEWAY_EXECUTABLE=/usr/bin/nimbus-gateway",
+          "unset NIMBUS_DISTRIBUTION_CHANNEL",
           `exec /usr/bin/${target} "$@"`,
         ].join("\n")}\n`,
       );
-      expect(wrapper).not.toContain("NIMBUS_DISTRIBUTION_CHANNEL");
+      expect(wrapper).not.toContain("export NIMBUS_DISTRIBUTION_CHANNEL");
       expect(wrapper).not.toContain("NIMBUS_UPDATER_DISABLE");
     }
+  });
+
+  test("wrappers set and remove exactly what the supervisor's cli_env does", () => {
+    const rs = readFileSync(
+      join(import.meta.dir, "..", "..", "packages", "ui", "src-tauri", "src", "sidecar.rs"),
+      "utf8",
+    );
+    const envFn = /pub fn cli_env\([^)]*\)[^{]*\{([\s\S]*?)\n\}/.exec(rs)?.[1] ?? "";
+    const setKeys = [...envFn.matchAll(/"(NIMBUS_[A-Z_]+)"/g)].map((m) => m[1] ?? "").sort();
+    const removedDecl = /pub const CLI_ENV_REMOVED: \[&str; \d+\] = \[([^\]]*)\];/.exec(rs)?.[1];
+    const removed = [...(removedDecl ?? "").matchAll(/"([A-Z_]+)"/g)].map((m) => m[1] ?? "").sort();
+    expect(setKeys).toEqual(["NIMBUS_GATEWAY_EXECUTABLE", "NIMBUS_SIDECAR_DIR"]);
+    expect(removed.length).toBeGreaterThan(0);
+    expect(Object.keys(WRAPPER_ENV).sort()).toEqual(setKeys);
+    expect([...WRAPPER_ENV_REMOVED].sort()).toEqual(removed);
+    const wrapper = renderCliWrapper("nimbus");
+    for (const k of setKeys) expect(wrapper).toContain(`export ${k}=`);
+    for (const k of removed) expect(wrapper).toContain(`\nunset ${k}\n`);
   });
 
   test("deb postinst reinstalls the AppArmor profile and stops the headless gateway", () => {
@@ -280,6 +301,9 @@ describe("linux packaging renderers", () => {
     expect(fn).toContain("/proc/[0-9]*/exe");
     // One matcher: the pid's exe link is the path, or the path deleted (apt removed the binary).
     const helper = fn.slice(0, fn.indexOf(STOP_DEF));
+    // A process in a container or chroot on this host reports its exe as ITS root sees it, so the
+    // host-root check comes first, before the exe link is read at all.
+    expect(helper.split("\n")[1]).toBe('    [ "/proc/$1/root" -ef / ] || return 1');
     expect(helper).toContain('nimbus_target=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1');
     expect(helper).toContain(
       '[ "$nimbus_target" = "$2" ] || [ "$nimbus_target" = "$2 (deleted)" ]',

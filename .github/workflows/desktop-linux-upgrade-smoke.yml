@@ -163,6 +163,6 @@ jobs:
           FAKE_RPM="$(one dist/smoke-fake-headless/nimbus-headless-99.0.0-x86_64.rpm)"
           VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
           CLI_VERSION="$(jq -er .version package.json)"
-          docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42 \
+          docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w:ro" -w /w fedora:42 \
             bash -c 'dnf install -y findutils procps-ng coreutils && exec bash scripts/desktop/linux-upgrade-smoke.sh rpm "$@"' _ \
             --desktop "$DESKTOP_RPM" --headless "$HEADLESS_RPM" --fake-newer "$FAKE_RPM" --version "$VERSION" --cli-version "$CLI_VERSION"

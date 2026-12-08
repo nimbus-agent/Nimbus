@@ -65,6 +65,24 @@ describe("linux-package-checks.sh", () => {
     expect(text).toContain('*", bubblewrap,"*)');
   });
 
+  test("both packages are built at the overlay's version V", () => {
+    // V is the overlay's own `nimbus-headless (= V)`, never an empty expectation.
+    expect(text).toContain(
+      `provides0="$(jq -er '.bundle.linux.deb.provides[0]' "$OVERLAY")" || fail`,
+    );
+    expect(text).toContain(
+      `"nimbus-headless (= "*")") V="\${provides0#"nimbus-headless (= "}"; V="\${V%")"}" ;;`,
+    );
+    expect(text).toContain('[ -n "$V" ] || fail');
+    const v = text.indexOf('[ -n "$V" ] || fail');
+    const deb = text.indexOf('want "deb Version" "$(dpkg-deb -f "$DEB" Version)" "$V"');
+    const rpm = text.indexOf(
+      `want "rpm Version" "$(rpm -qp --qf '%{VERSION}' "$RPM")" "\${V//-/\\~}"`,
+    );
+    expect(deb).toBeGreaterThan(v);
+    expect(rpm).toBeGreaterThan(v);
+  });
+
   test("the rpm (owner ruling 2026-12-08): name, no Obsoletes or Conflicts, no headless Provides, bubblewrap", () => {
     expect(text).toContain(`want "rpm Name" "$(rpm -qp --qf '%{NAME}' "$RPM")" nimbus`);
     expect(text).toContain('want "rpm Obsoletes" "$(rpm -qp --obsoletes "$RPM")" ""');

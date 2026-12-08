@@ -207,8 +207,19 @@ describe("linux-upgrade-smoke.sh, statically", () => {
     expect(pids).toBeGreaterThan(start);
     expect(reinstall).toBeGreaterThan(pids);
     expect(step4).toContain('$SUDO dnf reinstall -y "$DESKTOP"');
-    expect(step4).toContain(
+    // The no-stop assertion is deb-only: nothing runs in the rpm container, so there it could not
+    // fail, and the rpm leg only records that its stop path was not exercised.
+    const checks = step4.slice(step4.indexOf("pkg_installed nimbus || fail"));
+    const debArm = checks.slice(
+      checks.indexOf('if [ "$MODE" = "deb" ]; then'),
+      checks.indexOf("\nelse\n"),
+    );
+    expect(debArm).toContain(
       'if grep -qF \'Stopped \' <<<"$out"; then fail "the reinstall stopped a Nimbus process"; fi',
+    );
+    expect(step4.split("Stopped ").length - 1).toBe(1);
+    expect(checks.slice(checks.indexOf("\nelse\n"))).toContain(
+      "recorded (rpm): no Nimbus process runs in the container",
     );
     expect(step4).toContain('pid_runs_exe "$pid" "$DESKTOP_GATEWAY" || fail');
     expect(step4.indexOf('pid_runs_exe "$pid"')).toBeGreaterThan(reinstall);
@@ -225,7 +236,9 @@ describe("linux-upgrade-smoke.sh, statically", () => {
       scriptText.indexOf("\n}\n", scriptText.indexOf("settled_count_of_exe() {")),
     );
     expect(helper).toContain("sleep 1");
-    expect(helper).toContain('if [ "$same" -ge 2 ]; then echo "$cur"; return 0; fi');
+    expect(helper).toContain(
+      'if [ "$same" -ge 2 ]; then\n      [ "$cur" -gt 0 ] || return 1\n      echo "$cur"\n      return 0\n    fi',
+    );
     expect(helper).toContain("return 1");
     expect(scriptText).toContain(
       'HEADLESS_N="$(settled_count_of_exe "$HEADLESS_GATEWAY")" || fail',
@@ -297,7 +310,8 @@ function workflow(name: string): { text: string; doc: Workflow } {
 /**
  * The package paths a `docker run … fedora:42` rpm smoke passes, resolved through the
  * `NAME="$(one <path>…)"` assignments in the same run text. The container sees only the
- * `-v "$PWD:/w"` mount, so each must be workspace-relative.
+ * `-v "$PWD:/w:ro"` mount, so each must be workspace-relative. The mount is read-only: the
+ * root container installs about 270 packages, and in a release that runs before the signing step.
  */
 function dockerSmokePackagePaths(run: string): Record<string, string> {
   const at = run.indexOf("docker run");
@@ -412,8 +426,9 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
   test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {
     const run = steps[at("docker run")]?.run ?? "";
     expect(run).toContain(
-      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42',
+      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w:ro" -w /w fedora:42',
     );
+    expect(run).not.toContain('-v "$PWD:/w" ');
     const paths = dockerSmokePackagePaths(run);
     expect(Object.keys(paths).sort()).toEqual(["desktop", "fake-newer", "headless"]);
     expect(paths["desktop"]?.startsWith("packages/ui/")).toBe(true);

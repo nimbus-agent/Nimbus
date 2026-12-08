@@ -47,12 +47,23 @@ function refusal(installedVar: string, version: string): string {
   return REFUSAL_TEMPLATE.replaceAll("<installed>", `$${installedVar}`).replaceAll("<V>", version);
 }
 
-/** A 4-line wrapper that runs `/usr/bin/<target>` as the desktop's supervisor would (R-WRAPPER). */
+/**
+ * The environment the wrappers give the CLI and gateway: the same keys and removals as the
+ * supervisor's `cli_env` and `CLI_ENV_REMOVED` (`packages/ui/src-tauri/src/sidecar.rs`), which a
+ * test holds equal. An inherited `NIMBUS_DISTRIBUTION_CHANNEL` would override the package's marker.
+ */
+export const WRAPPER_ENV: Readonly<Record<string, string>> = {
+  NIMBUS_SIDECAR_DIR: LINUX_RESOURCE_DIR,
+  NIMBUS_GATEWAY_EXECUTABLE: DESKTOP_GATEWAY_EXE,
+};
+export const WRAPPER_ENV_REMOVED: readonly string[] = ["NIMBUS_DISTRIBUTION_CHANNEL"];
+
+/** A short wrapper that runs `/usr/bin/<target>` as the desktop's supervisor would (R-WRAPPER). */
 export function renderCliWrapper(target: "nimbus" | "nimbus-gateway"): string {
   return [
     "#!/bin/sh",
-    `export NIMBUS_SIDECAR_DIR=${LINUX_RESOURCE_DIR}`,
-    `export NIMBUS_GATEWAY_EXECUTABLE=${DESKTOP_GATEWAY_EXE}`,
+    ...Object.entries(WRAPPER_ENV).map(([k, v]) => `export ${k}=${v}`),
+    ...WRAPPER_ENV_REMOVED.map((k) => `unset ${k}`),
     `exec /usr/bin/${target} "$@"`,
     "",
   ].join("\n");
@@ -65,13 +76,17 @@ export function renderCliWrapper(target: "nimbus" | "nimbus-gateway"): string {
  * anything. It never fails, so it cannot fail the script around it. POSIX: no `local`, so every
  * variable carries the `nimbus_` prefix.
  *
- * `nimbus_pid_is_exe PID EXE` is the one matcher. The script runs as root, so a pid is re-checked
- * in every poll and right before SIGKILL: once its exe is no longer EXE (our process exited and
- * the pid was reused), it counts as gone and is never signalled again.
+ * `nimbus_pid_is_exe PID EXE` is the one matcher. It first requires the pid's root directory to be
+ * the host's (`/proc/PID/root -ef /`): `/proc/PID/exe` names the path as the process's own root
+ * sees it, so a Nimbus gateway inside a container or chroot on this host would otherwise match.
+ * `-ef` (same device and inode) is in dash's and bash's `test`. The script runs as root, so a pid
+ * is re-checked in every poll and right before SIGKILL: once its exe is no longer EXE (our process
+ * exited and the pid was reused), it counts as gone and is never signalled again.
  */
 export function stopExesShell(): string {
   return [
     "nimbus_pid_is_exe() {",
+    '    [ "/proc/$1/root" -ef / ] || return 1',
     '    nimbus_target=$(readlink "/proc/$1/exe" 2>/dev/null) || return 1',
     '    [ "$nimbus_target" = "$2" ] || [ "$nimbus_target" = "$2 (deleted)" ]',
     "}",

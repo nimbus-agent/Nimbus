@@ -322,7 +322,8 @@ describe("release-desktop.yml", () => {
 /**
  * The package paths a `docker run … fedora:42` rpm smoke passes, resolved through the
  * `NAME="$(one <path>…)"` assignments in the same run text. The container sees only the
- * `-v "$PWD:/w"` mount, so each must be workspace-relative.
+ * `-v "$PWD:/w:ro"` mount, so each must be workspace-relative. The mount is read-only: the
+ * root container installs about 270 packages, and in a release that runs before the signing step.
  */
 function dockerSmokePackagePaths(run: string): Record<string, string> {
   const at = run.indexOf("docker run");
@@ -420,8 +421,9 @@ describe("release-desktop.yml, Linux packages (Phase 9 slice 3c)", () => {
   test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {
     const run = all.find((s) => s.run?.includes(LINUX_SMOKE))?.run ?? "";
     expect(run).toContain(
-      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w" -w /w fedora:42',
+      'docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w:ro" -w /w fedora:42',
     );
+    expect(run).not.toContain('-v "$PWD:/w" ');
     const paths = dockerSmokePackagePaths(run);
     expect(Object.keys(paths).sort()).toEqual(["desktop", "fake-newer", "headless"]);
     expect(paths["desktop"]?.startsWith("packages/ui/")).toBe(true);

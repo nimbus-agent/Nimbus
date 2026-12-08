@@ -204,8 +204,9 @@ wait_for_exe() {
   return 1
 }
 
-# Print how many processes run <exe> once that count holds across two 1-second polls (up to 15 s).
-# wait_for_exe returns on the first match, and a second process may still be starting.
+# Print how many processes run <exe> once that count holds across two 1-second polls (up to 15 s);
+# fail if it settles at 0. wait_for_exe returns on the first match, and a second process may still
+# be starting.
 settled_count_of_exe() {
   local prev cur same=0 _
   prev="$(count_of_exe "$1")"
@@ -213,7 +214,11 @@ settled_count_of_exe() {
     sleep 1
     cur="$(count_of_exe "$1")"
     if [ "$cur" = "$prev" ]; then same=$((same + 1)); else same=0; fi
-    if [ "$same" -ge 2 ]; then echo "$cur"; return 0; fi
+    if [ "$same" -ge 2 ]; then
+      [ "$cur" -gt 0 ] || return 1
+      echo "$cur"
+      return 0
+    fi
     prev="$cur"
   done
   return 1
@@ -373,19 +378,22 @@ if [ "$MODE" = "deb" ]; then
   ok "nimbus start runs the desktop gateway ($GATEWAY_N process(es): $(tr '\n' ' ' <<<"$GATEWAY_PIDS"))"
   out="$($SUDO apt-get install --reinstall -y "$DESKTOP" 2>&1 </dev/null)" || { show "reinstall" "$out"; fail "reinstalling the desktop package failed"; }
 else
-  # No gateway in the container (no D-Bus or keyring); the output check below still holds.
+  # No gateway in the container (no D-Bus or keyring), so nothing here can show a stop.
   out="$($SUDO dnf reinstall -y "$DESKTOP" 2>&1 </dev/null)" || { show "reinstall" "$out"; fail "reinstalling the desktop package failed"; }
 fi
 show "reinstall" "$out"
 pkg_installed nimbus || fail "nimbus is not installed after the reinstall"
 ok "nimbus is still installed"
-if grep -qF 'Stopped ' <<<"$out"; then fail "the reinstall stopped a Nimbus process"; fi
-ok "the reinstall stopped nothing"
 if [ "$MODE" = "deb" ]; then
+  if grep -qF 'Stopped ' <<<"$out"; then fail "the reinstall stopped a Nimbus process"; fi
+  ok "the reinstall stopped nothing"
   for pid in $GATEWAY_PIDS; do
     pid_runs_exe "$pid" "$DESKTOP_GATEWAY" || fail "gateway pid $pid no longer runs $DESKTOP_GATEWAY after the reinstall"
   done
   ok "the same desktop gateway process(es) still run after the reinstall"
+else
+  # Recorded, not proven: %preun/%postun's $1 gating is pinned by linux-packaging.test.ts only.
+  echo "  recorded (rpm): no Nimbus process runs in the container, so the reinstall's stop path is not exercised"
 fi
 # Not a proof that an upgrade keeps the profile: the postinst reinstalls it on every configure, so
 # a postrm `upgrade` that deleted it would be undone here. linux-packaging.test.ts's case-arm
