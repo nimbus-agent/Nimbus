@@ -9,6 +9,7 @@ import {
   parsePsComm,
   parseTasklistCsv,
   readLinuxComm,
+  truncateToCommBytes,
 } from "./process-identity.ts";
 
 describe("parseTasklistCsv", () => {
@@ -88,7 +89,29 @@ describe("isNimbusGatewayImage", () => {
     expect(isNimbusGatewayImage("my-gw.exe", "win32")).toBe(false);
   });
 
-  it("compares a long override name the way Linux truncates comm (15 characters)", () => {
+  it("on Linux compares comm with the full base name, .exe kept, cut to 15 bytes", () => {
+    // comm of /opt/abcdefghijklm.exe is "abcdefghijklm.e"; stripping .exe first gives a mismatch.
+    expect(isNimbusGatewayImage("abcdefghijklm.e", "linux", "/opt/abcdefghijklm.exe")).toBe(true);
+    expect(isNimbusGatewayImage("abcdefghijklm", "linux", "/opt/abcdefghijklm.exe")).toBe(false);
+    // Windows keeps ignoring a trailing .exe.
+    expect(isNimbusGatewayImage("abcdefghijklm.exe", "win32", "D:\\abcdefghijklm.exe")).toBe(true);
+  });
+
+  it("on Linux cuts a multibyte name at 15 UTF-8 bytes, not 15 characters", () => {
+    // 測 and 試 are 3 bytes each: 15 bytes is five characters.
+    expect(truncateToCommBytes("測試測試測試測試")).toBe("測試測試測");
+    expect(isNimbusGatewayImage("測試測試測", "linux", "/opt/測試測試測試測試")).toBe(true);
+    expect(isNimbusGatewayImage("測試測試測試測試", "linux", "/opt/測試測試測試測試")).toBe(false);
+  });
+
+  it("on Linux never ends the cut inside a multibyte character", () => {
+    // "a" + four 3-byte characters is 13 bytes; the fifth would end at byte 16.
+    expect(truncateToCommBytes("a測試測試測試")).toBe("a測試測試");
+    // The kernel's cut leaves 2 bytes of 測, which readLinuxComm decodes as U+FFFD.
+    expect(isNimbusGatewayImage("a測試測試\uFFFD", "linux", "/opt/a測試測試測試")).toBe(true);
+  });
+
+  it("compares a long override name the way Linux truncates comm (15 bytes)", () => {
     expect(
       isNimbusGatewayImage("custom-nimbus-g", "linux", "/opt/custom-nimbus-gateway-build"),
     ).toBe(true);

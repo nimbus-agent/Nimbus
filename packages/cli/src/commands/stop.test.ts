@@ -119,6 +119,38 @@ describe("runStop checks which process the recorded pid is before signalling", (
     expect(out.stdout).toContain("not a Nimbus gateway");
   });
 
+  for (const [label, lookup] of [
+    ["dead", { status: "dead" }],
+    ["foreign", { status: "alive", image: "chrome.exe" }],
+  ] as const) {
+    it(`says the stale file remains when it cannot be removed (${label} pid)`, async () => {
+      const h = harness(lookup);
+      h.deps = {
+        ...h.deps,
+        removeStateFile: async () => {
+          throw new Error("EBUSY");
+        },
+      };
+      await runStop([], h.deps);
+      expect(h.kills).toEqual([]);
+      expect(out.stdout).not.toContain("Removed the stale");
+      expect(out.stdout).not.toContain("removed the stale");
+      expect(out.stdout).toContain("could not be removed");
+    });
+  }
+
+  it("counts a state file that is already gone as removed", async () => {
+    const h = harness({ status: "dead" });
+    h.deps = {
+      ...h.deps,
+      removeStateFile: async () => {
+        throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      },
+    };
+    await runStop([], h.deps);
+    expect(out.stdout).toContain("Removed the stale gateway state file.");
+  });
+
   it("never signals when the lookup fails, and keeps the state file", async () => {
     const h = harness({ status: "unknown", detail: "tasklist could not be started" });
     await runStop([], h.deps);

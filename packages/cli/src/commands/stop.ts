@@ -88,25 +88,31 @@ export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>):
     return;
   }
 
-  const removeState = async (): Promise<void> => {
+  /** True when the state file is gone afterwards (already missing counts as gone). */
+  const removeState = async (): Promise<boolean> => {
     try {
       await deps.removeStateFile();
-    } catch {
-      /* ignore */
+      return true;
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code === "ENOENT";
     }
   };
+  const staleFileLine = (removed: boolean): string =>
+    removed
+      ? "Removed the stale gateway state file."
+      : `The stale gateway state file could not be removed and remains at ${gatewayStatePath(paths)}.`;
 
   const pid = String(decision.pid);
   const target = await identifyStopTarget(decision.pid, deps);
   if (target.kind === "dead") {
-    await removeState();
-    console.log(`Gateway pid ${pid} is not running; removed the stale gateway state file.`);
+    const removed = await removeState();
+    console.log(`Gateway pid ${pid} is not running. ${staleFileLine(removed)}`);
     return;
   }
   if (target.kind === "foreign") {
-    await removeState();
+    const removed = await removeState();
     console.log(
-      `Pid ${pid} now belongs to ${target.image}, not a Nimbus gateway; it was not signalled. Removed the stale gateway state file.`,
+      `Pid ${pid} now belongs to ${target.image}, not a Nimbus gateway; it was not signalled. ${staleFileLine(removed)}`,
     );
     return;
   }

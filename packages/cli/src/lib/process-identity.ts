@@ -22,7 +22,7 @@ export type LookupProcessImage = (pid: number) => Promise<ProcessImageLookup>;
 
 const LOOKUP_TIMEOUT_MS = 5_000;
 
-/** Linux `comm` holds at most 15 characters (TASK_COMM_LEN 16, less the NUL). */
+/** Linux `comm` holds at most 15 bytes (TASK_COMM_LEN 16, less the NUL). */
 const LINUX_COMM_MAX = 15;
 
 /**
@@ -33,33 +33,73 @@ const LINUX_COMM_MAX = 15;
  */
 const GATEWAY_IMAGE_STEMS: readonly string[] = ["nimbus-gateway", "bun"];
 
-function imageStem(image: string): string {
+function imageBase(image: string): string {
   const parts = image.trim().split(/[\\/]/);
-  const base = (parts.at(-1) ?? "").toLowerCase();
+  return (parts.at(-1) ?? "").toLowerCase();
+}
+
+function imageStem(image: string): string {
+  const base = imageBase(image);
   return base.endsWith(".exe") ? base.slice(0, -".exe".length) : base;
+}
+
+/**
+ * The first {@link LINUX_COMM_MAX} UTF-8 BYTES of `name`, as the kernel keeps them in `comm`, but
+ * never ending inside a multibyte character: a cut that splits one drops the partial character.
+ */
+export function truncateToCommBytes(name: string): string {
+  let out = "";
+  let bytes = 0;
+  for (const ch of name) {
+    const len = Buffer.byteLength(ch, "utf8");
+    if (bytes + len > LINUX_COMM_MAX) break;
+    out += ch;
+    bytes += len;
+  }
+  return out;
+}
+
+/**
+ * `comm` as `readLinuxComm` decodes it: a kernel cut inside a multibyte character leaves a partial
+ * sequence that decodes to trailing U+FFFD; dropping those matches {@link truncateToCommBytes}.
+ */
+function normaliseLinuxComm(comm: string): string {
+  return imageBase(comm).replace(/�+$/u, "");
 }
 
 /**
  * True when `image` (a bare name or a full path, as the platform's lookup reports it) is one of
  * the gateway's executables, or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that override
- * is set. Case-insensitive; on Linux both sides are cut to the 15 characters `comm` keeps.
+ * is set. Case-insensitive. On Windows and macOS a trailing `.exe` is ignored; on Linux `comm` is
+ * compared against each FULL base name (`.exe` kept) cut to the 15 UTF-8 bytes `comm` keeps.
  */
 export function isNimbusGatewayImage(
   image: string,
   platform: NodeJS.Platform,
   overrideExecutable?: string,
 ): boolean {
-  const cut = (s: string): string => (platform === "linux" ? s.slice(0, LINUX_COMM_MAX) : s);
-  const stem = cut(imageStem(image));
+  const override = overrideExecutable?.trim();
+  const hasOverride = override !== undefined && override !== "";
+  if (platform === "linux") {
+    const comm = normaliseLinuxComm(image);
+    if (comm === "") {
+      return false;
+    }
+    const accepted = [...GATEWAY_IMAGE_STEMS];
+    if (hasOverride) {
+      accepted.push(imageBase(override));
+    }
+    return accepted.some((name) => name !== "" && truncateToCommBytes(name) === comm);
+  }
+  const stem = imageStem(image);
   if (stem === "") {
     return false;
   }
   const accepted = [...GATEWAY_IMAGE_STEMS];
-  const override = overrideExecutable?.trim();
-  if (override !== undefined && override !== "") {
+  if (hasOverride) {
     accepted.push(imageStem(override));
   }
-  return accepted.some((name) => name !== "" && cut(name) === stem);
+  return accepted.includes(stem);
 }
 
 /** Parses `tasklist /FI "PID eq <pid>" /FO CSV /NH`. A clean run with no matching row is `dead`. */

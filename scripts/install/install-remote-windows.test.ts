@@ -229,18 +229,18 @@ async function runInstallPs1(args: string[], env: Record<string, string | undefi
 }
 
 /**
- * install.ps1 always writes the real HKCU\Environment `Path` (REG_EXPAND_SZ),
- * whatever sandboxed LOCALAPPDATA a test passes in. (Off Windows there is no
- * HKCU\Environment and install.ps1 skips the edit: nothing to clean up.) Each
- * test uses a uniquely-named LOCALAPPDATA so this removes only the segment IT
- * added. Like install.ps1 it reads raw and writes REG_EXPAND_SZ: .NET's
- * `SetEnvironmentVariable` would expand every `%VAR%` entry for good.
+ * install.ps1 writes the real HKCU\Environment `Path` (REG_EXPAND_SZ) whatever
+ * LOCALAPPDATA a test passes; off Windows, or with no such key, there is nothing
+ * to clean. A unique LOCALAPPDATA per test means this removes only ITS segment,
+ * reading raw and writing REG_EXPAND_SZ: .NET's `SetEnvironmentVariable` would
+ * expand every `%VAR%` entry for good.
  */
 async function cleanupUserPathContaining(fragment: string): Promise<void> {
   if (process.platform !== "win32") return;
   const script = `
     $ErrorActionPreference = 'Stop'
     $k = 'HKCU:\\Environment'
+    if (-not (Test-Path -LiteralPath $k)) { return }
     $p = [string](Get-Item -LiteralPath $k).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
     if ($p) {
       $clean = ($p -split ';' | Where-Object { $_ -notlike '*${fragment}*' }) -join ';'
