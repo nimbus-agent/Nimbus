@@ -290,38 +290,18 @@ jobs:
               (cd "$work/appimage" && "$appimage" --appimage-extract >/dev/null)
               dpkg-deb -x "${debs[0]}" "$work/deb"
               # rpm2cpio exits 1, silently, on a Tauri-built rpm after writing the whole payload (rpm 4.18
-              # compares the bytes copied with the rpm's archive-size tag); cpio's own status and the
-              # checks on the extracted files below are what count.
+              # compares the bytes copied with the rpm's archive-size tag). `rpm -K` verifies the
+              # payload first, so a corrupt one fails loudly; cpio's status and the cmp below decide.
+              rpm -K --nosignature "${rpms[0]}"
               { rpm2cpio "${rpms[0]}" || true; } | (cd "$work/rpm" && cpio -idm --quiet)
               for root in "$work/appimage/squashfs-root" "$work/deb" "$work/rpm"; do
                 for stem in $stems; do compare "$root/usr/bin/$stem" "$stem"; done
               done
               # Phase 9 slice 3c: each format's own channel marker, and the deb/rpm relations to
-              # nimbus-headless. A tag cut before 3c has no overlay and ships `desktop` in all three.
+              # nimbus-headless, by the script every PR touching the Linux packaging also runs. A tag
+              # cut before 3c has no overlay (and no script) and ships `desktop` in all three.
               if [ -f "$STAGED/linux/packages.conf.json" ]; then
-                want() {
-                  if [ "$2" != "$3" ]; then echo "::error::$1 is '$2', expected '$3'"; exit 1; fi
-                  echo "ok: $1 = '$3'"
-                }
-                for pair in "appimage/squashfs-root:desktop" "deb:apt" "rpm:yum"; do
-                  marker="$work/${pair%%:*}/usr/lib/Nimbus/nimbus-channel"
-                  want "${pair%%:*} channel marker" "$(cat "$marker" 2>/dev/null || true)" "${pair##*:}"
-                done
-                want "deb Package" "$(dpkg-deb -f "${debs[0]}" Package)" nimbus
-                for field in Conflicts Replaces Provides; do
-                  key="$(tr '[:upper:]' '[:lower:]' <<<"$field")"
-                  want "deb $field" "$(dpkg-deb -f "${debs[0]}" "$field")" "$(jq -r --arg k "$key" '.bundle.linux.deb[$k] | join(", ")' "$STAGED/linux/packages.conf.json")"
-                done
-                case ", $(dpkg-deb -f "${debs[0]}" Depends)," in
-                  *", bubblewrap,"*) echo "ok: deb Depends has bubblewrap" ;;
-                  *) echo "::error::the deb's Depends lacks bubblewrap"; exit 1 ;;
-                esac
-                want "rpm Name" "$(rpm -qp --qf '%{NAME}' "${rpms[0]}")" nimbus
-                # No rpm relation to nimbus-headless: `dnf swap` is the upgrade (ruling 2026-12-08).
-                want "rpm Obsoletes" "$(rpm -qp --obsoletes "${rpms[0]}")" ""
-                want "rpm Conflicts" "$(rpm -qp --conflicts "${rpms[0]}")" ""
-                provides="$(rpm -qp --provides "${rpms[0]}")"
-                if grep -q '^nimbus-headless' <<<"$provides"; then echo "::error::the rpm provides nimbus-headless"; exit 1; fi
+                bash scripts/desktop/linux-package-checks.sh --bundle "$BUNDLE" --overlay "$STAGED/linux/packages.conf.json"
               fi
               ;;
             macOS)
@@ -380,7 +360,7 @@ jobs:
             if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
             printf '%s' "$1"
           }
-          VERSION="$(jq -r .version packages/ui/src-tauri/tauri.conf.json)"
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
           CLI_VERSION="${TAG#v}"
           mkdir -p dist/smoke-headless
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless_*_amd64.deb" --pattern "nimbus-headless-*-x86_64.rpm" --dir dist/smoke-headless

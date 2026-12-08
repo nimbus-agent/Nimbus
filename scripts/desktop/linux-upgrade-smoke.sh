@@ -19,9 +19,9 @@
 # Steps (each asserts, printing ::error:: and exiting 1 on failure):
 #   0. preconditions;  1. install headless, write a data sentinel;  2. (deb) start its gateway;
 #   3. install the desktop package: headless is gone, the wrappers, channel and sandbox are the
-#      desktop's, the headless gateway was stopped, data survives;  4. reinstall the same version;
-#   5. (deb) start the desktop gateway, then remove the package: wrappers gone, gateway stopped,
-#      data survives;  6. a newer headless is installed: the desktop package is refused, nothing
+#      desktop's, the headless gateway was stopped, data survives;  4. (deb) start the desktop
+#      gateway, then reinstall the same version: nothing is stopped, the same gateway still runs;
+#   5. remove the package: wrappers gone, (deb) step 4's gateway stopped, data survives;  6. a newer headless is installed: the desktop package is refused, nothing
 #      changes.
 #
 # rpm (owner ruling 2026-12-08): the desktop rpm declares no relation to nimbus-headless, so in
@@ -171,17 +171,27 @@ owner_is() {
   fi
 }
 
-# Pids whose executable is <exe>, or <exe> deleted (as apt leaves a replaced binary).
+# <pid> runs <exe>, or <exe> deleted (as apt leaves a replaced binary).
+pid_runs_exe() {
+  local target
+  target="$(readlink "/proc/$1/exe" 2>/dev/null)" || return 1
+  [ "$target" = "$2" ] || [ "$target" = "$2 (deleted)" ]
+}
+
+# Pids running <exe> (see pid_runs_exe).
 pids_of_exe() {
-  local link target pid
+  local link pid
   for link in /proc/[0-9]*/exe; do
-    target="$(readlink "$link" 2>/dev/null)" || continue
-    if [ "$target" = "$1" ] || [ "$target" = "$1 (deleted)" ]; then
-      pid="${link#/proc/}"
-      echo "${pid%/exe}"
-    fi
+    pid="${link#/proc/}"
+    pid="${pid%/exe}"
+    if pid_runs_exe "$pid" "$1"; then echo "$pid"; fi
   done
   return 0
+}
+
+# How many processes run <exe>.
+count_of_exe() {
+  pids_of_exe "$1" | wc -l | tr -d ' '
 }
 
 # Wait up to 30 s for a process running <exe>.
@@ -227,13 +237,13 @@ step "0: preconditions"
 [[ "$V" =~ $SEMVER ]] || fail "--version '$V' is not a semver"
 [[ "$X" =~ $SEMVER ]] || fail "--cli-version '$X' is not a semver"
 if [ "$MODE" = "deb" ]; then
-  h="$(dpkg-deb -f "$HEADLESS" Version)"
+  h="$(dpkg-deb -f "$HEADLESS" Version)" || fail "cannot read the headless package's version"
   REFUSAL_V="$V"
   if dpkg --compare-versions "$h" gt "$V"; then
     fail "the headless package ($h) is newer than the desktop package ($V), so the upgrade path would not be tested"
   fi
 else
-  h="$(rpm -qp --qf '%{VERSION}' "$HEADLESS" 2>/dev/null)"
+  h="$(rpm -qp --qf '%{VERSION}' "$HEADLESS" 2>/dev/null)" || fail "cannot read the headless package's version"
   # rpmVersion (scripts/release/rpm-spec.ts): a prerelease `-` becomes `~`.
   rpmV="${V//-/\~}"
   REFUSAL_V="$rpmV"
@@ -270,7 +280,8 @@ if [ "$MODE" = "deb" ]; then
   step "2: start the headless gateway"
   out="$("$WRAPPER" start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the headless nimbus start failed"; }
   wait_for_exe "$HEADLESS_GATEWAY" || { show "nimbus start" "$out"; fail "no process runs $HEADLESS_GATEWAY after nimbus start"; }
-  ok "the headless gateway runs ($(pids_of_exe "$HEADLESS_GATEWAY" | tr '\n' ' '))"
+  HEADLESS_N="$(count_of_exe "$HEADLESS_GATEWAY")"
+  ok "the headless gateway runs ($HEADLESS_N process(es): $(pids_of_exe "$HEADLESS_GATEWAY" | tr '\n' ' '))"
 fi
 
 # ---------------------------------------------------------------------------------------------
@@ -323,7 +334,7 @@ ok "the data sentinel survived"
 if [ "$MODE" = "deb" ]; then
   left="$(pids_of_exe "$HEADLESS_GATEWAY")"
   [ -z "$left" ] || fail "the headless gateway still runs after the desktop install (pids $left)"
-  grep -qF 'Stopped ' <<<"$install_out" || fail "the desktop install did not report stopping the headless gateway"
+  grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"$install_out" || fail "the desktop install did not report stopping the $HEADLESS_N headless gateway process(es)"
   ok "the headless gateway was stopped"
   out="$(nimbus doctor 2>&1)" || true
   grep -qF "[ok] Sandbox: the network forwarder can start here." <<<"$out" || { show "nimbus doctor" "$out"; fail "nimbus doctor could not start the network forwarder after the upgrade"; }
@@ -337,23 +348,40 @@ fi
 # ---------------------------------------------------------------------------------------------
 step "4: reinstall the same desktop package"
 if [ "$MODE" = "deb" ]; then
-  $SUDO apt-get install --reinstall -y "$DESKTOP" </dev/null
+  # A running desktop gateway across the reinstall: prerm/postrm `upgrade` must not stop it.
+  out="$(nimbus start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the desktop nimbus start failed"; }
+  wait_for_exe "$DESKTOP_GATEWAY" || { show "nimbus start" "$out"; fail "no process runs $DESKTOP_GATEWAY after nimbus start"; }
+  GATEWAY_PIDS="$(pids_of_exe "$DESKTOP_GATEWAY")"
+  GATEWAY_N="$(count_of_exe "$DESKTOP_GATEWAY")"
+  ok "nimbus start runs the desktop gateway ($GATEWAY_N process(es): $(tr '\n' ' ' <<<"$GATEWAY_PIDS"))"
+  out="$($SUDO apt-get install --reinstall -y "$DESKTOP" 2>&1 </dev/null)" || { show "reinstall" "$out"; fail "reinstalling the desktop package failed"; }
 else
-  $SUDO dnf reinstall -y "$DESKTOP" </dev/null
+  # No gateway in the container (no D-Bus or keyring); the output check below still holds.
+  out="$($SUDO dnf reinstall -y "$DESKTOP" 2>&1 </dev/null)" || { show "reinstall" "$out"; fail "reinstalling the desktop package failed"; }
 fi
+show "reinstall" "$out"
 pkg_installed nimbus || fail "nimbus is not installed after the reinstall"
 ok "nimbus is still installed"
+if grep -qF 'Stopped ' <<<"$out"; then fail "the reinstall stopped a Nimbus process"; fi
+ok "the reinstall stopped nothing"
+if [ "$MODE" = "deb" ]; then
+  for pid in $GATEWAY_PIDS; do
+    pid_runs_exe "$pid" "$DESKTOP_GATEWAY" || fail "gateway pid $pid no longer runs $DESKTOP_GATEWAY after the reinstall"
+  done
+  ok "the same desktop gateway process(es) still run after the reinstall"
+fi
+# Not a proof that an upgrade keeps the profile: the postinst reinstalls it on every configure, so
+# a postrm `upgrade` that deleted it would be undone here. linux-packaging.test.ts's case-arm
+# tests pin that postrm `upgrade` leaves it.
 if [ "$HAD_PROFILE" = "true" ]; then
   [ -e "$PROFILE" ] || fail "$PROFILE is gone after the reinstall"
-  ok "$PROFILE survived the reinstall"
+  ok "$PROFILE is present after the reinstall"
 fi
 
 # ---------------------------------------------------------------------------------------------
 step "5: remove the desktop package"
 if [ "$MODE" = "deb" ]; then
-  out="$(nimbus start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the desktop nimbus start failed"; }
-  wait_for_exe "$DESKTOP_GATEWAY" || { show "nimbus start" "$out"; fail "no process runs $DESKTOP_GATEWAY after nimbus start"; }
-  ok "nimbus start runs the desktop gateway ($(pids_of_exe "$DESKTOP_GATEWAY" | tr '\n' ' '))"
+  # Step 4's gateway, still running from the replaced (deleted) binary.
   out="$($SUDO apt-get remove -y nimbus 2>&1 </dev/null)" || { show "remove" "$out"; fail "removing nimbus failed"; }
 else
   out="$($SUDO dnf remove -y nimbus 2>&1 </dev/null)" || { show "remove" "$out"; fail "removing nimbus failed"; }
@@ -368,7 +396,7 @@ ok "the data sentinel survived"
 if [ "$MODE" = "deb" ]; then
   left="$(pids_of_exe "$DESKTOP_GATEWAY")"
   [ -z "$left" ] || fail "the desktop gateway still runs after removing nimbus (pids $left)"
-  grep -qF 'Stopped ' <<<"$out" || fail "removing nimbus did not report stopping the gateway"
+  grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"$out" || fail "removing nimbus did not report stopping the $GATEWAY_N desktop gateway process(es)"
   ok "the desktop gateway was stopped"
   if [ "$HAD_PROFILE" = "true" ]; then
     [ ! -e "$PROFILE" ] || fail "$PROFILE is still there after removing nimbus"

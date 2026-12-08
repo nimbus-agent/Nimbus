@@ -187,7 +187,47 @@ describe("linux-upgrade-smoke.sh, statically", () => {
       '"A newer Nimbus (99.0.0) is installed. This package is ${REFUSAL_V};"',
     );
     expect(packaging).toContain("Stopped $nimbus_n running Nimbus process(es) from $nimbus_exe.");
-    expect(scriptText).toContain("grep -qF 'Stopped '");
+    // The stop lines are matched whole, with the count recorded when each gateway started.
+    expect(scriptText).toContain(
+      'grep -qxF "Stopped $HEADLESS_N running Nimbus process(es) from $HEADLESS_GATEWAY." <<<"$install_out"',
+    );
+    expect(scriptText).toContain(
+      'grep -qxF "Stopped $GATEWAY_N running Nimbus process(es) from $DESKTOP_GATEWAY." <<<"$out"',
+    );
+  });
+
+  test("step 4 reinstalls under a running desktop gateway, which must survive it", () => {
+    const step4 = scriptText.slice(scriptText.indexOf('step "4:'), scriptText.indexOf('step "5:'));
+    const start = step4.indexOf("nimbus start --no-wizard");
+    const pids = step4.indexOf('GATEWAY_PIDS="$(pids_of_exe "$DESKTOP_GATEWAY")"');
+    const reinstall = step4.indexOf('$SUDO apt-get install --reinstall -y "$DESKTOP"');
+    expect(start).toBeGreaterThan(0);
+    expect(pids).toBeGreaterThan(start);
+    expect(reinstall).toBeGreaterThan(pids);
+    expect(step4).toContain('$SUDO dnf reinstall -y "$DESKTOP"');
+    expect(step4).toContain(
+      'if grep -qF \'Stopped \' <<<"$out"; then fail "the reinstall stopped a Nimbus process"; fi',
+    );
+    expect(step4).toContain('pid_runs_exe "$pid" "$DESKTOP_GATEWAY" || fail');
+    expect(step4.indexOf('pid_runs_exe "$pid"')).toBeGreaterThan(reinstall);
+    // Step 5 removes with step 4's gateway still running; it starts none of its own.
+    const step5 = scriptText.slice(scriptText.indexOf('step "5:'), scriptText.indexOf('step "6:'));
+    expect(step5).not.toContain("nimbus start");
+  });
+
+  test("a running process counts by its exe, live or deleted", () => {
+    expect(scriptText).toContain(
+      'pid_runs_exe() {\n  local target\n  target="$(readlink "/proc/$1/exe" 2>/dev/null)" || return 1\n  [ "$target" = "$2" ] || [ "$target" = "$2 (deleted)" ]\n}',
+    );
+  });
+
+  test("an unreadable headless version fails the preconditions", () => {
+    expect(scriptText).toContain(
+      'h="$(dpkg-deb -f "$HEADLESS" Version)" || fail "cannot read the headless package\'s version"',
+    );
+    expect(scriptText).toContain(
+      'h="$(rpm -qp --qf \'%{VERSION}\' "$HEADLESS" 2>/dev/null)" || fail "cannot read the headless package\'s version"',
+    );
   });
 
   test("stays under the 500-line limit", () => {
@@ -259,6 +299,8 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
       "scripts/desktop/stage-desktop-sidecars.ts",
       "scripts/desktop/linux-packaging.ts",
       "scripts/desktop/linux-upgrade-smoke.sh",
+      "scripts/desktop/linux-package-checks.sh",
+      "scripts/ci/run-with-optional-dbus.sh",
       "scripts/package-linux-installers.ts",
       "scripts/release/rpm-spec.ts",
       "packages/cli/src/commands/doctor-bwrap.ts",
@@ -320,36 +362,19 @@ describe("desktop-linux-upgrade-smoke.yml", () => {
     expect(steps[deb]?.run).toContain(
       `bash scripts/ci/run-with-optional-dbus.sh bash ${SMOKE_RUN} deb`,
     );
-    expect(steps[deb]?.run).toContain("jq -r .version package.json");
+    expect(steps[deb]?.run).toContain("jq -er .version package.json");
   });
 
-  test("asserts the built packages' names, relations and channel markers before the smokes", () => {
-    const check = at("dpkg-deb -f");
+  test("checks the built packages with the script release-desktop.yml runs, before the smokes", () => {
+    const check = at("scripts/desktop/linux-package-checks.sh");
     expect(check).toBeGreaterThan(at("bunx tauri build"));
-    expect(check).toBeLessThan(at(`${SMOKE_RUN} deb`));
-    const run = steps[check]?.run ?? "";
-    for (const needle of [
-      "Package",
-      "Conflicts",
-      "Replaces",
-      "Provides",
-      "Depends",
-      "bubblewrap",
-      "rpm -qp --qf '%{NAME}'",
-      "rpm -qp --obsoletes",
-      "rpm -qp --conflicts",
-      "rpm -qp --provides",
-      "--appimage-extract",
-      '"appimage/squashfs-root:desktop"',
-      '"deb:apt"',
-      '"rpm:yum"',
-      "/usr/lib/Nimbus/nimbus-channel",
-    ]) {
-      expect(run).toContain(needle);
-    }
-    // Owner ruling 2026-12-08: the rpm declares no Obsoletes and no Conflicts on anything.
-    expect(run).toMatch(/want "rpm Obsoletes" "\$\(rpm -qp --obsoletes [^)]*\)" ""/);
-    expect(run).toMatch(/want "rpm Conflicts" "\$\(rpm -qp --conflicts [^)]*\)" ""/);
+    expect(check).toBeLessThan(at(`${SMOKE_RUN} fake-headless`));
+    expect(steps[check]?.run).toBe(
+      'bash scripts/desktop/linux-package-checks.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --overlay packages/ui/src-tauri/binaries/linux/packages.conf.json',
+    );
+    // No inline copy of the checks is left to drift.
+    expect(smoke.text).not.toContain("dpkg-deb -f");
+    expect(smoke.text).not.toContain("rpm -qp");
   });
 
   test("the rpm smoke runs in fedora:42 on workspace-relative packages, as a runner", () => {

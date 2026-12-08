@@ -354,31 +354,29 @@ describe("release-desktop.yml, Linux packages (Phase 9 slice 3c)", () => {
     expect(run).not.toContain("packages/ui/");
   });
 
-  test("the bundled-binaries check asserts each format's marker and the relations, post-3c only", () => {
+  test("the bundled-binaries check runs the shared package checks, post-3c only", () => {
     const run = all.find((s) => s.run?.includes('cmp "$bundled" "$staged"'))?.run ?? "";
     const guard = run.indexOf(`if ${MARKER_GUARD}; then`);
     expect(guard).toBeGreaterThan(0);
-    const guarded = run.slice(guard);
-    for (const needle of [
-      '"appimage/squashfs-root:desktop"',
-      '"deb:apt"',
-      '"rpm:yum"',
-      "/usr/lib/Nimbus/nimbus-channel",
-      "dpkg-deb -f",
-      "Conflicts",
-      "Replaces",
-      "Provides",
-      "bubblewrap",
-      "rpm -qp --obsoletes",
-      "rpm -qp --conflicts",
-      "rpm -qp --provides",
-    ]) {
-      expect(guarded).toContain(needle);
-    }
-    // Owner ruling 2026-12-08: the rpm declares no Obsoletes and no Conflicts on anything.
-    expect(guarded).toMatch(/want "rpm Obsoletes" "\$\(rpm -qp --obsoletes [^)]*\)" ""/);
-    expect(guarded).toMatch(/want "rpm Conflicts" "\$\(rpm -qp --conflicts [^)]*\)" ""/);
-    expect(run.indexOf("nimbus-channel")).toBeGreaterThan(guard);
+    const call =
+      'bash scripts/desktop/linux-package-checks.sh --bundle "$BUNDLE" --overlay "$STAGED/linux/packages.conf.json"';
+    expect(run.indexOf(call)).toBeGreaterThan(guard);
+    // The same script desktop-linux-upgrade-smoke.yml runs on every PR; no inline copy remains.
+    expect(run).not.toContain("dpkg-deb -f");
+    expect(run).not.toContain("rpm -qp");
+    expect(run).not.toContain("nimbus-channel");
+    const checks = readFileSync(
+      join(REPO_ROOT, "scripts", "desktop", "linux-package-checks.sh"),
+      "utf8",
+    );
+    expect(checks).toContain("/usr/lib/Nimbus/nimbus-channel");
+  });
+
+  test("a corrupt rpm payload fails loudly before the tolerated rpm2cpio exit", () => {
+    const run = all.find((s) => s.run?.includes('cmp "$bundled" "$staged"'))?.run ?? "";
+    const verify = run.indexOf('rpm -K --nosignature "${rpms[0]}"');
+    expect(verify).toBeGreaterThan(0);
+    expect(verify).toBeLessThan(run.indexOf('{ rpm2cpio "${rpms[0]}" || true; }'));
   });
 
   test("installs rpm and the session tools after an apt-get update", () => {
