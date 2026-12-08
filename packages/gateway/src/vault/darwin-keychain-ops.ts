@@ -24,6 +24,8 @@ export interface KeychainPrimitives {
   findItemRef(key: string): { status: number; itemRef: bigint };
   /** `true` only when the item's own keychain reports its unlock bit; `undefined` when unknown. */
   itemKeychainUnlocked(itemRef: bigint): boolean | undefined;
+  /** The same for the DEFAULT keychain, where `set()` adds the new value; `undefined` when unknown. */
+  defaultKeychainUnlocked(): boolean | undefined;
   /** `SecKeychainItemDelete`; returns its `OSStatus`. */
   deleteItem(itemRef: bigint): number;
   /** Releases an item ref; a no-op on `0n`. */
@@ -31,10 +33,12 @@ export interface KeychainPrimitives {
 }
 
 /**
- * Delete `key`'s keychain item, but only once its keychain is known to be unlocked (I64).
+ * Delete `key`'s keychain item, but only once BOTH its own keychain and the default keychain (the
+ * one `set()` adds the replacement to) are known to be unlocked (I64). Otherwise `set()` could
+ * delete the old value and then fail the add, losing the secret.
  *
  * `op` is the caller's operation: `set()` deletes first, so its refusal reads "store failed".
- * An unknown lock state is refused like a locked one. The ref is released exactly once.
+ * An unknown lock state is refused like a locked one. A non-zero ref is released exactly once.
  */
 export function deleteKeychainItemGuarded(
   p: KeychainPrimitives,
@@ -42,13 +46,19 @@ export function deleteKeychainItemGuarded(
   op: KeychainOp,
 ): void {
   const { status, itemRef } = p.findItemRef(key);
-  if (status === ERR_SEC_ITEM_NOT_FOUND) return;
+  if (status === ERR_SEC_ITEM_NOT_FOUND) {
+    if (itemRef !== 0n) p.release(itemRef);
+    return;
+  }
   if (status !== ERR_SEC_SUCCESS) {
     if (itemRef !== 0n) p.release(itemRef);
     throw new Error(describeKeychainFailure(op, status));
   }
   try {
     if (p.itemKeychainUnlocked(itemRef) !== true) {
+      throw new Error(describeKeychainFailure(op, ERR_SEC_INTERACTION_NOT_ALLOWED));
+    }
+    if (p.defaultKeychainUnlocked() !== true) {
       throw new Error(describeKeychainFailure(op, ERR_SEC_INTERACTION_NOT_ALLOWED));
     }
     const delStatus = p.deleteItem(itemRef);

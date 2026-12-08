@@ -83,6 +83,11 @@ const security = dlopen(SECURITY_FRAMEWORK_PATH, {
     args: [FFIType.pointer, FFIType.pointer],
     returns: FFIType.int32_t,
   },
+  /** The default keychain, where an add with a null keychain lands; the copy must be released. */
+  SecKeychainCopyDefault: {
+    args: [FFIType.pointer],
+    returns: FFIType.int32_t,
+  },
   /** A keychain's status bits (`SecKeychainStatus`, a UInt32). */
   SecKeychainGetStatus: {
     args: [FFIType.pointer, FFIType.pointer],
@@ -160,19 +165,15 @@ function keychainFindItemRef(key: string): { status: number; itemRef: bigint } {
 }
 
 /**
- * Whether the item's OWN keychain reports `kSecUnlockStateStatus` (bit 1; the probe saw 2 locked,
- * 7 unlocked). `undefined` when unknown: a zero ref, a failed call or a throw.
+ * Whether the keychain `copy` writes a ref for reports `kSecUnlockStateStatus` (bit 1; the probe
+ * saw 2 locked, 7 unlocked). `undefined` when unknown: a failed call, a zero ref or a throw. The
+ * copied keychain ref is released in `finally`.
  */
-function keychainItemUnlocked(itemRef: bigint): boolean | undefined {
-  if (itemRef === 0n) return undefined;
+function unlockBitOfCopiedKeychain(copy: (out: Buffer) => number): boolean | undefined {
   const keychainBuf = Buffer.alloc(8);
   let keychainRef = 0n;
   try {
-    const copied = security.symbols.SecKeychainItemCopyKeychain(
-      addressAsPointer(itemRef),
-      ptr(keychainBuf),
-    );
-    if (copied !== ERR_SEC_SUCCESS) return undefined;
+    if (copy(keychainBuf) !== ERR_SEC_SUCCESS) return undefined;
     keychainRef = keychainBuf.readBigUInt64LE(0);
     if (keychainRef === 0n) return undefined;
     const statusBuf = Buffer.alloc(4);
@@ -196,6 +197,19 @@ function keychainItemUnlocked(itemRef: bigint): boolean | undefined {
   }
 }
 
+/** Whether the item's OWN keychain is unlocked; `undefined` for a zero ref or when unknown. */
+function keychainItemUnlocked(itemRef: bigint): boolean | undefined {
+  if (itemRef === 0n) return undefined;
+  return unlockBitOfCopiedKeychain((out) =>
+    security.symbols.SecKeychainItemCopyKeychain(addressAsPointer(itemRef), ptr(out)),
+  );
+}
+
+/** Whether the DEFAULT keychain (where `set()` adds) is unlocked; `undefined` when unknown. */
+function keychainDefaultUnlocked(): boolean | undefined {
+  return unlockBitOfCopiedKeychain((out) => security.symbols.SecKeychainCopyDefault(ptr(out)));
+}
+
 /** The ONLY `SecKeychainItemDelete` call: reached only through `deleteKeychainItemGuarded` (I64). */
 function keychainDeleteItem(itemRef: bigint): number {
   return security.symbols.SecKeychainItemDelete(addressAsPointer(itemRef));
@@ -215,6 +229,7 @@ function releaseKeychainRef(ref: bigint): void {
 export const DARWIN_KEYCHAIN_PRIMITIVES: KeychainPrimitives = {
   findItemRef: keychainFindItemRef,
   itemKeychainUnlocked: keychainItemUnlocked,
+  defaultKeychainUnlocked: keychainDefaultUnlocked,
   deleteItem: keychainDeleteItem,
   release: releaseKeychainRef,
 };
@@ -426,14 +441,12 @@ export class DarwinKeychainVault implements NimbusVault {
       validateVaultKeyOrThrow(key);
       const { status, passwordDataOutBuf, itemRefBuf } = this.keychainFindGenericPassword(key);
       if (status === ERR_SEC_SUCCESS) {
-        const pwdPtr = passwordDataOutBuf.readBigUInt64LE(0);
-        const itemRef = itemRefBuf.readBigUInt64LE(0);
-        try {
-          this.releaseFindGenericPasswordOutputs(pwdPtr, itemRef);
-        } catch (err) {
-          this.bestEffortReleaseFindGenericPasswordOutputs(pwdPtr, itemRef);
-          throw err;
-        }
+        // One best-effort pass frees each output at most once: nothing was read, so a failed
+        // free has nothing to protect, and a retry could free twice.
+        this.bestEffortReleaseFindGenericPasswordOutputs(
+          passwordDataOutBuf.readBigUInt64LE(0),
+          itemRefBuf.readBigUInt64LE(0),
+        );
         return "readable";
       }
       if (status === ERR_SEC_ITEM_NOT_FOUND) return "absent";

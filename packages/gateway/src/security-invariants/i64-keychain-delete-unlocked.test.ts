@@ -52,15 +52,28 @@ function functionBody(src: string, needle: string): string {
   return src.slice(open, matchClose(src, open, "{", "}"));
 }
 
-/** The I64 order pin: inside the guard's BODY, the lock check comes before `deleteItem(`. */
+/**
+ * The I64 order pin: inside the guard's BODY, the item's keychain check, then the default
+ * keychain check, then `deleteItem(`.
+ */
 function lockCheckPrecedesDelete(opsSrc: string): boolean {
   const body = functionBody(opsSrc, GUARD_NEEDLE);
   const check = body.indexOf("itemKeychainUnlocked(");
+  const defaultCheck = body.indexOf("defaultKeychainUnlocked(");
   const del = body.indexOf("deleteItem(");
-  return check > -1 && del > -1 && check < del;
+  return check > -1 && defaultCheck > check && del > defaultCheck;
 }
 
-function lockedFake(): { p: KeychainPrimitives; calls: string[] } {
+/** `body` with the calls `a` and `b` swapped. */
+function swapCalls(body: string, a: string, b: string): string {
+  const mark = "\u0000";
+  return body.replace(a, mark).replace(b, a).replace(mark, b);
+}
+
+function lockedFake(
+  item: boolean | undefined,
+  defaultKeychain: boolean | undefined,
+): { p: KeychainPrimitives; calls: string[] } {
   const calls: string[] = [];
   const p: KeychainPrimitives = {
     findItemRef: () => {
@@ -69,7 +82,11 @@ function lockedFake(): { p: KeychainPrimitives; calls: string[] } {
     },
     itemKeychainUnlocked: () => {
       calls.push("unlocked");
-      return false;
+      return item;
+    },
+    defaultKeychainUnlocked: () => {
+      calls.push("default");
+      return defaultKeychain;
     },
     deleteItem: () => {
       calls.push("delete");
@@ -84,11 +101,19 @@ function lockedFake(): { p: KeychainPrimitives; calls: string[] } {
 
 describe("I64 — a Vault item is never deleted while its keychain is locked", () => {
   test("a locked keychain refuses set's delete before SecKeychainItemDelete", () => {
-    const { p, calls } = lockedFake();
+    const { p, calls } = lockedFake(false, true);
     expect(() => deleteKeychainItemGuarded(p, "github.pat", "store")).toThrow(
       "Vault store failed (OSStatus -25308)",
     );
     expect(calls).not.toContain("delete");
+  });
+
+  test("a locked or unknown default (add target) keychain refuses the delete too", () => {
+    for (const d of [false, undefined]) {
+      const { p, calls } = lockedFake(true, d);
+      expect(() => deleteKeychainItemGuarded(p, "github.pat", "store")).toThrow("OSStatus -25308");
+      expect(calls).not.toContain("delete");
+    }
   });
 
   test("darwin.ts calls SecKeychainItemDelete exactly once, inside the guarded primitives", async () => {
@@ -109,12 +134,18 @@ describe("I64 — a Vault item is never deleted while its keychain is locked", (
     expect(src.match(/\bkeychainDeleteItem\b/g)?.length).toBe(2);
   });
 
-  test("the lock check reads the unlock bit of the item's own keychain", async () => {
+  test("the lock checks read the unlock bit of the item's own keychain and the default one", async () => {
     const src = stripComments(await read(DARWIN));
     const unlocked = functionBody(src, "function keychainItemUnlocked(");
     expect(unlocked).toContain("SecKeychainItemCopyKeychain(");
-    expect(unlocked).toContain("SecKeychainGetStatus(");
-    expect(unlocked).toMatch(/& 1\)/);
+    expect(unlocked).toContain("unlockBitOfCopiedKeychain(");
+    const dflt = functionBody(src, "function keychainDefaultUnlocked(");
+    expect(dflt).toContain("SecKeychainCopyDefault(");
+    expect(dflt).toContain("unlockBitOfCopiedKeychain(");
+    expect(src).toMatch(/defaultKeychainUnlocked: keychainDefaultUnlocked,/);
+    const bit = functionBody(src, "function unlockBitOfCopiedKeychain(");
+    expect(bit).toContain("SecKeychainGetStatus(");
+    expect(bit).toMatch(/& 1\)/);
   });
 
   test("darwin-keychain-ops checks the lock before deleteItem", async () => {
@@ -124,15 +155,21 @@ describe("I64 — a Vault item is never deleted while its keychain is locked", (
   });
 
   test("the order pin can fail", async () => {
-    // The REAL pin, run on a copy of the REAL guard body with the two calls swapped.
+    // The REAL pin, run on copies of the REAL guard body with two of its calls swapped.
     const src = stripComments(await read(OPS));
     const body = functionBody(src, GUARD_NEEDLE);
-    const swapped = body
-      .replace("p.itemKeychainUnlocked(itemRef)", "\u0000")
-      .replace("p.deleteItem(itemRef)", "p.itemKeychainUnlocked(itemRef)")
-      .replace("\u0000", "p.deleteItem(itemRef)");
-    expect(swapped).not.toBe(body);
-    expect(lockCheckPrecedesDelete(src.replace(body, swapped))).toBe(false);
+    const item = "p.itemKeychainUnlocked(itemRef)";
+    const dflt = "p.defaultKeychainUnlocked()";
+    const del = "p.deleteItem(itemRef)";
+    for (const [a, b] of [
+      [item, del],
+      [dflt, del],
+      [item, dflt],
+    ] as const) {
+      const swapped = swapCalls(body, a, b);
+      expect(swapped).not.toBe(body);
+      expect(lockCheckPrecedesDelete(src.replace(body, swapped))).toBe(false);
+    }
   });
 
   test("functionBody skips an inline object return type", () => {
@@ -154,13 +191,17 @@ describe("I64 — a Vault item is never deleted while its keychain is locked", (
 
   test("darwin.ts release is a no-op on 0n and the copied keychain ref is released in finally", async () => {
     const src = stripComments(await read(DARWIN));
-    const unlocked = functionBody(src, "function keychainItemUnlocked(");
-    expect(unlocked).toMatch(/finally\s*\{/);
-    expect(unlocked).toMatch(/CFRelease\(/);
+    // Both lock checks copy a keychain ref through the one helper, which releases it in finally.
+    const bit = functionBody(src, "function unlockBitOfCopiedKeychain(");
+    expect(bit).toMatch(/finally\s*\{/);
+    expect(bit).toMatch(/CFRelease\(/);
+    expect(src.match(/unlockBitOfCopiedKeychain\(/g)?.length).toBe(3);
     expect(functionBody(src, "function releaseKeychainRef(")).toMatch(/=== 0n/);
     const probe = functionBody(src, "probeReadable(");
-    expect(probe).toMatch(/releaseFindGenericPasswordOutputs\(/);
-    expect(probe).toMatch(/bestEffortReleaseFindGenericPasswordOutputs\(/);
+    // One unconditional best-effort release, so no release ever repeats.
+    expect(probe.match(/releaseFindGenericPasswordOutputs\(/gi)?.length).toBe(1);
+    expect(probe).toMatch(/this\.bestEffortReleaseFindGenericPasswordOutputs\(/);
+    expect(probe).not.toMatch(/\bcatch\b/);
     expect(src).not.toContain("freePasswordDataIfPresent");
     expect(src).not.toContain("bestEffortReleaseItemRef");
   });

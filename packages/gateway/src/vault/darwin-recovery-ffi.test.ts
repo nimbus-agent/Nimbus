@@ -28,7 +28,17 @@ describe("darwin keychain recovery primitives (read-only)", () => {
       const { DARWIN_KEYCHAIN_PRIMITIVES } = await import("./darwin.ts");
       expect(DARWIN_KEYCHAIN_PRIMITIVES.itemKeychainUnlocked(0n)).toBeUndefined();
       // release(0n) is a no-op: CFRelease(NULL) would crash the test process.
-      DARWIN_KEYCHAIN_PRIMITIVES.release(0n);
+      expect(() => DARWIN_KEYCHAIN_PRIMITIVES.release(0n)).not.toThrow();
+    },
+  );
+
+  it.skipIf(platform() !== "darwin")(
+    "the default keychain's lock state reads as a boolean (no item touched)",
+    async () => {
+      // Exercises SecKeychainCopyDefault + SecKeychainGetStatus for real. The value depends on the
+      // runner's keychain, so only its type is asserted.
+      const { DARWIN_KEYCHAIN_PRIMITIVES } = await import("./darwin.ts");
+      expect(typeof DARWIN_KEYCHAIN_PRIMITIVES.defaultKeychainUnlocked()).toBe("boolean");
     },
   );
 });

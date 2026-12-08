@@ -10,12 +10,16 @@ import {
   ERR_SEC_ITEM_NOT_FOUND,
 } from "./darwin-keychain-status.ts";
 
-type Call = "find" | "unlocked" | "delete" | "release";
+type Call = "find" | "unlocked" | "default" | "delete" | "release";
 
-/** Fake primitives that record each call; `unlocked: "throw"` makes the lock check throw. */
+/**
+ * Fake primitives that record each call; `unlocked: "throw"` makes the lock check throw.
+ * `defaultUnlocked` is the default (add target) keychain's state; it defaults to unlocked.
+ */
 function fake(o: {
   find: { status: number; itemRef: bigint };
   unlocked?: boolean | undefined | "throw";
+  defaultUnlocked?: boolean | undefined;
   del?: number;
 }): { p: KeychainPrimitives; calls: Call[]; released: bigint[] } {
   const calls: Call[] = [];
@@ -29,6 +33,10 @@ function fake(o: {
       calls.push("unlocked");
       if (o.unlocked === "throw") throw new Error("ffi boom");
       return o.unlocked;
+    },
+    defaultKeychainUnlocked: () => {
+      calls.push("default");
+      return "defaultUnlocked" in o ? o.defaultUnlocked : true;
     },
     deleteItem: () => {
       calls.push("delete");
@@ -52,10 +60,38 @@ describe("deleteKeychainItemGuarded", () => {
     expect(calls).toEqual(["find"]);
   });
 
+  test("absent item with a non-zero ref releases it, no lock check, no delete", () => {
+    const { p, calls, released } = fake({ find: { status: ERR_SEC_ITEM_NOT_FOUND, itemRef: 5n } });
+    deleteKeychainItemGuarded(p, "k", "store");
+    expect(calls).toEqual(["find", "release"]);
+    expect(released).toEqual([5n]);
+  });
+
+  test("a locked default keychain refuses with zero deletes", () => {
+    const { p, calls } = fake({ find: FOUND, unlocked: true, defaultUnlocked: false });
+    expect(() => deleteKeychainItemGuarded(p, "k", "store")).toThrow(
+      "Vault store failed (OSStatus -25308)",
+    );
+    expect(calls).toEqual(["find", "unlocked", "default", "release"]);
+  });
+
+  test("an unknown default keychain state refuses with zero deletes", () => {
+    const { p, calls } = fake({ find: FOUND, unlocked: true, defaultUnlocked: undefined });
+    expect(() => deleteKeychainItemGuarded(p, "k", "store")).toThrow("OSStatus -25308");
+    expect(count(calls, "delete")).toBe(0);
+    expect(count(calls, "release")).toBe(1);
+  });
+
+  test("a locked item keychain refuses before the default keychain is asked", () => {
+    const { p, calls } = fake({ find: FOUND, unlocked: false });
+    expect(() => deleteKeychainItemGuarded(p, "k", "store")).toThrow("OSStatus -25308");
+    expect(calls).toEqual(["find", "unlocked", "release"]);
+  });
+
   test("unlocked item is deleted once and released", () => {
     const { p, calls, released } = fake({ find: FOUND, unlocked: true });
     deleteKeychainItemGuarded(p, "k", "delete");
-    expect(calls).toEqual(["find", "unlocked", "delete", "release"]);
+    expect(calls).toEqual(["find", "unlocked", "default", "delete", "release"]);
     expect(released).toEqual([42n]);
   });
 
@@ -99,13 +135,19 @@ describe("deleteKeychainItemGuarded", () => {
     expect(() => deleteKeychainItemGuarded(p, "k", "delete")).toThrow(
       "Vault delete failed (OSStatus -25244)",
     );
-    expect(calls).toEqual(["find", "unlocked", "delete", "release"]);
+    expect(calls).toEqual(["find", "unlocked", "default", "delete", "release"]);
   });
 
   test("the ref is released exactly once on every path", () => {
-    const cases: Array<{ unlocked?: boolean | undefined; del?: number }> = [
+    const cases: Array<{
+      unlocked?: boolean | undefined;
+      defaultUnlocked?: boolean | undefined;
+      del?: number;
+    }> = [
       { unlocked: false },
       { unlocked: undefined },
+      { unlocked: true, defaultUnlocked: false },
+      { unlocked: true, defaultUnlocked: undefined },
       { unlocked: true, del: -25244 },
       { unlocked: true },
     ];
