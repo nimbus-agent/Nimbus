@@ -162,3 +162,61 @@ describe("health reads and housekeeping", () => {
     expect(getConnectorHealthHistory(db, "svc")).toHaveLength(1);
   });
 });
+
+describe("transitionHealth: unauthenticated with a detail (Vault recovery, M4)", () => {
+  function seenEvents(): Array<Record<string, unknown>> {
+    const seen: Array<Record<string, unknown>> = [];
+    setGatewayEventBroadcast((_method, params) => seen.push(params as Record<string, unknown>));
+    return seen;
+  }
+
+  test("unauthenticated with detail sets lastError to the detail", () => {
+    const db = fresh();
+    const snap = transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    expect(snap.state).toBe("unauthenticated");
+    expect(snap.lastError).toBe("D");
+    expect(getConnectorHealthHistory(db, "gh")[0]?.reason).toBe(
+      "unauthenticated (credential unreadable)",
+    );
+  });
+
+  test("unauthenticated without detail keeps the 401 text", () => {
+    const db = fresh();
+    const snap = transitionHealth(db, "gh", { type: "unauthenticated" });
+    expect(snap.state).toBe("unauthenticated");
+    expect(snap.lastError).toBe("HTTP 401/403 — token expired or revoked");
+    expect(getConnectorHealthHistory(db, "gh")[0]?.reason).toBe("unauthenticated (401/403)");
+  });
+
+  test("unauthenticated with detail from a configured = 0 row reads unauthenticated", () => {
+    const db = fresh();
+    expect(transitionHealth(db, "gh", { type: "not_configured" }).state).toBe("not_configured");
+    const snap = transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    expect(snap.state).toBe("unauthenticated");
+    expect(snap.lastError).toBe("D");
+  });
+
+  test("an ordinary 401 on a configured = 0 row leaves the configured flag alone (P9)", () => {
+    const db = fresh();
+    transitionHealth(db, "gh", { type: "not_configured" });
+    const snap = transitionHealth(db, "gh", { type: "unauthenticated" });
+    expect(snap.state).toBe("not_configured");
+    const row = db
+      .query<{ configured: number }, [string]>(
+        "SELECT configured FROM sync_state WHERE connector_id = ?",
+      )
+      .get("gh");
+    expect(row?.configured).toBe(0);
+  });
+
+  test("the health-changed event carries the detail as degradationReason", () => {
+    const db = fresh();
+    const seen = seenEvents();
+    transitionHealth(db, "gh", { type: "unauthenticated", detail: "D" });
+    transitionHealth(db, "other", { type: "unauthenticated" });
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.["degradationReason"]).toBe("D");
+    expect(seen[0]?.["reason"]).toBe("unauthenticated (credential unreadable)");
+    expect(seen[1]?.["degradationReason"]).toBe("unauthenticated (401/403)");
+  });
+});

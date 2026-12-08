@@ -189,7 +189,6 @@ import {
 import type { TribalBoot } from "../tribal/tribal-boot.ts";
 import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
-import { createNimbusVault } from "../vault/factory.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
 import {
@@ -257,6 +256,7 @@ import {
   maybeStartAutoUpdateRuntime,
   wireUpdaterIntoIpc,
 } from "./assemble/updater-boot.ts";
+import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
 import { ensurePlatformDirectories } from "./dirs.ts";
@@ -320,21 +320,20 @@ export async function assemblePlatformServices(
   );
   // A skipped pack is never fatal, but it is reported: here, in `diag.snapshot`, and in `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
-  const vault = customVault ?? (await createNimbusVault(paths));
-  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes
-  // the helper via `--check-caps` (creating, then deleting, a throwaway
-  // `nimbus-ext-probe-<pid>-<tick>` AppContainer profile) — BEFORE `reapAppContainersAtBoot` runs
-  // below. So if that probe's own delete ever fails and leaves its profile behind, the reaper that
-  // runs right after on this same boot is what cleans it up, not a later restart.
+  const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
+  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes the
+  // helper via `--check-caps` (creating, then deleting, a throwaway `nimbus-ext-probe-<pid>-<tick>`
+  // AppContainer profile) BEFORE `reapAppContainersAtBoot` below. If that probe's delete fails, the
+  // reaper right after on this same boot cleans the profile up, not a later restart.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops);
-  // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
-  // covering marker `proveWindow` reports `indeterminate` rather than a false zero, so this append
-  // is what makes a clean window provable. Safe here: openGatewaySqlite ran LocalIndex.ensureSchema,
-  // so egress_ledger (V44) exists. Non-fatal on failure (see `appendBootMarkerOrWarn`) — a corrupted
-  // or locked ledger degrades proofs to `indeterminate`, it does not stop the gateway from booting.
+  // I29: record what THIS binary observes before anything can emit egress. Without a covering
+  // marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema made V44);
+  // non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, it never stops boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
+  // Before the first Vault read (LLM registry, policy anchor): macOS Vault recovery; never throws.
+  await sweepUnreadableVaultKeysOrWarn({ vault, ledger: vaultLedger, db, logger: syncLogger });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
   // ones whose extension is gone, or they accumulate across every install/uninstall cycle. Deleting
   // a profile does not remove the ACEs its SID holds, so the reap is followed by a sweep of the
@@ -393,12 +392,11 @@ export async function assemblePlatformServices(
   // A2: resolve the persona ONCE at boot, discarding the result, purely so an unrecognised
   // `[persona]` value is reported. This is the ONLY site that passes a logger.
   //
-  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona
-  // per invocation and both deliberately pass NO logger, because warning on every turn and
-  // every brief would be noise. Without this line the warn-once path in `config/persona.ts`
-  // is never reached in production — the loader would be `OrWarn` in name only, and a user
-  // with `tone = "tree"` would get silent neutral behaviour, which is the exact failure the
-  // design review raised (Q2).
+  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per
+  // invocation and deliberately pass NO logger (warning on every turn and brief would be noise).
+  // Without this line the warn-once path in `config/persona.ts` is never reached in production: the
+  // loader would be `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour,
+  // the exact failure the design review raised (Q2).
   resolvePersona(paths.configDir, syncLogger);
   const sessionToml = loadNimbusSessionFromConfigDir(paths.configDir);
   // `[llm] max_agent_depth` / `max_tool_calls_per_session` are LIVE from here on: resolved
@@ -568,6 +566,7 @@ export async function assemblePlatformServices(
   const syncContext: SyncRuntimeContext = {
     ...unboundSyncCapabilities(),
     vault,
+    vaultLedger,
     db,
     logger: syncLogger,
     rateLimiter,
@@ -858,6 +857,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     listenPath: paths.socketPath,
     vault,
+    vaultLedger,
     version: GATEWAY_VERSION,
     localIndex,
     dbPath,
