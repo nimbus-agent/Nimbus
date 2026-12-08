@@ -1,0 +1,57 @@
+import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
+import { classifyVaultKey, connectorsForVaultKeys } from "../vault/vault-key-classes.ts";
+import { REGENERATE_GROUP_LABEL } from "../vault/vault-recovery-messages.ts";
+
+export type { UnreadableVaultLedger };
+
+/**
+ * `diag.snapshot.vaultRecovery`: the Vault items this build could not read (macOS keychain items a
+ * different Nimbus build stored), already sorted into the remedies `nimbus doctor` prints (M5).
+ * The CLI reaches the gateway over IPC only and cannot classify keys itself, so every list doctor
+ * needs is computed here. Key NAMES and publisher ids only: no value is ever read for this.
+ */
+export interface VaultRecoveryDiag {
+  /** Owner- and reinstall-class keys, sorted. Gateway-own keys are regenerated, so never here. */
+  unreadableKeys: string[];
+  /** Connectors to sign in to again, sorted. */
+  connectors: string[];
+  /** Owner keys no connector reads: `nimbus vault set <key>`. */
+  reenterKeys: string[];
+  /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
+  reinstallPublishers: string[];
+  /** Labels of the gateway-own key groups regenerated this run. */
+  regenerated: string[];
+}
+
+export function buildVaultRecoveryDiag(
+  ledger: UnreadableVaultLedger | undefined,
+): VaultRecoveryDiag | undefined {
+  if (ledger === undefined) return undefined;
+  const ownerKeys: string[] = [];
+  const reinstallKeys: string[] = [];
+  const publishers = new Set<string>();
+  for (const key of ledger.keys()) {
+    const cls = classifyVaultKey(key);
+    if (cls.kind === "owner") ownerKeys.push(key);
+    if (cls.kind === "reinstall") {
+      reinstallKeys.push(key);
+      publishers.add(cls.publisherId);
+    }
+  }
+  const connectors = new Set([...connectorsForVaultKeys(ownerKeys), ...ledger.connectors()]);
+  return {
+    unreadableKeys: [...ownerKeys, ...reinstallKeys].sort(),
+    connectors: [...connectors].sort(),
+    reenterKeys: ownerKeys.filter((key) => connectorsForVaultKeys([key]).length === 0),
+    reinstallPublishers: [...publishers].sort(),
+    regenerated: ledger.regenerated().map((group) => REGENERATE_GROUP_LABEL[group]),
+  };
+}
+
+/** The `diag.snapshot` part: `{ vaultRecovery }`, or nothing when the gateway has no ledger. */
+export function vaultRecoverySnapshotPart(ledger: UnreadableVaultLedger | undefined): {
+  vaultRecovery?: VaultRecoveryDiag;
+} {
+  const diag = buildVaultRecoveryDiag(ledger);
+  return diag === undefined ? {} : { vaultRecovery: diag };
+}

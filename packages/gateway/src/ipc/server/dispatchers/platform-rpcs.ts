@@ -283,6 +283,8 @@ export async function tryDispatchDiagnosticsRpc(
       ...(ctx.options.fleetJobCheck === undefined
         ? {}
         : { fleetJobCheck: ctx.options.fleetJobCheck }),
+      // `diag.snapshot.vaultRecovery` for `nimbus doctor` (M5): key names only, never a value.
+      ...(ctx.options.vaultLedger === undefined ? {} : { vaultLedger: ctx.options.vaultLedger }),
     };
     const diagCtx =
       ctx.options.localIndex === undefined
