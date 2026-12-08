@@ -33,16 +33,34 @@ const LINUX_COMM_MAX = 15;
  */
 const GATEWAY_IMAGE_STEMS: readonly string[] = ["nimbus-gateway", "bun"];
 
-/** The last path segment of `image`, case kept. */
-function imageBase(image: string): string {
-  const trimmed = image.trim();
-  return trimmed.slice(Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\")) + 1);
+/**
+ * Case-insensitive key the way NTFS and APFS compare names: each character upper-cased on its
+ * own, and only when that yields a single character. A plain `toLowerCase()` folds U+212A (the
+ * Kelvin sign) into "k" and changes the length of others ("İ"), which those file systems do not.
+ */
+function foldCase(s: string): string {
+  let out = "";
+  for (const ch of s) {
+    const up = ch.toUpperCase();
+    out += up.length === ch.length && up.toLowerCase() === ch.toLowerCase() ? up : ch;
+  }
+  return out;
 }
 
-/** Windows and macOS: the base name lower-cased, a trailing `.exe` dropped. */
-function imageStem(image: string): string {
-  const base = imageBase(image).toLowerCase();
-  return base.endsWith(".exe") ? base.slice(0, -".exe".length) : base;
+/** Windows: the last segment after `\` or `/`, case-folded, a trailing `.exe` dropped. */
+function windowsStem(image: string): string {
+  const base = foldCase(image.slice(Math.max(image.lastIndexOf("/"), image.lastIndexOf("\\")) + 1));
+  return base.endsWith(".EXE") ? base.slice(0, -".EXE".length) : base;
+}
+
+/** macOS and Linux: the last segment after `/` (POSIX names may contain `\`), case kept. */
+function posixBase(image: string): string {
+  return image.slice(image.lastIndexOf("/") + 1);
+}
+
+/** Drops exactly one trailing `\n` (the line end `/proc/<pid>/comm` and `ps` add), nothing else. */
+function stripOneNewline(s: string): string {
+  return s.endsWith("\n") ? s.slice(0, -1) : s;
 }
 
 /**
@@ -57,40 +75,43 @@ export function linuxCommOf(name: string): string {
 /**
  * True when `image` (a bare name or a full path, as the platform's lookup reports it) is one of
  * the gateway's executables, or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that override
- * is set.
- * - Linux: `comm` is compared exactly (case-sensitive, any U+FFFD kept) with each accepted FULL
- *   base name (`.exe` kept) put through {@link linuxCommOf}. Linux names are case-sensitive and
- *   `comm` keeps the case.
- * - Windows and macOS: base names are compared case-insensitively with a trailing `.exe` ignored
- *   (NTFS and the default APFS volume are case-insensitive; macOS `ps` reports the full path).
+ * is set. The observed name is never trimmed, re-cased or split beyond what each platform's
+ * lookup itself reports.
+ * - Linux: `comm` (already the kernel's base name) is compared RAW and exactly (case, whitespace,
+ *   `\` and any U+FFFD kept) with each accepted base name (split on `/` only, `.exe` kept) put
+ *   through {@link linuxCommOf}. Linux names are case-sensitive and `comm` keeps the case.
+ * - macOS: `ps` reports a POSIX path; its base name (split on `/` only) is compared
+ *   case-insensitively (the default APFS volume is case-insensitive), `.exe` kept.
+ * - Windows: base names (split on `\` and `/`) are compared case-insensitively with a trailing
+ *   `.exe` ignored, as NTFS and process image names are.
+ * The override is trimmed because `resolve-gateway-launch.ts` trims it before spawning it.
  */
 export function isNimbusGatewayImage(
   image: string,
   platform: NodeJS.Platform,
   overrideExecutable?: string,
 ): boolean {
-  const override = overrideExecutable?.trim();
-  const hasOverride = override !== undefined && override !== "";
+  const override = overrideExecutable?.trim() ?? "";
+  let observed: string;
+  let expected: (name: string) => string;
   if (platform === "linux") {
-    const comm = imageBase(image);
-    if (comm === "") {
-      return false;
-    }
-    const accepted = [...GATEWAY_IMAGE_STEMS];
-    if (hasOverride) {
-      accepted.push(imageBase(override));
-    }
-    return accepted.some((name) => name !== "" && linuxCommOf(name) === comm);
+    observed = image;
+    expected = (name) => linuxCommOf(posixBase(name));
+  } else if (platform === "win32") {
+    observed = windowsStem(image);
+    expected = windowsStem;
+  } else {
+    observed = foldCase(posixBase(image));
+    expected = (name) => foldCase(posixBase(name));
   }
-  const stem = imageStem(image);
-  if (stem === "") {
+  if (observed === "") {
     return false;
   }
-  const accepted = [...GATEWAY_IMAGE_STEMS];
-  if (hasOverride) {
-    accepted.push(imageStem(override));
-  }
-  return accepted.includes(stem);
+  const accepted = override === "" ? GATEWAY_IMAGE_STEMS : [...GATEWAY_IMAGE_STEMS, override];
+  return accepted.some((name) => {
+    const want = expected(name);
+    return want !== "" && want === observed;
+  });
 }
 
 /** Parses `tasklist /FI "PID eq <pid>" /FO CSV /NH`. A clean run with no matching row is `dead`. */
@@ -112,9 +133,12 @@ export function parseTasklistCsv(
   return { status: "dead" };
 }
 
-/** Parses `ps -p <pid> -o comm=`: exit 1 with no output means no such process. */
+/**
+ * Parses `ps -p <pid> -o comm=`: exit 1 with no output means no such process. Only the one
+ * trailing newline is dropped; a path's own whitespace is part of the name.
+ */
 export function parsePsComm(stdout: string, exitCode: number): ProcessImageLookup {
-  const image = stdout.trim();
+  const image = stripOneNewline(stdout);
   if (exitCode === 0 && image !== "") {
     return { status: "alive", image };
   }
@@ -183,7 +207,8 @@ export async function readLinuxComm(
   read: (path: string) => Promise<string> = (path) => readFile(path, "utf8"),
 ): Promise<ProcessImageLookup> {
   try {
-    const comm = (await read(join(procRoot, String(pid), "comm"))).trim();
+    // Only the kernel's line end goes: a name whose 15-byte cut ends in a space keeps it.
+    const comm = stripOneNewline(await read(join(procRoot, String(pid), "comm")));
     return comm === ""
       ? { status: "unknown", detail: "empty comm" }
       : { status: "alive", image: comm };

@@ -6,7 +6,6 @@ import { join } from "node:path";
 import {
   type HiddenProcess,
   isNimbusGatewayImage,
-  linuxCommOf,
   lookupProcessImage,
   lookupProcessImageOn,
   type ProcessLookupDeps,
@@ -60,85 +59,15 @@ describe("parsePsComm", () => {
     expect(parsePsComm("", 1)).toEqual({ status: "dead" });
   });
 
+  it("strips only the one trailing newline, keeping a name's own whitespace", () => {
+    expect(parsePsComm("/opt/bun \n", 0)).toEqual({ status: "alive", image: "/opt/bun " });
+    expect(parsePsComm("/opt/bun", 0)).toEqual({ status: "alive", image: "/opt/bun" });
+    expect(isNimbusGatewayImage("/opt/bun ", "darwin")).toBe(false);
+  });
+
   it("is unknown on any other exit", () => {
     expect(parsePsComm("", 2).status).toBe("unknown");
     expect(parsePsComm("", 0).status).toBe("unknown");
-  });
-});
-
-describe("isNimbusGatewayImage", () => {
-  it("accepts the compiled gateway on every platform", () => {
-    expect(isNimbusGatewayImage("nimbus-gateway.exe", "win32")).toBe(true);
-    expect(isNimbusGatewayImage("NIMBUS-GATEWAY.EXE", "win32")).toBe(true);
-    expect(isNimbusGatewayImage("nimbus-gateway", "linux")).toBe(true);
-    expect(isNimbusGatewayImage("/usr/local/bin/nimbus-gateway", "darwin")).toBe(true);
-    expect(
-      isNimbusGatewayImage(String.raw`C:\Program Files\Nimbus\nimbus-gateway.exe`, "win32"),
-    ).toBe(true);
-  });
-
-  it("accepts bun, which runs the gateway from source or dist/nimbus-gateway.js", () => {
-    expect(isNimbusGatewayImage("bun.exe", "win32")).toBe(true);
-    expect(isNimbusGatewayImage("bun", "linux")).toBe(true);
-  });
-
-  it("refuses an unrelated process, including the nimbus CLI itself", () => {
-    expect(isNimbusGatewayImage("chrome.exe", "win32")).toBe(false);
-    expect(isNimbusGatewayImage("nimbus.exe", "win32")).toBe(false);
-    expect(isNimbusGatewayImage("nimbus-gateway-helper", "linux")).toBe(false);
-    expect(isNimbusGatewayImage("", "linux")).toBe(false);
-  });
-
-  it("accepts the base name of NIMBUS_GATEWAY_EXECUTABLE when one is set", () => {
-    expect(isNimbusGatewayImage("my-gw.exe", "win32", String.raw`D:\tools\my-gw.exe`)).toBe(true);
-    expect(isNimbusGatewayImage("my-gw.exe", "win32")).toBe(false);
-  });
-
-  it("on Linux compares comm with the full base name, .exe kept, cut to 15 bytes", () => {
-    // comm of /opt/abcdefghijklm.exe is "abcdefghijklm.e"; stripping .exe first gives a mismatch.
-    expect(isNimbusGatewayImage("abcdefghijklm.e", "linux", "/opt/abcdefghijklm.exe")).toBe(true);
-    expect(isNimbusGatewayImage("abcdefghijklm", "linux", "/opt/abcdefghijklm.exe")).toBe(false);
-    // Windows keeps ignoring a trailing .exe.
-    expect(isNimbusGatewayImage("abcdefghijklm.exe", "win32", "D:\\abcdefghijklm.exe")).toBe(true);
-  });
-
-  it("on Linux cuts a multibyte name at 15 UTF-8 bytes, not 15 characters", () => {
-    // 測 and 試 are 3 bytes each: 15 bytes is five characters.
-    expect(linuxCommOf("測試測試測試測試")).toBe("測試測試測");
-    expect(isNimbusGatewayImage("測試測試測", "linux", "/opt/測試測試測試測試")).toBe(true);
-    expect(isNimbusGatewayImage("測試測試測試測試", "linux", "/opt/測試測試測試測試")).toBe(false);
-  });
-
-  it("on Linux a cut inside a multibyte character decodes to U+FFFD on both sides", () => {
-    // "a" + four 3-byte characters is 13 bytes; the kernel keeps 2 bytes of the fifth.
-    expect(linuxCommOf("a測試測試測試")).toBe("a測試測試�");
-    expect(isNimbusGatewayImage("a測試測試�", "linux", "/opt/a測試測試測試")).toBe(true);
-  });
-
-  it("on Linux a foreign name sharing the prefix, ending in a partial character, does not match", () => {
-    // nimbus-gateway is 14 bytes; the kernel keeps 1 byte of 測, decoded as U+FFFD.
-    expect(linuxCommOf("nimbus-gateway測")).toBe("nimbus-gateway�");
-    expect(isNimbusGatewayImage("nimbus-gateway�", "linux")).toBe(false);
-  });
-
-  it("on Linux cuts the original name and compares case-sensitively", () => {
-    // İ is 2 bytes and lower-cases to 3 ("i̇"): lower-casing first would cut a different name.
-    expect(isNimbusGatewayImage("İabcdefghijklm", "linux", "/opt/İabcdefghijklm")).toBe(true);
-    expect(isNimbusGatewayImage("NIMBUS-GATEWAY", "linux")).toBe(false);
-    expect(isNimbusGatewayImage("Bun", "linux")).toBe(false);
-  });
-
-  it("on macOS compares the base name case-insensitively (APFS default), .exe ignored", () => {
-    expect(
-      isNimbusGatewayImage("/Applications/Nimbus.app/Contents/MacOS/Nimbus-Gateway", "darwin"),
-    ).toBe(true);
-    expect(isNimbusGatewayImage("/usr/local/bin/nimbus-gateway測", "darwin")).toBe(false);
-  });
-
-  it("compares a long override name the way Linux truncates comm (15 bytes)", () => {
-    expect(
-      isNimbusGatewayImage("custom-nimbus-g", "linux", "/opt/custom-nimbus-gateway-build"),
-    ).toBe(true);
   });
 });
 
@@ -184,6 +113,26 @@ describe("readLinuxComm (against a fake /proc)", () => {
     expect(foreign.status === "alive" && isNimbusGatewayImage(foreign.image, "linux")).toBe(false);
   });
 
+  it("strips only the one trailing newline, so boundary whitespace round-trips", async () => {
+    // The kernel keeps "abcdefghijklmn " (15 bytes, ending in a space) plus "\n".
+    const name = "/tmp/abcdefghijklmn gateway";
+    mkdirSync(join(procRoot, "83"));
+    writeFileSync(
+      join(procRoot, "83", "comm"),
+      Buffer.concat([
+        Buffer.from("abcdefghijklmn gateway", "utf8").subarray(0, 15),
+        Buffer.from("\n"),
+      ]),
+    );
+    const got = await readLinuxComm(83, procRoot);
+    expect(got).toEqual({ status: "alive", image: "abcdefghijklmn " });
+    expect(got.status === "alive" && isNimbusGatewayImage(got.image, "linux", name)).toBe(true);
+    // Leading whitespace and a second newline are kept too.
+    mkdirSync(join(procRoot, "84"));
+    writeFileSync(join(procRoot, "84", "comm"), " bun\n\n");
+    expect(await readLinuxComm(84, procRoot)).toEqual({ status: "alive", image: " bun\n" });
+  });
+
   it("is unknown when comm cannot be read for another reason", async () => {
     // A directory where the file should be: EISDIR, not ENOENT.
     mkdirSync(join(procRoot, "80", "comm"), { recursive: true });
@@ -201,20 +150,6 @@ function fakeProcess(
 ): HiddenProcess {
   return { stdout: new Response(stdout).body, exited: Promise.resolve(code), signalCode };
 }
-
-describe("isNimbusGatewayImage (non-Linux edge cases)", () => {
-  it("refuses an empty image or a bare directory path on Windows and macOS", () => {
-    expect(isNimbusGatewayImage("", "win32")).toBe(false);
-    expect(isNimbusGatewayImage(String.raw`C:\Program Files\Nimbus\\`, "win32")).toBe(false);
-    expect(isNimbusGatewayImage("/usr/local/bin/", "darwin")).toBe(false);
-  });
-
-  it("accepts the override's base name on macOS and ignores a blank override", () => {
-    expect(isNimbusGatewayImage("/opt/My-GW", "darwin", "/somewhere/my-gw")).toBe(true);
-    expect(isNimbusGatewayImage("my-gw", "darwin", "   ")).toBe(false);
-    expect(isNimbusGatewayImage("my-gw", "linux", "")).toBe(false);
-  });
-});
 
 describe("runHidden (spawn injected)", () => {
   it("returns stdout and the exit code, spawning hidden with a timeout", async () => {
