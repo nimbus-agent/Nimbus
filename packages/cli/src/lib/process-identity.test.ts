@@ -5,11 +5,11 @@ import { join } from "node:path";
 
 import {
   isNimbusGatewayImage,
+  linuxCommOf,
   lookupProcessImage,
   parsePsComm,
   parseTasklistCsv,
   readLinuxComm,
-  truncateToCommBytes,
 } from "./process-identity.ts";
 
 describe("parseTasklistCsv", () => {
@@ -99,16 +99,35 @@ describe("isNimbusGatewayImage", () => {
 
   it("on Linux cuts a multibyte name at 15 UTF-8 bytes, not 15 characters", () => {
     // 測 and 試 are 3 bytes each: 15 bytes is five characters.
-    expect(truncateToCommBytes("測試測試測試測試")).toBe("測試測試測");
+    expect(linuxCommOf("測試測試測試測試")).toBe("測試測試測");
     expect(isNimbusGatewayImage("測試測試測", "linux", "/opt/測試測試測試測試")).toBe(true);
     expect(isNimbusGatewayImage("測試測試測試測試", "linux", "/opt/測試測試測試測試")).toBe(false);
   });
 
-  it("on Linux never ends the cut inside a multibyte character", () => {
-    // "a" + four 3-byte characters is 13 bytes; the fifth would end at byte 16.
-    expect(truncateToCommBytes("a測試測試測試")).toBe("a測試測試");
-    // The kernel's cut leaves 2 bytes of 測, which readLinuxComm decodes as U+FFFD.
-    expect(isNimbusGatewayImage("a測試測試\uFFFD", "linux", "/opt/a測試測試測試")).toBe(true);
+  it("on Linux a cut inside a multibyte character decodes to U+FFFD on both sides", () => {
+    // "a" + four 3-byte characters is 13 bytes; the kernel keeps 2 bytes of the fifth.
+    expect(linuxCommOf("a測試測試測試")).toBe("a測試測試�");
+    expect(isNimbusGatewayImage("a測試測試�", "linux", "/opt/a測試測試測試")).toBe(true);
+  });
+
+  it("on Linux a foreign name sharing the prefix, ending in a partial character, does not match", () => {
+    // nimbus-gateway is 14 bytes; the kernel keeps 1 byte of 測, decoded as U+FFFD.
+    expect(linuxCommOf("nimbus-gateway測")).toBe("nimbus-gateway�");
+    expect(isNimbusGatewayImage("nimbus-gateway�", "linux")).toBe(false);
+  });
+
+  it("on Linux cuts the original name and compares case-sensitively", () => {
+    // İ is 2 bytes and lower-cases to 3 ("i̇"): lower-casing first would cut a different name.
+    expect(isNimbusGatewayImage("İabcdefghijklm", "linux", "/opt/İabcdefghijklm")).toBe(true);
+    expect(isNimbusGatewayImage("NIMBUS-GATEWAY", "linux")).toBe(false);
+    expect(isNimbusGatewayImage("Bun", "linux")).toBe(false);
+  });
+
+  it("on macOS compares the base name case-insensitively (APFS default), .exe ignored", () => {
+    expect(
+      isNimbusGatewayImage("/Applications/Nimbus.app/Contents/MacOS/Nimbus-Gateway", "darwin"),
+    ).toBe(true);
+    expect(isNimbusGatewayImage("/usr/local/bin/nimbus-gateway測", "darwin")).toBe(false);
   });
 
   it("compares a long override name the way Linux truncates comm (15 bytes)", () => {
@@ -138,6 +157,26 @@ describe("readLinuxComm (against a fake /proc)", () => {
     mkdirSync(join(procRoot, "79"));
     writeFileSync(join(procRoot, "79", "comm"), "\n");
     expect((await readLinuxComm(79, procRoot)).status).toBe("unknown");
+  });
+
+  it("matches what the kernel keeps, decoded by readLinuxComm, for a multibyte override", async () => {
+    const cut = (name: string): Buffer => Buffer.from(name, "utf8").subarray(0, 15);
+    mkdirSync(join(procRoot, "81"));
+    writeFileSync(
+      join(procRoot, "81", "comm"),
+      Buffer.concat([cut("a測試測試測試"), Buffer.from("\n")]),
+    );
+    mkdirSync(join(procRoot, "82"));
+    writeFileSync(
+      join(procRoot, "82", "comm"),
+      Buffer.concat([cut("nimbus-gateway測"), Buffer.from("\n")]),
+    );
+    const own = await readLinuxComm(81, procRoot);
+    const foreign = await readLinuxComm(82, procRoot);
+    expect(
+      own.status === "alive" && isNimbusGatewayImage(own.image, "linux", "/opt/a測試測試測試"),
+    ).toBe(true);
+    expect(foreign.status === "alive" && isNimbusGatewayImage(foreign.image, "linux")).toBe(false);
   });
 
   it("is unknown when comm cannot be read for another reason", async () => {

@@ -33,45 +33,36 @@ const LINUX_COMM_MAX = 15;
  */
 const GATEWAY_IMAGE_STEMS: readonly string[] = ["nimbus-gateway", "bun"];
 
+/** The last path segment of `image`, case kept. */
 function imageBase(image: string): string {
   const parts = image.trim().split(/[\\/]/);
-  return (parts.at(-1) ?? "").toLowerCase();
+  return parts.at(-1) ?? "";
 }
 
+/** Windows and macOS: the base name lower-cased, a trailing `.exe` dropped. */
 function imageStem(image: string): string {
-  const base = imageBase(image);
+  const base = imageBase(image).toLowerCase();
   return base.endsWith(".exe") ? base.slice(0, -".exe".length) : base;
 }
 
 /**
- * The first {@link LINUX_COMM_MAX} UTF-8 BYTES of `name`, as the kernel keeps them in `comm`, but
- * never ending inside a multibyte character: a cut that splits one drops the partial character.
+ * What Linux keeps in `comm` for an executable named `name`, as `readLinuxComm` reads it: the
+ * ORIGINAL name's first {@link LINUX_COMM_MAX} UTF-8 bytes, decoded the same way (`utf8`), so a
+ * cut inside a multibyte character becomes U+FFFD here exactly as it does in the observed `comm`.
  */
-export function truncateToCommBytes(name: string): string {
-  let out = "";
-  let bytes = 0;
-  for (const ch of name) {
-    const len = Buffer.byteLength(ch, "utf8");
-    if (bytes + len > LINUX_COMM_MAX) break;
-    out += ch;
-    bytes += len;
-  }
-  return out;
-}
-
-/**
- * `comm` as `readLinuxComm` decodes it: a kernel cut inside a multibyte character leaves a partial
- * sequence that decodes to trailing U+FFFD; dropping those matches {@link truncateToCommBytes}.
- */
-function normaliseLinuxComm(comm: string): string {
-  return imageBase(comm).replace(/�+$/u, "");
+export function linuxCommOf(name: string): string {
+  return Buffer.from(name, "utf8").subarray(0, LINUX_COMM_MAX).toString("utf8");
 }
 
 /**
  * True when `image` (a bare name or a full path, as the platform's lookup reports it) is one of
  * the gateway's executables, or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that override
- * is set. Case-insensitive. On Windows and macOS a trailing `.exe` is ignored; on Linux `comm` is
- * compared against each FULL base name (`.exe` kept) cut to the 15 UTF-8 bytes `comm` keeps.
+ * is set.
+ * - Linux: `comm` is compared exactly (case-sensitive, any U+FFFD kept) with each accepted FULL
+ *   base name (`.exe` kept) put through {@link linuxCommOf}. Linux names are case-sensitive and
+ *   `comm` keeps the case.
+ * - Windows and macOS: base names are compared case-insensitively with a trailing `.exe` ignored
+ *   (NTFS and the default APFS volume are case-insensitive; macOS `ps` reports the full path).
  */
 export function isNimbusGatewayImage(
   image: string,
@@ -81,7 +72,7 @@ export function isNimbusGatewayImage(
   const override = overrideExecutable?.trim();
   const hasOverride = override !== undefined && override !== "";
   if (platform === "linux") {
-    const comm = normaliseLinuxComm(image);
+    const comm = imageBase(image);
     if (comm === "") {
       return false;
     }
@@ -89,7 +80,7 @@ export function isNimbusGatewayImage(
     if (hasOverride) {
       accepted.push(imageBase(override));
     }
-    return accepted.some((name) => name !== "" && truncateToCommBytes(name) === comm);
+    return accepted.some((name) => name !== "" && linuxCommOf(name) === comm);
   }
   const stem = imageStem(image);
   if (stem === "") {
