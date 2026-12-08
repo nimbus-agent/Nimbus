@@ -133,3 +133,26 @@ export type SharedOAuthProvider = "google" | "microsoft";
 export function sharedOAuthKey(provider: SharedOAuthProvider): `${SharedOAuthProvider}.oauth` {
   return `${provider}.oauth`;
 }
+
+/**
+ * Vault keys that more than one connector reads: the per-service OAuth keys, the shared
+ * `google.oauth` / `microsoft.oauth` pair, and `github.pat` (read by the GitHub Actions and
+ * billing syncs too). Lets a caller turn an unreadable key into every connector it affects
+ * without writing a connector key literal of its own (D11).
+ */
+function buildSharedCredentialServices(): Readonly<Record<string, readonly ConnectorServiceId[]>> {
+  const out: Record<string, readonly ConnectorServiceId[]> = {
+    [sharedOAuthKey("google")]: [...GOOGLE_SERVICES] as ConnectorServiceId[],
+    [sharedOAuthKey("microsoft")]: [...MICROSOFT_SERVICES] as ConnectorServiceId[],
+    "github.pat": ["github", "github_actions", "github_billing"],
+  };
+  for (const map of [GOOGLE_SERVICE_VAULT_KEYS, MICROSOFT_SERVICE_VAULT_KEYS]) {
+    for (const [service, key] of Object.entries(map)) {
+      if (key !== undefined) out[key] = [service as ConnectorServiceId];
+    }
+  }
+  return out;
+}
+
+export const SHARED_CREDENTIAL_SERVICES: Readonly<Record<string, readonly ConnectorServiceId[]>> =
+  buildSharedCredentialServices();

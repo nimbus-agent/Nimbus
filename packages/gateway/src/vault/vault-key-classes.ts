@@ -1,0 +1,93 @@
+import { CHATOPS_CHANNEL_SALT } from "../chatops/channel-salt.ts";
+import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
+import { SHARED_CREDENTIAL_SERVICES } from "../connectors/connector-vault.ts";
+import { RECOVERY_SEED_VAULT_KEY } from "../db/recovery-seed.ts";
+import {
+  PUBLISHER_KEY_FP_VAULT_PREFIX,
+  PUBLISHER_KEY_VAULT_PREFIX,
+} from "../extensions/publisher-keys.ts";
+import { FEDERATION_IDENTITY_VAULT_KEY } from "../federation/federation-identity.ts";
+import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-keypair.ts";
+import { SHARE_SIGNING_PRIVKEY, SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
+import {
+  TOOLGEN_SIGNING_KEY_PREFIX,
+  TOOLGEN_SIGNING_PRIVKEY,
+  TOOLGEN_SIGNING_PUBKEY,
+} from "../toolgen/toolgen-keypair.ts";
+import type { RegenerateGroup } from "./vault-recovery-messages.ts";
+
+export type VaultKeyClass =
+  | { kind: "regenerate"; group: RegenerateGroup }
+  | { kind: "owner" }
+  | { kind: "reinstall"; publisherId: string }
+  | { kind: "ephemeral" };
+
+/**
+ * The nine gateway-own keys Nimbus may regenerate when this build cannot read them. An EXACT
+ * map, never a prefix: a key the table does not name is the owner's and is never regenerated
+ * or deleted.
+ */
+const REGENERATE_KEYS: ReadonlyMap<string, RegenerateGroup> = new Map<string, RegenerateGroup>([
+  [POLICY_SIGNING_PRIVKEY, "policy"],
+  [POLICY_SIGNING_PUBKEY, "policy"],
+  [SHARE_SIGNING_PRIVKEY, "share"],
+  [SHARE_SIGNING_PUBKEY, "share"],
+  [TOOLGEN_SIGNING_PRIVKEY, "toolgen"],
+  [TOOLGEN_SIGNING_PUBKEY, "toolgen"],
+  [FEDERATION_IDENTITY_VAULT_KEY, "federation"],
+  [CHATOPS_CHANNEL_SALT, "chatops"],
+  [RECOVERY_SEED_VAULT_KEY, "backup"],
+]);
+
+/**
+ * Per-tool credentials are `toolgen.<toolId>.<host-slug>` (`toolCredentialKey`, which composes
+ * the key and exports no prefix of its own). The boot sweep deletes them, so they are
+ * ephemeral, except the signing keys under `TOOLGEN_SIGNING_KEY_PREFIX`.
+ */
+const TOOLGEN_CREDENTIAL_PREFIX = "toolgen.";
+
+function publisherIdAfter(rest: string): string | null {
+  const dot = rest.indexOf(".");
+  // Fingerprint form: `<fp>.<publisherId>`; the id is everything after the FIRST dot.
+  return dot > 0 && dot < rest.length - 1 ? rest.slice(dot + 1) : null;
+}
+
+export function classifyVaultKey(key: string): VaultKeyClass {
+  const group = REGENERATE_KEYS.get(key);
+  if (group !== undefined) return { kind: "regenerate", group };
+  // The fingerprint prefix is tested first; each prefix includes its trailing ".".
+  if (key.startsWith(PUBLISHER_KEY_FP_VAULT_PREFIX)) {
+    const id = publisherIdAfter(key.slice(PUBLISHER_KEY_FP_VAULT_PREFIX.length));
+    if (id !== null) return { kind: "reinstall", publisherId: id };
+  }
+  if (key.startsWith(PUBLISHER_KEY_VAULT_PREFIX)) {
+    const id = key.slice(PUBLISHER_KEY_VAULT_PREFIX.length);
+    if (id.length > 0) return { kind: "reinstall", publisherId: id };
+  }
+  if (key.startsWith(TOOLGEN_CREDENTIAL_PREFIX) && !key.startsWith(TOOLGEN_SIGNING_KEY_PREFIX)) {
+    return { kind: "ephemeral" };
+  }
+  return { kind: "owner" };
+}
+
+const MANIFEST_SERVICES_BY_KEY: ReadonlyMap<string, readonly string[]> = (() => {
+  const out = new Map<string, string[]>();
+  for (const [service, keys] of Object.entries(CONNECTOR_VAULT_SECRET_KEYS)) {
+    for (const key of keys as readonly string[]) {
+      out.set(key, [...(out.get(key) ?? []), service]);
+    }
+  }
+  return out;
+})();
+
+/** The connectors affected by a set of unreadable Vault keys. Sorted, de-duplicated. */
+export function connectorsForVaultKeys(keys: Iterable<string>): string[] {
+  const out = new Set<string>();
+  for (const key of keys) {
+    for (const s of MANIFEST_SERVICES_BY_KEY.get(key) ?? []) out.add(s);
+    if (Object.hasOwn(SHARED_CREDENTIAL_SERVICES, key)) {
+      for (const s of SHARED_CREDENTIAL_SERVICES[key] ?? []) out.add(s);
+    }
+  }
+  return [...out].sort();
+}
