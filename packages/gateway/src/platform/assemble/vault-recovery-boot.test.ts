@@ -310,7 +310,8 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     await b.run();
     expect(transitionsOf(b.db, "teams")).toBe(0);
     expect(b.ledger.keys()).toEqual(["teams.oauth"]);
-    expect(b.warn).toEqual([m2({ count: 1 })]);
+    // M2 still names the sign-in that replaces the unreadable key, as doctor does.
+    expect(b.warn).toEqual([m2({ count: 1, connectors: ["teams"] })]);
   });
 
   test("a team credential pin is read from the config dir", async () => {
@@ -369,7 +370,7 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     expect(b.warn[0]).toBe("vault: could not check connector teams: read exploded");
     expect(transitionsOf(b.db, "teams")).toBe(0);
     expect(getConnectorHealth(b.db, "github").state).toBe("unauthenticated");
-    expect(b.warn[1]).toBe(m2({ count: 2, connectors: GITHUB_IDS }));
+    expect(b.warn[1]).toBe(m2({ count: 2, connectors: [...GITHUB_IDS, "teams"] }));
   });
 });
 

@@ -197,11 +197,13 @@ async function recordAndAnnounce(
     // A health write failed: boot goes on, the keys stay ledgered, and M2 below still names them.
     d.logger.warn(`vault: could not mark the affected connectors: ${errorText(err)}`);
   }
+  // M2 names every connector whose sign-in replaces an unreadable key, as doctor does, even one
+  // left healthy above because it is configured another way: the key itself still needs it.
   d.logger.warn(
     unreadableBootNotice({
       count: unreadable.length,
       groups: [...groups],
-      connectors: [...parked.keys()],
+      connectors: connectorsForVaultKeys(ownerKeys),
       reenter,
       reinstallPublishers: [...publishers].sort(),
     }),
