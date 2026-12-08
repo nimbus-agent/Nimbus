@@ -27,7 +27,6 @@ fn facts() -> LinkFacts {
         receipt_version: None,
         headless_cli_version: None,
         pkg_payload_present: false,
-        script_extras_present: false,
         rc_markers: vec![(".zshrc", false)],
     }
 }
@@ -111,14 +110,58 @@ fn up_to_date_carries_the_leftover_cleanup() {
         plan_cli_link(&f),
         LinkPlan::UpToDate(cleanup(true, false, false))
     );
-    let f = LinkFacts {
-        script_extras_present: true,
-        ..current_links()
+    // Leftover script extras beside up-to-date links cannot be attributed to Nimbus (no
+    // ScriptBinary entry is left), so they are never removed, whatever else is cleaned.
+    for f in [
+        current_links(),
+        LinkFacts {
+            receipt_version: s("12.3.0"),
+            pkg_payload_present: true,
+            ..current_links()
+        },
+    ] {
+        let LinkPlan::UpToDate(c) = plan_cli_link(&f) else {
+            panic!("expected UpToDate");
+        };
+        assert!(!c.remove_script_extras);
+    }
+}
+
+#[test]
+fn script_extras_are_removed_only_beside_a_script_binary() {
+    let link = |f: &LinkFacts| match plan_cli_link(f) {
+        LinkPlan::Link(s) => s.cleanup.remove_script_extras,
+        other => panic!("expected Link, got {other:?}"),
     };
-    assert_eq!(
-        plan_cli_link(&f),
-        LinkPlan::UpToDate(cleanup(false, true, false))
-    );
+    // No ScriptBinary entry: a clean install, a .pkg install, a re-pointed link.
+    for f in [
+        facts(),
+        LinkFacts {
+            nimbus: EntryKind::PkgWrapper,
+            gateway: EntryKind::PkgWrapper,
+            pkg_payload_present: true,
+            ..facts()
+        },
+        LinkFacts {
+            nimbus: link_to(NEWER, true, None),
+            ..facts()
+        },
+    ] {
+        assert!(!link(&f));
+    }
+    // Either entry a ScriptBinary.
+    for f in [
+        LinkFacts {
+            nimbus: EntryKind::ScriptBinary,
+            ..facts()
+        },
+        LinkFacts {
+            gateway: EntryKind::ScriptBinary,
+            ..facts()
+        },
+    ] {
+        assert!(link(&f));
+    }
 }
 
 #[test]
@@ -287,7 +330,6 @@ fn link_steps() {
     let f = LinkFacts {
         gateway: link_to(APP, false, Some("12.4.0")),
         nimbus: EntryKind::ScriptBinary,
-        script_extras_present: true,
         ..facts()
     };
     assert_eq!(

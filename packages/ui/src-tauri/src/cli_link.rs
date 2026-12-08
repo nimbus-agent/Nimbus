@@ -246,16 +246,21 @@ pub struct LinkFacts {
     /// `<HOME>/.local/nimbus/bin/nimbus` exists (any kind). M5: only then, or beside a
     /// `PkgWrapper`, does the receipt's version count toward a refusal.
     pub pkg_payload_present: bool,
-    /// `<HOME>/.local/bin/vec0.dylib` or `libsqlite3.dylib` exists.
-    pub script_extras_present: bool,
     /// Each [`rc_targets`] entry, in order, with whether that file already [`has_marker`].
     pub rc_markers: Vec<(&'static str, bool)>,
 }
 
-/// Removal of what a headless install leaves behind (R-CLEANUP), run after the links.
+/// Removal of what a headless install leaves behind (R-CLEANUP), run after the links. Only
+/// files attributable to Nimbus are ever removed.
 #[derive(Debug, PartialEq, Eq, Clone, Default)]
 pub struct Cleanup {
+    /// `~/.local/nimbus/…` and `~/.local/bin/uninstall-nimbus`: the `.pkg`'s own paths, removed
+    /// beside a `PkgWrapper`, a receipt, or the payload itself.
     pub remove_pkg_payload: bool,
+    /// `~/.local/bin/{vec0,libsqlite3}.dylib`, removed only while a `ScriptBinary` entry
+    /// attributes them to install.sh. Bound: after a crash past both renames no `ScriptBinary`
+    /// is left, so those two files stay in `~/.local/bin` for good (harmless; nothing loads them
+    /// from there once the links point into the bundle).
     pub remove_script_extras: bool,
     pub forget_receipt: bool,
 }
@@ -301,7 +306,7 @@ pub fn plan_cli_link(f: &LinkFacts) -> LinkPlan {
     let receipt = f.receipt_version.is_some();
     let cleanup = Cleanup {
         remove_pkg_payload: pkg || receipt || f.pkg_payload_present,
-        remove_script_extras: script || f.script_extras_present,
+        remove_script_extras: script,
         forget_receipt: receipt,
     };
     if entries
