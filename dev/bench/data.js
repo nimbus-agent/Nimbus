@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796729872283,
+  "lastUpdate": 1796736017094,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d2ed49abb9d329749e8620b6af00c94fc3f42b65",
-          "message": "chore: release main (#1691)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>9.1.0</summary>\n\n##\n[9.1.0](https://github.com/nimbus-agent/Nimbus/compare/v9.0.0...v9.1.0)\n(2026-10-17)\n\n\n### Features\n\n* **extensions:** approved extensions run, sandboxed, under invariant\nI43 (S3 extension runtime PR 3)\n([#1689](https://github.com/nimbus-agent/Nimbus/issues/1689))\n([d54fba6](https://github.com/nimbus-agent/Nimbus/commit/d54fba65b7673fce82e45c585c02388a36b75bcc))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-17T19:13:30+03:00",
-          "tree_id": "7f192b11385cd254b1c2c5d33fc8f32c56825d4c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d2ed49abb9d329749e8620b6af00c94fc3f42b65"
-        },
-        "date": 1792254230789,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 256.69821569999806,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 257.9344592500041,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.20578935000268,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "88a93f82329becb8714fe0627f7fac7952fbb5ff",
+          "message": "feat(desktop): the Linux desktop packages upgrade over nimbus-headless (Phase 9 slice 3c) (#2345)\n\nPhase 9 slice 3c. This is the Linux row of D4 in the desktop\ndistribution spec: installing the desktop `.deb` or `.rpm` on a machine\nthat has `nimbus-headless` moves that user to the desktop app. It is\nLinux only. macOS is slice 3d; the AppImage `--cli` mode and the tarball\nlink are slice 3e.\n\n## What changed\n\n**Packages** (`scripts/desktop/linux-packaging.ts`, rendered into\n`packages/ui/src-tauri/binaries/linux/` by `stage-desktop-sidecars.ts`;\n`--verify` compares bytes):\n- The package is named `nimbus`. It installs the wrappers\n`/usr/local/bin/nimbus` and `nimbus-gateway`, which set\n`NIMBUS_SIDECAR_DIR=/usr/lib/Nimbus` and\n`NIMBUS_GATEWAY_EXECUTABLE=/usr/bin/nimbus-gateway`, unset\n`NIMBUS_DISTRIBUTION_CHANNEL`, and exec `/usr/bin/<name>`.\n- A test holds that environment equal to the supervisor's `cli_env` and\n`CLI_ENV_REMOVED` in `sidecar.rs`.\n- Each format carries its own channel marker at\n`/usr/lib/Nimbus/nimbus-channel`: deb `apt`, rpm `yum`, AppImage\n`desktop`. `nimbus update` therefore refuses to self-update and names\nthe package manager.\n- **deb** declares `Conflicts`/`Replaces: nimbus-headless (<= V)` and\n`Provides: nimbus-headless (= V)`, so `sudo apt install\n./Nimbus_<v>_amd64.deb` upgrades in one step.\n- `preinst` refuses an older desktop over a newer headless before\nanything changes.\n- The root `postinst` reinstalls the AppArmor bwrap profile, then stops\nthe old headless gateway: SIGTERM, 10 s of polls, then SIGKILL after\nre-checking the exe.\n- **rpm, by owner ruling (2026-12-08):** no Obsoletes, Conflicts or\nProvides for `nimbus-headless`.\n- Both packages own `/usr/local/bin/nimbus`, so a plain `dnf install` is\nrefused by the file conflict before any change.\n- The upgrade is `sudo dnf swap nimbus-headless\n./Nimbus-<v>-1.x86_64.rpm`.\n- Why: dnf5 erases an obsoleted package even when the new package's\n`%pre` refuses, so Obsoletes could not keep a newer headless safe.\n- **The stop** matches a pid only when `/proc/PID/root` is the host's\nroot and `/proc/PID/exe` is the exact Nimbus exe (live or `(deleted)`).\nSo a gateway in a container or chroot is never signalled. `prerm` and\n`%preun` stop the desktop only on remove (`$1 -eq 0` for rpm), never on\nupgrade.\n- **Uninstall** keeps the data and the per-user autostart file.\n\n**CI** (`desktop-linux-upgrade-smoke.yml`, plus the Linux leg of\n`release-desktop.yml`):\n- **One shared package check, `linux-package-checks.sh`.** Both\nworkflows call it, so every PR run exercises what a release relies on.\nIt checks:\n  - the markers;\n- the deb relations against the overlay, which gets the bubblewrap\n`Depends`;\n  - that the rpm has no relation;\n  - that the package Version equals the V in the overlay;\n  - `rpm -K` before unpacking.\n- **`linux-upgrade-smoke.sh`, run on a disposable runner or container\nonly** (guarded by `GITHUB_ACTIONS=true` plus `RUNNER_OS=Linux`). Six\nsteps:\n  1. A headless install with its gateway running.\n2. The upgrade (deb directly; rpm as a refused plain install, then `dnf\nswap`). The exact `Stopped 1 …` line, the marker, the wrapper on PATH,\nthe profile, and `nimbus doctor`'s forwarder line are all checked.\n3. A same-version reinstall under a running gateway (deb), which must\nstop nothing.\n  4. Removal, which keeps the data.\n  5. Refusal over a newer headless (99.0.0).\n  6. The rpm Fedora container mounts the workspace `:ro`.\n- **Release wiring.** In `release-desktop.yml`, a pre-3c tag rebuild\nskips the overlay, the checks and the smoke. The Windows smoke step\nkeeps its place.\n\n**Docs:** CHANGELOG, roadmap, architecture (including the staged\n`binaries/linux/` layout), CONTRIBUTING, `docs/install.md`,\n`install.mdx`, and the manual smoke section 1.5d.\n\n## Stated bounds\n- **Older rpm swapped over a newer headless.** An explicit `dnf swap` of\nan older desktop rpm over a newer headless is refused by `%pre`, but\ndnf5 still erases the headless package. The data stays; reinstall\n`nimbus-headless`. A plain install cannot reach this, only an explicit\nswap.\n- **A shared dnf repo never moves headless users to the desktop\npackage.** Every move is an explicit `dnf swap`, and slice 4's repo docs\nmust show it.\n- **Proven on deb only:** the running-gateway stop, the reinstall under\na running gateway, and the sandbox check. The rpm container has no\nsession bus or keyring. The rpm `$1` gating, and whether the profile\nsurvives a desktop-to-desktop upgrade, rest on source tests.\n- **Containers and chroots.** The container/chroot exclusion is pinned\nby source tests. The smoke proves only that host processes are still\nstopped.\n- **sudo on Fedora/RHEL.** `sudo`'s `secure_path` omits\n`/usr/local/bin`, so `sudo nimbus …` runs the bare `/usr/bin/nimbus`\nwithout the sidecar dir. The docs say not to use sudo with nimbus.\n- **No update path yet.** Until slice 4 publishes the packages to the\napt/dnf repos, the `apt upgrade` / `dnf upgrade` hints have nothing to\nupgrade to.\n- **rpm prerelease versions.** The rpm Version check assumes Tauri\nwrites a prerelease with `~`. Only release versions have been built.\n\n## For slice 4 (recorded, not done here)\n- `release.yml` also publishes the headless deb as `nimbus_amd64.deb`,\nwhile the desktop package is now named `nimbus`. Rename or document it\nbefore the repos carry both.\n- The release Linux leg now depends on the `fedora:42` image. Bump it\nbefore that image reaches end of life.\n\n## Verification\n- **Linux smoke:** green on the head (run 48063632995). Earlier green\nruns: 48046416560 (owner ruling), 48052528370 (fix round), 48056487669\n(docs).\n- **Local tests:** `bun test scripts/desktop/\nscripts/ci/release-desktop-workflow.test.ts` gives 180 pass, 4 skip\n(platform-gated), 0 fail.\n- **Shell checks:** shellcheck and `bash -n` are clean in\n`oven/bun:1.4`.\n- **Repo gates:** `audit:workflow-lint`, `audit:doc-refs`,\n`audit:status-drift`, `lint:markdown` and docs `astro check` are clean,\nand `preflight:fast` passes.\n- **Safety:** no package tool or rendered maintainer script ran on a\ndeveloper machine.\n- **Reviews:** every task had its own review. The whole-branch review\n(two Important findings: the container reach and the read-write mount)\nwas fixed and re-reviewed.\n\n## Core docs\nCHANGELOG, roadmap, architecture and CONTRIBUTING are updated.\n`SECURITY-INVARIANTS.md` is not touched: no invariant changes, and the\nmaintainer scripts are packaging, not a gateway door.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGpCJ5Jr3CnDM34Ygx\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Linux desktop apps are now available as Debian and RPM packages, with\nupgrade paths from the headless package.\n* Package installation preserves user data, provides desktop\ncommand-line tools, and handles required gateway and security-profile\nupdates.\n* Installers prevent replacing a newer headless version with an older\ndesktop package. Desktop packages can be removed through the system\npackage manager.\n* **Documentation**\n* Added Linux installation, upgrade, and removal guidance for\nDebian/Ubuntu and Fedora/RHEL systems.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-08T13:12:30Z",
+          "tree_id": "dda8c18ee58e4a0ab938e5c9ff3434bbeed9c0a6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/88a93f82329becb8714fe0627f7fac7952fbb5ff"
+        },
+        "date": 1796736012503,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.07030679999806,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 183.26676914999734,
             "unit": "ms"
           }
         ]
