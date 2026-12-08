@@ -1,50 +1,14 @@
-import { Database } from "bun:sqlite";
-import { dirname, join } from "node:path";
-import { applyWritablePragmas } from "../db/writable-pragmas.ts";
-import { dbRun } from "../db/write.ts";
-import { LocalIndex } from "../index/local-index.ts";
-import { readIndexedUserVersion, runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
-import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
-import { missingVecTables } from "../index/vec-tables-heal.ts";
 import { createHostActivity } from "../platform/host-activity.ts";
-import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { isAcceptableWorkerOrigin } from "../platform/worker-security.ts";
 import { createBatteryBackfillGate } from "./backfill-gate.ts";
 import { EmbeddingWorkerCore, type InitMsg } from "./embedding-worker-core.ts";
+import { setupDb } from "./embedding-worker-db.ts";
 import { createLocalEmbedder } from "./model.ts";
 import { SqliteEmbeddingPipeline } from "./pipeline.ts";
 
 function sendToMain(data: unknown): void {
   const w = globalThis as unknown as { postMessage?: (d: unknown) => void };
   w.postMessage?.(data);
-}
-
-function setupDb(dbPath: string): Database {
-  // A Worker is its own realm with its own `bun:sqlite`, so the main thread having installed a
-  // full SQLite proves nothing here — and THIS is the connection that writes vectors. Must run
-  // before the open below. No-op off darwin. See platform/sqlite-runtime.ts.
-  ensureFullSqlite();
-  // Named `db`, not `d`: D12's receiver pattern keys on the `db` suffix this repo uses for a
-  // `Database` handle, so a one-letter binding is a handle the rule cannot see. Same shape as
-  // `index/local-index.ts:279`, which routes the identical PRAGMA through `dbRun`.
-  const db = new Database(dbPath);
-  applyWritablePragmas(db);
-  const dir = dirname(dbPath);
-  runIndexedSchemaMigrations(db, LocalIndex.SCHEMA_VERSION, {
-    backupDir: join(dir, "backups"),
-    dbPath,
-  });
-  const userVersion = readIndexedUserVersion(db);
-  const vecLoaded = ensureSqliteVecForConnection(db, userVersion);
-  const missingVec = vecLoaded ? missingVecTables(db, userVersion) : [];
-  if (missingVec.length > 0) {
-    db.close();
-    throw new Error(
-      `sqlite-vec table(s) missing and could not be recreated: ${missingVec.join(", ")}`,
-    );
-  }
-  dbRun(db, "PRAGMA foreign_keys = ON");
-  return db;
 }
 
 const core = new EmbeddingWorkerCore({

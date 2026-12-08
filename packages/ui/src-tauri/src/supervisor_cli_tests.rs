@@ -105,6 +105,13 @@ fn failure_detail_prefers_the_last_output_line() {
     );
 }
 
+#[test]
+fn failure_detail_is_the_refusal_line() {
+    let refusal = "ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V9999, but this Nimbus supports up to V115. It was written by a newer Nimbus; install that version or newer. The index was not changed.";
+    let output = format!("Gateway pid 1 exited before binding x.\nLog: /l\n{refusal}\n");
+    assert_eq!(failure_detail(&output, "exit 1"), refusal);
+}
+
 /// A blocking shell command with no output, as `sidecar::cli_std_command` configures the CLI.
 fn std_shell(script: &str) -> std::process::Command {
     #[cfg(unix)]

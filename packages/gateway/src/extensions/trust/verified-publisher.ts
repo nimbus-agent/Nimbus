@@ -8,7 +8,7 @@
  */
 import type { Database } from "bun:sqlite";
 
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { BlockSubject } from "./trust-blocks.ts";
 import { isKeyRevoked } from "./trust-keys.ts";
 import { readCurrentVerification } from "./trust-store.ts";

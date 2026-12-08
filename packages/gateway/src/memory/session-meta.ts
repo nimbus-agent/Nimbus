@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 
 /**
  * Session titles and pins (Phase 8.5, schema V115). `session_meta` holds the owner's labels for a session

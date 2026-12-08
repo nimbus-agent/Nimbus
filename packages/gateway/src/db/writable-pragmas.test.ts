@@ -102,10 +102,11 @@ describe("production writable handles wire the pragmas", () => {
   // A unit test of the helper proves the helper works, not that anything calls
   // it. These are the three production sites that hold a WRITABLE handle on
   // nimbus.db; deleting a call here is exactly the regression #426 describes,
-  // and it would otherwise fail silently.
+  // and it would otherwise fail silently. The embedding worker's handle is
+  // opened in `embedding-worker-db.ts` (`setupDb`), not in the worker entry.
   const SITES = [
     "platform/assemble/index-boot.ts",
-    "embedding/embedding-worker.ts",
+    "embedding/embedding-worker-db.ts",
     "ipc/http-server.ts",
   ] as const;
 
@@ -118,6 +119,15 @@ describe("production writable handles wire the pragmas", () => {
       expect(src).toContain("applyWritablePragmas(");
     });
   }
+
+  test("the embedding worker opens its handle through setupDb, not a Database of its own", () => {
+    // `embedding-worker-db.ts` calling the pragmas proves nothing if the worker
+    // entry stops using it and opens its own `new Database(...)` instead.
+    const src = readFileSync(join(import.meta.dir, "..", "embedding/embedding-worker.ts"), "utf8");
+    expect(src).toContain('from "./embedding-worker-db.ts"');
+    expect(src).toContain("setupDb(");
+    expect(src).not.toContain("new Database(");
+  });
 });
 
 describe("throughput pragmas", () => {

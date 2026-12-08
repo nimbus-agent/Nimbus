@@ -9,7 +9,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 
 /** The migration that created `workflow_import`. */
 export const IMPORT_SCHEMA_VERSION = 101;

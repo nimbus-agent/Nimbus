@@ -135,13 +135,13 @@ export const PLATFORM_BRANCHING_ALLOWLIST: readonly PlatformFileEntry[] = [
     file: "packages/gateway/src/platform/sqlite-runtime.ts",
     gate: "Embedding",
     coGates: ["DB layer", "Perf"],
-    why: "installs a full SQLite on darwin so `loadExtension` (sqlite-vec) can work; branches on `process.platform` in its production deps binding only, so `installFullSqlite(deps)` is PURE over its arguments and every platform's branch is exercised on every runner (same shape as computer-use/cu-lanes/chromium-path.ts above). Reaches THREE gates through static imports: embedding/embedding-worker.ts (Embedding), db/query-guard-worker.ts + db/snapshot.ts (DB layer), and perf/perf-fixture.ts + perf/surfaces/* (Perf). All three are checked identically by rule 3, so demoting any of them is caught",
+    why: "installs a full SQLite on darwin so `loadExtension` (sqlite-vec) can work; branches on `process.platform` in its production deps binding only, so `installFullSqlite(deps)` is PURE over its arguments and every platform's branch is exercised on every runner (same shape as computer-use/cu-lanes/chromium-path.ts above). Reaches THREE gates through static imports: embedding/embedding-worker-db.ts (Embedding), db/query-guard-worker.ts + db/snapshot.ts (DB layer), and perf/perf-fixture.ts + perf/surfaces/* (Perf). All three are checked identically by rule 3, so demoting any of them is caught",
   },
   {
     file: "packages/gateway/src/index/sqlite-vec-load.ts",
     gate: "Embedding",
     coGates: ["DB layer"],
-    why: "per-OS native extension filename; reaches BOTH the Embedding and the DB layer gates through static imports — embedding/lazy-scheduler.ts (plus create-routing-runtime.ts and embedding-worker.ts) and index/migrations/runner.ts each import it, so it lands in both gates' coverage denominators. Both are now ENFORCED: rule 3 checks `gate` and every `coGates` entry identically, so demoting EITHER is caught (this previously rested on a comment alone)",
+    why: "per-OS native extension filename; reaches BOTH the Embedding and the DB layer gates through static imports — embedding/lazy-scheduler.ts (plus create-routing-runtime.ts and embedding-worker-db.ts) and index/migrations/runner.ts each import it, so it lands in both gates' coverage denominators. Both are now ENFORCED: rule 3 checks `gate` and every `coGates` entry identically, so demoting EITHER is caught (this previously rested on a comment alone)",
   },
 
   // ── Not covered by any coverage-threshold gate ────────────────────────────

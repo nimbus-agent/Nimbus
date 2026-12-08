@@ -42,6 +42,7 @@ The SQL constant is exported from the file and consumed by the migration step fu
 
 The runner in `packages/gateway/src/index/migrations/runner.ts`:
 
+- First refuses an index whose `user_version` is above the target (`IndexSchemaNewerError`, code `ERR_INDEX_SCHEMA_NEWER`, `index/migrations/schema-refusal.ts`) before writing anything, so a lower target now throws instead of being a no-op. `openGatewaySqlite` and the embedding worker's `setupDb` probe the file read-only first (`refuseNewerIndexFile`), before any write-capable open.
 - Applies each `INDEXED_SCHEMA_STEPS` entry in order via `applyIndexedSchemaStep`.
 - Wraps each step in **a single transaction**.
 - Builds a **fresh** database (`user_version` 0 and nothing but the `_schema_migrations` ledger) with `PRAGMA synchronous = OFF`, then restores the connection's own level and checkpoints a WAL file before returning; an upgrade keeps full durability. See `isFreshIndexDatabase` / `withRelaxedSyncForFreshBuild` in `packages/gateway/src/index/migrations/runner.ts`.
