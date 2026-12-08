@@ -4,7 +4,7 @@
 
 use std::os::unix::fs::symlink;
 
-use super::fake::{fake_home, plist, write_pkg_wrappers, FakeSystem, MACHO};
+use super::fake::{fake_home, plist, write_pkg_payload, write_pkg_wrappers, FakeSystem, MACHO};
 use super::test_util::TempDir;
 use super::*;
 use crate::cli_link::{path_block, plan_cli_link, EntryKind, LinkPlan, APP_BUNDLE_ID};
@@ -31,15 +31,6 @@ fn assert_linked(paths: &LinkPaths) {
         let tmp = paths.local_bin.join(format!(".{name}.nimbus-link"));
         assert!(std::fs::symlink_metadata(tmp).is_err(), "temp link left");
     }
-}
-
-fn write_pkg_payload(paths: &LinkPaths) {
-    let bin = paths.pkg_root.join("bin");
-    std::fs::create_dir_all(&bin).expect("io");
-    for f in ["nimbus", "nimbus-gateway", "vec0.dylib", "libsqlite3.dylib"] {
-        std::fs::write(bin.join(f), b"payload").expect("io");
-    }
-    std::fs::write(paths.local_bin.join("uninstall-nimbus"), b"#!/bin/sh\n").expect("io");
 }
 
 #[test]

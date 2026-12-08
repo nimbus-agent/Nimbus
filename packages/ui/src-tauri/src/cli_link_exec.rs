@@ -12,9 +12,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::cli_link::{
-    bundle_of_exe, classify_entry, followed_is_file, gateway_pids, has_marker, path_block,
-    probe_link_target, rc_targets, sibling_name, BundleInfo, Cleanup, EntryKind, EntryProbe,
-    LinkFacts, LinkSteps, LinkTarget, Location, LINK_NAMES, PKG_RECEIPT_ID, RC_CANDIDATES,
+    bundle_of_exe, classify_entry, followed_is_file, has_marker, path_block, probe_link_target,
+    rc_targets, sibling_name, BundleInfo, Cleanup, EntryKind, EntryProbe, LinkFacts, LinkSteps,
+    LinkTarget, Location, LINK_NAMES, PKG_RECEIPT_ID, RC_CANDIDATES,
 };
 
 #[path = "cli_link_real.rs"]
@@ -23,13 +23,14 @@ mod real;
 #[cfg_attr(not(test), allow(unused_imports))]
 pub use real::RealSystem;
 
+#[path = "cli_link_stop.rs"]
+mod stop;
+// Off unix only the tests call it (`execute` is a stub there).
+#[cfg_attr(not(test), allow(unused_imports))]
+pub use stop::stop_headless;
+
 /// How much of a regular file R-IDENTIFY reads.
 const HEAD_BYTES: u64 = 512;
-/// R-STOP's poll interval and the number of polls after each step.
-const POLL_INTERVAL: Duration = Duration::from_secs(1);
-const POLLS_AFTER_STOP: u32 = 10;
-const POLLS_AFTER_TERM: u32 = 10;
-const POLLS_AFTER_KILL: u32 = 5;
 /// The `.pkg` payload under `<pkg_root>/bin` (R-CLEANUP).
 const PKG_PAYLOAD_FILES: [&str; 4] = ["nimbus", "nimbus-gateway", "vec0.dylib", "libsqlite3.dylib"];
 /// The `.pkg` uninstaller in `<HOME>/.local/bin`.
@@ -219,85 +220,6 @@ fn rc_markers(home: &Path, shell: Option<&str>) -> Vec<(&'static str, bool)> {
         .collect()
 }
 
-/// The step-1 pids that a fresh `ps` still shows running one of `exes`.
-fn survivors(sys: &dyn LinkSystem, snapshot: &[u32], exes: &[PathBuf]) -> Result<Vec<u32>, String> {
-    let fresh = gateway_pids(&sys.processes()?, exes);
-    Ok(snapshot
-        .iter()
-        .copied()
-        .filter(|pid| fresh.iter().any(|(p, _)| p == pid))
-        .collect())
-}
-
-/// Up to `polls` checks, one interval apart; stops at the first that finds none.
-fn poll(
-    sys: &dyn LinkSystem,
-    snapshot: &[u32],
-    exes: &[PathBuf],
-    polls: u32,
-) -> Result<Vec<u32>, String> {
-    let mut last = Err("not polled".to_string());
-    for _ in 0..polls {
-        sys.sleep(POLL_INTERVAL);
-        last = survivors(sys, snapshot, exes);
-        if last.as_ref().is_ok_and(Vec::is_empty) {
-            break;
-        }
-    }
-    last
-}
-
-/// Signals every survivor; an error is logged and never ends the step (the final check decides).
-fn signal_all(sys: &dyn LinkSystem, pids: &[u32], sig: Sig) {
-    for &pid in pids {
-        if let Err(e) = sys.signal(pid, sig) {
-            sys.log(&format!(
-                "cli-link: signal {sig:?} to pid {pid} failed: {e}"
-            ));
-        }
-    }
-}
-
-/// R-STOP: stops every headless gateway running from one of `exes`. `Err` when one is still
-/// running after `nimbus stop`, TERM and KILL, or when `ps` cannot say.
-pub fn stop_headless(sys: &dyn LinkSystem, exes: &[PathBuf]) -> Result<(), String> {
-    let found = gateway_pids(&sys.processes()?, exes);
-    if found.is_empty() {
-        return Ok(());
-    }
-    let snapshot: Vec<u32> = found.iter().map(|(pid, _)| *pid).collect();
-    if let Err(e) = sys.bundled_stop() {
-        sys.log(&format!("cli-link: nimbus stop failed: {e}"));
-    }
-    let mut left = poll(sys, &snapshot, exes, POLLS_AFTER_STOP);
-    for (sig, polls) in [(Sig::Term, POLLS_AFTER_TERM), (Sig::Kill, POLLS_AFTER_KILL)] {
-        if left.as_ref().is_ok_and(Vec::is_empty) {
-            break;
-        }
-        // Only a fresh matching comm proves a pid is still ours: after a failed `ps` nothing is
-        // signalled (a recycled pid must never be), and the final check decides.
-        let targets = left.clone().unwrap_or_default();
-        signal_all(sys, &targets, sig);
-        left = poll(sys, &snapshot, exes, polls);
-    }
-    let left = left?;
-    if !left.is_empty() {
-        return Err(format!(
-            "the headless gateway is still running (pid {left:?}) after SIGKILL"
-        ));
-    }
-    for exe in exes {
-        let n = found.iter().filter(|(_, e)| e == exe).count();
-        if n > 0 {
-            sys.log(&format!(
-                "cli-link: Stopped {n} running Nimbus process(es) from {}.",
-                exe.display()
-            ));
-        }
-    }
-    Ok(())
-}
-
 /// Carries out a `Link` plan in order: stop, links, removals, receipt, PATH. Nothing is linked
 /// when the stop fails. The caller logs an `Err` as `cli-link: failed: <detail>`.
 #[cfg(unix)]
@@ -361,8 +283,8 @@ pub fn run_cleanup(sys: &dyn LinkSystem, paths: &LinkPaths, cleanup: &Cleanup) {
         }
         remove_known_file(sys, &paths.entry(PKG_UNINSTALLER));
         // `remove_dir` removes only an empty folder: a user's own file keeps both.
-        let _ = std::fs::remove_dir(&bin);
-        let _ = std::fs::remove_dir(&paths.pkg_root);
+        remove_empty_dir(sys, &bin);
+        remove_empty_dir(sys, &paths.pkg_root);
     }
     if cleanup.remove_script_extras {
         for f in SCRIPT_EXTRAS {
@@ -386,12 +308,18 @@ fn remove_known_file(sys: &dyn LinkSystem, path: &Path) {
             "cli-link: left {} alone: a folder",
             path.display()
         )),
-        Ok(_) => {
-            if let Err(e) = std::fs::remove_file(path) {
-                sys.log(&format!("cli-link: cannot remove {}: {e}", path.display()));
-            }
-        }
+        Ok(_) => match std::fs::remove_file(path) {
+            Ok(()) => sys.log(&format!("cli-link: removed {}", path.display())),
+            Err(e) => sys.log(&format!("cli-link: cannot remove {}: {e}", path.display())),
+        },
         Err(_) => {}
+    }
+}
+
+/// Removes `dir` only when it is empty (`remove_dir` refuses otherwise); logs a removal.
+fn remove_empty_dir(sys: &dyn LinkSystem, dir: &Path) {
+    if std::fs::remove_dir(dir).is_ok() {
+        sys.log(&format!("cli-link: removed {}", dir.display()));
     }
 }
 

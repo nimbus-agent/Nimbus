@@ -85,6 +85,10 @@ fn stop_escalates_term_then_kill_then_fails() {
     // 10 polls after `nimbus stop`, 10 after TERM, 5 after KILL, each one second apart.
     assert_eq!(sys.sleeps.get(), 25);
     assert!(!sys.logged("Stopped"), "{:?}", sys.logs.borrow());
+    for sig in ["Term", "Kill"] {
+        let sent = format!("cli-link: sent {sig} to pid {PID} ({})", exes[0].display());
+        assert!(sys.logged(&sent), "{:?}", sys.logs.borrow());
+    }
 }
 
 #[test]
@@ -102,6 +106,9 @@ fn stop_continues_after_nimbus_stop_fails() {
     assert_eq!(sys.signals(), vec![(PID, Sig::Term)]);
     assert!(sys.logged("stale gateway.json"), "{:?}", sys.logs.borrow());
     assert!(sys.logged("Stopped 1 running Nimbus process(es)"));
+    let sent = format!("cli-link: sent Term to pid {PID} ({})", exes[0].display());
+    assert!(sys.logged(&sent), "{:?}", sys.logs.borrow());
+    assert!(!sys.logged("cli-link: sent Kill"));
 }
 
 #[test]
@@ -129,6 +136,87 @@ fn stop_ignores_signal_errors_until_the_final_check() {
     assert_eq!(stop_headless(&sys, &exes), Ok(()));
     assert_eq!(sys.signals(), vec![(PID, Sig::Term), (PID, Sig::Kill)]);
     assert!(sys.logged("fake Term failure"), "{:?}", sys.logs.borrow());
+    assert!(
+        !sys.logged("cli-link: sent Term"),
+        "a failed signal is not logged as sent"
+    );
+    assert!(sys.logged("cli-link: sent Kill"));
+}
+
+/// `n` successful readings of `s`.
+fn oks(n: usize, s: &str) -> Vec<Result<String, String>> {
+    vec![Ok(s.to_string()); n]
+}
+
+fn ps_err() -> Result<String, String> {
+    Err("ps broke".to_string())
+}
+
+#[test]
+fn stop_continues_past_a_mid_window_ps_failure() {
+    let t = TempDir::new("stop-midfail");
+    let (_, exes) = exes(&t);
+    let m = matching(&exes[0]);
+    let sys = FakeSystem::with_ps(vec![Ok(m), ps_err(), Ok(String::new())]);
+    assert_eq!(stop_headless(&sys, &exes), Ok(()));
+    assert!(sys.signals().is_empty());
+}
+
+/// Minor 1: the stop window's LAST `ps` fails; `ps` is read again before TERM, so the signal is
+/// not skipped.
+#[test]
+fn stop_rereads_ps_before_signalling_after_a_failed_window_end() {
+    let t = TempDir::new("stop-reread");
+    let (_, exes) = exes(&t);
+    let m = matching(&exes[0]);
+    let mut q = oks(10, &m); // snapshot + 9 polls
+    q.push(ps_err()); // the 10th poll
+    q.push(Ok(m)); // the re-read
+    q.push(Ok(String::new())); // gone after TERM
+    let sys = FakeSystem::with_ps(q);
+    assert_eq!(stop_headless(&sys, &exes), Ok(()));
+    assert_eq!(sys.signals(), vec![(PID, Sig::Term)]);
+    assert_eq!(sys.ps_calls.get(), 13);
+}
+
+#[test]
+fn stop_fails_when_the_reread_before_term_fails_too() {
+    let t = TempDir::new("stop-reread-fail");
+    let (_, exes) = exes(&t);
+    let mut q = oks(10, &matching(&exes[0]));
+    q.push(ps_err()); // repeats: the re-read fails as well
+    let sys = FakeSystem::with_ps(q);
+    assert!(stop_headless(&sys, &exes).is_err());
+    assert!(sys.signals().is_empty());
+}
+
+/// A TERM window whose end and re-read both fail ends the step: no KILL ever follows a window
+/// that could not be read.
+#[test]
+fn stop_never_kills_after_an_unread_term_window() {
+    let t = TempDir::new("stop-no-kill");
+    let (_, exes) = exes(&t);
+    let mut q = oks(20, &matching(&exes[0])); // snapshot + 10 + 9 polls after TERM
+    q.push(ps_err());
+    let sys = FakeSystem::with_ps(q);
+    assert!(stop_headless(&sys, &exes).is_err());
+    assert_eq!(sys.signals(), vec![(PID, Sig::Term)]);
+}
+
+#[test]
+fn stop_fails_when_the_final_poll_fails() {
+    let t = TempDir::new("stop-final-fail");
+    let (_, exes) = exes(&t);
+    // snapshot + 10 + 10 + 4 readings that match, then the 5th poll after KILL fails.
+    let mut q = oks(25, &matching(&exes[0]));
+    q.push(ps_err());
+    let sys = FakeSystem::with_ps(q);
+    let run = stop_headless(&sys, &exes);
+    assert!(
+        run.as_ref().is_err_and(|e| e.contains("ps broke")),
+        "{run:?}"
+    );
+    assert_eq!(sys.signals(), vec![(PID, Sig::Term), (PID, Sig::Kill)]);
 }
 
 #[test]
@@ -266,6 +354,7 @@ fn exec_source_never_reaches_for_the_real_home() {
     let sources = [
         ("cli_link_exec.rs", include_str!("cli_link_exec.rs")),
         ("cli_link_real.rs", include_str!("cli_link_real.rs")),
+        ("cli_link_stop.rs", include_str!("cli_link_stop.rs")),
     ];
     let needles = [
         ["\"", "HO", "ME", "\""].concat(),

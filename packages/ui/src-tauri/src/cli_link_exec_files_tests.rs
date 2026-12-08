@@ -1,7 +1,7 @@
 //! `probe_entry`, `gather_facts`, `run_cleanup` and `write_path_blocks` on plain files in a temp
 //! home. No symlink is made, so these run on every OS.
 
-use super::fake::{fake_home, write_pkg_wrappers, FakeSystem, MACHO};
+use super::fake::{fake_home, write_pkg_payload, write_pkg_wrappers, FakeSystem, MACHO};
 use super::test_util::TempDir;
 use super::*;
 use crate::cli_link::path_block;
@@ -117,16 +117,6 @@ fn facts_classify_a_script_layout() {
     assert_eq!(sys.cli_asked.borrow().len(), 1);
 }
 
-fn write_pkg_payload(paths: &LinkPaths) {
-    let bin = paths.pkg_root.join("bin");
-    std::fs::create_dir_all(&bin).expect("io");
-    for f in ["nimbus", "nimbus-gateway", "vec0.dylib", "libsqlite3.dylib"] {
-        std::fs::write(bin.join(f), b"payload").expect("io");
-    }
-    std::fs::create_dir_all(&paths.local_bin).expect("io");
-    std::fs::write(paths.local_bin.join("uninstall-nimbus"), b"#!/bin/sh\n").expect("io");
-}
-
 fn cleanup(pkg: bool, script: bool, forget: bool) -> Cleanup {
     Cleanup {
         remove_pkg_payload: pkg,
@@ -143,6 +133,18 @@ fn cleanup_removes_the_pkg_payload_and_its_folders() {
     let sys = FakeSystem::new(&[]);
     run_cleanup(&sys, &paths, &cleanup(true, false, true));
     assert!(!paths.pkg_root.exists());
+    let bin = paths.pkg_root.join("bin");
+    let removed = [
+        bin.join("nimbus"),
+        bin.join("libsqlite3.dylib"),
+        paths.local_bin.join("uninstall-nimbus"),
+        bin.clone(),
+        paths.pkg_root.clone(),
+    ];
+    for r in removed {
+        let line = format!("cli-link: removed {}", r.display());
+        assert!(sys.logged(&line), "{line} in {:?}", sys.logs.borrow());
+    }
     assert!(!paths.local_bin.join("uninstall-nimbus").exists());
     assert_eq!(sys.forgets.get(), 1);
     assert!(sys.logged("cli-link: receipt dev.nimbus.headless forgotten"));
@@ -161,6 +163,13 @@ fn cleanup_keeps_a_users_file_and_a_folder_with_a_payload_name() {
     run_cleanup(&sys, &paths, &cleanup(true, false, false));
     assert_eq!(std::fs::read(bin.join("notes.txt")).expect("io"), b"mine");
     assert!(bin.join("vec0.dylib").join("inner").is_dir());
+    assert!(sys.logged(&format!(
+        "cli-link: removed {}",
+        bin.join("nimbus").display()
+    )));
+    let dir_line = format!("cli-link: removed {}", bin.display());
+    assert!(!sys.logs.borrow().contains(&dir_line));
+    assert!(sys.logged("alone: a folder"));
     assert!(!bin.join("nimbus").exists());
     assert_eq!(sys.forgets.get(), 0);
 }

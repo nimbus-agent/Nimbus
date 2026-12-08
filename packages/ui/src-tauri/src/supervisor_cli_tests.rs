@@ -180,14 +180,33 @@ fn output_runner_times_out() {
     #[cfg(windows)]
     cmd.args(["-n", "31", "127.0.0.1"]);
     let started = Instant::now();
+    #[cfg(unix)]
+    let name = "sleep";
+    #[cfg(windows)]
+    let name = "ping";
     let run = run_bounded_output_blocking(cmd, Duration::from_secs(1));
     assert!(started.elapsed() < Duration::from_secs(10), "{run:?}");
-    assert_eq!(run, Err("the CLI did not finish within 1 s".to_string()));
+    assert_eq!(run, Err(format!("{name} did not finish within 1 s")));
+}
+
+/// I1: the direct child exits at once, but a grandchild keeps the stdout pipe open past the
+/// grace. The output is incomplete, so the run is an `Err`, never `Ok((true, ""))`.
+#[cfg(unix)]
+#[test]
+fn output_runner_fails_when_the_output_stays_open() {
+    let started = Instant::now();
+    let run =
+        run_bounded_output_blocking(std_shell("sleep 4 & echo partial"), Duration::from_secs(30));
+    assert!(started.elapsed() < Duration::from_secs(4), "{run:?}");
+    assert_eq!(
+        run,
+        Err("sh exited but its output stayed open past 2 s".to_string())
+    );
 }
 
 #[test]
 fn output_runner_of_a_missing_program_fails() {
     let cmd = std::process::Command::new("nimbus-supervisor-test-no-such-program");
     let run = run_bounded_output_blocking(cmd, Duration::from_secs(5));
-    assert!(run.is_err_and(|d| d.starts_with("cannot run the CLI")));
+    assert!(run.is_err_and(|d| d.starts_with("cannot run nimbus-supervisor-test-no-such-program")));
 }

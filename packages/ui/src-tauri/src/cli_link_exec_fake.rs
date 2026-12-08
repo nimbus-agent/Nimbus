@@ -34,8 +34,8 @@ pub fn ps_line(pid: u32, comm: &Path) -> String {
 }
 
 pub struct FakeSystem {
-    /// `ps` outputs in order; the last one repeats.
-    pub ps: RefCell<VecDeque<String>>,
+    /// `ps` results in order; the last one repeats.
+    pub ps: RefCell<VecDeque<Result<String, String>>>,
     pub ps_calls: Cell<u32>,
     pub stop_result: Result<(), String>,
     pub stops: Cell<u32>,
@@ -52,9 +52,15 @@ pub struct FakeSystem {
 }
 
 impl FakeSystem {
+    /// `ps` always succeeds with these outputs.
     pub fn new(ps: &[String]) -> Self {
+        Self::with_ps(ps.iter().cloned().map(Ok).collect())
+    }
+
+    /// `ps` gives these results, failures included.
+    pub fn with_ps(ps: Vec<Result<String, String>>) -> Self {
         Self {
-            ps: RefCell::new(ps.iter().cloned().collect()),
+            ps: RefCell::new(ps.into_iter().collect()),
             ps_calls: Cell::new(0),
             stop_result: Ok(()),
             stops: Cell::new(0),
@@ -88,11 +94,12 @@ impl LinkSystem for FakeSystem {
     fn processes(&self) -> Result<String, String> {
         self.ps_calls.set(self.ps_calls.get() + 1);
         let mut q = self.ps.borrow_mut();
-        if q.len() > 1 {
-            Ok(q.pop_front().unwrap_or_default())
+        let next = if q.len() > 1 {
+            q.pop_front()
         } else {
-            Ok(q.front().cloned().unwrap_or_default())
-        }
+            q.front().cloned()
+        };
+        next.unwrap_or_else(|| Ok(String::new()))
     }
 
     fn signal(&self, pid: u32, sig: Sig) -> Result<(), String> {
@@ -151,4 +158,16 @@ pub fn write_pkg_wrappers(paths: &LinkPaths) {
     for name in super::LINK_NAMES {
         std::fs::write(paths.local_bin.join(name), pkg_wrapper(name)).expect("io");
     }
+}
+
+/// The `.pkg` payload: `<pkg_root>/bin/{nimbus,nimbus-gateway,vec0.dylib,libsqlite3.dylib}` and
+/// `<local_bin>/uninstall-nimbus`.
+pub fn write_pkg_payload(paths: &LinkPaths) {
+    let bin = paths.pkg_root.join("bin");
+    std::fs::create_dir_all(&bin).expect("io");
+    for f in ["nimbus", "nimbus-gateway", "vec0.dylib", "libsqlite3.dylib"] {
+        std::fs::write(bin.join(f), b"payload").expect("io");
+    }
+    std::fs::create_dir_all(&paths.local_bin).expect("io");
+    std::fs::write(paths.local_bin.join("uninstall-nimbus"), b"#!/bin/sh\n").expect("io");
 }
