@@ -22,6 +22,7 @@ import {
   type StageInputs,
   verifyStagedLayout,
 } from "./stage-desktop-sidecars.ts";
+import { isObject, type Json } from "./tauri-conf-test-helpers.ts";
 
 const TMP = mkdtempSync(join(tmpdir(), "nimbus-desktop-stage-"));
 afterAll(() => {
@@ -317,12 +318,6 @@ describe("runCli", () => {
 });
 
 // ── The four Tauri config files must declare exactly what the stager stages ─────────────────
-
-type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
-
-function isObject(v: Json | undefined): v is { [k: string]: Json } {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 /** RFC 7396 JSON merge patch — how Tauri lays `tauri.<os>.conf.json` over the base. */
 function mergePatch(target: Json, patch: Json): Json {

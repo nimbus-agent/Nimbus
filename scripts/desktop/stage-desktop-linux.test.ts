@@ -14,6 +14,7 @@ import {
   type StageInputs,
   verifyStagedLayout,
 } from "./stage-desktop-sidecars.ts";
+import { isObject, type Json } from "./tauri-conf-test-helpers.ts";
 
 /**
  * The Linux half of desktop staging (Phase 9 slice 3c): the generated package scripts, wrappers,
@@ -153,35 +154,48 @@ describe("executeStagingPlan on Linux", () => {
 });
 
 describe("verifyStagedLayout on Linux", () => {
-  test("reports a missing generated file, a stale overlay, and nothing for a current staging", () => {
+  const stale = (path: string, version: string): string =>
+    `${path} (stale: not what version ${version} renders)`;
+
+  test("reports a missing generated file, and nothing for a current staging", () => {
     const { plan, out } = materialize(V);
     executeStagingPlan(plan, "linux", { chmod: () => undefined });
     expect(verifyStagedLayout("linux", LINUX, out, V)).toEqual([]);
 
     rmSync(join(out, "linux", "deb-prerm"));
     expect(verifyStagedLayout("linux", LINUX, out, V)).toEqual([join(out, "linux", "deb-prerm")]);
+  });
 
-    const { plan: old, out: oldOut } = materialize("12.3.0");
-    executeStagingPlan(old, "linux", { chmod: () => undefined });
-    const overlay = join(oldOut, "linux", "packages.conf.json");
-    expect(verifyStagedLayout("linux", LINUX, oldOut, V)).toEqual([
-      `${overlay} (stale: its version is 12.3.0, tauri.conf.json is ${V})`,
-    ]);
+  test("a staging for another version reports every file that version renders differently", () => {
+    const { plan, out } = materialize("12.3.0");
+    executeStagingPlan(plan, "linux", { chmod: () => undefined });
+    const current = new Map(linuxPackagingFiles(V).map((f) => [f.name, f.content]));
+    const differing = linuxPackagingFiles("12.3.0")
+      .filter((f) => current.get(f.name) !== f.content)
+      .map((f) => f.name);
+    // The version-embedding files: the overlay's relations, the deb preinst and the rpm %pre.
+    expect(differing).toEqual(["deb-preinst", "rpm-pre", "packages.conf.json"]);
+    expect(verifyStagedLayout("linux", LINUX, out, V)).toEqual(
+      differing.map((name) => stale(join(out, "linux", name), V)),
+    );
+  });
 
+  test("a same-version renderer change (bytes differ, version equal) is stale", () => {
+    const { plan, out } = materialize(V);
+    executeStagingPlan(plan, "linux", { chmod: () => undefined });
+    // As an older build of linux-packaging.ts would have left them: same V, other bytes.
+    const postinst = join(out, "linux", "deb-postinst");
+    writeFileSync(postinst, `${readFileSync(postinst, "utf8")}# older renderer\n`);
+    const overlay = join(out, "linux", "packages.conf.json");
     writeFileSync(overlay, "{ not json");
-    expect(verifyStagedLayout("linux", LINUX, oldOut, V)).toEqual([
-      `${overlay} (stale: its version is unreadable, tauri.conf.json is ${V})`,
+    expect(verifyStagedLayout("linux", LINUX, out, V)).toEqual([
+      stale(postinst, V),
+      stale(overlay, V),
     ]);
   });
 });
 
 // ── tauri.linux.conf.json declares exactly the staged Linux packaging files ──────────────────
-
-type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
-
-function isObject(v: Json | undefined): v is { [k: string]: Json } {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
 
 function obj(v: Json | undefined, what: string): { [k: string]: Json } {
   if (!isObject(v)) throw new Error(`tauri.linux.conf.json: ${what} is not an object`);

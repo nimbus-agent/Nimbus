@@ -10,11 +10,7 @@ import {
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import {
-  HEADLESS_PACKAGE,
-  LINUX_PACKAGE_VERSION_PATTERN,
-  linuxPackagingFiles,
-} from "./linux-packaging.ts";
+import { LINUX_PACKAGE_VERSION_PATTERN, linuxPackagingFiles } from "./linux-packaging.ts";
 
 /**
  * Stage the gateway, the CLI and their sidecars into `packages/ui/src-tauri/binaries/`, where the
@@ -190,8 +186,8 @@ export function expectedStagedPaths(
 }
 
 /**
- * The missing staged paths, plus on Linux a stale `linux/packages.conf.json` (one whose deb
- * relations name another version than V). Empty = complete.
+ * The missing staged paths, then on Linux every generated file whose bytes are not what V renders
+ * now (an older version's staging, or an older renderer's). Empty = complete.
  */
 export function verifyStagedLayout(
   platform: NodeJS.Platform,
@@ -203,38 +199,12 @@ export function verifyStagedLayout(
   const problems = expectedStagedPaths(platform, targetTriple, outDir, v).filter(
     (p) => !existsSync(p),
   );
-  if (platform === "linux" && v !== undefined) {
-    const overlay = join(outDir, LINUX_PACKAGING_DIR, "packages.conf.json");
-    if (existsSync(overlay)) {
-      const staged = overlayVersion(overlay);
-      if (staged !== v) {
-        problems.push(
-          `${overlay} (stale: its version is ${staged ?? "unreadable"}, tauri.conf.json is ${v})`,
-        );
-      }
+  for (const g of plannedGenerated(platform, outDir, v)) {
+    if (existsSync(g.path) && readFileSync(g.path, "utf8") !== g.content) {
+      problems.push(`${g.path} (stale: not what version ${String(v)} renders)`);
     }
   }
   return problems;
-}
-
-/** The version the overlay's `conflicts[0]` (`nimbus-headless (<= V)`) names, or undefined. */
-function overlayVersion(path: string): string | undefined {
-  let conflicts: unknown;
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    conflicts = ["bundle", "linux", "deb", "conflicts"].reduce<unknown>(
-      (node, key) =>
-        typeof node === "object" && node !== null ? Reflect.get(node, key) : undefined,
-      parsed,
-    );
-  } catch {
-    return undefined;
-  }
-  const first: unknown = Array.isArray(conflicts) ? conflicts[0] : undefined;
-  if (typeof first !== "string") return undefined;
-  const prefix = `${HEADLESS_PACKAGE} (<= `;
-  if (!first.startsWith(prefix) || !first.endsWith(")")) return undefined;
-  return first.slice(prefix.length, -1);
 }
 
 /** An `externalBin` destination: `<stem>-<triple><ext>` for one of the platform's stems. */
@@ -332,7 +302,7 @@ export async function runCli(argv: readonly string[], io: CliIo): Promise<number
   try {
     return stage(parseArgs(argv), io);
   } catch (e) {
-    io.err(`stage-desktop-sidecars: ${e instanceof Error ? e.message : String(e)}\n`);
+    io.err(`stage-desktop-sidecars: ${errorText(e)}\n`);
     return 2;
   }
 }
