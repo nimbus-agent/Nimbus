@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796837297221,
+  "lastUpdate": 1796839004013,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c77258c4ae7f596682a22a2ed457891b9dc19c98",
-          "message": "feat(security)!: code-audit batch 1 — DNS-rebinding guard (I45), data-scoped HTTP reads, owner-only files, batched sync writes (#1702)\n\n## Summary\n\nThis is the first batch of fixes from a code audit covering security,\nPII, performance and SOLID. The audit itself is committed as\n`docs/audits/2026-10-19-code-audit.md`, which has about 50 findings, a\nsuggested order and a progress table at the bottom.\n\n**Security**\n- **I45 (new invariant): DNS-rebinding guard.** Every `Bun.serve`\nlistener now runs `locality/loopback-host-guard.ts`'s\n`rejectNonLoopbackHost(req)` before any routing, and answers 403 unless\nthe `Host` header names loopback. That covers the HTTP API, the metrics\nsidecar and the OAuth PKCE callback. Before this, a page whose DNS was\nswitched to 127.0.0.1 became same-origin with the gateway and could read\nthe no-bearer routes, including `/v1/items/<id>` with full bodies,\n`/v1/people` and `/v1/audit`. The I45 test pins every production\n`Bun.serve` call site to the guard.\n- **Raw-row reads now need a `data`-scoped client token (breaking).**\nThis applies to `GET /v1/items`, `/v1/items/<id>`, `/v1/people`,\n`/v1/people/<id>` and `/v1/audit`. They return 401 with no token, 403\nfor a token without `data`, and 404 `data_disabled` when the\nclient-token surface is not mounted. `data` is not in `LEGACY_SCOPES`,\nso no existing token gains it automatically. `/v1/health`,\n`/v1/connectors`, `/v1/metrics/*`, `/v1/preflight/deploy` and\n`/v1/openapi.json` stay public. The OpenAPI spec, `cli-reference.md`,\nthe `nimbus clip` usage and the `nimbus serve` hint are updated.\n- **`data.import` validates the decrypted vault manifest before writing\nanything.** It checks shape and key format and rejects duplicates, and\nits errors never echo values. It also now removes its unpack stage\ndirectory, which was previously never deleted.\n- **Computer-use `download` is refused out of envelope before consent.**\nPreviously the owner was prompted, and the action then always failed\nafter approval.\n\n**PII**\n- **Owner-only permissions (POSIX).** The data, config, vault and log\ndirectories are now 0700. `nimbus.db` (and through it `-wal`/`-shm`) and\nthe daily logs are 0600. Existing installs are tightened at boot.\nWindows is unchanged.\n- **The fatal emergency log now scrubs token-shaped values**, like every\npino line.\n- **Workflow-run audit rows go through `redactAuditPayload`.** A test\nfails if any file outside `audit/` calls the unredacted formatter.\n- **`data.delete` matches only the service's own `sync_state` rows.** It\nuses the exact id or a `-`/`:` sub-key, with the id escaped. Deleting\n`github` used to wipe `github_actions`.\n- **The embedding runtime warns when the OpenAI key comes from\n`OPENAI_API_KEY`.** The fallback is kept, by owner decision. All four\nread sites now share `embedding/openai-key.ts`.\n\n**Performance**\n- **New `writeBatch` sync capability: one transaction per page.**\nEmbedding requests are held until the commit. `upsertMapped` uses it,\nwhich covers 22 connectors. The hand-written loops (about 58\n`ctx.upsertItem` call sites) are left for a follow-up.\n- **Throughput pragmas.** `synchronous=NORMAL` is set only once WAL is\nconfirmed; a handle that falls back keeps FULL. Also\n`temp_store=MEMORY`, a 16 MiB page cache, and `PRAGMA optimize` at open\nand close.\n\n## Related Issue\n\nNone. These are findings from a proactive audit, not user reports.\n\n## Type of Change\n\n- [x] Bug fix (non-breaking change that fixes an issue)\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [x] Test improvement\n- [x] Documentation only\n- [ ] CI / tooling\n\n**Why `!`:** a script or tool that reads `/v1/items`, `/v1/people` or\n`/v1/audit` must now present a `data`-scoped token: `nimbus clip scopes\n<label> --set <scopes>,data`, or `nimbus clip pair --label <name>\n--scopes data`. Users have to act, which is the repo's bar for `!`.\nEvery other change in this PR needs nothing from users.\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`). The touched suites pass; see\nTesting for the container-only failures that also fail on `main`.\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (the mode helpers are in `platform/` and no-op on win32)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable (the `download` change refuses earlier, never later)\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached. The only README change is the invariant\ncount, \"forty-four\" to \"forty-five\".\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests. New files are\n`locality/loopback-host-guard.ts`, `platform/owner-only-mode.ts` and\n`embedding/openai-key.ts`, each with its own unit test. The coverage\nfloor was not run locally; CI-Linux is authoritative.\n\n## Testing\n\nRun locally on Linux with Bun 1.4.2:\n- `bun run preflight:fast`: PASSED.\n- `bun run typecheck:tests`: 0 new errors.\n- Touched suites: `src/ipc`, `src/clips`, `src/embedding`, `src/sync`,\n`src/connectors`, `src/db`, `src/index`, `src/automation`,\n`src/commands`, `src/computer-use`, `src/platform`,\n`security-invariants.test.ts`, and\n`test/integration/{http,connectors,sync,index,data,db,embedding}`, plus\nthe CLI `clip` and `serve` tests. All green.\n- Mutation check: removing the guard from one listener fails the I45\ntest.\n- Container-only failures, identical on `main` with these changes\nstashed:\n  - `platform.test.ts` (`secret-tool` not installed);\n  - the two `gateway-bind-first` e2e tests (60 s timeout);\n  - three `SyncScheduler` timing tests;\n  - one Obsidian unreadable-file test (the container runs as root).\n\n## Notes for Reviewers\n\n- **Not changed in this PR:** P3's wider erasure gaps (people, graph,\nlogs and other PII tables), retention, secure_delete, the hand-written\nsync loops, and the larger design items. The audit doc tracks all of\nthese.\n- **A global `umask(077)` was rejected.** It would also change the mode\nof files the gateway writes for the user, such as exports.\n- **`mmap_size` was left out.** Its behaviour differs across platforms.\n- **The I45 bounds are stated in `SECURITY-INVARIANTS.md`.** It defends\nbrowsers, not local processes. A request with no `Host` header is\nallowed. Listeners opened by a library or a child process, and the LAN\nserver, are out of scope.\n\n---\n_Generated by [Claude\nCode](https://claude.ai/code/session_01BDk32XWxqZL8CARUj8T88X)_\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **Security**\n* Raw item, people, and audit endpoints require a client token with the\n`data` scope; existing tokens do not receive this scope automatically.\n* Loopback HTTP services reject malformed or non-loopback `Host`\nheaders; requests without a `Host` header remain allowed.\n* POSIX installs restrict access to sensitive files and directories, and\nemergency logs redact credential-like values.\n  * Workflow completion logs redact secret values.\n* **Bug Fixes**\n* Data imports validate vault entries before writing and clean up\ntemporary files after completion.\n* Data deletion avoids matching unrelated services with similar\nidentifiers.\n* Unsupported browser downloads are rejected before prompting for\napproval.\n* **Documentation**\n* Updated security guidance and command-line help to reflect the latest\nsecurity requirements and token scopes.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude <noreply@anthropic.com>",
-          "timestamp": "2026-10-19T20:48:06+03:00",
-          "tree_id": "01c24945d4e4a6133bec28bcf43ea10fed5451b9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c77258c4ae7f596682a22a2ed457891b9dc19c98"
-        },
-        "date": 1792432697470,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 260.24315910000297,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 265.3495008499951,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.7136977999995,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3d20d5506acb398a8cc35cef131f83ce074fd7ff",
+          "message": "chore: release main (#2343)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.4.0</summary>\n\n##\n[12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0)\n(2026-12-09)\n\n\n### Features\n\n* bundle the gateway and CLI into the desktop app, built unsigned per OS\n(Phase 9 slice 1)\n([#2329](https://github.com/nimbus-agent/Nimbus/issues/2329))\n([8d45e55](https://github.com/nimbus-agent/Nimbus/commit/8d45e5501b2f22d4f48efede49f8409716e4c748))\n* **desktop:** supervise the bundled gateway from the tray, start at\nlogin, and drop the PATH spawn (Phase 9 slice 2)\n([#2333](https://github.com/nimbus-agent/Nimbus/issues/2333))\n([b186399](https://github.com/nimbus-agent/Nimbus/commit/b186399fe8fc57e0a1723b864cc14dde93c93cc4))\n* **desktop:** the desktop app updates itself (Phase 9 slice 4a)\n([#2354](https://github.com/nimbus-agent/Nimbus/issues/2354))\n([78212ae](https://github.com/nimbus-agent/Nimbus/commit/78212aeb63bcd43a58d9ef8425faf956630788b8))\n* **desktop:** the Linux AppImage runs its CLI with --cli and takes over\n~/.local/bin (Phase 9 slice 3e)\n([#2353](https://github.com/nimbus-agent/Nimbus/issues/2353))\n([7c6e1da](https://github.com/nimbus-agent/Nimbus/commit/7c6e1dad469ba24196047310ef1828666a24de6a))\n* **desktop:** the Linux desktop packages upgrade over nimbus-headless\n(Phase 9 slice 3c)\n([#2345](https://github.com/nimbus-agent/Nimbus/issues/2345))\n([88a93f8](https://github.com/nimbus-agent/Nimbus/commit/88a93f82329becb8714fe0627f7fac7952fbb5ff))\n* **desktop:** the macOS app takes over a headless install on first\nlaunch (Phase 9 slice 3d)\n([#2347](https://github.com/nimbus-agent/Nimbus/issues/2347))\n([987bff0](https://github.com/nimbus-agent/Nimbus/commit/987bff06bab5c8a639388577062c32f9b0fc70ad))\n* **desktop:** the Windows desktop installer upgrades a headless install\nand refuses downgrades (Phase 9 slice 3b)\n([#2342](https://github.com/nimbus-agent/Nimbus/issues/2342))\n([fbd9e80](https://github.com/nimbus-agent/Nimbus/commit/fbd9e80925446728d22562946f0bbf6a3e453a03))\n* **gateway:** offer the getAuditLog agent tool on the owner's turns\nonly (Phase 8.5, I63)\n([#2328](https://github.com/nimbus-agent/Nimbus/issues/2328))\n([28ddc7c](https://github.com/nimbus-agent/Nimbus/commit/28ddc7cef2b6d80fc6d742c404ded3da3723ac2d))\n* **gateway:** refuse an index written by a newer Nimbus, and name the\nrefusal in nimbus start (Phase 9 slice 3a)\n([#2337](https://github.com/nimbus-agent/Nimbus/issues/2337))\n([b0d9be7](https://github.com/nimbus-agent/Nimbus/commit/b0d9be7db1755dc0eec69f7e3b483319e852d104))\n* **gateway:** refuse undeclared audit reads (Phase 8.5, step 2 of the\naudit gate, I63)\n([#2325](https://github.com/nimbus-agent/Nimbus/issues/2325))\n([7df9dab](https://github.com/nimbus-agent/Nimbus/commit/7df9dab15307e80be4776507fe9698a76d102db8))\n* **gateway:** serve session transcripts to the owner's surfaces only\n(Phase 8.5, I63)\n([#2326](https://github.com/nimbus-agent/Nimbus/issues/2326))\n([395348b](https://github.com/nimbus-agent/Nimbus/commit/395348b3d01b523bd80c698642faaee6aaf8b60c))\n* **gateway:** session titles and pins, and a pin that survives\nclear-all and the TTL (Phase 8.5, I63)\n([#2322](https://github.com/nimbus-agent/Nimbus/issues/2322))\n([509d6b0](https://github.com/nimbus-agent/Nimbus/commit/509d6b0eda18f2f0092e7d827e3bf4bc289e713c))\n\n\n### Bug Fixes\n\n* **cli:** nimbus stop only stops a live Nimbus gateway; install.ps1\nkeeps %VAR% PATH entries\n([#2344](https://github.com/nimbus-agent/Nimbus/issues/2344))\n([38045d7](https://github.com/nimbus-agent/Nimbus/commit/38045d7c1e74de9913991aa9acb33c08b631afe4))\n* **gateway:** macOS Vault recovery when a different build cannot read a\nkeychain item (I64)\n([#2349](https://github.com/nimbus-agent/Nimbus/issues/2349))\n([1219580](https://github.com/nimbus-agent/Nimbus/commit/121958091e75bd18f8a9ad87be94bcbab88dad5b))\n* **github:** index a comment on a whole file with its path and no line\n([#2338](https://github.com/nimbus-agent/Nimbus/issues/2338))\n([e221bc2](https://github.com/nimbus-agent/Nimbus/commit/e221bc28dc6510118e8242c2c50a1773862c82ce))\n* **sync:** a sync the owner asks for refreshes pull-request reviews at\nonce ([#2339](https://github.com/nimbus-agent/Nimbus/issues/2339))\n([99054b4](https://github.com/nimbus-agent/Nimbus/commit/99054b4d5cb3f2e05d63789d86c8c6054b7fd674))\n* **ui:** clear the two SonarCloud findings on the Startup panel and\nstatus banner (Phase 9 slice 2)\n([#2335](https://github.com/nimbus-agent/Nimbus/issues/2335))\n([1b10c20](https://github.com/nimbus-agent/Nimbus/commit/1b10c20184a8b6aa30bb4f32aa5fb1fcbf6248c5))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-09T19:49:33+02:00",
+          "tree_id": "b3d43da9adab9692a3118403033ad705e51537a8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3d20d5506acb398a8cc35cef131f83ce074fd7ff"
+        },
+        "date": 1796838999675,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.82240605000078,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.71779364999566,
             "unit": "ms"
           }
         ]
