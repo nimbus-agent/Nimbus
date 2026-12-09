@@ -87,7 +87,11 @@ export function runHandshakePhase(
       unsubChild?.();
       unsubParent?.();
       if (timer !== undefined) clearTimeout(timer);
-      resolve({ outcome, childRest, heldParentIn: concat(held, heldBytes), abandoned });
+      const heldParentIn = concat(held, heldBytes);
+      // The pending end/stop promises keep this closure alive for the whole session: drop the
+      // original chunks now that their bytes are copied out.
+      held.length = 0;
+      resolve({ outcome, childRest, heldParentIn, abandoned });
     };
     const refuseAbsent = (): void => decide({ ok: false, reason: "no-common-version" }, EMPTY);
     const abandon = (): void => decide({ ok: false, reason: "no-common-version" }, EMPTY, true);
@@ -101,6 +105,24 @@ export function runHandshakePhase(
     }
 
     timer = setTimeout(refuseAbsent, opts.timeoutMs);
+    // The parent hold is in place BEFORE the child can decide: a source may deliver inline while
+    // subscribing, and a client request already buffered on stdin must be held, not dropped by a
+    // success the child reached first.
+    const parent = io.onParentData((b) => {
+      if (decided) return;
+      if (heldBytes + b.length > HELD_STDIN_MAX_BYTES) {
+        refuseAbsent();
+        return;
+      }
+      held.push(b.slice());
+      heldBytes += b.length;
+    });
+    if (decided) {
+      parent();
+      return;
+    }
+    unsubParent = parent;
+
     const child = io.onChildData((b) => {
       if (decided) return;
       const scan = scanner.push(b);
@@ -115,18 +137,6 @@ export function runHandshakePhase(
     // A source may deliver while subscribing; if that decided, the listener is dropped now.
     if (decided) child();
     else unsubChild = child;
-
-    const parent = io.onParentData((b) => {
-      if (decided) return;
-      if (heldBytes + b.length > HELD_STDIN_MAX_BYTES) {
-        refuseAbsent();
-        return;
-      }
-      held.push(b.slice());
-      heldBytes += b.length;
-    });
-    if (decided) parent();
-    else unsubParent = parent;
 
     void io.childEnded.then(refuseAbsent);
     void io.parentEnded.then(abandon);

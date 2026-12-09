@@ -5,7 +5,7 @@
  * own 2 s SIGTERM-to-SIGKILL window (`StdioClientTransport.close()`: stdin end, 2 s, SIGTERM, 2 s,
  * SIGKILL). The last test drives the real role with that real `close()`.
  */
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { dirname, join } from "node:path";
 
@@ -14,6 +14,7 @@ import {
   DECLARED,
   harness,
   isAlive,
+  killLiveHarnessChildren,
   spawnFixture,
   waitFor,
   watchStderr,
@@ -21,6 +22,9 @@ import {
 import { type StopBounds, stopChild } from "./handshake-process.ts";
 
 const FIXTURE = join(import.meta.dir, "__fixtures__", "hello-child.ts");
+
+// A test that fails before its own teardown must not leave a fixture running.
+afterEach(killLiveHarnessChildren);
 
 /** Long EOF ladder, short signal grace: any stop that ends well inside 10 s took the signal ladder. */
 const LONG: StopBounds = { eofGraceMs: 10_000, termGraceMs: 10_000, signalGraceMs: 300 };

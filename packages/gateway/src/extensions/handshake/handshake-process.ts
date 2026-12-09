@@ -173,11 +173,12 @@ export async function stopChild(
     if (first === "signal") {
       second = await wake(exited, null, bounds.signalGraceMs);
     } else {
-      const termAt = Date.now();
+      // Monotonic, like the timers it is measured against: a wall-clock step cannot move the kill.
+      const termAt = performance.now();
       second = await wake(exited, signalled, bounds.termGraceMs);
       if (second === "signal") {
         // Already SIGTERMed: the kill comes at the sooner of the two deadlines.
-        const left = bounds.termGraceMs - (Date.now() - termAt);
+        const left = bounds.termGraceMs - (performance.now() - termAt);
         second = await wake(exited, null, Math.max(0, Math.min(left, bounds.signalGraceMs)));
       }
     }

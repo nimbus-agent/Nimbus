@@ -50,6 +50,20 @@ export function spawnFixture(fixture: string, mode: string): ChildProcess {
   });
 }
 
+/** Every child a harness spawned that has not exited yet. */
+const live = new Set<ChildProcess>();
+
+/**
+ * For `afterEach`: SIGKILLs every harness child still running. A test that fails before its own
+ * `parentIn.end()` or stop would otherwise leave a fixture waiting on stdin for the rest of the run.
+ */
+export function killLiveHarnessChildren(): void {
+  for (const child of live) {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  }
+  live.clear();
+}
+
 export function harness(
   fixture: string,
   mode: string,
@@ -93,6 +107,8 @@ export function harness(
     });
     watched = watchStderr(child);
     resolveSpawned(watched);
+    live.add(child);
+    child.once("exit", () => live.delete(child));
     return child;
   }) as typeof spawn;
   const deps: HandshakeProcessDeps = {

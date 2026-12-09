@@ -260,4 +260,48 @@ describe("runHandshakePhase", () => {
     expect(r.outcome.ok).toBe(true);
     expect(log.sort()).toEqual(["unsubscribe:child", "unsubscribe:parent"]);
   });
+
+  test("a request buffered on stdin is held even when the child's hello also arrives inline", async () => {
+    const never = new Promise<void>(() => {});
+    const request = '{"jsonrpc":"2.0","id":1}\n';
+    const io: HandshakePhaseIo = {
+      writeChild() {},
+      onChildData(cb) {
+        cb(enc.encode(`${HELLO}\n`));
+        return () => {};
+      },
+      onParentData(cb) {
+        cb(enc.encode(request));
+        return () => {};
+      },
+      childEnded: never,
+      parentEnded: never,
+      stopRequested: never,
+    };
+    const r = await runHandshakePhase(io, OPTS);
+    expect(r.outcome).toEqual({ ok: true, version: "1" });
+    expect(dec.decode(r.heldParentIn)).toBe(request);
+  });
+
+  test("a parent overflow while subscribing refuses before the child is subscribed", async () => {
+    const never = new Promise<void>(() => {});
+    const log: string[] = [];
+    const io: HandshakePhaseIo = {
+      writeChild() {},
+      onChildData() {
+        log.push("subscribe:child");
+        return () => {};
+      },
+      onParentData(cb) {
+        cb(new Uint8Array(HELD_STDIN_MAX_BYTES + 1));
+        return () => log.push("unsubscribe:parent");
+      },
+      childEnded: never,
+      parentEnded: never,
+      stopRequested: never,
+    };
+    const r = await runHandshakePhase(io, OPTS);
+    expect(refusal(r)).toBe("no-common-version");
+    expect(log).toEqual(["unsubscribe:parent"]);
+  });
 });

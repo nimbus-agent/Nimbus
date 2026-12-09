@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,6 +15,7 @@ import {
   DECLARED,
   harness,
   isAlive,
+  killLiveHarnessChildren,
   REASON_PATH,
   spawnFixture,
   waitFor,
@@ -29,6 +30,9 @@ import {
 } from "./handshake-process.ts";
 
 const FIXTURE = join(import.meta.dir, "__fixtures__", "hello-child.ts");
+
+// A test that fails before its own teardown must not leave a fixture running.
+afterEach(killLiveHarnessChildren);
 
 describe("runHandshakeProcess", () => {
   test("speak: a request sent before the handshake completes is relayed after it", async () => {
@@ -119,7 +123,8 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("a missing declaration exits 2 without spawning", async () => {
-    const h = harness(FIXTURE, "speak", {});
+    // Unset, not merely absent: the harness merges the runner's own env first.
+    const h = harness(FIXTURE, "speak", { [HANDSHAKE_DECLARED_ENV]: undefined });
     expect(await h.code).toBe(2);
     expect(h.stderr[0]).toContain(HANDSHAKE_DECLARED_ENV);
   });
