@@ -7,10 +7,12 @@
 //   the child and enable spawns it again through the role (a re-spawn after a stop is a fresh
 //   handshake, not a reused one). A child whose first line is not JSON is refused: the listing
 //   rejects `ERR_EXTENSION_RUN_HANDSHAKE` naming `not-json`, read back from the role's reason file.
-// - The EVAL path, in process through the eval role's real loaders (the real `@mastra/mcp` client,
-//   which keeps the child's stdin open as the run path's client does — the role refuses at once on
-//   a parent stdin EOF during its wait): the declaring package's suite completes, and the bad-hello
-//   package fails to start, `ERR_EVAL_START_FAILED`.
+// - The EVAL path, through the eval role's real loaders (the real `@mastra/mcp` client, which keeps
+//   the child's stdin open as the run path's client does — the role refuses at once on a parent
+//   stdin EOF during its wait), each eval in a FRESH Bun process (`_fixtures/handshake-eval-driver.ts`)
+//   so no sibling file's process-global `mock.module("@mastra/mcp")` can stand in for the real
+//   client in a shared-process run: the declaring package's suite completes, and the bad-hello
+//   package fails to start, `ERR_EVAL_START_FAILED`, with the role's own refusal line on stderr.
 //
 // The fixture is the SDK-template connector shape (`_fixtures/handshake-fixture-package.ts`).
 // Embeddings are skipped (startRealGateway sets NIMBUS_SKIP_EMBEDDING_RUNTIME=1).
@@ -19,10 +21,18 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { defaultEvalRun, REAL_EVAL_LOADERS } from "../../src/extensions/eval/eval-role.ts";
-import { EvalRunError } from "../../src/extensions/eval/eval-source.ts";
 import { extensionStageRootFor } from "../../src/platform/sandbox/sandbox-cwd.ts";
-import { evalSandboxAvailable, installDefaultHelper } from "./_fixtures/eval-fixture-package.ts";
+import {
+  type CommandResult,
+  evalSandboxAvailable,
+  installDefaultHelper,
+  REPO,
+  runCommand,
+} from "./_fixtures/eval-fixture-package.ts";
+import {
+  HANDSHAKE_EVAL_RESULT_MARKER,
+  type HandshakeEvalDriverResult,
+} from "./_fixtures/handshake-eval-driver.ts";
 import {
   BAD_HELLO_FIXTURE_ID,
   BAD_HELLO_FIXTURE_SERVICE_ID,
@@ -204,33 +214,64 @@ describe.skipIf(!sandboxAvailable)("a declaring extension over a real gateway", 
     expect(reply.error.message).toContain("not-json");
   }, 120_000);
 
-  describe("the eval path, in process through the eval role's real loaders", () => {
-    function loaders(name: string): typeof REAL_EVAL_LOADERS {
+  describe("the eval path, in a fresh process through the eval role's real loaders", () => {
+    const DRIVER = join(import.meta.dir, "_fixtures", "handshake-eval-driver.ts");
+
+    /** One eval in its own Bun process; its marked result line and its stderr. */
+    async function evalInFreshProcess(
+      packageDir: string,
+      name: string,
+    ): Promise<{ result: HandshakeEvalDriverResult; run: CommandResult }> {
       const sandboxDir = join(tmp, `eval-sandbox-${name}`);
       mkdirSync(sandboxDir, { recursive: true });
-      return { ...REAL_EVAL_LOADERS, sandboxDir: async () => sandboxDir };
+      const run = await runCommand(
+        [process.execPath, DRIVER, packageDir, sandboxDir],
+        REPO,
+        undefined,
+        EVAL_TIMEOUT_MS - 10_000,
+      );
+      const line = run.stdout.split("\n").find((l) => l.startsWith(HANDSHAKE_EVAL_RESULT_MARKER));
+      if (line === undefined) {
+        throw new Error(`no result line (exit ${run.code})\n${run.stdout}${stderrTail(run)}`);
+      }
+      const result = JSON.parse(
+        line.slice(HANDSHAKE_EVAL_RESULT_MARKER.length),
+      ) as HandshakeEvalDriverResult;
+      return { result, run };
+    }
+
+    function stderrTail(run: CommandResult): string {
+      return `\n--- stderr (tail) ---\n${run.stderr.slice(-6000)}`;
     }
 
     test(
       "an eval session over the declaring package completes",
       async () => {
-        const doc = await defaultEvalRun({ packageDir: pkgs.good }, loaders("good"));
-        if (!doc.ok) throw new Error(`expected a report, got ${JSON.stringify(doc)}`);
-        expect(doc.extensionId).toBe(HANDSHAKE_FIXTURE_ID);
-        expect(doc.report).toMatchObject({ cases: 1, passed: 1 });
+        const { result, run } = await evalInFreshProcess(pkgs.good, "good");
+        const context = `${JSON.stringify(result)}${stderrTail(run)}`;
+        if (result.kind !== "doc") throw new Error(`expected a report, got ${context}`);
+        expect(result.doc, context).toMatchObject({
+          ok: true,
+          extensionId: HANDSHAKE_FIXTURE_ID,
+          report: { cases: 1, passed: 1 },
+        });
+        expect(run.stderr).not.toContain("handshake refused");
       },
       EVAL_TIMEOUT_MS,
     );
 
     test(
-      "an eval over the bad-hello package rejects ERR_EVAL_START_FAILED",
+      "an eval over the bad-hello package is refused by the handshake role: ERR_EVAL_START_FAILED",
       async () => {
-        const settled = await defaultEvalRun({ packageDir: pkgs.badHello }, loaders("bad")).then(
-          (v) => new Error(`resolved: ${JSON.stringify(v)}`),
-          (e: unknown) => e,
+        const { result, run } = await evalInFreshProcess(pkgs.badHello, "bad");
+        const context = `${JSON.stringify(result)}${stderrTail(run)}`;
+        expect(result.kind === "error" ? result.code : undefined, context).toBe(
+          "ERR_EVAL_START_FAILED",
         );
-        expect(settled).toBeInstanceOf(EvalRunError);
-        expect((settled as EvalRunError).code).toBe("ERR_EVAL_START_FAILED");
+        // The start failed BECAUSE the role refused the hello, not for any other reason.
+        expect(run.stderr, context).toContain(
+          `nimbus-gateway: handshake refused for eval.${BAD_HELLO_FIXTURE_SERVICE_ID}: not-json`,
+        );
       },
       EVAL_TIMEOUT_MS,
     );
