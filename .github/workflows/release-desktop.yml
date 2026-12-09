@@ -80,6 +80,9 @@ jobs:
     # 90: the Linux leg also builds the fake-headless rpm (zstd 19), pulls fedora:42 and installs
     # the WebKit/GTK dependencies twice for the upgrade smoke (Phase 9 slice 3c).
     timeout-minutes: 90
+    # The updater signing key (Phase 9 slice 4a) is a secret of this environment, whose branch
+    # policy admits main (this workflow's workflow_run and dispatch ref) and v* tags.
+    environment: release
     permissions:
       contents: read
       # download-artifact from the upstream Release run (another run's artifacts).
@@ -452,8 +455,62 @@ jobs:
           fi
           bash scripts/sign/sign-macos.sh "${dmgs[0]}"
 
+      # Phase 9 slice 4a: the file the installed app's updater downloads, signed with the updater key
+      # (minisign, `tauri signer sign`) and bound to the release's version (the app pins the public
+      # key and sets requireSignedVersion). Signed here, not by `tauri build` (createUpdaterArtifacts),
+      # so the key never reaches the build step's `vite build` and its plugins; after the sign seams,
+      # so slice 7's codesigned .app is what gets tarred. Linux: the .AppImage itself; Windows: the
+      # NSIS -setup.exe itself; macOS: the .app as a .tar.gz whose first path component is
+      # Nimbus.app (the updater strips it, as with the bundler's own tarball). Every leg fails without
+      # the key: a release that publishes desktop artifacts nothing can update from is worse than none.
+      - name: Sign the updater artifact
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # A dispatch rebuilding a tag cut before slice 4a: its app has no updater, so there is
+          # nothing to sign (and no verify script in its tree).
+          if ! jq -e '.plugins.updater.pubkey | strings' packages/ui/src-tauri/tauri.conf.json >/dev/null; then
+            echo "::notice::$TAG predates the desktop updater; no updater artifact"
+            exit 0
+          fi
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::the release environment has no $name secret (docs/release/desktop-updater-key.md)"
+              exit 1
+            fi
+          done
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          if [ "$VERSION" != "${TAG#v}" ]; then
+            echo "::error::tauri.conf.json is version $VERSION but the tag is $TAG"
+            exit 1
+          fi
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          case "$RUNNER_OS" in
+            Linux) files=("$BUNDLE"/appimage/*.AppImage) ;;
+            Windows) files=("$BUNDLE"/nsis/*-setup.exe) ;;
+            macOS)
+              case "$TRIPLE" in
+                aarch64-*) ARCH=aarch64 ;;
+                *) ARCH=x64 ;;
+              esac
+              out="$BUNDLE/macos/Nimbus_${VERSION}_${ARCH}.app.tar.gz"
+              COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$out" -C "$BUNDLE/macos" Nimbus.app
+              files=("$out")
+              ;;
+          esac
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::expected one updater artifact under $BUNDLE, found ${#files[@]}"
+            exit 1
+          fi
+          (cd packages/ui && bunx tauri signer sign --app-version "$VERSION" "../../${files[0]}" >/dev/null)
+          bun scripts/desktop/verify-updater-signature.ts --file "${files[0]}" --version "$VERSION"
+
       # Each leg's globs match only its own OS's bundles (plus the .asc signatures on Linux when the
-      # GPG secrets are set); the signing steps above already failed a leg that produced none.
+      # GPG secrets are set, and the updater's .sig); the signing steps above already failed a leg
+      # that produced none.
       - name: Upload the desktop bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -463,6 +520,7 @@ jobs:
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/deb/*.deb*
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/rpm/*.rpm*
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/dmg/*.dmg
-            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/nsis/*-setup.exe
+            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/nsis/*-setup.exe*
+            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/macos/*.app.tar.gz*
           if-no-files-found: error
           retention-days: 30

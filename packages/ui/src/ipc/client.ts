@@ -29,10 +29,6 @@ import {
   type ProfileListResult,
   type RouterStatusResult,
   type TelemetryStatus,
-  type UpdaterApplyStarted,
-  type UpdaterCheckResult,
-  type UpdaterRollbackResult,
-  type UpdaterStatus,
   type WatcherCandidateRelationsResult,
   type WatcherCreateParams,
   type WatcherCreateResult,
@@ -84,10 +80,6 @@ export interface NimbusIpcClient {
   auditGetSummary(): Promise<AuditSummary>;
   auditVerify(full?: boolean): Promise<AuditVerifyResult>;
   auditExport(): Promise<ReadonlyArray<AuditExportRow>>;
-  updaterGetStatus(): Promise<UpdaterStatus>;
-  updaterCheckNow(): Promise<UpdaterCheckResult>;
-  updaterApplyUpdate(): Promise<UpdaterApplyStarted>;
-  updaterRollback(): Promise<UpdaterRollbackResult>;
   diagGetVersion(): Promise<DiagVersionResult>;
   dataGetExportPreflight(): Promise<ExportPreflightResult>;
   dataGetDeletePreflight(args: { service: string }): Promise<DeletePreflightResult>;
@@ -332,30 +324,6 @@ export function createIpcClient(): NimbusIpcClient {
       const res = await this.call<unknown>("audit.export", {});
       if (!Array.isArray(res)) throw new Error("audit.export: expected array");
       return res as ReadonlyArray<AuditExportRow>;
-    },
-    async updaterGetStatus(): Promise<UpdaterStatus> {
-      const res = await this.call<unknown>("updater.getStatus", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("updater.getStatus: expected object");
-      return res as UpdaterStatus;
-    },
-    async updaterCheckNow(): Promise<UpdaterCheckResult> {
-      const res = await this.call<unknown>("updater.checkNow", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("updater.checkNow: expected object");
-      return res as UpdaterCheckResult;
-    },
-    async updaterApplyUpdate(): Promise<UpdaterApplyStarted> {
-      const res = await this.call<unknown>("updater.applyUpdate", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("updater.applyUpdate: expected object");
-      return res as UpdaterApplyStarted;
-    },
-    async updaterRollback(): Promise<UpdaterRollbackResult> {
-      const res = await this.call<unknown>("updater.rollback", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("updater.rollback: expected object");
-      return res as UpdaterRollbackResult;
     },
     async diagGetVersion(): Promise<DiagVersionResult> {
       const res = await this.call<unknown>("diag.getVersion", {});

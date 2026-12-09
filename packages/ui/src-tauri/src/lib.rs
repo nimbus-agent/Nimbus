@@ -5,6 +5,8 @@ mod autostart;
 mod bridge_proof;
 mod cli_link;
 mod cli_link_exec;
+mod desktop_update;
+mod desktop_update_run;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
@@ -16,13 +18,11 @@ mod supervisor;
 mod supervisor_cli;
 mod supervisor_run;
 mod tray;
-mod updater;
 mod window_life;
 
 use first_launch::FirstLaunch;
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
-use updater::ApplyTracker;
 use window_life::{
     close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
 };
@@ -46,9 +46,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        // Phase 9 slice 4a. Reached only through `desktop_update_run`'s commands: no `updater:*`
+        // permission is granted to the renderer.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
-        .manage(ApplyTracker::new())
+        .manage(desktop_update_run::DesktopUpdate::default())
         .invoke_handler(tauri::generate_handler![
             gateway_bridge::rpc_call,
             supervisor_run::supervisor_start,
@@ -58,8 +61,9 @@ pub fn run() {
             tray::set_connectors_menu,
             hitl_popup::open_hitl_popup,
             hitl_popup::close_hitl_popup,
-            updater::updater_apply_started,
-            updater::updater_apply_finished,
+            desktop_update_run::desktop_update_status,
+            desktop_update_run::desktop_update_check,
+            desktop_update_run::desktop_update_install,
             autostart::autostart_get,
             autostart::autostart_set,
         ])
@@ -80,7 +84,6 @@ pub fn run() {
                 )?;
             }
             tray::init_tray(app.handle())?;
-            updater::install_listener(app.handle());
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
@@ -137,6 +140,7 @@ pub fn run() {
                     autostart::first_run(&handle);
                 }
                 supervisor_run::boot(&handle);
+                desktop_update_run::spawn_background_check(&handle);
                 connect_and_run(handle, bridge_for_task).await;
             });
             Ok(())

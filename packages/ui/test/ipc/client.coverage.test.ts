@@ -327,10 +327,6 @@ const OBJECT_WRAPPERS: readonly ObjectWrapperCase[] = [
   ["llm.getRouterStatus", (c) => c.llmGetRouterStatus(), "llm.getRouterStatus: expected object"],
   ["audit.getSummary", (c) => c.auditGetSummary(), "audit.getSummary: expected object"],
   ["audit.verify", (c) => c.auditVerify(), "audit.verify: expected object"],
-  ["updater.getStatus", (c) => c.updaterGetStatus(), "updater.getStatus: expected object"],
-  ["updater.checkNow", (c) => c.updaterCheckNow(), "updater.checkNow: expected object"],
-  ["updater.applyUpdate", (c) => c.updaterApplyUpdate(), "updater.applyUpdate: expected object"],
-  ["updater.rollback", (c) => c.updaterRollback(), "updater.rollback: expected object"],
   ["diag.getVersion", (c) => c.diagGetVersion(), "diag.getVersion: expected object"],
   ["watcher.list", (c) => c.watcherList(), "watcher.list: expected object"],
   [

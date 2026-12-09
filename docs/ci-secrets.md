@@ -29,7 +29,7 @@ Which secrets could move to environment scope as the workflows stand:
 | --- | --- |
 | `SECRET_AUDITOR_CLIENT_ID` | — read only by `secret-health:check`; **safe to move** |
 | `SECRET_AUDITOR_PRIVATE_KEY` | — read only by `secret-health:check`; **safe to move** |
-| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo`, `release-desktop:build-desktop` |
+| `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo` (`release-desktop:build-desktop` runs in `release` since Phase 9 slice 4a) |
 | `UPDATER_SIGNING_KEY` | `release:build-gateway` |
 | `WINGET_PAT` | `publish-package-managers:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
@@ -59,6 +59,8 @@ at repository scope.
 | `GPG_SIGNING_SUBKEY` | Signing Linux artifacts + `SHA256SUMS` | ASCII-armored GPG private subkey | `release.yml`, `release-desktop.yml` |
 | `GPG_PASSPHRASE` | Unlocking the GPG subkey | String | `release.yml`, `release-desktop.yml` |
 | `UPDATER_SIGNING_KEY` | Signing the auto-updater manifest | Ed25519 private key | `release.yml` |
+| `TAURI_SIGNING_PRIVATE_KEY` (`release` environment) | Signing the desktop app's updater artifacts (Phase 9 slice 4a) | minisign private key file contents (`tauri signer generate`) | `release-desktop.yml` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (`release` environment) | Unlocking that key | String | `release-desktop.yml` |
 | `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
 | `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |
 | `APPLE_CERT_P12_BASE64` | macOS signing the `.pkg` | base64 of a `.p12` | `release.yml` |
@@ -201,6 +203,15 @@ at `docs/release/SIGNING-KEY.asc`; details in
 Ed25519 private key used by `scripts/sign-ed25519.ts` to sign release artifacts
 and the update manifest the desktop/headless updater verifies. Generate with the
 repo's keygen helper and paste the private-key body.
+
+### `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` — the desktop updater key
+
+The first secrets set in the `release` **environment** rather than the repository, read only by
+`release-desktop.yml`'s **Sign the updater artifact** step. Every installed desktop app pins the
+matching public key, so this key is never rotated on a calendar and must be backed up offline. The
+procedure, and what losing or leaking it means, is [`release/desktop-updater-key.md`](./release/desktop-updater-key.md).
+`scripts/release/credential-registry.ts` lists them as `optional` repository-scope entries: its monitor
+lists repository secrets, where these are legitimately absent; the sign step fails the build without them.
 
 ### Windows code-signing — `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD`
 
