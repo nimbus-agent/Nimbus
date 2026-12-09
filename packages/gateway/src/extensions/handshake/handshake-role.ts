@@ -13,7 +13,7 @@ export async function runHandshakeRole(args: readonly string[]): Promise<never> 
     writeReasonFile: hs.writeReasonFileToDisk,
     stderr: (line) => process.stderr.write(`${line}\n`),
     timeoutMs: HANDSHAKE_TIMEOUT_MS,
-    stopBounds: { eofGraceMs: 5_000, termGraceMs: 2_000 },
+    stopBounds: { eofGraceMs: 5_000, termGraceMs: 2_000, signalGraceMs: 1_500 },
   });
   process.exit(code);
 }

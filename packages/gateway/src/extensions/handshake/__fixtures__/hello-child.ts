@@ -10,6 +10,8 @@
  * - `silent-exit`: exits at once, saying nothing.
  * - `ignore-eof`: never says hello and keeps running after stdin EOF, until killed.
  * - `ignore-term`: `ignore-eof`, and SIGTERM ignored too (POSIX only), so only SIGKILL ends it.
+ * - `stubborn`: a valid hello, then ignores stdin EOF (SIGTERM still ends it) — the extension the
+ *   role's signal ladder exists for.
  * - `big`: its hello and a 2 MiB line in ONE write, then exits.
  */
 import { encodeHello, NdjsonLineReader, performHandshake } from "@nimbus-dev/sdk/ipc";
@@ -68,6 +70,10 @@ if (mode === "speak") {
   process.exit(0);
 } else if (mode === "ignore-eof" || mode === "ignore-term") {
   if (mode === "ignore-term") process.on("SIGTERM", () => {});
+  void drainStdin();
+  setInterval(() => {}, 60_000);
+} else if (mode === "stubborn") {
+  process.stdout.write(`${encodeHello(["1"])}\n`);
   void drainStdin();
   setInterval(() => {}, 60_000);
 } else if (mode === "big") {

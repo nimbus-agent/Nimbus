@@ -14,12 +14,19 @@
  *   4. success: the bytes after the hello's LF to our stdout, the held stdin to the child, then
  *      `pipe` both ways (backpressure included) until the child's stdout ends and it exits.
  *
- * STOP ORDER: end the child's stdin → `eofGraceMs` (5 s) → SIGTERM → `termGraceMs` (2 s) → SIGKILL,
- * then await the exit. Stdin first because that is how `MCPClient` stops a direct child today, and
- * the path every MCP server honours: the normal stop, a refusal included, ends through EOF exactly
- * as it does without this role. Only a child that ignores EOF reaches a signal, and there the
- * sandbox wrapper's own signal handling (which does not kill ITS child) is the same pre-existing
- * gap as today; this role does not change it.
+ * STOP ORDER — two ladders, and the role must be transparent to its parent's. Every stop starts by
+ * ending the child's stdin: that is how `MCPClient` stops a direct child (the MCP SDK's
+ * `StdioClientTransport.close()`), the path every MCP server honours, so a normal stop, a refusal
+ * included, ends through EOF exactly as it does without this role. Then:
+ *   - EOF alone (our stdin ended and no signal follows — the gateway died): `eofGraceMs` (5 s) →
+ *     SIGTERM → `termGraceMs` (2 s) → SIGKILL.
+ *   - A stop SIGNAL to this role (SIGTERM/SIGINT/SIGHUP), whether it came first or arrives during
+ *     either grace: SIGTERM the child NOW, SIGKILL it `signalGraceMs` (1.5 s) later at most.
+ * Why the second ladder exists: `close()` ends stdin, waits 2 s, SIGTERMs this role, waits 2 s and
+ * SIGKILLs it. With only the EOF ladder, this role would be SIGKILLed at 4 s before it ever signalled
+ * the sandbox wrapper at 5 s, and an EOF-ignoring extension would outlive the stop on Linux (bwrap's
+ * `--die-with-parent` is tied to the wrapper, which nobody signalled). The signal ladder fits the
+ * whole escalation inside the SDK's 2 s window. Every wait ends early on the child's exit.
  *
  * Stop and parent-end handlers belong to the phase until it succeeds (either ends the wait at
  * once); only after a successful phase do they run the stop sequence.
@@ -55,7 +62,11 @@ export interface HandshakeProcessDeps {
   stopBounds: StopBounds;
 }
 
-export type StopBounds = { eofGraceMs: number; termGraceMs: number };
+/**
+ * `eofGraceMs`/`termGraceMs`: the EOF-only ladder. `signalGraceMs`: SIGTERM to SIGKILL once the role
+ * itself got a stop signal, kept under the MCP SDK's own 2 s SIGTERM-to-SIGKILL window.
+ */
+export type StopBounds = { eofGraceMs: number; termGraceMs: number; signalGraceMs: number };
 type ChildExit = { code: number | null; signal: NodeJS.Signals | null };
 type StopSignal = "SIGTERM" | "SIGINT" | "SIGHUP";
 
@@ -119,18 +130,35 @@ function watchExit(child: ChildProcess): Promise<ChildExit> {
   });
 }
 
-function settlesWithin(p: Promise<unknown>, ms: number): Promise<boolean> {
+type Wake = "exit" | "signal" | "timeout";
+
+/** Whichever comes first: the exit, a stop signal (when one is being watched), or `ms`. */
+function wake(exited: Promise<unknown>, signal: Promise<void> | null, ms: number): Promise<Wake> {
   return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(false), ms);
-    void p.then(() => {
+    const timer = setTimeout(() => resolve("timeout"), ms);
+    const done = (w: Wake): void => {
       clearTimeout(timer);
-      resolve(true);
-    });
+      resolve(w);
+    };
+    // Registered first, so an exit that is already settled wins over a signal that is too.
+    void exited.then(() => done("exit"));
+    if (signal !== null) void signal.then(() => done("signal"));
   });
 }
 
-/** Stop `child` in the order the header gives; resolves its exit code, null when a signal ended it. */
-export async function stopChild(child: ChildProcess, bounds: StopBounds): Promise<number | null> {
+const NEVER = new Promise<void>(() => {});
+
+/**
+ * Stop `child` by one of the two ladders the header gives; resolves its exit code, null when a
+ * signal ended it. `signalled` is the role's own stop signal: whenever it fires — before the call,
+ * during the EOF grace or during the SIGTERM grace — the child is SIGTERMed now (if it was not yet)
+ * and SIGKILLed no later than `signalGraceMs` after the signal.
+ */
+export async function stopChild(
+  child: ChildProcess,
+  bounds: StopBounds,
+  signalled: Promise<void> = NEVER,
+): Promise<number | null> {
   // No pid: the spawn failed, nothing ever ran, and its one `error` may already have fired.
   if (child.pid === undefined) return null;
   const exited = watchExit(child);
@@ -138,9 +166,22 @@ export async function stopChild(child: ChildProcess, bounds: StopBounds): Promis
   // A child already gone makes the end an EPIPE; its exit is what we are waiting for anyway.
   child.stdin?.on("error", noop);
   child.stdin?.end();
-  if (!(await settlesWithin(exited, bounds.eofGraceMs))) {
+  const first = await wake(exited, signalled, bounds.eofGraceMs);
+  if (first !== "exit") {
     child.kill("SIGTERM");
-    if (!(await settlesWithin(exited, bounds.termGraceMs))) child.kill("SIGKILL");
+    let second: Wake;
+    if (first === "signal") {
+      second = await wake(exited, null, bounds.signalGraceMs);
+    } else {
+      const termAt = Date.now();
+      second = await wake(exited, signalled, bounds.termGraceMs);
+      if (second === "signal") {
+        // Already SIGTERMed: the kill comes at the sooner of the two deadlines.
+        const left = bounds.termGraceMs - (Date.now() - termAt);
+        second = await wake(exited, null, Math.max(0, Math.min(left, bounds.signalGraceMs)));
+      }
+    }
+    if (second !== "exit") child.kill("SIGKILL");
   }
   return (await exited).code;
 }
@@ -193,7 +234,12 @@ function spawnInner(deps: HandshakeProcessDeps, command: string, args: readonly 
   });
 }
 
-async function refuse(child: Spawned, reason: string, deps: HandshakeProcessDeps): Promise<number> {
+async function refuse(
+  child: Spawned,
+  reason: string,
+  deps: HandshakeProcessDeps,
+  stop: Promise<void>,
+): Promise<number> {
   const label = deps.env[HANDSHAKE_LABEL_ENV];
   deps.stderr(
     `nimbus-gateway: handshake refused for ${label === undefined || label === "" ? "extension" : label}: ${reason}`,
@@ -209,7 +255,9 @@ async function refuse(child: Spawned, reason: string, deps: HandshakeProcessDeps
   // Discard (never forward) what the child writes from here, so a child blocked on a full stdout
   // pipe can still reach its stdin-EOF handling.
   child.stdout.resume();
-  await stopChild(child, deps.stopBounds);
+  // A stop signal (one that caused this refusal, or one that comes during the EOF grace) takes the
+  // signal ladder: the caller is already escalating against us.
+  await stopChild(child, deps.stopBounds, stop);
   return CONTRACT_HANDSHAKE_EXIT;
 }
 
@@ -225,12 +273,13 @@ async function relay(
   },
 ): Promise<number> {
   const { parentIn, parentOut } = deps;
-  // Once only; the child's exit, awaited below, is the result either way.
+  // Once only; the child's exit, awaited below, is the result either way. A stop signal that
+  // comes after an EOF-started stop is not a second stop: `ends.stop` escalates the running one.
   let stopping = false;
   const requestStop = (): void => {
     if (stopping) return;
     stopping = true;
-    void stopChild(child, deps.stopBounds);
+    void stopChild(child, deps.stopBounds, ends.stop);
   };
   if (phase.childRest.length > 0) parentOut.write(phase.childRest);
   if (phase.heldParentIn.length > 0) child.stdin.write(phase.heldParentIn);
@@ -241,7 +290,13 @@ async function relay(
   // Attached only now: during the phase, stop and parent end are the phase's (a refusal).
   void ends.parentEnded.then(requestStop);
   void ends.stop.then(requestStop);
-  parentOut.on("error", requestStop);
+  parentOut.on("error", () => {
+    // `pipe` unpipes on a destination error and leaves the source paused; a child blocked writing
+    // to a full stdout pipe would then never reach its EOF handling. Discard from here instead.
+    child.stdout.unpipe(parentOut);
+    child.stdout.resume();
+    requestStop();
+  });
   const [exit] = await Promise.all([ends.exited, ends.childEnded]);
   parentIn.unpipe(child.stdin);
   // Every byte the child wrote has been handed to our stdout; wait for it to be written out too.
@@ -299,6 +354,6 @@ export async function runHandshakeProcess(
     local: CONTRACT_VERSIONS,
     timeoutMs: deps.timeoutMs,
   });
-  if (!phase.outcome.ok) return refuse(child, phase.outcome.reason, deps);
+  if (!phase.outcome.ok) return refuse(child, phase.outcome.reason, deps, stop);
   return relay(child, phase, deps, ends);
 }

@@ -223,7 +223,8 @@ export const SANDBOX_OBSERVATION_LABEL_ENV = "NIMBUS_SANDBOX_OBSERVATION_LABEL";
 /**
  * The `__nimbus-handshake` role's keys (`extensions/handshake-spec.ts` re-exports them): the declared
  * contract versions as a JSON array, the absolute path the role writes a refusal reason to, and the
- * `{ extensionId, version }` label. Defined here so this module value-imports nothing from
+ * label its refusal line names (a plain string: the extension id for a run, `eval.<serviceId>` for an
+ * eval). Defined here so this module value-imports nothing from
  * extensions/. The `NIMBUS_` prefix is reserved against manifest credential env names.
  */
 export const HANDSHAKE_DECLARED_ENV = "NIMBUS_HANDSHAKE_DECLARED";

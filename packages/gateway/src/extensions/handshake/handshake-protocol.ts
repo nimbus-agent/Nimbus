@@ -12,7 +12,14 @@
 import { declaredVersionsMatch, negotiateContractVersion } from "@nimbus-dev/sdk";
 import { encodeHello, type HelloRefusalReason, parseHello } from "@nimbus-dev/sdk/ipc";
 
-/** Wall-clock budget for the connector to emit its hello. */
+/**
+ * Wall-clock budget for the connector to emit its hello, timed from the spawn of the sandbox wrapper
+ * (so it covers wrapper setup, AppContainer profile creation and a cold Bun import; spec §8 leaves
+ * the value to the supervisor). It must fire before the MCP client gives up on the connect, so the
+ * owner sees this reason rather than a bare timeout: `@mastra/mcp` 2.10.0's stdio connect waits for
+ * the MCP request timeout, 60 s (`connectStdio` passes `serverConfig.timeout ?? this.timeout`; the
+ * 3 s `DEFAULT_SERVER_CONNECT_TIMEOUT_MSEC` is the HTTP path's).
+ */
 export const HANDSHAKE_TIMEOUT_MS = 30_000;
 /** The hello line (excluding its CR+LF, framing.md §6; a leading BOM is not counted either) may not exceed this many bytes. */
 export const HELLO_LINE_MAX_BYTES = 1_048_576;
