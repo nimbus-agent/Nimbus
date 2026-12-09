@@ -214,8 +214,10 @@ design author's call** on each point, open to the owner's correction.
   confined child can write, so it could forge a reason there). The shim writes the token there on
   refusal. `PreparedExtensionSpawn` gains an optional `readRefusalReason()` plus cleanup, which
   `extension-slot.ts` calls on a start failure to raise `ERR_EXTENSION_RUN_HANDSHAKE`, and which
-  deletes the file on every path (success, failure, stop). `lazy-mesh/` sees only the function,
-  never a path.
+  deletes the file on every path (success, failure, stop). A stop can drop the reader before the
+  role has decided, so a refusal the gateway caused itself (its stdin ended or it got a stop
+  signal during the wait) writes no file, only the stderr line. `lazy-mesh/` sees only the
+  function, never a path.
 - **Manifest compatibility.** `parseExtensionManifestForRegistry` ignores unknown **top-level**
   keys, so an older gateway installs a declaring extension and spawns it **without** a handshake,
   where it hangs. Any opt-in field has this problem, and nothing on this side can fix it. It goes in

@@ -156,21 +156,28 @@ describe("runHandshakePhase", () => {
     const p = runHandshakePhase(f.io, { ...OPTS, timeoutMs: 60_000 });
     f.child(HELLO); // no newline: still not a line
     f.endChild();
-    expect(refusal(await p)).toBe("no-common-version");
+    const r = await p;
+    expect(refusal(r)).toBe("no-common-version");
+    // The child ended it: the gateway is still waiting on the start, so the reason file is wanted.
+    expect(r.abandoned).toBe(false);
   });
 
   test("parent end before a line refuses at once", async () => {
     const f = fakeIo();
     const p = runHandshakePhase(f.io, { ...OPTS, timeoutMs: 60_000 });
     f.endParent();
-    expect(refusal(await p)).toBe("no-common-version");
+    const r = await p;
+    expect(refusal(r)).toBe("no-common-version");
+    expect(r.abandoned).toBe(true);
   });
 
   test("a stop request before a line refuses at once", async () => {
     const f = fakeIo();
     const p = runHandshakePhase(f.io, { ...OPTS, timeoutMs: 60_000 });
     f.requestStop();
-    expect(refusal(await p)).toBe("no-common-version");
+    const r = await p;
+    expect(refusal(r)).toBe("no-common-version");
+    expect(r.abandoned).toBe(true);
   });
 
   test("the timeout refuses no-common-version", async () => {
@@ -178,6 +185,7 @@ describe("runHandshakePhase", () => {
     const started = performance.now();
     const r = await runHandshakePhase(f.io, OPTS);
     expect(refusal(r)).toBe("no-common-version");
+    expect(r.abandoned).toBe(false);
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 

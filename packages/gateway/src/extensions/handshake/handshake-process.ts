@@ -239,12 +239,14 @@ async function refuse(
   reason: string,
   deps: HandshakeProcessDeps,
   stop: Promise<void>,
+  abandoned: boolean,
 ): Promise<number> {
   const label = deps.env[HANDSHAKE_LABEL_ENV];
   deps.stderr(
     `nimbus-gateway: handshake refused for ${label === undefined || label === "" ? "extension" : label}: ${reason}`,
   );
-  const reasonFile = deps.env[HANDSHAKE_REASON_FILE_ENV];
+  // An abandoned wait has no reader left to delete the file (handshake-phase.ts), so none is written.
+  const reasonFile = abandoned ? undefined : deps.env[HANDSHAKE_REASON_FILE_ENV];
   if (reasonFile !== undefined && reasonFile !== "") {
     try {
       deps.writeReasonFile(reasonFile, reason);
@@ -354,6 +356,6 @@ export async function runHandshakeProcess(
     local: CONTRACT_VERSIONS,
     timeoutMs: deps.timeoutMs,
   });
-  if (!phase.outcome.ok) return refuse(child, phase.outcome.reason, deps, stop);
+  if (!phase.outcome.ok) return refuse(child, phase.outcome.reason, deps, stop, phase.abandoned);
   return relay(child, phase, deps, ends);
 }

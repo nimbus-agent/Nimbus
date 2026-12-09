@@ -10,7 +10,8 @@
  * Every way the wait can end without a hello line (child end, parent end, a stop request, the
  * timeout, a held-stdin overflow, a write that throws) is §7.3's absent hello, so all of them
  * refuse `no-common-version`. Parent end and a stop request end the wait AT ONCE rather than
- * running out the timeout: nobody is left to hand the connector's answers to.
+ * running out the timeout: nobody is left to hand the connector's answers to. Those two are also
+ * {@link HandshakePhaseResult.abandoned}: the gateway ended the wait, so no reader is left either.
  */
 import {
   decideHello,
@@ -38,6 +39,12 @@ export interface HandshakePhaseResult {
   readonly childRest: Uint8Array;
   /** Role-stdin bytes that arrived during the phase, in order. */
   readonly heldParentIn: Uint8Array;
+  /**
+   * True when the gateway's side ended the wait (parent end or a stop request), not the child. The
+   * gateway may already have dropped this spawn's reason-file reader (`forgetService`), so a file
+   * written now would be left behind; the role skips it, and the refusal is the stderr line alone.
+   */
+  readonly abandoned: boolean;
 }
 
 const EMPTY = new Uint8Array(0);
@@ -70,15 +77,20 @@ export function runHandshakePhase(
     // Both listeners are dropped HERE, synchronously inside whichever callback decides, so not one
     // byte more reaches a buffer once the outcome is fixed: the process pauses each source in its
     // unsubscribe and takes over the bytes that follow.
-    const decide = (outcome: HandshakePhaseResult["outcome"], childRest: Uint8Array): void => {
+    const decide = (
+      outcome: HandshakePhaseResult["outcome"],
+      childRest: Uint8Array,
+      abandoned = false,
+    ): void => {
       if (decided) return;
       decided = true;
       unsubChild?.();
       unsubParent?.();
       if (timer !== undefined) clearTimeout(timer);
-      resolve({ outcome, childRest, heldParentIn: concat(held, heldBytes) });
+      resolve({ outcome, childRest, heldParentIn: concat(held, heldBytes), abandoned });
     };
     const refuseAbsent = (): void => decide({ ok: false, reason: "no-common-version" }, EMPTY);
+    const abandon = (): void => decide({ ok: false, reason: "no-common-version" }, EMPTY, true);
 
     try {
       io.writeChild(gatewayHelloBytes(opts.local));
@@ -117,7 +129,7 @@ export function runHandshakePhase(
     else unsubParent = parent;
 
     void io.childEnded.then(refuseAbsent);
-    void io.parentEnded.then(refuseAbsent);
-    void io.stopRequested.then(refuseAbsent);
+    void io.parentEnded.then(abandon);
+    void io.stopRequested.then(abandon);
   });
 }

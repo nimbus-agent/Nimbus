@@ -413,7 +413,9 @@ the confined extension cannot write a reason of its own. After a failed start th
 deletes it, and refuses the listing with `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the
 contract handshake: <token>`), which the service's health records. If the reason file cannot be
 written or read, the listing fails `ERR_EXTENSION_RUN_START_FAILED` instead, and the token is still
-on the role's stderr line in the gateway log. An eval has no reason file: a
+on the role's stderr line in the gateway log. A refusal the gateway caused itself (it stopped the
+spawn during the wait) writes no reason file, since a stop may already have dropped its reader.
+An eval has no reason file: a
 refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`. A `--baseline` check
 records `no-listing` instead: the listing reports the failed connect as a server error, and the
 check retries once from a fresh stage.

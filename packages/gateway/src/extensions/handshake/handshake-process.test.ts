@@ -183,6 +183,37 @@ describe("runHandshakeProcess", () => {
     expect(code).toBe(20);
     expect(lines[0]).toBe("nimbus-gateway: handshake refused for extension: not-json");
   }, 15_000);
+
+  // The gateway stopped this spawn mid-wait, and may already have dropped its reader: a file written
+  // now would be left behind, so the refusal is the stderr line alone.
+  test.each([["a stop signal"], ["parent end"]])(
+    "%s during the wait refuses with no reason file",
+    async (cause) => {
+      const lines: string[] = [];
+      const written: string[] = [];
+      const parentIn = new PassThrough();
+      if (cause === "parent end") parentIn.end();
+      const code = await runHandshakeProcess([process.execPath, FIXTURE, "ignore-eof"], {
+        env: { ...process.env, ...DECLARED, [HANDSHAKE_REASON_FILE_ENV]: REASON_PATH },
+        spawn,
+        parentIn,
+        parentOut: new PassThrough(),
+        onStopSignal: (stop) => {
+          if (cause === "a stop signal") stop();
+        },
+        writeReasonFile: (_path, token) => {
+          written.push(token);
+        },
+        stderr: (l) => lines.push(l),
+        timeoutMs: 60_000,
+        stopBounds: BOUNDS,
+      });
+      expect(code).toBe(20);
+      expect(lines[0]).toBe("nimbus-gateway: handshake refused for extension: no-common-version");
+      expect(written).toEqual([]);
+    },
+    30_000,
+  );
 });
 
 describe("stopChild", () => {
