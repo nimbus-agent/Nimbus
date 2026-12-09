@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796794352877,
+  "lastUpdate": 1796803491114,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4245abfec2630c4a0f2c7a0040bdb69b31b2ba5e",
-          "message": "chore: release main (#1693)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>9.2.0</summary>\n\n##\n[9.2.0](https://github.com/nimbus-agent/Nimbus/compare/v9.1.0...v9.2.0)\n(2026-10-17)\n\n\n### Features\n\n* **extensions:** offer --model extensions to the engine agent (runtime\nPR 4 of 4) ([#1692](https://github.com/nimbus-agent/Nimbus/issues/1692))\n([075ebb2](https://github.com/nimbus-agent/Nimbus/commit/075ebb2c7af0c974b6074d91ac663b192963aeef))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-17T22:32:39+03:00",
-          "tree_id": "0b8740eb39490ad90dd61e839f139cd1749b3ef0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4245abfec2630c4a0f2c7a0040bdb69b31b2ba5e"
-        },
-        "date": 1792266168323,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 257.9723266500003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 253.64567704999718,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 278.3996760999973,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "121958091e75bd18f8a9ad87be94bcbab88dad5b",
+          "message": "fix(gateway): macOS Vault recovery when a different build cannot read a keychain item (I64) (#2349)\n\nOn macOS, a keychain item is readable only by the exact build that wrote\nit. `SecKeychainAddGenericPassword` with a null access binds the item to\nthe writer's cdhash, both in the requirement and in `partition_id\ncdhash:`. This was proven on disposable macos-15 and macos-15-intel\nrunners. Any other build then gets -25293, and before this PR the\ngateway died at platform init. That means every macOS headless upgrade,\nand the Phase 9 slice 3d desktop takeover, broke the gateway.\n\nOwner ruling (2026-12-08): recovery only. Developer ID signing, the only\nstable fix (a `teamid:` partition), stays last, in Phase 9 slice 7.\nSlice 3d (#2347) merges only after this PR.\n\n## What changed\n\n**The gateway survives an unreadable item (macOS):**\n- `darwin.ts` tells a foreign-build item apart from a locked keychain.\n  - `get()` throws `VaultItemUnreadableError` for a foreign-build item.\n  - A locked keychain still fails fast.\n- The new FFI symbols are `SecKeychainItemCopyKeychain`,\n`SecKeychainGetStatus` and `SecKeychainCopyDefault`.\n- A boot sweep (`platform/assemble/vault-recovery-boot.ts`) probes the\nindexed keys and records the unreadable ones in a ledger. It runs after\nthe boot OAuth migration and before the LLM registry and every\n`ensureAnchorKeypair`.\n- **Gateway-owned keys are deleted and regenerated**, with a notice\n(OR-2). Those keys are:\n  - the policy anchor;\n  - share, toolgen and extension publisher keys;\n  - the federation identity;\n  - the chatops salt;\n  - the recovery seed.\n\nThe policy key is regenerated on the same boot. The others are\nregenerated when next needed.\n- **Owner-entered secrets are never deleted by the sweep.** Their\nconnectors are parked as `unauthenticated` by the scheduler's own\nconfigured rule (`sync/configured-probe.ts`), with an M4 detail that one\nbranded producer creates.\n\n**New invariant I64:** a Vault item is deleted only while its own\nkeychain AND the default keychain are unlocked\n(`vault/darwin-keychain-ops.ts`, `deleteKeychainItemGuarded`). An\nunknown state counts as locked. Wiring, `docs/SECURITY-INVARIANTS.md`\nand `security-invariants/i64-keychain-delete-unlocked.test.ts` land\ntogether.\n\n**Surfaces:**\n- `diag.snapshot.vaultRecovery`: names only, five fields.\n- `vault.get`: returns M1 (-32000) for an unreadable key.\n- `data.export`: gains `skippedUnreadable`, and `nimbus data export`\nwarns (M7).\n- `nimbus doctor`: gains a Vault block (M5) and exits 1 while recovery\nis pending.\n- The gateway log: carries M2 and M3.\n\n**Ad hoc re-sign:** on Intel, `bun build --compile` keeps bun's own\nnow-invalid signature, so a binary cannot even read its own items in a\nlater process. `codesign --force -s - --identifier <id>` now runs right\nafter the compile in:\n- `release.yml`: both jobs, before the Ed25519 sign and the upload, with\na pipe-free `Signature=adhoc` check;\n- `stage-desktop-dev.ts`;\n- `compile-gateway.ts`;\n- the new `scripts/compile-cli.ts`, now the CLI `build` script.\n\nThe desktop bundle `cmp`s its binaries against the staged copies, so it\nships the re-signed bytes.\n\n## Stated bounds\n- **One re-sign-in per macOS upgrade** for each owner-entered secret,\nuntil Developer ID signing ships (OR-1). Slice 3d's desktop takeover\ncosts the same.\n- **Regenerated keys.** Peers must re-pair, local policies must be\nre-signed, and backups made before the regeneration need the recovery\nphrase the owner wrote down.\n- **Boot OAuth migration.** It may replace an unreadable per-service\nMicrosoft token with the owner's readable shared token. This is\nintended, and it never happens on a locked keychain.\n- **TOCTOU window.** A keychain can lock between the I64 check and the\ndelete.\n- **Unindexed items.** An item missing from `.keyindex.json` is not\nswept. It is ledgered on its first `get`.\n- **Items deleted outside Nimbus** keep raising M1 until restart.\n- **`nimbus vault set`** clears the doctor block, but the connector\nstays `unauthenticated` until `nimbus connector auth <id>`.\n- **Boot-time parking limits.** The boot sweep consults no extension run\ngrant. A connector that reads another service's keys (athena through\n`aws.*`) is parked by its first scheduled run, not at boot.\n- **Renderer visibility.** The owner's renderer can see unreadable key\nnames (names only), which was accepted. LAN never reaches\n`diag.snapshot`.\n- **Desktop export.** The desktop export does not yet surface\n`skippedUnreadable`. Follow-up: #2348.\n- **Unproven on a real artifact.** The Intel self-read finding and the\nforeign-item and locked-keychain FFI paths are proven on probe binaries\nonly. Slice 3d's macOS smoke asserts recovery after the takeover and\nlogs `codesign -dvvv` of the shipped gateway.\n\n## Verification\n- **Unit tests:** the touched suites pass (1293 + 575 pass, 0 fail). The\nkeychain logic is covered through fakes driving the real\n`deleteKeychainItemGuarded` and `resolveKeychainRefusal`. The sweep and\n`ensureAnchorKeypair` are crossed at runtime, including the old-order\nand locked-keychain can-fail cases.\n- **macOS FFI:** the macOS-only `darwin-recovery-ffi.test.ts` is\nread-only and runs on the macOS CI leg.\n- **Local gates:** `preflight:fast`, the gateway `tsc`,\n`typecheck:tests`, `audit:doc-refs`, `audit:status-drift`,\n`audit:file-size`, `audit:workflow-lint` and `lint:markdown` pass.\n- **Full `preflight` on Windows:**\n  - Every gate except `test:ci` passes.\n- 29 test failures were a fresh worktree without the Windows sandbox\nhelper, and they clear once it is built.\n- 3 `user-mcp.e2e` AD5b cases still fail locally\n(`ERR_USER_MCP_UNKNOWN_TOOL write`). This branch touches no user-MCP or\nsandbox file; the CI Windows leg is authoritative.\n- **Safety:** no keychain, `security` or `codesign` command ran on a\ndeveloper machine. The keychain experiments ran only on disposable\nGitHub macOS runners.\n- **Reviews:** every task had its own review and fix round. The\nwhole-branch review (3 Important, 7 Minor) was fixed in full,\nre-reviewed, and its 3 Minor notes were fixed too.\n\n## Core docs\nCHANGELOG, roadmap, architecture, CONTRIBUTING, `SECURITY-INVARIANTS.md`\n(I64), `cli-reference.md`, `install-macos-unsigned.md`, and the I63→I64\ncount in CLAUDE.md, GEMINI.md, README and skills.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGpCJ5Jr3CnDM34Ygx\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added macOS Vault recovery for secrets that become unreadable after an\nupgrade. Nimbus can regenerate certain managed keys and report when\nconnector sign-in, secret re-entry, or publisher reinstallation is\nneeded.\n* `nimbus doctor` lists unreadable secrets and recovery steps; `nimbus\nvault get` explains affected read failures, and `nimbus data export`\nwarns when unreadable secrets are omitted.\n* **Improvements**\n* macOS gateway and CLI builds are ad hoc re-signed after compilation.\nConnectors affected by unreadable credentials are identified for\nrecovery and can resume once the Vault issue is resolved.\n* **Bug Fixes**\n* Vault items are not deleted when the item or default keychain is\nlocked or its state cannot be confirmed.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T07:57:10Z",
+          "tree_id": "d36e65246dd3226c26c82f2a0f393de489642e92",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/121958091e75bd18f8a9ad87be94bcbab88dad5b"
+        },
+        "date": 1796803486678,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 194.9826957499992,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.40813520000557,
             "unit": "ms"
           }
         ]
