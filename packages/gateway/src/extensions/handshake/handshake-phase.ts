@@ -1,0 +1,124 @@
+/**
+ * The handshake phase of the `__nimbus-handshake` role, as pure orchestration over callbacks: no
+ * streams, no process, no clock beyond one timer. The process around it (`handshake-process.ts`)
+ * adapts a real child and real stdio to {@link HandshakePhaseIo}; the tests drive it with a fake.
+ *
+ * The order is the spec's (nimbus-sdk docs/spec/negotiation/v1/contract-version.md §5): the
+ * gateway's hello is written BEFORE a single child byte is read, because both peers announce
+ * unprompted and waiting for the other's first would deadlock two conforming peers.
+ *
+ * Every way the wait can end without a hello line (child end, parent end, a stop request, the
+ * timeout, a held-stdin overflow, a write that throws) is §7.3's absent hello, so all of them
+ * refuse `no-common-version`. Parent end and a stop request end the wait AT ONCE rather than
+ * running out the timeout: nobody is left to hand the connector's answers to.
+ */
+import {
+  decideHello,
+  gatewayHelloBytes,
+  type HandshakeRefusal,
+  HELD_STDIN_MAX_BYTES,
+  scanHelloLine,
+} from "./handshake-protocol.ts";
+
+export interface HandshakePhaseIo {
+  /** Write to the child's stdin. May throw (`EPIPE` on a child that is already gone). */
+  writeChild(b: Uint8Array): void;
+  /** Subscribe to the child's stdout; the returned function unsubscribes (and pauses the source). */
+  onChildData(cb: (b: Uint8Array) => void): () => void;
+  /** Subscribe to the role's own stdin; the returned function unsubscribes (and pauses the source). */
+  onParentData(cb: (b: Uint8Array) => void): () => void;
+  readonly childEnded: Promise<void>;
+  readonly parentEnded: Promise<void>;
+  readonly stopRequested: Promise<void>;
+}
+
+export interface HandshakePhaseResult {
+  readonly outcome: { ok: true; version: string } | { ok: false; reason: HandshakeRefusal };
+  /** Child-stdout bytes after the hello's LF, verbatim. Empty on a refusal. */
+  readonly childRest: Uint8Array;
+  /** Role-stdin bytes that arrived during the phase, in order. */
+  readonly heldParentIn: Uint8Array;
+}
+
+const EMPTY = new Uint8Array(0);
+
+function concat(chunks: readonly Uint8Array[], total: number): Uint8Array {
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+
+export function runHandshakePhase(
+  io: HandshakePhaseIo,
+  opts: { declared: readonly string[]; local: readonly string[]; timeoutMs: number },
+): Promise<HandshakePhaseResult> {
+  return new Promise((resolve) => {
+    let decided = false;
+    const childChunks: Uint8Array[] = [];
+    let childBytes = 0;
+    const held: Uint8Array[] = [];
+    let heldBytes = 0;
+    let unsubChild: (() => void) | undefined;
+    let unsubParent: (() => void) | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    // Both listeners are dropped HERE, synchronously inside whichever callback decides, so not one
+    // byte more reaches a buffer once the outcome is fixed: the process pauses each source in its
+    // unsubscribe and takes over the bytes that follow.
+    const decide = (outcome: HandshakePhaseResult["outcome"], childRest: Uint8Array): void => {
+      if (decided) return;
+      decided = true;
+      unsubChild?.();
+      unsubParent?.();
+      if (timer !== undefined) clearTimeout(timer);
+      resolve({ outcome, childRest, heldParentIn: concat(held, heldBytes) });
+    };
+    const refuseAbsent = (): void => decide({ ok: false, reason: "no-common-version" }, EMPTY);
+
+    try {
+      io.writeChild(gatewayHelloBytes(opts.local));
+    } catch {
+      // A child that is gone before reading our hello cannot answer it.
+      refuseAbsent();
+      return;
+    }
+
+    timer = setTimeout(refuseAbsent, opts.timeoutMs);
+    const child = io.onChildData((b) => {
+      if (decided) return;
+      childChunks.push(b.slice());
+      childBytes += b.length;
+      const scan = scanHelloLine(concat(childChunks, childBytes));
+      if (scan.kind === "need-more") return;
+      if (scan.kind === "too-long") {
+        decide({ ok: false, reason: "not-json" }, EMPTY);
+        return;
+      }
+      const outcome = decideHello(scan.line, opts.declared, opts.local);
+      decide(outcome, outcome.ok ? scan.rest : EMPTY);
+    });
+    // A source may deliver while subscribing; if that decided, the listener is dropped now.
+    if (decided) child();
+    else unsubChild = child;
+
+    const parent = io.onParentData((b) => {
+      if (decided) return;
+      if (heldBytes + b.length > HELD_STDIN_MAX_BYTES) {
+        refuseAbsent();
+        return;
+      }
+      held.push(b.slice());
+      heldBytes += b.length;
+    });
+    if (decided) parent();
+    else unsubParent = parent;
+
+    void io.childEnded.then(refuseAbsent);
+    void io.parentEnded.then(refuseAbsent);
+    void io.stopRequested.then(refuseAbsent);
+  });
+}

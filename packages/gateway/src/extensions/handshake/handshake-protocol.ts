@@ -1,7 +1,7 @@
 /**
  * The pure decision half of the contract-version handshake (nimbus-sdk
  * docs/spec/negotiation/v1/contract-version.md §3, §5, §6, §7). No I/O: the process around it
- * (Task 4) feeds bytes in and acts on the verdict.
+ * (`handshake-process.ts`, through `handshake-phase.ts`) feeds bytes in and acts on the verdict.
  *
  * Why this scans raw bytes and never uses the SDK's `NdjsonLineReader`: that reader owns a private
  * buffer, so bytes after the hello could not be recovered intact (`flushFrames` would corrupt

@@ -102,6 +102,19 @@ describe("the entry shim", () => {
     expect(graph.filter((f) => STATEFUL.test(f))).toEqual([]);
   });
 
+  // The handshake role runs unconfined between the MCP client and the sandbox wrapper, holding the
+  // extension's env, so it is held to more than the others: no egress/ either, and never the
+  // gateway's own boot module.
+  test("the handshake role never reaches db/, vault/, ipc/, egress/ or gateway-main.ts", () => {
+    const graph = [
+      ...transitiveStaticGraph(resolve(SRC, "extensions", "handshake", "handshake-role.ts")),
+    ];
+    expect(graph.length).toBeGreaterThan(1);
+    expect(
+      graph.filter((f) => STATEFUL.test(f) || /[\\/]egress[\\/]|[\\/]gateway-main\.ts$/.test(f)),
+    ).toEqual([]);
+  });
+
   // Red-prove: without this, a walker that silently resolves nothing would make the assertion
   // above pass vacuously. The gateway role MUST reach the stateful modules.
   test("the walker really does traverse — the gateway role reaches db/vault/ipc", () => {

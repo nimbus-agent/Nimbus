@@ -20,7 +20,7 @@ import {
  */
 
 // The keys live beside the sandbox wrapper's own, so `sandbox-policy.ts` value-imports nothing from
-// extensions/; the role's process (Task 4's `__nimbus-handshake`) imports them from here.
+// extensions/; the role's process (`handshake/handshake-process.ts`) imports them from here.
 export { HANDSHAKE_DECLARED_ENV, HANDSHAKE_LABEL_ENV, HANDSHAKE_REASON_FILE_ENV };
 
 const HANDSHAKE_KEYS: ReadonlySet<string> = new Set([
