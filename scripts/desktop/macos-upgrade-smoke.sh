@@ -109,6 +109,8 @@ FAKE_NEWER_PKG="$(abs "$FAKE_NEWER_PKG")"
 EXE="$(defaults read "$APP/Contents/Info" CFBundleExecutable)" || fail "cannot read $APP's CFBundleExecutable"
 PARKED_APP="$RUNNER_TEMP/Nimbus.app"
 FAKE_VERSION=99.0.0
+# An owner-entered key no connector reads, so doctor's remedy for it is `nimbus vault set <key>`.
+SEEDED_KEY=http_api.deployment_token
 REVERSE_REFUSAL="The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
 # setup-nimbus-ci exports the build tree's libsqlite3.dylib for the whole job. A user has no such
 # variable, so step 2's doctor line must be satisfied by the bundle's own Frameworks copy.
@@ -133,6 +135,12 @@ check_doctor() {
   fi
   grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out" || fail "nimbus doctor did not use the bundle's libsqlite3.dylib (R-REALPATH)"
   ok "R-REALPATH: the bundled gateway loads the bundle's SQLite and sqlite-vec"
+  # R-VAULT: the app's gateway is a different build, so macOS refuses it the item the headless
+  # build stored (cdhash partition, until Developer ID signing). It must still start (the doctor
+  # line above is its answer) and name the key to re-enter, never print or lose it silently.
+  grep -qF "[fail] Vault:" <<<"$out" || fail "nimbus doctor did not report the headless build's unreadable secret (R-VAULT)"
+  grep -qF "nimbus vault set $SEEDED_KEY" <<<"$out" || fail "nimbus doctor did not name $SEEDED_KEY to re-enter (R-VAULT)"
+  ok "R-VAULT: the bundled gateway started over the headless build's keychain items and names $SEEDED_KEY"
 }
 
 # ---------------------------------------------------------------------------------------------
@@ -199,6 +207,11 @@ out="$("$LOCAL_BIN/nimbus" start --no-wizard 2>&1)" || { show "nimbus start" "$o
 wait_for_comm "$HEADLESS_GATEWAY" 60 || { show "nimbus start" "$out"; show "processes" "$(nimbus_processes)"; fail "no process has comm $HEADLESS_GATEWAY after nimbus start"; }
 HEADLESS_N="$(settled_count_of_comm "$HEADLESS_GATEWAY")" || fail "the count of $HEADLESS_GATEWAY processes did not settle"
 ok "the headless gateway runs ($HEADLESS_N process(es))"
+# R-VAULT: an owner secret the headless build stores. `vault.set` is HITL-gated (I2); the scripted
+# consent file answers that one prompt, as install-smoke.yml does. The value goes in on stdin.
+printf '%s\n' '{"approved":true,"note":"macos-upgrade-smoke"}' >"$RUNNER_TEMP/consent.jsonl"
+out="$(printf '%s\n' "macos-upgrade-smoke-not-a-secret" | NIMBUS_SCRIPT_CONSENT_SOURCE="$RUNNER_TEMP/consent.jsonl" "$LOCAL_BIN/nimbus" vault set "$SEEDED_KEY" 2>&1)" || { show "nimbus vault set" "$out"; fail "the headless build could not store $SEEDED_KEY"; }
+ok "the headless build stored $SEEDED_KEY"
 launch "$INSTALLED_APP"
 wait_log "cli-link: linked" 120
 wait_log "cli-link: receipt dev.nimbus.headless " 60
