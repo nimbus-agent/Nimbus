@@ -129,7 +129,9 @@ ipc/ or egress/.
 `flushFrames()` would corrupt a split UTF-8 sequence or `\r\n`, and keeping it in the relay would
 cap every later MCP frame at 1 MiB, below the gateway's 4 MiB tool-result limit. So the shim finds
 the hello's line end itself: it scans the raw child-stdout bytes for the first `0x0A` (skipping
-blank lines), with a 1 MiB cap on that one line. It decodes only that line (stripping one
+blank lines), with a 1 MiB cap on everything before that line end: the hello line and the blank
+lines skipped before it together (a stream of nothing but newlines is refused once it passes the
+cap), scanned incrementally so no chunk is rescanned. It decodes only that line (stripping one
 trailing `\r`). Everything after that newline is passed on **as raw bytes**.
 
 Sequence:
@@ -145,7 +147,7 @@ Sequence:
 3. Accumulate child-stdout bytes until the first complete line, child EOF, shim-stdin EOF, a stop
    signal, or the timeout.
 4. Decide, in this order: no line (`no-common-version`, §7.3 absent hello; shim-stdin EOF or a stop
-   signal ends the wait at once rather than running out the timeout) → line over 1 MiB (`not-json`)
+   signal ends the wait at once rather than running out the timeout) → pre-hello bytes over 1 MiB (`not-json`)
    → `parseHello` (its seven §5 tokens) → `declaredVersionsMatch(declared, hello)`
    (`declaration-mismatch`: a connector whose hello contradicts its own manifest is that refusal,
    whatever the intersection) → `negotiateContractVersion(CONTRACT_VERSIONS, hello)`
@@ -229,10 +231,9 @@ design author's call** on each point, open to the owner's correction.
 ## Verification
 
 - **Unit, protocol module (injected byte streams):** success; the hello plus a complete MCP frame in
-  one chunk; the hello plus a **partial** frame, a split multi-byte UTF-8 sequence and a split `
-`
+  one chunk; the hello plus a **partial** frame, a split multi-byte UTF-8 sequence and a split ``
   right after it (all passed through byte-identical); an MCP frame over 1 MiB after success (proves
-  the raw relay); each of the seven §5 tokens; a first line over 1 MiB with no newline (refused
+  the raw relay); each of the seven §5 tokens; a first line, or a run of blank lines, over 1 MiB with no newline (refused
   `not-json`, no throw); declaration mismatch, and a hello that is **both** mismatched and
   non-intersecting (reports `declaration-mismatch`, per the pinned order); no common version; child
   EOF with no hello; the timeout; shim-stdin EOF during the wait (refuses at once); `EPIPE` when the

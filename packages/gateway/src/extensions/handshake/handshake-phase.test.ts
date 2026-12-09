@@ -136,6 +136,14 @@ describe("runHandshakePhase", () => {
     expect(refusal(await p)).toBe("not-json");
   });
 
+  test("a stream of nothing but newlines past the cap is refused not-json", async () => {
+    const f = fakeIo();
+    const p = runHandshakePhase(f.io, OPTS);
+    // In small chunks, as a pipe delivers them: each is scanned once, none is retained.
+    for (let i = 0; i < 257; i++) f.child(new Uint8Array(4096).fill(0x0a));
+    expect(refusal(await p)).toBe("not-json");
+  });
+
   test("a declaration mismatch is refused", async () => {
     const f = fakeIo();
     const p = runHandshakePhase(f.io, { ...OPTS, declared: ["2"] });

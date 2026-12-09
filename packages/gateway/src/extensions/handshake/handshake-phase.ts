@@ -17,7 +17,7 @@ import {
   gatewayHelloBytes,
   type HandshakeRefusal,
   HELD_STDIN_MAX_BYTES,
-  scanHelloLine,
+  HelloScanner,
 } from "./handshake-protocol.ts";
 
 export interface HandshakePhaseIo {
@@ -58,8 +58,9 @@ export function runHandshakePhase(
 ): Promise<HandshakePhaseResult> {
   return new Promise((resolve) => {
     let decided = false;
-    const childChunks: Uint8Array[] = [];
-    let childBytes = 0;
+    // Incremental, and it copies what it keeps: each child chunk is scanned once, and what is held
+    // between chunks is bounded by the pre-hello cap (handshake-protocol.ts).
+    const scanner = new HelloScanner();
     const held: Uint8Array[] = [];
     let heldBytes = 0;
     let unsubChild: (() => void) | undefined;
@@ -90,9 +91,7 @@ export function runHandshakePhase(
     timer = setTimeout(refuseAbsent, opts.timeoutMs);
     const child = io.onChildData((b) => {
       if (decided) return;
-      childChunks.push(b.slice());
-      childBytes += b.length;
-      const scan = scanHelloLine(concat(childChunks, childBytes));
+      const scan = scanner.push(b);
       if (scan.kind === "need-more") return;
       if (scan.kind === "too-long") {
         decide({ ok: false, reason: "not-json" }, EMPTY);

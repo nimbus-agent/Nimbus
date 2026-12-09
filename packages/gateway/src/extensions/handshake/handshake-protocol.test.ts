@@ -6,6 +6,7 @@ import {
   type HandshakeRefusal,
   HELD_STDIN_MAX_BYTES,
   HELLO_LINE_MAX_BYTES,
+  HelloScanner,
   scanHelloLine,
 } from "./handshake-protocol.ts";
 
@@ -139,6 +140,103 @@ describe("scanHelloLine", () => {
     if (r.kind !== "line") throw new Error("expected line");
     expect(r.line).toBe("Welcome v2");
     expect(decideHello(r.line, ["1"], ["1"])).toEqual({ ok: false, reason: "not-json" });
+  });
+});
+
+describe("HelloScanner (incremental, the whole pre-hello stream capped)", () => {
+  const CAP = HELLO_LINE_MAX_BYTES;
+  const lfs = (n: number) => new Uint8Array(n).fill(0x0a);
+  const as = (n: number) => new Uint8Array(n).fill(0x61);
+
+  test("an all-LF stream past the cap is refused, not read forever", () => {
+    const s = new HelloScanner();
+    for (let i = 0; i < CAP / 4096; i++) expect(s.push(lfs(4096))).toEqual({ kind: "need-more" });
+    expect(s.retainedBytes).toBe(0);
+    expect(s.push(lfs(1))).toEqual({ kind: "too-long" });
+  });
+
+  test("CRLF empty lines count both bytes", () => {
+    const crlf = new Uint8Array(CAP + 2);
+    for (let i = 0; i < crlf.length; i += 2) crlf.set([0x0d, 0x0a], i);
+    expect(scanHelloLine(crlf)).toEqual({ kind: "too-long" });
+    expect(scanHelloLine(crlf.subarray(0, CAP))).toEqual({ kind: "need-more" });
+  });
+
+  test("leading empty lines and the hello share the cap, exact boundary", () => {
+    const blank = 1000;
+    expect(scanHelloLine(bytes([...lfs(blank)], [...as(CAP - blank)], "\r\n")).kind).toBe("line");
+    const over = bytes([...lfs(blank)], [...as(CAP - blank + 1)], "\n");
+    expect(scanHelloLine(over)).toEqual({ kind: "too-long" });
+    // The same boundary, refused before the line's LF arrives.
+    const s = new HelloScanner();
+    expect(s.push(lfs(blank))).toEqual({ kind: "need-more" });
+    expect(s.push(as(CAP - blank))).toEqual({ kind: "need-more" });
+    expect(s.push(bytes("a"))).toEqual({ kind: "too-long" });
+  });
+
+  test("many one-byte chunks: each byte copied once, plus one join", () => {
+    const line = bytes(HELLO('["1"]'));
+    const s = new HelloScanner();
+    for (const b of lfs(500)) expect(s.push(Uint8Array.of(b)).kind).toBe("need-more");
+    for (const b of line) expect(s.push(Uint8Array.of(b)).kind).toBe("need-more");
+    expect(s.retainedBytes).toBe(line.length);
+    const r = s.push(bytes("\n{}"));
+    if (r.kind !== "line") throw new Error("expected line");
+    expect(r.line).toBe(HELLO('["1"]'));
+    expect(dec.decode(r.rest)).toBe("{}");
+    expect(s.copiedBytes).toBe(2 * line.length);
+  });
+
+  test("retained bytes never exceed the cap while a line is pending", () => {
+    const s = new HelloScanner();
+    const piece = as(65_536);
+    let scan = s.push(piece);
+    while (scan.kind === "need-more") {
+      expect(s.retainedBytes).toBeLessThanOrEqual(CAP);
+      scan = s.push(piece);
+    }
+    expect(scan).toEqual({ kind: "too-long" });
+  });
+
+  test("a BOM split across chunks is still skipped, and a broken one is data", () => {
+    const s = new HelloScanner();
+    expect(s.push(bytes([0xef]))).toEqual({ kind: "need-more" });
+    expect(s.push(bytes([0xbb]))).toEqual({ kind: "need-more" });
+    const r = s.push(bytes([0xbf], "hello\n"));
+    if (r.kind !== "line") throw new Error("expected line");
+    expect(r.line).toBe("hello");
+
+    const broken = new HelloScanner();
+    expect(broken.push(bytes([0xef, 0xbb]))).toEqual({ kind: "need-more" });
+    const b = broken.push(bytes("x\n"));
+    if (b.kind !== "line") throw new Error("expected line");
+    expect(b.line).toBe("�x");
+  });
+
+  test("a CR at a chunk end is settled by the next chunk", () => {
+    const blank = new HelloScanner();
+    expect(blank.push(bytes("\r"))).toEqual({ kind: "need-more" });
+    const r = blank.push(bytes("\nhello\n"));
+    if (r.kind !== "line") throw new Error("expected line");
+    expect(r.line).toBe("hello");
+
+    const data = new HelloScanner();
+    expect(data.push(bytes("\r"))).toEqual({ kind: "need-more" });
+    const d = data.push(bytes("x\n"));
+    if (d.kind !== "line") throw new Error("expected line");
+    expect(d.line).toBe("\rx");
+
+    const terminator = new HelloScanner();
+    expect(terminator.push(bytes("hello\r"))).toEqual({ kind: "need-more" });
+    const t = terminator.push(bytes("\n"));
+    if (t.kind !== "line") throw new Error("expected line");
+    expect(t.line).toBe("hello");
+  });
+
+  test("a push after a final result throws", () => {
+    const s = new HelloScanner();
+    s.push(bytes("hello\n"));
+    expect(() => s.push(bytes("x"))).toThrow("push after a final result");
   });
 });
 
