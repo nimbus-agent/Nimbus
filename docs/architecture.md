@@ -2904,11 +2904,11 @@ role never replaces the sandbox (static rule D33(d)); the declaration comes from
 parse of the manifest it checked on that spawn, never a second read. The role announces the
 gateway's hello first (nimbus-sdk contract-version spec §5), holds the client's bytes until the
 extension's hello arrives (30 s, timed from the wrapper's spawn), and checks it in order: no line,
-more than 1 MiB before the hello's line end (blank lines skipped before it count) or a non-JSON line, `parseHello`, the hello against the manifest's own declaration
+more than 1 MiB before the hello's line end (blank lines skipped before it count; a stream-start BOM and the hello's own CR+LF do not) or a non-JSON line, `parseHello`, the hello against the manifest's own declaration
 (`declaration-mismatch`), then the negotiation. On success it passes both directions through as raw
 bytes; on a refusal it forwards nothing, writes `nimbus-gateway: handshake refused for <label>:
 <token>` to stderr, writes the token to a per-spawn reason file under `<data dir>/extension-handshake`
-(owner-only, gateway-owned, outside every grant, so the confined child cannot forge a reason), stops
+(created owner-only when absent, gateway-owned, outside every grant, so the confined child cannot forge a reason), stops
 the child, and exits 20. The slot reads that file after the failed start and refuses
 `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the contract handshake: <token>`) instead of
 `ERR_EXTENSION_RUN_START_FAILED`, recording it in the service's health; if the reason file cannot be
@@ -3114,7 +3114,7 @@ skipped). Nothing leaves the machine and no Vault, DB or IPC is opened, so there
 that declares `contractVersions` is evaluated behind the same `__nimbus-handshake` role as a run, labelled `eval.<serviceId>`,
 with no reason file (an eval has no slot to read one back): the declaration travels from `loadEvalPackage`'s verified parse
 through the stage (`EvalPackageSource` / `EvalStagedPackage`), and a refusal fails the listing, so the run rejects
-`ERR_EVAL_START_FAILED`. `handshake-spec.ts` is dependency-free, so the eval graph still reaches no `db/`, `vault/`, `ipc/` or
+`ERR_EVAL_START_FAILED` (a `--baseline` check records `no-listing` instead and retries once). `handshake-spec.ts` is dependency-free, so the eval graph still reaches no `db/`, `vault/`, `ipc/` or
 `egress/` module (I49).
 **Evaluating an INSTALLED extension (`extension.eval`, I49's second half).** `nimbus eval --extension <id>` goes through
 the gateway: the CLI sends one id, `extension.eval { ids: [id] }` (the IPC method accepts 1 to 50), on a terminal-only consent client (`--yes`/`-y` and a

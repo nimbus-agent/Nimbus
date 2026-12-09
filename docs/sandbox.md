@@ -408,13 +408,15 @@ Three keys reach the role and are wrapper-only, so the extension never sees them
 `NIMBUS_HANDSHAKE_DECLARED` (the declared versions, as JSON), `NIMBUS_HANDSHAKE_LABEL` (the name in
 the log line: the extension id for a run, `eval.<serviceId>` for an eval) and
 `NIMBUS_HANDSHAKE_REASON_FILE` (run only). The reason file is a fresh per-spawn path in
-`<data dir>/extension-handshake`, an owner-only directory the gateway owns and no grant covers, so
+`<data dir>/extension-handshake`, a directory the gateway owns (created owner-only when absent) and no grant covers, so
 the confined extension cannot write a reason of its own. After a failed start the gateway reads it,
 deletes it, and refuses the listing with `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the
 contract handshake: <token>`), which the service's health records. If the reason file cannot be
 written or read, the listing fails `ERR_EXTENSION_RUN_START_FAILED` instead, and the token is still
 on the role's stderr line in the gateway log. An eval has no reason file: a
-refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`.
+refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`. A `--baseline` check
+records `no-listing` instead: the listing reports the failed connect as a server error, and the
+check retries once from a fresh stage.
 
 **A departure from the spec.** The contract-version spec's §4 says an absent `contractVersions`
 means `["1"]`, so every extension would handshake. Nimbus reads absence as "does not handshake":
@@ -429,8 +431,9 @@ sandbox wrapper by ending its stdin first, which is how the MCP client stops eve
 extension that honours stdin EOF ends exactly as it does without the role. After that the role has
 two ladders. When the MCP client stops the extension (disable, revoke, an idle timeout, gateway
 shutdown), it ends the role's stdin, then SIGTERMs the role after 2 s and SIGKILLs it after 2 more;
-the role passes the SIGTERM on to the wrapper at once and SIGKILLs the wrapper 1.5 s later at most,
-so the whole escalation ends inside the client's window. When the role's stdin ends with no signal
+on Linux and macOS the role passes the SIGTERM on to the wrapper at once and SIGKILLs the wrapper
+1.5 s later at most, so the whole escalation ends inside the client's window (on Windows the
+client's SIGTERM ends the role without running that handler; see below). When the role's stdin ends with no signal
 after it (the gateway died), it waits 5 s, then SIGTERMs the wrapper, then SIGKILLs it after 2 more.
 Either way an extension that ignores stdin EOF is left to the sandbox wrapper, which does not kill
 its own child on a signal: on Linux bwrap's `--die-with-parent` ends it with the wrapper. On macOS

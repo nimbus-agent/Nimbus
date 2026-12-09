@@ -130,7 +130,7 @@ ipc/ or egress/.
 cap every later MCP frame at 1 MiB, below the gateway's 4 MiB tool-result limit. So the shim finds
 the hello's line end itself: it scans the raw child-stdout bytes for the first `0x0A` (skipping
 blank lines), with a 1 MiB cap on everything before that line end: the hello line and the blank
-lines skipped before it together (a stream of nothing but newlines is refused once it passes the
+lines skipped before it together (a stream-start BOM and the hello's own CR+LF are not counted) (a stream of nothing but newlines is refused once it passes the
 cap), scanned incrementally so no chunk is rescanned. It decodes only that line (stripping one
 trailing `\r`). Everything after that newline is passed on **as raw bytes**.
 
