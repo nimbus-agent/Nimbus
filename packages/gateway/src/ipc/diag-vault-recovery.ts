@@ -31,9 +31,9 @@ export interface VaultRecoveryDiag {
   /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
   reinstallPublishers: string[];
   /**
-   * The unreadable publisher-key items, sorted. A reinstall writes the publisher's CURRENT key, so
-   * an item for an older key stays listed until the owner deletes it (`nimbus vault delete`,
-   * HITL-gated); no installed extension can verify with an unreadable key anyway.
+   * The unreadable publisher-key items, sorted. A reinstall rewrites the items its key uses, so an
+   * item still listed AFTER one is an older key the owner may delete (`nimbus vault delete`,
+   * HITL-gated). Doctor sends the owner to a fresh report for that and never names these.
    */
   reinstallKeys: string[];
   /** Labels of the gateway-own key groups deleted this run (each replaced when next needed). */

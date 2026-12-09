@@ -4,8 +4,10 @@ import { createMemoryIndexDb } from "../connectors/connector-sync-test-helpers.t
 import { getConnectorHealth, transitionHealth } from "../connectors/health.ts";
 import { createUnreadableLedger } from "../vault/unreadable-ledger.ts";
 import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
+import { CredentialUnreadableError } from "./configured-probe.ts";
 import type { CredentialUnreadableDetail } from "./types.ts";
-import { liftUnreadablePark } from "./unreadable-park.ts";
+import { UnauthenticatedError } from "./types.ts";
+import { liftUnreadablePark, lostAuthNotification } from "./unreadable-park.ts";
 
 function parked(id: string, m4: boolean) {
   const db = createMemoryIndexDb();
@@ -60,5 +62,16 @@ describe("liftUnreadablePark", () => {
     expect(
       liftUnreadablePark(db, getConnectorHealth(db, "aws"), "aws", createUnreadableLedger()),
     ).toBe(false);
+  });
+});
+
+describe("lostAuthNotification", () => {
+  test("an unreadable credential names the credential owner's sign-in; a 401 the connector's", () => {
+    expect(lostAuthNotification("athena", new CredentialUnreadableError("athena"))[1]).toBe(
+      "athena connector lost authentication. Run: nimbus connector auth aws",
+    );
+    expect(lostAuthNotification("athena", new UnauthenticatedError("401"))[1]).toBe(
+      "athena connector lost authentication. Run: nimbus connector auth athena",
+    );
   });
 });

@@ -25,7 +25,7 @@ import type {
   SyncStatus,
 } from "./types.ts";
 import { RateLimitError, syncNoopResult, UnauthenticatedError } from "./types.ts";
-import { liftUnreadablePark } from "./unreadable-park.ts";
+import { liftUnreadablePark, lostAuthNotification } from "./unreadable-park.ts";
 
 const DEFAULT_CONFIG: SyncSchedulerConfig = {
   maxConcurrentSyncs: 3,
@@ -906,10 +906,7 @@ export class SyncScheduler {
     }
     if (err instanceof UnauthenticatedError) {
       transitionHealth(this.db, job.serviceId, unauthenticatedHealthEvent(err));
-      void this.notify?.(
-        "Nimbus connector lost authentication",
-        `${job.serviceId} connector lost authentication. Run: nimbus connector auth ${job.serviceId}`,
-      );
+      void this.notify?.(...lostAuthNotification(job.serviceId, err));
       this.recordAbortedSyncTelemetry(job, startedAt, err.message);
       this.settleJob(job, err);
       return;

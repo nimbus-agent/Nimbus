@@ -77,7 +77,7 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
       "       Deleted, and replaced when next needed: policy signing key, share signing key",
       "       Reinstall the extensions from acme, beta-pub: nimbus extension remove <id>, then nimbus extension install <id> (a local install needs its original path, and --publisher-key if it was given one).",
       "       Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.",
-      "       After reinstalling, delete each publisher key still listed here (an old key no extension can use; each delete asks for approval): nimbus vault delete extension.publisher_key.acme",
+      "       Then run nimbus doctor again. A publisher key it still lists is an older key no extension can use: remove it with nimbus vault delete <key> (asks for approval).",
     ]);
   });
 
