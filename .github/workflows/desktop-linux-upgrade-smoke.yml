@@ -24,6 +24,7 @@ on:
       - "scripts/desktop/linux-packaging.ts"
       - "scripts/desktop/linux-upgrade-smoke.sh"
       - "scripts/desktop/linux-package-checks.sh"
+      - "scripts/desktop/repack-appimage.sh"
       - "scripts/ci/run-with-optional-dbus.sh"
       - "scripts/package-linux-installers.ts"
       - "scripts/release/rpm-spec.ts"
@@ -125,6 +126,11 @@ jobs:
         env:
           NO_STRIP: "true"
         run: bunx tauri build --bundles deb,rpm,appimage --target "$TRIPLE" --config src-tauri/binaries/linux/packages.conf.json
+
+      # The step release-desktop.yml runs after its build: linuxdeploy patchelfs the AppImage's
+      # Bun-compiled binaries, which then segfault; this puts the staged ones back and checks them.
+      - name: Put the staged binaries back into the AppImage
+        run: bash scripts/desktop/repack-appimage.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --staged packages/ui/src-tauri/binaries --triple "$TRIPLE"
 
       # The same script release-desktop.yml runs on a tag's Linux leg.
       - name: Check the packages' names, relations and channel markers

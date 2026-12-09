@@ -256,6 +256,23 @@ jobs:
           esac
           bunx tauri build --target "$TRIPLE" ${config[@]+"${config[@]}"}
 
+      # linuxdeploy patchelfs every ELF in the AppImage's usr/bin, and a patched Bun-compiled binary
+      # segfaults; the repack puts the staged binaries back. The script comes from this workflow's
+      # commit, not the tag, so a dispatch rebuilding an older tag gets it too.
+      - name: Checkout the AppImage repack script (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: scripts/desktop/repack-appimage.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Put the staged binaries back into the AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: bash .workflow-scripts/scripts/desktop/repack-appimage.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --staged packages/ui/src-tauri/binaries --triple "$TRIPLE"
+
       # A Bun-compiled binary carries its program after the ELF/Mach-O/PE image, so any strip,
       # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
       # and sandbox helper must be byte-identical to its staged input (as release.yml checks its
