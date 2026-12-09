@@ -376,6 +376,37 @@ jobs:
             bash -c 'dnf install -y findutils procps-ng coreutils && exec bash scripts/desktop/linux-upgrade-smoke.sh rpm "$@"' _ \
             --desktop "$DESKTOP_RPM" --headless "$HEADLESS_RPM" --fake-newer "$FAKE_RPM" --version "$VERSION" --cli-version "$CLI_VERSION"
 
+      # Phase 9 slice 3d: on this disposable runner, the app just built, on its first launch from
+      # /Applications, takes over THIS tag's headless .pkg and install.sh layout (never a newer
+      # one on a rebuild of an older tag); from the disk image it links nothing; the headless
+      # installers refuse to go over it; and it refuses a newer headless install. The staged CLI
+      # is this tag's, so the expected CLI version is the tag's. The smoke copies the app into
+      # /Applications and mounts the disk image read-only: the bundles signed and uploaded below
+      # are untouched. A rebuild of a tag cut before 3d has no smoke script, so the step is
+      # skipped there.
+      - name: Prove the upgrade over a headless install (macOS)
+        if: runner.os == 'macOS' && hashFiles('scripts/desktop/macos-upgrade-smoke.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          case "$ARTIFACT_TARGET" in
+            macos-x64) ARCH=x64 ;;
+            macos-arm64) ARCH=arm64 ;;
+            *) echo "::error::unknown macOS artifact target $ARTIFACT_TARGET"; exit 1 ;;
+          esac
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless-macos-${ARCH}.pkg" --pattern "nimbus-headless-macos-${ARCH}.tar.gz" --dir dist/smoke-headless
+          bash scripts/desktop/macos-upgrade-smoke.sh fake-pkg --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+          bash scripts/desktop/macos-upgrade-smoke.sh run --app "$BUNDLE/macos/Nimbus.app" --dmg "$(one "$BUNDLE"/dmg/*.dmg)" --headless-pkg "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.pkg")" --headless-tar "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.tar.gz")" --headless-version "${TAG#v}" --fake-newer-pkg "$(one dist/smoke-fake-headless/nimbus-headless-fake-99.0.0.pkg)" --version "$VERSION" --cli-version "${TAG#v}"
+
       - name: Sign the Linux bundles (GPG)
         if: runner.os == 'Linux'
         env:

@@ -432,3 +432,47 @@ describe("release-desktop.yml, Linux packages (Phase 9 slice 3c)", () => {
     expect(run).not.toContain("RUNNER_TEMP");
   });
 });
+
+/** Phase 9 slice 3d: the macOS app's first launch over a headless install, on each macOS leg. */
+describe("release-desktop.yml, macOS upgrade smoke (Phase 9 slice 3d)", () => {
+  const all = steps(desktop.doc, BUILD);
+  const MACOS_SMOKE = "scripts/desktop/macos-upgrade-smoke.sh";
+  const NAME = "Prove the upgrade over a headless install (macOS)";
+  const at = all.findIndex((s) => s.name === NAME);
+  const run = all[at]?.run ?? "";
+
+  test("runs after the Linux smoke and before the GPG signing, skipped for a pre-3d tag", () => {
+    const linux = all.findIndex((s) => s.run?.includes("scripts/desktop/linux-upgrade-smoke.sh"));
+    const gpg = all.findIndex((s) => s.name === "Sign the Linux bundles (GPG)");
+    expect(linux).toBeGreaterThan(0);
+    expect(at).toBeGreaterThan(linux);
+    expect(at).toBeLessThan(gpg);
+    expect(all[at]?.if).toBe(
+      "runner.os == 'macOS' && hashFiles('scripts/desktop/macos-upgrade-smoke.sh') != ''",
+    );
+    expect(all[at]?.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
+  });
+
+  test("installs THIS tag's headless .pkg and tarball for the leg's arch, and expects THIS tag's CLI", () => {
+    expect(run).toContain("macos-x64) ARCH=x64 ;;");
+    expect(run).toContain("macos-arm64) ARCH=arm64 ;;");
+    expect(run).toContain(
+      'gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless-macos-${ARCH}.pkg" --pattern "nimbus-headless-macos-${ARCH}.tar.gz" --dir dist/smoke-headless',
+    );
+    expect(run).toContain('--cli-version "${TAG#v}"');
+    expect(run).toContain('--headless-version "${TAG#v}"');
+    const fake = run.indexOf(`bash ${MACOS_SMOKE} fake-pkg`);
+    const smoke = run.indexOf(`bash ${MACOS_SMOKE} run`);
+    expect(fake).toBeGreaterThan(run.indexOf("gh release download"));
+    expect(smoke).toBeGreaterThan(fake);
+    expect(run).toContain('--triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless');
+  });
+
+  test("the Windows and Linux smoke steps keep their places", () => {
+    const windows = all.findIndex((s) => s.run?.includes("windows-upgrade-smoke.ps1"));
+    const linux = all.findIndex((s) => s.run?.includes("scripts/desktop/linux-upgrade-smoke.sh"));
+    expect(linux).toBe(windows + 1);
+    expect(at).toBe(linux + 1);
+    expect(all[at + 1]?.name).toBe("Sign the Linux bundles (GPG)");
+  });
+});

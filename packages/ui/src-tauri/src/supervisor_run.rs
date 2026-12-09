@@ -3,8 +3,8 @@
 //! commands are serialised through one mutex, and every snapshot change is emitted as
 //! `supervisor://state`.
 
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use serde_json::{json, Value};
@@ -22,6 +22,7 @@ use crate::supervisor::{
     StateSnapshot,
 };
 use crate::supervisor_cli::{run_bounded_blocking, run_child, CliRun};
+use crate::window_life::quit_sends_stop;
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -56,8 +57,46 @@ struct Ctx {
     cli_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
-/// Starts the supervisor: manages its handle, listens to the bridge's connection state and
-/// sends `Boot`. Call before the bridge task starts so no `connected` is missed.
+/// Boot and quit in one state under one lock (M4), so a tray quit and [`boot`] never both win:
+/// once `quitting` is set `booted` never changes, and a `Boot` sent under the lock is always in
+/// the channel before the `Quit` that follows it.
+#[derive(Default)]
+struct Life {
+    /// Set only by [`boot`]: from then on the supervisor owns the gateway (R-PREBOOT).
+    booted: bool,
+    /// Set by the first `quit` (or an OS exit); a later quit returns at once and the first
+    /// call's 120 s fallback stays the only one.
+    quitting: bool,
+}
+
+static LIFE: Mutex<Life> = Mutex::new(Life {
+    booted: false,
+    quitting: false,
+});
+
+fn lock_life(life: &Mutex<Life>) -> MutexGuard<'_, Life> {
+    life.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Marks `life` booted and runs `send` under the same lock, unless a quit has started.
+fn boot_in(life: &Mutex<Life>, send: impl FnOnce()) -> bool {
+    let mut l = lock_life(life);
+    if l.quitting {
+        return false;
+    }
+    l.booted = true;
+    send();
+    true
+}
+
+/// True only for the first quit on `life`.
+fn first_quit_in(life: &Mutex<Life>) -> bool {
+    !std::mem::replace(&mut lock_life(life).quitting, true)
+}
+
+/// Starts the supervisor: manages its handle and listens to the bridge's connection state. Call
+/// before the bridge task starts so no `connected` is missed. It does not boot: [`boot`] does,
+/// once the first-launch step has finished (R-ORDER).
 pub fn spawn(app: &AppHandle) {
     let policy = Policy::new(&app.package_info().version.to_string());
     let (tx, rx) = unbounded_channel();
@@ -74,7 +113,6 @@ pub fn spawn(app: &AppHandle) {
         }
     });
 
-    let _ = tx.send(Event::Boot);
     let ctx = Ctx {
         app: app.clone(),
         tx,
@@ -84,8 +122,34 @@ pub fn spawn(app: &AppHandle) {
     tauri::async_runtime::spawn(run_loop(ctx, rx, policy, latest));
 }
 
+/// Hands the gateway to the supervisor: marks it booted and sends `Boot`. Without a spawned
+/// supervisor, or once a quit has started, it changes nothing and sends nothing, so an exit
+/// never stops a gateway the app does not own.
+pub fn boot(app: &AppHandle) {
+    let Some(h) = app.try_state::<SupervisorHandle>() else {
+        log::warn!("supervisor: boot before spawn; the gateway is not started");
+        return;
+    };
+    let booted_now = boot_in(&LIFE, || {
+        if let Err(e) = h.send(Event::Boot) {
+            log::warn!("supervisor: boot: {e}");
+        }
+    });
+    if !booted_now {
+        log::warn!("supervisor: quit before boot; the gateway is not started");
+    }
+}
+
+/// True once [`boot`] has run.
+pub fn booted() -> bool {
+    lock_life(&LIFE).booted
+}
+
 #[tauri::command]
 pub fn supervisor_start(state: State<'_, SupervisorHandle>) -> Result<(), String> {
+    if !booted() {
+        return Err("Nimbus is still setting up".into());
+    }
     state.send(Event::OwnerStart)
 }
 
@@ -98,20 +162,17 @@ pub fn supervisor_state(state: State<'_, SupervisorHandle>) -> Result<StateSnaps
         .map_err(|_| "supervisor state unavailable".to_string())
 }
 
-/// Set by the first `quit`; a later call (a second click, Quit then an OS exit) returns at once
-/// and the first call's 120 s fallback stays the only one.
-static QUITTING: AtomicBool = AtomicBool::new(false);
-
-/// True only for the first call on this flag.
-fn first_quit(flag: &AtomicBool) -> bool {
-    !flag.swap(true, Ordering::SeqCst)
-}
-
 /// Stops the gateway, then exits. If the supervisor has not exited within 120 s, exits anyway.
 /// The tray's Quit Nimbus and an exit requested without a code (`lib.rs`,
-/// `RunEvent::ExitRequested`: the last window was destroyed) call it.
+/// `RunEvent::ExitRequested`: the last window was destroyed) call it. Before `boot` it exits at
+/// once and stops nothing (R-PREBOOT).
 pub async fn quit(app: &AppHandle) {
-    if !first_quit(&QUITTING) {
+    if !first_quit_in(&LIFE) {
+        return;
+    }
+    // `quitting` is set, so `booted` can no longer change (M4).
+    if !quit_sends_stop(booted()) {
+        app.exit(0);
         return;
     }
     if let Some(h) = app.try_state::<SupervisorHandle>() {
@@ -124,7 +185,7 @@ pub async fn quit(app: &AppHandle) {
 
 /// True once Quit Nimbus (or an intercepted exit) has started the supervisor's own stop.
 pub fn quit_started() -> bool {
-    QUITTING.load(Ordering::SeqCst)
+    lock_life(&LIFE).quitting
 }
 
 /// The supervisor's latest phase; `None` before it was spawned.
@@ -140,7 +201,7 @@ pub fn current_phase(app: &AppHandle) -> Option<Phase> {
 /// so no start that has yet to take the CLI lock begins; a start whose CLI is already running
 /// can still leave its gateway up (a stated bound).
 pub fn stop_on_exit_blocking(app: &AppHandle) {
-    QUITTING.store(true, Ordering::SeqCst);
+    lock_life(&LIFE).quitting = true;
     let paths = match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
         Ok(p) => p,
         Err(e) => {
@@ -264,7 +325,8 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
     }
 }
 
-fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
+/// The bundled CLI and gateway beside the running app (also the first-launch step's `nimbus stop`).
+pub(crate) fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
     let exe = std::env::current_exe().map_err(|e| format!("cannot locate the app: {e}"))?;
     let exe_dir = exe
         .parent()
@@ -288,11 +350,7 @@ async fn run_start(ctx: Ctx, gen: u64) {
     let guard = ctx.cli_lock.lock().await;
     // A Quit, the OS ending the app (`stop_on_exit_blocking`) or a newer attempt superseded this
     // start while it waited for the lock.
-    if !should_run_start(
-        ctx.gen.load(Ordering::SeqCst),
-        gen,
-        QUITTING.load(Ordering::SeqCst),
-    ) {
+    if !should_run_start(ctx.gen.load(Ordering::SeqCst), gen, quit_started()) {
         return;
     }
     let run = run_cli(&ctx.app, CliVerb::Start, START_TIMEOUT).await;
@@ -370,10 +428,32 @@ mod tests {
 
     #[test]
     fn only_the_first_quit_proceeds() {
-        let flag = AtomicBool::new(false);
-        assert!(first_quit(&flag));
-        assert!(!first_quit(&flag));
-        assert!(!first_quit(&flag));
+        let life = Mutex::new(Life::default());
+        assert!(first_quit_in(&life));
+        assert!(!first_quit_in(&life));
+        assert!(!first_quit_in(&life));
+    }
+
+    /// M4: a quit and `boot` never both win. Once a quit has started, boot changes nothing and
+    /// sends nothing; a boot that won is seen by the quit that follows.
+    #[test]
+    fn boot_after_quit_sends_nothing() {
+        let life = Mutex::new(Life::default());
+        assert!(first_quit_in(&life));
+        let mut sent = false;
+        assert!(!boot_in(&life, || sent = true));
+        assert!(!sent);
+        assert!(!lock_life(&life).booted);
+    }
+
+    #[test]
+    fn quit_after_boot_sees_the_boot() {
+        let life = Mutex::new(Life::default());
+        let mut sent = false;
+        assert!(boot_in(&life, || sent = true));
+        assert!(sent);
+        assert!(first_quit_in(&life));
+        assert!(quit_sends_stop(lock_life(&life).booted));
     }
 
     #[test]
