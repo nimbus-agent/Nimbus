@@ -50,12 +50,14 @@ argues from it.
 ### Task 1: `contractVersions` in the registry-format manifest
 
 **Files:**
+
 - Create: `packages/registry-format/src/contract-versions.ts`
 - Create: one new module that takes a cohesive block out of `manifest.ts` to make room (e.g. the credentials parsing around `RESERVED_ENV_PREFIXES`/`parseCredentials`, ~:246–:340; pick whichever block moves with the fewest imports)
 - Modify: `packages/registry-format/src/manifest.ts` (the `ExtensionManifest` type at :71; `parseExtensionManifestForRegistry` at ~:468; `assertStarterPackShape` at ~:388); `packages/registry-format/src/index.ts` (re-export `parseContractVersions`)
 - Test: `packages/registry-format/src/contract-versions.test.ts`, `packages/registry-format/src/manifest-contract-versions.test.ts` (new; `manifest.test.ts` is capped)
 
 **Interfaces:**
+
 - Produces: `parseContractVersions(value: unknown): readonly string[] | undefined` (undefined when absent; throws `Error("extension manifest contractVersions …")` when malformed), exported from `@nimbus-dev/registry-format`; `ExtensionManifest.contractVersions?: readonly string[]`.
 
 - [ ] **Step 1: Move the chosen block out of `manifest.ts` unchanged.** Run `bun test packages/registry-format` (expect PASS, nothing changed), then `bun run audit:file-size --update`.
@@ -73,10 +75,12 @@ argues from it.
 ### Task 2: The pure handshake decision (`handshake-protocol.ts`)
 
 **Files:**
+
 - Create: `packages/gateway/src/extensions/handshake/handshake-protocol.ts`
 - Test: `packages/gateway/src/extensions/handshake/handshake-protocol.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `HELLO_LINE_MAX_BYTES`, `HELD_STDIN_MAX_BYTES`, `HANDSHAKE_TIMEOUT_MS` (the constants above)
   - `type HandshakeRefusal = HelloRefusalReason | "no-common-version" | "declaration-mismatch"`
@@ -98,6 +102,7 @@ argues from it.
 ### Task 3: `wrapHandshakeSpec`, the env keys and static rule D33(d)
 
 **Files:**
+
 - Create: `packages/gateway/src/extensions/handshake-spec.ts` (dependency-free, like `extension-launch-command.ts`)
 - Modify: `packages/gateway/src/platform/runtime-layout.ts:11` (add `handshake: "__nimbus-handshake"` to `ROLE_SENTINELS`)
 - Modify: `packages/gateway/src/platform/sandbox/sandbox-policy.ts:224` (add the three keys to `WRAPPER_ONLY_ENV`)
@@ -110,6 +115,7 @@ argues from it.
 - Test: `packages/gateway/src/extensions/handshake-spec.test.ts`; `scripts/structure-audit/invariants/extension-handshake.test.ts` (new; `check-nimbus-invariants.test.ts` is capped), mirroring the D33 selfSpawn cases at ~:3764 of that file
 
 **Interfaces:**
+
 - Produces: `HANDSHAKE_DECLARED_ENV = "NIMBUS_HANDSHAKE_DECLARED"`, `HANDSHAKE_REASON_FILE_ENV = "NIMBUS_HANDSHAKE_REASON_FILE"`, `HANDSHAKE_LABEL_ENV = "NIMBUS_HANDSHAKE_LABEL"`, and `wrapHandshakeSpec(spec: ServerSpec, opts: { declared: readonly string[]; label: string; reasonFile?: string }, layout?: RuntimeLayout): ServerSpec`. It returns `selfSpawn("handshake", [spec.command, ...spec.args])` with env = the inner env plus the declared key, the label key, and the reason key when `reasonFile` is set. The process task (Task 4) reads these constants from here.
 
 - [ ] **Step 1: Write failing tests:**
@@ -125,6 +131,7 @@ argues from it.
 ### Task 4: The handshake phase and process (`__nimbus-handshake`)
 
 **Files:**
+
 - Create: `packages/gateway/src/extensions/handshake/handshake-phase.ts` (pure orchestration over callbacks)
 - Create: `packages/gateway/src/extensions/handshake/handshake-process.ts` (all the process logic, with injected dependencies, tested **in-process**: env, spawn, relay, stop, reason file, exit code)
 - Create: `packages/gateway/src/extensions/handshake/handshake-role.ts`, a thin entry of **≤ 20 lines** that calls `runHandshakeProcess` with real `process`/`spawn`/`fs`. Make it an exact-path coverage exclusion in `scripts/coverage-floor/exclusions.ts` (beside `sandbox-wrapper.ts`, with a one-line reason), mirrored in `sonar-project.properties`.
@@ -134,6 +141,7 @@ argues from it.
 - Fixture: `packages/gateway/src/extensions/handshake/__fixtures__/hello-child.ts`. Its mode comes from argv: `speak` (SDK `performHandshake` with its own reader, then echoes each later stdin line to stdout prefixed `echo:`, and prints any `NIMBUS_HANDSHAKE*` env key names to stderr), `banner`, `silent-exit`, `ignore-eof` (never says hello, ignores stdin EOF), `big` (says hello and writes a 2 MiB line in the same `write`). Every mode writes `pid=<n>\n` to stderr first.
 
 **Interfaces:**
+
 - Consumes: everything Task 2 produces; the three env-key constants from `handshake-spec.ts` (Task 3); `parseContractVersions` from `@nimbus-dev/registry-format` (Task 1), to validate `NIMBUS_HANDSHAKE_DECLARED`.
 - Produces:
   - `interface HandshakePhaseIo { writeChild(b: Uint8Array): void; onChildData(cb: (b: Uint8Array) => void): () => void; onParentData(cb: (b: Uint8Array) => void): () => void; readonly childEnded: Promise<void>; readonly parentEnded: Promise<void>; readonly stopRequested: Promise<void> }`. `writeChild` may throw (`EPIPE`).
@@ -175,6 +183,7 @@ argues from it.
 ### Task 5: The run path: the declaration reaches `prepareSpawn`, and a refusal reaches the owner
 
 **Files:**
+
 - Modify: `packages/gateway/src/extensions/verified-extension.ts` (capped at 540). First move one cohesive helper block (e.g. the step-6 publisher-signature check, `assertPublisherSignature`, ~:316–:360) into a new sibling module and `--update` the baseline. Then add `readonly contractVersions?: readonly string[]` to `VerifiedExtensionForSpawn` (~:45), taken from the step-4 `readManifestTyped` result in the return at ~:470. `StagedExtensionForSpawn` inherits it.
 - Modify: `packages/gateway/src/extensions/extension-runtime.ts`:
   - `ExtensionSlotSourceDeps` gains an **optional** `readonly handshakeReasonDir?: string`, so the four existing test constructions compile unchanged.
@@ -190,8 +199,9 @@ argues from it.
 - Test (new files; the existing ones are capped): `packages/gateway/src/extensions/extension-runtime-handshake.test.ts`, `packages/gateway/src/security-invariants/i43-extension-handshake.test.ts`, and `packages/gateway/src/connectors/lazy-mesh/mesh-extension-slot-handshake.test.ts`, modelled on `mesh-extension-slot.test.ts`'s setup
 
 **Interfaces:**
+
 - Consumes: Task 1 `ExtensionManifest.contractVersions`, Task 3 `wrapHandshakeSpec`.
-- Produces: `PreparedExtensionSpawn.readHandshakeRefusal`. The reason file is `join(handshakeReasonDir, `${serviceId}.${Date.now()}.${randomUUID().slice(0, 8)}`)`. The reader reads, trims, deletes and returns the token, or `undefined` when there is no file; it never throws. `discard()` also deletes the file.
+- Produces: `PreparedExtensionSpawn.readHandshakeRefusal`. The reason file is ``join(handshakeReasonDir, `${serviceId}.${Date.now()}.${randomUUID().slice(0, 8)}`)``. The reader reads, trims, deletes and returns the token, or `undefined` when there is no file; it never throws. `discard()` also deletes the file.
 
 - [ ] **Step 1: Write failing tests:**
   - **Regression:** a non-declaring verified extension's `prepareSpawn` spec deep-equals today's `buildExtensionSpawnSpec` output, and there is no `readHandshakeRefusal`.
@@ -210,8 +220,9 @@ argues from it.
 ### Task 6: Eval, end to end, and the docs
 
 **Files:**
+
 - Modify: `packages/gateway/src/extensions/eval/eval-source.ts`. `EvalPackageSource` gains `readonly contractVersions?: readonly string[]`, taken from the already-verified `manifest` in `loadEvalPackage` (~:199). `stageEvalPackage` (:264) copies it into the `EvalStagedPackage` it returns. `eval-runtime.ts` is **not** touched.
-- Modify: `packages/gateway/src/extensions/eval/eval-spawn-spec.ts`. `EvalStagedPackage` gains the field, and `buildExtensionEvalSpawnSpec` wraps a declaring package with `label: `eval.${s.serviceId}``, no reason file.
+- Modify: `packages/gateway/src/extensions/eval/eval-spawn-spec.ts`. `EvalStagedPackage` gains the field, and `buildExtensionEvalSpawnSpec` wraps a declaring package with `` label: `eval.${s.serviceId}` ``, no reason file.
 - Test (new files): `packages/gateway/src/extensions/eval/eval-spawn-spec-handshake.test.ts`, `packages/gateway/src/security-invariants/i49-eval-handshake.test.ts` (the eval graph, now with `handshake-spec.ts` in it, still reaches no `db/`, `vault/`, `ipc/`, `egress/` or `extension-runtime.ts`; reuse the graph walk `i49-extension-eval.test.ts` uses), and `packages/gateway/test/e2e/extension-handshake.e2e.test.ts` plus `packages/gateway/test/e2e/_fixtures/handshake-fixture-package.ts`. Model the e2e on `extension-runtime.e2e.test.ts`'s install → approve → list → call flow and its bundled fixture (`test/` is outside the coverage source scan). The fixture is the SDK-template shape (`nimbus-sdk/tools/create-connector/templates/typescript/main.ts`) with an `echo` tool returning `process.pid`, plus a `bad-hello` variant that writes `not json\n` first.
 - Modify docs:
   - `docs/CHANGELOG.md`: a dated entry naming the opt-in, the §4 departure, and "declaring requires this gateway release or later"
@@ -220,6 +231,7 @@ argues from it.
   - Run `bun run audit:doc-refs` and `bun run audit:status-drift`.
 
 **Interfaces:**
+
 - Consumes: Tasks 1, 3 and 5.
 
 - [ ] **Step 1: Write failing tests:**

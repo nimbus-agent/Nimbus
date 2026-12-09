@@ -72,7 +72,7 @@ never work. This change is the host side that unblocks it.
 
 **Process chain for a declaring extension:**
 
-```
+```text
 MCPClient ──stdio── __nimbus-handshake (gateway, unconfined) ──piped stdio── __nimbus-sandbox wrapper ── extension child (confined)
 ```
 
@@ -239,6 +239,7 @@ design author's call** on each point, open to the owner's correction.
   child exits before reading the gateway hello; `initialize` arriving before the handshake completes
   (held, then forwarded in order); a held-stdin overflow; nothing forwarded on any refusal; the
   gateway hello is newline-terminated.
+
 - **Unit, manifest (`registry-format`):** `[]`, non-array, `"0"`, `"01"`, `"١"`, `["1","1"]`, a
   starter pack declaring it, and absent (still parses, no declaration). Plus the SDK
   conformance-corpus cases.

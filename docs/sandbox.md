@@ -392,9 +392,7 @@ idle timeout) leaves the last stage until the next spawn sweeps it.
 An extension opts in to the nimbus-sdk contract-version handshake by declaring `contractVersions`
 in its manifest (for example `"contractVersions": ["1"]`). Only then is the process chain different:
 
-```
-MCPClient ── __nimbus-handshake (gateway, unconfined) ── __nimbus-sandbox wrapper ── extension (confined)
-```
+    MCPClient ── __nimbus-handshake (gateway, unconfined) ── __nimbus-sandbox wrapper ── extension (confined)
 
 The `__nimbus-handshake` role is the gateway executable re-run with that sentinel, in front of the
 same sandboxed spec a non-declaring extension gets; it adds no grant and removes none. It sends the
