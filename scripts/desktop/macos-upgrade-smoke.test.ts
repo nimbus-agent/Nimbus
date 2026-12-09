@@ -384,6 +384,20 @@ describe("macos-upgrade-smoke.sh, statically", () => {
     }
   });
 
+  test("R-VAULT expects a readable secret when the app bundles the headless build's own gateway", () => {
+    // A tag's .pkg and app carry one gateway (one cdhash): the keychain item stays readable. A PR's
+    // app is another build, refused the item, and doctor must name the key to re-enter.
+    const hashes = scriptText.indexOf('headless_cdhash="$(cdhash_of "$HEADLESS_GATEWAY")"');
+    expect(hashes).toBeGreaterThan(scriptText.indexOf('ditto "$APP" "$INSTALLED_APP"'));
+    expect(hashes).toBeLessThan(scriptText.indexOf('launch "$INSTALLED_APP"'));
+    expect(scriptText).toContain(
+      '[ "$headless_cdhash" = "$bundle_cdhash" ] && SAME_GATEWAY_BUILD=yes',
+    );
+    const same = scriptText.indexOf('if [ "$SAME_GATEWAY_BUILD" = yes ]; then');
+    expect(same).toBeGreaterThan(scriptText.indexOf("check_doctor() {"));
+    expect(same).toBeLessThan(scriptText.indexOf('grep -qF "nimbus vault set $SEEDED_KEY"'));
+  });
+
   test("both files stay under the 500-line limit", () => {
     expect(scriptText.split("\n").length).toBeLessThan(500);
     expect(libText.split("\n").length).toBeLessThan(500);
