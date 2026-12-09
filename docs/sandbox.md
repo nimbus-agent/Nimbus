@@ -411,7 +411,9 @@ the log line: the extension id for a run, `eval.<serviceId>` for an eval) and
 `<data dir>/extension-handshake`, an owner-only directory the gateway owns and no grant covers, so
 the confined extension cannot write a reason of its own. After a failed start the gateway reads it,
 deletes it, and refuses the listing with `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the
-contract handshake: <token>`), which the service's health records. An eval has no reason file: a
+contract handshake: <token>`), which the service's health records. If the reason file cannot be
+written or read, the listing fails `ERR_EXTENSION_RUN_START_FAILED` instead, and the token is still
+on the role's stderr line in the gateway log. An eval has no reason file: a
 refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`.
 
 **A departure from the spec.** The contract-version spec's §4 says an absent `contractVersions`

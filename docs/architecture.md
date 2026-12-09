@@ -2904,14 +2904,16 @@ role never replaces the sandbox (static rule D33(d)); the declaration comes from
 parse of the manifest it checked on that spawn, never a second read. The role announces the
 gateway's hello first (nimbus-sdk contract-version spec §5), holds the client's bytes until the
 extension's hello arrives (30 s, timed from the wrapper's spawn), and checks it in order: no line,
-an over-long or non-JSON line, `parseHello`, the hello against the manifest's own declaration
+more than 1 MiB before the hello's line end (blank lines skipped before it count) or a non-JSON line, `parseHello`, the hello against the manifest's own declaration
 (`declaration-mismatch`), then the negotiation. On success it passes both directions through as raw
 bytes; on a refusal it forwards nothing, writes `nimbus-gateway: handshake refused for <label>:
 <token>` to stderr, writes the token to a per-spawn reason file under `<data dir>/extension-handshake`
 (owner-only, gateway-owned, outside every grant, so the confined child cannot forge a reason), stops
 the child, and exits 20. The slot reads that file after the failed start and refuses
 `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the contract handshake: <token>`) instead of
-`ERR_EXTENSION_RUN_START_FAILED`, recording it in the service's health. The role's three env keys
+`ERR_EXTENSION_RUN_START_FAILED`, recording it in the service's health; if the reason file cannot be
+written or read, the slot falls back to `ERR_EXTENSION_RUN_START_FAILED`, and the token is still on the
+role's stderr line in the gateway log. The role's three env keys
 (`NIMBUS_HANDSHAKE_DECLARED`, `NIMBUS_HANDSHAKE_LABEL`, `NIMBUS_HANDSHAKE_REASON_FILE`) are
 wrapper-only, so the extension never sees them. A manifest that declares nothing spawns exactly the
 chain it did before, with no handshake process: this departs from the spec's §4, under which an
