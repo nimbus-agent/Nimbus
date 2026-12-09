@@ -47,6 +47,11 @@ export interface VerifiedExtensionForSpawn {
    * only; the runtime reads the values and hands them to the child through `extensionProcessEnv`.
    */
   readonly credentials: ResolvedRunCredentials;
+  /**
+   * The contract versions the manifest verified on THIS call declares (step 4's parse), or absent
+   * when it declares none. A declaring spawn runs behind the `__nimbus-handshake` role.
+   */
+  readonly contractVersions?: readonly string[];
 }
 
 export interface VerifiedExtensionDeps {
@@ -301,6 +306,9 @@ export async function readVerifiedExtensionForSpawn(
     grants,
     treeDigest: rowDigest,
     credentials,
+    ...(manifest.contractVersions === undefined
+      ? {}
+      : { contractVersions: manifest.contractVersions }),
   };
 }
 
