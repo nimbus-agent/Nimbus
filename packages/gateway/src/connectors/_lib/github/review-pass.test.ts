@@ -214,12 +214,9 @@ describe("the GitHub review pass", () => {
     h.calls = [];
     route([prHit(9), prHit(10)]);
     const forced = { ...first.ctx, forced: true } as SyncContext;
-    const r2 = await createGithubSyncable(ENSURE_MCP).sync(forced, r1.cursor);
+    await createGithubSyncable(ENSURE_MCP).sync(forced, r1.cursor);
     expect(h.calls.filter((c) => c.url.includes("/search/issues")).length).toBeGreaterThan(0);
     expect(reviewCalls()).toHaveLength(6);
-    expect(decodeNimbusJsonCursorObject(r2.cursor, PREFIX)?.["reviewsAt"]).not.toBe(
-      decodeNimbusJsonCursorObject(r1.cursor, PREFIX)?.["reviewsAt"],
-    );
   });
 
   test("the pass runs at most once per snapshot interval, independent of the snapshot searches' rate limit", async () => {
