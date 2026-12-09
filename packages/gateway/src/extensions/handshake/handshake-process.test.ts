@@ -3,7 +3,7 @@ import { type ChildProcess, type SpawnOptions, spawn } from "node:child_process"
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
+import { PassThrough, Writable } from "node:stream";
 
 import {
   HANDSHAKE_DECLARED_ENV,
@@ -54,11 +54,31 @@ function spawnFixture(mode: string): ChildProcess {
   });
 }
 
-function harness(mode: string, env: Record<string, string | undefined>) {
+function harness(
+  mode: string,
+  env: Record<string, string | undefined>,
+  opts: { slowParentOut?: boolean } = {},
+) {
   const parentIn = new PassThrough();
-  const parentOut = new PassThrough();
   const out: Buffer[] = [];
-  parentOut.on("data", (b: Buffer) => out.push(b));
+  let parentOut: PassThrough | Writable;
+  if (opts.slowParentOut === true) {
+    // A sink like a real pipe under load: each write completes later, and a byte counts as
+    // delivered only when its callback fires. A flowing PassThrough accepts pipe writes
+    // synchronously, so it cannot tell a relay that awaits the flush from one that does not.
+    parentOut = new Writable({
+      write(chunk: Buffer, _encoding, callback) {
+        setTimeout(() => {
+          out.push(chunk);
+          callback();
+        }, 5);
+      },
+    });
+  } else {
+    const passThrough = new PassThrough();
+    passThrough.on("data", (b: Buffer) => out.push(b));
+    parentOut = passThrough;
+  }
   const stderr: string[] = [];
   const reasonWrites: [string, string][] = [];
   let fireStop = (): void => {};
@@ -188,9 +208,10 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("relays a 2 MiB frame that followed the hello", async () => {
-    const h = harness("big", DECLARED);
+    const h = harness("big", DECLARED, { slowParentOut: true });
     const code = await h.code;
-    // Read the moment the code resolves: the relay must have delivered every byte first.
+    // Read the moment the code resolves: the relay must have waited until the sink had written
+    // every byte (the role calls process.exit right after, which would truncate the rest).
     const out = h.outBytes();
     expect(code).toBe(0);
     expect(out.length).toBe(2_097_153);
