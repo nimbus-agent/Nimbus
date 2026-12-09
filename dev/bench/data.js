@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796829227028,
+  "lastUpdate": 1796837297221,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fdc2271fa44e67a8ec779fb3456e4b48f9d4af4d",
-          "message": "chore: release main (#1698)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>9.2.1</summary>\n\n##\n[9.2.1](https://github.com/nimbus-agent/Nimbus/compare/v9.2.0...v9.2.1)\n(2026-10-18)\n\n\n### Bug Fixes\n\n* **extensions:** make extension updates apply; one capped extraction\npipeline ([#1695](https://github.com/nimbus-agent/Nimbus/issues/1695))\n([d69f54f](https://github.com/nimbus-agent/Nimbus/commit/d69f54f40569f5c2c3b1c33060a0cf08862ffea6))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-18T19:47:23+03:00",
-          "tree_id": "6ab7b829acaec622bfe414a6c997be4919073273",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fdc2271fa44e67a8ec779fb3456e4b48f9d4af4d"
-        },
-        "date": 1792343272175,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 273.356491050001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 271.87653370000044,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.01953014999617,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "78212aeb63bcd43a58d9ef8425faf956630788b8",
+          "message": "feat(desktop): the desktop app updates itself (Phase 9 slice 4a) (#2354)\n\nPhase 9, Desktop Distribution, slice 4a: the desktop app updates itself,\nwith the gateway and CLI it bundles. Slice 4 is split three ways. 4a is\nthe updater and the signed artifacts. 4b publishes the desktop assets,\n`desktop-latest.json`, the Linux repos and the experimental label. 4c is\nrollback.\n\n## What changed\n\n- **Updater plugin.** The app uses `tauri-plugin-updater` 2.14.1.\n- The owner's minisign public key is pinned in `tauri.conf.json` (key id\n`57D9C10D16D1369A`; owner ruling 2026-12-09: the owner generated it\nlocally and sets the secrets).\n- It has one endpoint, the latest release's `desktop-latest.json`, and\n`requireSignedVersion` is on.\n  - Windows installs run in passive mode.\n- **`desktop_update.rs` (pure logic, 18 tests).**\n  - Picks the update channel:\n- `.deb`/`.rpm` installs go to the package manager, and the plugin never\nruns pkexec.\n    - On Linux, only the AppImage updates itself.\n    - On macOS, only `/Applications` or `~/Applications`.\n    - Development builds never update.\n  - Offers only a newer stable release.\n- Builds the `update-state.json` rollback record, keeping the earlier\nstate when an install fails.\n- **`desktop_update_run.rs`.** Adds three commands: status (local only),\ncheck, and install. Install runs in this order:\n  1. Download and verify, with an https-only download URL and timeouts.\n  2. Write the rollback record.\n3. Stop the gateway through the supervisor's new `Event::UpdateStop`. It\nruns under the CLI lock with the quit flag set, so nothing restarts the\ngateway. A newer gateway is left alone.\n  4. Install on a blocking thread.\n5. Restart. On Windows the plugin exits on its own, so `on_before_exit`\nreleases the single-instance lock first.\n\nAfter a failure the app keeps running its current version and shows the\nerror. If the owner quits during the download, the quit wins.\n- **Background check and tray.** The app checks 60 s after boot, then\ndaily. A tray item, **Update to Nimbus X…**, opens Settings → Updates.\nThat page is rewritten over the new commands. The renderer did not\nlisten for `tray://navigate` before; it now does, for `/settings` routes\nonly.\n- **I7 allowlist.**\n- `updater.getStatus`, `checkNow`, `applyUpdate` and `rollback` leave\n`ALLOWED_METHODS` (141 → 137), and `applyUpdate` leaves\n`NO_TIMEOUT_METHODS` (8 → 7).\n- `UpdaterRestartChrome`, `RestartOverlay` and the store's updater slice\nare deleted.\n  - No capability grants an `updater:` permission, and a test pins that.\n- **`release-desktop.yml`.**\n  - The build job runs in the `release` environment.\n- A new step signs each leg's updater artifact (`.AppImage`, NSIS\n`-setup.exe`, macOS `.app.tar.gz`) with `tauri signer sign\n--app-version`, never through `tauri build`.\n- It checks each signature with\n`scripts/desktop/verify-updater-signature.ts` against the pinned key and\nthe release version, using a throwaway-key fixture.\n  - It skips signing with a notice for tags cut before this slice.\n  - It fails if either secret is missing.\n- **Credential registry.** Both secrets are registered as optional\n`release`-environment entries. The satellite-repo entries moved to\n`credential-registry-satellites.ts` so the file doesn't grow.\n- **Docs.** CHANGELOG, roadmap (3e → #2353), architecture,\nSECURITY-INVARIANTS (I7 paragraph; the false `PendingUpdates.tsx` claim\ncorrected), cli-reference, ci-secrets, the new\n`docs/release/desktop-updater-key.md`, the manual smoke checklist, and\nthe allowlist and IPC skills.\n\n## Review rulings\n\nThe plan was reviewed by Antigravity, which requested changes. All\nfindings were applied except two:\n\n- **Refuted:** a single-instance race on restart. In Tauri 2.12.7,\n`cleanup_before_exit`, which releases the lock, runs before\n`process::restart`.\n- **Not adopted:** a global install overlay. An install runs in the\nshell whatever page is open and ends in a restart. The panel reads\n`installing` from the shell when it is reopened.\n\n## Who must act\n\nThe owner, once: set the `release` environment secrets\n`TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`,\nand keep an offline backup of the key. Until then the desktop legs fail\nat signing. The headless release is unaffected.\n\n## Stated bounds\n\n- Nothing publishes `desktop-latest.json` until 4b.\n- The gateway is down from the stop until the restarted app starts it.\n- Losing the key strands every install on its current version.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- Rust: `cargo test --lib` 344 passed; clippy `-D warnings` and fmt are\nclean.\n- UI vitest: 1368 passed.\n- Bun tests: `scripts/{desktop,ci,structure-audit,release}` and the\ngateway's `security-invariants` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T17:20:47Z",
+          "tree_id": "924f0f4bb4650ff7874f28130fc6a171db0073b6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/78212aeb63bcd43a58d9ef8425faf956630788b8"
+        },
+        "date": 1796837292780,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 185.0481329,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.7136977999995,
             "unit": "ms"
           }
         ]
