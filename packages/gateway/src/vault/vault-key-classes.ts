@@ -1,4 +1,8 @@
 import { CHATOPS_CHANNEL_SALT } from "../chatops/channel-salt.ts";
+import {
+  credentialsReusedFrom,
+  normalizeConnectorServiceId,
+} from "../connectors/connector-catalog.ts";
 import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
 import { SHARED_CREDENTIAL_SERVICES } from "../connectors/connector-vault.ts";
 import { RECOVERY_SEED_VAULT_KEY } from "../db/recovery-seed.ts";
@@ -93,4 +97,20 @@ export function connectorsForVaultKeys(keys: Iterable<string>): string[] {
     }
   }
   return [...out].sort(codeUnitCompare);
+}
+
+/**
+ * The service whose sign-in replaces `serviceId`'s credential: the credential-owning service for a
+ * connector that syncs with another's keys (athena through aws, github_actions through github),
+ * otherwise the connector itself. `nimbus connector auth <companion>` is refused and names the
+ * owner, so a recovery command must name the owner directly.
+ */
+export function authTargetFor(serviceId: string): string {
+  const id = normalizeConnectorServiceId(serviceId);
+  return id === null ? serviceId : (credentialsReusedFrom(id) ?? serviceId);
+}
+
+/** The deduplicated, sorted sign-in targets for `connectors` (`authTargetFor` each). */
+export function authTargetsFor(connectors: Iterable<string>): string[] {
+  return [...new Set([...connectors].map(authTargetFor))].sort(codeUnitCompare);
 }

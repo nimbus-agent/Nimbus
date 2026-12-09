@@ -31,23 +31,34 @@ function resignViolations(src: string, compiled: string, call: string): string[]
   return out;
 }
 
-const PASSTHROUGH = "...process.argv.slice(2)";
+const RESOLVE = "resolveCliBuildArgs(process.argv.slice(2)";
+const PASSTHROUGH = "...rest";
 
 /**
  * Why `scripts/compile-cli.ts` does not forward extra argv to `bun build` the way the old
- * one-liner did, or `[]`: the spread must close the compile's argv (after the outfile) and appear
- * nowhere else. Comments are stripped first.
+ * one-liner did, or `[]`: argv is resolved once (`resolveCliBuildArgs`, which pulls out a
+ * forwarded `--outfile`), and the rest must close the compile's argv, right after `outfile`, and
+ * appear nowhere else. Comments are stripped first.
  */
 function passthroughViolations(source: string): string[] {
   const src = stripComments(source);
   const compileEnd = src.indexOf('"the compile"');
-  const outfile = src.indexOf('join("dist", "nimbus")');
   const at = src.indexOf(PASSTHROUGH);
-  if (at === -1 || compileEnd === -1 || at > compileEnd) return ["the compile drops extra argv"];
+  if (!src.includes(RESOLVE) || at === -1 || compileEnd === -1 || at > compileEnd) {
+    return ["the compile drops extra argv"];
+  }
   const out: string[] = [];
-  const rest = src.slice(at + PASSTHROUGH.length, compileEnd).replace(/[\s,\]]/g, "");
-  if (at < outfile || rest !== "") out.push("extra argv is not the compile's last argument");
-  if (src.indexOf(PASSTHROUGH, at + 1) !== -1) out.push("extra argv reaches more than the compile");
+  const before = src.slice(0, at).replace(/[\s,]/g, "");
+  const after = src.slice(at + PASSTHROUGH.length, compileEnd).replace(/[\s,\]]/g, "");
+  if (!before.endsWith('"--outfile"outfile') || after !== "") {
+    out.push("extra argv is not the compile's last argument");
+  }
+  if (
+    src.indexOf(PASSTHROUGH, at + 1) !== -1 ||
+    src.indexOf(RESOLVE, src.indexOf(RESOLVE) + 1) !== -1
+  ) {
+    out.push("extra argv reaches more than the compile");
+  }
   return out;
 }
 
@@ -88,7 +99,7 @@ describe("local builds re-sign on macOS right after the compile", () => {
       resignViolations(
         read("scripts", "compile-cli.ts"),
         '"--compile",',
-        'adhocSignCommand(join(cliPkgDir, "dist", "nimbus"), "dev.nimbus.cli")',
+        'adhocSignCommand(resolve(cliPkgDir, outfile), "dev.nimbus.cli")',
       ),
     ).toEqual([]);
   });
@@ -96,15 +107,16 @@ describe("local builds re-sign on macOS right after the compile", () => {
   test("compile-cli passes extra argv through to the compile, not to codesign", () => {
     expect(passthroughViolations(read("scripts", "compile-cli.ts"))).toEqual([]);
     // Can fail: dropped, placed before the outfile, or handed to the re-sign instead.
+    const head = "const { outfile, rest } = resolveCliBuildArgs(process.argv.slice(2), d);\n";
     const argv = (tail: string) =>
-      `runOrExit([process.execPath, "build", "--outfile", join("dist", "nimbus")${tail}], "the compile");`;
+      `${head}runOrExit([process.execPath, "build", "--outfile", outfile${tail}], "the compile");`;
     expect(passthroughViolations(argv(""))).toEqual(["the compile drops extra argv"]);
-    expect(passthroughViolations(argv(", ...process.argv.slice(2), x"))).toEqual([
+    expect(passthroughViolations(argv(", ...rest, x"))).toEqual([
       "extra argv is not the compile's last argument",
     ]);
     expect(
       passthroughViolations(
-        `${argv(", ...process.argv.slice(2)")}\nrunOrExit([...sign, ...process.argv.slice(2)], "the ad hoc re-sign");`,
+        `${argv(", ...rest")}\nrunOrExit([...sign, ...rest], "the ad hoc re-sign");`,
       ),
     ).toEqual(["extra argv reaches more than the compile"]);
   });

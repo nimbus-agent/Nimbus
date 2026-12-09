@@ -225,9 +225,41 @@ function releaseKeychainRef(ref: bigint): void {
   }
 }
 
+/**
+ * A DATA find whose result never reaches JS: it requests the password bytes and frees them (and
+ * the item ref) natively at once, best-effort, so only the `OSStatus` comes back.
+ */
+function keychainDataReadStatus(key: string): number {
+  const svcBuf = Buffer.from(SERVICE);
+  const keyBuf = Buffer.from(key, "utf8");
+  const dataBuf = Buffer.alloc(8);
+  const itemRefBuf = Buffer.alloc(8);
+  const status = security.symbols.SecKeychainFindGenericPassword(
+    null,
+    svcBuf.length,
+    ptr(svcBuf),
+    keyBuf.length,
+    ptr(keyBuf),
+    ptr(Buffer.alloc(4)),
+    ptr(dataBuf),
+    ptr(itemRefBuf),
+  );
+  const pwdPtr = dataBuf.readBigUInt64LE(0);
+  if (pwdPtr !== 0n) {
+    try {
+      security.symbols.SecKeychainItemFreeContent(null, addressAsPointer(pwdPtr));
+    } catch {
+      /* best-effort: nothing was read, and a retry could free twice */
+    }
+  }
+  releaseKeychainRef(itemRefBuf.readBigUInt64LE(0));
+  return status;
+}
+
 /** The real FFI binding of the keychain primitives; the decisions live in `darwin-keychain-ops.ts`. */
 export const DARWIN_KEYCHAIN_PRIMITIVES: KeychainPrimitives = {
   findItemRef: keychainFindItemRef,
+  dataReadStatus: keychainDataReadStatus,
   itemKeychainUnlocked: keychainItemUnlocked,
   defaultKeychainUnlocked: keychainDefaultUnlocked,
   deleteItem: keychainDeleteItem,
@@ -439,16 +471,8 @@ export class DarwinKeychainVault implements NimbusVault {
   probeReadable(key: string): Promise<VaultProbe> {
     return Promise.try((): VaultProbe => {
       validateVaultKeyOrThrow(key);
-      const { status, passwordDataOutBuf, itemRefBuf } = this.keychainFindGenericPassword(key);
-      if (status === ERR_SEC_SUCCESS) {
-        // One best-effort pass frees each output at most once: nothing was read, so a failed
-        // free has nothing to protect, and a retry could free twice.
-        this.bestEffortReleaseFindGenericPasswordOutputs(
-          passwordDataOutBuf.readBigUInt64LE(0),
-          itemRefBuf.readBigUInt64LE(0),
-        );
-        return "readable";
-      }
+      const status = keychainDataReadStatus(key);
+      if (status === ERR_SEC_SUCCESS) return "readable";
       if (status === ERR_SEC_ITEM_NOT_FOUND) return "absent";
       if (isInteractionBlockedStatus(status)) {
         const refusal = resolveKeychainRefusal(DARWIN_KEYCHAIN_PRIMITIVES, key, status);

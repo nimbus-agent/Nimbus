@@ -59,6 +59,11 @@ class SimulatedKeychain implements NimbusVault {
       this.refs.set(ref, key);
       return { status: ERR_SEC_SUCCESS, itemRef: ref };
     },
+    dataReadStatus: (key) => {
+      const item = this.items.get(key);
+      if (item === undefined) return ERR_SEC_ITEM_NOT_FOUND;
+      return item.foreign || this.locked ? ERR_SEC_AUTH_FAILED : ERR_SEC_SUCCESS;
+    },
     itemKeychainUnlocked: () => !this.locked,
     defaultKeychainUnlocked: () => !this.locked,
     deleteItem: (ref) => {

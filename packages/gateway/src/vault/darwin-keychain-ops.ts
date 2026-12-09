@@ -5,7 +5,8 @@
  * decisions live here instead, pure and platform-agnostic, so they are tested on every OS with
  * fake primitives; `darwin.ts` only binds the real FFI calls (`DARWIN_KEYCHAIN_PRIMITIVES`).
  *
- * I64: a Vault item is never deleted while its keychain is locked. The OS does not enforce it:
+ * I64: a Vault item is deleted only after its keychain and the default keychain are checked
+ * unlocked (point-in-time checks, so a lock right after them is a stated bound). The OS does not enforce it:
  * an attributes-only find plus `SecKeychainItemDelete` succeeds on a LOCKED keychain (probe 4g),
  * so `set()`'s delete-then-add would destroy the secret and then fail the add.
  */
@@ -22,6 +23,8 @@ import {
 export interface KeychainPrimitives {
   /** Attributes-only find (null length and data): a status and an item ref, never the secret. */
   findItemRef(key: string): { status: number; itemRef: bigint };
+  /** A data find whose bytes are freed natively at once: only its `OSStatus` comes back. */
+  dataReadStatus(key: string): number;
   /** `true` only when the item's own keychain reports its unlock bit; `undefined` when unknown. */
   itemKeychainUnlocked(itemRef: bigint): boolean | undefined;
   /** The same for the DEFAULT keychain, where `set()` adds the new value; `undefined` when unknown. */
@@ -71,12 +74,20 @@ export function deleteKeychainItemGuarded(
 }
 
 /**
- * Why a data read of `key` was refused with `status`: `"foreign"` when the item exists and its
- * keychain is known unlocked (a different Nimbus build owns it), otherwise `"locked"` (fails
- * closed). Uses an attributes-only lookup, so no secret is read.
+ * Why a data read of `key` was refused with `status`: `"foreign"` only when one observation shows
+ * it (a different Nimbus build owns the item), otherwise `"locked"` (fails closed).
+ *
+ * `status` was read BEFORE the unlock state, so a keychain that unlocked in between would turn a
+ * lock refusal into "foreign", and the boot sweep would delete a good item. So the item is read
+ * again once its keychain is known unlocked, and the state is checked once more after that read:
+ * only a refusal bracketed by two unlocked observations is foreign. A re-read that now succeeds
+ * is `"locked"` too: the earlier refusal was the lock, and the caller's next read will see it.
  */
 export function resolveKeychainRefusal(
-  p: Pick<KeychainPrimitives, "findItemRef" | "itemKeychainUnlocked" | "release">,
+  p: Pick<
+    KeychainPrimitives,
+    "findItemRef" | "dataReadStatus" | "itemKeychainUnlocked" | "release"
+  >,
   key: string,
   status: number,
 ): "locked" | "foreign" {
@@ -84,7 +95,11 @@ export function resolveKeychainRefusal(
   if (found.itemRef === 0n) return "locked";
   try {
     if (found.status !== ERR_SEC_SUCCESS) return "locked";
-    return classifyKeychainRefusal(status, p.itemKeychainUnlocked(found.itemRef)) ?? "locked";
+    if (classifyKeychainRefusal(status, p.itemKeychainUnlocked(found.itemRef)) !== "foreign") {
+      return "locked";
+    }
+    const again = p.dataReadStatus(key);
+    return classifyKeychainRefusal(again, p.itemKeychainUnlocked(found.itemRef)) ?? "locked";
   } finally {
     p.release(found.itemRef);
   }

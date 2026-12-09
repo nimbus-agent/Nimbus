@@ -66,9 +66,21 @@ export function replacedNotice(group: RegenerateGroup): string {
   return REPLACED_NOTICE[group];
 }
 
-/** M4: a connector's `lastError` / `degradationReason`. */
-export function connectorUnreadableDetail(serviceId: string): string {
-  return `Nimbus cannot read this connector's saved credential: a different Nimbus build stored it (macOS keychain). Sign in again: nimbus connector auth ${serviceId}`;
+/** The fixed lead of every M4 text, so a health row can be told apart from an ordinary 401. */
+const M4_LEAD =
+  "Nimbus cannot read this connector's saved credential: a different Nimbus build stored it (macOS keychain).";
+
+/**
+ * M4: a connector's `lastError` / `degradationReason`. `authTarget` is the service whose sign-in
+ * replaces the credential (`authTargetFor`), which for a companion is not the connector itself.
+ */
+export function connectorUnreadableDetail(authTarget: string): string {
+  return `${M4_LEAD} Sign in again: nimbus connector auth ${authTarget}`;
+}
+
+/** Whether a health row's `lastError` is an M4 text (an unreadable credential, not a 401). */
+export function isConnectorUnreadableDetail(lastError: string | undefined | null): boolean {
+  return lastError?.startsWith(M4_LEAD) === true;
 }
 
 /** M2 (and, spelled out in the CLI, M5): the gateway-own groups whose items were deleted. */

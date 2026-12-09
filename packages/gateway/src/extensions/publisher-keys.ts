@@ -102,9 +102,27 @@ export async function listTrustedPublisherKeys(
   vault: NimbusVault,
   publisherId: string,
 ): Promise<string[]> {
+  return (await readTrustedPublisherKeys(vault, publisherId)).keys;
+}
+
+/**
+ * The keys `listTrustedPublisherKeys` returns, plus whether the Vault LISTS a key for
+ * `publisherId` it could not read (a keychain item a different Nimbus build stored reads as absent).
+ * A publisher with such a key is not new: the key-change decision must not start it from nothing.
+ * `unreadableFingerprints` are the fingerprints in the names of the unreadable per-fingerprint
+ * keys (the legacy key's name carries none), so the SAME key can still be recognised.
+ */
+export async function readTrustedPublisherKeys(
+  vault: NimbusVault,
+  publisherId: string,
+): Promise<{ keys: string[]; unreadable: boolean; unreadableFingerprints: string[] }> {
   const out = new Set<string>();
+  const unreadableFingerprints: string[] = [];
+  let unreadable = false;
+  const legacyName = key(publisherId);
   const legacy = await readPublisherKey(vault, publisherId);
   if (legacy !== undefined) out.add(encodeBase64(legacy));
+  else if ((await vault.listKeys(legacyName)).includes(legacyName)) unreadable = true;
   for (const k of await vault.listKeys(PUBLISHER_KEY_FP_VAULT_PREFIX)) {
     const rest = k.slice(PUBLISHER_KEY_FP_VAULT_PREFIX.length);
     const fingerprint = rest.slice(0, 32);
@@ -113,9 +131,12 @@ export async function listTrustedPublisherKeys(
     const bytes = decodeKey(await vault.get(k)); // NOSONAR S9382: one Vault read at a time
     if (bytes !== undefined && publisherKeyFingerprint(encodeBase64(bytes)) === fingerprint) {
       out.add(encodeBase64(bytes));
+    } else if (bytes === undefined) {
+      unreadable = true;
+      unreadableFingerprints.push(fingerprint);
     }
   }
-  return [...out].sort((a, b) => a.localeCompare(b));
+  return { keys: [...out].sort((a, b) => a.localeCompare(b)), unreadable, unreadableFingerprints };
 }
 
 /** Removes every key the Vault trusts for `publisherId`: the legacy one and each per-fingerprint one. */

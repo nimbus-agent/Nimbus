@@ -36,6 +36,7 @@ function rmTmp(dir: string): void {
 const EMPTY: VaultRecoveryDiag = {
   unreadableKeys: [],
   connectors: [],
+  authTargets: [],
   reenterKeys: [],
   reinstallPublishers: [],
   regenerated: [],
@@ -67,6 +68,7 @@ describe("buildVaultRecoveryDiag", () => {
         "openai.api_key",
       ],
       connectors: ["github", "github_actions", "github_billing"],
+      authTargets: ["github"],
       reenterKeys: ["openai.api_key"],
       reinstallPublishers: ["acme", "beta-pub"],
       regenerated: ["share signing key", "backup recovery phrase"],
@@ -103,6 +105,7 @@ describe("diag.snapshot vaultRecovery", () => {
           ...EMPTY,
           unreadableKeys: ["github.pat"],
           connectors: ["github", "github_actions", "github_billing"],
+          authTargets: ["github"],
         });
       } finally {
         db.close();

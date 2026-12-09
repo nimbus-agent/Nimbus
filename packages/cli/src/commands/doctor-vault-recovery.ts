@@ -25,15 +25,18 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   const rec = raw as Record<string, unknown>;
   const unreadable = stringList(rec, "unreadableKeys");
   if (unreadable.length === 0) return 0;
-  const connectors = stringList(rec, "connectors");
+  // An older gateway sends no authTargets: fall back to the affected connectors.
+  const targets = Array.isArray(rec["authTargets"])
+    ? stringList(rec, "authTargets")
+    : stringList(rec, "connectors");
   const reenter = stringList(rec, "reenterKeys");
   const regenerated = stringList(rec, "regenerated");
   const publishers = stringList(rec, "reinstallPublishers");
   console.log(
     `[fail] Vault: ${String(unreadable.length)} saved secret(s) cannot be read by this Nimbus build (a different build stored them).`,
   );
-  if (connectors.length > 0) {
-    const cmds = connectors.map((id) => `nimbus connector auth ${id}`);
+  if (targets.length > 0) {
+    const cmds = targets.map((id) => `nimbus connector auth ${id}`);
     console.log(`${INDENT}Sign in again: ${cmds.join(", ")}`);
   }
   if (reenter.length > 0) {
@@ -45,7 +48,10 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   }
   if (publishers.length > 0) {
     console.log(
-      `${INDENT}Reinstall: nimbus extension install <id> (extensions from ${publishers.join(", ")})`,
+      `${INDENT}Reinstall the extensions from ${publishers.join(", ")}: nimbus extension remove <id>, then nimbus extension install <id> (a local install needs its original path, and --publisher-key if it was given one).`,
+    );
+    console.log(
+      `${INDENT}Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.`,
     );
   }
   return 1;

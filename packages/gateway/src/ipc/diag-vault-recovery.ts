@@ -1,6 +1,10 @@
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
-import { classifyVaultKey, connectorsForVaultKeys } from "../vault/vault-key-classes.ts";
+import {
+  authTargetsFor,
+  classifyVaultKey,
+  connectorsForVaultKeys,
+} from "../vault/vault-key-classes.ts";
 import { REGENERATE_GROUP_LABEL } from "../vault/vault-recovery-messages.ts";
 
 // Re-exported so the size-budgeted `diagnostics-rpc.ts` imports the type and builder in one line.
@@ -15,8 +19,13 @@ export type { UnreadableVaultLedger };
 export interface VaultRecoveryDiag {
   /** Owner- and reinstall-class keys, sorted. Gateway-own keys are deleted, so never here. */
   unreadableKeys: string[];
-  /** Connectors to sign in to again, sorted. */
+  /** The affected connectors, sorted: what the status report names. */
   connectors: string[];
+  /**
+   * The services whose sign-in replaces those credentials, deduplicated and sorted: a companion
+   * maps to the service that owns its credential (github_actions → github, athena → aws).
+   */
+  authTargets: string[];
   /** Owner keys no connector reads: `nimbus vault set <key>`. */
   reenterKeys: string[];
   /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
@@ -44,6 +53,7 @@ export function buildVaultRecoveryDiag(
   return {
     unreadableKeys: [...ownerKeys, ...reinstallKeys].sort(codeUnitCompare),
     connectors: [...connectors].sort(codeUnitCompare),
+    authTargets: authTargetsFor(connectors),
     reenterKeys: ownerKeys.filter((key) => connectorsForVaultKeys([key]).length === 0),
     reinstallPublishers: [...publishers].sort(codeUnitCompare),
     regenerated: ledger.regenerated().map((group) => REGENERATE_GROUP_LABEL[group]),

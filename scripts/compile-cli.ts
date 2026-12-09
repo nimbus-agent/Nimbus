@@ -1,14 +1,16 @@
 #!/usr/bin/env bun
 /**
- * `bun run build` in `packages/cli`: compiles the CLI to `packages/cli/dist/nimbus` and, on macOS,
+ * `bun run build` in `packages/cli`: compiles the CLI to `packages/cli/dist/nimbus` (or a
+ * forwarded `--outfile`) and, on macOS,
  * ad hoc re-signs it right after the compile, as the release workflow and the desktop dev stage
  * do (`scripts/lib/adhoc-sign.ts`). Without the re-sign a source-built CLI carries bun's own,
  * now invalid, signature. The re-sign never runs on another OS.
  */
 import { spawnSync } from "node:child_process";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { adhocSignCommand } from "./lib/adhoc-sign.ts";
+import { resolveCliBuildArgs } from "./lib/compile-cli-args.ts";
 
 const cliPkgDir = join(import.meta.dir, "..", "packages", "cli");
 
@@ -23,6 +25,10 @@ function runOrExit(cmd: readonly string[], what: string): void {
   }
 }
 
+// Extra argv reaches `bun build`, as it did when `build` was the bare one-liner
+// (`bun run build --minify` in packages/cli). A forwarded `--outfile` is resolved here, once, so
+// the re-sign below signs the file the compile wrote.
+const { outfile, rest } = resolveCliBuildArgs(process.argv.slice(2), join("dist", "nimbus"));
 runOrExit(
   [
     process.execPath,
@@ -32,16 +38,14 @@ runOrExit(
     "bun",
     "--compile",
     "--outfile",
-    join("dist", "nimbus"),
-    // Extra argv reaches `bun build`, as it did when `build` was the bare one-liner
-    // (`bun run build --minify` in packages/cli).
-    ...process.argv.slice(2),
+    outfile,
+    ...rest,
   ],
   "the compile",
 );
 if (process.platform === "darwin") {
   runOrExit(
-    adhocSignCommand(join(cliPkgDir, "dist", "nimbus"), "dev.nimbus.cli"),
+    adhocSignCommand(resolve(cliPkgDir, outfile), "dev.nimbus.cli"),
     "the ad hoc re-sign (codesign)",
   );
 }

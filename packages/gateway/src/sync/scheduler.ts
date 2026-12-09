@@ -26,6 +26,7 @@ import type {
   SyncStatus,
 } from "./types.ts";
 import { RateLimitError, syncNoopResult, UnauthenticatedError } from "./types.ts";
+import { liftUnreadablePark } from "./unreadable-park.ts";
 
 const DEFAULT_CONFIG: SyncSchedulerConfig = {
   maxConcurrentSyncs: 3,
@@ -566,9 +567,8 @@ export class SyncScheduler {
     now: number,
     opts: { logRateLimited: boolean },
   ): boolean {
-    if (!SKIP_HEALTH_STATES.has(health.state)) {
-      return false;
-    }
+    if (!SKIP_HEALTH_STATES.has(health.state)) return false;
+    if (liftUnreadablePark(this.db, health, connectorId, this.ctx.vaultLedger)) return false;
     if (health.state === "rate_limited") {
       if (health.retryAfter !== undefined && now < health.retryAfter.getTime()) {
         if (opts.logRateLimited) {

@@ -18,7 +18,12 @@ import {
   TOOLGEN_SIGNING_PRIVKEY,
   TOOLGEN_SIGNING_PUBKEY,
 } from "../toolgen/toolgen-keypair.ts";
-import { classifyVaultKey, connectorsForVaultKeys } from "./vault-key-classes.ts";
+import {
+  authTargetFor,
+  authTargetsFor,
+  classifyVaultKey,
+  connectorsForVaultKeys,
+} from "./vault-key-classes.ts";
 
 test("every gateway-own key constant has a regenerate group", () => {
   for (const [k, g] of [
@@ -135,4 +140,15 @@ test("publisher key edge cases are owner", () => {
     kind: "owner",
   });
   expect(classifyVaultKey(PUBLISHER_KEY_FP_VAULT_PREFIX)).toEqual({ kind: "owner" });
+});
+
+test("authTargetFor names the credential-owning service for a companion, the connector otherwise", () => {
+  expect(authTargetFor("athena")).toBe("aws");
+  expect(authTargetFor("github_actions")).toBe("github");
+  expect(authTargetFor("github")).toBe("github");
+  expect(authTargetFor("not-a-service")).toBe("not-a-service");
+  expect(authTargetsFor(["github_billing", "github", "github_actions", "athena"])).toEqual([
+    "aws",
+    "github",
+  ]);
 });

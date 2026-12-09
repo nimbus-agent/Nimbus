@@ -1,5 +1,6 @@
 import type { HealthEvent } from "../connectors/health.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { authTargetFor } from "../vault/vault-key-classes.ts";
 import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
 import { isConnectorConfigured } from "./connector-configured.ts";
 import {
@@ -33,7 +34,7 @@ export function recordingVault(inner: NimbusVault, absent: string[]): NimbusVaul
 export class CredentialUnreadableError extends UnauthenticatedError {
   readonly detail: CredentialUnreadableDetail;
   constructor(serviceId: string) {
-    const m4 = connectorUnreadableDetail(serviceId);
+    const m4 = connectorUnreadableDetail(authTargetFor(serviceId));
     super(m4);
     this.name = "CredentialUnreadableError";
     this.detail = m4 as CredentialUnreadableDetail;

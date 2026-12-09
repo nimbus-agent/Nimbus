@@ -80,6 +80,10 @@ function lockedFake(
       calls.push("find");
       return { status: 0, itemRef: 1n };
     },
+    dataReadStatus: () => {
+      calls.push("reread");
+      return -25293;
+    },
     itemKeychainUnlocked: () => {
       calls.push("unlocked");
       return item;
@@ -99,7 +103,7 @@ function lockedFake(
   return { p, calls };
 }
 
-describe("I64 — a Vault item is never deleted while its keychain is locked", () => {
+describe("I64 — a Vault item is deleted only after its keychain and the default keychain are checked unlocked", () => {
   test("a locked keychain refuses set's delete before SecKeychainItemDelete", () => {
     const { p, calls } = lockedFake(false, true);
     expect(() => deleteKeychainItemGuarded(p, "github.pat", "store")).toThrow(
@@ -197,11 +201,15 @@ describe("I64 — a Vault item is never deleted while its keychain is locked", (
     expect(bit).toMatch(/CFRelease\(/);
     expect(src.match(/unlockBitOfCopiedKeychain\(/g)?.length).toBe(3);
     expect(functionBody(src, "function releaseKeychainRef(")).toMatch(/=== 0n/);
+    // The probe's data find goes through the one helper that frees its outputs natively, each
+    // at most once and unconditionally, so no release ever repeats and no secret reaches JS.
     const probe = functionBody(src, "probeReadable(");
-    // One unconditional best-effort release, so no release ever repeats.
-    expect(probe.match(/releaseFindGenericPasswordOutputs\(/gi)?.length).toBe(1);
-    expect(probe).toMatch(/this\.bestEffortReleaseFindGenericPasswordOutputs\(/);
+    expect(probe).toMatch(/keychainDataReadStatus\(key\)/);
     expect(probe).not.toMatch(/\bcatch\b/);
+    const reread = functionBody(src, "function keychainDataReadStatus(");
+    expect(reread.match(/SecKeychainItemFreeContent\(/g)?.length).toBe(1);
+    expect(reread.match(/releaseKeychainRef\(/g)?.length).toBe(1);
+    expect(reread).not.toMatch(/readPlainPassword|toString\(/);
     expect(src).not.toContain("freePasswordDataIfPresent");
     expect(src).not.toContain("bestEffortReleaseItemRef");
   });

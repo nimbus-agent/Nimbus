@@ -22,7 +22,23 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
     regenerated: [],
   };
 
-  test("exact M5 lines for one connector key", () => {
+  test("sign-in names the gateway's deduplicated auth targets, not every affected connector", () => {
+    const exit = doctorPrintVaultRecoveryFromSnapshot({
+      vaultRecovery: {
+        ...empty,
+        unreadableKeys: ["github.pat"],
+        connectors: ["github", "github_actions", "github_billing"],
+        authTargets: ["github"],
+      },
+    });
+    expect(exit).toBe(1);
+    expect(log).toEqual([
+      "[fail] Vault: 1 saved secret(s) cannot be read by this Nimbus build (a different build stored them).",
+      "       Sign in again: nimbus connector auth github",
+    ]);
+  });
+
+  test("an older gateway with no authTargets falls back to the affected connectors", () => {
     const exit = doctorPrintVaultRecoveryFromSnapshot({
       vaultRecovery: {
         ...empty,
@@ -58,7 +74,8 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
       "       Sign in again: nimbus connector auth github",
       "       Re-enter: nimbus vault set identity.oidc.client_secret, nimbus vault set openai.api_key",
       "       Deleted, and replaced when next needed: policy signing key, share signing key",
-      "       Reinstall: nimbus extension install <id> (extensions from acme, beta-pub)",
+      "       Reinstall the extensions from acme, beta-pub: nimbus extension remove <id>, then nimbus extension install <id> (a local install needs its original path, and --publisher-key if it was given one).",
+      "       Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.",
     ]);
   });
 

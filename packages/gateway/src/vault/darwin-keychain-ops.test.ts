@@ -10,7 +10,7 @@ import {
   ERR_SEC_ITEM_NOT_FOUND,
 } from "./darwin-keychain-status.ts";
 
-type Call = "find" | "unlocked" | "default" | "delete" | "release";
+type Call = "find" | "reread" | "unlocked" | "default" | "delete" | "release";
 
 /**
  * Fake primitives that record each call; `unlocked: "throw"` makes the lock check throw.
@@ -18,7 +18,9 @@ type Call = "find" | "unlocked" | "default" | "delete" | "release";
  */
 function fake(o: {
   find: { status: number; itemRef: bigint };
-  unlocked?: boolean | undefined | "throw";
+  unlocked?: boolean | undefined | "throw" | (boolean | undefined)[];
+  /** The re-read's status; a refusal (-25293) by default. */
+  reread?: number;
   defaultUnlocked?: boolean | undefined;
   del?: number;
 }): { p: KeychainPrimitives; calls: Call[]; released: bigint[] } {
@@ -29,9 +31,14 @@ function fake(o: {
       calls.push("find");
       return o.find;
     },
+    dataReadStatus: () => {
+      calls.push("reread");
+      return o.reread ?? ERR_SEC_AUTH_FAILED;
+    },
     itemKeychainUnlocked: () => {
       calls.push("unlocked");
       if (o.unlocked === "throw") throw new Error("ffi boom");
+      if (Array.isArray(o.unlocked)) return o.unlocked.shift();
       return o.unlocked;
     },
     defaultKeychainUnlocked: () => {
@@ -202,6 +209,28 @@ describe("resolveKeychainRefusal", () => {
     const f = fake({ find: { status: -25293, itemRef: 9n }, unlocked: true });
     expect(resolveKeychainRefusal(f.p, "k", -25293)).toBe("locked");
     expect(f.released).toEqual([9n]);
+  });
+
+  test("a refusal is foreign only when the re-read is refused between two unlocked checks", () => {
+    const f = fake({ find: FOUND, unlocked: true });
+    expect(resolveKeychainRefusal(f.p, "k", -25293)).toBe("foreign");
+    expect(f.calls).toEqual(["find", "unlocked", "reread", "unlocked", "release"]);
+  });
+
+  test("a keychain that unlocked after the first read is not foreign (the re-read succeeds)", () => {
+    const f = fake({ find: FOUND, unlocked: true, reread: 0 });
+    expect(resolveKeychainRefusal(f.p, "k", -25293)).toBe("locked");
+  });
+
+  test("a keychain that locks again before the second check is not foreign", () => {
+    const f = fake({ find: FOUND, unlocked: [true, false] });
+    expect(resolveKeychainRefusal(f.p, "k", -25293)).toBe("locked");
+  });
+
+  test("a locked keychain is never re-read", () => {
+    const f = fake({ find: FOUND, unlocked: false });
+    expect(resolveKeychainRefusal(f.p, "k", -25293)).toBe("locked");
+    expect(f.calls).not.toContain("reread");
   });
 
   test("a status that is not a refusal falls back to locked", () => {

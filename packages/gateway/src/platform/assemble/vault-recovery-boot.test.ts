@@ -97,7 +97,8 @@ describe("sweepUnreadableVaultKeysOrWarn", () => {
     for (const id of GITHUB_IDS) {
       const snap = getConnectorHealth(b.db, id);
       expect(snap.state).toBe("unauthenticated");
-      expect(snap.lastError).toBe(connectorUnreadableDetail(id));
+      // A companion's M4 names the service that owns the credential (github_actions → github).
+      expect(snap.lastError).toBe(connectorUnreadableDetail("github"));
     }
     expect(fake.deleted).toEqual([POLICY_SIGNING_PRIVKEY]);
     expect(b.info).toEqual([regeneratedNotice("policy")]);

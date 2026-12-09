@@ -107,7 +107,7 @@ Each live invariant (I1–I64) has a production wiring site + an enforcement tes
 | I61 | episodic memory: owner turns only, local model + embedder, untrusted recall (D52) | `memory/episodic-*.ts` |
 | I62 | a secret-carrying IPC method runs only on a local connection that completed the key-file proof; LAN refuses all of them | `ipc/server/server.ts` |
 | I63 | a declared `editor` connection is served owner reads and refused every owner-only write and approval (`OWNER_READ_BY_KIND` / `OWNER_WRITE_BY_KIND` / `APPROVER_BY_KIND` / `CAPTURE_DECIDER_BY_KIND`) | `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` |
-| I64 | a Vault item is never deleted while its keychain is locked (attributes-only lookup; the item's and the default keychain's unlock bits checked first) | `vault/darwin-keychain-ops.ts`, `vault/darwin.ts` |
+| I64 | a Vault item is deleted only after an attributes-only lookup finds the item's keychain and the default keychain unlocked (point-in-time checks; a lock right after them is a stated bound) | `vault/darwin-keychain-ops.ts`, `vault/darwin.ts` |
 
 Paths are relative to `packages/gateway/src/` unless they start with `ui/`.
 
