@@ -216,13 +216,20 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
 - [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
 
-### 3.6 Updates panel
+### 3.6 Updates panel (Phase 9 slice 4a)
 
-- [ ] Shows current version and last-check time.
-- [ ] **Check now** runs; either shows "Up to date" or an update-available banner.
-- [ ] Rollback button is visible only after a rolled-back or failed update.
-- [ ] During a download, progress bar animates; **Cancel** stops it.
-- [ ] After applying an update, the restart overlay appears and the app relaunches.
+Needs a release N with the app installed and a release N+1 whose `desktop-latest.json` is published (slice 4b).
+
+- [ ] Opening the panel shows the current version and makes no network request (offline: the panel still opens).
+- [ ] **Check for updates** shows "Nimbus N+1 is available" with its notes, and **Install N+1 and restart**.
+- [ ] Within a minute of a login launch the tray shows **Update to Nimbus N+1…**; it opens Settings → Updates.
+- [ ] **Install** shows the download progress, then "Installing the update; Nimbus will restart…"; the gateway stops (`nimbus status` in a terminal), the app restarts on N+1, and the gateway comes back at N+1 (`nimbus --version`, `diag.getVersion`). Data, connectors and Vault entries are unchanged.
+- [ ] Windows: the passive NSIS installer shows progress and relaunches the app; start-at-login keeps the owner's setting; a launch from login stays hidden.
+- [ ] macOS (installed in Applications): no Gatekeeper prompt after the update (`xattr -l /Applications/Nimbus.app` lists no `com.apple.quarantine`). From the disk image the panel says to move Nimbus to Applications and offers no check.
+- [ ] Linux AppImage: the file is replaced in place, the app restarts, and `nimbus` (the `~/.local/bin` wrapper) runs N+1. From the `.deb`/`.rpm`: the panel names `sudo apt upgrade` / `sudo dnf upgrade` and offers no check.
+- [ ] Only one app instance runs after the restart (single-instance), on every OS.
+- [ ] A failed install (for instance, cut the network during the download) leaves N running, and the panel shows "The update to N+1 did not install: …".
+- [ ] `<dataDir>/update-state.json` names `previousVersion` N and `targetVersion` N+1 after the update.
 
 ### 3.7 Data panel — Export
 

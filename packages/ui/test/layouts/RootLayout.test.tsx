@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(async () => undefined),
 }));
 
-import { RootLayout } from "../../src/layouts/RootLayout";
+import { isTrayRoute, RootLayout } from "../../src/layouts/RootLayout";
 import { useNimbusStore } from "../../src/store";
 
 function fire(event: string, payload: unknown): void {
@@ -160,6 +160,49 @@ describe("RootLayout", () => {
     });
     expect(await screen.findByText("child")).toBeTruthy();
     expect(screen.queryByText("settings page")).toBeNull();
+  });
+
+  it("opens the settings page the tray names (tray://navigate)", async () => {
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route element={<RootLayout />}>
+            <Route index element={<div>child</div>} />
+            <Route path="settings/updates" element={<div>updates page</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(listenHandlers.get("tray://navigate")?.length).toBeGreaterThan(0));
+    act(() => {
+      fire("tray://navigate", "/settings/updates");
+    });
+    expect(await screen.findByText("updates page")).toBeTruthy();
+  });
+
+  it("ignores a tray route outside the settings pages", async () => {
+    renderWith();
+    await waitFor(() => expect(listenHandlers.get("tray://navigate")?.length).toBeGreaterThan(0));
+    act(() => {
+      fire("tray://navigate", "https://example.com");
+    });
+    expect(screen.getByText("child")).toBeTruthy();
+  });
+
+  it("isTrayRoute accepts only the settings pages", () => {
+    expect(isTrayRoute("/settings")).toBe(true);
+    expect(isTrayRoute("/settings/updates")).toBe(true);
+    for (const bad of [
+      "/",
+      "/settings/../x",
+      "/settings/updates/x",
+      "//evil",
+      "/settingsx",
+      1,
+      null,
+    ]) {
+      expect(isTrayRoute(bad)).toBe(false);
+    }
   });
 
   it("recovers pending requests from get_pending_hitl on mount", async () => {

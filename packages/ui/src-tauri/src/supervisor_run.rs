@@ -24,6 +24,10 @@ use crate::supervisor::{
 use crate::supervisor_cli::{run_bounded_blocking, run_child, CliRun};
 use crate::window_life::quit_sends_stop;
 
+#[path = "supervisor_update.rs"]
+mod update;
+pub use update::{stop_for_update, UpdateStopError};
+
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
 const STOP_TIMEOUT: Duration = Duration::from_secs(15);
@@ -36,6 +40,15 @@ const EXIT_STOP_LIMIT: Duration = Duration::from_secs(5);
 pub struct SupervisorHandle {
     tx: UnboundedSender<Event>,
     latest: Arc<Mutex<StateSnapshot>>,
+    update: Arc<UpdateStopSignal>,
+}
+
+/// How an update's stop (`Event::UpdateStop`) reports back to `update::stop_for_update`: the
+/// runner records whether `nimbus stop` succeeded, then notifies on `Action::Stopped`.
+#[derive(Default)]
+struct UpdateStopSignal {
+    done: tokio::sync::Notify,
+    ok: std::sync::atomic::AtomicBool,
 }
 
 impl SupervisorHandle {
@@ -55,6 +68,7 @@ struct Ctx {
     gen: Arc<AtomicU64>,
     /// Held for the whole run of each CLI command, so a stop never races a start.
     cli_lock: Arc<tokio::sync::Mutex<()>>,
+    update: Arc<UpdateStopSignal>,
 }
 
 /// Boot and quit in one state under one lock (M4), so a tray quit and [`boot`] never both win:
@@ -101,9 +115,11 @@ pub fn spawn(app: &AppHandle) {
     let policy = Policy::new(&app.package_info().version.to_string());
     let (tx, rx) = unbounded_channel();
     let latest = Arc::new(Mutex::new(policy.snapshot()));
+    let update = Arc::new(UpdateStopSignal::default());
     app.manage(SupervisorHandle {
         tx: tx.clone(),
         latest: latest.clone(),
+        update: update.clone(),
     });
 
     let listen_tx = tx.clone();
@@ -118,6 +134,7 @@ pub fn spawn(app: &AppHandle) {
         tx,
         gen: Arc::new(AtomicU64::new(policy.gen())),
         cli_lock: Arc::new(tokio::sync::Mutex::new(())),
+        update,
     };
     tauri::async_runtime::spawn(run_loop(ctx, rx, policy, latest));
 }
@@ -232,7 +249,7 @@ fn action_gen(a: &Action) -> Option<u64> {
         | Action::CheckVersion { gen }
         | Action::ArmConnectTimeout { gen, .. }
         | Action::ArmStable { gen, .. } => Some(*gen),
-        Action::Exit | Action::None => None,
+        Action::Exit | Action::Stopped | Action::None => None,
     }
 }
 
@@ -321,6 +338,8 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
             tokio::spawn(check_version(ctx.clone(), gen));
         }
         Action::Exit => ctx.app.exit(0),
+        // `notify_one` keeps a permit when no one waits yet, so the report is never lost.
+        Action::Stopped => ctx.update.done.notify_one(),
         Action::None => {}
     }
 }
@@ -375,6 +394,8 @@ async fn run_stop(ctx: Ctx, gen: u64) {
     if !run.ok {
         log::warn!("supervisor: nimbus stop failed: {:?}", run.detail);
     }
+    // Read by an update's stop once `Stopped` arrives (sent after this event is handled).
+    ctx.update.ok.store(run.ok, Ordering::SeqCst);
     let _ = ctx.tx.send(Event::StopFinished { gen });
 }
 
@@ -398,76 +419,5 @@ async fn check_version(ctx: Ctx, gen: u64) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn connection_event_maps_connected_and_disconnected() {
-        assert_eq!(connection_event("\"connected\""), Some(Event::Connected));
-        assert_eq!(
-            connection_event("\"disconnected\""),
-            Some(Event::Disconnected)
-        );
-        assert_eq!(connection_event("\"connecting\""), None);
-        assert_eq!(connection_event("connected"), None);
-    }
-
-    #[test]
-    fn version_from_reply_needs_a_string_version() {
-        assert_eq!(
-            version_from_reply(Ok(json!({ "version": "12.3.0" }))),
-            Ok("12.3.0".to_string())
-        );
-        assert!(version_from_reply(Ok(json!({ "version": 12 }))).is_err());
-        assert!(version_from_reply(Ok(json!({}))).is_err());
-        assert_eq!(
-            version_from_reply(Err("ERR_TIMEOUT".into())),
-            Err("ERR_TIMEOUT".to_string())
-        );
-    }
-
-    #[test]
-    fn only_the_first_quit_proceeds() {
-        let life = Mutex::new(Life::default());
-        assert!(first_quit_in(&life));
-        assert!(!first_quit_in(&life));
-        assert!(!first_quit_in(&life));
-    }
-
-    /// M4: a quit and `boot` never both win. Once a quit has started, boot changes nothing and
-    /// sends nothing; a boot that won is seen by the quit that follows.
-    #[test]
-    fn boot_after_quit_sends_nothing() {
-        let life = Mutex::new(Life::default());
-        assert!(first_quit_in(&life));
-        let mut sent = false;
-        assert!(!boot_in(&life, || sent = true));
-        assert!(!sent);
-        assert!(!lock_life(&life).booted);
-    }
-
-    #[test]
-    fn quit_after_boot_sees_the_boot() {
-        let life = Mutex::new(Life::default());
-        let mut sent = false;
-        assert!(boot_in(&life, || sent = true));
-        assert!(sent);
-        assert!(first_quit_in(&life));
-        assert!(quit_sends_stop(lock_life(&life).booted));
-    }
-
-    #[test]
-    fn action_gen_reads_every_gen_carrying_action() {
-        let d = Duration::ZERO;
-        assert_eq!(action_gen(&Action::RunStart { gen: 1, after: d }), Some(1));
-        assert_eq!(action_gen(&Action::RunStop { gen: 2 }), Some(2));
-        assert_eq!(action_gen(&Action::CheckVersion { gen: 3 }), Some(3));
-        assert_eq!(
-            action_gen(&Action::ArmConnectTimeout { gen: 4, after: d }),
-            Some(4)
-        );
-        assert_eq!(action_gen(&Action::ArmStable { gen: 5, after: d }), Some(5));
-        assert_eq!(action_gen(&Action::Exit), None);
-        assert_eq!(action_gen(&Action::None), None);
-    }
-}
+#[path = "supervisor_run_tests.rs"]
+mod tests;

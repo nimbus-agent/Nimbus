@@ -67,16 +67,35 @@ pub enum Event {
     },
     OwnerStart,
     Quit,
+    /// Phase 9 slice 4a: stop the gateway before the updater installs. Like Quit (nothing starts
+    /// again, a newer gateway is left alone), but the app does not exit when the stop finishes:
+    /// the runner reports `Stopped` and the updater goes on.
+    UpdateStop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
-    RunStart { gen: u64, after: Duration },
-    RunStop { gen: u64 },
-    CheckVersion { gen: u64 },
-    ArmConnectTimeout { gen: u64, after: Duration },
-    ArmStable { gen: u64, after: Duration },
+    RunStart {
+        gen: u64,
+        after: Duration,
+    },
+    RunStop {
+        gen: u64,
+    },
+    CheckVersion {
+        gen: u64,
+    },
+    ArmConnectTimeout {
+        gen: u64,
+        after: Duration,
+    },
+    ArmStable {
+        gen: u64,
+        after: Duration,
+    },
     Exit,
+    /// The update's stop finished, or there was nothing of this app's to stop.
+    Stopped,
     None,
 }
 
@@ -100,6 +119,8 @@ pub struct Policy {
     replaced_once: bool,
     /// The bridge's last report: set by Connected, cleared by Disconnected.
     bridge_connected: bool,
+    /// The stop in progress is an update's (`UpdateStop`), not Quit's.
+    updating: bool,
     log_path: Option<String>,
     detail: Option<String>,
     gateway_version: Option<String>,
@@ -117,6 +138,7 @@ impl Policy {
             replacing: false,
             replaced_once: false,
             bridge_connected: false,
+            updating: false,
             log_path: None,
             detail: None,
             gateway_version: None,
@@ -189,6 +211,21 @@ impl Policy {
                 } else {
                     // A newer gateway is not this app's to stop.
                     Action::Exit
+                }
+            }
+            Event::UpdateStop => {
+                if self.phase == Phase::Stopping {
+                    return Action::None;
+                }
+                let owns_gateway = self.phase != Phase::NewerGateway;
+                self.replacing = false;
+                self.updating = true;
+                self.gen += 1;
+                self.phase = Phase::Stopping;
+                if owns_gateway {
+                    Action::RunStop { gen: self.gen }
+                } else {
+                    Action::Stopped
                 }
             }
         }
@@ -355,7 +392,11 @@ impl Policy {
             return Action::None;
         }
         if self.phase == Phase::Stopping {
-            return Action::Exit;
+            return if self.updating {
+                Action::Stopped
+            } else {
+                Action::Exit
+            };
         }
         if self.replacing {
             self.replacing = false;

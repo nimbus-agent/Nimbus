@@ -204,10 +204,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "telemetry.setEnabled",
     "tribal.list",
     "tribal.status",
-    "updater.applyUpdate",
-    "updater.checkNow",
-    "updater.getStatus",
-    "updater.rollback",
     "watcher.create",
     "watcher.delete",
     "watcher.list",
@@ -281,7 +277,6 @@ pub const NO_TIMEOUT_METHODS: &[&str] = &[
     "llm.pullModel",
     "migration.accept",
     "pack.install",
-    "updater.applyUpdate",
     "workflow.run",
 ];
 
@@ -573,11 +568,11 @@ mod tests {
     }
 
     #[test]
-    fn allowlist_ws5c_updater_surface() {
-        assert!(is_method_allowed("updater.getStatus"));
-        assert!(is_method_allowed("updater.checkNow"));
-        assert!(is_method_allowed("updater.applyUpdate"));
-        assert!(is_method_allowed("updater.rollback"));
+    /// Phase 9 slice 4a: the app updates itself (`desktop_update_*` commands); a desktop
+    /// gateway defers every update to it, so no `updater.*` method is renderer-callable.
+    fn allowlist_has_no_gateway_updater_method() {
+        assert!(!ALLOWED_METHODS.iter().any(|m| m.starts_with("updater.")));
+        assert!(!NO_TIMEOUT_METHODS.iter().any(|m| m.starts_with("updater.")));
         assert!(is_method_allowed("diag.getVersion"));
     }
 
@@ -1064,7 +1059,7 @@ mod tests {
 
     #[test]
     fn allowlist_exact_size() {
-        assert_eq!(ALLOWED_METHODS.len(), 141);
+        assert_eq!(ALLOWED_METHODS.len(), 137);
     }
 
     #[test]
@@ -1100,7 +1095,6 @@ mod tests {
         assert!(is_no_timeout_method("llm.pullModel"));
         assert!(is_no_timeout_method("migration.accept"));
         assert!(is_no_timeout_method("pack.install"));
-        assert!(is_no_timeout_method("updater.applyUpdate"));
         assert!(is_no_timeout_method("workflow.run"));
         assert!(!is_no_timeout_method("profile.list"));
         assert!(!is_no_timeout_method("audit.list"));
@@ -1108,7 +1102,7 @@ mod tests {
 
     #[test]
     fn no_timeout_methods_exact_size() {
-        assert_eq!(NO_TIMEOUT_METHODS.len(), 8);
+        assert_eq!(NO_TIMEOUT_METHODS.len(), 7);
     }
 
     #[test]
