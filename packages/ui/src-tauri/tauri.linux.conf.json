@@ -38,7 +38,8 @@
         "preInstallScript": "binaries/linux/rpm-pre",
         "postInstallScript": "binaries/linux/rpm-post",
         "preRemoveScript": "binaries/linux/rpm-preun",
-        "postRemoveScript": "binaries/linux/rpm-postun"
+        "postRemoveScript": "binaries/linux/rpm-postun",
+        "compression": { "type": "zstd", "level": 19 }
       }
     }
   }

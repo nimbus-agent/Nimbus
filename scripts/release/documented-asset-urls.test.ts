@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  desktopPublishedNames,
   documentedAssetNames,
   findDeadDocumentedUrls,
   stagedAssetNames,
@@ -114,6 +115,26 @@ describe("findDeadDocumentedUrls", () => {
   });
 });
 
+describe("desktopPublishedNames", () => {
+  const publishing = [
+    "bun scripts/desktop/desktop-release-assets.ts stage --in dist --out stage",
+    'gh release upload "$TAG" stage/* --clobber',
+    "bash scripts/sign-linux-gpg.sh stage/SHA256SUMS-desktop",
+    'gh release upload "$TAG" desktop-latest.json --clobber',
+  ];
+
+  test("the desktop names count only while the workflow publishes them", () => {
+    const names = desktopPublishedNames(publishing.join("\n"));
+    expect(names.has("nimbus-desktop-windows-x64-setup.exe")).toBe(true);
+    expect(names.has("SHA256SUMS-desktop.asc")).toBe(true);
+    expect(names.has("desktop-latest.json")).toBe(true);
+    for (let i = 0; i < publishing.length; i++) {
+      const without = publishing.filter((_, j) => j !== i).join("\n");
+      expect(desktopPublishedNames(without).size).toBe(0);
+    }
+  });
+});
+
 describe("the real docs against the real release workflow", () => {
   test("every documented releases/latest/download URL is actually staged", () => {
     // The load-bearing case. Six of these were dead simultaneously — including the
@@ -121,6 +142,11 @@ describe("the real docs against the real release workflow", () => {
     const staged = stagedAssetNames(
       readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8"),
     );
+    for (const name of desktopPublishedNames(
+      readFileSync(join(ROOT, ".github", "workflows", "release-desktop.yml"), "utf8"),
+    )) {
+      staged.add(name);
+    }
 
     const docs: { path: string; text: string }[] = [];
     const collect = (dir: string, rel: string): void => {

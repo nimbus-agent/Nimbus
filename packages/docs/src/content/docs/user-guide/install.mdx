@@ -15,6 +15,57 @@ the Gateway from the tray.
 
 ---
 
+## Desktop app (experimental)
+
+The desktop app bundles the Gateway and the `nimbus` CLI, runs the Gateway
+from the tray, starts at login and updates itself. It is **experimental**: it
+is built and tested on CI for every release, but its installers are not yet
+signed by Apple or Microsoft (that is the last step of Phase 9), so your OS
+warns before the first launch, and the manual test pass on every OS is still
+to come. Download it from the latest release:
+
+| OS | File |
+| --- | --- |
+| Windows x64 | [`nimbus-desktop-windows-x64-setup.exe`](https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-desktop-windows-x64-setup.exe) |
+| macOS, Apple silicon | [`nimbus-desktop-macos-arm64.dmg`](https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-desktop-macos-arm64.dmg) |
+| macOS, Intel | [`nimbus-desktop-macos-x64.dmg`](https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-desktop-macos-x64.dmg) |
+| Linux x86_64 | [`nimbus-desktop-linux-x86_64.AppImage`](https://github.com/nimbus-agent/Nimbus/releases/latest/download/nimbus-desktop-linux-x86_64.AppImage), or `nimbus-desktop_<version>_amd64.deb` / `nimbus-desktop-<version>-x86_64.rpm` from the [release page](https://github.com/nimbus-agent/Nimbus/releases/latest) |
+
+**Getting past the warning:**
+
+- **Windows:** SmartScreen shows "Windows protected your PC". Choose
+  **More info**, then **Run anyway**.
+- **macOS:** drag `Nimbus.app` into Applications and open it. When macOS says
+  it cannot verify the app, open System Settings → Privacy & Security, find the
+  message about Nimbus near the bottom and choose **Open Anyway**. If macOS
+  instead says the app "is damaged and can't be opened", that is the same
+  missing signature: remove the download's quarantine flag, then open it again:
+
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/Nimbus.app
+  ```
+
+- **Linux:** make the AppImage executable (`chmod +x nimbus-desktop-linux-x86_64.AppImage`)
+  and run it, or install a package: `sudo apt install ./nimbus-desktop_<version>_amd64.deb`
+  on Debian and Ubuntu, `sudo dnf install ./nimbus-desktop-<version>-x86_64.rpm`
+  on Fedora and RHEL. The packages are not in the apt and dnf repositories yet;
+  until they are, install the next release's file the same way to update.
+
+**Updates.** The Windows installer, the macOS app in Applications and the
+AppImage update themselves: Settings → Updates shows a newer release, and
+nothing installs until you choose **Install and restart**. Each update is
+checked against the app's own signing key before anything is replaced.
+
+**Verifying the download.** `SHA256SUMS-desktop` lists every desktop file, and
+`SHA256SUMS-desktop.asc` is its GPG signature by the same release key as the
+headless files ([Verify your download](/user-guide/verify-your-download/)). The
+Linux files also carry their own `.asc`.
+
+Installing the desktop app over a headless install is an upgrade that keeps
+your data; the per-OS details are under [What the installer does](#what-the-installer-does).
+
+---
+
 ## Quick install — pick your platform
 
 <Tabs>
@@ -261,8 +312,9 @@ No, and every silent uninstall, keeps the app installed.
 
 #### Moving to the desktop app on macOS
 
-Available once the desktop `.dmg` is published with a release (it is built and
-tested today, but not yet attached to the release). Drag `Nimbus.app` into your
+Download `nimbus-desktop-macos-arm64.dmg` (Apple silicon) or
+`nimbus-desktop-macos-x64.dmg` (Intel) from the release; the first launch needs
+the steps under [Desktop app (experimental)](#desktop-app-experimental). Drag `Nimbus.app` into your
 Applications folder with Finder and open it from there. On its first launch from
 `/Applications` or `~/Applications` it replaces a `.pkg` or `install.sh`
 install: it stops the running headless gateway, points `~/.local/bin/nimbus` and
@@ -300,18 +352,18 @@ Optionally delete the
 
 #### Moving to the desktop package on Linux
 
-Available once the desktop `.deb` and `.rpm` are published with a release
-(they are built and tested today, but not yet attached to the release or the
-apt/yum repositories). The desktop package is named `nimbus`. It owns
+Download `nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm`
+from the release (they are not in the apt/yum repositories yet). The desktop
+package is named `nimbus`. It owns
 `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same paths as
 `nimbus-headless`, so only one of the two can be installed.
 
-- **Debian / Ubuntu:** `sudo apt install ./Nimbus_<v>_amd64.deb` is the
+- **Debian / Ubuntu:** `sudo apt install ./nimbus-desktop_<v>_amd64.deb` is the
   upgrade. apt asks before it removes `nimbus-headless`; the package then stops
   a running headless gateway and puts the AppArmor profile for bubblewrap back,
   so sandboxing keeps working on Ubuntu 24.04.
-- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./Nimbus-<v>-1.x86_64.rpm`
-  is the upgrade. A plain `sudo dnf install ./Nimbus-<v>-1.x86_64.rpm` is
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm`
+  is the upgrade. A plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is
   refused while `nimbus-headless` is installed, and nothing changes.
 
 Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay
@@ -335,9 +387,8 @@ with `rm ~/.config/autostart/Nimbus.desktop`.
 
 #### Moving to the desktop AppImage on Linux
 
-Available once the desktop `.AppImage` is published with a release (it is built
-and tested today, but not yet attached to the release). Keep the AppImage where
-you like and open it. Every time it starts, it makes `~/.local/bin/nimbus` a
+Download `nimbus-desktop-linux-x86_64.AppImage` from the release, make it
+executable, keep it where you like and open it. Every time it starts, it makes `~/.local/bin/nimbus` a
 small script that runs the AppImage's own CLI (`<AppImage> --cli`), and it
 replaces an `install.sh` install: it stops the running headless gateway, removes
 `install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` from

@@ -16,6 +16,24 @@
  * what this compares.
  */
 
+import { latestDownloadNames } from "../desktop/desktop-release-assets.ts";
+
+/**
+ * The desktop app's unversioned asset names (Phase 9 slice 4b-1), but only while release-desktop.yml
+ * still runs the steps that publish them: the staging under those names, the signed
+ * SHA256SUMS-desktop, and the manifest upload. A workflow that stopped publishing them yields no
+ * names, so a doc citing one fails instead of trusting the list alone.
+ */
+export function desktopPublishedNames(desktopWorkflowYaml: string): Set<string> {
+  const publishes = [
+    "desktop-release-assets.ts stage",
+    'gh release upload "$TAG" stage/*',
+    "sign-linux-gpg.sh stage/SHA256SUMS-desktop",
+    'gh release upload "$TAG" desktop-latest.json',
+  ].every((needle) => desktopWorkflowYaml.includes(needle));
+  return new Set(publishes ? latestDownloadNames() : []);
+}
+
 /** A `cp <src> dist/stage/<dest>` in the workflow's staging step. */
 const STAGE_CP = /^\s*cp\s+"?([^"\s]+)"?\s+"?dist\/stage\/([^"\s]*)"?\s*$/gm;
 

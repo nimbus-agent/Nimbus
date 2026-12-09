@@ -36,6 +36,15 @@ frontend build): the `.AppImage`, the NSIS `-setup.exe`, and `Nimbus_<version>_<
 `tauri.conf.json`, the global signature over the trusted comment, and that the trusted comment names the
 release's version. The app enforces the same (`requireSignedVersion`).
 
+## What is published
+
+`release-desktop.yml`'s `publish-desktop` (slice 4b-1) attaches the signed updater files to each
+stable release as `nimbus-desktop-linux-x86_64.AppImage`, `nimbus-desktop-windows-x64-setup.exe` and
+`nimbus-desktop-macos-{arm64,x64}.app.tar.gz`, each with its `.sig`. It then uploads
+`desktop-latest.json` last, after checking every `.sig` against the key the tag's `tauri.conf.json`
+pins and the tag's version. `release.yml` first copies the previous release's manifest forward, so
+the endpoint (the latest release's `desktop-latest.json`) never points at missing files.
+
 ## Losing it, or a compromise
 
 - **Lost private key:** no new release can be installed by any existing app. Every install stays on its
