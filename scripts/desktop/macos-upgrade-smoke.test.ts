@@ -396,6 +396,10 @@ describe("macos-upgrade-smoke.sh, statically", () => {
     const same = scriptText.indexOf('if [ "$SAME_GATEWAY_BUILD" = yes ]; then');
     expect(same).toBeGreaterThan(scriptText.indexOf("check_doctor() {"));
     expect(same).toBeLessThan(scriptText.indexOf('grep -qF "nimbus vault set $SEEDED_KEY"'));
+    // A lost key would also leave doctor silent, so the same-build arm checks it is still listed.
+    const listed = scriptText.indexOf('"$LOCAL_BIN/nimbus" vault list "$SEEDED_KEY"');
+    expect(listed).toBeGreaterThan(same);
+    expect(scriptText).toContain('grep -qxF "$SEEDED_KEY" <<<"$keys"');
   });
 
   test("both files stay under the 500-line limit", () => {

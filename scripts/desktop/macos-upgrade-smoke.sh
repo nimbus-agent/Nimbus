@@ -140,7 +140,12 @@ check_doctor() {
   # bundles, so the item stays readable and doctor must not report it.
   if [ "$SAME_GATEWAY_BUILD" = yes ]; then
     grep -qF "[fail] Vault:" <<<"$out" && fail "nimbus doctor reported the secret unreadable, but the app bundles the headless build's own gateway (R-VAULT)"
-    ok "R-VAULT: the app bundles the headless build's gateway (one cdhash), and its secret stays readable"
+    # No Vault line alone would also pass for a key the takeover lost: the boot sweep probes only
+    # the listed keys. So the key must still be listed (names only, never a value).
+    local keys
+    keys="$("$LOCAL_BIN/nimbus" vault list "$SEEDED_KEY" 2>&1 </dev/null)" || true
+    grep -qxF "$SEEDED_KEY" <<<"$keys" || { show "nimbus vault list $SEEDED_KEY" "$keys"; fail "the bundled gateway no longer lists $SEEDED_KEY (R-VAULT)"; }
+    ok "R-VAULT: the app bundles the headless build's gateway (one cdhash); $SEEDED_KEY is still listed and the boot sweep found it readable"
     return 0
   fi
   # A PR's app is a different build: macOS refuses it the item. It must still start (the doctor
