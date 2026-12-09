@@ -82,6 +82,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   { kind: "exact", path: "packages/gateway/src/platform/index.ts" },
   { kind: "exact", path: "packages/gateway/src/platform/sandbox/index.ts" },
   { kind: "exact", path: "packages/gateway/src/platform/sandbox/sandbox-wrapper.ts" },
+  // `handshake-role.ts` is the `__nimbus-handshake` process entry (<= 20 lines): it only hands real
+  // `process`/`spawn`/`fs` to `handshake-process.ts`, which is tested in-process and NOT excluded.
+  { kind: "exact", path: "packages/gateway/src/extensions/handshake/handshake-role.ts" },
   { kind: "exact", path: "packages/gateway/src/connectors/index.ts" },
   // `standalone/src/bin.ts` is the `nimbus-mcp` process entry point and nothing else: read argv,
   { kind: "exact", path: "packages/gateway/src/vault/factory.ts" },

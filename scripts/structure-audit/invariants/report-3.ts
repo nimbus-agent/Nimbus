@@ -15,6 +15,7 @@ import {
   checkRunGrantWriters,
   checkTrustTableConfinement,
 } from "./extension-grants-eval.ts";
+import { checkHandshakeRoleConfinement } from "./extension-handshake.ts";
 import {
   checkActDoorConfinement,
   checkAgentProvenanceWriters,
@@ -69,6 +70,15 @@ export function reportRulesPart3(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D33(c) a run-grant writer (upsertRunGrant/deleteRunGrant) named outside the store and the approve/revoke path — a run grant could be created or removed without the owner's extension.run approval: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkHandshakeRoleConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D33(d) the __nimbus-handshake role named outside platform/runtime-layout.ts, selfSpawn("handshake") outside extensions/handshake-spec.ts, or wrapHandshakeSpec outside that module, extension-runtime.ts and eval/eval-spawn-spec.ts — the handshake role could be spawned in place of, or around something other than, the sandboxed extension spec (I43): ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

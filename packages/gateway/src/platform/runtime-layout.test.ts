@@ -106,9 +106,9 @@ describe("selfSpawn", () => {
     });
   });
 
-  test("the four sentinels are distinct and namespaced", () => {
+  test("the five sentinels are distinct and namespaced", () => {
     const all = Object.values(ROLE_SENTINELS);
-    expect(new Set(all).size).toBe(4);
+    expect(new Set(all).size).toBe(5);
     for (const s of Object.values(ROLE_SENTINELS)) {
       expect(s.startsWith("__nimbus-")).toBe(true);
     }

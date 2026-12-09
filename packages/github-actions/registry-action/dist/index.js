@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:e23495b928238f247a3291e0c26385bde5ebb1e0ba4a1e7dae91166f0c9bcb08
+// nimbus-action-dist bun=1.4.5 inputHash=sha256:7198b8f56d7e976ab53dd9fde0ab925e223fced6d0b3d0b924f3c90fd0195d99
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4658,6 +4658,26 @@ function codeUnitCompare(a, b) {
   }
   return 0;
 }
+// ../../registry-format/src/contract-versions.ts
+var CONTRACT_VERSION_RE = /^[1-9][0-9]*$/;
+function parseContractVersions(value) {
+  if (value === undefined)
+    return;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error("extension manifest contractVersions must be a non-empty array of strings");
+  }
+  const seen = new Set;
+  for (const entry of value) {
+    if (typeof entry !== "string" || !CONTRACT_VERSION_RE.test(entry)) {
+      throw new Error("extension manifest contractVersions entries must be canonical positive integers (no leading zero)");
+    }
+    if (seen.has(entry)) {
+      throw new Error(`extension manifest contractVersions has duplicate entry: ${entry}`);
+    }
+    seen.add(entry);
+  }
+  return [...seen];
+}
 // ../../registry-format/src/eval-role-envelope.ts
 function isObject2(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -5446,6 +5466,62 @@ function decodeJsonFile(bytes, name, maxBytes, invalid) {
 // ../../registry-format/src/manifest.ts
 var import_semver = __toESM(require_semver2(), 1);
 
+// ../../registry-format/src/manifest-credentials.ts
+var SYNC_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
+var CREDENTIAL_ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+var RESERVED_ENV_PREFIXES = ["NIMBUS_", "BUN_", "NODE_", "LD_", "DYLD_"];
+var RESERVED_ENV_NAMES = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "SYSTEMROOT",
+  "COMSPEC",
+  "PATHEXT"
+]);
+function asPlainObject(value, what) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`extension manifest ${what} must be an object`);
+  }
+  return value;
+}
+function rejectUnknownKeys(o, allowed, what) {
+  for (const k of Object.keys(o)) {
+    if (!allowed.includes(k)) {
+      throw new Error(`extension manifest ${what} has unknown key: ${k}`);
+    }
+  }
+}
+function isReservedEnv(env) {
+  return RESERVED_ENV_NAMES.has(env) || isExtensionBaselineEnvKey(env) || RESERVED_ENV_PREFIXES.some((p) => env.startsWith(p));
+}
+function parseCredentials(value) {
+  if (value === undefined)
+    return;
+  const o = asPlainObject(value, "credentials");
+  const out = {};
+  const seenEnv = new Set;
+  for (const [name, entry] of Object.entries(o)) {
+    if (!SYNC_NAME_RE.test(name)) {
+      throw new Error(`extension manifest credentials name must match [a-z][a-z0-9_]{0,31}: ${name}`);
+    }
+    const e = asPlainObject(entry, `credentials.${name}`);
+    rejectUnknownKeys(e, ["env"], `credentials.${name}`);
+    const env = e["env"];
+    if (typeof env !== "string" || !CREDENTIAL_ENV_RE.test(env) || isReservedEnv(env)) {
+      throw new Error(`extension manifest credentials.${name}.env must match [A-Z][A-Z0-9_]{0,63} and not be a reserved variable`);
+    }
+    if (seenEnv.has(env)) {
+      throw new Error(`extension manifest credentials has duplicate env var: ${env}`);
+    }
+    seenEnv.add(env);
+    out[name] = { env };
+  }
+  return out;
+}
+
 // ../../registry-format/src/permissions-validator.ts
 var HOSTNAME_RE = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
 var DEFAULT_NETWORK_PORT = 443;
@@ -5666,34 +5742,7 @@ function parseDependsOn(value) {
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
-var SYNC_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
-var CREDENTIAL_ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
-var RESERVED_ENV_PREFIXES = ["NIMBUS_", "BUN_", "NODE_", "LD_", "DYLD_"];
-var RESERVED_ENV_NAMES = new Set([
-  "PATH",
-  "HOME",
-  "USERPROFILE",
-  "TEMP",
-  "TMP",
-  "TMPDIR",
-  "SYSTEMROOT",
-  "COMSPEC",
-  "PATHEXT"
-]);
 var MIN_SYNC_INTERVAL_SECONDS = 60;
-function asPlainObject(value, what) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`extension manifest ${what} must be an object`);
-  }
-  return value;
-}
-function rejectUnknownKeys(o, allowed, what) {
-  for (const k of Object.keys(o)) {
-    if (!allowed.includes(k)) {
-      throw new Error(`extension manifest ${what} has unknown key: ${k}`);
-    }
-  }
-}
 function parseSync(value) {
   if (value === undefined)
     return;
@@ -5711,33 +5760,6 @@ function parseSync(value) {
     throw new Error("extension manifest sync.itemTypes must be a non-empty array of [a-z][a-z0-9_]{0,31} names");
   }
   return { contract: "1", intervalSeconds: interval, itemTypes: [...types] };
-}
-function isReservedEnv(env) {
-  return RESERVED_ENV_NAMES.has(env) || isExtensionBaselineEnvKey(env) || RESERVED_ENV_PREFIXES.some((p) => env.startsWith(p));
-}
-function parseCredentials(value) {
-  if (value === undefined)
-    return;
-  const o = asPlainObject(value, "credentials");
-  const out = {};
-  const seenEnv = new Set;
-  for (const [name, entry] of Object.entries(o)) {
-    if (!SYNC_NAME_RE.test(name)) {
-      throw new Error(`extension manifest credentials name must match [a-z][a-z0-9_]{0,31}: ${name}`);
-    }
-    const e = asPlainObject(entry, `credentials.${name}`);
-    rejectUnknownKeys(e, ["env"], `credentials.${name}`);
-    const env = e["env"];
-    if (typeof env !== "string" || !CREDENTIAL_ENV_RE.test(env) || isReservedEnv(env)) {
-      throw new Error(`extension manifest credentials.${name}.env must match [A-Z][A-Z0-9_]{0,63} and not be a reserved variable`);
-    }
-    if (seenEnv.has(env)) {
-      throw new Error(`extension manifest credentials has duplicate env var: ${env}`);
-    }
-    seenEnv.add(env);
-    out[name] = { env };
-  }
-  return out;
 }
 function parseKind(value) {
   if (value === undefined)
@@ -5785,7 +5807,7 @@ function assertStarterPackShape(o, blocks) {
   if (grantsAnyPermission(o["permissions"])) {
     throw new Error("extension manifest: a starter pack must not declare permissions");
   }
-  for (const key of ["sync", "credentials"]) {
+  for (const key of ["sync", "credentials", "contractVersions"]) {
     if (o[key] !== undefined) {
       throw new Error(`extension manifest: a starter pack must not declare ${key}`);
     }
@@ -5822,12 +5844,14 @@ function parseOptionalBlocks(o) {
   const sync = parseSync(o["sync"]);
   const credentials = parseCredentials(o["credentials"]);
   const requires = parseRequires(o["requires"]);
+  const contractVersions = parseContractVersions(o["contractVersions"]);
   return {
     ...changelog === undefined ? {} : { changelog },
     ...dependsOn === undefined ? {} : { dependsOn },
     ...sync === undefined ? {} : { sync },
     ...credentials === undefined ? {} : { credentials },
-    ...requires === undefined ? {} : { requires }
+    ...requires === undefined ? {} : { requires },
+    ...contractVersions === undefined ? {} : { contractVersions }
   };
 }
 function parseExtensionManifestForRegistry(text) {
