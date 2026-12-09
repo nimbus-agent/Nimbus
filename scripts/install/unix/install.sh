@@ -347,13 +347,17 @@ gateway_running_from_target() {
 # app would take it back.
 SYSTEM_APPS_DIR="${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"   # testing seam; unset in real use
 DESKTOP_FOUND=""
+DESKTOP_TARGET=""   # set when DESKTOP_FOUND is a wrapper: the AppImage it runs
 # The Linux desktop AppImage writes ${INSTALL_DIR}/nimbus as a wrapper (not a link) whose second
 # line is this marker (WRAPPER_MARKER in packages/ui/src-tauri/src/appimage_link.rs).
 APPIMAGE_WRAPPER_MARKER="# nimbus-desktop-appimage-cli 1"
 desktop_app_present() {
   if [ -f "${INSTALL_DIR}/nimbus" ] && [ ! -L "${INSTALL_DIR}/nimbus" ] \
     && sed -n 2p "${INSTALL_DIR}/nimbus" 2>/dev/null | grep -qxF "$APPIMAGE_WRAPPER_MARKER"; then
-    DESKTOP_FOUND="${INSTALL_DIR}/nimbus"; return 0
+    DESKTOP_FOUND="${INSTALL_DIR}/nimbus"
+    # The AppImage it runs: its single-quoted APPIMAGE_PATH line, with each '\'' made a '.
+    DESKTOP_TARGET="$(sed -n "s/^APPIMAGE_PATH='\\(.*\\)'\$/\\1/p" "$DESKTOP_FOUND" | sed "s/'\\\\''/'/g")"
+    return 0
   fi
   for name in nimbus nimbus-gateway; do
     if [ -L "${INSTALL_DIR}/${name}" ]; then
@@ -373,7 +377,7 @@ desktop_app_present() {
 refuse_over_desktop_app() {
   echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
   echo "  Found: ${DESKTOP_FOUND}" >&2
-  [ -e "$DESKTOP_FOUND" ] || echo "  (it points to a missing app; remove it to continue)" >&2
+  [ -e "${DESKTOP_TARGET:-$DESKTOP_FOUND}" ] || echo "  (it points to a missing app; remove it to continue)" >&2
   exit 1
 }
 

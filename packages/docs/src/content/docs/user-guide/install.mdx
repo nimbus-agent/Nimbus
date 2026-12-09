@@ -347,8 +347,8 @@ where they are. Open a new terminal for `nimbus` to be the app's.
 
 - `<AppImage> --cli <args>` runs the CLI directly, also over SSH with no
   display. The first run of each AppImage file copies the CLI and gateway into
-  `~/.cache/nimbus/desktop-appimage` (and removes older copies nothing runs
-  from), so a gateway it starts keeps running after the command ends.
+  `~/.cache/nimbus/desktop-appimage` (and removes other copies more than an hour
+  old that nothing runs from), so a gateway it starts keeps running after the command ends.
 - **If you move the AppImage**, `nimbus` says where it last was; open the app
   once from its new place and `nimbus` follows it.
 - **A newer `install.sh` CLI is refused**: "A newer Nimbus (x) is installed.
@@ -369,7 +369,7 @@ cached copies:
 
 ```bash
 grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus
-rm -rf ~/.cache/nimbus/desktop-appimage
+rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nimbus/desktop-appimage"
 ```
 
 Optionally delete the `# >>> nimbus PATH >>>` block from your shell startup

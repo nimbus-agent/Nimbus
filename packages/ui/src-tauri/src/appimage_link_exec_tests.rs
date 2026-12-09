@@ -45,7 +45,10 @@ fn a_non_appimage_observes_and_changes_nothing() {
     assert_eq!(ev.plan, LinuxPlan::NotAppImage);
     assert_eq!(ev.executed, None);
     assert_eq!(sys.ps_calls.get(), 0);
-    assert!(sys.logged("cli-link: not an AppImage; nothing to link"));
+    assert!(
+        sys.logs.borrow().is_empty(),
+        "a package install logs nothing"
+    );
     assert!(!paths.link.local_bin.exists());
 }
 
@@ -195,4 +198,17 @@ fn the_written_wrapper_runs_the_appimage_with_cli_and_reports_a_move() {
         .expect("sh");
     assert_eq!(moved.status.code(), Some(127));
     assert!(String::from_utf8_lossy(&moved.stderr).contains("is no longer at"));
+}
+
+/// A stale temp entry from an earlier run, even an empty folder, does not block the wrapper.
+#[cfg(unix)]
+#[test]
+fn a_stale_temp_folder_is_replaced() {
+    let t = TempDir::new("linux-stale-temp");
+    let paths = home(&t);
+    std::fs::create_dir_all(paths.link.local_bin.join(".nimbus.nimbus-link")).expect("io");
+    let sys = FakeSystem::new(&[]);
+    let ev = evaluate_linux(&sys, &paths, "13.0.0", Some("/bin/bash"));
+    assert_eq!(ev.executed, Some(Ok(())));
+    assert!(!paths.link.local_bin.join(".nimbus.nimbus-link").exists());
 }

@@ -127,7 +127,7 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] **A newer `install.sh` CLI is refused.** Opening the AppImage shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; `~/.local/bin` is unchanged.
 - [ ] **The AppImage moves.** Move the AppImage: `nimbus status` exits 127 and says where the app was. Open the app from its new place: `nimbus` works again, and an update in place (a newer AppImage at the same path) rewrites the wrapper's version.
 - [ ] **`install.sh` refuses.** With the wrapper in place, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …" and the wrapper is unchanged.
-- [ ] **The packages do nothing here.** From the `.deb` or `.rpm`, the app's launch writes nothing to `~/.local/bin` (`cli-link.log` says "not an AppImage").
+- [ ] **The packages do nothing here.** From the `.deb` or `.rpm`, the app's launch writes nothing to `~/.local/bin` (and `cli-link.log` gets no line).
 - [ ] **Removal.** Turn Start Nimbus at login off, **Quit Nimbus** from the tray, delete the AppImage, run the two commands from `docs/install.md` (Linux: moving to the desktop AppImage): the wrapper and the cache are gone and the data in `~/.local/share/nimbus` stays.
 
 ### 1.6 IPC method allowlist

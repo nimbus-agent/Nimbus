@@ -39,9 +39,16 @@ function shMarker(): string {
   return m[1];
 }
 
-/** A wrapper as the app writes it, with `marker` as its second line. */
-function wrapper(marker: string): string {
-  return `#!/bin/sh\n${marker}\n# version: 99.0.0\nAPPIMAGE_PATH='/opt/Nimbus.AppImage'\nexec "$APPIMAGE_PATH" --cli "$@"\n`;
+const MISSING_APP_HINT = "  (it points to a missing app; remove it to continue)";
+
+/** `path` as one `sh` single-quoted word, as `appimage_link.rs` writes it. */
+function shQuote(path: string): string {
+  return `'${path.replaceAll("'", "'\\''")}'`;
+}
+
+/** A wrapper as the app writes it, with `marker` as its second line, running `appImage`. */
+function wrapper(marker: string, appImage = "/nonexistent/Nimbus.AppImage"): string {
+  return `#!/bin/sh\n${marker}\n# version: 99.0.0\nAPPIMAGE_PATH=${shQuote(appImage)}\nexec "$APPIMAGE_PATH" --cli "$@"\n`;
 }
 
 async function writeNimbus(f: ShFixture, text: string): Promise<string> {
@@ -72,6 +79,28 @@ describe.skipIf(isWindows)("install.sh and the AppImage wrapper", () => {
       expect(r.stderr).toContain(`${DESKTOP_MESSAGE}\n  Found: ${file}\n`);
       expect(r.exitCode).toBe(1);
       expect(readFileSync(file, "utf8")).toBe(text);
+    },
+    SH_TEST_TIMEOUT_MS,
+  );
+
+  test(
+    "a wrapper whose AppImage is gone says to remove it; one whose AppImage exists does not",
+    async () => {
+      const gone = await makeShFixture(true);
+      await writeNimbus(gone, wrapper(rustMarker()));
+      const g = install(gone);
+      expect(g.stderr).toContain(MISSING_APP_HINT);
+      expect(g.exitCode).toBe(1);
+
+      // A path with a quote, read back through the wrapper's escaping.
+      const present = await makeShFixture(true);
+      const appImage = join(present.home, "it's Nimbus.AppImage");
+      await writeFile(appImage, "appimage");
+      await writeNimbus(present, wrapper(rustMarker(), appImage));
+      const p = install(present);
+      expect(p.stderr).toContain(DESKTOP_MESSAGE);
+      expect(p.stderr).not.toContain(MISSING_APP_HINT);
+      expect(p.exitCode).toBe(1);
     },
     SH_TEST_TIMEOUT_MS,
   );

@@ -151,7 +151,7 @@ terminal for `nimbus` to be the app's.
 
 - `<AppImage> --cli <args>` runs the CLI directly, also over SSH with no display. The first run of
   each AppImage file copies the CLI and gateway into `~/.cache/nimbus/desktop-appimage` (and removes
-  older copies nothing runs from), so a gateway it starts keeps running after the command ends.
+  other copies more than an hour old that nothing runs from), so a gateway it starts keeps running after the command ends.
 - **If you move the AppImage**, `nimbus` says where it last was; open the app once from its new
   place and `nimbus` follows it.
 - **A newer `install.sh` CLI is refused**: "A newer Nimbus (x) is installed. This app is y; install
@@ -166,7 +166,7 @@ terminal for `nimbus` to be the app's.
 To uninstall the AppImage: turn **Start Nimbus at login** off in Settings → Startup, choose **Quit
 Nimbus** from the tray icon and wait for the app to exit, delete the `.AppImage`, then remove the
 script only if it is the app's and the cached copies:
-`grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus; rm -rf ~/.cache/nimbus/desktop-appimage`.
+`grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus; rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nimbus/desktop-appimage"`.
 Optionally delete the `# >>> nimbus PATH >>>` block from your shell startup files. Your data stays.
 
 ## Linux repositories (apt / yum)

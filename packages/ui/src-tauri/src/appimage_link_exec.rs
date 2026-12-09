@@ -166,7 +166,14 @@ fn write_wrapper(paths: &LinuxPaths, text: &str) -> Result<(), String> {
     let dir = &paths.link.local_bin;
     std::fs::create_dir_all(dir).map_err(|e| fail("cannot create", dir, e))?;
     let tmp = paths.temp_wrapper();
-    match std::fs::remove_file(&tmp) {
+    // The name is ours: a stale file, or an empty folder, from an earlier run is removed.
+    let stale_dir = std::fs::symlink_metadata(&tmp).is_ok_and(|m| m.is_dir());
+    let removed = if stale_dir {
+        std::fs::remove_dir(&tmp)
+    } else {
+        std::fs::remove_file(&tmp)
+    };
+    match removed {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
             return Err(fail("cannot remove", &tmp, e));
         }
@@ -180,6 +187,7 @@ fn write_wrapper(paths: &LinuxPaths, text: &str) -> Result<(), String> {
         .open(&tmp)
         .map_err(|e| fail("cannot create", &tmp, e))?;
     f.write_all(text.as_bytes())
+        .and_then(|()| set_executable(&f))
         .and_then(|()| f.sync_all())
         .map_err(|e| fail("cannot write", &tmp, e))?;
     drop(f);
@@ -187,10 +195,24 @@ fn write_wrapper(paths: &LinuxPaths, text: &str) -> Result<(), String> {
     std::fs::rename(&tmp, &entry).map_err(|e| fail("cannot replace", &entry, e))
 }
 
-/// The `cli-link.log` line for a plan; `None` for `Link`, whose execution logs what it did.
+/// 0755 whatever the umask, which `mode` at creation is subject to.
+#[cfg(unix)]
+fn set_executable(f: &std::fs::File) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    f.set_permissions(std::fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn set_executable(_f: &std::fs::File) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// The `cli-link.log` line for a plan; `None` for `Link`, whose execution logs what it did, and
+/// for `NotAppImage`.
 pub fn linux_plan_line(plan: &LinuxPlan, paths: &LinuxPaths, app_version: &str) -> Option<String> {
     Some(match plan {
-        LinuxPlan::NotAppImage => "cli-link: not an AppImage; nothing to link".to_string(),
+        // A `.deb`/`.rpm` app has nothing to do here on any launch: nothing is written.
+        LinuxPlan::NotAppImage => return None,
         LinuxPlan::UpToDate { .. } => "cli-link: up to date".to_string(),
         LinuxPlan::LeaveForeign(name) => format!(
             "cli-link: left {} alone: not a Nimbus install file",
