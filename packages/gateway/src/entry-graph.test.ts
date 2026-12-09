@@ -111,7 +111,7 @@ describe("the entry shim", () => {
     ];
     expect(graph.length).toBeGreaterThan(1);
     expect(
-      graph.filter((f) => STATEFUL.test(f) || /[\\/]egress[\\/]|[\\/]gateway-main\.ts$/.test(f)),
+      graph.filter((f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main\.ts$)/.test(f)),
     ).toEqual([]);
   });
 

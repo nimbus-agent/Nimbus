@@ -179,8 +179,9 @@ describe("prepareSpawn — the contract handshake is opt-in", () => {
     expect(read()).toBe("declaration-mismatch");
     expect(existsSync(reasonFile)).toBe(false);
     expect(read()).toBeUndefined();
-    // An empty file is no reason (and is still removed).
-    writeFileSync(reasonFile, "  \n");
+    // An empty file is no reason (and is still removed). `wx` refuses an existing file, so this
+    // write also proves the read above deleted it.
+    writeFileSync(reasonFile, "  \n", { flag: "wx" });
     expect(read()).toBeUndefined();
     expect(existsSync(reasonFile)).toBe(false);
     // Something the reader cannot read as a file: undefined, not a throw.
