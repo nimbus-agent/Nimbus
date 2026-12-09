@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796819651140,
+  "lastUpdate": 1796829227028,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c318171c30e136ffe89182b47cbbecb175c38408",
-          "message": "feat(extensions): extension registries — updates from the source registry and invariant I44 (#1699)\n\nThe last of four PRs for **Phase 9.5 project 1: the extension\nregistry**. #1695 landed the update-path repair, the signed static\nregistry format, the offline `nimbus registry maintain` commands and the\nregistry client (add, search, install). Its squash commit kept its\noriginal `fix(…)` subject, so **this PR is where the registry feature is\nannounced**. Release notes should read the two together.\n\n## The registry feature (shipped across #1695 and this PR)\n\n- **A registry is a folder of signed static files** (`index.json` plus\n`extensions/<id>/<version>/{manifest.json,package.tgz}`). It can live in\na local directory, on GitHub Pages, in a bucket or on an internal web\nserver, with no server code. The registry's root key signs the index\nover canonical JSON, and a strictly increasing `sequence` blocks\nrollback. Publishers still sign their manifests (I16).\n- **`nimbus registry maintain init|add|remove`** builds and re-signs a\nregistry offline.\n- **`nimbus registry add|list|refresh|remove`** manages several named\nregistries, each with a pinned root key. Adding one is a terminal-only,\nowner-approved `registry.add` HITL action, never delegable.\n- **`nimbus extension search|info|install <id>`** across registries. A\nbare id in two registries is refused, and so is one requested while any\nregistry failed to answer; neither is resolved by priority. Hashes, the\npublisher key from the index and the I16 signature are all verified\nbefore the owner is asked.\n- **Every remote registry request is in the egress ledger** (class\n`registry`), including each redirect hop, and air-gap refuses them.\n\n## What this PR adds\n\n- **Updates come only from an extension's own source registry**, and\nonly while that registry's root fingerprint is unchanged. The same id in\nanother registry is ignored.\n- The daemon makes one index fetch per registry per tick, and is\nconstructed whenever auto-update is allowed. A registry added at runtime\nis picked up on the next tick.\n- `stable` installs see stable releases; `beta` installs see stable and\nbeta. Prerelease versions apply.\n- A publisher-key change in the index is reported as\n`publisher_key_conflict`. Offers whose source registry was removed or\nre-pinned are dropped.\n- **The daemon only detects.** The owner applies through the\n`extension.autoUpdate` prompt, which now shows the source registry and\nroot fingerprint.\n- Before swapping, apply re-verifies everything: the current signed\nindex, the re-fetched manifest's hash and I16 signature with the index's\nkey, the Vault key and the package SHA-256. Then it runs the capped\nextraction.\n- An applied update changes the tree digest, so the extension does not\nrun until the owner re-approves it (I43).\n- A failed apply reports its phase (`sha256_mismatch`,\n`signature_failed`, `source_registry_changed`, …), not \"internal_error\".\n- **New invariant I44:** registry-sourced extension code is installed or\nupdated only through `registry-fetch.ts`'s verified chain, and only from\nthe extension's recorded source registry while its fingerprint is\nunchanged. A bare id present in two registries, or requested while any\nregistry failed this call, is refused.\n- It has behavioural tests: tampered package, tampered manifest,\nnon-source registry, ambiguity, failed registry, and a stale source at\napply. Source pins cover the check order, and the pins were red-proved\nby mutation.\n- Bounds stated: freeze attacks (no index expiry); `http:` only to\nloopback outside a production runtime; `file:` registries append no\negress row; root-key file protection is the maintainer's; a DB-write\nattacker can rewrite the pinned key.\n- **Dead code removed:** the never-working registry HTTP client\n(`registry-client.ts`, `registry-fetcher.ts`), `nimbus extension sync` /\n`extension.sync`, the unwired publisher-key fetcher and\n`NIMBUS_EXTENSIONS_REGISTRY_URL`. None of them could succeed, so **this\nis not a breaking change**. D22(h) now allows `fetch(` under\n`extensions/` only in `registry-fetch.ts`.\n- A signed local install with no `--publisher-key` and no cached key now\nfails with a message that names `--publisher-key`.\n- **`nimbus doctor`** warns about extensions whose source registry was\nremoved, and about registry indexes older than 30 days.\n- **Acceptance E2E** over a real gateway and socket runs the full flow:\n  1. build a registry folder;\n  2. `registry add`, answering consent over the socket;\n  3. search, install, approve-run;\n  4. publish v2 and detect it;\n  5. apply it, then confirm the run grant no longer matches;\n  6. a v3 with one flipped package byte is refused as `sha256_mismatch`.\n- **Docs:** I44 in `SECURITY-INVARIANTS.md`, CLAUDE.md and GEMINI.md\n(the I1–I44 count updated everywhere), the auto-update and registry\nsections of `architecture.md`, roadmap Phase 9.5 rows partly checked\nwith what did **not** ship stated, `cli-reference.md`, and the\nCHANGELOG.\n\n## Not shipped (later Phase 9.5 projects)\n\nNetwork publishing, a baked verified-publisher trust store and key\nrotation, dependencies and starter packs, the quality layer (`nimbus\neval`, scores, ratings, permission-transparency scoring), the static\ncatalogue site and author onboarding.\n\n## Verification\n\n- Every task passed a spec and code-quality review, and a final\nwhole-branch review checked cross-task seams.\n- This branch replays the reviewed commits onto `main`. There was one\ntextual conflict, resolved so one `registryFetch` object with\n`production: isProductionRuntime()` reaches both IPC and the daemon. One\ntest that `main` gained afterwards was moved to the new apply\ndependencies.\n- `typecheck`, `typecheck:tests` (0 new), biome, `audit:invariants`,\n`audit:status-drift`, `audit:readme-cli` and `preflight:fast` pass.\n10,242 tests pass with 0 failures across the extensions, IPC,\nsecurity-invariants, platform, integration, the registry, acceptance and\nauto-update E2Es, the CLI and the structure audits.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension updates are now detected and applied through each\nextension’s source registry, with registry and package details\nre-verified before installation.\n* The update list identifies the source registry and flags publisher-key\nconflicts; conflicting updates cannot be applied.\n* `nimbus doctor` warns about removed registries and outdated registry\nindexes.\n* **Bug Fixes**\n* Updates from registries that are no longer trusted or whose signed\npackage checks fail are refused, leaving the installed extension\nunchanged.\n* **Documentation**\n* Updated guidance for registry-based updates, local signing keys, and\nthe current security invariants.\n* **Removals**\n* Removed the extension sync command and its publisher-key\nsynchronization workflow.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-18T19:46:50+03:00",
-          "tree_id": "11b489de653698ddfd57696f4e7761d4deb7e181",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c318171c30e136ffe89182b47cbbecb175c38408"
-        },
-        "date": 1792342627657,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 266.83780355000164,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.73600739999966,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 217.18446930001156,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7c6e1dad469ba24196047310ef1828666a24de6a",
+          "message": "feat(desktop): the Linux AppImage runs its CLI with --cli and takes over ~/.local/bin (Phase 9 slice 3e) (#2353)\n\nPhase 9 slice 3e, the last part of slice 3 (upgrade over an existing\nheadless install). It covers Linux AppImage users and install.sh\ninstalls. Owner decision 4 of 2026-12-06 (installing over a CLI install\nis an upgrade), following the spec's D4 \"AppImage CLI rule\". No schema\nchange, no new IPC method.\n\n## What changes\n\n**`<AppImage> --cli <args>`** (`appimage_cli.rs`,\n`appimage_cli_linux.rs`)\n- `main()` hands a first argument of `--cli` to the CLI before Tauri,\nGTK or single-instance start. It works over SSH with no display, and it\nis never forwarded to a running app. Other OSes ignore the flag.\n- On Linux, these files are copied into\n`${XDG_CACHE_HOME:-~/.cache}/nimbus/desktop-appimage/<id>`:\n  - from `usr/bin`: the CLI, the gateway and the sandbox helper;\n  - from `usr/lib/Nimbus`: `vec0.so` and the `desktop` channel marker.\n- `<id>` is FNV-1a over the AppImage file's size, mtime and inode. The\ncopy is staged in a 0700 folder and renamed into place. Only a folder\nthis user owns is used, and a lost race reuses the winner's copy.\n- The CLI is `exec`ed from the copy with `NIMBUS_SIDECAR_DIR` and\n`NIMBUS_GATEWAY_EXECUTABLE` naming it. Every environment entry that\npoints into `$APPDIR` is removed. A gateway that `nimbus start` leaves\nrunning therefore never runs from the FUSE mount, which goes away when\nthe command ends; this is the same reason the headless AppImage's\n`AppRun` copies.\n- After a new copy, older copies and dead stages that no `/proc/*/exe`\nruns from are deleted.\n\n**The launch step** (`appimage_link.rs` decides, `appimage_link_exec.rs`\nacts, `first_launch_linux.rs` runs it)\n- It runs where the macOS 3d step runs: before the supervisor boots, in\nrelease builds only, and only when `$APPIMAGE` is set.\n- It writes `~/.local/bin/nimbus` as an `sh` wrapper that runs\n`<AppImage> --cli \"$@\"`. If the AppImage has moved, the wrapper says\nwhere it was and exits 127.\n- Over an older `install.sh` install, it:\n- stops the gateway through 3d's `LinkSystem` seam\n(`RealSystem::processes` now reads `/proc/<pid>/exe` on Linux, and\n`gateway.json` comes from the XDG data dir);\n  - writes the PATH blocks;\n  - swaps the wrapper in atomically;\n- deletes `install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and\n`vec0.so`.\n- It refuses a newer `install.sh` CLI with the 3d dialog, then quits.\n- It leaves alone foreign files and the wrapper of a newer AppImage that\nstill exists.\n- An AppImage updated in place rewrites the wrapper's recorded version.\n\n**`install.sh`** refuses to install over the wrapper, as it refuses over\nthe macOS app. It matches the wrapper's marker line, and\n`scripts/install/unix/appimage-wrapper.test.ts` holds that marker equal\nto the Rust constant.\n\n**`.deb`/`.rpm`**: nothing changes; their wrappers are in\n`/usr/local/bin` (slice 3c).\n\n## Stated bounds\n\nThese are recorded in the CHANGELOG and roadmap:\n- `nimbus-gateway` gets no wrapper.\n- The copy id is the file's stat, not its contents.\n- A path containing a newline is never written into the wrapper.\n- The PATH block is added even where `.profile` already puts\n`~/.local/bin` on PATH, as `install.sh` does.\n- The AppImage installs no AppArmor profile; `install.sh`'s\n`linux-postinstall.sh` is kept.\n\n## Tests\n\n- **Pure rules**: wrapper text and round trip (including a `'` in the\npath), entry classification, the plan in every branch, the `--cli` flag,\ncache root, copy id, environment scrub, the Linux outcome and dialog,\nand the XDG state file.\n- **Unix, temp HOME with the fake seam**:\n- an `install.sh` takeover is stopped, replaced and cleaned, and the\nnext launch is up to date;\n  - a newer CLI is refused and nothing changes;\n  - a symlink is left alone;\n- a gateway that will not stop fails the step before the wrapper is\nwritten;\n- the written wrapper, run by `/bin/sh`, passes `--cli` and the\narguments through, and reports a move with exit 127.\n- **Linux**: the cache copy keeps modes and leaves no stage, a race\nreuses the winner's copy, a missing source cleans up, and prune keeps\nthe live copy and live stages.\n- **`/proc` listing**: parsed into `ps` form.\n- **`install.sh`**: refuses over the wrapper; a script that only\nmentions the marker on another line is not refused; marker parity.\n- **Checks run**:\n- Windows: `cargo test --lib`, 324 pass (the unix and Linux tests run on\nthe CI legs).\n  - `cargo clippy --all-targets -D warnings`: clean.\n  - `bun run preflight:fast`: passes.\n\nThe manual smoke checklist gains § 1.5f.\n\n## Docs\n\nCHANGELOG, roadmap (also marks 3d as #2347), architecture,\n`docs/install.md`, the docs-site install page, and\n`docs/release/manual-smoke-desktop.md`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T17:07:37+02:00",
+          "tree_id": "862b491b0cb43acf395febb1c635c55fc11242d3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7c6e1dad469ba24196047310ef1828666a24de6a"
+        },
+        "date": 1796829221443,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.6920973000005,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.01953014999617,
             "unit": "ms"
           }
         ]
