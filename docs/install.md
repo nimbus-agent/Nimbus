@@ -70,6 +70,36 @@ install stops and shows the error, and the uninstaller asks
 "Continue uninstalling anyway?". Yes uninstalls, though it may not have stopped Nimbus or removed the PATH entry
 (run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
 
+### macOS: moving to the desktop app
+
+**Available once the desktop `.dmg` is published with a release** (it is built and tested today,
+but not yet attached to the release). Drag `Nimbus.app` into your Applications folder with Finder
+and open it from there. On its first launch from `/Applications` or `~/Applications` it replaces a
+`.pkg` or `install.sh` install: it stops the running headless gateway, points
+`~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` at the app, removes the headless files and
+the `.pkg` receipt, and adds `~/.local/bin` to your PATH if no shell file does yet. Your data and
+configuration (`~/Library/Application Support/Nimbus`) stay where they are. Open a new Terminal
+for `nimbus` to be the app's. The app cannot read the secrets the headless build saved in the
+keychain, so sign in again to each connector and re-enter what `nimbus doctor` lists.
+
+- **Run from the disk image or anywhere else**, the app asks you to move it (**Move Nimbus to
+  Applications**). **Keep Running** works but sets up no `nimbus` command and no login item. Move
+  it with Finder: a copy made with `cp` or `ditto` from a downloaded disk image can still run from
+  a temporary location, and the app asks again.
+- **A newer headless install is refused**: "A newer Nimbus (x) is installed. This app is y;
+  install Nimbus x or newer instead." Nothing changes, and the app quits.
+- **The headless installers refuse to go over the app**: "The Nimbus desktop app is installed and
+  already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+  The `.pkg` shows Installer's generic failure; the reason is in `/var/log/install.log`.
+- A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone, and so are links to a
+  newer copy of the app. What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
+
+To uninstall the app: turn **Start Nimbus at login** off in Settings → Startup (or remove Nimbus in System
+Settings → General → Login Items), drag `Nimbus.app` to the Trash, then
+`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway`. Optionally delete the lines from
+`# >>> nimbus PATH >>>` to `# <<< nimbus PATH <<<` in `~/.zshrc` (and any bash startup file). Your
+data stays.
+
 ### Linux: moving to the desktop package
 
 **Available once the desktop `.deb` and `.rpm` are published with a release** (they are built and

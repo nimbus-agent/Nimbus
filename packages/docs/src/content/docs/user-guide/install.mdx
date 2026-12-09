@@ -211,7 +211,7 @@ not duplicate PATH entries.
 |---|---|
 | `nimbus` binary | `~/.local/bin/nimbus` |
 | Gateway data and config dir | `~/Library/Application Support/Nimbus/` |
-| Shell PATH update | Sentinel marker block added to `~/.zshrc` (and `~/.bash_profile` if present) |
+| Shell PATH update | Sentinel marker block added to `~/.zshrc` (created if missing, for a zsh user), and to `~/.bash_profile` and `~/.bashrc` if present |
 
 ### Windows
 
@@ -258,6 +258,37 @@ installer's PowerShell helper cannot run: the install stops and shows the error,
 and the uninstaller asks "Continue uninstalling anyway?". Yes uninstalls,
 though it may not have stopped Nimbus or removed the PATH entry (run `nimbus stop` first);
 No, and every silent uninstall, keeps the app installed.
+
+#### Moving to the desktop app on macOS
+
+Available once the desktop `.dmg` is published with a release (it is built and
+tested today, but not yet attached to the release). Drag `Nimbus.app` into your
+Applications folder with Finder and open it from there. On its first launch from
+`/Applications` or `~/Applications` it replaces a `.pkg` or `install.sh`
+install: it stops the running headless gateway, points `~/.local/bin/nimbus` and
+`~/.local/bin/nimbus-gateway` at the app, removes the headless files and the
+`.pkg` receipt, and adds `~/.local/bin` to your PATH if no shell file does yet.
+Your data (`~/Library/Application Support/Nimbus`) stays. Open a new Terminal
+for `nimbus` to be the app's. The app cannot read the secrets the headless build
+saved in the keychain, so sign in again to each connector and re-enter what
+`nimbus doctor` lists.
+
+- Run from the disk image or anywhere else, the app asks you to move it. **Keep
+  Running** works but sets up no `nimbus` command and no login item. Move it
+  with Finder: a `cp` or `ditto` copy from a downloaded disk image can still run
+  from a temporary location, and the app asks again.
+- A newer headless install is refused ("A newer Nimbus (x) is installed. This
+  app is y; install Nimbus x or newer instead."); nothing changes and the app
+  quits.
+- The headless installers refuse to go over the app. The `.pkg` shows
+  Installer's generic failure; the reason is in `/var/log/install.log`.
+- A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone.
+  What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
+
+To uninstall the app, turn Start Nimbus at login off in Settings → Startup (or remove Nimbus in System
+Settings → General → Login Items), drag `Nimbus.app` to the Trash, then run
+`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway`. Optionally delete the
+`# >>> nimbus PATH >>>` block from `~/.zshrc`. Your data stays.
 
 #### Moving to the desktop package on Linux
 
