@@ -1,4 +1,9 @@
 import { parseNetworkEntry, type SandboxPermissions } from "@nimbus-dev/registry-format";
+import {
+  HANDSHAKE_DECLARED_ENV,
+  HANDSHAKE_LABEL_ENV,
+  HANDSHAKE_REASON_FILE_ENV,
+} from "../../extensions/handshake-spec.ts";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { SIDECAR_DIR_ENV } from "../sidecar-dirs.ts";
 import { isValidWildcardHost } from "./net-wildcard-hosts.ts";
@@ -220,11 +225,18 @@ const LINUX_WRAPPER_ONLY_ENV = [
 export const SANDBOX_OBSERVATION_FILE_ENV = "NIMBUS_SANDBOX_OBSERVATION_PREFIX";
 export const SANDBOX_OBSERVATION_LABEL_ENV = "NIMBUS_SANDBOX_OBSERVATION_LABEL";
 
-/** Every key the wrapper strips from its child's environment, on every OS. */
+/**
+ * Every key the wrapper strips from its child's environment, on every OS. The three handshake keys
+ * (`extensions/handshake-spec.ts`) are the `__nimbus-handshake` role's, which deletes them before it
+ * spawns this wrapper; they are here so one that got past still never reaches the extension.
+ */
 const WRAPPER_ONLY_ENV: ReadonlySet<string> = new Set<string>([
   ...LINUX_WRAPPER_ONLY_ENV,
   SANDBOX_OBSERVATION_FILE_ENV,
   SANDBOX_OBSERVATION_LABEL_ENV,
+  HANDSHAKE_DECLARED_ENV,
+  HANDSHAKE_REASON_FILE_ENV,
+  HANDSHAKE_LABEL_ENV,
 ]);
 
 /** Whether a child under this policy has any network to reach. Wildcards alone count. */
