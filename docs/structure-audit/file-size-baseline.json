@@ -268,7 +268,6 @@
     "packages/gateway/src/extensions/registry/version-evidence.test.ts": 596,
     "packages/gateway/src/extensions/trust/trust-store.ts": 559,
     "packages/gateway/src/extensions/verified-extension.test.ts": 1054,
-    "packages/gateway/src/extensions/verified-extension.ts": 540,
     "packages/gateway/src/extensions/verify-extensions.test.ts": 1848,
     "packages/gateway/src/extensions/verify-extensions.ts": 594,
     "packages/gateway/src/federation/federation-server.test.ts": 599,
