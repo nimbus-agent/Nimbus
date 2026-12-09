@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796841407795,
+  "lastUpdate": 1796846139369,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6aad47f72f60694006179f80e991a94310066b28",
-          "message": "refactor(extensions): registry format and rules move to a pure shared workspace (#1701)\n\nFirst of three PRs for **Phase 9.5 project 2: extension publishing**.\nThis one is a refactor with no new feature. It moves the\nextension-registry rules into one shared, pure workspace, so the\ngateway, the CLI and (in a later PR) a GitHub Action that checks and\nsigns publish pull requests all use the same code instead of drifting\ncopies.\n\n## What changed\n\n- **New private workspace `packages/registry-format`.**\n- It is Bun-free: no `bun:*`, no `Bun.*`, no database, no child\nprocesses.\n- It imports nothing from `packages/gateway`, `packages/cli` or\n`packages/ui`. A new dependency-cruiser rule, `registry-format-is-pure`,\nenforces that.\n  - It is the repo's first cross-workspace dependency (`workspace:*`).\n- **What it now owns:**\n- the signed registry index format and the canonical Ed25519\nsigner/verifier. The CLI's duplicate signer is gone, and the golden\nvector now exists once and checks both the tweetnacl verifier and the\n`node:crypto` signer.\n- extension-id rules (`assertSafeExtensionId`,\n`deriveExtensionServiceId`, `findServiceIdPrefixCollision`)\n  - the manifest parse and permissions validator\n  - `publisherKeyFingerprint`\n- the package file set: `nimbus.extension.json`, `dist/**`, and\ntop-level `README*`/`LICENSE*`\n  - the deterministic packer, the package inspection, and the size caps\n- **The gateway and CLI import it.** Gateway callers of\n`deriveExtensionServiceId` still get the same `ExtensionRunGrantError`\ncode and message. Static rules, docs and skills that named the moved\npaths are updated with their intent unchanged.\n- **Registered everywhere CI looks**, so its tests run on all three OSes\nand count toward coverage:\n  - the four test-path lists, kept equal by the parity test;\n- `instrument-scope.ts`, `build-lcov.sh` and the coverage-floor\ndiscovery;\n  - the \"Extensions\" coverage scope;\n  - the boundaries coverage glob and knip;\n  - a test-only tsconfig registered with `typecheck:tests`;\n  - CLAUDE.md/GEMINI.md.\n\n## Behaviour changes (both small and intended)\n\n- **`nimbus registry maintain add <dir>` now packs only the package file\nset.** Previously it packed the whole directory, which for a real\nextension would include `node_modules`, `src` and tests.\n- **Its refusals now carry `ERR_REGISTRY_*` codes.** Exit codes are\nunchanged.\n- **Fix:** package inspection hashed only the manifest's raw `entry`\nfield. Manifests may instead use the `entrypoint` alias or rely on the\ndefault `dist/index.js`, and then the recorded entry hash could belong\nto a file the client never runs. Inspection now uses the gateway's own\nentry rule.\n\n## Verification\n\n- Every task passed a spec and code-quality review.\n- Linux coverage floor and scopes pass (Docker `oven/bun:1.4`). This\nneeded new tests for the inspection refusals, the fingerprint and the\nservice-id rethrow; nothing was excluded and no baseline was loosened.\n- `bun run preflight`: every static gate is green. `test:ci` has 29,882\npass. The only failures are the 5 PowerShell installer tests that fail\nidentically on a clean `main` checkout on this Windows machine\n(environmental).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Registry packages now include only the extension manifest, files under\n`dist`, and top-level README and LICENSE files.\n* Extension registry signing, validation, deterministic packaging,\ninspection, and size limits now use shared rules across supported\nworkflows.\n* Registry maintenance refusals now include `ERR_REGISTRY_*` error codes\nfor clearer feedback.\n* **Bug Fixes**\n* Extension IDs, manifests, package contents, and registry signatures\nnow follow consistent validation rules.\n* Invalid extension IDs, packages, and registry data now produce\nclearer, more consistent errors.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-20T06:11:36Z",
-          "tree_id": "386a95ba39f2912270459729069d39faef303ee2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6aad47f72f60694006179f80e991a94310066b28"
-        },
-        "date": 1792477073758,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 184.21389285000132,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 186.51208345000487,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.32195884999783,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "ed77e875f8304235c1f8a4e70d7d8febb5b494d6",
+          "message": "feat(extensions): the contract-version handshake for extensions that declare contractVersions (#2351)\n\n## Summary\n\nThe gateway now performs the nimbus-sdk contract-version handshake\n([spec](https://github.com/nimbus-agent/nimbus-sdk/blob/main/docs/spec/negotiation/v1/contract-version.md))\nwith any approved extension whose verified manifest declares\n`contractVersions`. It is **opt-in by declaration**: a manifest without\nthe field spawns byte-identically to today. That departs from the spec's\n§4 (\"absence means `[1]`\"), and the design doc records why.\n\n- **New unconfined self-role `__nimbus-handshake`** between MCPClient\nand the `__nimbus-sandbox` wrapper.\n- It writes the gateway hello first, then reads the child's hello: 30 s\nwait, 1 MiB caps on the hello line and on parent stdin held during the\nwait.\n- On success it relays raw bytes both ways with no loss at the handoff.\n- On refusal it forwards nothing, prints `nimbus-gateway: handshake\nrefused for <label>: <token>`, stops the child and exits 20.\n- **Stop behaviour.** A stop signal reaches the wrapper at once\n(SIGTERM, then SIGKILL within 1.5 s), inside the MCP SDK's 2 s close\nladder. Parent-stdin EOF without a signal keeps a 5 s / 2 s ladder.\n- **Run path.** The declaration comes from the verifier's existing\nstep-4 manifest parse. A refusal reaches the owner as\n`ERR_EXTENSION_RUN_HANDSHAKE`, via a reason file under\n`<dataDir>/extension-handshake`, outside every grant.\n- **Eval path.** Wrapped too, with the label `eval.<serviceId>`.\n- **registry-format.** `ExtensionManifest.contractVersions` is validated\nat parse. The registry-action `dist` is rebuilt to match.\n- **Static rule D33(d).** It confines the role's sentinel,\n`selfSpawn(\"handshake\")` and `wrapHandshakeSpec` to their owning\nmodules; documented in the I43 section.\n- **Docs.** CHANGELOG, `docs/sandbox.md` (spawn chain, both stop\nladders, stated bounds) and `docs/architecture.md`.\n\nDesign:\n`docs/superpowers/specs/2026-12-09-extension-handshake-design.md`. Plan:\n`docs/superpowers/plans/2026-12-09-extension-handshake.md`.\n\n## Related Issue\n\nNone. This unblocks precondition 1 of [create-nimbus-connector's\nCONSOLIDATION.md](https://github.com/nimbus-agent/create-nimbus-connector/blob/main/docs/CONSOLIDATION.md).\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [x] Refactor (no behaviour change): verifier trust checks moved to\n`verified-extension-trust.ts`, and manifest credential checks to\n`manifest-credentials.ts`, both for the file-size ratchet\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [ ] All existing tests pass (`bun test`). See Testing: the full\nsingle-process run has failures that this branch does not cause.\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] If this PR touches `docs/README.md`, a screenshot of the rendered\npage (light + dark) is attached in the Screenshots / Output section\nbelow. Not applicable: it does not touch `docs/README.md`.\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests, or the PR\ndescription says why a file is excluded\n- `handshake-role.ts`, the 19-line role entry, has an exact-path\nexclusion beside `sandbox-wrapper.ts`, mirrored in\n`sonar-project.properties`.\n- All of the role's logic is in `handshake-phase.ts` and\n`handshake-process.ts`, which are tested in-process.\n- The coverage floors were measured on Windows only. Linux CI is\nauthoritative.\n\n## Testing\n\n**On Windows 11, Bun 1.4.5:** `preflight` passes every gate up to\n`test:ci`, including typecheck, `typecheck:tests`, Biome, markdown lint,\ndoc-refs, invariants, file-size, windows-console, import-meta-dir,\naction-dist, status-drift and jscpd.\n\n**`test:ci`: 53,552 pass, 10 fail.** None of the 10 is caused by this\nbranch:\n- **`user-mcp.e2e` AD5b (3):** fails identically at the base commit\n`99054b4d5`.\n- **`migration.e2e` (3), `readwise-cutover.e2e` (3), `eval-role-listing`\n(1):** pass in isolation. This branch does not touch them.\n- **This branch's `extension-handshake.e2e` eval case:** fails only in\nthe combined run, because a `mock.module(\"@mastra/mcp\")` leaks from\nanother file. It passes in isolation and in `bun test\npackages/gateway/test/e2e/`, the group CI's `e2e-gateway` job runs.\n- **`eval-record.e2e`:** needs the sandbox helper in `dist/` locally; it\npasses once the helper is there.\n\n**On Linux (WSL2 Ubuntu, Bun 1.4.0):** the handshake test files give 81\npass, 0 fail. That includes a regression test that drives the role with\nthe real MCP SDK `StdioClientTransport.close()` and an EOF-ignoring\nchild, and asserts that the child is gone within 5 s.\n\n**Review.** Each task had a spec-and-quality review. A final\nwhole-branch review found the stop-ladder bug, fixed here, and a scoped\nre-review confirmed every finding addressed.\n\n## Notes for Reviewers\n\n- **Stated bound.** On macOS and Windows, an extension that ignores\nstdin EOF can still outlive a stop, because of the pre-existing\nsandbox-wrapper signal gap. It is left out of scope and stated in\n`docs/sandbox.md`. On Linux, bwrap `--die-with-parent` covers it.\n- **E2E platforms.** The end-to-end test has run only on Windows so far.\nLinux and macOS first run it in CI.\n- **Follow-ups not in this PR:**\n  - The 1 MiB hello buffer is rescanned on every chunk.\n  - Stray refusal-reason files are never swept.\n- If the refusal-reason directory cannot be created, the extension fails\nto start with a plain error instead of carrying on without a reason\nfile.\n  - No test sends a sequenced payload to pin byte order at the handoff.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGtAffdYARwTdgoRd7\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extensions that declare supported contract versions now complete a\ncompatibility handshake before starting; those without a declaration\nretain the existing startup flow.\n* Package evaluations also use the handshake when versions are declared.\nRefusals report a specific error and reason.\n* Published extensions are checked for revocations, takedowns, and valid\npublisher signatures before use.\n* Invalid contract-version declarations are rejected, and starter packs\ncannot declare contract versions.\n* **Documentation**\n* Added guidance on handshake behavior, compatibility, refusal handling,\nevaluation, security boundaries, and shutdown limits.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T21:47:39+02:00",
+          "tree_id": "70319027e36abe6cc80984fc67cefbda7933982a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/ed77e875f8304235c1f8a4e70d7d8febb5b494d6"
+        },
+        "date": 1796846134216,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 189.51649175000185,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.107769749999,
             "unit": "ms"
           }
         ]
