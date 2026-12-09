@@ -177,10 +177,9 @@ describe("prepareSpawn — the contract handshake is opt-in", () => {
     expect(read()).toBeUndefined();
     writeFileSync(reasonFile, "declaration-mismatch\n");
     expect(read()).toBe("declaration-mismatch");
-    expect(existsSync(reasonFile)).toBe(false);
     expect(read()).toBeUndefined();
     // An empty file is no reason (and is still removed). `wx` refuses an existing file, so this
-    // write also proves the read above deleted it.
+    // write is also the proof that the read above deleted the token (no exists-then-write race).
     writeFileSync(reasonFile, "  \n", { flag: "wx" });
     expect(read()).toBeUndefined();
     expect(existsSync(reasonFile)).toBe(false);
