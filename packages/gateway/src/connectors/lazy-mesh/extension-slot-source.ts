@@ -13,6 +13,12 @@ export interface PreparedExtensionSpawn {
    * extension that was removed or revoked, so without it a copy of that code outlives it (I43).
    */
   discard(): void;
+  /**
+   * Present only for a spawn behind the `__nimbus-handshake` role that was given a reason file.
+   * Reads the refusal token the role wrote, deletes the file and returns the token; `undefined`
+   * when there is no file (the role did not refuse). Never throws. Call it once the child exited.
+   */
+  readHandshakeRefusal?(): string | undefined;
 }
 
 /**
