@@ -77,14 +77,32 @@ describe("wrapHandshakeSpec", () => {
     expect(Object.hasOwn(out.env, HANDSHAKE_REASON_FILE_ENV)).toBe(false);
   });
 
-  test("an inner value of a handshake key is dropped, never passed on", () => {
+  test("an inner value of any handshake key is dropped, never passed on", () => {
     const inner: ServerSpec = {
       ...INNER,
-      env: { ...INNER.env, [HANDSHAKE_REASON_FILE_ENV]: "/stale", [HANDSHAKE_LABEL_ENV]: "x" },
+      env: {
+        ...INNER.env,
+        [HANDSHAKE_DECLARED_ENV]: '["stale"]',
+        [HANDSHAKE_REASON_FILE_ENV]: "/stale/reason.json",
+        [HANDSHAKE_LABEL_ENV]: "stale-label",
+      },
     };
     const out = wrapHandshakeSpec(inner, OPTS, COMPILED);
-    expect(Object.hasOwn(out.env, HANDSHAKE_REASON_FILE_ENV)).toBe(false);
+    expect(out.env[HANDSHAKE_DECLARED_ENV]).toBe('["1","2"]');
     expect(out.env[HANDSHAKE_LABEL_ENV]).toBe(OPTS.label);
+    expect(Object.hasOwn(out.env, HANDSHAKE_REASON_FILE_ENV)).toBe(false);
+    expect(Object.values(out.env)).not.toContain('["stale"]');
+    expect(Object.values(out.env)).not.toContain("/stale/reason.json");
+    expect(Object.values(out.env)).not.toContain("stale-label");
+  });
+
+  test("refuses a relative reasonFile", () => {
+    expect(() =>
+      wrapHandshakeSpec(INNER, { ...OPTS, reasonFile: "reason.json" }, COMPILED),
+    ).toThrow(/absolute/);
+    expect(() =>
+      wrapHandshakeSpec(INNER, { ...OPTS, reasonFile: "./x/reason.json" }, COMPILED),
+    ).toThrow(/absolute/);
   });
 
   test("with a reasonFile, the reason key carries it", () => {
@@ -99,7 +117,7 @@ describe("wrapHandshakeSpec", () => {
       args: [...INNER.args],
       env: { ...INNER.env },
     };
-    wrapHandshakeSpec(inner, { ...OPTS, reasonFile: "/r" }, COMPILED);
+    wrapHandshakeSpec(inner, { ...OPTS, reasonFile: join(process.cwd(), "r") }, COMPILED);
     expect(inner).toEqual(INNER);
   });
 

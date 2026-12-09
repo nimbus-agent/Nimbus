@@ -1,25 +1,27 @@
+import { isAbsolute } from "node:path";
+
 import type { ServerSpec } from "../connectors/lazy-mesh/slot.ts";
 import {
   DEFAULT_RUNTIME_LAYOUT,
   type RuntimeLayout,
   selfSpawn,
 } from "../platform/runtime-layout.ts";
+import {
+  HANDSHAKE_DECLARED_ENV,
+  HANDSHAKE_LABEL_ENV,
+  HANDSHAKE_REASON_FILE_ENV,
+} from "../platform/sandbox/sandbox-policy.ts";
 
 /*
- * DEPENDENCY-FREE on purpose (beyond the runtime layout), like `extension-launch-command.ts`: the
- * eval spec builder imports this, and the eval role's module graph must reach no db/, vault/, ipc/
- * or egress/ module (I49). The `ServerSpec` import is type-only and erased.
+ * DEPENDENCY-FREE on purpose (beyond the runtime layout and the sandbox policy's key names), like
+ * `extension-launch-command.ts`: the eval spec builder imports this, and the eval role's module
+ * graph must reach no db/, vault/, ipc/ or egress/ module (I49). The `ServerSpec` import is
+ * type-only and erased.
  */
 
-/**
- * The extension's declared contract versions, as a JSON array of strings. The `NIMBUS_` prefix is
- * reserved against manifest credential env names, so a manifest cannot shadow it.
- */
-export const HANDSHAKE_DECLARED_ENV = "NIMBUS_HANDSHAKE_DECLARED";
-/** Absolute path the handshake role writes its refusal reason to, when the spawn asked for one. */
-export const HANDSHAKE_REASON_FILE_ENV = "NIMBUS_HANDSHAKE_REASON_FILE";
-/** What the role names the extension by in its own output (`{ extensionId, version }`). */
-export const HANDSHAKE_LABEL_ENV = "NIMBUS_HANDSHAKE_LABEL";
+// The keys live beside the sandbox wrapper's own, so `sandbox-policy.ts` value-imports nothing from
+// extensions/; the role's process (Task 4's `__nimbus-handshake`) imports them from here.
+export { HANDSHAKE_DECLARED_ENV, HANDSHAKE_LABEL_ENV, HANDSHAKE_REASON_FILE_ENV };
 
 const HANDSHAKE_KEYS: ReadonlySet<string> = new Set([
   HANDSHAKE_DECLARED_ENV,
@@ -45,6 +47,11 @@ export function wrapHandshakeSpec(
   },
   layout: RuntimeLayout = DEFAULT_RUNTIME_LAYOUT,
 ): ServerSpec {
+  // The role writes the reason where it is told; a relative path would resolve against the child's
+  // working directory (the per-spawn stage), not where the gateway reads it back.
+  if (opts.reasonFile !== undefined && !isAbsolute(opts.reasonFile)) {
+    throw new Error("wrapHandshakeSpec: reasonFile must be an absolute path");
+  }
   const { command, args } = selfSpawn("handshake", [spec.command, ...spec.args], layout);
   // The three keys are this function's alone: an inner value of one (a stale reason path) is
   // dropped rather than passed on, so "no reasonFile" means the role sees no reason key at all.

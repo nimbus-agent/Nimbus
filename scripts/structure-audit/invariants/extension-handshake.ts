@@ -20,7 +20,10 @@ import type { FileEntry, Violation } from "./_shared.ts";
 // Test files and anything outside packages/gateway/src/ are not scanned. STATED BOUND, as D33(c): a
 // dynamically composed role string, a `selfSpawn(role)` with a variable or a computed-key call evades a
 // text scan, and a second use inside an allow-listed file is exempt whole-file; I43's pin that the spec
-// is built once inside `prepareSpawn` is the real defense for the run.
+// is built once inside `prepareSpawn` is the real defense for the run. Two shapes the scan cannot see,
+// both inherited from D33(a): a hand-built spec reading `ROLE_SENTINELS.handshake` as a property (the
+// literal never appears; `index.ts`'s dispatch legitimately reads it), and an aliased `selfSpawn`
+// (`const s = selfSpawn; s("handshake", …)`) called with the role.
 const RULE = "handshake-role-confined";
 const SENTINEL_RE = /__nimbus-handshake/g;
 const SENTINEL_ALLOWED: readonly string[] = ["packages/gateway/src/platform/runtime-layout.ts"];

@@ -39,8 +39,8 @@ describe("D33(d) — the __nimbus-handshake role and its wrapper are confined", 
       file(SPEC, 'const s = "__nimbus-handshake";'),
     ]);
     expect(v).toHaveLength(2);
-    expect(v[0]?.rule).toBe("handshake-role-confined");
-    expect(v[0]?.line).toBe(1);
+    expect(v.map((e) => e.file).sort()).toEqual([SPEC, `${SRC}index.ts`].sort());
+    expect(v.every((e) => e.rule === "handshake-role-confined" && e.line === 1)).toBe(true);
   });
 
   test.each([
