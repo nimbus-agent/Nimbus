@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { copyVec0Sidecar } from "../../scripts/copy-vec0-sidecar.ts";
+import { adhocSignCommand } from "../../scripts/lib/adhoc-sign.ts";
 import { terminateCompiledGatewayBinary } from "./terminate-gateway-binary.ts";
 
 const gatewayPkgDir = dirname(fileURLToPath(import.meta.url));
@@ -107,6 +108,17 @@ async function main(): Promise<void> {
   const status = r.status ?? 1;
   if (status !== 0) {
     process.exit(status);
+  }
+  // macOS: the same ad hoc re-sign the release and desktop builds run right after the compile, or
+  // this binary is refused its own keychain items in a later process (Vault recovery would then
+  // delete and regenerate the gateway's keys on every start). Never run on another OS.
+  if (process.platform === "darwin") {
+    const [cmd, ...args] = adhocSignCommand(outfileAbs, "dev.nimbus.gateway");
+    const sign = spawnSync(cmd ?? "codesign", args, { stdio: "inherit", env: process.env });
+    if ((sign.status ?? 1) !== 0) {
+      process.stderr.write("compile-gateway: the ad hoc re-sign (codesign) failed.\n");
+      process.exit(sign.status ?? 1);
+    }
   }
   const sidecar = copyVec0Sidecar(distDir);
   process.stdout.write(

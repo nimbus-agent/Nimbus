@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
 import type { ResolvedRunCredentials } from "../extensions/extension-credentials.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import type { ProviderRateLimiter } from "./rate-limiter.ts";
 import type { SyncCapabilities } from "./sync-capabilities.ts";
 
@@ -25,6 +26,8 @@ export interface SyncRuntimeContext extends SyncContext {
   extensionCredentialsFor?: (serviceId: string) => ResolvedRunCredentials | undefined;
   /** Phase 8 S5a-2: the config dir the scheduler hands to each run's capabilities (the spend read's `[cost]`). */
   configDir?: string;
+  /** macOS Vault recovery: the run's unreadable-key ledger (the scheduler's configured-ness gate). */
+  vaultLedger?: UnreadableVaultLedger;
 }
 
 export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
@@ -234,6 +237,17 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
 }
+
+declare const CREDENTIAL_UNREADABLE: unique symbol;
+
+/**
+ * M4 for a connector whose saved credential this build cannot read (macOS Vault recovery). An
+ * `unauthenticated` health event that carries one also sets `sync_state.configured = 1`
+ * (`connectors/health.ts`), so the brand keeps that side effect to ONE producer:
+ * `CredentialUnreadableError` in `sync/configured-probe.ts` (pinned by its test). A connector's own
+ * 401 is a plain `UnauthenticatedError` and cannot carry it.
+ */
+export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
 export class RateLimitError extends Error {
   readonly retryAfter: Date;

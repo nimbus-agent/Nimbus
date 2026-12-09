@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { memVault, newIndex } from "../../test/fixtures/data-test-helpers.ts";
+import { unpackBundle } from "../db/tar-bundle.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { runDataExport } from "./data-export.ts";
 
@@ -199,6 +200,61 @@ describe("data export", () => {
 
     // ghost.key has null value → excluded; only real.key contributes
     expect(result.itemsExported).toBe(1);
+  });
+
+  test("an unreadable key is left out and reported in skippedUnreadable", async () => {
+    // The recovering vault answers null for an item a different Nimbus build stored, and the
+    // ledger (`isUnreadable`) says so; a plain absent key (`gone.key`) is not reported.
+    const vault = memVault();
+    await vault.set("real.key", "real_value");
+    const foreign = new Set(["github.pat", "openai.api_key"]);
+    const recovering: NimbusVault = {
+      ...vault,
+      listKeys: async () => ["github.pat", "gone.key", "openai.api_key", "real.key"],
+      get: async (k: string) => (foreign.has(k) ? null : vault.get(k)),
+    };
+    const outDir = mkdtempSync(join(tmpdir(), "nimbus-export-unreadable-"));
+    const outPath = join(outDir, "backup.tar.gz");
+
+    const result = await runDataExport({
+      output: outPath,
+      includeIndex: false,
+      passphrase: "pw",
+      vault: recovering,
+      index: newIndex(),
+      platform: "darwin",
+      nimbusVersion: "0.5.0",
+      schemaVersion: 38,
+      kdfParams: { t: 1, m: 1024, p: 1 },
+      isUnreadable: (k) => foreign.has(k),
+    });
+
+    expect(result.skippedUnreadable).toEqual(["github.pat", "openai.api_key"]);
+    expect(result.itemsExported).toBe(1);
+    const unpacked = join(outDir, "unpacked");
+    mkdirSync(unpacked);
+    await unpackBundle(outPath, unpacked);
+    const manifest = JSON.parse(readFileSync(join(unpacked, "manifest.json"), "utf8")) as {
+      contents: { vault_entries: number };
+    };
+    expect(manifest.contents.vault_entries).toBe(1);
+  });
+
+  test("without isUnreadable nothing is reported as skipped", async () => {
+    const vault = memVault();
+    await vault.set("real.key", "real_value");
+    const result = await runDataExport({
+      output: join(mkdtempSync(join(tmpdir(), "nimbus-export-noledger-")), "b.tar.gz"),
+      includeIndex: false,
+      passphrase: "pw",
+      vault: { ...vault, get: async () => null },
+      index: newIndex(),
+      platform: "linux",
+      nimbusVersion: "0.5.0",
+      schemaVersion: 38,
+      kdfParams: { t: 1, m: 1024, p: 1 },
+    });
+    expect(result.skippedUnreadable).toEqual([]);
   });
 
   test("kdfParams omitted uses default KDF (no explicit kdfParams branch)", async () => {

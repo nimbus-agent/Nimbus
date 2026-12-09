@@ -58,6 +58,15 @@ If a Tauri command fails with a missing `binaries/…` file, run the `--verify` 
 
 On Linux the stager also writes `binaries/linux/`: the `/usr/local/bin` wrappers, the channel markers, the deb and rpm package scripts and `packages.conf.json`, rendered by `scripts/desktop/linux-packaging.ts`. Several embed the version in `tauri.conf.json`, so stage again after a version bump; `--verify` reports each file that no longer matches as stale. A `tauri build` that makes the `.deb`/`.rpm` must pass `--config src-tauri/binaries/linux/packages.conf.json` (run from `packages/ui`), or the `.deb` carries no relations to `nimbus-headless`.
 
+On macOS the stager (and the release workflow, `.github/workflows/release.yml`) re-signs the compiled gateway and CLI ad hoc right after the compile (`codesign --force -s - --identifier dev.nimbus.gateway|dev.nimbus.cli`), so a build can read its own keychain items in a later process. So do the local builds: `bun run build` in `packages/gateway` (`packages/gateway/compile-gateway.ts`) and in `packages/cli` (`scripts/compile-cli.ts`), both through `adhocSignCommand` in `scripts/lib/adhoc-sign.ts`, on macOS only (`scripts/lib/adhoc-sign.test.ts` pins the calls). Without it a source-built gateway is refused its own items on every restart, so the Vault recovery sweep deletes and regenerates its signing keys at each start. A binary you compile another way (a bare `bun build --compile`) needs the same call by hand, one per binary, with its path last:
+
+```shell
+codesign --force -s - --identifier dev.nimbus.gateway /path/to/nimbus-gateway
+codesign --force -s - --identifier dev.nimbus.cli /path/to/nimbus
+```
+
+`bun run build` in `packages/cli` signs whatever a forwarded `--outfile` names. Never add a step between the compile and that re-sign that changes the binary's bytes, and never move the re-sign before a step that does (`scripts/ci/release-macos-adhoc-sign.test.ts` pins the order). Developer ID signing replaces it in Phase 9 slice 7.
+
 ### 3. Find Something to Work On
 
 - Issues tagged [`good first issue`](https://github.com/nimbus-agent/Nimbus/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) are the best starting point

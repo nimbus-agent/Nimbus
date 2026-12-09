@@ -6,8 +6,8 @@ import {
   getConnectorHealth,
   transitionHealth,
 } from "../connectors/health.ts";
+import { probeConnectorConfigured, unauthenticatedHealthEvent } from "./configured-probe.ts";
 import { isOnline } from "./connectivity.ts";
-import { isConnectorConfigured } from "./connector-configured.ts";
 import { reconcileConnectorSyncState, recordSuccessfulRun } from "./connector-sync-state.ts";
 import { buildServiceContext, type RunExtras } from "./scheduler-run-context.ts";
 import {
@@ -25,6 +25,7 @@ import type {
   SyncStatus,
 } from "./types.ts";
 import { RateLimitError, syncNoopResult, UnauthenticatedError } from "./types.ts";
+import { liftUnreadablePark, lostAuthNotification } from "./unreadable-park.ts";
 
 const DEFAULT_CONFIG: SyncSchedulerConfig = {
   maxConcurrentSyncs: 3,
@@ -537,9 +538,8 @@ export class SyncScheduler {
     now: number,
     opts: { logRateLimited: boolean },
   ): boolean {
-    if (!SKIP_HEALTH_STATES.has(health.state)) {
-      return false;
-    }
+    if (!SKIP_HEALTH_STATES.has(health.state)) return false;
+    if (liftUnreadablePark(this.db, health, connectorId, this.ctx.vaultLedger)) return false;
     if (health.state === "rate_limited") {
       if (health.retryAfter !== undefined && now < health.retryAfter.getTime()) {
         if (opts.logRateLimited) {
@@ -905,11 +905,8 @@ export class SyncScheduler {
       return;
     }
     if (err instanceof UnauthenticatedError) {
-      transitionHealth(this.db, job.serviceId, { type: "unauthenticated" });
-      void this.notify?.(
-        "Nimbus connector lost authentication",
-        `${job.serviceId} connector lost authentication. Run: nimbus connector auth ${job.serviceId}`,
-      );
+      transitionHealth(this.db, job.serviceId, unauthenticatedHealthEvent(err));
+      void this.notify?.(...lostAuthNotification(job.serviceId, err));
       this.recordAbortedSyncTelemetry(job, startedAt, err.message);
       this.settleJob(job, err);
       return;
@@ -958,12 +955,7 @@ export class SyncScheduler {
       // as an ordinary sync failure, since it happens before any real work started).
       // Taken before the Vault probe, so a skipped run's `durationMs` includes the probe it spent.
       const t0 = performance.now();
-      const configured = await isConnectorConfigured(
-        this.ctx.vault,
-        job.serviceId,
-        this.ctx.extensionCredentialsFor,
-        this.ctx.credentialFor,
-      );
+      const configured = await probeConnectorConfigured(this.ctx, job.serviceId);
       // The await can yield while the service is unregistered (`extension remove`): stop before
       // the egress row, the health transition (re-creates a purged row) and `sync()`.
       if (this.wasWithdrawnMidRun(job, connector)) return;
