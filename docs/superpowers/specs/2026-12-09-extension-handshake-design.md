@@ -4,7 +4,7 @@
 
 ## Intent
 
-The SDK specifies a contract-version handshake (`nimbus-sdk` `docs/spec/negotiation/v1/contract-version.md`,
+The SDK specifies a contract-version handshake ([nimbus-sdk's contract-version spec](https://github.com/nimbus-agent/nimbus-sdk/blob/main/docs/spec/negotiation/v1/contract-version.md),
 RFC-0005): before any other traffic, each peer writes one frame,
 `{"nimbus":"hello","contractVersions":[…]}`, both run the same negotiation, and a failure makes the
 connector exit `20` and the gateway refuse to load it. The SDK has shipped the primitives since
@@ -17,7 +17,7 @@ nothing under `packages/gateway/src` calls the handshake. A connector that waits
 hello therefore hangs forever under the only host that runs it.
 
 **Why now.** `create-nimbus-connector` (MIT) wants to emit the handshake prologue so it can become
-the org's single scaffolder (its `docs/CONSOLIDATION.md`, precondition 1). It has deliberately
+the org's single scaffolder (its [CONSOLIDATION document](https://github.com/nimbus-agent/create-nimbus-connector/blob/a6ab5eadea4f8cba4b477bbf525be94e61701b21/docs/CONSOLIDATION.md), precondition 1). It has deliberately
 refused to, because emitting a handshake no host performs produces connectors that typecheck and
 never work. This change is the host side that unblocks it.
 
@@ -156,10 +156,19 @@ Sequence:
 6. On success: write the raw bytes after the hello's newline to the shim's stdout, then flush the
    held stdin buffer to the child, then pipe both directions as raw bytes with backpressure
    (`pipe`/`pipeTo`, not hand-rolled writes) until either side ends.
-7. **Stopping the child, in escalation order:** end the child's stdin (the path every MCP server
-   honours today, and how `MCPClient` stops a direct child) → wait up to 5 s for it to exit →
-   `SIGTERM` → wait 2 s → `SIGKILL`. Await its exit before the shim exits. Shim-stdin EOF, `SIGTERM`,
-   `SIGINT` and `SIGHUP` all run this sequence. The shim exits with the child's exit code, or `20`
+7. **Stopping the child, in escalation order:** always end the child's stdin first (the path every
+   MCP server honours today, and how `MCPClient` stops a direct child). Then one of two ladders:
+   - **Shim-stdin EOF with no signal after it** (the gateway died): wait up to 5 s for the child to
+     exit → `SIGTERM` → wait 2 s → `SIGKILL`.
+   - **A stop signal to the shim** (`SIGTERM`, `SIGINT`, `SIGHUP`), whether it comes first or while
+     either grace above is running: `SIGTERM` the child at once, `SIGKILL` it 1.5 s later at most.
+     The shim must be transparent to its parent's ladder: `MCPClient`'s stdio transport
+     (`StdioClientTransport.close()`) ends stdin → 2 s → `SIGTERM` → 2 s → `SIGKILL`. With only the
+     5 s ladder the shim would be `SIGKILL`ed at 4 s, before it signalled the wrapper at 5 s, and on
+     Linux an EOF-ignoring extension would survive the stop (bwrap's `--die-with-parent` is tied to
+     the wrapper). 1.5 s fits inside the transport's 2 s `SIGTERM`→`SIGKILL` window.
+
+   Await the child's exit before the shim exits. The shim exits with the child's exit code, or `20`
    on a refusal.
 
 **A pre-existing gap the shim makes more visible, and does not fix here.** The sandbox wrapper's

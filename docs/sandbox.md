@@ -401,8 +401,9 @@ same sandboxed spec a non-declaring extension gets; it adds no grant and removes
 gateway's hello, waits up to 30 seconds for the extension's (timed from the wrapper's spawn, so it
 covers sandbox setup and a cold start), and checks it against the gateway's supported versions and
 against the manifest's own declaration. On success it passes MCP traffic through byte for byte. On
-a refusal it forwards nothing, prints `nimbus-gateway: handshake refused for <label>: <token>` to the
-gateway log, stops the extension and exits with code 20. The token is one of the spec's reasons,
+a refusal it forwards nothing, prints `nimbus-gateway: handshake refused for <label>: <token>` on
+its stderr (the gateway log for a run; for an eval, the `__nimbus-eval` role's stderr, which spawned
+it), stops the extension and exits with code 20. The token is one of the spec's reasons,
 such as `not-json`, `no-common-version` or `declaration-mismatch`.
 
 Three keys reach the role and are wrapper-only, so the extension never sees them:
@@ -424,11 +425,18 @@ has, with no handshake process.
 **Stated bounds.** An older gateway ignores the field and spawns a declaring extension with no
 handshake, where an extension that waits for the gateway's hello hangs until the MCP connect times
 out: declaring `contractVersions` needs a gateway from this release or later. The role stops the
-extension by ending its stdin, then SIGTERM after 5 s, then SIGKILL after 2 more. Only an extension
-that ignores stdin EOF reaches a signal, and there the gap is the one that exists without the role:
-the sandbox wrapper does not kill its own child on a signal (Linux relies on bwrap's
-`--die-with-parent`; macOS and the Windows helper's job object have no equivalent), so such an
-extension can outlive the wrapper.
+sandbox wrapper by ending its stdin first, which is how the MCP client stops every extension, so an
+extension that honours stdin EOF ends exactly as it does without the role. After that the role has
+two ladders. When the MCP client stops the extension (disable, revoke, an idle timeout, gateway
+shutdown), it ends the role's stdin, then SIGTERMs the role after 2 s and SIGKILLs it after 2 more;
+the role passes the SIGTERM on to the wrapper at once and SIGKILLs the wrapper 1.5 s later at most,
+so the whole escalation ends inside the client's window. When the role's stdin ends with no signal
+after it (the gateway died), it waits 5 s, then SIGTERMs the wrapper, then SIGKILLs it after 2 more.
+Either way an extension that ignores stdin EOF is left to the sandbox wrapper, which does not kill
+its own child on a signal: on Linux bwrap's `--die-with-parent` ends it with the wrapper. On macOS
+(`sandbox-exec` has no equivalent) it can outlive the wrapper. On Windows the client's SIGTERM is
+`TerminateProcess` on the role, which runs no handler, and the helper's job object is not ended
+with the wrapper, so it can outlive both.
 
 ## Per-policy working directories {#per-policy-cwd}
 
