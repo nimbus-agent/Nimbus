@@ -1,3 +1,6 @@
+mod appimage_cli;
+mod appimage_link;
+mod appimage_link_exec;
 mod autostart;
 mod bridge_proof;
 mod cli_link;
@@ -23,6 +26,8 @@ use updater::ApplyTracker;
 use window_life::{
     close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
 };
+
+pub use appimage_cli::run_cli_if_requested;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

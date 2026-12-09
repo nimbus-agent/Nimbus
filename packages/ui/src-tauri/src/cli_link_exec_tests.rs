@@ -348,6 +348,7 @@ fn real_signal_to_an_impossible_pid_is_ok() {
         bundled: crate::sidecar::bundled_paths(&t.0, &t.0, crate::gateway_endpoint::Os::Mac),
         home: t.0.clone(),
         log_file: None,
+        state_file: t.0.join("gateway.json"),
     };
     assert_eq!(sys.signal(PID, Sig::Term), Ok(()));
 }
@@ -396,6 +397,7 @@ fn real_system_log_appends_timestamped_lines() {
         bundled: crate::sidecar::bundled_paths(&t.0, &t.0, crate::gateway_endpoint::Os::Mac),
         home: t.0.clone(),
         log_file: Some(file.clone()),
+        state_file: t.0.join("gateway.json"),
     };
     sys.log("cli-link: up to date");
     sys.log("cli-link: second");
@@ -419,6 +421,7 @@ fn real_cli_version_that_cannot_run_is_unknown_and_logged() {
         bundled: crate::sidecar::bundled_paths(&t.0, &t.0, crate::gateway_endpoint::Os::Mac),
         home: t.0.clone(),
         log_file: Some(file.clone()),
+        state_file: t.0.join("gateway.json"),
     };
     let cli = t.0.join("no-such-nimbus");
     assert_eq!(sys.cli_version(&cli), None);
@@ -448,4 +451,22 @@ fn exec_source_never_reaches_for_the_real_home() {
             assert!(!src.contains(needle.as_str()), "{name} contains {needle}");
         }
     }
+}
+
+/// Slice 3e: Linux reads each process's executable from `/proc/<pid>/exe`, in `ps`'s form.
+#[cfg(unix)]
+#[test]
+fn the_proc_listing_reads_each_numeric_exe_link() {
+    let t = TempDir::new("proc-listing");
+    let exe = t.0.join("bin").join("nimbus-gateway");
+    for (dir, link) in [("123", true), ("self", true), ("456", false)] {
+        let d = t.0.join("proc").join(dir);
+        std::fs::create_dir_all(&d).expect("io");
+        if link {
+            std::os::unix::fs::symlink(&exe, d.join("exe")).expect("io");
+        }
+    }
+    let out = super::real::proc_exe_listing(&t.0.join("proc")).expect("listed");
+    assert_eq!(out, format!("123 {}\n", exe.display()));
+    assert!(super::real::proc_exe_listing(&t.0.join("missing")).is_err());
 }

@@ -1,5 +1,5 @@
-//! The real [`LinkSystem`]: `/bin/ps`, `/usr/sbin/pkgutil`, `kill(2)` through rustix, the
-//! bundled `nimbus stop`, and the append-only `cli-link.log`. Every program is an absolute path
+//! The real [`LinkSystem`]: `/bin/ps` (on Linux, `/proc`), `/usr/sbin/pkgutil`, `kill(2)`
+//! through rustix, the bundled `nimbus stop`, and the append-only `cli-link.log`. Every program is an absolute path
 //! and every run is bounded. Only the first-launch step constructs this; no test reaches a real
 //! process through it except the one impossible-pid signal.
 
@@ -16,6 +16,7 @@ use crate::cli_link::{
 use crate::sidecar::{cli_std_command, BundledPaths, CliVerb};
 use crate::supervisor_cli::{run_bounded_blocking, run_bounded_output_blocking};
 
+#[cfg(not(target_os = "linux"))]
 const PS: &str = "/bin/ps";
 const PKGUTIL: &str = "/usr/sbin/pkgutil";
 /// R-STOP: the bundled `nimbus stop`.
@@ -29,6 +30,8 @@ pub struct RealSystem {
     pub home: PathBuf,
     /// `<app_log_dir>/cli-link.log`; `None` writes nothing.
     pub log_file: Option<PathBuf>,
+    /// The CLI's `gateway.json` in its data folder (`packages/cli/src/paths.ts`).
+    pub state_file: PathBuf,
 }
 
 impl RealSystem {
@@ -93,13 +96,17 @@ impl LinkSystem for RealSystem {
     }
 
     fn recorded_gateway_pid(&self) -> Option<u32> {
-        // The CLI's macOS data folder (`packages/cli/src/paths.ts`).
-        let file = self
-            .home
-            .join("Library/Application Support/Nimbus/gateway.json");
-        state_file_pid(&std::fs::read_to_string(file).ok()?)
+        state_file_pid(&std::fs::read_to_string(&self.state_file).ok()?)
     }
 
+    /// Linux `ps` prints only a 15-byte `comm`, so each process's executable is read from
+    /// `/proc/<pid>/exe` instead, in `ps`'s `<pid> <path>` form.
+    #[cfg(target_os = "linux")]
+    fn processes(&self) -> Result<String, String> {
+        proc_exe_listing(Path::new("/proc"))
+    }
+
+    #[cfg(not(target_os = "linux"))]
     fn processes(&self) -> Result<String, String> {
         let mut cmd = Command::new(PS);
         cmd.args(["-axww", "-o", "pid=,comm="]);
@@ -201,6 +208,26 @@ pub fn append_log_line(file: &Path, line: &str) {
     {
         let _ = writeln!(f, "{} {line}", utc_timestamp(secs));
     }
+}
+
+/// One `<pid> <exe>` line per numeric entry of `proc_root` whose `exe` link can be read (a
+/// process of another user, or one that just exited, is skipped). `Err` only when `proc_root`
+/// itself cannot be listed.
+#[cfg(all(unix, any(target_os = "linux", test)))]
+pub(crate) fn proc_exe_listing(proc_root: &Path) -> Result<String, String> {
+    let dir = std::fs::read_dir(proc_root)
+        .map_err(|e| format!("cannot list {}: {e}", proc_root.display()))?;
+    let mut out = String::new();
+    for entry in dir.flatten() {
+        let name = entry.file_name();
+        let Some(pid) = name.to_str().and_then(|n| n.parse::<u32>().ok()) else {
+            continue;
+        };
+        if let Ok(exe) = std::fs::read_link(entry.path().join("exe")) {
+            out.push_str(&format!("{pid} {}\n", exe.display()));
+        }
+    }
+    Ok(out)
 }
 
 /// `kill(2)`'s result as R-STOP reads it: ESRCH (the process already exited) is success.

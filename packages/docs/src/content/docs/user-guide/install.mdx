@@ -333,6 +333,48 @@ stops the app and the gateway and keeps your data. The login entry the app
 created stays behind (a package may not touch your home directory); remove it
 with `rm ~/.config/autostart/Nimbus.desktop`.
 
+#### Moving to the desktop AppImage on Linux
+
+Available once the desktop `.AppImage` is published with a release (it is built
+and tested today, but not yet attached to the release). Keep the AppImage where
+you like and open it. Every time it starts, it makes `~/.local/bin/nimbus` a
+small script that runs the AppImage's own CLI (`<AppImage> --cli`), and it
+replaces an `install.sh` install: it stops the running headless gateway, removes
+`install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` from
+`~/.local/bin`, and adds `~/.local/bin` to your PATH if no shell file does yet.
+Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay
+where they are. Open a new terminal for `nimbus` to be the app's.
+
+- `<AppImage> --cli <args>` runs the CLI directly, also over SSH with no
+  display. The first run of each AppImage file copies the CLI and gateway into
+  `~/.cache/nimbus/desktop-appimage` (and removes older copies nothing runs
+  from), so a gateway it starts keeps running after the command ends.
+- **If you move the AppImage**, `nimbus` says where it last was; open the app
+  once from its new place and `nimbus` follows it.
+- **A newer `install.sh` CLI is refused**: "A newer Nimbus (x) is installed.
+  This app is y; install Nimbus x or newer instead." Nothing changes, and the
+  app quits.
+- **`install.sh` refuses to go over the app** with "The Nimbus desktop app is
+  installed and already includes the nimbus CLI."
+- A `~/.local/bin/nimbus` or `nimbus-gateway` that is not from a Nimbus
+  installer is left alone, and so is the script of a newer AppImage. What the
+  app did is in `~/.local/share/dev.nimbus.desktop/logs/cli-link.log`. The
+  `.deb` and `.rpm` packages do none of this; their `nimbus` is in
+  `/usr/local/bin`.
+
+To uninstall the AppImage: turn **Start Nimbus at login** off in Settings →
+Startup, choose **Quit Nimbus** from the tray icon and wait for the app to exit,
+delete the `.AppImage`, then remove the script only if it is the app's, and the
+cached copies:
+
+```bash
+grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus
+rm -rf ~/.cache/nimbus/desktop-appimage
+```
+
+Optionally delete the `# >>> nimbus PATH >>>` block from your shell startup
+files. Your data stays.
+
 ---
 
 ## Re-running the installer

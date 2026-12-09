@@ -342,10 +342,19 @@ gateway_running_from_target() {
 # The macOS desktop app ships its own CLI and links ${INSTALL_DIR}/nimbus{,-gateway} into its
 # bundle, so a `cp` here would write this binary INTO Nimbus.app through the link. Present: either
 # link points into a .app (in any folder, even dangling), or the bundle is in /Applications or
-# ~/Applications. The .pkg's preinstall (package-macos-installer.sh) runs the same test.
+# ~/Applications. The .pkg's preinstall (package-macos-installer.sh) runs the same test. On Linux,
+# the AppImage's wrapper is present too: this install would replace it, and the next launch of the
+# app would take it back.
 SYSTEM_APPS_DIR="${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"   # testing seam; unset in real use
 DESKTOP_FOUND=""
+# The Linux desktop AppImage writes ${INSTALL_DIR}/nimbus as a wrapper (not a link) whose second
+# line is this marker (WRAPPER_MARKER in packages/ui/src-tauri/src/appimage_link.rs).
+APPIMAGE_WRAPPER_MARKER="# nimbus-desktop-appimage-cli 1"
 desktop_app_present() {
+  if [ -f "${INSTALL_DIR}/nimbus" ] && [ ! -L "${INSTALL_DIR}/nimbus" ] \
+    && sed -n 2p "${INSTALL_DIR}/nimbus" 2>/dev/null | grep -qxF "$APPIMAGE_WRAPPER_MARKER"; then
+    DESKTOP_FOUND="${INSTALL_DIR}/nimbus"; return 0
+  fi
   for name in nimbus nimbus-gateway; do
     if [ -L "${INSTALL_DIR}/${name}" ]; then
       case "$(readlink "${INSTALL_DIR}/${name}" 2>/dev/null || true)" in
