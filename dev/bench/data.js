@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796846139369,
+  "lastUpdate": 1796848521793,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "61e034a57a7aade40035365f5af30332787bbac0",
-          "message": "feat(extensions): extensions can sync into the index (#1705)\n\n## Summary\n\nPR 3 of the Readwise-unbundling pilot. An approved extension whose\nmanifest declares a `sync` block can now sync into the local index.\nUntil now only built-in connectors could. No migration and no new\ninvariant. No extension declares `sync` yet, so nothing changes for\nexisting users.\n\n**How a sync runs**\n- **Parsing (`connectors/extension-sync/sync-response.ts`).** Each\nresponse the extension returns is parsed against the SDK's sync v1\ncontract. The 19 corpus fixtures are byte-identical to `nimbus-sdk`.\n- **What gets dropped.** Items of an undeclared type, malformed items\nand oversized items are dropped and counted, never truncated.\n- **What an item can't set.** An item cannot choose its own service or\n`syncedAt`.\n- **A bad `hasMore`.** `hasMore: true` with an empty cursor is refused.\n\n**Which id it syncs under (`extension-identity.ts`)**\n- **Index id.** An extension syncs under its own `ext_` id. It uses a\nlegacy connector id only when the continuity table binds it to one; that\ntable is empty until PR 5.\n- **Configured.** It counts as configured only when every credential it\ndeclares is set.\n- **Org policy.** The policy allowlist is checked against the id it\nsyncs under.\n\n**The sync host (`extension-syncable.ts`,\n`mesh.callExtensionSyncTool`)**\n- **One run.** One scheduler run is up to 40 pages, 60 s per call and 5\nminutes in total.\n- **Writes.** Each page is written in one `writeBatch`.\n- **Egress.** Each run appends exactly ONE `sync.run` egress row (I29),\nand none while a declared credential is blank.\n- **Responses.** `rate_limited` and `unauthenticated` map onto the\nexisting health states, and the 4 MiB result cap is enforced on the\ndirect call.\n- **Timeouts.** A timed-out call is aborted.\n- **Reserved tool.** The reserved `__nimbus_sync` tool is filtered from\n`connector tools`, checked on the unprefixed name. `connector call`\nrefuses it with `ERR_EXTENSION_RESERVED_TOOL`.\n- **Preflight.** A new `Syncable.preflight?()` hook runs before the\nconfigured check and before the egress append. A sandbox that cannot\nconfine the extension, or a preflight that throws, pauses it with the\nreason and writes no row.\n\n**Lifecycle (`platform/register-extension-sync.ts`)**\n- **Boot.** Registration happens after the extension integrity pass, and\nonly when the runtime is enabled. A demo-rooted gateway registers\nnothing (I41).\n- **Approve, enable, disable, revoke, rehash.** Each of these\nre-registers or unregisters the sync. Revoke and disable keep the items.\n- **Withdrawn mid-run.** A run that is withdrawn while in flight is\ncancelled before its next page call and before its next write. The\nscheduler records nothing more for a connector that was unregistered\nmid-run.\n- **Applied update.** The sync pauses with \"updated to <version> — run\n`nimbus extension approve <id>` to resume sync\". Re-approving lifts that\npause only.\n- **`extension remove`.** It stops the extension first, then purges its\nitems, its scheduler and status rows, and every credential it was\ngranted, including a bound legacy key such as `readwise.token`.\n- **`connector remove`.** It refuses an extension-backed id, whether the\nbound id or an `ext_` id with a grant, with\n`ERR_CONNECTOR_IS_EXTENSION`. The refusal comes before the owner prompt.\n- **Name clash.** A built-in connector already registered under the same\nid is never replaced.\n\nDocs: `docs/architecture.md` § Extension sync, the I29/I43 text in\n`docs/SECURITY-INVARIANTS.md`, CLAUDE.md and GEMINI.md, and the\nCHANGELOG.\n\n**Known bounds, deferred**\n- **Dropped-item counts** are logged but not yet shown in `nimbus\nconnector status`. Showing them needs an `items_dropped` column, which\nlands with PR 5's migration; architecture.md records the deferral.\n- **Binding to the bundled Readwise.** The continuity table is empty in\nproduction, so a binding to the bundled `readwise` connector cannot\nhappen yet. These belong to PR 5/7:\n  - Recovering the binding when the manifest is unreadable.\n  - Purging `readwise:*` while the bundled connector still owns the id.\n  - A paused bound id also pausing the bundled connector.\n  - An end-to-end test of the bound path.\n\n## Test plan\n- [x] `bun run typecheck`, `bun run typecheck:tests` (0 new errors),\n`bun run preflight:fast`\n- [x] `packages/gateway/src` plus the extension-sync and\nextension-runtime E2Es on Windows, against the real sandbox helper:\n20072 pass, 0 fail.\n- [x] New E2E (`test/e2e/extension-sync.e2e.test.ts`): a real gateway\nsubprocess. It checks:\n- the credential env reaches the confined child (a SHA-256 marker; the\nraw token is never logged);\n  - two pages are indexed under one `sync.run` row;\n  - nothing syncs or is ledgered while the token is blank;\n  - the sync is registered again after a restart;\n  - `connector remove` is refused;\n  - `extension remove` purges.\n- [ ] macOS and Linux legs of the E2E (first run is this PR's CI)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01V7smEk6EQSzTfy5WPQ5NUD\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Approved extensions can synchronize indexed content on a schedule\nthrough their declared sync capability.\n* Sync supports pagination, validation, rate limits, credential checks,\nsandbox policies, and configurable runtime limits.\n  * Sync activity is recorded in security and synchronization history.\n* Sync pauses automatically when credentials, approval, or sandbox\nrequirements are unavailable.\n\n* **Bug Fixes**\n* Extension-backed connectors can no longer be removed through the\nconnector removal flow; use extension removal instead.\n* Extension removal now cleans up associated indexed data, status, and\ncredentials.\n  * Reserved extension tools are protected from direct connector calls.\n\n* **Documentation**\n* Added extension synchronization lifecycle, limits, security, and CLI\nbehavior documentation.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-20T15:22:53Z",
-          "tree_id": "355c46209715a5a1b04661c6f1ed836d1ca10a79",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/61e034a57a7aade40035365f5af30332787bbac0"
-        },
-        "date": 1792510173168,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 197.22171834999935,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 208.48338694999475,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.107769749999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "3024b83dd1d292cc93116ba99eedb224ce38b131",
+          "message": "fix(desktop): repair the AppImage's gateway and CLI, and the macOS smoke's same-build Vault check (#2357)\n\nThe v12.4.0 desktop build was the first real run of\n`release-desktop.yml` (run 48375637646). Its Linux leg stopped at the\nbyte check: `usr/bin/nimbus-gateway is not byte-identical to the staged\n…`, first difference at byte 42 (the ELF section-header offset).\n\n## Cause\n\n- `tauri build` makes the AppImage with linuxdeploy, which runs\n`patchelf --set-rpath` on every ELF in `usr/bin`. The log shows patchelf\nrewriting `nimbus`, `nimbus-gateway` and `nimbus-desktop`.\n- `NO_STRIP` only stops the strip, and linuxdeploy has no switch to\nleave one executable alone.\n- Reproduced in WSL with patchelf 0.18 and Bun 1.4: a Bun-compiled\nbinary rewritten this way differs at byte 42 and **segfaults** (exit\n139).\n- So the AppImage would have shipped a gateway and CLI that crash. The\nbyte check did its job.\n- The `.deb`, the `.rpm` and the macOS and Windows bundles don't go\nthrough linuxdeploy and are not affected.\n\n## Fix\n\nNew script `scripts/desktop/repack-appimage.sh`:\n1. Extracts the AppImage.\n2. Copies the staged `nimbus-gateway`, `nimbus` and\n`nimbus-sandbox-helper` over the patched ones.\n3. Makes the AppDir readable (`chmod -R a+rX`), because appimagetool\nrefuses the 0700 directories that extraction leaves.\n4. Packs the AppDir again with the same `linuxdeploy-plugin-appimage`\nthat `tauri build` used, from its cache. It only packs and patches\nnothing.\n5. Replaces the AppImage in place, under the same name.\n6. Extracts the result again, checks each binary is byte-identical to\nits staged copy, and runs the bundled CLI's `--version`.\n\nThe app's own binary keeps the rpath linuxdeploy gave it, which it needs\nfor the bundled libraries.\n\n## Where it runs\n\n- **`release-desktop.yml`:** right after the build, before the byte\ncheck, the Linux smoke and the updater signature.\n- The script comes from the workflow's own commit through a sparse\ncheckout, because the build checks out the tag.\n  - So a dispatch rebuilding v12.4.0 gets it too.\n- **`desktop-linux-upgrade-smoke.yml`:** right after its build, and it\nnow also runs on PRs touching the script. Every Linux-packaging PR\nexercises the repack.\n\n## Proof\n\nIn WSL, I built a toy AppImage whose `usr/bin` held patchelf-broken Bun\nbinaries.\n- Before the repack, the bundled CLI exits 139.\n- After the repack, all three binaries are identical to their staged\ncopies and the CLI runs.\n\nThis PR's smoke workflow run repeats that with the real Tauri AppImage.\n\n## Also: the macOS smoke's Vault check (same run, macOS arm64 leg)\n\nThe arm64 leg failed at `nimbus doctor did not report the headless\nbuild's unreadable secret (R-VAULT)`.\n\n- That check assumed the app's gateway is always a different build from\nthe headless one, so macOS's keychain would refuse it the headless\nsecret (the cdhash partition).\n- On a tag, `release-desktop.yml` installs the tag's own `.pkg`, which\ncarries the same gateway as the app. Same cdhash, so the secret stays\nreadable. That is the right outcome, not a defect.\n\nChange to `scripts/desktop/macos-upgrade-smoke.sh`:\n- It reads both gateways' cdhashes before the launch and logs them.\n- **Same build:** it expects no `[fail] Vault:` line.\n- **Different build** (a PR's branch build): it expects the re-enter\nline, as before.\n\nA test pins the order of these steps.\n\n## Who must act\n\nNobody. After this merges, dispatching `release-desktop.yml` with\n`tag_name: v12.4.0` builds and publishes v12.4.0's desktop files.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- `bun test scripts/{desktop,ci,release}`: 1024 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved Linux desktop AppImage reliability by restoring and\nvalidating the bundled gateway, command-line tool, and sandbox helper\nduring packaging.\n* Improved macOS upgrade checks to account for whether the bundled and\ninstalled gateways are the same build.\n* **Documentation**\n* Updated desktop release and architecture notes to reflect the AppImage\npackaging and upgrade-check behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T22:27:40+02:00",
+          "tree_id": "f6e51038f1ce9070c1ff8099704f5f247f26714c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/3024b83dd1d292cc93116ba99eedb224ce38b131"
+        },
+        "date": 1796848516303,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 204.38170189999855,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.71663334999795,
             "unit": "ms"
           }
         ]
