@@ -1,5 +1,13 @@
+mod appimage_cli;
+mod appimage_link;
+mod appimage_link_exec;
 mod autostart;
 mod bridge_proof;
+mod cli_link;
+mod cli_link_exec;
+mod desktop_update;
+mod desktop_update_run;
+mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
 mod hitl_popup;
@@ -10,15 +18,16 @@ mod supervisor;
 mod supervisor_cli;
 mod supervisor_run;
 mod tray;
-mod updater;
 mod window_life;
 
+use first_launch::FirstLaunch;
 use gateway_bridge::{connect_and_run, BridgeState, HitlInbox};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
-use updater::ApplyTracker;
 use window_life::{
     close_hides, intercept_exit, is_hidden_launch, should_show_on_second_instance, stop_on_exit,
 };
+
+pub use appimage_cli::run_cli_if_requested;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -37,9 +46,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        // Phase 9 slice 4a. Reached only through `desktop_update_run`'s commands: no `updater:*`
+        // permission is granted to the renderer.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
-        .manage(ApplyTracker::new())
+        .manage(desktop_update_run::DesktopUpdate::default())
         .invoke_handler(tauri::generate_handler![
             gateway_bridge::rpc_call,
             supervisor_run::supervisor_start,
@@ -49,8 +61,9 @@ pub fn run() {
             tray::set_connectors_menu,
             hitl_popup::open_hitl_popup,
             hitl_popup::close_hitl_popup,
-            updater::updater_apply_started,
-            updater::updater_apply_finished,
+            desktop_update_run::desktop_update_status,
+            desktop_update_run::desktop_update_check,
+            desktop_update_run::desktop_update_install,
             autostart::autostart_get,
             autostart::autostart_set,
         ])
@@ -71,8 +84,6 @@ pub fn run() {
                 )?;
             }
             tray::init_tray(app.handle())?;
-            updater::install_listener(app.handle());
-            autostart::first_run(app.handle());
 
             use tauri::Emitter;
             use tauri_plugin_global_shortcut::{
@@ -101,18 +112,35 @@ pub fn run() {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             // `main` starts hidden (tauri.conf.json); only a login launch leaves it that way.
-            // After the activation policy, so macOS shows it as an Accessory app.
-            if !is_hidden_launch(std::env::args()) {
-                tray::focus_main(app.handle());
-            }
+            let hidden = is_hidden_launch(std::env::args());
 
-            // Before the bridge task, so the supervisor hears its first `connected`.
+            // Before the bridge task, so the supervisor hears its first `connected`. It boots
+            // only once the first-launch step has finished (R-ORDER).
             supervisor_run::spawn(app.handle());
 
             let handle = app.handle().clone();
             let state = handle.state::<BridgeState>();
             let bridge_for_task = state.inner().clone();
             tauri::async_runtime::spawn(async move {
+                // Phase 9 slice 3d: stop a headless gateway and take over `~/.local/bin` (macOS
+                // release builds) before anything can start, reuse or connect to a gateway.
+                let login_item = match first_launch::run(&handle).await {
+                    FirstLaunch::Quit => {
+                        handle.exit(0);
+                        return;
+                    }
+                    FirstLaunch::Proceed { login_item } => login_item,
+                };
+                // After the step, so the dashboard never opens behind its dialog (review I10),
+                // and after the activation policy, so macOS shows it as an Accessory app.
+                if !hidden {
+                    tray::focus_main(&handle);
+                }
+                if login_item {
+                    autostart::first_run(&handle);
+                }
+                supervisor_run::boot(&handle);
+                desktop_update_run::spawn_background_check(&handle);
                 connect_and_run(handle, bridge_for_task).await;
             });
             Ok(())
@@ -135,11 +163,13 @@ fn on_run_event(app: &AppHandle, event: RunEvent) {
         // An OS quit never sends ExitRequested: macOS Cmd+Q or logout (`applicationWillTerminate`)
         // and a Windows session end (tao's `WM_ENDSESSION`, which then calls
         // `std::process::exit`) arrive here directly. Stop the gateway, bounded, unless Quit
-        // already did or it is a newer gateway. A Linux logout that kills the app with a signal
-        // never reaches this.
+        // already did, it is a newer gateway, or the supervisor has not booted (R-PREBOOT: the
+        // first-launch step's Quit leaves a headless gateway alone). A Linux logout that kills
+        // the app with a signal never reaches this.
         RunEvent::Exit
             if stop_on_exit(
                 supervisor_run::quit_started(),
+                supervisor_run::booted(),
                 supervisor_run::current_phase(app),
             ) =>
         {

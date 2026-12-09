@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import {
+  classifyKeychainRefusal,
   describeKeychainFailure,
   ERR_SEC_AUTH_FAILED,
   ERR_SEC_INTERACTION_NOT_ALLOWED,
@@ -89,5 +90,21 @@ describe("describeKeychainFailure", () => {
     // Guards the Vault non-negotiable: the signature has nowhere to put a value.
     const msg = describeKeychainFailure("store", ERR_SEC_INTERACTION_NOT_ALLOWED);
     expect(msg).not.toMatch(/password|secret value/i);
+  });
+});
+
+describe("classifyKeychainRefusal", () => {
+  it("blocked + known unlocked is foreign", () => {
+    expect(classifyKeychainRefusal(-25293, true)).toBe("foreign");
+    expect(classifyKeychainRefusal(-25308, true)).toBe("foreign");
+  });
+  it("unlocked false or unknown is locked (fails closed)", () => {
+    expect(classifyKeychainRefusal(-25293, false)).toBe("locked");
+    expect(classifyKeychainRefusal(-25293, undefined)).toBe("locked");
+  });
+  it("not a refusal", () => {
+    expect(classifyKeychainRefusal(-25300, true)).toBeNull();
+    expect(classifyKeychainRefusal(-25299, true)).toBeNull();
+    expect(classifyKeychainRefusal(0, true)).toBeNull();
   });
 });

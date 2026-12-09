@@ -209,6 +209,27 @@ gpg --verify Nimbus.AppImage.asc Nimbus.AppImage
 
 ---
 
+## The desktop app's files
+
+The desktop app's files (experimental, published since Phase 9 slice 4b-1) have
+their own manifest, `SHA256SUMS-desktop`, signed with the same key as
+`SHA256SUMS-desktop.asc`. Check it the same way:
+
+```bash
+curl -fsSLO https://github.com/nimbus-agent/Nimbus/releases/latest/download/SHA256SUMS-desktop
+curl -fsSLO https://github.com/nimbus-agent/Nimbus/releases/latest/download/SHA256SUMS-desktop.asc
+gpg --verify SHA256SUMS-desktop.asc SHA256SUMS-desktop
+sha256sum --ignore-missing -c SHA256SUMS-desktop
+```
+
+On macOS use `shasum -a 256 --ignore-missing -c SHA256SUMS-desktop`; on
+Windows compare `Get-FileHash .\nimbus-desktop-windows-x64-setup.exe` with its
+line. The Linux files (`.AppImage`, `.deb`, `.rpm`) also carry their own
+`.asc`. Updates the app installs are checked separately, against the app's own
+updater key, before anything is replaced.
+
+---
+
 ## macOS and Windows note
 
 v0.1.0+ releases ship **without** platform-native code-signing (no notarised

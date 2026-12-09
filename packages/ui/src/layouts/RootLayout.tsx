@@ -5,7 +5,6 @@ import { Outlet, useNavigate } from "react-router";
 import { Sidebar } from "../components/chrome/Sidebar";
 import { GatewayStatusBanner } from "../components/GatewayOfflineBanner";
 import { HotkeyFailedBanner } from "../components/HotkeyFailedBanner";
-import { UpdaterRestartChrome } from "../components/updater/UpdaterRestartChrome";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
 import type { HitlRequest } from "../ipc/types";
 import { restartApp } from "../lib/restart";
@@ -13,6 +12,11 @@ import { BriefRunsProvider } from "../providers/BriefRunsProvider";
 import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
 import { RolePacksProvider } from "../providers/RolePacksProvider";
 import { useNimbusStore } from "../store";
+
+/** The routes the tray may open (`tray://navigate`): the settings pages, by an exact path. */
+export function isTrayRoute(path: unknown): path is string {
+  return typeof path === "string" && /^\/settings(\/[a-z-]+)?$/.test(path);
+}
 
 interface ConsentRequestPayload {
   request_id: string;
@@ -62,6 +66,15 @@ export function RootLayout() {
     [navigate, requestHighlight, clearHighlight],
   );
   useIpcSubscription<{ name: string }>("tray://open-connector", onTrayConnector);
+
+  // The tray's Settings and "Update to Nimbus X…" items. Only the settings pages are honoured.
+  const onTrayNavigate = useCallback(
+    (path: string) => {
+      if (isTrayRoute(path)) void navigate(path);
+    },
+    [navigate],
+  );
+  useIpcSubscription<string>("tray://navigate", onTrayNavigate);
 
   const onConsentRequest = useCallback(
     (p: ConsentRequestPayload) => {
@@ -117,7 +130,6 @@ export function RootLayout() {
     <div className="h-screen flex flex-col">
       <GatewayStatusBanner offline={offline} />
       <HotkeyFailedBanner />
-      <UpdaterRestartChrome />
       <div className="flex flex-1 min-h-0">
         <OncallBriefsProvider>
           <BriefRunsProvider>

@@ -36,6 +36,7 @@ import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { AgentLatencyRecorder } from "../../telemetry/agent-latency.ts";
 import type { Updater } from "../../updater/updater.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import type { UnreadableVaultLedger } from "../../vault/unreadable-ledger.ts";
 import type { VoiceService } from "../../voice/service.ts";
 import type { StatusReaders } from "../admin-status-rpc.ts";
 import type { AgentInvokeHandler } from "../agent-invoke.ts";
@@ -71,6 +72,8 @@ export type BunSessionData = { session: ClientSession; writer: QueuedSocketWrite
 export type CreateIpcServerOptions = {
   listenPath: string;
   vault: NimbusVault;
+  /** macOS Vault recovery: keys this build could not read this run (`vault.get`, doctor). */
+  vaultLedger?: UnreadableVaultLedger;
   version: string;
   localIndex?: LocalIndex;
   // Targeted fetch-on-miss over IPC (`items.fetch`) and the `fetchable` predicate for `items.resolve`:

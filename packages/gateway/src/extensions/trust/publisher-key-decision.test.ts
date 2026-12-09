@@ -4,6 +4,7 @@ import { publisherKeyFingerprint, signTrustStatement } from "@nimbus-dev/registr
 import nacl from "tweetnacl";
 
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
+import type { NimbusVault } from "../../vault/index.ts";
 import { MockVault } from "../../vault/mock.ts";
 import { writePublisherKeyFor } from "../publisher-keys.ts";
 import {
@@ -49,6 +50,76 @@ async function revokeX(): Promise<void> {
   );
   recordTrustStatements(db, [s], { kind: "feed", nimbusRootKey: FEED_ROOT }, 1);
 }
+
+/** The recovering Vault's view of keys a different build stored: listed, but every read is null. */
+function unreadableAcme(inner: MockVault): NimbusVault {
+  return {
+    get: async (k) => (k.endsWith(".acme") ? null : inner.get(k)),
+    set: (k, v) => inner.set(k, v),
+    delete: (k) => inner.delete(k),
+    listKeys: (prefix) => inner.listKeys(prefix),
+  };
+}
+
+describe("publisherKeyDecision with an unreadable trusted key", () => {
+  test("a publisher whose stored key cannot be read is not new: a different key is refused", async () => {
+    await writePublisherKeyFor(vault, "acme", K.pub);
+    const d = await publisherKeyDecision(
+      { db, vault: unreadableAcme(vault) },
+      { publisherId: "acme", key: X.key, source: null },
+    );
+    expect(d).toEqual({ ok: false, reason: "unreadable", change: { from: [], to: X.fp } });
+    if (d.ok) throw new Error("unreachable");
+    const msg = publisherKeyConflict("acme", d).message;
+    expect(msg).toContain("trusted: none readable");
+    expect(msg).toContain("different Nimbus build");
+    expect(msg).toContain(`--accept-publisher-key ${X.fp}`);
+  });
+
+  test("only the legacy key unreadable still refuses", async () => {
+    await vault.set("extension.publisher_key.acme", K.key);
+    const d = await publisherKeyDecision(
+      { db, vault: unreadableAcme(vault) },
+      { publisherId: "acme", key: X.key, source: null },
+    );
+    expect(d.ok).toBe(false);
+  });
+
+  test("the owner can accept the exact key; the note names the unreadable key", async () => {
+    await writePublisherKeyFor(vault, "acme", K.pub);
+    const d = await publisherKeyDecision(
+      { db, vault: unreadableAcme(vault) },
+      { publisherId: "acme", key: X.key, source: null, acceptFingerprint: X.fp },
+    );
+    expect(d).toEqual({ ok: true, via: "owner", change: { from: [], to: X.fp } });
+    if (!d.ok || d.change === null) throw new Error("unreachable");
+    expect(keyChangeNote(d.change, d.via)).toContain("from an unreadable key to");
+  });
+
+  test("the SAME key (its fingerprint names the unreadable item, or the installed row) is trusted", async () => {
+    await writePublisherKeyFor(vault, "acme", X.pub);
+    const d = await publisherKeyDecision(
+      { db, vault: unreadableAcme(vault) },
+      { publisherId: "acme", key: X.key, source: null },
+    );
+    expect(d).toEqual({ ok: true, via: "trusted", change: null });
+    const legacyOnly = new MockVault();
+    await legacyOnly.set("extension.publisher_key.acme", X.key);
+    const viaRow = await publisherKeyDecision(
+      { db, vault: unreadableAcme(legacyOnly) },
+      { publisherId: "acme", key: X.key, source: null, installedFingerprint: X.fp },
+    );
+    expect(viaRow).toEqual({ ok: true, via: "trusted", change: null });
+  });
+
+  test("a first install with nothing listed stays new_publisher", async () => {
+    const d = await publisherKeyDecision(
+      { db, vault: unreadableAcme(vault) },
+      { publisherId: "acme", key: X.key, source: null },
+    );
+    expect(d).toEqual({ ok: true, via: "new_publisher", change: null });
+  });
+});
 
 describe("publisherKeyDecision", () => {
   test("a first-seen publisher, and an already-trusted key, carry no change", async () => {

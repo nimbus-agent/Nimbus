@@ -38,10 +38,6 @@ export const llmSetDefaultMock =
 export const auditGetSummaryMock = vi.fn<() => Promise<unknown>>();
 export const auditVerifyMock = vi.fn<(full?: boolean) => Promise<unknown>>();
 export const auditExportMock = vi.fn<() => Promise<unknown>>();
-export const updaterGetStatusMock = vi.fn<() => Promise<unknown>>();
-export const updaterCheckNowMock = vi.fn<() => Promise<unknown>>();
-export const updaterApplyUpdateMock = vi.fn<() => Promise<unknown>>();
-export const updaterRollbackMock = vi.fn<() => Promise<unknown>>();
 export const diagGetVersionMock = vi.fn<() => Promise<unknown>>();
 
 export const dataGetExportPreflightMock = vi.fn<() => Promise<unknown>>();
@@ -113,10 +109,6 @@ export const createIpcClient = () => ({
   auditGetSummary: auditGetSummaryMock,
   auditVerify: auditVerifyMock,
   auditExport: auditExportMock,
-  updaterGetStatus: updaterGetStatusMock,
-  updaterCheckNow: updaterCheckNowMock,
-  updaterApplyUpdate: updaterApplyUpdateMock,
-  updaterRollback: updaterRollbackMock,
   diagGetVersion: diagGetVersionMock,
   dataGetExportPreflight: dataGetExportPreflightMock,
   dataGetDeletePreflight: dataGetDeletePreflightMock,

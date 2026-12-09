@@ -41,8 +41,17 @@ For an `install.sh` install, run `nimbus stop` and re-run `install.sh` from the 
 changing nothing, while a gateway is running from its directory. See [Direct downloads](#direct-downloads)
 for the AppImage and for a copy kept anywhere else.
 
+The **desktop app** (experimental: unsigned until the last step of Phase 9, so your OS warns before
+the first launch) is published with each release as `nimbus-desktop-windows-x64-setup.exe`,
+`nimbus-desktop-macos-{arm64,x64}.dmg`, `nimbus-desktop-linux-x86_64.AppImage`,
+`nimbus-desktop_<v>_amd64.deb` and `nimbus-desktop-<v>-x86_64.rpm`, checksummed in a GPG-signed
+`SHA256SUMS-desktop`. How to get past SmartScreen and Gatekeeper:
+<https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>. The sections below say what
+installing it over a headless install does.
+
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
-RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless`.
+RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop
+package: `sudo dnf remove nimbus` / `sudo apt remove nimbus`).
 
 ### Windows: moving to the desktop app
 
@@ -60,14 +69,113 @@ your PATH, so run `scoop uninstall nimbus` if you want the desktop's `nimbus`.
 The other direction is refused: while the desktop app is installed, the headless MSI and
 `install.ps1` stop with "The Nimbus desktop app is installed and already includes the nimbus CLI"
 and change nothing. Uninstall the desktop app first if you want a CLI-only install. Uninstalling the
-desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS and Linux do
-not do this yet.
+desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS does not do
+this yet; for Linux see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package).
 
 On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
 WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
 install stops and shows the error, and the uninstaller asks
 "Continue uninstalling anyway?". Yes uninstalls, though it may not have stopped Nimbus or removed the PATH entry
 (run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
+
+### macOS: moving to the desktop app
+
+Download `nimbus-desktop-macos-arm64.dmg` (Apple silicon) or `nimbus-desktop-macos-x64.dmg`
+(Intel) from the release; the first launch needs the Gatekeeper steps linked above. Drag `Nimbus.app` into your Applications folder with Finder
+and open it from there. On its first launch from `/Applications` or `~/Applications` it replaces a
+`.pkg` or `install.sh` install: it stops the running headless gateway, points
+`~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` at the app, removes the headless files and
+the `.pkg` receipt, and adds `~/.local/bin` to your PATH if no shell file does yet. Your data and
+configuration (`~/Library/Application Support/Nimbus`) stay where they are. Open a new Terminal
+for `nimbus` to be the app's. The app cannot read the secrets the headless build saved in the
+keychain, so sign in again to each connector and re-enter what `nimbus doctor` lists.
+
+- **Run from the disk image or anywhere else**, the app asks you to move it (**Move Nimbus to
+  Applications**). **Keep Running** works but sets up no `nimbus` command and no login item. Move
+  it with Finder: a copy made with `cp` or `ditto` from a downloaded disk image can still run from
+  a temporary location, and the app asks again.
+- **A newer headless install is refused**: "A newer Nimbus (x) is installed. This app is y;
+  install Nimbus x or newer instead." Nothing changes, and the app quits.
+- **The headless installers refuse to go over the app**: "The Nimbus desktop app is installed and
+  already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+  The `.pkg` shows Installer's generic failure; the reason is in `/var/log/install.log`.
+- A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone, and so are links to a
+  newer copy of the app. What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
+
+To uninstall the app:
+
+1. Turn **Start Nimbus at login** off in Settings → Startup (or remove Nimbus later in System
+   Settings → General → Login Items).
+2. Choose **Quit Nimbus** from the menu bar icon and wait for the app to exit; this also stops its
+   gateway. Closing the window only hides it.
+3. Drag `Nimbus.app` to the Trash.
+4. Remove the two `nimbus` links, but only where they point into the app (a `nimbus` the app left
+   alone is not one): `for f in ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway; do case "$(readlink "$f")" in *.app/Contents/MacOS/*) rm "$f" ;; esac; done`
+
+Optionally delete the lines from
+`# >>> nimbus PATH >>>` to `# <<< nimbus PATH <<<` in `~/.zshrc` (and any bash startup file). Your
+data stays.
+
+### Linux: moving to the desktop package
+
+Download `nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm` from the release (they
+are not in the apt/yum repositories yet). The desktop package
+is named `nimbus`; it owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same
+paths as `nimbus-headless`, so only one of the two can be installed.
+
+- **Debian / Ubuntu:** `sudo apt install ./nimbus-desktop_<v>_amd64.deb` is the upgrade. apt asks before it
+  removes `nimbus-headless`, then the package stops a running headless gateway (SIGTERM, then
+  SIGKILL after 10 s) and puts the AppArmor profile for bubblewrap back, so sandboxing keeps
+  working on Ubuntu 24.04.
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm` is the upgrade. A
+  plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is refused while `nimbus-headless` is
+  installed (both packages own `/usr/local/bin/nimbus`), and nothing changes.
+
+Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. If
+the installed `nimbus-headless` is newer than the desktop package, the install is refused with "A
+newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead."; install a
+desktop version at least as new. With apt nothing changes. With `dnf swap` the refusal stops the
+desktop package, but dnf still removes `nimbus-headless`: your data stays, and
+`sudo dnf install nimbus-headless` puts the CLI back. If you also ran `install.sh`, its
+`~/.local/bin/nimbus` comes first on your PATH. Run `nimbus stop` first, then delete its files:
+`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway ~/.local/bin/nimbus-sandbox-helper ~/.local/bin/vec0.so`.
+On Fedora / RHEL, `sudo`'s `secure_path` leaves out `/usr/local/bin`, so `sudo nimbus` runs the
+bare binary without its sidecar folder; do not run `nimbus` with sudo.
+
+To uninstall: `sudo apt remove nimbus` or `sudo dnf remove nimbus`. It stops the app and the gateway
+and keeps your data. The login entry the app created stays behind (a package may not touch your home
+directory); remove it with `rm ~/.config/autostart/Nimbus.desktop`.
+
+### Linux: moving to the desktop AppImage
+
+Download `nimbus-desktop-linux-x86_64.AppImage` from the release and make it executable. Keep the
+AppImage where you like and open it. Every
+time it starts, it makes `~/.local/bin/nimbus` a small script that runs the AppImage's own CLI
+(`<AppImage> --cli`), and it replaces an `install.sh` install: it stops the running headless
+gateway, removes `install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` from
+`~/.local/bin`, and adds `~/.local/bin` to your PATH if no shell file does yet. Your data and
+configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. Open a new
+terminal for `nimbus` to be the app's.
+
+- `<AppImage> --cli <args>` runs the CLI directly, also over SSH with no display. The first run of
+  each AppImage file copies the CLI and gateway into `~/.cache/nimbus/desktop-appimage` (and removes
+  other copies more than an hour old that nothing runs from), so a gateway it starts keeps running after the command ends.
+- **If you move the AppImage**, `nimbus` says where it last was; open the app once from its new
+  place and `nimbus` follows it.
+- **A newer `install.sh` CLI is refused**: "A newer Nimbus (x) is installed. This app is y; install
+  Nimbus x or newer instead." Nothing changes, and the app quits.
+- **`install.sh` refuses to go over the app**: "The Nimbus desktop app is installed and already
+  includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+- A `~/.local/bin/nimbus` or `nimbus-gateway` that is not from a Nimbus installer is left alone, and
+  so is the script of a newer AppImage. What the app did is in
+  `~/.local/share/dev.nimbus.desktop/logs/cli-link.log`. The `.deb` and `.rpm` packages do none of
+  this; their `nimbus` is in `/usr/local/bin`.
+
+To uninstall the AppImage: turn **Start Nimbus at login** off in Settings → Startup, choose **Quit
+Nimbus** from the tray icon and wait for the app to exit, delete the `.AppImage`, then remove the
+script only if it is the app's and the cached copies:
+`grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus; rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nimbus/desktop-appimage"`.
+Optionally delete the `# >>> nimbus PATH >>>` block from your shell startup files. Your data stays.
 
 ## Linux repositories (apt / yum)
 

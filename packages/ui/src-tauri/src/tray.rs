@@ -36,6 +36,8 @@ struct IconInputs {
 pub struct TrayMenuState {
     connectors: Mutex<Vec<ConnectorMenuEntry>>,
     inputs: Mutex<IconInputs>,
+    /// The version a desktop update check found (Phase 9 slice 4a), shown as a menu item.
+    available_update: Mutex<Option<String>>,
 }
 
 impl TrayMenuState {
@@ -46,6 +48,7 @@ impl TrayMenuState {
                 status: None,
                 renderer: TrayIconState::Normal,
             }),
+            available_update: Mutex::new(None),
         }
     }
 }
@@ -78,6 +81,10 @@ fn handle_menu_event(app_handle: &AppHandle, id: &str) {
             focus_main(app_handle);
             let _ = app_handle.emit("tray://navigate", "/settings");
         }
+        "update" => {
+            focus_main(app_handle);
+            let _ = app_handle.emit("tray://navigate", "/settings/updates");
+        }
         "quit" => {
             let app = app_handle.clone();
             tauri::async_runtime::spawn(async move { crate::supervisor_run::quit(&app).await });
@@ -95,6 +102,7 @@ fn build_menu(
     app: &AppHandle,
     items: &[ConnectorMenuEntry],
     status: Option<&StateSnapshot>,
+    update: Option<&str>,
 ) -> tauri::Result<tauri::menu::Menu<tauri::Wry>> {
     let status_item = MenuItemBuilder::with_id("status", status_line(status))
         .enabled(false)
@@ -113,9 +121,13 @@ fn build_menu(
     }
     let connectors_submenu = connectors_sub.build()?;
 
-    MenuBuilder::new(app)
-        .item(&status_item)
-        .separator()
+    let mut menu = MenuBuilder::new(app).item(&status_item);
+    if let Some(v) = update {
+        let item =
+            MenuItemBuilder::with_id("update", format!("Update to Nimbus {v}…")).build(app)?;
+        menu = menu.item(&item);
+    }
+    menu.separator()
         .item(&open)
         .item(&quick)
         .separator()
@@ -152,7 +164,8 @@ fn rebuild_menu_now(app: &AppHandle) -> tauri::Result<()> {
         .map(|c| c.clone())
         .unwrap_or_default();
     let status = state.inputs.lock().ok().and_then(|i| i.status.clone());
-    let menu = build_menu(app, &items, status.as_ref())?;
+    let update = state.available_update.lock().ok().and_then(|u| u.clone());
+    let menu = build_menu(app, &items, status.as_ref(), update.as_deref())?;
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         tray.set_menu(Some(menu))?;
     }
@@ -223,9 +236,29 @@ pub fn set_status(app: &AppHandle, snapshot: &StateSnapshot) {
     }
 }
 
+/// Shows (or, with `None`, removes) the tray's update item. Rebuilt only on a change, since a
+/// rebuild can close an open menu.
+pub fn set_available_update(app: &AppHandle, version: Option<String>) {
+    let Some(state) = app.try_state::<TrayMenuState>() else {
+        return;
+    };
+    let changed = match state.available_update.lock() {
+        Ok(mut u) if *u != version => {
+            *u = version;
+            true
+        }
+        _ => false,
+    };
+    if changed {
+        if let Err(e) = rebuild_menu(app) {
+            log::warn!("tray: menu rebuild failed: {e}");
+        }
+    }
+}
+
 pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
     app.manage(TrayMenuState::new());
-    let menu = build_menu(app, &[], None)?;
+    let menu = build_menu(app, &[], None, None)?;
     let (kind, as_template) = icon_choice(
         Phase::Starting,
         TrayIconState::Normal,

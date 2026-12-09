@@ -47,8 +47,8 @@ describe("CREDENTIAL_REGISTRY", () => {
     }
   });
 
-  test("the manifest holds exactly the audited set: 39 entries across 4 locations", () => {
-    expect(CREDENTIAL_REGISTRY.length).toBe(39);
+  test("the manifest holds exactly the audited set: 41 entries across 4 locations", () => {
+    expect(CREDENTIAL_REGISTRY.length).toBe(41);
 
     const counts = new Map<string, number>();
     for (const e of CREDENTIAL_REGISTRY) {
@@ -56,7 +56,7 @@ describe("CREDENTIAL_REGISTRY", () => {
       counts.set(loc, (counts.get(loc) ?? 0) + 1);
     }
     expect(counts.get("ORG")).toBe(7);
-    expect(counts.get("Nimbus")).toBe(23);
+    expect(counts.get("Nimbus")).toBe(25);
     expect(counts.get("nimbus-vscode")).toBe(2);
     expect(counts.get("nimbus-web-clipper")).toBe(7);
   });

@@ -15,7 +15,6 @@ import { createQuickQuerySlice, type QuickQuerySlice } from "./slices/quickQuery
 import { createSettingsSlice, type SettingsSlice } from "./slices/settings";
 import { createTelemetrySlice, type TelemetrySlice } from "./slices/telemetry";
 import { createTraySlice, type TraySlice } from "./slices/tray";
-import { createUpdaterSlice, type UpdaterSlice } from "./slices/updater";
 
 export type NimbusStore = ConnectionSlice &
   TraySlice &
@@ -30,7 +29,6 @@ export type NimbusStore = ConnectionSlice &
   ConnectorsSlice &
   ModelSlice &
   AuditSlice &
-  UpdaterSlice &
   OncallSlice;
 
 export const useNimbusStore = create<NimbusStore>()(
@@ -49,7 +47,6 @@ export const useNimbusStore = create<NimbusStore>()(
       ...createConnectorsSlice(...a),
       ...createModelSlice(...a),
       ...createAuditSlice(...a),
-      ...createUpdaterSlice(...a),
       ...createOncallSlice(...a),
     }),
     {

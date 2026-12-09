@@ -2,6 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test"
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
+import type { ProcessImageLookup } from "../lib/process-identity.ts";
+import type { StopDeps } from "./stop.ts";
 
 const mod = await import("./stop.ts");
 const { decideStopAction, runStop } = mod;
@@ -47,5 +49,131 @@ describe("runStop dispatcher", () => {
     setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH, pid: 2_147_483_640 } });
     await runStop([]);
     expect(out.stdout).not.toContain("No gateway state found");
+  });
+});
+
+describe("runStop checks which process the recorded pid is before signalling", () => {
+  type Kill = { pid: number; signal: string };
+
+  function harness(lookup: ProcessImageLookup | (() => Promise<ProcessImageLookup>)) {
+    const kills: Kill[] = [];
+    let removed = 0;
+    const lookedUp: number[] = [];
+    const deps: Partial<StopDeps> = {
+      lookupProcessImage: async (pid) => {
+        lookedUp.push(pid);
+        return typeof lookup === "function" ? lookup() : lookup;
+      },
+      kill: (pid, signal) => {
+        kills.push({ pid, signal });
+      },
+      removeStateFile: async () => {
+        removed += 1;
+      },
+      platform: "win32",
+    };
+    return {
+      deps,
+      kills,
+      lookedUp,
+      removed: (): number => removed,
+    };
+  }
+
+  beforeEach(() => {
+    out.reset();
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH, pid: 2_147_483_640 } });
+  });
+  afterEach(() => {
+    clearFixture();
+  });
+
+  it("signals a live Nimbus gateway and removes the state file", async () => {
+    const h = harness({ status: "alive", image: "nimbus-gateway.exe" });
+    await runStop([], h.deps);
+    expect(h.lookedUp).toEqual([2_147_483_640]);
+    expect(h.kills).toEqual([{ pid: 2_147_483_640, signal: "SIGTERM" }]);
+    expect(h.removed()).toBe(1);
+  });
+
+  it("signals a gateway run from source under bun", async () => {
+    const h = harness({ status: "alive", image: "bun.exe" });
+    await runStop([], h.deps);
+    expect(h.kills).toEqual([{ pid: 2_147_483_640, signal: "SIGTERM" }]);
+  });
+
+  it("does not signal a dead pid; removes the stale state file and says so", async () => {
+    const h = harness({ status: "dead" });
+    await runStop([], h.deps);
+    expect(h.kills).toEqual([]);
+    expect(h.removed()).toBe(1);
+    expect(out.stdout).toContain("Gateway pid 2147483640 is not running");
+  });
+
+  it("does not signal a pid now owned by an unrelated process", async () => {
+    const h = harness({ status: "alive", image: "chrome.exe" });
+    await runStop([], h.deps);
+    expect(h.kills).toEqual([]);
+    expect(h.removed()).toBe(1);
+    expect(out.stdout).toContain("chrome.exe");
+    expect(out.stdout).toContain("not a Nimbus gateway");
+  });
+
+  for (const [label, lookup] of [
+    ["dead", { status: "dead" }],
+    ["foreign", { status: "alive", image: "chrome.exe" }],
+  ] as const) {
+    it(`says the stale file remains when it cannot be removed (${label} pid)`, async () => {
+      const h = harness(lookup);
+      h.deps = {
+        ...h.deps,
+        removeStateFile: async () => {
+          throw new Error("EBUSY");
+        },
+      };
+      await runStop([], h.deps);
+      expect(h.kills).toEqual([]);
+      expect(out.stdout).not.toContain("Removed the stale");
+      expect(out.stdout).not.toContain("removed the stale");
+      expect(out.stdout).toContain("could not be removed");
+    });
+  }
+
+  it("counts a state file that is already gone as removed", async () => {
+    const h = harness({ status: "dead" });
+    h.deps = {
+      ...h.deps,
+      removeStateFile: async () => {
+        throw Object.assign(new Error("gone"), { code: "ENOENT" });
+      },
+    };
+    await runStop([], h.deps);
+    expect(out.stdout).toContain("Removed the stale gateway state file.");
+  });
+
+  it("never signals when the lookup fails, and keeps the state file", async () => {
+    const h = harness({ status: "unknown", detail: "tasklist could not be started" });
+    await runStop([], h.deps);
+    expect(h.kills).toEqual([]);
+    expect(h.removed()).toBe(0);
+    expect(out.stdout).toContain("Could not confirm");
+    expect(out.stdout).toContain("2147483640");
+  });
+
+  it("never signals when the lookup throws", async () => {
+    const h = harness(async () => {
+      throw new Error("boom");
+    });
+    await runStop([], h.deps);
+    expect(h.kills).toEqual([]);
+    expect(h.removed()).toBe(0);
+  });
+
+  it("never signals pid 0 (on POSIX that is the whole process group)", async () => {
+    setFixture({ gatewayState: { socketPath: FAKE_SOCKET_PATH, pid: 0 } });
+    const h = harness({ status: "alive", image: "nimbus-gateway" });
+    await runStop([], h.deps);
+    expect(h.lookedUp).toEqual([]);
+    expect(h.kills).toEqual([]);
   });
 });

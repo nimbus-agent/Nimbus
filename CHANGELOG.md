@@ -2,6 +2,33 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0) (2026-12-09)
+
+
+### Features
+
+* bundle the gateway and CLI into the desktop app, built unsigned per OS (Phase 9 slice 1) ([#2329](https://github.com/nimbus-agent/Nimbus/issues/2329)) ([8d45e55](https://github.com/nimbus-agent/Nimbus/commit/8d45e5501b2f22d4f48efede49f8409716e4c748))
+* **desktop:** supervise the bundled gateway from the tray, start at login, and drop the PATH spawn (Phase 9 slice 2) ([#2333](https://github.com/nimbus-agent/Nimbus/issues/2333)) ([b186399](https://github.com/nimbus-agent/Nimbus/commit/b186399fe8fc57e0a1723b864cc14dde93c93cc4))
+* **desktop:** the desktop app updates itself (Phase 9 slice 4a) ([#2354](https://github.com/nimbus-agent/Nimbus/issues/2354)) ([78212ae](https://github.com/nimbus-agent/Nimbus/commit/78212aeb63bcd43a58d9ef8425faf956630788b8))
+* **desktop:** the Linux AppImage runs its CLI with --cli and takes over ~/.local/bin (Phase 9 slice 3e) ([#2353](https://github.com/nimbus-agent/Nimbus/issues/2353)) ([7c6e1da](https://github.com/nimbus-agent/Nimbus/commit/7c6e1dad469ba24196047310ef1828666a24de6a))
+* **desktop:** the Linux desktop packages upgrade over nimbus-headless (Phase 9 slice 3c) ([#2345](https://github.com/nimbus-agent/Nimbus/issues/2345)) ([88a93f8](https://github.com/nimbus-agent/Nimbus/commit/88a93f82329becb8714fe0627f7fac7952fbb5ff))
+* **desktop:** the macOS app takes over a headless install on first launch (Phase 9 slice 3d) ([#2347](https://github.com/nimbus-agent/Nimbus/issues/2347)) ([987bff0](https://github.com/nimbus-agent/Nimbus/commit/987bff06bab5c8a639388577062c32f9b0fc70ad))
+* **desktop:** the Windows desktop installer upgrades a headless install and refuses downgrades (Phase 9 slice 3b) ([#2342](https://github.com/nimbus-agent/Nimbus/issues/2342)) ([fbd9e80](https://github.com/nimbus-agent/Nimbus/commit/fbd9e80925446728d22562946f0bbf6a3e453a03))
+* **gateway:** offer the getAuditLog agent tool on the owner's turns only (Phase 8.5, I63) ([#2328](https://github.com/nimbus-agent/Nimbus/issues/2328)) ([28ddc7c](https://github.com/nimbus-agent/Nimbus/commit/28ddc7cef2b6d80fc6d742c404ded3da3723ac2d))
+* **gateway:** refuse an index written by a newer Nimbus, and name the refusal in nimbus start (Phase 9 slice 3a) ([#2337](https://github.com/nimbus-agent/Nimbus/issues/2337)) ([b0d9be7](https://github.com/nimbus-agent/Nimbus/commit/b0d9be7db1755dc0eec69f7e3b483319e852d104))
+* **gateway:** refuse undeclared audit reads (Phase 8.5, step 2 of the audit gate, I63) ([#2325](https://github.com/nimbus-agent/Nimbus/issues/2325)) ([7df9dab](https://github.com/nimbus-agent/Nimbus/commit/7df9dab15307e80be4776507fe9698a76d102db8))
+* **gateway:** serve session transcripts to the owner's surfaces only (Phase 8.5, I63) ([#2326](https://github.com/nimbus-agent/Nimbus/issues/2326)) ([395348b](https://github.com/nimbus-agent/Nimbus/commit/395348b3d01b523bd80c698642faaee6aaf8b60c))
+* **gateway:** session titles and pins, and a pin that survives clear-all and the TTL (Phase 8.5, I63) ([#2322](https://github.com/nimbus-agent/Nimbus/issues/2322)) ([509d6b0](https://github.com/nimbus-agent/Nimbus/commit/509d6b0eda18f2f0092e7d827e3bf4bc289e713c))
+
+
+### Bug Fixes
+
+* **cli:** nimbus stop only stops a live Nimbus gateway; install.ps1 keeps %VAR% PATH entries ([#2344](https://github.com/nimbus-agent/Nimbus/issues/2344)) ([38045d7](https://github.com/nimbus-agent/Nimbus/commit/38045d7c1e74de9913991aa9acb33c08b631afe4))
+* **gateway:** macOS Vault recovery when a different build cannot read a keychain item (I64) ([#2349](https://github.com/nimbus-agent/Nimbus/issues/2349)) ([1219580](https://github.com/nimbus-agent/Nimbus/commit/121958091e75bd18f8a9ad87be94bcbab88dad5b))
+* **github:** index a comment on a whole file with its path and no line ([#2338](https://github.com/nimbus-agent/Nimbus/issues/2338)) ([e221bc2](https://github.com/nimbus-agent/Nimbus/commit/e221bc28dc6510118e8242c2c50a1773862c82ce))
+* **sync:** a sync the owner asks for refreshes pull-request reviews at once ([#2339](https://github.com/nimbus-agent/Nimbus/issues/2339)) ([99054b4](https://github.com/nimbus-agent/Nimbus/commit/99054b4d5cb3f2e05d63789d86c8c6054b7fd674))
+* **ui:** clear the two SonarCloud findings on the Startup panel and status banner (Phase 9 slice 2) ([#2335](https://github.com/nimbus-agent/Nimbus/issues/2335)) ([1b10c20](https://github.com/nimbus-agent/Nimbus/commit/1b10c20184a8b6aa30bb4f32aa5fb1fcbf6248c5))
+
 ## [12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0) (2026-12-06)
 
 

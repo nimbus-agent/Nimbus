@@ -94,6 +94,42 @@ CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-s
 - [ ] **The headless installers refuse to go over the desktop app.** With the desktop app installed, the MSI and `install.ps1` both refuse with "The Nimbus desktop app is installed and already includes the nimbus CLI. ..." and change nothing.
 - [ ] **Reinstall and uninstall.** Run the same desktop installer again: the user PATH still holds exactly one `%LOCALAPPDATA%\Programs\Nimbus` entry. Uninstall from Add/Remove Programs: the app and the gateway are stopped, that PATH entry is gone, and `%LOCALAPPDATA%\Nimbus` and `%APPDATA%\Nimbus` are untouched.
 
+### 1.5d Linux: installing over a headless package (Phase 9 slice 3c)
+
+CI runs the same flow on a disposable runner (`scripts/desktop/linux-upgrade-smoke.sh`: the deb on ubuntu-24.04, the rpm in a `fedora:42` container with no gateway or sandbox steps); these rows check it on real machines. Note your data before each row (for example `nimbus status` and a search you know the answer to). The desktop package is named `nimbus`; the headless one is `nimbus-headless`.
+
+- [ ] **deb over headless (Ubuntu 24.04).** With `nimbus-headless` installed from the `.deb` and its gateway running (`nimbus start`), run `sudo apt install ./Nimbus_<v>_amd64.deb`: apt asks to remove `nimbus-headless`, then prints `Stopped <n> running Nimbus process(es) from /usr/lib/nimbus/bin/nimbus-gateway.` Afterwards `dpkg -S /usr/local/bin/nimbus` names `nimbus`, `/etc/apparmor.d/nimbus-bwrap` exists, `nimbus doctor` prints `[ok] Sandbox: the network forwarder can start here.`, `nimbus --version` is the desktop's version, `nimbus update` says `Installed via apt`, `nimbus start` runs `/usr/bin/nimbus-gateway`, and your data is all there.
+- [ ] **rpm over headless (Fedora).** With `nimbus-headless` installed from the `.rpm`, a plain `sudo dnf install ./Nimbus-<v>-1.x86_64.rpm` is refused (`file /usr/local/bin/nimbus from install of nimbus-… conflicts with file from package nimbus-headless-…`) and nothing changes. `sudo dnf swap nimbus-headless ./Nimbus-<v>-1.x86_64.rpm` then replaces it in one transaction: `rpm -qf /usr/local/bin/nimbus` names `nimbus`, `nimbus update` says `Installed via dnf/yum`, and your data is all there.
+- [ ] **A newer headless is refused (deb).** With a `nimbus-headless` newer than the desktop package installed, `sudo apt install ./Nimbus_<v>_amd64.deb` fails with "A newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead.": `nimbus-headless` is still installed at its version, still owns `/usr/local/bin/nimbus`, and `nimbus` is not installed.
+- [ ] **A newer headless is refused (rpm).** With a newer `nimbus-headless` installed, a plain `sudo dnf install ./Nimbus-<v>-1.x86_64.rpm` is refused by the same file conflict and nothing changes. An explicit `sudo dnf swap nimbus-headless ./Nimbus-<v>-1.x86_64.rpm` prints the same refusal from the package's `%pre` and fails, but dnf5 still removes `nimbus-headless` (a stated bound): the data stays, and `sudo dnf install nimbus-headless` puts the CLI back.
+- [ ] **Reinstall and uninstall.** `sudo apt install --reinstall ./Nimbus_<v>_amd64.deb` (or `sudo dnf reinstall ./Nimbus-<v>-1.x86_64.rpm`) stops nothing: a running desktop gateway keeps running, and on Ubuntu `/etc/apparmor.d/nimbus-bwrap` is still there. `sudo apt remove nimbus` (or `sudo dnf remove nimbus`) stops the app and the gateway, removes both `/usr/local/bin` wrappers and (on Ubuntu) the AppArmor profile, and leaves `~/.local/share/nimbus`, `~/.config/nimbus` and the login entry `~/.config/autostart/Nimbus.desktop`; `rm ~/.config/autostart/Nimbus.desktop` removes that.
+
+### 1.5e macOS: first launch over a headless install (Phase 9 slice 3d)
+
+CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smoke.sh` on `macos-15-intel` and `macos-15`), launching the app from a shell and asserting `~/Library/Logs/dev.nimbus.desktop/cli-link.log` and the files, never a dialog; these rows check the dialogs and Gatekeeper on real Macs. Run every row on Apple silicon and on Intel. Note your data before each row (for example `nimbus status` and a search you know the answer to).
+
+- [ ] **From the disk image.** Open the `.dmg` and run Nimbus from it: the **Move Nimbus to Applications** dialog says Nimbus is running from the disk image, with **Quit Nimbus** (the default) and **Keep Running**. Quit Nimbus quits; Keep Running starts the gateway, and `~/.local/bin` gains no link and Login Items no Nimbus.
+- [ ] **A downloaded (quarantined) disk image.** Download the `.dmg` with a browser, drag the app to Applications with Finder, open it, approve it in System Settings → Privacy & Security → Open Anyway. The links are made; in a NEW Terminal `nimbus --version` prints the app's version. Record whether Gatekeeper blocks `nimbus` or `nimbus doctor`'s `Vector search` line (if so, `xattr -dr com.apple.quarantine /Applications/Nimbus.app` and note it for slice 4's docs).
+- [ ] **Over the `.pkg`, gateway running.** With the headless `.pkg` installed and `nimbus start` run, open the app from Applications: no dialog; `ls -l ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway` shows links into `/Applications/Nimbus.app/Contents/MacOS`, `~/.local/nimbus` and `uninstall-nimbus` are gone, `pkgutil --pkgs | grep dev.nimbus.headless` prints nothing, the log says `Stopped 1 running Nimbus process(es) from …`, `nimbus update` reads the desktop channel, and your data is all there. Connectors ask you to sign in again (`nimbus doctor` lists them).
+- [ ] **Over `install.sh`.** The same, from an `install.sh` install: the links replace its binaries and `~/.local/bin/vec0.dylib` and `libsqlite3.dylib` are gone.
+- [ ] **A fresh user with no `.zshrc`.** On a user with zsh and no rc file, the takeover creates `~/.zshrc` with the `# >>> nimbus PATH >>>` block, and `nimbus` works in a new Terminal.
+- [ ] **A newer headless is refused.** With a headless install newer than the app, opening the app shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; the headless files, its receipt and its running gateway are untouched.
+- [ ] **The headless installers refuse.** With the app installed, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …", and the `.pkg` fails in Installer (the message is in `/var/log/install.log`); the links are unchanged.
+- [ ] **Two copies.** With the installed app linked, open an older copy left in Downloads: it asks to be moved and the links stay on the installed app. Open an older copy from `~/Applications`: the log says `left the links to the newer …`.
+- [ ] **Removal.** Turn Start Nimbus at login off (Settings → Startup), choose **Quit Nimbus** in the menu bar and check that no `nimbus-gateway` runs (`pgrep -fl nimbus-gateway`), drag the app to the Trash, run `docs/install.md`'s link-removal loop (with a foreign `~/.local/bin/nimbus` present, it stays), delete the PATH block: `nimbus` is gone in a new Terminal, and `~/Library/Application Support/Nimbus` is still there.
+
+### 1.5f Linux: the AppImage's CLI and `~/.local/bin` (Phase 9 slice 3e)
+
+- [ ] **`--cli` without a display.** Over SSH (no `DISPLAY`), `./Nimbus_<v>_amd64.AppImage --cli --version` prints the version and no app starts. `ls ~/.cache/nimbus/desktop-appimage/*/` lists `nimbus`, `nimbus-gateway`, `nimbus-sandbox-helper`, `vec0.so` and `nimbus-channel`.
+- [ ] **A gateway outlives the command.** `./Nimbus_<v>_amd64.AppImage --cli start`, then `nimbus-gateway`'s `/proc/<pid>/exe` is under `~/.cache/nimbus/desktop-appimage/`, and `--cli status` still reaches it a minute later. `--cli stop` stops it.
+- [ ] **Over `install.sh`, gateway running.** With an older `install.sh` install and `nimbus start` run, open the AppImage: no dialog; the headless gateway has stopped; `~/.local/bin/nimbus` is the wrapper (`sed -n 2p ~/.local/bin/nimbus` prints `# nimbus-desktop-appimage-cli 1`); `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` are gone from `~/.local/bin`; `linux-postinstall.sh` stays; `nimbus status` in a new terminal reaches the app's gateway; `~/.local/share/dev.nimbus.desktop/logs/cli-link.log` records each step.
+- [ ] **Sandboxing still works** after the takeover on Ubuntu 24.04 with the AppArmor profile from `linux-postinstall.sh`: a sandboxed connector syncs.
+- [ ] **A newer `install.sh` CLI is refused.** Opening the AppImage shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; `~/.local/bin` is unchanged.
+- [ ] **The AppImage moves.** Move the AppImage: `nimbus status` exits 127 and says where the app was. Open the app from its new place: `nimbus` works again, and an update in place (a newer AppImage at the same path) rewrites the wrapper's version.
+- [ ] **`install.sh` refuses.** With the wrapper in place, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …" and the wrapper is unchanged.
+- [ ] **The packages do nothing here.** From the `.deb` or `.rpm`, the app's launch writes nothing to `~/.local/bin` (and `cli-link.log` gets no line).
+- [ ] **Removal.** Turn Start Nimbus at login off, **Quit Nimbus** from the tray, delete the AppImage, run the two commands from `docs/install.md` (Linux: moving to the desktop AppImage): the wrapper and the cache are gone and the data in `~/.local/share/nimbus` stays.
+
 ### 1.6 IPC method allowlist
 
 - [ ] DevTools console: `window.__nimbus.call("admin.reset")` (or any unlisted method) → `MethodNotAllowedError`; no Rust panic.
@@ -180,13 +216,29 @@ CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-s
 - [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
 - [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
 
-### 3.6 Updates panel
+### 3.5b Installing from the release (Phase 9 slice 4b-1)
 
-- [ ] Shows current version and last-check time.
-- [ ] **Check now** runs; either shows "Up to date" or an update-available banner.
-- [ ] Rollback button is visible only after a rolled-back or failed update.
-- [ ] During a download, progress bar animates; **Cancel** stops it.
-- [ ] After applying an update, the restart overlay appears and the app relaunches.
+- [ ] The latest stable release lists every `nimbus-desktop-*` file, `SHA256SUMS-desktop`(`.asc`) and `desktop-latest.json`; `gpg --verify SHA256SUMS-desktop.asc SHA256SUMS-desktop` passes and each downloaded file's hash matches its line.
+- [ ] The release notes end with the "Desktop app (experimental)" section, once.
+- [ ] Windows: `nimbus-desktop-windows-x64-setup.exe` shows SmartScreen's "Windows protected your PC"; **More info → Run anyway** installs it.
+- [ ] macOS (both arches): from the downloaded `.dmg`, drag to Applications and open: note which dialog appears ("cannot verify" with **Open Anyway** in Privacy & Security, or "damaged"), and that the install page's step for it works.
+- [ ] Linux: the AppImage runs after `chmod +x`; `sudo apt install ./nimbus-desktop_<v>_amd64.deb` and `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` install the package named `nimbus`.
+- [ ] `curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/desktop-latest.json` names the latest version and four platforms whose URLs download.
+
+### 3.6 Updates panel (Phase 9 slice 4a)
+
+Needs a release N with the app installed and a release N+1 whose `desktop-latest.json` is published (slice 4b).
+
+- [ ] Opening the panel shows the current version and makes no network request (offline: the panel still opens).
+- [ ] **Check for updates** shows "Nimbus N+1 is available" with its notes, and **Install N+1 and restart**.
+- [ ] Within a minute of a login launch the tray shows **Update to Nimbus N+1…**; it opens Settings → Updates.
+- [ ] **Install** shows the download progress, then "Installing the update; Nimbus will restart…"; the gateway stops (`nimbus status` in a terminal), the app restarts on N+1, and the gateway comes back at N+1 (`nimbus --version`, `diag.getVersion`). Data, connectors and Vault entries are unchanged.
+- [ ] Windows: the passive NSIS installer shows progress and relaunches the app; start-at-login keeps the owner's setting; a launch from login stays hidden.
+- [ ] macOS (installed in Applications): no Gatekeeper prompt after the update (`xattr -l /Applications/Nimbus.app` lists no `com.apple.quarantine`). From the disk image the panel says to move Nimbus to Applications and offers no check.
+- [ ] Linux AppImage: the file is replaced in place, the app restarts, and `nimbus` (the `~/.local/bin` wrapper) runs N+1. From the `.deb`/`.rpm`: the panel names `sudo apt upgrade` / `sudo dnf upgrade` and offers no check.
+- [ ] Only one app instance runs after the restart (single-instance), on every OS.
+- [ ] A failed install (for instance, cut the network during the download) leaves N running, and the panel shows "The update to N+1 did not install: …".
+- [ ] `<dataDir>/update-state.json` names `previousVersion` N and `targetVersion` N+1 after the update.
 
 ### 3.7 Data panel — Export
 

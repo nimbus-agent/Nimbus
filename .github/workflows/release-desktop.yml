@@ -1,10 +1,12 @@
 name: Release desktop
 
 # Builds the desktop app (Tauri) on the four release targets from the gateway and CLI the Release
-# run already built, and uploads each leg's bundles as a WORKFLOW ARTIFACT. Phase 9 slice 1: no
-# GitHub Release asset is published from here. Linux bundles get release.yml's GPG detached
-# signatures. The Windows and macOS sign steps receive their files but NO certificate env, so they
-# are no-ops: slice 7 adds the env together with signing the inner exes and the inner .app.
+# run already built, and uploads each leg's bundles as a WORKFLOW ARTIFACT; when every leg
+# succeeded, `publish-desktop` attaches them to the release under `nimbus-desktop-*` names with
+# SHA256SUMS-desktop, then desktop-latest.json last (Phase 9 slice 4b-1). Linux bundles get
+# release.yml's GPG detached signatures. The Windows and macOS sign steps receive their files but NO
+# certificate env, so they are no-ops: slice 7 adds the env together with signing the inner exes
+# and the inner .app. Until then the release notes label the desktop app experimental.
 #
 # A dispatch works only for tags whose tree has `desktop:stage` (scripts/desktop/
 # stage-desktop-sidecars.ts): the first tag cut after this workflow landed (v12.4.0 onwards).
@@ -77,7 +79,12 @@ jobs:
     name: Build desktop — ${{ matrix.target.artifact_target }}
     needs: resolve-tag
     runs-on: ${{ matrix.target.runner }}
-    timeout-minutes: 60
+    # 90: the Linux leg also builds the fake-headless rpm (zstd 19), pulls fedora:42 and installs
+    # the WebKit/GTK dependencies twice for the upgrade smoke (Phase 9 slice 3c).
+    timeout-minutes: 90
+    # The updater signing key (Phase 9 slice 4a) is a secret of this environment, whose branch
+    # policy admits main (this workflow's workflow_run and dispatch ref) and v* tags.
+    environment: release
     permissions:
       contents: read
       # download-artifact from the upstream Release run (another run's artifacts).
@@ -145,9 +152,13 @@ jobs:
 
       # AppImage bundling (linuxdeploy) needs patchelf and file; rpm2cpio + cpio unpack the .rpm for
       # the byte-for-byte check below. setup-rust-tauri installs only what compiling the crate needs.
+      # rpm builds the upgrade smoke's fake headless rpm and reads the built one; dbus-x11,
+      # gnome-keyring and libsecret-tools give the smoke's `nimbus start` a session bus and keyring.
       - name: Install Linux bundling tools
         if: runner.os == 'Linux'
-        run: sudo apt-get install -y patchelf file xdg-utils rpm2cpio cpio
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y patchelf file xdg-utils rpm rpm2cpio cpio dbus-x11 gnome-keyring libsecret-tools
 
       # workflow_run: the Release run's own artifacts. Each lands in dist/<artifact name>/, as in
       # release.yml's publish-release: the gateway artifact holds the gateway binary and its
@@ -227,11 +238,23 @@ jobs:
 
       # NO_STRIP: linuxdeploy strips every ELF it puts in the AppImage, and the gateway and CLI are
       # Bun-compiled binaries whose program is appended to the ELF — stripping would cut it off.
+      # Linux (Phase 9 slice 3c): the staged overlay carries the deb's versioned Conflicts/Replaces/
+      # Provides on nimbus-headless. A tag cut before 3c has no overlay and builds as before.
       - name: Build the desktop app
         working-directory: packages/ui
         env:
           NO_STRIP: "true"
-        run: bunx tauri build --target "$TRIPLE"
+        run: |
+          set -euo pipefail
+          config=()
+          case "$RUNNER_OS" in
+            Linux)
+              if [ -f src-tauri/binaries/linux/packages.conf.json ]; then
+                config=(--config src-tauri/binaries/linux/packages.conf.json)
+              fi
+              ;;
+          esac
+          bunx tauri build --target "$TRIPLE" ${config[@]+"${config[@]}"}
 
       # A Bun-compiled binary carries its program after the ELF/Mach-O/PE image, so any strip,
       # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
@@ -271,10 +294,20 @@ jobs:
               mkdir -p "$work/appimage" "$work/deb" "$work/rpm"
               (cd "$work/appimage" && "$appimage" --appimage-extract >/dev/null)
               dpkg-deb -x "${debs[0]}" "$work/deb"
-              rpm2cpio "${rpms[0]}" | (cd "$work/rpm" && cpio -idm --quiet)
+              # rpm2cpio exits 1, silently, on a Tauri-built rpm after writing the whole payload (rpm 4.18
+              # compares the bytes copied with the rpm's archive-size tag). `rpm -K` verifies the
+              # payload first, so a corrupt one fails loudly; cpio's status and the cmp below decide.
+              rpm -K --nosignature "${rpms[0]}"
+              { rpm2cpio "${rpms[0]}" || true; } | (cd "$work/rpm" && cpio -idm --quiet)
               for root in "$work/appimage/squashfs-root" "$work/deb" "$work/rpm"; do
                 for stem in $stems; do compare "$root/usr/bin/$stem" "$stem"; done
               done
+              # Phase 9 slice 3c: each format's own channel marker, and the deb/rpm relations to
+              # nimbus-headless, by the script every PR touching the Linux packaging also runs. A tag
+              # cut before 3c has no overlay (and no script) and ships `desktop` in all three.
+              if [ -f "$STAGED/linux/packages.conf.json" ]; then
+                bash scripts/desktop/linux-package-checks.sh --bundle "$BUNDLE" --overlay "$STAGED/linux/packages.conf.json"
+              fi
               ;;
             macOS)
               apps=("$BUNDLE"/macos/*.app)
@@ -312,6 +345,106 @@ jobs:
           $desktopVersion = (Get-Content -Raw packages/ui/src-tauri/tauri.conf.json | ConvertFrom-Json).version
           ./scripts/desktop/windows-upgrade-smoke.ps1 -Setup $exes[0].FullName -Version $desktopVersion -ExpectedCliVersion ($env:TAG -replace '^v', '') -Tag $env:TAG
           if ($LASTEXITCODE -ne 0) { throw "windows-upgrade-smoke.ps1 exited $LASTEXITCODE" }
+
+      # Phase 9 slice 3c: on this disposable runner, the deb just built upgrades THIS tag's
+      # nimbus-headless deb (never a newer one on a rebuild of an older tag), stops its running
+      # gateway, keeps the sandbox working, refuses a newer headless package, and removing it cleans
+      # up. The rpm, in a fedora:42 container without the gateway and sandbox steps, proves a plain
+      # install over headless is refused by the file conflict and `dnf swap` upgrades instead.
+      # The staged CLI is this tag's, so the expected CLI version is the tag's. Every package path
+      # is under the workspace, the only directory the container sees. A rebuild of a tag cut
+      # before 3c has no smoke script, so the step is skipped there.
+      - name: Prove the upgrade over a headless install (Linux)
+        if: runner.os == 'Linux' && hashFiles('scripts/desktop/linux-upgrade-smoke.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          CLI_VERSION="${TAG#v}"
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless_*_amd64.deb" --pattern "nimbus-headless-*-x86_64.rpm" --dir dist/smoke-headless
+          bash scripts/desktop/linux-upgrade-smoke.sh fake-headless --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+          DESKTOP_DEB="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/deb/*.deb)"
+          HEADLESS_DEB="$(one dist/smoke-headless/nimbus-headless_*_amd64.deb)"
+          FAKE_DEB="$(one dist/smoke-fake-headless/nimbus-headless_99.0.0_amd64.deb)"
+          bash scripts/ci/run-with-optional-dbus.sh bash scripts/desktop/linux-upgrade-smoke.sh deb --desktop "$DESKTOP_DEB" --headless "$HEADLESS_DEB" --fake-newer "$FAKE_DEB" --version "$VERSION" --cli-version "$CLI_VERSION"
+          DESKTOP_RPM="$(one packages/ui/src-tauri/target/"$TRIPLE"/release/bundle/rpm/*.rpm)"
+          HEADLESS_RPM="$(one dist/smoke-headless/nimbus-headless-*-x86_64.rpm)"
+          FAKE_RPM="$(one dist/smoke-fake-headless/nimbus-headless-99.0.0-x86_64.rpm)"
+          docker run --rm -e GITHUB_ACTIONS=true -e RUNNER_OS=Linux -v "$PWD:/w:ro" -w /w fedora:42 \
+            bash -c 'dnf install -y findutils procps-ng coreutils && exec bash scripts/desktop/linux-upgrade-smoke.sh rpm "$@"' _ \
+            --desktop "$DESKTOP_RPM" --headless "$HEADLESS_RPM" --fake-newer "$FAKE_RPM" --version "$VERSION" --cli-version "$CLI_VERSION"
+
+      # Phase 9 slice 3d: on this disposable runner, the app just built, on its first launch from
+      # /Applications, takes over THIS tag's headless .pkg and install.sh layout (never a newer
+      # one on a rebuild of an older tag); from the disk image it links nothing; the headless
+      # installers refuse to go over it; and it refuses a newer headless install. The staged CLI
+      # is this tag's, so the expected CLI version is the tag's. The smoke copies the app into
+      # /Applications and mounts the disk image read-only: the bundles signed and uploaded below
+      # are untouched. A rebuild of a tag cut before 3d has no smoke script, so the step is
+      # skipped there.
+      - name: Prove the upgrade over a headless install (macOS)
+        if: runner.os == 'macOS' && hashFiles('scripts/desktop/macos-upgrade-smoke.sh') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          case "$ARTIFACT_TARGET" in
+            macos-x64) ARCH=x64 ;;
+            macos-arm64) ARCH=arm64 ;;
+            *) echo "::error::unknown macOS artifact target $ARTIFACT_TARGET"; exit 1 ;;
+          esac
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless-macos-${ARCH}.pkg" --pattern "nimbus-headless-macos-${ARCH}.tar.gz" --dir dist/smoke-headless
+          bash scripts/desktop/macos-upgrade-smoke.sh fake-pkg --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+          bash scripts/desktop/macos-upgrade-smoke.sh run --app "$BUNDLE/macos/Nimbus.app" --dmg "$(one "$BUNDLE"/dmg/*.dmg)" --headless-pkg "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.pkg")" --headless-tar "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.tar.gz")" --headless-version "${TAG#v}" --fake-newer-pkg "$(one dist/smoke-fake-headless/nimbus-headless-fake-99.0.0.pkg)" --version "$VERSION" --cli-version "${TAG#v}"
+
+      # Phase 9 slice 4b-1 (the spec's "confirm unsigned arm64 sidecars are at least ad-hoc signed"):
+      # Apple silicon will not run or load an arm64 Mach-O with no signature at all, so a sidecar or
+      # dylib that lost its signature would fail only on users' machines. On arm64 every Mach-O in the
+      # bundle must verify (rustc's linker and clang sign arm64 output ad hoc; release.yml re-signs the
+      # gateway and CLI). On Intel nothing signs the app binary or the dylibs, and Intel runs unsigned
+      # code, so only the gateway and CLI are held to it there; the rest is logged. The bundle itself
+      # is not sealed until slice 7 (the docs give the Gatekeeper steps for that).
+      - name: Check the Mach-O signatures (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          APP="packages/ui/src-tauri/target/${TRIPLE}/release/bundle/macos/Nimbus.app"
+          bad=0
+          while IFS= read -r -d '' f; do
+            # Captured, not piped into `grep -q`: under pipefail an early grep exit SIGPIPEs `file`.
+            kind="$(file -b "$f")"
+            case "$kind" in *Mach-O*) ;; *) continue ;; esac
+            rel="${f#"$APP"/}"
+            if codesign --verify --strict "$f" 2>/dev/null; then
+              echo "signed:   $rel"
+              continue
+            fi
+            case "$TRIPLE:$rel" in
+              aarch64-*|*:Contents/MacOS/nimbus|*:Contents/MacOS/nimbus-gateway)
+                echo "::error::unsigned Mach-O in the bundle: $rel"
+                bad=1
+                ;;
+              *) echo "unsigned: $rel (Intel runs it; slice 7 signs it)" ;;
+            esac
+          done < <(find "$APP/Contents" -type f -print0)
+          # The bundle's own seal, for the log only: unsealed until slice 7.
+          codesign -dv "$APP" 2>&1 || true
+          exit "$bad"
 
       - name: Sign the Linux bundles (GPG)
         if: runner.os == 'Linux'
@@ -358,8 +491,62 @@ jobs:
           fi
           bash scripts/sign/sign-macos.sh "${dmgs[0]}"
 
+      # Phase 9 slice 4a: the file the installed app's updater downloads, signed with the updater key
+      # (minisign, `tauri signer sign`) and bound to the release's version (the app pins the public
+      # key and sets requireSignedVersion). Signed here, not by `tauri build` (createUpdaterArtifacts),
+      # so the key never reaches the build step's `vite build` and its plugins; after the sign seams,
+      # so slice 7's codesigned .app is what gets tarred. Linux: the .AppImage itself; Windows: the
+      # NSIS -setup.exe itself; macOS: the .app as a .tar.gz whose first path component is
+      # Nimbus.app (the updater strips it, as with the bundler's own tarball). Every leg fails without
+      # the key: a release that publishes desktop artifacts nothing can update from is worse than none.
+      - name: Sign the updater artifact
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          # A dispatch rebuilding a tag cut before slice 4a: its app has no updater, so there is
+          # nothing to sign (and no verify script in its tree).
+          if ! jq -e '.plugins.updater.pubkey | strings' packages/ui/src-tauri/tauri.conf.json >/dev/null; then
+            echo "::notice::$TAG predates the desktop updater; no updater artifact"
+            exit 0
+          fi
+          for name in TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "::error::the release environment has no $name secret (docs/release/desktop-updater-key.md)"
+              exit 1
+            fi
+          done
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          if [ "$VERSION" != "${TAG#v}" ]; then
+            echo "::error::tauri.conf.json is version $VERSION but the tag is $TAG"
+            exit 1
+          fi
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          case "$RUNNER_OS" in
+            Linux) files=("$BUNDLE"/appimage/*.AppImage) ;;
+            Windows) files=("$BUNDLE"/nsis/*-setup.exe) ;;
+            macOS)
+              case "$TRIPLE" in
+                aarch64-*) ARCH=aarch64 ;;
+                *) ARCH=x64 ;;
+              esac
+              out="$BUNDLE/macos/Nimbus_${VERSION}_${ARCH}.app.tar.gz"
+              COPYFILE_DISABLE=1 tar --no-mac-metadata -czf "$out" -C "$BUNDLE/macos" Nimbus.app
+              files=("$out")
+              ;;
+          esac
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::expected one updater artifact under $BUNDLE, found ${#files[@]}"
+            exit 1
+          fi
+          (cd packages/ui && bunx tauri signer sign --app-version "$VERSION" "../../${files[0]}" >/dev/null)
+          bun scripts/desktop/verify-updater-signature.ts --file "${files[0]}" --version "$VERSION"
+
       # Each leg's globs match only its own OS's bundles (plus the .asc signatures on Linux when the
-      # GPG secrets are set); the signing steps above already failed a leg that produced none.
+      # GPG secrets are set, and the updater's .sig); the signing steps above already failed a leg
+      # that produced none.
       - name: Upload the desktop bundles
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -369,6 +556,225 @@ jobs:
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/deb/*.deb*
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/rpm/*.rpm*
             packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/dmg/*.dmg
-            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/nsis/*-setup.exe
+            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/nsis/*-setup.exe*
+            packages/ui/src-tauri/target/${{ matrix.target.triple }}/release/bundle/macos/*.app.tar.gz*
           if-no-files-found: error
           retention-days: 30
+
+  # Phase 9 slice 4b-1: attach the bundles to the release, then the updater manifest LAST. Only when
+  # every leg succeeded (the matrix result is `success` only then): a partial desktop set is never
+  # published, and the release keeps whatever desktop-latest.json it had (release.yml copies the
+  # previous release's forward), so no app is pointed at a file that is not there (owner decision 9).
+  # A failure here leaves build-desktop's artifacts for `gh run rerun --failed`.
+  #
+  # Stable tags only: Tauri rewrites a prerelease version in the rpm's file name (rpm forbids `-` in
+  # Version), and the updater reads only the latest stable release.
+  #
+  # Checks out the WORKFLOW's commit, not the tag: the publish scripts are newer than any tag a
+  # dispatch may name (v12.4.0 predates them). What belongs to the tag (its version, whether its app
+  # has the updater, the key it pins) is read from the tag's own tauri.conf.json.
+  publish-desktop:
+    name: Publish the desktop app on the release
+    needs: [resolve-tag, build-desktop]
+    if: needs.build-desktop.result == 'success' && !contains(needs.resolve-tag.outputs.tag, '-')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The GPG subkey (SHA256SUMS-desktop.asc) and the release-bot App key are secrets of this
+    # environment's repository; the environment's branch policy admits main and v* tags.
+    environment: release
+    # Same-run artifacts need no `actions` permission; the release writes use the bot token.
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ needs.resolve-tag.outputs.tag }}
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout (the workflow's commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Mint release-bot token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: nimbus-agent
+          repositories: Nimbus
+          permission-contents: write
+
+      - name: Download the desktop bundles
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: nimbus-desktop-*
+          path: dist/
+
+      # A tag cut before slice 4a has no updater, so its bundles carry no tarball, no .sig and no
+      # manifest. A draft is refused: nothing here should publish one. The GPG secrets are checked
+      # because sign-linux-gpg.sh skips quietly without them.
+      - name: Check the release and the tag's app
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_SIGNING_SUBKEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GPG_PRIVATE_KEY" ] || [ -z "$GPG_PASSPHRASE" ]; then
+            echo "::error::GPG_SIGNING_SUBKEY and/or GPG_PASSPHRASE are not set; SHA256SUMS-desktop would go out unsigned"
+            exit 1
+          fi
+          draft="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" != "false" ]; then
+            echo "::error::release $TAG is a draft or does not exist"
+            exit 1
+          fi
+          gh api -H "Accept: application/vnd.github.raw" \
+            "repos/$GITHUB_REPOSITORY/contents/packages/ui/src-tauri/tauri.conf.json?ref=$TAG" > tag-tauri.conf.json
+          VERSION="$(jq -er .version tag-tauri.conf.json)"
+          if [ "$VERSION" != "${TAG#v}" ]; then
+            echo "::error::$TAG's tauri.conf.json is version $VERSION"
+            exit 1
+          fi
+          if jq -e '.plugins.updater.pubkey | strings' tag-tauri.conf.json >/dev/null; then
+            echo "updater=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG predates the desktop updater: bundles only, no desktop-latest.json"
+            echo "updater=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Stage under the published names
+        env:
+          UPDATER: ${{ steps.rel.outputs.updater }}
+        run: |
+          set -euo pipefail
+          flags=(--require-asc)
+          if [ "$UPDATER" != "true" ]; then flags+=(--no-updater); fi
+          bun scripts/desktop/desktop-release-assets.ts stage --in dist --out stage --version "${TAG#v}" "${flags[@]}"
+
+      - name: SHA256SUMS-desktop (GPG-signed)
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.GPG_SIGNING_SUBKEY }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          # LC_ALL=C: byte-identical output across runner images and locales, as release.yml.
+          (cd stage && LC_ALL=C sha256sum -- * | LC_ALL=C sort -k2 > ../SHA256SUMS-desktop)
+          mv SHA256SUMS-desktop stage/
+          bash scripts/sign-linux-gpg.sh stage/SHA256SUMS-desktop
+          if [ ! -s stage/SHA256SUMS-desktop.asc ]; then
+            echo "::error::SHA256SUMS-desktop was not signed"
+            exit 1
+          fi
+
+      # --clobber: a re-run replaces the same files. The manifest is not among them yet.
+      - name: Attach the bundles to the release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh release upload "$TAG" stage/* --repo "$GITHUB_REPOSITORY" --clobber
+
+      # Every signature is checked against the key the TAG's app pins and the version before it
+      # enters the manifest, and the manifest goes up only after every file it names is on the release.
+      - name: Publish desktop-latest.json (last)
+        if: steps.rel.outputs.updater == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          bun scripts/desktop/desktop-release-assets.ts manifest --dir stage --version "${TAG#v}" --conf tag-tauri.conf.json --out desktop-latest.json
+          gh release upload "$TAG" desktop-latest.json --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Check the release carries every file
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          MANIFEST: ${{ steps.rel.outputs.updater }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets \
+            --jq '.assets[] | "\(.name) \(.size)"' | sort > published.txt
+          missing=0
+          for f in stage/*; do
+            want="$(basename "$f") $(stat -c %s "$f")"
+            if ! grep -qxF "$want" published.txt; then
+              echo "::error::the release lacks $want"
+              missing=1
+            fi
+          done
+          if [ "$MANIFEST" = "true" ] && ! grep -q '^desktop-latest.json ' published.txt; then
+            echo "::error::the release lacks desktop-latest.json"
+            missing=1
+          fi
+          exit "$missing"
+
+      # Once per release: the marker keeps a re-run from adding it twice.
+      - name: Label the desktop app experimental in the release notes
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          if grep -qF '<!-- nimbus-desktop-experimental -->' notes.md; then
+            echo "already labelled"
+            exit 0
+          fi
+          # The release body is data: it only ever goes through files, never the shell.
+          { cat notes.md; printf '\n\n'; sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md; } > notes-new.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes-new.md
+
+  # A red desktop publish reaches nobody otherwise: the headless release stays green and apps keep
+  # the previous desktop-latest.json. One issue, opened on failure and closed by the next success.
+  desktop-health-alert:
+    name: Report desktop publish failures in an issue
+    needs: [resolve-tag, build-desktop, publish-desktop]
+    if: always() && needs.resolve-tag.result == 'success' && !contains(needs.resolve-tag.outputs.tag, '-')
+    concurrency:
+      group: release-desktop-health-alert
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Open, update or close the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TAG: ${{ needs.resolve-tag.outputs.tag }}
+          BUILD: ${{ needs.build-desktop.result }}
+          PUBLISH: ${{ needs.publish-desktop.result }}
+        run: |
+          set -euo pipefail
+          title="The desktop app is not publishing"
+          existing=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" \
+            --json number,title --jq ".[] | select(.title == \"$title\") | .number" | head -1)
+          if [[ "$PUBLISH" == "success" ]]; then
+            if [[ -n "$existing" ]]; then
+              gh issue close "$existing" --repo "$REPO" --comment "Published ${TAG}: ${RUN_URL}"
+            fi
+          elif [[ -n "$existing" ]]; then
+            gh issue comment "$existing" --repo "$REPO" --body "Still failing at ${TAG} (build ${BUILD}, publish ${PUBLISH}): ${RUN_URL}"
+          else
+            body="The desktop app for ${TAG} did not publish (build **${BUILD}**, publish **${PUBLISH}**): ${RUN_URL}
+
+          The headless release is unaffected. Installed desktop apps keep the previous desktop-latest.json until a desktop publish succeeds. Re-run the failed jobs, or dispatch this workflow with the tag.
+
+          This issue closes itself on the next successful publish."
+            gh issue create --repo "$REPO" --title "$title" --body "$body"
+          fi

@@ -146,6 +146,91 @@ pub fn run_bounded_blocking(
     }
 }
 
+/// How long `run_bounded_output_blocking` waits for its reader once the child is gone.
+const OUTPUT_GRACE: Duration = Duration::from_secs(2);
+
+/// The program a command runs, by file name (`ps`, `pkgutil`, `nimbus`), for error text.
+fn program_label(cmd: &std::process::Command) -> String {
+    let program = std::path::Path::new(cmd.get_program());
+    program
+        .file_name()
+        .unwrap_or(program.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// Waits up to [`OUTPUT_GRACE`] for the reader's bytes. Anything but a complete read is an
+/// `Err`: lost output must never pass for an empty success.
+fn take_output(
+    rx: &std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>,
+    label: &str,
+) -> Result<String, String> {
+    use std::sync::mpsc::RecvTimeoutError;
+    match rx.recv_timeout(OUTPUT_GRACE) {
+        Ok(Ok(bytes)) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+        Ok(Err(e)) => Err(format!("reading the output of {label} failed: {e}")),
+        Err(RecvTimeoutError::Timeout) => Err(format!(
+            "{label} exited but its output stayed open past {} s",
+            OUTPUT_GRACE.as_secs()
+        )),
+        Err(RecvTimeoutError::Disconnected) => Err(format!("the output of {label} was lost")),
+    }
+}
+
+/// Like `run_bounded_blocking`, but returns the child's stdout as well (stdin and stderr are
+/// null). Stdout is drained on its own thread, so a full pipe never blocks the child. A child
+/// past `limit` is killed and reaped and gives `Err`. Once the child is gone the reader is
+/// waited for at most [`OUTPUT_GRACE`]; a failed or unfinished read is an `Err`, never an empty
+/// success. Every error names the program.
+///
+/// Bound: when a grandchild inherited the pipe and keeps it open, the call returns `Err` after
+/// the grace and the detached reader thread stays behind, blocked on that pipe, until the
+/// grandchild closes it. It holds one idle thread and a pipe handle, nothing else.
+pub fn run_bounded_output_blocking(
+    mut cmd: std::process::Command,
+    limit: Duration,
+) -> Result<(bool, String), String> {
+    use std::io::Read;
+    use std::process::Stdio;
+    let label = program_label(&cmd);
+    cmd.stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot run {label}: {e}"))?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    // `stdout` is always piped here; without it `tx` drops and the read is "lost".
+    if let Some(mut out) = child.stdout.take() {
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            let _ = tx.send(out.read_to_end(&mut buf).map(|_| buf));
+        });
+    }
+    let deadline = std::time::Instant::now() + limit;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return Ok((status.success(), take_output(&rx, &label)?)),
+            Ok(None) if std::time::Instant::now() < deadline => std::thread::sleep(BLOCKING_POLL),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = take_output(&rx, &label);
+                return Err(format!(
+                    "{label} did not finish within {} s",
+                    limit.as_secs()
+                ));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = take_output(&rx, &label);
+                return Err(format!("waiting for {label} failed: {e}"));
+            }
+        }
+    }
+}
+
 /// The last non-empty output line, else the exit status.
 pub fn failure_detail(output: &str, status: &str) -> String {
     output

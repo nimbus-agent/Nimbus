@@ -17,3 +17,18 @@ test("the dev build rebuilds the workers before it compiles the gateway", () => 
   expect(gateway).toBeGreaterThan(0);
   expect(workers).toBeLessThan(gateway);
 });
+
+test("on macOS the dev build re-signs both binaries right after compiling them", () => {
+  const src = readFileSync(join(import.meta.dir, "stage-desktop-dev.ts"), "utf8");
+  const body = src.slice(src.indexOf("export function buildDevInputs("));
+  const compileCli = body.indexOf('compile("cli", cliPath);');
+  const resign = body.indexOf("adhocSignCommand(");
+  const vec0 = body.indexOf("copy-vec0-sidecar");
+  expect(compileCli).toBeGreaterThan(0);
+  expect(resign).toBeGreaterThan(compileCli);
+  expect(resign).toBeLessThan(vec0);
+  const block = body.slice(body.lastIndexOf("if (", resign), vec0);
+  expect(block).toContain('platform === "darwin"');
+  expect(block).toContain('adhocSignCommand(gatewayPath, "dev.nimbus.gateway")');
+  expect(block).toContain('adhocSignCommand(cliPath, "dev.nimbus.cli")');
+});

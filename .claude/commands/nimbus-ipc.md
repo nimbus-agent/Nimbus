@@ -230,6 +230,8 @@ Never mutates data. The LAN allowlist admits these reads, but a paired peer cann
 
 ### `updater.*` — Auto-update (Phase 4)
 
+Gateway-side, for headless installs. Not renderer-callable since Phase 9 slice 4a: the desktop app updates itself (gateway and CLI included) through its own `desktop_update_*` Tauri commands, and a desktop gateway defers every update to it.
+
 | Method | Type | Description |
 |---|---|---|
 | `updater.applyUpdate` | request | User-initiated; verifies Ed25519 signature before applying. Refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` (-32000) before any download while no platform installer is wired — today, every platform |
