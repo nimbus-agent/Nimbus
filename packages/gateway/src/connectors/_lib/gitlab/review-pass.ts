@@ -246,7 +246,7 @@ export async function runGitlabReviewPass(
 ): Promise<GitlabReviewPassResult> {
   const now = Date.now();
   const stored = input.storedOpenMrs?.slice();
-  if (!snapshotDue(input.prevReviewsAt, now, input.intervalMs)) {
+  if (!snapshotDue(input.prevReviewsAt, now, input.intervalMs, ctx.forced)) {
     return { reviewsAt: input.prevReviewsAt, openMrs: stored };
   }
   let openMrs = stored;

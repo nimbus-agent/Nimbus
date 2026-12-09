@@ -1,0 +1,59 @@
+import { describe, expect, test } from "bun:test";
+import os from "node:os";
+import pino from "pino";
+import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
+import { ProviderRateLimiter } from "./rate-limiter.ts";
+import { SyncScheduler } from "./scheduler.ts";
+import { buildServiceContext } from "./scheduler-run-context.ts";
+import { unboundSyncCapabilities } from "./sync-capabilities.ts";
+import type { SyncResult, SyncRuntimeContext } from "./types.ts";
+
+async function jiraContext(): Promise<SyncRuntimeContext> {
+  const ctx: SyncRuntimeContext = {
+    ...unboundSyncCapabilities(),
+    db: openMemoryIndexDatabase(),
+    vault: createMemoryVault(),
+    logger: pino({ level: "silent" }),
+    rateLimiter: new ProviderRateLimiter(),
+    sandboxCwd: os.tmpdir(),
+    credentialFor: () => ({ credential: "personal" }),
+    runTeamList: async () => [],
+    depth: "full",
+  };
+  // `jira` is a real manifest id: seed its credential so the run is not skipped as unconfigured.
+  await ctx.vault.set("jira.api_token", "t");
+  return ctx;
+}
+
+describe("the per-run sync context", () => {
+  test("a run that answers forceSync is marked forced; a scheduled run is not", async () => {
+    const seen: Array<boolean | undefined> = [];
+    const sched = new SyncScheduler(await jiraContext());
+    sched.register({
+      serviceId: "jira",
+      defaultIntervalMs: 60_000,
+      initialSyncDepthDays: 30,
+      async sync(ctx): Promise<SyncResult> {
+        seen.push(ctx.forced);
+        return { cursor: "c1", itemsUpserted: 0, itemsDeleted: 0, hasMore: false, durationMs: 0 };
+      },
+    });
+    sched.start();
+    await new Promise((r) => setTimeout(r, 100));
+    await sched.forceSync("jira");
+    sched.stop();
+
+    expect(seen).toEqual([undefined, true]);
+  });
+
+  test("an absent extra is an absent key, never a key holding undefined or false", async () => {
+    const ctx = await jiraContext();
+    const plain = buildServiceContext(ctx, "jira", "full", { forced: false });
+    expect("forced" in plain).toBe(false);
+    expect("historyFloorMs" in plain).toBe(false);
+    const both = buildServiceContext(ctx, "jira", "summary", { forced: true, historyFloorMs: 5 });
+    expect(both.forced).toBe(true);
+    expect(both.historyFloorMs).toBe(5);
+    expect(both.depth).toBe("summary");
+  });
+});

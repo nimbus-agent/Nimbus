@@ -420,7 +420,7 @@
     "packages/gateway/src/statuspage/statuspage-model.ts": 544,
     "packages/gateway/src/sync/scheduler.coverage.test.ts": 1286,
     "packages/gateway/src/sync/scheduler.test.ts": 1752,
-    "packages/gateway/src/sync/scheduler.ts": 1052,
+    "packages/gateway/src/sync/scheduler.ts": 1026,
     "packages/gateway/src/sync/sync-capabilities.test.ts": 506,
     "packages/gateway/src/sync/targeted-fetch.test.ts": 830,
     "packages/gateway/src/telemetry/flush-scheduler.test.ts": 1040,
