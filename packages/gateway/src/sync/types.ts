@@ -79,6 +79,15 @@ export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
    * since it is more recent by construction.
    */
   historyFloorMs?: number;
+  /**
+   * Set by the scheduler on a run that answers an owner's `forceSync` (`nimbus connector sync`,
+   * the `connector.sync` IPC method behind an editor's or the dashboard's Sync now). Work a
+   * connector gates on its own interval and that the owner asking for a sync expects to see —
+   * the forge snapshot searches and review passes (`snapshotDue`'s `forced`) — runs on this run
+   * instead of waiting the interval out; the shared rate budget still bounds it. Absent on
+   * scheduled and continuation runs.
+   */
+  forced?: boolean;
 }
 
 /**
