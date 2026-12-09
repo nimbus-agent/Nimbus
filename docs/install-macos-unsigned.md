@@ -74,7 +74,8 @@ Nimbus is not signed with a Developer ID yet, so macOS can refuse a build the ke
   - from a registry: `nimbus extension remove <id>`, then `nimbus extension install <id>`;
   - from a local folder: `nimbus extension remove <id>`, then `nimbus extension install <original path>`, adding `--publisher-key <path>` if you gave one the first time.
 
-  The same publisher key is accepted again. If the registry now names a different key for that publisher, the install is refused, because nothing this build can read vouches for it; pass `--accept-publisher-key <fingerprint>` only if you trust the change.
+  The same publisher key is accepted again when Nimbus stored it under its fingerprint (current installs). An older install that kept only `extension.publisher_key.<publisher>` records no fingerprint, so the install is refused even if the key did not change: check the fingerprint the refusal prints against the publisher's, then pass `--accept-publisher-key <fingerprint>`. If the registry names a different key and Nimbus can read no key it trusted for that publisher, the install is refused for the same reason; pass the flag only if you trust the change.
+- After reinstalling, `nimbus doctor` may still list a publisher key: an item for the publisher's older key, which no extension can use. Delete each one it names with `nimbus vault delete <key>` (each delete asks for your approval).
 - Keys Nimbus made for itself (policy, share and tool signing, the federation identity, the chat salt, the backup recovery seed) are deleted with a notice at startup, and Nimbus makes a new one when it next needs it (the policy key at that same startup). Teammates must pair with you again, org policies must be signed again, and a backup made before the upgrade needs the recovery phrase you wrote down then.
 - Expect this once per cross-version upgrade until Nimbus ships with a Developer ID signature.
 

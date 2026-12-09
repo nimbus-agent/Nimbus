@@ -39,6 +39,7 @@ const EMPTY: VaultRecoveryDiag = {
   authTargets: [],
   reenterKeys: [],
   reinstallPublishers: [],
+  reinstallKeys: [],
   regenerated: [],
 };
 
@@ -71,6 +72,7 @@ describe("buildVaultRecoveryDiag", () => {
       authTargets: ["github"],
       reenterKeys: ["openai.api_key"],
       reinstallPublishers: ["acme", "beta-pub"],
+      reinstallKeys: ["extension.publisher_key.acme", "extension.publisher_keyfp.ab12cd.beta-pub"],
       regenerated: ["share signing key", "backup recovery phrase"],
     });
   });

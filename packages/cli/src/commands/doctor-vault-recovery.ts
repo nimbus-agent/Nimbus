@@ -32,6 +32,7 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   const reenter = stringList(rec, "reenterKeys");
   const regenerated = stringList(rec, "regenerated");
   const publishers = stringList(rec, "reinstallPublishers");
+  const publisherKeys = stringList(rec, "reinstallKeys");
   console.log(
     `[fail] Vault: ${String(unreadable.length)} saved secret(s) cannot be read by this Nimbus build (a different build stored them).`,
   );
@@ -53,6 +54,13 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
     console.log(
       `${INDENT}Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.`,
     );
+    if (publisherKeys.length > 0) {
+      // A reinstall stores the publisher's current key; an item for an older key stays until deleted.
+      const cmds = publisherKeys.map((key) => `nimbus vault delete ${key}`);
+      console.log(
+        `${INDENT}After reinstalling, delete each publisher key still listed here (an old key no extension can use; each delete asks for approval): ${cmds.join(", ")}`,
+      );
+    }
   }
   return 1;
 }

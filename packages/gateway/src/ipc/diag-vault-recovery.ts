@@ -30,6 +30,12 @@ export interface VaultRecoveryDiag {
   reenterKeys: string[];
   /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
   reinstallPublishers: string[];
+  /**
+   * The unreadable publisher-key items, sorted. A reinstall writes the publisher's CURRENT key, so
+   * an item for an older key stays listed until the owner deletes it (`nimbus vault delete`,
+   * HITL-gated); no installed extension can verify with an unreadable key anyway.
+   */
+  reinstallKeys: string[];
   /** Labels of the gateway-own key groups deleted this run (each replaced when next needed). */
   regenerated: string[];
 }
@@ -56,6 +62,7 @@ export function buildVaultRecoveryDiag(
     authTargets: authTargetsFor(connectors),
     reenterKeys: ownerKeys.filter((key) => connectorsForVaultKeys([key]).length === 0),
     reinstallPublishers: [...publishers].sort(codeUnitCompare),
+    reinstallKeys: [...reinstallKeys].sort(codeUnitCompare),
     regenerated: ledger.regenerated().map((group) => REGENERATE_GROUP_LABEL[group]),
   };
 }

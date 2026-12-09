@@ -87,6 +87,7 @@ describe("diag.snapshot — the Vault recovery ledger is forwarded", () => {
       authTargets: ["github"],
       reenterKeys: [],
       reinstallPublishers: [],
+      reinstallKeys: [],
       regenerated: [],
     });
   });

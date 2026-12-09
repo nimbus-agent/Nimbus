@@ -65,6 +65,7 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
         connectors: ["github"],
         reenterKeys: ["identity.oidc.client_secret", "openai.api_key"],
         reinstallPublishers: ["acme", "beta-pub"],
+        reinstallKeys: ["extension.publisher_key.acme"],
         regenerated: ["policy signing key", "share signing key"],
       },
     });
@@ -76,6 +77,7 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
       "       Deleted, and replaced when next needed: policy signing key, share signing key",
       "       Reinstall the extensions from acme, beta-pub: nimbus extension remove <id>, then nimbus extension install <id> (a local install needs its original path, and --publisher-key if it was given one).",
       "       Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.",
+      "       After reinstalling, delete each publisher key still listed here (an old key no extension can use; each delete asks for approval): nimbus vault delete extension.publisher_key.acme",
     ]);
   });
 
