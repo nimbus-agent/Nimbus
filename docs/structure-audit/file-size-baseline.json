@@ -410,7 +410,7 @@
     "packages/gateway/src/security-invariants/i42-user-mcp-approval.test.ts": 575,
     "packages/gateway/src/security-invariants/i43-extension-spawn.test.ts": 772,
     "packages/gateway/src/security-invariants/i44-registry-verified-chain.test.ts": 1312,
-    "packages/gateway/src/security-invariants/i49-extension-eval.test.ts": 559,
+    "packages/gateway/src/security-invariants/i49-extension-eval.test.ts": 522,
     "packages/gateway/src/security-invariants/i53-model-write-door.test.ts": 1071,
     "packages/gateway/src/security-invariants/i55-standing-rule.test.ts": 752,
     "packages/gateway/src/security-invariants/i57-incident-engine.test.ts": 1064,
