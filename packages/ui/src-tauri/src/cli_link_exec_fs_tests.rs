@@ -288,7 +288,10 @@ fn execute_is_a_no_op_twice() {
         "12.4.0",
         Some("/bin/zsh"),
     );
-    assert!(matches!(plan_cli_link(&f), LinkPlan::UpToDate(_)), "{f:?}");
+    assert!(
+        matches!(plan_cli_link(&f), LinkPlan::UpToDate { .. }),
+        "{f:?}"
+    );
     assert_eq!(f.rc_markers, vec![(".zshrc", true)]);
 }
 

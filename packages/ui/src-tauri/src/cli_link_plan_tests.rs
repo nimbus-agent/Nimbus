@@ -87,29 +87,59 @@ fn not_installed_and_foreign() {
     assert_eq!(plan_cli_link(&f), LinkPlan::LeaveForeign("nimbus-gateway"));
 }
 
+/// `current_links()`'s facts leave `.zshrc` without the marker, so its plan retries it.
+fn up_to_date(cleanup: Cleanup) -> LinkPlan {
+    LinkPlan::UpToDate {
+        cleanup,
+        path_targets: vec![".zshrc"],
+    }
+}
+
+#[test]
+fn up_to_date_retries_an_rc_target_still_missing_the_path_block() {
+    // A PATH append that failed on the link launch is written on a later up-to-date launch.
+    let f = LinkFacts {
+        rc_markers: vec![(".zshrc", true), (".bashrc", false)],
+        ..current_links()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        LinkPlan::UpToDate {
+            cleanup: Cleanup::default(),
+            path_targets: vec![".bashrc"],
+        }
+    );
+    // Every target already marked: nothing is written.
+    let f = LinkFacts {
+        rc_markers: vec![(".zshrc", true)],
+        ..current_links()
+    };
+    assert_eq!(
+        plan_cli_link(&f),
+        LinkPlan::UpToDate {
+            cleanup: Cleanup::default(),
+            path_targets: vec![],
+        }
+    );
+}
+
 #[test]
 fn up_to_date_carries_the_leftover_cleanup() {
     assert_eq!(
         plan_cli_link(&current_links()),
-        LinkPlan::UpToDate(Cleanup::default())
+        up_to_date(Cleanup::default())
     );
     // M1: a stale 99.0.0 receipt beside up-to-date links does not refuse; M2: it is forgotten.
     let f = LinkFacts {
         receipt_version: s("99.0.0"),
         ..current_links()
     };
-    assert_eq!(
-        plan_cli_link(&f),
-        LinkPlan::UpToDate(cleanup(true, false, true))
-    );
+    assert_eq!(plan_cli_link(&f), up_to_date(cleanup(true, false, true)));
     let f = LinkFacts {
         pkg_payload_present: true,
         ..current_links()
     };
-    assert_eq!(
-        plan_cli_link(&f),
-        LinkPlan::UpToDate(cleanup(true, false, false))
-    );
+    assert_eq!(plan_cli_link(&f), up_to_date(cleanup(true, false, false)));
     // Leftover script extras beside up-to-date links cannot be attributed to Nimbus (no
     // ScriptBinary entry is left), so they are never removed, whatever else is cleaned.
     for f in [
@@ -120,7 +150,7 @@ fn up_to_date_carries_the_leftover_cleanup() {
             ..current_links()
         },
     ] {
-        let LinkPlan::UpToDate(c) = plan_cli_link(&f) else {
+        let LinkPlan::UpToDate { cleanup: c, .. } = plan_cli_link(&f) else {
             panic!("expected UpToDate");
         };
         assert!(!c.remove_script_extras);

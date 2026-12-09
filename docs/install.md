@@ -94,9 +94,17 @@ keychain, so sign in again to each connector and re-enter what `nimbus doctor` l
 - A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone, and so are links to a
   newer copy of the app. What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
 
-To uninstall the app: turn **Start Nimbus at login** off in Settings → Startup (or remove Nimbus in System
-Settings → General → Login Items), drag `Nimbus.app` to the Trash, then
-`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway`. Optionally delete the lines from
+To uninstall the app:
+
+1. Turn **Start Nimbus at login** off in Settings → Startup (or remove Nimbus later in System
+   Settings → General → Login Items).
+2. Choose **Quit Nimbus** from the menu bar icon and wait for the app to exit; this also stops its
+   gateway. Closing the window only hides it.
+3. Drag `Nimbus.app` to the Trash.
+4. Remove the two `nimbus` links, but only where they point into the app (a `nimbus` the app left
+   alone is not one): `for f in ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway; do case "$(readlink "$f")" in *.app/Contents/MacOS/*) rm "$f" ;; esac; done`
+
+Optionally delete the lines from
 `# >>> nimbus PATH >>>` to `# <<< nimbus PATH <<<` in `~/.zshrc` (and any bash startup file). Your
 data stays.
 

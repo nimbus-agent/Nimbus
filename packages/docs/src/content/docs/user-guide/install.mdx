@@ -285,9 +285,17 @@ saved in the keychain, so sign in again to each connector and re-enter what
 - A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone.
   What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
 
-To uninstall the app, turn Start Nimbus at login off in Settings → Startup (or remove Nimbus in System
-Settings → General → Login Items), drag `Nimbus.app` to the Trash, then run
-`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway`. Optionally delete the
+To uninstall the app, turn Start Nimbus at login off in Settings → Startup (or
+remove Nimbus in System Settings → General → Login Items), choose **Quit
+Nimbus** from the menu bar icon and wait for the app to exit (closing the window
+only hides it), drag `Nimbus.app` to the Trash, then remove the two links only
+where they point into the app:
+
+```bash
+for f in ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway; do case "$(readlink "$f")" in *.app/Contents/MacOS/*) rm "$f" ;; esac; done
+```
+
+Optionally delete the
 `# >>> nimbus PATH >>>` block from `~/.zshrc`. Your data stays.
 
 #### Moving to the desktop package on Linux

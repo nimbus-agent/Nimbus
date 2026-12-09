@@ -17,7 +17,8 @@ use crate::cli_link::{
     Location,
 };
 use crate::cli_link_exec::{
-    append_log_line, execute, gather_facts, run_cleanup, LinkPaths, LinkSystem, RealSystem,
+    append_log_line, execute, gather_facts, run_cleanup, write_path_blocks, LinkPaths, LinkSystem,
+    RealSystem,
 };
 
 /// The step's log, in the app's log dir (R-LOG).
@@ -119,7 +120,7 @@ pub fn plan_line(plan: &LinkPlan, paths: &LinkPaths, app_version: &str) -> Optio
             loc.log_name(),
             paths.bundle.display()
         ),
-        LinkPlan::UpToDate(_) => "cli-link: up to date".to_string(),
+        LinkPlan::UpToDate { .. } => "cli-link: up to date".to_string(),
         LinkPlan::LeaveForeign(name) => format!(
             "cli-link: left {} alone: not a Nimbus install file",
             paths.local_bin.join(name).display()
@@ -170,8 +171,12 @@ pub fn evaluate(
             }
             Some(result)
         }
-        LinkPlan::UpToDate(cleanup) => {
+        LinkPlan::UpToDate {
+            cleanup,
+            path_targets,
+        } => {
             run_cleanup(sys, paths, cleanup);
+            write_path_blocks(sys, paths, path_targets);
             None
         }
         _ => None,

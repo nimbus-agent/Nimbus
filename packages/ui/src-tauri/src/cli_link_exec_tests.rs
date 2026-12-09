@@ -176,7 +176,42 @@ fn stop_rereads_ps_before_signalling_after_a_failed_window_end() {
     let sys = FakeSystem::with_ps(q);
     assert_eq!(stop_headless(&sys, &exes), Ok(()));
     assert_eq!(sys.signals(), vec![(PID, Sig::Term)]);
-    assert_eq!(sys.ps_calls.get(), 13);
+    assert_eq!(sys.ps_calls.get(), 14); // and the final scan for a newly started gateway
+}
+
+/// A gateway started (a concurrent `nimbus start`) while the snapshot's pid stopped is not in
+/// the snapshot: the step fails rather than move the links under it, and never kills it.
+#[test]
+fn stop_fails_when_a_new_gateway_starts_during_the_stop() {
+    let t = TempDir::new("stop-restarted");
+    let (_, exes) = exes(&t);
+    let replacement = ps_line(PID - 1, &exes[0]);
+    let sys = FakeSystem::new(&[matching(&exes[0]), replacement]);
+    let err = stop_headless(&sys, &exes).expect_err("a new gateway runs");
+    assert!(err.contains(&format!("pid [{}]", PID - 1)), "{err}");
+    assert!(sys.signals().is_empty(), "{:?}", sys.signals());
+    assert!(!sys.logged("Stopped "));
+}
+
+/// `nimbus stop` signals gateway.json's pid; when that pid is not one of the listed headless
+/// gateways (or there is none), it is not run, and only the filtered signals stop them.
+#[test]
+fn stop_runs_nimbus_stop_only_for_a_listed_recorded_pid() {
+    let t = TempDir::new("stop-recorded");
+    let (_, exes) = exes(&t);
+    for (recorded, needle) in [
+        (Some(PID - 7), "gateway.json names pid"),
+        (None, "no gateway.json pid"),
+    ] {
+        let mut q = oks(11, &matching(&exes[0])); // snapshot + the 10 polls after the skip
+        q.push(Ok(String::new())); // gone after TERM
+        let mut sys = FakeSystem::with_ps(q);
+        sys.recorded_pid = recorded;
+        let _ = stop_headless(&sys, &exes);
+        assert_eq!(sys.stops.get(), 0, "{recorded:?}");
+        assert!(sys.logged(needle), "{:?}", sys.logs.borrow());
+        assert_eq!(sys.signals().first(), Some(&(PID, Sig::Term)));
+    }
 }
 
 #[test]
@@ -253,6 +288,9 @@ fn stop_fails_closed_when_ps_cannot_run() {
         fn bundled_stop(&self) -> Result<(), String> {
             self.0.bundled_stop()
         }
+        fn recorded_gateway_pid(&self) -> Option<u32> {
+            self.0.recorded_gateway_pid()
+        }
         fn processes(&self) -> Result<String, String> {
             Err("no ps".to_string())
         }
@@ -312,6 +350,31 @@ fn real_signal_to_an_impossible_pid_is_ok() {
         log_file: None,
     };
     assert_eq!(sys.signal(PID, Sig::Term), Ok(()));
+}
+
+#[test]
+fn receipt_probe_keeps_a_failed_run_apart_from_an_absent_receipt() {
+    use super::real::{receipt_probe, ReceiptProbe};
+    assert_eq!(
+        receipt_probe(Ok((
+            true,
+            "package-id: dev.nimbus.headless\nversion: 12.3.0\n".into()
+        ))),
+        ReceiptProbe::Present(Some("12.3.0".into()))
+    );
+    // A receipt whose version does not parse is still a receipt (it is forgotten).
+    assert_eq!(
+        receipt_probe(Ok((true, "package-id: dev.nimbus.headless\n".into()))),
+        ReceiptProbe::Present(None)
+    );
+    assert_eq!(
+        receipt_probe(Ok((false, String::new()))),
+        ReceiptProbe::Absent
+    );
+    assert_eq!(
+        receipt_probe(Err("timed out".into())),
+        ReceiptProbe::Unknown("timed out".into())
+    );
 }
 
 /// F2: the ESRCH mapping as a pure function; no signal is sent.

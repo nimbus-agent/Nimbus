@@ -11,6 +11,25 @@ fn refusal_text_is_exact() {
 }
 
 #[test]
+fn state_file_pid_reads_only_a_real_pid() {
+    assert_eq!(
+        state_file_pid(r#"{"pid":4242,"socketPath":"/tmp/n.sock"}"#),
+        Some(4242)
+    );
+    for text in [
+        r#"{"pid":0}"#,
+        r#"{"pid":-1}"#,
+        r#"{"pid":1.5}"#,
+        r#"{"pid":"4242"}"#,
+        r#"{"pid":99999999999}"#,
+        r#"{"socketPath":"/tmp/n.sock"}"#,
+        "not json",
+    ] {
+        assert_eq!(state_file_pid(text), None, "{text}");
+    }
+}
+
+#[test]
 fn pkg_and_cli_versions_parse() {
     assert_eq!(
         parse_pkg_info_version("package-id: dev.nimbus.headless\nversion: 12.3.0\nvolume: /\n"),

@@ -82,8 +82,18 @@ pub fn stop_headless(sys: &dyn LinkSystem, exes: &[PathBuf]) -> Result<(), Strin
     if found.is_empty() {
         return Ok(());
     }
-    if let Err(e) = sys.bundled_stop() {
-        sys.log(&format!("cli-link: nimbus stop failed: {e}"));
+    // `nimbus stop` signals gateway.json's pid, which may be a gateway outside `exes` (a
+    // `nimbus start` that replaced an unreachable one); then only the filtered signals run.
+    match sys.recorded_gateway_pid() {
+        Some(pid) if found.iter().any(|(p, _)| *p == pid) => {
+            if let Err(e) = sys.bundled_stop() {
+                sys.log(&format!("cli-link: nimbus stop failed: {e}"));
+            }
+        }
+        Some(pid) => sys.log(&format!(
+            "cli-link: nimbus stop skipped: gateway.json names pid {pid}, not a headless gateway"
+        )),
+        None => sys.log("cli-link: nimbus stop skipped: no gateway.json pid"),
     }
     let mut left = poll(sys, &found, exes, POLLS_AFTER_STOP);
     let mut termed: Vec<u32> = Vec::new();
@@ -114,6 +124,18 @@ pub fn stop_headless(sys: &dyn LinkSystem, exes: &[PathBuf]) -> Result<(), Strin
         let pids: Vec<u32> = left.iter().map(|(pid, _)| *pid).collect();
         return Err(format!(
             "the headless gateway is still running (pid {pids:?}) after SIGKILL"
+        ));
+    }
+    // A gateway started while the snapshot's pids were stopping (a concurrent `nimbus start`)
+    // is not in the snapshot; the links must not move under it. Fail, and the next launch
+    // stops it from the start (TERM before KILL).
+    let ps = sys
+        .processes()
+        .map_err(|e| format!("cannot list processes: {e}"))?;
+    let started: Vec<u32> = gateway_pids(&ps, exes).iter().map(|(p, _)| *p).collect();
+    if !started.is_empty() {
+        return Err(format!(
+            "a headless gateway started while the others stopped (pid {started:?})"
         ));
     }
     for exe in exes {

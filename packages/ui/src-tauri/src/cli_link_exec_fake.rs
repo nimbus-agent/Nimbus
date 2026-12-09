@@ -39,6 +39,8 @@ pub struct FakeSystem {
     pub ps_calls: Cell<u32>,
     pub stop_result: Result<(), String>,
     pub stops: Cell<u32>,
+    /// `gateway.json`'s pid; [`PID`] by default, the pid the stop tests run.
+    pub recorded_pid: Option<u32>,
     /// `signal` returns `Err` for this signal.
     pub failing_signal: Option<Sig>,
     pub signals: RefCell<Vec<(u32, Sig)>>,
@@ -64,6 +66,7 @@ impl FakeSystem {
             ps_calls: Cell::new(0),
             stop_result: Ok(()),
             stops: Cell::new(0),
+            recorded_pid: Some(PID),
             failing_signal: None,
             signals: RefCell::new(Vec::new()),
             sleeps: Cell::new(0),
@@ -89,6 +92,10 @@ impl LinkSystem for FakeSystem {
     fn bundled_stop(&self) -> Result<(), String> {
         self.stops.set(self.stops.get() + 1);
         self.stop_result.clone()
+    }
+
+    fn recorded_gateway_pid(&self) -> Option<u32> {
+        self.recorded_pid
     }
 
     fn processes(&self) -> Result<String, String> {

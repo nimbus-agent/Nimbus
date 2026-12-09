@@ -44,8 +44,11 @@ pub enum Sig {
 
 /// Every side effect outside the file system under [`LinkPaths`].
 pub trait LinkSystem {
-    /// The bundled `nimbus stop`, bounded.
+    /// The bundled `nimbus stop`, bounded. It signals `gateway.json`'s pid, so it runs only
+    /// when that pid is one of the headless gateways being stopped.
     fn bundled_stop(&self) -> Result<(), String>;
+    /// The pid the data folder's `gateway.json` records, if it is readable.
+    fn recorded_gateway_pid(&self) -> Option<u32>;
     /// The raw stdout of `ps -axww -o pid=,comm=`.
     fn processes(&self) -> Result<String, String>;
     /// Sends `sig` to `pid`; a process that already exited is `Ok`.

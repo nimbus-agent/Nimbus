@@ -10,7 +10,8 @@ use std::time::Duration;
 
 use super::{LinkSystem, Sig};
 use crate::cli_link::{
-    newest_version, parse_cli_version, parse_pkg_info_version, utc_timestamp, PKG_RECEIPT_ID,
+    newest_version, parse_cli_version, parse_pkg_info_version, state_file_pid, utc_timestamp,
+    PKG_RECEIPT_ID,
 };
 use crate::sidecar::{cli_std_command, BundledPaths, CliVerb};
 use crate::supervisor_cli::{run_bounded_blocking, run_bounded_output_blocking};
@@ -45,19 +46,41 @@ impl RealSystem {
         cmd
     }
 
-    /// The receipt's version on `volume`; a missing receipt is `None`, and so is a `pkgutil` that
-    /// could not run or finish, which is logged (the step goes on: an unknown version).
-    fn receipt_on(&self, volume: Option<&Path>) -> Option<String> {
+    /// The receipt on `volume`. A `pkgutil` that could not run or finish is `Unknown` and
+    /// logged: never read as an absent receipt.
+    fn receipt_on(&self, volume: Option<&Path>) -> ReceiptProbe {
         let cmd = Self::pkgutil(volume, &["--pkg-info", PKG_RECEIPT_ID]);
-        match run_bounded_output_blocking(cmd, PROBE_LIMIT) {
-            Ok((true, out)) => parse_pkg_info_version(&out),
-            Ok((false, _)) => None,
-            Err(e) => {
-                let on = volume.map_or_else(|| "/".to_string(), |v| v.display().to_string());
-                self.log(&format!("cli-link: receipt on {on} unknown: {e}"));
-                None
-            }
+        let probe = receipt_probe(run_bounded_output_blocking(cmd, PROBE_LIMIT));
+        if let ReceiptProbe::Unknown(e) = &probe {
+            self.log(&format!(
+                "cli-link: receipt on {} unknown: {e}",
+                volume_name(volume)
+            ));
         }
+        probe
+    }
+}
+
+fn volume_name(volume: Option<&Path>) -> String {
+    volume.map_or_else(|| "/".to_string(), |v| v.display().to_string())
+}
+
+/// What one `pkgutil --pkg-info` run says about the receipt on a volume.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ReceiptProbe {
+    /// `pkgutil` ran and found no receipt (it exits non-zero).
+    Absent,
+    /// A receipt, with its `version:` when that parses.
+    Present(Option<String>),
+    /// `pkgutil` could not run or finish: whether a receipt is there is not known.
+    Unknown(String),
+}
+
+pub(crate) fn receipt_probe(run: Result<(bool, String), String>) -> ReceiptProbe {
+    match run {
+        Ok((true, out)) => ReceiptProbe::Present(parse_pkg_info_version(&out)),
+        Ok((false, _)) => ReceiptProbe::Absent,
+        Err(e) => ReceiptProbe::Unknown(e),
     }
 }
 
@@ -67,6 +90,14 @@ impl LinkSystem for RealSystem {
             true => Ok(()),
             false => Err("nimbus stop exited unsuccessfully".to_string()),
         }
+    }
+
+    fn recorded_gateway_pid(&self) -> Option<u32> {
+        // The CLI's macOS data folder (`packages/cli/src/paths.ts`).
+        let file = self
+            .home
+            .join("Library/Application Support/Nimbus/gateway.json");
+        state_file_pid(&std::fs::read_to_string(file).ok()?)
     }
 
     fn processes(&self) -> Result<String, String> {
@@ -116,19 +147,28 @@ impl LinkSystem for RealSystem {
     }
 
     fn receipt_version(&self) -> Option<String> {
-        let [a, b] = self.volumes().map(|v| self.receipt_on(v));
+        let [a, b] = self.volumes().map(|v| match self.receipt_on(v) {
+            ReceiptProbe::Present(version) => version,
+            ReceiptProbe::Absent | ReceiptProbe::Unknown(_) => None,
+        });
         newest_version(a.as_deref(), b.as_deref())
     }
 
     fn forget_receipt(&self) -> Result<(), String> {
         let mut failed = Vec::new();
         for volume in self.volumes() {
-            if self.receipt_on(volume).is_none() {
-                continue;
+            match self.receipt_on(volume) {
+                ReceiptProbe::Absent => continue,
+                // Not known to be gone, so not reported as forgotten (a probe that timed out).
+                ReceiptProbe::Unknown(_) => {
+                    failed.push(format!("{} (receipt unknown)", volume_name(volume)));
+                    continue;
+                }
+                ReceiptProbe::Present(_) => {}
             }
             let cmd = Self::pkgutil(volume, &["--forget", PKG_RECEIPT_ID]);
             if run_bounded_output_blocking(cmd, PROBE_LIMIT).map(|(ok, _)| ok) != Ok(true) {
-                failed.push(volume.map_or_else(|| "/".to_string(), |v| v.display().to_string()));
+                failed.push(volume_name(volume));
             }
         }
         if failed.is_empty() {

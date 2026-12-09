@@ -116,7 +116,7 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] **A newer headless is refused.** With a headless install newer than the app, opening the app shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; the headless files, its receipt and its running gateway are untouched.
 - [ ] **The headless installers refuse.** With the app installed, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …", and the `.pkg` fails in Installer (the message is in `/var/log/install.log`); the links are unchanged.
 - [ ] **Two copies.** With the installed app linked, open an older copy left in Downloads: it asks to be moved and the links stay on the installed app. Open an older copy from `~/Applications`: the log says `left the links to the newer …`.
-- [ ] **Removal.** Turn Start Nimbus at login off (Settings → Startup), drag the app to the Trash, `rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway`, delete the PATH block: `nimbus` is gone in a new Terminal, and `~/Library/Application Support/Nimbus` is still there.
+- [ ] **Removal.** Turn Start Nimbus at login off (Settings → Startup), choose **Quit Nimbus** in the menu bar and check that no `nimbus-gateway` runs (`pgrep -fl nimbus-gateway`), drag the app to the Trash, run `docs/install.md`'s link-removal loop (with a foreign `~/.local/bin/nimbus` present, it stays), delete the PATH block: `nimbus` is gone in a new Terminal, and `~/Library/Application Support/Nimbus` is still there.
 
 ### 1.6 IPC method allowlist
 

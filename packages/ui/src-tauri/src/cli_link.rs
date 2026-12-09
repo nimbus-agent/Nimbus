@@ -275,8 +275,13 @@ pub struct LinkSteps {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LinkPlan {
     NotInstalled(Location),
-    /// The links are this bundle's; the leftovers of an interrupted run are still cleaned (M2).
-    UpToDate(Cleanup),
+    /// The links are this bundle's; the leftovers of an interrupted run are still cleaned (M2),
+    /// and an rc target that still lacks the PATH block (an append that failed on the link
+    /// launch) is written again.
+    UpToDate {
+        cleanup: Cleanup,
+        path_targets: Vec<&'static str>,
+    },
     /// Names the foreign entry (`nimbus` or `nimbus-gateway`).
     LeaveForeign(&'static str),
     LeaveNewerApp {
@@ -307,11 +312,20 @@ pub fn plan_cli_link(f: &LinkFacts) -> LinkPlan {
         remove_script_extras: script,
         forget_receipt: receipt,
     };
+    let path_targets: Vec<&'static str> = f
+        .rc_markers
+        .iter()
+        .filter(|(_, marked)| !marked)
+        .map(|(name, _)| *name)
+        .collect();
     if entries
         .iter()
         .all(|(_, e)| live_link(e).is_some_and(|(b, _)| *b == f.current_bundle))
     {
-        return LinkPlan::UpToDate(cleanup);
+        return LinkPlan::UpToDate {
+            cleanup,
+            path_targets,
+        };
     }
     if let Some((bundle, version)) = newest_other_app(&entries, f) {
         return LinkPlan::LeaveNewerApp {
@@ -333,12 +347,7 @@ pub fn plan_cli_link(f: &LinkFacts) -> LinkPlan {
     LinkPlan::Link(LinkSteps {
         stop_headless: pkg || script || receipt || f.pkg_payload_present,
         cleanup,
-        path_targets: f
-            .rc_markers
-            .iter()
-            .filter(|(_, marked)| !marked)
-            .map(|(name, _)| *name)
-            .collect(),
+        path_targets,
     })
 }
 

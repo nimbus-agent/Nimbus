@@ -25,6 +25,9 @@ impl LinkSystem for LogOnly {
     fn bundled_stop(&self) -> Result<(), String> {
         panic!("bundled_stop must not run")
     }
+    fn recorded_gateway_pid(&self) -> Option<u32> {
+        panic!("gateway.json must not be read")
+    }
     fn processes(&self) -> Result<String, String> {
         panic!("ps must not run")
     }
@@ -112,7 +115,13 @@ fn outcome_for_every_other_plan_proceeds_with_the_login_item() {
     let failed: Result<(), String> = Err("cannot create".to_string());
     let ok: Result<(), String> = Ok(());
     let cases = [
-        (LinkPlan::UpToDate(Cleanup::default()), None),
+        (
+            LinkPlan::UpToDate {
+                cleanup: Cleanup::default(),
+                path_targets: vec![],
+            },
+            None,
+        ),
         (LinkPlan::LeaveForeign("nimbus"), None),
         (newer_app(), None),
         (LinkPlan::Link(steps()), Some(&ok)),
@@ -166,7 +175,10 @@ fn prompt_for_a_refusal_is_the_refusal_text() {
 fn prompt_for_anything_else_is_none() {
     for plan in [
         LinkPlan::NotInstalled(Location::NotABundle),
-        LinkPlan::UpToDate(Cleanup::default()),
+        LinkPlan::UpToDate {
+            cleanup: Cleanup::default(),
+            path_targets: vec![],
+        },
         LinkPlan::LeaveForeign("nimbus"),
         newer_app(),
         LinkPlan::Link(steps()),
@@ -188,7 +200,10 @@ fn plan_line_is_the_logged_text_for_each_plan() {
         Some("cli-link: not installed (disk-image): /Volumes/Nimbus/Nimbus.app".to_string())
     );
     assert_eq!(
-        line(&LinkPlan::UpToDate(Cleanup::default())),
+        line(&LinkPlan::UpToDate {
+            cleanup: Cleanup::default(),
+            path_targets: vec![],
+        }),
         Some("cli-link: up to date".to_string())
     );
     assert_eq!(
@@ -313,77 +328,6 @@ fn evaluate_logs_a_failed_link() {
     );
 }
 
-/// A fake installed bundle with `Contents/MacOS/{nimbus,nimbus-gateway}` and our plist,
-/// returned canonical (as the app canonicalizes its own path).
-#[cfg(unix)]
-fn fake_bundle(home: &Path) -> PathBuf {
-    let bundle = home.join("Applications").join("Nimbus.app");
-    let macos = bundle.join("Contents").join("MacOS");
-    std::fs::create_dir_all(&macos).expect("io");
-    for name in ["nimbus", "nimbus-gateway"] {
-        std::fs::write(macos.join(name), b"bin").expect("io");
-    }
-    let plist = format!(
-        "<plist><dict><key>CFBundleIdentifier</key><string>{}</string><key>CFBundleShortVersionString</key><string>12.3.0</string></dict></plist>",
-        crate::cli_link::APP_BUNDLE_ID
-    );
-    std::fs::write(bundle.join("Contents").join("Info.plist"), plist).expect("io");
-    std::fs::canonicalize(&bundle).expect("io")
-}
-
-#[cfg(unix)]
-#[test]
-fn evaluate_links_a_clean_home() {
-    let t = TempDir::new("fl-link");
-    let sys = LogOnly::default();
-    let home = std::fs::canonicalize(&t.0).expect("io");
-    let paths = LinkPaths::new(&home, &fake_bundle(&home));
-    let ev = evaluate(
-        &sys,
-        &paths,
-        Location::Installed,
-        "12.3.0",
-        Some("/bin/zsh"),
-    );
-    assert_eq!(ev.executed, Some(Ok(())));
-    let target = std::fs::read_link(paths.local_bin.join("nimbus")).expect("io");
-    assert_eq!(target, paths.bundle.join("Contents/MacOS/nimbus"));
-    assert!(
-        sys.logs()
-            .iter()
-            .any(|l| l.starts_with("cli-link: linked ")),
-        "{:?}",
-        sys.logs()
-    );
-}
-
-#[cfg(unix)]
-#[test]
-fn evaluate_up_to_date_still_runs_the_cleanup() {
-    let t = TempDir::new("fl-uptodate");
-    let sys = LogOnly::default();
-    let home = std::fs::canonicalize(&t.0).expect("io");
-    let paths = LinkPaths::new(&home, &fake_bundle(&home));
-    std::fs::create_dir_all(&paths.local_bin).expect("io");
-    for name in ["nimbus", "nimbus-gateway"] {
-        let target = paths.bundle.join("Contents").join("MacOS").join(name);
-        std::os::unix::fs::symlink(target, paths.local_bin.join(name)).expect("io");
-    }
-    let leftover = paths.pkg_root.join("bin").join("nimbus");
-    std::fs::create_dir_all(leftover.parent().expect("parent")).expect("io");
-    std::fs::write(&leftover, b"old").expect("io");
-    let ev = evaluate(&sys, &paths, Location::Installed, "12.3.0", None);
-    assert!(matches!(ev.plan, LinkPlan::UpToDate(_)), "{:?}", ev.plan);
-    assert_eq!(ev.executed, None);
-    assert!(!leftover.exists());
-    let logs = sys.logs();
-    assert_eq!(logs[0], "cli-link: up to date");
-    assert!(
-        logs.contains(&format!("cli-link: removed {}", leftover.display())),
-        "{logs:?}"
-    );
-}
-
 fn evaluated(plan: LinkPlan) -> Evaluated {
     Evaluated {
         plan,
@@ -461,3 +405,7 @@ fn fallback_records_its_line_in_the_log_file() {
         PROCEED_NO_LOGIN
     );
 }
+
+#[cfg(unix)]
+#[path = "first_launch_fs_tests.rs"]
+mod fs;

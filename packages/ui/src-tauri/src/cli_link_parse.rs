@@ -44,6 +44,14 @@ pub fn parse_pkg_info_version(stdout: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// The `pid` a gateway recorded in `gateway.json` (the CLI's `readGatewayState` shape): a
+/// positive integer that fits a pid, else `None`.
+pub fn state_file_pid(text: &str) -> Option<u32> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let pid = v.get("pid")?.as_u64()?;
+    u32::try_from(pid).ok().filter(|p| *p > 0)
+}
+
 fn is_ident_chars(s: &str) -> bool {
     !s.is_empty()
         && s.bytes()
