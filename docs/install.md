@@ -41,6 +41,14 @@ For an `install.sh` install, run `nimbus stop` and re-run `install.sh` from the 
 changing nothing, while a gateway is running from its directory. See [Direct downloads](#direct-downloads)
 for the AppImage and for a copy kept anywhere else.
 
+The **desktop app** (experimental: unsigned until the last step of Phase 9, so your OS warns before
+the first launch) is published with each release as `nimbus-desktop-windows-x64-setup.exe`,
+`nimbus-desktop-macos-{arm64,x64}.dmg`, `nimbus-desktop-linux-x86_64.AppImage`,
+`nimbus-desktop_<v>_amd64.deb` and `nimbus-desktop-<v>-x86_64.rpm`, checksummed in a GPG-signed
+`SHA256SUMS-desktop`. How to get past SmartScreen and Gatekeeper:
+<https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>. The sections below say what
+installing it over a headless install does.
+
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
 RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop
 package: `sudo dnf remove nimbus` / `sudo apt remove nimbus`).
@@ -72,8 +80,8 @@ install stops and shows the error, and the uninstaller asks
 
 ### macOS: moving to the desktop app
 
-**Available once the desktop `.dmg` is published with a release** (it is built and tested today,
-but not yet attached to the release). Drag `Nimbus.app` into your Applications folder with Finder
+Download `nimbus-desktop-macos-arm64.dmg` (Apple silicon) or `nimbus-desktop-macos-x64.dmg`
+(Intel) from the release; the first launch needs the Gatekeeper steps linked above. Drag `Nimbus.app` into your Applications folder with Finder
 and open it from there. On its first launch from `/Applications` or `~/Applications` it replaces a
 `.pkg` or `install.sh` install: it stops the running headless gateway, points
 `~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` at the app, removes the headless files and
@@ -110,17 +118,17 @@ data stays.
 
 ### Linux: moving to the desktop package
 
-**Available once the desktop `.deb` and `.rpm` are published with a release** (they are built and
-tested today, but not yet attached to the release or the apt/yum repositories). The desktop package
+Download `nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm` from the release (they
+are not in the apt/yum repositories yet). The desktop package
 is named `nimbus`; it owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same
 paths as `nimbus-headless`, so only one of the two can be installed.
 
-- **Debian / Ubuntu:** `sudo apt install ./Nimbus_<v>_amd64.deb` is the upgrade. apt asks before it
+- **Debian / Ubuntu:** `sudo apt install ./nimbus-desktop_<v>_amd64.deb` is the upgrade. apt asks before it
   removes `nimbus-headless`, then the package stops a running headless gateway (SIGTERM, then
   SIGKILL after 10 s) and puts the AppArmor profile for bubblewrap back, so sandboxing keeps
   working on Ubuntu 24.04.
-- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./Nimbus-<v>-1.x86_64.rpm` is the upgrade. A
-  plain `sudo dnf install ./Nimbus-<v>-1.x86_64.rpm` is refused while `nimbus-headless` is
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm` is the upgrade. A
+  plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is refused while `nimbus-headless` is
   installed (both packages own `/usr/local/bin/nimbus`), and nothing changes.
 
 Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. If
@@ -140,8 +148,8 @@ directory); remove it with `rm ~/.config/autostart/Nimbus.desktop`.
 
 ### Linux: moving to the desktop AppImage
 
-**Available once the desktop `.AppImage` is published with a release** (it is built and tested
-today, but not yet attached to the release). Keep the AppImage where you like and open it. Every
+Download `nimbus-desktop-linux-x86_64.AppImage` from the release and make it executable. Keep the
+AppImage where you like and open it. Every
 time it starts, it makes `~/.local/bin/nimbus` a small script that runs the AppImage's own CLI
 (`<AppImage> --cli`), and it replaces an `install.sh` install: it stops the running headless
 gateway, removes `install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` from

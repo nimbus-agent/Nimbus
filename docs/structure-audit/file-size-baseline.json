@@ -502,7 +502,6 @@
     "scripts/package-linux-installers.ts": 543,
     "scripts/release/check-secret-health.test.ts": 863,
     "scripts/release/check-secret-health.ts": 772,
-    "scripts/release/credential-registry.ts": 509,
     "scripts/release/linux-repo-config.test.ts": 690,
     "scripts/release/signed-commit.test.ts": 688,
     "scripts/release/signed-commit.ts": 814,

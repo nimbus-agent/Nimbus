@@ -240,6 +240,12 @@ describe("tauri.linux.conf.json declares the generated files", () => {
     expect(rpm["preInstallScript"]).toBe("binaries/linux/rpm-pre");
   });
 
+  // Phase 9 slice 4b-1 (3c's R6): Tauri's default rpm payload is gzip 6. zstd 19 keeps the desktop rpm
+  // small on the release and in the dnf repo; tauri-utils reads it as `{ type, level }`.
+  test("the rpm payload is zstd 19", () => {
+    expect(rpm["compression"]).toEqual({ type: "zstd", level: 19 });
+  });
+
   test("each package installs its own channel marker, and resources carries none", () => {
     const resources = obj(bundle["resources"], "bundle.resources");
     expect(resources).toEqual({ "binaries/vec0.so": "vec0.so" });

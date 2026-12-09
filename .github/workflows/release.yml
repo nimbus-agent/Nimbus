@@ -827,6 +827,20 @@ jobs:
           STAGE_DIR: dist/stage
         run: bun scripts/release/verify-release-assets.ts
 
+      # Phase 9 slice 4b-1: the desktop app checks releases/latest/download/desktop-latest.json, and
+      # this release became "latest" a step ago with no desktop manifest (release-desktop.yml adds it
+      # about an hour later, or never if a desktop leg fails). Copy the previous release's in, so
+      # every app's check keeps answering "no newer version" instead of failing; publish-desktop then
+      # replaces it. After the SHA256SUMS and the asset check, so neither lists it. Never fails the
+      # headless release (owner decision 9), and never replaces a manifest already there.
+      - name: Carry the previous desktop-latest.json forward
+        if: ${{ !contains(github.ref_name, '-') }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ github.ref_name }}
+        run: bun scripts/release/carry-desktop-manifest.ts --tag "$TAG"
+
   update-manifest:
     name: Publish updater manifest
     needs: publish-release

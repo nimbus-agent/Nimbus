@@ -11,7 +11,7 @@ import { REPO_ROOT } from "../structure-audit/lib.ts";
 
 /**
  * `release-desktop.yml` builds the unsigned desktop app on the four release targets from the
- * Release run's own gateway and CLI, and uploads workflow artifacts only (Phase 9 slice 1). These
+ * Release run's own gateway and CLI, and uploads them as workflow artifacts (Phase 9 slice 1). These
  * checks pin the parts a typo would break silently: the artifact names it downloads, the runners it
  * builds on, the tag it checks out, and the order stage → build.
  */
@@ -294,10 +294,8 @@ describe("release-desktop.yml", () => {
     expect(desktop.text).toContain("A dispatch works only for tags whose tree has `desktop:stage`");
   });
 
-  test("uploads workflow artifacts only, never a release asset", () => {
-    expect(desktop.text).not.toContain("gh release upload");
-    expect(desktop.text).not.toContain("action-gh-release");
-    expect(Object.keys(desktop.doc.jobs).some((n) => n.includes("publish"))).toBe(false);
+  // Slice 4b-1: publish-desktop attaches them to the release (release-desktop-publish.test.ts).
+  test("build-desktop uploads its bundles as workflow artifacts, read-only", () => {
     const upload = steps(desktop.doc, BUILD).find(
       (s) => s.uses?.startsWith("actions/upload-artifact@") === true,
     );
@@ -473,6 +471,8 @@ describe("release-desktop.yml, macOS upgrade smoke (Phase 9 slice 3d)", () => {
     const linux = all.findIndex((s) => s.run?.includes("scripts/desktop/linux-upgrade-smoke.sh"));
     expect(linux).toBe(windows + 1);
     expect(at).toBe(linux + 1);
-    expect(all[at + 1]?.name).toBe("Sign the Linux bundles (GPG)");
+    // Slice 4b-1's Mach-O signature check sits between the macOS smoke and the sign seams.
+    expect(all[at + 1]?.name).toBe("Check the Mach-O signatures (macOS)");
+    expect(all[at + 2]?.name).toBe("Sign the Linux bundles (GPG)");
   });
 });

@@ -197,13 +197,19 @@ Windows, macOS, and Linux are equally supported. Every PR runs the full gate on 
 
 ### Extensible
 
-Installing an extension does not run it. `nimbus extension install` copies a package, hashes it, verifies a publisher's Ed25519 signature and records it; `nimbus extension approve` then lets it run, sandboxed, on first use, and you call its tools yourself with `nimbus connector call ext_<id>`. The agent sees an extension's tools only after `nimbus extension approve <id> --model`, and every call it makes still asks you first. Extensions come from **registries**: signed static folders or websites you add with `nimbus registry add`, each pinned to its own root key, with no Nimbus-run service in between. Authors publish with `nimbus extension publish`, which opens a pull request against the registry's repository. Readwise is the first first-party connector shipped this way rather than bundled. The other ~90 first-party connectors are still bundled, and they are what the agent mostly uses. A local Extension Marketplace is code-complete in the Tauri desktop app, which has not been released; it is planned to ship with a `vX.Y.Z` release in Phase 9 (no separate desktop tag).
+Installing an extension does not run it. `nimbus extension install` copies a package, hashes it, verifies a publisher's Ed25519 signature and records it; `nimbus extension approve` then lets it run, sandboxed, on first use, and you call its tools yourself with `nimbus connector call ext_<id>`. The agent sees an extension's tools only after `nimbus extension approve <id> --model`, and every call it makes still asks you first. Extensions come from **registries**: signed static folders or websites you add with `nimbus registry add`, each pinned to its own root key, with no Nimbus-run service in between. Authors publish with `nimbus extension publish`, which opens a pull request against the registry's repository. Readwise is the first first-party connector shipped this way rather than bundled. The other ~90 first-party connectors are still bundled, and they are what the agent mostly uses. A local Extension Marketplace is in the Tauri desktop app, published (experimental) with each `vX.Y.Z` release since Phase 9 slice 4b-1.
 
 ---
 
 ## Quick Start
 
 ### 1. Install
+
+**Desktop app (experimental).** Each release also carries the Nimbus desktop app, which bundles
+the Gateway and the CLI, runs from the tray and updates itself. It is not yet signed by Apple or
+Microsoft, so your OS warns before the first launch: downloads and the steps past the warning are in
+[Desktop app (experimental)](https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental).
+The headless install below is the supported route.
 
 No admin on macOS and Windows; the Linux `.deb` uses `sudo`.
 

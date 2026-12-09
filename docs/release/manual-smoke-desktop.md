@@ -216,6 +216,15 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
 - [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
 
+### 3.5b Installing from the release (Phase 9 slice 4b-1)
+
+- [ ] The latest stable release lists every `nimbus-desktop-*` file, `SHA256SUMS-desktop`(`.asc`) and `desktop-latest.json`; `gpg --verify SHA256SUMS-desktop.asc SHA256SUMS-desktop` passes and each downloaded file's hash matches its line.
+- [ ] The release notes end with the "Desktop app (experimental)" section, once.
+- [ ] Windows: `nimbus-desktop-windows-x64-setup.exe` shows SmartScreen's "Windows protected your PC"; **More info → Run anyway** installs it.
+- [ ] macOS (both arches): from the downloaded `.dmg`, drag to Applications and open: note which dialog appears ("cannot verify" with **Open Anyway** in Privacy & Security, or "damaged"), and that the install page's step for it works.
+- [ ] Linux: the AppImage runs after `chmod +x`; `sudo apt install ./nimbus-desktop_<v>_amd64.deb` and `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` install the package named `nimbus`.
+- [ ] `curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/desktop-latest.json` names the latest version and four platforms whose URLs download.
+
 ### 3.6 Updates panel (Phase 9 slice 4a)
 
 Needs a release N with the app installed and a release N+1 whose `desktop-latest.json` is published (slice 4b).
