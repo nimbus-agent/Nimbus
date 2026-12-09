@@ -475,7 +475,6 @@
     "packages/registry-format/src/eval-suite.ts": 506,
     "packages/registry-format/src/index-format.test.ts": 617,
     "packages/registry-format/src/manifest.test.ts": 522,
-    "packages/registry-format/src/manifest.ts": 506,
     "packages/registry-format/src/publisher-statements.ts": 525,
     "packages/registry-format/src/validate-publish.test.ts": 1103,
     "packages/registry-format/src/validate-publish.ts": 532,
