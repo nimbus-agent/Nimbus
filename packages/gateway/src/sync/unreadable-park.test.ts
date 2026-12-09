@@ -70,6 +70,14 @@ describe("lostAuthNotification", () => {
     expect(lostAuthNotification("athena", new CredentialUnreadableError("athena"))[1]).toBe(
       "athena connector lost authentication. Run: nimbus connector auth aws",
     );
+    expect(
+      lostAuthNotification(
+        "snowflake",
+        new CredentialUnreadableError("snowflake", ["teamvault.prod.snowflake.password"]),
+      )[1],
+    ).toBe(
+      "snowflake connector lost authentication. Run: nimbus team vault put prod snowflake --secret snowflake.password=<value>",
+    );
     expect(lostAuthNotification("athena", new UnauthenticatedError("401"))[1]).toBe(
       "athena connector lost authentication. Run: nimbus connector auth athena",
     );

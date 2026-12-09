@@ -68,14 +68,14 @@ If the problem persists, the download is likely corrupted — re-run `nimbus-ver
 
 Nimbus is not signed with a Developer ID yet, so macOS can refuse a build the keychain items that an earlier build saved. After an upgrade, `nimbus doctor` then shows a `[fail] Vault:` block and the affected connectors read `unauthenticated`. The gateway leaves the secrets you entered in place and says which ones it cannot read. One exception: if your shared Microsoft sign-in is readable, Nimbus copies it over an unreadable Outlook, OneDrive or Teams token at startup, so those connectors keep working (sign in to one again if it used a different account).
 
-- Sign in again to each connector `nimbus doctor` names: `nimbus connector auth <id>`.
+- Run each command `nimbus doctor` prints under "Sign in again" (`nimbus connector auth <id>`) and "Store again" (a team entry: `nimbus team vault put`; an extension credential: `nimbus extension credential set`).
 - Re-enter any other secret it lists: `nimbus vault set <key>`.
 - Reinstall each extension whose publisher it lists. An installed extension must be removed first (`nimbus extension install` refuses one that is still installed), and **removing it also deletes its synced data and the credentials it was granted**, so decide before you remove it:
   - from a registry: `nimbus extension remove <id>`, then `nimbus extension install <id>`;
   - from a local folder: `nimbus extension remove <id>`, then `nimbus extension install <original path>`, adding `--publisher-key <path>` if you gave one the first time.
 
   The same publisher key is accepted again when Nimbus stored it under its fingerprint (current installs). An older install that kept only `extension.publisher_key.<publisher>` records no fingerprint, so the install is refused even if the key did not change: check the fingerprint the refusal prints against the publisher's, then pass `--accept-publisher-key <fingerprint>`. If the registry names a different key and Nimbus can read no key it trusted for that publisher, the install is refused for the same reason; pass the flag only if you trust the change.
-- After reinstalling, `nimbus doctor` may still list a publisher key: an item for the publisher's older key, which no extension can use. Delete each one it names with `nimbus vault delete <key>` (each delete asks for your approval).
+- After reinstalling, run `nimbus doctor` again. A publisher key it still lists under "Publisher keys this build cannot read" is an item for the publisher's older key, which no extension can use: delete each one with `nimbus vault delete <key>` (each delete asks for your approval). Never delete from a report taken before the reinstall.
 - Keys Nimbus made for itself (policy, share and tool signing, the federation identity, the chat salt, the backup recovery seed) are deleted with a notice at startup, and Nimbus makes a new one when it next needs it (the policy key at that same startup). Teammates must pair with you again, org policies must be signed again, and a backup made before the upgrade needs the recovery phrase you wrote down then.
 - Expect this once per cross-version upgrade until Nimbus ships with a Developer ID signature.
 

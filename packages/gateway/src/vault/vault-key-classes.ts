@@ -13,6 +13,7 @@ import {
 import { FEDERATION_IDENTITY_VAULT_KEY } from "../federation/federation-identity.ts";
 import { POLICY_SIGNING_PRIVKEY, POLICY_SIGNING_PUBKEY } from "../policy/anchor-keypair.ts";
 import { SHARE_SIGNING_PRIVKEY, SHARE_SIGNING_PUBKEY } from "../share/share-keypair.ts";
+import { TEAM_VAULT_PREFIX } from "../teamvault/team-vault-keys.ts";
 import {
   TOOLGEN_SIGNING_KEY_PREFIX,
   TOOLGEN_SIGNING_PRIVKEY,
@@ -113,4 +114,41 @@ export function authTargetFor(serviceId: string): string {
 /** The deduplicated, sorted sign-in targets for `connectors` (`authTargetFor` each). */
 export function authTargetsFor(connectors: Iterable<string>): string[] {
   return [...new Set([...connectors].map(authTargetFor))].sort(codeUnitCompare);
+}
+
+/**
+ * The command that stores `serviceId`'s unreadable credential again, when it is NOT the
+ * connector's sign-in (`nimbus connector auth <authTargetFor>`), else `undefined`:
+ *  - a team-pinned key (`teamvault.<entry>.<connectorKey>`) is the team entry's, which a sign-in
+ *    never writes: `nimbus team vault put <entry> <service> --secret <connectorKey>=<value>`;
+ *  - an extension connector (`ext_`) has no sign-in: `nimbus extension credential set`, with the
+ *    credential name when the key is the extension's own `ext.<serviceId>.<name>`.
+ * Key NAMES only.
+ */
+export function credentialRecoveryCommand(
+  serviceId: string,
+  keys: readonly string[],
+): string | undefined {
+  const team = keys.find((k) => k.startsWith(TEAM_VAULT_PREFIX));
+  if (team !== undefined) {
+    const rest = team.slice(TEAM_VAULT_PREFIX.length);
+    const dot = rest.indexOf(".");
+    const entry = dot > 0 ? rest.slice(0, dot) : "<entry>";
+    const field = dot > 0 ? rest.slice(dot + 1) : "<key>";
+    return `nimbus team vault put ${entry} ${authTargetFor(serviceId)} --secret ${field}=<value>`;
+  }
+  if (serviceId.startsWith("ext_")) {
+    const own = `ext.${serviceId}.`;
+    const name = keys.find((k) => k.startsWith(own))?.slice(own.length) ?? "<name>";
+    return `nimbus extension credential set <extension id> ${name} (nimbus extension list names the id)`;
+  }
+  return undefined;
+}
+
+/** The recovery command for `serviceId`: `credentialRecoveryCommand`, else its sign-in. */
+export function recoveryCommandFor(serviceId: string, keys: readonly string[]): string {
+  return (
+    credentialRecoveryCommand(serviceId, keys) ??
+    `nimbus connector auth ${authTargetFor(serviceId)}`
+  );
 }

@@ -25,10 +25,14 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   const rec = raw as Record<string, unknown>;
   const unreadable = stringList(rec, "unreadableKeys");
   if (unreadable.length === 0) return 0;
-  // An older gateway sends no authTargets: fall back to the affected connectors.
-  const targets = Array.isArray(rec["authTargets"])
-    ? stringList(rec, "authTargets")
-    : stringList(rec, "connectors");
+  // The gateway's exact commands; an older gateway sends authTargets, an older one still only the
+  // affected connectors.
+  const commands = Array.isArray(rec["recoveryCommands"])
+    ? stringList(rec, "recoveryCommands")
+    : (Array.isArray(rec["authTargets"])
+        ? stringList(rec, "authTargets")
+        : stringList(rec, "connectors")
+      ).map((id) => `nimbus connector auth ${id}`);
   const reenter = stringList(rec, "reenterKeys");
   const regenerated = stringList(rec, "regenerated");
   const publishers = stringList(rec, "reinstallPublishers");
@@ -36,10 +40,10 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   console.log(
     `[fail] Vault: ${String(unreadable.length)} saved secret(s) cannot be read by this Nimbus build (a different build stored them).`,
   );
-  if (targets.length > 0) {
-    const cmds = targets.map((id) => `nimbus connector auth ${id}`);
-    console.log(`${INDENT}Sign in again: ${cmds.join(", ")}`);
-  }
+  const signIns = commands.filter((c) => c.startsWith("nimbus connector auth "));
+  const stores = commands.filter((c) => !c.startsWith("nimbus connector auth "));
+  if (signIns.length > 0) console.log(`${INDENT}Sign in again: ${signIns.join(", ")}`);
+  if (stores.length > 0) console.log(`${INDENT}Store again: ${stores.join(", ")}`);
   if (reenter.length > 0) {
     const cmds = reenter.map((key) => `nimbus vault set ${key}`);
     console.log(`${INDENT}Re-enter: ${cmds.join(", ")}`);
@@ -55,10 +59,11 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
       `${INDENT}Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.`,
     );
     if (publisherKeys.length > 0) {
-      // Never name keys from THIS report: a reinstall rewrites the items it still uses, and deleting
-      // those would disable the extension. Only a fresh report lists what stays unreadable.
+      // Named as status, never as commands: a reinstall rewrites the items it still uses, and
+      // deleting those would disable the extension. Only a report run AFTER it may be acted on.
+      console.log(`${INDENT}Publisher keys this build cannot read: ${publisherKeys.join(", ")}`);
       console.log(
-        `${INDENT}Then run nimbus doctor again. A publisher key it still lists is an older key no extension can use: remove it with nimbus vault delete <key> (asks for approval).`,
+        `${INDENT}After reinstalling, run nimbus doctor again. A publisher key that report still lists is an older key no extension can use: remove it with nimbus vault delete <key> (asks for approval).`,
       );
     }
   }

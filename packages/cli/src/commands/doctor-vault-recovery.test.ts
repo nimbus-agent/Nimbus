@@ -38,6 +38,24 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
     ]);
   });
 
+  test("the gateway's exact recovery commands are printed as given", () => {
+    const exit = doctorPrintVaultRecoveryFromSnapshot({
+      vaultRecovery: {
+        ...empty,
+        unreadableKeys: ["teamvault.prod.snowflake.password"],
+        connectors: ["snowflake"],
+        authTargets: [],
+        recoveryCommands: [
+          "nimbus team vault put prod snowflake --secret snowflake.password=<value>",
+        ],
+      },
+    });
+    expect(exit).toBe(1);
+    expect(log[1]).toBe(
+      "       Store again: nimbus team vault put prod snowflake --secret snowflake.password=<value>",
+    );
+  });
+
   test("an older gateway with no authTargets falls back to the affected connectors", () => {
     const exit = doctorPrintVaultRecoveryFromSnapshot({
       vaultRecovery: {
@@ -77,7 +95,8 @@ describe("doctorPrintVaultRecoveryFromSnapshot (M5)", () => {
       "       Deleted, and replaced when next needed: policy signing key, share signing key",
       "       Reinstall the extensions from acme, beta-pub: nimbus extension remove <id>, then nimbus extension install <id> (a local install needs its original path, and --publisher-key if it was given one).",
       "       Removing an extension also deletes its synced data and the credentials it was granted; decide before you remove it.",
-      "       Then run nimbus doctor again. A publisher key it still lists is an older key no extension can use: remove it with nimbus vault delete <key> (asks for approval).",
+      "       Publisher keys this build cannot read: extension.publisher_key.acme",
+      "       After reinstalling, run nimbus doctor again. A publisher key that report still lists is an older key no extension can use: remove it with nimbus vault delete <key> (asks for approval).",
     ]);
   });
 

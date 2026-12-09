@@ -13,6 +13,8 @@ export interface UnreadableVaultLedger {
   markConnector(serviceId: string, keys: readonly string[]): void;
   /** Marked connectors with at least one of their keys still recorded, sorted. */
   connectors(): readonly string[];
+  /** The keys `serviceId` was marked with that are still recorded, sorted. */
+  connectorKeys(serviceId: string): readonly string[];
   /** True the first time a group is marked. */
   markRegenerated(group: RegenerateGroup): boolean;
   regenerated(): readonly RegenerateGroup[];
@@ -40,6 +42,10 @@ export function createUnreadableLedger(): UnreadableVaultLedger {
       [...connectorKeys.entries()]
         .filter(([, keys]) => [...keys].some((k) => recorded.has(k)))
         .map(([id]) => id)
+        .sort(codeUnitCompare),
+    connectorKeys: (serviceId) =>
+      [...(connectorKeys.get(serviceId) ?? [])]
+        .filter((k) => recorded.has(k))
         .sort(codeUnitCompare),
     markRegenerated: (group) => {
       if (groups.has(group)) return false;

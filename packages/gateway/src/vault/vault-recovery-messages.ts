@@ -73,9 +73,13 @@ const M4_LEAD =
 /**
  * M4: a connector's `lastError` / `degradationReason`. `authTarget` is the service whose sign-in
  * replaces the credential (`authTargetFor`), which for a companion is not the connector itself.
+ * `command`, when given, is a remedy other than that sign-in (`credentialRecoveryCommand`: a team
+ * entry or an extension credential).
  */
-export function connectorUnreadableDetail(authTarget: string): string {
-  return `${M4_LEAD} Sign in again: nimbus connector auth ${authTarget}`;
+export function connectorUnreadableDetail(authTarget: string, command?: string): string {
+  return command === undefined
+    ? `${M4_LEAD} Sign in again: nimbus connector auth ${authTarget}`
+    : `${M4_LEAD} Store it again: ${command}`;
 }
 
 /** Whether a health row's `lastError` is an M4 text (an unreadable credential, not a 401). */

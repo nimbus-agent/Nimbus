@@ -37,6 +37,7 @@ const EMPTY: VaultRecoveryDiag = {
   unreadableKeys: [],
   connectors: [],
   authTargets: [],
+  recoveryCommands: [],
   reenterKeys: [],
   reinstallPublishers: [],
   reinstallKeys: [],
@@ -70,6 +71,7 @@ describe("buildVaultRecoveryDiag", () => {
       ],
       connectors: ["github", "github_actions", "github_billing"],
       authTargets: ["github"],
+      recoveryCommands: ["nimbus connector auth github"],
       reenterKeys: ["openai.api_key"],
       reinstallPublishers: ["acme", "beta-pub"],
       reinstallKeys: ["extension.publisher_key.acme", "extension.publisher_keyfp.ab12cd.beta-pub"],
@@ -108,6 +110,7 @@ describe("diag.snapshot vaultRecovery", () => {
           unreadableKeys: ["github.pat"],
           connectors: ["github", "github_actions", "github_billing"],
           authTargets: ["github"],
+          recoveryCommands: ["nimbus connector auth github"],
         });
       } finally {
         db.close();
@@ -131,5 +134,22 @@ describe("diag.snapshot vaultRecovery", () => {
     } finally {
       rmTmp(dir);
     }
+  });
+});
+
+describe("buildVaultRecoveryDiag recovery commands", () => {
+  test("a team-pinned key and an extension credential get their own commands, not a sign-in", () => {
+    const ledger = createUnreadableLedger();
+    ledger.record("teamvault.prod.snowflake.password");
+    ledger.markConnector("snowflake", ["teamvault.prod.snowflake.password"]);
+    ledger.record("ext.ext_reader.token");
+    ledger.markConnector("ext_reader", ["ext.ext_reader.token"]);
+    const diag = buildVaultRecoveryDiag(ledger);
+    expect(diag?.recoveryCommands).toEqual([
+      "nimbus extension credential set <extension id> token (nimbus extension list names the id)",
+      "nimbus team vault put prod snowflake --secret snowflake.password=<value>",
+    ]);
+    expect(diag?.authTargets).toEqual([]);
+    expect(diag?.reenterKeys).toEqual([]);
   });
 });

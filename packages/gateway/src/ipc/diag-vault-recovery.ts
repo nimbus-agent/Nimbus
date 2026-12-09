@@ -4,6 +4,8 @@ import {
   authTargetsFor,
   classifyVaultKey,
   connectorsForVaultKeys,
+  credentialRecoveryCommand,
+  recoveryCommandFor,
 } from "../vault/vault-key-classes.ts";
 import { REGENERATE_GROUP_LABEL } from "../vault/vault-recovery-messages.ts";
 
@@ -26,6 +28,13 @@ export interface VaultRecoveryDiag {
    * maps to the service that owns its credential (github_actions → github, athena → aws).
    */
   authTargets: string[];
+  /**
+   * The exact command that stores each affected connector's credential again, deduplicated and
+   * sorted: its sign-in (`nimbus connector auth <authTarget>`), or for a team-pinned key the team
+   * entry's `nimbus team vault put`, or for an extension connector `nimbus extension credential
+   * set` (`recoveryCommandFor`). Doctor prints these; `authTargets` stays for older CLIs.
+   */
+  recoveryCommands: string[];
   /** Owner keys no connector reads: `nimbus vault set <key>`. */
   reenterKeys: string[];
   /** Publishers whose extensions must be reinstalled (their I16 key is gone). */
@@ -56,11 +65,20 @@ export function buildVaultRecoveryDiag(
     }
   }
   const connectors = new Set([...connectorsForVaultKeys(ownerKeys), ...ledger.connectors()]);
+  const keysOf = (id: string): readonly string[] => ledger.connectorKeys(id);
+  // A team entry or an extension credential is not restored by a sign-in: those connectors get
+  // their own command and stay out of authTargets, and their keys out of reenterKeys.
+  const ownRemedy = [...connectors].filter((id) => credentialRecoveryCommand(id, keysOf(id)));
+  const covered = new Set(ownRemedy.flatMap((id) => keysOf(id)));
+  const commands = new Set([...connectors].map((id) => recoveryCommandFor(id, keysOf(id))));
   return {
     unreadableKeys: [...ownerKeys, ...reinstallKeys].sort(codeUnitCompare),
     connectors: [...connectors].sort(codeUnitCompare),
-    authTargets: authTargetsFor(connectors),
-    reenterKeys: ownerKeys.filter((key) => connectorsForVaultKeys([key]).length === 0),
+    authTargets: authTargetsFor([...connectors].filter((id) => !ownRemedy.includes(id))),
+    recoveryCommands: [...commands].sort(codeUnitCompare),
+    reenterKeys: ownerKeys.filter(
+      (key) => connectorsForVaultKeys([key]).length === 0 && !covered.has(key),
+    ),
     reinstallPublishers: [...publishers].sort(codeUnitCompare),
     reinstallKeys: [...reinstallKeys].sort(codeUnitCompare),
     regenerated: ledger.regenerated().map((group) => REGENERATE_GROUP_LABEL[group]),

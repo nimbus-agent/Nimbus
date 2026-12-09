@@ -85,6 +85,7 @@ describe("diag.snapshot — the Vault recovery ledger is forwarded", () => {
       unreadableKeys: ["github.pat"],
       connectors: ["github", "github_actions", "github_billing"],
       authTargets: ["github"],
+      recoveryCommands: ["nimbus connector auth github"],
       reenterKeys: [],
       reinstallPublishers: [],
       reinstallKeys: [],

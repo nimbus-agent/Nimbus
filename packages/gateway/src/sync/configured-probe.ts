@@ -1,6 +1,10 @@
 import type { HealthEvent } from "../connectors/health.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
-import { authTargetFor } from "../vault/vault-key-classes.ts";
+import {
+  authTargetFor,
+  credentialRecoveryCommand,
+  recoveryCommandFor,
+} from "../vault/vault-key-classes.ts";
 import { connectorUnreadableDetail } from "../vault/vault-recovery-messages.ts";
 import { isConnectorConfigured } from "./connector-configured.ts";
 import {
@@ -33,11 +37,18 @@ export function recordingVault(inner: NimbusVault, absent: string[]): NimbusVaul
  */
 export class CredentialUnreadableError extends UnauthenticatedError {
   readonly detail: CredentialUnreadableDetail;
-  constructor(serviceId: string) {
-    const m4 = connectorUnreadableDetail(authTargetFor(serviceId));
+  /** The command that stores the credential again (`recoveryCommandFor`). */
+  readonly command: string;
+  /** `keys`: the unreadable keys the connector's probe read (names only). */
+  constructor(serviceId: string, keys: readonly string[] = []) {
+    const m4 = connectorUnreadableDetail(
+      authTargetFor(serviceId),
+      credentialRecoveryCommand(serviceId, keys),
+    );
     super(m4);
     this.name = "CredentialUnreadableError";
     this.detail = m4 as CredentialUnreadableDetail;
+    this.command = recoveryCommandFor(serviceId, keys);
   }
 }
 
@@ -82,5 +93,5 @@ export async function probeConnectorConfigured(
   const unreadable = [...new Set(absent.filter((key) => ledger.has(key)))];
   if (unreadable.length === 0) return false;
   ledger.markConnector(serviceId, unreadable);
-  throw new CredentialUnreadableError(serviceId);
+  throw new CredentialUnreadableError(serviceId, unreadable);
 }
