@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796736017094,
+  "lastUpdate": 1796794352877,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "075ebb2c7af0c974b6074d91ac663b192963aeef",
-          "message": "feat(extensions): offer --model extensions to the engine agent (runtime PR 4 of 4) (#1692)\n\nExtension runtime PR 4 of 4, closing the slice: an approved extension's\ntools can now be offered to the model.\n\n## What changes\n\n- `nimbus extension approve <id> --model` offers the extension's tools\nto the engine agent in `nimbus ask` and the desktop app, on the SAME\npath as a `--model` user MCP server under I42: local owner only, named\n`ext_<id>__<tool>`, described as an owner-approved extension, and every\ncall goes through the turn's executor and its HITL prompt.\n- Org policy: the existing `[policy.capabilities.ai_v2]\nuser_mcp_model_access = false` now empties BOTH sources, user MCP\nservers and extensions. This was an owner decision: one shared switch,\nno new capability name. It is read live per turn and fails closed when\nthe policy accessor is absent.\n- Only enabled extensions whose grant still matches the installed\nversion and tree digest are offered, minus any the startup signature\ncheck disabled. An extension that fails spawn-time verification is\nskipped with a warning, never offered.\n- Every approval states the whole grant: approving again without\n`--model` prompts and turns model access off. `extension.approveRun`\ntakes an optional boolean `modelAccess`; any other value is `-32602`,\nvalidated before any event fires. `ApproveExtensionRunResult` carries\n`modelAccess`.\n- CLI: `approve <id> [--model]`, with the flag accepted before or after\nthe id. The output says `model access: on|off`, and `extension info`\nshows `model: yes|no`.\n- `nimbus doctor` warns about installed extensions with no run approval\nor one for older code, and names those that need `--model` again to keep\nmodel access. It stays silent when the runtime is off; `extension.list`\nnow reports `runtimeEnabled`.\n- Docs close-out: README, architecture, cli-reference,\nSECURITY-INVARIANTS for I42 and I43, roadmap with the Phase 9.5 row\nticked, ecosystem-roadmap, schema-reference, CHANGELOG, CLAUDE.md and\nGEMINI.md.\n\nNo migration, since the `model_access` column has existed since V70. No\nnew invariant, static rule, IPC method or egress class. Extension\nactions remain unproposable on the I28 act door.\n\n## How it was verified\n\n- TDD per task; `security-invariants.test.ts` I42 pins the new wiring:\nthe policy predicate runs before both reads, `gateway-main.ts` never\nreads grants directly, and listing goes through\n`listOwnerCodeServerTools`. The signed-policy test proves the lock-off\nempties the extension half too.\n- E2E: `--model` round-trips over a real gateway subprocess on Windows.\n- `bun run preflight:fast`: 68/68 gates. Istanbul coverage on every\nchanged source file is at or above 85% lines and 80% branches.\n`typecheck:tests` reports 0 new errors.\n- The full local suite on Windows has 16 failures, all reproduced\nidentically on a clean `origin/main`: five PowerShell-script tests need\n`pwsh` on the shell PATH, and the rest are Ink \"Yoga before\ninitialization\" load errors under `--parallel`.\n- Whole-branch review on a fresh model: no Critical findings, one\nImportant finding about the doctor hint, now fixed with a test, plus two\ndoc mismatches, also fixed.\n\n## Not in this PR\n\n- No test drives a real `--model` extension through the gateway's tool\nsource into an offered tool; the composition is held by the I42 pins\nplus unit tests on each end.\n- A model-access extension that the spawn path refuses, for example one\nmissing from an org connector allowlist, is retried and warned about on\nevery turn.\n- The compiled-binary spawn path is still unproven, as stated in PR 3.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension tools can now be offered to the model after approval with\n`nimbus extension approve <id> --model`. Each tool call still requires\nowner approval.\n* Extension approval details show whether model access is on or off.\nReapproving without `--model` turns model access off.\n* **Bug Fixes**\n* `nimbus doctor` now warns when installed extensions lack current run\napproval or have stale approval.\n* Model access respects the existing policy lock and excludes extensions\nthat fail verification.\n* **Documentation**\n* Updated security guidance, CLI reference, and extension documentation\nto reflect model access and approval requirements.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-17T21:57:17+03:00",
-          "tree_id": "9410f24bb5410dc73dd38fb15c5e72b4465b77fb",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/075ebb2c7af0c974b6074d91ac663b192963aeef"
-        },
-        "date": 1792263793507,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 156.8342456000013,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 158.02846070000268,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 183.26676914999734,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "99054b4d5cb3f2e05d63789d86c8c6054b7fd674",
+          "message": "fix(sync): a sync the owner asks for refreshes pull-request reviews at once (#2339)\n\nThe GitHub, GitLab and Bitbucket review passes, and GitHub's snapshot\nsearches that list the owner's open pull requests, run at most once per\n`[briefing] snapshot_interval_minutes` (15 by default). A sync the owner\nasked for (`nimbus connector sync`, the `connector.sync` IPC method\nbehind nimbus-vscode's *Sync Branch Now*) waited that interval out like\na scheduled one, so a new review comment stayed out of `items.reviews`\nfor up to 15 minutes however often the owner synced; only `--full`,\nwhich clears the cursor, brought it in.\n\n- `SyncContext.forced` (optional): set by the scheduler on a run\nanswering `forceSync` (`job.reason === \"force\"`), absent on scheduled\nand continuation runs.\n- `snapshotDue(…, forced)` treats a forced run as due; the GitHub\nsnapshot searches and the three forge review passes pass `ctx.forced`.\nJira, Linear and PagerDuty are unchanged.\n- The per-service context builder moves to\n`sync/scheduler-run-context.ts`, so `scheduler.ts` shrinks (baseline\n1057 → 1031).\n- A forced pass spends the same shared rate budget; repeated syncs can\nleave it dry for the scheduled runs that follow.\n\nTests (each failed before the change): `snapshotDue` forced, the GitHub\npass + searches inside the interval, the GitLab and Bitbucket passes,\nand the scheduler marking only a forced run. Sync and forge-connector\nsuites pass (610), and so does `preflight:fast`. Docs: `architecture.md`\n(the pass), CHANGELOG.\n\nFound by nimbus-vscode's review walkthrough against a live 12.3.0\ngateway.\n\nIts CHANGELOG entry sits at the same spot as the file-comment fix's;\nwhichever merges second needs a trivial rebase.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCr2KohFbNz5gPdmvb\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Owner-requested syncs now run GitHub, GitLab, and Bitbucket review\npasses immediately, even within the usual snapshot interval. GitHub’s\nopen pull-request searches also run immediately.\n* Other snapshot and refresh intervals remain unchanged, and forced runs\ncontinue to share the standard rate budget. Scheduled and continuation\nruns remain interval-gated.\n* **Documentation**\n* Updated the changelog and architecture documentation to describe\nforced-sync behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T05:21:25Z",
+          "tree_id": "7d938ec6676d1105418be00488d72329e7839b58",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/99054b4d5cb3f2e05d63789d86c8c6054b7fd674"
+        },
+        "date": 1796794346993,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 278.01459039999537,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 278.3996760999973,
             "unit": "ms"
           }
         ]
