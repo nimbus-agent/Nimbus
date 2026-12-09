@@ -17,6 +17,8 @@
 import { encodeHello, NdjsonLineReader, performHandshake } from "@nimbus-dev/sdk/ipc";
 
 const mode = process.argv[2];
+// Before `pid=`: a test SIGTERMs as soon as it reads the pid, so the handler must already be there.
+if (mode === "ignore-term") process.on("SIGTERM", () => {});
 process.stderr.write(`pid=${process.pid}\n`);
 
 // One iterator for the whole process, made on first use: `big` and `silent-exit` never touch stdin,
@@ -69,7 +71,6 @@ if (mode === "speak") {
 } else if (mode === "silent-exit") {
   process.exit(0);
 } else if (mode === "ignore-eof" || mode === "ignore-term") {
-  if (mode === "ignore-term") process.on("SIGTERM", () => {});
   void drainStdin();
   setInterval(() => {}, 60_000);
 } else if (mode === "stubborn") {
