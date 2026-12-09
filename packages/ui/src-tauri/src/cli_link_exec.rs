@@ -21,6 +21,8 @@ use crate::cli_link::{
 
 #[path = "cli_link_real.rs"]
 mod real;
+#[cfg(target_os = "linux")]
+pub(crate) use real::proc_exe_listing;
 pub use real::{append_log_line, RealSystem};
 
 #[path = "cli_link_stop.rs"]
@@ -138,9 +140,14 @@ pub fn probe_entry(path: &Path, sibling: &Path) -> Option<EntryProbe> {
 }
 
 fn read_head(path: &Path) -> Vec<u8> {
+    read_head_n(path, HEAD_BYTES)
+}
+
+/// At most the first `n` bytes of `path`; empty when it cannot be read.
+pub(crate) fn read_head_n(path: &Path, n: u64) -> Vec<u8> {
     let mut buf = Vec::new();
     if let Ok(f) = std::fs::File::open(path) {
-        let _ = f.take(HEAD_BYTES).read_to_end(&mut buf);
+        let _ = f.take(n).read_to_end(&mut buf);
     }
     buf
 }
@@ -205,7 +212,7 @@ pub fn gather_facts(
     }
 }
 
-fn rc_markers(home: &Path, shell: Option<&str>) -> Vec<(&'static str, bool)> {
+pub(crate) fn rc_markers(home: &Path, shell: Option<&str>) -> Vec<(&'static str, bool)> {
     let existing: Vec<&str> = RC_CANDIDATES
         .into_iter()
         .filter(|c| home.join(c).exists())
@@ -297,7 +304,7 @@ pub fn run_cleanup(sys: &dyn LinkSystem, paths: &LinkPaths, cleanup: &Cleanup) {
 }
 
 /// Removes one named file (or link); a missing one is fine and a folder is never touched.
-fn remove_known_file(sys: &dyn LinkSystem, path: &Path) {
+pub(crate) fn remove_known_file(sys: &dyn LinkSystem, path: &Path) {
     match std::fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() => sys.log(&format!(
             "cli-link: left {} alone: a folder",
@@ -355,7 +362,7 @@ fn append_block(file: &Path, block: &str) -> std::io::Result<bool> {
 
 #[cfg(test)]
 #[path = "cli_link_exec_fake.rs"]
-mod fake;
+pub(crate) mod fake;
 
 #[cfg(test)]
 use crate::cli_link::test_util;

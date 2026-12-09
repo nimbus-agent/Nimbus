@@ -5,7 +5,8 @@
 //! The decisions are pure ([`outcome_for`], [`prompt_for`], [`plan_line`]); [`evaluate`] runs
 //! the step against an injected [`LinkSystem`] and [`LinkPaths`]; [`conclude`] asks through an
 //! injected prompt. Only [`run`] touches the real app: its paths, `$SHELL`, `cli-link.log`
-//! (R-LOG) and the native dialogs. A debug build and every OS but macOS skip the step (R-DEV).
+//! (R-LOG) and the native dialogs. A debug build skips the step (R-DEV); on Linux the AppImage's
+//! own step runs instead (`first_launch_linux.rs`), and every other OS skips it.
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -252,6 +253,7 @@ fn resolve(app: &AppHandle, log_file: Option<PathBuf>) -> Result<Setup, String> 
     let paths = LinkPaths::new(&home, bundle.as_deref().unwrap_or(&exe));
     let sys = RealSystem {
         bundled: crate::supervisor_run::resolve_paths(app)?,
+        state_file: home.join("Library/Application Support/Nimbus/gateway.json"),
         home: home.clone(),
         log_file,
     };
@@ -304,11 +306,18 @@ async fn ask_native(app: &AppHandle, sys: &RealSystem, prompt: Prompt) -> bool {
     }
 }
 
-/// Runs the step on a macOS release build; every other build proceeds at once. Await it before
-/// the supervisor boots, the bridge connects and the login item is registered (R-ORDER).
+/// Runs the step on a macOS or Linux release build (Linux: `linux::run`, slice 3e); every other
+/// build proceeds at once. Await it before the supervisor boots, the bridge connects and the
+/// login item is registered (R-ORDER).
 pub async fn run(app: &AppHandle) -> FirstLaunch {
     // R-DEV: `tauri dev` must never link `target/debug`.
-    if cfg!(debug_assertions) || !cfg!(target_os = "macos") {
+    if cfg!(debug_assertions) {
+        return PROCEED;
+    }
+    if cfg!(target_os = "linux") {
+        return linux::run(app).await;
+    }
+    if !cfg!(target_os = "macos") {
         return PROCEED;
     }
     // First, and on its own, so a failure to resolve anything else is still recorded (I1).
@@ -345,6 +354,9 @@ pub async fn run(app: &AppHandle) -> FirstLaunch {
     };
     conclude(&ev, &app_version, |prompt| ask_native(app, &sys, prompt)).await
 }
+
+#[path = "first_launch_linux.rs"]
+mod linux;
 
 #[cfg(test)]
 #[path = "first_launch_tests.rs"]

@@ -118,6 +118,18 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] **Two copies.** With the installed app linked, open an older copy left in Downloads: it asks to be moved and the links stay on the installed app. Open an older copy from `~/Applications`: the log says `left the links to the newer …`.
 - [ ] **Removal.** Turn Start Nimbus at login off (Settings → Startup), choose **Quit Nimbus** in the menu bar and check that no `nimbus-gateway` runs (`pgrep -fl nimbus-gateway`), drag the app to the Trash, run `docs/install.md`'s link-removal loop (with a foreign `~/.local/bin/nimbus` present, it stays), delete the PATH block: `nimbus` is gone in a new Terminal, and `~/Library/Application Support/Nimbus` is still there.
 
+### 1.5f Linux: the AppImage's CLI and `~/.local/bin` (Phase 9 slice 3e)
+
+- [ ] **`--cli` without a display.** Over SSH (no `DISPLAY`), `./Nimbus_<v>_amd64.AppImage --cli --version` prints the version and no app starts. `ls ~/.cache/nimbus/desktop-appimage/*/` lists `nimbus`, `nimbus-gateway`, `nimbus-sandbox-helper`, `vec0.so` and `nimbus-channel`.
+- [ ] **A gateway outlives the command.** `./Nimbus_<v>_amd64.AppImage --cli start`, then `nimbus-gateway`'s `/proc/<pid>/exe` is under `~/.cache/nimbus/desktop-appimage/`, and `--cli status` still reaches it a minute later. `--cli stop` stops it.
+- [ ] **Over `install.sh`, gateway running.** With an older `install.sh` install and `nimbus start` run, open the AppImage: no dialog; the headless gateway has stopped; `~/.local/bin/nimbus` is the wrapper (`sed -n 2p ~/.local/bin/nimbus` prints `# nimbus-desktop-appimage-cli 1`); `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` are gone from `~/.local/bin`; `linux-postinstall.sh` stays; `nimbus status` in a new terminal reaches the app's gateway; `~/.local/share/dev.nimbus.desktop/logs/cli-link.log` records each step.
+- [ ] **Sandboxing still works** after the takeover on Ubuntu 24.04 with the AppArmor profile from `linux-postinstall.sh`: a sandboxed connector syncs.
+- [ ] **A newer `install.sh` CLI is refused.** Opening the AppImage shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; `~/.local/bin` is unchanged.
+- [ ] **The AppImage moves.** Move the AppImage: `nimbus status` exits 127 and says where the app was. Open the app from its new place: `nimbus` works again, and an update in place (a newer AppImage at the same path) rewrites the wrapper's version.
+- [ ] **`install.sh` refuses.** With the wrapper in place, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …" and the wrapper is unchanged.
+- [ ] **The packages do nothing here.** From the `.deb` or `.rpm`, the app's launch writes nothing to `~/.local/bin` (and `cli-link.log` gets no line).
+- [ ] **Removal.** Turn Start Nimbus at login off, **Quit Nimbus** from the tray, delete the AppImage, run the two commands from `docs/install.md` (Linux: moving to the desktop AppImage): the wrapper and the cache are gone and the data in `~/.local/share/nimbus` stays.
+
 ### 1.6 IPC method allowlist
 
 - [ ] DevTools console: `window.__nimbus.call("admin.reset")` (or any unlisted method) → `MethodNotAllowedError`; no Rust panic.
