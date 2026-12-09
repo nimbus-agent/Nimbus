@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "bun run --watch src/index.ts",
-    "build": "bun build src/index.ts --target bun --compile --outfile dist/nimbus",
+    "build": "bun ../../scripts/compile-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src/",
     "test": "bun test",

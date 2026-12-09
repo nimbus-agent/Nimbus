@@ -292,7 +292,7 @@ export async function runBitbucketReviewPass(
   const workspaces = [...new Set(input.workspaces)].sort(compareCodeUnits);
   if (
     workspaces.length === 0 ||
-    !snapshotDue(input.stored.reviewsAt ?? null, now, input.intervalMs)
+    !snapshotDue(input.stored.reviewsAt ?? null, now, input.intervalMs, ctx.forced)
   ) {
     return next;
   }

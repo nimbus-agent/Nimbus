@@ -132,6 +132,23 @@ jobs:
           mkdir -p ../../dist
           bun build src/index.ts --compile --outfile ../../dist/${{ matrix.target.artifact }}${{ matrix.target.ext }} --target bun
 
+      # On Intel `bun build --compile` keeps bun's own Developer ID signature, invalid once the
+      # payload is embedded, so a later process is refused the binary's own keychain items. An ad
+      # hoc re-sign fixes that. It runs BEFORE the Ed25519 sign so the .sig/.sha256 cover these bytes.
+      - name: Ad hoc re-sign (macOS)
+        if: startsWith(matrix.target.os, 'macos')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          BIN="dist/${{ matrix.target.artifact }}"
+          codesign --force -s - --identifier dev.nimbus.gateway "$BIN"
+          codesign --verify --verbose "$BIN"
+          # No pipe: under pipefail, `grep -q` exiting on the first match would SIGPIPE codesign
+          # (exit 141) and fail the job. Capture, print, then match a here-string.
+          sig_info="$(codesign -dvvv "$BIN" 2>&1)"
+          echo "$sig_info"
+          grep -q '^Signature=adhoc$' <<< "$sig_info"
+
       # Windows PE resources (Details tab: Product name / File version / Company)
       # are stamped here so the exe reports Nimbus instead of the embedded Bun
       # runtime's own metadata. --windows-version wants a numeric 4-part
@@ -336,6 +353,21 @@ jobs:
           # Bun 1.4 on Windows will not create a missing --outfile directory; create it on every OS.
           mkdir -p ../../dist
           bun build src/index.ts --compile --outfile ../../dist/${{ matrix.target.artifact }}${{ matrix.target.ext }} --target bun
+
+      # See the gateway job's step: bun's own signature is invalid once the payload is embedded.
+      - name: Ad hoc re-sign (macOS)
+        if: startsWith(matrix.target.os, 'macos')
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          BIN="dist/${{ matrix.target.artifact }}"
+          codesign --force -s - --identifier dev.nimbus.cli "$BIN"
+          codesign --verify --verbose "$BIN"
+          # No pipe: under pipefail, `grep -q` exiting on the first match would SIGPIPE codesign
+          # (exit 141) and fail the job. Capture, print, then match a here-string.
+          sig_info="$(codesign -dvvv "$BIN" 2>&1)"
+          echo "$sig_info"
+          grep -q '^Signature=adhoc$' <<< "$sig_info"
 
       # Stamp Windows PE resources so `nimbus.exe` reports Nimbus metadata in the
       # Details tab rather than the embedded Bun runtime's. See the gateway build

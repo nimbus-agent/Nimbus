@@ -5563,6 +5563,7 @@ nimbus doctor
 - Role packs: `[info]` naming installed packs whose bundled copy differs from the installed one (`pm 1.0.0 -> 1.1.0`, or `version unknown`, or `a different build`), with the hint `nimbus pack install <id>`; never changes the exit code, and silent when none has an update or the gateway cannot answer `pack.list`
 - Connector migration: `[warn]` for a built-in connector that moved to an extension and is waiting for your answer (`nimbus connector migrate accept <id>`, or `decline <id>`), and for one whose migration failed, with the reason (`nimbus connector migrate retry`); a quiet `[info]` (no effect on the exit code) for one you declined, naming `nimbus connector migrate retry` as the way to change your mind. Silent with no migrations and on a gateway too old to serve `migration.list`. See [`nimbus connector migrate`](#nimbus-connector-migrate-list--accept-id--decline-id--retry)
 - Per-connector health table
+- Vault (macOS): `[fail] Vault: <n> saved secret(s) cannot be read by this Nimbus build (a different build stored them).` (exit `1`, as a `[fail] <connector>: unauthenticated` line), then indented lines naming the fix: `Sign in again: nimbus connector auth <id>, ...`, `Re-enter: nimbus vault set <key>, ...`, `Deleted, and replaced when next needed: <labels>` and `Reinstall: nimbus extension install <id> (extensions from <publisherId>)`; each line prints only when it has entries, and key names only, never values. Gateway keys that were deleted and have nothing for you to re-enter print nothing on their own (each feature makes a new key when it is next needed; the policy key on the same start). `nimbus vault set <key>` clears the block, but a connector stays `unauthenticated` until `nimbus connector auth <id>`. A gateway that does not send the field prints nothing extra. See [the macOS install page](install-macos-unsigned.md#nimbus-cannot-read-a-saved-secret-after-an-upgrade)
 - Vector search: whether `sqlite-vec` actually loaded on the gateway's connection, and if not, why. On macOS a passing line also names the full SQLite library it loaded through (`using full SQLite at <path>`), since that can be the bundled copy, `NIMBUS_SQLITE_PATH` or a Homebrew install
 
 **Exit codes:** `0` = all healthy, `1` = warnings, `2` = hard failures.
@@ -7143,6 +7144,8 @@ Retrieve and print a Vault secret. Because the value echoes to the terminal, the
 nimbus vault get github.pat
 ```
 
+On macOS, a key that a different Nimbus build saved and this build cannot read fails with `Vault read failed: the macOS keychain item "<key>" was saved by a different Nimbus build, and this build is not allowed to read it. Store it again to replace it (nimbus vault set <key>, or the sign-in command nimbus doctor names).` instead of printing nothing. The gateway remembers the key until it restarts or you set or delete it through Nimbus, so an item you delete outside Nimbus keeps raising this until the gateway restarts.
+
 ---
 
 ### `nimbus vault list [prefix]`
@@ -7284,6 +7287,8 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 | Flag | Description |
 |---|---|
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
+
+A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr; sign in again (see `nimbus doctor`) and export again to include them. A gateway that does not report the field prints nothing, and the desktop app's export does not show this warning yet.
 
 On first export, the Gateway generates a 12-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
 

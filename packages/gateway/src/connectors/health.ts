@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
-
 import { dbRun } from "../db/write.ts";
 import { emitConnectorHealthChanged } from "../ipc/gateway-events.ts";
+import type { CredentialUnreadableDetail } from "../sync/types.ts";
 
 function jitterBelowMs(maxExclusive: number): number {
   const word = new Uint32Array(1);
@@ -50,7 +50,7 @@ export type HealthEvent =
   /** A credential IS present — clears the flag above. */
   | { type: "configured" }
   | { type: "rate_limited"; retryAfter: Date }
-  | { type: "unauthenticated" }
+  | { type: "unauthenticated"; credentialUnreadable?: CredentialUnreadableDetail | undefined }
   | { type: "transient_error"; error: string; attempt: number }
   | { type: "persistent_error"; error: string }
   | { type: "paused"; reason?: string }
@@ -332,6 +332,7 @@ export function transitionHealth(
   let backoffAttempt: number = current?.backoff_attempt ?? 0;
   let lastError: string | null = current?.last_error ?? null;
   let reason: string | null = null;
+  const detail = event.type === "unauthenticated" ? event.credentialUnreadable : undefined;
 
   switch (event.type) {
     case "sync_success":
@@ -349,8 +350,8 @@ export function transitionHealth(
     }
 
     case "unauthenticated":
-      lastError = "HTTP 401/403 — token expired or revoked";
-      reason = "unauthenticated (401/403)";
+      lastError = detail ?? "HTTP 401/403 — token expired or revoked";
+      reason = `unauthenticated (${detail === undefined ? "401/403" : "credential unreadable"})`;
       break;
 
     case "transient_error": {
@@ -413,6 +414,10 @@ export function transitionHealth(
       last_error: lastError,
     });
     appendHistory(db, connectorId, fromState, effectiveState, reason, now);
+    // Vault recovery (M4) only, branded: a `configured = 0` row would else read `not_configured`.
+    if (detail !== undefined) {
+      dbRun(db, "UPDATE sync_state SET configured = 1 WHERE connector_id = ?", [connectorId]);
+    }
   })();
 
   // AFTER the transaction, deliberately. Emitting from inside `appendHistory` would publish before
@@ -420,36 +425,31 @@ export function transitionHealth(
   // let a throwing subscriber roll the transaction back. `appendHistory` stays the single place
   // every transition is RECORDED; this is the single place one is ANNOUNCED.
   //
-  // EXCEPT for one shape: a transition that leaves an already-healthy connector healthy (most
-  // commonly a `sync_success` heartbeat) is recorded above like any other transition — history is
-  // unaffected — but NOT announced. "A sync ran" is already carried by the separate
-  // `sync.completed` gateway event, with item counts and duration; `connector.healthChanged` is
-  // for STATE CHANGES. With ~90 registered syncables, an unconfigured connector's every run —
-  // skipped by `sync/scheduler.ts`'s `runJob` without calling `sync()`, but recorded as a no-op
-  // success — still calls `transitionHealth(..., { type: "sync_success" })`, so without this a fresh install's `nimbus tail` would scroll a burst
-  // of `healthy -> healthy` lines every sync interval, drowning the transitions it exists to
-  // surface, and the desktop `ConnectorGrid` would `patchConnector` repeatedly with values it
-  // already holds.
+  // EXCEPT one shape: a transition leaving an already-healthy connector healthy (most commonly a
+  // `sync_success` heartbeat) is recorded like any other but NOT announced. "A sync ran" is
+  // carried by `sync.completed` (item counts, duration); `connector.healthChanged` is for STATE
+  // CHANGES. With ~90 syncables, an unconfigured connector's every run (skipped by
+  // `sync/scheduler.ts`'s `runJob`, recorded as a no-op `sync_success`) would otherwise scroll
+  // `healthy -> healthy` lines through a fresh install's `nimbus tail` every interval, drowning
+  // real transitions, and make the desktop `ConnectorGrid` `patchConnector` with values it holds.
   //
-  // The check is on the STATE PAIR, not the event name — `fromState === effectiveState ===
-  // "healthy"` — never on `event.type === "sync_success"` alone. That keeps a genuine `null ->
-  // healthy` first observation announced (fromState is `null`, not `"healthy"`), and keeps a
-  // REPEATED FAILURE announced too: `degraded -> degraded` from a second `transient_error` does
-  // not match this condition (effectiveState is `"degraded"`), because a repeated failure while
-  // already failing is information a repeated success while already healthy is not.
+  // The check is on the STATE PAIR, never on `event.type === "sync_success"` alone. That keeps a
+  // genuine `null -> healthy` first observation announced (fromState is `null`), and keeps a
+  // REPEATED FAILURE announced too (`degraded -> degraded` from a second `transient_error`): a
+  // repeated failure while failing is information a repeated success while healthy is not.
   const isNoOpHealthyHeartbeat = fromState === "healthy" && effectiveState === "healthy";
   if (!isNoOpHealthyHeartbeat) {
     emitConnectorHealthChanged({
       name: connectorId,
       health: effectiveState,
-      // `reason` is the TRANSITION reason (unconditional, below) and `degradationReason` is the
-      // desktop's degradation explanation — they must not collapse into the same value. Every
-      // non-heartbeat transition sets `reason` (including a success like "sync succeeded" or
-      // "connector resumed"), so gating this on `reason !== null` alone put amber
-      // "sync succeeded"/"connector resumed"/"credential re-verified" text under a GREEN tile
-      // (`ConnectorTile.tsx` renders `degradationReason` unconditionally as amber). Only emit it
-      // when the resulting state is actually not healthy.
-      ...(reason === null || effectiveState === "healthy" ? {} : { degradationReason: reason }),
+      // `reason` is the TRANSITION reason and `degradationReason` the desktop's amber explanation;
+      // they must not collapse. Every non-heartbeat transition sets `reason`, success included, so
+      // gating on `reason !== null` alone put "sync succeeded" in amber under a GREEN tile
+      // (`ConnectorTile.tsx`): emit it only when the state is not healthy. A Vault-recovery
+      // `unauthenticated` carries its M4 `detail` here, as in `lastError` (spec §3).
+      ...(reason === null || effectiveState === "healthy"
+        ? {}
+        : { degradationReason: detail ?? reason }),
       // `string | null` -> the payload's union; same cast idiom as this file's snapshot builder.
       fromState: (fromState as ConnectorHealthState | null) ?? null,
       reason,

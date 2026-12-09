@@ -56,6 +56,8 @@ export async function migrateToPerServiceOAuthKeys(vault: NimbusVault): Promise<
   if (msShared !== null && msShared !== "") {
     for (const key of Object.values(MICROSOFT_SERVICE_VAULT_KEYS)) {
       const existing = await vault.get(key); // NOSONAR S9382: each key's read decides its own write, and the writes must stay sequential (see the set below) - reading every key up front would also change what a mid-loop failure leaves migrated
+      // Behind the recovering vault an item another Nimbus build owns reads as null, so the owner's
+      // readable shared token replaces it (intended: access is restored). A locked keychain throws.
       if (existing === null || existing === "") {
         await vault.set(key, msShared); // NOSONAR S9382: vault writes stay sequential - the macOS Keychain backend updates `.keyindex.json` with an unlocked read-modify-write, so concurrent set() calls lose index entries
       }
@@ -133,3 +135,26 @@ export type SharedOAuthProvider = "google" | "microsoft";
 export function sharedOAuthKey(provider: SharedOAuthProvider): `${SharedOAuthProvider}.oauth` {
   return `${provider}.oauth`;
 }
+
+/**
+ * Vault keys that more than one connector reads: the per-service OAuth keys, the shared
+ * `google.oauth` / `microsoft.oauth` pair, and `github.pat` (read by the GitHub Actions and
+ * billing syncs too). Lets a caller turn an unreadable key into every connector it affects
+ * without writing a connector key literal of its own (D11).
+ */
+function buildSharedCredentialServices(): Readonly<Record<string, readonly ConnectorServiceId[]>> {
+  const out: Record<string, readonly ConnectorServiceId[]> = {
+    [sharedOAuthKey("google")]: [...GOOGLE_SERVICES] as ConnectorServiceId[],
+    [sharedOAuthKey("microsoft")]: [...MICROSOFT_SERVICES] as ConnectorServiceId[],
+    "github.pat": ["github", "github_actions", "github_billing"],
+  };
+  for (const map of [GOOGLE_SERVICE_VAULT_KEYS, MICROSOFT_SERVICE_VAULT_KEYS]) {
+    for (const [service, key] of Object.entries(map)) {
+      if (key !== undefined) out[key] = [service as ConnectorServiceId];
+    }
+  }
+  return out;
+}
+
+export const SHARED_CREDENTIAL_SERVICES: Readonly<Record<string, readonly ConnectorServiceId[]>> =
+  buildSharedCredentialServices();

@@ -1,6 +1,7 @@
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { adhocSignCommand } from "../lib/adhoc-sign.ts";
 import { type CliIo, exeExt, REPO_ROOT } from "./stage-desktop-sidecars.ts";
 
 /**
@@ -9,7 +10,8 @@ import { type CliIo, exeExt, REPO_ROOT } from "./stage-desktop-sidecars.ts";
  *
  * `--dev` runs the same commands as `release.yml`'s `build-gateway` / `build-cli` jobs (without
  * the Windows PE stamping or the release-commit embed): the admin console first (the gateway
- * embeds it with `{ type: "file" }` imports), both `bun build --compile`s, the sqlite-vec sidecar,
+ * embeds it with `{ type: "file" }` imports), both `bun build --compile`s, on macOS the ad hoc
+ * re-sign of both (as release.yml's "Ad hoc re-sign (macOS)" step), the sqlite-vec sidecar,
  * on macOS the bundled SQLite (`$NIMBUS_SQLITE_PATH` when `setup-nimbus-ci` already built it, else
  * `scripts/build-sqlite-darwin.ts`), and the host's sandbox helper (none on macOS).
  */
@@ -101,6 +103,10 @@ export function buildDevInputs(platform: NodeJS.Platform = process.platform): {
   run([process.execPath, "run", "build:workers"]);
   compile("gateway", gatewayPath);
   compile("cli", cliPath);
+  if (platform === "darwin") {
+    run(adhocSignCommand(gatewayPath, "dev.nimbus.gateway"));
+    run(adhocSignCommand(cliPath, "dev.nimbus.cli"));
+  }
   run([process.execPath, join(REPO_ROOT, "scripts", "copy-vec0-sidecar.ts"), "--dest", outDir]);
   if (platform === "darwin") stageDarwinSqlite(outDir);
   stageSandboxHelper(platform, outDir);
