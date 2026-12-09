@@ -14,7 +14,7 @@ import { encodeHello, type HelloRefusalReason, parseHello } from "@nimbus-dev/sd
 
 /** Wall-clock budget for the connector to emit its hello. */
 export const HANDSHAKE_TIMEOUT_MS = 30_000;
-/** The hello line (excluding its LF) may not exceed this many bytes. */
+/** The hello line (excluding its CR+LF, framing.md §6; a leading BOM is not counted either) may not exceed this many bytes. */
 export const HELLO_LINE_MAX_BYTES = 1_048_576;
 /** Upper bound on stdin bytes held back while the handshake is pending. */
 export const HELD_STDIN_MAX_BYTES = 1_048_576;
@@ -28,10 +28,20 @@ export type HelloScan =
 
 const LF = 0x0a;
 const CR = 0x0d;
+const BOM = [0xef, 0xbb, 0xbf] as const;
 
 /** Find the first non-empty line in `buffered` (empty = `\n` or `\r\n`), by scanning raw bytes. */
 export function scanHelloLine(buffered: Uint8Array): HelloScan {
   let start = 0;
+  // framing.md §5: a reader ignores a UTF-8 BOM at the very start of the stream (and only there).
+  if (
+    buffered.length < BOM.length &&
+    BOM.slice(0, buffered.length).every((b, i) => buffered[i] === b)
+  ) {
+    if (buffered.length > 0) return { kind: "need-more" };
+  } else if (BOM.every((b, i) => buffered[i] === b)) {
+    start = BOM.length;
+  }
   for (;;) {
     if (buffered[start] === LF) {
       start += 1;
@@ -43,12 +53,15 @@ export function scanHelloLine(buffered: Uint8Array): HelloScan {
   }
   const lf = buffered.indexOf(LF, start);
   const end = lf === -1 ? buffered.length : lf;
-  if (end - start > HELLO_LINE_MAX_BYTES) return { kind: "too-long" };
+  // framing.md §6 measures a frame after its CR+LF are removed, so one trailing CR (or a pending
+  // CR on an unterminated buffer) does not count toward the cap.
+  const lineEnd = buffered[end - 1] === CR ? end - 1 : end;
+  if (lineEnd - start > HELLO_LINE_MAX_BYTES) return { kind: "too-long" };
   if (lf === -1) return { kind: "need-more" };
-  const lineEnd = buffered[lf - 1] === CR && lf - 1 >= start ? lf - 1 : lf;
   return {
     kind: "line",
-    line: new TextDecoder().decode(buffered.subarray(start, lineEnd)),
+    // Deliberately non-fatal: invalid UTF-8 becomes U+FFFD (framing.md §4) and parseHello decides.
+    line: new TextDecoder("utf-8", { ignoreBOM: true }).decode(buffered.subarray(start, lineEnd)),
     rest: buffered.slice(lf + 1),
   };
 }

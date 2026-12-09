@@ -38,14 +38,14 @@ describe("scanHelloLine", () => {
     expect(r.kind).toBe("line");
     if (r.kind === "line") {
       expect(r.line).toBe(HELLO('["1"]'));
-      expect(dec.decode(r.rest)).toBe(frame);
+      expect(r.rest).toEqual(enc.encode(frame));
     }
   });
 
   test("hello plus a partial frame leaves the partial bytes", () => {
     const r = scanHelloLine(bytes(HELLO('["1"]'), "\n", '{"jsonrpc'));
     if (r.kind !== "line") throw new Error("expected line");
-    expect(dec.decode(r.rest)).toBe('{"jsonrpc');
+    expect(r.rest).toEqual(enc.encode('{"jsonrpc'));
   });
 
   test("a split multi-byte character is not decoded or dropped", () => {
@@ -102,6 +102,36 @@ describe("scanHelloLine", () => {
     exact[HELLO_LINE_MAX_BYTES] = 0x0a;
     expect(scanHelloLine(exact).kind).toBe("line");
     expect(scanHelloLine(exact.subarray(0, HELLO_LINE_MAX_BYTES)).kind).toBe("need-more");
+  });
+
+  test("a leading BOM is skipped, with or without a blank line", () => {
+    const bom = [0xef, 0xbb, 0xbf];
+    for (const input of [bytes(bom, "\n", "hello\n"), bytes(bom, "hello\n")]) {
+      const r = scanHelloLine(input);
+      if (r.kind !== "line") throw new Error("expected line");
+      expect(r.line).toBe("hello");
+    }
+    expect(scanHelloLine(bytes([0xef, 0xbb]))).toEqual({ kind: "need-more" });
+    expect(scanHelloLine(bytes([0xef, 0xbb, 0xbf]))).toEqual({ kind: "need-more" });
+  });
+
+  test("a BOM that is not at the start is not skipped", () => {
+    const r = scanHelloLine(bytes("\n", [0xef, 0xbb, 0xbf], "hello\n"));
+    if (r.kind !== "line") throw new Error("expected line");
+    expect(r.line).toBe("\uFEFFhello");
+  });
+
+  test("the BOM does not count toward the cap", () => {
+    const body = [...new Uint8Array(HELLO_LINE_MAX_BYTES).fill(0x61)];
+    expect(scanHelloLine(bytes([0xef, 0xbb, 0xbf], body, "\n")).kind).toBe("line");
+  });
+
+  test("the cap excludes a trailing CR", () => {
+    const at = [...new Uint8Array(HELLO_LINE_MAX_BYTES).fill(0x61)];
+    expect(scanHelloLine(bytes(at, "\r\n")).kind).toBe("line");
+    expect(scanHelloLine(bytes(at, "a\r\n"))).toEqual({ kind: "too-long" });
+    expect(scanHelloLine(bytes(at, "\r"))).toEqual({ kind: "need-more" });
+    expect(scanHelloLine(bytes(at, "a\r"))).toEqual({ kind: "too-long" });
   });
 
   test("refuses a banner line before the hello", () => {
