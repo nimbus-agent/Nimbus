@@ -2894,6 +2894,29 @@ a live client, which a tightened allowlist stops. A child that fails to start is
 Mastra's `listToolsWithErrors` (plain `listTools` swallows a per-server connect failure into an empty
 map) and refused `ERR_EXTENSION_RUN_START_FAILED`, with its client stopped.
 
+**The contract-version handshake (opt-in).** An extension whose verified manifest declares
+`contractVersions` (`registry-format`'s `parseContractVersions`: canonical positive integers, no
+duplicates) is spawned behind the gateway executable's sixth role, `__nimbus-handshake`
+(`ROLE_SENTINELS.handshake`), placed between the MCP client and the `__nimbus-sandbox` wrapper:
+`MCPClient -> __nimbus-handshake (unconfined) -> __nimbus-sandbox -> extension (confined)`.
+`extensions/handshake-spec.ts` `wrapHandshakeSpec` builds it from the already-sandboxed spec, so the
+role never replaces the sandbox (static rule D33(d)); the declaration comes from the verifier's own
+parse of the manifest it checked on that spawn, never a second read. The role announces the
+gateway's hello first (nimbus-sdk contract-version spec §5), holds the client's bytes until the
+extension's hello arrives (30 s, timed from the wrapper's spawn), and checks it in order: no line,
+an over-long or non-JSON line, `parseHello`, the hello against the manifest's own declaration
+(`declaration-mismatch`), then the negotiation. On success it passes both directions through as raw
+bytes; on a refusal it forwards nothing, writes `nimbus-gateway: handshake refused for <label>:
+<token>` to stderr, writes the token to a per-spawn reason file under `<data dir>/extension-handshake`
+(owner-only, gateway-owned, outside every grant, so the confined child cannot forge a reason), stops
+the child, and exits 20. The slot reads that file after the failed start and refuses
+`ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the contract handshake: <token>`) instead of
+`ERR_EXTENSION_RUN_START_FAILED`, recording it in the service's health. The role's three env keys
+(`NIMBUS_HANDSHAKE_DECLARED`, `NIMBUS_HANDSHAKE_LABEL`, `NIMBUS_HANDSHAKE_REASON_FILE`) are
+wrapper-only, so the extension never sees them. A manifest that declares nothing spawns exactly the
+chain it did before, with no handshake process: this departs from the spec's §4, under which an
+absent field means `["1"]`, because the literal reading would break every installed extension.
+
 A dev tree runs the role inline via `bun --no-env-file --no-install -e`; a compiled build runs
 `nimbus-gateway.exe __nimbus-extension <entry>`. The compiled path is reasoned from a probe, not
 exercised end to end, and the release build leaves Bun's compiled-executable `bunfig.toml`/`.env`
@@ -3085,7 +3108,12 @@ transport is a stated v1 bound: `@mastra/mcp` reconnects once in place and retri
 and stage (the sandbox grants no write, so the retry sees the same package and input); a drop that repeats is scored `crash`
 and respawns from a fresh stage, one that does not is scored on the retry's reply. Stages are removed in a last pass after
 every child is disconnected, and a run first sweeps eval stages older than an hour (best effort: an entry it cannot read is
-skipped). Nothing leaves the machine and no Vault, DB or IPC is opened, so there is no egress row, no index write and no executor.
+skipped). Nothing leaves the machine and no Vault, DB or IPC is opened, so there is no egress row, no index write and no executor. A package
+that declares `contractVersions` is evaluated behind the same `__nimbus-handshake` role as a run, labelled `eval.<serviceId>`,
+with no reason file (an eval has no slot to read one back): the declaration travels from `loadEvalPackage`'s verified parse
+through the stage (`EvalPackageSource` / `EvalStagedPackage`), and a refusal fails the listing, so the run rejects
+`ERR_EVAL_START_FAILED`. `handshake-spec.ts` is dependency-free, so the eval graph still reaches no `db/`, `vault/`, `ipc/` or
+`egress/` module (I49).
 **Evaluating an INSTALLED extension (`extension.eval`, I49's second half).** `nimbus eval --extension <id>` goes through
 the gateway: the CLI sends one id, `extension.eval { ids: [id] }` (the IPC method accepts 1 to 50), on a terminal-only consent client (`--yes`/`-y` and a
 non-TTY stdin/stdout are refused before connecting) and exits 0 when the eval ran, 2 otherwise. The handler

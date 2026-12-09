@@ -387,6 +387,49 @@ an extension that cwd is the fresh stage, so it can read only the extension's ow
 `ext.<serviceId>` leaf that an earlier shape of the runtime staged into. A stop alone (disable, an
 idle timeout) leaves the last stage until the next spawn sweeps it.
 
+### The contract-version handshake {#extension-handshake}
+
+An extension opts in to the nimbus-sdk contract-version handshake by declaring `contractVersions`
+in its manifest (for example `"contractVersions": ["1"]`). Only then is the process chain different:
+
+```
+MCPClient ── __nimbus-handshake (gateway, unconfined) ── __nimbus-sandbox wrapper ── extension (confined)
+```
+
+The `__nimbus-handshake` role is the gateway executable re-run with that sentinel, in front of the
+same sandboxed spec a non-declaring extension gets; it adds no grant and removes none. It sends the
+gateway's hello, waits up to 30 seconds for the extension's (timed from the wrapper's spawn, so it
+covers sandbox setup and a cold start), and checks it against the gateway's supported versions and
+against the manifest's own declaration. On success it passes MCP traffic through byte for byte. On
+a refusal it forwards nothing, prints `nimbus-gateway: handshake refused for <label>: <token>` to the
+gateway log, stops the extension and exits with code 20. The token is one of the spec's reasons,
+such as `not-json`, `no-common-version` or `declaration-mismatch`.
+
+Three keys reach the role and are wrapper-only, so the extension never sees them:
+`NIMBUS_HANDSHAKE_DECLARED` (the declared versions, as JSON), `NIMBUS_HANDSHAKE_LABEL` (the name in
+the log line: the extension id for a run, `eval.<serviceId>` for an eval) and
+`NIMBUS_HANDSHAKE_REASON_FILE` (run only). The reason file is a fresh per-spawn path in
+`<data dir>/extension-handshake`, an owner-only directory the gateway owns and no grant covers, so
+the confined extension cannot write a reason of its own. After a failed start the gateway reads it,
+deletes it, and refuses the listing with `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the
+contract handshake: <token>`), which the service's health records. An eval has no reason file: a
+refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`.
+
+**A departure from the spec.** The contract-version spec's §4 says an absent `contractVersions`
+means `["1"]`, so every extension would handshake. Nimbus reads absence as "does not handshake":
+every extension installed before this declares nothing, speaks MCP from its first byte, and would
+be refused by a literal reading. A manifest without the field spawns exactly the chain it always
+has, with no handshake process.
+
+**Stated bounds.** An older gateway ignores the field and spawns a declaring extension with no
+handshake, where an extension that waits for the gateway's hello hangs until the MCP connect times
+out: declaring `contractVersions` needs a gateway from this release or later. The role stops the
+extension by ending its stdin, then SIGTERM after 5 s, then SIGKILL after 2 more. Only an extension
+that ignores stdin EOF reaches a signal, and there the gap is the one that exists without the role:
+the sandbox wrapper does not kill its own child on a signal (Linux relies on bwrap's
+`--die-with-parent`; macOS and the Windows helper's job object have no equivalent), so such an
+extension can outlive the wrapper.
+
 ## Per-policy working directories {#per-policy-cwd}
 
 Every sandboxed spawn runs in its own working directory, `<sandboxDir>/<leaf>`, where the leaf is the policy id lower-cased with every character outside `a-z0-9_-` replaced by `_` (`platform/sandbox/sandbox-cwd.ts`). Before this, every connector ran in the Nimbus data directory with read and write on it, which is where the index database lives. `PlatformPaths.sandboxDir` is a cache location outside both the data and config directories in the default layout:
