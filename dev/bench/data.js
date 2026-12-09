@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796817912076,
+  "lastUpdate": 1796819651140,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d69f54f40569f5c2c3b1c33060a0cf08862ffea6",
-          "message": "fix(extensions): make extension updates apply; one capped extraction pipeline (#1695)\n\nFirst of four PRs for Phase 9.5 project 1 (the extension registry\nprotocol and client). This one fixes the existing extension update path\nbefore the registry relies on it. No new feature, no migration, no new\ninvariant.\n\n## What was broken\n\n- **Extension updates could never be applied.** Install writes an\nextension's files directly into `<extensionsDir>/<id>` and records that\nas `install_path`. `applyUpgradeSwap`/`applyDowngradeSwap` renamed\n`<extensionsDir>/<id>/active`, which never exists, so every apply failed\nwith `ENOENT`. The three \"previous version\" lookups also disagreed with\nwhere the swap put old versions.\n- **Updates skipped the safety checks install has.** Install extracted\nwith system `tar` plus escape checks. Update used the npm `tar` package\nwithout them, and a symlink in an update silently left `tree_digest =\nNULL` after the files were already swapped in.\n- **`nimbus extension update|downgrade` hung.** The CLI never registered\na consent handler and kept the 30 s timeout, so the gateway's\n`extension.autoUpdate` prompt was never shown.\n- **Latent: the startup orphan sweep would delete namespaced\nextensions.** It compared top-level directory names with extension ids,\nand `acme/foo` lives under `acme`. The sweep is not run in production\n(`assemble.ts` does not pass it a root), so this never fired, but wiring\nit later would have lost data.\n\n## What changed\n\n- The install path stays flat. Previous versions, pending downloads and\nthe swap buffer live in a versions area that sits next to\n`extensionsDir` (`extension-versions/<slug>/`). It is outside every\ninstall tree and outside the sweep, and every swap is a same-volume\nrename on all three OSes. The slug is the first 16 hex characters of the\nid's SHA-256, which is safe for `/` and for Windows' case-insensitive\nfilesystem. `extension remove` deletes the versions area too.\n- Upgrading still works when `prev/<fromVersion>` already exists, for\nexample after a downgrade.\n- Crash recovery promotes the semver-newest saved version and records\nits measured hashes and tree digest. It gets the extensions directory\nthrough its own input (`recoveryExtensionsDir`), so the orphan sweep\nstays unwired. It also re-reads the row after promoting, which fixes a\nbug where a just-promoted extension was immediately disabled for a hash\nmismatch.\n- `extension info` reports the previous version with the same semver\nrule.\n- Install, dependency install and update share one pipeline\n(`extensions/package-extract.ts`):\n1. A header pre-scan refuses links, special files, and absolute, `..`,\nbackslash or drive-letter paths. It also caps the package at 200 MiB\nunpacked and 5000 entries.\n2. Then the package is extracted, its source root found, and its tree\ndigest computed, all BEFORE anything is swapped in.\n3. The digest is written in the same row update as the version. Staging\nfiles are removed in a `finally`.\n- `nimbus extension update` (apart from `--check`) and `downgrade`\nregister the prompt handler and use the interactive timeout.\n- The orphan sweep treats a top-level directory as in use when it is the\nfirst segment of any installed id.\n- Docs: the CHANGELOG entry; `SECURITY-INVARIANTS.md` no longer claims\nthe update orchestrator re-verifies signatures (it checks hashes and the\ndigest, and signatures are re-verified at the next startup and before\nevery spawn); the auto-update section of `architecture.md`.\n\n## Verification\n\n- `bun run preflight`: every static gate is green.\n- `bun run test:ci`: 29,586 pass. The only failures are 5 PowerShell\ninstaller tests (`scripts/install/install-remote-windows.test.ts`,\n`scripts/release/nimbus-verify-ps1.test.ts`). They fail identically on a\nclean `main` checkout on this machine, so they are environmental.\n- The update, downgrade and crash-recovery E2E and integration suites\nwere migrated to the new layout. They still drive a real signed-tarball\nupgrade.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Added commands to create and maintain signed extension registries,\nincluding adding or removing extensions and versions.\n* Added registry management, extension search, remote info, and\nregistry-based installation.\n* **Bug Fixes**\n* Improved extension updates, downgrades, and crash recovery, including\nrestoration of the newest available prior version.\n* Extensions restored after an interrupted update remain disabled until\nan owner approves rehashing.\n* Update and downgrade prompts now have more time to receive a response.\n  * Removing an extension also clears its saved version data.\n* **Security**\n* Extension packages are checked for unsafe archive contents and size\nlimits, with hashes verified before installation or version swaps.\n* Publisher signatures are verified at startup and before extensions\nrun.\n* Registry installation requires owner approval and verifies signed\nregistry data.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-18T15:10:09Z",
-          "tree_id": "e4f136a3291f3fe46ab536a1f8881cb589c8ecc8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d69f54f40569f5c2c3b1c33060a0cf08862ffea6"
-        },
-        "date": 1792336819313,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 274.35826410000084,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 272.3704544999979,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.2167291499929,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "987bff06bab5c8a639388577062c32f9b0fc70ad",
+          "message": "feat(desktop): the macOS app takes over a headless install on first launch (Phase 9 slice 3d) (#2347)\n\nPhase 9, Desktop Distribution, slice 3d. When `Nimbus.app` is opened\nfrom `/Applications` or `~/Applications` over a headless macOS install\n(the `.pkg` or `install.sh`), it takes the install over and keeps the\ndata. This follows owner decision 4 of 2026-12-06 and owner rulings Q1\nand Q2 of 2026-12-08. There is no schema change and no new IPC method.\n\n## What changes\n\n**The app's first launch** (`packages/ui/src-tauri/src/`):\n- `cli_link.rs` (pure, tested on every OS) decides. It places the\nbundle: only `/Applications` and `~/Applications` count as installed. It\nclassifies `~/.local/bin/nimbus` and `nimbus-gateway` as one of:\n  - absent;\n  - a link into a bundle;\n  - a `.pkg` wrapper;\n  - `install.sh`'s Mach-O pair;\n  - foreign.\n\n  It returns one plan.\n- `cli_link_exec.rs` (`cli_link_real.rs`, `cli_link_stop.rs`,\n`cli_link_rc.rs`) carries the plan out, in order:\n1. Stops the headless gateway, matched by executable path: `nimbus\nstop`, then SIGTERM, then SIGKILL, each only to pids that a fresh `ps`\nstill shows.\n2. Links both names into `Contents/MacOS`, gateway first, through a\ntemporary link and a rename.\n  3. Deletes the `.pkg` payload or `install.sh`'s sidecars.\n4. Forgets the `dev.nimbus.headless` receipt on each volume that has it.\n  5. Adds the `# >>> nimbus PATH >>>` block when no rc file has it.\n- `first_launch.rs` runs the step on release builds, shows the dialogs\nand writes `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.\n- Outside Applications (Q1) it shows **Move Nimbus to Applications**,\nwith **Quit Nimbus** and **Keep Running**. Keep Running links nothing\nand registers no login item.\n  - Linking is silent (Q2).\n- A newer headless install is refused with the 3b message: \"A newer\nNimbus (x) is installed. This app is y; install Nimbus x or newer\ninstead.\" The app then quits.\n- Links into a newer copy of the app, and a foreign `nimbus`, are left\nalone.\n- **Order** (`lib.rs`, `supervisor_run.rs`, `window_life.rs`): the\nsupervisor no longer boots in `setup()`. One task runs, in order:\n  1. the step;\n  2. quit, if the outcome says so;\n  3. the main window;\n  4. `autostart::first_run`, only when allowed;\n  5. `boot`;\n  6. the bridge.\n\nUntil `boot`, the tray's Quit and an exit stop no gateway, and the\nrenderer's Start Gateway is refused. Without this, quitting after a\nrefusal would have stopped the newer headless gateway.\n\n**The reverse direction:** `scripts/install/unix/install.sh` and the\n`.pkg`'s `preinstall` (`scripts/package-macos-installer.sh`) refuse to\ninstall over the app. They print \"The Nimbus desktop app is installed\nand already includes the nimbus CLI. Uninstall the desktop app first if\nyou want a CLI-only install.\" Without this, `install.sh`'s `cp` would\nwrite through the symlink into the bundle.\n\n**PATH for zsh users:** `install.sh`, the `.pkg` and the app now share\none rc rule. `.zshrc` comes first and is created if missing, for zsh or\nan unset `$SHELL`. A fresh Mac (no rc file) used to get the block only\nin `.profile`, which zsh never reads.\n\n**Gateway:** `platform/sidecar-dirs.ts` follows a symlinked executable.\nIt adds `dirname(realpath(execPath))` and its `Frameworks` sibling, so\n`~/.local/bin/nimbus-gateway` loads the bundle's SQLite and sqlite-vec.\n\n**Receipt:** `scripts/macos/uninstall-nimbus.sh` forgets the receipt on\nthe home volume. That is where the smoke found it, and forgetting it\nthere needs no root.\n\n**Proof:** `scripts/desktop/macos-upgrade-smoke.sh` runs from the new\n`.github/workflows/desktop-macos-upgrade-smoke.yml` (not required) and\nfrom `release-desktop.yml`'s macOS legs, on `macos-15-intel` and\n`macos-15`. It covers:\n- the disk-image refusal;\n- the takeover of a running `.pkg` install and of an `install.sh`\ninstall;\n- a relaunch that changes nothing;\n- both reverse refusals;\n- the refusal of a newer headless install (a real 99.0.0 `.pkg`);\n- **R-VAULT**: the headless build stores a secret, and the bundled\ngateway still starts after the takeover. `nimbus doctor` then names that\nsecret with `nimbus vault set http_api.deployment_token`, which proves\n#2349's recovery on a real artifact.\n\nBoth legs are green.\n\n**Docs:**\n- `docs/CHANGELOG.md`, `docs/roadmap.md` (3d paragraph; 3c and the Vault\nrecovery now cite #2345 and #2349);\n- `docs/architecture.md` (\"macOS first launch\");\n- `docs/install.md` and the docs site's `install.mdx` (moving to the\ndesktop app on macOS, and removal);\n- `docs/release/manual-smoke-desktop.md` § 1.5e.\n\n## Who must act\n\nNobody yet: the `.dmg` is not published (slice 4). Once it is, a macOS\nowner who moves from headless must sign in again to each connector and\nre-enter owner-entered secrets (`nimbus doctor` lists them). Until\nDeveloper ID signing (slice 7), the app is a different build and cannot\nread the headless build's keychain items (owner ruling OR-1).\n\n## Stated bounds\n\n- **Location:** links only from the Applications folders. A `cp`/`ditto`\ncopy of a quarantined app can still run translocated, and is asked to\nmove with Finder.\n- **Foreign `nimbus`:** a `~/.local/bin/nimbus` that is not ours is left\nalone.\n- **Versions:** compared by their core, so an equal-core prerelease\nheadless is not refused.\n- **Receipt:** a system-domain receipt is logged and kept.\n- **Stop:** a gateway outside the two listed paths is not stopped by the\nstep.\n- **Failure:** a failed step is logged and the app starts anyway. Every\nlaunch from Applications re-checks, so links removed by hand come back.\n- **Refused `.pkg`:** Installer shows only its generic failure; the\nreason is in `/var/log/install.log`.\n- **Removal:** there is no uninstaller; removal is manual and\ndocumented.\n- **Manual-only checks:** the dialogs, and whether Gatekeeper blocks the\nCLI of a quarantined unsigned app, are covered by the manual smoke only.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- On macOS, launching the desktop app from an Applications folder can\nmigrate an eligible headless installation, link the CLI, and update\nshell PATH settings while preserving app data. Connector secrets may\nneed to be entered again.\n- The app avoids replacing a newer headless installation, and headless\ninstallers refuse to overwrite an installed desktop app.\n- Sidecar lookup now supports symlinked app locations and macOS app\nbundles.\n\n- **Bug Fixes**\n- Uninstalling the headless CLI preserves desktop-app links and related\nPATH settings when the app remains installed.\n\n- **Documentation**\n  - Added macOS migration and uninstall guidance.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T12:26:04Z",
+          "tree_id": "f3696059abdcd748c2120d72d64474c3ca9f0c2d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/987bff06bab5c8a639388577062c32f9b0fc70ad"
+        },
+        "date": 1796819645664,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 214.87381655000172,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 217.18446930001156,
             "unit": "ms"
           }
         ]
