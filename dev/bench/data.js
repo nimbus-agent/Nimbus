@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796839004013,
+  "lastUpdate": 1796841407795,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c5312fb29d6f0b7d0718040e928c962d3e49be6c",
-          "message": "feat(extensions): owner-approved per-extension credentials (#1703)\n\n## Summary\n\nExtensions can now receive **owner-approved, per-extension credentials**\nfrom the Vault. This is step 2 of the Readwise unbundling pilot, which\nwill move Readwise out of the gateway binary and into a\nregistry-installed extension. Nothing changes for an existing user: no\nshipped extension declares credentials, and the continuity table below\nis empty.\n\n- **Manifest.** An extension can declare `credentials: { <name>: { env }\n}` and a `sync` block. The `sync` block is only parsed and shown in the\nconsent prompt for now; the next PR uses it.\n  - A credential name matches `[a-z][a-z0-9_]{0,31}`.\n- The env var must not be in the `NIMBUS_`, `BUN_`, `NODE_`, `LD_` or\n`DYLD_` namespaces. It must not be `COMSPEC`, `PATHEXT` or any key of\nthe spawn baseline env (which a credential would otherwise overwrite).\nTwo credentials cannot share an env var.\n- **Approval** (`nimbus extension approve`).\n- Each declared credential resolves to a Vault key. That key is\n`ext.<serviceId>.<name>`, unless the new baked **continuity table**\nbinds the extension to a legacy connector key such as `readwise.token`.\n- A binding needs the extension id, the publisher key from the verified\nmanifest, and an install source whose root fingerprint is the official\none. The table is **empty** until the PR that removes bundled Readwise.\n- The resolved mapping is stored on the run grant (schema **V72**,\n`extension_run_grant.credentials_json`).\n- The consent prompt lists credential names and env vars, never Vault\nkeys or values. When a binding applies, it names the reused connector\n(`reusesConnector`).\n- **Spawn** (I43). `readVerifiedExtensionForSpawn` re-resolves the\ncredentials from the manifest it verified on that call, and refuses\n`ERR_EXTENSION_RUN_CHANGED` if they differ from the grant. This happens\nbefore any Vault value is read. Then `prepareSpawn` passes only the\nnon-blank granted values, and only as `extensionProcessEnv`'s `extra`\n(I1). An unset credential is absent from the env, never `\"\"`.\n- **Setting a value.** `nimbus extension credential set <id> <name>`\ntakes the value from a hidden prompt or stdin, never argv. `nimbus\nextension credential status <id>` lists which credentials are set.\n- Both run over new IPC methods `extension.credentialSet` /\n`extension.credentialStatus`. These are **CLI-only**: LAN-forbidden,\nabsent from the Tauri allowlist and refused on a demo gateway.\n- A set is **one** owner prompt (`vault.set`) over `{extensionId,\nname}`.\n- The Vault key is resolved server-side from the grant, and a stored key\nis trusted only if it is the extension's own key or the one the\ncontinuity table maps that name to.\n- After approval the grant is re-read, and a changed or revoked grant\nrefuses.\n- A successful set stops the running extension, so the value takes\neffect on its next start.\n\nThe new extension-credential module is added to the D11 vault-key\nallow-list, and the V72 DDL file to D33(b). The I43 entry in\n`docs/SECURITY-INVARIANTS.md`, CLAUDE.md and GEMINI.md now covers\ncredentials, with tests in the same commit. The demo-gate deny-list\nprose was re-derived from the code; it had been missing\n`extension.approveRun`/`revokeRun`.\n\n**Not covered here, on purpose:**\n- No extension syncs yet. `ExtensionSyncable` is the next PR.\n- No end-to-end test runs a real confined child that reads a credential\nenv var. The I43 tests stop at the prepared spawn spec, as the existing\nones do; the next PR's E2E covers it on all three OSes.\n- `credentialsConfigured` and the continuity-binding path are reached\nonly by tests today, because their production consumers land in later\nPRs of the pilot.\n\n## Related Issue\n\nNone. This is part of the Phase 9.5 connector-unbundling program,\nReadwise pilot step 2 of 7.\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [x] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [x] Test improvement\n- [ ] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors, and `typecheck:tests`\ntoo\n- [x] `bun run lint` passes (Biome); `bun run preflight:fast` passes\n- [x] Touched suites pass: gateway `ipc` + `extensions` +\n`security-invariants` (4115), the new e2e over a real socket, and the\nCLI extension tests\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced; `credentials_json` is parsed from\n`unknown`\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction\n- [x] The HITL consent gate has not been weakened: one `vault.set`\nprompt per set, no delegate, refused over LAN, from the renderer and on\ndemo gateways\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n## Summary by CodeRabbit\n\n* **New Features**\n* Added CLI commands to securely set credentials declared by extensions\nand check whether they’re configured. Setting a credential requires\napproval; secret values aren’t displayed.\n* Approved credentials are made available to extensions when they run,\nand changes to approved credential details are rechecked before use.\n* Added support for optional extension synchronization settings and\nvalidated credential declarations.\n* **Security**\n* Credential commands are unavailable over LAN and through the desktop\napp’s IPC allowlist. Credential setting is also blocked in demo mode.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-20T08:19:39+03:00",
-          "tree_id": "50c334dc6013dbef6ec9fadb270051d9d91053d7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5312fb29d6f0b7d0718040e928c962d3e49be6c"
-        },
-        "date": 1792474066399,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 220.85713030000298,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 219.54114970000336,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.71779364999566,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d4680127eb5ac35cbac40c059b22a02cf6b083b3",
+          "message": "feat(desktop): publish the desktop app with each release, labelled experimental (Phase 9 slice 4b-1) (#2355)\n\nPhase 9, Desktop Distribution, slice 4b-1: each stable release publishes\nthe desktop app, labelled experimental, together with the updater\nmanifest that slice 4a's app reads. This covers owner decisions 7 and 9\nof 2026-12-06. Slice 4b-2, adding the desktop `.deb`/`.rpm` to the\napt/dnf repos, is the next PR.\n\n## What changed\n\n- **`release-desktop.yml` → `publish-desktop`** runs only when all four\ndesktop legs of a stable tag succeeded. It checks out the workflow's own\ncommit and reads the tag's own `tauri.conf.json` through the contents\nAPI: its version, whether its app has the updater, and the key it pins.\nThis means a dispatch can also publish a tag older than these scripts,\nsuch as v12.4.0. In order, it:\n- Stages the bundles under `nimbus-desktop-*` names with\n`scripts/desktop/desktop-release-assets.ts`. Installers are unversioned,\nso `releases/latest/download/` links stay stable; packages are\nversioned, as the headless ones are. An incomplete, duplicated or\nforeign set is refused.\n- Fails before uploading anything if the GPG secrets are missing,\nbecause `sign-linux-gpg.sh` would otherwise skip quietly. It then writes\n`SHA256SUMS-desktop` and its `.asc`.\n- Attaches everything using the release-bot token, with `--clobber` so a\nre-run is safe.\n- Verifies each updater `.sig` against the tag's pinned key and version,\nbuilds `desktop-latest.json` (Tauri's static manifest with four\nplatforms, RFC 3339 `pub_date`) and uploads it **last**.\n  - Reads the release back, checking every name and size.\n- Appends an experimental notice to the release notes once\n(`scripts/desktop/desktop-release-notes.md`; idempotent through a marker\ncomment).\n- **`desktop-health-alert`** keeps one tracking issue open, \"The desktop\napp is not publishing\", while a stable tag's desktop build or publish\nfails. The next success closes it.\n- **`release.yml`** copies the previous release's `desktop-latest.json`\ninto each new stable release, using\n`scripts/release/carry-desktop-manifest.ts`.\n  - It only considers stable `v*` tags older than the new one.\n- The copy must name its own release, and it never replaces a manifest\nthat is already there.\n- The step is `continue-on-error`, so the headless release never fails\non it.\n- Result: an app's check never meets a release without a manifest while\nthe desktop build runs or after it fails.\n- **macOS legs** check that every Mach-O in `Nimbus.app` is signed: all\nof them on arm64, which refuses to run unsigned code, and the gateway\nand CLI on Intel. This is the spec's \"confirm arm64 is at least ad-hoc\nsigned\" item.\n- **The desktop rpm** now uses zstd 19 compression; Tauri's default was\ngzip 6.\n- **Docs:**\n- The install page gains **Desktop app (experimental)**: downloads, how\nto get past SmartScreen and Gatekeeper (including `xattr` for\n\"damaged\"), the deb/rpm installs, and how to check `SHA256SUMS-desktop`.\n  - `docs/install.md`, the README and the verify page point to it.\n- The per-OS \"available once published\" notes now name the actual files.\n- Also updated: CHANGELOG, roadmap (including a note on the acceptance\nrow's names), architecture, `desktop-updater-key.md` and the smoke\nchecklist.\n- **`documented-asset-urls`** now accepts the desktop names, but only\nwhile `release-desktop.yml` still runs the steps that publish them.\n- **Credential registry:** `release-desktop.yml` is now listed as a\nconsumer of the release-bot secrets. The optional entries moved to\n`credential-registry-optional.ts` to keep the file under its size cap.\n\n## Review\n\nAntigravity reviewed the plan and requested changes; all twelve findings\nare applied. The two notable outcomes, both already in the job list\nabove, are that publish runs from the workflow's own commit and that\nprereleases are out (Tauri rewrites a prerelease version in the rpm file\nname).\n\n## Who must act\n\nNobody. The first release cut after this PR merges publishes the desktop\nfiles. v12.4.0's files can be published by dispatching\n`release-desktop.yml` with `tag_name: v12.4.0`.\n\n## Stated bounds\n\n- The app stays unsigned until slice 7. The macOS bundle is unsealed, so\na quarantined download may need `xattr`.\n- The desktop deb/rpm are not in the apt/dnf repos yet (4b-2).\n- Prerelease tags publish no desktop files.\n- For a few minutes between a release's creation and the carry step, an\napp's check can fail.\n\n## Verification\n\n- `bun run preflight:fast` passed.\n- `bun test scripts/{desktop,release,ci,structure-audit}`: 2970 pass, 0\nfail.\n- `audit:workflow-lint`, `lint:markdown` and `audit:doc-refs` are clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-09T18:29:14Z",
+          "tree_id": "7301c993fce2b33f8ce821bade97e7a6546f3464",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d4680127eb5ac35cbac40c059b22a02cf6b083b3"
+        },
+        "date": 1796841402118,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.9487866499985,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.32195884999783,
             "unit": "ms"
           }
         ]
