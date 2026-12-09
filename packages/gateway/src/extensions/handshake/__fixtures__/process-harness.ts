@@ -1,5 +1,5 @@
 /**
- * Shared by the handshake process tests: the `hello-child.ts` fixture's path, and an in-process
+ * Shared by the handshake process tests: an in-process
  * harness that runs `runHandshakeProcess` against a real fixture child with `PassThrough` parent
  * streams and the child's stderr piped (so a test can read its `pid=`). Test-only.
  */
@@ -15,7 +15,6 @@ import {
   type StopBounds,
 } from "../handshake-process.ts";
 
-export const FIXTURE = join(import.meta.dir, "hello-child.ts");
 export const BOUNDS: StopBounds = { eofGraceMs: 300, termGraceMs: 300, signalGraceMs: 300 };
 export const REASON_PATH = join(tmpdir(), "nimbus-handshake-test", "reason");
 
@@ -43,14 +42,16 @@ export function watchStderr(child: ChildProcess): { pid: Promise<number>; text: 
   return { pid, text: () => text };
 }
 
-export function spawnFixture(mode: string): ChildProcess {
-  return spawn(process.execPath, [FIXTURE, mode], {
+/** `fixture` is `hello-child.ts`'s path, which each test file derives (import.meta stays out of here). */
+export function spawnFixture(fixture: string, mode: string): ChildProcess {
+  return spawn(process.execPath, [fixture, mode], {
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
 }
 
 export function harness(
+  fixture: string,
   mode: string,
   env: Record<string, string | undefined>,
   opts: { slowParentOut?: boolean; stopBounds?: StopBounds; timeoutMs?: number } = {},
@@ -109,7 +110,7 @@ export function harness(
     timeoutMs: opts.timeoutMs ?? 2_000,
     stopBounds: opts.stopBounds ?? BOUNDS,
   };
-  const code = runHandshakeProcess([process.execPath, FIXTURE, mode], deps);
+  const code = runHandshakeProcess([process.execPath, fixture, mode], deps);
   return {
     code,
     parentIn,

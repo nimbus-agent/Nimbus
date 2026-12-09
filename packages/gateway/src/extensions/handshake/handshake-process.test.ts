@@ -13,7 +13,6 @@ import {
 import {
   BOUNDS,
   DECLARED,
-  FIXTURE,
   harness,
   isAlive,
   REASON_PATH,
@@ -29,9 +28,11 @@ import {
   writeReasonFileToDisk,
 } from "./handshake-process.ts";
 
+const FIXTURE = join(import.meta.dir, "__fixtures__", "hello-child.ts");
+
 describe("runHandshakeProcess", () => {
   test("speak: a request sent before the handshake completes is relayed after it", async () => {
-    const h = harness("speak", {
+    const h = harness(FIXTURE, "speak", {
       ...DECLARED,
       [HANDSHAKE_LABEL_ENV]: "acme.speak@1.0.0",
       [HANDSHAKE_REASON_FILE_ENV]: REASON_PATH,
@@ -50,7 +51,7 @@ describe("runHandshakeProcess", () => {
   // A stop SIGNAL after the handshake takes the signal ladder (SIGTERM at once): handshake-stop.test.ts.
 
   test("speak: an error on the role's stdout (the client went away) stops the child", async () => {
-    const h = harness("speak", DECLARED);
+    const h = harness(FIXTURE, "speak", DECLARED);
     h.parentIn.write('{"id":4}\n');
     await waitFor(() => h.out().includes("\n"));
     h.parentOut.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
@@ -58,7 +59,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("speak: a child killed after the handshake exits with its signal's code", async () => {
-    const h = harness("speak", DECLARED);
+    const h = harness(FIXTURE, "speak", DECLARED);
     const pid = await (await h.spawned).pid;
     h.parentIn.write('{"id":3}\n');
     await waitFor(() => h.out().includes("\n"));
@@ -70,7 +71,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("banner: refused not-json, nothing forwarded, the reason written", async () => {
-    const h = harness("banner", {
+    const h = harness(FIXTURE, "banner", {
       ...DECLARED,
       [HANDSHAKE_LABEL_ENV]: "acme.banner@1.0.0",
       [HANDSHAKE_REASON_FILE_ENV]: REASON_PATH,
@@ -83,7 +84,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("silent-exit: refused no-common-version, labelled `extension` when no label is set", async () => {
-    const h = harness("silent-exit", DECLARED);
+    const h = harness(FIXTURE, "silent-exit", DECLARED);
     expect(await h.code).toBe(20);
     expect(h.stderr).toEqual([
       "nimbus-gateway: handshake refused for extension: no-common-version",
@@ -93,7 +94,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("relays a 2 MiB frame that followed the hello", async () => {
-    const h = harness("big", DECLARED, { slowParentOut: true });
+    const h = harness(FIXTURE, "big", DECLARED, { slowParentOut: true });
     const code = await h.code;
     // Read the moment the code resolves: the relay must have waited until the sink had written
     // every byte (the role calls process.exit right after, which would truncate the rest).
@@ -105,7 +106,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("stop during the wait ends at once with no survivors", async () => {
-    const h = harness("ignore-eof", DECLARED);
+    const h = harness(FIXTURE, "ignore-eof", DECLARED);
     const pid = await (await h.spawned).pid;
     const started = Date.now();
     h.stop();
@@ -118,7 +119,7 @@ describe("runHandshakeProcess", () => {
   }, 15_000);
 
   test("a missing declaration exits 2 without spawning", async () => {
-    const h = harness("speak", {});
+    const h = harness(FIXTURE, "speak", {});
     expect(await h.code).toBe(2);
     expect(h.stderr[0]).toContain(HANDSHAKE_DECLARED_ENV);
   });
@@ -126,7 +127,7 @@ describe("runHandshakeProcess", () => {
   test.each([['["01"]'], ["[1]"], ["not json"], ["[]"]])(
     "a malformed declaration %p exits 2",
     async (value) => {
-      const h = harness("speak", { [HANDSHAKE_DECLARED_ENV]: value });
+      const h = harness(FIXTURE, "speak", { [HANDSHAKE_DECLARED_ENV]: value });
       expect(await h.code).toBe(2);
       expect(h.stderr[0]).toContain(HANDSHAKE_DECLARED_ENV);
     },
@@ -186,7 +187,7 @@ describe("runHandshakeProcess", () => {
 
 describe("stopChild", () => {
   test("against ignore-eof, escalates to a signal after eofGraceMs", async () => {
-    const child = spawnFixture("ignore-eof");
+    const child = spawnFixture(FIXTURE, "ignore-eof");
     const pid = await watchStderr(child).pid;
     const started = Date.now();
     await stopChild(child, BOUNDS);
@@ -195,7 +196,7 @@ describe("stopChild", () => {
   }, 15_000);
 
   test("against speak, returns after the EOF alone", async () => {
-    const child = spawnFixture("speak");
+    const child = spawnFixture(FIXTURE, "speak");
     await watchStderr(child).pid;
     const started = Date.now();
     // speak, given EOF before any hello, refuses and exits 20 on its own.
@@ -209,7 +210,7 @@ describe("stopChild", () => {
   }, 15_000);
 
   test("a child that has already exited returns its code at once", async () => {
-    const child = spawnFixture("silent-exit");
+    const child = spawnFixture(FIXTURE, "silent-exit");
     await new Promise((r) => child.once("exit", r));
     expect(await stopChild(child, BOUNDS)).toBe(0);
   }, 15_000);
@@ -219,7 +220,7 @@ describe("stopChild", () => {
   test.skipIf(process.platform === "win32")(
     "a child that ignores SIGTERM too is killed after termGraceMs",
     async () => {
-      const child = spawnFixture("ignore-term");
+      const child = spawnFixture(FIXTURE, "ignore-term");
       const pid = await watchStderr(child).pid;
       const started = Date.now();
       const code = await stopChild(child, BOUNDS);

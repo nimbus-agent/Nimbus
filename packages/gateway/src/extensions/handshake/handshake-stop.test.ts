@@ -12,7 +12,6 @@ import { dirname, join } from "node:path";
 import { HANDSHAKE_DECLARED_ENV } from "../handshake-spec.ts";
 import {
   DECLARED,
-  FIXTURE,
   harness,
   isAlive,
   spawnFixture,
@@ -20,6 +19,8 @@ import {
   watchStderr,
 } from "./__fixtures__/process-harness.ts";
 import { type StopBounds, stopChild } from "./handshake-process.ts";
+
+const FIXTURE = join(import.meta.dir, "__fixtures__", "hello-child.ts");
 
 /** Long EOF ladder, short signal grace: any stop that ends well inside 10 s took the signal ladder. */
 const LONG: StopBounds = { eofGraceMs: 10_000, termGraceMs: 10_000, signalGraceMs: 300 };
@@ -47,7 +48,7 @@ function trigger(): { fired: Promise<void>; fire: () => void } {
 
 describe("stopChild with a stop signal", () => {
   test("a signal during the EOF grace SIGTERMs at once, not when the grace runs out", async () => {
-    const child = spawnFixture("ignore-eof");
+    const child = spawnFixture(FIXTURE, "ignore-eof");
     const pid = await watchStderr(child).pid;
     const kills = spyKills(child);
     const signal = trigger();
@@ -64,7 +65,7 @@ describe("stopChild with a stop signal", () => {
   }, 15_000);
 
   test("a signal that came first SIGTERMs straight after the stdin end", async () => {
-    const child = spawnFixture("ignore-eof");
+    const child = spawnFixture(FIXTURE, "ignore-eof");
     const pid = await watchStderr(child).pid;
     const kills = spyKills(child);
     const started = Date.now();
@@ -79,7 +80,7 @@ describe("stopChild with a stop signal", () => {
   test.skipIf(IS_WIN)(
     "a child that ignores SIGTERM is SIGKILLed signalGraceMs after the signal",
     async () => {
-      const child = spawnFixture("ignore-term");
+      const child = spawnFixture(FIXTURE, "ignore-term");
       const pid = await watchStderr(child).pid;
       const kills = spyKills(child);
       const started = Date.now();
@@ -95,7 +96,7 @@ describe("stopChild with a stop signal", () => {
   test.skipIf(IS_WIN)(
     "a signal during the SIGTERM grace brings the SIGKILL forward",
     async () => {
-      const child = spawnFixture("ignore-term");
+      const child = spawnFixture(FIXTURE, "ignore-term");
       const pid = await watchStderr(child).pid;
       const kills = spyKills(child);
       const signal = trigger();
@@ -118,7 +119,7 @@ describe("stopChild with a stop signal", () => {
 
 describe("runHandshakeProcess with a stop signal", () => {
   test("a signal during the refusal's EOF grace ends it at once", async () => {
-    const h = harness("ignore-eof", DECLARED, { timeoutMs: 300, stopBounds: LONG });
+    const h = harness(FIXTURE, "ignore-eof", DECLARED, { timeoutMs: 300, stopBounds: LONG });
     const pid = await (await h.spawned).pid;
     // The timeout refused; the EOF grace (10 s) is now running.
     await waitFor(() => h.stderr.length > 0);
@@ -130,7 +131,7 @@ describe("runHandshakeProcess with a stop signal", () => {
   }, 15_000);
 
   test("after the handshake, a signal during an EOF-started stop escalates it", async () => {
-    const h = harness("stubborn", DECLARED, { stopBounds: LONG });
+    const h = harness(FIXTURE, "stubborn", DECLARED, { stopBounds: LONG });
     const pid = await (await h.spawned).pid;
     await Bun.sleep(500); // its hello is the first thing it writes
     h.parentIn.end(); // EOF: the long ladder starts, and `stubborn` ignores it
@@ -146,7 +147,7 @@ describe("runHandshakeProcess with a stop signal", () => {
   }, 15_000);
 
   test("after the handshake, a signal first SIGTERMs the child at once", async () => {
-    const h = harness("stubborn", DECLARED, { stopBounds: LONG });
+    const h = harness(FIXTURE, "stubborn", DECLARED, { stopBounds: LONG });
     const pid = await (await h.spawned).pid;
     await Bun.sleep(500);
     const started = Date.now();
@@ -161,7 +162,7 @@ describe("runHandshakeProcess with a stop signal", () => {
   test("an error on the role's stdout lets a child mid-write finish and exit cleanly", async () => {
     // `big` writes 2 MiB in one write. `pipe` unpipes on the destination's error and leaves the
     // source paused, so without the discard `big` would block on a full pipe until SIGTERM.
-    const h = harness("big", DECLARED, { slowParentOut: true, stopBounds: LONG });
+    const h = harness(FIXTURE, "big", DECLARED, { slowParentOut: true, stopBounds: LONG });
     await waitFor(() => h.outBytes().length > 0);
     h.parentOut.emit("error", Object.assign(new Error("write EPIPE"), { code: "EPIPE" }));
     expect(await h.code).toBe(0);
