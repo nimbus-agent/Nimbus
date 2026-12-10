@@ -44,7 +44,7 @@
     },
     "packages/cli": {
       "name": "@nimbus/cli",
-      "version": "12.3.0",
+      "version": "12.4.0",
       "bin": {
         "nimbus": "./dist/nimbus",
       },
@@ -81,7 +81,7 @@
     },
     "packages/gateway": {
       "name": "@nimbus/gateway",
-      "version": "12.3.0",
+      "version": "12.4.0",
       "dependencies": {
         "@mastra/core": "^1.85.0",
         "@mastra/mcp": "^2.10.0",
@@ -134,7 +134,7 @@
     },
     "packages/ui": {
       "name": "@nimbus/ui",
-      "version": "12.3.0",
+      "version": "12.4.0",
       "dependencies": {
         "@tauri-apps/api": "^2.12.5",
         "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
@@ -175,6 +175,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "body-parser": "2.4.0",
     "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
     "fast-uri": "4.2.3",
     "http-cache-semantics": "4.3.0",
     "markdown-it": "15.0.3",
@@ -1239,7 +1240,7 @@
 
     "css-tree": ["css-tree@3.2.1", "", { "dependencies": { "mdn-data": "2.27.1", "source-map-js": "^1.2.1" } }, "sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA=="],
 
-    "css-what": ["css-what@7.0.0", "", {}, "sha512-wD5oz5xibMOPHzy13CyGmogB3phdvcDaB5t0W/Nr5Z2O/agcB8YwOz6e2Lsp10pNDzBoDO9nVa3RGs/2BttpHQ=="],
+    "css-what": ["css-what@8.1.0", "", {}, "sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ=="],
 
     "css.escape": ["css.escape@1.5.1", "", {}, "sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg=="],
 
