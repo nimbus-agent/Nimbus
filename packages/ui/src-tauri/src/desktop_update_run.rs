@@ -180,19 +180,26 @@ async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Stores a check's result and shows it in the tray. Never while an install runs: the install
-/// owns the update it took.
+/// Stores a check's result, shows it in the tray and tells an open Updates panel, including when
+/// a check finds nothing any more (the panel must drop its Install button). Never while an install
+/// runs: the install owns the update it took.
+///
+/// The pending lock is held until the tray and the event are published: the background check, the
+/// panel's check and a requested check (slice 4c-1) can overlap, and publishing outside the lock
+/// could leave the tray offering one version while Settings offers another.
 fn record_check(app: &AppHandle, state: &DesktopUpdate, found: Option<Update>) {
     if state.installing.load(Ordering::SeqCst) {
         return;
     }
     let version = found.as_ref().map(|u| u.version.clone());
-    if let Ok(mut p) = state.pending.lock() {
-        *p = found;
-    }
+    let Ok(mut pending) = state.pending.lock() else {
+        return;
+    };
+    let before = pending.as_ref().map(|u| u.version.clone());
+    *pending = found;
     crate::tray::set_available_update(app, version.clone());
-    if let Some(v) = version {
-        let _ = app.emit(AVAILABLE_EVENT, v);
+    if version.is_some() || before.is_some() {
+        let _ = app.emit(AVAILABLE_EVENT, version);
     }
 }
 

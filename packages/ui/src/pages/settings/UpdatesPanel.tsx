@@ -69,8 +69,9 @@ export function UpdatesPanel() {
     load().catch(() => undefined);
   }, [load]);
 
-  // The background check found a version while the panel is open.
-  useIpcSubscription<string>(AVAILABLE_EVENT, () => {
+  // A check (background, requested by `nimbus update`, or this panel's) changed what is offered
+  // while the panel is open: a version, or null when an earlier offer is withdrawn.
+  useIpcSubscription<string | null>(AVAILABLE_EVENT, () => {
     load().catch(() => undefined);
   });
   useIpcSubscription<Progress>(PROGRESS_EVENT, setProgress);
