@@ -118,17 +118,19 @@ data stays.
 
 ### Linux: moving to the desktop package
 
-Download `nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm` from the release (they
-are not in the apt/yum repositories yet). The desktop package
+Install from the [Nimbus apt or dnf repository](#linux-repositories-apt--yum), or download
+`nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm` from the release. The desktop package
 is named `nimbus`; it owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same
 paths as `nimbus-headless`, so only one of the two can be installed.
 
-- **Debian / Ubuntu:** `sudo apt install ./nimbus-desktop_<v>_amd64.deb` is the upgrade. apt asks before it
+- **Debian / Ubuntu:** `sudo apt install nimbus` from the repository, or
+  `sudo apt install ./nimbus-desktop_<v>_amd64.deb`, is the upgrade. apt asks before it
   removes `nimbus-headless`, then the package stops a running headless gateway (SIGTERM, then
   SIGKILL after 10 s) and puts the AppArmor profile for bubblewrap back, so sandboxing keeps
   working on Ubuntu 24.04.
-- **Fedora / RHEL:** `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm` is the upgrade. A
-  plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is refused while `nimbus-headless` is
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless nimbus` from the repository, or
+  `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm`, is the upgrade. A
+  plain `sudo dnf install nimbus` is refused while `nimbus-headless` is
   installed (both packages own `/usr/local/bin/nimbus`), and nothing changes.
 
 Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. If
@@ -136,7 +138,9 @@ the installed `nimbus-headless` is newer than the desktop package, the install i
 newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead."; install a
 desktop version at least as new. With apt nothing changes. With `dnf swap` the refusal stops the
 desktop package, but dnf still removes `nimbus-headless`: your data stays, and
-`sudo dnf install nimbus-headless` puts the CLI back. If you also ran `install.sh`, its
+`sudo dnf install nimbus-headless` puts the CLI back. From the repository this can happen in the hour
+or so after a release, while it still carries the previous desktop version: wait for the new one
+before you swap. If you also ran `install.sh`, its
 `~/.local/bin/nimbus` comes first on your PATH. Run `nimbus stop` first, then delete its files:
 `rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway ~/.local/bin/nimbus-sandbox-helper ~/.local/bin/vec0.so`.
 On Fedora / RHEL, `sudo`'s `secure_path` leaves out `/usr/local/bin`, so `sudo nimbus` runs the
@@ -210,8 +214,16 @@ sudo dnf install nimbus-headless
 `apt upgrade` / `dnf upgrade` then keep Nimbus current. (Uses the modern `signed-by`
 keyring form — not the deprecated `apt-key add`.)
 
+The same repositories carry the desktop app as the package `nimbus` (experimental, Phase 9): on
+apt, `sudo apt install nimbus` replaces `nimbus-headless`; on dnf, `sudo dnf swap nimbus-headless
+nimbus` (see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package)). The
+desktop build finishes after the headless one, so for a while after each release the repositories
+still carry the previous desktop version. Existing `nimbus-headless` installs stay headless:
+`apt upgrade` and `dnf upgrade` never switch them.
+
 Both channels are pruned on publish: apt carries the newest release, yum the newest
-few, so `dnf downgrade nimbus-headless` reaches back only a release or two. Older
+few, so `dnf downgrade nimbus-headless` reaches back only a release or two (the desktop `nimbus`
+the same). Older
 versions stay available on the [releases page](https://github.com/nimbus-agent/Nimbus/releases)
 as direct `.deb`/`.rpm` downloads.
 

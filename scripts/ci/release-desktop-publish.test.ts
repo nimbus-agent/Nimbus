@@ -44,7 +44,7 @@ describe("release-desktop.yml publish-desktop (Phase 9 slice 4b-1)", () => {
     expect(publish?.needs).toEqual(["resolve-tag", "build-desktop"]);
     expect(publish?.if).toBe(`needs.build-desktop.result == 'success' && ${STABLE}`);
     expect(publish?.environment).toBe("release");
-    expect(publish?.permissions).toEqual({ contents: "read" });
+    expect(publish?.permissions).toEqual({ actions: "write", contents: "read" });
     expect(publish?.["timeout-minutes"]).toBe(30);
   });
 
@@ -188,5 +188,41 @@ describe("release-desktop.yml checks the macOS Mach-O signatures (Phase 9 slice 
     expect(run).not.toMatch(/file -b[^\n]*\| *grep -q/);
     expect(run).toContain('codesign -dv "$APP" 2>&1 || true');
     expect(run.trimEnd().endsWith('exit "$bad"')).toBe(true);
+  });
+});
+
+describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)", () => {
+  const i = at("gh workflow run publish-linux-repo.yml");
+  const step = steps[i];
+
+  test("is the last step, after the read-back and the label", () => {
+    expect(i).toBe(steps.length - 1);
+    expect(i).toBeGreaterThan(at("--json assets"));
+    expect(i).toBeGreaterThan(at("nimbus-desktop-experimental"));
+    expect(step?.if).toBe("vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'");
+  });
+
+  test("only for the latest release: an older tag's publish would move apt's headless deb back", () => {
+    const run = step?.run ?? "";
+    expect(run).toContain(
+      'latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"',
+    );
+    const guard = run.indexOf('if [ "$latest" != "$TAG" ]; then');
+    expect(guard).toBeGreaterThan(-1);
+    expect(run.indexOf("exit 0", guard)).toBeLessThan(run.indexOf("gh workflow run"));
+  });
+
+  test("dispatches the repo publish for this tag from main, with the job's own token", () => {
+    expect(step?.run).toContain(
+      'gh workflow run publish-linux-repo.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag_name="$TAG"',
+    );
+    expect(step?.env?.["GH_TOKEN"]).toBe("${{ github.token }}");
+  });
+
+  test("the dispatched workflow takes the tag as its one input", () => {
+    const repo = loadYaml(
+      readFileSync(join(REPO_ROOT, ".github", "workflows", "publish-linux-repo.yml"), "utf8"),
+    ) as { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+    expect(Object.keys(repo.on.workflow_dispatch.inputs)).toEqual(["tag_name"]);
   });
 });

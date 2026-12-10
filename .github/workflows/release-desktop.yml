@@ -600,7 +600,9 @@ jobs:
     # environment's repository; the environment's branch policy admits main and v* tags.
     environment: release
     # Same-run artifacts need no `actions` permission; the release writes use the bot token.
+    # `actions: write` is for the last step's dispatch of publish-linux-repo.yml.
     permissions:
+      actions: write
       contents: read
     env:
       TAG: ${{ needs.resolve-tag.outputs.tag }}
@@ -749,6 +751,30 @@ jobs:
           # The release body is data: it only ever goes through files, never the shell.
           { cat notes.md; printf '\n\n'; sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md; } > notes-new.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes-new.md
+
+      # Slice 4b-2: the apt/dnf repos take the desktop deb and rpm from the release, and the run
+      # Release triggered found none for this tag. publish-linux-repo.yml stays their only publisher
+      # (it rebuilds the whole site), so ask it to publish again. Last, once every file is attached.
+      # Not a workflow_run chain: that run's head_branch would be main, which its tag guard skips.
+      # A GITHUB_TOKEN may start a workflow_dispatch run; its concurrency group queues this one
+      # behind a publish already running.
+      #
+      # Only for the latest release: the publish puts the TAG's headless deb in apt, so a dispatch
+      # for an older tag (a slow desktop build overtaken by the next release, or a rebuild) would move
+      # every apt user back. A newer release's own publish takes these desktop packages instead.
+      # Actions mode only, the one mode that stages desktop packages (publish-linux-repo.yml).
+      - name: Publish the apt and dnf repositories again
+        if: vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$TAG is not the latest release ($latest): its publish carries these desktop packages"
+            exit 0
+          fi
+          gh workflow run publish-linux-repo.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag_name="$TAG"
 
   # A red desktop publish reaches nobody otherwise: the headless release stays green and apps keep
   # the previous desktop-latest.json. One issue, opened on failure and closed by the next success.

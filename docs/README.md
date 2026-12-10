@@ -209,6 +209,7 @@ Installing an extension does not run it. `nimbus extension install` copies a pac
 the Gateway and the CLI, runs from the tray and updates itself. It is not yet signed by Apple or
 Microsoft, so your OS warns before the first launch: downloads and the steps past the warning are in
 [Desktop app (experimental)](https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental).
+On Linux the Nimbus apt and dnf repositories carry it as the package `nimbus`.
 The headless install below is the supported route.
 
 No admin on macOS and Windows; the Linux `.deb` uses `sudo`.
