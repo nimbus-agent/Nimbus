@@ -2,6 +2,24 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.5.0](https://github.com/nimbus-agent/Nimbus/compare/v12.4.0...v12.5.0) (2026-12-10)
+
+
+### Features
+
+* **desktop:** nimbus update in a desktop install asks the app to check now (Phase 9 slice 4c-1) ([#2361](https://github.com/nimbus-agent/Nimbus/issues/2361)) ([691436b](https://github.com/nimbus-agent/Nimbus/commit/691436bb9f4fcaf5955f4dc8e17fa7f7b4f51e9c))
+* **desktop:** publish the desktop app with each release, labelled experimental (Phase 9 slice 4b-1) ([#2355](https://github.com/nimbus-agent/Nimbus/issues/2355)) ([d468012](https://github.com/nimbus-agent/Nimbus/commit/d4680127eb5ac35cbac40c059b22a02cf6b083b3))
+* **desktop:** roll the desktop app back to the version its last update left (Phase 9 slice 4c-2b) ([#2363](https://github.com/nimbus-agent/Nimbus/issues/2363)) ([b137e1a](https://github.com/nimbus-agent/Nimbus/commit/b137e1a5aecee6178d3e6938e0cb5780c4a8309c))
+* **extensions:** the contract-version handshake for extensions that declare contractVersions ([#2351](https://github.com/nimbus-agent/Nimbus/issues/2351)) ([ed77e87](https://github.com/nimbus-agent/Nimbus/commit/ed77e875f8304235c1f8a4e70d7d8febb5b494d6))
+* **gateway:** record the pre-migration backup for the desktop rollback (Phase 9 slice 4c-2a) ([#2362](https://github.com/nimbus-agent/Nimbus/issues/2362)) ([f6977d6](https://github.com/nimbus-agent/Nimbus/commit/f6977d631b5360da481e5f16c7ed5a756b59097c))
+* **release:** put the desktop deb and rpm in the apt and dnf repositories (Phase 9 slice 4b-2) ([#2359](https://github.com/nimbus-agent/Nimbus/issues/2359)) ([5feeecd](https://github.com/nimbus-agent/Nimbus/commit/5feeecd38bfdfbcd95c22fe50cc165a1649db8fc))
+
+
+### Bug Fixes
+
+* **deps:** move the docs build's css-what to 8.1.0 (three moderate advisories) ([#2360](https://github.com/nimbus-agent/Nimbus/issues/2360)) ([2f45b67](https://github.com/nimbus-agent/Nimbus/commit/2f45b67ef55e8ededcf07db4751258a428976f4b))
+* **desktop:** repair the AppImage's gateway and CLI, and the macOS smoke's same-build Vault check ([#2357](https://github.com/nimbus-agent/Nimbus/issues/2357)) ([3024b83](https://github.com/nimbus-agent/Nimbus/commit/3024b83dd1d292cc93116ba99eedb224ce38b131))
+
 ## [12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0) (2026-12-09)
 
 
