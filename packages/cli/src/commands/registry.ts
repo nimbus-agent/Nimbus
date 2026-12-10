@@ -22,6 +22,7 @@ export const COMMAND_NAMES = [
   "decisions",
   "demo",
   "deploy",
+  "desktop",
   "diag",
   "doctor",
   "egress",

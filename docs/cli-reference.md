@@ -348,6 +348,18 @@ nimbus stop
 
 ---
 
+### `nimbus desktop`
+
+Open the installed Nimbus desktop app, or bring its window forward if it is already running.
+
+```bash
+nimbus desktop
+```
+
+The app is found on disk, never through a shell or `PATH`: first beside this CLI (the desktop bundle ships the CLI next to the app), then at the install location: `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe` on Windows, `/Applications/Nimbus.app` on macOS (opened with `open`), and `/usr/bin/nimbus-desktop` from the `.deb`/`.rpm` on Linux. A CLI run from inside an AppImage starts the AppImage itself (`$APPIMAGE`). With no desktop app installed it prints where to download one and exits `1`; it never installs anything. The command takes no flags (`--help` prints usage; anything else exits `2`). Added in Phase 9 slice 5c-1.
+
+---
+
 ### `nimbus status`
 
 Show Gateway status and connector health.
