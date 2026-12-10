@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796901248753,
+  "lastUpdate": 1796902439074,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "79cfba9b180690b0788e2beb82a201f6109a6285",
-          "message": "chore(security): anchor the registry public-key gitleaks allowlist (#1715)\n\nAnchors `.gitleaks.toml` allowlist entry 9 (added in #1713), as entry 8\nalready is.\n\nAn unanchored value regex in the global `regexes` allowlist suppresses\nany finding whose secret merely **contains** one of the two public\nregistry keys, so a longer real secret that happens to include one would\ngo unreported. With `^…$`, only a finding whose captured secret is\nexactly the public key is suppressed. For `generic-api-key`, the\ncaptured secret is the bare value, so the intended suppression still\nholds.\n\nRaised by CodeRabbit on #1714, which no longer touches this file now\nthat #1713 is on `main`.\n\n**Verification:** this PR's own Gitleaks check scans full history,\nincluding the #1713/#1709 commits that carry both keys. A green check\nhere proves the anchored patterns still suppress them, and a red one\nwould mean they don't.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Registry key allowlisting now matches exact values, so longer strings\ncontaining an allowed key are no longer excluded from secret scanning.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-22T19:44:14+03:00",
-          "tree_id": "85e36f94490756b26ed6862ec9481617ef4afd21",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/79cfba9b180690b0788e2beb82a201f6109a6285"
-        },
-        "date": 1792688088369,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 282.9545847000003,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 277.727906500001,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 180.49947924999725,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0058daed499db55dd76e0ce4f61209dec239e413",
+          "message": "feat(desktop): offer the rollback when the updated gateway fails to start twice (Phase 9 slice 4c-3) (#2364)\n\nPhase 9 slice 4c-3, the last part of slice 4c. The design (D5 Rollback)\nsays the rollback is offered \"(a) automatically when the newly installed\ngateway fails its readiness check twice after an update, and (b) from\nSettings → Updates\". (b) shipped in #2363; this PR adds (a).\n\n## What it does\n\n- **Failing.** The supervisor snapshot gains `failedStarts` and\n`stable`. `GatewayHealth::of` (`supervisor_update.rs`) gives three\nstates:\n  - `Own`: booted, no quit begun, `Running`, this app's version.\n- `Failing`: booted, no quit begun, `Starting` or `Failed`, at least two\ncounted failures (failed starts, connect timeouts, crashes). `Checking`\nnever counts: a gateway that just connected may be a newer one.\n  - `Other`: everything else.\n- **The offer.** `rollback_offer` accepts `Own` (as before) or\n`Failing`, until the running version is verified.\n- **The suggestion.** On the first `Failing` snapshot of a run,\n`desktop_rollback_suggest.rs` opens the main window on Settings →\nUpdates and emits `desktop-rollback://suggested`. The panel says the\ngateway failed to start twice since the update and offers the rollback;\nthe owner still downloads and confirms. `RootLayout` also checks once on\nload, in case the suggestion came before the page was listening. The\npanel reloads on the supervisor's state.\n- **Verified.** The first 60 s of stable running records `verified: {\nversion, at }` in `update-state.json`. From then on, failures are not\noffered a rollback this way; Settings still offers one while the gateway\nruns.\n- The write is a read-modify-write under `STATE_LOCK`. Every\n`write_state` takes that lock, and a failed write is retried.\n- It does not take the install slot, so the panel never shows a fake\ninstall.\n  - It never writes over a `rollingBack` marker or an install's record.\n- **The rollback's stop** is a new policy event, `RollbackStop`. It\nleaves a gateway still being identified alone (`ran_stop: false`), so\nthe rollback fails and moves nothing.\n- **Confirm** refused because the gateway is between two attempts keeps\nthe download.\n\nNo schema change, no new IPC method, no new Tauri command.\n\n## Review\n\n- **Antigravity (plan):** asked for changes; all applied (`Checking`\nexcluded, file work off the policy loop, health read once per view, the\npanel reloads on supervisor state).\n- **Independent code review:** no critical findings; all applied (the\nslot borrow that could show a false install, the skipped verify write,\nthe once-per-run flag spent with nothing shown, the `Checking` gap at\nthe stop, the lost download, two doc overstatements).\n\n## Bounds\n\n- Never rolls back unattended.\n- Opens the panel once per run, plus once per page load while a rollback\nis suggested.\n- Only before the version's gateway first stays up 60 s.\n- Not for `.deb`/`.rpm` installs or development builds.\n- A gateway that runs but misbehaves without disconnecting is not\ndetected.\n\n## Tests\n\n- Rust: 379 tests pass, clippy clean. New: `supervisor_health_tests.rs`\n(failure count, `stable`, `RollbackStop`), `GatewayHealth` cases,\nverified and offer rules, suggestion steps.\n- UI: vitest 1389 tests pass. New: the suggested line, panel reloads on\nboth events, `RootLayout`'s load-time check.\n- `preflight:fast` passes.\n- Manual smoke: `manual-smoke-desktop.md` §3.6b, on real releases.\n\nDocs: CHANGELOG, roadmap, architecture, install.mdx, manual smoke.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T11:25:53Z",
+          "tree_id": "b37e565d6140e4913bc846773c82603a11a7a104",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0058daed499db55dd76e0ce4f61209dec239e413"
+        },
+        "date": 1796902432979,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 213.16724020000112,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 219.12891205000196,
             "unit": "ms"
           }
         ]
