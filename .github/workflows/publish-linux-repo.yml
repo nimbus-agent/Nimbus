@@ -235,9 +235,11 @@ jobs:
           reprepro -b repo/apt remove stable nimbus-headless 2>/dev/null || true
           reprepro -b repo/apt includedeb stable "$DEB"
           # The desktop package, named `nimbus`, when the stage step found one (never in Git mode).
+          # `-S utils`: reprepro skips a package with no Section ("No section given for 'nimbus'"),
+          # and the Tauri-built debs up to 12.5.0 have none (the bundle config sets one from 12.6.0).
           shopt -s nullglob
           for desktop_deb in out/desktop/*.deb; do
-            reprepro -b repo/apt includedeb stable "$desktop_deb"
+            reprepro -b repo/apt -S utils includedeb stable "$desktop_deb"
           done
           shopt -u nullglob
 

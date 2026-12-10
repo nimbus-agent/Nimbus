@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-10: the apt repository takes the desktop `.deb` again (no schema change, no IPC change).**
+  What changed: v12.5.0's first desktop publish to `linux-repo` failed: `reprepro` skips a package with no `Section` ("No section given for 'nimbus'"), and the Tauri-built desktop debs have none. The repo build now includes the desktop deb with `-S utils` (reproduced against the published 12.5.0 deb with a local reprepro 5.3.1), and the desktop bundle sets `section: utils` for later debs.
+  Who must act: nobody; apt and dnf users get 12.5.0 once the repo publish is run again.
 - **2026-12-10: Phase 9, Desktop Distribution, slice 5c-1: `nimbus desktop` opens the installed desktop app (no schema change, no IPC method, no Tauri command).**
   What changed: a new CLI command finds the app on disk (beside the CLI, links resolved, then `%LOCALAPPDATA%\Programs\Nimbus`, `/Applications/Nimbus.app` or `~/Applications/Nimbus.app`, or `/usr/bin/nimbus-desktop`; the AppImage's own CLI through `$APPIMAGE`, which no other process's `$APPIMAGE` can redirect) and starts it detached; a running app comes forward through its single-instance guard.
   Who must act: nobody.
