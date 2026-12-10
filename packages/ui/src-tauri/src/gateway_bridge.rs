@@ -2,7 +2,6 @@ use crate::bridge_proof::{self, fail_pending, PendingMap};
 use crate::gateway_endpoint::{current_euid, current_os, dial, log_refusal_once, resolve_endpoint};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use std::sync::Mutex as StdMutex;
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -47,38 +46,7 @@ pub(crate) fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> O
     })
 }
 
-pub struct HitlInbox {
-    list: StdMutex<Vec<PendingHitl>>,
-}
-
-impl HitlInbox {
-    pub fn new() -> Self {
-        Self {
-            list: StdMutex::new(Vec::new()),
-        }
-    }
-    pub fn push_dedup(&self, r: PendingHitl) -> bool {
-        let mut g = self.list.lock().expect("lock poisoned");
-        if g.iter().any(|x| x.request_id == r.request_id) {
-            return false;
-        }
-        g.push(r);
-        true
-    }
-    pub fn remove(&self, request_id: &str) {
-        let mut g = self.list.lock().expect("lock poisoned");
-        g.retain(|x| x.request_id != request_id);
-    }
-    pub fn snapshot(&self) -> Vec<PendingHitl> {
-        self.list.lock().expect("lock poisoned").clone()
-    }
-}
-
-impl Default for HitlInbox {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use crate::hitl_inbox::HitlInbox;
 
 pub const ALLOWED_METHODS: &[&str] = &[
     "admin.status",
@@ -282,10 +250,8 @@ pub fn is_no_timeout_method(method: &str) -> bool {
     NO_TIMEOUT_METHODS.contains(&method)
 }
 
-#[allow(dead_code)]
 pub const GLOBAL_BROADCAST_METHODS: &[&str] = &["profile.switched"];
 
-#[allow(dead_code)]
 pub fn is_global_broadcast_method(method: &str) -> bool {
     GLOBAL_BROADCAST_METHODS.contains(&method)
 }
@@ -322,6 +288,7 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                 bridge_proof::until_dropped(read_loop, &drop_conn).await;
                 writer_task.abort();
                 state.clear_conn().await;
+                crate::profile_switch::on_disconnected(&app);
             }
             Err(err) => {
                 log_refusal_once(&err, &mut last_refusal);
@@ -1141,6 +1108,7 @@ pub async fn hitl_resolved(
     approved: bool,
 ) -> Result<(), String> {
     state.remove(&request_id);
+    crate::profile_switch::on_inbox_changed(&app);
     let _ = app.emit(
         "consent://resolved",
         json!({ "request_id": request_id, "approved": approved }),

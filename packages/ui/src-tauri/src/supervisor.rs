@@ -11,6 +11,12 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+pub use crate::supervisor_helpers::{
+    compare_versions, log_path_from_output, should_run_start, still_current,
+    CONNECT_TIMEOUT_DETAIL, CRASH_LOOP_DETAIL, NEWER_GATEWAY_STOPPED_DETAIL,
+    RESTART_STOP_FAILED_DETAIL,
+};
+
 /// The delay before the 1st and the 2nd restart after a failed start.
 pub const BACKOFF: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(5)];
 /// The failed start that makes the state `failed`.
@@ -22,12 +28,6 @@ pub const MAX_FAILED_STARTS: u32 = 3;
 pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 /// How long a gateway must stay connected before its earlier failures are forgotten.
 pub const STABLE_AFTER: Duration = Duration::from_secs(60);
-/// The `failed` detail after the gateway disconnected `MAX_FAILED_STARTS` times without
-/// staying up for `STABLE_AFTER`.
-pub const CRASH_LOOP_DETAIL: &str = "The gateway stopped repeatedly.";
-/// The `failed` detail when a newer gateway this app did not start disconnects. The app does
-/// not start its own older gateway on its own.
-pub const NEWER_GATEWAY_STOPPED_DETAIL: &str = "The newer Nimbus gateway stopped. This app is older; update the app, or click Start Gateway to run this app's gateway.";
 
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -58,8 +58,10 @@ pub enum Event {
         gen: u64,
         result: Result<String, String>,
     },
+    /// `ok`: `nimbus stop` reported success, so the gateway it stopped is gone.
     StopFinished {
         gen: u64,
+        ok: bool,
     },
     /// The gateway stayed up for `STABLE_AFTER` since `ArmStable { gen }`.
     Stable {
@@ -74,6 +76,9 @@ pub enum Event {
     /// Slice 4c-3: an `UpdateStop` before a rollback moves the index. A gateway still being
     /// identified (`Checking`) may be a newer one, so it is not stopped (`ran_stop: false`).
     RollbackStop,
+    /// Slice 5b (B1 S4-F8): stop and start the app's own gateway (`GatewayHealth::Own`) so it
+    /// reads a switched profile, through the replacement path.
+    Restart,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -133,13 +138,13 @@ pub struct Policy {
     bridge_connected: bool,
     /// The stop in progress is an update's (`UpdateStop`), not Quit's.
     updating: bool,
+    /// The replacement in progress is a restart of this app's own gateway (`Restart`).
+    restarting: bool,
     log_path: Option<String>,
     detail: Option<String>,
     gateway_version: Option<String>,
     app_version: String,
 }
-
-const CONNECT_TIMEOUT_DETAIL: &str = "nimbus start succeeded, but the gateway did not connect";
 
 impl Policy {
     pub fn new(app_version: &str) -> Self {
@@ -152,6 +157,7 @@ impl Policy {
             replaced_once: false,
             bridge_connected: false,
             updating: false,
+            restarting: false,
             log_path: None,
             detail: None,
             gateway_version: None,
@@ -197,7 +203,7 @@ impl Policy {
             Event::Connected => self.on_connected(),
             Event::VersionChecked { gen, result } => self.on_version(gen, result),
             Event::Disconnected => self.on_disconnected(),
-            Event::StopFinished { gen } => self.on_stop_finished(gen),
+            Event::StopFinished { gen, ok } => self.on_stop_finished(gen, ok),
             Event::Stable { gen } => {
                 if gen == self.gen && matches!(self.phase, Phase::Running | Phase::NewerGateway) {
                     self.failures = 0;
@@ -229,6 +235,7 @@ impl Policy {
                     Action::Exit
                 }
             }
+            Event::Restart => self.on_restart(),
             Event::UpdateStop | Event::RollbackStop => {
                 if self.phase == Phase::Stopping {
                     return Action::None;
@@ -249,6 +256,24 @@ impl Policy {
                 }
             }
         }
+    }
+
+    /// Failures are kept: a restart is not the owner's Start Gateway, and an updated gateway that
+    /// keeps failing must still reach the rollback suggestion (slice 4c-3).
+    fn on_restart(&mut self) -> Action {
+        let own = self.phase == Phase::Running
+            && self.gateway_version.as_deref() == Some(self.app_version.as_str());
+        if !own {
+            return Action::None;
+        }
+        self.replacing = true;
+        self.restarting = true;
+        self.gen += 1;
+        self.phase = Phase::Starting;
+        self.log_path = None;
+        self.detail = None;
+        self.gateway_version = None;
+        Action::RunStop { gen: self.gen }
     }
 
     /// A new attempt that starts at once (Boot, OwnerStart).
@@ -407,9 +432,14 @@ impl Policy {
         }
     }
 
-    fn on_stop_finished(&mut self, gen: u64) -> Action {
+    fn on_stop_finished(&mut self, gen: u64, ok: bool) -> Action {
         if gen != self.gen {
             return Action::None;
+        }
+        // The stopped gateway is gone: a `Disconnected` the bridge has not delivered yet must not
+        // be read as the next gateway crashing.
+        if ok {
+            self.bridge_connected = false;
         }
         if self.phase == Phase::Stopping {
             return if self.updating {
@@ -418,8 +448,17 @@ impl Policy {
                 Action::Exit
             };
         }
+        if self.replacing && self.restarting && !ok {
+            // The gateway may still run, on the old profile: identify it again and say why.
+            self.replacing = false;
+            self.restarting = false;
+            let action = self.check_version();
+            self.detail = Some(RESTART_STOP_FAILED_DETAIL.to_string());
+            return action;
+        }
         if self.replacing {
             self.replacing = false;
+            self.restarting = false;
             self.phase = Phase::Starting;
             return Action::RunStart {
                 gen: self.gen,
@@ -428,45 +467,6 @@ impl Policy {
         }
         Action::None
     }
-}
-
-/// The runner's after-lock check: a start whose `gen` is no longer current must not spawn.
-pub fn still_current(current: u64, gen: u64) -> bool {
-    current == gen
-}
-
-/// The runner's after-lock check for a start: it must still be current, and no quit (Quit
-/// Nimbus, or the stop that runs when the OS ends the app) may have begun.
-pub fn should_run_start(current: u64, gen: u64, quitting: bool) -> bool {
-    !quitting && still_current(current, gen)
-}
-
-fn major_minor_patch(v: &str) -> Option<(u64, u64, u64)> {
-    let core = v.trim().split(['-', '+']).next()?;
-    let mut parts = core.split('.');
-    let major = parts.next()?.parse().ok()?;
-    let minor = parts.next()?.parse().ok()?;
-    let patch = parts.next()?.parse().ok()?;
-    if parts.next().is_some() {
-        return None;
-    }
-    Some((major, minor, patch))
-}
-
-/// Compares `major.minor.patch` only (pre-release and build suffixes are ignored). `None` when
-/// either side cannot be parsed.
-pub fn compare_versions(gateway: &str, app: &str) -> Option<Ordering> {
-    Some(major_minor_patch(gateway)?.cmp(&major_minor_patch(app)?))
-}
-
-/// The path from the last `Log:` line of `nimbus start`'s output. A failed start deletes
-/// `gateway.json` but still prints this line.
-pub fn log_path_from_output(out: &str) -> Option<String> {
-    out.lines()
-        .filter_map(|line| line.trim_start().strip_prefix("Log:"))
-        .map(str::trim)
-        .rfind(|p| !p.is_empty())
-        .map(str::to_string)
 }
 
 #[cfg(test)]
@@ -484,3 +484,11 @@ mod restart_tests;
 #[cfg(test)]
 #[path = "supervisor_health_tests.rs"]
 mod health_tests;
+
+#[cfg(test)]
+#[path = "supervisor_profile_tests.rs"]
+mod profile_tests;
+
+#[cfg(test)]
+#[path = "supervisor_update_stop_tests.rs"]
+mod update_stop_tests;

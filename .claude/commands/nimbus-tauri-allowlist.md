@@ -50,7 +50,7 @@ A new no-timeout method must (a) emit periodic progress notifications the UI pol
 
 ### `GLOBAL_BROADCAST_METHODS`
 
-Notifications that are intentionally fanned out to every Tauri window — not just the one that subscribed. Currently 1: `profile.switched`. Adding to this list means accepting that the notification may interrupt unrelated UI flows in non-focused windows; only do it for events that materially change app-wide state (active profile, gateway disconnection, …). Size-asserted at 1.
+Notifications whose shell event goes to every Tauri window, one by one through the window registry (`bridge_notifications.rs` `broadcast_global`, `emit_to` per window label; it drops any method not on this list). Currently 1: `profile.switched`, which the shell answers itself since Phase 9 slice 5b (B1 S4-F8, `profile_switch.rs`): it restarts its own gateway to apply the profile, never while an approval is pending, and sends every window one `profile://switched` `{ name, restart: "now" | "afterApprovals" | "manual" }`. Adding to this list means accepting that the notification may interrupt unrelated UI flows in non-focused windows; only do it for events that materially change app-wide state (active profile, gateway disconnection, …). Size-asserted at 1.
 
 ## Forbidden Categories
 

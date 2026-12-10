@@ -1,13 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { Sidebar } from "../components/chrome/Sidebar";
 import { GatewayStatusBanner } from "../components/GatewayOfflineBanner";
 import { HotkeyFailedBanner } from "../components/HotkeyFailedBanner";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
 import type { HitlRequest } from "../ipc/types";
-import { restartApp } from "../lib/restart";
+import { switchNoticeFrom } from "../lib/profile-switch";
 import { BriefRunsProvider } from "../providers/BriefRunsProvider";
 import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
 import { RolePacksProvider } from "../providers/RolePacksProvider";
@@ -111,10 +111,32 @@ export function RootLayout() {
   );
   useIpcSubscription<ConsentResolvedPayload>("consent://resolved", onConsentResolved);
 
-  const onProfileSwitched = useCallback(() => {
-    void restartApp();
-  }, []);
-  useIpcSubscription<{ name: string }>("profile://switched", onProfileSwitched);
+  // Phase 9 slice 5b (B1 S4-F8): the shell applies a profile switch itself (restarting its own
+  // gateway, never over a pending approval); every window only records what it was told.
+  const setSwitchNotice = useNimbusStore((s) => s.setSwitchNotice);
+  const switchNotice = useNimbusStore((s) => s.switchNotice);
+  const onProfileSwitched = useCallback(
+    (p: unknown) => {
+      const notice = switchNoticeFrom(p);
+      if (notice !== null) setSwitchNotice(notice);
+    },
+    [setSwitchNotice],
+  );
+  useIpcSubscription<unknown>("profile://switched", onProfileSwitched);
+  // A `now` restart is done once the bridge has dropped and come back.
+  const restartDropped = useRef(false);
+  useEffect(() => {
+    if (switchNotice?.restart !== "now") {
+      restartDropped.current = false;
+      return;
+    }
+    if (connectionState !== "connected") {
+      restartDropped.current = true;
+    } else if (restartDropped.current) {
+      restartDropped.current = false;
+      setSwitchNotice({ name: switchNotice.name, restart: "applied" });
+    }
+  }, [connectionState, switchNotice, setSwitchNotice]);
 
   useEffect(() => {
     invoke<ConsentRequestPayload[]>("get_pending_hitl")

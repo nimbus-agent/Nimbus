@@ -54,7 +54,13 @@ fn owner_start_during_replace_clears_replacing() {
         Action::RunStart { gen, .. } => gen,
         other => panic!("expected RunStart, got {other:?}"),
     };
-    assert_eq!(p.on(Event::StopFinished { gen: stop_gen }), Action::None);
+    assert_eq!(
+        p.on(Event::StopFinished {
+            gen: stop_gen,
+            ok: true
+        }),
+        Action::None
+    );
     assert_eq!(p.on(Event::Connected), Action::CheckVersion { gen: g + 1 });
 }
 
@@ -74,7 +80,13 @@ fn quit_stops_then_exits() {
     assert_eq!(p.on(Event::Quit), Action::RunStop { gen: gen + 1 });
     assert_eq!(p.snapshot().phase, Phase::Stopping);
     assert_eq!(p.on(Event::Disconnected), Action::None);
-    assert_eq!(p.on(Event::StopFinished { gen: gen + 1 }), Action::Exit);
+    assert_eq!(
+        p.on(Event::StopFinished {
+            gen: gen + 1,
+            ok: true
+        }),
+        Action::Exit
+    );
 }
 
 #[test]
@@ -103,8 +115,20 @@ fn quit_during_replace_exits_not_restarts() {
         Action::RunStop { gen } => gen,
         other => panic!("expected RunStop, got {other:?}"),
     };
-    assert_eq!(p.on(Event::StopFinished { gen: stop_gen }), Action::None);
-    assert_eq!(p.on(Event::StopFinished { gen: quit_gen }), Action::Exit);
+    assert_eq!(
+        p.on(Event::StopFinished {
+            gen: stop_gen,
+            ok: true
+        }),
+        Action::None
+    );
+    assert_eq!(
+        p.on(Event::StopFinished {
+            gen: quit_gen,
+            ok: true
+        }),
+        Action::Exit
+    );
 }
 
 #[test]
@@ -133,7 +157,7 @@ fn second_quit_is_ignored() {
 #[test]
 fn stop_finished_outside_stop_or_replace_is_ignored() {
     let (mut p, gen) = running();
-    assert_eq!(p.on(Event::StopFinished { gen }), Action::None);
+    assert_eq!(p.on(Event::StopFinished { gen, ok: true }), Action::None);
     assert_eq!(p.snapshot().phase, Phase::Running);
 }
 

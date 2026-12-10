@@ -1,4 +1,4 @@
-import { render, waitFor } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,29 +21,62 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 
-const { restartAppMock } = vi.hoisted(() => ({ restartAppMock: vi.fn() }));
-vi.mock("../../src/lib/restart", () => ({ restartApp: () => restartAppMock() }));
-
 import { RootLayout } from "../../src/layouts/RootLayout";
+import { useNimbusStore } from "../../src/store";
+
+function fire(payload: unknown): void {
+  for (const cb of listenMap["profile://switched"] ?? []) act(() => cb({ payload }));
+}
+
+async function mounted(): Promise<void> {
+  render(
+    <MemoryRouter>
+      <RootLayout />
+    </MemoryRouter>,
+  );
+  await waitFor(() => expect(listenMap["profile://switched"]).toBeDefined());
+}
 
 beforeEach(() => {
   for (const k of Object.keys(listenMap)) delete listenMap[k];
-  restartAppMock.mockReset();
   invokeMock.mockReset();
   invokeMock.mockResolvedValue([]);
+  useNimbusStore.setState({ switchNotice: null, connectionState: "connected" });
 });
 
-describe("RootLayout — profile.switched → restartApp()", () => {
-  it("calls restartApp() when profile://switched fires", async () => {
-    render(
-      <MemoryRouter>
-        <RootLayout />
-      </MemoryRouter>,
+describe("RootLayout — profile://switched (Phase 9 slice 5b, B1 S4-F8)", () => {
+  it("records what the shell did, and never restarts or reloads the window itself", async () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { ...globalThis.location, reload });
+    await mounted();
+    fire({ name: "work", restart: "afterApprovals" });
+    expect(useNimbusStore.getState().switchNotice).toEqual({
+      name: "work",
+      restart: "afterApprovals",
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(invokeMock.mock.calls.map((c) => c[0])).not.toContain("plugin:app|restart");
+    vi.unstubAllGlobals();
+  });
+
+  it("ignores a payload that is not the shell's", async () => {
+    await mounted();
+    fire({ name: "work" });
+    fire({ name: " ", restart: "now" });
+    fire({ name: "work", restart: "applied" });
+    fire("work");
+    expect(useNimbusStore.getState().switchNotice).toBeNull();
+  });
+
+  it("marks a `now` restart applied once the bridge has dropped and come back", async () => {
+    await mounted();
+    fire({ name: "work", restart: "now" });
+    expect(useNimbusStore.getState().switchNotice?.restart).toBe("now");
+    act(() => useNimbusStore.setState({ connectionState: "disconnected" }));
+    expect(useNimbusStore.getState().switchNotice?.restart).toBe("now");
+    act(() => useNimbusStore.setState({ connectionState: "connected" }));
+    await waitFor(() =>
+      expect(useNimbusStore.getState().switchNotice).toEqual({ name: "work", restart: "applied" }),
     );
-    await waitFor(() => expect(listenMap["profile://switched"]).toBeDefined());
-    for (const cb of listenMap["profile://switched"] ?? []) {
-      cb({ payload: { name: "work" } });
-    }
-    await waitFor(() => expect(restartAppMock).toHaveBeenCalledTimes(1));
   });
 });
