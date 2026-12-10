@@ -249,6 +249,18 @@ Needs a release N with the app installed and a release N+1 whose `desktop-latest
 - [ ] A failed install (for instance, cut the network during the download) leaves N running, and the panel shows "The update to N+1 did not install: …".
 - [ ] `<dataDir>/update-state.json` names `previousVersion` N and `targetVersion` N+1 after the update.
 
+### 3.6a Rolling back (Phase 9 slice 4c-2b)
+
+Needs releases N and N+1 (Windows: N at least 12.5.0) with the app updated from N to N+1 through §3.6, ideally across a schema migration.
+
+- [ ] Settings → Updates shows **Roll back to N…** once the gateway is running; while it starts, or with a newer gateway, it says why not.
+- [ ] **Roll back** downloads N ("Downloading Nimbus N…"); nothing changes on disk; the panel then names what happens to the index and offers **Roll back to N and restart** and **Cancel**.
+- [ ] Confirm: the gateway stops, `<dataDir>/rollback-N+1-<ms>/` holds the N+1 `nimbus.db` (and its `-wal` if any), the app restarts on N, the gateway starts at N with the restored index (`nimbus status`), and the panel says "Rolled back from N+1 to N" with the folder name. No Roll back is offered any more.
+- [ ] Without a migration in N+1: nothing is moved, the index is unchanged.
+- [ ] Windows: the passive installer runs N's installer without a "newer Nimbus is installed" box; `%TEMP%\nimbus-desktop-install.log` shows `rollback=True refused=False`. Running N's installer by hand (double-click, or `/S`) over N+1 is still refused.
+- [ ] A failed rollback (cut the network after the download, or delete the recorded backup before confirming) leaves N+1 running with its index, and the panel says "The rollback to N did not happen: …".
+- [ ] macOS / AppImage: the app in place is N after the restart; `.deb`/`.rpm`: the panel names `sudo apt install nimbus=<version>` / `sudo dnf downgrade nimbus` and offers no rollback.
+
 ### 3.7 Data panel — Export
 
 - [ ] Renders three cards: Back up, Restore, Delete.

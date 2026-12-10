@@ -1,6 +1,8 @@
 use super::*;
 use std::time::Duration;
 
+const STOPPED: Action = Action::Stopped { ran_stop: true };
+
 pub(super) const APP: &str = "12.3.0";
 
 pub(super) fn booted() -> (Policy, u64) {
@@ -454,7 +456,7 @@ fn update_stop_stops_the_gateway_and_reports_instead_of_exiting() {
     // The stop takes the gateway down: nothing restarts it.
     assert_eq!(p.on(Event::Disconnected), Action::None);
     assert_eq!(p.on(Event::OwnerStart), Action::None);
-    assert_eq!(p.on(Event::StopFinished { gen: gen + 1 }), Action::Stopped);
+    assert_eq!(p.on(Event::StopFinished { gen: gen + 1 }), STOPPED);
 }
 
 #[test]
@@ -465,7 +467,7 @@ fn update_stop_leaves_a_newer_gateway_alone() {
         result: Ok("99.0.0".into()),
     });
     assert_eq!(p.snapshot().phase, Phase::NewerGateway);
-    assert_eq!(p.on(Event::UpdateStop), Action::Stopped);
+    assert_eq!(p.on(Event::UpdateStop), Action::Stopped { ran_stop: false });
     assert_eq!(p.snapshot().phase, Phase::Stopping);
 }
 
@@ -490,5 +492,5 @@ fn update_stop_cancels_a_replacement() {
     assert_eq!(stop, Action::RunStop { gen: gen + 2 });
     // The replacement's own stop is superseded; the update's stop does not start a gateway.
     assert_eq!(p.on(Event::StopFinished { gen: gen + 1 }), Action::None);
-    assert_eq!(p.on(Event::StopFinished { gen: gen + 2 }), Action::Stopped);
+    assert_eq!(p.on(Event::StopFinished { gen: gen + 2 }), STOPPED);
 }

@@ -16,7 +16,7 @@
       "nsis/nimbus-install-helper-lib.ps1": "nimbus-install-helper-lib.ps1"
     },
     "windows": {
-      "allowDowngrades": false,
+      "allowDowngrades": true,
       "nsis": {
         "installerHooks": "nsis/installer-hooks.nsh"
       }

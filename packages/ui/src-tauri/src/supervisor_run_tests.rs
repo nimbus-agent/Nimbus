@@ -67,6 +67,6 @@ fn action_gen_reads_every_gen_carrying_action() {
     );
     assert_eq!(action_gen(&Action::ArmStable { gen: 5, after: d }), Some(5));
     assert_eq!(action_gen(&Action::Exit), None);
-    assert_eq!(action_gen(&Action::Stopped), None);
+    assert_eq!(action_gen(&Action::Stopped { ran_stop: true }), None);
     assert_eq!(action_gen(&Action::None), None);
 }

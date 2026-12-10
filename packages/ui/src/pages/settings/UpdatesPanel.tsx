@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { useIpcSubscription } from "../../hooks/useIpcSubscription";
+import { RollbackSection, type RollbackView } from "./RollbackSection";
 
 /**
  * Phase 9 slice 4a: the desktop app updates itself (the gateway and the CLI are inside it). The
@@ -23,7 +24,10 @@ export interface DesktopUpdateView {
     readonly targetVersion: string;
     readonly message: string;
     readonly at: number;
+    /** "rollback" when a rollback failed (slice 4c-2b). */
+    readonly kind?: "rollback";
   } | null;
+  readonly rollback: RollbackView;
 }
 
 interface Progress {
@@ -41,10 +45,13 @@ function percent(p: Progress | null): number | null {
 
 function PackageManagerLine({ channel }: { readonly channel: "apt" | "yum" }) {
   const command = channel === "apt" ? "sudo apt upgrade" : "sudo dnf upgrade";
+  const back =
+    channel === "apt" ? "sudo apt install nimbus=<version>" : "sudo dnf downgrade nimbus";
   return (
     <p className="text-sm">
       This copy of Nimbus was installed as a {channel === "apt" ? ".deb" : ".rpm"} package, so your
-      package manager updates it: <code className="font-mono">{command}</code>.
+      package manager updates it: <code className="font-mono">{command}</code>. It also goes back to
+      an earlier version: <code className="font-mono">{back}</code>.
     </p>
   );
 }
@@ -105,7 +112,8 @@ export function UpdatesPanel() {
     }
   };
 
-  const busy = checking || installing || view?.installing === true;
+  const busy =
+    checking || installing || view?.installing === true || view?.rollback.preparing === true;
   const pct = percent(progress);
 
   return (
@@ -130,7 +138,10 @@ export function UpdatesPanel() {
           )}
           {view.lastError !== null && (
             <p role="alert" className="text-sm text-red-600">
-              The update to {view.lastError.targetVersion} did not install: {view.lastError.message}
+              {view.lastError.kind === "rollback"
+                ? `The rollback to ${view.lastError.targetVersion} did not happen: `
+                : `The update to ${view.lastError.targetVersion} did not install: `}
+              {view.lastError.message}
             </p>
           )}
         </div>
@@ -179,6 +190,18 @@ export function UpdatesPanel() {
               )}
             </div>
           )}
+
+          <RollbackSection
+            view={view.rollback}
+            currentVersion={view.currentVersion}
+            disabled={busy}
+            onError={setError}
+            onChanged={() => {
+              invoke<DesktopUpdateView>("desktop_update_status")
+                .then(setView)
+                .catch(() => undefined);
+            }}
+          />
 
           {(installing || view.installing) && (
             <output className="block text-sm">

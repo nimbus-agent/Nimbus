@@ -26,7 +26,7 @@ use crate::window_life::quit_sends_stop;
 
 #[path = "supervisor_update.rs"]
 mod update;
-pub use update::{stop_for_update, UpdateStopError};
+pub use update::{own_gateway_running, stop_for_rollback, stop_for_update, UpdateStopError};
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -49,6 +49,8 @@ pub struct SupervisorHandle {
 struct UpdateStopSignal {
     done: tokio::sync::Notify,
     ok: std::sync::atomic::AtomicBool,
+    /// False when the policy stopped nothing (a newer gateway): set before `done` is notified.
+    ran_stop: std::sync::atomic::AtomicBool,
 }
 
 impl SupervisorHandle {
@@ -249,7 +251,7 @@ fn action_gen(a: &Action) -> Option<u64> {
         | Action::CheckVersion { gen }
         | Action::ArmConnectTimeout { gen, .. }
         | Action::ArmStable { gen, .. } => Some(*gen),
-        Action::Exit | Action::Stopped | Action::None => None,
+        Action::Exit | Action::Stopped { .. } | Action::None => None,
     }
 }
 
@@ -339,7 +341,10 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
         }
         Action::Exit => ctx.app.exit(0),
         // `notify_one` keeps a permit when no one waits yet, so the report is never lost.
-        Action::Stopped => ctx.update.done.notify_one(),
+        Action::Stopped { ran_stop } => {
+            ctx.update.ran_stop.store(ran_stop, Ordering::SeqCst);
+            ctx.update.done.notify_one();
+        }
         Action::None => {}
     }
 }

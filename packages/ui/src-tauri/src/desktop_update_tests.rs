@@ -182,7 +182,8 @@ fn a_failed_attempt_restores_the_state_it_found() {
         Some(LastError {
             target_version: "1.4.0".into(),
             message: "disk full".into(),
-            at: 9
+            at: 9,
+            kind: None,
         })
     );
     let text = serde_json::to_string(&after).expect("test value");

@@ -110,6 +110,27 @@ function Get-NimbusTestVersionOverride {
   return $value
 }
 
+# A desktop downgrade (the installed app newer than this installer) is refused unless it is the
+# app's own rollback (Phase 9 slice 4c-2b): -Rollback (the app passes /NIMBUSROLLBACK) AND
+# update-state.json's rollingBack names exactly this move, from the installed version to this
+# installer's. The message, or $null to go on. An unknown installed version is not a downgrade.
+function Get-NimbusDesktopDowngradeRefusal {
+  param([AllowNull()][string]$Installed, [string]$InstallerVersion, [bool]$Rollback, [AllowNull()][string]$StateJson)
+  if (-not (Test-NimbusSemver $Installed)) { return $null }
+  if ((Compare-NimbusVersion $Installed $InstallerVersion) -le 0) { return $null }
+  $refuse = "A newer Nimbus ($Installed) is installed. This installer is $InstallerVersion; install Nimbus $Installed or newer instead."
+  if (-not $Rollback -or [string]::IsNullOrEmpty($StateJson)) { return $refuse }
+  try { $o = ConvertFrom-Json -InputObject $StateJson } catch { return $refuse }
+  if ($null -eq $o -or $o -isnot [System.Management.Automation.PSCustomObject]) { return $refuse }
+  $rb = $o.PSObject.Properties['rollingBack']
+  if ($null -eq $rb -or $rb.Value -isnot [System.Management.Automation.PSCustomObject]) { return $refuse }
+  $from = $rb.Value.PSObject.Properties['from']
+  $to = $rb.Value.PSObject.Properties['to']
+  if ($null -eq $from -or $null -eq $to -or $from.Value -isnot [string] -or $to.Value -isnot [string]) { return $refuse }
+  if ($from.Value -cne $Installed -or $to.Value -cne $InstallerVersion) { return $refuse }
+  return $null
+}
+
 # The PreInstall steps, in order, for the detected state. A non-semver headless version counts as
 # unknown (older). Refuses when any known headless version is newer than the installer.
 function Get-NimbusPreInstallPlan {

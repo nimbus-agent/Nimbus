@@ -47,12 +47,27 @@ impl Drop for RequestedCheckGuard<'_> {
     }
 }
 
-/// Clears `installing` when an install fails before the gateway is stopped.
-struct InstallingGuard<'a>(&'a AtomicBool);
+/// Clears `installing` when an install (or a rollback, slice 4c-2b) fails before the gateway is
+/// stopped.
+pub(crate) struct InstallingGuard<'a>(&'a AtomicBool);
 
 impl Drop for InstallingGuard<'_> {
     fn drop(&mut self) {
         self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl DesktopUpdate {
+    /// Takes the one slot an install and a rollback share; `None` while either runs.
+    pub(crate) fn try_begin(&self) -> Option<InstallingGuard<'_>> {
+        self.installing
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .ok()
+            .map(|_| InstallingGuard(&self.installing))
+    }
+
+    pub(crate) fn busy(&self) -> bool {
+        self.installing.load(Ordering::SeqCst)
     }
 }
 
@@ -73,9 +88,11 @@ pub struct UpdateView {
     available: Option<Available>,
     installing: bool,
     last_error: Option<LastError>,
+    /// Slice 4c-2b: the rollback the app offers, or why it cannot.
+    rollback: crate::desktop_rollback_run::RollbackView,
 }
 
-fn channel(app: &AppHandle) -> UpdateChannel {
+pub(crate) fn channel(app: &AppHandle) -> UpdateChannel {
     let marker = crate::supervisor_run::resolve_paths(app)
         .ok()
         .and_then(|p| std::fs::read_to_string(p.sidecar_dir.join("nimbus-channel")).ok());
@@ -99,19 +116,19 @@ fn mac_location(app: &AppHandle) -> Option<Location> {
     Some(install_location(bundle_of_exe(&exe).as_deref(), &home))
 }
 
-fn state_file(app: &AppHandle) -> Option<PathBuf> {
+pub(crate) fn state_file(app: &AppHandle) -> Option<PathBuf> {
     let home = app.path().home_dir().ok();
     let env = |k: &str| std::env::var(k).ok();
     let dir = data_dir(current_os(), &env, home.as_deref().and_then(|h| h.to_str()))?;
     Some(state_path(&dir))
 }
 
-fn read_state(app: &AppHandle) -> Option<UpdateState> {
+pub(crate) fn read_state(app: &AppHandle) -> Option<UpdateState> {
     parse_state(&std::fs::read_to_string(state_file(app)?).ok()?)
 }
 
 /// Writes the state file atomically (a temp file beside it, then a rename), owner-only on Unix.
-fn write_state(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
+pub(crate) fn write_state(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
     let path = state_file(app).ok_or("cannot locate the Nimbus data folder")?;
     let dir = path.parent().ok_or("the state file has no folder")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -129,7 +146,7 @@ fn write_state(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
     })
 }
 
-fn now() -> u64 {
+pub(crate) fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -151,13 +168,15 @@ fn view(app: &AppHandle, state: &DesktopUpdate) -> UpdateView {
         .lock()
         .ok()
         .and_then(|p| p.as_ref().map(available));
+    let rollback = crate::desktop_rollback_run::rollback_view(app, &ch, state.busy());
     UpdateView {
         channel: ch.name(),
         reason: ch.reason(),
         current_version: app.package_info().version.to_string(),
         available: pending,
-        installing: state.installing.load(Ordering::SeqCst),
+        installing: state.installing.load(Ordering::SeqCst) && !rollback.preparing(),
         last_error: read_state(app).and_then(|s| s.last_error),
+        rollback,
     }
 }
 
@@ -249,14 +268,10 @@ pub async fn desktop_update_install(
             state.installing.load(Ordering::SeqCst),
         )
         .map_err(|r| r.message())?;
-        if state
-            .installing
-            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-            .is_err()
-        {
+        let Some(guard) = state.try_begin() else {
             return Err("an update is already being installed".into());
-        }
-        (InstallingGuard(&state.installing), pending)
+        };
+        (guard, pending)
     };
     let Some(mut update) = pending else {
         return Err("no update is waiting".into());

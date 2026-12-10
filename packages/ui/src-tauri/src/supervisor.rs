@@ -94,8 +94,11 @@ pub enum Action {
         after: Duration,
     },
     Exit,
-    /// The update's stop finished, or there was nothing of this app's to stop.
-    Stopped,
+    /// The update's stop finished (`ran_stop`), or there was nothing of this app's to stop (a
+    /// newer gateway): a rollback moves the index only after a stop that ran (slice 4c-2b).
+    Stopped {
+        ran_stop: bool,
+    },
     None,
 }
 
@@ -225,7 +228,7 @@ impl Policy {
                 if owns_gateway {
                     Action::RunStop { gen: self.gen }
                 } else {
-                    Action::Stopped
+                    Action::Stopped { ran_stop: false }
                 }
             }
         }
@@ -393,7 +396,7 @@ impl Policy {
         }
         if self.phase == Phase::Stopping {
             return if self.updating {
-                Action::Stopped
+                Action::Stopped { ran_stop: true }
             } else {
                 Action::Exit
             };

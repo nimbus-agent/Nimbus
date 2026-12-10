@@ -33,6 +33,50 @@ pub async fn stop_for_update(app: &AppHandle) -> Result<(), UpdateStopError> {
         .map_err(UpdateStopError::Failed)
 }
 
+/// Phase 9 slice 4c-2b: the stop before a rollback moves the index. As [`stop_for_update`], but
+/// "nothing of this app's ran" is a failure, not a success: before `boot`, and when the policy
+/// found a newer gateway (`Stopped { ran_stop: false }`), the gateway may still hold the index.
+/// The quit flag is set either way, so the caller restarts or exits as after an update.
+pub async fn stop_for_rollback(app: &AppHandle) -> Result<(), UpdateStopError> {
+    if !first_quit_in(&LIFE) {
+        return Err(UpdateStopError::Quitting);
+    }
+    if !booted() {
+        return Err(UpdateStopError::Failed(
+            "the app has not started its gateway".into(),
+        ));
+    }
+    stop_after_quit_flag(app)
+        .await
+        .map_err(UpdateStopError::Failed)?;
+    let ran = app
+        .try_state::<SupervisorHandle>()
+        .is_some_and(|h| h.update.ran_stop.load(Ordering::SeqCst));
+    if ran {
+        Ok(())
+    } else {
+        Err(UpdateStopError::Failed(
+            "a newer gateway is running, and it is not this app's to stop".into(),
+        ))
+    }
+}
+
+/// True when the supervisor runs this app's own gateway: booted, no quit begun, `Running`, and the
+/// gateway reported this app's version (a gateway whose version could not be read is not enough).
+pub fn own_gateway_running(app: &AppHandle) -> bool {
+    let Some(h) = app.try_state::<SupervisorHandle>() else {
+        return false;
+    };
+    let Ok(s) = h.latest.lock() else {
+        return false;
+    };
+    let life = super::lock_life(&LIFE);
+    life.booted
+        && !life.quitting
+        && s.phase == crate::supervisor::Phase::Running
+        && s.gateway_version.as_deref() == Some(s.app_version.as_str())
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum UpdateStopError {
     Quitting,
