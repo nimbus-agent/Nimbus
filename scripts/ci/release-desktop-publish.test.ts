@@ -189,6 +189,25 @@ describe("release-desktop.yml checks the macOS Mach-O signatures (Phase 9 slice 
     expect(run).toContain('codesign -dv "$APP" 2>&1 || true');
     expect(run.trimEnd().endsWith('exit "$bad"')).toBe(true);
   });
+
+  test("the app's own executable passes on its own ad hoc signature, and only it", () => {
+    // v12.5.0: `codesign --verify --strict` on the main executable judges the unsealed bundle.
+    expect(run).toContain(
+      `MAIN="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"`,
+    );
+    const main = run.indexOf('if [ "$rel" = "$MAIN" ]; then');
+    expect(main).toBeGreaterThan(run.indexOf('codesign --verify --strict "$f"'));
+    expect(main).toBeLessThan(run.indexOf('case "$TRIPLE:$rel" in'));
+    expect(run).toContain('sig="$(codesign -dv "$f" 2>&1 || true)"');
+    expect(run).toContain('*"Signature=adhoc"*)');
+    // `codesign -d` only reads the signature: the ad hoc one must also verify, on a copy outside
+    // the bundle, or the executable fails the step.
+    const adhoc = run.indexOf('*"Signature=adhoc"*)');
+    const verify = run.indexOf('codesign --verify --strict "$alone"', adhoc);
+    expect(verify).toBeGreaterThan(adhoc);
+    expect(run.indexOf('cp "$f" "$alone"')).toBeLessThan(verify);
+    expect(run.slice(verify, run.indexOf("esac", verify))).toContain("bad=1");
+  });
 });
 
 describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)", () => {
