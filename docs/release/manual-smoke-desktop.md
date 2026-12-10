@@ -261,6 +261,14 @@ Needs releases N and N+1 (Windows: N at least 12.5.0) with the app updated from 
 - [ ] A failed rollback (cut the network after the download, or delete the recorded backup before confirming) leaves N+1 running with its index, and the panel says "The rollback to N did not happen: …".
 - [ ] macOS / AppImage: the app in place is N after the restart; `.deb`/`.rpm`: the panel names `sudo apt install nimbus=<version>` / `sudo dnf downgrade nimbus` and offers no rollback.
 
+### 3.6b The rollback offered when the update fails (Phase 9 slice 4c-3)
+
+Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made to fail (for example, rename the bundled `nimbus-gateway` sidecar, or make the data folder's `nimbus.db` unreadable to the user) before the app restarts.
+
+- [ ] After the second failed start the main window opens on Settings → Updates (also when the app started hidden at login), saying Nimbus N+1's gateway failed to start twice since the update, with **Roll back to N…**. It opens once per run: Start Gateway and two more failures do not open it again.
+- [ ] Confirming rolls back as in §3.6a, and N starts its gateway.
+- [ ] Repair the gateway instead: once it has run 60 s, `update-state.json` holds `verified` for N+1; break it again and restart: the window does not open, and while it is failing the panel says rolling back is not possible because the gateway is not running.
+
 ### 3.7 Data panel — Export
 
 - [ ] Renders three cards: Back up, Restore, Delete.

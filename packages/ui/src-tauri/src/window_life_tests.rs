@@ -11,6 +11,8 @@ fn snap(phase: Phase, gateway_version: Option<&str>) -> StateSnapshot {
         gateway_version: gateway_version.map(str::to_string),
         app_version: "12.3.0".to_string(),
         detail: None,
+        failed_starts: 0,
+        stable: false,
     }
 }
 

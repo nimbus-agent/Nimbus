@@ -8,7 +8,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 use super::{booted, first_quit_in, SupervisorHandle, LIFE};
-use crate::supervisor::Event;
+use crate::supervisor::{Event, Phase, StateSnapshot};
 
 /// The runner's stop is bounded by `STOP_TIMEOUT`; a stop waiting for an in-flight start's CLI
 /// lock waits for that start too (`START_TIMEOUT` is 90 s).
@@ -61,20 +61,51 @@ pub async fn stop_for_rollback(app: &AppHandle) -> Result<(), UpdateStopError> {
     }
 }
 
-/// True when the supervisor runs this app's own gateway: booted, no quit begun, `Running`, and the
-/// gateway reported this app's version (a gateway whose version could not be read is not enough).
-pub fn own_gateway_running(app: &AppHandle) -> bool {
+/// Two counted failures (a failed start, a connect timeout or a crash) since Boot, the last
+/// `Stable` or Start Gateway: the update's gateway "failed its readiness check twice" (slice 4c-3).
+pub const SUGGEST_AFTER_FAILURES: u32 = 2;
+const _: () = assert!(SUGGEST_AFTER_FAILURES <= crate::supervisor::MAX_FAILED_STARTS);
+
+/// What the supervisor knows of this app's gateway, for the rollback (slices 4c-2b and 4c-3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GatewayHealth {
+    /// Booted, no quit begun, `Running`, and the gateway reported this app's version (a gateway
+    /// whose version could not be read is not enough).
+    Own,
+    /// Booted, no quit begun, still trying or given up (`Starting`, `Failed`), with at least
+    /// `SUGGEST_AFTER_FAILURES` failures. Never a newer gateway, never a stop in progress, and
+    /// never `Checking`: a gateway that just connected may be a newer one whose version is not
+    /// known yet, and a rollback's stop would stop it.
+    Failing,
+    Other,
+}
+
+impl GatewayHealth {
+    pub fn of(s: &StateSnapshot, booted: bool, quitting: bool) -> Self {
+        if !booted || quitting {
+            return GatewayHealth::Other;
+        }
+        match s.phase {
+            Phase::Running if s.gateway_version.as_deref() == Some(s.app_version.as_str()) => {
+                GatewayHealth::Own
+            }
+            Phase::Starting | Phase::Failed if s.failed_starts >= SUGGEST_AFTER_FAILURES => {
+                GatewayHealth::Failing
+            }
+            _ => GatewayHealth::Other,
+        }
+    }
+}
+
+pub fn gateway_health(app: &AppHandle) -> GatewayHealth {
     let Some(h) = app.try_state::<SupervisorHandle>() else {
-        return false;
+        return GatewayHealth::Other;
     };
     let Ok(s) = h.latest.lock() else {
-        return false;
+        return GatewayHealth::Other;
     };
     let life = super::lock_life(&LIFE);
-    life.booted
-        && !life.quitting
-        && s.phase == crate::supervisor::Phase::Running
-        && s.gateway_version.as_deref() == Some(s.app_version.as_str())
+    GatewayHealth::of(&s, life.booted, life.quitting)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -110,6 +141,51 @@ async fn stop_after_quit_flag(app: &AppHandle) -> Result<(), String> {
 mod tests {
     use super::*;
     use crate::supervisor_run::STOP_TIMEOUT;
+
+    fn snap(phase: Phase, gateway: Option<&str>, failed_starts: u32) -> StateSnapshot {
+        StateSnapshot {
+            phase,
+            log_path: None,
+            gateway_version: gateway.map(str::to_string),
+            app_version: "12.6.0".into(),
+            detail: None,
+            failed_starts,
+            stable: false,
+        }
+    }
+
+    #[test]
+    fn own_is_this_apps_version_running() {
+        let own = snap(Phase::Running, Some("12.6.0"), 0);
+        assert_eq!(GatewayHealth::of(&own, true, false), GatewayHealth::Own);
+        assert_eq!(GatewayHealth::of(&own, false, false), GatewayHealth::Other);
+        assert_eq!(GatewayHealth::of(&own, true, true), GatewayHealth::Other);
+        let unread = snap(Phase::Running, None, 0);
+        assert_eq!(
+            GatewayHealth::of(&unread, true, false),
+            GatewayHealth::Other
+        );
+        let older = snap(Phase::Running, Some("12.5.0"), 0);
+        assert_eq!(GatewayHealth::of(&older, true, false), GatewayHealth::Other);
+    }
+
+    #[test]
+    fn failing_needs_two_failures_and_a_phase_that_is_this_apps() {
+        for phase in [Phase::Starting, Phase::Failed] {
+            let s = snap(phase, None, SUGGEST_AFTER_FAILURES);
+            assert_eq!(GatewayHealth::of(&s, true, false), GatewayHealth::Failing);
+            assert_eq!(GatewayHealth::of(&s, true, true), GatewayHealth::Other);
+            assert_eq!(GatewayHealth::of(&s, false, false), GatewayHealth::Other);
+            let once = snap(phase, None, SUGGEST_AFTER_FAILURES - 1);
+            assert_eq!(GatewayHealth::of(&once, true, false), GatewayHealth::Other);
+        }
+        for phase in [Phase::Checking, Phase::NewerGateway, Phase::Stopping] {
+            let s = snap(phase, Some("13.0.0"), MAX);
+            assert_eq!(GatewayHealth::of(&s, true, false), GatewayHealth::Other);
+        }
+    }
+
+    const MAX: u32 = crate::supervisor::MAX_FAILED_STARTS;
 
     #[test]
     fn the_deadline_covers_a_start_holding_the_lock_and_the_stop() {

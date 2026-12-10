@@ -26,7 +26,9 @@ use crate::window_life::quit_sends_stop;
 
 #[path = "supervisor_update.rs"]
 mod update;
-pub use update::{own_gateway_running, stop_for_rollback, stop_for_update, UpdateStopError};
+pub use update::{
+    gateway_health, stop_for_rollback, stop_for_update, GatewayHealth, UpdateStopError,
+};
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -291,6 +293,7 @@ fn publish(app: &AppHandle, latest: &Mutex<StateSnapshot>, snap: StateSnapshot) 
     *current = snap.clone();
     drop(current);
     crate::tray::set_status(app, &snap);
+    crate::desktop_rollback_suggest::on_state(app, &snap);
     let _ = app.emit(STATE_EVENT, snap);
 }
 

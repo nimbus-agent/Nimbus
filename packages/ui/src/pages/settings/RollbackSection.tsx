@@ -5,7 +5,9 @@ import { useState } from "react";
  * Phase 9 slice 4c-2b: rolling the app back to the version the last update left. Two steps:
  * `desktop_rollback_prepare` downloads and verifies that release (nothing changes yet), then
  * `desktop_rollback_confirm` stops the gateway, puts back the index that version can open, and
- * installs it. The shell decides what is offered (`RollbackView`); this only shows it.
+ * installs it. The shell decides what is offered (`RollbackView`); this only shows it. Slice 4c-3:
+ * when the update's gateway failed to start twice, the shell opens this panel itself and the
+ * view says why (`suggested`).
  */
 export type IndexPlan =
   | { readonly kind: "keep" }
@@ -22,6 +24,8 @@ export interface RollbackView {
   readonly preparing: boolean;
   /** Confirm has stopped the gateway; Nimbus restarts next. */
   readonly rollingBack: boolean;
+  /** Offered because this update's gateway failed to start twice (slice 4c-3). */
+  readonly suggested: boolean;
   readonly rolledBack: {
     readonly from: string;
     readonly to: string;
@@ -91,6 +95,12 @@ export function RollbackSection({ view, currentVersion, disabled, onError, onCha
       )}
       {view.rollingBack && step === "idle" && (
         <output className="block">Rolling back; Nimbus will restart…</output>
+      )}
+      {view.suggested && view.offer !== null && (
+        <p data-testid="rollback-suggested">
+          Nimbus {currentVersion}'s gateway failed to start twice since the update. Rolling back
+          returns to Nimbus {view.offer.previousVersion}.
+        </p>
       )}
       {view.refused !== null && (
         <p className="text-[var(--color-text-muted)]">

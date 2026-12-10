@@ -37,6 +37,10 @@ interface Progress {
 
 export const PROGRESS_EVENT = "desktop-update://progress";
 export const AVAILABLE_EVENT = "desktop-update://available";
+/** The shell opened this panel because the update's gateway failed to start twice (slice 4c-3). */
+export const SUGGESTED_EVENT = "desktop-rollback://suggested";
+/** The supervisor's state: whether a rollback is offered depends on the gateway's health. */
+export const SUPERVISOR_EVENT = "supervisor://state";
 
 function percent(p: Progress | null): number | null {
   if (p === null || p.total === null || p.total <= 0) return null;
@@ -82,6 +86,12 @@ export function UpdatesPanel() {
     load().catch(() => undefined);
   });
   useIpcSubscription<Progress>(PROGRESS_EVENT, setProgress);
+  useIpcSubscription<string>(SUGGESTED_EVENT, () => {
+    load().catch(() => undefined);
+  });
+  useIpcSubscription<unknown>(SUPERVISOR_EVENT, () => {
+    load().catch(() => undefined);
+  });
 
   const onCheck = async () => {
     setChecking(true);

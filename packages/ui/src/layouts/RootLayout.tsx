@@ -76,6 +76,16 @@ export function RootLayout() {
   );
   useIpcSubscription<string>("tray://navigate", onTrayNavigate);
 
+  // Phase 9 slice 4c-3: the shell opens Settings → Updates when an update's gateway failed to
+  // start twice, but that can happen before this page listens. Ask once on load as well.
+  useEffect(() => {
+    invoke<{ readonly rollback?: { readonly suggested?: unknown } } | null>("desktop_update_status")
+      .then((v) => {
+        if (v?.rollback?.suggested === true) void navigate("/settings/updates");
+      })
+      .catch(() => undefined);
+  }, [navigate]);
+
   const onConsentRequest = useCallback(
     (p: ConsentRequestPayload) => {
       const request: HitlRequest = {

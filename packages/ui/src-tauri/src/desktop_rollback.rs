@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::desktop_update::{valid_version, UpdateChannel, UpdateState};
 use crate::gateway_endpoint::Os;
+use crate::supervisor_run::GatewayHealth;
 
 /// The first release whose Windows installer accepts `/NIMBUSROLLBACK`. A Windows rollback runs
 /// the PREVIOUS release's installer, so an older one refuses the downgrade (Tauri's
@@ -144,6 +145,35 @@ pub fn rolling_back_of(state: &UpdateState) -> Option<RollingBack> {
     serde_json::from_value(state.other.get("rollingBack")?.clone()).ok()
 }
 
+/// `verified: { version, at }` names `running`: its gateway once stayed up for `STABLE_AFTER`
+/// under this app, so it is no longer a newly installed version (slice 4c-3).
+pub fn verified_for(state: &UpdateState, running: &str) -> bool {
+    state
+        .other
+        .get("verified")
+        .and_then(|v| v.get("version"))
+        .and_then(|v| v.as_str())
+        == Some(running)
+}
+
+/// The state with `running` verified (`at` in Unix seconds), every other field kept; `None` when
+/// there is nothing to record (no update to `running`, already verified, or a rollback under way).
+pub fn state_verified(prior: &UpdateState, running: &str, now: u64) -> Option<UpdateState> {
+    let record = prior.rollback.as_ref()?;
+    if record.target_version != running
+        || verified_for(prior, running)
+        || prior.other.contains_key("rollingBack")
+    {
+        return None;
+    }
+    let mut next = prior.clone();
+    next.other.insert(
+        "verified".into(),
+        serde_json::json!({ "version": running, "at": now }),
+    );
+    Some(next)
+}
+
 /// Orders two versions that passed [`valid_version`].
 fn older(a: &str, b: &str) -> bool {
     let nums = |v: &str| -> Vec<u64> { v.split('.').map(|p| p.parse().unwrap_or(0)).collect() };
@@ -157,7 +187,8 @@ pub struct OfferInput<'a> {
     pub running: &'a str,
     pub os: Os,
     pub busy: bool,
-    pub gateway_running: bool,
+    /// `Own` offers it (slice 4c-2b); `Failing` offers it until this version is verified (4c-3).
+    pub gateway: GatewayHealth,
 }
 
 pub fn rollback_offer(
@@ -183,8 +214,10 @@ pub fn rollback_offer(
     if input.busy {
         return Err(Refusal::Busy);
     }
-    if !input.gateway_running {
-        return Err(Refusal::GatewayNotRunning);
+    match input.gateway {
+        GatewayHealth::Own => {}
+        GatewayHealth::Failing if !verified_for(state, input.running) => {}
+        GatewayHealth::Failing | GatewayHealth::Other => return Err(Refusal::GatewayNotRunning),
     }
     let migration = migration_of(state).map_err(|()| Refusal::BadMigrationRecord)?;
     let index = match migration {

@@ -24,7 +24,7 @@ use crate::desktop_rollback_db::{
 use crate::desktop_update::{UpdateChannel, UpdateState};
 use crate::desktop_update_run::{channel, now, read_state, state_file, write_state, DesktopUpdate};
 use crate::gateway_endpoint::{current_os, Os};
-use crate::supervisor_run::{own_gateway_running, stop_for_rollback, UpdateStopError};
+use crate::supervisor_run::{gateway_health, stop_for_rollback, GatewayHealth, UpdateStopError};
 
 /// Passed to the previous release's Windows installer, which refuses a downgrade without it
 /// (`nsis/installer-hooks.nsh`), and with it unless `update-state.json` names this rollback.
@@ -72,12 +72,22 @@ pub struct RollbackView {
     rolling_back: bool,
     /// The rollback the last start found finished: `{ from, to, at, aside }`.
     rolled_back: Option<serde_json::Value>,
+    /// Offered because this update's gateway failed to start twice (slice 4c-3).
+    suggested: bool,
 }
 
 impl RollbackView {
     /// A rollback holds the shared slot (downloading, or past the stop): no update installs.
     pub fn in_progress(&self) -> bool {
         self.preparing || self.rolling_back
+    }
+
+    /// The version a suggested rollback returns to.
+    pub fn suggested_version(&self) -> Option<String> {
+        self.offer
+            .as_ref()
+            .filter(|_| self.suggested)
+            .map(|o| o.previous_version.clone())
     }
 }
 
@@ -94,6 +104,7 @@ fn assess(
     app: &AppHandle,
     ch: &UpdateChannel,
     busy: bool,
+    gateway: GatewayHealth,
 ) -> (Option<UpdateState>, Result<RollbackOffer, Refusal>) {
     let state = read_state(app);
     let dir = data_dir(app);
@@ -104,7 +115,7 @@ fn assess(
         running: &running,
         os: current_os(),
         busy,
-        gateway_running: own_gateway_running(app),
+        gateway,
     };
     let offer = rollback_offer(&input, |name| match &dir {
         Some(d) => check_backup(d, name),
@@ -122,7 +133,9 @@ pub fn rollback_view(app: &AppHandle, ch: &UpdateChannel, busy: bool) -> Rollbac
         .as_ref()
         .is_some_and(|r| r.rolling_back.load(Ordering::SeqCst));
     // The slot prepare holds is not "busy" to its own offer.
-    let (state, offer) = assess(app, ch, busy && !preparing);
+    // Read once: `suggested` describes the same health the offer was assessed with.
+    let gateway = gateway_health(app);
+    let (state, offer) = assess(app, ch, busy && !preparing, gateway);
     let ready = rb.and_then(|r| {
         r.prepared
             .lock()
@@ -130,6 +143,7 @@ pub fn rollback_view(app: &AppHandle, ch: &UpdateChannel, busy: bool) -> Rollbac
             .and_then(|p| p.as_ref().map(|p| p.offer.previous_version.clone()))
     });
     let rolled_back = state.and_then(|s| s.other.get("rolledBack").cloned());
+    let suggested = offer.is_ok() && gateway == GatewayHealth::Failing;
     let (offer, refused) = match offer {
         Ok(o) => (Some(o), None),
         // Nothing to roll back: no section, no reason.
@@ -143,6 +157,7 @@ pub fn rollback_view(app: &AppHandle, ch: &UpdateChannel, busy: bool) -> Rollbac
         preparing,
         rolling_back: rb_rolling_back,
         rolled_back,
+        suggested,
     }
 }
 
@@ -160,7 +175,7 @@ pub async fn desktop_rollback_prepare(
     };
     rb.preparing.store(true, Ordering::SeqCst);
     let _preparing = PreparingGuard(&rb.preparing);
-    let (state, offer) = assess(&app, &ch, false);
+    let (state, offer) = assess(&app, &ch, false, gateway_health(&app));
     let offer = offer.map_err(|r| r.message())?;
     let migration = state
         .as_ref()
@@ -253,7 +268,7 @@ pub async fn desktop_rollback_confirm(
         .ok()
         .and_then(|mut p| p.take())
         .ok_or("download the earlier version first")?;
-    let (state, offer) = assess(&app, &ch, false);
+    let (state, offer) = assess(&app, &ch, false, gateway_health(&app));
     let offer = offer.map_err(|r| r.message())?;
     if offer != prepared.offer {
         return Err("the rollback changed since it was downloaded; start again".into());
