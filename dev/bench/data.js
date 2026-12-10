@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796887570938,
+  "lastUpdate": 1796898775295,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fb22b9295f4a8b5c4d0fcd484c1b38122f855475",
-          "message": "feat(extensions): built-in official registry and connector migration (#1709)\n\n## What this does\n\nThis PR adds the gateway side of moving a bundled connector's users onto\na signed extension, plus the built-in official registry the move\ninstalls from. It is part 5 of the Readwise-unbundling pilot: PR 3\n(#1705) added extension sync, and nimbus-mcp-servers#59 shipped the\nReadwise extension package.\n\n**Nothing changes for current users yet.** The built-in registry is\n`null` and the continuity table is empty in this release, so a boot does\nnothing, bare installs use only the owner's registries, and no migration\nis ever prepared. PR 7 sets the real registry root key and URL and fills\nthe table. Until then every new path is exercised by tests that inject a\nfixture registry and a fixture continuity entry through the gateway's\ncomposition options. No env var, config key or IPC parameter can supply\nthem.\n\nTwo small behaviour changes do reach current users:\n- `nimbus registry add nimbus-official` is refused\n(`ERR_REGISTRY_NAME_RESERVED`).\n- An owner-installed extension that syncs keeps its progress when a page\nis rate-limited, and its dropped-item count is recorded.\n\n### Built-in official registry\n- `resolveRegistry` returns either an owner registry or the built-in\none. Every path that resolves a source goes through it: fetch, update\nsource, resolve and auto-update.\n- The built-in registry keeps its own anti-rollback sequence in\n`builtin_registry_state`, so `nimbus registry list` stays the owner's\nlist.\n- A bare `extension install <id>` adds the built-in registry to the\ntargets, unless an owner registry already carries the same root\nfingerprint (I44).\n\n### Migration (`nimbus connector migrate list|accept|decline|retry`)\n- **Prepare:** fetches the extension from the built-in registry and\nfully verifies it, then stages it without installing. Prepare writes no\nextension row, Vault key or install audit row. It then pauses the legacy\nservice with a reason that `nimbus doctor` shows.\n- **Accept:** TTY-only. The owner answers one `extension.migrate`\nprompt, which shows the publisher, version, key fingerprint, network\naccess per OS and the sandbox state. The gateway then re-digests the\nstage, installs it, writes the run grant pointing at the existing legacy\nVault key so the token is never re-entered, registers sync under the\nlegacy index id (asserted, so items update in place), and resumes.\n- `extension.migrate` joins the I2 frozen HITL set. Delegates cannot\napprove it (I20).\n- The grant entry point lives in `approve-run.ts`, so D33(c)'s\ntwo-writer confinement is unchanged.\n- **Decline:** keeps the items. Boot never prompts again; `migrate\nretry` re-prepares.\n- **Failure:** offline, verify or permission drift all leave the service\npaused with a visible, path-free reason. Retry happens on the next boot\nor on `migrate retry`.\n- **IPC:** `migration.list|accept|decline|retry` are on the LAN\ndenylist, refused under a demo root, and off the Tauri allowlist. The\ndesktop path is PR 6.\n- **Static rule D34:** confines the `connector_migration` writers, the\ncallers of `approveMigratedExtensionRun`, and the raisers of\n`extension.migrate`.\n- **I44 source pin:** follows the install split and also pins the order\nthe engine's accept path must follow.\n\n### Carried over from earlier pilot PRs\n- **Rate limits:** an extension sync that hits `rate_limited` or\n`unauthenticated` partway through a run now keeps the cursor of the last\npage it committed, so a heavy reader no longer restarts from the same\npage every run.\n- **Dropped items:** recorded in `sync_telemetry.items_dropped` (V73)\nand shown by `nimbus connector status <id> --stats`.\n- **Install split:** registry install is split into\n`fetchVerifiedRegistryPackage` and `installVerifiedRegistryPackage`.\nBehaviour and error order are unchanged.\n\n### Schema\nV73 adds `connector_migration`, `builtin_registry_state` and\n`sync_telemetry.items_dropped`.\n\n## Known limits\n- **Items the extension path drops.** A migrated connector drops rows\nthe bundled connector indexed when their timestamp is before 1970 or\ntheir metadata is over 64 KiB, because the extension sync contract\nrefuses them. The prompt and the docs say so.\n- **Decisions left for PR 7**, all unreachable while the built-in\nregistry is null:\n  - air-gapped bare installs;\n  - rotating the built-in key;\n- a behavioural test of auto-update apply for a built-in-sourced\nextension;\n  - re-checking the publisher key at accept;\n  - an already-installed, bound extension;\n  - evaluation while `[extensions] runtime` is off.\n\n## Verification\n- `bun run preflight:fast` passes.\n- Gateway: 1431 tests pass, 0 fail. This covers security invariants,\nextensions, migration RPC, sync, extension sync and the migration E2E.\n- CLI migrate and doctor: 105 tests pass, 0 fail.\n- The migration E2E runs a real gateway with the real sandbox on\nWindows, using a fixture built-in registry and a fixture continuity\nentry. It checks that items are unchanged and that exactly one\n`sync.run` egress row is written (I29). CI is its first run on Linux and\nmacOS.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added connector migration commands: `list`, `accept`, `decline`, and\n`retry`.\n* Eligible bundled connectors are staged at startup and remain paused\npending approval.\n  * Added migration status reporting to `nimbus doctor`.\n  * Added dropped-item counts to connector sync telemetry.\n  * Added support for verified built-in official registry updates.\n* **Bug Fixes**\n* Sync resumes from the last committed page after rate-limit or\nauthentication interruptions.\n* **Documentation**\n* Documented migration workflows, restrictions, schema updates, and\nsecurity invariants.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-21T18:11:10+03:00",
-          "tree_id": "b21bf27ec686530b8e8df9826bdd7f6879906bf3",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fb22b9295f4a8b5c4d0fcd484c1b38122f855475"
-        },
-        "date": 1792595968853,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 208.48330724999906,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 207.2038619000028,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 216.44989859999805,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "691436bb9f4fcaf5955f4dc8e17fa7f7b4f51e9c",
+          "message": "feat(desktop): nimbus update in a desktop install asks the app to check now (Phase 9 slice 4c-1) (#2361)\n\nPhase 9 slice 4c-1: `nimbus update` in a desktop install asks the\nrunning app to check for an update now (design D5, \"The gateway updater\nin a desktop install\"). Slice 4c is split three ways: 4c-1 is this PR,\n4c-2 is rollback from Settings → Updates, and 4c-3 offers that rollback\nautomatically after a failed readiness check.\n\n## What changes\n\n- **Gateway:**\n- `updater.requestDesktopCheck` returns `{ delivered }`. It is answered\nbefore the \"no updater\" refusal, because a desktop install's gateway\nnever has an updater.\n- It sends `updater.desktopCheckRequested` only to connections that\ndeclared kind `ui` (the desktop app). The new optional\n`ServerCtx.notifyClientsOfKind` does the targeted send.\n- `updater.*` is already refused over LAN as a whole namespace, and the\nmethod is not on the renderer allowlist.\n- **App:**\n- `classify_notification` moves to `bridge_notifications.rs`, because\n`gateway_bridge.rs` is over the 500-line cap. It now hands the\nnotification to `desktop_update_run::check_on_request`.\n- `check_on_request` runs one check of the release's\n`desktop-latest.json`, and only where the app updates itself.\n- Overlapping requests are coalesced, since the bridge may hold more\nthan one connection. Requests are skipped while an install runs.\n  - A newer release shows in the tray; nothing installs.\n- **CLI:**\n- On the `desktop` channel it prints the existing hint, then asks the\ngateway.\n- It never starts a gateway. With none running, it says the app is not\nrunning; with no app connected, it says to open the app.\n- If an older gateway refuses the request, it points to Settings →\nUpdates.\n  - It exits 0 in every case.\n- **Docs:** cli-reference, architecture, the IPC skill, roadmap (with\nthe 4c split), CHANGELOG. The `gateway_bridge.rs` size baseline is\nlowered from 1183 to 1149 lines.\n\n## Tests\n\n- `desktop-check-kind.test.ts` goes over the real IPC transport. Only\nthe `ui` connection gets the notification (`editor` and `cli` don't),\nthe reply counts it, and the reply is 0 with no app connected.\n- `updater-rpc.test.ts`: the request is answered with no updater, and it\nnever touches the gateway's own updater.\n- `update.test.ts`: the desktop channel asks the app, a missing gateway\nstarts nothing, no app connected, an older gateway, and other channels\nstill open no connection.\n- `scripts/desktop/desktop-check-request.test.ts` holds the notification\nname equal in TS and Rust, and checks that the Rust handler checks and\ninstalls nothing.\n- `cargo clippy --all-targets -D warnings`, `cargo test` (344 pass), the\ngateway IPC suites (5316 pass), `typecheck:no-docs` and `bun run\npreflight:fast` all passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Running `nimbus update` in a desktop install asks the connected app to\ncheck for updates. The app can show an available update for you to\ninstall; the command does not install updates.\n* The command reports whether the request reached an app and provides\nguidance if the app or gateway is unavailable. It cannot report the\napp’s findings, and older gateways may reject the request.\n* Update checks can refresh or withdraw an available update shown in the\ndesktop app.\n* Package-manager installs continue to use package-manager upgrade\ninstructions.\n* **Documentation**\n* Updated the CLI reference, changelog, architecture documentation, and\nupdater reference with desktop update-check behavior and compatibility\ndetails.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T10:25:31Z",
+          "tree_id": "e4fc5848b2ffa1f2edfa3539278933b6c7d81119",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/691436bb9f4fcaf5955f4dc8e17fa7f7b4f51e9c"
+        },
+        "date": 1796898770485,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 194.33283980000087,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.33049589999683,
             "unit": "ms"
           }
         ]
