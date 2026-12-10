@@ -87,8 +87,6 @@ export async function dispatchUpdaterRpc(
       return checkNow(ctx.updater);
     case "updater.applyUpdate":
       return applyUpdate(ctx.updater);
-    case "updater.rollback":
-      return { ok: true };
     default:
       throw new UpdaterRpcError(-32601, `ERR_UPDATER_UNKNOWN_METHOD: ${method}`);
   }
