@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createIpcClient } from "../../ipc/client";
+import { BENCH_REQUEST_ID, reportPaint } from "../../lib/bench-paint";
 import { useNimbusStore } from "../../store";
 import {
   isConnectorWriteDetails,
@@ -98,6 +99,12 @@ export function HitlPopupPage(): ReactNode {
         : approveRef.current;
     target?.focus();
   }, [action, head]);
+
+  // Perf surface S5: the shell's synthetic request has been painted (inert outside NIMBUS_BENCH=1).
+  useEffect(() => {
+    if (head?.requestId !== BENCH_REQUEST_ID) return;
+    return reportPaint("hitl-popup");
+  }, [head?.requestId]);
 
   // A queued request replaces `pending[0]` without remounting: never carry typed text across.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on the request id only

@@ -1096,8 +1096,14 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn get_pending_hitl(state: State<'_, HitlInbox>) -> Result<Vec<PendingHitl>, String> {
-    Ok(state.snapshot())
+pub async fn get_pending_hitl(
+    app: AppHandle,
+    state: State<'_, HitlInbox>,
+) -> Result<Vec<PendingHitl>, String> {
+    let mut pending = state.snapshot();
+    // Phase 9 slice 5c-2: the S5 benchmark's synthetic request, only under NIMBUS_BENCH=1.
+    pending.extend(crate::bench_marks::synthetic_for(&app));
+    Ok(pending)
 }
 
 #[tauri::command]

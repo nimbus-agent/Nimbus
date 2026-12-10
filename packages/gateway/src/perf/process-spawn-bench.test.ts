@@ -27,13 +27,22 @@ function fakeSpawn(opts: {
   stderr?: string[];
   exitCode?: number;
   delayMs?: number;
+  /** The child never exits on its own (a GUI app waiting to be killed). */
+  hang?: boolean;
 }): typeof Bun.spawn {
   return ((..._args: unknown[]) => {
+    let killed: (code: number) => void = () => undefined;
     const proc: FakeSubprocess = {
       stdout: streamFrom(opts.stdout ?? [], opts.delayMs ?? 0),
       stderr: streamFrom(opts.stderr ?? [], opts.delayMs ?? 0),
-      exited: Promise.resolve(opts.exitCode ?? 0),
-      kill: () => undefined,
+      // A hanging child exits only when killed, as a GUI app does.
+      exited:
+        opts.hang === true
+          ? new Promise<number>((r) => {
+              killed = r;
+            })
+          : Promise.resolve(opts.exitCode ?? 0),
+      kill: () => killed(143),
     };
     return proc as unknown as ReturnType<typeof Bun.spawn>;
   }) as unknown as typeof Bun.spawn;
@@ -81,9 +90,23 @@ describe("spawnAndTimeToMarker", () => {
         mode: "marker",
         marker: /never-matches/,
         timeoutMs: 50,
-        spawn: fakeSpawn({ stdout: ["unrelated output\n"] }),
+        spawn: fakeSpawn({ stdout: ["unrelated output\n"], hang: true }),
       }),
     ).rejects.toThrow(/timeout/i);
+  });
+
+  test("marker mode: a clean exit before the marker is its own error, not a timeout", async () => {
+    // A single-instance app hands over to a running copy and exits 0 (Phase 9 slice 5c-2).
+    await expect(
+      spawnAndTimeToMarker({
+        cmd: "fake",
+        args: [],
+        mode: "marker",
+        marker: /never-matches/,
+        timeoutMs: 5_000,
+        spawn: fakeSpawn({ stdout: ["unrelated output\n"] }),
+      }),
+    ).rejects.toThrow("child exited with code 0 before marker matched");
   });
 
   test("exit mode: throws when child exits non-zero", async () => {
