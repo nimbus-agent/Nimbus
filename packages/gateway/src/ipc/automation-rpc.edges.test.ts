@@ -363,8 +363,7 @@ describe("extension.install through the RPC", () => {
     expect(asked?.payload).toEqual({
       id: "test.ext.signed",
       version: "1.0.0",
-      // The real path (slice 5a): macOS's temp folder sits under a link (/var -> /private/var).
-      sourcePath: realpathSync(src),
+      sourcePath: realpathSync(src), // slice 5a: the real path (macOS temp sits under /var -> /private/var)
       // R6: no Nimbus verification is stored, so the prompt says so plainly.
       verifiedPublisher: null,
       publisherBadge: "Unverified publisher",
