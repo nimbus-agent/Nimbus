@@ -7,6 +7,7 @@ import {
   RouterProvider,
 } from "react-router";
 import { RootLayout } from "./layouts/RootLayout";
+import { adoptHashRoute } from "./lib/hash-route";
 import { BriefRun } from "./pages/BriefRun";
 import { Briefs } from "./pages/Briefs";
 import { Captures } from "./pages/Captures";
@@ -42,6 +43,9 @@ import { GatewayConnectionProvider } from "./providers/GatewayConnectionProvider
 function Wrapper({ children }: { readonly children: ReactNode }) {
   return <GatewayConnectionProvider>{children}</GatewayConnectionProvider>;
 }
+
+// The popup and quick-query windows open at `index.html#/<route>`; route them by pathname.
+adoptHashRoute();
 
 const router = createBrowserRouter(
   createRoutesFromElements(

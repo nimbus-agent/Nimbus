@@ -2,6 +2,7 @@ mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
 mod autostart;
+mod bench_marks;
 mod bridge_notifications;
 mod bridge_proof;
 mod cli_link;
@@ -62,13 +63,15 @@ pub fn run() {
         .manage(HitlInbox::new())
         .manage(data_import::ImportPick::default())
         .manage(profile_switch::ProfileSwitch::default())
+        .manage(bench_marks::BenchMarks::from_process())
         .manage(desktop_update_run::DesktopUpdate::default())
         .manage(desktop_rollback_run::DesktopRollback::default())
         .invoke_handler(tauri::generate_handler![
+            bench_marks::bench_paint,
             gateway_bridge::rpc_call,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
-            gateway_bridge::get_pending_hitl,
+            hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
             hitl_popup::open_hitl_popup,

@@ -1096,11 +1096,6 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn get_pending_hitl(state: State<'_, HitlInbox>) -> Result<Vec<PendingHitl>, String> {
-    Ok(state.snapshot())
-}
-
-#[tauri::command]
 pub async fn hitl_resolved(
     app: AppHandle,
     state: State<'_, HitlInbox>,

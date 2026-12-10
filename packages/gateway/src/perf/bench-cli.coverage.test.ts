@@ -13,8 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type BenchCliDeps, runBenchCli } from "./bench-cli.ts";
 import type { HistoryLine } from "./history-line.ts";
-import { S3_STUB_REASON } from "./surfaces/bench-dashboard-first-paint.ts";
-import { S5_STUB_REASON } from "./surfaces/bench-hitl-popup.ts";
+import { DESKTOP_APP_UNSET_REASON } from "./surfaces/bench-desktop-app.ts";
 import { S9_STUB_REASON } from "./surfaces/bench-llm-roundtrip.ts";
 import { S7C_REFERENCE_ONLY_REASON } from "./surfaces/bench-rss-multi-agent.ts";
 import type { BenchRunOptions } from "./types.ts";
@@ -124,6 +123,7 @@ describe("runBenchCli — --all", () => {
       stdout: io.stdout,
       stderr: io.stderr,
       surfaceDriverOverrides: overrides,
+      env: {},
     });
     expect(code).toBe(0);
     expect(io.err).toEqual([]);
@@ -143,8 +143,8 @@ describe("runBenchCli — --all", () => {
     // reference-only: the stub reason must win, and a bare "is a string" check could not tell the
     // two apart. S7-c has a surface-specific reference-only reason; S2-c gets the generic one.
     const notDriven: Record<string, string> = {
-      S3: S3_STUB_REASON,
-      S5: S5_STUB_REASON,
+      S3: DESKTOP_APP_UNSET_REASON,
+      S5: DESKTOP_APP_UNSET_REASON,
       S9: S9_STUB_REASON,
       "S2-c": `reference-only — skipped on ${line.runner}`,
       "S7-c": S7C_REFERENCE_ONLY_REASON,
