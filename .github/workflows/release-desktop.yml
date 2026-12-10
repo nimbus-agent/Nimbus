@@ -441,6 +441,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="packages/ui/src-tauri/target/${TRIPLE}/release/bundle/macos/Nimbus.app"
+          MAIN="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
           bad=0
           while IFS= read -r -d '' f; do
             # Captured, not piped into `grep -q`: under pipefail an early grep exit SIGPIPEs `file`.
@@ -450,6 +451,18 @@ jobs:
             if codesign --verify --strict "$f" 2>/dev/null; then
               echo "signed:   $rel"
               continue
+            fi
+            # The app's own executable: `--verify` judges the bundle it is the main executable of,
+            # and the bundle is unsealed until slice 7. Apple silicon needs only the binary's own
+            # signature, the linker's ad hoc one; a binary with none still fails below.
+            if [ "$rel" = "$MAIN" ]; then
+              sig="$(codesign -dv "$f" 2>&1 || true)"
+              case "$sig" in
+                *"Signature=adhoc"*)
+                  echo "ad hoc:   $rel (its own signature; slice 7 seals the bundle)"
+                  continue
+                  ;;
+              esac
             fi
             case "$TRIPLE:$rel" in
               aarch64-*|*:Contents/MacOS/nimbus|*:Contents/MacOS/nimbus-gateway)

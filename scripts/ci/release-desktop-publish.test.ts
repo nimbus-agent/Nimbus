@@ -189,6 +189,18 @@ describe("release-desktop.yml checks the macOS Mach-O signatures (Phase 9 slice 
     expect(run).toContain('codesign -dv "$APP" 2>&1 || true');
     expect(run.trimEnd().endsWith('exit "$bad"')).toBe(true);
   });
+
+  test("the app's own executable passes on its own ad hoc signature, and only it", () => {
+    // v12.5.0: `codesign --verify --strict` on the main executable judges the unsealed bundle.
+    expect(run).toContain(
+      `MAIN="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"`,
+    );
+    const main = run.indexOf('if [ "$rel" = "$MAIN" ]; then');
+    expect(main).toBeGreaterThan(run.indexOf('codesign --verify --strict "$f"'));
+    expect(main).toBeLessThan(run.indexOf('case "$TRIPLE:$rel" in'));
+    expect(run).toContain('sig="$(codesign -dv "$f" 2>&1 || true)"');
+    expect(run).toContain('*"Signature=adhoc"*)');
+  });
 });
 
 describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)", () => {
