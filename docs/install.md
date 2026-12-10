@@ -47,7 +47,8 @@ the first launch) is published with each release as `nimbus-desktop-windows-x64-
 `nimbus-desktop_<v>_amd64.deb` and `nimbus-desktop-<v>-x86_64.rpm`, checksummed in a GPG-signed
 `SHA256SUMS-desktop`. How to get past SmartScreen and Gatekeeper:
 <https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>. The sections below say what
-installing it over a headless install does.
+installing it over a headless install does. Once it is installed, `nimbus desktop` opens it from a
+terminal.
 
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
 RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop

@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-10: Phase 9, Desktop Distribution, slice 5c-1: `nimbus desktop` opens the installed desktop app (no schema change, no IPC method, no Tauri command).**
+  What changed: a new CLI command finds the app on disk (beside the CLI, links resolved, then `%LOCALAPPDATA%\Programs\Nimbus`, `/Applications/Nimbus.app` or `~/Applications/Nimbus.app`, or `/usr/bin/nimbus-desktop`; the AppImage's own CLI through `$APPIMAGE`, which no other process's `$APPIMAGE` can redirect) and starts it detached; a running app comes forward through its single-instance guard.
+  Who must act: nobody.
+  Stated bounds: no app → exit 1 with the releases page, nothing installed; a macOS app outside `/Applications` and `~/Applications` is found only by the CLI inside it (or a link to it); the command does not start or check the gateway.
 - **2026-12-10: the macOS arm64 desktop build's signature check accepts the app's own ad hoc signature (no schema change, no IPC change).**
   What changed: v12.5.0 was the first release to run `release-desktop.yml`'s Mach-O check, and its arm64 leg failed on `Contents/MacOS/nimbus-desktop`: `codesign --verify --strict` on a bundle's main executable judges the whole bundle, which stays unsealed until slice 7, although the binary carries the linker's ad hoc signature (all Apple silicon needs). The check now reads the main executable's name from `Info.plist` and accepts it when `codesign -dv` reports `Signature=adhoc`; every other Mach-O must still verify, and a main executable with no signature still fails. The v12.5.0 headless release is unaffected; its desktop files are published by dispatching `release-desktop.yml` for `v12.5.0` once this is on `main`. The Windows and Linux legs of that run signed their updater artifacts, so the updater key's password (re-set 2026-12-09) works.
   Who must act: nobody.

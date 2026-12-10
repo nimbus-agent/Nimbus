@@ -30,6 +30,7 @@ GETTING STARTED
   nimbus status [--verbose] [--drift] [--json]   Ping gateway; --verbose adds health + index metrics
   nimbus doctor             Bun version, data dir, Linux vault (secret-tool), gateway state + IPC
   nimbus update             Check for a newer Nimbus release (in-place install not yet supported)
+  nimbus desktop            Open the installed Nimbus desktop app
   nimbus version            Show the installed Nimbus version (also: --version, -v)
   nimbus help               Show this message
 
