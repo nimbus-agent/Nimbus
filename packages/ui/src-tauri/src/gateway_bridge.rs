@@ -118,7 +118,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "data.export",
     "data.getDeletePreflight",
     "data.getExportPreflight",
-    "data.import",
     "db.getMeta",
     "db.setMeta",
     "decisions.status",
@@ -272,7 +271,6 @@ const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(30);
 /// likewise resolves only once the owner answers its `pack.install` prompt (I47).
 pub const NO_TIMEOUT_METHODS: &[&str] = &[
     "data.export",
-    "data.import",
     "identity.login",
     "llm.pullModel",
     "migration.accept",
@@ -581,7 +579,10 @@ mod tests {
         assert!(is_method_allowed("data.getExportPreflight"));
         assert!(is_method_allowed("data.getDeletePreflight"));
         assert!(is_method_allowed("data.export"));
-        assert!(is_method_allowed("data.import"));
+        // S4-F6 (slice 5a): import reads only a file the owner chose in the native dialog, through
+        // `data_import_run`; a renderer-supplied `bundlePath` must never reach the gateway.
+        assert!(!is_method_allowed("data.import"));
+        assert!(!is_no_timeout_method("data.import"));
         assert!(is_method_allowed("data.delete"));
     }
 
@@ -1059,7 +1060,7 @@ mod tests {
 
     #[test]
     fn allowlist_exact_size() {
-        assert_eq!(ALLOWED_METHODS.len(), 137);
+        assert_eq!(ALLOWED_METHODS.len(), 136);
     }
 
     #[test]
@@ -1090,7 +1091,6 @@ mod tests {
     #[test]
     fn no_timeout_methods_contains_expected_eight() {
         assert!(is_no_timeout_method("data.export"));
-        assert!(is_no_timeout_method("data.import"));
         assert!(is_no_timeout_method("identity.login"));
         assert!(is_no_timeout_method("llm.pullModel"));
         assert!(is_no_timeout_method("migration.accept"));
@@ -1102,7 +1102,7 @@ mod tests {
 
     #[test]
     fn no_timeout_methods_exact_size() {
-        assert_eq!(NO_TIMEOUT_METHODS.len(), 7);
+        assert_eq!(NO_TIMEOUT_METHODS.len(), 6);
     }
 
     #[test]

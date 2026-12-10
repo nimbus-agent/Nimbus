@@ -182,7 +182,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     "incident.timeline",
   ];
 
-  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 137", async () => {
+  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 136", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");
     const end = rust.indexOf("];", start);
@@ -206,7 +206,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       expect(negated || positiveRead || denialLine).toBe(true);
     }
     expect(rust).toMatch(/^\s*"incident\.assemble",\s*$/m); // the Rust denial list names it
-    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*137\s*\)/);
+    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*136\s*\)/);
     // the Rust denial list names the methods that must stay off the renderer
     for (const m of ["assemble", "advisory", "advisorySet", "remediate", "undo"]) {
       expect(rust).toMatch(new RegExp(String.raw`^\s*"incident\.${m}",\s*$`, "m"));

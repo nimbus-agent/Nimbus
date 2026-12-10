@@ -476,7 +476,6 @@ const EXPORTED = {
   recoverySeedGenerated: true,
   itemsExported: 5,
 };
-const IMPORTED = { credentialsRestored: 2, oauthEntriesFlagged: 0 };
 const DELETED_PREFLIGHT = { service: "github", itemsToDelete: 4, vaultEntriesToDelete: 1 };
 const DELETED = { deleted: true, preflight: DELETED_PREFLIGHT };
 
@@ -511,15 +510,6 @@ const SHAPE_GUARDS: readonly ShapeGuardCase[] = [
       ["recoverySeed", { ...EXPORTED, recoverySeed: 7 }],
       ["recoverySeedGenerated", { ...EXPORTED, recoverySeedGenerated: "true" }],
       ["itemsExported", { ...EXPORTED, itemsExported: "5" }],
-    ],
-  },
-  {
-    method: "data.import",
-    run: (c) => c.dataImport({ bundlePath: "/mock-input/nimbus.tar.gz", passphrase: "pw" }),
-    valid: IMPORTED,
-    invalid: [
-      ["credentialsRestored", { ...IMPORTED, credentialsRestored: "2" }],
-      ["oauthEntriesFlagged", { credentialsRestored: 2 }],
     ],
   },
   {
@@ -558,19 +548,4 @@ describe("data.* response shape guards", () => {
       );
     });
   }
-});
-
-describe("data.import — auth parameters", () => {
-  it.each([
-    ["a passphrase", { bundlePath: "/mock-input/nimbus.tar.gz", passphrase: "pw" }],
-    ["a recovery seed", { bundlePath: "/mock-input/nimbus.tar.gz", recoverySeed: "one two three" }],
-  ])("sends the bundle path and only %s", async (_label, args) => {
-    invokeMock.mockResolvedValueOnce(IMPORTED);
-    await createIpcClient().dataImport(args);
-    const sent = invokeMock.mock.calls[0]?.[1]?.params as Record<string, unknown>;
-    expect(sent).toEqual(args);
-    expect(Object.keys(sent).sort((a, b) => a.localeCompare(b))).toEqual(
-      Object.keys(args).sort((a, b) => a.localeCompare(b)),
-    );
-  });
 });

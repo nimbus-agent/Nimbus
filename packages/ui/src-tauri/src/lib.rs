@@ -6,6 +6,7 @@ mod bridge_notifications;
 mod bridge_proof;
 mod cli_link;
 mod cli_link_exec;
+mod data_import;
 mod desktop_rollback;
 mod desktop_rollback_db;
 mod desktop_rollback_run;
@@ -56,6 +57,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
+        .manage(data_import::ImportPick::default())
         .manage(desktop_update_run::DesktopUpdate::default())
         .manage(desktop_rollback_run::DesktopRollback::default())
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +77,8 @@ pub fn run() {
             desktop_rollback_run::desktop_rollback_cancel,
             autostart::autostart_get,
             autostart::autostart_set,
+            data_import::data_import_pick,
+            data_import::data_import_run,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

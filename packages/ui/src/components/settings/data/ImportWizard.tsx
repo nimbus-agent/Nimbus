@@ -1,4 +1,3 @@
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { useIpcSubscription } from "../../../hooks/useIpcSubscription";
@@ -6,6 +5,7 @@ import { createIpcClient } from "../../../ipc/client";
 import type {
   DataImportProgressPayload,
   DataImportVersionIncompatibleData,
+  ImportPick,
   JsonRpcNotification,
 } from "../../../ipc/types";
 import { JsonRpcError } from "../../../ipc/types";
@@ -85,7 +85,9 @@ function classifyImportError(err: unknown, authMethod: AuthMethod): ImportErrorR
 
 export function ImportWizard({ onClose }: ImportWizardProps) {
   const [step, setStep] = useState<Step>("file");
-  const [bundlePath, setBundlePath] = useState<string | null>(null);
+  // The shell keeps the chosen path (S4-F6); the wizard holds only its token and name.
+  const [picked, setPicked] = useState<ImportPick | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
   const [authMethod, setAuthMethod] = useState<AuthMethod>("passphrase");
   const [passphrase, setPassphrase] = useState("");
   const [seedWords, setSeedWords] = useState<{ id: string; value: string }[]>(() =>
@@ -124,23 +126,26 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
   const authValid = authMethod === "passphrase" ? passphrase.length > 0 : seedValid;
 
   const onPickFile = useCallback(async () => {
-    const picked = await openDialog({
-      filters: [{ name: "Nimbus backup", extensions: ["tar.gz"] }],
-    });
-    if (typeof picked === "string") {
-      setBundlePath(picked);
-      setStep("auth");
+    setPickError(null);
+    try {
+      const chosen = await createIpcClient().pickImportBundle();
+      if (chosen !== null) {
+        setPicked(chosen);
+        setStep("auth");
+      }
+    } catch (err) {
+      setPickError(err instanceof Error ? err.message : String(err));
     }
   }, []);
 
   const runImport = useCallback(async () => {
-    if (bundlePath === null) return;
+    if (picked === null) return;
     setStep("importing");
     setImportFlow({ status: "running" });
     try {
       const client = createIpcClient();
       const res = await client.dataImport({
-        bundlePath,
+        token: picked.token,
         ...(authMethod === "passphrase" ? { passphrase } : {}),
         ...(authMethod === "recoverySeed"
           ? { recoverySeed: seedWords.map((w) => w.value).join(" ") }
@@ -173,7 +178,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
         setStep("error-retryable");
       }
     }
-  }, [bundlePath, authMethod, passphrase, seedWords, setImportFlow]);
+  }, [picked, authMethod, passphrase, seedWords, setImportFlow]);
 
   const progressPct =
     progress?.totalBytes !== undefined && progress.totalBytes > 0
@@ -191,6 +196,15 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
         {step === "file" && (
           <>
             <h2 className="text-xl font-semibold">Pick a backup file</h2>
+            {pickError !== null && (
+              <p
+                role="alert"
+                data-testid="import-pick-error"
+                className="text-sm text-[var(--color-danger)]"
+              >
+                The file dialog could not open: {pickError}
+              </p>
+            )}
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={onClose}>
                 Cancel
@@ -206,11 +220,11 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
           </>
         )}
 
-        {step === "auth" && bundlePath !== null && (
+        {step === "auth" && picked !== null && (
           <>
             <h2 className="text-xl font-semibold">Unlock the backup</h2>
             <p className="text-xs text-[var(--color-text-muted)]">
-              File: <code>{bundlePath}</code>
+              File: <code>{picked.name}</code>
             </p>
             <fieldset className="space-y-2">
               <label className="flex items-center gap-2 text-sm">
