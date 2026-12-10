@@ -64,6 +64,8 @@ The backup lives at:
 
 (`<uuid>` is a random UUID appended for uniqueness; there is no `V` prefix on the version number, and the file is gzip-compressed with a `.gz` extension.)
 
+The backup policy lives in `index/migrations/migration-backup.ts` (`MigrationBackupOptions`, `oneBackupPerRun`, `pruneOldBackups`). Its `beforeFirstStep` hook runs once per run, after the backup (null for version 0) and BEFORE the first step; a throw stops every step. The gateway's boot (`platform/assemble/index-boot.ts`) uses it to write the desktop app's rollback record (`updater/desktop-migration-record.ts`, Phase 9 slice 4c-2): after a desktop update to this version, `update-state.json` gains `migration: { forVersion, fromSchema, backup, at }`, `backup` being the file name in `backups/`. The app's rollback restores that backup before the older gateway starts, so **a failure to write it refuses the migration** rather than migrating unrecorded. Renaming the backup file pattern breaks the record's name check: change both.
+
 ## Migration File Structure
 
 Each migration step is a function added to `INDEXED_SCHEMA_STEPS` in `runner.ts`. **Preferred shape:** for a straight `CREATE TABLE` / `ALTER TABLE` step with no conditional probe, use the declarative `simpleStep(from, to, description, sqlConstOrArray)` helper — e.g. the V44 egress step is `simpleStep(43, 44, "egress_ledger (provable-locality primitive v44)", EGRESS_LEDGER_V44_SQL)` (see `runner-v44.test.ts`). The hand-written `migrateIndexedV<N>ToV<M>(db, now)` form below remains the escape hatch for steps that need a conditional probe or a batched backfill. The pattern follows:

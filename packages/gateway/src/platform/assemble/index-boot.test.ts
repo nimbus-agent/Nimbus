@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino from "pino";
@@ -12,6 +12,7 @@ import { LocalIndex } from "../../index/local-index.ts";
 import { openMigratedMemoryDb } from "../../index/migrated-db-template.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import type { Syncable } from "../../sync/types.ts";
+import { GATEWAY_VERSION } from "../../version.ts";
 import { processEnvGet, processEnvSet } from "../env-access.ts";
 import { UNKNOWN_HOST_ACTIVITY } from "../host-activity-types.ts";
 import type { PlatformPaths } from "../paths.ts";
@@ -392,5 +393,48 @@ describe("registerFilesystemRootSyncables", () => {
     expect(ids).toEqual([]);
     expect(registered(index)).toEqual([]);
     db.close();
+  });
+});
+
+describe("openGatewaySqlite records a desktop update's migration (Phase 9 slice 4c-2)", () => {
+  it("a fresh index after a desktop update to this version records a null backup", () => {
+    const dataDir = join(root, "data");
+    mkdirSync(dataDir, { recursive: true });
+    const statePath = join(dataDir, "update-state.json");
+    writeFileSync(
+      statePath,
+      JSON.stringify({
+        rollback: { previousVersion: "1.0.0", targetVersion: GATEWAY_VERSION, startedAt: 1 },
+      }),
+    );
+    const stops: Array<() => void> = [];
+    const { db } = openGatewaySqlite(dataDir, stops);
+    for (const stop of stops) stop();
+    db.close();
+    const state = JSON.parse(readFileSync(statePath, "utf8")) as {
+      migration?: { forVersion: string; fromSchema: number; backup: string | null };
+    };
+    expect(state.migration).toMatchObject({
+      forVersion: GATEWAY_VERSION,
+      fromSchema: 0,
+      backup: null,
+    });
+  });
+
+  it("an unreadable state file stops the boot before any step runs", () => {
+    const dataDir = join(root, "data");
+    mkdirSync(dataDir, { recursive: true });
+    writeFileSync(join(dataDir, "update-state.json"), "{ corrupt");
+    expect(() => openGatewaySqlite(dataDir, [])).toThrow("not valid JSON");
+  });
+
+  it("a headless boot (no state file) writes nothing", () => {
+    const dataDir = join(root, "data");
+    mkdirSync(dataDir, { recursive: true });
+    const stops: Array<() => void> = [];
+    const { db } = openGatewaySqlite(dataDir, stops);
+    for (const stop of stops) stop();
+    db.close();
+    expect(existsSync(join(dataDir, "update-state.json"))).toBe(false);
   });
 });

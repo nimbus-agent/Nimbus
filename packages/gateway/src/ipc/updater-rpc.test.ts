@@ -233,14 +233,15 @@ describe("dispatchUpdaterRpc", () => {
     );
   });
 
-  // ── switch branch=4: case "updater.rollback" ─────────────────────────────
-  test("rollback returns ok:true", async () => {
+  // Phase 9 slice 4c-2: `updater.rollback` answered `{ ok: true }` and did nothing. Rollback is the
+  // desktop app's (Settings → Updates); the gateway no longer claims a success it never had.
+  test("updater.rollback is gone: an unknown method, not a false success", async () => {
     const stub = makeStubUpdater({});
-    const result = (await dispatchUpdaterRpc("updater.rollback", {}, { updater: stub })) as Record<
-      string,
-      unknown
-    >;
-    expect(result["ok"]).toBe(true);
+    await expectRpcError(
+      dispatchUpdaterRpc("updater.rollback", {}, { updater: stub }),
+      -32601,
+      /^ERR_UPDATER_UNKNOWN_METHOD: updater\.rollback$/,
+    );
   });
 
   // ── default branch (already covered by existing test — kept for reference)
