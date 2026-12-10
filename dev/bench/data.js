@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796882900236,
+  "lastUpdate": 1796887570938,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4c3caa735fa371ddabf072ef7792e5e351a45bf4",
-          "message": "fix(deps): MCP SDK 2.3.1 and vite 8.3.4 for today's advisories (#1710)\n\n## What\n\nThis PR upgrades the MCP TypeScript SDK v2 packages to 2.3.1 and vite to\n8.3.4, to clear advisories published on 2026-10-20.\n\n## Why\n\nSince these advisories were published, `audit:advisories` has failed the\nDependency audit on `main` and on every open PR:\n\n| Advisory | Package | Affected | Fixed in |\n| --- | --- | --- | --- |\n| GHSA-6prh-2h8m-c8cw (moderate) | `@modelcontextprotocol/client` |\n>=2.0.0 <2.3.0 | 2.3.1 |\n| GHSA-698v-4r3x-3vcv (moderate) | `vite` (launch-editor) | >=8.3.0\n<=8.3.2 | 8.3.4 |\n| GHSA-r825-w8mm-5pxw (moderate) | `vite` (launch-editor) | >=8.3.0\n<=8.3.2 | 8.3.4 |\n| GHSA-587h-7wmj-h5pm (high) | `vite` (launch-editor) | >=8.3.0 <=8.3.2\n| 8.3.4 |\n\nThe MCP advisory: the client's HTTP transports and OAuth requests\nfollowed cross-origin redirects and re-sent custom headers and request\nbodies.\n\n## Changes\n\n- `@modelcontextprotocol/client`, `@modelcontextprotocol/core` and\n`@modelcontextprotocol/server` go from 2.2.0 to 2.3.1, in both the root\ndependency pins and `overrides`. They move together because client 2.3.1\ndepends on core 2.3.1.\n- `packages/ui`: `vite` goes from `^8.3.2` to `^8.3.4`.\n- `bun.lock`: the docs site's nested `astro/vite` entry had stayed at\n8.3.2, although astro allows `^8.0.13`. It now resolves to 8.3.4.\n\n## Verification\n\n- `bun run audit:advisories` reports OK: 5 live advisories, all covered\nby accepted rows.\n- `bun install --frozen-lockfile` passes with no changes.\n- `bun run preflight:fast` passes.\n- 4084 gateway tests pass with 0 failures. They cover the connectors\n(including the lazy mesh, which uses the MCP client), the MCP server,\nand the extension runtime and extension sync E2Es.\n- The UI production build succeeds.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **Chores**\n  - Updated MCP tooling packages to version 2.3.1.\n  - Updated the UI development tooling to Vite version 8.3.4.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-21T03:46:29Z",
-          "tree_id": "094eabee2eab0b84ab4945c32e7f45bbb68fc865",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4c3caa735fa371ddabf072ef7792e5e351a45bf4"
-        },
-        "date": 1792555023976,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.6326983000014,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 280.05779165000024,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 203.97788789999504,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f6977d631b5360da481e5f16c7ed5a756b59097c",
+          "message": "feat(gateway): record the pre-migration backup for the desktop rollback (Phase 9 slice 4c-2a) (#2362)\n\nPhase 9 slice 4c-2a. A desktop rollback has to restore the pre-migration\nbackup, because an older gateway refuses a newer index (slice 3a). This\nPR makes the gateway tell the app which backup that is. 4c-2b, the app's\nrollback from Settings → Updates, reads the record.\n\n## What changes\n\n- **`beforeFirstStep` hook.** `runIndexedSchemaMigrations`'s backup\npolicy moves from `runner.ts`, which is over the size cap, to\n`index/migrations/migration-backup.ts`. It gains `beforeFirstStep`,\nwhich runs once, after the backup is written (with a null path for a\nversion-0 database) and before the first step. If it throws, no step\nruns.\n- **The record.** `updater/desktop-migration-record.ts` writes\n`migration: { forVersion, fromSchema, backup, at }` into\n`update-state.json`, but only when the app's `rollback.targetVersion` is\nthis gateway's version.\n- `backup` is the backup's file name. It is checked against the backup\npattern and must sit directly in `<dataDir>/backups`.\n- The write is atomic (temp file, fsync, rename) and owner-only. It\nkeeps every other field, and keeps an earlier record for the same\nversion.\n  - With no state file (a headless boot), nothing is written.\n- The record fails closed. A state file that can't be read or parsed, or\na backup name it doesn't recognise, stops the boot before any step runs.\nA missing record must mean \"this version changed no schema\", or a\nrollback would skip the restore.\n- **Boot.** `openGatewaySqlite` passes the hook, and a failed\n`ensureSchema` now closes the index it opened.\n- **`updater.rollback` removed.** It answered `{ ok: true }` and did\nnothing; it now gets `-32601`. No client has called it since slice 4a\ntook it off the renderer allowlist.\n- **Docs:** architecture (boot sequence and the slice), the\ndb-migrations skill, roadmap, CHANGELOG.\n\nThe plan was reviewed by Antigravity, and all nine findings were taken.\nThe ones for the app side (WAL/journal handling, the stop guarantee, the\nWindows installer flag, start-up recovery) are in 4c-2b's plan.\n\n## Tests\n\n- `migration-backup.test.ts`: the hook runs once, after the backup and\nbefore step 1; a throw leaves the schema untouched; a version-0 database\npasses null with no backup folder; the hook doesn't run when no step\nruns.\n- `desktop-migration-record.test.ts`: no file is a no-op; the record is\nwritten and other fields kept; a null backup; another target or no\nrollback record; an earlier record kept; corrupt, non-object and\nunreadable files throw; a foreign name or folder throws; owner-only on\nPOSIX.\n- `index-boot.test.ts` uses real boots: a fresh index after a desktop\nupdate records a null backup; a corrupt state file stops the boot; a\nheadless boot writes nothing.\n- The `updater-rpc` and dispatcher-chain tests cover the removed stub.\n- Results: the index, updater and boot suites pass (1847 tests), as does\n`bun run preflight:fast`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T07:17:28Z",
+          "tree_id": "b62fb1c90f531637b43d35d3d9b8d3631589d856",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f6977d631b5360da481e5f16c7ed5a756b59097c"
+        },
+        "date": 1796887565029,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 216.5278206999952,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 216.44989859999805,
             "unit": "ms"
           }
         ]
