@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796930185263,
+  "lastUpdate": 1796933081980,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a012fed7603ed913824fc61bc73bf6fdf00ce919",
-          "message": "fix(extensions): say on Windows that a run approval's host list is not enforced (#1716)\n\n## What changes\n\n`nimbus extension approve` (the `extension.run` prompt) listed an\nextension's network grant as bare hosts, for example `[\"readwise.io\"]`.\nOn macOS and Linux that is accurate: the sandbox limits the extension to\nthose hosts. On Windows it is not: the AppContainer network grant is\nall-or-nothing, so the prompt promised a confinement the sandbox does\nnot give. The Readwise migration prompt (`extension.migrate`) already\nsaid so; the plain run prompt did not. Follow-up parked in #1713.\n\nThe run consent payload now carries a `networkAccess` line beside the\nunchanged `network` list:\n\n- Windows: `network access (Windows cannot limit this to readwise.io)`\n- macOS / Linux: `network access to readwise.io`\n- no hosts: `no network access`\n\nThe sentence lives in one helper, `networkAccessLine`\n(`extensions/network-access-line.ts`), now used by both prompts, so they\ncannot word the same grant differently. The `network` array, the stored\ngrant and the grant comparison are unchanged, so no existing approval\ngoes stale. `extension.run` is answered only at a terminal, where the\nCLI prints the whole payload, so no renderer change is needed.\n`docs/cli-reference.md` describes the line under `nimbus extension\napprove`.\n\n## Verification\n\n- New `network-access-line.test.ts` (Windows, macOS, Linux, no hosts)\nand an `approve-run.test.ts` case for the payload on all three\nplatforms, including that the consent display does not redact the field.\n- `bun test src/extensions src/ipc src/platform\nsrc/connectors/extension-sync` (gateway): 4648 pass, 0 fail.\n- `bun run preflight:fast`: passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Extension approval and migration prompts now explain how network\naccess is handled on each platform. macOS and Linux prompts identify the\nallowed hosts; Windows prompts clarify that access cannot be restricted\nto those hosts.\n  - Prompts show “no network access” when no hosts are allowed.\n- **Documentation**\n- Updated the CLI reference to describe the platform-specific network\naccess information shown in approval prompts.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T08:00:31+03:00",
-          "tree_id": "72f51cebc34b75aa8b79034d4ae154057daa80d5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a012fed7603ed913824fc61bc73bf6fdf00ce919"
-        },
-        "date": 1792732255462,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 287.6223327000036,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 290.9907236999974,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 258.6006041500019,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d83e4f5acb64c0850555bdad0e034d84e80e4dce",
+          "message": "feat(ui): perf surfaces S3 and S5 measure the built desktop app (Phase 9 slice 5c-2) (#2373)\n\nPhase 9 (Desktop Distribution) slice 5c-2: perf surfaces S3 (dashboard\nfirst paint) and S5 (HITL popup paint), the last two stubbed desktop\nsurfaces (roadmap row \"Perf surfaces S3 + S5 — renderer\ninstrumentation\").\n\n## What changed\n\n- **Shell** (`packages/ui/src-tauri/src/bench_marks.rs`, new). Under\n`NIMBUS_BENCH=1`:\n- When the dashboard reports its first painted frame, the app prints\n`[desktop] first-paint`.\n- With `--bench-hitl-popup`, it then opens the HITL popup over one\nsynthetic request and prints `[desktop] hitl-popup-paint <ms>`, timed\nfrom the popup's creation to its painted request.\n- Each kind is accepted once, and only from its own window. The window\nis judged by the calling `WebviewWindow`'s label, not by anything the\npage sends.\n  - Without `NIMBUS_BENCH=1`, the `bench_paint` command does nothing.\n- **Synthetic request.** `get_pending_hitl` serves it only between the\npopup's opening and its measured paint.\n- It is never pushed into the `HitlInbox` and never announced by event,\nso a gateway disconnect cannot drain it and the main window is never\ntold about it.\n- It never reaches a gateway: an answer to it would carry an id the\ngateway does not know.\n- `get_pending_hitl` moves from `gateway_bridge.rs`, which is in the\nsize baseline and may not grow, to `hitl_inbox.rs`.\n- **Renderer** (`src/lib/bench-paint.ts`).\n  - `Dashboard` reports after mounting.\n- `HitlPopupPage` reports only once the synthetic request is the request\non screen, so the popup's empty shell does not count.\n- A report waits two animation frames, so the frame that shows the\ncontent has been painted. It is cancelled on unmount, and a refused call\nis ignored.\n- **Gateway bench** (`packages/gateway/src/perf/`):\n- `nimbus bench --surface S3|S5` launches the app named by\n`NIMBUS_BENCH_DESKTOP_APP` five times per run. Without that variable,\nboth surfaces are stubs whose reason says what to set.\n- S3 is the wall time from launch to `[desktop] first-paint`, the\ndesktop twin of S4.\n- S5 is the number the app printed. The marker ends at its line break,\nso a chunk boundary inside the number cannot cut it short.\n- New `spawnAndCaptureMarker` returns the match; `watchForMarker`'s\n`onFirstMatch` now receives it.\n- A bench child that exits before its marker, even with code 0 (a\nsingle-instance handover to a running copy), now fails with that exit\ninstead of a misleading timeout.\n- **gateClass.** Both surfaces stay `trend`: only a built app produces\nthem, and no PR leg builds one.\n\n## Who must act\n\nNobody.\n\n## Stated bounds\n\n- Quit any running Nimbus app first. A second launch hands over to the\nrunning one and exits, which the bench now reports.\n- The bench never stops a gateway the app's supervisor starts.\n- S5 is the popup's own open-to-paint time over a synthetic request. It\ndoes not include the gateway → shell → popup hop.\n- The reference runner must build the app before these surfaces gate\nanything.\n\n## Review\n\nAntigravity reviewed the plan and asked for changes. All seven findings\nare addressed here:\n\n1. The capture regex ends at the line break, with a chunk-split test.\n2. The popup reports only after it renders the synthetic request.\n3. An exit before the marker is its own error.\n4. The stub reason comes from an injectable `env`, and a blank value\ncounts as unset.\n5. There is no `consent://request` event and no inbox entry for the\nsynthetic request.\n6. The `lib.rs` wiring is listed.\n7. The S4 typo is fixed and the missing tests are added.\n\nAntigravity's code review found eleven issues. All are fixed in this PR:\n\n- **Deadlock.** `bench_paint` is now async. A sync command that builds a\nwindow deadlocks WebView2 on Windows.\n- **Lock and failure handling.** The lock is released before printing\nand before opening the popup, and a failed open stops serving the\nsynthetic request.\n- **Exit-before-marker race.** An exited child's remaining output is\nread, with a 500 ms grace, before the run fails with \"exited before\nmarker\". Without this, S1 and S4 could fail spuriously when the exit is\nseen before the pipe is drained.\n- **Env forwarding.** `bench-cli` forwards its injected `env` to the S3\nand S5 drivers, with a test that runs a real child.\n- **Synthetic request.** `get_pending_hitl` serves it to the popup\nwindow only, first in the list, and the popup's Approve and Reject never\nsend an answer for it.\n- **Tests.** The animation-frame fake uses monotonic ids; cancellation\nis tested both before the first frame and between the frames; a refused\ncall is checked for unhandled rejections; the fake app's stdout closes\nwhen it is killed.\n\n## Tests\n\n- Rust: 412 tests pass, including 6 new ones in `bench_marks`. Clippy is\nclean.\n- Vitest: the new `bench-paint.test.ts` and\n`HitlPopupPage.bench.test.tsx` pass.\n- Gateway perf: 414 tests pass, with new driver, capture, stub and\nexit-before-marker tests.\n- `bun run preflight:fast` passes.\n\nDocs: CHANGELOG, the roadmap row ticked with its bounds, and Last\nupdated. The file-size baseline is lowered for `gateway_bridge.rs` (1117\n→ 1112).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T19:56:41Z",
+          "tree_id": "3853a25faec2c63d324328d54e1e19f4471dd134",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d83e4f5acb64c0850555bdad0e034d84e80e4dce"
+        },
+        "date": 1796933076636,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 217.5831658500001,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 212.96496844999746,
             "unit": "ms"
           }
         ]
