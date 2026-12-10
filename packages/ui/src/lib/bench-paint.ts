@@ -19,6 +19,7 @@ export function reportPaint(kind: PaintKind): () => void {
   let cancelled = false;
   let inner = 0;
   const outer = requestAnimationFrame(() => {
+    if (cancelled) return;
     inner = requestAnimationFrame(() => {
       if (cancelled) return;
       invoke("bench_paint", { kind }).catch(() => undefined);
@@ -27,6 +28,6 @@ export function reportPaint(kind: PaintKind): () => void {
   return () => {
     cancelled = true;
     cancelAnimationFrame(outer);
-    cancelAnimationFrame(inner);
+    if (inner !== 0) cancelAnimationFrame(inner);
   };
 }

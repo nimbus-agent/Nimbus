@@ -27,7 +27,16 @@ export function fakeAppSpawn(chunks: readonly string[], exitCode?: number) {
         if (exitCode !== undefined) {
           controller.close();
           resolveExit(exitCode);
+          return;
         }
+        // A killed app's output ends with it.
+        void exited.then(() => {
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
+        });
       },
     });
     const stderr = new ReadableStream<Uint8Array>({

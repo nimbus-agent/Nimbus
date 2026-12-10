@@ -95,6 +95,19 @@ describe("spawnAndTimeToMarker", () => {
     ).rejects.toThrow(/timeout/i);
   });
 
+  test("marker mode: output still being read when the child exits is read before judging", async () => {
+    // The exit can be seen before the pipe is drained; the marker arrives in a later chunk.
+    const elapsed = await spawnAndTimeToMarker({
+      cmd: "fake",
+      args: [],
+      mode: "marker",
+      marker: /\[tui\] first-frame/,
+      timeoutMs: 5_000,
+      spawn: fakeSpawn({ stdout: ["booting\n", "[tui] first-frame\n"], delayMs: 20 }),
+    });
+    expect(elapsed).toBeGreaterThanOrEqual(0);
+  });
+
   test("marker mode: a clean exit before the marker is its own error, not a timeout", async () => {
     // A single-instance app hands over to a running copy and exits 0 (Phase 9 slice 5c-2).
     await expect(

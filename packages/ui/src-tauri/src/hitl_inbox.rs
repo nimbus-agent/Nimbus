@@ -3,7 +3,7 @@
 
 use std::sync::Mutex as StdMutex;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 
 use crate::gateway_bridge::PendingHitl;
 
@@ -11,11 +11,15 @@ use crate::gateway_bridge::PendingHitl;
 #[tauri::command]
 pub async fn get_pending_hitl(
     app: AppHandle,
+    window: WebviewWindow,
     state: State<'_, HitlInbox>,
 ) -> Result<Vec<PendingHitl>, String> {
     let mut pending = state.snapshot();
-    // Phase 9 slice 5c-2: the S5 benchmark's synthetic request, only under NIMBUS_BENCH=1.
-    pending.extend(crate::bench_marks::synthetic_for(&app));
+    // Phase 9 slice 5c-2: the S5 benchmark's synthetic request, only under NIMBUS_BENCH=1 and to
+    // the popup alone; first, so it is the request the popup shows and measures.
+    if let Some(synthetic) = crate::bench_marks::synthetic_for(&app, window.label()) {
+        pending.insert(0, synthetic);
+    }
     Ok(pending)
 }
 

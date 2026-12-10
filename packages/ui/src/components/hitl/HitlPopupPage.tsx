@@ -123,7 +123,8 @@ export function HitlPopupPage(): ReactNode {
   }, [pending.length]);
 
   async function decide(approved: boolean): Promise<void> {
-    if (!head) return;
+    // The S5 benchmark's synthetic request is the shell's alone: an answer never goes to a gateway.
+    if (!head || head.requestId === BENCH_REQUEST_ID) return;
     setBusy(true);
     setError(null);
     try {

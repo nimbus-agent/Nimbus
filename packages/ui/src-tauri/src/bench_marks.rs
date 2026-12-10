@@ -130,8 +130,11 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// The synthetic request, when `get_pending_hitl` should serve it.
-pub fn synthetic_for(app: &AppHandle) -> Option<PendingHitl> {
+/// The synthetic request, when `get_pending_hitl` should serve it: to the popup window only.
+pub fn synthetic_for(app: &AppHandle, window_label: &str) -> Option<PendingHitl> {
+    if window_label != crate::hitl_popup::LABEL {
+        return None;
+    }
     let marks = app.try_state::<BenchMarks>()?;
     marks
         .serves_synthetic()
@@ -139,47 +142,65 @@ pub fn synthetic_for(app: &AppHandle) -> Option<PendingHitl> {
 }
 
 /// A page reports that it painted. Inert unless the app runs under `NIMBUS_BENCH=1`.
+/// Async, so it runs off the main thread: building the popup window from a sync command
+/// deadlocks WebView2 on Windows (as `hitl_popup::open_hitl_popup` is async for the same reason).
 #[tauri::command]
-pub fn bench_paint(
+pub async fn bench_paint(
     app: AppHandle,
     window: WebviewWindow,
     marks: State<'_, BenchMarks>,
     kind: String,
-) {
-    let Ok(mut p) = marks.progress.lock() else {
-        return;
+) -> Result<(), String> {
+    let (mark, elapsed) = {
+        let Ok(mut p) = marks.progress.lock() else {
+            return Ok(());
+        };
+        let mark = accept(
+            &kind,
+            window.label(),
+            marks.enabled,
+            marks.popup,
+            p.dashboard_done,
+            p.popup_opened_at.is_some(),
+            p.popup_done,
+        );
+        let mut elapsed = 0.0;
+        match mark {
+            Some(Mark::Dashboard { open_popup }) => {
+                p.dashboard_done = true;
+                if open_popup {
+                    p.popup_opened_at = Some(Instant::now());
+                }
+            }
+            Some(Mark::Popup) => {
+                p.popup_done = true;
+                elapsed = p
+                    .popup_opened_at
+                    .map(|t| t.elapsed().as_secs_f64() * 1000.0)
+                    .unwrap_or(0.0);
+            }
+            None => {}
+        }
+        (mark, elapsed)
     };
-    let mark = accept(
-        &kind,
-        window.label(),
-        marks.enabled,
-        marks.popup,
-        p.dashboard_done,
-        p.popup_opened_at.is_some(),
-        p.popup_done,
-    );
+    // Printed and acted on with the lock released.
     match mark {
         Some(Mark::Dashboard { open_popup }) => {
-            p.dashboard_done = true;
             println!("{FIRST_PAINT_MARK}");
             if open_popup {
-                p.popup_opened_at = Some(Instant::now());
-                drop(p);
                 if let Err(e) = crate::hitl_popup::open_or_focus(&app) {
                     eprintln!("[desktop] bench: could not open the HITL popup: {e}");
+                    // Stop serving the synthetic request: no popup will measure it.
+                    if let Ok(mut p) = marks.progress.lock() {
+                        p.popup_opened_at = None;
+                    }
                 }
             }
         }
-        Some(Mark::Popup) => {
-            p.popup_done = true;
-            let elapsed = p
-                .popup_opened_at
-                .map(|t| t.elapsed().as_secs_f64() * 1000.0)
-                .unwrap_or(0.0);
-            println!("{}", popup_mark_line(elapsed));
-        }
+        Some(Mark::Popup) => println!("{}", popup_mark_line(elapsed)),
         None => {}
     }
+    Ok(())
 }
 
 #[cfg(test)]

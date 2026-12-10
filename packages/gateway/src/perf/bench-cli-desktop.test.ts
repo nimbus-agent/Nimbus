@@ -20,3 +20,30 @@ describe("stubReasonFor — the desktop surfaces", () => {
     expect(stubReasonFor("S4", { env })).toBeUndefined();
   });
 });
+
+describe("runBenchCli — the desktop surfaces read the injected env", () => {
+  test("a named app reaches the S3 driver (here bun itself, which never prints the marker)", async () => {
+    const { runBenchCli } = await import("./bench-cli.ts");
+    const { mkdtempSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    const dir = mkdtempSync(join(tmpdir(), "bench-desktop-env-"));
+    const out: string[] = [];
+    const err: string[] = [];
+    try {
+      await runBenchCli(["--surface", "S3", "--gha", "--runs", "1"], {
+        runId: "desktop-env",
+        historyPath: join(dir, "history.jsonl"),
+        stdout: (s) => out.push(s),
+        stderr: (s) => err.push(s),
+        env: { NIMBUS_BENCH_DESKTOP_APP: process.execPath },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const all = [...out, ...err].join("\n");
+    // The driver ran the named app: it failed on the missing marker, not on a missing app.
+    expect(all).toContain("before marker matched");
+    expect(all).not.toContain(DESKTOP_APP_UNSET_REASON);
+  }, 30_000);
+});

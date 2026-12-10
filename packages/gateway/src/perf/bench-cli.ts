@@ -48,16 +48,21 @@ export interface BenchCliDeps {
   env?: Readonly<Record<string, string | undefined>>;
 }
 
-type DriverFn = (opts: BenchRunOptions, runOpts: { cacheDir?: string }) => Promise<number[]>;
+type DriverFn = (
+  opts: BenchRunOptions,
+  runOpts: { cacheDir?: string; env?: BenchCliDeps["env"] },
+) => Promise<number[]>;
 
 const SURFACE_REGISTRY: Partial<Record<BenchSurfaceId, DriverFn>> = {
   S1: (opts) => runColdStartOnce(opts),
   "S2-a": (opts, runOpts) => runQueryLatencyOnce(opts, runOpts),
   "S2-b": (opts, runOpts) => runQueryLatency100kOnce(opts, runOpts),
   "S2-c": (opts, runOpts) => runQueryLatency1mOnce(opts, runOpts),
-  S3: (opts) => runDashboardFirstPaintOnce(opts),
+  S3: (opts, runOpts) =>
+    runDashboardFirstPaintOnce(opts, runOpts.env === undefined ? {} : { env: runOpts.env }),
   S4: (opts) => runTuiFirstPaintOnce(opts),
-  S5: (opts) => runHitlPopupOnce(opts),
+  S5: (opts, runOpts) =>
+    runHitlPopupOnce(opts, runOpts.env === undefined ? {} : { env: runOpts.env }),
   "S6-drive": (opts) => runSyncThroughputDriveOnce(opts),
   "S6-gmail": (opts) => runSyncThroughputGmailOnce(opts),
   "S6-github": (opts) => runSyncThroughputGithubOnce(opts),
@@ -217,7 +222,10 @@ async function processSurface(
   if (driver === undefined) {
     return { kind: "abort", reason: `Surface ${id} has no driver registered yet (PR-B-2b work).` };
   }
-  const runOpts = deps.fixtureCacheDir === undefined ? {} : { cacheDir: deps.fixtureCacheDir };
+  const runOpts = {
+    ...(deps.fixtureCacheDir !== undefined && { cacheDir: deps.fixtureCacheDir }),
+    ...(deps.env !== undefined && { env: deps.env }),
+  };
 
   let result: BenchSurfaceResult;
   try {

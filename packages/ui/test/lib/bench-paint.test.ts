@@ -11,21 +11,30 @@ import { reportPaint } from "../../src/lib/bench-paint";
 
 /** Phase 9 slice 5c-2: a page reports its paint two animation frames after mounting. */
 describe("reportPaint", () => {
-  let frames: Array<() => void> = [];
+  // Frames keyed by a monotonic id, as the browser's are, so a cancel removes only its own frame.
+  let frames = new Map<number, () => void>();
+  let nextId = 1;
   beforeEach(() => {
-    frames = [];
+    frames = new Map();
+    nextId = 1;
     invokeMock.mockReset();
     invokeMock.mockResolvedValue(undefined);
-    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => frames.push(cb));
+    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+      const id = nextId++;
+      frames.set(id, cb);
+      return id;
+    });
     vi.stubGlobal("cancelAnimationFrame", (id: number) => {
-      frames[id - 1] = () => undefined;
+      frames.delete(id);
     });
   });
   afterEach(() => vi.unstubAllGlobals());
 
+  /** Run the frames that are due now (one browser frame). */
   const step = () => {
-    const next = frames.shift();
-    next?.();
+    const due = [...frames.entries()];
+    frames.clear();
+    for (const [, cb] of due) cb();
   };
 
   it("tells the shell after the second frame, not the first", () => {
@@ -36,20 +45,38 @@ describe("reportPaint", () => {
     expect(invokeMock).toHaveBeenCalledWith("bench_paint", { kind: "dashboard" });
   });
 
-  it("a cancelled report (the page unmounted) sends nothing", () => {
+  it("cancelled before the first frame, it schedules and sends nothing", () => {
     const cancel = reportPaint("hitl-popup");
-    step();
     cancel();
+    expect(frames.size).toBe(0);
+    step();
     step();
     expect(invokeMock).not.toHaveBeenCalled();
   });
 
-  it("a refused call is ignored", async () => {
-    invokeMock.mockRejectedValue(new Error("not benchmarking"));
-    reportPaint("hitl-popup");
+  it("cancelled between the frames, it removes the second frame and sends nothing", () => {
+    const cancel = reportPaint("hitl-popup");
     step();
+    expect(frames.size).toBe(1);
+    cancel();
+    expect(frames.size).toBe(0);
     step();
-    await Promise.resolve();
-    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("a refused call is caught, not left unhandled", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    try {
+      invokeMock.mockRejectedValue(new Error("not benchmarking"));
+      reportPaint("hitl-popup");
+      step();
+      step();
+      await new Promise((r) => setTimeout(r, 0));
+      expect(invokeMock).toHaveBeenCalledTimes(1);
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off("unhandledRejection", unhandled);
+    }
   });
 });

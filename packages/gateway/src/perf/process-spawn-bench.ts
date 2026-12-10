@@ -67,6 +67,8 @@ export interface MarkerWatchHooks {
 export interface MarkerWatch {
   /** Resolves at the first sighting; never rejects, and stays pending if the marker never shows. */
   readonly matched: Promise<void>;
+  /** Resolves once both streams were read to their end (or to the marker); never rejects. */
+  readonly closed: Promise<void>;
   isMatched(): boolean;
 }
 
@@ -94,9 +96,21 @@ export function watchForMarker(
     ac.abort();
     resolveMatched();
   };
-  void readUntilMatch(streams.stdout, marker, onMatch, ac.signal);
-  void readUntilMatch(streams.stderr, marker, onMatch, ac.signal, hooks.onStderrChunk);
-  return { matched: matchedPromise, isMatched: () => matched };
+  const reads = [
+    readUntilMatch(streams.stdout, marker, onMatch, ac.signal),
+    readUntilMatch(streams.stderr, marker, onMatch, ac.signal, hooks.onStderrChunk),
+  ];
+  const closed = Promise.allSettled(reads).then(() => undefined);
+  return { matched: matchedPromise, closed, isMatched: () => matched };
+}
+
+/** How long an exited child's remaining output is read before "exited before marker" is final. */
+const EXIT_DRAIN_GRACE_MS = 500;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function validateMarkerOpts(opts: SpawnAndTimeOptions): void {
@@ -177,9 +191,12 @@ async function runMarkerMode(
         if (!watch.isMatched()) reject(new Error(`spawn-and-time timeout after ${timeoutMs}ms`));
       }, timeoutMs);
     }),
-    proc.exited.then((code) => {
+    proc.exited.then(async (code) => {
       // Any exit before the marker, 0 included: a single-instance app hands over to a running
-      // copy and exits 0, which used to surface only as a misleading timeout.
+      // copy and exits 0, which used to surface only as a misleading timeout. The exit can be
+      // seen before the last output is read, so read what is left first; a grandchild holding the
+      // pipe open (a gateway the app started) is not waited for past a short grace.
+      await Promise.race([watch.closed, sleepMs(EXIT_DRAIN_GRACE_MS)]);
       if (!watch.isMatched()) {
         throw new Error(`child exited with code ${code} before marker matched`);
       }
