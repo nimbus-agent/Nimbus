@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796902439074,
+  "lastUpdate": 1796922610662,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "46ab501bd7f18045edde73b61c55524135e06625",
-          "message": "chore: release main (#1704)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.0.0</summary>\n\n##\n[10.0.0](https://github.com/nimbus-agent/Nimbus/compare/v9.2.1...v10.0.0)\n(2026-10-22)\n\n\n### ⚠ BREAKING CHANGES\n\n* **security:** code-audit batch 1 — DNS-rebinding guard (I45),\ndata-scoped HTTP reads, owner-only files, batched sync writes\n([#1702](https://github.com/nimbus-agent/Nimbus/issues/1702))\n\n### Features\n\n* **connectors:** Readwise ships from the registry, not the binary\n([#1713](https://github.com/nimbus-agent/Nimbus/issues/1713))\n([968f966](https://github.com/nimbus-agent/Nimbus/commit/968f966e4d2b5dceedbe7727d2818f630081ff1a))\n* **desktop:** answer the Readwise migration from the desktop (I46)\n([#1711](https://github.com/nimbus-agent/Nimbus/issues/1711))\n([fc5218a](https://github.com/nimbus-agent/Nimbus/commit/fc5218ab5a99ce4083e3fcbfc68a3eb94cbc2908))\n* **extensions:** built-in official registry and connector migration\n([#1709](https://github.com/nimbus-agent/Nimbus/issues/1709))\n([fb22b92](https://github.com/nimbus-agent/Nimbus/commit/fb22b9295f4a8b5c4d0fcd484c1b38122f855475))\n* **extensions:** extensions can sync into the index\n([#1705](https://github.com/nimbus-agent/Nimbus/issues/1705))\n([61e034a](https://github.com/nimbus-agent/Nimbus/commit/61e034a57a7aade40035365f5af30332787bbac0))\n* **extensions:** owner-approved per-extension credentials\n([#1703](https://github.com/nimbus-agent/Nimbus/issues/1703))\n([c5312fb](https://github.com/nimbus-agent/Nimbus/commit/c5312fb29d6f0b7d0718040e928c962d3e49be6c))\n* **security:** code-audit batch 1 — DNS-rebinding guard (I45),\ndata-scoped HTTP reads, owner-only files, batched sync writes\n([#1702](https://github.com/nimbus-agent/Nimbus/issues/1702))\n([c77258c](https://github.com/nimbus-agent/Nimbus/commit/c77258c4ae7f596682a22a2ed457891b9dc19c98))\n\n\n### Bug Fixes\n\n* **deps:** MCP SDK 2.3.1 and vite 8.3.4 for today's advisories\n([#1710](https://github.com/nimbus-agent/Nimbus/issues/1710))\n([4c3caa7](https://github.com/nimbus-agent/Nimbus/commit/4c3caa735fa371ddabf072ef7792e5e351a45bf4))\n* **deps:** pin markdown-it 15.0.3 for GHSA-r7fv-28h4-cvq7\n([#1707](https://github.com/nimbus-agent/Nimbus/issues/1707))\n([538a5aa](https://github.com/nimbus-agent/Nimbus/commit/538a5aa7b7a4cc334cb1ae5d3a0993841bf19a3d))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-22T19:45:18+03:00",
-          "tree_id": "231a15b7e94234a91ba547e11e2921df9e354a62",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/46ab501bd7f18045edde73b61c55524135e06625"
-        },
-        "date": 1792688884455,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 295.40759549999746,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 298.9818400500073,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 219.12891205000196,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2ad8509a56bd7e68cb4f5fd9316362cddd0e509e",
+          "message": "fix(release): the macOS arm64 desktop check accepts the app's own ad hoc signature (#2367)\n\nv12.5.0 was the first release to run `release-desktop.yml`'s Mach-O\nsignature check (in the v12.4.0 attempts it was skipped). The macOS\narm64 leg failed on one file (run 48540276607):\n\n```\n##[error]unsigned Mach-O in the bundle: Contents/MacOS/nimbus-desktop\n...\nFormat=app bundle with Mach-O thin (arm64)\nCodeDirectory v=20400 ... flags=0x20002(adhoc,linker-signed)\nSignature=adhoc\nSealed Resources=none\n```\n\nThe binary is signed: it carries the linker's ad hoc signature, which is\nall Apple silicon needs to run it. But `codesign --verify --strict`\ngiven a bundle's main executable judges the whole bundle, and the bundle\nstays unsealed until slice 7. Every sidecar (`nimbus`, `nimbus-gateway`,\nboth dylibs) verified.\n\n**Fix.** The check reads the main executable's name from `Info.plist`\n(`CFBundleExecutable`). That one file passes when `codesign -dv` reports\n`Signature=adhoc`. Every other Mach-O must still pass `--verify\n--strict`, and a main executable with no signature at all still fails. A\ntest pins the new branch and its order.\n\n**After merge:** dispatch `release-desktop.yml` with `tag_name=v12.5.0`.\nOn `workflow_dispatch` the workflow file, and so this inline step, comes\nfrom `main`. That publishes v12.5.0's desktop files.\n\n**Also confirmed by the failed run:** the Windows and Linux legs signed\ntheir updater artifacts, so the updater key password re-set on\n2026-12-09 works.\n\nThe v12.5.0 headless release is unaffected. Docs: CHANGELOG, roadmap.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Improved macOS arm64 desktop release checks so apps with an ad\nhoc-signed main executable can pass verification after the signature is\nchecked separately. Other app binaries continue to require normal\nsignature verification, and an invalid ad hoc signature causes the check\nto fail.\n* **Release**\n  * Published the v12.5.0 desktop files.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T19:00:35+02:00",
+          "tree_id": "13ac15756ab574e756d063fa3c7db0d5df325bd1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2ad8509a56bd7e68cb4f5fd9316362cddd0e509e"
+        },
+        "date": 1796922604173,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 255.7612038000012,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 258.7923265500005,
             "unit": "ms"
           }
         ]
