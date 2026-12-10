@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796881469303,
+  "lastUpdate": 1796882900236,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9714f75a2b795ecb8ba42e0f8b7f66b8687e966c",
-          "message": "chore(deps): bump @nimbus-dev/connectors to 0.3.0 (#1708)\n\n## What\n\nThis PR bumps the gateway's `@nimbus-dev/connectors` pin from `^0.2.4`\nto `^0.3.0`.\n\n## Why\n\n`@nimbus-dev/connectors` 0.3.0 was published today\n(nimbus-agent/nimbus-mcp-servers#60). Since then,\n`audit:connector-version-skew` has failed in `preflight:fast` and in CI\n(`_test-suite.yml`) for `main` and every open PR. The audit treats a\nminor-version gap as a failure, and a pre-1.0 caret range (`^0.2.4`)\ndoes not admit 0.3.0.\n\n## What changes for the gateway\n\nNothing it loads. 0.3.0 adds a self-contained Readwise extension entry\n(`connectors/readwise/src/extension.ts`) and its sync modules, which the\nextension bundle uses. The Readwise `server.ts` that the gateway's\nbundled registry runs is byte-identical, and the package's exports are\nunchanged.\n\n## Verification\n\n- `bun run gen:connector-registry` produces no diff.\n- `audit:connector-registry-drift` is ok.\n- `audit:connector-version-skew` reports ok (pinned 0.3.0, latest\n0.3.0).\n- `bun run preflight:fast` passes.\n- The gateway tests that load the bundled connector registry pass\n(20/20).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated the gateway’s connector package to a newer compatible version.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-20T18:29:33Z",
-          "tree_id": "3dba5c009fac2fa292ca99cc2d564584f0c76b16",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9714f75a2b795ecb8ba42e0f8b7f66b8687e966c"
-        },
-        "date": 1792521648122,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 284.71321135000363,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 280.5751874499998,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.06598870000016,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5feeecd38bfdfbcd95c22fe50cc165a1649db8fc",
+          "message": "feat(release): put the desktop deb and rpm in the apt and dnf repositories (Phase 9 slice 4b-2) (#2359)\n\nPhase 9 slice 4b-2: the desktop app's `.deb` and `.rpm` go into the apt\nand dnf repositories, beside `nimbus-headless`, as the package `nimbus`.\n\n## What changes\n\n- **`scripts/release/linux-repo-desktop.ts` (new).**\n  - It walks the stable releases newest first, never below 12.4.0.\n  - It stages the newest `nimbus-desktop_<v>_amd64.deb` for apt.\n- It stages the newest `retain` `nimbus-desktop-<v>-x86_64.rpm` for yum.\nThat is the same number and override (`NIMBUS_LINUX_REPO_RETAIN`) the\nheadless rpms use.\n- Each package is verified against its release's `SHA256SUMS-desktop`. A\nmissing checksum file, a missing line, a mismatch or a gh failure fails\nthe publish. Files are copied only once every one checks out.\n- It never asks for an rpm once yum is full, so retention holds even\nwhile it is still looking for a deb.\n- **`publish-linux-repo.yml`** stays the only publisher, because it\nrebuilds the whole Pages tree each run.\n- A new step, `Stage the desktop packages`, runs in Actions mode only.\nIt uses a sparse checkout of the workflow's own commit, so re-publishing\na tag older than the module keeps the desktop packages.\n- reprepro includes the desktop deb after the headless one, under\n`nullglob`.\n- The headless yum prune matches only `nimbus-headless-*.rpm`, so the\ndesktop rpms reach `createrepo_c` as staged.\n  - The build step now lists what each channel carries.\n- **`release-desktop.yml` `publish-desktop`** ends by dispatching\n`publish-linux-repo.yml -f tag_name=$TAG`.\n  - It uses `github.token` with `actions: write`, in Actions mode only.\n- It dispatches only while `$TAG` is the latest release, because the\npublish puts the dispatched tag's headless deb in apt. A slow desktop\nbuild overtaken by the next release, or a rebuild of an old tag, would\notherwise move every apt user back. That case came from Antigravity's\nreview.\n- **`linux-repo-config.ts`:**\n  - `listReleaseTags` is extracted.\n  - `runGh`, `normalizeRetain` and `parseRetainArg` are exported.\n- The apt `Description` and the yum `.repo` name no longer say\n\"headless\". The file stays under 500 lines.\n- **Docs:**\n- The install pages (moving over with `sudo apt install nimbus` / `sudo\ndnf swap nimbus-headless nimbus`, and the lag window).\n  - The release notes' desktop section and manual smoke §3.5c.\n  - CHANGELOG, roadmap, architecture and README.\n- There is no CLI surface, so `cli-reference` and `CLAUDE.md` are\nunchanged.\n\n## Who must act\n\nNobody. `apt upgrade` and `dnf upgrade` keep a headless install\nheadless.\n\n## Stated bounds\n\n- The run that Release triggers carries the previous release's desktop\npackages. The dispatched run replaces them once the desktop files are\nattached, so for a while after each release the repositories lag. A `dnf\nswap` in that window is refused by the desktop package's `%pre` after\ndnf has already removed `nimbus-headless`. The docs say to wait.\n- Git deploy mode (the rollback path, with its 100 MiB file limit)\ncarries no desktop packages.\n- No release has public desktop packages yet. The first will be the next\nrelease.\n\n## Tests\n\n- `scripts/release/linux-repo-desktop.test.ts`:\n  - names held equal to `publishedName`\n  - the headless prune ignores desktop rpms\n- the plan: newest deb, retention, gaps, the 12.4.0 floor, prereleases,\nno rpm past retention\n- downloads: verified copy, only what is wanted, none, mismatch, no\nchecksum file or line, gh failure\n  - the CLI's malformed retention\n  - the workflow wiring and order\n  - the module's import graph stays inside `scripts/release`\n- `scripts/ci/release-desktop-publish.test.ts`: the dispatch is last,\nActions-mode only and latest-release only, and the job has `actions:\nwrite`.\n- `bun run preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Nimbus desktop packages are now available through the apt and dnf\nrepositories, starting with version 12.4.0. Repository updates may lag\nbehind a release.\n* Existing headless installations remain unchanged during routine\nupgrades. To switch to the desktop package, install `nimbus` explicitly.\n\n* **Documentation**\n* Added Linux repository installation, upgrade, and migration guidance,\nincluding package-manager limitations and verification steps.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T06:00:12Z",
+          "tree_id": "4e4f2f45c0fadd7911a6f3baaeffac8a6acb0480",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5feeecd38bfdfbcd95c22fe50cc165a1649db8fc"
+        },
+        "date": 1796882894383,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 203.45870549999853,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 203.97788789999504,
             "unit": "ms"
           }
         ]
