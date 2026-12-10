@@ -24,7 +24,8 @@
     "fast-uri": "4.2.3",
     "nodemailer": "10.6.1",
     "@expressive-code/core": "0.44.4",
-    "@emnapi/runtime": "1.11.3"
+    "@emnapi/runtime": "1.11.3",
+    "css-what": "8.1.0"
   },
   "workspaces": [
     "packages/admin-console",
