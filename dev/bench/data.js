@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796848521793,
+  "lastUpdate": 1796881469303,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "538a5aa7b7a4cc334cb1ae5d3a0993841bf19a3d",
-          "message": "fix(deps): pin markdown-it 15.0.3 for GHSA-r7fv-28h4-cvq7 (#1707)\n\n## Summary\n\nThe required `Dependency audit` check went red repo-wide on 2026-10-20:\nGHSA-r7fv-28h4-cvq7 (high) is a quadratic-complexity flaw in\nmarkdown-it's smartquotes, which affects `>=15.0.0 <15.0.2`. It first\nshowed on #1706, which touches no dependencies.\n\n**Where it comes from:** `markdown-it` is only a dev dependency, reached\nthrough the root devDependency `markdownlint-cli2`. That package pins\n`markdown-it` to exactly `15.0.1` in its latest release, 0.23.3, so\nupgrading `markdownlint-cli2` cannot fix it yet.\n\n**Fix:** a root `overrides` entry, `\"markdown-it\": \"15.0.3\"`. That is\nthe latest release, a patch within the same major. Lockfile changes:\n- `markdown-it` moves from 15.0.1 to 15.0.3;\n- its `argparse` dependency moves from 3.0.2 to 3.0.3;\n- nothing else changes.\n\nNothing that ships contains markdown-it. It runs only in\n`lint:markdown`, over the repo's own docs.\n\n**When to remove the override:** once `markdownlint-cli2` ships a\nrelease that pins `markdown-it` ≥ 15.0.2. Until then,\n`audit:override-drift` passes.\n\n## Test plan\n- [x] `bun audit --audit-level high` no longer reports markdown-it. The\ntwo highs it still lists, braces and http-cache-semantics, are already\naccepted in `accepted-advisories.ts`.\n- [x] `audit:advisories` reports OK (5 live advisories, all accepted).\n- [x] `audit:override-drift` reports OK.\n- [x] `lint:markdown` finds 0 issues across 61 files.\n- [x] `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01V7smEk6EQSzTfy5WPQ5NUD\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Updated the Markdown rendering dependency override to version 15.0.3.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-20T20:04:24+03:00",
-          "tree_id": "2a58c77dffefd40b877d2c0293b91d004024aa4f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/538a5aa7b7a4cc334cb1ae5d3a0993841bf19a3d"
-        },
-        "date": 1792516587961,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 284.51504530000074,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 283.90506105000276,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.71663334999795,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2f45b67ef55e8ededcf07db4751258a428976f4b",
+          "message": "fix(deps): move the docs build's css-what to 8.1.0 (three moderate advisories) (#2360)\n\nThree moderate advisories were published against `css-what` below 8.1.0:\nGHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff. They\nfail `audit:advisories` in the required `Dependency audit` job on every\nPR, for example #2359.\n\nThe only chain is the docs build: `astro` > `svgo` 4.1.0 > `css-select`\n6.0.0. Both of those still ask for `css-what ^7`, and the latest svgo\ndoes too, so no upgrade resolves it. A root `overrides` pin to 8.1.0\ndoes, which is the repo's first choice in `accepted-advisories.ts`.\n\n**Why 8.1.0 is safe under `css-select` 6:**\n- It exports the same API as 7.0.0: `parse`, `stringify`, `isTraversal`,\nand the same `SelectorType` and `AttributeAction` values.\n- 8.x is ESM only, and svgo is `\"type\": \"module\"`, so it loads\n`css-select` through its ESM build, which imports `css-what` as ESM.\n\n**Checked:**\n- svgo inlines a `<style>` selector (`.a >\nrect[fill=\"red\"]:first-child`) through `css-select` under node and bun.\n- `bun run --filter @nimbus/docs build` builds 74 pages with every\ninternal link valid.\n- `audit:advisories` and `audit:override-drift` pass, and so does `bun\nrun preflight:fast`.\n\n**Stated bound:** the override can go once svgo moves to `css-select` 7.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T05:33:49Z",
+          "tree_id": "9c684dc02ce2973322cf4635d13c33ce2c889d3b",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2f45b67ef55e8ededcf07db4751258a428976f4b"
+        },
+        "date": 1796881462936,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 286.3593247499957,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.06598870000016,
             "unit": "ms"
           }
         ]
