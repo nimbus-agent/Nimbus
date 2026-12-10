@@ -118,7 +118,7 @@ fn replacement_whose_stop_failed() -> (Policy, u64) {
     let (mut p, gen) = checking();
     let s = stop_gen(version(&mut p, gen, "12.2.9"));
     assert_eq!(
-        p.on(Event::StopFinished { gen: s }),
+        p.on(Event::StopFinished { gen: s, ok: false }),
         Action::RunStart {
             gen: s,
             after: Duration::ZERO

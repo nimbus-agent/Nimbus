@@ -27,7 +27,8 @@ use crate::window_life::quit_sends_stop;
 #[path = "supervisor_update.rs"]
 mod update;
 pub use update::{
-    gateway_health, stop_for_rollback, stop_for_update, GatewayHealth, UpdateStopError,
+    gateway_health, restart_own_gateway, stop_for_rollback, stop_for_update, GatewayHealth,
+    UpdateStopError,
 };
 
 pub const STATE_EVENT: &str = "supervisor://state";
@@ -294,6 +295,7 @@ fn publish(app: &AppHandle, latest: &Mutex<StateSnapshot>, snap: StateSnapshot) 
     drop(current);
     crate::tray::set_status(app, &snap);
     crate::desktop_rollback_suggest::on_state(app, &snap);
+    crate::profile_switch::on_supervisor_state(app, &snap);
     let _ = app.emit(STATE_EVENT, snap);
 }
 
@@ -398,13 +400,17 @@ async fn run_stop(ctx: Ctx, gen: u64) {
         return;
     }
     let run = run_cli(&ctx.app, CliVerb::Stop, STOP_TIMEOUT).await;
-    drop(guard);
     if !run.ok {
         log::warn!("supervisor: nimbus stop failed: {:?}", run.detail);
     }
-    // Read by an update's stop once `Stopped` arrives (sent after this event is handled).
-    ctx.update.ok.store(run.ok, Ordering::SeqCst);
-    let _ = ctx.tx.send(Event::StopFinished { gen });
+    // Read by an update's stop once `Stopped` arrives (sent after this event is handled). Only a
+    // stop that is still current may write it, under the lock: a superseded restart's stop must
+    // not overwrite the result of the update's stop that followed it (slice 5b).
+    if still_current(ctx.gen.load(Ordering::SeqCst), gen) {
+        ctx.update.ok.store(run.ok, Ordering::SeqCst);
+    }
+    drop(guard);
+    let _ = ctx.tx.send(Event::StopFinished { gen, ok: run.ok });
 }
 
 /// `diag.getVersion`'s `result.version`, or why it is missing.

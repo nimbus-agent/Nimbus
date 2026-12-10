@@ -111,6 +111,17 @@ pub fn gateway_health(app: &AppHandle) -> GatewayHealth {
     GatewayHealth::of(&s, life.booted, life.quitting)
 }
 
+/// Phase 9 slice 5b: restarts the app's own gateway so it reads a switched profile. False when
+/// the gateway is not this app's (`GatewayHealth::Own`) or the supervisor is gone; the policy
+/// checks ownership again when the event arrives (`Event::Restart`).
+pub fn restart_own_gateway(app: &AppHandle) -> bool {
+    if gateway_health(app) != GatewayHealth::Own {
+        return false;
+    }
+    app.try_state::<SupervisorHandle>()
+        .is_some_and(|h| h.send(Event::Restart).is_ok())
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum UpdateStopError {
     Quitting,

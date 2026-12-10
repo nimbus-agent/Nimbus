@@ -16,12 +16,15 @@ mod desktop_update_run;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
+mod hitl_inbox;
 mod hitl_popup;
 mod ipc_proof;
+mod profile_switch;
 mod quick_query;
 mod sidecar;
 mod supervisor;
 mod supervisor_cli;
+mod supervisor_helpers;
 mod supervisor_run;
 mod tray;
 mod window_life;
@@ -58,6 +61,7 @@ pub fn run() {
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
         .manage(data_import::ImportPick::default())
+        .manage(profile_switch::ProfileSwitch::default())
         .manage(desktop_update_run::DesktopUpdate::default())
         .manage(desktop_rollback_run::DesktopRollback::default())
         .invoke_handler(tauri::generate_handler![
