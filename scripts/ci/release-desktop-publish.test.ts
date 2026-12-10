@@ -200,6 +200,13 @@ describe("release-desktop.yml checks the macOS Mach-O signatures (Phase 9 slice 
     expect(main).toBeLessThan(run.indexOf('case "$TRIPLE:$rel" in'));
     expect(run).toContain('sig="$(codesign -dv "$f" 2>&1 || true)"');
     expect(run).toContain('*"Signature=adhoc"*)');
+    // `codesign -d` only reads the signature: the ad hoc one must also verify, on a copy outside
+    // the bundle, or the executable fails the step.
+    const adhoc = run.indexOf('*"Signature=adhoc"*)');
+    const verify = run.indexOf('codesign --verify --strict "$alone"', adhoc);
+    expect(verify).toBeGreaterThan(adhoc);
+    expect(run.indexOf('cp "$f" "$alone"')).toBeLessThan(verify);
+    expect(run.slice(verify, run.indexOf("esac", verify))).toContain("bad=1");
   });
 });
 

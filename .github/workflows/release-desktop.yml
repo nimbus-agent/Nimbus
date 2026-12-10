@@ -454,12 +454,21 @@ jobs:
             fi
             # The app's own executable: `--verify` judges the bundle it is the main executable of,
             # and the bundle is unsealed until slice 7. Apple silicon needs only the binary's own
-            # signature, the linker's ad hoc one; a binary with none still fails below.
+            # signature, the linker's ad hoc one. `codesign -d` only reads that signature, so a copy
+            # taken out of the bundle must also VERIFY: an executable changed after linking keeps
+            # its signature record but fails the check. A binary with none still fails below.
             if [ "$rel" = "$MAIN" ]; then
               sig="$(codesign -dv "$f" 2>&1 || true)"
+              alone="$(mktemp -d)/main"
+              cp "$f" "$alone"
               case "$sig" in
                 *"Signature=adhoc"*)
-                  echo "ad hoc:   $rel (its own signature; slice 7 seals the bundle)"
+                  if codesign --verify --strict "$alone" 2>/dev/null; then
+                    echo "ad hoc:   $rel (its own signature verifies; slice 7 seals the bundle)"
+                    continue
+                  fi
+                  echo "::error::the app's executable has an ad hoc signature that does not verify: $rel"
+                  bad=1
                   continue
                   ;;
               esac
