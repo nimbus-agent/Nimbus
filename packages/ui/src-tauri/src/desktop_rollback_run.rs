@@ -269,10 +269,19 @@ pub async fn desktop_rollback_confirm(
         .and_then(|mut p| p.take())
         .ok_or("download the earlier version first")?;
     let (state, offer) = assess(&app, &ch, false, gateway_health(&app));
-    let offer = offer.map_err(|r| r.message())?;
-    if offer != prepared.offer {
-        return Err("the rollback changed since it was downloaded; start again".into());
-    }
+    let offer = match offer {
+        Ok(o) if o == prepared.offer => o,
+        Ok(_) => return Err("the rollback changed since it was downloaded; start again".into()),
+        Err(Refusal::GatewayNotRunning) => {
+            // Nothing changed yet, and the gateway may only be between two attempts: keep the
+            // download for a later confirm.
+            if let Ok(mut p) = rb.prepared.lock() {
+                *p = Some(prepared);
+            }
+            return Err(Refusal::GatewayNotRunning.message());
+        }
+        Err(r) => return Err(r.message()),
+    };
     let (Some(prior), Some(dir)) = (state, data_dir(&app)) else {
         return Err(Refusal::NoRecord.message());
     };

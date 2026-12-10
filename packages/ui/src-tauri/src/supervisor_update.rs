@@ -28,14 +28,16 @@ pub async fn stop_for_update(app: &AppHandle) -> Result<(), UpdateStopError> {
     if !first_quit_in(&LIFE) {
         return Err(UpdateStopError::Quitting);
     }
-    stop_after_quit_flag(app)
+    stop_after_quit_flag(app, Event::UpdateStop)
         .await
         .map_err(UpdateStopError::Failed)
 }
 
 /// Phase 9 slice 4c-2b: the stop before a rollback moves the index. As [`stop_for_update`], but
 /// "nothing of this app's ran" is a failure, not a success: before `boot`, and when the policy
-/// found a newer gateway (`Stopped { ran_stop: false }`), the gateway may still hold the index.
+/// found a newer gateway or one still being identified (`Event::RollbackStop` answers
+/// `Stopped { ran_stop: false }` for `NewerGateway` and `Checking`), the gateway may still hold
+/// the index.
 /// The quit flag is set either way, so the caller restarts or exits as after an update.
 pub async fn stop_for_rollback(app: &AppHandle) -> Result<(), UpdateStopError> {
     if !first_quit_in(&LIFE) {
@@ -46,7 +48,7 @@ pub async fn stop_for_rollback(app: &AppHandle) -> Result<(), UpdateStopError> {
             "the app has not started its gateway".into(),
         ));
     }
-    stop_after_quit_flag(app)
+    stop_after_quit_flag(app, Event::RollbackStop)
         .await
         .map_err(UpdateStopError::Failed)?;
     let ran = app
@@ -56,7 +58,8 @@ pub async fn stop_for_rollback(app: &AppHandle) -> Result<(), UpdateStopError> {
         Ok(())
     } else {
         Err(UpdateStopError::Failed(
-            "a newer gateway is running, and it is not this app's to stop".into(),
+            "a gateway this app did not identify as its own is running, so it was not stopped"
+                .into(),
         ))
     }
 }
@@ -114,7 +117,7 @@ pub enum UpdateStopError {
     Failed(String),
 }
 
-async fn stop_after_quit_flag(app: &AppHandle) -> Result<(), String> {
+async fn stop_after_quit_flag(app: &AppHandle, stop: Event) -> Result<(), String> {
     // `quitting` is set, so `booted` can no longer change (M4).
     if !booted() {
         return Ok(());
@@ -126,7 +129,7 @@ async fn stop_after_quit_flag(app: &AppHandle) -> Result<(), String> {
     // A newer gateway gets no stop, so nothing else sets this before `Stopped`.
     signal.ok.store(true, Ordering::SeqCst);
     let done = signal.done.notified();
-    h.send(Event::UpdateStop)?;
+    h.send(stop)?;
     match tokio::time::timeout(UPDATE_STOP_DEADLINE, done).await {
         Ok(()) if signal.ok.load(Ordering::SeqCst) => Ok(()),
         Ok(()) => Err("nimbus stop failed, so the gateway may still be running".into()),

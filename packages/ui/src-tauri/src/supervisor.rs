@@ -71,6 +71,9 @@ pub enum Event {
     /// again, a newer gateway is left alone), but the app does not exit when the stop finishes:
     /// the runner reports `Stopped` and the updater goes on.
     UpdateStop,
+    /// Slice 4c-3: an `UpdateStop` before a rollback moves the index. A gateway still being
+    /// identified (`Checking`) may be a newer one, so it is not stopped (`ran_stop: false`).
+    RollbackStop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -226,11 +229,15 @@ impl Policy {
                     Action::Exit
                 }
             }
-            Event::UpdateStop => {
+            Event::UpdateStop | Event::RollbackStop => {
                 if self.phase == Phase::Stopping {
                     return Action::None;
                 }
-                let owns_gateway = self.phase != Phase::NewerGateway;
+                let owns_gateway = match self.phase {
+                    Phase::NewerGateway => false,
+                    Phase::Checking => e != Event::RollbackStop,
+                    _ => true,
+                };
                 self.replacing = false;
                 self.updating = true;
                 self.gen += 1;

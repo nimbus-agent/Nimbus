@@ -15,13 +15,16 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::desktop_rollback::state_verified;
 use crate::desktop_update::UpdateChannel;
-use crate::desktop_update_run::{channel, now, read_state, write_state, DesktopUpdate};
+use crate::desktop_update_run::{channel, now, update_state, DesktopUpdate};
 use crate::supervisor::StateSnapshot;
-use crate::supervisor_run::{booted, quit_started, GatewayHealth};
+use crate::supervisor_run::{booted, gateway_health, quit_started, GatewayHealth};
 
 /// Tells an open Updates panel to reload: a rollback is suggested.
 pub const SUGGESTED_EVENT: &str = "desktop-rollback://suggested";
 const UPDATES_ROUTE: &str = "/settings/updates";
+
+const VERIFY_ATTEMPTS: u32 = 3;
+const VERIFY_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
 
 /// Once per app run: a second failing streak does not open the window again.
 static SUGGESTED: AtomicBool = AtomicBool::new(false);
@@ -61,8 +64,7 @@ pub fn on_state(app: &AppHandle, snap: &StateSnapshot) {
             // File work never runs on the policy loop.
             tauri::async_runtime::spawn_blocking(move || {
                 if !record_verified(&app) {
-                    // Busy (an install or a rollback owns the state file) or the write failed:
-                    // the next stable attempt tries again.
+                    // Every write failed: the next stable attempt tries again.
                     VERIFIED.store(false, Ordering::SeqCst);
                 }
             });
@@ -81,35 +83,29 @@ pub fn on_state(app: &AppHandle, snap: &StateSnapshot) {
     }
 }
 
-/// Writes `verified` under the shared install slot, so it never races an install's or a
-/// rollback's write of the same file. True when done or when there is nothing to record.
+/// Writes `verified` under the state lock (`update_state`), so it never lands between another
+/// of the app's reads and writes of the file. `state_verified` declines while a rollback is under
+/// way, and an install's record names another version, so neither is overwritten. Retried a few
+/// times on a failed write: `Stable` comes once per attempt. True when done or nothing to record.
 fn record_verified(app: &AppHandle) -> bool {
-    let Some(upd) = app.try_state::<DesktopUpdate>() else {
-        return true;
-    };
-    let Some(_slot) = upd.try_begin() else {
-        return false;
-    };
-    let Some(state) = read_state(app) else {
-        return true;
-    };
     let running = app.package_info().version.to_string();
-    let Some(next) = state_verified(&state, &running, now()) else {
-        return true;
-    };
-    match write_state(app, &next) {
-        Ok(()) => true,
-        Err(e) => {
-            log::warn!("rollback: could not record {running} as verified: {e}");
-            false
+    for attempt in 1..=VERIFY_ATTEMPTS {
+        match update_state(app, |s| state_verified(s, &running, now())) {
+            Ok(_) => return true,
+            Err(e) => {
+                log::warn!("rollback: could not record {running} as verified ({attempt}): {e}");
+                std::thread::sleep(VERIFY_RETRY);
+            }
         }
     }
+    false
 }
 
 /// Opens Settings → Updates when a rollback is on offer. False when nothing was shown and a later
-/// snapshot may try again (busy, or a quit began).
+/// snapshot may try again (busy, a quit began, or the gateway is no longer failing: a retry that
+/// connected may fail again).
 fn suggest(app: &AppHandle) -> bool {
-    if quit_started() {
+    if quit_started() || gateway_health(app) != GatewayHealth::Failing {
         return false;
     }
     let ch = channel(app);
@@ -122,8 +118,9 @@ fn suggest(app: &AppHandle) -> bool {
     }
     let view = crate::desktop_rollback_run::rollback_view(app, &ch, false);
     let Some(previous) = view.suggested_version() else {
-        // No rollback to offer (no record, already verified, a refusal): nothing to show.
-        return true;
+        // The view read the health again: if it moved on, a later failure may still offer one.
+        // Otherwise there is no rollback to offer (no record, verified, a refusal).
+        return gateway_health(app) == GatewayHealth::Failing;
     };
     crate::tray::focus_main(app);
     let _ = app.emit("tray://navigate", UPDATES_ROUTE);
