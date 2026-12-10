@@ -274,6 +274,10 @@ describe("tauri.linux.conf.json declares the generated files", () => {
     for (const key of ["provides", "conflicts", "replaces"]) expect(key in deb).toBe(false);
   });
 
+  test("the deb names a Section, which reprepro needs to take it into the apt repo", () => {
+    expect(deb["section"]).toBe("utils");
+  });
+
   test("no destination is both a resource and a files entry", () => {
     const resources = obj(bundle["resources"], "bundle.resources");
     const resourceDests = Object.values(resources).map(

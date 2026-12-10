@@ -317,7 +317,8 @@ describe("publish-linux-repo.yml stages the desktop packages (Phase 9 slice 4b-2
   test("apt takes the desktop deb after the headless one; yum's metadata is built after both", () => {
     const run = runOf(build);
     const headless = run.indexOf('reprepro -b repo/apt includedeb stable "$DEB"');
-    const desktop = run.indexOf('reprepro -b repo/apt includedeb stable "$desktop_deb"');
+    // `-S utils`: reprepro skips a deb with no Section, which every desktop deb up to 12.5.0 is.
+    const desktop = run.indexOf('reprepro -b repo/apt -S utils includedeb stable "$desktop_deb"');
     expect(headless).toBeGreaterThan(-1);
     expect(desktop).toBeGreaterThan(headless);
     expect(run).toContain("for desktop_deb in out/desktop/*.deb; do");
