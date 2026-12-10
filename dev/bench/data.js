@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796898775295,
+  "lastUpdate": 1796900800645,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fc5218ab5a99ce4083e3fcbfc68a3eb94cbc2908",
-          "message": "feat(desktop): answer the Readwise migration from the desktop (I46) (#1711)\n\n## What this does\n\nThis PR lets the owner answer a pending connector migration from the\ndesktop app, not only from the terminal. It is part 6 of the\nReadwise-unbundling pilot. PR 5 (#1709) added the gateway's migration\nengine and the `nimbus connector migrate` CLI.\n\n**Nothing changes for current users yet.** The built-in registry is\n`null` and the continuity table is empty until PR 7, so `migration.list`\nis always empty in this release. The new desktop group therefore never\nappears.\n\n### New invariant I46\nA renderer-callable method can create an extension run grant only\nthrough `migration.accept`. That method takes a migration id alone. It\nsucceeds only for a gateway-created row in `awaiting_approval` that\npasses every one of these checks:\n- its package came from the baked built-in registry, verified against\nthe baked root key;\n- its staged tree digest matches the row;\n- its resolved permissions, credential mapping and item types equal the\nbaked continuity entry.\n\nIt then raises `extension.migrate`, unicast to the accepting session.\n- **Bound:** a compromised renderer can answer that prompt. The worst it\ncan do is re-enable Nimbus-signed code with the access the owner already\ngranted the built-in connector.\n- **Known existing path:** `extension.enable` is already allowlisted. It\nonly resumes code under a grant the owner already approved, and never\ncreates or widens one.\n- The I46 row in `security-invariants.test.ts` exercises every refusal\nthrough the RPC path: an unknown id, a wrong state, digest drift,\npermission/credential/item-type drift, a registry that is not built-in,\nthe wrong root or publisher key, and an extension that is already\ninstalled.\n\n### Desktop\n- **Tauri allowlist:** gains `migration.list` and `migration.accept`\n(109 → 111). The tests assert by name that `migration.decline`,\n`migration.retry`, `extension.install` and `extension.approveRun` stay\noff it.\n- **No timeout on accept:** `migration.accept` is in\n`NO_TIMEOUT_METHODS`, because it returns only once the owner answers.\n- **\"Pending migrations\" group on the Marketplace page:**\n- \"Keep\" calls `migration.accept` with the id only, and shows a waiting\nstate while the prompt is open.\n  - A refusal shows inline, against its row.\n- A failed row shows its error and points to `nimbus connector migrate\nretry`.\n  - There is no decline or retry in the desktop.\n- **Connector tile:** now shows the reason a connector is paused.\n\n### Consent popup now receives the real action type\n- `consent.request` carries an additive `actionType`. The bridge passes\nit to the popup, and the popup keys its preview and default focus on it.\n- **This fixes a pre-existing bug.** The popup never received the type,\nso on the desktop:\n- the destructive-action rule (focus on Reject) never fired, and a\n`data.delete` prompt focused Approve;\n- the `extension.autoUpdate` and `extension.downgrade` previews never\nrendered.\n- **When the type is absent,** the popup fails safe and focuses Reject.\n- **Migration prompt preview:** `extension.migrate` renders as a\nlabelled preview showing publisher, key fingerprint, version, network\naccess, sandbox, read tools and what changes. Any other payload field\nalso shows, so nothing is hidden.\n\n### Audit\n- The desktop bridge now declares its connection kind (`ui`) as the\nfirst frame of every connection. The renderer cannot send that frame.\n- The `extension.migrate` audit row records `fromRenderer`, taken from\nthe connection's declared kind and never from params.\n- It is audit-only: no security check reads it, and it is left out of\nthe prompt text the owner sees.\n\n### Status\n`connector.listStatus` (used by the dashboard, `nimbus connector status`\nand `nimbus status`) now shows a paused connector's stated pause reason\ninstead of a stale sync error. `SyncScheduler.getStatus` uses the same\nrule, from one shared helper.\n\n## Known limits\n- If the gateway runs without a sync scheduler, `pauseConnectorSync`\nsets no health transition. A stale health error can then still win. This\nis a follow-up.\n- Accept trusts the verification done at prepare, pinned by the staged\ntree digest, and does not re-fetch the signed index. A process running\nas the same user that can write both the migration row and the staging\ndirectory is outside the bound. That is the same\ndatabase/filesystem-write bound I43 and I44 state, and I46's Bounds say\nso.\n\n## Verification\n- `bun run typecheck` and `bun run preflight:fast` pass.\n- `cargo test` in `packages/ui/src-tauri`: 50 pass.\n- `bunx vitest run` in `packages/ui`: 1062 pass.\n- Gateway (security invariants, IPC, sync, index, extensions): 5178\npass, 0 fail. This includes a real-socket test that a `ui` connection is\nrecorded with `fromRenderer: true` and an undeclared one with `false`,\neven when params claim otherwise.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop users can review and accept pending connector migrations from\nthe Marketplace.\n* Migration prompts show connector details, publisher information,\npermissions, and known changes.\n* Migration actions are audited by origin and validated before\ninstallation.\n* Consent requests identify their action type for safer approval\ndecisions.\n  * Connector tiles display relevant pause reasons.\n\n* **Bug Fixes**\n* Paused connectors now prioritize health errors over stale\nsynchronization errors.\n\n* **Documentation**\n* Updated security invariant, migration behavior, and project status\ndocumentation.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-21T17:12:21Z",
-          "tree_id": "446270ff360fd83043d5898d4ba071fbf99a58f4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fc5218ab5a99ce4083e3fcbfc68a3eb94cbc2908"
-        },
-        "date": 1792603375884,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 277.18420259999914,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 274.41837079999823,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.33049589999683,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b137e1a5aecee6178d3e6938e0cb5780c4a8309c",
+          "message": "feat(desktop): roll the desktop app back to the version its last update left (Phase 9 slice 4c-2b) (#2363)\n\nPhase 9 slice 4c-2b: Settings → Updates can roll the desktop app back to\nthe version its last update left. Slice 4c-2a (#2362) made the gateway\nrecord its pre-migration backup; this is the app side that reads that\nrecord.\n\n## What it does\n\n- **When it is offered.** The channel is managed (the app updates\nitself), `update-state.json` says the running version came from an\nupdate (`rollback.targetVersion`), the previous version is an older\nstable release, nothing installs, and the supervisor runs this app's own\ngateway. On Windows the previous version must be at least 12.5.0\n(`FIRST_WINDOWS_ROLLBACK`), the first installer that accepts the\nrollback flag.\n- **The index.** The gateway's migration record decides the plan. No\nrecord keeps the index. A backup restores it after the current index is\nmoved aside. A null backup (a fresh index) moves the current one aside.\nThe panel says what will be lost.\n- **Two steps.** **Roll back to N…** downloads the older release from\nits own tag's `desktop-latest.json` and verifies its signature. Nothing\nelse changes until **Roll back to N and restart**. Confirm re-checks the\noffer, stops this app's gateway (`stop_for_rollback`: only a gateway the\nsupervisor ran a stop on), records `rollingBack`, moves the index aside,\nrestores the backup, and installs.\n- **Failure.** Any failure before the install undoes the index move and\nrestarts on the running version, with the error in the panel (\"The\nrollback to N did not happen: …\"). `move_aside` puts every file back on\nany failure, including a `-shm` it cannot delete; if even that fails,\nthe error names the folder that holds them.\n- **Start-up.** The next start finishes the rollback (`rolledBack`) or\nundoes it. An undo keeps the index in place when a gateway has opened it\nsince the move (an app too old to record the finish, followed by a\nmanual reinstall), and names the aside folder instead.\n- **Windows gate.** `allowDowngrades` is now true, because Tauri's\ntemplate otherwise aborts every downgrade before our hooks run.\n`NimbusGuiInit` and the PowerShell helper refuse a downgrade unless the\nrun carries both `/UPDATE` and `/NIMBUSROLLBACK` and `rollingBack` in\n`update-state.json` names exactly the installed version and the\ninstaller's version.\n- **Linux packages** show the apt and dnf downgrade commands instead.\n\nThree new Tauri commands (`desktop_rollback_prepare`,\n`desktop_rollback_cancel`, `desktop_rollback_confirm`), listed in\nSECURITY-INVARIANTS. The renderer has no `updater:*` capability. Install\nand rollback share one slot (`DesktopUpdate::try_begin`). The install\ntakes its offer and that slot under the pending lock, the same lock as\n#2361's fix.\n\n## Bounds\n\n- A local process running as the user can already change a per-user\ninstall. The gate stops an accidental or a replayed downgrade, not a\nlocal attacker.\n- Tauri's WebView2 bootstrap runs before the hooks refuse.\n- On Windows, a version before 12.5.0 cannot be rolled back to.\n- Rolling back automatically after failed starts is slice 4c-3.\n\n## Tests\n\n- Rust: 367 tests pass, clippy clean. New `desktop_rollback_tests.rs`\n(14) and `desktop_rollback_db_tests.rs` (10, including the `-shm`\nfailure and an index opened after the move).\n- `scripts/desktop`: 274 tests pass, including the new\n`nsis-rollback-gate.test.ts` (PowerShell refusal cases plus NSIS and\nhelper pins).\n- Settings vitest: 190 tests pass, including the new\n`RollbackSection.test.tsx`.\n- `preflight:fast` passes.\n- Manual smoke: `manual-smoke-desktop.md` §3.6a. Needs two released\ninstallers, so it first runs on 12.5.0 → 12.6.0.\n\nDocs: CHANGELOG, roadmap, architecture, SECURITY-INVARIANTS,\ninstall.mdx, manual smoke.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T10:59:32Z",
+          "tree_id": "159879b6c574edb7a1af3c341335052998bec4eb",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b137e1a5aecee6178d3e6938e0cb5780c4a8309c"
+        },
+        "date": 1796900796648,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.17945369999944,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.14947995000256,
             "unit": "ms"
           }
         ]
