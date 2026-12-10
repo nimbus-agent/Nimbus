@@ -60,3 +60,26 @@ describe("HitlPopupPage — the benchmark's synthetic request", () => {
     expect(invoke).not.toHaveBeenCalledWith("bench_paint", expect.anything());
   });
 });
+
+describe("HitlPopupPage — a real approval queued before the synthetic request", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+    vi.stubGlobal("requestAnimationFrame", (cb: () => void) => {
+      cb();
+      return 1;
+    });
+    vi.stubGlobal("cancelAnimationFrame", () => undefined);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("still shows and measures the synthetic request", () => {
+    storeState.pending = [
+      { requestId: "real-1", prompt: "Delete the branch?", receivedAtMs: 1 },
+      { requestId: BENCH_REQUEST_ID, prompt: "Benchmark", receivedAtMs: 2 },
+    ];
+    render(<HitlPopupPage />);
+    expect(invoke).toHaveBeenCalledWith("bench_paint", { kind: "hitl-popup" });
+    expect(screen.queryByText("Delete the branch?")).toBeNull();
+  });
+});

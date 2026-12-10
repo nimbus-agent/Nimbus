@@ -46,7 +46,9 @@ export function HitlPopupPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
 
-  const head = pending[0];
+  // The S5 benchmark's synthetic request is the one shown while present (only under
+  // NIMBUS_BENCH=1), so a real approval that arrived first cannot hide the request being measured.
+  const head = pending.find((p) => p.requestId === BENCH_REQUEST_ID) ?? pending[0];
   const more = pending.length > 1 ? pending.length - 1 : 0;
   const approveRef = useRef<HTMLButtonElement>(null);
   const rejectRef = useRef<HTMLButtonElement>(null);
