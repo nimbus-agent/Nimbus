@@ -77,27 +77,47 @@ fn remove_if_present(p: &Path) -> io::Result<()> {
     }
 }
 
-/// Moves the index, its WAL and any journal into `<dataDir>/<aside>` and drops the `-shm`. On a
-/// failure part-way, puts back what it moved.
+/// Moves the index, its WAL and any journal into `<dataDir>/<aside>` and drops the `-shm`. On any
+/// failure (a rename, or the `-shm` delete) it puts back what it moved; when even that fails, the
+/// error names the folder holding the index.
 pub fn move_aside(data_dir: &Path, aside: &str) -> Result<(), String> {
     let dir = data_dir.join(aside);
     owner_only_dir(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let mut moved: Vec<&str> = Vec::new();
+    let mut failure = None;
     for name in MOVED {
         let from = data_dir.join(name);
         if fs::symlink_metadata(&from).is_err() {
             continue;
         }
         if let Err(e) = fs::rename(&from, dir.join(name)) {
-            for back in moved.iter().rev() {
-                let _ = fs::rename(dir.join(back), data_dir.join(back));
-            }
-            let _ = fs::remove_dir(&dir);
-            return Err(format!("cannot move {name} aside: {e}"));
+            failure = Some(format!("cannot move {name} aside: {e}"));
+            break;
         }
         moved.push(name);
     }
-    remove_if_present(&data_dir.join(SHM)).map_err(|e| format!("cannot remove {SHM}: {e}"))
+    if failure.is_none() {
+        match remove_if_present(&data_dir.join(SHM)) {
+            Ok(()) => return Ok(()),
+            Err(e) => failure = Some(format!("cannot remove {SHM}: {e}")),
+        }
+    }
+    let failure = failure.unwrap_or_default();
+    let mut stuck = Vec::new();
+    for back in moved.iter().rev() {
+        if fs::rename(dir.join(back), data_dir.join(back)).is_err() {
+            stuck.push(*back);
+        }
+    }
+    if stuck.is_empty() {
+        let _ = fs::remove_dir(&dir);
+        Err(failure)
+    } else {
+        Err(format!(
+            "{failure}; {} could not be put back: it is in the {aside} folder",
+            stuck.join(", ")
+        ))
+    }
 }
 
 /// Decompresses the backup beside the index (owner-only, flushed), then renames it into place.
@@ -137,6 +157,17 @@ pub fn restore_backup(data_dir: &Path, name: &str) -> Result<(), String> {
         let _ = fs::remove_file(&tmp);
     }
     result
+}
+
+/// True when a gateway has opened the index in place since the rollback moved and restored it:
+/// the gateway runs SQLite in WAL mode, which leaves a `-wal` or `-shm`, and the rollback leaves
+/// neither (it moves the WAL aside and deletes the `-shm`). Start-up then keeps that index rather
+/// than undo onto the moved one (a release whose app predates this slice never finishes a
+/// rollback, so its marker can outlive one that worked).
+pub fn index_opened_since_move(data_dir: &Path) -> bool {
+    ["nimbus.db-wal", SHM]
+        .iter()
+        .any(|n| fs::symlink_metadata(data_dir.join(n)).is_ok())
 }
 
 /// Undoes [`move_aside`] (and a restore): the files now in the index's place are removed, the

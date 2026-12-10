@@ -20,6 +20,8 @@ export interface RollbackView {
   readonly ready: string | null;
   /** The download is running (this panel may have been opened after it started). */
   readonly preparing: boolean;
+  /** Confirm has stopped the gateway; Nimbus restarts next. */
+  readonly rollingBack: boolean;
   readonly rolledBack: {
     readonly from: string;
     readonly to: string;
@@ -75,7 +77,7 @@ export function RollbackSection({ view, currentVersion, disabled, onError, onCha
     }
   };
 
-  const busy = disabled || view.preparing || step !== "idle";
+  const busy = disabled || view.preparing || view.rollingBack || step !== "idle";
   const done = view.rolledBack;
 
   return (
@@ -86,6 +88,9 @@ export function RollbackSection({ view, currentVersion, disabled, onError, onCha
           {done.aside !== null &&
             ` The ${done.from} index is in the ${done.aside} folder of the Nimbus data folder; delete it when you no longer need it.`}
         </p>
+      )}
+      {view.rollingBack && step === "idle" && (
+        <output className="block">Rolling back; Nimbus will restart…</output>
       )}
       {view.refused !== null && (
         <p className="text-[var(--color-text-muted)]">

@@ -174,7 +174,7 @@ fn view(app: &AppHandle, state: &DesktopUpdate) -> UpdateView {
         reason: ch.reason(),
         current_version: app.package_info().version.to_string(),
         available: pending,
-        installing: state.installing.load(Ordering::SeqCst) && !rollback.preparing(),
+        installing: state.installing.load(Ordering::SeqCst) && !rollback.in_progress(),
         last_error: read_state(app).and_then(|s| s.last_error),
         rollback,
     }
@@ -237,7 +237,7 @@ pub async fn desktop_update_check(
 ) -> Result<UpdateView, String> {
     if channel(&app) == UpdateChannel::Managed {
         if state.installing.load(Ordering::SeqCst) {
-            return Err("an update is being installed".into());
+            return Err("an update or a rollback is under way".into());
         }
         let found = check_now(&app).await?;
         record_check(&app, &state, found);

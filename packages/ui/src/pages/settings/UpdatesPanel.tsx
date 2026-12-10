@@ -113,7 +113,11 @@ export function UpdatesPanel() {
   };
 
   const busy =
-    checking || installing || view?.installing === true || view?.rollback.preparing === true;
+    checking ||
+    installing ||
+    view?.installing === true ||
+    view?.rollback.preparing === true ||
+    view?.rollback.rollingBack === true;
   const pct = percent(progress);
 
   return (

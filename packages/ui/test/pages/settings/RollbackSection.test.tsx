@@ -21,6 +21,7 @@ const NONE: RollbackView = {
   refused: null,
   ready: null,
   preparing: false,
+  rollingBack: false,
   rolledBack: null,
 };
 const RESTORE = {
@@ -112,6 +113,14 @@ describe("RollbackSection", () => {
       name: "Downloading Nimbus 12.5.0…",
     }) as HTMLButtonElement;
     expect(b.disabled).toBe(true);
+  });
+
+  it("shows a rollback past its stop, and offers nothing then", () => {
+    section({ ...NONE, rollingBack: true, offer: RESTORE });
+    expect(screen.getByText("Rolling back; Nimbus will restart…")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Roll back to 12.5.0…" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
   });
 
   it("reports a finished rollback and where the newer index is", () => {

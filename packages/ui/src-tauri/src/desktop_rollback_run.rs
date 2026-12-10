@@ -18,7 +18,9 @@ use crate::desktop_rollback::{
     startup_action, state_rollback_failed, state_rolled_back, state_rolling_back, BackupCheck,
     IndexPlan, MigrationRecord, OfferInput, Refusal, RollbackOffer, RollingBack, StartupAction,
 };
-use crate::desktop_rollback_db::{check_backup, move_aside, put_back, restore_backup};
+use crate::desktop_rollback_db::{
+    check_backup, index_opened_since_move, move_aside, put_back, restore_backup,
+};
 use crate::desktop_update::{UpdateChannel, UpdateState};
 use crate::desktop_update_run::{channel, now, read_state, state_file, write_state, DesktopUpdate};
 use crate::gateway_endpoint::{current_os, Os};
@@ -36,6 +38,8 @@ pub struct DesktopRollback {
     prepared: Mutex<Option<Prepared>>,
     /// Prepare is downloading (it holds the shared slot, so `installing` is set too).
     preparing: AtomicBool,
+    /// Confirm has stopped the gateway: the app ends in an exit or a restart.
+    rolling_back: AtomicBool,
 }
 
 /// Clears `preparing` however prepare ends.
@@ -65,14 +69,15 @@ pub struct RollbackView {
     /// The version prepare downloaded, ready to confirm.
     ready: Option<String>,
     preparing: bool,
+    rolling_back: bool,
     /// The rollback the last start found finished: `{ from, to, at, aside }`.
     rolled_back: Option<serde_json::Value>,
 }
 
 impl RollbackView {
-    /// Prepare is downloading: the shared slot is taken, but no update installs.
-    pub fn preparing(&self) -> bool {
-        self.preparing
+    /// A rollback holds the shared slot (downloading, or past the stop): no update installs.
+    pub fn in_progress(&self) -> bool {
+        self.preparing || self.rolling_back
     }
 }
 
@@ -113,6 +118,9 @@ pub fn rollback_view(app: &AppHandle, ch: &UpdateChannel, busy: bool) -> Rollbac
     let preparing = rb
         .as_ref()
         .is_some_and(|r| r.preparing.load(Ordering::SeqCst));
+    let rb_rolling_back = rb
+        .as_ref()
+        .is_some_and(|r| r.rolling_back.load(Ordering::SeqCst));
     // The slot prepare holds is not "busy" to its own offer.
     let (state, offer) = assess(app, ch, busy && !preparing);
     let ready = rb.and_then(|r| {
@@ -133,6 +141,7 @@ pub fn rollback_view(app: &AppHandle, ch: &UpdateChannel, busy: bool) -> Rollbac
         refused,
         ready,
         preparing,
+        rolling_back: rb_rolling_back,
         rolled_back,
     }
 }
@@ -256,6 +265,7 @@ pub async fn desktop_rollback_confirm(
 
     // From here the quit flag is set: every outcome ends in an exit or a restart.
     std::mem::forget(slot);
+    rb.rolling_back.store(true, Ordering::SeqCst);
     let result = match stop_for_rollback(&app).await {
         Ok(()) => roll_back(&app, &dir, prepared).await,
         Err(UpdateStopError::Quitting) => {
@@ -292,6 +302,8 @@ async fn roll_back(app: &AppHandle, dir: &Path, prepared: Prepared) -> Result<()
         aside: aside.clone(),
     };
     write_state(app, &state_rolling_back(&state, rolling))?;
+    // `move_aside` undoes its own failure (and names the folder when it cannot): a `put_back`
+    // here would delete the files it already put back.
     if let Some(a) = &aside {
         move_aside(dir, a)?;
     }
@@ -343,9 +355,16 @@ pub fn recover_at_startup(app: &AppHandle) {
                 "the installer for Nimbus {} did not finish, so Nimbus {} is still installed",
                 r.to, r.from
             );
-            let e = match data_dir(app) {
-                Some(dir) => undo_index(&dir, r.aside.as_deref(), e),
-                None => format!("{e}; cannot locate the Nimbus data folder to put the index back"),
+            let e = match (data_dir(app), r.aside.as_deref()) {
+                (None, _) => {
+                    format!("{e}; cannot locate the Nimbus data folder to put the index back")
+                }
+                // A gateway used the index in place since: keep it, say where the other one is.
+                (Some(dir), Some(a)) if index_opened_since_move(&dir) => format!(
+                    "{e}; the index in use was kept, and the earlier {} index is in the {a} folder",
+                    r.from
+                ),
+                (Some(dir), aside) => undo_index(&dir, aside, e),
             };
             log::error!("desktop rollback: {e}");
             state_rollback_failed(&state, &r.to, &e, now())

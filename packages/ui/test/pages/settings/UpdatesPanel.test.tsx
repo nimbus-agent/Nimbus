@@ -29,7 +29,14 @@ function view(over: Partial<DesktopUpdateView> = {}): DesktopUpdateView {
     available: null,
     installing: false,
     lastError: null,
-    rollback: { offer: null, refused: null, ready: null, preparing: false, rolledBack: null },
+    rollback: {
+      offer: null,
+      refused: null,
+      ready: null,
+      preparing: false,
+      rollingBack: false,
+      rolledBack: null,
+    },
     ...over,
   };
 }

@@ -84,6 +84,32 @@ fn move_aside_refuses_an_existing_folder_and_moves_nothing() {
 }
 
 #[test]
+fn move_aside_puts_everything_back_when_the_shm_cannot_go() {
+    let d = Dir::new("shm");
+    newer_index(&d);
+    // A folder where the -shm file should be: removing it as a file fails.
+    fs::remove_file(d.0.join("nimbus.db-shm")).expect("rm");
+    fs::create_dir(d.0.join("nimbus.db-shm")).expect("dir");
+    let e = move_aside(&d.0, "aside").expect_err("refused");
+    assert!(e.contains("nimbus.db-shm"), "{e}");
+    assert_eq!(d.read("nimbus.db"), Some(b"newer".to_vec()));
+    assert!(d.read("nimbus.db-wal").is_some());
+    assert!(!d.0.join("aside").exists());
+}
+
+#[test]
+fn an_index_a_gateway_opened_after_the_move_is_seen() {
+    let d = Dir::new("opened");
+    newer_index(&d);
+    move_aside(&d.0, "aside").expect("moves");
+    d.backup(NAME, b"older");
+    restore_backup(&d.0, NAME).expect("restores");
+    assert!(!index_opened_since_move(&d.0));
+    d.write("nimbus.db-wal", b"");
+    assert!(index_opened_since_move(&d.0));
+}
+
+#[test]
 fn restore_puts_the_decompressed_backup_in_place() {
     let d = Dir::new("restore");
     newer_index(&d);
