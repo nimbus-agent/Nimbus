@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796928427149,
+  "lastUpdate": 1796930185263,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b03e5c2fa1ceec5856697b70a7d674dd7f0d6704",
-          "message": "feat(config): pack layers under the user's config, allowlisted and conflict-checked (#1718)\n\n## Summary\n\nThe layered config reader (#1714) now stacks **pack layers** under the\nuser's own files. A pack layer is a TOML fragment at\n`<configDir>/packs/<profile>/<pack-id>.toml`, listed in that directory's\n`active.json` (`{\"version\":1,\"packs\":[...]}`). It sits below\n`nimbus.toml`, so the user's own files always win. No pack exists until\na later release installs one.\n\n- **Allowlist** (`config/pack-settable.ts`): only `[fleet]` `enabled` /\n`min_idle_seconds` / `require_ac_power` / `retention_days`,\n`[[fleet.job]]` and `[decisions] min_confidence`.\n- Values get the same checks their loaders apply. `retention_days >= 1`\nand real booleans are required, and `min_confidence` must be a plain\ndecimal in [0, 1]; it is refused rather than clamped.\n  - Every other key, section, array or malformed line is refused.\n- **Fleet jobs** (`packs/pack-job-check.ts`): a pack job must name a\nfleet-eligible agent. It may not set `namespace` / `namespaces`, and it\nmust pass the fleet parser and the sweep rules. Each cause is reported\nonce.\n- **Store** (`packs/pack-layer-store.ts`), with `setPackLayer` /\n`removePackLayer`:\n- Refusal is whole-layer: one bad key refuses the write, and a tampered\nfile is skipped whole on read.\n- A write is refused when another pack sets the same scalar to a\ndifferent parsed value, or adds a `[[fleet.job]]` with the same name.\n- Writes are atomic: the file first, then `active.json`. Remove goes the\nother way.\n- A malformed `active.json` applies no packs, and writes then refuse\nrather than overwrite it.\n  - `nimbus.toml` and profile files are never written.\n- **Read side never fails.** The reader takes each pack's\nalready-checked text (one read per snapshot, so no gap between check and\nread). Broken pack state is skipped, never fatal.\n- An invalid `active.json` entry is reported under a synthetic\n`#<index>` id and never turned into a path.\n  - Reasons are basename-safe and capped at 200 characters.\n- **Reporting:**\n  - The gateway logs skipped packs at `error` on boot.\n- `diag.snapshot.configLayers` carries real `activePacks` /\n`skippedPacks`, plus `packListError`.\n- `config explain` adds notes for skipped packs and an unusable pack\nlist.\n- `nimbus doctor` prints `[warn] pack \"x\" skipped: …`, `[warn] packs not\napplied: …` and `[info] packs active: …`.\n\n**Two fixes found while doing this:**\n- `[glossary.terms]` loading now returns `loaded: false` when a config\nlayer is unreadable, and when no user file exists. Before, terms written\nin an unreadable profile file read as \"no terms\", and the desired-state\npass deleted them. That hazard was already on `main`.\n- `NIMBUS_LAN_PORT` now applies when no config file exists. The `[lan]`\nfallback skipped the env override.\n\n`initLayeredConfig` now throws if a reader for that directory already\nexists with a different pack source. Before, it silently dropped the\nsource.\n\n## Not in this PR\n\n- No IPC method or CLI command writes a pack layer, and there is no\n`pack.install` (Project 3).\n- No live fleet reload (PR 3), no `enabled = false` job stub (PR 4), no\n`[agents] visible` (PR 5).\n- No new HITL action type, invariant, egress class or migration.\n\n## Verification\n\n- Every new test file passes. `bun test\npackages/gateway/src/{packs,config,fleet}\npackages/gateway/test/integration/config` and the touched\ndiag/doctor/explain tests: 1356 pass, 0 fail.\n- The whole gateway e2e tree passes in one process: 286 pass, 0 fail.\n- `bun run preflight` (Windows): every static gate, `build`, `typecheck`\nand `typecheck:tests` passes. `test:ci` has 30640 pass and 11 fail, none\nfrom this branch:\n- **5 PowerShell installer tests:** `pwsh` is not on the Bash PATH on\nthis machine.\n- **6 migration / readwise-cutover e2e tests:** they fail only when run\nin the same process as `packages/cli/src`. They pass alone, and the same\nreproducer fails identically on `main` (780303ec).\n\nCoverage gates did not run locally, because the unit phase failed first.\nCI on Linux is authoritative for them.\n- Red checks: each glossary guard, and the synthetic-id fix, was\nreverted to show its test fails.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added support for configuration packs that apply beneath user\nsettings, with validation and safeguards against conflicting values.\n* Pack status is visible in diagnostics, configuration explanations, and\nhealth checks, including warnings when packs are skipped or the pack\nlist cannot be read.\n* **Bug Fixes**\n* The LAN port environment setting now applies even when no\nconfiguration file is present.\n* Glossary terms from unreadable profiles are no longer treated as\ndeleted.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T04:10:51Z",
-          "tree_id": "b369f2d9959e85758b25829adb8c2c0e18f8edff",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b03e5c2fa1ceec5856697b70a7d674dd7f0d6704"
-        },
-        "date": 1792729292819,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 286.8901200000011,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 285.30902410000016,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.77300290000568,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cb03e32679fcceef1ec25d5c2e29f6be2c2205ea",
+          "message": "feat(ui): the desktop app applies a profile switch by restarting its own gateway, never over a pending approval (Phase 9 slice 5b, B1 S4-F8) (#2372)\n\nPhase 9 slice 5b closes B1 finding **S4-F8** (the profile-switch\nbroadcast). It follows the owner's ruling of 2026-12-10, \"Restart\ngateway after approvals\".\n\n## The problem\n\n`profile.switch` only rewrites the profile marker on disk; the profile\ntakes effect when the gateway next starts.\n\n- Until now, every window answered `profile://switched` by invoking\n`plugin:app|restart`. That command does not exist in Tauri 2, so each\nwindow just reloaded its page and lost the Profiles panel's notice.\n- Restarting would also have cut off pending approvals: the gateway\nrejects a disconnected client's approvals.\n- `GLOBAL_BROADCAST_METHODS` was dead code.\n\n## What changes\n\n### Shell (Rust)\n\n- **New `profile_switch.rs`.** The shell answers `profile.switched`\nitself:\n- Restart now: when it runs its own gateway (`GatewayHealth::Own`:\nrunning, and the version it bundles) and the approval inbox is empty.\n- Restart after approvals: when approvals are pending, it restarts after\nthe answer that empties the inbox (`hitl_resolved` →\n`on_inbox_changed`).\n  - Manual: a gateway the app does not run is never restarted.\n- The inbox check and the recorded wait happen under one lock order\n(`ProfileSwitch`, then `HitlInbox`), so an answer cannot slip between\nthem.\n- **Supervisor `Event::Restart`.** It takes the replacement path: stop,\nthen start the bundled gateway.\n- Failure counts are kept, so the 4c-3 rollback suggestion still sees\nthem.\n  - `StopFinished` now carries `ok`.\n- A stop that fails while the bridge is still up leaves the gateway\nidentified again, with a detail saying the profile is not applied, and\nevery window is told to restart manually.\n  - A stop that fails after the bridge dropped starts the new gateway.\n- Every event that ends a replacement also ends the restart. These are\nStart Gateway, Quit, update stop and rollback stop, plus an\nolder-gateway replacement.\n- **`run_stop`** stores `update.ok` only when its generation is still\ncurrent.\n- **Bridge disconnect.** It empties the approval inbox and drops those\napprovals from every window (`consent://resolved`). It also gives up a\nwaiting restart, telling the windows to restart manually.\n- **`broadcast_global`** (`bridge_notifications.rs`) is the first use of\n`GLOBAL_BROADCAST_METHODS`.\n- It sends `profile://switched` `{ name, restart: \"now\" |\n\"afterApprovals\" | \"manual\" }` to each window by label (`emit_to`),\nnever `WebviewWindow::emit`, which broadcasts to every target.\n  - It drops any method not on the list.\n- **File moves, to keep files under 500 lines:**\n  - `HitlInbox` → `hitl_inbox.rs`, with `is_empty` and `drain_ids`.\n  - Supervisor helpers and detail strings → `supervisor_helpers.rs`.\n  - Update-stop tests → `supervisor_update_stop_tests.rs`.\n\n### Renderer\n\n- `RootLayout` records the outcome in the store (`switchNotice`). It\nmarks a `now` restart `applied` once the bridge has dropped and come\nback.\n- `ProfilesPanel` shows the store notice, so it also appears after\nnavigation and for a switch made from the CLI. It re-reads the profile\nlist on every reconnect. A reply lost to the restart is not shown as an\nerror.\n- `src/lib/restart.ts` (the non-existent `plugin:app|restart`) is\ndeleted.\n\n## Review\n\n- Antigravity reviewed the plan and required changes; all are in.\n- It then reviewed the code and found two state-machine bugs (a stale\n`restarting` flag; a failed stop after a disconnect leaving the\nsupervisor \"running\") and a stuck \"Restarting…\" notice. All three are\nfixed in the second commit, with regression tests.\n\n## Stated bounds\n\n- A restart interrupts running syncs and workflows.\n- An approval that arrives between the inbox check and the stop is\nrejected by the stop.\n- An unanswered approval holds the restart until it is answered or the\ngateway disconnects.\n- Pages already open keep the previous profile's data until they load\nagain.\n\n## Docs\n\n- CHANGELOG.\n- roadmap: both S4-F8 rows ticked, the B1 paragraph, Last updated.\n- architecture: UI behaviour notes, B1.\n- SECURITY.md B1 row, README.\n- `nimbus-tauri-allowlist` skill: `GLOBAL_BROADCAST_METHODS`.\n- `manual-smoke-desktop.md`: three new checks.\n\n## Test plan\n\n- [x] `cargo clippy --all-targets -D warnings`, `cargo test` (406)\n- [x] `bunx vitest run` in `packages/ui` (1400), `tsc --noEmit`\n- [x] `bun run preflight:fast`\n- [ ] Manual smoke §3.1 on a desktop build (restart now / after\napprovals / CLI gateway)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Profile changes now show whether the app restarted its gateway, is\nwaiting for pending approvals, or requires a manual restart. When\npossible, the app-managed gateway restarts after approvals are cleared.\n- Profile lists refresh after reconnection, and status messages appear\nacross open app windows.\n- **Bug Fixes**\n- Switching profiles no longer triggers an unconditional app restart.\nThe app avoids automatically restarting gateways it does not manage.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T19:06:36Z",
+          "tree_id": "c2d8fd2bf8434968da6891559e7962e1fe058ab7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cb03e32679fcceef1ec25d5c2e29f6be2c2205ea"
+        },
+        "date": 1796930178543,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 256.013550249999,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 258.6006041500019,
             "unit": "ms"
           }
         ]
