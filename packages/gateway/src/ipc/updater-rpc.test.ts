@@ -274,3 +274,41 @@ describe("dispatchUpdaterRpc", () => {
     );
   });
 });
+
+describe("updater.requestDesktopCheck (Phase 9 slice 4c-1)", () => {
+  test("is answered with no updater, which a desktop install never has", async () => {
+    let asked = 0;
+    const out = await dispatchUpdaterRpc(
+      "updater.requestDesktopCheck",
+      {},
+      {
+        updater: undefined,
+        unavailableReason: "Installed with the Nimbus desktop app",
+        requestDesktopCheck: () => {
+          asked += 1;
+          return 2;
+        },
+      },
+    );
+    expect(out).toEqual({ delivered: 2 });
+    expect(asked).toBe(1);
+  });
+
+  test("reports no delivery when nothing can send it", async () => {
+    const out = await dispatchUpdaterRpc("updater.requestDesktopCheck", {}, { updater: undefined });
+    expect(out).toEqual({ delivered: 0 });
+  });
+
+  test("never touches the gateway's own updater", async () => {
+    const updater = makeStubUpdater({
+      checkNow: () => Promise.reject(new Error("must not check")),
+      applyUpdate: () => Promise.reject(new Error("must not apply")),
+    });
+    const out = await dispatchUpdaterRpc(
+      "updater.requestDesktopCheck",
+      {},
+      { updater, requestDesktopCheck: () => 0 },
+    );
+    expect(out).toEqual({ delivered: 0 });
+  });
+});

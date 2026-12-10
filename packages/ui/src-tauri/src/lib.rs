@@ -2,6 +2,7 @@ mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
 mod autostart;
+mod bridge_notifications;
 mod bridge_proof;
 mod cli_link;
 mod cli_link_exec;

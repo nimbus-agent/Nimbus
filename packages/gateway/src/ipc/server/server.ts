@@ -28,7 +28,7 @@ import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
-import { ClientKindStore } from "./client-kind.ts";
+import { type ClientKind, ClientKindStore } from "./client-kind.ts";
 import {
   automationRpcSkipped,
   connectorRpcSkipped,
@@ -129,6 +129,20 @@ export function createIpcServer(
     }
   }
 
+  function notifyClientsOfKind(
+    kind: ClientKind,
+    method: string,
+    params: Record<string, unknown>,
+  ): number {
+    let sent = 0;
+    for (const [clientId, session] of sessions) {
+      if (clientKinds.get(clientId) !== kind) continue;
+      session.writeNotification({ jsonrpc: "2.0", method, params });
+      sent += 1;
+    }
+    return sent;
+  }
+
   if (options.voiceService !== undefined) {
     options.voiceService.onMicrophoneStateChange = (e) => {
       broadcastNotification("voice.microphoneActive", { active: e.active, source: e.source });
@@ -141,6 +155,7 @@ export function createIpcServer(
     startedAtMs,
     streamRegistry,
     broadcastNotification,
+    notifyClientsOfKind,
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),

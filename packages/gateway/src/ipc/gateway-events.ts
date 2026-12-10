@@ -5,7 +5,7 @@ import type { ConnectorHealthState } from "../connectors/health.ts";
  * The operational event stream `nimbus tail` follows.
  *
  * TWO methods, and that count is meant to be final. `connector.healthChanged` is named because it
- * has a SECOND consumer — `ui/src-tauri/src/gateway_bridge.rs`'s `classify_notification` matches on
+ * has a SECOND consumer — `ui/src-tauri/src/bridge_notifications.rs`'s `classify_notification` matches on
  * the method name and cannot cheaply match a `kind` inside a payload. Everything else rides one
  * envelope, because `@nimbus-dev/client`'s `onNotification` is named-only (no wildcard) and lives
  * in another repository: without an envelope the CLI would need a hand-maintained method list, the
