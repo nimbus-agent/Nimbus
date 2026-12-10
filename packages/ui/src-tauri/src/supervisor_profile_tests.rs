@@ -176,3 +176,46 @@ fn a_restart_does_not_spend_the_older_gateway_replacement() {
         Action::RunStop { gen: gen + 2 }
     );
 }
+
+#[test]
+fn a_failed_stop_after_the_gateway_disconnected_starts_the_new_one() {
+    let (mut p, gen) = restarting();
+    p.on(Event::Disconnected);
+    assert_eq!(
+        p.on(Event::StopFinished { gen, ok: false }),
+        Action::RunStart {
+            gen,
+            after: Duration::ZERO
+        }
+    );
+    assert_eq!(p.snapshot().detail, None);
+}
+
+#[test]
+fn every_event_that_ends_the_replacement_ends_the_restart_too() {
+    // A restart left marked would send a later older-gateway replacement whose stop fails down
+    // the profile restart's failure path instead of its own start.
+    for end in [Event::OwnerStart, Event::Quit, Event::UpdateStop] {
+        let (mut p, _) = restarting();
+        p.on(end);
+        assert!(!p.restarting && !p.replacing);
+    }
+}
+
+#[test]
+fn an_older_gateway_replacement_is_not_a_restart() {
+    let (mut p, _) = restarting();
+    p.restarting = true;
+    p.replacing = false;
+    p.phase = Phase::Checking;
+    p.bridge_connected = true;
+    let gen = p.gen;
+    assert!(matches!(
+        p.on(Event::VersionChecked {
+            gen,
+            result: Ok("1.0.0".into()),
+        }),
+        Action::RunStop { .. }
+    ));
+    assert!(p.replacing && !p.restarting);
+}

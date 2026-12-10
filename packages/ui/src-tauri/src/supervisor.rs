@@ -216,7 +216,7 @@ impl Policy {
                     return Action::None;
                 }
                 self.failures = 0;
-                self.replacing = false;
+                (self.replacing, self.restarting) = (false, false);
                 self.replaced_once = false;
                 self.start_now()
             }
@@ -225,7 +225,7 @@ impl Policy {
                     return Action::None;
                 }
                 let owns_gateway = self.phase != Phase::NewerGateway;
-                self.replacing = false;
+                (self.replacing, self.restarting) = (false, false);
                 self.gen += 1;
                 self.phase = Phase::Stopping;
                 if owns_gateway {
@@ -245,7 +245,7 @@ impl Policy {
                     Phase::Checking => e != Event::RollbackStop,
                     _ => true,
                 };
-                self.replacing = false;
+                (self.replacing, self.restarting) = (false, false);
                 self.updating = true;
                 self.gen += 1;
                 self.phase = Phase::Stopping;
@@ -389,7 +389,7 @@ impl Policy {
                 Action::None
             }
             Some(Ordering::Less) => {
-                self.replacing = true;
+                (self.replacing, self.restarting) = (true, false);
                 self.replaced_once = true;
                 self.gen += 1;
                 self.phase = Phase::Starting;
@@ -448,8 +448,9 @@ impl Policy {
                 Action::Exit
             };
         }
-        if self.replacing && self.restarting && !ok {
-            // The gateway may still run, on the old profile: identify it again and say why.
+        // A failed stop with the bridge still connected: the gateway may still run, on the old
+        // profile, so identify it again and say why. Once it disconnected, start the new one.
+        if self.replacing && self.restarting && !ok && self.bridge_connected {
             self.replacing = false;
             self.restarting = false;
             let action = self.check_version();

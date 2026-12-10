@@ -18,6 +18,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::gateway_bridge::HitlInbox;
+use crate::supervisor::{StateSnapshot, RESTART_STOP_FAILED_DETAIL};
 use crate::supervisor_run::{gateway_health, restart_own_gateway, GatewayHealth};
 
 /// The renderer's event, and the gateway notification it answers.
@@ -41,9 +42,10 @@ pub struct Switched {
     restart: Restart,
 }
 
-/// The profile a restart is waiting to apply.
+/// The profile a restart is waiting to apply (`.0`), and the profile of the last restart that was
+/// started (`.1`), so a stop that fails can tell the windows (`on_supervisor_state`).
 #[derive(Default)]
-pub struct ProfileSwitch(Mutex<Option<String>>);
+pub struct ProfileSwitch(Mutex<Option<String>>, Mutex<Option<String>>);
 
 /// The profile name a `profile.switched` names, trimmed; `None` when it names none.
 fn switched_name(params: Option<&Value>) -> Option<String> {
@@ -99,6 +101,44 @@ fn restart_now(app: &AppHandle) -> bool {
     restart_own_gateway(app)
 }
 
+/// A restart's stop that failed (the supervisor's detail): the profile it was for, once.
+fn failed_restart(detail: Option<&str>, restarting: &mut Option<String>) -> Option<Switched> {
+    if detail != Some(RESTART_STOP_FAILED_DETAIL) {
+        return None;
+    }
+    let name = restarting.take()?;
+    Some(Switched {
+        name,
+        restart: Restart::Manual,
+    })
+}
+
+/// Every supervisor state the runner publishes: a profile restart whose stop failed leaves the
+/// gateway on the old profile, so the windows' "restarting" becomes the manual restart.
+pub(crate) fn on_supervisor_state(app: &AppHandle, snap: &StateSnapshot) {
+    let Some(state) = app.try_state::<ProfileSwitch>() else {
+        return;
+    };
+    let told = {
+        let Ok(mut restarting) = state.1.lock() else {
+            return;
+        };
+        failed_restart(snap.detail.as_deref(), &mut restarting)
+    };
+    if let Some(s) = told {
+        tell_windows(app, &s);
+    }
+}
+
+/// Records the profile a `Now` restart is for.
+fn note_restart(state: &ProfileSwitch, s: &Switched) {
+    if s.restart == Restart::Now {
+        if let Ok(mut r) = state.1.lock() {
+            *r = Some(s.name.clone());
+        }
+    }
+}
+
 /// The bridge's `profile.switched` arm.
 pub(crate) fn on_switched(app: &AppHandle, params: Option<&Value>) {
     let Some(name) = switched_name(params) else {
@@ -117,7 +157,9 @@ pub(crate) fn on_switched(app: &AppHandle, params: Option<&Value>) {
         let own = gateway_health(app) == GatewayHealth::Own;
         apply_switch(&mut wait, &name, own, inbox.is_empty(), || restart_now(app))
     };
-    tell_windows(app, &Switched { name, restart });
+    let s = Switched { name, restart };
+    note_restart(&state, &s);
+    tell_windows(app, &s);
 }
 
 /// After `hitl_resolved` removed an answered approval.
@@ -135,6 +177,7 @@ pub(crate) fn on_inbox_changed(app: &AppHandle) {
         apply_answer(&mut wait, inbox.is_empty(), || restart_now(app))
     };
     if let Some(s) = switched {
+        note_restart(&state, &s);
         tell_windows(app, &s);
     }
 }
@@ -250,6 +293,24 @@ mod tests {
         let s = apply_answer(&mut wait, true, || false).expect("told");
         assert_eq!(s.restart, Restart::Manual);
         assert_eq!(wait, None);
+    }
+
+    #[test]
+    fn a_failed_restart_stop_tells_the_windows_once_and_only_for_that_detail() {
+        let mut r = Some("work".to_string());
+        assert_eq!(failed_restart(None, &mut r), None);
+        assert_eq!(failed_restart(Some("other"), &mut r), None);
+        assert_eq!(
+            failed_restart(Some(RESTART_STOP_FAILED_DETAIL), &mut r),
+            Some(Switched {
+                name: "work".into(),
+                restart: Restart::Manual
+            })
+        );
+        assert_eq!(
+            failed_restart(Some(RESTART_STOP_FAILED_DETAIL), &mut r),
+            None
+        );
     }
 
     #[test]

@@ -295,6 +295,7 @@ fn publish(app: &AppHandle, latest: &Mutex<StateSnapshot>, snap: StateSnapshot) 
     drop(current);
     crate::tray::set_status(app, &snap);
     crate::desktop_rollback_suggest::on_state(app, &snap);
+    crate::profile_switch::on_supervisor_state(app, &snap);
     let _ = app.emit(STATE_EVENT, snap);
 }
 

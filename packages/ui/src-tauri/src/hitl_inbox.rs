@@ -46,3 +46,41 @@ impl Default for HitlInbox {
         Self::new()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn req(id: &str) -> PendingHitl {
+        PendingHitl {
+            request_id: id.into(),
+            prompt: "p".into(),
+            details: None,
+            received_at_ms: 0,
+            action_type: None,
+            confirm_text: None,
+        }
+    }
+
+    #[test]
+    fn drain_returns_every_id_and_empties_the_inbox() {
+        let inbox = HitlInbox::new();
+        assert!(inbox.is_empty());
+        assert!(inbox.push_dedup(req("a")));
+        assert!(!inbox.push_dedup(req("a")));
+        assert!(inbox.push_dedup(req("b")));
+        assert!(!inbox.is_empty());
+        assert_eq!(inbox.drain_ids(), vec!["a".to_string(), "b".to_string()]);
+        assert!(inbox.is_empty());
+        assert_eq!(inbox.drain_ids(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn remove_takes_only_the_answered_request() {
+        let inbox = HitlInbox::new();
+        inbox.push_dedup(req("a"));
+        inbox.push_dedup(req("b"));
+        inbox.remove("a");
+        assert_eq!(inbox.drain_ids(), vec!["b".to_string()]);
+    }
+}

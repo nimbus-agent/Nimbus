@@ -79,4 +79,23 @@ describe("RootLayout — profile://switched (Phase 9 slice 5b, B1 S4-F8)", () =>
       expect(useNimbusStore.getState().switchNotice).toEqual({ name: "work", restart: "applied" }),
     );
   });
+
+  it("never marks a waiting or manual restart applied across a reconnect", async () => {
+    await mounted();
+    for (const restart of ["afterApprovals", "manual"] as const) {
+      fire({ name: "work", restart });
+      act(() => useNimbusStore.setState({ connectionState: "disconnected" }));
+      act(() => useNimbusStore.setState({ connectionState: "connected" }));
+      expect(useNimbusStore.getState().switchNotice).toEqual({ name: "work", restart });
+    }
+  });
+
+  it("a restart whose stop failed turns `now` into the manual restart, and stays there", async () => {
+    await mounted();
+    fire({ name: "work", restart: "now" });
+    fire({ name: "work", restart: "manual" });
+    act(() => useNimbusStore.setState({ connectionState: "disconnected" }));
+    act(() => useNimbusStore.setState({ connectionState: "connected" }));
+    expect(useNimbusStore.getState().switchNotice).toEqual({ name: "work", restart: "manual" });
+  });
 });
