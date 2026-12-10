@@ -181,6 +181,9 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] Lists all profiles; active profile is highlighted.
 - [ ] Create a new profile → appears in list immediately.
 - [ ] Switch to new profile → UI reflects the switch; sidebar shows new active profile.
+- [ ] **The switch is applied by the app (Phase 9 slice 5b).** With the app running its own gateway and no approval pending, switching shows "Restarting the gateway with profile …", the gateway stops and starts again (tray and Settings → Gateway show it), and the notice changes to say the profile is in use. Every open window (main, Quick Query) gets the notice once; none reloads.
+- [ ] **Never over a pending approval.** Leave an approval open (for example `nimbus extension install <dir>` without answering), then switch: the notice says the gateway restarts once the pending approvals are answered, and nothing restarts. Answer the approval: the restart follows.
+- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) shows the same notices in the app.
 - [ ] Typed-name confirmation required before deleting.
 - [ ] Delete profile → removed from list; active profile unchanged if different.
 
