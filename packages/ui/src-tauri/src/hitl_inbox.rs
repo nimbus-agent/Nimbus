@@ -3,7 +3,21 @@
 
 use std::sync::Mutex as StdMutex;
 
+use tauri::{AppHandle, State};
+
 use crate::gateway_bridge::PendingHitl;
+
+/// The approvals still waiting, for a window that opens after they were announced (the popup).
+#[tauri::command]
+pub async fn get_pending_hitl(
+    app: AppHandle,
+    state: State<'_, HitlInbox>,
+) -> Result<Vec<PendingHitl>, String> {
+    let mut pending = state.snapshot();
+    // Phase 9 slice 5c-2: the S5 benchmark's synthetic request, only under NIMBUS_BENCH=1.
+    pending.extend(crate::bench_marks::synthetic_for(&app));
+    Ok(pending)
+}
 
 pub struct HitlInbox {
     list: StdMutex<Vec<PendingHitl>>,

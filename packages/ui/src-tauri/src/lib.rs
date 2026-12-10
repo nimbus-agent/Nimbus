@@ -71,7 +71,7 @@ pub fn run() {
             gateway_bridge::rpc_call,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
-            gateway_bridge::get_pending_hitl,
+            hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
             hitl_popup::open_hitl_popup,
