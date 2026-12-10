@@ -2,15 +2,11 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ImportWizard } from "../../../../src/components/settings/data/ImportWizard";
-import { dataImportMock } from "../../../../src/ipc/__mocks__/client";
+import { dataImportMock, pickImportBundleMock } from "../../../../src/ipc/__mocks__/client";
 import { JsonRpcError } from "../../../../src/ipc/types";
 import { useNimbusStore } from "../../../../src/store";
 
 vi.mock("../../../../src/ipc/client");
-const openMock = vi.fn<() => Promise<string | null>>();
-vi.mock("@tauri-apps/plugin-dialog", () => ({
-  open: (...args: unknown[]) => openMock(...(args as [])),
-}));
 
 const navigateMock = vi.fn<(to: string) => void>();
 vi.mock("react-router", async () => {
@@ -39,7 +35,7 @@ async function toConfirmStep(
   user: ReturnType<typeof userEvent.setup>,
   method: "passphrase" | "recoverySeed" = "passphrase",
 ) {
-  openMock.mockResolvedValue("/mock-input/nimbus.tar.gz");
+  pickImportBundleMock.mockResolvedValue({ token: "t".repeat(64), name: "nimbus.tar.gz" });
   render(<ImportWizard onClose={() => {}} />);
   await user.click(screen.getByRole("button", { name: /Choose file/ }));
   if (method === "recoverySeed") {
@@ -66,7 +62,7 @@ describe("ImportWizard — happy path + reload", () => {
     vi.stubGlobal("location", { ...globalThis.location, reload });
     dataImportMock.mockResolvedValue({ credentialsRestored: 4, oauthEntriesFlagged: 2 });
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    openMock.mockResolvedValue("/mock-input/nimbus.tar.gz");
+    pickImportBundleMock.mockResolvedValue({ token: "t".repeat(64), name: "nimbus.tar.gz" });
     render(<ImportWizard onClose={() => {}} />);
     await user.click(screen.getByRole("button", { name: /Choose file/ }));
     await vi.waitFor(() => {

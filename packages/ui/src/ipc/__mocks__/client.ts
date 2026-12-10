@@ -46,9 +46,10 @@ export const dataExportMock =
   vi.fn<
     (args: { output: string; passphrase: string; includeIndex: boolean }) => Promise<unknown>
   >();
+export const pickImportBundleMock = vi.fn<() => Promise<unknown>>();
 export const dataImportMock =
   vi.fn<
-    (args: { bundlePath: string; passphrase?: string; recoverySeed?: string }) => Promise<unknown>
+    (args: { token: string; passphrase?: string; recoverySeed?: string }) => Promise<unknown>
   >();
 export const dataDeleteMock =
   vi.fn<(args: { service: string; dryRun: false }) => Promise<unknown>>();
@@ -64,7 +65,6 @@ export const watcherValidateConditionMock =
 export const watcherListHistoryMock =
   vi.fn<(watcherId: string, limit: number) => Promise<unknown>>();
 export const extensionListMock = vi.fn<() => Promise<unknown>>();
-export const extensionInstallMock = vi.fn<(sourcePath: string) => Promise<unknown>>();
 export const extensionEnableMock = vi.fn<(id: string) => Promise<unknown>>();
 export const extensionDisableMock = vi.fn<(id: string) => Promise<unknown>>();
 export const extensionRemoveMock = vi.fn<(id: string) => Promise<unknown>>();
@@ -113,6 +113,7 @@ export const createIpcClient = () => ({
   dataGetExportPreflight: dataGetExportPreflightMock,
   dataGetDeletePreflight: dataGetDeletePreflightMock,
   dataExport: dataExportMock,
+  pickImportBundle: pickImportBundleMock,
   dataImport: dataImportMock,
   dataDelete: dataDeleteMock,
   watcherList: watcherListMock,
@@ -124,7 +125,6 @@ export const createIpcClient = () => ({
   watcherValidateCondition: watcherValidateConditionMock,
   watcherListHistory: watcherListHistoryMock,
   extensionList: extensionListMock,
-  extensionInstall: extensionInstallMock,
   extensionEnable: extensionEnableMock,
   extensionDisable: extensionDisableMock,
   extensionRemove: extensionRemoveMock,
