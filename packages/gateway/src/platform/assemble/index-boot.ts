@@ -46,7 +46,9 @@ import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { GATEWAY_VERSION } from "../../version.ts";
 import type { HostActivity } from "../host-activity.ts";
 import { ensureOwnerOnlyFile, tightenToOwnerOnly } from "../owner-only-mode.ts";
 import type { PlatformPaths } from "../paths.ts";
@@ -97,7 +99,26 @@ export function openGatewaySqlite(
   // Before ensureSchema: migrations write, and this is the handle that converts
   // nimbus.db to WAL for every other connection (journal_mode is a file property).
   applyWritablePragmas(db);
-  LocalIndex.ensureSchema(db, { backupDir: join(dataDir, "backups"), dbPath });
+  try {
+    LocalIndex.ensureSchema(db, {
+      backupDir: join(dataDir, "backups"),
+      dbPath,
+      // Phase 9 slice 4c-2: after a desktop update, tell the app which backup undoes this
+      // version's schema change. Throws (and so migrates nothing) when it cannot be recorded.
+      beforeFirstStep: ({ fromVersion, backupPath }) => {
+        recordDesktopMigration({
+          dataDir,
+          gatewayVersion: GATEWAY_VERSION,
+          fromVersion,
+          backupPath,
+        });
+      },
+    });
+  } catch (err) {
+    // A failed boot must not keep the index open (the process exits, and a test removes the dir).
+    db.close();
+    throw err;
+  }
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());
