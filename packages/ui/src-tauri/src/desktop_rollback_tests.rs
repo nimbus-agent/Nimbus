@@ -1,5 +1,6 @@
 use super::*;
 use crate::desktop_update::RollbackRecord;
+use crate::supervisor_run::GatewayHealth;
 
 const NAME: &str = "pre-migration-115-1765000000000-0a1b2c3d-4e5f-6789-abcd-ef0123456789.db.gz";
 
@@ -29,13 +30,28 @@ fn offer_with(
     gateway_running: bool,
     check: BackupCheck,
 ) -> Result<RollbackOffer, Refusal> {
+    let gateway = if gateway_running {
+        GatewayHealth::Own
+    } else {
+        GatewayHealth::Other
+    };
+    offer_in(s, os, busy, gateway, check)
+}
+
+fn offer_in(
+    s: Option<&UpdateState>,
+    os: Os,
+    busy: bool,
+    gateway: GatewayHealth,
+    check: BackupCheck,
+) -> Result<RollbackOffer, Refusal> {
     let input = OfferInput {
         channel: &UpdateChannel::Managed,
         state: s,
         running: "12.6.0",
         os,
         busy,
-        gateway_running,
+        gateway,
     };
     rollback_offer(&input, |_| check.clone())
 }
@@ -113,7 +129,7 @@ fn refusals() {
         running: "12.6.0",
         os: Os::Linux,
         busy: false,
-        gateway_running: true,
+        gateway: GatewayHealth::Own,
     };
     assert_eq!(
         rollback_offer(&input, |_| BackupCheck::Usable),
@@ -259,4 +275,53 @@ fn a_failed_rollback_restores_the_state_with_a_rollback_error() {
 #[test]
 fn aside_folders_name_the_version_left() {
     assert_eq!(aside_folder("12.6.0", 42), "rollback-12.6.0-42");
+}
+
+#[test]
+fn a_failing_gateway_is_offered_until_the_version_is_verified() {
+    let s = state("12.5.0", "12.6.0", None);
+    let failing = |s: &UpdateState| {
+        offer_in(
+            Some(s),
+            Os::Linux,
+            false,
+            GatewayHealth::Failing,
+            BackupCheck::Usable,
+        )
+    };
+    assert_eq!(failing(&s), offer(&s));
+    assert!(failing(&s).is_ok());
+    let verified = state_verified(&s, "12.6.0", 9).expect("recorded");
+    assert!(verified_for(&verified, "12.6.0"));
+    assert_eq!(failing(&verified), Err(Refusal::GatewayNotRunning));
+    // A running gateway is still offered after it was verified (Settings, slice 4c-2b).
+    assert!(offer(&verified).is_ok());
+}
+
+#[test]
+fn verified_is_recorded_once_and_only_for_the_update_target() {
+    let s = state("12.5.0", "12.6.0", Some(migration("12.6.0", Some(NAME))));
+    let v = state_verified(&s, "12.6.0", 9).expect("recorded");
+    assert_eq!(v.rollback, s.rollback);
+    assert_eq!(v.other.get("migration"), s.other.get("migration"));
+    assert_eq!(
+        v.other["verified"],
+        serde_json::json!({ "version": "12.6.0", "at": 9 })
+    );
+    assert_eq!(state_verified(&v, "12.6.0", 10), None);
+    assert_eq!(state_verified(&s, "12.7.0", 9), None);
+    assert_eq!(state_verified(&UpdateState::default(), "12.6.0", 9), None);
+    let mut rolling = s.clone();
+    rolling.other.insert(
+        "rollingBack".into(),
+        serde_json::json!({ "from": "12.6.0" }),
+    );
+    assert_eq!(state_verified(&rolling, "12.6.0", 9), None);
+    // An earlier version's mark does not count for this one.
+    let mut old = s.clone();
+    old.other.insert(
+        "verified".into(),
+        serde_json::json!({ "version": "12.5.0", "at": 1 }),
+    );
+    assert!(!verified_for(&old, "12.6.0"));
 }

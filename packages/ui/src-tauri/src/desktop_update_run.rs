@@ -127,8 +127,36 @@ pub(crate) fn read_state(app: &AppHandle) -> Option<UpdateState> {
     parse_state(&std::fs::read_to_string(state_file(app)?).ok()?)
 }
 
+/// Serialises the app's writes of the state file, and the verified mark's read-modify-write
+/// (slice 4c-3), without taking the install slot (the panel would show an install).
+static STATE_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_state() -> std::sync::MutexGuard<'static, ()> {
+    STATE_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Writes the state file atomically (a temp file beside it, then a rename), owner-only on Unix.
 pub(crate) fn write_state(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
+    let _held = lock_state();
+    write_state_locked(app, state)
+}
+
+/// Reads the state and writes what `change` makes of it, under one hold of the state lock, so no
+/// other write of the app's lands in between. `Ok(false)`: no state, or nothing to change.
+pub(crate) fn update_state(
+    app: &AppHandle,
+    change: impl FnOnce(&UpdateState) -> Option<UpdateState>,
+) -> Result<bool, String> {
+    let _held = lock_state();
+    let Some(next) = read_state(app).and_then(|s| change(&s)) else {
+        return Ok(false);
+    };
+    write_state_locked(app, &next).map(|()| true)
+}
+
+fn write_state_locked(app: &AppHandle, state: &UpdateState) -> Result<(), String> {
     let path = state_file(app).ok_or("cannot locate the Nimbus data folder")?;
     let dir = path.parent().ok_or("the state file has no folder")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;

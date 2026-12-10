@@ -9,6 +9,7 @@ mod cli_link_exec;
 mod desktop_rollback;
 mod desktop_rollback_db;
 mod desktop_rollback_run;
+mod desktop_rollback_suggest;
 mod desktop_update;
 mod desktop_update_run;
 mod first_launch;

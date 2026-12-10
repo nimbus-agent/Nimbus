@@ -22,6 +22,7 @@ const NONE: RollbackView = {
   ready: null,
   preparing: false,
   rollingBack: false,
+  suggested: false,
   rolledBack: null,
 };
 const RESTORE = {
@@ -52,6 +53,20 @@ describe("RollbackSection", () => {
   it("shows nothing when there is nothing to roll back", () => {
     section(NONE);
     expect(screen.getByTestId("rollback-section").textContent).toBe("");
+  });
+
+  it("says why when the shell suggested the rollback", () => {
+    section({ ...NONE, offer: RESTORE, suggested: true });
+    expect(screen.getByTestId("rollback-suggested").textContent).toBe(
+      "Nimbus 12.6.0's gateway failed to start twice since the update. Rolling back returns to Nimbus 12.5.0.",
+    );
+  });
+
+  it("gives no reason when the owner asked for the rollback", () => {
+    section({ ...NONE, offer: RESTORE });
+    expect(screen.queryByTestId("rollback-suggested")).toBeNull();
+    section({ ...NONE, suggested: true });
+    expect(screen.queryByTestId("rollback-suggested")).toBeNull();
   });
 
   it("says why a rollback is not possible", () => {

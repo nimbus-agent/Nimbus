@@ -180,6 +180,32 @@ describe("RootLayout", () => {
     expect(await screen.findByText("updates page")).toBeTruthy();
   });
 
+  it("opens Settings → Updates on load when the shell suggests a rollback", async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === "desktop_update_status" ? { rollback: { suggested: true } } : [],
+    );
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route element={<RootLayout />}>
+            <Route index element={<div>child</div>} />
+            <Route path="settings/updates" element={<div>updates page</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("updates page")).toBeTruthy();
+  });
+
+  it("stays put on load when no rollback is suggested", async () => {
+    invokeMock.mockImplementation(async (cmd: string) =>
+      cmd === "desktop_update_status" ? { rollback: { suggested: false } } : [],
+    );
+    renderWith();
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("desktop_update_status"));
+    expect(screen.getByText("child")).toBeTruthy();
+  });
+
   it("ignores a tray route outside the settings pages", async () => {
     renderWith();
     await waitFor(() => expect(listenHandlers.get("tray://navigate")?.length).toBeGreaterThan(0));

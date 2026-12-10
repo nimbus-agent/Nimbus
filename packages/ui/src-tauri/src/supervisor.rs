@@ -71,6 +71,9 @@ pub enum Event {
     /// again, a newer gateway is left alone), but the app does not exit when the stop finishes:
     /// the runner reports `Stopped` and the updater goes on.
     UpdateStop,
+    /// Slice 4c-3: an `UpdateStop` before a rollback moves the index. A gateway still being
+    /// identified (`Checking`) may be a newer one, so it is not stopped (`ran_stop: false`).
+    RollbackStop,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,12 +113,18 @@ pub struct StateSnapshot {
     pub gateway_version: Option<String>,
     pub app_version: String,
     pub detail: Option<String>,
+    /// Failed starts and crashes since Boot, the last `Stable` or Start Gateway (slice 4c-3).
+    pub failed_starts: u32,
+    /// The current attempt stayed up for `STABLE_AFTER` (slice 4c-3).
+    pub stable: bool,
 }
 
 pub struct Policy {
     phase: Phase,
     gen: u64,
     failures: u32,
+    /// The generation a `Stable` event confirmed; stale as soon as `gen` moves.
+    stable_gen: Option<u64>,
     /// An older gateway is being stopped so the bundled one can start.
     replacing: bool,
     /// A replacement was already tried since Boot or the owner's last Start Gateway.
@@ -138,6 +147,7 @@ impl Policy {
             phase: Phase::Starting,
             gen: 0,
             failures: 0,
+            stable_gen: None,
             replacing: false,
             replaced_once: false,
             bridge_connected: false,
@@ -161,6 +171,8 @@ impl Policy {
             gateway_version: self.gateway_version.clone(),
             app_version: self.app_version.clone(),
             detail: self.detail.clone(),
+            failed_starts: self.failures,
+            stable: self.stable_gen == Some(self.gen),
         }
     }
 
@@ -189,6 +201,7 @@ impl Policy {
             Event::Stable { gen } => {
                 if gen == self.gen && matches!(self.phase, Phase::Running | Phase::NewerGateway) {
                     self.failures = 0;
+                    self.stable_gen = Some(gen);
                 }
                 Action::None
             }
@@ -216,11 +229,15 @@ impl Policy {
                     Action::Exit
                 }
             }
-            Event::UpdateStop => {
+            Event::UpdateStop | Event::RollbackStop => {
                 if self.phase == Phase::Stopping {
                     return Action::None;
                 }
-                let owns_gateway = self.phase != Phase::NewerGateway;
+                let owns_gateway = match self.phase {
+                    Phase::NewerGateway => false,
+                    Phase::Checking => e != Event::RollbackStop,
+                    _ => true,
+                };
                 self.replacing = false;
                 self.updating = true;
                 self.gen += 1;
@@ -463,3 +480,7 @@ mod owner_tests;
 #[cfg(test)]
 #[path = "supervisor_restart_tests.rs"]
 mod restart_tests;
+
+#[cfg(test)]
+#[path = "supervisor_health_tests.rs"]
+mod health_tests;
