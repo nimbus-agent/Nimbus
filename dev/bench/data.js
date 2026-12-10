@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796926870636,
+  "lastUpdate": 1796928427149,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7b4a56c99c99cb07e6fa5eec87ae9b40134a928a",
-          "message": "chore(deps): drop the withdrawn sprintf-js advisory row (#1721)\n\nGitHub withdrew advisory GHSA-hp3w-g68c-fv3c (sprintf-js) on 2026-10-22\nat 19:21 UTC. `bun audit` no longer reports it, so `audit:advisories`\nnow fails on its accepted-advisory row as stale. That reds the required\n**Dependency audit** check on every PR and on `main`. This deletes the\nrow, as the gate asks.\n\n- `bun run audit:advisories`: OK (4 live advisories, 4 accepted rows).\n- `bun test scripts/structure-audit`: 1187 pass, 0 fail.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Security**\n* Updated the recorded status of a security advisory: it is no longer\nlisted among accepted advisories. This change reflects an update to\nadvisory tracking and does not, by itself, confirm that the underlying\nissue has been fixed or that affected software versions have changed.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T06:58:58+03:00",
-          "tree_id": "c2934488548ac1268b1fd206d02ecff57f467684",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7b4a56c99c99cb07e6fa5eec87ae9b40134a928a"
-        },
-        "date": 1792728635015,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 223.555136149998,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 221.34761270000163,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 278.4060650500058,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e75d9199c22a1838cd6c46aeea49231d7bc13eb1",
+          "message": "feat(ui): import only a backup the owner chose in a native dialog, and check extension.install paths (Phase 9 slice 5a) (#2368)\n\nPhase 9, Desktop Distribution, slice 5a: closes B1 findings S4-F6 (the\nrenderer named the file `data.import` reads) and S4-F5/S7-F7\n(`extension.install` passed on a caller-supplied path unchecked).\n\n## Import (S4-F6)\n\n- New `packages/ui/src-tauri/src/data_import.rs`, with two Tauri\ncommands:\n- `data_import_pick` opens the native open dialog from Rust. It uses the\ncallback form, so it never blocks the async runtime. It keeps the chosen\npath and returns a random 32-byte token (hex) and the file name only.\n- `data_import_run { token, passphrase?, recoverySeed? }` turns the\ntoken back into that path and calls `data.import` itself over the proven\nchannel (`bridge_proof::call`, I62), with no timeout as before.\n- Token and run rules:\n  - The token compare is constant-time (I10).\n- Only one import runs at a time; a drop guard ends the run on every\npath.\n- A successful import clears the pick, but only if no newer pick\nreplaced it.\n- A path that is not valid text is refused at pick time rather than\nconverted lossily.\n- `data.import` leaves `ALLOWED_METHODS` (137 → 136) and\n`NO_TIMEOUT_METHODS` (7 → 6), pinned by `allowlist_ws5c_data_surface`\nand by name in `i07-tauri-allowlist.test.ts`.\n- The renderer's `dialog:allow-open` permission is removed; the import\nwizard was its only user.\n- The client gains `pickImportBundle()`, and `dataImport({ token, ...\n})` now invokes `data_import_run`. Errors still go through `parseError`,\nso the wizard's JSON-RPC error codes (-32010, -32003, -32002) still\nclassify.\n- The wizard shows only the file name, and shows an error line if the\ndialog fails.\n- The dead `extensionInstall` client method is removed\n(`extension.install` has been off the allowlist since chain C1).\n\n## `extension.install` (S4-F5, S7-F7)\n\nNew `ipc/automation-rpc/install-source-path.ts`. These checks run after\nthe configuration and gate checks, and before the installer reads\nanything or the owner is asked:\n\n- `sourcePath` and `publisherKeyPath` must be absolute. On Windows that\nmeans a drive path, so no drive-relative path and no UNC share, which\n`realpath` would otherwise reach over the network.\n- Each path is resolved to its real path:\n  - A missing path is answered with -32602 \"not found\".\n  - Any other `realpath` error is answered with its own message.\n- A source inside the gateway's extensions directory (by real path,\ncase-insensitive on Windows) is refused.\n- The installer gets the real path, so the approval prompt names where\nthe code actually is.\n- `scanForSymlinks` now checks the source root itself, so a source\nswapped for a link after approval is not followed by `cpSync`'s\ndereference.\n\n## Review\n\nAntigravity reviewed the plan and returned CHANGES REQUIRED. Every\nfinding is fixed here:\n\n- The extensions directory may not exist yet (ENOENT).\n- Prefix-safe containment.\n- Single-flight import and a token-checked clear.\n- No lossy path conversion.\n- The no-timeout assert.\n- Windows drive-relative and UNC paths.\n- `publisherKeyPath` validation.\n- Check order and `realpath` error classes.\n- The root-symlink TOCTOU.\n- The dead client method.\n- Pick error handling.\n\n## Bounds\n\n- A compromised page can still open the dialog, but the owner chooses\nthe file.\n- A pick lasts until the next pick or a successful import.\n- `data.export` still takes the save dialog's path from the page.\n- On Windows, an extension on a network share must be copied to a local\ndrive first.\n\n## Verification\n\n- `cargo clippy --all-targets -D warnings`: clean. `cargo test`: 384\npass.\n- UI vitest: 1392 pass. `tsc`: clean.\n- Gateway automation-rpc, extensions and I7/I41 suites: 2347 pass.\n- `preflight:fast`: passes.\n- `audit:status-drift` and `audit:doc-refs`: OK.\n\nDocs updated: CHANGELOG, roadmap (row ticked, Last updated),\narchitecture, SECURITY.md, README, SECURITY-INVARIANTS §I7, and the\n`nimbus-tauri-allowlist` skill.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop backup imports now use the native file picker. The selected\nfilename appears in the import flow, and imports can be canceled or\nretried after an error.\n* **Bug Fixes**\n* Extension installation now validates source and publisher-key paths,\nrejecting invalid locations and sources inside the extensions directory.\nSymbolic links at the source root are also rejected.\n* Relative publisher-key paths are resolved from the current directory.\n* **Documentation**\n* Security notes and the roadmap now reflect the completed desktop\nimport-picker work and updated extension path checks.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T18:39:56Z",
+          "tree_id": "73edd678c6a01851cb317721ef1b805a977cf131",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e75d9199c22a1838cd6c46aeea49231d7bc13eb1"
+        },
+        "date": 1796928422536,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.46703954999884,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.77300290000568,
             "unit": "ms"
           }
         ]
