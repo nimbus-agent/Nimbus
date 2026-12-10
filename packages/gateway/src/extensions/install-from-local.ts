@@ -208,7 +208,7 @@ export async function installExtensionFromLocalDirectory(
   }
   const st = statSync(sourceResolved);
   if (st.isFile()) {
-    const lower = sourceResolved.toLowerCase();
+    const lower = (options.sourceName ?? sourceResolved).toLowerCase();
     if (!lower.endsWith(".tar.gz") && !lower.endsWith(".tgz")) {
       throw new Error("extension source file must be a .tar.gz or .tgz archive");
     }

@@ -237,6 +237,54 @@ describe("extension.install through the RPC", () => {
     expect(JSON.stringify(asked)).not.toContain("via-link");
   });
 
+  test("an archive is recognised by the name the caller gave, not its real path's", async () => {
+    const root = tempDir("nimbus-isp-blob-");
+    const blob = join(root, "blob");
+    writeFileSync(blob, "not really a gzip");
+    const errorOf = async (opts: { sourceName?: string }) => {
+      try {
+        await installExtensionFromLocalDirectory({
+          db: indexDb(),
+          extensionsDir: join(root, "extensions"),
+          sourcePath: blob,
+          ...opts,
+        });
+      } catch (e) {
+        return e instanceof Error ? e.message : String(e);
+      }
+      return "installed";
+    };
+    expect(await errorOf({})).toMatch(/must be a \.tar\.gz or \.tgz archive/);
+    // Named as an archive, it gets past the suffix check and fails later, at extraction.
+    expect(await errorOf({ sourceName: join(root, "pkg.tgz") })).not.toMatch(/must be a \.tar\.gz/);
+  });
+
+  test("a .tgz link to a file named otherwise reaches extraction through the RPC", async () => {
+    const root = tempDir("nimbus-isp-tgzlink-");
+    const blob = join(root, "blob");
+    writeFileSync(blob, "not really a gzip");
+    const link = join(root, "pkg.tgz");
+    try {
+      symlinkSync(blob, link, "file");
+    } catch {
+      return; // file links need a privilege on Windows; the test above covers the option there
+    }
+    let message = "";
+    try {
+      await dispatchAutomationRpc({
+        method: "extension.install",
+        ownerGate: async () => true,
+        params: { sourcePath: link },
+        db: indexDb(),
+        extensionsDir: join(root, "extensions"),
+      });
+    } catch (e) {
+      message = e instanceof Error ? e.message : String(e);
+    }
+    expect(message).not.toBe("");
+    expect(message).not.toMatch(/must be a \.tar\.gz/);
+  });
+
   test("the installer refuses a source root that is itself a link (a swap after approval)", async () => {
     const root = tempDir("nimbus-isp-rootlink-");
     const src = unsignedSource(root, "test.ext.rootlink");

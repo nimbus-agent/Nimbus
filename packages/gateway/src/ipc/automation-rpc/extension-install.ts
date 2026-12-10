@@ -88,6 +88,8 @@ async function handleExtensionInstall(
       db: ctx.db,
       extensionsDir: dir,
       sourcePath: realSource,
+      // A `.tgz` link to a file named otherwise is still an archive.
+      sourceName: sourcePath,
       ...(ctx.vault !== undefined && { vault: ctx.vault }),
       ...continuityTableOf(ctx),
       ...(ctx.requirementStatuses !== undefined && {

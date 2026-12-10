@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
@@ -18,6 +18,9 @@ beforeEach(() => {
 });
 afterEach(() => {
   Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: origIsTty });
+});
+afterAll(() => {
+  out.restore();
 });
 
 test("an absolute --publisher-key is sent unchanged", async () => {
