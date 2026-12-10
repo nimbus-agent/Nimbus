@@ -225,6 +225,15 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 - [ ] Linux: the AppImage runs after `chmod +x`; `sudo apt install ./nimbus-desktop_<v>_amd64.deb` and `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` install the package named `nimbus`.
 - [ ] `curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/desktop-latest.json` names the latest version and four platforms whose URLs download.
 
+### 3.5c The apt and dnf repositories (Phase 9 slice 4b-2)
+
+Once the release's `publish-linux-repo.yml` run dispatched by `publish-desktop` is green, with the repository set up as in `docs/install.md` § Linux repositories:
+
+- [ ] Ubuntu 24.04, `nimbus-headless` installed from the repository: `apt-cache policy nimbus nimbus-headless` shows this release for both; `sudo apt upgrade` keeps `nimbus-headless` and does not install `nimbus`.
+- [ ] `sudo apt install nimbus` removes `nimbus-headless` after asking and installs the desktop package; `nimbus --version` prints this release and sandboxing still works (`nimbus doctor`).
+- [ ] Fedora: `sudo dnf upgrade` keeps `nimbus-headless`; `sudo dnf swap nimbus-headless nimbus` installs the desktop package; `dnf list --showduplicates nimbus` lists at most the retention count.
+- [ ] A fresh machine: `sudo apt install nimbus` / `sudo dnf install nimbus` installs the desktop package with no headless one.
+
 ### 3.6 Updates panel (Phase 9 slice 4a)
 
 Needs a release N with the app installed and a release N+1 whose `desktop-latest.json` is published (slice 4b).
