@@ -48,18 +48,23 @@ to come. Download it from the latest release:
 - **Linux:** make the AppImage executable (`chmod +x nimbus-desktop-linux-x86_64.AppImage`)
   and run it, or install a package: `sudo apt install ./nimbus-desktop_<version>_amd64.deb`
   on Debian and Ubuntu, `sudo dnf install ./nimbus-desktop-<version>-x86_64.rpm`
-  on Fedora and RHEL. With the Nimbus apt or dnf repository set up (see
-  [Linux repositories (apt / yum)](https://github.com/nimbus-agent/Nimbus/blob/main/docs/install.md#linux-repositories-apt--yum)),
-  `sudo apt install nimbus` or `sudo dnf install nimbus` installs the same
-  package, and `apt upgrade` / `dnf upgrade` keep it current. For a while
+  on Fedora and RHEL. The Nimbus apt and dnf repositories carry the same
+  package as `nimbus`: add the repository as in
+  [Linux repositories (apt / yum)](https://github.com/nimbus-agent/Nimbus/blob/main/docs/install.md#linux-repositories-apt--yum)
+  without its last line, which installs `nimbus-headless`. Then
+  `sudo apt install nimbus` or `sudo dnf install nimbus` installs it, and
+  `apt upgrade` / `dnf upgrade` keep it current. With `nimbus-headless`
+  already installed, see [Moving to the desktop package on Linux](#moving-to-the-desktop-package-on-linux):
+  apt replaces it, and on dnf it takes `sudo dnf swap nimbus-headless nimbus`. For a while
   after each release the repositories still carry the previous desktop
   version: the desktop build finishes after the headless one.
 
 **Updates.** The Windows installer, the macOS app in Applications and the
 AppImage update themselves: Settings → Updates shows a newer release, and
-nothing installs until you choose **Install and restart**. The `.deb` and
-`.rpm` update through apt and dnf instead. Each update is
-checked against the app's own signing key before anything is replaced.
+nothing installs until you choose **Install and restart**. Each such update is
+checked against the app's own signing key before anything is replaced. The
+`.deb` and `.rpm` update through apt and dnf instead, which check the
+repository's GPG-signed metadata, not the app's key.
 
 **Verifying the download.** `SHA256SUMS-desktop` lists every desktop file, and
 `SHA256SUMS-desktop.asc` is its GPG signature by the same release key as the
