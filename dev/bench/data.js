@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796924733851,
+  "lastUpdate": 1796926870636,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7d9701f7874f2c00fa1f2660af0ac58f8327d615",
-          "message": "fix(deps): ip-address 10.7.4 for GHSA-rxp7-6hxx-x8q5 (#1717)\n\n## Summary\n\nThe required `Dependency audit` check went red repo-wide on 2026-10-22:\nGHSA-rxp7-6hxx-x8q5 (moderate, published today) is a quadratic-time flaw\nin `ip-address`'s `Address6` zone-identifier match, ahead of its length\nlimit, so a single long string can stall the process. It affects\n`<=10.7.3`; `10.7.4` (released 2026-10-11) fixes it. It first showed on\n#1716, which touches no dependencies.\n\n**Where it comes from:** `ip-address` is transitive only, reached\nthrough\n- `express-rate-limit` (`^10.2.0`), from `@modelcontextprotocol/sdk`;\n- `socks` (`^10.1.1`), from `imapflow`.\n\n**Fix:** both ranges already admit 10.7.4, so the single hoisted\n`bun.lock` entry moves from 10.7.3 to 10.7.4, with the registry's\nintegrity hash. No override and no `package.json` change. (`bun update\nip-address` would have added it as a root dependency and reshuffled\nunrelated entries, so the lockfile line was changed on its own.)\n\n## Test plan\n- [x] `bun install --frozen-lockfile` accepts the lockfile;\n`node_modules/ip-address` is 10.7.4.\n- [x] `audit:advisories`: OK (5 live advisories, all accounted for by 5\naccepted rows).\n- [x] `audit:override-drift`: OK.\n- [x] `preflight:fast`: passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T06:29:06+03:00",
-          "tree_id": "0b65856f9e1a6ab9a709aaa323b9c2c7bd263090",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7d9701f7874f2c00fa1f2660af0ac58f8327d615"
-        },
-        "date": 1792726975642,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 210.47196355000668,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 231.65291555000002,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 211.5439948500043,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "447835247f69be31650533a6a213737e6812b2b6",
+          "message": "fix(release): the apt repository takes the desktop deb (reprepro needs a Section) (#2371)\n\n## Why\n\nPublishing v12.5.0 to `nimbus-agent/linux-repo` failed after the first\ndesktop publish (run 48606020247, issue #2370). The failing step is\n`reprepro includedeb`, with the message `No section given for 'nimbus',\nskipping.` The Tauri-built desktop `.deb` has no `Section:` control\nfield, and `reprepro` refuses such a package.\n\n## Fix\n\n- `publish-linux-repo.yml` now includes the desktop deb with `reprepro\n-S utils`. This covers the already-published 12.5.0 deb.\n- `tauri.linux.conf.json` sets `bundle.linux.deb.section: \"utils\"`, so\nlater desktop debs carry the field themselves.\n- Tests:\n  - `stage-desktop-linux.test.ts` pins the section.\n  - `linux-repo-desktop.test.ts` pins the `-S utils` include.\n\n## Verified\n\nI reproduced the failure locally against the real published\n`nimbus-desktop_12.5.0_amd64.deb` with reprepro 5.3.1:\n- the plain `includedeb` fails with \"No section given for 'nimbus'\";\n- `-S utils` takes it, and `reprepro list stable` then shows `nimbus\n12.5.0`.\n\n## After merge\n\nRe-run the repo publish for v12.5.0. #2370 then closes itself.\n\n## Test plan\n\n- [x] `bun test scripts/desktop/stage-desktop-linux.test.ts\nscripts/release/linux-repo-desktop.test.ts` (39)\n- [x] `bun run preflight:fast`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-10T18:09:39Z",
+          "tree_id": "41130f4967b16fd291689ab8fd55f9f6a19f6c74",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/447835247f69be31650533a6a213737e6812b2b6"
+        },
+        "date": 1796926863873,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 274.9729906000055,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 278.4060650500058,
             "unit": "ms"
           }
         ]
