@@ -7393,7 +7393,9 @@ nimbus update --yes                 # Skip confirmation prompt — likewise refu
 
 **Status:** `updater.getStatus` also carries `lastCheck` (`latestVersion`, `updateAvailable`, `notes`, `checkedAt`) from the most recent SUCCESSFUL check — including the gateway's startup check — so a client that connects later can show it without re-fetching. (The desktop app does not read it: since Phase 9 slice 4a it updates itself, gateway and CLI included, and its Settings → Updates panel uses the app's own updater.) A failed check keeps the previous `lastCheck` and reports the failure in `lastError`.
 
-**Environment overrides:** `NIMBUS_UPDATER_URL` overrides the manifest URL. `NIMBUS_UPDATER_DISABLE=1` disables all update checks (only the value `1` counts; `true` is ignored).
+**In a desktop install** (the app's bundled CLI; Phase 9 slice 4c-1): the app updates everything, gateway and CLI included. `nimbus update`, with or without `--check` or `--yes`, prints that updates come through the app and asks the running app to check now (`updater.requestDesktopCheck`); a newer release then shows in the app's tray menu and in Settings → Updates, and nothing installs until you choose **Install and restart** there. With no gateway running it says the app is not running (it never starts one); with no app connected it says to open it. The app ignores the request where it does not update itself (a development build, or macOS outside the Applications folders), and while an update installs; the CLI cannot tell, because it only asks. It exits 0 in every case. A `.deb`/`.rpm` desktop install is the package manager's: `nimbus update` prints the apt or dnf command instead.
+
+**Environment overrides:** `NIMBUS_UPDATER_URL` overrides the gateway updater's manifest URL; the desktop app always checks its own configured endpoint. `NIMBUS_UPDATER_DISABLE=1` disables the gateway updater's checks (only the value `1` counts; `true` is ignored). It does not reach the desktop app, which checks its own release manifest, including when `nimbus update` asks it to.
 
 ---
 

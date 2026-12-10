@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 use std::sync::Mutex as StdMutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
@@ -27,7 +27,7 @@ pub struct PendingHitl {
 
 /// Build the record for a `consent.request` notification, or `None` when it lacks the two fields
 /// every version has sent. `actionType` is optional and must be a string.
-fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> Option<PendingHitl> {
+pub(crate) fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> Option<PendingHitl> {
     let request_id = params.get("requestId")?.as_str()?.to_string();
     let prompt = params.get("prompt")?.as_str()?.to_string();
     Some(PendingHitl {
@@ -374,7 +374,7 @@ where
                 let _ = tx.send(payload);
             }
         } else if let Some(method) = msg.get("method").and_then(|v| v.as_str()).map(String::from) {
-            classify_notification(&app, &method, msg.get("params"));
+            crate::bridge_notifications::classify_notification(&app, &method, msg.get("params"));
             let _ = app.emit("gateway://notification", msg);
         }
     }
@@ -1146,38 +1146,4 @@ pub async fn hitl_resolved(
         json!({ "request_id": request_id, "approved": approved }),
     );
     Ok(())
-}
-
-fn classify_notification(app: &AppHandle, method: &str, params: Option<&Value>) {
-    match method {
-        "consent.request" => {
-            let Some(params) = params else {
-                return;
-            };
-            let received_at_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let Some(record) = pending_hitl_from_params(params, received_at_ms) else {
-                return;
-            };
-            if let Some(inbox) = app.try_state::<HitlInbox>() {
-                if inbox.push_dedup(record.clone()) {
-                    let _ = app.emit("consent://request", &record);
-                    let _ = crate::hitl_popup::open_or_focus(app);
-                }
-            }
-        }
-        "connector.healthChanged" => {
-            if let Some(p) = params.cloned() {
-                let _ = app.emit("connector://health-changed", p);
-            }
-        }
-        "profile.switched" => {
-            if let Some(p) = params.cloned() {
-                let _ = app.emit("profile://switched", p);
-            }
-        }
-        _ => {}
-    }
 }

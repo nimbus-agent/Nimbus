@@ -34,6 +34,17 @@ const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub struct DesktopUpdate {
     pending: Mutex<Option<Update>>,
     installing: AtomicBool,
+    /// A check `nimbus update` asked for is running (slice 4c-1): later requests join it.
+    requested_check: AtomicBool,
+}
+
+/// Clears `requested_check` however the requested check ends.
+struct RequestedCheckGuard<'a>(&'a AtomicBool);
+
+impl Drop for RequestedCheckGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
 }
 
 /// Clears `installing` when an install fails before the gateway is stopped.
@@ -169,19 +180,28 @@ async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
         .map_err(|e| e.to_string())
 }
 
-/// Stores a check's result and shows it in the tray. Never while an install runs: the install
-/// owns the update it took.
+/// Stores a check's result, shows it in the tray and tells an open Updates panel, including when
+/// a check finds nothing any more (the panel must drop its Install button). Never while an install
+/// runs: the install owns the update it took.
+///
+/// The pending lock is held until the tray and the event are published: the background check, the
+/// panel's check and a requested check (slice 4c-1) can overlap, and publishing outside the lock
+/// could leave the tray offering one version while Settings offers another. The install flag is
+/// read under the same lock, and the install sets it under that lock too, so a check that ends as
+/// an install starts can never withdraw the offer the install took.
 fn record_check(app: &AppHandle, state: &DesktopUpdate, found: Option<Update>) {
+    let version = found.as_ref().map(|u| u.version.clone());
+    let Ok(mut pending) = state.pending.lock() else {
+        return;
+    };
     if state.installing.load(Ordering::SeqCst) {
         return;
     }
-    let version = found.as_ref().map(|u| u.version.clone());
-    if let Ok(mut p) = state.pending.lock() {
-        *p = found;
-    }
+    let before = pending.as_ref().map(|u| u.version.clone());
+    *pending = found;
     crate::tray::set_available_update(app, version.clone());
-    if let Some(v) = version {
-        let _ = app.emit(AVAILABLE_EVENT, v);
+    if version.is_some() || before.is_some() {
+        let _ = app.emit(AVAILABLE_EVENT, version);
     }
 }
 
@@ -215,21 +235,29 @@ pub async fn desktop_update_install(
     app: AppHandle,
     state: State<'_, DesktopUpdate>,
 ) -> Result<(), String> {
-    let pending = state.pending.lock().ok().and_then(|p| p.clone());
-    install_guard(
-        &channel(&app),
-        pending.is_some(),
-        state.installing.load(Ordering::SeqCst),
-    )
-    .map_err(|r| r.message())?;
-    if state
-        .installing
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return Err("an update is already being installed".into());
-    }
-    let guard = InstallingGuard(&state.installing);
+    // The offer is taken and the install flag set under the pending lock, the lock a check
+    // publishes its result under: a check cannot withdraw the offer between the two.
+    let (guard, pending) = {
+        let held = state
+            .pending
+            .lock()
+            .map_err(|_| "the update state is unavailable".to_string())?;
+        let pending = held.clone();
+        install_guard(
+            &channel(&app),
+            pending.is_some(),
+            state.installing.load(Ordering::SeqCst),
+        )
+        .map_err(|r| r.message())?;
+        if state
+            .installing
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("an update is already being installed".into());
+        }
+        (InstallingGuard(&state.installing), pending)
+    };
     let Some(mut update) = pending else {
         return Err("no update is waiting".into());
     };
@@ -298,6 +326,36 @@ fn fail(app: &AppHandle, prior: Option<UpdateState>, target: &str, e: &str) {
     if let Err(w) = write_state(app, &state_after_failure(prior, target, e, now())) {
         log::error!("desktop update: cannot record the failure: {w}");
     }
+}
+
+/// Phase 9 slice 4c-1: `nimbus update` in a desktop install asked the gateway, which sent
+/// `updater.desktopCheckRequested` to this app. Checks once, as the Updates panel's button does, and
+/// shows the result in the tray. Nothing installs. Ignored where the app does not update itself,
+/// while an install runs, and while an earlier request's check is still running (the bridge may
+/// hold more than one gateway connection, and each gets the notification).
+pub fn check_on_request(app: &AppHandle) {
+    if channel(app) != UpdateChannel::Managed {
+        log::info!("desktop update: check requested, but this install does not update itself");
+        return;
+    }
+    let state = app.state::<DesktopUpdate>();
+    if state.installing.load(Ordering::SeqCst)
+        || state
+            .requested_check
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+    {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<DesktopUpdate>();
+        let _guard = RequestedCheckGuard(&state.requested_check);
+        match check_now(&app).await {
+            Ok(found) => record_check(&app, &state, found),
+            Err(e) => log::warn!("desktop update: requested check failed: {e}"),
+        }
+    });
 }
 
 /// The background check: once a minute after boot, then daily. It only finds and shows an update;

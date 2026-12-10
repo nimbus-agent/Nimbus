@@ -143,6 +143,15 @@ describe("UpdatesPanel", () => {
     expect(invokeMock).toHaveBeenLastCalledWith("desktop_update_status", undefined);
   });
 
+  it("drops the offer when a later check withdraws it (payload null)", async () => {
+    invokeMock.mockResolvedValueOnce(view({ available: AVAILABLE })).mockResolvedValueOnce(view());
+    render(<UpdatesPanel />);
+    expect(await screen.findByText("Nimbus 12.5.0 is available")).toBeTruthy();
+    await waitFor(() => expect(listeners.has(AVAILABLE_EVENT)).toBe(true));
+    listeners.get(AVAILABLE_EVENT)?.({ payload: null });
+    expect(await screen.findByText(/No update is waiting/)).toBeTruthy();
+  });
+
   it("shows a status error with a retry", async () => {
     invokeMock.mockRejectedValueOnce("boom").mockResolvedValueOnce(view());
     render(<UpdatesPanel />);
