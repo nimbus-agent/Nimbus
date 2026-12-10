@@ -11,6 +11,7 @@ import {
   checkedInstallSource,
   checkedPublisherKeyPath,
   isWithin,
+  requireAbsolute,
 } from "./automation-rpc/install-source-path.ts";
 import { AutomationRpcError, dispatchAutomationRpc } from "./automation-rpc.ts";
 
@@ -72,11 +73,40 @@ describe("checkedInstallSource", () => {
     expect(rpcCodeOf(() => checkedInstallSource("ext", join(root, "extensions")))).toBe(-32602);
   });
 
-  test("refuses a drive-relative or UNC path on Windows", () => {
-    if (process.platform !== "win32") return;
-    for (const p of [String.raw`\ext`, "/ext", String.raw`\\server\share\ext`]) {
-      expect(() => checkedInstallSource(p, String.raw`C:\nimbus\extensions`)).toThrow(/on a drive/);
+  test("on Windows rules, refuses a drive-relative or UNC path and accepts a drive path", () => {
+    for (const p of [String.raw`\ext`, "/ext", String.raw`\\server\share\ext`, "ext"]) {
+      expect(() => requireAbsolute(p, "sourcePath", "win32")).toThrow(/on a drive/);
     }
+    expect(() => requireAbsolute(String.raw`C:\ext`, "sourcePath", "win32")).not.toThrow();
+    expect(() => requireAbsolute("d:/ext", "sourcePath", "win32")).not.toThrow();
+  });
+
+  test("on POSIX rules, a rooted path is absolute and a Windows drive path is not", () => {
+    expect(() => requireAbsolute("/ext", "sourcePath", "linux")).not.toThrow();
+    expect(() => requireAbsolute(String.raw`C:\ext`, "sourcePath", "linux")).toThrow(
+      /must be an absolute path$/,
+    );
+  });
+
+  test("a source that cannot be resolved for another reason is refused with that reason", () => {
+    const root = tempDir("nimbus-isp-long-");
+    const tooLong = join(root, "x".repeat(300));
+    expect(rpcCodeOf(() => checkedInstallSource(tooLong, join(root, "extensions")))).toBe(-32602);
+  });
+
+  test("an extensions directory that cannot be read (not just missing) fails the install", () => {
+    const root = tempDir("nimbus-isp-extfile-");
+    mkdirSync(join(root, "src"));
+    writeFileSync(join(root, "file"), "x");
+    const extDir = join(root, "file", "extensions");
+    let code: unknown;
+    try {
+      realpathSync(extDir);
+    } catch (e) {
+      code = (e as { code?: unknown }).code;
+    }
+    const expected = code === "ENOENT" ? undefined : -32603;
+    expect(rpcCodeOf(() => checkedInstallSource(join(root, "src"), extDir))).toBe(expected);
   });
 
   test("names a missing source as not found", () => {
@@ -152,6 +182,13 @@ describe("isWithin", () => {
     expect(isWithin(base, join(base, "..x"))).toBe(true);
     expect(isWithin(base, join(base, ".."))).toBe(false);
     expect(isWithin(base, `${base}-dev`)).toBe(false);
+  });
+
+  test("folds case on Windows only", () => {
+    expect(isWithin(String.raw`C:\Nimbus\Ext`, String.raw`c:\nimbus\ext\a`, "win32")).toBe(true);
+    expect(isWithin(String.raw`C:\Nimbus\Ext`, String.raw`D:\nimbus\ext`, "win32")).toBe(false);
+    expect(isWithin("/Nimbus/Ext", "/nimbus/ext/a", "linux")).toBe(false);
+    expect(isWithin("/Nimbus/Ext", "/Nimbus/Ext", "linux")).toBe(true);
   });
 });
 

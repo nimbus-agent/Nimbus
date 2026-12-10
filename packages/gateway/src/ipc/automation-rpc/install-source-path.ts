@@ -11,50 +11,58 @@
  */
 
 import { realpathSync } from "node:fs";
-import { isAbsolute, relative, sep } from "node:path";
+import { posix, win32 } from "node:path";
 import { AutomationRpcError } from "./shared.ts";
 
 const WINDOWS_DRIVE_ROOT = /^[A-Za-z]:[\\/]/;
 
-function requireAbsolute(path: string, label: string): void {
-  const absolute = process.platform === "win32" ? WINDOWS_DRIVE_ROOT.test(path) : isAbsolute(path);
+/** Refuses a path that is not absolute (on Windows: not on a drive). `platform` is for tests. */
+export function requireAbsolute(
+  path: string,
+  label: string,
+  platform: NodeJS.Platform = process.platform,
+): void {
+  const windows = platform === "win32";
+  const absolute = windows ? WINDOWS_DRIVE_ROOT.test(path) : posix.isAbsolute(path);
   if (!absolute) {
     throw new AutomationRpcError(
       -32602,
-      process.platform === "win32"
+      windows
         ? `${label} must be an absolute path on a drive (C:\\...)`
         : `${label} must be an absolute path`,
     );
   }
 }
 
-function errorCode(e: unknown): string | undefined {
-  return typeof e === "object" && e !== null && "code" in e && typeof e.code === "string"
-    ? e.code
-    : undefined;
+/** `realpathSync` throws only Node's system errors, each an `Error` with a `code`. */
+function systemError(e: unknown): NodeJS.ErrnoException {
+  return e as NodeJS.ErrnoException;
 }
 
 function realPathOf(path: string, label: string): string {
   try {
     return realpathSync(path);
   } catch (e) {
-    const code = errorCode(e);
-    if (code === "ENOENT" || code === "ENOTDIR") {
+    const err = systemError(e);
+    if (err.code === "ENOENT" || err.code === "ENOTDIR") {
       throw new AutomationRpcError(-32602, `${label} not found: ${path}`);
     }
-    throw new AutomationRpcError(
-      -32602,
-      `${label} cannot be read: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    throw new AutomationRpcError(-32602, `${label} cannot be read: ${err.message}`);
   }
 }
 
 /** Whether `inner` is `outer` or lies under it (case-insensitively on Windows). */
-export function isWithin(outer: string, inner: string): boolean {
-  const fold = (p: string) => (process.platform === "win32" ? p.toLowerCase() : p);
-  const rel = relative(fold(outer), fold(inner));
+export function isWithin(
+  outer: string,
+  inner: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const windows = platform === "win32";
+  const p = windows ? win32 : posix;
+  const fold = (x: string) => (windows ? x.toLowerCase() : x);
+  const rel = p.relative(fold(outer), fold(inner));
   if (rel === "") return true;
-  return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+  return rel !== ".." && !rel.startsWith(`..${p.sep}`) && !p.isAbsolute(rel);
 }
 
 /** The extensions directory's real path, or `undefined` before the first install creates it. */
@@ -62,11 +70,9 @@ function realExtensionsDir(dir: string): string | undefined {
   try {
     return realpathSync(dir);
   } catch (e) {
-    if (errorCode(e) === "ENOENT") return undefined;
-    throw new AutomationRpcError(
-      -32603,
-      `the extensions directory cannot be read: ${e instanceof Error ? e.message : String(e)}`,
-    );
+    const err = systemError(e);
+    if (err.code === "ENOENT") return undefined;
+    throw new AutomationRpcError(-32603, `the extensions directory cannot be read: ${err.message}`);
   }
 }
 
