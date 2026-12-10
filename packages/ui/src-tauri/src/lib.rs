@@ -6,6 +6,9 @@ mod bridge_notifications;
 mod bridge_proof;
 mod cli_link;
 mod cli_link_exec;
+mod desktop_rollback;
+mod desktop_rollback_db;
+mod desktop_rollback_run;
 mod desktop_update;
 mod desktop_update_run;
 mod first_launch;
@@ -53,6 +56,7 @@ pub fn run() {
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
         .manage(desktop_update_run::DesktopUpdate::default())
+        .manage(desktop_rollback_run::DesktopRollback::default())
         .invoke_handler(tauri::generate_handler![
             gateway_bridge::rpc_call,
             supervisor_run::supervisor_start,
@@ -65,6 +69,9 @@ pub fn run() {
             desktop_update_run::desktop_update_status,
             desktop_update_run::desktop_update_check,
             desktop_update_run::desktop_update_install,
+            desktop_rollback_run::desktop_rollback_prepare,
+            desktop_rollback_run::desktop_rollback_confirm,
+            desktop_rollback_run::desktop_rollback_cancel,
             autostart::autostart_get,
             autostart::autostart_set,
         ])
@@ -140,6 +147,9 @@ pub fn run() {
                 if login_item {
                     autostart::first_run(&handle);
                 }
+                // Phase 9 slice 4c-2b: finish or undo a rollback before any gateway starts, so the
+                // gateway never opens an index that is about to move.
+                desktop_rollback_run::recover_at_startup(&handle);
                 supervisor_run::boot(&handle);
                 desktop_update_run::spawn_background_check(&handle);
                 connect_and_run(handle, bridge_for_task).await;

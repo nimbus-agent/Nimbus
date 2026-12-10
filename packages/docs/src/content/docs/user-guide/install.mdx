@@ -66,6 +66,15 @@ checked against the app's own signing key before anything is replaced. The
 `.deb` and `.rpm` update through apt and dnf instead, which check the
 repository's GPG-signed metadata, not the app's key.
 
+**Rolling back.** After an update, Settings → Updates can go back to the
+version it replaced: **Roll back to N** downloads and checks that release
+first, then says what happens to your index before you confirm. If the update
+changed the index, it goes back to the copy saved just before, so anything
+indexed since then is indexed again; the newer index stays in a `rollback-…`
+folder in the Nimbus data folder until you delete it. On Windows this works
+back to 12.5.0. With the `.deb` or `.rpm`, use apt
+(`sudo apt install nimbus=<version>`) or dnf (`sudo dnf downgrade nimbus`).
+
 **Verifying the download.** `SHA256SUMS-desktop` lists every desktop file, and
 `SHA256SUMS-desktop.asc` is its GPG signature by the same release key as the
 headless files ([Verify your download](/user-guide/verify-your-download/)). The

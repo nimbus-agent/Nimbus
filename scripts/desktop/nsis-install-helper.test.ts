@@ -198,7 +198,7 @@ ConvertTo-Json -Compress -InputObject (@(Get-NimbusPreInstallPlan -State $s) -jo
 describe("nimbus-install-helper.ps1 source rules", () => {
   test("helper exists with the phase entry point", () => {
     expect(src).toMatch(
-      /param\(\s*\[ValidateSet\("PreInstall",\s*"PostInstall",\s*"PreUninstall"\)\]\[string\]\$Phase,\s*\[string\]\$InstallerVersion,\s*\[string\]\$InstDir,\s*\[switch\]\$Update\s*\)/,
+      /param\(\s*\[ValidateSet\("PreInstall",\s*"PostInstall",\s*"PreUninstall"\)\]\[string\]\$Phase,\s*\[string\]\$InstallerVersion,\s*\[string\]\$InstDir,\s*\[switch\]\$Update,\s*\[switch\]\$Rollback\s*\)/,
     );
     expect(src).toContain("if ($MyInvocation.InvocationName -ne '.')");
     expect(src).toContain("{7E9F3C2A-1B4D-4E6F-9A8C-2D5E1F0B3C7A}");
