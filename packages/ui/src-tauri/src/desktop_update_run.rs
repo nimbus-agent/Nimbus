@@ -186,15 +186,17 @@ async fn check_now(app: &AppHandle) -> Result<Option<Update>, String> {
 ///
 /// The pending lock is held until the tray and the event are published: the background check, the
 /// panel's check and a requested check (slice 4c-1) can overlap, and publishing outside the lock
-/// could leave the tray offering one version while Settings offers another.
+/// could leave the tray offering one version while Settings offers another. The install flag is
+/// read under the same lock, and the install sets it under that lock too, so a check that ends as
+/// an install starts can never withdraw the offer the install took.
 fn record_check(app: &AppHandle, state: &DesktopUpdate, found: Option<Update>) {
-    if state.installing.load(Ordering::SeqCst) {
-        return;
-    }
     let version = found.as_ref().map(|u| u.version.clone());
     let Ok(mut pending) = state.pending.lock() else {
         return;
     };
+    if state.installing.load(Ordering::SeqCst) {
+        return;
+    }
     let before = pending.as_ref().map(|u| u.version.clone());
     *pending = found;
     crate::tray::set_available_update(app, version.clone());
@@ -233,21 +235,29 @@ pub async fn desktop_update_install(
     app: AppHandle,
     state: State<'_, DesktopUpdate>,
 ) -> Result<(), String> {
-    let pending = state.pending.lock().ok().and_then(|p| p.clone());
-    install_guard(
-        &channel(&app),
-        pending.is_some(),
-        state.installing.load(Ordering::SeqCst),
-    )
-    .map_err(|r| r.message())?;
-    if state
-        .installing
-        .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-        .is_err()
-    {
-        return Err("an update is already being installed".into());
-    }
-    let guard = InstallingGuard(&state.installing);
+    // The offer is taken and the install flag set under the pending lock, the lock a check
+    // publishes its result under: a check cannot withdraw the offer between the two.
+    let (guard, pending) = {
+        let held = state
+            .pending
+            .lock()
+            .map_err(|_| "the update state is unavailable".to_string())?;
+        let pending = held.clone();
+        install_guard(
+            &channel(&app),
+            pending.is_some(),
+            state.installing.load(Ordering::SeqCst),
+        )
+        .map_err(|r| r.message())?;
+        if state
+            .installing
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return Err("an update is already being installed".into());
+        }
+        (InstallingGuard(&state.installing), pending)
+    };
     let Some(mut update) = pending else {
         return Err("no update is waiting".into());
     };
