@@ -91,7 +91,15 @@ const CHANNEL_KEYS = [
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PERIOD_RE = /^(?:week|month|(\d{1,3})d)$/;
 const SLACK_CHANNEL_RE = /^[CDG][A-Z0-9]{2,31}$/;
-const ADDRESS_RE = /^[^\s@<>"',;:]+@[^\s@<>"',;:]+\.[^\s@<>"',;:]+$/;
+// One `local@domain` shape; the domain must hold a dot with a character on each side (checked in `isAddress`,
+// not in the expression, so no two adjacent runs overlap and the match stays linear).
+const ADDRESS_RE = /^[^\s@<>"',;:]+@[^\s@<>"',;:]+$/;
+const isAddress = (a: string): boolean =>
+  ADDRESS_RE.test(a) &&
+  a
+    .slice(a.indexOf("@") + 1)
+    .slice(1, -1)
+    .includes(".");
 const TEMPLATE_FILE_RE = /^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$/;
 
 /** A `template_file` value: a plain file name (no path, no `..`, not hidden), read from `cost-templates/`. */
@@ -215,7 +223,7 @@ function readAddresses(v: unknown, what: string): readonly string[] {
     );
   }
   for (const a of list) {
-    if (typeof a !== "string" || a.length > 254 || !ADDRESS_RE.test(a)) {
+    if (typeof a !== "string" || a.length > 254 || !isAddress(a)) {
       throw new CostReportConfigError(`${what}: to holds something that is not an email address`);
     }
   }
