@@ -18,6 +18,13 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: test coverage for refusal and edge branches in ten gateway modules and three CLI commands (tests only; no schema, IPC or behaviour change).**
+  What changed: new tests cover these paths.
+  - Gateway: the agent-door proof's undecodable and truncated rows, the registry install's missing-publisher and tampered-tree refusals, BigQuery's 429, quota and poll-cap paths, the flags RPC error remap, the incident brief's lanes, the status-page link and size gaps, and `nimbus bench --reference` without confirmation.
+  - CLI: `nimbus extension publish` failure paths (clone, commit, PR and fork), `nimbus incident update`'s gateway options, and `nimbus approve` edge cases.
+  - The one production edit exports `updateGatewayOptions` so a test can call it.
+  Who must act: nobody.
+  Stated bounds: `net-forward-host.ts`'s per-OS forwarder bodies and `iac-runner.ts`'s kube-run paths are still uncovered; the gateway-connected entry points of `approve` and `incident update` need an IPC injection seam first.
 - **2026-12-11: documentation refresh for Phase 8.5's close and Phase 9's progress (docs and skills only; no code change).**
   What changed: the roadmap's status table, build-order table, current build position and Phase 8.5 status line record Phase 8.5 as ✅ complete (2026-12-06) and Phase 9 as in progress (they still said "In progress" and "Planned"); `README.md`'s phase table and How It Works diagram match (the desktop app is a released, experimental client, and a secret crosses IPC only on a proven local connection, I62); `CLAUDE.md` and `GEMINI.md` carry the same status. `architecture.md` gains the slice 5a backup-import picker, the slice 5c-2 paint markers, slice 7a's macOS signing and the two 2026-12-11 smoke-pass fixes (the late-window connection state and the dashboard's metric names), and its signing footnote and desktop release-flow text no longer say nothing is signed or published. `cli-reference.md`'s `nimbus bench` explains the desktop surfaces S3 and S5 (`NIMBUS_BENCH_DESKTOP_APP`). Skills: `nimbus-file-map` gains a Desktop shell and distribution section and drops the removed `updater.rollback`; `nimbus-commands` gains `desktop:stage`, the desktop workflows, `nimbus desktop` and the macOS signing helpers; `nimbus-architecture` records the shell's place and the current phase. The desktop cask and winget lines in `README.md`, `install.md` and the roadmap now say they start with the first release after v12.6.0: slice 7c-1 publishes only after a latest release, so `nimbus-agent/homebrew-tap` has no `Casks/` folder yet and no winget submission exists.
   Who must act: nobody.
