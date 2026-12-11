@@ -9,6 +9,7 @@
   stdenvNoCC,
   fetchurl,
   makeWrapper,
+  libsecret,
 }:
 let
   release = lib.importJSON ./release.json;
@@ -16,6 +17,7 @@ let
   asset =
     release.assets.${system} or (throw "nimbus: no published build for ${system}");
   isLinux = stdenvNoCC.hostPlatform.isLinux;
+  secretToolPath = lib.optionalString isLinux "--prefix PATH : ${lib.makeBinPath [ libsecret ]}";
 in
 stdenvNoCC.mkDerivation {
   pname = "nimbus";
@@ -51,9 +53,11 @@ stdenvNoCC.mkDerivation {
         ''
     }
     # The gateway resolves vec0, the SQLite library and the sandbox helper beside itself, so the
-    # binaries stay together in libexec and bin/ holds wrappers that exec them there.
-    makeWrapper $out/libexec/nimbus/nimbus $out/bin/nimbus
-    makeWrapper $out/libexec/nimbus/nimbus-gateway $out/bin/nimbus-gateway
+    # binaries stay together in libexec and bin/ holds wrappers that exec them there. On Linux the
+    # Vault runs `secret-tool` (libsecret); both wrappers put nixpkgs' copy on PATH, and the CLI's
+    # covers the gateway it spawns from libexec. The user's Secret Service (a keyring) still runs it.
+    makeWrapper $out/libexec/nimbus/nimbus $out/bin/nimbus ${secretToolPath}
+    makeWrapper $out/libexec/nimbus/nimbus-gateway $out/bin/nimbus-gateway ${secretToolPath}
     runHook postInstall
   '';
 

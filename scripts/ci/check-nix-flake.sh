@@ -28,6 +28,26 @@ for got in "$(./result/bin/nimbus --version)" "$(nix run .#nimbus --no-update-lo
 done
 unset NIX_CONFIG
 
+# Linux: the gateway's Vault needs a D-Bus session and an unlocked Secret Service keyring, as a
+# desktop user has (install-smoke.yml builds the same). The host's own `secret-tool` is NOT
+# installed: the gateway must find the copy the flake's wrappers put on PATH.
+if [[ "$(uname -s)" == Linux ]]; then
+  if command -v secret-tool >/dev/null; then
+    echo "::error::secret-tool is already on this runner, so the check cannot show the flake supplies it" >&2
+    exit 1
+  fi
+  sudo apt-get update -qq
+  sudo apt-get install -y -qq --no-install-recommends gnome-keyring dbus-x11
+  eval "$(dbus-launch --sh-syntax)"
+  export DBUS_SESSION_BUS_ADDRESS
+  mkdir -p "$HOME/.local/share/keyrings"
+  printf '%s\n' '[keyring]' 'display-name=login' 'ctime=0' 'mtime=0' 'lock-on-idle=false' \
+    'lock-after=false' >"$HOME/.local/share/keyrings/login.keyring"
+  printf 'login' >"$HOME/.local/share/keyrings/default"
+  eval "$(printf '' | gnome-keyring-daemon --unlock --components=secrets --daemonize)"
+  export GNOME_KEYRING_CONTROL
+fi
+
 # `nimbus status` exits 0 with no gateway at all; only `--json`'s `running` says it answered.
 ok=no
 if ./result/bin/nimbus start --no-wizard; then

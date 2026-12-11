@@ -126,6 +126,19 @@ describe("scripts/ci/check-nix-flake.sh", () => {
     ]);
   });
 
+  test("on Linux the gateway runs against a keyring, with the flake's secret-tool, not the host's", () => {
+    expect(script).toContain("gnome-keyring-daemon --unlock --components=secrets");
+    expect(script).toContain("secret-tool is already on this runner");
+    expect(script).not.toMatch(/apt-get install[^\n]*libsecret-tools/);
+    const pkg = readFileSync(join(REPO_ROOT, "nix", "package.nix"), "utf8");
+    expect(pkg).toContain('"--prefix PATH : ${lib.makeBinPath [ libsecret ]}"');
+    expect(
+      pkg.match(
+        /makeWrapper \$out\/libexec\/nimbus\/[\w-]+ \$out\/bin\/[\w-]+ \$\{secretToolPath\}/g,
+      ),
+    ).toHaveLength(2);
+  });
+
   test("a gateway that never answers fails the check", () => {
     // `nimbus status` exits 0 with no gateway at all, so only `--json`'s `running` counts, and a
     // failed `nimbus start` is never swallowed.

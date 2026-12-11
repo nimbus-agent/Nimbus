@@ -41,6 +41,9 @@ it has checked the release's GPG-signed `SHA256SUMS` and built and run the flake
 - On Linux, install your distribution's `bubblewrap` package, as for the Homebrew formula: the gateway
   uses `/usr/bin/bwrap`, never one from the Nix store. On Ubuntu 23.10 and later it also needs the
   AppArmor profile `nimbus doctor` describes.
+- On Linux the flake brings `secret-tool` (nixpkgs' libsecret) for the Vault, but the keyring that
+  answers it is your desktop's Secret Service (GNOME Keyring, KWallet). On a headless machine, start
+  Nimbus inside a D-Bus session with an unlocked keyring, as `nimbus start` explains when there is none.
 - Update with `nix profile upgrade nimbus` (`nimbus update` says so on a store path), then restart the
   gateway.
 - `github:nimbus-agent/Nimbus#nimbus` follows `main`. A release tag's own tree still names the release
