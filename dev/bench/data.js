@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796996534016,
+  "lastUpdate": 1796998393723,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d182c3bc5bee42b75e1d2db8d9bf9e61609f0d24",
-          "message": "chore: release main (#1746)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.3.0</summary>\n\n##\n[10.3.0](https://github.com/nimbus-agent/Nimbus/compare/v10.2.0...v10.3.0)\n(2026-10-23)\n\n\n### Features\n\n* **extensions:** publish extensions to a GitHub-hosted registry (Phase\n9.5 project 2)\n([#1745](https://github.com/nimbus-agent/Nimbus/issues/1745))\n([e6648b4](https://github.com/nimbus-agent/Nimbus/commit/e6648b4311d6f0e093da379dd0f2009c523786f1))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-23T18:21:52+03:00",
-          "tree_id": "ab29475d4842064afd46b15a30a05f73573b6d1a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d182c3bc5bee42b75e1d2db8d9bf9e61609f0d24"
-        },
-        "date": 1792769889109,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 289.0838007999999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 286.3804886499944,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.21769850000237,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c780d6d71bfae7015c908e2b8e300ba3e808a92a",
+          "message": "test: cover refusal and edge branches in ten gateway modules and three CLI commands (#2388)\n\nTests only: refusal and edge branches in ten gateway modules and three\nCLI commands. There are no coverage exclusions. The one production edit\nexports `updateGatewayOptions` from\n`cli/src/commands/incident-update.ts`, so a test can call it.\n\n**Gateway** (7 new test files, each beside its source):\n\n| File | Sonar before (uncovered lines / conditions) | After (local\nlcov) |\n|---|---|---|\n| `statuspage/statuspage-model.ts` | 3 / 23 | lines 159/159, branches\n119/137 |\n| `connectors/_lib/bq-query.ts` | 1 / 22 | lines 128/128, branches\n134/143 |\n| `agents/_lib/incident-render.ts` | 2 / 31 | lines 152/156, branches\n168/183 |\n| `audit/agent-door-proof.ts` | 4 / 37 | lines 367/369, branches 350/382\n|\n| `ipc/server/dispatchers/ops-rpcs.ts` | 20 / 19 | lines 128/141,\nbranches 134/145 |\n| `perf/bench-cli.ts` | 17 / 9 | lines 91/107, branches 96/105 |\n| `extensions/registry/install-from-registry.ts` | 12 / 29 | lines\n158/168, branches 152/183 |\n| `platform/assemble/scheduler-mesh.ts` | 14 / 6 | lines 91/105,\nbranches 38/44 |\n\nThe security-relevant cases assert the exact refusal:\n- the registry install refuses a manifest with no publisher\n(`ERR_REGISTRY_MANIFEST_MISMATCH`, nothing installed);\n- it refuses a tampered staged tree (`ERR_REGISTRY_HASH_MISMATCH`, no\nrow and no source left behind);\n- the agent-door proof classifies undecodable and truncated rows as\n`other` / unreadable.\n\n**CLI** (3 new test files):\n\n| File | Uncovered before → after |\n|---|---|\n| `extension-publish.ts` | 15 lines / 20 branches → 2 / 4 |\n| `incident-update.ts` | 14 lines / 11 branches → 5 / 3 |\n| `approve.ts` | 10 lines / 25 branches → 7 / 19 |\n\nThe `extension publish` failure tests use real git with a local bare\nrepo and a faked `gh`, in temp dirs; git identity goes through\nper-command `-c` flags. No network is used, and no real git config or\nhome directory is touched.\n\n**Mutation checks:** each new test was proven able to fail by\ntemporarily breaking the code it covers (8 mutations in the CLI, 10 in\nthe gateway), and each source file was restored afterwards.\n\n**Not covered yet:**\n- `platform/sandbox/net-forward-host.ts`'s per-OS forwarder bodies;\n- `connectors/lazy-mesh/iac-runner.ts`'s kube-run paths;\n- the gateway-connected entry points of `approve` and `incident update`,\nwhich need an IPC injection seam.\n\n**Docs:** a dated `docs/CHANGELOG.md` entry. No phase, invariant,\nschema, IPC or CLI-surface change.\n\n**Verified:** `preflight:fast` passed, and the new tests pass (60\ngateway plus 23 CLI).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T14:05:24Z",
+          "tree_id": "37a920613d5a15dd77afa49045aebb2374c4067e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c780d6d71bfae7015c908e2b8e300ba3e808a92a"
+        },
+        "date": 1796998389332,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.91272154999933,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 181.22092394999345,
             "unit": "ms"
           }
         ]
