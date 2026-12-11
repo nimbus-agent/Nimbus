@@ -1,5 +1,5 @@
 import { isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
-import { getCliPlatformPaths } from "../paths.ts";
+import { type CliPlatformPaths, getCliPlatformPaths } from "../paths.ts";
 import type { InstallShape } from "../update/install-shape.ts";
 import { RELEASE_BASE } from "../update/release-download.ts";
 import {
@@ -21,16 +21,30 @@ export interface ScriptUpdateWiring {
   readonly write: (text: string) => void;
 }
 
-const production: ScriptUpdateWiring = {
-  recordedPid: async () => (await readGatewayState(getCliPlatformPaths()))?.pid,
-  identify: identifyRecordedGateway,
-  stop: async () => {
-    await runStop([]);
-  },
-  isAlive: isProcessAlive,
-  update: runScriptUpdate,
-  write: (text) => process.stdout.write(text),
-};
+/** Where the production wiring reaches; a test points it at a temp dir and fakes. */
+export interface ProductionReach {
+  readonly paths: () => CliPlatformPaths;
+  readonly stopCli: (args: string[]) => Promise<void>;
+  readonly out: { write(text: string): unknown };
+}
+
+/** The production wiring. `paths` stays lazy: resolving it can refuse (a bad demo root). */
+export function productionWiring(
+  reach: ProductionReach = { paths: getCliPlatformPaths, stopCli: runStop, out: process.stdout },
+): ScriptUpdateWiring {
+  return {
+    recordedPid: async () => (await readGatewayState(reach.paths()))?.pid,
+    identify: identifyRecordedGateway,
+    stop: async () => {
+      await reach.stopCli([]);
+    },
+    isAlive: isProcessAlive,
+    update: runScriptUpdate,
+    write: (text) => {
+      reach.out.write(text);
+    },
+  };
+}
 
 /**
  * The gateway as the update sees it. Only a pid that IS the gateway counts: a stale gateway.json
@@ -64,7 +78,7 @@ export async function runScriptUpdateCommand(
   readLine: () => Promise<string>,
   wiring: Partial<ScriptUpdateWiring> = {},
 ): Promise<number> {
-  const w: ScriptUpdateWiring = { ...production, ...wiring };
+  const w: ScriptUpdateWiring = { ...productionWiring(), ...wiring };
   try {
     return await w.update({
       shape,

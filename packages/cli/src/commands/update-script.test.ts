@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { NIMBUS_VERSION } from "../version.ts";
 import { runUpdate } from "./update.ts";
-import { runScriptUpdateCommand } from "./update-script.ts";
+import { productionWiring, runScriptUpdateCommand } from "./update-script.ts";
 
 describe("runUpdate on the install script's own directory (Phase 9 slice 7b)", () => {
   const scriptShape = {
@@ -155,5 +158,81 @@ describe("runScriptUpdateCommand wiring", () => {
       console.error = orig;
     }
     expect(errors).toEqual(["nimbus update: offline"]);
+  });
+});
+
+describe("the production wiring, pointed at a temp dir", () => {
+  function paths(dataDir: string) {
+    return {
+      configDir: dataDir,
+      dataDir,
+      logDir: dataDir,
+      socketPath: join(dataDir, "s.sock"),
+      extensionsDir: dataDir,
+      tempDir: dataDir,
+      sandboxDir: dataDir,
+    };
+  }
+
+  it("reads the recorded pid, stops through the CLI's stop, and writes the prompt", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "nimbus-update-wiring-"));
+    try {
+      const stops: string[][] = [];
+      const written: string[] = [];
+      const w = productionWiring({
+        paths: () => paths(dir),
+        stopCli: async (args) => {
+          stops.push(args);
+        },
+        out: { write: (t: string) => written.push(t) },
+      });
+      expect(await w.recordedPid()).toBeUndefined();
+      writeFileSync(join(dir, "gateway.json"), JSON.stringify({ pid: 4321, socketPath: "x" }));
+      expect(await w.recordedPid()).toBe(4321);
+      await w.stop();
+      expect(stops).toEqual([[]]);
+      w.write("Install it now? [y/N] ");
+      expect(written).toEqual(["Install it now? [y/N] "]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("hands runScriptUpdate a fetch that reaches the network and a log that prints", async () => {
+    const server = Bun.serve({ port: 0, fetch: () => new Response("ok") });
+    const logs: string[] = [];
+    const orig = console.log;
+    console.log = (m?: unknown) => {
+      logs.push(String(m));
+    };
+    try {
+      let body = "";
+      const code = await runScriptUpdateCommand(
+        {
+          platform: "linux",
+          execPath: "/home/u/.local/bin/nimbus",
+          appImage: undefined,
+          home: "/home/u",
+          localAppData: undefined,
+        },
+        true,
+        async () => "",
+        {
+          recordedPid: async () => undefined,
+          identify: async () => ({ kind: "dead" }),
+          update: async (deps) => {
+            deps.log("checking");
+            body = await (await deps.source.fetch(`http://127.0.0.1:${server.port}/x`)).text();
+            return 0;
+          },
+        },
+      );
+      expect(code).toBe(0);
+      expect(body).toBe("ok");
+      expect(logs).toEqual(["checking"]);
+    } finally {
+      console.log = orig;
+      server.stop(true);
+    }
   });
 });
