@@ -87,63 +87,103 @@ export function queryBody(month: string, lastDay: string): unknown {
   };
 }
 
+/** The one POST of a query; a refused redirect is a gap and any other failure to send is a retry. */
+async function sendQuery(
+  fetchFn: AzureFetch,
+  url: string,
+  bearer: string,
+  body: unknown,
+): Promise<{ readonly res: Response } | { readonly reply: QueryReply }> {
+  try {
+    const res = await fetchFn(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(AZURE_QUERY_TIMEOUT_MS),
+    });
+    return { res };
+  } catch (e) {
+    return {
+      reply:
+        e instanceof RedirectRefusedError
+          ? { kind: "gap", reason: AZURE_QUERY_GAPS.redirect }
+          : { kind: "retry" },
+    };
+  }
+}
+
+const dropBody = async (res: Response): Promise<void> => {
+  await res.body?.cancel().catch(() => undefined);
+};
+
+/** The seconds a 429 asks to wait; a missing or unusable header is taken as the default. */
+function retryAfterSeconds(res: Response): number {
+  const given = Number.parseInt(res.headers.get(AZURE_QUERY_RETRY_HEADER) ?? "", 10);
+  return Number.isFinite(given) && given > 0 ? given : AZURE_QUERY_DEFAULT_RETRY_SECONDS;
+}
+
+/** After a 429: true when the request should be repeated (the one wait of the run was slept), else a retry. */
+async function waitOnThrottle(
+  res: Response,
+  state: { waited: boolean; throttled: boolean },
+  sleep: (ms: number) => Promise<void>,
+): Promise<boolean> {
+  await dropBody(res);
+  state.throttled = true;
+  const seconds = retryAfterSeconds(res);
+  // A long back-off is not slept through (it would stall the whole sync): the next run asks again.
+  if (state.waited || seconds > AZURE_QUERY_MAX_WAIT_SECONDS) return false;
+  state.waited = true;
+  await sleep(seconds * 1000); // NOSONAR S9382: the one wait of the run
+  return true;
+}
+
+type QueryDeps = {
+  readonly ctx: SyncContext;
+  readonly tokens: AzureTokenSource;
+  readonly fetchFn: AzureFetch;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly state: { waited: boolean; throttled: boolean };
+};
+
+async function postQuery(d: QueryDeps, url: string, body: unknown): Promise<QueryReply> {
+  let refreshed = false;
+  let token = await d.tokens.get(AZURE_MANAGEMENT_SCOPE);
+  // At most: the first send, one repeat after a new token (401), one repeat after the one wait (429).
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (token.kind !== "token") return token;
+    await d.ctx.rateLimiter.acquire("azure"); // NOSONAR S9382: one request at a time
+    const sent = await sendQuery(d.fetchFn, url, token.token, body); // NOSONAR S9382: one request at a time
+    if ("reply" in sent) return sent.reply;
+    const res = sent.res;
+    if (res.status === 401 && !refreshed) {
+      // The token expired mid-run: drop it once and send the request again.
+      await dropBody(res);
+      refreshed = true;
+      token = await d.tokens.refresh(AZURE_MANAGEMENT_SCOPE); // NOSONAR S9382
+      continue;
+    }
+    if (res.status !== 429) return replyOf(res);
+    if (!(await waitOnThrottle(res, d.state, d.sleep))) return { kind: "retry" }; // NOSONAR S9382
+  }
+  return { kind: "retry" };
+}
+
 export function azureQueryClient(
   ctx: SyncContext,
   tokens: AzureTokenSource,
   fetchFn: AzureFetch,
   sleep: (ms: number) => Promise<void> = (ms) => Bun.sleep(ms),
 ): AzureQueryClient {
-  let waited = false;
-  let throttled = false;
+  const state = { waited: false, throttled: false };
+  const deps: QueryDeps = { ctx, tokens, fetchFn, sleep, state };
   return {
-    throttled: () => throttled,
-    async post(url, body) {
-      let refreshed = false;
-      let token = await tokens.get(AZURE_MANAGEMENT_SCOPE);
-      // At most: the first send, one repeat after a new token (401), one repeat after the one wait (429).
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (token.kind !== "token") return token;
-        await ctx.rateLimiter.acquire("azure"); // NOSONAR S9382: one request at a time
-        let res: Response;
-        try {
-          res = await fetchFn(url, {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token.token}`,
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify(body),
-            signal: AbortSignal.timeout(AZURE_QUERY_TIMEOUT_MS),
-          }); // NOSONAR S9382: one request at a time
-        } catch (e) {
-          return e instanceof RedirectRefusedError
-            ? { kind: "gap", reason: AZURE_QUERY_GAPS.redirect }
-            : { kind: "retry" };
-        }
-        if (res.status === 401 && !refreshed) {
-          // The token expired mid-run: drop it once and send the request again.
-          await res.body?.cancel().catch(() => undefined);
-          refreshed = true;
-          token = await tokens.refresh(AZURE_MANAGEMENT_SCOPE); // NOSONAR S9382
-          continue;
-        }
-        if (res.status === 429) {
-          await res.body?.cancel().catch(() => undefined);
-          throttled = true;
-          const given = Number.parseInt(res.headers.get(AZURE_QUERY_RETRY_HEADER) ?? "", 10);
-          const seconds =
-            Number.isFinite(given) && given > 0 ? given : AZURE_QUERY_DEFAULT_RETRY_SECONDS;
-          // A long back-off is not slept through (it would stall the whole sync): the next run asks again.
-          if (waited || seconds > AZURE_QUERY_MAX_WAIT_SECONDS) return { kind: "retry" };
-          waited = true;
-          await sleep(seconds * 1000); // NOSONAR S9382: the one wait of the run
-          continue;
-        }
-        return replyOf(res);
-      }
-      return { kind: "retry" };
-    },
+    throttled: () => state.throttled,
+    post: (url, body) => postQuery(deps, url, body),
   };
 }
 

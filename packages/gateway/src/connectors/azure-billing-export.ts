@@ -102,6 +102,75 @@ export function parseBlobList(xml: string): { blobs: BlobRef[]; next: string | n
 
 const encodeBlobPath = (name: string): string => name.split("/").map(encodeURIComponent).join("/");
 
+type BlobSend = { res: Response } | Exclude<AzureTokenResult, { kind: "token" }>;
+
+function penaliseRetryAfter(ctx: SyncContext, res: Response): void {
+  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
+  ctx.rateLimiter.penalise("azure", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
+}
+
+const dropBody = async (res: Response): Promise<void> => {
+  await res.body?.cancel().catch(() => undefined);
+};
+
+/**
+ * One authorised GET. A 401 (the token expired mid-run) drops the cached token, fetches a new one and sends the
+ * request once more. A thrown fetch propagates to the caller.
+ */
+async function sendBlobGet(
+  ctx: SyncContext,
+  tokens: AzureTokenSource,
+  fetchFn: AzureFetch,
+  url: string,
+): Promise<BlobSend> {
+  let t = await tokens.get(AZURE_STORAGE_SCOPE);
+  for (let attempt = 0; ; attempt++) {
+    if (t.kind !== "token") return t;
+    await ctx.rateLimiter.acquire("azure"); // NOSONAR S9382: one request at a time
+    const res = await fetchFn(url, {
+      headers: { Authorization: `Bearer ${t.token}`, "x-ms-version": AZURE_BLOB_API_VERSION },
+      signal: AbortSignal.timeout(AZURE_BLOB_TIMEOUT_MS),
+    }); // NOSONAR S9382
+    if (res.status !== 401 || attempt > 0) return { res };
+    await dropBody(res); // NOSONAR S9382
+    t = await tokens.refresh(AZURE_STORAGE_SCOPE); // NOSONAR S9382
+  }
+}
+
+/** A List Blobs answer as a reply: a refused status is a gap, a transient one a retry, a 200 is parsed. */
+async function listReplyOf(
+  ctx: SyncContext,
+  res: Response,
+  account: string,
+  container: string,
+): Promise<BlobListReply> {
+  if (res.status === 429) penaliseRetryAfter(ctx, res);
+  if (res.status === 401 || res.status === 403) {
+    await dropBody(res);
+    return { kind: "gap", reason: AZURE_COST_GAPS.access };
+  }
+  if (res.status === 404) {
+    await dropBody(res);
+    return { kind: "gap", reason: AZURE_COST_GAPS.notFound(account, container) };
+  }
+  if (!res.ok) {
+    await dropBody(res);
+    // 429 and 5xx are transient; any other status is a request Azure will keep refusing.
+    return res.status === 429 || res.status >= 500
+      ? { kind: "retry" }
+      : { kind: "gap", reason: AZURE_COST_GAPS.list };
+  }
+  try {
+    // The XML is read as bytes and decoded once; a listing holds names only.
+    const parsed = parseBlobList(new TextDecoder().decode(await res.arrayBuffer()));
+    return parsed === null
+      ? { kind: "gap", reason: AZURE_COST_GAPS.list }
+      : { kind: "page", ...parsed };
+  } catch {
+    return { kind: "retry" };
+  }
+}
+
 export function azureBlobClient(
   ctx: SyncContext,
   account: string,
@@ -110,33 +179,7 @@ export function azureBlobClient(
   fetchFn: AzureFetch,
 ): AzureBlobClient {
   const base = `https://${account}.blob.core.windows.net/${container}`;
-  const penalise = (res: Response): void => {
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    ctx.rateLimiter.penalise("azure", Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000);
-  };
-  const drop = async (res: Response): Promise<void> => {
-    await res.body?.cancel().catch(() => undefined);
-  };
-  /**
-   * One authorised GET. A 401 (the token expired mid-run) drops the cached token, fetches a new one and sends the
-   * request once more. A thrown fetch propagates to the caller.
-   */
-  async function send(
-    url: string,
-  ): Promise<{ res: Response } | Exclude<AzureTokenResult, { kind: "token" }>> {
-    let t = await tokens.get(AZURE_STORAGE_SCOPE);
-    for (let attempt = 0; ; attempt++) {
-      if (t.kind !== "token") return t;
-      await ctx.rateLimiter.acquire("azure"); // NOSONAR S9382: one request at a time
-      const res = await fetchFn(url, {
-        headers: { Authorization: `Bearer ${t.token}`, "x-ms-version": AZURE_BLOB_API_VERSION },
-        signal: AbortSignal.timeout(AZURE_BLOB_TIMEOUT_MS),
-      }); // NOSONAR S9382
-      if (res.status !== 401 || attempt > 0) return { res };
-      await drop(res); // NOSONAR S9382
-      t = await tokens.refresh(AZURE_STORAGE_SCOPE); // NOSONAR S9382
-    }
-  }
+  const send = (url: string): Promise<BlobSend> => sendBlobGet(ctx, tokens, fetchFn, url);
   return {
     async list(prefix, marker) {
       const q = new URLSearchParams({
@@ -146,7 +189,7 @@ export function azureBlobClient(
         maxresults: String(LIST_PAGE_SIZE),
       });
       if (marker !== null) q.set("marker", marker);
-      let sent: Awaited<ReturnType<typeof send>>;
+      let sent: BlobSend;
       try {
         sent = await send(`${base}?${q.toString()}`);
       } catch (e) {
@@ -159,41 +202,16 @@ export function azureBlobClient(
           : { kind: "retry" };
       }
       if (!("res" in sent)) return sent;
-      const { res } = sent;
-      if (res.status === 429) penalise(res);
-      if (res.status === 401 || res.status === 403) {
-        await drop(res);
-        return { kind: "gap", reason: AZURE_COST_GAPS.access };
-      }
-      if (res.status === 404) {
-        await drop(res);
-        return { kind: "gap", reason: AZURE_COST_GAPS.notFound(account, container) };
-      }
-      if (!res.ok) {
-        await drop(res);
-        // 429 and 5xx are transient; any other status is a request Azure will keep refusing.
-        return res.status === 429 || res.status >= 500
-          ? { kind: "retry" }
-          : { kind: "gap", reason: AZURE_COST_GAPS.list };
-      }
-      try {
-        // The XML is read as bytes and decoded once; a listing holds names only.
-        const parsed = parseBlobList(new TextDecoder().decode(await res.arrayBuffer()));
-        return parsed === null
-          ? { kind: "gap", reason: AZURE_COST_GAPS.list }
-          : { kind: "page", ...parsed };
-      } catch {
-        return { kind: "retry" };
-      }
+      return listReplyOf(ctx, sent.res, account, container);
     },
     async download(name) {
       try {
         const sent = await send(`${base}/${encodeBlobPath(name)}`);
         if (!("res" in sent)) return { ok: false, transient: sent.kind === "retry" };
         const { res } = sent;
-        if (res.status === 429) penalise(res);
+        if (res.status === 429) penaliseRetryAfter(ctx, res);
         if (!res.ok) {
-          await drop(res);
+          await dropBody(res);
           return { ok: false, transient: res.status === 429 || res.status >= 500 };
         }
         return await readCapped(res);
@@ -264,6 +282,51 @@ function newestFirst(a: Run, b: Run): number {
     : b.lastModified - a.lastModified;
 }
 
+/** The run-folder match of a manifest blob under the export path; null for any other blob. */
+function runMatch(name: string, keyPrefix: string): RegExpExecArray | null {
+  if (!name.startsWith(keyPrefix) || !MANIFEST_RE.test(name)) return null;
+  return RUN_RE.exec(name.slice(keyPrefix.length));
+}
+
+/** A range that starts in one month and ends in another is not one billing month: recorded, not read. */
+function recordSpan(m: RegExpExecArray, folder: string, spanning: Map<string, string>): void {
+  spanning.set(`${m[1] ?? ""}-${m[2] ?? ""}`, folder);
+  spanning.set(`${m[4] ?? ""}-${m[5] ?? ""}`, folder);
+}
+
+/** Files each manifest blob under its month's runs; a range spanning two months is recorded, not read. */
+function indexManifests(
+  blobs: readonly BlobRef[],
+  keyPrefix: string,
+  runs: Map<string, Run[]>,
+  spanning: Map<string, string>,
+): void {
+  for (const b of blobs) {
+    const m = runMatch(b.name, keyPrefix);
+    if (m === null) continue;
+    if (m[1] !== m[4] || m[2] !== m[5]) {
+      recordSpan(m, b.name.slice(keyPrefix.length).split("/")[0] ?? "", spanning);
+      continue;
+    }
+    const month = `${m[1] ?? ""}-${m[2] ?? ""}`;
+    const run: Run = { manifest: b.name, lastModified: b.lastModified };
+    const held = runs.get(month);
+    if (held === undefined) runs.set(month, [run]);
+    else held.push(run);
+  }
+}
+
+function newestPerMonth(runs: ReadonlyMap<string, Run[]>): Map<string, readonly ExportRef[]> {
+  const periods = new Map<string, readonly ExportRef[]>();
+  for (const [month, rs] of runs) {
+    periods.set(
+      month,
+      [...rs].sort(newestFirst).map((x) => ({ manifest: x.manifest })),
+    );
+  }
+  return periods;
+}
+
 /** Every blob under the export path, and from them each billing month's runs with a manifest, newest first. */
 export async function listAzureExport(
   client: AzureBlobClient,
@@ -276,35 +339,12 @@ export async function listAzureExport(
   for (let page = 0; page < AZURE_LIST_MAX_PAGES; page++) {
     const r: BlobListReply = await client.list(keyPrefix, marker); // NOSONAR S9382: one request at a time
     if (r.kind !== "page") return r;
-    for (const b of r.blobs) {
-      if (!b.name.startsWith(keyPrefix) || !MANIFEST_RE.test(b.name)) continue;
-      const m = RUN_RE.exec(b.name.slice(keyPrefix.length));
-      if (m === null) continue;
-      if (m[1] !== m[4] || m[2] !== m[5]) {
-        // A range that starts in one month and ends in another is not one billing month: recorded, not read.
-        const name = b.name.slice(keyPrefix.length).split("/")[0] ?? "";
-        spanning.set(`${m[1] ?? ""}-${m[2] ?? ""}`, name);
-        spanning.set(`${m[4] ?? ""}-${m[5] ?? ""}`, name);
-        continue;
-      }
-      const month = `${m[1] ?? ""}-${m[2] ?? ""}`;
-      const run: Run = { manifest: b.name, lastModified: b.lastModified };
-      const held = runs.get(month);
-      if (held === undefined) runs.set(month, [run]);
-      else held.push(run);
-    }
+    indexManifests(r.blobs, keyPrefix, runs, spanning);
     if (r.next === null) {
       if (runs.size === 0 && spanning.size === 0) {
         return { kind: "gap", reason: AZURE_COST_GAPS.empty };
       }
-      const periods = new Map<string, readonly ExportRef[]>();
-      for (const [month, rs] of runs) {
-        periods.set(
-          month,
-          [...rs].sort(newestFirst).map((x) => ({ manifest: x.manifest })),
-        );
-      }
-      return { kind: "listing", periods, spanning };
+      return { kind: "listing", periods: newestPerMonth(runs), spanning };
     }
     if (r.next === marker) return { kind: "gap", reason: AZURE_COST_GAPS.list };
     marker = r.next;
