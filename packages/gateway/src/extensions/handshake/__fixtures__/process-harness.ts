@@ -147,6 +147,6 @@ export async function waitFor(check: () => boolean, ms = 10_000): Promise<void> 
   const until = Date.now() + ms;
   while (!check()) {
     if (Date.now() > until) throw new Error("waitFor: timed out");
-    await Bun.sleep(10);
+    await Bun.sleep(10); // NOSONAR S9382: a poll: each check waits for the previous one
   }
 }

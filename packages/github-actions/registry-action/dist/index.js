@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:7198b8f56d7e976ab53dd9fde0ab925e223fced6d0b3d0b924f3c90fd0195d99
+// nimbus-action-dist bun=1.4.3 inputHash=sha256:df9c5c29dc2fccb3bb90efda5c93267d64a4412194604d2561667067d5a66aeb
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4659,7 +4659,7 @@ function codeUnitCompare(a, b) {
   return 0;
 }
 // ../../registry-format/src/contract-versions.ts
-var CONTRACT_VERSION_RE = /^[1-9][0-9]*$/;
+var CONTRACT_VERSION_RE = /^[1-9]\d*$/;
 function parseContractVersions(value) {
   if (value === undefined)
     return;

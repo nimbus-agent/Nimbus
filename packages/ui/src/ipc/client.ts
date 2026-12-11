@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { listenConnectionState } from "./connection-state";
 import { redactSensitiveSubstrings } from "./redact";
 import {
   type AuditEntry,
@@ -185,7 +186,7 @@ export function createIpcClient(): NimbusIpcClient {
       return listen<JsonRpcNotification>("gateway://notification", (evt) => handler(evt.payload));
     },
     async onConnectionState(handler): Promise<() => void> {
-      return listen<ConnectionState>("gateway://connection-state", (evt) => handler(evt.payload));
+      return listenConnectionState(handler);
     },
     async connectorListStatus(): Promise<ConnectorStatus[]> {
       const res = await this.call<unknown>("connector.listStatus", {});
@@ -194,9 +195,8 @@ export function createIpcClient(): NimbusIpcClient {
     },
     async indexMetrics(): Promise<IndexMetrics> {
       const res = await this.call<unknown>("index.metrics", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("index.metrics: expected object");
-      return res as IndexMetrics;
+      if (!isRecord(res)) throw new Error("index.metrics: expected object");
+      return res as unknown as IndexMetrics;
     },
     async auditList(limit = 25): Promise<AuditEntry[]> {
       const res = await this.call<unknown>("audit.list", { limit });

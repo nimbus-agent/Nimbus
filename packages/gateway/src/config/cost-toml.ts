@@ -273,37 +273,59 @@ function readGithubTable(t: Record<string, unknown>): readonly string[] {
 
 type Draft = { -readonly [K in keyof NimbusCostConfig]: NimbusCostConfig[K] };
 
+/** The per-vendor cost tables: header (after `cost.`) to the reader that fills the draft from its table. */
+const VENDOR_SECTIONS: Readonly<Record<string, (t: Record<string, unknown>, d: Draft) => void>> = {
+  focus: (t, d) => {
+    d.focusDir = readFocusTable(t);
+  },
+  github: (t, d) => {
+    d.githubOrgs = readGithubTable(t);
+  },
+  gitlab: (t, d) => {
+    d.gitlab = readCostGitlabTable(t);
+  },
+  bitbucket: (t, d) => {
+    d.bitbucket = readCostBitbucketTable(t);
+  },
+  jenkins: (t, d) => {
+    d.jenkins = readCostJenkinsTable(t);
+  },
+  aws: (t, d) => {
+    d.aws = readCostAwsTable(t);
+  },
+  azure: (t, d) => {
+    d.azure = readCostAzureTable(t);
+  },
+  gcp: (t, d) => {
+    d.gcp = readCostGcpTable(t);
+  },
+  bigquery: (t, d) => {
+    d.bigquery = readCostBigqueryTable(t);
+  },
+  snowflake: (t, d) => {
+    d.snowflake = readCostSnowflakeTable(t);
+  },
+  databricks: (t, d) => {
+    d.databricks = readCostDatabricksTable(t);
+  },
+  climatiq: (t, d) => {
+    d.climatiq = readCostClimatiqTable(t);
+  },
+};
+
 /** Read one non-rule cost section into the draft; an unknown cost section is a refusal. */
 function readPlainSection(s: EffectiveSection & { header: string }, draft: Draft): void {
-  if (s.header === "cost" && !s.isArray) readCostTable(parseSection(s, "[cost]"), draft);
-  else if (s.header === "cost.focus" && !s.isArray) {
-    draft.focusDir = readFocusTable(parseSection(s, "[cost.focus]"));
-  } else if (s.header === "cost.github" && !s.isArray) {
-    draft.githubOrgs = readGithubTable(parseSection(s, "[cost.github]"));
-  } else if (s.header === "cost.gitlab" && !s.isArray) {
-    draft.gitlab = readCostGitlabTable(parseSection(s, "[cost.gitlab]"));
-  } else if (s.header === "cost.bitbucket" && !s.isArray) {
-    draft.bitbucket = readCostBitbucketTable(parseSection(s, "[cost.bitbucket]"));
-  } else if (s.header === "cost.jenkins" && !s.isArray) {
-    draft.jenkins = readCostJenkinsTable(parseSection(s, "[cost.jenkins]"));
-  } else if (s.header === "cost.aws" && !s.isArray) {
-    draft.aws = readCostAwsTable(parseSection(s, "[cost.aws]"));
-  } else if (s.header === "cost.azure" && !s.isArray) {
-    draft.azure = readCostAzureTable(parseSection(s, "[cost.azure]"));
-  } else if (s.header === "cost.gcp" && !s.isArray) {
-    draft.gcp = readCostGcpTable(parseSection(s, "[cost.gcp]"));
-  } else if (s.header === "cost.bigquery" && !s.isArray) {
-    draft.bigquery = readCostBigqueryTable(parseSection(s, "[cost.bigquery]"));
-  } else if (s.header === "cost.snowflake" && !s.isArray) {
-    draft.snowflake = readCostSnowflakeTable(parseSection(s, "[cost.snowflake]"));
-  } else if (s.header === "cost.databricks" && !s.isArray) {
-    draft.databricks = readCostDatabricksTable(parseSection(s, "[cost.databricks]"));
-  } else if (s.header === "cost.climatiq" && !s.isArray) {
-    draft.climatiq = readCostClimatiqTable(parseSection(s, "[cost.climatiq]"));
-  } else {
+  if (s.header === "cost" && !s.isArray) {
+    readCostTable(parseSection(s, "[cost]"), draft);
+    return;
+  }
+  const name = s.header.startsWith("cost.") ? s.header.slice(5) : "";
+  const read = Object.hasOwn(VENDOR_SECTIONS, name) ? VENDOR_SECTIONS[name] : undefined;
+  if (read === undefined || s.isArray) {
     const shown = s.isArray ? `[[${s.header}]]` : `[${s.header}]`;
     throw new CostConfigError(`unknown section ${shown}`);
   }
+  read(parseSection(s, `[${s.header}]`), draft);
 }
 
 function compileRules(blocks: readonly EffectiveSection[]): readonly CostRule[] {
@@ -363,6 +385,24 @@ function compileReportsScoped(
   }
 }
 
+/** A refusal any of the cost config readers throws (each becomes the config's `error`, never a crash). */
+function isCostConfigRefusal(e: unknown): e is Error {
+  return (
+    e instanceof CostConfigError ||
+    e instanceof CostRuleError ||
+    e instanceof CostGitlabConfigError ||
+    e instanceof CostBitbucketConfigError ||
+    e instanceof CostJenkinsConfigError ||
+    e instanceof CostAwsConfigError ||
+    e instanceof CostAzureConfigError ||
+    e instanceof CostGcpConfigError ||
+    e instanceof CostBigqueryConfigError ||
+    e instanceof CostSnowflakeConfigError ||
+    e instanceof CostDatabricksConfigError ||
+    e instanceof CostClimatiqConfigError
+  );
+}
+
 /** The cost config from the effective (layered) sections. Pure. */
 export function resolveCostConfig(sections: readonly EffectiveSection[]): NimbusCostConfig {
   const draft: Draft = { ...DEFAULT_COST_CONFIG };
@@ -386,20 +426,7 @@ export function resolveCostConfig(sections: readonly EffectiveSection[]): Nimbus
     );
     return Object.freeze(draft);
   } catch (e) {
-    if (
-      e instanceof CostConfigError ||
-      e instanceof CostRuleError ||
-      e instanceof CostGitlabConfigError ||
-      e instanceof CostBitbucketConfigError ||
-      e instanceof CostJenkinsConfigError ||
-      e instanceof CostAwsConfigError ||
-      e instanceof CostAzureConfigError ||
-      e instanceof CostGcpConfigError ||
-      e instanceof CostBigqueryConfigError ||
-      e instanceof CostSnowflakeConfigError ||
-      e instanceof CostDatabricksConfigError ||
-      e instanceof CostClimatiqConfigError
-    ) {
+    if (isCostConfigRefusal(e)) {
       return Object.freeze({ ...DEFAULT_COST_CONFIG, error: e.message });
     }
     throw e;

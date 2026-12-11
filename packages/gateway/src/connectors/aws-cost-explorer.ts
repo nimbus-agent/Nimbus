@@ -7,14 +7,14 @@
 // The billing account is the Organizations management account (`aws organizations describe-organization`) when the
 // credentials may read it, else the `aws sts get-caller-identity` Account. It is the account a FOCUS export names
 // as `BillingAccountId`, so a later switch to the export replaces the same (provider, account, month) tuple.
-import { AWS_CE_PROVIDER, AWS_CE_SOURCE, awsCeLines } from "../finops/aws-ce-lines.ts";
+import { AWS_CE_SOURCE, awsCeLines } from "../finops/aws-ce-lines.ts";
 import type { CostLine } from "../finops/cost-line.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { awsCliJson, awsNextToken, extractArray, parseJson } from "./_lib/aws-cli.ts";
 import type { CostMonthOutcome } from "./cost-month-sync.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
-export { AWS_CE_PROVIDER, AWS_CE_SOURCE };
+export { AWS_CE_PROVIDER, AWS_CE_SOURCE } from "../finops/aws-ce-lines.ts";
 /** Requests for one month in one run; each is billed (USD 0.01). One day-by-service-by-account page is large. */
 export const AWS_CE_MAX_PAGES = 10;
 /** Billed requests across ALL months of one run; past it the remaining months stay pending (USD 0.20). */
@@ -120,6 +120,72 @@ export function ceTimePeriod(month: string, nowMs: number): { start: string; end
   return { start, end };
 }
 
+/** One billed `get-cost-and-usage` page. */
+function cePage(
+  ctx: SyncContext,
+  cli: AwsCeCli,
+  start: string,
+  end: string,
+  token: string | null,
+): ReturnType<typeof call> {
+  return call(ctx, cli, [
+    "ce",
+    "get-cost-and-usage",
+    "--time-period",
+    `Start=${start},End=${end}`,
+    "--granularity",
+    "DAILY",
+    "--metrics",
+    "UnblendedCost",
+    "AmortizedCost",
+    "--group-by",
+    "Type=DIMENSION,Key=SERVICE",
+    "Type=DIMENSION,Key=LINKED_ACCOUNT",
+    ...(token === null ? [] : ["--next-page-token", token]),
+  ]);
+}
+
+/** The gap that ends a month before its next billed page, or null while pages may still be asked. */
+function budgetGap(counter: CeRequestCounter, deadlineMs: number): CeMonthRead | null {
+  if (counter.requests >= AWS_CE_RUN_MAX_REQUESTS) {
+    return { kind: "gap", reason: AWS_CE_GAPS.runCap };
+  }
+  if (Date.now() > deadlineMs) return { kind: "gap", reason: AWS_CE_GAPS.budget };
+  return null;
+}
+
+function unreadableMonth(month: string): CeMonthRead {
+  return monthGap(`the ${month} Cost Explorer reply could not be read; that month was not updated`);
+}
+
+/**
+ * One page's reply: its parsed body, or the result the month read stops with. A first page the CLI
+ * could not run at all is the account-wide read gap; any other unreadable page fails only its month.
+ */
+function pageReply(
+  res: Awaited<ReturnType<typeof cePage>>,
+  page: number,
+  month: string,
+): { readonly parsed: Record<string, unknown> } | { readonly stop: CeMonthRead } {
+  if (!res.ok) {
+    return {
+      stop: page === 0 ? { kind: "gap", reason: AWS_CE_GAPS.read } : unreadableMonth(month),
+    };
+  }
+  const parsed = asRecord(parseJson(res.text));
+  return parsed === undefined ? { stop: unreadableMonth(month) } : { parsed };
+}
+
+function ceMapped(payer: string, month: string, results: unknown[]): CeMonthRead {
+  const mapped = awsCeLines(payer, month, results, `${AWS_CE_SOURCE}:ce:${month}`);
+  if (mapped.skipped > 0) {
+    return monthGap(
+      `${String(mapped.skipped)} Cost Explorer rows of ${month} could not be read; that month was not updated`,
+    );
+  }
+  return { kind: "lines", ...mapped };
+}
+
 /**
  * One month's daily cost by service and linked account. Every page is read or the month is a `month_gap` (no
  * partial write); the page cap, a token that does not advance and an unreadable or unreadable-in-part response
@@ -139,45 +205,15 @@ export async function readCeMonth(
   const results: unknown[] = [];
   let token: string | null = null;
   for (let page = 0; page < AWS_CE_MAX_PAGES; page++) {
-    if (counter.requests >= AWS_CE_RUN_MAX_REQUESTS) {
-      return { kind: "gap", reason: AWS_CE_GAPS.runCap };
-    }
-    if (Date.now() > deadlineMs) return { kind: "gap", reason: AWS_CE_GAPS.budget };
+    const stop = budgetGap(counter, deadlineMs);
+    if (stop !== null) return stop;
     counter.requests++;
-    const res = await call(ctx, cli, [
-      "ce",
-      "get-cost-and-usage",
-      "--time-period",
-      `Start=${start},End=${end}`,
-      "--granularity",
-      "DAILY",
-      "--metrics",
-      "UnblendedCost",
-      "AmortizedCost",
-      "--group-by",
-      "Type=DIMENSION,Key=SERVICE",
-      "Type=DIMENSION,Key=LINKED_ACCOUNT",
-      ...(token === null ? [] : ["--next-page-token", token]),
-    ]);
-    const parsed = res.ok ? parseJson(res.text) : undefined;
-    if (parsed === undefined || asRecord(parsed) === undefined) {
-      return page === 0 && !res.ok
-        ? { kind: "gap", reason: AWS_CE_GAPS.read }
-        : monthGap(
-            `the ${month} Cost Explorer reply could not be read; that month was not updated`,
-          );
-    }
+    const reply = pageReply(await cePage(ctx, cli, start, end, token), page, month);
+    if ("stop" in reply) return reply.stop;
+    const { parsed } = reply;
     results.push(...extractArray(parsed, "ResultsByTime"));
     const next = awsNextToken(parsed, "NextPageToken");
-    if (next === null) {
-      const mapped = awsCeLines(payer, month, results, `${AWS_CE_SOURCE}:ce:${month}`);
-      if (mapped.skipped > 0) {
-        return monthGap(
-          `${String(mapped.skipped)} Cost Explorer rows of ${month} could not be read; that month was not updated`,
-        );
-      }
-      return { kind: "lines", ...mapped };
-    }
+    if (next === null) return ceMapped(payer, month, results);
     if (next === token) {
       return monthGap(
         `the ${month} Cost Explorer page token did not advance; that month was not updated`,

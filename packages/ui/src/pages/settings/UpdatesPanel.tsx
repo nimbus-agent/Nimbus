@@ -43,8 +43,9 @@ export const SUGGESTED_EVENT = "desktop-rollback://suggested";
 export const SUPERVISOR_EVENT = "supervisor://state";
 
 function percent(p: Progress | null): number | null {
-  if (p === null || p.total === null || p.total <= 0) return null;
-  return Math.min(100, Math.floor((p.downloaded / p.total) * 100));
+  const total = p?.total ?? 0;
+  if (p === null || total <= 0) return null;
+  return Math.min(100, Math.floor((p.downloaded / total) * 100));
 }
 
 function PackageManagerLine({ channel }: { readonly channel: "apt" | "yum" }) {

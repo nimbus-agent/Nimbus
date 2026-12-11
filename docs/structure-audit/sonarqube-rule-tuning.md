@@ -28,9 +28,9 @@ had been running autoscan (no `lcov` coverage, `cpd.exclusions` ignored) — fix
 in `sonar-project.properties` + `.github/workflows/_test-suite.yml`.
 
 **Policy for Cleanup 6: fix in code, do not disable rules.** No rule is added to
-the disable table. The only inline suppression introduced is `typescript:S6324`
-on the ANSI-escape regex in `scripts/cast-driver/normalize.ts` (literal ESC/BEL
-bytes are intrinsic to OSC parsing; mirrors the existing `biome-ignore`). If the
+the disable table. The only inline suppression introduced was `typescript:S6324`
+on the ANSI-escape regex in `scripts/cast-driver/normalize.ts` (retired 2026-12-11: the
+ESC/BEL bytes are now built from code points, so neither the NOSONAR nor the `biome-ignore` is needed). If the
 S1313 IP-literal sweep cannot convert a site to `localhost`, a single
 `typescript:S1313` suppression on one shared loopback constant may be added and
 will be recorded here.
@@ -46,19 +46,23 @@ majority were genuinely redundant and were **removed in code** (no suppression).
 A small set were Sonar **false positives**: removing the cast makes `tsc` fail,
 because Sonar's type model lacks the strict-mode features our `tsconfig` enables
 (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), full third-party lib
-types, or Bun's mock types. For these — and only these — the cast is restored
-with an inline `// NOSONAR S4325: <reason>`. `tsc` is the oracle: each NOSONAR
-marks a line that does **not** compile without the cast.
+types, or Bun's mock types. For these the cast was restored with an inline
+`// NOSONAR S4325: <reason>`. `tsc` is the oracle: each remaining NOSONAR marks a
+line that does **not** compile without the cast.
+
+**Reviewed 2026-12-11: 29 of the 32 markers were removed by restructuring the code, not by
+trusting Sonar.** Each fix keeps the behaviour and still compiles under `tsc` 7: a typed
+fixture (`readonly CommandName[]`), a `Set<string>` lookup, a narrowing `if (x === undefined) throw`,
+a typed helper (`queryParam` in `pagerduty-sync.test.ts`, `notifyCalls` in `agents-rpc.test.ts`),
+the real `Database` import in place of a `never` cast, `Reflect.get` in `persistPartialize`, and a
+`const` binding for a notification payload before it is passed on. Three remain, each of which does
+not compile without the assertion:
 
 | Site | Cast | Why `tsc` needs it |
 |---|---|---|
-| `gateway/src/connectors/_lib/imap-client.test.ts` | `partial as MessageStructureObject` | `Partial<T>`→`T` under `exactOptionalPropertyTypes` |
-| `gateway/src/connectors/pagerduty-sync.test.ts` (×4) | `x as string` | `string \| undefined` (captured var / `noUncheckedIndexedAccess` index) |
-| `gateway/src/ipc/agents-rpc.test.ts` (×4) | `ctx.notify as ReturnType<typeof mock>` | exposes the Bun mock's `.mock.calls` |
-| `gateway/src/ipc/server/vault-dispatch.test.ts` (×2) | `db as never` | minimal `{close}` stub widened to `Database` |
-| `gateway/src/people/linker.test.ts` | `idA as string` | `idA` is `string \| null`; `toBe` expects `string` |
-| `gateway/src/embedding/load-feature-extraction-pipeline.ts` | `as unknown as FeatureExtractionPipe` | bridges `@xenova` `FeatureExtractionPipeline` to the local interface |
-| `gateway/src/perf/process-spawn-bench.ts` | `as unknown as ProcSubset` | bridges Bun `Subprocess` (`stdout?`) to `ProcSubset` |
+| `gateway/src/connectors/_lib/imap-client.test.ts` | `partial as MessageStructureObject` | the fixture helper builds a deliberately partial node: `type` is required by imapflow's type and absent on purpose |
+| `gateway/src/embedding/load-feature-extraction-pipeline.ts` | `as unknown as FeatureExtractionPipe` | `@xenova`'s `Tensor.data` is the `DataArray` union; the local interface (and `model.ts`'s `slice` reads) rely on the `Float32Array` it is at runtime |
+| `gateway/src/perf/process-spawn-bench.ts` | `as unknown as ProcSubset` | Bun's `Subprocess` types `stdout`/`stderr` as `ReadableStream \| undefined`; `ProcSubset` narrows them for the "pipe" modes the bench uses |
 
 ### PR 7 — `shelldre:S7682` inline `# NOSONAR` (never-returning fatal handler)
 
@@ -88,10 +92,12 @@ breaking compilation, so the original is kept with an inline `// NOSONAR`.
 ### `typescript:S1874` — three seam files, ~12 markers
 
 `@nimbus-dev/sdk` 1.32.0 deprecated its whole flat manifest-signature surface in favour of a
-detached-JWS envelope under `@nimbus-dev/sdk/signing`. **That envelope has not shipped** — the
-subpath exports canonicalization and nothing else — so the warnings are real (removal is slated for
-SDK 2.0.0) and there is nothing to migrate to, while the gateway must keep verifying the flat shape
-every already-installed extension carries.
+detached-JWS envelope under `@nimbus-dev/sdk/signing`. **That envelope has since shipped** (SDK 3.0.0's
+`signing` subpath exports sign, verify and keygen), but under the same names with a different
+contract: JWK keys, a `{ protected, signature }` envelope, and a signature over the JWS signing input
+rather than the canonical bytes. The two signatures are not interchangeable, so the warnings are
+real and still not clearable by an import swap, while the gateway must keep verifying the flat shape
+every already-installed extension carries (reviewed 2026-12-11: all 39 markers kept).
 
 **Most of the cluster was FIXED rather than suppressed**, by splitting on what each symbol actually
 is. The base64 codec, Ed25519 keygen and the `SignatureDisableReason` union are not part of the
@@ -106,10 +112,16 @@ findings. What remains is only the contract itself, confined to one seam file pe
 | `cli/src/lib/extension-signing.ts` | `typescript:S1874` | The CLI's own copy of the seam — `packages/cli` may not import gateway source. Keygen and base64 are owned here; only `signManifest` is the SDK's, for the reason above. |
 
 Each marker is a **trailing** comment on the reported line (a marker in a block above the statement
-is silently ignored). **Retire all three when the JWS envelope ships**: the migration is then a
-three-file change plus a re-sign, and these rows should be deleted, not amended.
+is silently ignored). **Retire all three when the gateway moves to the JWS envelope**: the migration is then a
+three-file change plus a re-sign of every installed extension, and these rows should be deleted, not amended.
 
-### `typescript:S7780` — `fleet-digest.ts`'s `mdSafe`, where two rules contradict each other
+### `typescript:S7780` — `fleet-digest.ts`'s `mdSafe` (retired 2026-12-11)
+
+**Retired.** One class regex, `.replaceAll(/[\\|]/g, String.raw`\$&`)`, escapes the backslash and the pipe in a
+single pass (so there is no order to get wrong) and satisfies both rules; the three markers are gone.
+The history below explains why the two-call forms could not.
+
+Where two rules contradicted each other:
 
 `mdSafe` neutralises a pipe and a backslash so an indexed PR title cannot break out of a Markdown
 table cell. Two Sonar rules disagree about how to write that, and **there is no form that
@@ -126,14 +138,11 @@ error, because that backslash escapes the closing backtick. A template literal c
 lone backslash, so S7780's advice is simply not expressible for this value. Both forms were tried
 on PR #1497 and each produced the other rule's finding.
 
-Kept as the escaped-string form — the readable one, and the one that shipped — with a trailing
-`// NOSONAR S7780` on each affected line. Behaviour is not taken on trust: the
+Until 2026-12-11 it was kept as the escaped-string form with a trailing `// NOSONAR S7780` on each
+affected line; the single-pass class regex replaced it. Behaviour is not taken on trust: the
 `a BACKSLASH before a pipe does not smuggle a live delimiter through the escape` test pins it, and
 the rendered row was additionally checked end-to-end (`a\|b` → `a\\\|b`, still four data
 columns).
-
-**Retire when** either rule stops firing on the other's remedy, or the function gains the wider
-escape set its own docstring anticipates for a Markdown-rendering sink.
 
 ### `c:S5849` — `sandbox-helper/main.c` `drop_all_caps()`
 
@@ -249,7 +258,7 @@ above is silently ignored. Every suppression in this sweep is `typescript:S9382`
   for a null check that wants optional chaining, and S4123 for an `await` left on a now-synchronous
   function.
 
-### The 139 S9382 markers in the tree
+### The S9382 markers in the tree
 
 141 markers were placed for the backlog, one per suppressed finding. The duplication pass that
 followed folded six marked loops into two shared helpers: the depth-first file walk of the
@@ -259,8 +268,10 @@ spawn-timing loop of three perf surfaces (`bench-cli-overhead-cold`, `bench-cli-
 syncables' straight-line `_list` drains into the one loop in `createWarehouseListSyncable`, which
 needed one new marker, because each drain spawns the connector or opens a team session through the
 I19 gate. That gives 141 − 6 + 2 + 1 = 138. The #1600 headline loop adds one more, for **139**,
-all `typescript:S9382`. `git grep -h "NOSONAR S9382" -- '*.ts' '*.tsx' | wc -l` counts them, and
-keeps counting them after this work merges, since it reads the tree rather than a diff. Each
+all `typescript:S9382`. **The tree has moved on since that sweep: 254 markers on 2026-12-11, plus the 12 the owner approved that day** (see § 2026-12-11 below; the Phase 7 cost
+connectors, the extension and registry work and the registry action added the rest, each with its reason on
+the line, and the rows below are only the sweep's own 139). `git grep -h "NOSONAR S9382" -- '*.ts' '*.tsx' | wc -l`
+counts them, and keeps counting them after this work merges, since it reads the tree rather than a diff. Each
 marker sits on its own line, so lines are markers. The pathspec keeps out this page and the
 changelog entry, which mention the token in prose. The tree's other `NOSONAR` markers, for older
 rules, predate this sweep and are not counted.
@@ -271,7 +282,7 @@ key index become plain `Promise.all` candidates if that backend ever serializes 
 `.keyindex.json` updates. Another: a rate-limited loop becomes a candidate if its connector gains a
 concurrency cap of its own. Then delete the marker and its row together.
 
-### Sites (139 markers)
+### Sites (the 2026-10 sweep's 139 markers)
 
 #### Connector syncs, connector libraries and the lazy mesh (49)
 
@@ -562,6 +573,61 @@ board under the 2026-10-03 rule, each with its reason as an issue comment. No ma
 - **Ordered deliveries (2):** `automation/watcher-chat-notifier.ts` delivers one queued notice at a time
   (the breaker and the freshness check read the previous outcome) and `whenIdle` re-checks the live set
   after each wait.
+
+## 2026-12-11 — review of every existing NOSONAR marker
+
+All 342 markers in the tree were reviewed with the aim of removing each one that code can clear. 41 were
+removed and 301 kept; no marker and no `sonar.issue.ignore.*` entry was added (there are none in
+`sonar-project.properties`).
+
+| Rule | Before | Removed | Kept |
+|---|---|---|---|
+| `typescript:S9382` | 260 | 6 | 254 |
+| `typescript:S4325` | 32 | 29 | 3 |
+| `typescript:S1874` | 39 | 0 | 39 |
+| `typescript:S7780` | 3 | 3 | 0 |
+| bare `NOSONAR` | 3 | 2 | 1 |
+| `typescript:S6324` | 1 | 1 | 0 |
+| `typescript:S7784`, `typescript:S5443`, `shelldre:S7682` | 2, 1, 1 | 0 | 2, 1, 1 |
+
+- **`S9382` removed (6).** Two snapshot loops, the three-key Vault reads of `ipc/connector-rpc-handlers/auth-flexera.ts`
+  and `auth-snowflake.ts`, now run together (read-only, three fixed keys; the writes and the rollback stay serial).
+  Four markers sat on a comment line ABOVE the await, which Sonar ignores: `outlook-calendar-step.ts` and the
+  registry-action's `score.ts`, `sign.ts` and `site-commit.ts` keep their reasons as plain comments. Every other
+  loop is serial by design for a reason that still holds in the code: pagination cursors, a shared rate limiter,
+  one subprocess at a time, ordered application, fail-fast or fail-closed gates, Vault writes and deletes (one macOS
+  key index), polls and retry backoffs, stream readers, and benchmark samples that must not overlap.
+- **`S4325` removed (29)**, see the section above. **`S6324` removed**: the ANSI patterns are built from code points.
+- **Bare `NOSONAR` removed (2).** The two tests that throw a non-Error value now throw a `const` typed `unknown`,
+  which is not a thrown literal. The one kept is `cli/src/commands/data.ts`'s import warning, a clear-text-logging
+  taint false positive (the count flows from a result of a call that carried the passphrase).
+- **`S7784` kept** in `toolgen/toolgen-model-door.ts` `renderModelInput`: the JSON round-trip is the point (getters read once,
+  functions and `undefined` dropped, a non-JSON value throws), which `structuredClone` does not do.
+- **`S5443` kept** in `platform/paths.test.ts`: the literal `/tmp/nimbus-<euid>` is the production fallback the test pins.
+- **`S1874` kept**, see the signing section above.
+
+### Added 2026-12-11, owner-approved (12 `typescript:S9382`)
+
+The SonarCloud cleanup batch could not clear these without changing behaviour, and the owner approved a
+marker for each on 2026-12-11. Each is a loop that is serial by design; the reason sits on the flagged line.
+
+| Site | Reason |
+|---|---|
+| `gateway/src/perf/surfaces/bench-dashboard-first-paint.ts` | each sample is a fresh app launch; overlapping launches would skew the measured first paint |
+| `gateway/src/perf/surfaces/bench-hitl-popup.ts` | the same, for the popup paint time |
+| `gateway/src/perf/surfaces/testing/bench-desktop-fake.ts` | the fake emits its chunks in order, one microtask apart, like the real stream |
+| `gateway/src/extensions/handshake/__fixtures__/hello-child.ts` `drainStdin` | stdin is drained one chunk at a time, in order |
+| `gateway/src/extensions/handshake/__fixtures__/process-harness.ts` `waitFor` | a poll: each check waits for the previous one |
+| `gateway/src/ipc/testing/server-connections.test-helpers.ts` `LineClient.next` | waits for the next message |
+| `gateway/src/ipc/testing/server-connections.test-helpers.ts` `eventually` | a poll that yields to the event loop between checks |
+| `gateway/src/servicecatalog/repo-file-fetch.ts` `fetchRepo` | one token from the shared budget per path, then its fetch |
+| `gateway/src/servicecatalog/repo-file-fetch.ts` `runRepoFilePass` | one repo at a time against the shared budget; stops early when it runs out |
+| `gateway/src/sync/connector-sync-state.ts` `reconcileStickyConnectorErrors` | one `isConfigured` check at a time; each may read the Vault |
+| `gateway/src/connectors/_lib/aws-cli.ts` `removeTempDir` | a retry: each attempt waits for the pause after the previous one |
+| `gateway/src/connectors/flagsmith-sync.ts` `readChanges` | one environment at a time through the shared Flagsmith rate limiter (lands with #2380) |
+
+`connectors/split-sync.ts`'s existing marker sat on the line above the flagged `await`, where Sonar ignores it;
+PR #2383 moved the statement onto one line so the same marker now applies.
 
 If you disable a rule, record:
 

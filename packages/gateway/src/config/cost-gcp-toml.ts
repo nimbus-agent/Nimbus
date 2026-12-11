@@ -33,7 +33,7 @@ export const DEFAULT_COST_GCP_CONFIG: NimbusCostGcpConfig = Object.freeze({
 export class CostGcpConfigError extends Error {}
 
 /** `project.dataset.table`: the characters a BigQuery project, dataset and table name can take here. */
-export const GCP_EXPORT_TABLE_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]+$/;
+export const GCP_EXPORT_TABLE_RE = /^[A-Za-z0-9_-]+\.\w+\.\w+$/;
 const DETAILED_PREFIX = "gcp_billing_export_resource_v1_";
 
 /** The table the sync reads: the detailed export when one is named, otherwise the first. Null when none. */

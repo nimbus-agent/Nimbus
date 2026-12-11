@@ -333,7 +333,7 @@ async function attemptSign(
         skipped.push({ dir: o.dir, reason: o.reason });
         continue;
       }
-      // NOSONAR S9382: sequential by design - one gh call at a time, inside the same sequential loop as validate
+      // sequential by design - one gh call at a time, inside the same sequential loop as validate
       await takeCandidate(o, batch, run, opts, deps);
     }
   } finally {

@@ -3,7 +3,7 @@
 // (`LocalIndex.removeConnectorIndexData`, `runDataDelete`) and the FinOps retention tick.
 //
 // Confined by static rule D48 (no network, no connector, no model).
-import type { Database } from "bun:sqlite";
+import type { Database, Statement } from "bun:sqlite";
 
 import { dbRun, dbStmtRun } from "../db/write.ts";
 import {
@@ -190,6 +190,38 @@ function placeholders(n: number): string {
   return Array.from({ length: n }, () => "?").join(", ");
 }
 
+function insertLine(insert: Statement, l: CostLine, grain: string): void {
+  dbStmtRun(
+    insert,
+    l.source,
+    l.provider,
+    l.billingAccountId,
+    l.billingPeriod,
+    l.chargeDay,
+    l.subAccountId,
+    l.subAccountName,
+    l.serviceName,
+    l.serviceCategory,
+    l.regionId,
+    l.resourceId,
+    l.resourceName,
+    l.skuId,
+    l.chargeCategory,
+    l.billedCost,
+    l.effectiveCost,
+    l.currency,
+    JSON.stringify(sortedTags(l.tags)),
+    l.repo,
+    l.workflow,
+    l.model,
+    l.importId,
+    grain,
+    l.consumedQuantity ?? null,
+    l.consumedUnit ?? null,
+    l.priced === false ? 0 : 1,
+  );
+}
+
 /**
  * Replace the stored lines of `key` on exactly `days` with `lines`, in one transaction. Lines on other days
  * are kept. Every line must belong to `key` and to one of `days`, or nothing is written.
@@ -230,35 +262,7 @@ export function replaceCostLines(
         if (prior === undefined) inserted++;
         else if (prior === storedValue(l)) unchanged++;
         else replaced++;
-        dbStmtRun(
-          insert,
-          l.source,
-          l.provider,
-          l.billingAccountId,
-          l.billingPeriod,
-          l.chargeDay,
-          l.subAccountId,
-          l.subAccountName,
-          l.serviceName,
-          l.serviceCategory,
-          l.regionId,
-          l.resourceId,
-          l.resourceName,
-          l.skuId,
-          l.chargeCategory,
-          l.billedCost,
-          l.effectiveCost,
-          l.currency,
-          JSON.stringify(sortedTags(l.tags)),
-          l.repo,
-          l.workflow,
-          l.model,
-          l.importId,
-          grain,
-          l.consumedQuantity ?? null,
-          l.consumedUnit ?? null,
-          l.priced === false ? 0 : 1,
-        );
+        insertLine(insert, l, grain);
       }
     } finally {
       insert.finalize();
@@ -338,6 +342,59 @@ function repricedLine(l: CostLine, rates: CostRates): CostLine | null {
   return { ...l, ...pricedFields(q, rateForKey(rates, key)), currency: rates.currency };
 }
 
+function groupByAccountMonth(
+  lines: readonly CostLine[],
+  source: string,
+): Map<string, { key: CostLineKey; lines: CostLine[] }> {
+  const groups = new Map<string, { key: CostLineKey; lines: CostLine[] }>();
+  for (const l of lines) {
+    const g = JSON.stringify([l.provider, l.billingAccountId, l.billingPeriod]);
+    const entry = groups.get(g) ?? {
+      key: {
+        source,
+        provider: l.provider,
+        billingAccountId: l.billingAccountId,
+        billingPeriod: l.billingPeriod,
+      },
+      lines: [],
+    };
+    entry.lines.push(l);
+    groups.set(g, entry);
+  }
+  return groups;
+}
+
+function sumLines(prior: CostLine, line: CostLine): CostLine {
+  return {
+    ...prior,
+    billedCost: prior.billedCost + line.billedCost,
+    effectiveCost:
+      prior.effectiveCost === null && line.effectiveCost === null
+        ? null
+        : (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
+    ...mergeMeasures(prior, line),
+  };
+}
+
+function repriceGroup(
+  lines: readonly CostLine[],
+  rates: CostRates,
+): { merged: Map<string, CostLine>; repriced: number; skipped: number } {
+  const merged = new Map<string, CostLine>();
+  let repriced = 0;
+  let skipped = 0;
+  for (const l of lines) {
+    const next = repricedLine(l, rates);
+    if (next === null) skipped++;
+    else repriced++;
+    const line = next ?? l;
+    const k = `${line.chargeDay}|${costLineGrainHash(line)}`;
+    const prior = merged.get(k);
+    merged.set(k, prior === undefined ? line : sumLines(prior, line));
+  }
+  return { merged, repriced, skipped };
+}
+
 /**
  * Price `source`'s stored lines again with `rates` (Phase 7 slice 8: a CI source after the owner changed a rate
  * or the currency), from each line's stored quantity and `rate_key`, with no API call. The currency is part of the
@@ -354,49 +411,15 @@ export function repriceCostLines(
     const rows = db
       .query(`SELECT ${COLUMNS} FROM cost_line WHERE source = ? ORDER BY id`)
       .all(source) as Row[];
-    const groups = new Map<string, { key: CostLineKey; lines: CostLine[] }>();
-    for (const l of rows.map(rowToLine)) {
-      const g = JSON.stringify([l.provider, l.billingAccountId, l.billingPeriod]);
-      const entry = groups.get(g) ?? {
-        key: {
-          source,
-          provider: l.provider,
-          billingAccountId: l.billingAccountId,
-          billingPeriod: l.billingPeriod,
-        },
-        lines: [],
-      };
-      entry.lines.push(l);
-      groups.set(g, entry);
-    }
+    const groups = groupByAccountMonth(rows.map(rowToLine), source);
     let repriced = 0;
     let skipped = 0;
     for (const { key, lines } of groups.values()) {
-      const merged = new Map<string, CostLine>();
-      for (const l of lines) {
-        const next = repricedLine(l, rates);
-        if (next === null) skipped++;
-        else repriced++;
-        const line = next ?? l;
-        const k = `${line.chargeDay}|${costLineGrainHash(line)}`;
-        const prior = merged.get(k);
-        merged.set(
-          k,
-          prior === undefined
-            ? line
-            : {
-                ...prior,
-                billedCost: prior.billedCost + line.billedCost,
-                effectiveCost:
-                  prior.effectiveCost === null && line.effectiveCost === null
-                    ? null
-                    : (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
-                ...mergeMeasures(prior, line),
-              },
-        );
-      }
+      const r = repriceGroup(lines, rates);
+      repriced += r.repriced;
+      skipped += r.skipped;
       const days = [...new Set(lines.map((l) => l.chargeDay))];
-      replaceCostLines(db, key, days, [...merged.values()]);
+      replaceCostLines(db, key, days, [...r.merged.values()]);
     }
     return { repriced, skipped };
   })();

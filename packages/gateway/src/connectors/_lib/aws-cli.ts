@@ -153,7 +153,7 @@ export async function removeTempDir(
       rm(dir, { recursive: true, force: true });
       return;
     } catch {
-      if (attempt < 2) await Bun.sleep(pauseMs);
+      if (attempt < 2) await Bun.sleep(pauseMs); // NOSONAR S9382: a retry: each attempt waits for the pause after the previous one
     }
   }
 }

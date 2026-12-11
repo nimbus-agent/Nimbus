@@ -56,8 +56,8 @@ describe("isExempt — platform-specific PAL files", () => {
 });
 
 describe("isExempt — perf bench harness", () => {
-  test("perf/bench-cli.ts is exempt (named individually, not by directory)", () => {
-    expect(isExempt("packages/gateway/src/perf/bench-cli.ts")).toBe(true);
+  test("perf/fixtures/synthetic-text.ts is exempt (named individually, not by directory)", () => {
+    expect(isExempt("packages/gateway/src/perf/fixtures/synthetic-text.ts")).toBe(true);
   });
   test("nested perf/surfaces/* are exempt", () => {
     expect(isExempt("packages/gateway/src/perf/surfaces/bench-query-latency.ts")).toBe(true);
@@ -76,6 +76,17 @@ describe("isExempt — perf bench harness", () => {
       "slo-thresholds",
       "threshold-comparator",
       "worker-bench",
+      "bench-ci-gh",
+      "bench-ci",
+      "bench-cli",
+      "bench-harness",
+      "bench-runner",
+      "derive-latest-json",
+      "gateway-spawn-bench",
+      "history-line",
+      "perf-fixture",
+      "rss-sampler",
+      "signal-handler",
     ]) {
       expect(isExempt(`packages/gateway/src/perf/${f}.ts`)).toBe(false);
     }
@@ -187,10 +198,14 @@ describe("isExempt — retired CLI / env-gated exemptions stay retired", () => {
   test("chatops-tool-runner-e2e-sink.ts is NOT exempt (the env var IS the seam)", () => {
     expect(isExempt("packages/gateway/src/chatops/chatops-tool-runner-e2e-sink.ts")).toBe(false);
   });
-  test("their still-shell-shaped siblings stay exempt", () => {
-    expect(isExempt("packages/cli/src/commands/tribal.ts")).toBe(true);
-    expect(isExempt("packages/cli/src/commands/chatops.ts")).toBe(true);
-    expect(isExempt("packages/cli/src/commands/policy.ts")).toBe(true);
+  test("policy/admin/chatops/tribal are gated now (their runX wrappers are covered)", () => {
+    for (const f of ["tribal", "chatops", "policy", "admin"]) {
+      expect(isExempt(`packages/cli/src/commands/${f}.ts`)).toBe(false);
+    }
+  });
+  test("the still-shell-shaped start/repl/doctor stay exempt", () => {
+    expect(isExempt("packages/cli/src/commands/start.ts")).toBe(true);
+    expect(isExempt("packages/cli/src/commands/repl.ts")).toBe(true);
   });
 });
 

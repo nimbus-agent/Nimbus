@@ -233,7 +233,7 @@ export function selectFlagRows(
   db: Database,
   filter: { readonly bindings?: readonly FeatureFlagBinding[]; readonly environment?: string },
 ): FlagRow[] {
-  if (filter.bindings !== undefined && filter.bindings.length === 0) return [];
+  if (filter.bindings?.length === 0) return [];
   let sql =
     "SELECT i.id, i.service, i.external_id, i.title, i.url, i.metadata FROM item i WHERE i.type = 'feature_flag'";
   const params: (string | number)[] = [];

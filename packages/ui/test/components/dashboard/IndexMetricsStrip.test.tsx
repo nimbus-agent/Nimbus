@@ -9,12 +9,16 @@ vi.mock("../../../src/hooks/useIpcQuery", () => ({
 }));
 
 describe("IndexMetricsStrip", () => {
-  it("renders 4 metric tiles with values", () => {
+  it("renders 4 metric tiles from the gateway's index.metrics field names", () => {
+    // The gateway's real payload carries more fields; the strip reads four of them.
     hookState.data = {
-      itemsTotal: 124_387,
-      embeddingCoveragePct: 83,
-      queryP95Ms: 42,
+      totalItems: 124_387,
+      embeddingCoveragePercent: 83,
+      queryLatencyP50Ms: 3,
+      queryLatencyP95Ms: 42,
+      queryLatencyP99Ms: 90,
       indexSizeBytes: 2_147_483_648,
+      itemCountByService: { github: 124_387 },
     };
     render(<IndexMetricsStrip />);
     expect(screen.getByText("124,387")).toBeInTheDocument();
@@ -29,5 +33,18 @@ describe("IndexMetricsStrip", () => {
     render(<IndexMetricsStrip />);
     const dashes = screen.getAllByText("—");
     expect(dashes.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("shows a dash for a field the gateway did not send instead of crashing", () => {
+    hookState.error = null;
+    hookState.data = {
+      itemsTotal: 5,
+      embeddingCoveragePct: 1,
+      queryP95Ms: 2,
+      indexSizeBytes: 1024,
+    };
+    render(<IndexMetricsStrip />);
+    expect(screen.getByText("1.0 KB")).toBeInTheDocument();
+    expect(screen.getAllByText("—")).toHaveLength(3);
   });
 });

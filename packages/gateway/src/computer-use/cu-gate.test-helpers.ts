@@ -155,9 +155,10 @@ export function terminalLaneStub(spy: Spy, opts: { alive?: () => boolean } = {})
 
 export function deps(
   over: DepsOverride = {},
-  spy: Spy = { approvals: 0, actuations: 0, closes: 0 },
+  spyArg?: Spy,
   laneOpts: LaneStubOptions = {},
 ): { deps: CuGateDeps; db: Database; spy: Spy } {
+  const spy: Spy = spyArg ?? { approvals: 0, actuations: 0, closes: 0 };
   const db = makeTestDb();
   const { buildLaunchPolicy, assertLaunchable, resolveBrowserPath, openLane, lanes, ...rest } =
     over;

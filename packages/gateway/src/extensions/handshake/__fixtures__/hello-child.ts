@@ -31,9 +31,8 @@ async function readChunk(): Promise<Uint8Array | null> {
 }
 
 async function drainStdin(): Promise<void> {
-  while ((await readChunk()) !== null) {
-    // discard
-  }
+  let chunk = await readChunk();
+  while (chunk !== null) chunk = await readChunk(); // NOSONAR S9382: stdin is drained one chunk at a time, in order
 }
 
 async function speak(): Promise<void> {
@@ -71,12 +70,12 @@ if (mode === "speak") {
 } else if (mode === "silent-exit") {
   process.exit(0);
 } else if (mode === "ignore-eof" || mode === "ignore-term") {
-  void drainStdin();
   setInterval(() => {}, 60_000);
+  await drainStdin();
 } else if (mode === "stubborn") {
   process.stdout.write(`${encodeHello(["1"])}\n`);
-  void drainStdin();
   setInterval(() => {}, 60_000);
+  await drainStdin();
 } else if (mode === "big") {
   process.stdout.write(`${encodeHello(["1"])}\n${"x".repeat(2_097_152)}\n`);
 } else {

@@ -211,6 +211,34 @@ function regionValue(expr: unknown, variables: unknown): string | undefined {
   return typeof value === "string" && REGION_RE.test(value) ? value : undefined;
 }
 
+/** The identity fields of a provider block that pass their shape check. */
+function providerIdent(p: Obj): Array<[string, unknown]> {
+  const ident: Array<[string, unknown]> = [];
+  for (const k of ["name", "alias", "module_address"] as const) {
+    const x = p[k];
+    if (typeof x === "string" && (k === "module_address" ? FULL_NAME_RE : IDENT_RE).test(x))
+      ident.push([k, x]);
+  }
+  const fullName = p["full_name"];
+  if (typeof fullName === "string" && FULL_NAME_RE.test(fullName))
+    ident.push(["full_name", fullName]);
+  return ident;
+}
+
+/** One provider: identity plus its validated `region`/`zone` literals. */
+function providerEntry(p: Obj, variables: unknown): Obj {
+  // A `var.` reference names a variable of the provider's OWN module; only root variables are in the plan.
+  const scope =
+    typeof p["module_address"] === "string" && p["module_address"] !== "" ? undefined : variables;
+  const exprs = isObj(p["expressions"]) ? p["expressions"] : {};
+  const kept: Array<[string, unknown]> = [];
+  for (const rk of REGION_KEYS) {
+    const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], scope) : undefined;
+    if (value !== undefined) kept.push([rk, { constant_value: value }]);
+  }
+  return { ...Object.fromEntries(providerIdent(p)), expressions: Object.fromEntries(kept) };
+}
+
 /**
  * `configuration.provider_config`, reduced to what Infracost reads to price a resource with no ARN: each provider's
  * identity and its `region` or `zone` as a validated literal. A `var.` region is resolved here, on the gateway side,
@@ -221,28 +249,7 @@ function providerConfig(v: unknown, variables: unknown): Obj {
   return Object.fromEntries(
     Object.keys(v).map((key) => {
       const p = v[key];
-      if (!isObj(p)) return [key, { expressions: {} }];
-      const ident: Array<[string, unknown]> = [];
-      for (const k of ["name", "alias", "module_address"] as const) {
-        const x = p[k];
-        if (typeof x === "string" && (k === "module_address" ? FULL_NAME_RE : IDENT_RE).test(x))
-          ident.push([k, x]);
-      }
-      const fullName = p["full_name"];
-      if (typeof fullName === "string" && FULL_NAME_RE.test(fullName))
-        ident.push(["full_name", fullName]);
-      // A `var.` reference names a variable of the provider's OWN module; only root variables are in the plan.
-      const scope =
-        typeof p["module_address"] === "string" && p["module_address"] !== ""
-          ? undefined
-          : variables;
-      const exprs = isObj(p["expressions"]) ? p["expressions"] : {};
-      const kept: Array<[string, unknown]> = [];
-      for (const rk of REGION_KEYS) {
-        const value = Object.hasOwn(exprs, rk) ? regionValue(exprs[rk], scope) : undefined;
-        if (value !== undefined) kept.push([rk, { constant_value: value }]);
-      }
-      return [key, { ...Object.fromEntries(ident), expressions: Object.fromEntries(kept) }];
+      return [key, isObj(p) ? providerEntry(p, variables) : { expressions: {} }];
     }),
   );
 }

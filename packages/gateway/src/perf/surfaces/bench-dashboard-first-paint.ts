@@ -1,4 +1,4 @@
-import { spawnAndTimeToMarker } from "../process-spawn-bench.ts";
+import { type SpawnAndTimeOptions, spawnAndTimeToMarker } from "../process-spawn-bench.ts";
 import type { BenchRunOptions } from "../types.ts";
 import {
   DESKTOP_SAMPLES_PER_RUN,
@@ -20,18 +20,17 @@ export async function runDashboardFirstPaintOnce(
 ): Promise<number[]> {
   const app = requireDesktopApp(runOpts);
   const samples: number[] = [];
+  const launch: SpawnAndTimeOptions = {
+    cmd: app,
+    args: [],
+    mode: "marker",
+    marker: FIRST_PAINT_MARKER,
+    env: { NIMBUS_BENCH: "1" },
+    timeoutMs: DESKTOP_TIMEOUT_MS,
+    ...(runOpts.spawn !== undefined && { spawn: runOpts.spawn }),
+  };
   for (let i = 0; i < (runOpts.samples ?? DESKTOP_SAMPLES_PER_RUN); i++) {
-    samples.push(
-      await spawnAndTimeToMarker({
-        cmd: app,
-        args: [],
-        mode: "marker",
-        marker: FIRST_PAINT_MARKER,
-        env: { NIMBUS_BENCH: "1" },
-        timeoutMs: DESKTOP_TIMEOUT_MS,
-        ...(runOpts.spawn !== undefined && { spawn: runOpts.spawn }),
-      }),
-    );
+    samples.push(await spawnAndTimeToMarker(launch)); // NOSONAR S9382: each sample is a fresh app launch; overlapping launches would skew the first-paint time being measured
   }
   return samples;
 }

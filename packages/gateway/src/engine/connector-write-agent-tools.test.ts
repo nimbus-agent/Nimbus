@@ -660,9 +660,8 @@ describe("a listing that cannot be produced, and non-standard failures", () => {
 
   test("a listing that throws a non-Error value is reported by its text", async () => {
     const src = fakeSource([SYNC], {});
-    src.listServerTools = async () => {
-      throw "plain string failure"; // NOSONAR: exercises the non-Error arm
-    };
+    const nonError: unknown = "plain string failure"; // a rejection that is not an Error
+    src.listServerTools = () => Promise.reject(nonError);
     expect(keys(await syncTools(src, fakeExecutor({ status: "ok", result: {} })))).toEqual([]);
     expect(src.warnings.some((x) => x.bindings["err"] === "plain string failure")).toBe(true);
   });

@@ -261,7 +261,7 @@ pub use crate::bridge_proof::BridgeState;
 pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
     let (mut attempt, mut last_refusal): (u32, Option<String>) = (0, None);
     loop {
-        let _ = app.emit("gateway://connection-state", "connecting");
+        bridge_proof::announce(&app, &state, "connecting");
 
         // Resolved per attempt: a restarted gateway may have recorded a new socket path.
         let home = std::env::var("HOME").ok();
@@ -281,7 +281,7 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                     st.install_conn(tx, key_path, dc).await;
                 })
                 .await;
-                let _ = app.emit("gateway://connection-state", "connected");
+                bridge_proof::announce(&app, &state, "connected");
                 let reader = BufReader::new(read_half);
                 let writer_task = tokio::spawn(run_write_loop(write_half, rx));
                 let read_loop = run_read_loop(reader, state.pending.clone(), app.clone());
@@ -294,7 +294,7 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                 log_refusal_once(&err, &mut last_refusal);
             }
         }
-        let _ = app.emit("gateway://connection-state", "disconnected");
+        bridge_proof::announce(&app, &state, "disconnected");
         let backoff_ms = match attempt {
             0 => 200,
             1 => 2_000,

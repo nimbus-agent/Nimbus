@@ -35,16 +35,15 @@ export function buildDelegatedRequestRemote(
     }
     try {
       const send = deps.sendOverWire ?? sendFederatedOverWire;
-      const res = (await send(
-        row.host_ip,
-        row.host_port,
-        deps.selfIdentity,
-        row.peer_pubkey,
-        "federation.requestApproval",
-        { actionType },
-        undefined,
-        lanLinkFor(row, deps.index),
-      )) as { approved?: unknown } | null;
+      const res = (await send({
+        host: row.host_ip,
+        port: row.host_port,
+        selfKp: deps.selfIdentity,
+        peerPubkey: row.peer_pubkey,
+        method: "federation.requestApproval",
+        params: { actionType },
+        link: lanLinkFor(row, deps.index),
+      })) as { approved?: unknown } | null;
       const approved = res?.approved;
       return typeof approved === "boolean"
         ? { kind: "answered", peerId: delegate, approved }

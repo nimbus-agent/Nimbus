@@ -69,8 +69,10 @@ export function snowflakeAttribution(
 }
 
 const pct = (n: number): string => `${String(Math.round(n * 100))}%`;
-const creditsText = (c: number, usd: number | null): string =>
-  `${String(c)} credits${usd === null ? "" : `, about $${usd.toFixed(2)}`}`;
+function creditsText(c: number, usd: number | null): string {
+  const about = usd === null ? "" : `, about $${usd.toFixed(2)}`;
+  return `${String(c)} credits${about}`;
+}
 
 /** The lines `cost why` prints for one Snowflake account (the CLI renders them verbatim). */
 export function snowflakeAttributionText(

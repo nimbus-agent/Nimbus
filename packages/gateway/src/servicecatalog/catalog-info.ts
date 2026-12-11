@@ -144,7 +144,7 @@ export function parseCatalogInfo(text: string): { entities: CatalogEntity[]; err
   const errors: string[] = [];
   let docs: unknown[];
   try {
-    docs = loadAll(text, null, { schema: CORE_SCHEMA });
+    docs = loadAll(text, { schema: CORE_SCHEMA });
   } catch (e: unknown) {
     const what = e instanceof RangeError ? "too deeply nested" : "not valid YAML";
     return { entities: [], errors: [`catalog-info: ${what}`] };

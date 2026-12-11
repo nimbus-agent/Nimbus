@@ -138,12 +138,51 @@ function lineOf(
   };
 }
 
+type Dropped = { malformed: number; outside_month: number };
+
+/** One row, merged into `merged` (rows of one day and grain are summed) or counted in `dropped`. */
+function mergeRow(
+  w: AzureQueryScope,
+  cols: Columns,
+  r: unknown,
+  merged: Map<string, CostLine>,
+  dropped: Dropped,
+): void {
+  const row = Array.isArray(r) ? (r as readonly unknown[]) : null;
+  const day = row === null ? null : usageDay(row[cols.date]);
+  if (row === null || day === null) {
+    dropped.malformed++;
+    return;
+  }
+  if (day.slice(0, 7) !== w.month || day > w.lastDay) {
+    dropped.outside_month++;
+    return;
+  }
+  const line = lineOf(w, cols, day, row);
+  if (line === null) {
+    dropped.malformed++;
+    return;
+  }
+  const key = `${day}|${costLineGrainHash(line)}`;
+  const prior = merged.get(key);
+  merged.set(
+    key,
+    prior === undefined
+      ? line
+      : {
+          ...prior,
+          billedCost: prior.billedCost + line.billedCost,
+          effectiveCost: (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
+        },
+  );
+}
+
 /** Every page of one scope's month as cost lines (or the columns that make the read a retry). */
 export function azureQueryLines(
   w: AzureQueryScope,
   pages: readonly AzureQueryPage[],
 ): AzureQueryMapResult {
-  const dropped = { malformed: 0, outside_month: 0 };
+  const dropped: Dropped = { malformed: 0, outside_month: 0 };
   const merged = new Map<string, CostLine>();
   let rows = 0;
   for (const page of pages) {
@@ -151,33 +190,7 @@ export function azureQueryLines(
     if (Array.isArray(cols)) return { kind: "retry", missing: cols as readonly string[] };
     for (const r of page.rows) {
       rows++;
-      const row = Array.isArray(r) ? (r as readonly unknown[]) : null;
-      const day = row === null ? null : usageDay(row[(cols as Columns).date]);
-      if (row === null || day === null) {
-        dropped.malformed++;
-        continue;
-      }
-      if (day.slice(0, 7) !== w.month || day > w.lastDay) {
-        dropped.outside_month++;
-        continue;
-      }
-      const line = lineOf(w, cols as Columns, day, row);
-      if (line === null) {
-        dropped.malformed++;
-        continue;
-      }
-      const key = `${day}|${costLineGrainHash(line)}`;
-      const prior = merged.get(key);
-      merged.set(
-        key,
-        prior === undefined
-          ? line
-          : {
-              ...prior,
-              billedCost: prior.billedCost + line.billedCost,
-              effectiveCost: (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
-            },
-      );
+      mergeRow(w, cols as Columns, r, merged, dropped);
     }
   }
   return { kind: "lines", lines: [...merged.values()], rows, dropped };

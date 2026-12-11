@@ -191,16 +191,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       const rid = (params as { requestId: string }).requestId;
       queueMicrotask(() => federationConsent.respond(rid, true));
     });
-    const res = (await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.query",
-      { namespace: NS, purpose: "review" },
-      undefined,
-      { known: 1 },
-    )) as WireQueryResult;
+    const res = (await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.query",
+      params: { namespace: NS, purpose: "review" },
+      link: { known: 1 },
+    })) as WireQueryResult;
     expect(res.kind).toBe("ok");
     if (res.kind !== "ok") throw new Error(`expected ok, got ${JSON.stringify(res)}`);
     expect(res.response.items).toHaveLength(2);
@@ -224,16 +223,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
     //    never revealing the gmail item exists. Consent broadcast stays approving → a real
     //    consented-but-empty answer (not a denied/timeout error).
     // -------------------------------------------------------------------------
-    const undeclared = (await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.query",
-      { namespace: NS, purpose: "snoop", types: ["email"] },
-      undefined,
-      { known: 1 },
-    )) as WireQueryResult;
+    const undeclared = (await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.query",
+      params: { namespace: NS, purpose: "snoop", types: ["email"] },
+      link: { known: 1 },
+    })) as WireQueryResult;
     expect(undeclared.kind).toBe("ok");
     if (undeclared.kind !== "ok") throw new Error("expected ok");
     expect(undeclared.response.items).toHaveLength(0);
@@ -248,16 +246,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       bCtx,
     );
     expect(rev.kind).toBe("hit");
-    const afterRevoke = (await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.query",
-      { namespace: NS, purpose: "review" },
-      undefined,
-      { known: 1 },
-    )) as WireQueryResult;
+    const afterRevoke = (await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.query",
+      params: { namespace: NS, purpose: "review" },
+      link: { known: 1 },
+    })) as WireQueryResult;
     expect(afterRevoke.kind).toBe("error");
     if (afterRevoke.kind !== "error") throw new Error("expected error");
     expect(afterRevoke.error).toBe("no_grant");
@@ -276,16 +273,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
     // -------------------------------------------------------------------------
     // 8. expertise (criterion 6): content-free rank only — ZERO item content over the wire.
     // -------------------------------------------------------------------------
-    const exp = await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.expertise",
-      { query: "auth", purpose: "who-knows" },
-      undefined,
-      { known: 1 },
-    );
+    const exp = await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.expertise",
+      params: { query: "auth", purpose: "who-knows" },
+      link: { known: 1 },
+    });
     expect(Object.keys(exp as object)).toEqual(["rank"]);
     const expSerialized = JSON.stringify(exp);
     expect(expSerialized).not.toContain("pr1");
@@ -304,16 +300,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       bCtx,
     );
     federationConsent.setBroadcast(() => {}); // no owner ever answers
-    const timedOut = (await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.query",
-      { namespace: NS, purpose: "review" },
-      undefined,
-      { known: 1 },
-    )) as WireQueryResult;
+    const timedOut = (await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.query",
+      params: { namespace: NS, purpose: "review" },
+      link: { known: 1 },
+    })) as WireQueryResult;
     expect(timedOut.kind).toBe("error");
     if (timedOut.kind !== "error") throw new Error("expected error");
     expect(timedOut.error).toBe("timeout_waiting_for_consent");
@@ -329,16 +324,15 @@ test("payoff: two gateways over a real NaCl-box socket — discover → pair →
       { namespace: NS, peerId: askerPeerId, role: "viewer", standingConsent: true },
       bCtx,
     );
-    const spoofed = (await sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.query",
-      { namespace: NS, purpose: "review", peerId: "peer:imposter" },
-      undefined,
-      { known: 1 },
-    )) as WireQueryResult;
+    const spoofed = (await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.query",
+      params: { namespace: NS, purpose: "review", peerId: "peer:imposter" },
+      link: { known: 1 },
+    })) as WireQueryResult;
     expect(spoofed.kind).toBe("ok");
     if (spoofed.kind !== "ok") throw new Error("expected ok — body peerId must be ignored");
     expect(spoofed.response.items).toHaveLength(2);

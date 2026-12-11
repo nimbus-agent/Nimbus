@@ -89,16 +89,15 @@ test("payoff: teammate invokes a team-vault tool on the anchor over the wire —
     await aRuntime.pairing.initiatePair("127.0.0.1", bPort, code);
 
     const invoke = (body: Record<string, unknown>) =>
-      sendFederatedOverWire(
-        "127.0.0.1",
-        bPort,
-        askerKp,
-        bIdentity.publicKey,
-        "federation.invoke",
-        body,
-        undefined,
-        { known: 1 },
-      ) as Promise<WireInvokeResult>;
+      sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: bPort,
+        selfKp: askerKp,
+        peerPubkey: bIdentity.publicKey,
+        method: "federation.invoke",
+        params: body,
+        link: { known: 1 },
+      }) as Promise<WireInvokeResult>;
 
     // 2. granted invoke → ok, returns the tool result, and NO secret crosses the wire.
     const ok = await invoke({

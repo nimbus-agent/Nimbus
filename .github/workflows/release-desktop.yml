@@ -790,9 +790,33 @@ jobs:
           exit "$missing"
 
       # Once per release: the marker keeps a re-run from adding it twice.
+      # Two facts the last steps share, computed once (Phase 9 slice 7c-1):
+      # - notarized: macOS is named signed only when BOTH macOS legs notarized (slice 7a markers);
+      # - latest: this tag is the latest release. A publish for an older tag (a slow desktop build
+      #   overtaken by the next release, or a rebuild) must not move any channel back.
+      - name: Notarized, and the latest release?
+        id: facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]; then
+            echo "notarized=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarized=no" >> "$GITHUB_OUTPUT"
+          fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest" = "$TAG" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($latest): no channel moves to it"
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Label the desktop app experimental in the release notes
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NOTARIZED: ${{ steps.facts.outputs.notarized }}
         run: |
           set -euo pipefail
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
@@ -801,7 +825,7 @@ jobs:
             exit 0
           fi
           # Phase 9 slice 7a: macOS is named signed only when BOTH macOS legs notarized.
-          if [ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]; then
+          if [ "$NOTARIZED" = yes ]; then
             signing="$(cat scripts/desktop/desktop-release-notes-signing-macos.md)"
           else
             signing="$(cat scripts/desktop/desktop-release-notes-signing-none.md)"
@@ -823,17 +847,24 @@ jobs:
       # every apt user back. A newer release's own publish takes these desktop packages instead.
       # Actions mode only, the one mode that stages desktop packages (publish-linux-repo.yml).
       - name: Publish the apt and dnf repositories again
-        if: vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
+        if: steps.facts.outputs.latest == 'true' && vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
-          if [ "$latest" != "$TAG" ]; then
-            echo "::notice::$TAG is not the latest release ($latest): its publish carries these desktop packages"
-            exit 0
-          fi
           gh workflow run publish-linux-repo.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag_name="$TAG"
+
+      # Phase 9 slice 7c-1: the Homebrew cask and the winget package take the desktop assets now
+      # attached. Same latest-release rule as above, but never gated on the Linux repo's deploy mode.
+      - name: Publish the desktop cask and winget package
+        if: steps.facts.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARIZED: ${{ steps.facts.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish-desktop-channels.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f tag_name="$TAG" -f notarized="$NOTARIZED"
 
   # A red desktop publish reaches nobody otherwise: the headless release stays green and apps keep
   # the previous desktop-latest.json. One issue, opened on failure and closed by the next success.

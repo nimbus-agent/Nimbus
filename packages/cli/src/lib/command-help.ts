@@ -20,7 +20,7 @@ export function isHelpRequest(args: readonly string[]): boolean {
 }
 
 function escapeRegExp(s: string): string {
-  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 /** The lines of `nimbus help` that describe `command`: each `  nimbus <command> …` line plus its indented continuation. */
