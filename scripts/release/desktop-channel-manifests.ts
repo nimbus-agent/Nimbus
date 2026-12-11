@@ -140,7 +140,7 @@ Installers:
 ManifestType: installer
 ManifestVersion: ${WINGET_MANIFEST_VERSION}
 `,
-    [`${WINGET_ID}.locale.en-US.yaml`]: `${schema("defaultLocale")}${head}PackageLocale: en-US
+    [`${WINGET_ID}.locale.en-US.yaml`]: `${schema("defaultlocale")}${head}PackageLocale: en-US
 Publisher: Nimbus
 PublisherUrl: https://github.com/nimbus-agent
 PublisherSupportUrl: https://github.com/${REPO}/issues

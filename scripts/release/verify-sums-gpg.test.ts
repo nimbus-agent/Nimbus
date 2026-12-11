@@ -68,6 +68,32 @@ test.skipIf(skip)(
   60_000,
 );
 
+test.skipIf(skip)(
+  "a signature by the pinned key fails once that key has expired",
+  () => {
+    const old = join(dir, "expiring");
+    const ofpr = spawnSync("bash", [GEN, old], { encoding: "utf8" }).stdout.trim();
+    const sums = join(dir, "SUMS3");
+    writeFileSync(sums, "y\n");
+    expect(gpg(["--armor", "--detach-sign", "--output", `${sums}.asc`, sums], old).status).toBe(0);
+    // Expire the primary key and its signing subkey a second from now, then wait it out.
+    expect(gpg(["--quick-set-expire", ofpr, "seconds=1"], old).status).toBe(0);
+    expect(gpg(["--quick-set-expire", ofpr, "seconds=1", "*"], old).status).toBe(0);
+    Bun.sleepSync(2500);
+    const okey = join(dir, "expired.asc");
+    writeFileSync(okey, gpg(["--armor", "--export", ofpr], old).stdout);
+    const r = spawnSync(
+      "bash",
+      [SCRIPT, sums, `${sums}.asc`, "--key", okey, "--fingerprint", ofpr],
+      {
+        encoding: "utf8",
+      },
+    );
+    expect(r.status).toBe(1);
+  },
+  60_000,
+);
+
 test("usage errors exit 2", () => {
   expect(spawnSync("bash", [SCRIPT], { encoding: "utf8" }).status).toBe(2);
   expect(

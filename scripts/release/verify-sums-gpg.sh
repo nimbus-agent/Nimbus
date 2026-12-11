@@ -35,10 +35,14 @@ home="$(mktemp -d)"
 trap 'rm -rf "$home"' EXIT
 chmod 700 "$home"
 gpg --homedir "$home" --batch --quiet --import "$KEY" 2>/dev/null
-status="$(gpg --homedir "$home" --batch --status-fd 1 --verify "$ASC" "$SUMS" 2>/dev/null || true)"
+rc=0
+status="$(gpg --homedir "$home" --batch --status-fd 1 --verify -- "$ASC" "$SUMS" 2>/dev/null)" || rc=$?
+# gpg also prints VALIDSIG for a mathematically valid signature by an EXPIRED or REVOKED key (with
+# EXPKEYSIG / REVKEYSIG instead of GOODSIG, and a non-zero exit): all three must hold.
 # VALIDSIG <sig-key-fpr> <date> <ts> <expire> <ver> <res> <pk-algo> <hash> <class> <PRIMARY-fpr>
 primary="$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $12; exit }' <<<"$status")"
-if [[ "$primary" == "$FPR" ]]; then
+good="$(awk '$1 == "[GNUPG:]" && $2 == "GOODSIG" { print "yes"; exit }' <<<"$status")"
+if [[ "$rc" -eq 0 && "$good" == yes && "$primary" == "$FPR" ]]; then
   echo "verify-sums-gpg: $SUMS is signed by $FPR"
   exit 0
 fi

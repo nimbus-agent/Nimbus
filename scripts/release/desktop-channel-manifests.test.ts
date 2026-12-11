@@ -91,40 +91,126 @@ describe("the cask", () => {
   });
 });
 
-// A small walker over the vendored winget 1.9.0 JSON schemas: required keys, no unknown keys,
-// enum values and array items. (No JSON-schema library is a dependency of this repository.)
+// A small validator over the vendored winget 1.9.0 JSON schemas (no JSON-schema library is a
+// dependency of this repository). It covers every keyword those three schemas use on the values
+// we emit: $ref, type, const, enum, pattern, min/maxLength, min/maxItems, uniqueItems,
+// minimum/maximum, required, properties (no unknown keys), items, oneOf and not. `format` and the
+// annotation keywords (title, description, default) constrain nothing here.
 type Schema = Record<string, unknown>;
 function loadSchema(type: string): Schema {
   const p = join(import.meta.dir, "fixtures", "winget-schema-1.9.0", `manifest.${type}.1.9.0.json`);
-  return JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, "")) as Schema;
+  return JSON.parse(readFileSync(p, "utf8").replace(/^\uFEFF/, "")) as Schema;
+}
+function typeOf(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  if (typeof value === "number") return Number.isInteger(value) ? "integer" : "number";
+  return typeof value;
+}
+function typeMatches(value: unknown, declared: unknown): boolean {
+  const want = Array.isArray(declared) ? declared : [declared];
+  const got = typeOf(value);
+  return want.includes(got) || (got === "integer" && want.includes("number"));
+}
+function checkScalar(value: unknown, schema: Schema, path: string, errors: string[]): void {
+  if ("const" in schema && value !== schema["const"])
+    errors.push(`${path}: not ${String(schema["const"])}`);
+  const en = schema["enum"];
+  if (Array.isArray(en) && !en.includes(value))
+    errors.push(`${path}: ${String(value)} not in enum`);
+  if (typeof value === "string") {
+    const pattern = schema["pattern"];
+    if (typeof pattern === "string" && !new RegExp(pattern).test(value)) {
+      errors.push(`${path}: ${value} does not match ${pattern}`);
+    }
+    const min = schema["minLength"];
+    const max = schema["maxLength"];
+    if (typeof min === "number" && value.length < min) errors.push(`${path}: shorter than ${min}`);
+    if (typeof max === "number" && value.length > max) errors.push(`${path}: longer than ${max}`);
+  }
+  if (typeof value === "number") {
+    const min = schema["minimum"];
+    const max = schema["maximum"];
+    if (typeof min === "number" && value < min) errors.push(`${path}: below ${min}`);
+    if (typeof max === "number" && value > max) errors.push(`${path}: above ${max}`);
+  }
+}
+function checkArray(
+  value: unknown[],
+  schema: Schema,
+  root: Schema,
+  path: string,
+  errors: string[],
+): void {
+  const min = schema["minItems"];
+  const max = schema["maxItems"];
+  if (typeof min === "number" && value.length < min)
+    errors.push(`${path}: fewer than ${min} items`);
+  if (typeof max === "number" && value.length > max) errors.push(`${path}: more than ${max} items`);
+  if (
+    schema["uniqueItems"] === true &&
+    new Set(value.map((v) => JSON.stringify(v))).size !== value.length
+  ) {
+    errors.push(`${path}: repeated items`);
+  }
+  const items = schema["items"] as Schema | undefined;
+  if (items !== undefined) {
+    for (const [i, v] of value.entries()) check(v, items, root, `${path}[${i}]`, errors);
+  }
+}
+function checkObject(
+  obj: Record<string, unknown>,
+  schema: Schema,
+  root: Schema,
+  path: string,
+  errors: string[],
+): void {
+  for (const r of (schema["required"] as string[] | undefined) ?? []) {
+    if (obj[r] === undefined) errors.push(`${path}: missing ${r}`);
+  }
+  const props = schema["properties"] as Record<string, Schema> | undefined;
+  if (props === undefined) return;
+  for (const [k, v] of Object.entries(obj)) {
+    const sub = props[k];
+    if (sub === undefined) errors.push(`${path}: unknown key ${k}`);
+    else check(v, sub, root, `${path}.${k}`, errors);
+  }
 }
 function check(value: unknown, schema: Schema, root: Schema, path: string, errors: string[]): void {
   const ref = schema["$ref"];
   if (typeof ref === "string") {
-    const name = ref.replace("#/definitions/", "");
-    const def = (root["definitions"] as Record<string, Schema>)[name];
+    const def = (root["definitions"] as Record<string, Schema>)[ref.replace("#/definitions/", "")];
     if (def === undefined) errors.push(`${path}: unknown $ref ${ref}`);
     else check(value, def, root, path, errors);
     return;
   }
-  const en = schema["enum"];
-  if (Array.isArray(en) && !en.includes(value))
-    errors.push(`${path}: ${String(value)} not in enum`);
-  const props = schema["properties"] as Record<string, Schema> | undefined;
-  if (props !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)) {
-    const obj = value as Record<string, unknown>;
-    for (const r of (schema["required"] as string[] | undefined) ?? []) {
-      if (!(r in obj)) errors.push(`${path}: missing ${r}`);
-    }
-    for (const [k, v] of Object.entries(obj)) {
-      const sub = props[k];
-      if (sub === undefined) errors.push(`${path}: unknown key ${k}`);
-      else check(v, sub, root, `${path}.${k}`, errors);
-    }
+  if (value === undefined) {
+    errors.push(`${path}: undefined`);
+    return;
   }
-  const items = schema["items"] as Schema | undefined;
-  if (items !== undefined && Array.isArray(value)) {
-    for (const [i, v] of value.entries()) check(v, items, root, `${path}[${i}]`, errors);
+  if ("type" in schema && !typeMatches(value, schema["type"])) {
+    errors.push(`${path}: a ${typeOf(value)}, not ${JSON.stringify(schema["type"])}`);
+    return;
+  }
+  checkScalar(value, schema, path, errors);
+  if (Array.isArray(value)) checkArray(value, schema, root, path, errors);
+  else if (typeof value === "object" && value !== null) {
+    checkObject(value as Record<string, unknown>, schema, root, path, errors);
+  }
+  const oneOf = schema["oneOf"];
+  if (Array.isArray(oneOf)) {
+    const passing = (oneOf as Schema[]).filter((s) => {
+      const e: string[] = [];
+      check(value, s, root, path, e);
+      return e.length === 0;
+    }).length;
+    if (passing !== 1) errors.push(`${path}: matches ${passing} of oneOf, not exactly 1`);
+  }
+  const not = schema["not"] as Schema | undefined;
+  if (not !== undefined) {
+    const e: string[] = [];
+    check(value, not, root, path, e);
+    if (e.length === 0) errors.push(`${path}: matches a schema it must not`);
   }
 }
 
@@ -139,13 +225,9 @@ describe("the winget manifests", () => {
     };
     expect(Object.keys(files).sort()).toEqual(Object.keys(types).sort());
     for (const [name, text] of Object.entries(files)) {
-      const type = types[name] ?? "";
-      expect(
-        text.startsWith(
-          `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.9.0.schema.json\n`,
-        ),
-      ).toBe(true);
-      const schema = loadSchema(type);
+      const schema = loadSchema(types[name] ?? "");
+      // The schema comment names the schema's own $id (winget-pkgs' validation compares it).
+      expect(text.split("\n")[0]).toBe(`# yaml-language-server: $schema=${String(schema["$id"])}`);
       const errors: string[] = [];
       check(loadYaml(text), schema, schema, name, errors);
       expect(errors).toEqual([]);
@@ -171,23 +253,39 @@ describe("the winget manifests", () => {
   });
 });
 
-test("the schema walker catches an unknown key, a missing key and a bad enum value", () => {
+test("the schema check catches each kind of error it claims to", () => {
   const schema = loadSchema("installer");
-  const text = renderWinget(V, H)[`${WINGET_ID}.installer.yaml`] ?? "";
-  const bad = (loadYaml(text) as Record<string, unknown>) ?? {};
-  const errors: string[] = [];
-  check(
-    { ...bad, Bogus: 1, InstallerType: "nsis", PackageIdentifier: undefined },
-    schema,
-    schema,
-    "x",
-    errors,
-  );
-  const { PackageVersion: _drop, ...missing } = bad;
-  check(missing, schema, schema, "y", errors);
-  expect(errors.some((e) => e.includes("unknown key Bogus"))).toBe(true);
-  expect(errors.some((e) => e.includes("nsis not in enum"))).toBe(true);
-  expect(errors.some((e) => e.includes("missing PackageVersion"))).toBe(true);
+  const good = loadYaml(renderWinget(V, H)[`${WINGET_ID}.installer.yaml`] ?? "") as Record<
+    string,
+    unknown
+  >;
+  const errorsFor = (manifest: Record<string, unknown>): string[] => {
+    const errors: string[] = [];
+    check(manifest, schema, schema, "m", errors);
+    return errors;
+  };
+  expect(errorsFor(good)).toEqual([]);
+  const installer = (good["Installers"] as Record<string, unknown>[])[0] ?? {};
+  const cases: [string, Record<string, unknown>, string][] = [
+    ["unknown key", { ...good, Bogus: 1 }, "unknown key Bogus"],
+    ["bad enum", { ...good, InstallerType: "nsis" }, "nsis not in enum"],
+    ["undefined required", { ...good, PackageIdentifier: undefined }, "missing PackageIdentifier"],
+    ["wrong const", { ...good, ManifestType: "defaultLocale" }, "ManifestType: not installer"],
+    ["empty list", { ...good, Installers: [] }, "fewer than 1 items"],
+    ["wrong type", { ...good, PackageVersion: 12 }, "PackageVersion: a integer"],
+    [
+      "bad pattern",
+      { ...good, Installers: [{ ...installer, InstallerSha256: "XYZ" }] },
+      "does not match",
+    ],
+    ["repeated item", { ...good, InstallModes: ["silent", "silent"] }, "repeated items"],
+  ];
+  for (const [what, manifest, needle] of cases) {
+    const errors = errorsFor(manifest);
+    expect(`${what}: ${errors.some((e) => e.includes(needle))}`).toBe(`${what}: true`);
+  }
+  const { PackageVersion: _drop, ...missing } = good;
+  expect(errorsFor(missing).some((e) => e.includes("missing PackageVersion"))).toBe(true);
 });
 
 test("the ARP entry follows tauri.conf.json the way Tauri's NSIS template derives it", () => {
@@ -200,4 +298,16 @@ test("the ARP entry follows tauri.conf.json the way Tauri's NSIS template derive
   expect(conf.productName).toBe(ARP.displayName);
   expect(conf.productName).toBe(ARP.productCode);
   expect(conf.bundle.publisher ?? conf.identifier.split(".")[1]).toBe(ARP.publisher);
+});
+
+test("the vendored schemas are byte-for-byte the files SOURCES.md records", () => {
+  const dir = join(import.meta.dir, "fixtures", "winget-schema-1.9.0");
+  const sources = readFileSync(join(dir, "SOURCES.md"), "utf8");
+  for (const type of ["version", "installer", "defaultLocale"]) {
+    const file = `manifest.${type}.1.9.0.json`;
+    const sha = createHash("sha256")
+      .update(readFileSync(join(dir, file)))
+      .digest("hex");
+    expect(sources).toContain(`| \`${file}\` | \`${sha}\` |`);
+  }
 });

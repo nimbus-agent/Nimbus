@@ -171,6 +171,16 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.event.inputs.tag_name }}
           persist-credentials: false
 
+      # The winget helper scripts come from the WORKFLOW's commit, not the tag's: a dispatch
+      # re-publishing a tag cut before they existed must still find them.
+      - name: Checkout the winget helper scripts (the workflow's commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
         with:
@@ -196,7 +206,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.WINGET_PAT }}
-        run: ./scripts/release/winget-sync-fork.ps1
+        run: ./.workflow-scripts/scripts/release/winget-sync-fork.ps1
 
       - name: Download the released .msi + SHA256SUMS
         shell: pwsh
@@ -233,7 +243,7 @@ jobs:
 
       - name: Bootstrap wingetcreate (pinned + checksum-verified)
         shell: pwsh
-        run: ./scripts/release/winget-bootstrap.ps1
+        run: ./.workflow-scripts/scripts/release/winget-bootstrap.ps1
 
       - name: Submit winget manifest PR
         shell: pwsh

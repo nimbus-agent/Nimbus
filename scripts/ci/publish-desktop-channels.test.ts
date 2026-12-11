@@ -162,17 +162,27 @@ describe("winget", () => {
   });
 
   test("the wingetcreate pin and the fork sync live in one script each, used by both workflows", () => {
-    for (const name of ["publish-desktop-channels.yml", "publish-package-managers.yml"]) {
+    // The headless job checks out the TAG, so it runs the scripts from the workflow's commit.
+    const where: Record<string, string> = {
+      "publish-desktop-channels.yml": "./scripts/release/",
+      "publish-package-managers.yml": "./.workflow-scripts/scripts/release/",
+    };
+    for (const [name, dir] of Object.entries(where)) {
       const text = readFileSync(wf(name), "utf8");
-      expect(text).toContain("run: ./scripts/release/winget-bootstrap.ps1");
-      expect(text).toContain("run: ./scripts/release/winget-sync-fork.ps1");
-      expect(text).not.toContain("wingetcreate/releases/download");
+      expect(text).toContain(`run: ${dir}winget-bootstrap.ps1`);
+      expect(text).toContain(`run: ${dir}winget-sync-fork.ps1`);
+      expect(text).not.toContain("winget-create/releases/download");
       expect(text).not.toContain("merge-upstream");
     }
+    const ppm = loadYaml(readFileSync(wf("publish-package-managers.yml"), "utf8")) as Workflow;
+    const sparse = ppm.jobs["winget"]?.steps?.find((s) => s.with?.["path"] === ".workflow-scripts");
+    expect(sparse?.with?.["ref"]).toBe("${{ github.sha }}");
+    expect(sparse?.with?.["sparse-checkout"]).toBe("scripts/release");
     const boot = readFileSync(
       join(REPO_ROOT, "scripts", "release", "winget-bootstrap.ps1"),
       "utf8",
     );
+    expect(boot).toContain("https://github.com/microsoft/winget-create/releases/download/");
     expect(boot).toMatch(/\$wcSha256 = "[0-9a-f]{64}"/);
   });
 });

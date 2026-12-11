@@ -187,7 +187,11 @@ jobs:
             exit 1
           fi
           rmdir "$prefix/opt/nimbus"
-          grep -F "The nimbus formula is installed" refused.log
+          if ! grep -F "The nimbus formula is installed" refused.log; then
+            cat refused.log
+            echo "::error::the install failed, but not with the preflight's refusal"
+            exit 1
+          fi
 
   winget:
     name: Submit the desktop winget manifests
