@@ -1,0 +1,205 @@
+import { spawn } from "node:child_process";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, win32 } from "node:path";
+
+import { type InstallShape, installedCliPath, scriptInstallDir } from "./install-shape.ts";
+import {
+  compareVersions,
+  downloadReleaseFile,
+  type ReleaseSource,
+  resolveLatestTag,
+} from "./release-download.ts";
+import {
+  checksumFor,
+  sha256Hex,
+  UPDATER_PUBLIC_KEY_BASE64,
+  verifySha256sumsSignature,
+} from "./release-signature.ts";
+
+/**
+ * Phase 9 slice 7b (owner ruling 2026-12-11): a script-installed CLI updates by running the
+ * release's own install script. The script is trusted only through the release's SHA256SUMS, and
+ * SHA256SUMS only through its Ed25519 signature for this tag (release-signature.ts); the script is
+ * then handed that same verified file (`--checksums-file` / `-ChecksumsFile`) to check the archive
+ * against. The gateway is stopped first and started again afterwards, with the NEW binary.
+ */
+
+export interface GatewayControl {
+  /** The running gateway's pid, or undefined (a stale state file counts as not running). */
+  runningPid(): Promise<number | undefined>;
+  stop(): Promise<void>;
+  isAlive(pid: number): boolean;
+}
+
+/** Runs a program with inherited stdio and resolves with its exit code. */
+export type RunProgram = (
+  command: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+) => Promise<number>;
+
+export interface ScriptUpdateDeps {
+  readonly shape: InstallShape;
+  readonly currentVersion: string;
+  readonly source: ReleaseSource;
+  readonly publicKey?: string;
+  readonly gateway: GatewayControl;
+  readonly run: RunProgram;
+  /** Asked once, after the versions are shown; `--yes` passes `async () => true`. */
+  readonly confirm: () => Promise<boolean>;
+  readonly log: (line: string) => void;
+  readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly sleep?: (ms: number) => Promise<void>;
+  readonly stopWaitMs?: number;
+  /** Tests only: extra environment for the install script (e.g. NIMBUS_INSTALL_BASE_URL). */
+  readonly scriptEnv?: Readonly<Record<string, string>>;
+}
+
+export const runInherited: RunProgram = (command, args, env) =>
+  new Promise((resolveExit, reject) => {
+    const child = spawn(command, [...args], { stdio: "inherit", env: { ...env } });
+    child.once("error", reject);
+    child.once("exit", (code, signal) => resolveExit(code ?? (signal === null ? 1 : 128)));
+  });
+
+const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** The command line that runs the downloaded script. */
+export function scriptCommand(
+  shape: InstallShape,
+  scriptPath: string,
+  version: string,
+  sumsPath: string,
+  env: Readonly<Record<string, string | undefined>>,
+): { command: string; args: string[]; env: Record<string, string | undefined> } {
+  if (shape.platform === "win32") {
+    const systemRoot = env["SystemRoot"] ?? env["windir"] ?? String.raw`C:\Windows`;
+    const psHome = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0");
+    return {
+      command: win32.join(psHome, "powershell.exe"),
+      args: [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        scriptPath,
+        "-FromRelease",
+        version,
+        "-Yes",
+        "-ChecksumsFile",
+        sumsPath,
+      ],
+      // A pwsh terminal's PSModulePath shadows Windows PowerShell 5.1's own modules.
+      env: {
+        ...env,
+        PSModulePath: win32.join(psHome, "Modules"),
+        NIMBUS_INSTALL_PARENT_PID: String(process.pid),
+      },
+    };
+  }
+  return {
+    command: "/bin/sh",
+    args: [scriptPath, "--from-release", version, "--yes", "--checksums-file", sumsPath],
+    env: { ...env },
+  };
+}
+
+/** Resolves with the exit code `nimbus update` should end with. */
+export async function runScriptUpdate(deps: ScriptUpdateDeps): Promise<number> {
+  const env = deps.env ?? process.env;
+  const log = deps.log;
+  if (env["NIMBUS_UPDATER_DISABLE"] === "1") {
+    log("Self-update is off (NIMBUS_UPDATER_DISABLE=1).");
+    return 1;
+  }
+  const installDir = scriptInstallDir(deps.shape);
+  const cli = installedCliPath(deps.shape);
+  if (installDir === undefined || cli === undefined) {
+    log("Cannot name the install directory; update by re-running the install script.");
+    return 1;
+  }
+
+  const tag = await resolveLatestTag(deps.source);
+  const latest = tag.slice(1);
+  log(`current: ${deps.currentVersion}`);
+  log(`latest:  ${latest}`);
+  if (compareVersions(latest, deps.currentVersion) <= 0) {
+    log("Nimbus is up to date.");
+    return 0;
+  }
+  if (!(await deps.confirm())) {
+    log("Aborted.");
+    return 0;
+  }
+
+  const scriptName = deps.shape.platform === "win32" ? "install.ps1" : "install.sh";
+  const work = mkdtempSync(join(tmpdir(), "nimbus-update-"));
+  try {
+    chmodSync(work, 0o700);
+    const sums = await downloadReleaseFile(deps.source, tag, "SHA256SUMS");
+    let sig: Uint8Array;
+    try {
+      sig = await downloadReleaseFile(deps.source, tag, "SHA256SUMS.sig");
+    } catch {
+      log(`${tag} has no SHA256SUMS.sig, so its install script cannot be verified here.`);
+      log(`Update by re-running ${scriptName} from the release page.`);
+      return 1;
+    }
+    const sigText = new TextDecoder().decode(sig);
+    if (
+      !verifySha256sumsSignature(tag, sums, sigText, deps.publicKey ?? UPDATER_PUBLIC_KEY_BASE64)
+    ) {
+      log(`The signature on ${tag}'s SHA256SUMS does not verify. Nothing was run.`);
+      return 1;
+    }
+    const script = await downloadReleaseFile(deps.source, tag, scriptName);
+    const expected = checksumFor(new TextDecoder().decode(sums), scriptName);
+    if (sha256Hex(script) !== expected) {
+      log(`${scriptName} does not match ${tag}'s signed SHA256SUMS. Nothing was run.`);
+      return 1;
+    }
+    const sumsPath = join(work, "SHA256SUMS");
+    const scriptPath = join(work, scriptName);
+    writeFileSync(sumsPath, sums);
+    writeFileSync(scriptPath, script);
+    log(`Verified ${scriptName} for ${tag} (Ed25519-signed SHA256SUMS).`);
+
+    const pid = await deps.gateway.runningPid();
+    if (pid !== undefined) {
+      log("Stopping the gateway…");
+      await deps.gateway.stop();
+      const sleep = deps.sleep ?? sleepMs;
+      const deadline = Date.now() + (deps.stopWaitMs ?? 20_000);
+      while (deps.gateway.isAlive(pid) && Date.now() < deadline) await sleep(250);
+      if (deps.gateway.isAlive(pid)) {
+        log(`The gateway (pid ${pid}) did not stop; nothing was installed.`);
+        return 1;
+      }
+    }
+
+    const cmd = scriptCommand(deps.shape, scriptPath, latest, sumsPath, {
+      ...env,
+      ...deps.scriptEnv,
+    });
+    const code = await deps.run(cmd.command, cmd.args, cmd.env);
+    if (code !== 0) {
+      log(`${scriptName} exited with ${code}.`);
+      return code;
+    }
+    if (pid !== undefined) {
+      const started = await deps.run(cli, ["start", "--no-wizard"], { ...env });
+      if (started !== 0) {
+        log(
+          `Updated to ${latest}, but the gateway did not start again (exit ${started}). Run \`nimbus start\`.`,
+        );
+        return started;
+      }
+    }
+    log(`Updated to ${latest}.`);
+    return 0;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
