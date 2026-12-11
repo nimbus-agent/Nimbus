@@ -18,6 +18,13 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: the first desktop cask and winget publish (v12.7.0) failed twice over; both causes fixed (CI and generated manifests only; no product change).**
+  What changed:
+  - **winget:** the generated default-locale manifest named its schema `winget-manifest.defaultlocale.1.9.0`. winget (1.7+ manifests) reads the manifest type from that header, case-sensitively, so it rejected the file as `Unsupported ManifestType: defaultlocale`, and `wingetcreate submit` failed. `scripts/release/desktop-channel-manifests.ts` now writes `defaultLocale`. The test that had compared the header with the vendored schema's `$id` (lowercase upstream) now pins it to the `ManifestType` value. Real `winget validate` passes on the new output.
+  - **cask:** Homebrew 6.0.0 (2026-06-11) loads nothing from a non-official tap until it is trusted (docs.brew.sh/Tap-Trust). A user's fully qualified `brew install --cask nimbus-agent/tap/nimbus-desktop` trusts that cask, so the documented commands still work. The workflow's `brew audit` ran first and was refused. `publish-desktop-channels.yml` now runs `brew trust --cask nimbus-agent/tap/nimbus-desktop` first, trusting that one cask, not the whole tap.
+  - The cask itself was published to `nimbus-agent/homebrew-tap` in the failed run. Only its install check and the winget submission are re-run for v12.7.0.
+  Who must act: nobody. A user installing by short name after `brew tap` must run `brew trust`, which is Homebrew's own rule.
+
 - **2026-12-11: test coverage for refusal and edge branches in ten gateway modules and three CLI commands (tests only; no schema, IPC or behaviour change).**
   What changed: new tests cover these paths.
   - Gateway: the agent-door proof's undecodable and truncated rows, the registry install's missing-publisher and tampered-tree refusals, BigQuery's 429, quota and poll-cap paths, the flags RPC error remap, the incident brief's lanes, the status-page link and size gaps, and `nimbus bench --reference` without confirmation.

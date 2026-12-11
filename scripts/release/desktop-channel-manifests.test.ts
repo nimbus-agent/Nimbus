@@ -225,9 +225,19 @@ describe("the winget manifests", () => {
     };
     expect(Object.keys(files).sort()).toEqual(Object.keys(types).sort());
     for (const [name, text] of Object.entries(files)) {
-      const schema = loadSchema(types[name] ?? "");
-      // The schema comment names the schema's own $id (winget-pkgs' validation compares it).
-      expect(text.split("\n")[0]).toBe(`# yaml-language-server: $schema=${String(schema["$id"])}`);
+      const type = types[name] ?? "";
+      const schema = loadSchema(type);
+      // winget (1.7+ manifests) reads the type from the schema comment, case-sensitively, and
+      // rejects `defaultlocale`: the header must spell the type as ManifestType does. The schema's
+      // own $id is lowercase upstream, so it matches only case-insensitively.
+      const header = text.split("\n")[0] ?? "";
+      expect(header).toBe(
+        `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.1.9.0.schema.json`,
+      );
+      expect((loadYaml(text) as Record<string, unknown>)["ManifestType"]).toBe(type);
+      expect(header.toLowerCase()).toBe(
+        `# yaml-language-server: $schema=${String(schema["$id"])}`.toLowerCase(),
+      );
       const errors: string[] = [];
       check(loadYaml(text), schema, schema, name, errors);
       expect(errors).toEqual([]);
