@@ -37,11 +37,7 @@ export function proposalStillOffered(
   stored: ProposalRow,
   draft: { readonly toolId: string; readonly input: unknown } | undefined,
 ): boolean {
-  return (
-    draft !== undefined &&
-    stored.tool_id === draft.toolId &&
-    stored.input_json === JSON.stringify(draft.input)
-  );
+  return stored.tool_id === draft?.toolId && stored.input_json === JSON.stringify(draft.input);
 }
 
 /** A dry run claims nothing, so it refuses a proposal that is running, expired or no longer `proposed`. */

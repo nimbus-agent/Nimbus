@@ -76,7 +76,7 @@ export type GcpPartition =
   | { readonly kind: "column"; readonly name: string; readonly type: "TIMESTAMP" | "DATE" }
   | { readonly kind: "none" };
 
-const COLUMN_RE = /^[A-Za-z_][A-Za-z0-9_]{0,299}$/;
+const COLUMN_RE = /^[A-Za-z_]\w{0,299}$/;
 
 /** The partition scheme of a `tables.get` reply. */
 export function partitionOf(meta: Record<string, unknown>): GcpPartition {
