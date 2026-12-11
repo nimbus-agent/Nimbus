@@ -113,6 +113,40 @@ describe("checkDemoTour", () => {
     ]);
   });
 
+  test("premise: the on-call capture closes with Gaps, then Data freshness, then the pushed proposal", () => {
+    const oncall = GOOD.slice(GOOD.indexOf("── [1/4]"), GOOD.indexOf("── [2/4]"));
+    const order = ["## Gaps", "## Data freshness", "## Proposed remediation"].map((h) =>
+      oncall.indexOf(h),
+    );
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((x, y) => x - y)).toEqual(order);
+  });
+
+  test("the on-call brief's sections after ## Gaps in the wrong order fail", () => {
+    const swapped = GOOD.replace("## Data freshness", "## @@SWAP@@")
+      .replace("## Proposed remediation", "## Data freshness")
+      .replace("## @@SWAP@@", "## Proposed remediation");
+    expect(checkDemoTour(swapped)).toEqual([
+      "the oncall brief does not CLOSE with ## Gaps; its last section is ## Data freshness",
+    ]);
+  });
+
+  test("an unknown section after the on-call brief's proposal fails", () => {
+    const i2 = GOOD.indexOf("── [2/4]");
+    const f = checkDemoTour(`${GOOD.slice(0, i2)}## Appendix\n\n${GOOD.slice(i2)}`);
+    expect(f).toEqual([
+      "the oncall brief does not CLOSE with ## Gaps; its last section is ## Appendix",
+    ]);
+  });
+
+  test("a repeated tail section fails", () => {
+    const i2 = GOOD.indexOf("── [2/4]");
+    const f = checkDemoTour(`${GOOD.slice(0, i2)}## Data freshness\n\n${GOOD.slice(i2)}`);
+    expect(f).toEqual([
+      "the oncall brief does not CLOSE with ## Gaps; its last section is ## Data freshness",
+    ]);
+  });
+
   test("trailing output after the closing block fails, however complete the tour looked", () => {
     const f = checkDemoTour(`${GOOD}\nerror: gateway exited unexpectedly\n`);
     expect(f).toEqual([

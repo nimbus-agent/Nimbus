@@ -116,6 +116,7 @@ describe("cask", () => {
       .map((s) => s.run ?? "")
       .join("\n");
     const order = [
+      "brew trust --cask nimbus-agent/tap/nimbus-desktop",
       "brew audit --cask --strict nimbus-agent/tap/nimbus-desktop",
       "brew install --cask nimbus-agent/tap/nimbus-desktop",
       '"$got" != "${TAG#v}"',

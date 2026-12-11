@@ -9,7 +9,7 @@ describe("useNimbusStore — persist middleware integration", () => {
 
   it("writes only whitelisted keys to localStorage after a mutation", () => {
     useNimbusStore.getState().setProfileList({
-      profiles: [{ name: "work" }],
+      profiles: [{ name: "work", active: false }],
       active: "work",
     });
     const raw = localStorage.getItem("nimbus-ui-store");

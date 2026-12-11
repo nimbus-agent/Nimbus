@@ -7380,6 +7380,12 @@ nimbus bench --all --gha --corpus medium             # Every registered surface
 
 The harness writes a structured `HistoryLine` per surface/run to `history.jsonl`. Surface implementations live under `packages/gateway/src/perf/surfaces/`; the bench runner is `packages/gateway/src/perf/bench-runner.ts`. The surface table and SLO thresholds live in [`docs/perf/slo.md`](./perf/slo.md) + [`docs/perf/baseline.md`](./perf/baseline.md).
 
+**Desktop surfaces S3 and S5** (Phase 9 slice 5c-2) measure a built desktop app, so they need `NIMBUS_BENCH_DESKTOP_APP` set to the app's executable; without it both are skipped as stubs, and the reason says what to set. The bench starts the app five times per run with `NIMBUS_BENCH=1`: S3 is the wall time from launch to the dashboard's `[desktop] first-paint` marker, S5 the HITL popup's own open-to-paint time over a synthetic request (`--bench-hitl-popup`). Quit any running Nimbus app first: a second launch hands over to the running one and exits, which the bench reports as a failure. Both are `gateClass: trend`, because no PR leg builds the app.
+
+```bash
+NIMBUS_BENCH_DESKTOP_APP="/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop" nimbus bench --surface S3 --gha
+```
+
 ---
 
 ## Updates
