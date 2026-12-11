@@ -216,7 +216,7 @@ describe("release-desktop.yml", () => {
     expect(all[stage]?.run).toContain('SIDECAR_DIR="dist/nimbus-gateway-${ARTIFACT_TARGET}"');
   });
 
-  test("GPG-signs the Linux bundles; the Windows and macOS seams get their files but no secrets", () => {
+  test("GPG-signs the Linux bundles; macOS signs with the Apple secrets, Windows gets none", () => {
     const all = steps(desktop.doc, BUILD);
     const gpg = all.find((s) => s.run?.includes("scripts/sign-linux-gpg.sh"));
     expect(gpg?.env).toEqual({
@@ -224,17 +224,32 @@ describe("release-desktop.yml", () => {
       GPG_PASSPHRASE: "${{ secrets.GPG_PASSPHRASE }}",
     });
     for (const ext of [".AppImage", ".deb", ".rpm"]) expect(gpg?.run).toContain(ext);
-    // Slice 1 ruling: signing only the outer .dmg / installer would leave the inner .app / exes
-    // unsigned, so these seams stay no-ops until slice 7 adds the env and the inner signing.
+    // Slice 1 ruling: signing only the outer installer would leave the inner exes unsigned, so the
+    // Windows seam stays a no-op (owner, 2026-12-11: Windows signing deferred).
     const win = all.find((s) => s.run?.includes("scripts/sign/sign-windows.ps1"));
     expect(win).toBeDefined();
     expect(win?.env).toBeUndefined();
     expect(win?.run).toContain("-setup.exe");
-    const mac = all.find((s) => s.run?.includes("scripts/sign/sign-macos.sh"));
-    expect(mac).toBeDefined();
-    expect(mac?.env).toBeUndefined();
-    expect(mac?.run).toContain(".dmg");
-    expect(desktop.text).not.toMatch(/secrets\.(WINDOWS_|APPLE_)/);
+    expect(desktop.text).not.toMatch(/secrets\.WINDOWS_/);
+    // Slice 7a: the macOS app is signed inside-out, then the rebuilt .dmg notarized.
+    const mac = all.find((s) => s.run?.includes("scripts/sign/sign-macos-desktop.sh"));
+    expect(mac?.if).toBe(
+      "runner.os == 'macOS' && hashFiles('scripts/sign/sign-macos-desktop.sh') != ''",
+    );
+    expect(Object.keys(mac?.env ?? {}).sort()).toEqual([
+      "APPLE_CERT_P12_BASE64",
+      "APPLE_CERT_PASSWORD",
+      "APPLE_DEVELOPER_ID_APP",
+      "APPLE_NOTARY_ID",
+      "APPLE_NOTARY_PASSWORD",
+      "APPLE_TEAM_ID",
+      "ARTIFACT_TARGET",
+    ]);
+    expect(mac?.run).toContain('--marker "dist/notarized/${ARTIFACT_TARGET}"');
+    // Before the updater tarball, so it holds the stapled app.
+    const updater = all.findIndex((s) => s.env?.["TAURI_SIGNING_PRIVATE_KEY"] !== undefined);
+    expect(all.indexOf(mac as (typeof all)[number])).toBeLessThan(updater);
+    expect(all.some((s) => s.run?.includes("scripts/sign/sign-macos.sh") === true)).toBe(false);
   });
 
   test("secret detection finds a secret however the expression is spaced, and only that name", () => {
@@ -296,13 +311,18 @@ describe("release-desktop.yml", () => {
 
   // Slice 4b-1: publish-desktop attaches them to the release (release-desktop-publish.test.ts).
   test("build-desktop uploads its bundles as workflow artifacts, read-only", () => {
-    const upload = steps(desktop.doc, BUILD).find(
+    const uploads = steps(desktop.doc, BUILD).filter(
       (s) => s.uses?.startsWith("actions/upload-artifact@") === true,
     );
+    const upload = uploads.find((s) => s.with?.["name"]?.toString().startsWith("nimbus-desktop-"));
     expect(upload?.with?.["name"]).toBe("nimbus-desktop-${{ matrix.target.artifact_target }}");
     expect(upload?.with?.["retention-days"]).toBe(30);
+    // Slice 7a: the notarization marker travels as its own artifact, outside the bundle set.
+    const marker = uploads.find((s) => s !== upload);
+    expect(marker?.with?.["name"]).toBe("desktop-notarized-${{ matrix.target.artifact_target }}");
+    expect(uploads).toHaveLength(2);
     expect(job(desktop.doc, BUILD).permissions).toEqual({ contents: "read", actions: "read" });
-    expect(job(desktop.doc, BUILD)["timeout-minutes"]).toBe(90);
+    expect(job(desktop.doc, BUILD)["timeout-minutes"]).toBe(120);
   });
 
   test("pins every action to a SHA release.yml already uses", () => {
