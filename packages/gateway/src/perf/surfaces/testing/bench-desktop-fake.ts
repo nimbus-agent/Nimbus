@@ -21,7 +21,7 @@ export function fakeAppSpawn(chunks: readonly string[], exitCode?: number) {
     const stdout = new ReadableStream<Uint8Array>({
       async start(controller) {
         for (const c of chunks) {
-          await Promise.resolve();
+          await Promise.resolve(); // NOSONAR S9382: the fake emits its chunks in order, one microtask apart, like the real stream
           controller.enqueue(enc.encode(c));
         }
         if (exitCode !== undefined) {

@@ -24,15 +24,16 @@ export async function runHitlPopupOnce(
 ): Promise<number[]> {
   const app = requireDesktopApp(runOpts);
   const samples: number[] = [];
+  const launch = {
+    cmd: app,
+    args: ["--bench-hitl-popup"],
+    marker: POPUP_PAINT_MARKER,
+    env: { NIMBUS_BENCH: "1" },
+    timeoutMs: DESKTOP_TIMEOUT_MS,
+    ...(runOpts.spawn !== undefined && { spawn: runOpts.spawn }),
+  };
   for (let i = 0; i < (runOpts.samples ?? DESKTOP_SAMPLES_PER_RUN); i++) {
-    const hit = await spawnAndCaptureMarker({
-      cmd: app,
-      args: ["--bench-hitl-popup"],
-      marker: POPUP_PAINT_MARKER,
-      env: { NIMBUS_BENCH: "1" },
-      timeoutMs: DESKTOP_TIMEOUT_MS,
-      ...(runOpts.spawn !== undefined && { spawn: runOpts.spawn }),
-    });
+    const hit = await spawnAndCaptureMarker(launch); // NOSONAR S9382: each sample is a fresh app launch; overlapping launches would skew the popup paint time being measured
     const ms = Number.parseFloat(hit.match[1] ?? "");
     if (!Number.isFinite(ms)) throw new Error(`unreadable popup paint marker: ${hit.match[0]}`);
     samples.push(ms);

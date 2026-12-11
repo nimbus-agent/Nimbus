@@ -268,7 +268,7 @@ spawn-timing loop of three perf surfaces (`bench-cli-overhead-cold`, `bench-cli-
 syncables' straight-line `_list` drains into the one loop in `createWarehouseListSyncable`, which
 needed one new marker, because each drain spawns the connector or opens a team session through the
 I19 gate. That gives 141 − 6 + 2 + 1 = 138. The #1600 headline loop adds one more, for **139**,
-all `typescript:S9382`. **The tree has moved on since that sweep: 254 markers on 2026-12-11** (the Phase 7 cost
+all `typescript:S9382`. **The tree has moved on since that sweep: 254 markers on 2026-12-11, plus the 12 the owner approved that day** (see § 2026-12-11 below; the Phase 7 cost
 connectors, the extension and registry work and the registry action added the rest, each with its reason on
 the line, and the rows below are only the sweep's own 139). `git grep -h "NOSONAR S9382" -- '*.ts' '*.tsx' | wc -l`
 counts them, and keeps counting them after this work merges, since it reads the tree rather than a diff. Each
@@ -605,6 +605,29 @@ removed and 301 kept; no marker and no `sonar.issue.ignore.*` entry was added (t
   functions and `undefined` dropped, a non-JSON value throws), which `structuredClone` does not do.
 - **`S5443` kept** in `platform/paths.test.ts`: the literal `/tmp/nimbus-<euid>` is the production fallback the test pins.
 - **`S1874` kept**, see the signing section above.
+
+### Added 2026-12-11, owner-approved (12 `typescript:S9382`)
+
+The SonarCloud cleanup batch could not clear these without changing behaviour, and the owner approved a
+marker for each on 2026-12-11. Each is a loop that is serial by design; the reason sits on the flagged line.
+
+| Site | Reason |
+|---|---|
+| `gateway/src/perf/surfaces/bench-dashboard-first-paint.ts` | each sample is a fresh app launch; overlapping launches would skew the measured first paint |
+| `gateway/src/perf/surfaces/bench-hitl-popup.ts` | the same, for the popup paint time |
+| `gateway/src/perf/surfaces/testing/bench-desktop-fake.ts` | the fake emits its chunks in order, one microtask apart, like the real stream |
+| `gateway/src/extensions/handshake/__fixtures__/hello-child.ts` `drainStdin` | stdin is drained one chunk at a time, in order |
+| `gateway/src/extensions/handshake/__fixtures__/process-harness.ts` `waitFor` | a poll: each check waits for the previous one |
+| `gateway/src/ipc/testing/server-connections.test-helpers.ts` `LineClient.next` | waits for the next message |
+| `gateway/src/ipc/testing/server-connections.test-helpers.ts` `eventually` | a poll that yields to the event loop between checks |
+| `gateway/src/servicecatalog/repo-file-fetch.ts` `fetchRepo` | one token from the shared budget per path, then its fetch |
+| `gateway/src/servicecatalog/repo-file-fetch.ts` `runRepoFilePass` | one repo at a time against the shared budget; stops early when it runs out |
+| `gateway/src/sync/connector-sync-state.ts` `reconcileStickyConnectorErrors` | one `isConfigured` check at a time; each may read the Vault |
+| `gateway/src/connectors/_lib/aws-cli.ts` `removeTempDir` | a retry: each attempt waits for the pause after the previous one |
+| `gateway/src/connectors/flagsmith-sync.ts` `readChanges` | one environment at a time through the shared Flagsmith rate limiter (lands with #2380) |
+
+`connectors/split-sync.ts`'s existing marker sat on the line above the flagged `await`, where Sonar ignores it;
+#2383 moved the statement onto one line so the same marker now applies.
 
 If you disable a rule, record:
 

@@ -31,9 +31,8 @@ async function readChunk(): Promise<Uint8Array | null> {
 }
 
 async function drainStdin(): Promise<void> {
-  while ((await readChunk()) !== null) {
-    // discard
-  }
+  let chunk = await readChunk();
+  while (chunk !== null) chunk = await readChunk(); // NOSONAR S9382: stdin is drained one chunk at a time, in order
 }
 
 async function speak(): Promise<void> {
