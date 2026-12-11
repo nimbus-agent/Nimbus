@@ -218,16 +218,15 @@ test("P1+P2+P3 — forwarded share arrives at B INERT with correct attribution a
   // A IS the origin (body.origin.pubkey === aEdKp.pubkeyB64), so NO hop is appended.
   // The forwarded share has hops=0 (direct origin emit, spec §9.1).
   // -----------------------------------------------------------------------
-  const deliverResult = await sendFederatedOverWire(
-    "127.0.0.1",
-    bPort,
-    aBoxKp,
-    bBoxKp.publicKey,
-    "federation.shareReceive",
-    { share: originShare },
-    undefined,
-    { known: 1 },
-  );
+  const deliverResult = await sendFederatedOverWire({
+    host: "127.0.0.1",
+    port: bPort,
+    selfKp: aBoxKp,
+    peerPubkey: bBoxKp.publicKey,
+    method: "federation.shareReceive",
+    params: { share: originShare },
+    link: { known: 1 },
+  });
   // federation.shareReceive resolves ok:true when the content sig verifies.
   expect((deliverResult as { ok: boolean }).ok).toBe(true);
 
@@ -350,16 +349,15 @@ test("P2+P3 — re-forward via hop-chain: B re-forwards alice's share; C sees ho
   // -----------------------------------------------------------------------
   // B delivers to C via federation.shareReceive over the wire.
   // -----------------------------------------------------------------------
-  const result = await sendFederatedOverWire(
-    "127.0.0.1",
-    cPort,
-    bBoxKp,
-    cBoxKp.publicKey,
-    "federation.shareReceive",
-    { share: forwardedByB },
-    undefined,
-    { known: 1 },
-  );
+  const result = await sendFederatedOverWire({
+    host: "127.0.0.1",
+    port: cPort,
+    selfKp: bBoxKp,
+    peerPubkey: cBoxKp.publicKey,
+    method: "federation.shareReceive",
+    params: { share: forwardedByB },
+    link: { known: 1 },
+  });
   expect((result as { ok: boolean }).ok).toBe(true);
 
   // P1: C's inbox has the row.
@@ -563,16 +561,15 @@ test("P4 (seam) — onPairComplete seam drives the drain end-to-end via real Pee
     const recipientPubkeyB64 = Buffer.from(peer.peer_pubkey).toString("base64");
     const rows = drainPending(aDb, recipientPubkeyB64);
     for (const row of rows) {
-      await sendFederatedOverWire(
-        peer.host_ip,
-        peer.host_port,
-        aBoxKp,
-        peer.peer_pubkey,
-        "federation.shareReceive",
-        { share: row.share },
-        undefined,
-        { known: 1 },
-      );
+      await sendFederatedOverWire({
+        host: peer.host_ip,
+        port: peer.host_port,
+        selfKp: aBoxKp,
+        peerPubkey: peer.peer_pubkey,
+        method: "federation.shareReceive",
+        params: { share: row.share },
+        link: { known: 1 },
+      });
       markDelivered(aDb, row.id);
     }
   };

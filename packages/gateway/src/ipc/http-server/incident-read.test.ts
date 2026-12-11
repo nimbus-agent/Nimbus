@@ -144,7 +144,7 @@ describe("GET /v1/incidents?url=", () => {
     expect(res.status).toBe(409);
     const body = (await res.json()) as { error: string; candidates: unknown[] };
     expect(body.error).toBe("ambiguous");
-    expect(body.candidates.length).toBe(2);
+    expect(body.candidates).toHaveLength(2);
   });
 
   test("POST is 405 and never reaches the write dispatcher", async () => {

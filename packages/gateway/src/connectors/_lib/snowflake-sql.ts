@@ -122,6 +122,55 @@ function handleOf(body: Body | null): string | null {
   return typeof h === "string" && /^[A-Za-z0-9-]{1,128}$/.test(h) ? h : null;
 }
 
+/** The rows of the partitions after the first, in order; or the outcome that stopped the read. */
+async function morePartitions(
+  ctx: SyncContext,
+  deps: SnowflakeDeps,
+  call: SnowflakeCall,
+  args: SnowflakeStatementArgs,
+  first: Body,
+  partitions: number,
+): Promise<unknown[] | SnowflakeFail> {
+  const collected: unknown[] = [];
+  const handle = handleOf(first);
+  for (let p = 1; p < partitions; p++) {
+    if (handle === null) return { kind: "retry", scanned: true } as SnowflakeFail;
+    const r = await send(
+      ctx,
+      deps,
+      call,
+      `${args.host}/api/v2/statements/${handle}?partition=${String(p)}`,
+      args.jwt,
+    ); // NOSONAR S9382: partitions in order through the limiter
+    if (r === null) return { kind: "retry", scanned: true } as SnowflakeFail;
+    if (r.status !== 200)
+      return { ...failureOf(ctx, call, r.status, r.body, r.res), scanned: true };
+    collected.push(...(Array.isArray(r.body?.["data"]) ? (r.body["data"] as unknown[]) : []));
+  }
+  return collected;
+}
+
+/** Maps raw rows to the caller's columns; null when any row cannot be read. */
+function toRows(
+  collected: unknown[],
+  names: string[],
+  columns: readonly string[],
+): Record<string, string | null>[] | null {
+  const index = new Map(names.map((n, i) => [n, i] as const));
+  const rows: Record<string, string | null>[] = [];
+  for (const row of collected) {
+    if (!Array.isArray(row) || row.length !== names.length) return null;
+    const out: Record<string, string | null> = {};
+    for (const c of columns) {
+      const v: unknown = row[index.get(c) as number];
+      if (v !== null && typeof v !== "string") return null;
+      out[c] = v;
+    }
+    rows.push(out);
+  }
+  return rows;
+}
+
 /** Reads every partition of a finished result into rows by the caller's columns. */
 async function readResult(
   ctx: SyncContext,
@@ -143,48 +192,20 @@ async function readResult(
   }
   const partitions = Array.isArray(meta["partitionInfo"]) ? meta["partitionInfo"].length : 1;
   const numRows = typeof meta["numRows"] === "number" ? meta["numRows"] : null;
-  const collected: unknown[] = Array.isArray(first["data"])
-    ? [...(first["data"] as unknown[])]
-    : [];
-  const handle = handleOf(first);
-  for (let p = 1; p < partitions; p++) {
-    if (handle === null) return { kind: "retry", scanned: true } as SnowflakeFail;
-    const r = await send(
-      ctx,
-      deps,
-      call,
-      `${args.host}/api/v2/statements/${handle}?partition=${String(p)}`,
-      args.jwt,
-    ); // NOSONAR S9382: partitions in order through the limiter
-    if (r === null) return { kind: "retry", scanned: true } as SnowflakeFail;
-    if (r.status !== 200)
-      return { ...failureOf(ctx, call, r.status, r.body, r.res), scanned: true };
-    collected.push(...(Array.isArray(r.body?.["data"]) ? (r.body["data"] as unknown[]) : []));
-  }
+  const more = await morePartitions(ctx, deps, call, args, first, partitions);
+  if (!Array.isArray(more)) return more;
+  const firstRows = Array.isArray(first["data"]) ? (first["data"] as unknown[]) : [];
+  const collected = [...firstRows, ...more];
   if (numRows !== null && numRows !== collected.length) {
     return gap(
       `Snowflake returned ${String(collected.length)} of ${String(numRows)} ${call.noun} rows`,
     );
   }
-  const index = new Map(names.map((n, i) => [n, i] as const));
-  const rows: Record<string, string | null>[] = [];
-  for (const row of collected) {
-    if (!Array.isArray(row) || row.length !== names.length) {
-      return gap(
-        `Snowflake returned ${call.noun} rows that could not be read; that month was not updated`,
-      );
-    }
-    const out: Record<string, string | null> = {};
-    for (const c of args.columns) {
-      const v: unknown = row[index.get(c) as number];
-      if (v !== null && typeof v !== "string") {
-        return gap(
-          `Snowflake returned ${call.noun} rows that could not be read; that month was not updated`,
-        );
-      }
-      out[c] = v;
-    }
-    rows.push(out);
+  const rows = toRows(collected, names, args.columns);
+  if (rows === null) {
+    return gap(
+      `Snowflake returned ${call.noun} rows that could not be read; that month was not updated`,
+    );
   }
   return { kind: "ok", rows };
 }
@@ -195,10 +216,9 @@ export async function runSnowflakeStatement(
   call: SnowflakeCall,
   args: SnowflakeStatementArgs,
 ): Promise<Rows | SnowflakeFail> {
-  const bindings: Record<string, { type: "TEXT"; value: string }> = {};
-  args.bindings.forEach((value, i) => {
-    bindings[String(i + 1)] = { type: "TEXT", value };
-  });
+  const bindings = Object.fromEntries(
+    args.bindings.map((value, i) => [String(i + 1), { type: "TEXT", value }] as const),
+  );
   const first = await send(
     ctx,
     deps,
@@ -224,6 +244,24 @@ export async function runSnowflakeStatement(
   }
   const handle = handleOf(first.body);
   if (handle === null) return { kind: "retry", scanned: true } as SnowflakeFail;
+  const polled = await pollStatement(ctx, deps, call, args, handle);
+  if (polled !== null) return polled;
+  await send(ctx, deps, call, `${args.host}/api/v2/statements/${handle}/cancel`, args.jwt, {});
+  return {
+    kind: "month_gap",
+    reason: `the ${args.label} ${call.noun} statement did not finish in time and was cancelled`,
+    scanned: true,
+  };
+}
+
+/** Polls an accepted statement until it finishes; null when the poll budget ran out. */
+async function pollStatement(
+  ctx: SyncContext,
+  deps: SnowflakeDeps,
+  call: SnowflakeCall,
+  args: SnowflakeStatementArgs,
+  handle: string,
+): Promise<Rows | SnowflakeFail | null> {
   for (let poll = 0; poll < SNOWFLAKE_MAX_POLLS; poll++) {
     await deps.sleep(SNOWFLAKE_POLL_DELAY_MS); // NOSONAR S9382: each poll waits for the statement
     const r = await send(ctx, deps, call, `${args.host}/api/v2/statements/${handle}`, args.jwt); // NOSONAR S9382: each poll depends on the previous
@@ -232,10 +270,5 @@ export async function runSnowflakeStatement(
     if (r.status !== 202)
       return { ...failureOf(ctx, call, r.status, r.body, r.res), scanned: true };
   }
-  await send(ctx, deps, call, `${args.host}/api/v2/statements/${handle}/cancel`, args.jwt, {});
-  return {
-    kind: "month_gap",
-    reason: `the ${args.label} ${call.noun} statement did not finish in time and was cancelled`,
-    scanned: true,
-  };
+  return null;
 }

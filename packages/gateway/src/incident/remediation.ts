@@ -38,6 +38,7 @@ import {
   getProposalByAction,
   isAdvisory,
   listProposals,
+  type ProposalDraft,
   type ProposalRow,
   setAdvisory,
   supersedeProposal,
@@ -51,6 +52,12 @@ import {
   type ServiceBindings,
   type Unavailable,
 } from "./proposals.ts";
+import {
+  assertDryRunnable,
+  claimRefusal,
+  proposalStillOffered,
+  RemediationError,
+} from "./remediation-guards.ts";
 
 /**
  * The incident engine's remediation (Phase 10 IC5a, spec § 5.5, invariant I57 (b), static D46(c)). THE ONLY
@@ -69,23 +76,7 @@ import {
  * is handed is built by `engine/run-ask.ts` `buildRemediationExecutor`.
  */
 
-export class RemediationError extends Error {
-  constructor(
-    readonly code:
-      | "ERR_ADVISORY_MODE"
-      | "ERR_REMEDIATION_UNAVAILABLE"
-      | "ERR_INCIDENT_NOT_FOUND"
-      | "ERR_PROPOSAL_NOT_FOUND"
-      | "ERR_PROPOSAL_STALE"
-      | "ERR_PROPOSAL_EXPIRED"
-      | "ERR_PROPOSAL_BUSY"
-      | "ERR_UNDO_REFUSED",
-    message: string,
-  ) {
-    super(message);
-    this.name = "RemediationError";
-  }
-}
+export { RemediationError } from "./remediation-guards.ts";
 
 /** What the engine needs of an executor: one call. Production: the remediation `ToolExecutor`. */
 export type ExecutorLike = {
@@ -194,6 +185,18 @@ export type UndoOutcome = {
 };
 
 const ACTION_ID_RE = /^act_[0-9a-f]{16}$/;
+
+function undoRefusal(message: string): RemediationError {
+  return new RemediationError("ERR_UNDO_REFUSED", message);
+}
+
+function notReversibleText(
+  decl: { readonly class: string; readonly reason?: string } | undefined,
+): string {
+  return decl?.class === "irreversible"
+    ? `irreversible: ${decl.reason}`
+    : "unknown: Nimbus does not know whether this can be undone";
+}
 
 function parseEvidence(json: string): unknown {
   try {
@@ -375,69 +378,21 @@ export function createRemediation(deps: RemediationDeps) {
     };
   }
 
-  async function remediate(p: {
-    readonly ref: string;
-    readonly proposalId: string;
+  /** The advisory switch refuses first: no lookup, no derivation, no claim, no executor (I57 (b)). */
+  function refuseIfAdvisory(message: string): void {
+    if (isAdvisory(db)) throw new RemediationError("ERR_ADVISORY_MODE", message);
+  }
+
+  /** Steps 4-5 of `remediate`: the claimed proposal runs through the owner's executor, once. */
+  async function runClaimed(c: {
+    readonly rec: { readonly recordId: string };
+    readonly stored: ProposalRow;
+    readonly draft: ProposalDraft;
+    readonly actionId: string;
     readonly clientId: string;
   }): Promise<RemediateOutcome> {
-    // 1. Advisory mode refuses BEFORE anything: no record read, no derivation, no claim, no executor.
-    if (isAdvisory(db)) {
-      throw new RemediationError(
-        "ERR_ADVISORY_MODE",
-        "advisory mode is on: proposals are shown, nothing is run (nimbus incident advisory off)",
-      );
-    }
-    requireReady();
-    if (!ENGINE_PROPOSAL_ID_RE.test(p.proposalId)) {
-      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not a proposal id");
-    }
-    const rec = requireRecord(p.ref);
-    const stored0 = getProposal(db, p.proposalId);
-    if (stored0?.record_id !== rec.recordId) {
-      throw new RemediationError(
-        "ERR_PROPOSAL_NOT_FOUND",
-        "no proposal of this incident has that id",
-      );
-    }
-    // 2. Re-derive WITHOUT reviving: the proposal must still be offered, identical, for the record as it is now.
-    const derived = deriveFor(rec);
-    syncProposals(db, {
-      recordId: rec.recordId,
-      version: rec.version,
-      drafts: derived.drafts,
-      nowMs: now(),
-      revive: false,
-      live: [...inFlight],
-    });
-    const draft = derived.drafts.find((d) => d.id === p.proposalId);
-    const stored = getProposal(db, p.proposalId);
-    if (
-      draft === undefined ||
-      stored?.tool_id !== draft.toolId ||
-      stored.input_json !== JSON.stringify(draft.input)
-    ) {
-      if (stored?.status === "proposed") supersedeProposal(db, p.proposalId, now());
-      throw new RemediationError(
-        "ERR_PROPOSAL_STALE",
-        "the incident record has changed and no longer offers this proposal; list the proposals again",
-      );
-    }
-    // 3. The claim: one conditional UPDATE. Two concurrent remediations of one proposal: exactly one runs.
-    const actionId = mintActionId();
-    const claim = claimProposal(db, p.proposalId, actionId, now());
-    if (!claim.ok) {
-      const messages = {
-        busy: ["ERR_PROPOSAL_BUSY", "that proposal is already running"],
-        expired: ["ERR_PROPOSAL_EXPIRED", "that proposal expired; list the proposals again"],
-        stale: [
-          "ERR_PROPOSAL_STALE",
-          "that proposal is no longer offered; list the proposals again",
-        ],
-        missing: ["ERR_PROPOSAL_NOT_FOUND", "no proposal has that id"],
-      } as const;
-      const [code, message] = messages[claim.reason];
-      throw new RemediationError(code, message);
-    }
+    const { rec, stored, draft, actionId } = c;
+    const p = { clientId: c.clientId };
     // 4. From the stored row, never from the caller: the tool, its input and its label.
     let captured: Readonly<Record<string, string>> | undefined;
     let nonHuman = false;
@@ -509,6 +464,59 @@ export function createRemediation(deps: RemediationDeps) {
     }
   }
 
+  async function remediate(p: {
+    readonly ref: string;
+    readonly proposalId: string;
+    readonly clientId: string;
+  }): Promise<RemediateOutcome> {
+    // 1. Advisory mode refuses BEFORE anything: no record read, no derivation, no claim, no executor.
+    refuseIfAdvisory(
+      "advisory mode is on: proposals are shown, nothing is run (nimbus incident advisory off)",
+    );
+    requireReady();
+    if (!ENGINE_PROPOSAL_ID_RE.test(p.proposalId)) {
+      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not a proposal id");
+    }
+    const rec = requireRecord(p.ref);
+    const stored0 = getProposal(db, p.proposalId);
+    if (stored0?.record_id !== rec.recordId) {
+      throw new RemediationError(
+        "ERR_PROPOSAL_NOT_FOUND",
+        "no proposal of this incident has that id",
+      );
+    }
+    // 2. Re-derive WITHOUT reviving: the proposal must still be offered, identical, for the record as it is now.
+    const derived = deriveFor(rec);
+    syncProposals(db, {
+      recordId: rec.recordId,
+      version: rec.version,
+      drafts: derived.drafts,
+      nowMs: now(),
+      revive: false,
+      live: [...inFlight],
+    });
+    const draft = derived.drafts.find((d) => d.id === p.proposalId);
+    const stored = getProposal(db, p.proposalId);
+    if (draft === undefined || stored === null || !proposalStillOffered(stored, draft)) {
+      if (stored?.status === "proposed") supersedeProposal(db, p.proposalId, now());
+      throw new RemediationError(
+        "ERR_PROPOSAL_STALE",
+        "the incident record has changed and no longer offers this proposal; list the proposals again",
+      );
+    }
+    // 3. The claim: one conditional UPDATE. Two concurrent remediations of one proposal: exactly one runs.
+    const actionId = mintActionId();
+    const claim = claimProposal(db, p.proposalId, actionId, now());
+    if (!claim.ok) throw claimRefusal(claim.reason);
+    return runClaimed({
+      rec,
+      stored,
+      draft,
+      actionId,
+      clientId: p.clientId,
+    });
+  }
+
   /**
    * Phase 17 dry run: the proposal's row's before-state reads through the remediation executor, and the outcome
    * predicted from them. Refused in advisory mode like `remediate` (I57 (b)): a dry run still reads the target with
@@ -521,12 +529,7 @@ export function createRemediation(deps: RemediationDeps) {
     readonly proposalId: string;
     readonly clientId: string;
   }): Promise<DryRunOutcome> {
-    if (isAdvisory(db)) {
-      throw new RemediationError(
-        "ERR_ADVISORY_MODE",
-        "advisory mode is on: nothing is read or run (nimbus incident advisory off)",
-      );
-    }
+    refuseIfAdvisory("advisory mode is on: nothing is read or run (nimbus incident advisory off)");
     requireReady();
     if (!ENGINE_PROPOSAL_ID_RE.test(p.proposalId)) {
       throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not a proposal id");
@@ -539,30 +542,10 @@ export function createRemediation(deps: RemediationDeps) {
         "no proposal of this incident has that id",
       );
     }
-    if (inFlight.has(stored.id) || stored.status === "executing") {
-      throw new RemediationError("ERR_PROPOSAL_BUSY", "that proposal is already running");
-    }
-    if (stored.status === "expired") {
-      throw new RemediationError(
-        "ERR_PROPOSAL_EXPIRED",
-        "that proposal expired; list the proposals again",
-      );
-    }
-    if (stored.status !== "proposed") {
-      throw new RemediationError(
-        "ERR_PROPOSAL_STALE",
-        `that proposal is ${stored.status}; list the proposals again`,
-      );
-    }
-    if (stored.expires_at_ms <= now()) {
-      throw new RemediationError(
-        "ERR_PROPOSAL_EXPIRED",
-        "that proposal expired; list the proposals again",
-      );
-    }
+    assertDryRunnable(stored, inFlight.has(stored.id), now());
     // Derive only (no store write): the proposal must still be offered, identical, for the record as it is now.
     const draft = deriveFor(rec).drafts.find((d) => d.id === stored.id);
-    if (stored.tool_id !== draft?.toolId || stored.input_json !== JSON.stringify(draft.input)) {
+    if (draft === undefined || !proposalStillOffered(stored, draft)) {
       throw new RemediationError(
         "ERR_PROPOSAL_STALE",
         "the incident record has changed and no longer offers this proposal; list the proposals again",
@@ -611,45 +594,23 @@ export function createRemediation(deps: RemediationDeps) {
     };
   }
 
-  async function undo(p: {
-    readonly actionId: string;
-    readonly clientId: string;
-  }): Promise<UndoOutcome> {
-    // Advisory mode refuses first, before any lookup or claim.
-    if (isAdvisory(db)) {
-      throw new RemediationError(
-        "ERR_ADVISORY_MODE",
-        "advisory mode is on: nothing is run (nimbus incident advisory off)",
-      );
-    }
-    requireReady();
-    if (!ACTION_ID_RE.test(p.actionId)) {
-      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not an action id");
-    }
-    const stored = getProposalByAction(db, p.actionId);
-    if (stored === null) {
-      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "no action has that id");
-    }
-    const refusal = (message: string): RemediationError =>
-      new RemediationError("ERR_UNDO_REFUSED", message);
+  /** The undo's preconditions and its inverse call, refused (`ERR_UNDO_REFUSED`) before anything is claimed. */
+  function planUndo(stored: ProposalRow): {
+    readonly inverseRow: ConnectorWriteRow;
+    readonly inverseInput: Record<string, unknown>;
+  } {
     if (stored.status !== "executed") {
-      throw refusal(`that action did not run (it is ${stored.status})`);
+      throw undoRefusal(`that action did not run (it is ${stored.status})`);
     }
     const row = rowOf(stored.tool_id);
     const decl = row?.reversibility;
-    if (decl?.class !== "reversible") {
-      throw refusal(
-        decl?.class === "irreversible"
-          ? `irreversible: ${decl.reason}`
-          : "unknown: Nimbus does not know whether this can be undone",
-      );
-    }
-    if (stored.undo_status === "undone") throw refusal("that action was already undone");
+    if (decl?.class !== "reversible") throw undoRefusal(notReversibleText(decl));
+    if (stored.undo_status === "undone") throw undoRefusal("that action was already undone");
     if (stored.undo_status === "undoing") {
       throw new RemediationError("ERR_PROPOSAL_BUSY", "an undo of that action is already running");
     }
     if (stored.captured_json === null) {
-      throw refusal("no before-state was recorded for it, so the inverse cannot be built");
+      throw undoRefusal("no before-state was recorded for it, so the inverse cannot be built");
     }
     const inverseInput = decl.invert(
       JSON.parse(stored.input_json) as Record<string, unknown>,
@@ -657,8 +618,41 @@ export function createRemediation(deps: RemediationDeps) {
     );
     const inverseRow = rowOf(decl.inverse);
     if (inverseInput === undefined || inverseRow === undefined) {
-      throw refusal(undoRefusalReason(stored.tool_id, stored.input_json, stored.captured_json));
+      throw undoRefusal(undoRefusalReason(stored.tool_id, stored.input_json, stored.captured_json));
     }
+    return { inverseRow, inverseInput };
+  }
+
+  /** Records how the inverse ran: an approved success is `undone`, a refusal leaves it retryable. */
+  function settleUndo(actionId: string, result: ActionResult, nonHuman: boolean): UndoOutcome {
+    if (result.status === "ok") {
+      finishUndo(db, actionId, "undone", now());
+      return { actionId, status: "undone", nonHuman };
+    }
+    finishUndo(db, actionId, "retry", now());
+    return { actionId, status: "denied", reason: failText(result.reason), nonHuman };
+  }
+
+  function requireStoredAction(actionId: string): ProposalRow {
+    if (!ACTION_ID_RE.test(actionId)) {
+      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "that is not an action id");
+    }
+    const stored = getProposalByAction(db, actionId);
+    if (stored === null) {
+      throw new RemediationError("ERR_PROPOSAL_NOT_FOUND", "no action has that id");
+    }
+    return stored;
+  }
+
+  async function undo(p: {
+    readonly actionId: string;
+    readonly clientId: string;
+  }): Promise<UndoOutcome> {
+    // Advisory mode refuses first, before any lookup or claim.
+    refuseIfAdvisory("advisory mode is on: nothing is run (nimbus incident advisory off)");
+    requireReady();
+    const stored = requireStoredAction(p.actionId);
+    const { inverseRow, inverseInput } = planUndo(stored);
     if (!claimUndo(db, p.actionId, now())) {
       throw new RemediationError("ERR_PROPOSAL_BUSY", "an undo of that action is already running");
     }
@@ -691,19 +685,9 @@ export function createRemediation(deps: RemediationDeps) {
       const result = await executor.execute(action);
       if (vetoed !== undefined) {
         finishUndo(db, p.actionId, "retry", now());
-        throw refusal(vetoed);
+        throw undoRefusal(vetoed);
       }
-      if (result.status === "ok") {
-        finishUndo(db, p.actionId, "undone", now());
-        return { actionId: p.actionId, status: "undone", nonHuman };
-      }
-      finishUndo(db, p.actionId, "retry", now());
-      return {
-        actionId: p.actionId,
-        status: "denied",
-        reason: failText(result.reason),
-        nonHuman,
-      };
+      return settleUndo(p.actionId, result, nonHuman);
     } catch (err) {
       if (err instanceof RemediationError) throw err;
       finishUndo(db, p.actionId, "retry", now());

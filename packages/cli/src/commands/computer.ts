@@ -860,10 +860,10 @@ async function runComputerSessions(deps: RunComputerDeps): Promise<void> {
     const { sessions } = (await deps.runWithClient((c) =>
       c.call("computer.sessionStatus", {}),
     )) as { sessions: ComputerSessionStatusEntry[] };
-    const rows = sessions.map(
-      (s) =>
-        `${s.sessionId}  ${s.lane}  ${s.open ? "open" : "closed"}  actions=${s.actionsUsed}${s.closeReason === null ? "" : `  (${s.closeReason})`}\n`,
-    );
+    const rows = sessions.map((s) => {
+      const reason = s.closeReason === null ? "" : `  (${s.closeReason})`;
+      return `${s.sessionId}  ${s.lane}  ${s.open ? "open" : "closed"}  actions=${s.actionsUsed}${reason}\n`;
+    });
     deps.sink.out(rows.length === 0 ? "No computer-use sessions.\n" : rows.join(""));
   } catch (e) {
     deps.sink.err(`${e instanceof Error ? e.message : String(e)}\n`);

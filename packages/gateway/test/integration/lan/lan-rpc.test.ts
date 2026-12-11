@@ -73,8 +73,17 @@ describe("LAN end-to-end pair -> read -> write -> tamper (v2)", () => {
     expect(host.pairing.isOpen()).toBe(false);
 
     const call = (method: string) =>
-      sendFederatedOverWire("127.0.0.1", listen.port, clientKp, hostPub, method, {}, 5000, {
-        known: 2,
+      sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: listen.port,
+        selfKp: clientKp,
+        peerPubkey: hostPub,
+        method,
+        params: {},
+        timeoutMs: 5000,
+        link: {
+          known: 2,
+        },
       });
 
     // 2. A read method is served.

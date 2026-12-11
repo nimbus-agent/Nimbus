@@ -46,7 +46,7 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     const body = rust.slice(start + head.length, rust.indexOf("];", start));
     const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-    expect(entries.length).toBe(136);
+    expect(entries).toHaveLength(136);
     for (const m of ["items.resolve", "items.fetch", "items.reviews"]) {
       expect(entries).not.toContain(m);
     }
@@ -62,7 +62,7 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(start).toBeGreaterThanOrEqual(0);
     const body = rust.slice(start + head.length, rust.indexOf("];", start));
     const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
-    expect(entries.length).toBe(136);
+    expect(entries).toHaveLength(136);
     expect(entries).not.toContain("audit.consentHistory");
     // Session titles and pins (Phase 8.5) are editor and CLI labels; the desktop reaches no session.* method.
     expect(entries).not.toContain("session.setTitle");

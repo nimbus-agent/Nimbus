@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import type { SendFederatedOverWireOptions } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitGhostBrief, runGhost } from "./ghost.ts";
 
@@ -46,7 +47,7 @@ describe("runGhost", () => {
       hostPort: 7401,
       displayName: "Alice",
     });
-    const send = async (_h: string, _p: number, _s: BoxKeypair, _k: Uint8Array, method: string) => {
+    const send = async ({ method }: SendFederatedOverWireOptions) => {
       if (method === "federation.expertise") return { rank: "high" };
       return {
         kind: "ok",
@@ -124,7 +125,7 @@ describe("runGhost", () => {
       hostPort: 7401,
       displayName: "Alice",
     });
-    const send = async (_h: string, _p: number, _s: BoxKeypair, _k: Uint8Array, method: string) => {
+    const send = async ({ method }: SendFederatedOverWireOptions) => {
       if (method === "federation.expertise") return { rank: "medium" };
       return {
         kind: "ok",
@@ -183,7 +184,7 @@ describe("runGhost", () => {
       hostPort: 7402,
       displayName: "Bob",
     });
-    const send = async (_h: string, _p: number, _s: BoxKeypair, _k: Uint8Array, method: string) => {
+    const send = async ({ method }: SendFederatedOverWireOptions) => {
       if (method === "federation.expertise") return { rank: "none" };
       return {
         kind: "ok",
@@ -239,13 +240,7 @@ describe("runGhost", () => {
       hostPort: 7402,
       displayName: "Bob",
     });
-    const send = async (
-      _h: string,
-      _p: number,
-      _s: BoxKeypair,
-      pubkey: Uint8Array,
-      method: string,
-    ) => {
+    const send = async ({ peerPubkey: pubkey, method }: SendFederatedOverWireOptions) => {
       if (method === "federation.expertise") {
         // Alice = low, Bob = high — findings must come back Bob-then-Alice after the weight sort.
         return { rank: pubkey[0] === 1 ? "low" : "high" };
@@ -334,13 +329,7 @@ describe("runGhost", () => {
       hostPort: 7402,
       // no displayName -> null in the row
     });
-    const send = async (
-      _h: string,
-      _p: number,
-      _s: BoxKeypair,
-      pubkey: Uint8Array,
-      method: string,
-    ) => {
+    const send = async ({ peerPubkey: pubkey, method }: SendFederatedOverWireOptions) => {
       if (method === "federation.expertise") return { rank: "medium" };
       if (pubkey[0] === 1) {
         return {

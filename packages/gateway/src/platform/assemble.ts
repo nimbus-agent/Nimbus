@@ -138,7 +138,6 @@ import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { unboundSyncCapabilities } from "../sync/sync-capabilities.ts";
 import type { SyncRuntimeContext } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
-import { startTelemetryFlushScheduler } from "../telemetry/flush-scheduler.ts";
 import { reconcileSavedToolsOrWarn } from "../toolgen/toolgen-boot-reconcile.ts";
 import { ToolgenBroker } from "../toolgen/toolgen-broker.ts";
 import { spawnGeneratedTool } from "../toolgen/toolgen-client.ts";
@@ -201,6 +200,7 @@ import {
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
+import { runSidecarStops, startPolicyGatedBackgroundWork } from "./assemble/boot-tail.ts";
 import {
   bindChatopsLocalConsent,
   bootChatopsAgentInvoker,
@@ -251,11 +251,7 @@ import {
   createRevokeToolCredentials,
 } from "./assemble/toolgen-credential-wiring.ts";
 import { bootTribalKnowledge, tribalKbConfigOf } from "./assemble/tribal-boot.ts";
-import {
-  autoUpdateIpcOpts,
-  maybeStartAutoUpdateRuntime,
-  wireUpdaterIntoIpc,
-} from "./assemble/updater-boot.ts";
+import { autoUpdateIpcOpts, maybeStartAutoUpdateRuntime } from "./assemble/updater-boot.ts";
 import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
@@ -1869,23 +1865,17 @@ export async function assemblePlatformServices(
 
   bindChatopsLocalConsent(ipc, chatopsBoot, syncLogger);
 
-  if (bootPolicy.updaterStartupCheck) {
-    wireUpdaterIntoIpc(paths.configDir, ipc, syncLogger, db);
-  }
-
   const gatewayAssemblyMs = Math.max(0, Math.round(performance.now() - assemblyStartedMs));
-  if (bootPolicy.telemetryFlush) {
-    const telemetryStop = startTelemetryFlushScheduler({
-      dataDir: paths.dataDir,
-      configDir: paths.configDir,
-      getDatabase: () => db,
-      gatewayVersion: GATEWAY_VERSION,
-      logger: syncLogger,
-      coldStartMs: gatewayAssemblyMs,
-      agentLatencyRecorder,
-    });
-    sidecarStops.push(telemetryStop.stop);
-  }
+  startPolicyGatedBackgroundWork({
+    bootPolicy,
+    paths,
+    ipc,
+    db,
+    syncLogger,
+    sidecarStops,
+    agentLatencyRecorder,
+    gatewayAssemblyMs,
+  });
 
   const services: PlatformServices = {
     vault,
@@ -1922,15 +1912,7 @@ export async function assemblePlatformServices(
     // `user_mcp_model_access` lock-off) on the next turn, not the next restart.
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
-    disposeSidecars(): void {
-      for (const s of sidecarStops) {
-        try {
-          s();
-        } catch {
-          /* ignore */
-        }
-      }
-    },
+    disposeSidecars: () => runSidecarStops(sidecarStops),
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

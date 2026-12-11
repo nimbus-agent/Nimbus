@@ -37,22 +37,13 @@
 // This module names only model-offerable write rows; the gate-confined post and KB tools stay
 // named only inside their own gates (D17/D19).
 import type { ChatopsPolicy } from "../../policy/types.ts";
-import {
-  CALENDAR_TEXT_REFUSAL,
-  CALENDAR_TIME_REFUSAL,
-  calendarRefusal,
-  calendarTimeIsExplicit,
-} from "./calendar-refusals.ts";
+import { calendarRefusal } from "./calendar-refusals.ts";
 import { commitModelRefusal } from "./commit-paths.ts";
 import { deployModelRefusal } from "./deploy-refusals.ts";
 import { iacModelRefusal } from "./iac-limits.ts";
 import { k8sModelRefusal } from "./k8s-manifest.ts";
 import { nestedTextRefuses } from "./nested-text-refusals.ts";
-import {
-  nullOptionalFieldCheck,
-  nullOptionalFieldRefusal,
-  nullRefusedOptionalKeys,
-} from "./null-optional-refusals.ts";
+import { nullOptionalFieldCheck } from "./null-optional-refusals.ts";
 import {
   driveContentFormats,
   type RemoteContentFormat,
@@ -590,9 +581,8 @@ export {
   CALENDAR_TEXT_REFUSAL,
   CALENDAR_TIME_REFUSAL,
   calendarTimeIsExplicit,
-  nullOptionalFieldRefusal,
-  nullRefusedOptionalKeys,
-};
+} from "./calendar-refusals.ts";
+export { nullOptionalFieldRefusal, nullRefusedOptionalKeys } from "./null-optional-refusals.ts";
 
 // ---------------------------------------------------------------------------------------------
 // Remote content in model-written bodies (Phase 9.7 PRs B3r and B3w; owner rulings OR-B3-2,

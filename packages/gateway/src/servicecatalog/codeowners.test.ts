@@ -289,3 +289,21 @@ test("a run of * is one *: 100 rules of 500 asterisks match in well under the CI
   expect(ownersForPath(rules, `${"a".repeat(199)}b`)).toEqual(["@x"]);
   expect(performance.now() - t0).toBeLessThan(100);
 });
+
+describe("GitLab section header parsing", () => {
+  test("a header with spaced, bare and approval forms keeps its default owners", () => {
+    const text = ["[Docs]   @a @b", "^[Opt][2]  @c", "[Bare]", "x.md"].join("\n");
+    const { rules, skipped } = parseCodeowners(text, "gitlab");
+    expect(skipped).toBe(0);
+    expect(rules.map((r) => [r.section, r.owners])).toEqual([["bare", []]]);
+    const withDefaults = parseCodeowners("[Docs]   @a @b\nx.md", "gitlab").rules;
+    expect(withDefaults[0]?.owners).toEqual(["@a", "@b"]);
+  });
+
+  test("a long run of spaces after a header does not blow up", () => {
+    const t0 = performance.now();
+    const { rules } = parseCodeowners(`[S]${" ".repeat(50_000)}!\nf @o`, "gitlab");
+    expect(rules).toHaveLength(1);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
+});

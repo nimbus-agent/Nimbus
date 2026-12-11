@@ -35,7 +35,7 @@ export function createCatalogRefresher(deps: CatalogRefresherDeps): CatalogRefre
   const scheduler = createPassScheduler<ProjectionSummary, undefined>({
     debounceMs: deps.debounceMs,
     // Load first: a throw rejects the pass before `project` is reached.
-    runPass: async () => deps.project(deps.loadConfigs()),
+    runPass: () => Promise.try(() => deps.project(deps.loadConfigs())),
     scheduledOptions: undefined,
     ...(deps.onError === undefined ? {} : { onError: deps.onError }),
     refuse: (kind) => new Error(`service catalog projection refused: ${kind}`),

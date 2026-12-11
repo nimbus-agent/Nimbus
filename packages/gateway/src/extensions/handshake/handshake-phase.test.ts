@@ -126,7 +126,7 @@ describe("runHandshakePhase", () => {
     f.child("Welcome!\nmore");
     const r = await p;
     expect(refusal(r)).toBe("not-json");
-    expect(r.childRest.length).toBe(0);
+    expect(r.childRest).toHaveLength(0);
   });
 
   test("a hello line over the cap is refused not-json before its newline", async () => {
@@ -216,7 +216,7 @@ describe("runHandshakePhase", () => {
     const r = await p;
     // A callback that still fires late (a source that ignored the unsubscribe) changes nothing.
     cb?.(enc.encode("late\n"));
-    expect(r.childRest.length).toBe(0);
+    expect(r.childRest).toHaveLength(0);
   });
 
   test("data after resolution is never seen", async () => {
@@ -226,8 +226,8 @@ describe("runHandshakePhase", () => {
     const r = await p;
     f.parent("after\n");
     f.child("after\n");
-    expect(r.heldParentIn.length).toBe(0);
-    expect(r.childRest.length).toBe(0);
+    expect(r.heldParentIn).toHaveLength(0);
+    expect(r.childRest).toHaveLength(0);
   });
 
   test("an end after a decision does not change the result", async () => {

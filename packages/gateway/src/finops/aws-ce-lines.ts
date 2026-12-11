@@ -50,6 +50,79 @@ function metric(
   return Number.isFinite(amount) ? { amount, unit } : null;
 }
 
+/** A result's day and groups, or null when the result cannot be read (it is counted as skipped). */
+function readResult(
+  result: unknown,
+  month: string,
+): { estimated: boolean; day: string; groups: unknown[] } | null {
+  const r = rec(result);
+  const day = dayOf(r, month);
+  const groups = r?.["Groups"];
+  if (r === undefined || day === null || (groups !== undefined && !Array.isArray(groups))) {
+    return null;
+  }
+  return { estimated: r["Estimated"] === true, day, groups: (groups ?? []) as unknown[] };
+}
+
+function dayOf(r: Record<string, unknown> | undefined, month: string): string | null {
+  const start = rec(r?.["TimePeriod"])?.["Start"];
+  return typeof start === "string" && DAY_RE.test(start) && start.startsWith(month) ? start : null;
+}
+
+/** One group's line, `"skip"` when it cannot be read, or `null` when it is a group of 0 and 0. */
+function groupLine(
+  g: unknown,
+  account: string,
+  month: string,
+  day: string,
+  importId: string,
+): CostLine | "skip" | null {
+  const group = rec(g);
+  const keys = group?.["Keys"];
+  const service = Array.isArray(keys) ? keys[0] : undefined;
+  const linked = Array.isArray(keys) ? keys[1] : undefined;
+  const metrics = rec(group?.["Metrics"]);
+  const billed = metric(metrics, "UnblendedCost");
+  const effective = metric(metrics, "AmortizedCost");
+  if (
+    typeof service !== "string" ||
+    service === "" ||
+    typeof linked !== "string" ||
+    linked === "" ||
+    billed === null ||
+    effective === null ||
+    billed.unit !== effective.unit ||
+    !CURRENCY_RE.test(billed.unit)
+  ) {
+    return "skip";
+  }
+  if (billed.amount === 0 && effective.amount === 0) return null;
+  return {
+    source: AWS_CE_SOURCE,
+    provider: AWS_CE_PROVIDER,
+    billingAccountId: account,
+    billingPeriod: month,
+    chargeDay: day,
+    subAccountId: linked,
+    subAccountName: null,
+    serviceName: service,
+    serviceCategory: null,
+    regionId: null,
+    resourceId: null,
+    resourceName: null,
+    skuId: null,
+    chargeCategory: "usage",
+    billedCost: billed.amount,
+    effectiveCost: effective.amount,
+    currency: billed.unit,
+    tags: {},
+    repo: null,
+    workflow: null,
+    model: null,
+    importId,
+  };
+}
+
 export function awsCeLines(
   account: string,
   month: string,
@@ -61,68 +134,23 @@ export function awsCeLines(
   let estimated = false;
   let skipped = 0;
   for (const result of results) {
-    const r = rec(result);
-    const day = ((): string | null => {
-      const start = rec(r?.["TimePeriod"])?.["Start"];
-      return typeof start === "string" && DAY_RE.test(start) && start.startsWith(month)
-        ? start
-        : null;
-    })();
-    const groups = r?.["Groups"];
-    if (r === undefined || day === null || (groups !== undefined && !Array.isArray(groups))) {
+    const read = readResult(result, month);
+    if (read === null) {
       skipped++;
       continue;
     }
+    const { day, groups } = read;
     days.add(day);
-    if (r["Estimated"] === true) estimated = true;
-    for (const g of (groups ?? []) as unknown[]) {
-      const group = rec(g);
-      const keys = group?.["Keys"];
-      const service = Array.isArray(keys) ? keys[0] : undefined;
-      const linked = Array.isArray(keys) ? keys[1] : undefined;
-      const metrics = rec(group?.["Metrics"]);
-      const billed = metric(metrics, "UnblendedCost");
-      const effective = metric(metrics, "AmortizedCost");
-      if (
-        typeof service !== "string" ||
-        service === "" ||
-        typeof linked !== "string" ||
-        linked === "" ||
-        billed === null ||
-        effective === null ||
-        billed.unit !== effective.unit ||
-        !CURRENCY_RE.test(billed.unit)
-      ) {
+    estimated ||= read.estimated;
+    for (const g of groups) {
+      const line = groupLine(g, account, month, day, importId);
+      if (line === "skip") {
         skipped++;
         continue;
       }
-      if (billed.amount === 0 && effective.amount === 0) continue;
-      const key = `${day}\u0000${service}\u0000${linked}`;
-      if (lines.has(key)) continue;
-      lines.set(key, {
-        source: AWS_CE_SOURCE,
-        provider: AWS_CE_PROVIDER,
-        billingAccountId: account,
-        billingPeriod: month,
-        chargeDay: day,
-        subAccountId: linked,
-        subAccountName: null,
-        serviceName: service,
-        serviceCategory: null,
-        regionId: null,
-        resourceId: null,
-        resourceName: null,
-        skuId: null,
-        chargeCategory: "usage",
-        billedCost: billed.amount,
-        effectiveCost: effective.amount,
-        currency: billed.unit,
-        tags: {},
-        repo: null,
-        workflow: null,
-        model: null,
-        importId,
-      });
+      if (line === null) continue;
+      const key = `${day}\u0000${line.serviceName}\u0000${line.subAccountId}`;
+      if (!lines.has(key)) lines.set(key, line);
     }
   }
   return { lines: [...lines.values()], days, estimated, skipped };
