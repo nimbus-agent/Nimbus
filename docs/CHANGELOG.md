@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop's dialogs are readable: Backup, Restore, the confirms and the pull and profile dialogs no longer draw black text on a black panel.**
+  What changed: found in the v12.7.0 Windows smoke pass. Settings → Data → Backup opened a black box with an unlabelled checkbox and button, then two empty boxes and a disabled Next. Every dialog is a `<dialog>` element, and Chromium's own style sets a dialog's text to `CanvasText`, black under the default light scheme, instead of inheriting the app's light body colour. The page also declared no colour scheme, so inputs drew dark placeholders on the dark panel. `packages/ui/src/index.css` now gives `dialog` the app's text colour and declares `color-scheme: dark`. It also defines the 15 `--color-*` names the components used but the theme never defined (`--color-text-muted` in 36 places, `--color-bg-subtle` in 19, the danger and warning families), which had silently fallen back to the inherited colour. A UI test fails if a component uses a `--color-*` the theme does not define.
+  Who must act: nobody; the fix ships with the next release.
+
 - **2026-12-11: CI: the macOS PR leg runs as two shards, and a push to `main` benches Ubuntu only (CI only; no product change).**
   What changed: the PR gate's macOS leg (`pr-quality-cross-platform`) is split into `--shard=1/2` and `--shard=2/2` like the Windows leg, and both macOS shards read one timings snapshot that `filter` uploads. Its test step had grown to 670–930 s over 24 PR runs and was the gate's slowest job. `_perf.yml` benches Ubuntu only on a push to `main` and all three OSes every night (it was all three on every push and Sundays only at night). Those per-merge benches took about 30 macOS-minutes and 23 Windows-minutes. The org can run only five macOS jobs at once, and PR macOS legs waited 245 s on average, at worst 1083 s, for a runner. `bench-ci.ts` now reads the macOS and Windows PR baselines from `schedule` runs alone (`baselineEventFor`), because only those runs carry their artifacts.
   Who must act: nobody.
