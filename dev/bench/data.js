@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797030793862,
+  "lastUpdate": 1797031225591,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ac5ec831af3491c21d4330f1f6a630c9fbd870bc",
-          "message": "refactor: clear the SonarCloud backlog on main (113 issues) (#1765)\n\nClears every open SonarCloud issue on `main`: 113 code smells across 73\nfiles, of which 29 are S3776 cognitive complexity. The quality gate was\nalready green, so this is backlog, not a gate fix. The fixes are in the\ncode; nothing was excluded on the board.\n\n## How\n\n- **Security gates were split by phase, not by metric.** Each gate is\nnow a sequence of named steps, and every step still runs in its original\norder; no check was moved, merged or reordered. Each pin in\n`security-invariants.test.ts` still finds its expressions where it looks\nfor them. The affected gates:\n  - **I28:** `submitCapture`.\n  - **I44:** `registry-fetch.ts` (the transport and the redirect chain).\n  - **I43:** `install-from-local.ts`.\n- **I46:** `migration-engine.ts`. `acceptLocked` deliberately keeps the\nconsent and digest steps in its own body.\n  - **I29:** `sync/scheduler.ts`. Only the `catch` arm moved.\n- **Regex rewrites (S5843/S8786):**\n- **Link header (`connectors/link-header.ts`):** the regex is now a\nlinear scan.\n- **Log scrubber (`platform/gateway-log-file.ts`):** the\nlabelled-credential regex is now a label set plus a small scanner. A new\noracle test compares it with the old regex.\n- **Semver (`registry-format/src/semver.ts`):** the regex is now a small\nparser, with a new `semver.test.ts`.\n\nEach was checked against the old regex by fuzzing: 200k, 300k and 2.4M\ninputs, with 0 mismatches.\n- **Await-in-loop (S9382):** independent loops now use `Promise.all`.\nThese include the registry refresh, the `captures --all` listing, the\nmesh sandbox cleanup and the test-registry fixture.\n- **Loops that are sequential on purpose** now carry a trailing `//\nNOSONAR S9382: <reason>`, the convention already used in the CLI. There\nare 8 sites:\n  - Vault reads, which spawn `secret-tool` on Linux.\n- User-MCP tool listing, where order decides tool-name collisions and a\nlisting can spawn a slot.\n  - The extension-slot stop wait.\n  - Owner accepts, oldest first.\n- Stream reads, and redirect hops where each hop needs the previous\nanswer.\n- **API reshapes:**\n- `buildRunConsentPayload` now takes a `RunConsentSubject` object\ninstead of 9 positional parameters (S107).\n- `normalizeGithubPrState` now takes `{ state, merged }` instead of a\nboolean selector (S2301).\n- **Mechanical fixes:** `String.raw`, `TypeError` for type checks,\noptional chains, `toSorted`/`findLast`/`.at`, `toHaveLength`, and real\nassertions in the two assertion-less tests.\n\n## One behaviour change\n\n`extension-sync/sync-response.ts` used the literal string `\"bad\"` as an\ninternal \"malformed URL\" sentinel. As a result, an extension item whose\n`url` was exactly `\"bad\"` was silently dropped. It is now a `unique\nsymbol`, so that item is accepted like any other string.\n\n## Verification\n\n- `bun run preflight:fast` passes, including `typecheck:tests`,\n`audit:invariants` and `audit:action-dist`. The registry-action `dist/`\nwas rebuilt with the pinned Bun.\n- `bun test packages/gateway/src packages/cli/src\npackages/registry-format/src`: 25,646 pass, 0 fail.\n- `security-invariants.test.ts`: 350 pass.\n- UI vitest passed for `Captures` and `escape-invisible`.\n- Run in CI only, not locally on Windows:\n  - `test/e2e/user-mcp.e2e.test.ts`, where only an assertion was added.\n- `platform/sandbox/win32-legacy-cwd-revoke.test.ts`, where one matcher\nchanged.\n  - `platform/assemble.test.ts`.\n- The Sonar board only re-analyses `main`, so the count can only be\nconfirmed after merge.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a CLI option to accept all listed capture proposals after\nconfirmation.\n* **Bug Fixes**\n* Improved log redaction for labeled credentials, including quoted\nvalues that contain spaces.\n* Corrected profile diagnostics so a missing non-default profile layer\nis reported when applicable.\n* Tightened semantic-version validation to reject malformed version\nstrings and accept valid prerelease and build metadata.\n* **Refactor**\n* Updated internal command and configuration handling while preserving\nexisting behavior in most areas.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T19:19:26Z",
-          "tree_id": "700394a1acae0cc5569a0ed7a68cdf1816cebcef",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ac5ec831af3491c21d4330f1f6a630c9fbd870bc"
-        },
-        "date": 1792870203977,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 281.2445109000011,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.4365396000045,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.1017289999989,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7a946ecb87cc3aa030f1a2233e91a56c3ea3cbbf",
+          "message": "fix(ui): the desktop's dialogs are readable (a <dialog> takes the app's text colour; dark colour scheme; undefined theme colours defined) (#2402)\n\n## Why\n\nFound in the v12.7.0 Windows smoke pass (owner's machine). Settings →\nData → **Backup** opened:\n- a black box showing only an unlabelled checkbox and an unlabelled\nbutton;\n- then two empty text boxes and a disabled Next.\n\nThe labels (\"Backup scope\", \"Include search index (.db)\", \"Passphrase\",\n\"Confirm passphrase\", Cancel/Next) are in the DOM, so they were being\ndrawn invisibly.\n\nEvery Nimbus dialog is a `<dialog>` element: ExportWizard, ImportWizard,\nDeleteServiceDialog, PullDialog, useConfirm (which includes the rollback\nconfirm), ProfilesPanel, Watchers, Workflows and RunWithParamsDialog.\n- Chromium's UA stylesheet sets a dialog's `color` to `CanvasText`,\nwhich is black under the default light scheme. So the dialog does not\ninherit the app's `body { color: var(--color-fg) }`, and all of its text\nwas black on the `--color-bg` (#0f1115) panel.\n- The page declared no `color-scheme`, so inputs and placeholders drew\ndark on dark too.\n\nThere is a second cause. The components use 15 `--color-*` names that\n`index.css` never defined, so each one silently fell back to the\ninherited colour:\n- `--color-text-muted` (36 uses) and `--color-bg-subtle` (19);\n- `--color-danger`, `-text`, `-bg`, `-border`;\n- `--color-warning-*` and `--color-warn-*`;\n- `--color-text` and `--color-accent-bg`.\n\n## What\n\n- `packages/ui/src/index.css`:\n  - `:root { color-scheme: dark }`;\n  - `dialog { color: var(--color-fg) }`;\n- the 15 missing names, defined from the existing palette (muted =\n`--color-fg-muted`, danger = `--color-error`, warning = `--color-amber`,\ntints at 12–15 % alpha).\n- `packages/ui/test/styles/theme-colours.test.ts` checks three things:\n- every `var(--color-*)` used under `src/` is defined in `index.css` (on\nmain this test lists the 15);\n  - `dialog` takes `--color-fg`;\n  - the dark colour scheme is declared.\n- `docs/CHANGELOG.md` entry.\n\n## Test plan\n\n- [x] `bunx vitest run test/styles/theme-colours.test.ts`: 3 pass\n- [x] `bun run preflight:fast`\n- [ ] Next release: re-run the smoke checklist's Backup / Restore /\nconfirm rows on Windows\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T23:13:02Z",
+          "tree_id": "4ecb75fedcc27cdc11975f26affec4c4f364e478",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7a946ecb87cc3aa030f1a2233e91a56c3ea3cbbf"
+        },
+        "date": 1797031221431,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.42961549999745,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 195.44192044999872,
             "unit": "ms"
           }
         ]
