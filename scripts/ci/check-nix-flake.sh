@@ -46,6 +46,12 @@ if [[ "$(uname -s)" == Linux ]]; then
   printf 'login' >"$HOME/.local/share/keyrings/default"
   eval "$(printf '' | gnome-keyring-daemon --unlock --components=secrets --daemonize)"
   export GNOME_KEYRING_CONTROL
+  # A first store creates the default collection unlocked (as install-smoke.yml does), with the
+  # secret-tool the wrapper names, which also proves that copy reaches the Secret Service.
+  st="$(grep -o '/nix/store/[^:"]*-libsecret-[^/:"]*/bin' result/bin/nimbus | head -n 1)/secret-tool"
+  echo -n probe | "$st" store --label=nimbus-nix-check service nimbus-nix-check key probe
+  test "$("$st" lookup service nimbus-nix-check key probe)" = probe
+  "$st" clear service nimbus-nix-check key probe
 fi
 
 # `nimbus status` exits 0 with no gateway at all; only `--json`'s `running` says it answered.
