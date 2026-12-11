@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796973097639,
+  "lastUpdate": 1796975318459,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "83db9195c391991ff17ad51433aa49296f400453",
-          "message": "chore: release main (#1722)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.1.0</summary>\n\n##\n[10.1.0](https://github.com/nimbus-agent/Nimbus/compare/v10.0.0...v10.1.0)\n(2026-10-23)\n\n\n### Features\n\n* **config:** layered config reader; profiles inherit from nimbus.toml\n([#1714](https://github.com/nimbus-agent/Nimbus/issues/1714))\n([780303e](https://github.com/nimbus-agent/Nimbus/commit/780303ecd3570d85ab5c4a73403570fd5b38aeda))\n* **config:** pack layers under the user's config, allowlisted and\nconflict-checked\n([#1718](https://github.com/nimbus-agent/Nimbus/issues/1718))\n([b03e5c2](https://github.com/nimbus-agent/Nimbus/commit/b03e5c2fa1ceec5856697b70a7d674dd7f0d6704))\n\n\n### Bug Fixes\n\n* **cli:** vault set reads the value from a hidden prompt or stdin\n([#1723](https://github.com/nimbus-agent/Nimbus/issues/1723))\n([c5cefb8](https://github.com/nimbus-agent/Nimbus/commit/c5cefb840fe42a856b1998c3930c218c4963c782))\n* **deps:** ip-address 10.7.4 for GHSA-rxp7-6hxx-x8q5\n([#1717](https://github.com/nimbus-agent/Nimbus/issues/1717))\n([7d9701f](https://github.com/nimbus-agent/Nimbus/commit/7d9701f7874f2c00fa1f2660af0ac58f8327d615))\n* **extensions:** say on Windows that a run approval's host list is not\nenforced ([#1716](https://github.com/nimbus-agent/Nimbus/issues/1716))\n([a012fed](https://github.com/nimbus-agent/Nimbus/commit/a012fed7603ed913824fc61bc73bf6fdf00ce919))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-23T07:52:45Z",
-          "tree_id": "37855e1e80fe3bba211844ec4a10419056d271fc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/83db9195c391991ff17ad51433aa49296f400453"
-        },
-        "date": 1792742559042,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 262.74000749999647,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.85389764999854,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.77424270000103,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0e46d0da3f17a2329ea69c8f17527192f8715bf8",
+          "message": "feat(release): macOS Developer ID signing and notarization, inert until the Apple secrets exist (Phase 9 slice 7a) (#2375)\n\nPhase 9 slice 7a. Every macOS signer now reads the seven `APPLE_*`\nsecrets from the `release` environment. Until the owner sets them,\nnothing changes: the headless binaries are re-signed ad hoc as before,\nand the desktop app ships unsigned.\n\n### With the secrets\n\n- **Headless binaries:** `scripts/sign/sign-macos-bun.sh` signs `nimbus`\nand `nimbus-gateway` with:\n  - Developer ID\n  - hardened runtime\n  - a secure timestamp\n  - Bun's five JIT entitlements (`macos-bun.entitlements`)\n\nIt keeps the `dev.nimbus.cli` and `dev.nimbus.gateway` identifiers, so\nusers' keychain items survive every later update. It also signs\n`vec0.dylib` and `libsqlite3.dylib`, in a new macOS-only step.\n- **Headless `.pkg`:** productsigned, notarized and stapled. `build-pkg`\ngets 90 minutes because it runs two notarizations one after the other.\n- **Desktop app** (`sign-macos-desktop.sh`, run before the updater\nstep):\n1. Sign `Nimbus.app` inside-out (`sign-macos-app.sh`, `--force`, never\n`--deep`).\n2. Rebuild the `.dmg` from the signed app (with `ditto`, the\n`/Applications` link and an `hdiutil` retry).\n  3. Notarize and staple the `.dmg`.\n4. Staple the app, so the updater `.app.tar.gz` made from it carries the\nticket.\n  5. Check both with `stapler validate`, then write a marker artifact.\n- **Release notes:** `publish-desktop` says macOS is signed only when\nboth macOS legs left a marker.\n- **Strict failure:**\n- Notarization must come back `Accepted`; otherwise the job prints\nApple's log and fails.\n  - Stapling a `.pkg` or `.dmg` must succeed.\n- A certificate set without the notary secrets fails the desktop leg,\nrather than publish a signed app that Gatekeeper would still block.\n- **Signing check:** the new dispatch-only\n`desktop-macos-signing-check.yml` proves the secrets on both arches\nbefore any release depends on them. It covers the app, the `.dmg` and a\nheadless `.pkg`, checks each with `spctl`, and runs the signed CLI and\ngateway.\n\n### Fixes a latent defect\n\nThe old flow notarized a `.pkg` whose payload was signed ad hoc. Apple\nrejects such a submission, so setting the secrets would have broken the\nheadless release. The `scripts/sign/README.md` claim of \"zero pipeline\nrework\" was false; it is corrected.\n\n### Roadmap\n\n- ✅ the `build-ui` row: published since 4b-1; first published in\nv12.5.0.\n- ✅ the Linux desktop GPG row (slice 1, published since 4b-1).\n- macOS notarization: the pipeline has shipped; the row stays open until\nthe secrets are set and the signing check passes.\n- Windows Authenticode: deferred by the owner on 2026-12-11 while the\ncertificate cost is reviewed.\n\n### Who must act\n\nThe owner:\n1. Enroll in the Apple Developer Program.\n2. Set the seven secrets in the `release` environment. The steps are in\n`docs/release/signing-keys.md` § macOS Developer ID.\n3. Run the signing check.\n\n### Stated bounds\n\n- The signed paths have not run yet, because there is no certificate.\n- The first signed release changes the gateway's designated requirement\n(from an ad hoc cdhash to team plus identifier), so macOS users lose\ntheir keychain items once more. The Vault recovery (#2349) handles that.\n\n### Docs\n\n| Doc | Change |\n| --- | --- |\n| roadmap | Rows above and the Last updated line |\n| CHANGELOG | 2026-12-11 entry |\n| `docs/release/signing-keys.md` | New § macOS Developer ID |\n| `docs/ci-secrets.md` | Updated |\n| credential registry | Updated |\n| CLAUDE.md | No change: the status summary is still true |\n| architecture | No change: no subsystem change |\n| README | No change: no user-facing command change |\n| cli-reference | No change: no CLI change |\n\n### Review\n\nAntigravity approved the plan after 3 passes and the code after 2. All 7\ncode findings were fixed:\n- BSD `sort -z`\n- two SIGPIPE pipes under pipefail\n- job-scoped secrets in the signing check\n- notarytool JSON parsed with jq\n- the bash 3.2 empty array\n- a missing workflow shape test\n\n### Tests\n\n- `bun test scripts`: 3,746 pass, plus the new tests.\n- `preflight:fast` passed.\n- The unsigned paths are tested on every OS, through a `CODESIGN` stub.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* macOS desktop releases can now be signed and notarized when Apple\ncredentials are configured and both supported Mac builds pass\nnotarization. Signed apps can open without the usual operating-system\nwarning.\n* macOS release binaries and installer packages can also be signed when\ncredentials are configured.\n* **Documentation**\n* Release notes now distinguish signed macOS releases from unsigned\ninstallers and include installation guidance. Windows signing remains\ndeferred, and Windows installers may still show a SmartScreen warning.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T07:42:47Z",
+          "tree_id": "ab8c2fce60d738702a1b9b1a751bc699dc8e7f54",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0e46d0da3f17a2329ea69c8f17527192f8715bf8"
+        },
+        "date": 1796975313285,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 166.21139735000324,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 171.45318620000324,
             "unit": "ms"
           }
         ]
