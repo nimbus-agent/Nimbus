@@ -218,7 +218,7 @@ export async function runGithubReviewPass(
 ): Promise<GithubReviewPassResult> {
   const now = Date.now();
   const openPrs = currentOpenSet(input);
-  if (openPrs === null || !snapshotDue(input.prevReviewsAt, now, input.intervalMs)) {
+  if (openPrs === null || !snapshotDue(input.prevReviewsAt, now, input.intervalMs, ctx.forced)) {
     return { reviewsAt: input.prevReviewsAt, openPrs };
   }
   const stamped = new Map<GithubOpenPr, number>();

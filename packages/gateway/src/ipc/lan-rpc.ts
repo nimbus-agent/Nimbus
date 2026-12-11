@@ -82,6 +82,14 @@ const FORBIDDEN_OVER_LAN = new Set([
   // `items.resolve` / `items.fetch` (Phase 8.5) - the WHOLE namespace: resolve reveals what the owner's index holds,
   // and fetch makes a credentialed outbound call with the owner's connector tokens. Owner surfaces only.
   "items",
+  // `session.setTitle` / `session.setPinned` (Phase 8.5) - the owner's labels on the owner's own chat sessions, served
+  // to the owner's read kinds only (I63); a pin also keeps a session past the TTL prune. Full methods: the rest of
+  // `session.*` keeps its existing reach.
+  "session.setTitle",
+  "session.setPinned",
+  // `engine.getSessionTranscript` (Phase 8.5) - a session's chat text, verbatim from the audit log. Served to the
+  // owner's read kinds only (I63). The full method: the rest of `engine.*` keeps its existing reach.
+  "engine.getSessionTranscript",
   // `cost.anomalies` and `cost.waste` (Phase 10 FinOps) - the WHOLE namespace. Daily spend per cloud service, team and
   // account, and the owner's waste candidates, restate the owner's cost index; a peer with a legitimate question has `federation.ask`.
   "cost",

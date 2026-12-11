@@ -18,7 +18,7 @@ import {
   verifyLivenessFile,
 } from "@nimbus-dev/registry-format";
 
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import { fetchRegistryBytes, type RegistryFetchDeps } from "./registry-fetch.ts";
 import { LIVENESS_SCHEMA_VERSION, recordLivenessAccepted } from "./registry-liveness-store.ts";
 

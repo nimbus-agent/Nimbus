@@ -123,22 +123,27 @@ function exchangeV2(
   });
 }
 
+/** The arguments of {@link sendFederatedOverWire}; `timeoutMs` defaults to the wire's handshake timeout. */
+export type SendFederatedOverWireOptions = {
+  readonly host: string;
+  readonly port: number;
+  readonly selfKp: BoxKeypair;
+  readonly peerPubkey: Uint8Array;
+  readonly method: string;
+  readonly params: unknown;
+  readonly timeoutMs?: number | undefined;
+  readonly link: LanLink;
+};
+
 /**
  * Send one authenticated federation RPC to a paired peer and return its result. Every call is a
  * v2 (Noise IK) session; no other wire exists (FS3), so a peer on a version from before LAN forward
  * secrecy gets no answer to message 1 and the call fails with `NO_REPLY_HINT` or the handshake-timeout
  * text, both of which tell the owner to upgrade it.
  */
-export async function sendFederatedOverWire(
-  host: string,
-  port: number,
-  selfKp: BoxKeypair,
-  peerPubkey: Uint8Array,
-  method: string,
-  params: unknown,
-  timeoutMs: number | undefined = DEFAULT_TIMEOUT_MS,
-  link: LanLink,
-): Promise<unknown> {
+export async function sendFederatedOverWire(opts: SendFederatedOverWireOptions): Promise<unknown> {
+  const { host, port, selfKp, peerPubkey, method, params, link } = opts;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const request = new TextEncoder().encode(JSON.stringify({ id: 1, method, params }));
   const reply = await exchangeV2(host, port, selfKp, peerPubkey, request, timeoutMs, () => {
     if (link.known === 1) link.onNegotiated?.(2);

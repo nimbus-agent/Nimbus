@@ -1,65 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type {
-  SessionChunk,
-  SessionMemoryRecallHit,
-  SessionMemoryStore,
-} from "../memory/session-memory-store.ts";
+import type { SessionMemoryRecallHit } from "../memory/session-memory-store.ts";
 import { dispatchSessionRpc, SessionRpcError } from "./session-rpc.ts";
-
-type AppendCall = SessionChunk;
-type RecallCall = { sessionId: string; query: string; topK: number };
-
-type StubStore = {
-  store: SessionMemoryStore;
-  appendCalls: AppendCall[];
-  recallCalls: RecallCall[];
-  deleted: string[];
-  listed: number;
-  setSessions: (
-    rows: Array<{ sessionId: string; lastWriteAt: number; chunkCount: number }>,
-  ) => void;
-  setRecallResult: (hits: SessionMemoryRecallHit[]) => void;
-};
-
-function makeStubStore(): StubStore {
-  const appendCalls: AppendCall[] = [];
-  const recallCalls: RecallCall[] = [];
-  const deleted: string[] = [];
-  let listed = 0;
-  let sessions: Array<{ sessionId: string; lastWriteAt: number; chunkCount: number }> = [];
-  let recallHits: SessionMemoryRecallHit[] = [];
-  const stub = {
-    async append(chunk: SessionChunk): Promise<void> {
-      appendCalls.push(chunk);
-    },
-    async recall(sessionId: string, query: string, topK = 8): Promise<SessionMemoryRecallHit[]> {
-      recallCalls.push({ sessionId, query, topK });
-      return recallHits;
-    },
-    deleteSession(sessionId: string): void {
-      deleted.push(sessionId);
-    },
-    listSessions(): Array<{ sessionId: string; lastWriteAt: number; chunkCount: number }> {
-      listed += 1;
-      return sessions;
-    },
-  };
-  return {
-    store: stub,
-    appendCalls,
-    recallCalls,
-    deleted,
-    get listed() {
-      return listed;
-    },
-    setSessions(rows): void {
-      sessions = rows;
-    },
-    setRecallResult(hits): void {
-      recallHits = hits;
-    },
-  } as StubStore;
-}
+import { makeStubStore } from "./testing/session-store-stub.test-helpers.ts";
 
 describe("SessionRpcError", () => {
   test("carries rpcCode + name + message", () => {
@@ -314,8 +256,22 @@ describe("session.list", () => {
   test("returns the store's sessions list verbatim", async () => {
     const stub = makeStubStore();
     const rows = [
-      { sessionId: "a", lastWriteAt: 100, chunkCount: 2 },
-      { sessionId: "b", lastWriteAt: 200, chunkCount: 5 },
+      {
+        sessionId: "a",
+        lastWriteAt: 100,
+        chunkCount: 2,
+        title: "Fix login",
+        pinned: true,
+        pinnedAt: 9,
+      },
+      {
+        sessionId: "b",
+        lastWriteAt: 200,
+        chunkCount: 5,
+        title: null,
+        pinned: false,
+        pinnedAt: null,
+      },
     ];
     stub.setSessions(rows);
     const result = await dispatchSessionRpc({
@@ -375,8 +331,10 @@ describe("session.clear", () => {
       params: {},
       store: stub.store,
     });
-    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all" } });
-    expect(stub.deleted).toEqual(["a", "b"]);
+    // A pin protects its session from a no-id clear (owner ruling 2026-12-06): the store keeps pinned ones.
+    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all", keptPinned: 2 } });
+    expect(stub.clearUnpinnedCalls).toBe(1);
+    expect(stub.deleted).toEqual([]);
   });
 
   test("clears all sessions when sessionId is whitespace-only", async () => {
@@ -387,8 +345,9 @@ describe("session.clear", () => {
       params: { sessionId: "   " },
       store: stub.store,
     });
-    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all" } });
-    expect(stub.deleted).toEqual(["x"]);
+    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all", keptPinned: 2 } });
+    expect(stub.clearUnpinnedCalls).toBe(1);
+    expect(stub.deleted).toEqual([]);
   });
 
   test("clears all sessions when params is undefined", async () => {
@@ -399,18 +358,19 @@ describe("session.clear", () => {
       params: undefined,
       store: stub.store,
     });
-    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all" } });
-    expect(stub.deleted).toEqual(["only"]);
+    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all", keptPinned: 2 } });
+    expect(stub.clearUnpinnedCalls).toBe(1);
+    expect(stub.deleted).toEqual([]);
   });
 
-  test("clear-all on empty store returns ok with cleared:all and deletes nothing", async () => {
+  test("clear-all on empty store returns ok with cleared:all and deletes nothing by id", async () => {
     const stub = makeStubStore();
     const result = await dispatchSessionRpc({
       method: "session.clear",
       params: {},
       store: stub.store,
     });
-    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all" } });
+    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all", keptPinned: 2 } });
     expect(stub.deleted).toEqual([]);
   });
 
@@ -422,7 +382,8 @@ describe("session.clear", () => {
       params: { sessionId: 42 },
       store: stub.store,
     });
-    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all" } });
-    expect(stub.deleted).toEqual(["only"]);
+    expect(result).toEqual({ kind: "hit", value: { ok: true, cleared: "all", keptPinned: 2 } });
+    expect(stub.clearUnpinnedCalls).toBe(1);
+    expect(stub.deleted).toEqual([]);
   });
 });

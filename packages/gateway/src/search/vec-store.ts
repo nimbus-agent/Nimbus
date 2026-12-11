@@ -18,6 +18,7 @@ export type VectorSearchChunkOptions = {
   service?: string;
   itemType?: string;
   since?: number;
+  until?: number;
   /**
    * Slice 6c: restrict hits to items whose `metadata.channel` is in this allowlist
    * (`json_extract(i.metadata,'$.channel') IN (...)`). Empty/undefined → no channel filter.
@@ -102,9 +103,13 @@ export function buildVectorChunkQuery(options: VectorSearchChunkOptions): {
     sql += ` AND i.type = ?`;
     params.push(options.itemType);
   }
-  if (options.since !== undefined && options.since > 0) {
+  if (options.since !== undefined) {
     sql += ` AND i.modified_at >= ?`;
     params.push(options.since);
+  }
+  if (options.until !== undefined) {
+    sql += ` AND i.modified_at <= ?`;
+    params.push(options.until);
   }
   if (options.metadataChannelIn !== undefined && options.metadataChannelIn.length > 0) {
     const placeholders = options.metadataChannelIn.map(() => "?").join(", ");

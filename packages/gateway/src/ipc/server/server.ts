@@ -7,7 +7,10 @@ import type { AgentInvokeHandler } from "../agent-invoke.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import { createStreamRegistry } from "../engine-ask-stream.ts";
 import { createCancelStreamHandler } from "../engine-cancel-stream.ts";
-import { createGetSessionTranscriptHandler } from "../engine-get-session-transcript.ts";
+import {
+  createGetSessionTranscriptHandler,
+  requireTranscriptReader,
+} from "../engine-get-session-transcript.ts";
 import {
   errorResponse,
   isRequest,
@@ -25,7 +28,7 @@ import { SECRET_IPC_METHODS } from "../proof/secret-ipc-methods.ts";
 import { ClientSession, type SessionWrite } from "../session.ts";
 import type { IPCServer } from "../types.ts";
 import type { WorkflowRunHandler } from "../workflow-invoke.ts";
-import { ClientKindStore } from "./client-kind.ts";
+import { type ClientKind, ClientKindStore } from "./client-kind.ts";
 import {
   automationRpcSkipped,
   connectorRpcSkipped,
@@ -53,7 +56,6 @@ import {
 import {
   dispatchAgentInvoke,
   dispatchEngineAskStream,
-  rpcAuditList,
   rpcConsentRespond,
   rpcGatewayPing,
   rpcIndexSearchRanked,
@@ -69,7 +71,13 @@ import {
 } from "./socket-listeners.ts";
 import { rpcVaultOrMethodNotFound } from "./vault-dispatch.ts";
 
-async function rpcGetSessionTranscript(ctx: ServerCtx, params: unknown): Promise<unknown> {
+async function rpcGetSessionTranscript(
+  ctx: ServerCtx,
+  clientId: string,
+  params: unknown,
+): Promise<unknown> {
+  // I63: the kind first, before the index check, the params and any read.
+  requireTranscriptReader(ctx.getClientKind(clientId));
   const li = ctx.options.localIndex;
   if (li === undefined) {
     throw new RpcMethodError(
@@ -121,6 +129,20 @@ export function createIpcServer(
     }
   }
 
+  function notifyClientsOfKind(
+    kind: ClientKind,
+    method: string,
+    params: Record<string, unknown>,
+  ): number {
+    let sent = 0;
+    for (const [clientId, session] of sessions) {
+      if (clientKinds.get(clientId) !== kind) continue;
+      session.writeNotification({ jsonrpc: "2.0", method, params });
+      sent += 1;
+    }
+    return sent;
+  }
+
   if (options.voiceService !== undefined) {
     options.voiceService.onMicrophoneStateChange = (e) => {
       broadcastNotification("voice.microphoneActive", { active: e.active, source: e.source });
@@ -133,6 +155,7 @@ export function createIpcServer(
     startedAtMs,
     streamRegistry,
     broadcastNotification,
+    notifyClientsOfKind,
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,
     getClientKind: (clientId: string) => clientKinds.get(clientId),
@@ -181,6 +204,8 @@ export function createIpcServer(
     }
   }
 
+  const laterRoutesSkipped = Symbol("laterRoutesSkipped");
+
   async function dispatchMethod(
     clientId: string,
     session: ClientSession,
@@ -211,7 +236,17 @@ export function createIpcServer(
       throw channelUnproven();
     }
 
-    const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params);
+    return await routeAfterGates(clientId, session, req);
+  }
+
+  /** Routing proper: runs only after the I41/I62 gates in `dispatchMethod` have passed. */
+  async function routeAfterGates(
+    clientId: string,
+    session: ClientSession,
+    req: JsonRpcRequest,
+  ): Promise<unknown> {
+    const { method, params } = req;
+    const sessionOutcome = await tryDispatchSessionRpc(ctx, method, params, clientId);
     if (sessionOutcome !== sessionRpcSkipped) return sessionOutcome;
 
     const automationOutcome = await tryDispatchAutomationRpc(
@@ -232,6 +267,14 @@ export function createIpcServer(
     const packOutcome = await tryDispatchPackRpc(ctx, clientId, method, params);
     if (packOutcome !== packRpcSkipped) return packOutcome;
 
+    const laterOutcome = await routeLaterDispatchers(clientId, req);
+    if (laterOutcome !== laterRoutesSkipped) return laterOutcome;
+    return await dispatchCoreMethod(clientId, session, req);
+  }
+
+  /** Second half of the dispatcher chain; `laterRoutesSkipped` means none claimed the method. */
+  async function routeLaterDispatchers(clientId: string, req: JsonRpcRequest): Promise<unknown> {
+    const { method, params } = req;
     const connectorOutcome = await tryDispatchConnectorRpc(ctx, method, params, clientId);
     if (connectorOutcome !== connectorRpcSkipped) return connectorOutcome;
 
@@ -243,7 +286,15 @@ export function createIpcServer(
 
     const phase4Outcome = await tryDispatchPhase4Rpc(ctx, method, params, clientId);
     if (phase4Outcome !== phase4RpcSkipped) return phase4Outcome;
+    return laterRoutesSkipped;
+  }
 
+  async function dispatchCoreMethod(
+    clientId: string,
+    session: ClientSession,
+    req: JsonRpcRequest,
+  ): Promise<unknown> {
+    const { method, params } = req;
     switch (method) {
       case "gateway.ping":
         return rpcGatewayPing(ctx, params);
@@ -253,16 +304,46 @@ export function createIpcServer(
         return await dispatchAgentInvoke(ctx, session, clientId, params);
       case "consent.respond":
         return rpcConsentRespond(ctx, clientId, params);
-      case "audit.list":
-        return rpcAuditList(ctx, params);
       case "engine.askStream":
         return dispatchEngineAskStream(ctx, session, clientId, params);
       case "engine.cancelStream":
         return createCancelStreamHandler(ctx.streamRegistry)(params);
       case "engine.getSessionTranscript":
-        return await rpcGetSessionTranscript(ctx, params);
+        return await rpcGetSessionTranscript(ctx, clientId, params);
       default:
         return await rpcVaultOrMethodNotFound(ctx, method, params, clientId);
+    }
+  }
+
+  async function stopWin32Listener(s: net.Server): Promise<void> {
+    netServer = undefined;
+    markExpectedClose?.();
+    markExpectedClose = undefined;
+    unregisterIpcListener?.();
+    unregisterIpcListener = undefined;
+    for (const sock of winSockets) {
+      sock.destroy();
+    }
+    winSockets.clear();
+    await new Promise<void>((resolve) => {
+      s.close(() => resolve());
+    });
+  }
+
+  function stopBunListener(l: NonNullable<typeof bunListener>): void {
+    bunListener = undefined;
+    unregisterIpcListener?.();
+    unregisterIpcListener = undefined;
+    for (const sess of sessions.values()) {
+      sess.dispose();
+    }
+    sessions.clear();
+    l.stop(true);
+    if (!existsSync(options.listenPath)) return;
+    try {
+      unlinkSync(options.listenPath);
+    } catch {
+      /* ignore */
     }
   }
 
@@ -343,40 +424,10 @@ export function createIpcServer(
       // after the release below, so the key it commits is never the one this stop deletes.
       proof.stop();
       if (netServer !== undefined) {
-        const s = netServer;
-        netServer = undefined;
-        markExpectedClose?.();
-        markExpectedClose = undefined;
-        unregisterIpcListener?.();
-        unregisterIpcListener = undefined;
-        for (const sock of winSockets) {
-          sock.destroy();
-        }
-        winSockets.clear();
-        await new Promise<void>((resolve) => {
-          s.close(() => resolve());
-        });
+        await stopWin32Listener(netServer);
         return;
       }
-
-      if (bunListener !== undefined) {
-        const l = bunListener;
-        bunListener = undefined;
-        unregisterIpcListener?.();
-        unregisterIpcListener = undefined;
-        for (const sess of sessions.values()) {
-          sess.dispose();
-        }
-        sessions.clear();
-        l.stop(true);
-        if (existsSync(options.listenPath)) {
-          try {
-            unlinkSync(options.listenPath);
-          } catch {
-            /* ignore */
-          }
-        }
-      }
+      if (bunListener !== undefined) stopBunListener(bunListener);
     },
   };
 }

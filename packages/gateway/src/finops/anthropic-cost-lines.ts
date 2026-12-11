@@ -38,7 +38,8 @@ export function centsToDollars(s: string): number | null {
   const padded = whole.padStart(3, "0");
   const dollars = `${padded.slice(0, -2)}.${padded.slice(-2)}${frac}`;
   const n = Number(`${sign}${dollars}`);
-  return Number.isFinite(n) ? (Object.is(n, -0) ? 0 : n) : null;
+  if (!Number.isFinite(n)) return null;
+  return Object.is(n, -0) ? 0 : n;
 }
 
 /** The UTC day a bucket starts on, from its RFC 3339 `starting_at`, or null. */

@@ -16,6 +16,7 @@ import type { NimbusCostGitlabConfig } from "../config/cost-gitlab-toml.ts";
 import { type CostRates, costRatesFingerprint, rateKeyFor } from "../finops/cost-rate-price.ts";
 import {
   COST_SYNC_CURSOR_PREFIXES,
+  type CostSyncCursor,
   decodeCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
@@ -228,6 +229,123 @@ async function selfManagedMonth(
   return write(s, group, month, [...kept, ...mapped.lines]);
 }
 
+/** The entries of a cursor map that belong to `groups` (own properties only). */
+function keepGroups<T>(
+  groups: readonly string[],
+  m: Readonly<Record<string, T>>,
+): Record<string, T> {
+  const out: Record<string, T> = {};
+  for (const g of groups) {
+    const v = own(m, g);
+    if (v !== undefined) out[g] = v;
+  }
+  return out;
+}
+
+function ratesOf(cfg: NimbusCostGitlabConfig): CostRates {
+  return {
+    ratePerMinute: cfg.ratePerMinute,
+    currency: cfg.currency,
+    keyedRates: cfg.runnerRates.map(([d, r]): readonly [string, number] => [
+      rateKeyFor("runner", d),
+      r,
+    ]),
+  };
+}
+
+/** The token is sent only over https (http only to this machine), whatever base was stored earlier. */
+function checkedBase(
+  apiBase: string,
+  cfg: NimbusCostGitlabConfig,
+): { dotCom: boolean } | { gap: string } {
+  let base: URL;
+  try {
+    base = new URL(apiBase);
+  } catch {
+    return { gap: GITLAB_COST_GAPS.insecureBase };
+  }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
+  if (base.protocol !== "https:" && !(base.protocol === "http:" && loopback)) {
+    return { gap: GITLAB_COST_GAPS.insecureBase };
+  }
+  const dotCom = base.host === "gitlab.com";
+  if (dotCom && cfg.runnerRates.length > 0) return { gap: GITLAB_COST_GAPS.runnerRatesOnDotCom };
+  return { dotCom };
+}
+
+/** Re-price the stored lines; false (and a warning) when it failed, so the run retries next time. */
+function repriceStored(ctx: SyncContext, rates: CostRates): boolean {
+  try {
+    const r = ctx.repriceOwnCostLines(rates);
+    ctx.logger.info(
+      { serviceId: GITLAB_BILLING_SERVICE_ID, ...r },
+      "gitlab_billing sync: re-priced the stored lines",
+    );
+    return true;
+  } catch (e) {
+    ctx.logger.warn(
+      { serviceId: GITLAB_BILLING_SERVICE_ID, err: e instanceof Error ? e.message : String(e) },
+      "gitlab_billing sync: re-pricing failed; retrying next run",
+    );
+    return false;
+  }
+}
+
+function newRunState(a: {
+  ctx: SyncContext;
+  fetchFn: typeof fetchSameOriginOnly;
+  apiBase: string;
+  pat: string;
+  rates: CostRates;
+  nowMs: number;
+  prev: CostSyncCursor;
+  options: GitlabCostSyncableOptions;
+}): RunState {
+  const { nowMs, prev } = a;
+  return {
+    c: {
+      ctx: a.ctx,
+      fetchFn: a.fetchFn,
+      apiBase: a.apiBase,
+      pat: a.pat,
+      ...(a.options.maxJobPages === undefined ? {} : { maxJobPages: a.options.maxJobPages }),
+    },
+    rates: a.rates,
+    today: new Date(nowMs).toISOString().slice(0, 10),
+    groupIds: new Map(),
+    earliestMonth: (group) => {
+      const months = costMonthsToFetch(
+        nowMs,
+        own(prev.synced, group) === undefined,
+        own(prev.pending, group) ?? [],
+      );
+      return [...months].sort(codeUnitCompare)[0] ?? new Date(nowMs).toISOString().slice(0, 7);
+    },
+    jobs: new Map(),
+  };
+}
+
+/** A pass that read nothing: the cursor keeps the groups' sync days and pending months, and the given gaps. */
+function idleResult(
+  t0: number,
+  prev: CostSyncCursor,
+  groups: readonly string[],
+  gaps: Record<string, string>,
+): SyncResult {
+  const recorded = prev.rates === undefined ? {} : { rates: prev.rates };
+  return syncPassCursorSuccess(
+    t0,
+    0,
+    encodeCostSyncCursor(PREFIX, {
+      gaps,
+      synced: keepGroups(groups, prev.synced),
+      pending: keepGroups(groups, prev.pending),
+      ...recorded,
+    }),
+    0,
+  );
+}
+
 export function createGitlabCostSyncable(options: GitlabCostSyncableOptions): Syncable {
   const fetchFn = options.fetch ?? fetchSameOriginOnly;
   return {
@@ -242,100 +360,23 @@ export function createGitlabCostSyncable(options: GitlabCostSyncableOptions): Sy
       }
       const groups = cfg.groups;
       const prev = decodeCostSyncCursor(PREFIX, cursor);
-      const keep = <T>(m: Readonly<Record<string, T>>): Record<string, T> => {
-        const out: Record<string, T> = {};
-        for (const g of groups) {
-          const v = own(m, g);
-          if (v !== undefined) out[g] = v;
-        }
-        return out;
-      };
-      const rates: CostRates = {
-        ratePerMinute: cfg.ratePerMinute,
-        currency: cfg.currency,
-        keyedRates: cfg.runnerRates.map(([d, r]): readonly [string, number] => [
-          rateKeyFor("runner", d),
-          r,
-        ]),
-      };
-      const recorded = prev.rates === undefined ? {} : { rates: prev.rates };
-      const idle = (gaps: Record<string, string> = {}): SyncResult =>
-        syncPassCursorSuccess(
-          t0,
-          0,
-          encodeCostSyncCursor(PREFIX, {
-            gaps,
-            synced: keep(prev.synced),
-            pending: keep(prev.pending),
-            ...recorded,
-          }),
-          0,
-        );
-      if (groups.length === 0) return idle();
+      const keep = <T>(m: Readonly<Record<string, T>>) => keepGroups(groups, m);
+      const rates = ratesOf(cfg);
+      const idle = (gaps: Record<string, string>): SyncResult => idleResult(t0, prev, groups, gaps);
+      if (groups.length === 0) return idle({});
       const pat = (await ctx.getSharedSecret("gitlab", "pat"))?.trim() ?? "";
       // No token: nothing is read, and the gaps recorded earlier are kept, not cleared.
       if (pat === "") return idle(keep(prev.gaps));
       const apiBase = normalisedApiBase(await ctx.getSharedSecret("gitlab", "api_base"));
-      // The token is sent only over https (http only to this machine), whatever base was stored earlier.
-      let base: URL;
-      try {
-        base = new URL(apiBase);
-      } catch {
-        return idle(Object.fromEntries(groups.map((g) => [g, GITLAB_COST_GAPS.insecureBase])));
-      }
-      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
-      if (base.protocol !== "https:" && !(base.protocol === "http:" && loopback)) {
-        return idle(Object.fromEntries(groups.map((g) => [g, GITLAB_COST_GAPS.insecureBase])));
-      }
-      const dotCom = base.host === "gitlab.com";
-      if (dotCom && cfg.runnerRates.length > 0) {
-        return idle(
-          Object.fromEntries(groups.map((g) => [g, GITLAB_COST_GAPS.runnerRatesOnDotCom])),
-        );
-      }
+      const base = checkedBase(apiBase, cfg);
+      if ("gap" in base) return idle(Object.fromEntries(groups.map((g) => [g, base.gap])));
+      const dotCom = base.dotCom;
       const fingerprint = costRatesFingerprint(rates);
       // No recorded fingerprint (a first run, or a cursor that did not decode) re-prices too: it is local and cheap,
       // and lines priced at an unknown rate must not stay as they are.
-      if (prev.rates !== fingerprint) {
-        try {
-          const r = ctx.repriceOwnCostLines(rates);
-          ctx.logger.info(
-            { serviceId: GITLAB_BILLING_SERVICE_ID, ...r },
-            "gitlab_billing sync: re-priced the stored lines",
-          );
-        } catch (e) {
-          ctx.logger.warn(
-            {
-              serviceId: GITLAB_BILLING_SERVICE_ID,
-              err: e instanceof Error ? e.message : String(e),
-            },
-            "gitlab_billing sync: re-pricing failed; retrying next run",
-          );
-          return idle(keep(prev.gaps));
-        }
-      }
+      if (prev.rates !== fingerprint && !repriceStored(ctx, rates)) return idle(keep(prev.gaps));
       const nowMs = (options.now ?? Date.now)();
-      const state: RunState = {
-        c: {
-          ctx,
-          fetchFn,
-          apiBase,
-          pat,
-          ...(options.maxJobPages === undefined ? {} : { maxJobPages: options.maxJobPages }),
-        },
-        rates,
-        today: new Date(nowMs).toISOString().slice(0, 10),
-        groupIds: new Map(),
-        earliestMonth: (group) => {
-          const months = costMonthsToFetch(
-            nowMs,
-            own(prev.synced, group) === undefined,
-            own(prev.pending, group) ?? [],
-          );
-          return [...months].sort(codeUnitCompare)[0] ?? new Date(nowMs).toISOString().slice(0, 7);
-        },
-        jobs: new Map(),
-      };
+      const state = newRunState({ ctx, fetchFn, apiBase, pat, rates, nowMs, prev, options });
       const run = await runCostAccounts(prev, groups, nowMs, (group, month) =>
         dotCom ? dotComMonth(state, group, month) : selfManagedMonth(state, group, month),
       );

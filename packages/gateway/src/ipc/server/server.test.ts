@@ -293,7 +293,7 @@ describe("createIpcServer — RPC dispatch arms", () => {
     }
   });
 
-  test("audit.list reaches rpcAuditList through the switch arm", async () => {
+  test("audit.list from an undeclared socket reaches the audit dispatcher and is refused there (I63)", async () => {
     const db = new Database(":memory:");
     LocalIndex.ensureSchema(db);
     const localIndex = new LocalIndex(db);
@@ -315,8 +315,8 @@ describe("createIpcServer — RPC dispatch arms", () => {
         params: { limit: 10 },
       })}\n`,
     );
-    const res = JSON.parse(line) as { result?: unknown; error?: unknown };
-    expect(res.result !== undefined || res.error !== undefined).toBe(true);
+    const res = JSON.parse(line) as { error?: { code: number; message: string } };
+    expect(res.error?.message.startsWith("ERR_AUDIT_FORBIDDEN_CLIENT: audit.list ")).toBe(true);
   });
 
   test("engine.cancelStream reaches createCancelStreamHandler", async () => {
@@ -367,12 +367,12 @@ describe("createIpcServer — RPC dispatch arms", () => {
     expect(res.result).toEqual({ cancelled: false });
   });
 
-  test("engine.getSessionTranscript without a localIndex throws -32603", async () => {
+  test("engine.getSessionTranscript from an undeclared socket is refused before the local-index check (I63)", async () => {
     server = createIpcServer({
       listenPath,
       vault: createMockVault(),
       version: "0.0.0-test",
-      // intentionally no localIndex — exercises the `li === undefined` branch
+      // no localIndex: the kind refusal must come first (transcript-kind.test.ts covers the rest)
     });
     await server.start();
 
@@ -389,9 +389,8 @@ describe("createIpcServer — RPC dispatch arms", () => {
       result?: unknown;
       error?: { code: number; message: string };
     };
-    expect(res.error).toBeDefined();
-    expect(res.error?.code).toBe(-32603);
-    expect(res.error?.message).toContain("local index");
+    expect(res.error?.code).toBe(-32000);
+    expect(res.error?.message).toStartWith("ERR_TRANSCRIPT_FORBIDDEN_CLIENT: ");
   });
 
   test("unknown methods fall through to vault-or-method-not-found (default arm)", async () => {
@@ -557,45 +556,6 @@ describe("createIpcServer — RPC dispatch arms", () => {
       );
       const res = JSON.parse(line) as { result?: { reply?: string }; error?: unknown };
       expect(res.result?.reply).toBe("invoked-ok");
-    },
-  );
-
-  // ── BRDA line=183 block=14 branch=1 ────────────────────────────────────────
-  // engine.getSessionTranscript with localIndex present — no error, proceeds to handler
-  test.skipIf(platform() === "win32")(
-    "engine.getSessionTranscript with localIndex present proceeds past the undefined guard",
-    async () => {
-      const db = new Database(":memory:");
-      LocalIndex.ensureSchema(db);
-      const localIndex = new LocalIndex(db);
-      server = createIpcServer({
-        listenPath,
-        vault: createMockVault(),
-        version: "0.0.0-test",
-        localIndex,
-      });
-      await server.start();
-
-      const line = await exchangeFirstNdjsonLine(
-        listenPath,
-        `${JSON.stringify({
-          jsonrpc: "2.0",
-          id: 15,
-          method: "engine.getSessionTranscript",
-          params: { sessionId: "test-session-id" },
-        })}\n`,
-      );
-      const res = JSON.parse(line) as {
-        result?: unknown;
-        error?: { code: number; message: string };
-      };
-      // With localIndex present the -32603 "requires a configured local index" is NOT thrown.
-      // The handler may return a result or throw a different error (e.g., missing session).
-      if (res.error !== undefined) {
-        expect(res.error.message).not.toContain("local index");
-      } else {
-        expect(res.result).toBeDefined();
-      }
     },
   );
 

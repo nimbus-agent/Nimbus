@@ -37,12 +37,11 @@ const UNIT_MS: Readonly<Record<Unit, number>> = {
 const RELATIVE_RE = /^-(\d{1,9})\s*([smhdw])$/i;
 const KEYWORD_RE = /^(today|yesterday)-(\d{2}):(\d{2})$/i;
 // Optional fractional seconds (1-3 digits): the gateway itself prints instants as `...:00.000Z`.
-const OFFSET_RE =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?([Zz]|[+-]\d{2}:\d{2})$/;
+const DATE_TIME_SOURCE = String.raw`^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?`;
+const OFFSET_RE = new RegExp(String.raw`${DATE_TIME_SOURCE}([Zz]|[+-]\d{2}:\d{2})$`);
 // A local time is a date alone or a date with a time; two expressions, so neither nests three deep.
 const LOCAL_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const LOCAL_DATE_TIME_RE =
-  /^(\d{4})-(\d{2})-(\d{2})[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/;
+const LOCAL_DATE_TIME_RE = new RegExp(`${DATE_TIME_SOURCE}$`);
 
 /** `.5` is 500 ms, `.05` is 50 ms, `.123` is 123 ms; absent is 0. */
 function millis(fraction: string | undefined): number {

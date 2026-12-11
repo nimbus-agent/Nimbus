@@ -1,0 +1,12 @@
+{
+  "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
+  "bundle": {
+    "targets": ["app", "dmg"],
+    "macOS": {
+      "frameworks": ["binaries/vec0.dylib", "binaries/libsqlite3.dylib"]
+    },
+    "resources": {
+      "binaries/nimbus-channel": "nimbus-channel"
+    }
+  }
+}

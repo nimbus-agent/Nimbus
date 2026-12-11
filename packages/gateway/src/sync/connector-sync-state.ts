@@ -63,8 +63,8 @@ export async function reconcileStickyConnectorErrors(
     const row = db
       .query("SELECT status, interval_ms FROM scheduler_state WHERE service_id = ?")
       .get(id) as { status: string; interval_ms: number } | null;
-    if (row === null || row.status !== "error") continue;
-    if (await isConfigured(id)) continue;
+    if (row?.status !== "error") continue;
+    if (await isConfigured(id)) continue; // NOSONAR S9382: one isConfigured check at a time; each may read the Vault
     transitionHealth(db, id, { type: "not_configured" });
     // The stored health describes an attempt nobody can repeat; clear it so a later credential
     // starts from a clean row rather than resurrecting the old error.

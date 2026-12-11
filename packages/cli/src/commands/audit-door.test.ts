@@ -356,7 +356,7 @@ describe("the unfiltered nimbus audit output is unchanged", () => {
         timestamp: 1700000060000,
       },
     ];
-    const ipc = createMockIpcClient([rows]);
+    const ipc = createMockIpcClient([{}, rows]);
     await runAuditList(ipc.client, 50);
     expect(out.stdout).toBe(
       [
@@ -370,9 +370,12 @@ describe("the unfiltered nimbus audit output is unchanged", () => {
   });
 
   it("does not leave the plain path for --limit and --json", async () => {
-    const ipc = createMockIpcClient([[]]);
+    const ipc = createMockIpcClient([{}, []]);
     wired(ipc.client.call);
     await runAudit(["--limit", "3", "--json"]);
-    expect(ipc.calls).toEqual([{ method: "audit.list", params: { limit: 3 } }]);
+    expect(ipc.calls).toEqual([
+      { method: "session.declareKind", params: { kind: "cli" } },
+      { method: "audit.list", params: { limit: 3 } },
+    ]);
   });
 });

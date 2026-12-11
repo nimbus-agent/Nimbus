@@ -131,21 +131,22 @@ function failedState(call: DatabricksCall, body: Body | null, st: string): Datab
   return scanned({ kind: "gap", reason: call.gaps.failed(named) });
 }
 
-const count = (v: unknown): number | null =>
-  v === undefined ? 0 : Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : null;
+function count(v: unknown): number | null {
+  if (v === undefined) return 0;
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return v;
+  return null;
+}
 
-/** Reads every chunk of a SUCCEEDED result into rows by the caller's columns. */
-async function readResult(
-  ctx: SyncContext,
-  deps: DatabricksDeps,
+type Shape = { names: string[]; total: number; chunks: number };
+
+/** Checks the manifest: not truncated, the columns the sync reads, sane counts. */
+function readShape(
   call: DatabricksCall,
   args: DatabricksStatementArgs,
   first: Body,
-): Promise<Rows | DatabricksFail> {
-  const gap = (reason: string): DatabricksFail => scanned({ kind: "month_gap", reason });
-  const unreadable = gap(
-    `Databricks returned ${call.noun} rows that could not be read; the ${args.label} month was not updated`,
-  );
+  gap: (reason: string) => DatabricksFail,
+  unreadable: DatabricksFail,
+): Shape | DatabricksFail {
   const manifest = recordAt(first, "manifest");
   if (manifest?.["truncated"] === true) {
     return gap(
@@ -164,18 +165,37 @@ async function readResult(
   const total = count(manifest?.["total_row_count"]);
   const chunks = count(manifest?.["total_chunk_count"]);
   if (total === null || chunks === null || chunks > DATABRICKS_MAX_CHUNKS) return unreadable;
-  const collected: unknown[] = [];
-  const firstData = recordAt(first, "result")?.["data_array"];
+  return { names, total, chunks };
+}
+
+/** The first chunk's rows; a manifest that contradicts them is unreadable. */
+function firstChunkRows(first: Body, shape: Shape): unknown[] | null {
+  const data = recordAt(first, "result")?.["data_array"];
   // Rows with no (or a zero) chunk count contradict the manifest: never read as an empty month.
-  if (chunks === 0 && Array.isArray(firstData) && firstData.length > 0) return unreadable;
-  if (chunks > 0) {
-    const data = recordAt(first, "result")?.["data_array"];
-    // An empty result may carry a chunk with no `data_array`; only a NON-empty one must have rows.
-    if (!Array.isArray(data) && total > 0) return unreadable;
-    if (Array.isArray(data)) collected.push(...(data as unknown[]));
-  }
+  if (shape.chunks === 0) return Array.isArray(data) && data.length > 0 ? null : [];
+  // An empty result may carry a chunk with no `data_array`; only a NON-empty one must have rows.
+  if (!Array.isArray(data)) return shape.total > 0 ? null : [];
+  return data as unknown[];
+}
+
+/** Reads every chunk of a SUCCEEDED result into rows by the caller's columns. */
+async function readResult(
+  ctx: SyncContext,
+  deps: DatabricksDeps,
+  call: DatabricksCall,
+  args: DatabricksStatementArgs,
+  first: Body,
+): Promise<Rows | DatabricksFail> {
+  const gap = (reason: string): DatabricksFail => scanned({ kind: "month_gap", reason });
+  const unreadable = gap(
+    `Databricks returned ${call.noun} rows that could not be read; the ${args.label} month was not updated`,
+  );
+  const shape = readShape(call, args, first, gap, unreadable);
+  if ("kind" in shape) return shape;
+  const collected = firstChunkRows(first, shape);
+  if (collected === null) return unreadable;
   const id = first["statement_id"];
-  for (let n = 1; n < chunks; n++) {
+  for (let n = 1; n < shape.chunks; n++) {
     if (typeof id !== "string" || !ID_RE.test(id)) return unreadable;
     const r = await send(
       ctx,
@@ -190,24 +210,33 @@ async function readResult(
     if (!Array.isArray(data)) return unreadable;
     collected.push(...(data as unknown[]));
   }
-  if (collected.length !== total) {
+  if (collected.length !== shape.total) {
     return gap(
-      `Databricks returned ${String(collected.length)} of ${String(total)} ${call.noun} rows; the ${args.label} month was not updated`,
+      `Databricks returned ${String(collected.length)} of ${String(shape.total)} ${call.noun} rows; the ${args.label} month was not updated`,
     );
   }
+  const rows = toRows(collected, shape.names, args.columns);
+  return rows === null ? unreadable : { kind: "ok", rows };
+}
+
+function toRows(
+  collected: unknown[],
+  names: string[],
+  columns: readonly string[],
+): Record<string, string | null>[] | null {
   const index = new Map(names.map((n, i) => [n, i] as const));
   const rows: Record<string, string | null>[] = [];
   for (const row of collected) {
-    if (!Array.isArray(row) || row.length !== names.length) return unreadable;
+    if (!Array.isArray(row) || row.length !== names.length) return null;
     const out: Record<string, string | null> = {};
-    for (const c of args.columns) {
+    for (const c of columns) {
       const v: unknown = row[index.get(c) as number];
-      if (v !== null && typeof v !== "string") return unreadable;
+      if (v !== null && typeof v !== "string") return null;
       out[c] = v;
     }
     rows.push(out);
   }
-  return { kind: "ok", rows };
+  return rows;
 }
 
 /** One answer that carries a statement state: read it, or say what to do next. */
@@ -248,6 +277,23 @@ export async function runDatabricksStatement(
   const id = first.body?.["statement_id"];
   if (typeof id !== "string" || !ID_RE.test(id)) return scanned({ kind: "retry" });
   const statementUrl = `${args.origin}/api/2.0/sql/statements/${id}`;
+  const polled = await pollStatement(ctx, deps, call, args, statementUrl);
+  if (polled !== null) return polled;
+  await send(ctx, deps, call, `${statementUrl}/cancel`, args.token, {});
+  return scanned({
+    kind: "month_gap",
+    reason: `the ${args.label} ${call.noun} statement did not finish in time and was cancelled`,
+  });
+}
+
+/** Polls a running statement until it settles; null when the poll budget ran out. */
+async function pollStatement(
+  ctx: SyncContext,
+  deps: DatabricksDeps,
+  call: DatabricksCall,
+  args: DatabricksStatementArgs,
+  statementUrl: string,
+): Promise<Rows | DatabricksFail | null> {
   let running = 0;
   let pending = 0;
   while (running < DATABRICKS_MAX_POLLS && pending < DATABRICKS_MAX_PENDING_POLLS) {
@@ -260,9 +306,5 @@ export async function runDatabricksStatement(
     else if (next === "running") running += 1;
     else return next;
   }
-  await send(ctx, deps, call, `${statementUrl}/cancel`, args.token, {});
-  return scanned({
-    kind: "month_gap",
-    reason: `the ${args.label} ${call.noun} statement did not finish in time and was cancelled`,
-  });
+  return null;
 }

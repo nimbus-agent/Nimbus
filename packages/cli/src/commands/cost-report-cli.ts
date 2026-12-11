@@ -24,7 +24,7 @@ export type CostReportArgs =
       readonly format: "text" | "json" | "csv";
     };
 
-const KINDS = ["slack", "teams", "gmail", "outlook"];
+const KINDS: ReadonlySet<string> = new Set(["slack", "teams", "gmail", "outlook"]);
 export const COST_REPORT_CLI_CSV_HEADER = "currency,part,provider,env,amount";
 const BREAKDOWN_SHOWN = 20;
 
@@ -37,7 +37,7 @@ function applyFlag(f: RenderFlags, a: string, next: string | undefined): number 
     f.format = a === "--json" ? "json" : "csv";
     return 0;
   }
-  if (a === "--channel" && next !== undefined && KINDS.includes(next) && f.channel === null) {
+  if (a === "--channel" && next !== undefined && KINDS.has(next) && f.channel === null) {
     f.channel = next;
     return 1;
   }
@@ -107,8 +107,11 @@ const clean = (s: string): string => stripControlChars(s).slice(0, 200);
 const cleanBody = (s: string): string => s.split("\n").map(stripControlChars).join("\n");
 const money = (n: number): string => n.toFixed(2);
 const signed = (n: number): string => (n > 0 ? `+${money(n)}` : money(n));
-const pct = (p: number | null): string =>
-  p === null ? "new" : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`;
+function pct(p: number | null): string {
+  if (p === null) return "new";
+  const sign = p > 0 ? "+" : "";
+  return `${sign}${p.toFixed(1)}%`;
+}
 
 function renderList(r: ListResult, sink: CostWhySink): number {
   if (r.configError !== null) {

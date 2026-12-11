@@ -17,6 +17,8 @@ export type ExtensionRunGrantErrorCode =
   | "ERR_EXTENSION_RUN_NOT_MIGRATED"
   | "ERR_EXTENSION_RUN_POLICY"
   | "ERR_EXTENSION_RUN_START_FAILED"
+  /** The `__nimbus-handshake` role refused the child's first exchange; the reason token follows. */
+  | "ERR_EXTENSION_RUN_HANDSHAKE"
   | "ERR_EXTENSION_RUN_STOPPED"
   | "ERR_EXTENSION_RUNTIME_DISABLED"
   | "ERR_EXTENSION_ENTRY_OUTSIDE"

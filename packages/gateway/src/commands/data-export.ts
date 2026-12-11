@@ -18,6 +18,11 @@ export type RunDataExportInput = {
   nimbusVersion: string;
   schemaVersion: number;
   kdfParams?: KdfParams;
+  /**
+   * macOS Vault recovery: true for a key whose item a different Nimbus build stored (the ledger).
+   * Its `get` answers null; the key is left out and named in `skippedUnreadable`.
+   */
+  isUnreadable?: (key: string) => boolean;
 };
 
 export type RunDataExportResult = {
@@ -25,17 +30,24 @@ export type RunDataExportResult = {
   recoverySeed: string;
   recoverySeedGenerated: boolean;
   itemsExported: number;
+  /** Key NAMES left out because this build cannot read them (the CLI prints M7). */
+  skippedUnreadable: string[];
 };
 
-async function collectVaultManifestPlaintext(vault: NimbusVault): Promise<string> {
+async function collectVaultManifestPlaintext(
+  vault: NimbusVault,
+  isUnreadable: ((key: string) => boolean) | undefined,
+): Promise<{ plaintext: string; skippedUnreadable: string[] }> {
   const keys = await vault.listKeys();
   const entries: Array<{ key: string; value: string }> = [];
+  const skippedUnreadable: string[] = [];
   for (const key of keys) {
     if (key === "backup.recovery_seed") continue;
     const value = await vault.get(key); // NOSONAR S9382: one read per stored key - on Linux each spawns a secret-tool process, so Promise.all would be an unbounded process burst
     if (value !== null) entries.push({ key, value });
+    else if (isUnreadable?.(key) === true) skippedUnreadable.push(key);
   }
-  return JSON.stringify(entries);
+  return { plaintext: JSON.stringify(entries), skippedUnreadable };
 }
 
 export async function runDataExport(input: RunDataExportInput): Promise<RunDataExportResult> {
@@ -52,7 +64,10 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
   // exactly when a half-written copy of vault and audit data should not be the thing left
   // on disk.
   try {
-    const vaultPlaintext = await collectVaultManifestPlaintext(input.vault);
+    const { plaintext: vaultPlaintext, skippedUnreadable } = await collectVaultManifestPlaintext(
+      input.vault,
+      input.isUnreadable,
+    );
     const encrypted = encryptVaultManifest({
       plaintext: vaultPlaintext,
       passphrase: input.passphrase,
@@ -109,6 +124,7 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
       recoverySeed: seed.generated ? seed.mnemonic : "",
       recoverySeedGenerated: seed.generated,
       itemsExported: parsedVault.length,
+      skippedUnreadable,
     };
   } finally {
     rmSync(stage, { recursive: true, force: true });

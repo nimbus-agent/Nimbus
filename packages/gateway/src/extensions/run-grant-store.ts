@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { EXTENSION_SERVICE_ID_PATTERN } from "./extension-service-id.ts";
 
 /**

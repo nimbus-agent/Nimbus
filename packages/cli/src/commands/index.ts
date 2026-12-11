@@ -22,6 +22,7 @@ export { runDb } from "./db.ts";
 export { runDecisionsCommand } from "./decisions.ts";
 export { runDemo } from "./demo.ts";
 export { runDeployCli } from "./deploy.ts";
+export { runDesktop } from "./desktop.ts";
 export { runDiag } from "./diag.ts";
 export { runDoctor } from "./doctor.ts";
 export { runEval } from "./eval.ts";

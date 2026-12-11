@@ -138,7 +138,7 @@ export function ccfCarbonLines(body: unknown, month: string): CcfCarbonLinesResu
       return { ok: false, reason: "a footprint day could not be read" };
     }
     const day = DAY_PREFIX.exec(d["timestamp"])?.[1];
-    if (day === undefined || day.slice(0, 7) !== month || !isCalendarDay(day)) {
+    if (day?.slice(0, 7) !== month || !isCalendarDay(day)) {
       return { ok: false, reason: "a footprint day is outside the month" };
     }
     const estimates = d["serviceEstimates"];

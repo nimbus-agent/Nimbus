@@ -86,16 +86,15 @@ async function boot(opts: { approve?: (() => Promise<boolean>) | undefined; conf
   await outboundPairHandshake("127.0.0.1", port, code, askerKp);
   const askerPeerId = `peer:${bytesToHex(askerKp.publicKey.subarray(0, 8))}`;
   const send = (method: string, params: unknown) =>
-    sendFederatedOverWire(
-      "127.0.0.1",
+    sendFederatedOverWire({
+      host: "127.0.0.1",
       port,
-      askerKp,
-      identity.publicKey,
+      selfKp: askerKp,
+      peerPubkey: identity.publicKey,
       method,
       params,
-      undefined,
-      LINK,
-    );
+      link: LINK,
+    });
   return { db, from, send, requests, askerPeerId };
 }
 

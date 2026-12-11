@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../../db/write.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 
 /**
  * The `connector_migration` table (V73): one row per bundled connector being moved to a signed,

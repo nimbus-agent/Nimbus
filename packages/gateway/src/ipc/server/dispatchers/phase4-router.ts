@@ -240,6 +240,7 @@ export async function tryDispatchSessionRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId?: string,
 ): Promise<unknown> {
   if (!method.startsWith("session.")) {
     return sessionRpcSkipped;
@@ -252,6 +253,7 @@ export async function tryDispatchSessionRpc(
       method,
       params,
       store: ctx.options.sessionMemoryStore,
+      ...(clientId === undefined ? {} : { kind: ctx.getClientKind(clientId) }),
     });
     if (out.kind === "hit") {
       return out.value;

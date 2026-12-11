@@ -15,7 +15,7 @@ export type CostReportScheduleArgs = {
   readonly json: boolean;
 };
 
-const KINDS = ["slack", "teams", "gmail", "outlook"];
+const KINDS: ReadonlySet<string> = new Set(["slack", "teams", "gmail", "outlook"]);
 
 /** Parses the arguments AFTER `schedule`; undefined for a usage error. */
 export function parseCostReportScheduleArgs(
@@ -29,7 +29,7 @@ export function parseCostReportScheduleArgs(
     const a = args[i];
     const next = args[i + 1];
     if (a === "--json" && !json) json = true;
-    else if (a === "--channel" && channel === null && next !== undefined && KINDS.includes(next)) {
+    else if (a === "--channel" && channel === null && next !== undefined && KINDS.has(next)) {
       channel = next;
       i++;
     } else return undefined;

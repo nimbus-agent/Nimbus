@@ -238,7 +238,11 @@ describe("I48 — revoked or taken-down extension code is never installed, updat
     const blockedAt = verify.indexOf("assertNotBlocked(deps.db, row, manifest, grant);");
     expect(blockedAt).toBeGreaterThan(-1);
     expect(blockedAt).toBeLessThan(verify.indexOf("assertTreeAndVersion("));
-    const sig = spawn.slice(spawn.indexOf("async function assertPublisherSignature("));
+    // Steps 4a / 6 / 6a live in the verifier's trust module; the order above is still the verifier's.
+    const trust = stripComments(
+      await read("packages/gateway/src/extensions/verified-extension-trust.ts"),
+    );
+    const sig = trust.slice(trust.indexOf("async function assertPublisherSignature("));
     const revokedAt = sig.indexOf("assertKeyNotRevoked(db, row, manifest, grant, key);");
     expect(revokedAt).toBeGreaterThan(-1);
     expect(revokedAt).toBeLessThan(sig.indexOf("await verifyManifestSignature(raw, key);"));

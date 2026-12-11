@@ -757,10 +757,7 @@ describe("AD3b: a proposal queued before the upgrade, whose type the owner never
     const c = makeCtx();
     return {
       ...c,
-      gate: {
-        ...c.gate,
-        classifyAction: () => ({ kind: "denied", class: "agent_not_approved" }),
-      },
+      gate: { ...c.gate, classifyAction: () => ({ kind: "denied", class: "agent_not_approved" }) },
     };
   };
 

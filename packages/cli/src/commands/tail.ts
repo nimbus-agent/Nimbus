@@ -12,7 +12,8 @@ export type TailCategory =
   | "hitl"
   | "oncall"
   | "briefing"
-  | "incident";
+  | "incident"
+  | "egress";
 
 const ALL_CATEGORIES: readonly TailCategory[] = [
   "connector",
@@ -23,6 +24,7 @@ const ALL_CATEGORIES: readonly TailCategory[] = [
   "oncall",
   "briefing",
   "incident",
+  "egress",
 ];
 
 export type TailCliArgs = {
@@ -148,6 +150,7 @@ function categoryOf(method: string, params: unknown): TailCategory | null {
   if (kind.startsWith("oncall.")) return "oncall";
   if (kind.startsWith("briefing.")) return "briefing";
   if (kind.startsWith("incident.")) return "incident";
+  if (kind.startsWith("egress.")) return "egress";
   return null;
 }
 
@@ -222,6 +225,14 @@ function renderIncidentFinding(at: string, payload: Record<string, unknown>): st
   return `${at} [incident] findings: ${String(opened)} opened, ${String(cleared)} cleared - nimbus incident findings`;
 }
 
+/** `egress.appended`: a head tick, `{ headId, rowCount }`; `null` unless both are numbers. */
+function renderEgressAppended(at: string, payload: Record<string, unknown>): string | null {
+  const headId = payload["headId"];
+  const rowCount = payload["rowCount"];
+  if (typeof headId !== "number" || typeof rowCount !== "number") return null;
+  return `${at} [egress]    head ${String(headId)} (${String(rowCount)} rows)`;
+}
+
 function renderUpdateDrafted(at: string, payload: Record<string, unknown>): string | null {
   const recordId = str(payload, "recordId");
   const version = payload["version"];
@@ -245,6 +256,7 @@ const KIND_RENDERERS: Readonly<Record<string, KindRenderer>> = {
   "incident.assembled": renderIncidentAssembled,
   "incident.finding": renderIncidentFinding,
   "incident.updateDrafted": renderUpdateDrafted,
+  "egress.appended": renderEgressAppended,
 };
 
 /** One `gateway.event` envelope, by its `kind`; `null` only when the envelope has no `kind`. */

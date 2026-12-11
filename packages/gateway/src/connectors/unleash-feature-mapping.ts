@@ -46,7 +46,7 @@ function tagLabels(value: unknown): string[] {
     const type = stringField(row, "type");
     out.push(type === undefined || type === "" ? v : `${type}:${v}`);
   }
-  return out.sort((a, b) => a.localeCompare(b)).slice(0, MAX_TAGS);
+  return out.toSorted((a, b) => a.localeCompare(b)).slice(0, MAX_TAGS);
 }
 
 /** The Unleash admin UI page of one feature flag. */

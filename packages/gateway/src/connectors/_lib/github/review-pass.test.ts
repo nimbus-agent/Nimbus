@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
+import type { SyncContext } from "../../../sync/types.ts";
 import { createGithubSyncable } from "../../github-sync.ts";
 import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
 import {
@@ -161,6 +162,30 @@ describe("the GitHub review pass", () => {
     expect(metaOf(child(db, "o/r#9#comment-13"))["line"]).toBe(7);
   });
 
+  test("a file-level comment keeps its path and carries no line", async () => {
+    const { db, ctx } = setup();
+    // GitHub reports line 1 (and original_line 1) for a comment on a whole file; that is not a
+    // line anyone commented on, so a reader would anchor the comment to the file's first line.
+    route([prHit(9)], {
+      inline: () =>
+        json([
+          {
+            id: 14,
+            body: "x",
+            path: "src/c.ts",
+            subject_type: "file",
+            line: 1,
+            original_line: 1,
+            user: { login: "a" },
+          },
+        ]),
+    });
+    await createGithubSyncable(ENSURE_MCP).sync(ctx, cursor());
+    const meta = metaOf(child(db, "o/r#9#comment-14"));
+    expect(meta["path"]).toBe("src/c.ts");
+    expect(Object.hasOwn(meta, "line")).toBe(false);
+  });
+
   test("the pass covers at most 20 open pull requests, most recently updated first", async () => {
     const { ctx } = setup();
     // 25 PRs, numbered 1..25, with PR n updated n minutes after the epoch below; the search order is
@@ -176,6 +201,22 @@ describe("the GitHub review pass", () => {
     ];
     expect(covered).toEqual(Array.from({ length: 20 }, (_, i) => 25 - i));
     expect(reviewCalls()).toHaveLength(60);
+  });
+
+  test("a sync the owner forced runs the snapshot searches and the pass inside their interval", async () => {
+    const first = setup();
+    route([prHit(9)]);
+    const r1 = await createGithubSyncable(ENSURE_MCP).sync(first.ctx, cursor());
+    expect(reviewCalls()).toHaveLength(3);
+
+    // Inside the interval, a scheduled run skips both; a forced one (a new pull request, a reply
+    // the owner is waiting on) searches again and visits the pull request again.
+    h.calls = [];
+    route([prHit(9), prHit(10)]);
+    const forced = { ...first.ctx, forced: true } as SyncContext;
+    await createGithubSyncable(ENSURE_MCP).sync(forced, r1.cursor);
+    expect(h.calls.filter((c) => c.url.includes("/search/issues")).length).toBeGreaterThan(0);
+    expect(reviewCalls()).toHaveLength(6);
   });
 
   test("the pass runs at most once per snapshot interval, independent of the snapshot searches' rate limit", async () => {

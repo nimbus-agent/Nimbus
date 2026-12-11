@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import type { WatcherFiredPayload } from "../ipc/gateway-events.ts";
 import {
   type GraphPredicate,

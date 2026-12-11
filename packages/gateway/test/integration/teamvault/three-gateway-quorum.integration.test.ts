@@ -85,21 +85,20 @@ test("a single approval stays locked; two distinct approvals unlock the team too
     new Promise<string>((resolve) => quorumCoordinator.setBroadcast((rid) => resolve(rid)));
 
   const invoke = () =>
-    sendFederatedOverWire(
-      "127.0.0.1",
-      bPort,
-      askerKp,
-      bIdentity.publicKey,
-      "federation.invoke",
-      {
+    sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: bPort,
+      selfKp: askerKp,
+      peerPubkey: bIdentity.publicKey,
+      method: "federation.invoke",
+      params: {
         entry: "prod-aws",
         toolId: "iac.terraform.destroy",
         purpose: "teardown",
         args: {},
       },
-      undefined,
-      { known: 1 },
-    ) as Promise<WireInvokeResult>;
+      link: { known: 1 },
+    }) as Promise<WireInvokeResult>;
 
   try {
     const code = generatePairingCode();

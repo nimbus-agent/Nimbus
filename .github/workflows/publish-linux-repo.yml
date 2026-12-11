@@ -89,6 +89,17 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.event.inputs.tag_name }}
           persist-credentials: false
 
+      # The desktop packages are staged by the WORKFLOW's copy of the script, not the tag's: a
+      # dispatch re-publishing a tag cut before slice 4b-2 must not drop them from the repos.
+      - name: Checkout the desktop staging script (the workflow's commit)
+        if: vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
         with:
@@ -185,6 +196,18 @@ jobs:
         if: vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
         run: mkdir repo
 
+      # The newest desktop deb for apt and the newest desktop rpms for yum, each verified against its
+      # release's SHA256SUMS-desktop (Phase 9 slice 4b-2). The run Release triggers finds the previous
+      # release's: release-desktop.yml attaches this tag's later and dispatches this workflow again.
+      # Actions mode only: the Git mode is the rollback path, and its 100 MiB file limit could fail
+      # the headless publish over a desktop package.
+      - name: Stage the desktop packages
+        if: vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NIMBUS_LINUX_REPO_RETAIN: ${{ vars.NIMBUS_LINUX_REPO_RETAIN }}
+        run: bun .workflow-scripts/scripts/release/linux-repo-desktop.ts --deb-dir out/desktop --yum-dir repo/yum
+
       - name: Build the apt repo (reprepro) + the yum repo (createrepo_c)
         env:
           DEPLOY_MODE: ${{ vars.NIMBUS_LINUX_REPO_DEPLOY }}
@@ -211,6 +234,14 @@ jobs:
           # the removal left unreferenced, so apt/ holds only the newest release.
           reprepro -b repo/apt remove stable nimbus-headless 2>/dev/null || true
           reprepro -b repo/apt includedeb stable "$DEB"
+          # The desktop package, named `nimbus`, when the stage step found one (never in Git mode).
+          # `-S utils`: reprepro skips a package with no Section ("No section given for 'nimbus'"),
+          # and the Tauri-built debs up to 12.5.0 have none (the bundle config sets one from 12.6.0).
+          shopt -s nullglob
+          for desktop_deb in out/desktop/*.deb; do
+            reprepro -b repo/apt -S utils includedeb stable "$desktop_deb"
+          done
+          shopt -u nullglob
 
           # --- yum (createrepo_c) ---
           # ORDER IS LOAD-BEARING, and these three commands must stay in this
@@ -228,7 +259,8 @@ jobs:
           mkdir -p repo/yum
           cp "$RPM" repo/yum/
           # An empty tree has no earlier RPMs to retain, so fetch them. The prune below still
-          # decides what stays.
+          # decides what stays. It matches only nimbus-headless-*.rpm, so the desktop rpms staged
+          # earlier stay as staged.
           if [ "$DEPLOY_MODE" = "actions" ]; then
             bun scripts/release/linux-repo-config.ts --stage-yum-rpms repo/yum --version "$VERSION"
           fi
@@ -238,6 +270,11 @@ jobs:
           # from nothing but the current directory listing. Re-checksumming a
           # handful of retained RPMs costs seconds.
           createrepo_c repo/yum
+
+          # What each channel carries, in the log: the desktop packages may rightly be absent (before
+          # the first desktop release, or in Git mode), so a missing one never fails the run.
+          reprepro -b repo/apt list stable
+          ls -l repo/yum
 
       - name: Sign apt Release + yum repomd (loopback gpg)
         env:

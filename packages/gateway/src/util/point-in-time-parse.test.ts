@@ -169,3 +169,22 @@ describe("parseAtTime - fractional seconds (the gateway prints instants as ...:0
     expect(() => at("2026-11-11T09:00:00.1234Z")).toThrow(AtTimeError);
   });
 });
+
+describe("parseAtTime - the shared date-time shape", () => {
+  test("fractions, seconds and offsets keep their accepted forms", () => {
+    expect(at("2026-11-11T09:00:30.5Z")).toBe(Date.UTC(2026, 10, 11, 9, 0, 30, 500));
+    expect(at("2026-11-11T09:00:30.123+01:00")).toBe(Date.UTC(2026, 10, 11, 8, 0, 30, 123));
+    expect(at("2026-11-11T09:00:30.5", NY)).toBe(Date.UTC(2026, 10, 11, 14, 0, 30, 500));
+  });
+
+  test("a form the grammar never accepted is still refused", () => {
+    for (const raw of [
+      "2026-11-11T09",
+      "2026-11-11T09:00:30.1234Z",
+      "2026-11-11T09:00+0200",
+      "2026-11-11T09:00Zx",
+    ]) {
+      expect(() => at(raw)).toThrow(AtTimeError);
+    }
+  });
+});

@@ -37,6 +37,11 @@ describe("Onboarding → Welcome", () => {
     expect(screen.getByRole("button", { name: /continue/i })).toBeTruthy();
   });
 
+  it("says Nimbus starts at login and where to turn it off", () => {
+    renderAt("/onboarding/welcome");
+    expect(screen.getByText(/Settings → Startup/)).toBeTruthy();
+  });
+
   it("Continue goes to the role question", async () => {
     renderAt("/onboarding/welcome");
     fireEvent.click(screen.getByRole("button", { name: /continue/i }));

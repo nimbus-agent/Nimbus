@@ -194,15 +194,13 @@ describe("vectorSearchChunksDual", () => {
     seed(db);
     const v384 = new Float32Array(384);
     v384[0] = 1;
-    // Use 0 as since — all items (modified_at >= 0) should be included
+    // since=0 is a real bound (modified_at >= 0); every seeded item is after it, so it survives.
     const hits = vectorSearchChunksDual(db, {
       queryEmbedding384: v384,
       model384: "m384",
       limit: 10,
       since: 0,
     });
-    // since=0 is treated as falsy (the vec-store applies the filter only when since > 0),
-    // so it behaves as "no filter" and the 384-indexed item survives.
     expect(hits).toHaveLength(1);
     expect(hits[0]?.itemId).toBe("s:a");
   });

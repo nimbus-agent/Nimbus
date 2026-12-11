@@ -373,13 +373,22 @@ const REAL_HOST: DoctorBwrapHost = {
   execPath: process.execPath,
 };
 
-/** The same order as the gateway's `resolveHelperPath`, which the CLI may not import. */
+/**
+ * The same order as the gateway's `resolveHelperPath` (`platform/sandbox/linux-helper-path.ts`, over
+ * `platform/sidecar-dirs.ts`), which the CLI may not import: the override, then `NIMBUS_SIDECAR_DIR`
+ * when non-empty and absolute, then beside the program, then the package's directory.
+ */
 export function findHelper(host: DoctorBwrapHost): HelperLookup {
   const override = host.env("NIMBUS_SANDBOX_HELPER_PATH");
   if (override !== undefined && override !== "") {
     return host.exists(override)
       ? { kind: "found", path: override }
       : { kind: "override-missing", path: override };
+  }
+  const sidecarDir = host.env("NIMBUS_SIDECAR_DIR");
+  if (sidecarDir !== undefined && sidecarDir !== "" && posix.isAbsolute(sidecarDir)) {
+    const inSidecarDir = posix.join(sidecarDir, HELPER_NAME);
+    if (host.exists(inSidecarDir)) return { kind: "found", path: inSidecarDir };
   }
   const beside = posix.join(posix.dirname(host.execPath), HELPER_NAME);
   if (host.exists(beside)) return { kind: "found", path: beside };

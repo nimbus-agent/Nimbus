@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { dbRun } from "../db/write.ts";
 import { ensureFullSqlite } from "../platform/sqlite-runtime.ts";
 import { LocalIndex } from "./local-index.ts";
-import { readIndexedUserVersion } from "./migrations/runner.ts";
+import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "./sqlite-vec-load.ts";
 
 /**

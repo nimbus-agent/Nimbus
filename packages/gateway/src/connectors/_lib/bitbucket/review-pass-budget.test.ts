@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { DEFAULT_NIMBUS_WORKDAY_TOML } from "../../../config/nimbus-toml-workday.ts";
 import { registerConnectorMeshSyncables } from "../../../platform/assemble-sync-registrations.ts";
 import { ProviderRateLimiter } from "../../../sync/rate-limiter.ts";
-import type { Syncable } from "../../../sync/types.ts";
+import type { Syncable, SyncContext } from "../../../sync/types.ts";
 import { createBitbucketSyncable } from "../../bitbucket-sync.ts";
 import type { LazyConnectorMesh } from "../../lazy-mesh/index.ts";
 import { decodeNimbusJsonCursorObject } from "../../nimbus-json-cursor.ts";
@@ -121,6 +121,16 @@ describe("the Bitbucket review pass: budget and caps", () => {
     await sync(ctx, r1.cursor);
     expect(listCalls()).toHaveLength(0);
     expect(reviewCalls()).toHaveLength(0);
+  });
+
+  test("a sync the owner forced runs the pass inside its interval", async () => {
+    const { ctx } = setup();
+    route([listedPr(9)]);
+    const r1 = await sync(ctx, cursor());
+    h.calls = [];
+    await sync({ ...ctx, forced: true } as SyncContext, r1.cursor);
+    expect(listCalls()).toHaveLength(1);
+    expect(reviewCalls().length).toBeGreaterThan(0);
   });
 
   test("a next link is followed on the API's origin and never off it", async () => {

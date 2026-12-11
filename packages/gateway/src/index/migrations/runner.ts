@@ -1,12 +1,7 @@
 import type { Database } from "bun:sqlite";
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { CONNECTOR_REMOVE_INTENT_V15_SQL } from "../../connectors/remove-intent.ts";
-import { computeAuditRowHash } from "../../db/audit-chain.ts";
-import { vacuumAndGzip } from "../../db/vacuum-gzip.ts";
 import { readJournalMode } from "../../db/writable-pragmas.ts";
-import { dbExec, dbRun, dbStmtRun } from "../../db/write.ts";
+import { dbExec, dbRun } from "../../db/write.ts";
 import {
   CAPTURE_DOOR_V97_COUNT_SQL,
   CAPTURE_DOOR_V97_PROBE_SQL,
@@ -14,7 +9,10 @@ import {
   CONNECTOR_WRITE_DOOR_APPROVAL_V97_SQL,
 } from "../agent-door-v97-sql.ts";
 import { API_ENDPOINT_V25_SCHEMA_SQL } from "../api-endpoint-v25-sql.ts";
-import { AUDIT_CHAIN_V18_SCHEMA_SQL } from "../audit-chain-v18-sql.ts";
+import {
+  AUDIT_DECISION_V114_DESCRIPTION,
+  AUDIT_DECISION_V114_SQL,
+} from "../audit-decision-v114-sql.ts";
 import { AUDIT_SESSION_V24_SCHEMA_SQL } from "../audit-session-v24-sql.ts";
 import { BODY_STORE_V48_SQL, ITEM_FTS_UPDATE_TRIGGER_SQL } from "../body-store-v48-sql.ts";
 import { BRIEFING_V93_SQL } from "../briefing-v93-sql.ts";
@@ -84,7 +82,6 @@ import { INCIDENT_RUNBOOK_V104_SQL } from "../incident-runbook-v104-sql.ts";
 import { ITEM_HISTORY_V94_SQL } from "../item-history-v94-sql.ts";
 import { KNOWN_NAMESPACES_V38_SQL } from "../known-namespaces-v38-sql.ts";
 import { LAN_PEERS_V19_SQL } from "../lan-peers-v19-sql.ts";
-import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
 import { LLM_TASK_DEFAULTS_V20_SQL } from "../llm-task-defaults-v20-sql.ts";
 import { MEDIA_GRANT_V59_SQL } from "../media-grant-v59-sql.ts";
 import { MEDIA_PASS_V58_SQL } from "../media-pass-v58-sql.ts";
@@ -113,6 +110,7 @@ import {
   SCHEMA_HISTORY_V108_SQL,
 } from "../schema-history-v108-sql.ts";
 import { INITIAL_SCHEMA_SQL } from "../schema-sql.ts";
+import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
 import { SHARE_INBOX_V43_SQL } from "../share-inbox-v43-sql.ts";
 import { SHARE_RECORDS_V41_SQL } from "../share-records-v41-sql.ts";
 import { SOURCE_CATCHUP_V74_SQL } from "../source-catchup-v74-sql.ts";
@@ -144,9 +142,11 @@ import { WORKFLOW_IMPORT_V101_SQL } from "../workflow-import-v101-sql.ts";
 import { WORKFLOW_RUN_COLUMNS_V23_SQL } from "../workflow-run-columns-v23-sql.ts";
 import { WORKFLOW_SCHEDULE_V89_SQL } from "../workflow-schedule-v89-sql.ts";
 import { WORKFLOW_V9_MIGRATION_SQL } from "../workflow-v9-sql.ts";
+import { migrateIndexedV17ToV18 } from "./audit-chain-step.ts";
 import {
   migrateIndexedV3ToV4,
   migrateIndexedV4ToV5,
+  migrateIndexedV15ToV16,
   migrateIndexedV94ToV95,
   migrateIndexedV97ToV98,
   migrateIndexedV98ToV99,
@@ -155,7 +155,17 @@ import {
   migrateIndexedV109ToV110,
   migrateIndexedV112ToV113,
 } from "./column-steps.ts";
-import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+import {
+  type MigrationBackupOptions,
+  oneBackupPerRun,
+  pruneOldBackups,
+} from "./migration-backup.ts";
+import { backfillResolveKey } from "./resolve-key-backfill.ts";
+import {
+  MigrationRollbackError,
+  readIndexedUserVersion,
+  refuseNewerIndexSchema,
+} from "./schema-refusal.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -164,12 +174,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-export function readIndexedUserVersion(db: Database): number {
-  const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
-  const v = row?.user_version;
-  return typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0;
-}
 
 function recordMigration(db: Database, version: number, description: string, now: number): void {
   dbRun(
@@ -307,56 +311,6 @@ function migrateIndexedV9ToV10(db: Database, now: number): void {
   })();
 }
 
-function llmModelsSyncStateHasContextWindowColumn(db: Database): boolean {
-  const cols = db.query("PRAGMA table_info(sync_state)").all() as Array<{ name: string }>;
-  return cols.some((c) => c.name === "context_window_tokens");
-}
-
-function migrateIndexedV15ToV16(db: Database, now: number): void {
-  db.transaction(() => {
-    dbExec(db, LLM_MODELS_V16_SQL);
-    if (!llmModelsSyncStateHasContextWindowColumn(db)) {
-      dbExec(db, LLM_CONTEXT_WINDOW_V16_ALTER_SQL.trim());
-    }
-    dbExec(db, "PRAGMA user_version = 16");
-    recordMigration(db, 16, "llm_models table + sync_state.context_window_tokens", now);
-  })();
-}
-
-function backfillAuditChain(db: Database): void {
-  const rows = db
-    .query(
-      `SELECT id, action_type, hitl_status, action_json, timestamp FROM audit_log ORDER BY id ASC`,
-    )
-    .all() as Array<{
-    id: number;
-    action_type: string;
-    hitl_status: string;
-    action_json: string;
-    timestamp: number;
-  }>;
-  let prev = "0".repeat(64);
-  const update = db.prepare(`UPDATE audit_log SET row_hash = ?, prev_hash = ? WHERE id = ?`);
-  // A statement from db.prepare() must be finalized explicitly: bun:sqlite only
-  // auto-releases the db.query() cache, so an unfinalized handle makes a later
-  // db.close() a silent no-op and pins the database file open (#969).
-  try {
-    for (const r of rows) {
-      const row = computeAuditRowHash({
-        prevHash: prev,
-        actionType: r.action_type,
-        hitlStatus: r.hitl_status,
-        actionJson: r.action_json,
-        timestamp: r.timestamp,
-      });
-      dbStmtRun(update, row, prev, r.id);
-      prev = row;
-    }
-  } finally {
-    update.finalize();
-  }
-}
-
 /**
  * V67→V68 is hand-written rather than a `simpleStep`: between the decision_record rebuild and the
  * hold table's drop it must COUNT the restored evidence, and a SQL list cannot throw on a count.
@@ -441,15 +395,6 @@ function migrateIndexedV51ToV52(db: Database, now: number): void {
     dbExec(db, ITEM_FTS_UPDATE_TRIGGER_SQL);
     dbExec(db, "PRAGMA user_version = 52");
     recordMigration(db, 52, "item.resolve_key + idx_item_resolve_key (resolve-by-URL v52)", now);
-  })();
-}
-
-function migrateIndexedV17ToV18(db: Database, now: number): void {
-  db.transaction(() => {
-    dbExec(db, AUDIT_CHAIN_V18_SCHEMA_SQL);
-    backfillAuditChain(db);
-    dbExec(db, "PRAGMA user_version = 18");
-    recordMigration(db, 18, "audit_log BLAKE3 chain (row_hash + prev_hash) + _meta", now);
   })();
 }
 
@@ -803,9 +748,12 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
   simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
   { fromVersion: 112, toVersion: 113, apply: migrateIndexedV112ToV113 },
+  simpleStep(113, 114, AUDIT_DECISION_V114_DESCRIPTION, AUDIT_DECISION_V114_SQL),
+  simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),
 ];
 
-export { RESOLVE_KEY_BACKFILL_CHUNK };
+export { RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+export type { MigrationBackupOptions };
 
 /**
  * The highest `toVersion` across every registered step — i.e. the schema version a fresh
@@ -892,56 +840,6 @@ function backfillMigrationsLedger(db: Database): void {
   })();
 }
 
-export type MigrationBackupOptions = {
-  backupDir: string;
-  dbPath: string;
-};
-
-export class MigrationRollbackError extends Error {
-  readonly migrationVersion: number;
-  readonly backupPath: string | null;
-  override readonly cause: unknown;
-
-  constructor(version: number, backupPath: string | null, cause: unknown) {
-    const hint =
-      backupPath === null
-        ? " No backup was available (in-memory or missing DB path)."
-        : ` A pre-migration backup was saved to: ${backupPath}`;
-    super(`Migration v${String(version)} failed and was rolled back.${hint}`);
-    this.name = "MigrationRollbackError";
-    this.migrationVersion = version;
-    this.backupPath = backupPath;
-    this.cause = cause;
-  }
-}
-
-/**
- * The pre-migration backup policy for ONE `runIndexedSchemaMigrations` call: at most one backup,
- * written lazily before the first step that actually runs, and its path reused for every later
- * step's rollback message (it predates all of them).
- *
- * It used to be one backup PER STEP. Each is a full `VACUUM INTO` plus a gzip, so an upgrade
- * across N versions copied the whole index N times, and a FRESH install — every step from 0 —
- * wrote ~70 backups of an empty database into `backups/` on first boot. That first-boot cost is
- * fsync-bound, which is why it is invisible on a dev machine (~0.5 s) and took the Windows CI
- * runner's PAL boot test past its 30 s budget.
- *
- * A database starting at version 0 is skipped outright: it has no schema, so it holds nothing a
- * backup could restore.
- */
-function oneBackupPerRun(
-  db: Database,
-  startVersion: number,
-  backupOptions: MigrationBackupOptions | undefined,
-): (firstToVersion: number) => string | null {
-  if (backupOptions === undefined || startVersion === 0) return () => null;
-  let path: string | null | undefined;
-  return (firstToVersion) => {
-    if (path === undefined) path = writePreMigrationBackup(db, firstToVersion, backupOptions);
-    return path;
-  };
-}
-
 /**
  * Whether `db` is a brand-new index: the only kind `withRelaxedSyncForFreshBuild` may build
  * without a flush per commit. Both halves are required.
@@ -1018,52 +916,6 @@ function readSynchronousLevel(db: Database): number | null {
   return typeof level === "number" && Number.isInteger(level) && level >= 0 ? level : null;
 }
 
-function writePreMigrationBackup(
-  db: Database,
-  version: number,
-  opts: MigrationBackupOptions,
-): string {
-  mkdirSync(opts.backupDir, { recursive: true, mode: 0o700 });
-
-  const timestamp = Date.now();
-  const uniq = randomUUID();
-  const tmpPath = join(
-    opts.backupDir,
-    `pre-migration-${String(version)}-${String(timestamp)}-${uniq}.db`,
-  );
-  const gzPath = `${tmpPath}.gz`;
-
-  vacuumAndGzip(db, tmpPath, gzPath);
-
-  return gzPath;
-}
-
-// Exported for direct branch testing of the missing-directory catch path (the normal
-// migration flow always mkdir's the backup dir before pruning, so it can't reach it).
-export function pruneOldBackups(backupDir: string, maxAgeDays: number): void {
-  let entries: string[];
-  try {
-    entries = readdirSync(backupDir);
-  } catch {
-    return;
-  }
-  const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
-  for (const name of entries) {
-    if (!name.endsWith(".db.gz")) {
-      continue;
-    }
-    const fullPath = join(backupDir, name);
-    try {
-      const st = statSync(fullPath);
-      if (st.mtimeMs < cutoffMs) {
-        rmSync(fullPath);
-      }
-    } catch {
-      /* ignore stat/rm failures — best-effort pruning */
-    }
-  }
-}
-
 function applyIndexedSchemaStep(
   db: Database,
   step: IndexedSchemaStep,
@@ -1091,6 +943,7 @@ export function runIndexedSchemaMigrations(
   targetVersion: number,
   backupOptions?: MigrationBackupOptions,
 ): void {
+  refuseNewerIndexSchema(db, targetVersion);
   dbExec(db, MIGRATIONS_LEDGER_SQL);
   backfillMigrationsLedger(db);
 

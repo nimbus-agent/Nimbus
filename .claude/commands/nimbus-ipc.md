@@ -182,13 +182,13 @@ broadcast as `watcher.fired` on the `gateway.event` envelope.
 
 ### `index.*` — Read-only index queries (plus CLI-only reembed)
 
-Read methods are available to LAN peers without `grant-write` and never mutate data. The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
+Read methods never mutate data. The LAN allowlist admits them (except `index.demoSymbol`, which is LAN-forbidden; I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
 
 | Method | Type | Description |
 |---|---|---|
-| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`) |
+| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations. A pass is a position, not a snapshot: a row that moves newer than the cursor, into the part already read, is missed; one that moves older can appear twice (see `docs/architecture.md`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
-| `index.searchRanked` | request | Ranked hybrid BM25 + vector search |
+| `index.searchRanked` | request | Ranked hybrid BM25 + vector search. Params: `name`, `service`, `itemType`, `limit`, `semantic`, `contextChunks`, `envelope`, `at`, `sinceMs`, `untilMs`. The window is inclusive on `modified_at`, applied before ranking, `null` or absent is unbounded, and `at` alongside it is `-32602` |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
@@ -208,7 +208,7 @@ Read methods are available to LAN peers without `grant-write` and never mutate d
 
 ### `status.*` — Health and diagnostics (read-only)
 
-Available to LAN peers. Never mutates data.
+Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
 
 | Method | Type | Description |
 |---|---|---|
@@ -230,8 +230,11 @@ Available to LAN peers. Never mutates data.
 
 ### `updater.*` — Auto-update (Phase 4)
 
+Gateway-side, for headless installs. Not renderer-callable since Phase 9 slice 4a: the desktop app updates itself (gateway and CLI included) through its own `desktop_update_*` Tauri commands, and a desktop gateway defers every update to it.
+
 | Method | Type | Description |
 |---|---|---|
+| `updater.requestDesktopCheck` | request | `{}` → `{ delivered }`: `nimbus update` in a desktop install asks the connected app to check now. Answered even with no updater configured (a desktop install has none); LAN-forbidden with the namespace; not on the Tauri allowlist |
 | `updater.applyUpdate` | request | User-initiated; verifies Ed25519 signature before applying. Refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` (-32000) before any download while no platform installer is wired — today, every platform |
 
 **Notifications (updater):**
@@ -239,6 +242,7 @@ Available to LAN peers. Never mutates data.
 | Notification | Payload |
 |---|---|
 | `updater.updateAvailable` | `{ version, notes }` — emitted on Gateway startup if newer version found |
+| `updater.desktopCheckRequested` | `{}` — sent ONLY to connections that declared `ui` (the desktop app) when `updater.requestDesktopCheck` runs; the app checks its own release manifest (Phase 9 slice 4c-1) |
 | `updater.rolledBack` | `{ reason }` — emitted if corrupted binary triggers rollback |
 
 ---
@@ -280,11 +284,11 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ---
 
-### `diag.*` — Diagnostics (read-only, available to LAN peers)
+### `diag.*` — Diagnostics (read-only; not reachable from a paired LAN peer, which dispatches only federation methods)
 
 | Method | Type | Description |
 |---|---|---|
-| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health) |
+| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health). Its `auditLogTail` is the newest 10 audit rows as `{ id, actionType, hitlStatus, timestamp }` only, never `actionJson`, for every caller (I63) |
 | `diag.slowQueries` | request | Recent slow queries from ring buffer |
 
 ---
@@ -516,6 +520,8 @@ The append-only, BLAKE3-chained egress ledger — invariant `I29` / static `D22`
 | `egress.proveWindow` | request | Rows + completeness tier for `nimbus prove` (read; renderer-exposed) |
 | `egress.prune` | request | Sole mutation: HITL-gated continuing tombstone (I2). **CLI-only** |
 
+`egress.appended` is a `gateway.event` kind, not a method: `{ headId, rowCount }` (the newest committed row's `id` and the ledger's row count, nothing else), broadcast to every local connection after rows commit, coalesced to at most one per 250 ms (Phase 8.5, I29). Not carried over LAN; a client reads the new rows with `egress.list` (`since` is a timestamp, so it detects a missed row by an id gap above its previous maximum, or its largest id staying below `headId`, then re-reads with an earlier `since`).
+
 ---
 
 ### `clip.*` — Web clipper (Phase 6 / Slice 9)
@@ -579,22 +585,25 @@ file is the authority for its method set.
 
 **`gateway.event`** is the single notification envelope behind `nimbus tail`: `{ kind, ts, payload }`,
 where `kind` is one of `watcher.fired`, `sync.completed`, `extension.stateChanged`, `hitl.requested`,
-`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding` and `incident.updateDrafted` (`GatewayEventKind` in `ipc/gateway-events.ts`).
+`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding`, `incident.updateDrafted` and `egress.appended` (`GatewayEventKind` in `ipc/gateway-events.ts`).
 `connector.healthChanged` keeps its own method name because the Tauri bridge matches on names. The
 two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt.
 
 ---
 
-### `audit.*` — Audit log (read-only; CLI-only)
+### `audit.*` — Audit log (read-only; payload reads served to `cli` / `ui` / `editor` only)
 
 | Method | Type | Description |
 |---|---|---|
-| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log |
-| `audit.exportAll` | request | Export the full audit log as a JSON array |
-| `audit.getSummary` | request | Aggregate audit summary |
-| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`). NOT LAN-callable, NOT in the Tauri allowlist |
+| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log. Open to every kind (no payload) |
+| `audit.list` | request | `{ limit? }` (a non-number is 100; floored, clamped to 1-1000) -> the newest audit rows with `actionJson`; `[]` with no index. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.exportAll` | request | Export the audit log (up to 10,000 rows, with chain hashes) as a JSON array. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.export` | request | Alias of `audit.exportAll`, used by the desktop's audit panel. Same gate |
+| `audit.getSummary` | request | Aggregate audit summary. Open to every kind (counts only, no payload) |
+| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`): each call's params and result envelope. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). NOT LAN-callable, NOT in the Tauri allowlist |
 | `audit.proveByProposer` | request | `{ sinceMs?, untilMs?, proposer? }` -> outside-agent actions grouped by the client's own (UNVERIFIED) label, with a completeness check of the audit log against the egress ledger (Phase 28 AD4). `cli`/`ui`/`editor` connections only (-32001 otherwise); LAN-forbidden, NOT in the Tauri allowlist |
 | `audit.listByDoor` | request | `{ door, proposer?, sinceMs?, untilMs?, limit? }` -> audit rows through one door (`agent`/`model`/`workflow`/`other`), newest first, with `scanCut`. Same caller rule |
+| `audit.consentHistory` | request | `{ cursor?: { id }, limit? (1-100, default 100), sinceMs?, untilMs?, decision? ('approved' \| 'rejected' \| 'standing_approved') }` -> `{ decisions: [{ auditId, actionType, decision, answerSource, timestamp }], hasMore, nextCursor }`, the owner's recorded consent decisions newest first, metadata only (never `action_json`; Phase 8.5). `cli`/`ui`/`editor` connections only: every other kind, an undeclared one included, gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). LAN-forbidden, NOT in the Tauri allowlist; no side effects |
 
 ---
 

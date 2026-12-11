@@ -75,7 +75,10 @@ const sessionStore = {
 describe("toolsFor on a point-in-time turn", () => {
   test("census: every base tool is either offered or withheld, by a recorded decision", async () => {
     const { agent } = createNimbusEngineAgent(seededDeps({ sessionMemoryStore: sessionStore }));
-    const all = Object.keys(await listTools(agent));
+    // An owner turn, so `getAuditLog` (offered only there, I63) is in the census too.
+    const all = Object.keys(
+      await agentRequestContext.run({ auditLogToolOffered: true }, () => listTools(agent)),
+    );
     const decided = [...POINT_IN_TIME_TOOL_IDS, ...POINT_IN_TIME_WITHHELD_TOOL_IDS];
     expect(new Set(decided).size).toBe(decided.length);
     for (const name of all) {

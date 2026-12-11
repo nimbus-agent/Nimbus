@@ -41,6 +41,8 @@ pub struct BridgeState {
     pub(crate) generations: Arc<AtomicU64>,
     pub(crate) proven_generation: Arc<Mutex<Option<u64>>>,
     pub(crate) proof_lock: Arc<Mutex<()>>,
+    /// The state `gateway://connection-state` last announced, for a window that listens late.
+    pub(crate) announced: Arc<std::sync::Mutex<&'static str>>,
 }
 
 impl BridgeState {
@@ -52,6 +54,7 @@ impl BridgeState {
             generations: Arc::new(AtomicU64::new(0)),
             proven_generation: Arc::new(Mutex::new(None)),
             proof_lock: Arc::new(Mutex::new(())),
+            announced: Arc::new(std::sync::Mutex::new("connecting")),
         }
     }
 
@@ -78,6 +81,16 @@ impl BridgeState {
         *self.conn.lock().await = None;
         *self.proven_generation.lock().await = None;
         fail_pending(&self.pending).await;
+    }
+
+    /// Records `s` as the connection state; `announce` sends it.
+    pub(crate) fn set_announced(&self, s: &'static str) {
+        *self.announced.lock().unwrap_or_else(|e| e.into_inner()) = s;
+    }
+
+    /// The state `gateway://connection-state` last announced (`connecting` before the first).
+    pub(crate) fn connection_state(&self) -> &'static str {
+        *self.announced.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     async fn current_generation(&self) -> Option<u64> {
@@ -261,6 +274,24 @@ pub(crate) async fn call(
         Err(SendFailure::Timeout) => Err("ERR_TIMEOUT".into()),
         Err(SendFailure::Closed) => Err(OFFLINE.into()),
     }
+}
+
+/// The bridge's connection state now. `gateway://connection-state` fires only on a change, so a
+/// window that starts listening after the last change (the app relaunched against a gateway that
+/// was already running, or a reload) asks once instead of waiting for an event that never comes.
+#[tauri::command]
+pub async fn gateway_connection_state(
+    state: tauri::State<'_, BridgeState>,
+) -> Result<&'static str, String> {
+    Ok(state.connection_state())
+}
+
+/// Records `s` and announces it to every window, in that order, so a window that asks after the
+/// event never hears an older state than the event carried.
+pub(crate) fn announce(app: &tauri::AppHandle, state: &BridgeState, s: &'static str) {
+    use tauri::Emitter;
+    state.set_announced(s);
+    let _ = app.emit("gateway://connection-state", s);
 }
 
 #[cfg(test)]

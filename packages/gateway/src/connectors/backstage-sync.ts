@@ -43,18 +43,13 @@ const isObj = (v: unknown): v is Record<string, unknown> =>
 
 /** The body as text, refused once it passes the byte cap (read in chunks, never buffered unbounded). */
 async function readCapped(res: Response): Promise<string> {
-  const reader = res.body?.getReader();
-  if (reader === undefined) return "";
+  if (res.body === null) return "";
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read(); // NOSONAR S9382: chunks arrive in order
-    if (done) break;
+  // Chunks arrive in order; leaving the loop early (the cap) cancels the stream.
+  for await (const value of res.body as unknown as AsyncIterable<Uint8Array>) {
     total += value.byteLength;
-    if (total > BACKSTAGE_PAGE_MAX_BYTES) {
-      await reader.cancel();
-      throw new Error("backstage: page over the size cap");
-    }
+    if (total > BACKSTAGE_PAGE_MAX_BYTES) throw new Error("backstage: page over the size cap");
     chunks.push(value);
   }
   return new TextDecoder().decode(Buffer.concat(chunks));
@@ -152,6 +147,44 @@ type Collected = {
   truncated: string | undefined;
 };
 
+/** Adds a page's kept entities to `out`; sets `out.truncated` when the entity cap is hit. */
+function addItems(out: Collected, items: readonly unknown[]): void {
+  for (const raw of items) {
+    const r = entityOf(raw);
+    if (r.kind === "error") out.malformed += 1;
+    if (r.kind !== "entity" || !KEPT_KINDS.has(r.entity.kind)) continue;
+    const metadata = itemMetadata(r.entity);
+    if (Buffer.byteLength(JSON.stringify(metadata)) > RAW_META_MAX_BYTES) {
+      out.oversized += 1;
+      continue;
+    }
+    if (out.rows.length >= BACKSTAGE_MAX_ENTITIES) {
+      out.truncated = "entity cap";
+      return;
+    }
+    out.rows.push({ entity: r.entity, metadata });
+  }
+}
+
+/** Why a finished read must not prune, or undefined when it may. */
+function holdReason(c: Collected): string | undefined {
+  if (c.truncated !== undefined) return c.truncated;
+  // A complete read that came back empty, or with entities `entityOf` could not read, does not
+  // prune: Backstage's permission framework filters a narrowed token's results to `[]` rather than
+  // refusing, and a custom apiVersion would read as "every entity is gone".
+  if (c.rows.length === 0) return "empty catalog";
+  if (c.malformed > 0) return "unreadable entities";
+  // An entity skipped for size is still in the catalog: pruning would delete its stored row.
+  if (c.oversized > 0) return "oversized entities";
+  return undefined;
+}
+
+/** The one-line preview of an entity row. */
+function previewOf(e: CatalogEntity): string {
+  const owner = e.owner === null ? "" : ` owned by ${e.owner}`;
+  return `${e.kind} ${e.namespace}/${e.name}${owner}`;
+}
+
 async function collect(root: string, token: string, ctx: SyncContext, fetchImpl?: FetchFn) {
   const out: Collected = { rows: [], malformed: 0, oversized: 0, bytes: 0, truncated: undefined };
   const seen = new Set<string>();
@@ -164,21 +197,8 @@ async function collect(root: string, token: string, ctx: SyncContext, fetchImpl?
     await ctx.rateLimiter.acquire(SERVICE_ID);
     const { page, bytes } = await fetchPage(root, token, cursor, fetchImpl);
     out.bytes += bytes;
-    for (const raw of page.items) {
-      const r = entityOf(raw);
-      if (r.kind === "error") out.malformed += 1;
-      if (r.kind !== "entity" || !KEPT_KINDS.has(r.entity.kind)) continue;
-      const metadata = itemMetadata(r.entity);
-      if (Buffer.byteLength(JSON.stringify(metadata)) > RAW_META_MAX_BYTES) {
-        out.oversized += 1;
-        continue;
-      }
-      if (out.rows.length >= BACKSTAGE_MAX_ENTITIES) {
-        out.truncated = "entity cap";
-        return out;
-      }
-      out.rows.push({ entity: r.entity, metadata });
-    }
+    addItems(out, page.items);
+    if (out.truncated !== undefined) return out;
     if (page.nextCursor === null) return out;
     if (seen.has(page.nextCursor)) {
       out.truncated = "repeated cursor";
@@ -219,13 +239,7 @@ export function createBackstageSyncable(options: BackstageSyncOptions = {}): Syn
         throw new Error("backstage: base URL must be https (http only to this machine)");
       }
       const c = await collect(base.root, token, ctx, options.fetchImpl);
-      // A complete read that came back empty, or with entities `entityOf` could not read, does not
-      // prune: Backstage's permission framework filters a narrowed token's results to `[]` rather than
-      // refusing, and a custom apiVersion would read as "every entity is gone".
-      if (c.truncated === undefined && c.rows.length === 0) c.truncated = "empty catalog";
-      if (c.truncated === undefined && c.malformed > 0) c.truncated = "unreadable entities";
-      // An entity skipped for size is still in the catalog: pruning would delete its stored row.
-      if (c.truncated === undefined && c.oversized > 0) c.truncated = "oversized entities";
+      c.truncated = holdReason(c);
       if (c.truncated !== undefined) {
         ctx.logger.warn(
           { serviceId: SERVICE_ID, truncated: c.truncated },
@@ -240,7 +254,7 @@ export function createBackstageSyncable(options: BackstageSyncOptions = {}): Syn
             type: BACKSTAGE_ITEM_TYPE,
             externalId: backstageEntityRef(e),
             title: e.name,
-            bodyPreview: `${e.kind} ${e.namespace}/${e.name}${e.owner === null ? "" : ` owned by ${e.owner}`}`,
+            bodyPreview: previewOf(e),
             url: `${base.root}/catalog/${encodeURIComponent(e.namespace)}/${e.kind.toLowerCase()}/${encodeURIComponent(e.name)}`,
             canonicalUrl: null,
             modifiedAt: now,

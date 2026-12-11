@@ -2,6 +2,98 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.0](https://github.com/nimbus-agent/Nimbus/compare/v12.6.0...v12.7.0) (2026-12-11)
+
+
+### Features
+
+* **cli:** nimbus update runs the release's verified install script on a script install (Phase 9 slice 7b) ([#2376](https://github.com/nimbus-agent/Nimbus/issues/2376)) ([cde790a](https://github.com/nimbus-agent/Nimbus/commit/cde790a293bd6539a154bd39d63bc42849ad862f))
+* **release:** a Nix flake for the headless build, moved by a signed release-bot PR after each release (Phase 9 slice 7c-2) ([#2378](https://github.com/nimbus-agent/Nimbus/issues/2378)) ([4c22904](https://github.com/nimbus-agent/Nimbus/commit/4c229048a6f8eb1f76d538cf3ae0a7577edd0f4f))
+* **release:** macOS Developer ID signing and notarization, inert until the Apple secrets exist (Phase 9 slice 7a) ([#2375](https://github.com/nimbus-agent/Nimbus/issues/2375)) ([0e46d0d](https://github.com/nimbus-agent/Nimbus/commit/0e46d0da3f17a2329ea69c8f17527192f8715bf8))
+* **release:** the desktop app in the Homebrew cask and winget, published after each latest release (Phase 9 slice 7c-1) ([#2379](https://github.com/nimbus-agent/Nimbus/issues/2379)) ([b2bab51](https://github.com/nimbus-agent/Nimbus/commit/b2bab51efd7444f16be54e4b6aa475ef18d465d9))
+
+
+### Bug Fixes
+
+* **ui:** the dashboard reads the gateway's metric names, and a late window learns the bridge is connected ([#2384](https://github.com/nimbus-agent/Nimbus/issues/2384)) ([79118ef](https://github.com/nimbus-agent/Nimbus/commit/79118eff9dcee9af22cf79d16492d8198ade15a3))
+
+## [12.6.0](https://github.com/nimbus-agent/Nimbus/compare/v12.5.0...v12.6.0) (2026-12-11)
+
+
+### Features
+
+* **cli:** `nimbus desktop` opens the installed desktop app (Phase 9 slice 5c-1) ([#2369](https://github.com/nimbus-agent/Nimbus/issues/2369)) ([69ada84](https://github.com/nimbus-agent/Nimbus/commit/69ada84927936879ebc078575aa3316b74abb598))
+* **desktop:** offer the rollback when the updated gateway fails to start twice (Phase 9 slice 4c-3) ([#2364](https://github.com/nimbus-agent/Nimbus/issues/2364)) ([0058dae](https://github.com/nimbus-agent/Nimbus/commit/0058daed499db55dd76e0ce4f61209dec239e413))
+* **ui:** import only a backup the owner chose in a native dialog, and check extension.install paths (Phase 9 slice 5a) ([#2368](https://github.com/nimbus-agent/Nimbus/issues/2368)) ([e75d919](https://github.com/nimbus-agent/Nimbus/commit/e75d9199c22a1838cd6c46aeea49231d7bc13eb1))
+* **ui:** perf surfaces S3 and S5 measure the built desktop app (Phase 9 slice 5c-2) ([#2373](https://github.com/nimbus-agent/Nimbus/issues/2373)) ([d83e4f5](https://github.com/nimbus-agent/Nimbus/commit/d83e4f5acb64c0850555bdad0e034d84e80e4dce))
+* **ui:** the desktop app applies a profile switch by restarting its own gateway, never over a pending approval (Phase 9 slice 5b, B1 S4-F8) ([#2372](https://github.com/nimbus-agent/Nimbus/issues/2372)) ([cb03e32](https://github.com/nimbus-agent/Nimbus/commit/cb03e32679fcceef1ec25d5c2e29f6be2c2205ea))
+
+
+### Bug Fixes
+
+* **release:** the apt repository takes the desktop deb (reprepro needs a Section) ([#2371](https://github.com/nimbus-agent/Nimbus/issues/2371)) ([4478352](https://github.com/nimbus-agent/Nimbus/commit/447835247f69be31650533a6a213737e6812b2b6))
+* **release:** the macOS arm64 desktop check accepts the app's own ad hoc signature ([#2367](https://github.com/nimbus-agent/Nimbus/issues/2367)) ([2ad8509](https://github.com/nimbus-agent/Nimbus/commit/2ad8509a56bd7e68cb4f5fd9316362cddd0e509e))
+
+## [12.5.0](https://github.com/nimbus-agent/Nimbus/compare/v12.4.0...v12.5.0) (2026-12-10)
+
+
+### Features
+
+* **desktop:** nimbus update in a desktop install asks the app to check now (Phase 9 slice 4c-1) ([#2361](https://github.com/nimbus-agent/Nimbus/issues/2361)) ([691436b](https://github.com/nimbus-agent/Nimbus/commit/691436bb9f4fcaf5955f4dc8e17fa7f7b4f51e9c))
+* **desktop:** publish the desktop app with each release, labelled experimental (Phase 9 slice 4b-1) ([#2355](https://github.com/nimbus-agent/Nimbus/issues/2355)) ([d468012](https://github.com/nimbus-agent/Nimbus/commit/d4680127eb5ac35cbac40c059b22a02cf6b083b3))
+* **desktop:** roll the desktop app back to the version its last update left (Phase 9 slice 4c-2b) ([#2363](https://github.com/nimbus-agent/Nimbus/issues/2363)) ([b137e1a](https://github.com/nimbus-agent/Nimbus/commit/b137e1a5aecee6178d3e6938e0cb5780c4a8309c))
+* **extensions:** the contract-version handshake for extensions that declare contractVersions ([#2351](https://github.com/nimbus-agent/Nimbus/issues/2351)) ([ed77e87](https://github.com/nimbus-agent/Nimbus/commit/ed77e875f8304235c1f8a4e70d7d8febb5b494d6))
+* **gateway:** record the pre-migration backup for the desktop rollback (Phase 9 slice 4c-2a) ([#2362](https://github.com/nimbus-agent/Nimbus/issues/2362)) ([f6977d6](https://github.com/nimbus-agent/Nimbus/commit/f6977d631b5360da481e5f16c7ed5a756b59097c))
+* **release:** put the desktop deb and rpm in the apt and dnf repositories (Phase 9 slice 4b-2) ([#2359](https://github.com/nimbus-agent/Nimbus/issues/2359)) ([5feeecd](https://github.com/nimbus-agent/Nimbus/commit/5feeecd38bfdfbcd95c22fe50cc165a1649db8fc))
+
+
+### Bug Fixes
+
+* **deps:** move the docs build's css-what to 8.1.0 (three moderate advisories) ([#2360](https://github.com/nimbus-agent/Nimbus/issues/2360)) ([2f45b67](https://github.com/nimbus-agent/Nimbus/commit/2f45b67ef55e8ededcf07db4751258a428976f4b))
+* **desktop:** repair the AppImage's gateway and CLI, and the macOS smoke's same-build Vault check ([#2357](https://github.com/nimbus-agent/Nimbus/issues/2357)) ([3024b83](https://github.com/nimbus-agent/Nimbus/commit/3024b83dd1d292cc93116ba99eedb224ce38b131))
+
+## [12.4.0](https://github.com/nimbus-agent/Nimbus/compare/v12.3.0...v12.4.0) (2026-12-09)
+
+
+### Features
+
+* bundle the gateway and CLI into the desktop app, built unsigned per OS (Phase 9 slice 1) ([#2329](https://github.com/nimbus-agent/Nimbus/issues/2329)) ([8d45e55](https://github.com/nimbus-agent/Nimbus/commit/8d45e5501b2f22d4f48efede49f8409716e4c748))
+* **desktop:** supervise the bundled gateway from the tray, start at login, and drop the PATH spawn (Phase 9 slice 2) ([#2333](https://github.com/nimbus-agent/Nimbus/issues/2333)) ([b186399](https://github.com/nimbus-agent/Nimbus/commit/b186399fe8fc57e0a1723b864cc14dde93c93cc4))
+* **desktop:** the desktop app updates itself (Phase 9 slice 4a) ([#2354](https://github.com/nimbus-agent/Nimbus/issues/2354)) ([78212ae](https://github.com/nimbus-agent/Nimbus/commit/78212aeb63bcd43a58d9ef8425faf956630788b8))
+* **desktop:** the Linux AppImage runs its CLI with --cli and takes over ~/.local/bin (Phase 9 slice 3e) ([#2353](https://github.com/nimbus-agent/Nimbus/issues/2353)) ([7c6e1da](https://github.com/nimbus-agent/Nimbus/commit/7c6e1dad469ba24196047310ef1828666a24de6a))
+* **desktop:** the Linux desktop packages upgrade over nimbus-headless (Phase 9 slice 3c) ([#2345](https://github.com/nimbus-agent/Nimbus/issues/2345)) ([88a93f8](https://github.com/nimbus-agent/Nimbus/commit/88a93f82329becb8714fe0627f7fac7952fbb5ff))
+* **desktop:** the macOS app takes over a headless install on first launch (Phase 9 slice 3d) ([#2347](https://github.com/nimbus-agent/Nimbus/issues/2347)) ([987bff0](https://github.com/nimbus-agent/Nimbus/commit/987bff06bab5c8a639388577062c32f9b0fc70ad))
+* **desktop:** the Windows desktop installer upgrades a headless install and refuses downgrades (Phase 9 slice 3b) ([#2342](https://github.com/nimbus-agent/Nimbus/issues/2342)) ([fbd9e80](https://github.com/nimbus-agent/Nimbus/commit/fbd9e80925446728d22562946f0bbf6a3e453a03))
+* **gateway:** offer the getAuditLog agent tool on the owner's turns only (Phase 8.5, I63) ([#2328](https://github.com/nimbus-agent/Nimbus/issues/2328)) ([28ddc7c](https://github.com/nimbus-agent/Nimbus/commit/28ddc7cef2b6d80fc6d742c404ded3da3723ac2d))
+* **gateway:** refuse an index written by a newer Nimbus, and name the refusal in nimbus start (Phase 9 slice 3a) ([#2337](https://github.com/nimbus-agent/Nimbus/issues/2337)) ([b0d9be7](https://github.com/nimbus-agent/Nimbus/commit/b0d9be7db1755dc0eec69f7e3b483319e852d104))
+* **gateway:** refuse undeclared audit reads (Phase 8.5, step 2 of the audit gate, I63) ([#2325](https://github.com/nimbus-agent/Nimbus/issues/2325)) ([7df9dab](https://github.com/nimbus-agent/Nimbus/commit/7df9dab15307e80be4776507fe9698a76d102db8))
+* **gateway:** serve session transcripts to the owner's surfaces only (Phase 8.5, I63) ([#2326](https://github.com/nimbus-agent/Nimbus/issues/2326)) ([395348b](https://github.com/nimbus-agent/Nimbus/commit/395348b3d01b523bd80c698642faaee6aaf8b60c))
+* **gateway:** session titles and pins, and a pin that survives clear-all and the TTL (Phase 8.5, I63) ([#2322](https://github.com/nimbus-agent/Nimbus/issues/2322)) ([509d6b0](https://github.com/nimbus-agent/Nimbus/commit/509d6b0eda18f2f0092e7d827e3bf4bc289e713c))
+
+
+### Bug Fixes
+
+* **cli:** nimbus stop only stops a live Nimbus gateway; install.ps1 keeps %VAR% PATH entries ([#2344](https://github.com/nimbus-agent/Nimbus/issues/2344)) ([38045d7](https://github.com/nimbus-agent/Nimbus/commit/38045d7c1e74de9913991aa9acb33c08b631afe4))
+* **gateway:** macOS Vault recovery when a different build cannot read a keychain item (I64) ([#2349](https://github.com/nimbus-agent/Nimbus/issues/2349)) ([1219580](https://github.com/nimbus-agent/Nimbus/commit/121958091e75bd18f8a9ad87be94bcbab88dad5b))
+* **github:** index a comment on a whole file with its path and no line ([#2338](https://github.com/nimbus-agent/Nimbus/issues/2338)) ([e221bc2](https://github.com/nimbus-agent/Nimbus/commit/e221bc28dc6510118e8242c2c50a1773862c82ce))
+* **sync:** a sync the owner asks for refreshes pull-request reviews at once ([#2339](https://github.com/nimbus-agent/Nimbus/issues/2339)) ([99054b4](https://github.com/nimbus-agent/Nimbus/commit/99054b4d5cb3f2e05d63789d86c8c6054b7fd674))
+* **ui:** clear the two SonarCloud findings on the Startup panel and status banner (Phase 9 slice 2) ([#2335](https://github.com/nimbus-agent/Nimbus/issues/2335)) ([1b10c20](https://github.com/nimbus-agent/Nimbus/commit/1b10c20184a8b6aa30bb4f32aa5fb1fcbf6248c5))
+
+## [12.3.0](https://github.com/nimbus-agent/Nimbus/compare/v12.2.0...v12.3.0) (2026-12-06)
+
+
+### Features
+
+* **gateway:** a keyset cursor on index.queryItems ([#2317](https://github.com/nimbus-agent/Nimbus/issues/2317)) ([de228c1](https://github.com/nimbus-agent/Nimbus/commit/de228c1187121e95a6b0b3529a16ad35c5e8b75d))
+* **gateway:** a sinceMs/untilMs window on index.searchRanked ([#2314](https://github.com/nimbus-agent/Nimbus/issues/2314)) ([6172e01](https://github.com/nimbus-agent/Nimbus/commit/6172e01f251664801d920127b14a0d9407c4a084))
+* **gateway:** audit.consentHistory, and audit payload reads gated to owner kinds (step 1) ([#2313](https://github.com/nimbus-agent/Nimbus/issues/2313)) ([90f264d](https://github.com/nimbus-agent/Nimbus/commit/90f264d2cfc9aaec16141a1b7157b2a73b5bfbb0))
+* **gateway:** egress.appended — a live egress head feed for the editor ([#2310](https://github.com/nimbus-agent/Nimbus/issues/2310)) ([d21ea51](https://github.com/nimbus-agent/Nimbus/commit/d21ea517d533f15964b7a7126a672f8a28e93a6b))
+
+
+### Bug Fixes
+
+* **gateway:** items.reviews returns the newest 100 reviews and says when there are more ([#2309](https://github.com/nimbus-agent/Nimbus/issues/2309)) ([84d714f](https://github.com/nimbus-agent/Nimbus/commit/84d714f99eab8e8577f50bcf497d81acd3d6d4b4))
+
 ## [12.2.0](https://github.com/nimbus-agent/Nimbus/compare/v12.1.0...v12.2.0) (2026-12-04)
 
 

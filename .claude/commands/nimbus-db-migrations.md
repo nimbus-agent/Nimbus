@@ -42,6 +42,7 @@ The SQL constant is exported from the file and consumed by the migration step fu
 
 The runner in `packages/gateway/src/index/migrations/runner.ts`:
 
+- First refuses an index whose `user_version` is above the target (`IndexSchemaNewerError`, code `ERR_INDEX_SCHEMA_NEWER`, `index/migrations/schema-refusal.ts`) before writing anything, so a lower target now throws instead of being a no-op. `openGatewaySqlite` and the embedding worker's `setupDb` probe the file read-only first (`refuseNewerIndexFile`), before any write-capable open.
 - Applies each `INDEXED_SCHEMA_STEPS` entry in order via `applyIndexedSchemaStep`.
 - Wraps each step in **a single transaction**.
 - Builds a **fresh** database (`user_version` 0 and nothing but the `_schema_migrations` ledger) with `PRAGMA synchronous = OFF`, then restores the connection's own level and checkpoints a WAL file before returning; an upgrade keeps full durability. See `isFreshIndexDatabase` / `withRelaxedSyncForFreshBuild` in `packages/gateway/src/index/migrations/runner.ts`.
@@ -62,6 +63,8 @@ The backup lives at:
 ```
 
 (`<uuid>` is a random UUID appended for uniqueness; there is no `V` prefix on the version number, and the file is gzip-compressed with a `.gz` extension.)
+
+The backup policy lives in `index/migrations/migration-backup.ts` (`MigrationBackupOptions`, `oneBackupPerRun`, `pruneOldBackups`). Its `beforeFirstStep` hook runs once per run, after the backup (null for version 0) and BEFORE the first step; a throw stops every step. The gateway's boot (`platform/assemble/index-boot.ts`) uses it to write the desktop app's rollback record (`updater/desktop-migration-record.ts`, Phase 9 slice 4c-2): after a desktop update to this version, `update-state.json` gains `migration: { forVersion, fromSchema, backup, at }`, `backup` being the file name in `backups/`. The app's rollback restores that backup before the older gateway starts, so **a failure to write it refuses the migration** rather than migrating unrecorded. Renaming the backup file pattern breaks the record's name check: change both.
 
 ## Migration File Structure
 

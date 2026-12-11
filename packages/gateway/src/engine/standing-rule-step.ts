@@ -156,6 +156,22 @@ function reportSourceAccounted(toolId: string, field: string, s: object): boolea
   return false;
 }
 
+/** One dispatched field's source: constant, a report part the row names, or a declared query column. */
+function fieldSourceAccounted(
+  toolId: string,
+  field: string,
+  s: WorkflowProvenance["fieldSources"][string] | undefined,
+): boolean {
+  if (s === "constant") return true;
+  if (s !== undefined && typeof s === "object" && "report" in s) {
+    return reportSourceAccounted(toolId, field, s);
+  }
+  if (s === undefined || typeof s !== "object" || !Number.isInteger(s.query) || s.query < 0) {
+    return false;
+  }
+  return typeof s.column === "string" && s.column !== "";
+}
+
 /**
  * Step 5. Every dispatched field has a constant, declared-query or report source; none is unaccounted
  * for. A report source fills only the body (or a draft's subject) of the report row it names.
@@ -166,18 +182,25 @@ function accountedStep(toolId: string, input: PlainRecord, p: WorkflowProvenance
   if (fields.length !== sources.length) return false;
   for (const f of fields) {
     if (!Object.hasOwn(p.fieldSources, f)) return false;
-    const s = p.fieldSources[f];
-    if (s === "constant") continue;
-    if (s !== undefined && typeof s === "object" && "report" in s) {
-      if (!reportSourceAccounted(toolId, f, s)) return false;
-      continue;
-    }
-    if (s === undefined || typeof s !== "object" || !Number.isInteger(s.query) || s.query < 0) {
-      return false;
-    }
-    if (typeof s.column !== "string" || s.column === "") return false;
+    if (!fieldSourceAccounted(toolId, f, p.fieldSources[f])) return false;
   }
   return true;
+}
+
+type ScopeEntry = StandingRule["scope"][string];
+type FieldSource = WorkflowProvenance["fieldSources"][string] | undefined;
+
+/** One scope entry against the field's source and its dispatched value. */
+function scopeEntryMatches(entry: ScopeEntry, source: FieldSource, value: unknown): boolean {
+  if (source === undefined) return false;
+  if ("const" in entry) {
+    return source === "constant" && canonicalJson(entry.const) === canonicalJson(value);
+  }
+  if (source === "constant") return false;
+  if ("report" in entry) {
+    return "report" in source && source.report === entry.report && source.part === entry.part;
+  }
+  return !("report" in source) && source.query === entry.query && source.column === entry.column;
 }
 
 /** The rule's scope against the action's sources and values (step 7), for one candidate rule. */
@@ -188,20 +211,7 @@ function scopeMatches(rule: StandingRule, input: PlainRecord, p: WorkflowProvena
     const entry = rule.scope[field];
     const source = Object.hasOwn(p.fieldSources, field) ? p.fieldSources[field] : undefined;
     if (entry === undefined || source === undefined || !Object.hasOwn(input, field)) return false;
-    if ("const" in entry) {
-      if (source !== "constant") return false;
-      if (canonicalJson(entry.const) !== canonicalJson(input[field])) return false;
-    } else if ("report" in entry) {
-      if (source === "constant" || !("report" in source)) return false;
-      if (source.report !== entry.report || source.part !== entry.part) return false;
-    } else if (
-      source === "constant" ||
-      "report" in source ||
-      source.query !== entry.query ||
-      source.column !== entry.column
-    ) {
-      return false;
-    }
+    if (!scopeEntryMatches(entry, source, input[field])) return false;
   }
   return true;
 }

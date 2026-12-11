@@ -18,6 +18,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
 const RUNNER = join(import.meta.dir, "_fixtures", "gateway-runner.ts");
 
@@ -300,8 +301,8 @@ describe("gateway bind-first (#928): the socket serves while the embedding model
     // `index.demoSymbol` reads indexed symbols and never touches a vector table, so it must
     // answer (with a result OR a domain error) rather than be blocked on the model.
     expect(demo.error?.code).not.toBe(-32021);
-    const audit = await ipc.raw("audit.list", { limit: 1 });
-    expect(audit.error).toBeUndefined();
+    // An owner read on a connection of its own: `ipc` stays undeclared (I63).
+    expect(Array.isArray(await readAuditAsOwner(stalled?.socketPath ?? "", 1))).toBe(true);
   });
 });
 
@@ -328,8 +329,7 @@ describe("gateway bind-first (#928): a FAILED model fetch degrades, it does not 
     const emb = (ping.result as Record<string, unknown>)["embedding"] as EmbeddingReadinessWire;
     expect(emb.state).not.toBe("ready");
     // Still alive after the failure, and still answering non-vector work.
-    const audit = await ipc.raw("audit.list", { limit: 1 });
-    expect(audit.error).toBeUndefined();
+    expect(Array.isArray(await readAuditAsOwner(failed?.socketPath ?? "", 1))).toBe(true);
     expect(failed?.proc.killed).toBeFalsy();
   });
 

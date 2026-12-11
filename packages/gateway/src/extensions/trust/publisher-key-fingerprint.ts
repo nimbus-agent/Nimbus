@@ -12,7 +12,7 @@ import {
   listExtensions,
   setExtensionPublisherKeyFingerprint,
 } from "../../automation/extension-store.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import { parseExtensionManifestForRegistry, resolveExtensionManifestPath } from "../manifest.ts";
 import { readPublisherKey } from "../publisher-keys.ts";

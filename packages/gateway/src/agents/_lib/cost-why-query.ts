@@ -120,7 +120,7 @@ const int = (v: unknown): number | null =>
 
 /** `owner/repo#N` from an external id, when the metadata names neither. */
 function splitExternalId(externalId: string): { repo: string | null; number: number | null } {
-  const m = /^([^#\s]+\/[^#\s]+)#(\d+)$/.exec(externalId);
+  const m = /^([^#\s/]+\/[^#\s]+)#(\d+)$/.exec(externalId);
   if (m?.[1] === undefined || m[2] === undefined) return { repo: null, number: null };
   return { repo: m[1], number: Number(m[2]) };
 }

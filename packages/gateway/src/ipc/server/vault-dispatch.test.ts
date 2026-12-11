@@ -1,7 +1,13 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LocalIndex } from "../../index/local-index.ts";
 import { createMockVault } from "../../vault/mock.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import {
+  createUnreadableLedger,
+  type UnreadableVaultLedger,
+} from "../../vault/unreadable-ledger.ts";
+import { unreadableItemMessage } from "../../vault/vault-recovery-messages.ts";
 import { ConsentCoordinatorImpl } from "../consent.ts";
 import type { ServerCtx } from "./context.ts";
 import { RpcMethodError } from "./rpc-error.ts";
@@ -133,10 +139,9 @@ function buildCtx(opts: { withLocalIndex: boolean; consentImpl?: ConsentCoordina
   const consentImpl = opts.consentImpl ?? new ConsentCoordinatorImpl(() => undefined);
   let localIndex: LocalIndex | undefined;
   if (opts.withLocalIndex) {
-    const { Database } = require("bun:sqlite") as { Database: new (path: string) => unknown };
-    const db = new Database(":memory:") as { close: () => void };
-    LocalIndex.ensureSchema(db as never); // NOSONAR S4325: db is a minimal {close} stub widened to Database for the test
-    localIndex = new LocalIndex(db as never); // NOSONAR S4325: db is a minimal {close} stub widened to Database for the test
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    localIndex = new LocalIndex(db);
     openDbs.push(db);
   }
   const ctx: ServerCtx = {
@@ -194,6 +199,64 @@ describe("rpcVaultOrMethodNotFound", () => {
     const r = await rpcVaultOrMethodNotFound(ctx, "vault.listKeys", {}, "client-1");
     expect(Array.isArray(r)).toBe(true);
     expect(r).toContain("github.pat");
+  });
+});
+
+describe("vault.get — an item a different Nimbus build stored (macOS Vault recovery, M1)", () => {
+  // The recovering vault answers `null` for such an item and records its key in the ledger.
+  function ledgerWith(...keys: string[]): UnreadableVaultLedger {
+    const ledger = createUnreadableLedger();
+    for (const k of keys) ledger.record(k);
+    return ledger;
+  }
+
+  test("vault.get of a ledger key fails with M1", async () => {
+    const err = await dispatchVaultGated(
+      vault,
+      undefined,
+      "vault.get",
+      { key: "foreign.key" },
+      ledgerWith("foreign.key"),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(RpcMethodError);
+    expect((err as RpcMethodError).rpcCode).toBe(-32000);
+    expect((err as RpcMethodError).message).toBe(unreadableItemMessage("foreign.key"));
+  });
+
+  test("vault.get of an absent key still returns the null secret result", async () => {
+    const r = await dispatchVaultGated(
+      vault,
+      undefined,
+      "vault.get",
+      { key: "absent.key" },
+      ledgerWith("foreign.key"),
+    );
+    expect(r).toEqual({ kind: "hit", value: null });
+  });
+
+  test("a readable value is returned even if its key was ledgered earlier", async () => {
+    const r = await dispatchVaultGated(
+      vault,
+      undefined,
+      "vault.get",
+      { key: "github.pat" },
+      ledgerWith("github.pat"),
+    );
+    expect(r).toEqual({ kind: "hit", value: "ghp_test" });
+  });
+
+  test("rpcVaultOrMethodNotFound forwards the server's ledger", async () => {
+    const { ctx } = buildCtx({ withLocalIndex: false });
+    const withLedger: ServerCtx = {
+      ...ctx,
+      options: { ...ctx.options, vaultLedger: ledgerWith("github.pat_old") },
+    };
+    await expect(
+      rpcVaultOrMethodNotFound(withLedger, "vault.get", { key: "github.pat_old" }, "client-1"),
+    ).rejects.toThrow(unreadableItemMessage("github.pat_old"));
   });
 });
 

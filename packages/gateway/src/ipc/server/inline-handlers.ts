@@ -9,10 +9,7 @@ import { nonRunStepLabels, parseWorkflowSteps } from "../../automation/workflow-
 import { abandonWorkflowRunRow, getWorkflowByName } from "../../automation/workflow-store.ts";
 import { asRecord } from "../../connectors/unknown-record.ts";
 import { getAgentLimits } from "../../engine/agent-limits.ts";
-import {
-  type AgentRequestContext,
-  agentRequestContext,
-} from "../../engine/agent-request-context.ts";
+import { agentRequestContext } from "../../engine/agent-request-context.ts";
 import { ComputerUseTurnError } from "../../engine/computer-use-turn-error.ts";
 import { GatewayAgentUnavailableError } from "../../engine/gateway-agent-error.ts";
 import { driftHintsFromIndex } from "../../index/drift-hints.ts";
@@ -26,6 +23,7 @@ import {
   buildAgentInvokePayload,
   parseAgentInvokeParams,
   parseOptionalString,
+  requestStoreFor,
   sendAgentChunkIfStreaming,
 } from "./agent-invoke-params.ts";
 import type { ClientKind } from "./client-kind.ts";
@@ -134,7 +132,7 @@ export async function dispatchAgentInvoke(
     };
   }
   try {
-    return await agentRequestContext.run(agentInvokeRequestStore(req), async () =>
+    return await agentRequestContext.run(agentInvokeRequestStore(req, clientKind), async () =>
       handler(buildAgentInvokePayload(req, clientId, session, offers)),
     );
   } catch (e) {
@@ -381,10 +379,7 @@ export async function dispatchWorkflowRunRpc(
   }
 
   try {
-    const requestStore: AgentRequestContext = {};
-    if (sessionId !== undefined) {
-      requestStore.sessionId = sessionId;
-    }
+    const requestStore = requestStoreFor(sessionId, ctx.getClientKind(clientId));
     return await agentRequestContext.run(requestStore, async () => handler(workflowCtx));
   } catch (e) {
     if (e instanceof GatewayAgentUnavailableError) {
@@ -430,8 +425,8 @@ export async function rpcIndexSearchRanked(ctx: ServerCtx, params: unknown): Pro
     throw new RpcMethodError(-32602, "Invalid params");
   }
   const options = searchRankedOptions(rec);
-  assertSemanticSearchReady(ctx, options.semantic);
   const query = buildSearchRankedQuery(rec);
+  assertSemanticSearchReady(ctx, options.semantic);
   const result = await ctx.options.localIndex.searchRankedAsync(query, options);
   return shapeSearchRankedResult(result, rec["envelope"] === true);
 }
@@ -442,18 +437,6 @@ export function rpcConsentRespond(ctx: ServerCtx, clientId: string, params: unkn
     throw new RpcMethodError(err.code, err.message);
   }
   return { ok: true };
-}
-
-export function rpcAuditList(ctx: ServerCtx, params: unknown): unknown {
-  const rec = asRecord(params);
-  let limit = 100;
-  if (rec !== undefined && typeof rec["limit"] === "number" && Number.isFinite(rec["limit"])) {
-    limit = Math.min(1000, Math.max(1, Math.floor(rec["limit"])));
-  }
-  if (ctx.options.localIndex === undefined) {
-    return [];
-  }
-  return ctx.options.localIndex.listAudit(limit);
 }
 
 export function dispatchEngineAskStream(
@@ -484,11 +467,8 @@ export function dispatchEngineAskStream(
     registry: ctx.streamRegistry,
     randomId: () => randomUUID(),
     sessionWriteNotification: (n) => session.writeNotification(n),
-    runWithRequestContext: (rc, fn) => {
-      const requestStore: AgentRequestContext = {};
-      if (rc.sessionId !== undefined) requestStore.sessionId = rc.sessionId;
-      return agentRequestContext.run(requestStore, fn);
-    },
+    runWithRequestContext: (rc, fn) =>
+      agentRequestContext.run(requestStoreFor(rc.sessionId, clientKind), fn),
     agentInvokeHandler: async (innerCtx: AgentInvokeContextLike) => {
       const payload: AgentInvokeContext = {
         clientId: innerCtx.clientId,

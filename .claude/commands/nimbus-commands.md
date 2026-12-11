@@ -293,7 +293,7 @@ nimbus bench --all --reference        # interactive protocol confirmation requir
 ```bash
 # Auto-update
 nimbus update --check                  # exit 1 if newer available
-nimbus update [--yes]                  # apply: REFUSED today (ERR_UPDATER_INSTALL_UNSUPPORTED — no installer yet)
+nimbus update [--yes]                  # install.sh/install.ps1 install: verify the release script (Ed25519 SHA256SUMS.sig), run it; other copies: refused
 
 # LAN remote access
 nimbus lan [status]                    # default; enabled / pairing-open / listen addr

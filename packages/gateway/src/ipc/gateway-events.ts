@@ -5,7 +5,7 @@ import type { ConnectorHealthState } from "../connectors/health.ts";
  * The operational event stream `nimbus tail` follows.
  *
  * TWO methods, and that count is meant to be final. `connector.healthChanged` is named because it
- * has a SECOND consumer — `ui/src-tauri/src/gateway_bridge.rs`'s `classify_notification` matches on
+ * has a SECOND consumer — `ui/src-tauri/src/bridge_notifications.rs`'s `classify_notification` matches on
  * the method name and cannot cheaply match a `kind` inside a payload. Everything else rides one
  * envelope, because `@nimbus-dev/client`'s `onNotification` is named-only (no wildcard) and lives
  * in another repository: without an envelope the CLI would need a hand-maintained method list, the
@@ -21,7 +21,8 @@ export type GatewayEventKind =
   | "briefing.ready"
   | "incident.assembled"
   | "incident.finding"
-  | "incident.updateDrafted";
+  | "incident.updateDrafted"
+  | "egress.appended";
 
 export interface GatewayEventNotification<P = Record<string, unknown>> {
   readonly kind: GatewayEventKind;
@@ -128,6 +129,17 @@ export interface IncidentUpdateDraftedEventPayload {
   readonly recordId: string;
   readonly version: number;
   readonly queued: number;
+}
+
+/**
+ * `egress.appended` - egress-ledger rows were committed (Phase 8.5, I29). The head id and count ONLY,
+ * never a row field (no destination, method, source, payload summary, status or hash): a gateway
+ * event goes to every connected session. `headId` is the newest committed row's `id` (0 when the
+ * ledger is empty); a client reads the rows themselves through the existing `egress.list`.
+ */
+export interface EgressAppendedPayload {
+  readonly headId: number;
+  readonly rowCount: number;
 }
 
 export interface HitlResolvedPayload {
