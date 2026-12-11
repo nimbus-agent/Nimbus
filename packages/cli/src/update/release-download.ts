@@ -6,7 +6,7 @@
 
 export const RELEASE_BASE = "https://github.com/nimbus-agent/Nimbus";
 const MAX_BYTES = 1024 * 1024;
-const TIMEOUT_MS = 30_000;
+const DOWNLOAD_TIMEOUT_MS = 30_000;
 const STABLE_TAG = /^v(\d+)\.(\d+)\.(\d+)$/;
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
@@ -31,7 +31,7 @@ export async function resolveLatestTag(source: ReleaseSource): Promise<string> {
   checkBase(source);
   const res = await source.fetch(`${source.base}/releases/latest`, {
     redirect: "manual",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   });
   const location = res.headers.get("location") ?? "";
   const tag = location.split("/").pop() ?? "";
@@ -49,7 +49,7 @@ export async function downloadReleaseFile(
 ): Promise<Uint8Array> {
   checkBase(source);
   const res = await source.fetch(`${source.base}/releases/download/${tag}/${name}`, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   });
   if (!res.ok || res.body === null) {
     throw new Error(`could not download ${name} from ${tag} (HTTP ${res.status})`);
