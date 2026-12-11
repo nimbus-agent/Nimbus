@@ -364,7 +364,9 @@ jobs:
 
       - name: Install Nix
         if: steps.gen.outputs.changed == 'true'
-        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+        # Pinned installer, checked by sha256 (scripts/ci/install-nix.sh): third-party actions
+        # are allowlisted in this org and no Nix action is on the list.
+        run: bash scripts/ci/install-nix.sh
 
       - name: The flake builds and runs with the new release
         if: steps.gen.outputs.changed == 'true'

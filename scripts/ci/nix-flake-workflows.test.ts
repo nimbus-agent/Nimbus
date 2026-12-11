@@ -92,3 +92,18 @@ describe("nix-flake.yml", () => {
     expect(all).toContain("./result/bin/nimbus start --no-wizard");
   });
 });
+
+describe("Nix is installed by the pinned, checksummed installer", () => {
+  test("both workflows run scripts/ci/install-nix.sh and no third-party Nix action", () => {
+    for (const name of ["nix-flake.yml", "publish-package-managers.yml"]) {
+      const text = readFileSync(join(REPO_ROOT, ".github", "workflows", name), "utf8");
+      expect(text).toContain("run: bash scripts/ci/install-nix.sh");
+      expect(text).not.toContain("install-nix-action");
+    }
+    const script = readFileSync(join(REPO_ROOT, "scripts", "ci", "install-nix.sh"), "utf8");
+    expect(script).toMatch(/INSTALLER_SHA256="[0-9a-f]{64}"/);
+    expect(script.indexOf('if [ "$got" != "$INSTALLER_SHA256" ]')).toBeLessThan(
+      script.indexOf('sh "$work/install"'),
+    );
+  });
+});
