@@ -322,7 +322,7 @@ notepad "$env:TEMP\nimbus\install.ps1"
 | Debian / Ubuntu (apt) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 | Fedora / RHEL (dnf) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 
-The desktop app (experimental) is in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`); see [`install.md`](./install.md).
+From the first release after v12.6.0, the desktop app (experimental) is also in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`); both publish after each latest release, so until then download it from the release page; see [`install.md`](./install.md).
 
 Package-manager and native-installer builds disable the self-updater (the package owns updates); an `install.sh` / `install.ps1` install updates with `nimbus update`, which verifies the release's Ed25519-signed `SHA256SUMS` and runs the release's install script; other portable copies can check for updates, and `nimbus update` prints what to do for them. The full install matrix — native `.msi` / `.pkg` / `.rpm` installers, the GPG-signed apt/yum repositories, AppImage, portable tarballs, and download verification — lives in **[`install.md`](./install.md)**.
 
@@ -429,7 +429,7 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
 | 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
 | 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind, smaller reads for the editor | ✅ Complete (2026-12-06) |
-| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; signed installers + auto-update) | In progress — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback, the apt/dnf repositories, a Homebrew cask and winget (and a Nix flake for the headless build); open: the smoke pass on real machines, macOS notarization (built, waits on the Apple enrollment) and Windows signing (deferred) |
+| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; signed installers + auto-update) | In progress — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback and the apt/dnf repositories (the Homebrew cask and winget package publish from the first release after v12.6.0; a Nix flake covers the headless build); open: the smoke pass on real machines, macOS notarization (built, waits on the Apple enrollment) and Windows signing (deferred) |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
 | 12 | Security Engineering | Planned |
 | 13 | AI Engineering Loop | Planned |
