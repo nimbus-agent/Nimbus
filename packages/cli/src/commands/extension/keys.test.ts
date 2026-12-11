@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { isolatePlatformEnv } from "../../../test/helpers/isolate-platform-env.ts";
 import { createStreamCapture } from "../../../test/helpers/stream-capture.ts";
@@ -51,14 +51,12 @@ describe("runExtensionKeygen", () => {
     expect(readFileSync(out, "utf8").trim().length).toBeGreaterThan(0);
   });
 
-  // On macOS `os.homedir()` ignores an in-process HOME, so the default would be a real profile.
-  test.skipIf(process.platform === "darwin")(
-    "--out with no value falls back to the default file under the home directory",
-    async () => {
-      expect(await runExtensionKeygen(["--out"])).toBe(0);
-      expect(existsSync(join(homedir(), ".nimbus", "publisher-key"))).toBe(true);
-    },
-  );
+  test("--out with no value falls back to the default file under the home directory", async () => {
+    // The home directory is passed in: `os.homedir()` ignores an in-process HOME on macOS, and
+    // the default must never resolve to the real profile of whoever runs the suite.
+    expect(await runExtensionKeygen(["--out"], root)).toBe(0);
+    expect(existsSync(join(root, ".nimbus", "publisher-key"))).toBe(true);
+  });
 });
 
 describe("runExtensionSign", () => {
@@ -83,7 +81,7 @@ describe("runExtensionSign", () => {
 
   test("--key with no value reads the default key, which is absent here", async () => {
     const dir = writeManifest({});
-    expect(await runExtensionSign([dir, "--key"])).toBe(2);
+    expect(await runExtensionSign([dir, "--key"], root)).toBe(2);
     expect(stderr()).toContain("could not read key file");
   });
 

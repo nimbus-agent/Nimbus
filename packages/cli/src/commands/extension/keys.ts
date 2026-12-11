@@ -14,14 +14,14 @@ import {
   signManifest,
 } from "../../lib/extension-signing.ts";
 
-export function runExtensionKeygen(args: string[]): Promise<number> {
-  return Promise.try(() => writePublisherKeypair(args));
+export function runExtensionKeygen(args: string[], home: string = homedir()): Promise<number> {
+  return Promise.try(() => writePublisherKeypair(args, home));
 }
 
-function writePublisherKeypair(args: string[]): number {
+function writePublisherKeypair(args: string[], home: string): number {
   const outIdx = args.indexOf("--out");
   const force = args.includes("--force");
-  let outPath = join(homedir(), ".nimbus", "publisher-key");
+  let outPath = join(home, ".nimbus", "publisher-key");
   if (outIdx >= 0 && outIdx + 1 < args.length) {
     const candidate = args[outIdx + 1];
     if (candidate !== undefined) outPath = candidate;
@@ -76,9 +76,9 @@ function applySigningPublisherKey(
 }
 
 /** The signing key `--key` names (default `~/.nimbus/publisher-key`), or the refusal to print. */
-function loadSigningKey(args: string[]): { priv: Uint8Array } | { refusal: string } {
+function loadSigningKey(args: string[], home: string): { priv: Uint8Array } | { refusal: string } {
   const keyIdx = args.indexOf("--key");
-  let keyPath = join(homedir(), ".nimbus", "publisher-key");
+  let keyPath = join(home, ".nimbus", "publisher-key");
   if (keyIdx >= 0 && keyIdx + 1 < args.length) {
     const candidate = args[keyIdx + 1];
     if (candidate !== undefined) keyPath = candidate;
@@ -94,13 +94,13 @@ function loadSigningKey(args: string[]): { priv: Uint8Array } | { refusal: strin
   return { priv };
 }
 
-export async function runExtensionSign(args: string[]): Promise<number> {
+export async function runExtensionSign(args: string[], home: string = homedir()): Promise<number> {
   const extDir = args[0];
   if (extDir === undefined || extDir.startsWith("--")) {
     process.stderr.write("usage: nimbus extension sign <ext-dir> [--key <path>]\n");
     return 2;
   }
-  const key = loadSigningKey(args);
+  const key = loadSigningKey(args, home);
   if ("refusal" in key) {
     process.stderr.write(key.refusal);
     return 2;
