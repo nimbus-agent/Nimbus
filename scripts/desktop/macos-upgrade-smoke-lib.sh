@@ -171,6 +171,20 @@ launch() {
   ok "launched $1 (pid $APP_PID)"
 }
 
+# Wait up to <secs> for a READY gateway: `nimbus doctor` prints its Vector search line only from
+# the running gateway's own report, which needs gateway.json (written once the gateway is ready).
+wait_gateway_ready() {
+  local out="" tries=$(($1 / 2)) _
+  [ "$tries" -ge 1 ] || tries=1
+  for _ in $(seq 1 "$tries"); do
+    out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
+    grep -qF "Vector search:" <<<"$out" && return 0
+    sleep 2
+  done
+  show "nimbus doctor" "$out"
+  return 1
+}
+
 # The pid is gone, or only a zombie waiting for `wait` (kill -0 succeeds on a zombie).
 pid_gone() {
   local stat

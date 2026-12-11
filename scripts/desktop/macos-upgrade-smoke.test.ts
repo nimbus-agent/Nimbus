@@ -154,13 +154,37 @@ describe("macos-upgrade-smoke.sh, statically", () => {
 
   test("nimbus update and nimbus doctor are captured with || true, their output asserted", () => {
     const captures = allLines.filter((l) => /\$\(.*nimbus"? (?:update|doctor)\b/.test(l));
-    expect(captures.length).toBe(2);
+    expect(captures.length).toBe(3);
     for (const c of captures) expect(c.endsWith("|| true")).toBe(true);
+    expect(libText).toContain('grep -qF "Vector search:" <<<"$out" && return 0');
     expect(scriptText).toContain('grep -qF "Installed with the Nimbus desktop app" <<<"$out"');
     expect(scriptText).toContain('grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out"');
     expect(scriptText).toContain(
       'grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out"',
     );
+  });
+
+  test("step 3 SIGKILLs a READY bundled gateway and requires a new, ready one while the app runs (slice 6)", () => {
+    const step3 = stepText(3);
+    const order = [
+      'wait_gateway_ready 120 || { gateway_diagnostics; fail "the bundled gateway never became ready"; }',
+      'settled_count_of_comm "$BUNDLE_GATEWAY" >/dev/null ||',
+      "sleep 12",
+      'killed="$(pids_of_comm "$BUNDLE_GATEWAY" | paste -sd',
+      '[ -n "$killed" ] || {',
+      "kill -KILL $killed || fail",
+      "for _ in $(seq 1 120); do",
+      "grep -vxF -f <(tr",
+      'wait_gateway_ready 120 || { gateway_diagnostics; fail "the restarted gateway',
+      '! pid_gone "$APP_PID" || fail',
+      "quit_app",
+    ];
+    let at = 0;
+    for (const needle of order) {
+      const i = step3.indexOf(needle, at);
+      expect([needle, i >= 0]).toEqual([needle, true]);
+      at = i + needle.length;
+    }
   });
 
   test("the app is started only through launch(), never through open", () => {
