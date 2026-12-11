@@ -252,6 +252,58 @@ ConvertTo-Json -Compress -InputObject @($ok, $missing, $none, $locked, [System.I
     expect(Array.isArray(out) ? String(out[4]) : "").toMatch(/gateway\.json unreadable: /);
   });
 
+  // v12.6.0 → v12.7.0 on a real machine: the gateway was gone from the process list, but its exe
+  // was still held, so NSIS stopped on "Error opening file for writing" after replacing
+  // nimbus-desktop.exe alone. The stop step now waits for the files themselves.
+  test("Wait-NimbusFilesWritable reports a file held with no sharing, and only until it is released", async () => {
+    const dir = join(ps.scratch, "held");
+    mkdirSync(dir, { recursive: true });
+    const held = join(dir, "nimbus-gateway.exe");
+    const free = join(dir, "nimbus.exe");
+    writeFileSync(held, "x");
+    writeFileSync(free, "x");
+    const out = await ps.run(
+      ["Test-NimbusFileWritable", "Wait-NimbusFilesWritable"],
+      `$paths = @(${q(held)}, ${q(free)}, ${q(join(dir, "absent.dll"))})
+$lock = [System.IO.File]::Open(${q(held)}, 'Open', 'Read', 'None')
+try { $while = @(Wait-NimbusFilesWritable -Paths $paths -TimeoutSec 1) } finally { $lock.Dispose() }
+$after = @(Wait-NimbusFilesWritable -Paths $paths -TimeoutSec 1)
+ConvertTo-Json -Compress -InputObject @(@($while), $after.Count, (Test-NimbusFileWritable ${q(join(dir, "absent.dll"))}))`,
+    );
+    expect(out).toEqual([[held], 0, true]);
+  });
+
+  test("Wait-NimbusFilesWritable returns once a held file is released, before its timeout", async () => {
+    const dir = join(ps.scratch, "release");
+    mkdirSync(dir, { recursive: true });
+    const held = join(dir, "nimbus-gateway.exe");
+    writeFileSync(held, "x");
+    // A second PowerShell holds the file for about 1.5 s; the wait has 20 s.
+    const out = await ps.run(
+      ["Test-NimbusFileWritable", "Wait-NimbusFilesWritable"],
+      `$holder = Start-Process -PassThru -WindowStyle Hidden -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', "\`$f = [System.IO.File]::Open('${held.replace(/'/g, "''")}', 'Open', 'Read', 'None'); Start-Sleep -Milliseconds 1500; \`$f.Dispose()")
+$deadline = (Get-Date).AddSeconds(10)
+while ((Test-NimbusFileWritable ${q(held)}) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 50 }
+$sawHeld = -not (Test-NimbusFileWritable ${q(held)})
+$t = Get-Date
+$left = @(Wait-NimbusFilesWritable -Paths @(${q(held)}) -TimeoutSec 20)
+$ms = [int]((Get-Date) - $t).TotalMilliseconds
+$holder.WaitForExit()
+ConvertTo-Json -Compress -InputObject @($sawHeld, $left.Count, ($ms -lt 10000))`,
+    );
+    expect(out).toEqual([true, 0, true]);
+  });
+
+  test("both stop call sites wait for the install folder's files", () => {
+    expect(
+      helperSrc.match(/Stop-NimbusProcesses -WatchDirs [^\r\n]*-FilesDir \$InstDir/g)?.length,
+    ).toBe(2);
+    const stop = /function Stop-NimbusProcesses \{[\s\S]*?\n\}/.exec(helperSrc)?.[0] ?? "";
+    expect(stop.indexOf("Assert-NoNimbusSurvivors")).toBeLessThan(
+      stop.indexOf("Wait-NimbusFilesWritable"),
+    );
+  });
+
   test("Stop-NimbusProcesses reads gateway.json only through Read-NimbusGatewayState", () => {
     const stop = /function Stop-NimbusProcesses \{[\s\S]*?\n\}/.exec(helperSrc)?.[0] ?? "";
     expect(stop).toContain("$stateJson = Read-NimbusGatewayState -Path $GatewayStatePath");

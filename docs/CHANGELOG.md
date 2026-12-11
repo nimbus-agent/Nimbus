@@ -18,6 +18,13 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: a desktop self-update no longer races the old gateway's exit (no schema change, no IPC change).**
+  What changed: in the Windows smoke pass, a second 12.6.0 → 12.7.0 self-update stopped on NSIS's "Error opening file for writing: …\nimbus-gateway.exe" after replacing only `nimbus-desktop.exe`. It left a 12.7.0 app beside a 12.6.0 gateway and CLI until **Retry** was clicked. The app's stop before an update is `nimbus stop`, which sent the signal (an asynchronous `TerminateProcess` on Windows), deleted `gateway.json` and returned at once. The installer helper then found no `gateway.json` pid and no watched process, and NSIS reached a file the exiting gateway still held. Two changes:
+  - `nimbus stop` now waits up to 10 s for the signalled pid to exit (or to belong to another program) before it removes `gateway.json` and prints `Gateway stopped`. A gateway still running then keeps its state file, and `nimbus stop` exits `1`, so the app's update stop reports a failure and installs nothing.
+  - The installer helper's stop step (install and uninstall) then waits up to 30 s until each of the install folder's Nimbus files (`nimbus-desktop.exe`, `nimbus.exe`, `nimbus-gateway.exe`, `nimbus-sandbox-helper.exe`, `vec0.dll`) opens for writing with no sharing. It logs a file still held, and NSIS's own prompt still offers **Retry**.
+  Who must act: nobody. A script that relied on `nimbus stop` always exiting `0` sees `1` only when the gateway outlives the 10 s wait.
+  Stated bounds: which process held the exe in the failed run was not captured; the helper's wait covers any holder that lets go within 30 s. The installer that runs an update is the new release's, so an update from 12.7.0 to the next release is the first one these changes protect.
+
 - **2026-12-11: the released-install smoke judges today's on-call brief (CI only; no product change).**
   What changed: `released-install-smoke.yml` had failed on every release from v12.3.0 to v12.7.0 on all three OSes, after the published `nimbus demo` ran correctly. Its check (`scripts/release/assert-demo-tour.ts`) required each brief to END with `## Gaps`. But a rendered brief puts `## Data freshness` after its gaps (`agents/_lib/reserved-sections.ts`), and a pushed on-call brief then adds `## Proposed remediation` when the incident has an open proposal (IC5b). The check now allows exactly those two sections after `## Gaps`, each optional, in that order, and fails on any other section, a repeat or a swapped order. Its fixture's on-call section is replaced with the v12.7.0 Windows capture of the record brief.
   Who must act: nobody.
