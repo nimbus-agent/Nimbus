@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { createIpcClient } from "../../ipc/client";
+import { diagConnectorCount, diagItemCount } from "../../ipc/gateway-replies";
 import type { DiagSnapshot } from "../../ipc/types";
 
 export function Syncing() {
@@ -87,10 +88,10 @@ export function Syncing() {
       >
         <div style={{ display: "flex", gap: 24, fontSize: 13 }}>
           <span>
-            <strong>{snap?.indexTotalItems ?? 0}</strong> items indexed
+            <strong>{diagItemCount(snap)}</strong> items indexed
           </span>
           <span>
-            <strong>{snap?.connectorCount ?? 0}</strong> connectors syncing
+            <strong>{diagConnectorCount(snap)}</strong> connectors syncing
           </span>
           <span>
             Updated <strong>{ageSeconds}s ago</strong>

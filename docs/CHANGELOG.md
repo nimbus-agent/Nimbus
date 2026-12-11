@@ -18,6 +18,18 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: the desktop reads the gateway's real reply shapes (audit verify, connectors panel, first run, role-pack card) and the Dashboard shows a stale chip (UI only; no gateway change).**
+  What changed: the v12.7.0 Windows desktop smoke pass found five renderer methods read under field names the gateway never sends. All fixes are on the UI side; the gateway shapes are the contract.
+  - `audit.verify`: the UI read `totalChecked`, `brokenAtId`, `expectedHash` and `actualHash`; the gateway sends `{ ok, verifiedRows, lastVerifiedId, firstBreakAtId?, reason? }` (`db/audit-verify.ts`). Settings > Audit said "Chain verified — undefined rows through id 81", and a broken chain threw at `expectedHash.slice`, so the panel showed "Verify failed" instead of the tamper evidence. It now says "Chain verified — N rows through id M" and "Chain BROKEN at id N" plus the gateway's `reason`.
+  - `connector.listStatus` in Settings > Connectors: rows read `name` / `health`; the gateway sends `serviceId` / `healthState`. Every row was unnamed, with aria-labels "undefined interval value". The Dashboard's field mapping moved to `packages/ui/src/ipc/connector-status.ts` and both screens share it.
+  - `connector.setConfig` request: the UI sent `service`; the gateway requires `serviceId` and refused every interval, depth and enabled change with -32602 "Missing serviceId". The Rust bridge passes params through unchanged.
+  - `diag.snapshot`: the UI read `indexTotalItems` and `connectorCount`, which the gateway never sends. Onboarding's Syncing step always showed "0 items · 0 connectors" and a fresh-install check never saw data. Items are now `index.totalItems` and connectors the length of `connectorHealth`.
+  - `db.getMeta`: the gateway replies `{ value }`; the UI took the reply as the value. First-run onboarding never auto-opened, and the try-a-role-pack card never rendered. Both unwrap `.value`.
+  - Declared-only drift removed: `ProfileSummary` is `{ name, active }` (`lastSwitchedAt` was never sent); `ExtensionSummary` drops `installPath` and `manifestHash` (the gateway sends snake_case `install_path` / `manifest_hash`, and nothing read them).
+  - The Dashboard shows the "Stale · gateway offline" chip while the gateway is disconnected, as the desktop smoke checklist (§1.5g, §2.1) already promised.
+  Who must act: nobody.
+  Stated bounds: the type-only contract check against the gateway's exported types was not added, because a gateway import from a UI test pulls gateway sources into the UI test typecheck (new TS2307 errors); each fixed method instead has a UI unit test whose fixture is the gateway's actual shape.
+
 - **2026-12-11: the released-install smoke judges today's on-call brief (CI only; no product change).**
   What changed: `released-install-smoke.yml` had failed on every release from v12.3.0 to v12.7.0 on all three OSes, after the published `nimbus demo` ran correctly. Its check (`scripts/release/assert-demo-tour.ts`) required each brief to END with `## Gaps`. But a rendered brief puts `## Data freshness` after its gaps (`agents/_lib/reserved-sections.ts`), and a pushed on-call brief then adds `## Proposed remediation` when the incident has an open proposal (IC5b). The check now allows exactly those two sections after `## Gaps`, each optional, in that order, and fails on any other section, a repeat or a swapped order. Its fixture's on-call section is replaced with the v12.7.0 Windows capture of the record brief.
   Who must act: nobody.

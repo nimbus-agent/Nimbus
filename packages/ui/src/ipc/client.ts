@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { listenConnectionState } from "./connection-state";
+import { toConnectorStatuses } from "./connector-status";
 import { redactSensitiveSubstrings } from "./redact";
 import {
   type AuditEntry,
@@ -191,7 +192,7 @@ export function createIpcClient(): NimbusIpcClient {
     async connectorListStatus(): Promise<ConnectorStatus[]> {
       const res = await this.call<unknown>("connector.listStatus", {});
       if (!Array.isArray(res)) throw new Error("connector.listStatus: expected array");
-      return res as ConnectorStatus[];
+      return toConnectorStatuses(res);
     },
     async indexMetrics(): Promise<IndexMetrics> {
       const res = await this.call<unknown>("index.metrics", {});
@@ -237,7 +238,7 @@ export function createIpcClient(): NimbusIpcClient {
       return await this.call<{ enabled: boolean }>("telemetry.setEnabled", { enabled });
     },
     async connectorSetConfig(service, patch) {
-      const params: Record<string, unknown> = { service };
+      const params: Record<string, unknown> = { serviceId: service };
       if (patch.intervalMs !== undefined) params.intervalMs = patch.intervalMs;
       if (patch.depth !== undefined) params.depth = patch.depth;
       if (patch.enabled !== undefined) params.enabled = patch.enabled;

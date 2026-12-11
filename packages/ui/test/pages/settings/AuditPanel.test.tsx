@@ -136,25 +136,42 @@ describe("AuditPanel", () => {
   });
 
   it("Verify chain success surfaces a green toast", async () => {
-    auditVerifyMock.mockResolvedValueOnce({ ok: true, lastVerifiedId: 3, totalChecked: 3 });
+    auditVerifyMock.mockResolvedValueOnce({ ok: true, verifiedRows: 3, lastVerifiedId: 3 });
     await renderAndWaitForRows();
     fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
     await waitFor(() =>
-      expect(screen.getByTestId("audit-toast-text").textContent).toMatch(/Chain verified/),
+      expect(screen.getByTestId("audit-toast-text").textContent).toMatch(
+        /Chain verified — 3 rows through id 3\./,
+      ),
     );
   });
 
   it("Verify chain broken surfaces a red toast with the broken id", async () => {
     auditVerifyMock.mockResolvedValueOnce({
       ok: false,
-      brokenAtId: 7,
-      expectedHash: "expected_hash_value",
-      actualHash: "actual_hash_value",
+      verifiedRows: 6,
+      lastVerifiedId: 6,
+      firstBreakAtId: 7,
+      reason: "row_hash mismatch",
     });
     await renderAndWaitForRows();
     fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
     await waitFor(() =>
       expect(screen.getByTestId("audit-toast-text").textContent).toMatch(/BROKEN at id 7/),
+    );
+  });
+
+  it("Verify chain broken without a reason shows just the id", async () => {
+    auditVerifyMock.mockResolvedValueOnce({
+      ok: false,
+      verifiedRows: 0,
+      lastVerifiedId: 0,
+      firstBreakAtId: 1,
+    });
+    await renderAndWaitForRows();
+    fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
+    await waitFor(() =>
+      expect(screen.getByTestId("audit-toast-text").textContent).toBe("Chain BROKEN at id 1"),
     );
   });
 

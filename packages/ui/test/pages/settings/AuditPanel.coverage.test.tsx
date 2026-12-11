@@ -333,26 +333,25 @@ describe("AuditPanel — verify", () => {
     expect(screen.getByRole("button", { name: "Export…" })).toBeDisabled();
 
     await act(async () => {
-      resolveVerify({ ok: true, lastVerifiedId: 3, totalChecked: 3 });
+      resolveVerify({ ok: true, verifiedRows: 3, lastVerifiedId: 3 });
     });
     const done = await screen.findByText("Chain verified — 3 rows through id 3.");
     expect(done.closest('[role="status"]')?.className).toContain("bg-green-700");
     expect(screen.getByRole("button", { name: "Verify chain" })).not.toBeDisabled();
   });
 
-  it("reports a broken chain in red with both hashes cut to 12 characters", async () => {
+  it("reports a broken chain in red with the first break id and the gateway's reason", async () => {
     auditVerifyMock.mockResolvedValueOnce({
       ok: false,
-      brokenAtId: 7,
-      expectedHash: `${"a".repeat(12)}EXPECTED-TAIL`,
-      actualHash: `${"b".repeat(12)}ACTUAL-TAIL`,
+      verifiedRows: 6,
+      lastVerifiedId: 6,
+      firstBreakAtId: 7,
+      reason: "row_hash mismatch",
     });
     await renderWithRows(3);
     fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
     const toast = await screen.findByText(/Chain BROKEN at id 7/);
-    expect(toast.textContent).toBe(
-      `Chain BROKEN at id 7: expected ${"a".repeat(12)}…, got ${"b".repeat(12)}…`,
-    );
+    expect(toast.textContent).toBe("Chain BROKEN at id 7: row_hash mismatch");
     expect(toast.closest('[role="status"]')?.className).toContain("bg-red-700");
   });
 
@@ -373,7 +372,7 @@ describe("AuditPanel — verify", () => {
   });
 
   it("dismisses the toast", async () => {
-    auditVerifyMock.mockResolvedValueOnce({ ok: true, lastVerifiedId: 3, totalChecked: 3 });
+    auditVerifyMock.mockResolvedValueOnce({ ok: true, verifiedRows: 3, lastVerifiedId: 3 });
     await renderWithRows(3);
     fireEvent.click(screen.getByRole("button", { name: "Verify chain" }));
     await screen.findByText("Chain verified — 3 rows through id 3.");

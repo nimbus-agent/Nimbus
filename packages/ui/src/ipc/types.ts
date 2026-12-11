@@ -1,8 +1,9 @@
 export type ConnectionState = "initializing" | "connecting" | "connected" | "disconnected";
 
+/** The slice of `diag.snapshot` the renderer reads; counts via `diagItemCount` / `diagConnectorCount`. */
 export interface DiagSnapshot {
-  readonly indexTotalItems: number;
-  readonly connectorCount: number;
+  readonly index?: { readonly totalItems?: number };
+  readonly connectorHealth?: ReadonlyArray<unknown>;
 }
 
 export type ConnectorHealth =
@@ -94,7 +95,7 @@ export interface HitlRequest {
 
 export interface ProfileSummary {
   readonly name: string;
-  readonly lastSwitchedAt?: string;
+  readonly active: boolean;
 }
 
 export interface ProfileListResult {
@@ -202,20 +203,14 @@ export interface AuditSummary {
   readonly total: number;
 }
 
-export interface AuditVerifyOk {
-  readonly ok: true;
+/** The gateway's `audit.verify` reply (`db/audit-verify.ts`); `firstBreakAtId`/`reason` only when broken. */
+export interface AuditVerifyResult {
+  readonly ok: boolean;
+  readonly verifiedRows: number;
   readonly lastVerifiedId: number;
-  readonly totalChecked: number;
+  readonly firstBreakAtId?: number;
+  readonly reason?: string;
 }
-
-export interface AuditVerifyBroken {
-  readonly ok: false;
-  readonly brokenAtId: number;
-  readonly expectedHash: string;
-  readonly actualHash: string;
-}
-
-export type AuditVerifyResult = AuditVerifyOk | AuditVerifyBroken;
 
 export interface AuditExportRow {
   readonly id: number;
@@ -362,8 +357,6 @@ export interface ExtensionSummary {
   readonly id: string;
   readonly version: string;
   readonly enabled: number;
-  readonly installPath: string;
-  readonly manifestHash: string;
   /** Present (true) when the extension is installed only as a dependency that nothing needs now. */
   readonly orphaned?: true;
 }
