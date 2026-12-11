@@ -18,6 +18,11 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: CI: the macOS PR leg runs as two shards, and a push to `main` benches Ubuntu only (CI only; no product change).**
+  What changed: the PR gate's macOS leg (`pr-quality-cross-platform`) is split into `--shard=1/2` and `--shard=2/2` like the Windows leg, and both macOS shards read one timings snapshot that `filter` uploads. Its test step had grown to 670–930 s over 24 PR runs and was the gate's slowest job. `_perf.yml` benches Ubuntu only on a push to `main` and all three OSes every night (it was all three on every push and Sundays only at night). Those per-merge benches took about 30 macOS-minutes and 23 Windows-minutes. The org can run only five macOS jobs at once, and PR macOS legs waited 245 s on average, at worst 1083 s, for a runner. `bench-ci.ts` now reads the macOS and Windows PR baselines from `schedule` runs alone (`baselineEventFor`), because only those runs carry their artifacts.
+  Who must act: nobody.
+  Stated bounds: a `perf`-labelled PR's macOS and Windows baselines are the median of the last five successful nightly runs (no age limit), so they trail `main` by those nights, and by more after a failed night; they no longer include the same day's merges. The macOS split adds one macOS job per code PR.
+
 - **2026-12-11: the desktop cask refuses over the nimbus formula with its own message again (cask only; no product change).**
   What changed: the v12.7.0 re-publish's install check passed audit, install, the version check and uninstall, then failed at the refusal step with `uninitialized constant Cask::Cask::CaskError`. The cask's `preflight` runs with `Cask::Cask` as its constant scope, so `Cask::CaskError` looked inside that class. A user with the `nimbus` formula installed was still refused, but with that Ruby error instead of "The nimbus formula is installed. Run `brew uninstall nimbus` first". `scripts/release/desktop-channel-manifests.ts` now raises `::Cask::CaskError` (defined in Homebrew's `cask/exceptions.rb`).
   Who must act: nobody; the next channel publish rewrites the cask.
