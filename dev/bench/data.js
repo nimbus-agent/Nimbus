@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796989629245,
+  "lastUpdate": 1796992118468,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0805c0f7175fca192231e5ad6b0a23e77cc51675",
-          "message": "fix(health): an unconfigured connector reads not_configured from its first run (#1741)\n\nOn a fresh install, a connector with no credential read **healthy**\nafter its first scheduler run, and `not_configured` only from the second\nrun on.\n\n**Why:** the scheduler's skipped run fires `not_configured`, then\nrecords the run as a `sync_success` (a no-op). `not_configured` did\nnothing when the connector had no `sync_state` row yet, so the\n`sync_success` that followed created the row with `configured = 1` (the\nV56 default) and reported a healthy transition, including a\n`connector.healthChanged` → `healthy` broadcast for a connector nobody\nhad set up.\n\n**Fix (`connectors/health.ts`):** `not_configured` on a missing row now\ncreates it with `configured = 0`, silently: no history row and no event,\nbecause the visible state is `not_configured` both before and after. The\ninsert moved into `insertHealthRowIfMissing(db, id, configured)`, shared\nwith `upsertHealthRow`, which still inserts `1`. `configured` on a\nmissing row stays a no-op.\n\n**Behaviour change, intended:** `sync_success` alone no longer clears an\nunconfigured flag; configuring the connector does (the `configured`\nevent), and the next real sync then reports healthy. The existing test\nthat relied on the old order now sends `configured` first.\n\n## Tests\n- `not-configured-health.test.ts`: the row is created unconfigured with\n`depth = 'full'` and no history; `sync_success` alone does not clear the\nflag.\n- `health-events.test.ts`: `not_configured` on a missing row broadcasts\nnothing.\n- `scheduler.test.ts`: the very first run of an unconfigured connector\nreads `not_configured` and announces no healthy transition. The existing\ntest no longer needs the extra warm-up run it carried to work around\nthis.\n- Red-proven: removing the one-line insert fails 5 tests. `connectors/`\n+ `sync/` pass (4403), and `bun run preflight:fast` passes.\n\nNo migration, no invariant, no IPC change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Connectors without configuration are now correctly shown as not\nconfigured, including before their first sync.\n* A successful sync alone no longer marks an unconfigured connector as\nhealthy; it must be configured first.\n* Unconfigured connectors no longer emit a misleading healthy status\nduring their initial run.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T14:22:14+03:00",
-          "tree_id": "22a5936542a6d18e7573e69195fa48ccf7922f4a",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0805c0f7175fca192231e5ad6b0a23e77cc51675"
-        },
-        "date": 1792755260947,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 228.86641680000213,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 229.5238583500002,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 193.7348281500017,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e14d66f5458d888afdec95d024a39e32b33b1845",
+          "message": "refactor: BRIDGE_STATES is a Set (S7776); owner-approved NOSONAR on cost-month-sync's account loop (#2386)\n\nClears the S7776 SonarCloud raised on\n`packages/ui/src/ipc/connection-state.ts` after #2384 merged.\n`BRIDGE_STATES` is now a `ReadonlySet<unknown>` checked with `has`. It\naccepts the same three values (`connecting`, `connected`,\n`disconnected`); nothing else changes.\n\nIt also adds the owner-approved `// NOSONAR S9382` (2026-12-11) on\n`connectors/cost-month-sync.ts`'s account loop. #2380 moved the\nper-month loop and its marker into `fetchAccountMonths`, so the account\nloop's `await` became a new flagged site. The accounts share the\nvendor's rate limiter, so they stay one at a time. It is recorded in\n`docs/structure-audit/sonarqube-rule-tuning.md`.\n\n**Docs:** one line in the SonarCloud batch entry of `docs/CHANGELOG.md`.\n\n**Verified:** UI `tsc` clean; the connection-state tests\n(`client-connection-metrics`, `GatewayConnectionProvider.coverage`)\npass, 25/25; `preflight:fast` passes.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T12:20:28Z",
+          "tree_id": "76abf107268056c6609b42b1b7d0067ef539fef5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e14d66f5458d888afdec95d024a39e32b33b1845"
+        },
+        "date": 1796992112835,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.2384307999997,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 215.43894754999673,
             "unit": "ms"
           }
         ]
