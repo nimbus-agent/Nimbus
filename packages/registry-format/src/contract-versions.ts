@@ -7,7 +7,7 @@
  * but a `u`/`v` flag or a port to another engine can widen it, and a non-ASCII digit such as
  * Arabic-Indic "١" must never pass for a version.
  */
-const CONTRACT_VERSION_RE = /^[1-9][0-9]*$/;
+const CONTRACT_VERSION_RE = /^[1-9]\d*$/;
 
 /**
  * Validate a raw `contractVersions` value. Returns `undefined` when the manifest does not declare

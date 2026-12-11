@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import type { SendFederatedOverWireOptions } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { fanOutExpertise, fanOutQuery } from "./peer-fanout.ts";
 
@@ -40,7 +41,7 @@ describe("fanOutQuery", () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
     const store = new KnownNamespaceStore(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) => {
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
       if (pubkey[0] === 1) {
         return {
           kind: "ok",
@@ -88,7 +89,7 @@ describe("fanOutQuery", () => {
   it("maps a thrown transport error to a gap (Error and non-Error rejections)", async () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) => {
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
       if (pubkey[0] === 1) throw new Error("connection refused");
       // a non-Error rejection exercises the String(err) branch in gapForPeer
       // eslint-disable-next-line @typescript-eslint/no-throw-literal
@@ -108,7 +109,7 @@ describe("fanOutQuery", () => {
   it("falls back to a generic error label and an empty item list on a malformed answer", async () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) => {
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
       // peer aa: error envelope with no `error` string -> "error" fallback
       if (pubkey[0] === 1) return { kind: "error" };
       // peer bb: ok envelope with no `response` -> items default to []
@@ -162,7 +163,7 @@ describe("fanOutExpertise", () => {
   it("returns one rank per answering peer, sorted by peerId", async () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) =>
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) =>
       pubkey[0] === 1 ? { rank: "high" } : { rank: "none" };
     const out = await fanOutExpertise(
       { index, selfIdentity: SELF, sendOverWire: send, store: new KnownNamespaceStore(db) },
@@ -177,7 +178,7 @@ describe("fanOutExpertise", () => {
   it("defaults a missing rank to 'none' and maps a thrown error to a gap", async () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) => {
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
       if (pubkey[0] === 1) return {}; // no rank field -> defaults to "none"
       throw new Error("peer unreachable");
     };
@@ -203,7 +204,7 @@ describe("fanOutExpertise", () => {
   it("treats a kind:'error' expertise envelope as rank:'none' (no crash, no gap)", async () => {
     const db = freshDb();
     const index = seedTwoPeers(db);
-    const send = async (_h: string, _p: number, _s: BoxKeypair, pubkey: Uint8Array) => {
+    const send = async ({ peerPubkey: pubkey }: SendFederatedOverWireOptions) => {
       // peer:aa returns an error envelope (e.g. expertise is gated); peer:bb returns normal rank.
       if (pubkey[0] === 1) return { kind: "error", error: "no_grant" };
       return { rank: "high" };

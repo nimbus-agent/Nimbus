@@ -67,16 +67,16 @@ function stub(...args: Parameters<typeof startStub>): StubServer {
 }
 
 function call(p: Peer, port: number, link: LanLink, method = "federation.ping", timeoutMs = 2000) {
-  return sendFederatedOverWire(
-    "127.0.0.1",
+  return sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    p.client,
-    p.host.publicKey,
+    selfKp: p.client,
+    peerPubkey: p.host.publicKey,
     method,
-    { a: 1 },
+    params: { a: 1 },
     timeoutMs,
     link,
-  );
+  });
 }
 
 describe("sendFederatedOverWire - the v2 front", () => {
@@ -146,16 +146,16 @@ describe("sendFederatedOverWire - the v2 front", () => {
     const p = peers();
     const port = await newServer(p);
     await expect(
-      sendFederatedOverWire(
-        "127.0.0.1",
+      sendFederatedOverWire({
+        host: "127.0.0.1",
         port,
-        p.client,
-        generateBoxKeypair().publicKey,
-        "federation.ping",
-        {},
-        2000,
-        { known: 2 },
-      ),
+        selfKp: p.client,
+        peerPubkey: generateBoxKeypair().publicKey,
+        method: "federation.ping",
+        params: {},
+        timeoutMs: 2000,
+        link: { known: 2 },
+      }),
     ).rejects.toThrow("run `nimbus team pair` again");
   });
 
@@ -264,16 +264,16 @@ describe("sendFederatedOverWire - the v2 front", () => {
     cleanups.push(() => server.stop());
     const port = (server.listenAddr() as { port: number }).port;
     const blob = "x".repeat(3 * 1024 * 1024);
-    const out = await sendFederatedOverWire(
-      "127.0.0.1",
+    const out = await sendFederatedOverWire({
+      host: "127.0.0.1",
       port,
-      p.client,
-      p.host.publicKey,
-      "federation.ping",
-      { blob },
-      20_000,
-      { known: 2 },
-    );
+      selfKp: p.client,
+      peerPubkey: p.host.publicKey,
+      method: "federation.ping",
+      params: { blob },
+      timeoutMs: 20_000,
+      link: { known: 2 },
+    });
     expect(out).toEqual({ ok: true });
     expect(seen).toBe(blob.length);
   }, 30_000);
@@ -333,8 +333,17 @@ describe("sendFederatedOverWire - the v2 front", () => {
     const p = peers();
     const s = stub(() => {});
     await expect(
-      sendFederatedOverWire("127.0.0.1", s.port, p.client, new Uint8Array(32), "m", {}, 500, {
-        known: 2,
+      sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: s.port,
+        selfKp: p.client,
+        peerPubkey: new Uint8Array(32),
+        method: "m",
+        params: {},
+        timeoutMs: 500,
+        link: {
+          known: 2,
+        },
       }),
     ).rejects.toThrow();
     expect(s.connections()).toBe(0);

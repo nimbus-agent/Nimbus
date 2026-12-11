@@ -150,7 +150,7 @@ export function channelsOf(
     const kinds = def.channels.map((c) => c.kind).join(", ") || "none";
     throw new CostViewsRpcError(
       -32602,
-      `${method}: report "${def.name}" has no ${String(channel).slice(0, 16)} channel (it has: ${kinds})`,
+      `${method}: report "${def.name}" has no ${typeof channel === "string" ? channel.slice(0, 16) : "non-string"} channel (it has: ${kinds})`,
     );
   }
   return picked;

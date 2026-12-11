@@ -68,11 +68,11 @@ describe("parseCatalogInfo", () => {
   test("a custom tag is an error, never code", () => {
     const { entities, errors } = parseCatalogInfo("x: !!js/function 'function(){}'\n");
     expect(entities).toEqual([]);
-    expect(errors.length).toBe(1);
+    expect(errors).toHaveLength(1);
   });
 
   test("invalid YAML is an error, never a throw", () => {
-    expect(parseCatalogInfo("a: [unclosed\n").errors.length).toBe(1);
+    expect(parseCatalogInfo("a: [unclosed\n").errors).toHaveLength(1);
   });
 
   test("an alias bomb returns promptly", () => {

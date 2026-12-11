@@ -319,16 +319,15 @@ export async function dispatchFederationRpc(
         const exportParams = { namespace, purpose, sinceMs };
         const index = ctx.index;
         const fetchSlice = (host: string, port: number, row: LanPeerRow): Promise<unknown> =>
-          sendFederatedOverWire(
+          sendFederatedOverWire({
             host,
             port,
-            selfIdentity,
-            row.peer_pubkey,
-            "federation.auditExport",
-            exportParams,
-            undefined,
-            lanLinkFor(row, index),
-          );
+            selfKp: selfIdentity,
+            peerPubkey: row.peer_pubkey,
+            method: "federation.auditExport",
+            params: exportParams,
+            link: lanLinkFor(row, index),
+          });
         for (const row of ctx.index.listLanPeers()) {
           if (row.host_ip === null || row.host_port === null) continue;
           try {
@@ -426,16 +425,15 @@ export async function dispatchFederationRpc(
           : {}),
       };
       const send = ctx.sendOverWire ?? sendFederatedOverWire;
-      const result = await send(
-        row.host_ip as string,
-        row.host_port as number,
-        selfIdentity,
-        row.peer_pubkey,
-        "federation.query",
-        body,
-        undefined,
-        lanLinkFor(row, index),
-      );
+      const result = await send({
+        host: row.host_ip as string,
+        port: row.host_port as number,
+        selfKp: selfIdentity,
+        peerPubkey: row.peer_pubkey,
+        method: "federation.query",
+        params: body,
+        link: lanLinkFor(row, index),
+      });
       // Asker-side cache (V38): record the namespace only when the peer actually answered.
       if ((result as { kind?: string }).kind === "ok") {
         new KnownNamespaceStore(ctx.db).record(row.peer_id, namespace, Date.now());
@@ -446,37 +444,35 @@ export async function dispatchFederationRpc(
     "federation.askExpertise": async (p) => {
       const rec = asRecord(p);
       const { row, selfIdentity, index } = requireAskTarget(ctx, rec);
-      return sendFederatedOverWire(
-        row.host_ip as string,
-        row.host_port as number,
-        selfIdentity,
-        row.peer_pubkey,
-        "federation.expertise",
-        { query: requireString(rec, "query"), purpose: requireString(rec, "purpose") },
-        undefined,
-        lanLinkFor(row, index),
-      );
+      return sendFederatedOverWire({
+        host: row.host_ip as string,
+        port: row.host_port as number,
+        selfKp: selfIdentity,
+        peerPubkey: row.peer_pubkey,
+        method: "federation.expertise",
+        params: { query: requireString(rec, "query"), purpose: requireString(rec, "purpose") },
+        link: lanLinkFor(row, index),
+      });
     },
     // Asker-side: ask the trust anchor (a paired peer) to run a team-vault tool OVER THE WIRE. The
     // anchor answers via federation.invoke (I19). Local-only entrypoint (forbidden over LAN, I5).
     "federation.askInvoke": async (p) => {
       const rec = asRecord(p);
       const { row, selfIdentity, index } = requireAskTarget(ctx, rec);
-      return sendFederatedOverWire(
-        row.host_ip as string,
-        row.host_port as number,
-        selfIdentity,
-        row.peer_pubkey,
-        "federation.invoke",
-        {
+      return sendFederatedOverWire({
+        host: row.host_ip as string,
+        port: row.host_port as number,
+        selfKp: selfIdentity,
+        peerPubkey: row.peer_pubkey,
+        method: "federation.invoke",
+        params: {
           entry: requireString(rec, "entry"),
           toolId: requireString(rec, "toolId"),
           purpose: requireString(rec, "purpose"),
           args: rec["args"],
         },
-        undefined,
-        lanLinkFor(row, index),
-      );
+        link: lanLinkFor(row, index),
+      });
     },
     // Anchor-side: a teammate asks the trust anchor to run a named team-vault tool. The secret is
     // injected inside teamVault.runTool (never in this scope); I19 gate enforces RBAC + quorum.

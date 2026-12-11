@@ -299,7 +299,7 @@ export function createIacCostRunner(deps: IacCostRunnerDeps): IacCostRunner {
   const killAll = async (): Promise<void> => {
     stopping = true;
     for (const child of live) child.kill("SIGKILL");
-    await Promise.allSettled([...inflight]);
+    await Promise.allSettled(inflight);
   };
 
   return { run, killAll };

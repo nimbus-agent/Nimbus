@@ -182,7 +182,7 @@ function handleList(params: unknown, ctx: FlagsRpcCtx): FlagsListResult {
       ? full.stale.map((s) => toView(s, { kind: "stale", rules: s.rules }))
       : rows.map((r) => toView(r, judgeFlag(r, nowMs, days)));
   const note =
-    bindings !== undefined && bindings.length === 0
+    bindings?.length === 0
       ? `service ${String(service)} binds no feature flags ([ci.service.${String(service)}] feature_flags)`
       : undefined;
   return {
@@ -202,9 +202,8 @@ function handleShow(params: unknown, ctx: FlagsRpcCtx): { readonly flag: unknown
   const qualified = rows.filter((r) => `${r.service}:${r.externalId}` === key);
   const matches = qualified.length > 0 ? qualified : rows.filter((r) => r.externalId === key);
   if (matches.length > 1) {
-    throw bad(
-      `ERR_FLAGS_AMBIGUOUS: "${key}" matches ${matches.map((r) => `${r.service}:${r.externalId}`).join(", ")}; pass <service>:<key>`,
-    );
+    const names = matches.map((r) => `${r.service}:${r.externalId}`).join(", ");
+    throw bad(`ERR_FLAGS_AMBIGUOUS: "${key}" matches ${names}; pass <service>:<key>`);
   }
   const row = matches[0];
   if (row === undefined) return { flag: null };

@@ -34,7 +34,7 @@ describe("a modified_at window on the keyword-only paths", () => {
     for (const name of ["ledger", undefined]) {
       const base = name === undefined ? { limit: 50 } : { name, limit: 50 };
       const plain = index.searchRanked(base);
-      expect(plain.length).toBe(6);
+      expect(plain).toHaveLength(6);
       // A window that holds every row must rank exactly as no window does.
       const wide = index.searchRanked({ ...base, sinceMs: 0, untilMs: 2 ** 40 });
       expect(ids(wide)).toEqual(ids(plain));
@@ -54,7 +54,7 @@ describe("a modified_at window on the keyword-only paths", () => {
     const all = index.searchRanked({ name: "zebra", limit: 50 });
     expect(all.some((r) => r.id.includes("new"))).toBe(false);
     const windowed = index.searchRanked({ name: "zebra", limit: 50, sinceMs: 10_000 });
-    expect(windowed.length).toBe(5);
+    expect(windowed).toHaveLength(5);
     expect(windowed.every((r) => r.id.includes("new"))).toBe(true);
     db.close();
   });

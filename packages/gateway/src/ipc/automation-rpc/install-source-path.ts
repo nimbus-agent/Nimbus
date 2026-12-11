@@ -28,7 +28,7 @@ export function requireAbsolute(
     throw new AutomationRpcError(
       -32602,
       windows
-        ? `${label} must be an absolute path on a drive (C:\\...)`
+        ? String.raw`${label} must be an absolute path on a drive (C:\...)`
         : `${label} must be an absolute path`,
     );
   }
