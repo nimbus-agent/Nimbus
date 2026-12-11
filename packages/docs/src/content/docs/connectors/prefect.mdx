@@ -1,0 +1,35 @@
+---
+title: Prefect
+description: Index Prefect deployments from a Prefect Cloud workspace or a self-hosted Prefect Server and read them with three read-only tools.
+---
+
+The Prefect connector indexes deployments from your Prefect Cloud workspace or a self-hosted Prefect Server into the local SQLite index and exposes three read-only tools for listing, fetching, and searching deployments. Authentication is a Prefect API URL and API key stored in the Vault.
+
+## What's indexed
+
+- **Service id:** `prefect`
+- **Item types:** `prefect:deployment`
+
+The sync walks `POST <api_url>/deployments/filter` with a JSON body of `{ limit: 100, offset, sort: "CREATED_DESC" }`, advancing the offset by 100 while a full page comes back (capped at 20 pages), every 10 minutes. Each deployment is indexed with its name, flow id, description, tags, paused flag, work pool, work queue, schedule, status, and created and updated timestamps.
+
+## Authenticate
+
+```bash
+nimbus vault set prefect.api_url https://api.prefect.cloud/api/accounts/<account_id>/workspaces/<workspace_id>
+nimbus vault set prefect.api_key <your-prefect-api-key>
+```
+
+Stored in the Vault as `prefect.api_url` and `prefect.api_key` and injected at spawn as `PREFECT_API_URL` and `PREFECT_API_KEY`. The API key is sent as a `Bearer` Authorization header; it is required for Prefect Cloud and may be a placeholder for a keyless self-hosted Prefect Server, whose API URL is the server's `/api` root instead of the per-workspace Cloud API root.
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `prefect_list` | List deployments (`POST <api_url>/deployments/filter`); optional `offset`, with the limit fixed at 100. |
+| `prefect_get` | Fetch one deployment by its id. |
+| `prefect_search` | Substring search across the first page of deployments (name, description, work pool, work queue, status, tags). |
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
