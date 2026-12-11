@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop tray icon turns red when the gateway stops and amber when a connector degrades.**
+  What changed: found in the v12.7.0 Windows smoke pass. After three crashes the tray's status line correctly read "Gateway stopped — open Nimbus for details", but the icon did not change. `tray.rs` picks `tray-normal`, `tray-amber`, `tray-red` or `tray-template.png` correctly, but the four files were byte-identical placeholders, committed with the tray module. So neither a stopped gateway nor a degraded or unauthenticated connector ever showed in the icon, and macOS never had a monochrome template. The amber and red icons now carry an orange or red status dot on the app icon, and the template is a black silhouette. `scripts/desktop/tray-icons.test.ts` fails if any two of the four are the same file.
+  Who must act: nobody; the icons ship with the next release.
+
 - **2026-12-11: CI: the Linux unit + coverage run is split into four parallel parts (CI only; no product change).**
   What changed: `_test-suite.yml`'s new `unit-shards` job runs the gateway suite as `--shard=1/3`…`3/3` plus a `rest` part (cli, registry-format, the GitHub Actions, `scripts/`, the UI vitest), with the same instrumented `--parallel --no-isolate` command as before. Each part combines its Istanbul maps with the new `merge-coverage.ts --json`. On Linux, `Unit + Coverage` now runs no tests: it requires all four maps, merges them into the same `coverage/lcov.info`, and runs the coverage floor, scopes, Codecov and Sonar on it. The old single job's test step took 650–850 s; on this PR's run the parts took 221–365 s and the merge job 124 s. The merged result matched the single job's exactly: the same 2,656 files and the same 23 scope figures. macOS/Windows push runs are unchanged. `scripts/ci/linux-unit-shards.test.ts` holds the shard set complete and the merge step's part list equal to the matrix.
   Who must act: nobody.
