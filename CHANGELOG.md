@@ -2,6 +2,23 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.6.0](https://github.com/nimbus-agent/Nimbus/compare/v12.5.0...v12.6.0) (2026-12-11)
+
+
+### Features
+
+* **cli:** `nimbus desktop` opens the installed desktop app (Phase 9 slice 5c-1) ([#2369](https://github.com/nimbus-agent/Nimbus/issues/2369)) ([69ada84](https://github.com/nimbus-agent/Nimbus/commit/69ada84927936879ebc078575aa3316b74abb598))
+* **desktop:** offer the rollback when the updated gateway fails to start twice (Phase 9 slice 4c-3) ([#2364](https://github.com/nimbus-agent/Nimbus/issues/2364)) ([0058dae](https://github.com/nimbus-agent/Nimbus/commit/0058daed499db55dd76e0ce4f61209dec239e413))
+* **ui:** import only a backup the owner chose in a native dialog, and check extension.install paths (Phase 9 slice 5a) ([#2368](https://github.com/nimbus-agent/Nimbus/issues/2368)) ([e75d919](https://github.com/nimbus-agent/Nimbus/commit/e75d9199c22a1838cd6c46aeea49231d7bc13eb1))
+* **ui:** perf surfaces S3 and S5 measure the built desktop app (Phase 9 slice 5c-2) ([#2373](https://github.com/nimbus-agent/Nimbus/issues/2373)) ([d83e4f5](https://github.com/nimbus-agent/Nimbus/commit/d83e4f5acb64c0850555bdad0e034d84e80e4dce))
+* **ui:** the desktop app applies a profile switch by restarting its own gateway, never over a pending approval (Phase 9 slice 5b, B1 S4-F8) ([#2372](https://github.com/nimbus-agent/Nimbus/issues/2372)) ([cb03e32](https://github.com/nimbus-agent/Nimbus/commit/cb03e32679fcceef1ec25d5c2e29f6be2c2205ea))
+
+
+### Bug Fixes
+
+* **release:** the apt repository takes the desktop deb (reprepro needs a Section) ([#2371](https://github.com/nimbus-agent/Nimbus/issues/2371)) ([4478352](https://github.com/nimbus-agent/Nimbus/commit/447835247f69be31650533a6a213737e6812b2b6))
+* **release:** the macOS arm64 desktop check accepts the app's own ad hoc signature ([#2367](https://github.com/nimbus-agent/Nimbus/issues/2367)) ([2ad8509](https://github.com/nimbus-agent/Nimbus/commit/2ad8509a56bd7e68cb4f5fd9316362cddd0e509e))
+
 ## [12.5.0](https://github.com/nimbus-agent/Nimbus/compare/v12.4.0...v12.5.0) (2026-12-10)
 
 
