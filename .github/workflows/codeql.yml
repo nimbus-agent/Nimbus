@@ -55,11 +55,47 @@ jobs:
         with:
           persist-credentials: false
 
+      # The Rust analysis takes ~8 min, and the only Rust in this repository is the Tauri crate. A
+      # pull request that changes none of it (nor this workflow, the CodeQL config or the toolchain
+      # action) has nothing new for it to analyse, so the job reports success without running
+      # CodeQL. The skip is per STEP, never a workflow path filter or a job-level `if`:
+      # `Analyze (rust)` is a required status check, and a check that is never created sits
+      # "Expected" forever. Push, schedule and every JavaScript/TypeScript run are unchanged.
+      # Fail-safe: if the diff cannot be computed, the analysis runs.
+      - name: Does this pull request touch Rust?
+        id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          LANGUAGE: ${{ matrix.language }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -uo pipefail
+          if [ "$EVENT" != "pull_request" ] || [ "$LANGUAGE" != "rust" ]; then
+            echo "analyze=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Diffing two trees needs only the two commits, so a depth-1 fetch of the base suffices.
+          if ! git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" \
+            || ! changed="$(git diff --name-only "$BASE_SHA" HEAD)"; then
+            echo "::warning::could not diff against the base; running the Rust analysis"
+            echo "analyze=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rust_re='^(packages/ui/src-tauri/|\.github/codeql/|\.github/workflows/codeql\.yml$|\.github/actions/setup-rust-toolchain/)|\.rs$|(^|/)Cargo\.(toml|lock)$'
+          if grep -qE "$rust_re" <<<"$changed"; then
+            echo "analyze=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No Rust, Cargo or CodeQL-config change in this pull request: the Rust analysis is skipped." >> "$GITHUB_STEP_SUMMARY"
+            echo "analyze=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Setup Rust (Rust only)
-        if: matrix.language == 'rust'
+        if: matrix.language == 'rust' && steps.scope.outputs.analyze == 'true'
         uses: ./.github/actions/setup-rust-toolchain
 
       - name: Initialize CodeQL
+        if: steps.scope.outputs.analyze == 'true'
         uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           languages: ${{ matrix.language }}
@@ -71,6 +107,7 @@ jobs:
         uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
 
       - name: Perform CodeQL analysis
+        if: steps.scope.outputs.analyze == 'true'
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           category: "/language:${{ matrix.language }}"
