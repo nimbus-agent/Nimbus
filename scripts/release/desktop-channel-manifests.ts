@@ -80,7 +80,7 @@ export function renderCask(version: string, h: DesktopHashes, notarized: boolean
   # The app includes the CLI. Homebrew documents \`conflicts_with formula:\` as not working.
   preflight do
     if File.exist?("#{HOMEBREW_PREFIX}/opt/nimbus")
-      raise Cask::CaskError,
+      raise ::Cask::CaskError,
             "The nimbus formula is installed. Run \`brew uninstall nimbus\` first: the app includes the nimbus CLI."
     end
   end
@@ -140,7 +140,7 @@ Installers:
 ManifestType: installer
 ManifestVersion: ${WINGET_MANIFEST_VERSION}
 `,
-    [`${WINGET_ID}.locale.en-US.yaml`]: `${schema("defaultlocale")}${head}PackageLocale: en-US
+    [`${WINGET_ID}.locale.en-US.yaml`]: `${schema("defaultLocale")}${head}PackageLocale: en-US
 Publisher: Nimbus
 PublisherUrl: https://github.com/nimbus-agent
 PublisherSupportUrl: https://github.com/${REPO}/issues

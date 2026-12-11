@@ -18,8 +18,6 @@ const EXT_1 = {
   id: "nimbus-git",
   version: "1.2.3",
   enabled: 1,
-  installPath: "/extensions/nimbus-git",
-  manifestHash: "abc",
 };
 
 const EXT_2 = {

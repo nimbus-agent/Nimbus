@@ -69,8 +69,12 @@ describe("GatewayConnectionProvider", () => {
     { label: "zero items but meta non-null", indexTotalItems: 0, connectorCount: 0 },
   ])("routes to / when meta is non-null ($label)", async ({ indexTotalItems, connectorCount }) => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems, connectorCount };
-      if (method === "db.getMeta") return "true";
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: indexTotalItems },
+          connectorHealth: Array.from({ length: connectorCount }, () => ({ serviceId: "svc" })),
+        };
+      if (method === "db.getMeta") return { value: "true" };
       throw new Error(`unexpected method ${method}`);
     });
     const { seen, rerender } = await renderAndConnect("/onboarding/welcome");
@@ -80,8 +84,12 @@ describe("GatewayConnectionProvider", () => {
 
   it("routes to /onboarding/welcome on first connected when no data and no meta", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 0, connectorCount: 0 };
-      if (method === "db.getMeta") return null;
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 0 },
+          connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+        };
+      if (method === "db.getMeta") return { value: null };
       throw new Error(`unexpected method ${method}`);
     });
     const { seen, rerender } = await renderAndConnect("/");
@@ -91,8 +99,12 @@ describe("GatewayConnectionProvider", () => {
 
   it("fires runFirstConnect only once when 'connected' arrives twice", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 1, connectorCount: 1 };
-      if (method === "db.getMeta") return "true";
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 1 },
+          connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+        };
+      if (method === "db.getMeta") return { value: "true" };
       throw new Error(`unexpected method ${method}`);
     });
     const { rerender } = await renderAndConnect("/");

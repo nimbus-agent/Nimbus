@@ -26,8 +26,8 @@ function renderPanel() {
 }
 
 const GITHUB = {
-  name: "github",
-  health: "healthy",
+  serviceId: "github",
+  healthState: "healthy",
   intervalMs: 120000,
   depth: "summary",
   enabled: true,
@@ -73,7 +73,7 @@ describe("ConnectorsPanel — row rendering", () => {
       ["svc-paused", "paused", "bg-gray-400"],
       ["svc-unconfigured", "not_configured", "bg-gray-400"],
     ] as const;
-    stubListStatus(health.map(([name, h]) => ({ ...GITHUB, name, health: h })));
+    stubListStatus(health.map(([name, h]) => ({ ...GITHUB, serviceId: name, healthState: h })));
     renderPanel();
     await screen.findByTestId("connector-row-svc-unconfigured");
 
@@ -85,7 +85,7 @@ describe("ConnectorsPanel — row rendering", () => {
   });
 
   it("fills in defaults for a connector that reports no config", async () => {
-    stubListStatus([{ name: "jira", health: "healthy" }]);
+    stubListStatus([{ serviceId: "jira", healthState: "healthy" }]);
     renderPanel();
     await screen.findByTestId("connector-row-jira");
     expect(screen.getByLabelText("jira interval value")).toHaveValue(1);
@@ -108,7 +108,7 @@ describe("ConnectorsPanel — loading and highlighting", () => {
   });
 
   it("rings only the connector named by ?highlight", async () => {
-    stubListStatus([GITHUB, { ...GITHUB, name: "jira" }]);
+    stubListStatus([GITHUB, { ...GITHUB, serviceId: "jira" }]);
     render(
       <MemoryRouter initialEntries={["/settings/connectors?highlight=jira"]}>
         <ConnectorsPanel />

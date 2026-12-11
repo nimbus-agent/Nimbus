@@ -74,7 +74,7 @@ function unmountProvider(): void {
 function stubSnapshot(snapshot: unknown, meta: unknown): void {
   h.callMock.mockImplementation(async (method: string) => {
     if (method === "diag.snapshot") return snapshot;
-    if (method === "db.getMeta") return meta;
+    if (method === "db.getMeta") return { value: meta };
     throw new Error(`unexpected method ${method}`);
   });
 }
@@ -118,19 +118,28 @@ describe("GatewayConnectionProvider — first-connect routing", () => {
   it.each([
     {
       label: "connectors but no onboarding flag",
-      snapshot: { indexTotalItems: 0, connectorCount: 3 },
+      snapshot: {
+        index: { totalItems: 0 },
+        connectorHealth: Array.from({ length: 3 }, () => ({ serviceId: "svc" })),
+      },
       from: "/onboarding/welcome",
       to: "/",
     },
     {
       label: "indexed items but no connectors or flag",
-      snapshot: { indexTotalItems: 4, connectorCount: 0 },
+      snapshot: {
+        index: { totalItems: 4 },
+        connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+      },
       from: "/onboarding/welcome",
       to: "/",
     },
     {
       label: "nothing at all (control)",
-      snapshot: { indexTotalItems: 0, connectorCount: 0 },
+      snapshot: {
+        index: { totalItems: 0 },
+        connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+      },
       from: "/",
       to: "/onboarding/welcome",
     },
@@ -147,7 +156,13 @@ describe("GatewayConnectionProvider — first-connect routing", () => {
 
   it("routes once on success and does not keep probing the gateway", async () => {
     vi.useFakeTimers();
-    stubSnapshot({ indexTotalItems: 9, connectorCount: 1 }, "true");
+    stubSnapshot(
+      {
+        index: { totalItems: 9 },
+        connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+      },
+      "true",
+    );
     // Start on "/": routing there keeps the pathname, so `navigate` keeps its identity and the
     // effect is not re-run. Nothing but the loop's own stop-on-success can end it. (Routing to a
     // different path would cancel the loop anyway and mask a loop that does not stop.)
@@ -214,7 +229,13 @@ describe("GatewayConnectionProvider — first-connect routing", () => {
     });
     expect(calledMethods().filter((m) => m === "diag.snapshot")).toHaveLength(5);
 
-    stubSnapshot({ indexTotalItems: 9, connectorCount: 1 }, "true");
+    stubSnapshot(
+      {
+        index: { totalItems: 9 },
+        connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+      },
+      "true",
+    );
     await connect();
     await act(async () => {
       await vi.runAllTimersAsync();
@@ -237,7 +258,10 @@ describe("GatewayConnectionProvider — cancellation", () => {
 
     unmountProvider();
     await act(async () => {
-      snap.resolve({ indexTotalItems: 0, connectorCount: 0 });
+      snap.resolve({
+        index: { totalItems: 0 },
+        connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+      });
     });
     expect(calledMethods()).toEqual(["diag.snapshot"]);
     expect(seenPaths.at(-1)).toBe("/settings");
@@ -246,7 +270,11 @@ describe("GatewayConnectionProvider — cancellation", () => {
   it("does not navigate when unmounted while db.getMeta is in flight", async () => {
     const meta = deferred<unknown>();
     h.callMock.mockImplementation(async (method: string) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 0, connectorCount: 0 };
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 0 },
+          connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+        };
       if (method === "db.getMeta") return meta.promise;
       throw new Error(`unexpected method ${method}`);
     });
@@ -256,14 +284,20 @@ describe("GatewayConnectionProvider — cancellation", () => {
 
     unmountProvider();
     await act(async () => {
-      meta.resolve(null);
+      meta.resolve({ value: null });
     });
     expect(seenPaths.at(-1)).toBe("/settings");
     expect(seenPaths).not.toContain("/onboarding/welcome");
   });
 
   it("ignores connection-state events delivered after unmount", async () => {
-    stubSnapshot({ indexTotalItems: 1, connectorCount: 1 }, "true");
+    stubSnapshot(
+      {
+        index: { totalItems: 1 },
+        connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+      },
+      "true",
+    );
     renderAt("/");
     await waitFor(() => expect(stateHandler).not.toBeNull());
     act(() => stateHandler?.("connecting"));
