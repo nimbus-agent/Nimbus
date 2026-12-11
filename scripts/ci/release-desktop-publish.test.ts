@@ -119,7 +119,10 @@ describe("release-desktop.yml publish-desktop (Phase 9 slice 4b-1)", () => {
     expect(run).toContain("grep -qF '<!-- nimbus-desktop-experimental -->' notes.md");
     expect(run).toContain('sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md');
     // Slice 7a: the signing paragraph names macOS signed only when both macOS legs notarized.
-    expect(run).toContain("[ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]");
+    // Slice 7c-1: the markers are read once, in the facts step, and the notes use its output.
+    expect(run).toContain('if [ "$NOTARIZED" = yes ]; then');
+    const facts = steps.find((s) => s.name === "Notarized, and the latest release?")?.run ?? "";
+    expect(facts).toContain("[ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]");
     expect(run).toContain("scripts/desktop/desktop-release-notes-signing-macos.md");
     expect(run).toContain("scripts/desktop/desktop-release-notes-signing-none.md");
     expect(run).toContain('$0 == "<signing>"');
@@ -226,21 +229,21 @@ describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)"
   const i = at("gh workflow run publish-linux-repo.yml");
   const step = steps[i];
 
-  test("is the last step, after the read-back and the label", () => {
-    expect(i).toBe(steps.length - 1);
+  test("comes after the read-back and the label, in Actions mode only", () => {
     expect(i).toBeGreaterThan(at("--json assets"));
     expect(i).toBeGreaterThan(at("nimbus-desktop-experimental"));
-    expect(step?.if).toBe("vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'");
+    expect(step?.if).toBe(
+      "steps.facts.outputs.latest == 'true' && vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'",
+    );
   });
 
   test("only for the latest release: an older tag's publish would move apt's headless deb back", () => {
-    const run = step?.run ?? "";
-    expect(run).toContain(
+    const facts = steps.find((s) => s.name === "Notarized, and the latest release?")?.run ?? "";
+    expect(facts).toContain(
       'latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"',
     );
-    const guard = run.indexOf('if [ "$latest" != "$TAG" ]; then');
-    expect(guard).toBeGreaterThan(-1);
-    expect(run.indexOf("exit 0", guard)).toBeLessThan(run.indexOf("gh workflow run"));
+    expect(facts).toContain('if [ "$latest" = "$TAG" ]; then');
+    expect(facts).toContain('echo "latest=true" >> "$GITHUB_OUTPUT"');
   });
 
   test("dispatches the repo publish for this tag from main, with the job's own token", () => {
@@ -255,5 +258,24 @@ describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)"
       readFileSync(join(REPO_ROOT, ".github", "workflows", "publish-linux-repo.yml"), "utf8"),
     ) as { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
     expect(Object.keys(repo.on.workflow_dispatch.inputs)).toEqual(["tag_name"]);
+  });
+});
+
+describe("publish-desktop dispatches the desktop cask and winget package (Phase 9 slice 7c-1)", () => {
+  const step = steps.find((s) => s.name === "Publish the desktop cask and winget package");
+
+  test("is the last step, gated on the latest release only, never on the Linux repo mode", () => {
+    expect(steps.indexOf(step as never)).toBe(steps.length - 1);
+    expect(step?.if).toBe("steps.facts.outputs.latest == 'true'");
+  });
+
+  test("passes the tag and the notarized fact the release notes used", () => {
+    expect(step?.run).toContain("gh workflow run publish-desktop-channels.yml");
+    expect(step?.run).toContain('-f tag_name="$TAG" -f notarized="$NOTARIZED"');
+    expect(step?.env?.["NOTARIZED"]).toBe("${{ steps.facts.outputs.notarized }}");
+    const notes = steps.find(
+      (s) => s.name === "Label the desktop app experimental in the release notes",
+    );
+    expect(notes?.env?.["NOTARIZED"]).toBe("${{ steps.facts.outputs.notarized }}");
   });
 });

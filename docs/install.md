@@ -50,6 +50,24 @@ the first launch) is published with each release as `nimbus-desktop-windows-x64-
 installing it over a headless install does. Once it is installed, `nimbus desktop` opens it from a
 terminal.
 
+The desktop app is also in two package managers, stable releases only:
+
+| Platform | Command |
+| --- | --- |
+| macOS (Homebrew cask) | `brew install --cask nimbus-agent/tap/nimbus-desktop` |
+| Windows (winget) | `winget install NimbusAgent.NimbusDesktop` |
+
+- **Homebrew:** the cask refuses to install while the `nimbus` formula is installed, because the app
+  includes the CLI. Run `brew uninstall nimbus` first. The app updates itself in `/Applications`;
+  `brew upgrade` moves the cask only with `--greedy`. Uninstalling the cask removes
+  `~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` only where they point into `Nimbus.app`,
+  and never your data. While the app is not notarized, the cask prints the Gatekeeper step.
+- **winget:** each release's manifests go to `microsoft/winget-pkgs` as a pull request, so a version
+  is installable once Microsoft's moderators merge it, and the first one not before. The setup exe
+  is unsigned, like the headless MSI, so the same SmartScreen warning applies. Installing it over a
+  headless install is the upgrade described under
+  [Windows: moving to the desktop app](#windows-moving-to-the-desktop-app).
+
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
 RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop
 package: `sudo dnf remove nimbus` / `sudo apt remove nimbus`).
