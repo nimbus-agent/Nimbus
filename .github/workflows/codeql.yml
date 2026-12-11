@@ -76,13 +76,20 @@ jobs:
             exit 0
           fi
           # Diffing two trees needs only the two commits, so a depth-1 fetch of the base suffices.
+          # `--no-renames`: a rename OUT of the crate lists both the deleted and the added path
+          # (by default only the new name is printed, and the Rust side would go unseen). `-z`:
+          # pathnames verbatim, never C-quoted (a quoted name would match none of the patterns
+          # below); the NULs become newlines for `grep`. `pipefail` keeps a failed diff a failure.
           if ! git fetch --quiet --no-tags --depth=1 origin "$BASE_SHA" \
-            || ! changed="$(git diff --name-only "$BASE_SHA" HEAD)"; then
+            || ! changed="$(git diff --name-only --no-renames -z "$BASE_SHA" HEAD | tr '\0' '\n')"; then
             echo "::warning::could not diff against the base; running the Rust analysis"
             echo "analyze=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          rust_re='^(packages/ui/src-tauri/|\.github/codeql/|\.github/workflows/codeql\.yml$|\.github/actions/setup-rust-toolchain/)|\.rs$|(^|/)Cargo\.(toml|lock)$'
+          # Every input of the Rust analysis: the crate, any Rust or Cargo file, the root
+          # `rust-toolchain.toml` (the setup action's toolchain source), the setup action itself,
+          # the CodeQL config and this workflow.
+          rust_re='^(packages/ui/src-tauri/|\.github/codeql/|\.github/workflows/codeql\.yml$|\.github/actions/setup-rust-toolchain/|rust-toolchain(\.toml)?$)|\.rs$|(^|/)Cargo\.(toml|lock)$'
           if grep -qE "$rust_re" <<<"$changed"; then
             echo "analyze=true" >> "$GITHUB_OUTPUT"
           else
