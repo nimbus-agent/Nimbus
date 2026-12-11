@@ -364,8 +364,8 @@ async fn the_read_loop_ending_ends_the_connection_without_a_drop_request() {
     assert!(ended.is_ok());
 }
 
-#[tokio::test]
-async fn the_connection_state_is_the_last_one_announced() {
+#[test]
+fn the_connection_state_is_the_last_one_announced() {
     let state = BridgeState::new();
     assert_eq!(state.connection_state(), "connecting");
     for s in ["connected", "disconnected", "connecting", "connected"] {

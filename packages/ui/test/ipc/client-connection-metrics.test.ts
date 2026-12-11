@@ -66,10 +66,23 @@ describe("onConnectionState", () => {
     invokeMock.mockImplementationOnce(() => new Promise((r) => (answer = r)));
     const handler = vi.fn();
     const stop = await createIpcClient().onConnectionState(handler);
+    await vi.waitFor(() => expect(invokeMock).toHaveBeenCalledWith("gateway_connection_state"));
     stop();
     answer("connected");
     await flush();
     expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not ask the bridge when an event already came", async () => {
+    listenMock.mockImplementationOnce(async (_event, h) => {
+      h({ payload: "disconnected" });
+      return () => {};
+    });
+    const handler = vi.fn();
+    await createIpcClient().onConnectionState(handler);
+    await flush();
+    expect(invokeMock).not.toHaveBeenCalled();
+    expect(handler.mock.calls).toEqual([["disconnected"]]);
   });
 
   it("lets an event that arrived first win over the bridge's answer", async () => {

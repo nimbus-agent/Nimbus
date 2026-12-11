@@ -22,7 +22,8 @@ export async function listenConnectionState(
     handler(evt.payload);
   });
   Promise.resolve()
-    .then(() => invoke<unknown>("gateway_connection_state"))
+    // Skip the round trip when an event or the caller's stop came first.
+    .then(() => (heard || stopped ? null : invoke<unknown>("gateway_connection_state")))
     .then(
       (now) => {
         if (!heard && !stopped && BRIDGE_STATES.includes(now)) handler(now as ConnectionState);
