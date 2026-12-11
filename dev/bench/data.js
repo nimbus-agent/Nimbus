@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796975318459,
+  "lastUpdate": 1796980268383,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "5b5906d59bb77870bf65b97b6f113cb64e896683",
-          "message": "fix(index): pausing or resuming without a scheduler records the health transition (#1728)\n\n## What changes\n\nFollow-up parked in #1713 (PR 6 final review, N4).\n\nWhen the gateway runs without a `SyncScheduler`, pausing and resuming a\nconnector go through `LocalIndex.pauseConnectorSync` /\n`resumeConnectorSync`. Those set the paused flag but recorded no health\ntransition, unlike `SyncScheduler.pause` / `resume`. Two effects:\n\n- **Wrong error shown while paused.** Status prefers the health row's\nerror, so a stale `health.last_error` (say, an old persistent error) was\nreported instead of the scheduler row's current one, and the health\nstate never read \"paused\".\n- **Blocked scheduler after resume.** Health stayed whatever it was, so\nonce a pause did record health \"paused\", a later resume had to record\n\"resumed\", or a scheduler would skip the connector\n(`SKIP_HEALTH_STATES`).\n\nBoth methods now record the same transitions as the scheduler path\n(`paused` / `resumed`, history reasons \"connector paused\" / \"connector\nresumed\").\n\n## Verification\n\n- New `local-index.test.ts` cases, red-first:\n  - pause records the paused transition;\n- a no-scheduler pause reports the scheduler row's error, not a stale\nhealth error;\n  - resume leaves health \"healthy\" with no error;\n- parity: the same seed paused through `SyncScheduler.pause` and through\n`LocalIndex` reports the same `lastError` and `healthState`.\n- `bun test src/index src/ipc src/sync src/security-invariants.test.ts`\n(gateway): 4431 pass, 0 fail. `bun run preflight:fast` passed.\n- Review: approved, 0 Critical / 0 Important. The resume test was\ntightened from \"not paused\" to \"healthy\" in the second commit.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T08:07:35Z",
-          "tree_id": "598ca4b30866f8bc100b97d2c6cb21e15247444c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/5b5906d59bb77870bf65b97b6f113cb64e896683"
-        },
-        "date": 1792743330446,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 205.2525660999974,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 205.5594596999963,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 171.45318620000324,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "9ef89761f676dcdb06d154d103e9864478d7847f",
+          "message": "refactor(sonar): remove 41 NOSONAR markers that code can clear (#2381)\n\nPart of a SonarCloud cleanup batch (sonar-s3776 #2380, sonar-other,\nsonar-nosonar, sonar-coverage). The shared hot docs (CHANGELOG top,\nCLAUDE.md/GEMINI.md status, docs/README.md) land in the LAST PR of the\nbatch.\n\nReviewed all 342 existing NOSONAR markers. 41 are removed by fixing the\ncode, 301 are kept because their recorded reason still holds, and none\nare added.\n\n| Rule | Before | Removed | Kept |\n|---|---|---|---|\n| S9382 | 260 | 6 | 254 |\n| S4325 | 32 | 29 | 3 |\n| S1874 | 39 | 0 | 39 |\n| S7780 | 3 | 3 | 0 |\n| bare | 3 | 2 | 1 |\n| S6324 | 1 | 1 | 0 |\n| others (S7784 x2, S5443, shelldre:S7682) | 4 | 0 | 4 |\n\n**What was removed and how:**\n- S4325: 29 casts typed away (typed fixtures, helpers, the real\n`Database` import, `Reflect.get`, a throwing null check). Each was\nconfirmed against tsc 7.\n- S6324: the ANSI patterns are built from code points, which also drops\na `biome-ignore`.\n- S7780: `mdSafe` escapes backslash and pipe in one pass; all 59\nfleet-digest tests pass.\n- S9382:\n- The Flexera and Snowflake credential snapshot reads run together. They\nare read-only, three fixed keys; the writes and rollback stay serial.\n- Four markers sat above the flagged line, where Sonar ignores them, so\nthey are now plain comments. The registry-action dist header hash is\nrebuilt for that.\n\n**Kept:**\n- S1874: the SDK 3.0.0 JWS signing is a different contract, not\ninterchangeable with the current one, so migrating means re-signing\nevery installed extension (I16/I40). The comments that said it had not\nshipped are corrected.\n- The 254 S9382 reasons were re-read against the current code; all still\nhold.\n\n`docs/structure-audit/sonarqube-rule-tuning.md`: retired rows are\nremoved, the stale S9382 count is corrected (139 → 254), and a\n2026-12-11 review section is added.\n\n**Verified:**\n- `tsc` passes for gateway, cli, ui, registry-format, scripts and the\nregistry action.\n- `bun test` on the touched paths: 857 pass / 0 fail. UI vitest: 239\npass.\n- `preflight:fast`, `audit:status-drift`, `audit:doc-refs`,\n`audit:file-size` and `audit:action-dist` all pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T11:03:21+02:00",
+          "tree_id": "b227617d67bd26452834eccefee3e1885b1ce4be",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/9ef89761f676dcdb06d154d103e9864478d7847f"
+        },
+        "date": 1796980263414,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 196.1037503000003,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 196.7566545000027,
             "unit": "ms"
           }
         ]
