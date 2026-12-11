@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ConnectionState } from "./types";
 
-const BRIDGE_STATES: readonly unknown[] = ["connecting", "connected", "disconnected"];
+const BRIDGE_STATES: ReadonlySet<unknown> = new Set(["connecting", "connected", "disconnected"]);
 
 /**
  * Follow the bridge's connection state. `gateway://connection-state` fires only on a change, so
@@ -26,7 +26,7 @@ export async function listenConnectionState(
     .then(() => (heard || stopped ? null : invoke<unknown>("gateway_connection_state")))
     .then(
       (now) => {
-        if (!heard && !stopped && BRIDGE_STATES.includes(now)) handler(now as ConnectionState);
+        if (!heard && !stopped && BRIDGE_STATES.has(now)) handler(now as ConnectionState);
       },
       // An older bridge without the command: the next change still arrives as an event.
       () => undefined,

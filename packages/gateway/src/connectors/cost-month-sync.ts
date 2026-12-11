@@ -133,7 +133,7 @@ export async function runCostAccounts(
       own(synced, account) === undefined,
       own(prev.pending, account) ?? [],
     );
-    const run = await fetchAccountMonths(account, months, fetchMonth);
+    const run = await fetchAccountMonths(account, months, fetchMonth); // NOSONAR S9382: one account at a time through the vendor's rate limiter
     lines += run.lines;
     bytes += run.bytes;
     if (run.unfinished.length > 0) pending[account] = run.unfinished;

@@ -30,7 +30,7 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
   Who must act: nobody.
   Stated bound: the command is not an IPC method and reaches no gateway method, so `ALLOWED_METHODS` (I7) is unchanged.
 - **2026-12-11: SonarCloud cleanup batch (#2380 complexity, #2381 suppression review, #2382 coverage, #2383 remaining findings; no schema change, no IPC change).**
-  What changed: the batch addresses the open SonarCloud findings in code, and 12 loops the owner approved carry a suppression with its reason (see Stated bounds). Whether the board shows them closed depends on SonarCloud's next analysis of `main` after the batch merges.
+  What changed: the batch addresses the open SonarCloud findings in code, and 13 loops the owner approved carry a suppression with its reason (see Stated bounds). Whether the board shows them closed depends on SonarCloud's next analysis of `main` after the batch merges.
   - #2380 splits all 48 S3776 functions into named phase steps. Security-gate check order stays visible at each call site, and the I41/I57 source-order pins assert the same order over the new step names.
   - #2381 reviews the 342 inline NOSONAR markers and removes 41 by fixing the code (29 S4325 casts typed away, S6324, S7780, six S9382). The other 301 keep their recorded reasons (`docs/structure-audit/sonarqube-rule-tuning.md` § 2026-12-11 review).
   - #2382 retires 18 coverage-floor exclusions, with new tests for the Azure Blob export client, the Climatiq sync, the Kubernetes manifest pre-scan and the bench helpers.
@@ -40,8 +40,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
     - Test assertions use precise matchers.
     - `nimbus extension keygen|sign` resolve the default key path from an injected home directory, so the default-path test never writes a real profile.
   - A follow-up PR clears six of the seven findings SonarCloud reported on `main` after the batch. Among them, the AWS Cost Explorer page reader takes the reply rather than an `ok` flag (S2301). A test now pins that a later page the CLI cannot run fails only its month.
+  - The desktop app's `BRIDGE_STATES` (from #2384, merged during the batch) is a `Set` checked with `has` (S7776).
   Who must act: nobody.
-  Stated bounds: 12 `typescript:S9382` loops that are serial by design (perf benchmark samples, stdin and polling test helpers, the repo-file-fetch token budget, connector-sync-state, the aws-cli retry, the Flagsmith rate limiter) carry an owner-approved `// NOSONAR S9382` marker, each with its reason, recorded in `docs/structure-audit/sonarqube-rule-tuning.md` § Added 2026-12-11.
+  Stated bounds: 13 `typescript:S9382` loops that are serial by design (perf benchmark samples, stdin and polling test helpers, the repo-file-fetch token budget, connector-sync-state, the aws-cli retry, the Flagsmith rate limiter, the cost-month-sync account loop) carry an owner-approved `// NOSONAR S9382` marker, each with its reason, recorded in `docs/structure-audit/sonarqube-rule-tuning.md` § Added 2026-12-11.
 
 - **2026-12-11: Phase 9, Desktop Distribution, slice 7c-1: the desktop app in the Homebrew cask and in winget (no schema change, no IPC change, no app change).**
   What changed: `release-desktop.yml`'s `publish-desktop` now computes two facts once: whether both macOS legs notarized, and whether the tag is the latest release. The release notes and both dispatches read them. For the latest release it dispatches the new `publish-desktop-channels.yml`, as well as the apt/dnf republish it already dispatched. That workflow verifies `SHA256SUMS-desktop` against the committed release key (`scripts/release/verify-sums-gpg.sh`: a good signature, a zero exit and the pinned primary fingerprint, so an expired or revoked key fails), then generates `Casks/nimbus-desktop.rb` and the three winget 1.9.0 manifests for `NimbusAgent.NimbusDesktop` (`scripts/release/desktop-channel-manifests.ts`).

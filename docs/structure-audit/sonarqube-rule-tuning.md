@@ -268,7 +268,7 @@ spawn-timing loop of three perf surfaces (`bench-cli-overhead-cold`, `bench-cli-
 syncables' straight-line `_list` drains into the one loop in `createWarehouseListSyncable`, which
 needed one new marker, because each drain spawns the connector or opens a team session through the
 I19 gate. That gives 141 − 6 + 2 + 1 = 138. The #1600 headline loop adds one more, for **139**,
-all `typescript:S9382`. **The tree has moved on since that sweep: 254 markers on 2026-12-11, plus the 12 the owner approved that day** (see § 2026-12-11 below; the Phase 7 cost
+all `typescript:S9382`. **The tree has moved on since that sweep: 254 markers on 2026-12-11, plus the 13 the owner approved that day** (see § 2026-12-11 below; the Phase 7 cost
 connectors, the extension and registry work and the registry action added the rest, each with its reason on
 the line, and the rows below are only the sweep's own 139). `git grep -h "NOSONAR S9382" -- '*.ts' '*.tsx' | wc -l`
 counts them, and keeps counting them after this work merges, since it reads the tree rather than a diff. Each
@@ -606,7 +606,7 @@ removed and 301 kept; no marker and no `sonar.issue.ignore.*` entry was added (t
 - **`S5443` kept** in `platform/paths.test.ts`: the literal `/tmp/nimbus-<euid>` is the production fallback the test pins.
 - **`S1874` kept**, see the signing section above.
 
-### Added 2026-12-11, owner-approved (12 `typescript:S9382`)
+### Added 2026-12-11, owner-approved (13 `typescript:S9382`)
 
 The SonarCloud cleanup batch could not clear these without changing behaviour, and the owner approved a
 marker for each on 2026-12-11. Each is a loop that is serial by design; the reason sits on the flagged line.
@@ -625,6 +625,7 @@ marker for each on 2026-12-11. Each is a loop that is serial by design; the reas
 | `gateway/src/sync/connector-sync-state.ts` `reconcileStickyConnectorErrors` | one `isConfigured` check at a time; each may read the Vault |
 | `gateway/src/connectors/_lib/aws-cli.ts` `removeTempDir` | a retry: each attempt waits for the pause after the previous one |
 | `gateway/src/connectors/flagsmith-sync.ts` `readChanges` | one environment at a time through the shared Flagsmith rate limiter (lands with #2380) |
+| `gateway/src/connectors/cost-month-sync.ts` `runCostAccounts` | one account at a time through the vendor's rate limiter. #2380 moved the month loop and its marker into `fetchAccountMonths`, so the account loop became a new flagged site (approved separately the same day) |
 
 `connectors/split-sync.ts`'s existing marker sat on the line above the flagged `await`, where Sonar ignores it;
 PR #2383 moved the statement onto one line so the same marker now applies.
