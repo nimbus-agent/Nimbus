@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796987015533,
+  "lastUpdate": 1796989629245,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4fb51b978c29008da68543fcec66e90c610062ea",
-          "message": "fix(index): rebody forces a full run, and --since survives a run already in flight (#1739)\n\n`nimbus index rebody` clears a connector's cursor and forces a run so\nthe connector re-walks its history. Two races with a run that is\n**already in flight** when rebody starts made that re-walk quietly\nwrong:\n\n1. **The re-walk could resume incrementally.** The in-flight run\nfinishes after rebody's `clearSchedulerCursor` and writes its own cursor\nback; the plain `forceSync` queued behind it then resumed from that\ncursor. Rebody now asks for `forceSync(service, { full: true })`, which\nclears the cursor as the forced run *starts* (the existing `full`\nmechanism), so nothing written in between can leak in.\n2. **`--since` could be eaten.** `setHistoryFloor` arms a one-shot\nfloor, and a successful run deleted it. The in-flight run never *read*\nthat floor (it started before it was armed), but its success still\ndeleted it, so the forced run cold-started from the connector's own\n30-day floor. Floors are now token objects; a run consumes only the\nfloor it read (compared by identity), so one armed mid-run survives to\nthe forced run.\n\n## Tests\n- `index-rebody-rpc.test.ts`: rebody passes `{ full: true }`; plus an\nend-to-end case against a **real** `SyncScheduler` with a run held in\nflight, asserting the forced run sees `cursor = null` and the `--since`\nfloor.\n- `scheduler.coverage.test.ts`: a floor armed during an in-flight run\nsurvives it and reaches the forced run.\n- Red-proven: reverting the one-line rebody change fails 3 tests;\nreverting the scheduler's consume-by-identity fails 2.\n- `bun run preflight:fast` passes.\n\nNo migration, no invariant, no IPC change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Rebuilding a service’s data now performs a full sync, rather than\nrelying on the previous sync position.\n* History limits are applied to the appropriate sync when a new sync\nrequest arrives while another is running. The in-progress sync no longer\nconsumes a history limit intended for the follow-up run.\n* Follow-up syncs continue from the beginning when required, helping\nensure the requested history is included.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T11:03:51Z",
-          "tree_id": "b5500481cf8a9bbd3bca8c461ccfa2891e33859b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4fb51b978c29008da68543fcec66e90c610062ea"
-        },
-        "date": 1792754056220,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 264.8499143999976,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.66979734999916,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 269.9467067499998,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "05950479040a2f81be7e4175cf53f973de37d9f9",
+          "message": "refactor: clear six SonarCloud findings left on main after the cleanup batch (#2385)\n\nFollow-up to the SonarCloud cleanup batch (#2380–#2383). After the batch\nmerged, SonarCloud's analysis of `main` (913dd4a15) reported 7 open\nissues (195 before the batch). This PR clears six of them without\nchanging behaviour:\n\n- **S2301** (`connectors/aws-cost-explorer.ts`): `unreadablePage(page,\nok, month)` selected its result with a boolean. It is replaced by\n`pageReply(res, page, month)`, which takes the reply and returns either\nthe parsed page or the result the month read stops with. This also\nlowers `readCeMonth`'s complexity. New unit tests\n(`aws-cost-explorer.test.ts`) pin each exit:\n  - a first page the CLI cannot run is the account-wide read gap;\n- a later page fails only its month (a mutation that makes every failure\nthe read gap fails this test);\n  - an unparseable page fails its month.\n- **S6582 x2**: optional chains in `incident/remediation-guards.ts` and\n`finops/aws-ce-lines.ts`, with the same truth table.\n- **S6353**: `gcp-billing-query.ts`'s column pattern uses `\\w`. This is\nthe same set: no `u` or `i` flag, and the pattern is not serialized\nanywhere.\n- **S7763**: `githubBillingMonths` is re-exported with `export … from`.\n- **S2310**: `parseOncallNowArgs` advances its index in a `while` loop,\nnot by assigning a `for` counter.\n\n**Not changed (needs an owner decision):**\n- **S9382** in `connectors/cost-month-sync.ts`, the `for (const account\nof accounts)` loop. #2380 moved the per-month loop, with its existing\n`// NOSONAR S9382: one request at a time through the vendor's rate\nlimiter`, into `fetchAccountMonths`. The account loop now awaits that\nhelper, and Sonar flags the new site.\n- The accounts share the same rate limiter, so running them concurrently\nwould change behaviour. Inlining the helper again would bring back the\nS3776 that #2380 cleared.\n- A marker here would be a new suppression site, so it waits for the\nowner's approval.\n\n**Docs:** one line in the batch's `docs/CHANGELOG.md` entry. No phase,\ninvariant, schema, IPC or CLI-surface change.\n\n**Verified:** `preflight:fast` passed; gateway and CLI `tsc` clean; the\ntouched suites pass (126 plus the 3 new tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T11:39:49Z",
+          "tree_id": "25da3066a23cc6d3c5602427cfbb444e6e3f60fe",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/05950479040a2f81be7e4175cf53f973de37d9f9"
+        },
+        "date": 1796989625225,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.12816384999806,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 193.7348281500017,
             "unit": "ms"
           }
         ]
