@@ -32,7 +32,13 @@ export type StopDeps = {
   readonly kill: (pid: number, signal: NodeJS.Signals) => void;
   readonly removeStateFile: () => Promise<void>;
   readonly platform: NodeJS.Platform;
+  readonly sleep: (ms: number) => Promise<void>;
+  /** How long to wait for the signalled gateway to exit before reporting it still running. */
+  readonly exitWaitMs: number;
 };
+
+const EXIT_POLL_MS = 100;
+const EXIT_WAIT_MS = 10_000;
 
 /**
  * What the recorded pid turned out to be. Only `"gateway"` is ever signalled; a failed lookup is
@@ -78,6 +84,8 @@ export async function identifyRecordedGateway(pid: number): Promise<StopTarget> 
     kill: () => undefined,
     removeStateFile: async () => undefined,
     platform: process.platform,
+    sleep: Bun.sleep,
+    exitWaitMs: EXIT_WAIT_MS,
   });
 }
 
@@ -92,6 +100,8 @@ export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>):
       await unlink(gatewayStatePath(paths));
     },
     platform: process.platform,
+    sleep: Bun.sleep,
+    exitWaitMs: EXIT_WAIT_MS,
     ...partialDeps,
   };
   const state = await readGatewayState(paths);
@@ -145,7 +155,28 @@ export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>):
     /* process may already be gone */
   }
 
-  await removeState();
+  // The signal only starts the exit (on Windows it is an asynchronous TerminateProcess). The
+  // desktop app and its installer treat a finished stop as a gateway that is gone, and replace its
+  // files next, so wait for the pid to stop being a gateway before saying so.
+  if (await waitForGatewayExit(decision.pid, deps)) {
+    await removeState();
+    s.stop("Gateway stopped");
+    return;
+  }
+  s.stop(
+    `Stop signal sent, but gateway pid ${pid} is still running after ${String(Math.round(deps.exitWaitMs / 1000))} s; the gateway state file was kept.`,
+  );
+  process.exitCode = 1;
+}
 
-  s.stop("Stop signal sent");
+/** True once `pid` is dead or no longer a gateway (reused), polled until `exitWaitMs`. */
+async function waitForGatewayExit(pid: number, deps: StopDeps): Promise<boolean> {
+  const rounds = Math.max(1, Math.ceil(deps.exitWaitMs / EXIT_POLL_MS));
+  for (let i = 0; i < rounds; i++) {
+    const target = await identifyStopTarget(pid, deps);
+    if (target.kind === "dead" || target.kind === "foreign") return true;
+    await deps.sleep(EXIT_POLL_MS);
+  }
+  const last = await identifyStopTarget(pid, deps);
+  return last.kind === "dead" || last.kind === "foreign";
 }
