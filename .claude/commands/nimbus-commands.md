@@ -236,8 +236,20 @@ Optional: set `NIMBUS_EMBEDDING_MODEL_DIR` (or pass `--embedding-model-dir`) to 
 
 - macOS `.pkg` — `scripts/package-macos-installer.sh`; Windows `.msi` — `scripts/package-windows-installer.ps1`.
 - Package-manager manifests are generated from `scripts/release/`: `package-manager-manifests.ts` (Homebrew formula + Scoop manifest), `winget-manifest.ts` (`NimbusAgent.Nimbus`), `linux-repo-config.ts` + `rpm-spec.ts` (hosted GPG-signed apt/yum repo at `nimbus-agent.github.io/linux-repo`).
-- Signing helpers: `scripts/sign/sign-{macos.sh,windows.ps1}`, `scripts/sign-linux-gpg.sh`, `scripts/sign-ed25519.ts` (updater manifest).
+- Signing helpers: `scripts/sign/sign-{macos.sh,windows.ps1}`, `scripts/sign-linux-gpg.sh`, `scripts/sign-ed25519.ts` (updater manifest). macOS Developer ID (Phase 9 slice 7a): `scripts/sign/sign-macos-bun.sh` (CLI + gateway, Bun JIT entitlements), `sign-macos-app.sh` / `sign-macos-desktop.sh` (the desktop app, inside-out, notarized); all inert without the seven `APPLE_*` secrets in the `release` environment. `sign-windows.ps1` stays a no-op (Windows signing deferred, owner 2026-12-11).
 - End-user install matrix (brew/scoop/winget/apt/yum + native installers + verification) is documented in **[`docs/install.md`](../../docs/install.md)** — the canonical source; keep it in sync when a channel changes.
+
+## Desktop app (Phase 9)
+
+```bash
+bun run desktop:stage                  # stage the compiled gateway, CLI and sidecars into packages/ui/src-tauri/binaries/
+bun run desktop:stage -- --dev         # build host binaries first (local dev)
+bun run desktop:stage -- --verify      # check the staged layout (the PR-time `pr-quality-desktop-stage` job)
+```
+
+- CI builds and publishes it, never a local script: `release-desktop.yml` (four targets after each Release; `publish-desktop` attaches `nimbus-desktop-*`, `SHA256SUMS-desktop` and `desktop-latest.json` for stable tags), `publish-desktop-channels.yml` (Homebrew cask + winget, latest release only), `publish-linux-repo.yml` (desktop deb/rpm into apt/dnf), the `desktop-{windows,macos,linux}-upgrade-smoke.yml` smokes, and the dispatch-only `desktop-macos-signing-check.yml`.
+- To publish an existing tag's desktop files: dispatch `release-desktop` with `tag_name: vX.Y.Z`.
+- Owner's manual pass: [`docs/release/manual-smoke-desktop.md`](../../docs/release/manual-smoke-desktop.md).
 
 ## CLI subcommands (reference)
 
@@ -294,6 +306,11 @@ nimbus bench --all --reference        # interactive protocol confirmation requir
 # Auto-update
 nimbus update --check                  # exit 1 if newer available
 nimbus update [--yes]                  # install.sh/install.ps1 install: verify the release script (Ed25519 SHA256SUMS.sig), run it; other copies: refused
+                                       # desktop install: prints the channel hint and asks the app to check now (updater.requestDesktopCheck)
+nimbus desktop                         # start the installed desktop app (Phase 9 slice 5c-1); exit 1 + download page if none
+
+# Desktop perf surfaces (need a built app; otherwise skipped as stubs)
+NIMBUS_BENCH_DESKTOP_APP=<app executable> nimbus bench --surface S3|S5 --gha
 
 # LAN remote access
 nimbus lan [status]                    # default; enabled / pairing-open / listen addr

@@ -385,10 +385,10 @@ OAuth services — Google Drive, Gmail, Slack, … — use `nimbus connector aut
                                                           │
                               your question ─▶ engine ─▶ HITL consent gate ─▶ action
                                                           │
-                        CLI · VS Code · web clipper · Slack/Teams bot · (desktop, coming)
+                CLI · desktop app (experimental) · VS Code · web clipper · Slack/Teams bot
 ```
 
-A headless **Bun Gateway** maintains the private index and runs the agent; clients talk to it only over local JSON-RPC IPC. Credentials live in the OS keystore (DPAPI / Keychain / libsecret) — never in logs, config, or IPC. Full design: [`architecture.md`](./architecture.md).
+A headless **Bun Gateway** maintains the private index and runs the agent; clients talk to it only over local JSON-RPC IPC. Credentials live in the OS keystore (DPAPI / Keychain / libsecret) — never in logs or config, and over IPC only on a local connection that has proven it can read the gateway's key file (invariant I62). Full design: [`architecture.md`](./architecture.md).
 
 ---
 
@@ -411,7 +411,7 @@ See the [roadmap](./roadmap.md) for depth and remaining gaps per connector.
 
 ## Where the Project Is
 
-Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so is Phase 8 (2026-12-02); Phase 7 is open.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
+Nimbus uses phases, not calendar dates. A phase completes when its acceptance criteria pass, or when an owner ruling records a criterion as superseded or a stated bound (the roadmap row says which). **Phases 1–6 are ✅ complete, and so are Phase 8 (2026-12-02) and Phase 8.5 (2026-12-06); Phase 7 is open, and Phase 9 is being built.** Since 2026-11-26 the phase number is the build order (the earlier spine slots S1 to S4 are shipped records, and slot S5 was removed); the planned rows below are in the order they are built. The planned phases were reordered and renumbered on 2026-11-30: Desktop Distribution moved up to 9 and Compliance Receipts to 11, and Phase 8 was trimmed to what one engineer uses ([`roadmap.md` § Build order](./roadmap.md#build-order)).
 
 | Phase | Theme | Status |
 |---|---|---|
@@ -428,8 +428,8 @@ Nimbus uses phases, not calendar dates. A phase completes when its acceptance cr
 | S4 | Autonomous Agent — connector write-enablement (Phase 9.7), standing approvals, scheduled workflows, the morning briefing and the incident engine (Phase 10), the On-Call Copilot (Phase 17) and the agent door (Phase 28) | ✅ Complete (2026-11-26) |
 | 7 | The Cost Pack — spend joined to the deploy, the pull request and the owner | In progress (every cost slice shipped; the owner's launch of the agent-door copy and GCP's FOCUS export, still in preview, are open) |
 | 8 | Engineering Excellence — service catalog and ownership, feature flags, the excellence brief, two HTTP routes for the browser extension | ✅ Complete (2026-12-02) |
-| 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind, smaller reads for the editor | In progress (every gateway slice shipped 2026-12-03 to 2026-12-06; refusing undeclared audit reads waits on the client release, and the audit-derived routes on an owner ruling) |
-| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; signed installers + auto-update) | In progress |
+| 8.5 | Contextual Surfaces — item lookup and fetch over IPC, the reviews you receive, an `editor` connection kind, smaller reads for the editor | ✅ Complete (2026-12-06) |
+| 9 | Desktop Distribution (the Tauri desktop app in each `vX.Y.Z` release, bundling the gateway and CLI; signed installers + auto-update) | In progress — the desktop app ships in each release since v12.5.0, unsigned and labelled experimental, with self-update, rollback, the apt/dnf repositories, a Homebrew cask and winget (and a Nix flake for the headless build); open: the smoke pass on real machines, macOS notarization (built, waits on the Apple enrollment) and Windows signing (deferred) |
 | 11 | Compliance Receipts — the evidence bundle that gets Nimbus approved at work | Planned |
 | 12 | Security Engineering | Planned |
 | 13 | AI Engineering Loop | Planned |
