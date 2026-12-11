@@ -290,7 +290,7 @@ async function readChanges(
   let bytes = listed.bytes;
   let statesComplete = listed.complete && listed.envs.length > 0;
   for (const env of listed.envs) {
-    const read = await readEnvironmentStates(ctx, creds, env, sink); // NOSONAR S9382: one environment at a time through the shared Flagsmith rate limiter; capped
+    const read = await readEnvironmentStates(ctx, creds, env, sink);
     bytes += read.bytes;
     statesComplete &&= read.complete;
   }
