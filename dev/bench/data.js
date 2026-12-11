@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796970182851,
+  "lastUpdate": 1796973097639,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "72a67fb6c2eec81b97d31280ece6c2aa2645fc6c",
-          "message": "feat(fleet): fleet config changes apply without a restart (#1724)\n\n## Summary\n\nA change to the effective fleet config now reaches a running gateway\nwithin about 5 seconds, with no restart. That covers `[fleet]` and\n`[[fleet.job]]`, from a pack layer or from the owner's own `nimbus.toml`\nor profile file.\n\n- **`FleetSupervisor`** (`fleet/fleet-supervisor.ts`) is always wired,\neven when the fleet is off at boot. It owns the current `{scheduler,\nconfig, jobs}`.\n  - Every 5 s it checks the layered config's snapshot version.\n  - When the version moved, it reloads the fleet section.\n- Only when the loaded result differs does it retire the old scheduler\nand build a new one. An unrelated edit, such as one to `[decisions]`,\ndoes not restart the fleet.\n- An edit that lands while the old scheduler drains is caught up before\nthe build.\n  - A stop during a swap builds nothing.\n  - `check()` never rejects.\n- **`FleetScheduler.retire()`** stops the timer and waits for any\nin-flight run. After that, the scheduler refuses new runs with\n`FleetReloadingError`. Two scheduler generations never run at once.\n- **`fleet.*` IPC** reads the live fleet. `fleet.status`, `fleet.list`\nand `fleet.digest` each read it once per call. `fleet.runNow` first\nbrings the fleet up to date, so `nimbus fleet run <job>` right after\nadding the job finds it.\n- **Boot behaviour is unchanged:**\n  - the prune runs once\n  - a `[fleet]` error is logged once and names the files\n  - the fleet is off on error\n  - boot never fails because of the fleet\n- **I38:** each scheduler generation gets its own `FleetRemoteBudget`,\nshared by that scheduler and its invoker. The invariant text in\nCLAUDE.md, GEMINI.md and SECURITY-INVARIANTS.md now says so.\n- **Removed:** `PlatformServices.fleetScheduler`, which had no reader\nand would go stale after a reload.\n\n**The consequence, as the design states it:** reload reacts to the\n*effective* fleet section, whatever layer changed it. So an owner's own\n`[fleet]` edits, including owner-only keys such as `allow_remote`, now\ntake effect without a restart too.\n\n## Not in this PR\n\n- No IPC event, file watcher or `config.reload` method. No new IPC\nmethod, invariant, HITL type, egress class or migration.\n- No `enabled = false` job stub and no per-job error isolation (next\nPR). No `[agents] visible` (the PR after).\n- A policy change on its own does not reload the fleet. A new org\nretention floor reaches the fleet at the next config change or restart,\nas before. The `agent_fleet` lockoff is still read live.\n\n## Verification\n\n- An integration test drives a real layered reader, pack store and\nsupervisor:\n- a pack that enables the fleet and adds a job runs that job without a\nrestart\n  - removing the pack stops the fleet\n  - job state survives a reload\n  - the owner's files are byte-identical\n- Unit tests cover:\n- retire (in-flight wait, idempotence, retire in the same turn as a run)\n- the supervisor (swap ordering, catch-up, concurrent checks, stop\nduring a swap, throwing build or load)\n  - the reload timer itself, driven with no manual `check()`\n  - `runNow` finding a just-added job through the real dispatcher\n- Red-proofs: each new guard was reverted to show its test fails.\n- `bun run preflight` (Windows): every static gate, the build,\n`typecheck` and `typecheck:tests` pass. `test:ci` has 30688 pass and 11\nfail, the same 11 environmental or pre-existing failures as on `main`:\n  - 5 PowerShell installer tests: `pwsh` is not on the Bash PATH\n- 6 migration e2e tests that fail only beside `packages/cli/src` in one\nprocess, and fail identically on `main`\n\nCoverage gates did not run locally. CI on Linux is authoritative for\nthem.\n\n**Also in this PR, unrelated to fleet:**\n`scripts/install/windows/signature-verdict.test.ts` now allows 30 s per\ntest. Each case starts a cold `pwsh`, which took 4.9 s of Bun's 5 s\ndefault on a passing Linux run and timed out on the next two runs.\n\n`fleet.runNow` waits at most 30 s for a reload, then returns the\nretryable \"fleet is reloading its config; try again\" error (from\nCodeRabbit's review).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Fleet configuration changes from TOML or pack layers now take effect\non a running gateway within about five seconds, without a restart.\n* Updated jobs and settings apply after any in-progress run finishes,\nwhile existing job state is preserved.\n* Changes to fleet settings, including remote-access permissions, are\napplied during live reloads.\n* **Bug Fixes**\n* Invalid fleet configuration or scheduler setup now disables the fleet\nwithout preventing the gateway from starting.\n* Fleet controls use the latest configuration during reloads, and manual\nruns wait for reloads to finish or return a retryable error if the wait\ntakes too long.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T10:43:42+03:00",
-          "tree_id": "70de1cf603712873ab3208fe88aed0ac039a815b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/72a67fb6c2eec81b97d31280ece6c2aa2645fc6c"
-        },
-        "date": 1792741940634,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 236.5912380000018,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 234.95019905000262,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 259.83521904999543,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7d312f171b97fda0fcc7ded540be5352dc5638f4",
+          "message": "chore: release main (#2365)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.6.0</summary>\n\n##\n[12.6.0](https://github.com/nimbus-agent/Nimbus/compare/v12.5.0...v12.6.0)\n(2026-12-11)\n\n\n### Features\n\n* **cli:** `nimbus desktop` opens the installed desktop app (Phase 9\nslice 5c-1)\n([#2369](https://github.com/nimbus-agent/Nimbus/issues/2369))\n([69ada84](https://github.com/nimbus-agent/Nimbus/commit/69ada84927936879ebc078575aa3316b74abb598))\n* **desktop:** offer the rollback when the updated gateway fails to\nstart twice (Phase 9 slice 4c-3)\n([#2364](https://github.com/nimbus-agent/Nimbus/issues/2364))\n([0058dae](https://github.com/nimbus-agent/Nimbus/commit/0058daed499db55dd76e0ce4f61209dec239e413))\n* **ui:** import only a backup the owner chose in a native dialog, and\ncheck extension.install paths (Phase 9 slice 5a)\n([#2368](https://github.com/nimbus-agent/Nimbus/issues/2368))\n([e75d919](https://github.com/nimbus-agent/Nimbus/commit/e75d9199c22a1838cd6c46aeea49231d7bc13eb1))\n* **ui:** perf surfaces S3 and S5 measure the built desktop app (Phase 9\nslice 5c-2)\n([#2373](https://github.com/nimbus-agent/Nimbus/issues/2373))\n([d83e4f5](https://github.com/nimbus-agent/Nimbus/commit/d83e4f5acb64c0850555bdad0e034d84e80e4dce))\n* **ui:** the desktop app applies a profile switch by restarting its own\ngateway, never over a pending approval (Phase 9 slice 5b, B1 S4-F8)\n([#2372](https://github.com/nimbus-agent/Nimbus/issues/2372))\n([cb03e32](https://github.com/nimbus-agent/Nimbus/commit/cb03e32679fcceef1ec25d5c2e29f6be2c2205ea))\n\n\n### Bug Fixes\n\n* **release:** the apt repository takes the desktop deb (reprepro needs\na Section) ([#2371](https://github.com/nimbus-agent/Nimbus/issues/2371))\n([4478352](https://github.com/nimbus-agent/Nimbus/commit/447835247f69be31650533a6a213737e6812b2b6))\n* **release:** the macOS arm64 desktop check accepts the app's own ad\nhoc signature\n([#2367](https://github.com/nimbus-agent/Nimbus/issues/2367))\n([2ad8509](https://github.com/nimbus-agent/Nimbus/commit/2ad8509a56bd7e68cb4f5fd9316362cddd0e509e))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-11T09:04:25+02:00",
+          "tree_id": "8b216400c17f331f66a3602cc000899a1806bde9",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7d312f171b97fda0fcc7ded540be5352dc5638f4"
+        },
+        "date": 1796973093569,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.25397415000006,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.77424270000103,
             "unit": "ms"
           }
         ]
