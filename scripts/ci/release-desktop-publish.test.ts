@@ -118,15 +118,27 @@ describe("release-desktop.yml publish-desktop (Phase 9 slice 4b-1)", () => {
     const run = steps[at("nimbus-desktop-experimental")]?.run ?? "";
     expect(run).toContain("grep -qF '<!-- nimbus-desktop-experimental -->' notes.md");
     expect(run).toContain('sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md');
+    // Slice 7a: the signing paragraph names macOS signed only when both macOS legs notarized.
+    expect(run).toContain("[ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]");
+    expect(run).toContain("scripts/desktop/desktop-release-notes-signing-macos.md");
+    expect(run).toContain("scripts/desktop/desktop-release-notes-signing-none.md");
+    expect(run).toContain('$0 == "<signing>"');
     const notes = readFileSync(
       join(REPO_ROOT, "scripts", "desktop", "desktop-release-notes.md"),
       "utf8",
     );
     expect(notes.startsWith("<!-- nimbus-desktop-experimental -->\n")).toBe(true);
-    expect(notes).toContain(
-      "https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental",
-    );
     expect(notes).toContain("nimbus-desktop_<version>_amd64.deb");
+    expect(notes.split("\n").filter((l) => l === "<signing>")).toHaveLength(1);
+    for (const kind of ["none", "macos"]) {
+      const text = readFileSync(
+        join(REPO_ROOT, "scripts", "desktop", `desktop-release-notes-signing-${kind}.md`),
+        "utf8",
+      );
+      expect(text).toContain(
+        "https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental",
+      );
+    }
   });
 
   test("no run body expands an expression; values arrive through env", () => {

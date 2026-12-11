@@ -84,87 +84,128 @@ export const NIMBUS_OPTIONAL_CREDENTIALS: readonly CredentialEntry[] = [
   },
   {
     name: "APPLE_CERT_P12_BASE64",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "macOS signing cert; unset today.",
+    note: "Developer ID Application + Installer certificates (.p12, base64), in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID). Unset: every macOS binary stays ad hoc and the desktop app unsigned.",
   },
   {
     name: "APPLE_CERT_PASSWORD",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "Password for APPLE_CERT_P12_BASE64.",
+    note: "Password for APPLE_CERT_P12_BASE64, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID).",
   },
   {
     name: "APPLE_TEAM_ID",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "Apple Developer Team ID for the macOS .pkg signing/notarization set. Unset today; scripts/sign/sign-macos.sh degrades to a no-op without it and APPLE_CERT_P12_BASE64.",
+    note: "Apple Developer Team ID, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID). With APPLE_CERT_P12_BASE64 it switches every macOS signer from ad hoc / unsigned to Developer ID.",
   },
   {
     name: "APPLE_DEVELOPER_ID_APP",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "Developer ID Application identity passed to codesign; unset today, part of the same signing set as APPLE_CERT_P12_BASE64.",
+    note: "Developer ID Application identity passed to codesign, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID).",
   },
   {
     name: "APPLE_DEVELOPER_ID_INSTALLER",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "Developer ID Installer identity passed to productsign for the .pkg; unset today, part of the same signing set as APPLE_CERT_P12_BASE64.",
+    note: "Developer ID Installer identity passed to productsign for the headless .pkg, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID).",
   },
   {
     name: "APPLE_NOTARY_ID",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "Apple ID for notarytool; notarization is best-effort in scripts/sign/sign-macos.sh and is skipped without it and APPLE_NOTARY_PASSWORD.",
+    note: "Apple ID for notarytool, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID). Notarization must be Accepted; the desktop leg fails if the certificate is set without it.",
   },
   {
     name: "APPLE_NOTARY_PASSWORD",
+    // A `release` ENVIRONMENT secret: the monitor lists repository secrets, where it is
+    // legitimately absent, so `optional`.
     state: "optional",
     location: { scope: "repo", repo: "Nimbus" },
     product: "actions",
     type: "signing-key",
     owner: OWNER,
-    consumedBy: [".github/workflows/release.yml"],
+    consumedBy: [
+      ".github/workflows/release.yml",
+      ".github/workflows/release-desktop.yml",
+      ".github/workflows/desktop-macos-signing-check.yml",
+    ],
     maxAgeDays: null,
     hardDeadline: null,
-    note: "App-specific password paired with APPLE_NOTARY_ID for notarytool; unset today.",
+    note: "App-specific password paired with APPLE_NOTARY_ID, in the `release` environment (Phase 9 slice 7a; docs/release/signing-keys.md § macOS Developer ID).",
   },
   {
     name: "NPM_TOKEN",
