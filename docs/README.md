@@ -322,7 +322,7 @@ notepad "$env:TEMP\nimbus\install.ps1"
 | Debian / Ubuntu (apt) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 | Fedora / RHEL (dnf) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 
-From the first release after v12.6.0, the desktop app (experimental) is also in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`); both publish after each latest release, so until then download it from the release page; see [`install.md`](./install.md).
+From the first release after v12.6.0, the desktop app (experimental) is also in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`, once Microsoft's moderators merge that release's submission); both publish after each latest release, so until then download it from the release page; see [`install.md`](./install.md).
 
 Package-manager and native-installer builds disable the self-updater (the package owns updates); an `install.sh` / `install.ps1` install updates with `nimbus update`, which verifies the release's Ed25519-signed `SHA256SUMS` and runs the release's install script; other portable copies can check for updates, and `nimbus update` prints what to do for them. The full install matrix — native `.msi` / `.pkg` / `.rpm` installers, the GPG-signed apt/yum repositories, AppImage, portable tarballs, and download verification — lives in **[`install.md`](./install.md)**.
 

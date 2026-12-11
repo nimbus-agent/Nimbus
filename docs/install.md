@@ -81,7 +81,8 @@ terminal.
 
 The desktop app is also in two package managers, stable releases only. Both are published after each
 latest release, starting with the first release after v12.6.0; until that release, the cask and the
-winget package do not exist yet, so download the app from the release page above:
+winget package do not exist yet, so download the app from the release page above. Each winget version
+becomes installable only once Microsoft's moderators merge its submission, the first one included:
 
 | Platform | Command |
 | --- | --- |
