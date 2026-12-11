@@ -11,6 +11,7 @@ All downloads are checksummed in `SHA256SUMS` and GPG-signed; verify with
 | macOS / Linux (Homebrew) | `brew install nimbus-agent/tap/nimbus` |
 | Windows (Scoop) | `scoop bucket add nimbus https://github.com/nimbus-agent/scoop-bucket; scoop install nimbus` |
 | Windows (winget) | `winget install NimbusAgent.Nimbus` |
+| macOS / Linux (Nix) | `nix run github:nimbus-agent/Nimbus#nimbus -- --version` · `nix profile install github:nimbus-agent/Nimbus#nimbus` |
 
 > **winget availability & trust:** the winget package tracks **stable releases only**
 > and is published by an automated `wingetcreate` PR to
@@ -22,6 +23,26 @@ All downloads are checksummed in `SHA256SUMS` and GPG-signed; verify with
 
 On Linux the Homebrew formula also needs your distribution's `bubblewrap` package: the gateway looks for
 `bwrap` at fixed paths, and Homebrew's own is not one of them. After `brew upgrade`, restart the gateway.
+
+### Nix
+
+The flake (`flake.nix`) packages the headless gateway and CLI from a published release: the tarball
+named in `nix/release.json`, which the release bot updates on `main` after each stable release, once
+it has checked the release's GPG-signed `SHA256SUMS` and built and run the flake with it. Systems:
+`x86_64-linux`, `x86_64-darwin` and `aarch64-darwin`.
+
+- **NixOS is not supported yet.** The binaries are Bun executables with their program appended, so they
+  are installed unmodified (patching the ELF interpreter would damage them), and NixOS has no
+  `/lib64/ld-linux-x86-64.so.2`. The gateway's Linux sandbox also expects the FHS layout (`/usr`,
+  `/lib`). Use Nix on another Linux distribution, or the AppImage.
+- On Linux, install your distribution's `bubblewrap` package, as for the Homebrew formula: the gateway
+  uses `/usr/bin/bwrap`, never one from the Nix store. On Ubuntu 23.10 and later it also needs the
+  AppArmor profile `nimbus doctor` describes.
+- Update with `nix profile upgrade nimbus` (`nimbus update` says so on a store path), then restart the
+  gateway.
+- `github:nimbus-agent/Nimbus#nimbus` follows `main`. A release tag's own tree still names the release
+  before it (the bot's update lands after the tag), so `github:nimbus-agent/Nimbus/v<ver>#nimbus`
+  installs the previous version.
 
 ## Native installers (double-click)
 

@@ -102,6 +102,47 @@ export function isVersionOnlyChange(removed: readonly string[], added: readonly 
   return a.every((line, i) => line === b[i]);
 }
 
+/**
+ * The Nix flake's per-release file (Phase 9 slice 7c-2), bumped by the release bot after each
+ * release. Accepted only as the SOLE file of a diff, and only when every changed line is one of the
+ * three shapes below with 1:1 parity: a version, a release URL on this repository naming one of
+ * the three published headless archives, an SRI hash. A URL to any other host, an extra key, or a
+ * second file is a full run. The archive names are inlined (this file imports nothing relative);
+ * `release-only-diff.test.ts` holds them equal to `scripts/install/lib/release-assets.ts`.
+ */
+export const NIX_RELEASE_FILE = "nix/release.json";
+const SEMVER = String.raw`\d+\.\d+\.\d+`;
+export const NIX_ASSET_PATTERNS: readonly string[] = [
+  String.raw`nimbus-headless-linux-amd64-v<v>\.tar\.gz`,
+  String.raw`nimbus-headless-macos-arm64\.tar\.gz`,
+  String.raw`nimbus-headless-macos-x64\.tar\.gz`,
+];
+const NIX_LINES: readonly RegExp[] = [
+  new RegExp(`^\\s*"version":\\s*"(${SEMVER})",?\\s*$`),
+  new RegExp(
+    `^\\s*"url":\\s*"https://github\\.com/nimbus-agent/Nimbus/releases/download/v(${SEMVER})/(?:${NIX_ASSET_PATTERNS.map((p) => p.replaceAll("<v>", `(${SEMVER})`)).join("|")})",?\\s*$`,
+  ),
+  /^\s*"hash":\s*"sha256-[A-Za-z0-9+/]{43}=",?\s*$/,
+];
+const SRI = /sha256-[A-Za-z0-9+/]{43}=/g;
+
+/** True when a `nix/release.json` change is a version + URL + hash bump and nothing else. */
+export function isNixReleaseBump(removed: readonly string[], added: readonly string[]): boolean {
+  if (removed.length === 0 || removed.length !== added.length) return false;
+  for (const line of [...removed, ...added]) {
+    const m = NIX_LINES.map((re) => re.exec(line)).find((x) => x !== null);
+    if (m === undefined) return false;
+    // A URL's tag and the version inside a Linux archive name must agree.
+    const versions = m.slice(1).filter((v) => v !== undefined);
+    if (new Set(versions).size > 1) return false;
+  }
+  const mask = (lines: readonly string[]) =>
+    lines.map((l) => l.replaceAll(VERSION, "<v>").replaceAll(SRI, "<h>")).sort();
+  const a = mask(removed);
+  const b = mask(added);
+  return a.every((line, i) => line === b[i]);
+}
+
 interface FileChange {
   path: string | undefined;
   unsafe: string | undefined;
@@ -152,6 +193,18 @@ function parseDiff(diff: string): FileChange[] {
 export function classifyDiff(diff: string, managed: ManagedFiles): Classification {
   const files = parseDiff(diff);
   if (files.length === 0) return { releaseOnly: false, reason: "the diff is empty" };
+  const nix = files.find((f) => f.path === NIX_RELEASE_FILE);
+  if (nix !== undefined) {
+    if (files.length !== 1 || nix.unsafe !== undefined) {
+      return {
+        releaseOnly: false,
+        reason: `${NIX_RELEASE_FILE} must be the only, plainly changed file`,
+      };
+    }
+    return isNixReleaseBump(nix.removed, nix.added)
+      ? { releaseOnly: true, reason: `${NIX_RELEASE_FILE}: a version, URL and hash bump` }
+      : { releaseOnly: false, reason: `${NIX_RELEASE_FILE} changes more than a release bump` };
+  }
   for (const f of files) {
     const name = f.path ?? "(unparseable path)";
     if (f.unsafe !== undefined) return { releaseOnly: false, reason: `${name}: ${f.unsafe}` };

@@ -236,6 +236,15 @@ Seven `release`-environment secrets feed every macOS signing step (Phase 9 slice
 
 ## Package-manager channels (`publish-package-managers.yml`)
 
+### Nix flake release PR — Nimbus Release Bot
+
+`publish-package-managers.yml`'s `nix` job (Phase 9 slice 7c-2) mints a token scoped to the
+`Nimbus` repository only (`Contents` and `Pull requests: write`), creates `release-bot/nix-<ver>`
+from `main`, writes `nix/release.json` there with a signed `createCommitOnBranch` commit, opens a PR
+and sets auto-merge. It runs only for the latest stable release, after `verify-sums-gpg.sh` checked
+`SHA256SUMS.asc` against the committed key and the flake built and ran with the new file. No new
+secret.
+
 ### Homebrew tap + Scoop bucket — Nimbus Release Bot
 
 Publishes the updated formula/manifest to `nimbus-agent/homebrew-tap` and

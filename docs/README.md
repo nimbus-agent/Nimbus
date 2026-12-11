@@ -318,6 +318,7 @@ notepad "$env:TEMP\nimbus\install.ps1"
 | macOS / Linux (Homebrew) | `brew install nimbus-agent/tap/nimbus` |
 | Windows (Scoop) | `nimbus` bucket — see [`install.md`](./install.md#package-managers-recommended--auto-updating) |
 | Windows (winget) | `winget install NimbusAgent.Nimbus` |
+| macOS / Linux (Nix, not NixOS) | `nix profile install github:nimbus-agent/Nimbus#nimbus` |
 | Debian / Ubuntu (apt) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 | Fedora / RHEL (dnf) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 
