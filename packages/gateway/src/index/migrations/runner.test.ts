@@ -19,9 +19,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalizeUrl } from "../../util/url-canonical.ts";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
+import { pruneOldBackups } from "./migration-backup.ts";
 import {
   maxRegisteredIndexedSchemaVersion,
-  pruneOldBackups,
   RESOLVE_KEY_BACKFILL_CHUNK,
   runIndexedSchemaMigrations,
 } from "./runner.ts";

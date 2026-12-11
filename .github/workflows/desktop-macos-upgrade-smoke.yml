@@ -1,0 +1,153 @@
+name: Desktop macOS upgrade smoke
+
+# Phase 9 slice 3d: proves on disposable runners (Intel and Apple silicon) that the macOS app built
+# from THIS ref, on its first launch from /Applications, stops a running headless `.pkg` gateway,
+# links ~/.local/bin into its bundle, removes the `.pkg` payload and receipt, and takes over the
+# install.sh layout too; that from the disk image it links nothing and registers no login item;
+# that the headless install.sh and `.pkg` refuse to go over the app; that the app refuses a newer
+# headless install; and (slice 6) that its supervisor restarts a SIGKILLed gateway. The steps and
+# assertions live in scripts/desktop/macos-upgrade-smoke.sh.
+#
+# release-desktop.yml checks out refs/tags/<tag>, so it can never test a branch; this workflow
+# checks out the triggering ref and stages the branch's own binaries (`desktop:stage -- --dev`),
+# because the latest release predates the marker reading. The staged CLI's version is therefore
+# the root package.json's. The headless input is the latest release's .pkg and tarball.
+#
+# Not a required check: it installs real software on the runner and takes a full Tauri build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/ui/src-tauri/src/cli_link*.rs"
+      - "packages/ui/src-tauri/src/first_launch*.rs"
+      - "packages/ui/src-tauri/src/lib.rs"
+      - "packages/ui/src-tauri/src/supervisor*.rs"
+      - "packages/ui/src-tauri/src/sidecar.rs"
+      - "packages/ui/src-tauri/src/autostart.rs"
+      - "packages/ui/src-tauri/src/window_life.rs"
+      - "packages/ui/src-tauri/Cargo.toml"
+      - "packages/ui/src-tauri/tauri.conf.json"
+      - "packages/ui/src-tauri/tauri.macos.conf.json"
+      - "packages/gateway/src/platform/sidecar-dirs.ts"
+      - "scripts/desktop/stage-desktop-sidecars.ts"
+      - "scripts/desktop/stage-desktop-dev.ts"
+      - "scripts/install/unix/install.sh"
+      - "scripts/package-macos-installer.sh"
+      - "scripts/macos/**"
+      - "scripts/desktop/macos-upgrade-smoke.sh"
+      - "scripts/desktop/macos-upgrade-smoke-lib.sh"
+      - ".github/actions/setup-rust-tauri/**"
+      - ".github/workflows/desktop-macos-upgrade-smoke.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  upgrade-smoke:
+    name: macOS app first launch over a headless install (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            triple: x86_64-apple-darwin
+            arch: x64
+          - runner: macos-15
+            triple: aarch64-apple-darwin
+            arch: arm64
+    env:
+      TRIPLE: ${{ matrix.triple }}
+      ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Setup Rust + Tauri
+        uses: ./.github/actions/setup-rust-tauri
+        with:
+          run-checks: "false"
+          # Restore only, as in release-desktop.yml: a release-profile target/ must not be saved
+          # into the cache key ci-rust and pr-quality-rust share.
+          cache-save: "false"
+
+      - name: Check the host triple
+        run: |
+          set -euo pipefail
+          host="$(rustc --print host-tuple)"
+          if [ "$host" != "$TRIPLE" ]; then
+            echo "::error::runner host triple is $host, this job builds $TRIPLE"
+            exit 1
+          fi
+
+      - name: Resolve the latest release and download its headless .pkg and tarball
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          re='^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+          if ! [[ "$TAG" =~ $re ]]; then
+            echo "::error::the latest release tag '$TAG' is not vMAJOR.MINOR.PATCH[-pre]"
+            exit 1
+          fi
+          mkdir -p dist/smoke-headless
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "nimbus-headless-macos-${ARCH}.pkg" --pattern "nimbus-headless-macos-${ARCH}.tar.gz" --dir dist/smoke-headless
+          ls -la dist/smoke-headless
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Stage the desktop sidecars (this branch's binaries)
+        run: bun run desktop:stage -- --dev
+
+      - name: Verify the staged layout
+        run: bun run desktop:stage -- --verify
+
+      # setup-rust-tauri restores target/ from cache; an earlier run's bundles must not be the
+      # ones this job tests.
+      - name: Clear stale bundles
+        run: rm -rf "packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+
+      # A RELEASE build: a debug build skips the first-launch step entirely (R-DEV).
+      - name: Build the desktop app and disk image
+        working-directory: packages/ui
+        run: bunx tauri build --bundles app,dmg --target "$TRIPLE"
+
+      - name: Build the newer fake headless .pkg (99.0.0)
+        run: bash scripts/desktop/macos-upgrade-smoke.sh fake-pkg --staged-dir packages/ui/src-tauri/binaries --triple "$TRIPLE" --version 99.0.0 --out dist/smoke-fake-headless
+
+      - name: Run the macOS upgrade smoke
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          one() {
+            if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then echo "::error::expected exactly one file, found: $*" >&2; exit 1; fi
+            printf '%s' "$1"
+          }
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          VERSION="$(jq -er .version packages/ui/src-tauri/tauri.conf.json)"
+          CLI_VERSION="$(jq -er .version package.json)"
+          bash scripts/desktop/macos-upgrade-smoke.sh run --app "$BUNDLE/macos/Nimbus.app" --dmg "$(one "$BUNDLE"/dmg/*.dmg)" --headless-pkg "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.pkg")" --headless-tar "$(one "dist/smoke-headless/nimbus-headless-macos-${ARCH}.tar.gz")" --headless-version "${TAG#v}" --fake-newer-pkg "$(one dist/smoke-fake-headless/nimbus-headless-fake-99.0.0.pkg)" --version "$VERSION" --cli-version "$CLI_VERSION"

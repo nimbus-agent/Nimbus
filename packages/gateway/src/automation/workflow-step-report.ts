@@ -137,6 +137,37 @@ export function parseReportValue(
 
 const isReportValue = (v: object): v is ReportValue => "report" in v;
 
+/** One report-fed field: the named report is an EARLIER report step of the row's own kind, on a body/subject field. */
+function checkReportField(
+  tool: string,
+  field: string,
+  v: ReportValue,
+  ctx: {
+    readonly where: string;
+    readonly i: number;
+    readonly reportAt: ReadonlyMap<string, number>;
+    readonly steps: readonly WorkflowStep[];
+  },
+): void {
+  const { where, i, reportAt, steps } = ctx;
+  const fields = REPORT_BODY_FIELDS[tool];
+  const at = reportAt.get(v.report);
+  if (at === undefined || at >= i)
+    refuse(`${where}: report "${v.report}": it must name an earlier report step`);
+  const target = steps[at];
+  if (target?.kind !== "report")
+    refuse(`${where}: report "${v.report}": it must name an earlier report step`);
+  if (fields === undefined || tool !== costReportToolFor(target.report.kind)) {
+    refuse(`${where}: a ${target.report.kind} report feeds only the ${target.report.kind} row`);
+  }
+  if (field !== fields.body && field !== fields.subject)
+    refuse(`${where}: ${field} cannot take a report value`);
+  if (v.part === "subject" && field !== fields.subject)
+    refuse(`${where}: ${field} cannot take the report subject`);
+  if (v.part === "body" && field !== fields.body)
+    refuse(`${where}: ${field} cannot take the report body`);
+}
+
 /** One write's report values: an EARLIER report step, its own kind's row, the body/subject fields only. */
 function checkWrite(
   step: WorkflowStep & { kind: "write" },
@@ -151,24 +182,8 @@ function checkWrite(
   if (entries.some(([, v]) => "from" in v)) {
     refuse(`${where}: a write fed by a report step holds only constants besides it`);
   }
-  const fields = REPORT_BODY_FIELDS[step.tool];
-  for (const [field, v] of fed) {
-    const at = reportAt.get(v.report);
-    if (at === undefined || at >= i)
-      refuse(`${where}: report "${v.report}": it must name an earlier report step`);
-    const target = steps[at];
-    if (target?.kind !== "report")
-      refuse(`${where}: report "${v.report}": it must name an earlier report step`);
-    if (fields === undefined || step.tool !== costReportToolFor(target.report.kind)) {
-      refuse(`${where}: a ${target.report.kind} report feeds only the ${target.report.kind} row`);
-    }
-    if (field !== fields.body && field !== fields.subject)
-      refuse(`${where}: ${field} cannot take a report value`);
-    if (v.part === "subject" && field !== fields.subject)
-      refuse(`${where}: ${field} cannot take the report subject`);
-    if (v.part === "body" && field !== fields.body)
-      refuse(`${where}: ${field} cannot take the report body`);
-  }
+  for (const [field, v] of fed)
+    checkReportField(step.tool, field, v, { where, i, reportAt, steps });
   if (new Set(fed.map(([, v]) => v.report)).size > 1) {
     refuse(`${where}: a write may read from only one report step`);
   }

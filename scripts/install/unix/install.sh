@@ -16,6 +16,7 @@ WANT_VERSION=""
 FETCHED=0
 LOCAL_REQUESTED=0
 REMOTE_REQUESTED=0
+CHECKSUMS_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -36,13 +37,20 @@ while [ $# -gt 0 ]; do
       WANT_VERSION="${1#*=}"
       shift
       ;;
+    --checksums-file)
+      [ $# -ge 2 ] || { echo "Error: --checksums-file needs a path" >&2; exit 2; }
+      CHECKSUMS_FILE="$2"; shift 2 ;;
+    --checksums-file=*)
+      CHECKSUMS_FILE="${1#*=}"; shift ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [-y|--yes] [--dry-run] [--local] [--from-release [<ver>]]
+Usage: $(basename "$0") [-y|--yes] [--dry-run] [--local] [--from-release [<ver>]] [--checksums-file <path>]
   -y, --yes              Skip confirmation prompts
   --dry-run              Print planned actions and exit
   --local                Require binaries staged beside this script (no network)
   --from-release [<ver>] Download a release tarball (latest, or a specific version)
+  --checksums-file <path> With --from-release <ver>: check the tarball against this SHA256SUMS,
+                         already verified by the caller (\`nimbus update\`), instead of fetching one
   --local and --from-release are mutually exclusive.
 EOF
       exit 0
@@ -60,6 +68,14 @@ done
 if [ "$LOCAL_REQUESTED" -eq 1 ] && [ "$REMOTE_REQUESTED" -eq 1 ]; then
   echo "Error: --local and --from-release are mutually exclusive." >&2
   exit 2
+fi
+# --checksums-file names the checksums of ONE release, so it needs that release named.
+if [ -n "$CHECKSUMS_FILE" ]; then
+  if [ "$REMOTE_REQUESTED" -ne 1 ] || [ -z "$WANT_VERSION" ]; then
+    echo "Error: --checksums-file needs --from-release <ver>." >&2
+    exit 2
+  fi
+  [ -f "$CHECKSUMS_FILE" ] || { echo "Error: --checksums-file $CHECKSUMS_FILE is not a file." >&2; exit 2; }
 fi
 [ "$LOCAL_REQUESTED" -eq 1 ] && MODE="local"
 [ "$REMOTE_REQUESTED" -eq 1 ] && MODE="remote"
@@ -285,7 +301,13 @@ fetch_release() {
   DOWNLOAD_DIR="$(mktemp -d)"
   echo "Downloading ${asset} (${tag})…"
   curl -fsSL "${base}/${asset}"     -o "${DOWNLOAD_DIR}/${asset}"   || { echo "Error: download failed" >&2; exit 1; }
-  curl -fsSL "${base}/SHA256SUMS"   -o "${DOWNLOAD_DIR}/SHA256SUMS" || { echo "Error: could not fetch SHA256SUMS" >&2; exit 1; }
+  if [ -n "$CHECKSUMS_FILE" ]; then
+    # Phase 9 slice 7b: `nimbus update` verified this copy's Ed25519 signature for this tag; a
+    # second copy fetched here would be checked by nothing stronger.
+    cp "$CHECKSUMS_FILE" "${DOWNLOAD_DIR}/SHA256SUMS"
+  else
+    curl -fsSL "${base}/SHA256SUMS"   -o "${DOWNLOAD_DIR}/SHA256SUMS" || { echo "Error: could not fetch SHA256SUMS" >&2; exit 1; }
+  fi
 
   # awk, not grep: $asset is interpolated as a literal field match here, never
   # as a regex — the asset name has five literal dots that a BRE would treat
@@ -311,7 +333,11 @@ fetch_release() {
   fi
   echo "✓ sha256 verified."
 
-  verify_signature "${DOWNLOAD_DIR}" "${base}"
+  if [ -n "$CHECKSUMS_FILE" ]; then
+    echo "✓ SHA256SUMS signature checked by the caller (Ed25519, ${tag})."
+  else
+    verify_signature "${DOWNLOAD_DIR}" "${base}"
+  fi
 
   case "$asset" in
     *.tar.gz) tar -xzf "${DOWNLOAD_DIR}/${asset}" -C "${DOWNLOAD_DIR}" ;;
@@ -339,6 +365,55 @@ gateway_running_from_target() {
   return "$ps_status"
 }
 
+# The macOS desktop app ships its own CLI and links ${INSTALL_DIR}/nimbus{,-gateway} into its
+# bundle, so a `cp` here would write this binary INTO Nimbus.app through the link. Present: either
+# link points into a .app (in any folder, even dangling), or the bundle is in /Applications or
+# ~/Applications. The .pkg's preinstall (package-macos-installer.sh) runs the same test. On Linux,
+# the AppImage's wrapper is present too: this install would replace it, and the next launch of the
+# app would take it back.
+SYSTEM_APPS_DIR="${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"   # testing seam; unset in real use
+DESKTOP_FOUND=""
+DESKTOP_TARGET=""   # set when DESKTOP_FOUND is a wrapper: the AppImage it runs
+# The Linux desktop AppImage writes ${INSTALL_DIR}/nimbus as a wrapper (not a link) whose second
+# line is this marker (WRAPPER_MARKER in packages/ui/src-tauri/src/appimage_link.rs).
+APPIMAGE_WRAPPER_MARKER="# nimbus-desktop-appimage-cli 1"
+desktop_app_present() {
+  if [ -f "${INSTALL_DIR}/nimbus" ] && [ ! -L "${INSTALL_DIR}/nimbus" ] \
+    && sed -n 2p "${INSTALL_DIR}/nimbus" 2>/dev/null | grep -qxF "$APPIMAGE_WRAPPER_MARKER"; then
+    DESKTOP_FOUND="${INSTALL_DIR}/nimbus"
+    # The AppImage it runs: its single-quoted APPIMAGE_PATH line, with each '\'' made a '.
+    DESKTOP_TARGET="$(sed -n "s/^APPIMAGE_PATH='\\(.*\\)'\$/\\1/p" "$DESKTOP_FOUND" | sed "s/'\\\\''/'/g")"
+    return 0
+  fi
+  for name in nimbus nimbus-gateway; do
+    if [ -L "${INSTALL_DIR}/${name}" ]; then
+      case "$(readlink "${INSTALL_DIR}/${name}" 2>/dev/null || true)" in
+        *.app/Contents/MacOS/*) DESKTOP_FOUND="${INSTALL_DIR}/${name}"; return 0 ;;
+      esac
+    fi
+  done
+  for apps in "${SYSTEM_APPS_DIR}" "${HOME}/Applications"; do
+    if [ -e "${apps}/Nimbus.app/Contents/MacOS/nimbus-gateway" ]; then
+      DESKTOP_FOUND="${apps}/Nimbus.app"; return 0
+    fi
+  done
+  return 1
+}
+
+refuse_over_desktop_app() {
+  echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
+  echo "  Found: ${DESKTOP_FOUND}" >&2
+  [ -e "${DESKTOP_TARGET:-$DESKTOP_FOUND}" ] || echo "  (it points to a missing app; remove it to continue)" >&2
+  exit 1
+}
+
+# Whether rc file $1 has the PATH block's first line as a WHOLE line (at most one trailing CR).
+# The desktop app's has_marker (cli_link_rc.rs) is the same rule; every writer skips such a file.
+CR="$(printf '\r')"
+has_path_marker() {
+  grep -qxF -e "$BEGIN_MARKER" -e "${BEGIN_MARKER}${CR}" "$1" 2>/dev/null
+}
+
 # `cp` onto a running executable fails with "Text file busy", and under `set -e` that aborts the
 # script with the CLI replaced and the gateway, vec0.so and the helper not. So refuse while nothing
 # has changed. The gateway does not restart itself, so the user has to stop it.
@@ -358,6 +433,9 @@ if [ ! -x "$NIMBUS_SRC" ] || [ ! -x "$GATEWAY_SRC" ]; then
   NIMBUS_SRC="${SCRIPT_DIR}/bin/nimbus"
   GATEWAY_SRC="${SCRIPT_DIR}/bin/nimbus-gateway"
 fi
+
+# Before any download, and on --dry-run too: the answer would be the same.
+if desktop_app_present; then refuse_over_desktop_app; fi
 
 # An explicit --from-release always forces remote mode, even when binaries
 # are staged beside the script -- release.yml ships install.sh INSIDE both
@@ -406,8 +484,13 @@ if [ ! -x "$NIMBUS_SRC" ] || [ ! -x "$GATEWAY_SRC" ]; then
 fi
 
 # Detect rc files to update — use positional parameters to preserve paths with spaces.
+# macOS: zsh is the default shell and never reads .profile, so for a zsh user (or an unset or empty
+# $SHELL) .zshrc comes first, created if missing. The desktop app's rc_targets is the same rule.
 set --
-[ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc"
+case "$(uname -s):${SHELL:-}" in
+  Darwin:|Darwin:*/zsh) set -- "${HOME}/.zshrc" ;;
+  *) [ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc" ;;
+esac
 [ -f "${HOME}/.bash_profile" ] && set -- "$@" "${HOME}/.bash_profile"
 [ -f "${HOME}/.bashrc" ] && set -- "$@" "${HOME}/.bashrc"
 # If none exist, default to ~/.profile (POSIX-portable login shell file).
@@ -447,10 +530,23 @@ fi
 
 # Again, because a prompt above can sit for as long as the user likes.
 refuse_if_gateway_running
+if desktop_app_present; then refuse_over_desktop_app; fi
 
-cp "$NIMBUS_SRC" "${INSTALL_DIR}/nimbus"
-cp "$GATEWAY_SRC" "${INSTALL_DIR}/nimbus-gateway"
-chmod +x "${INSTALL_DIR}/nimbus" "${INSTALL_DIR}/nimbus-gateway"
+# Copy beside the target, then rename over it: a rename replaces a RUNNING executable's directory
+# entry (the `nimbus` that ran `nimbus update` is one), where cp onto it fails with "Text file busy"
+# on Linux. The temporary copy is removed if anything fails.
+install_file() {
+  _tmp="$2.new.$$"
+  if cp "$1" "$_tmp" && chmod "$3" "$_tmp" && mv -f "$_tmp" "$2"; then
+    return 0
+  fi
+  rm -f "$_tmp"
+  echo "Error: could not install $2" >&2
+  exit 1
+}
+
+install_file "$NIMBUS_SRC" "${INSTALL_DIR}/nimbus" 755
+install_file "$GATEWAY_SRC" "${INSTALL_DIR}/nimbus-gateway" 755
 
 # sqlite-vec loadable extension. The gateway looks for it beside its own executable, so it has to
 # be installed into the same directory. Optional: absent on an unsupported platform, which
@@ -458,7 +554,7 @@ chmod +x "${INSTALL_DIR}/nimbus" "${INSTALL_DIR}/nimbus-gateway"
 for cand in "${SCRIPT_DIR}/vec0.so" "${SCRIPT_DIR}/vec0.dylib" \
             "${SCRIPT_DIR}/bin/vec0.so" "${SCRIPT_DIR}/bin/vec0.dylib"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/$(basename "$cand")"
+    install_file "$cand" "${INSTALL_DIR}/$(basename "$cand")" 644
     break
   fi
 done
@@ -468,8 +564,7 @@ done
 # use it, and the loop is then a no-op.
 for cand in "${SCRIPT_DIR}/nimbus-sandbox-helper" "${SCRIPT_DIR}/bin/nimbus-sandbox-helper"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/nimbus-sandbox-helper"
-    chmod 755 "${INSTALL_DIR}/nimbus-sandbox-helper"
+    install_file "$cand" "${INSTALL_DIR}/nimbus-sandbox-helper" 755
     break
   fi
 done
@@ -480,28 +575,19 @@ done
 # which. Present only in the macOS archives; the loop is a no-op elsewhere.
 for cand in "${SCRIPT_DIR}/libsqlite3.dylib" "${SCRIPT_DIR}/bin/libsqlite3.dylib"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/libsqlite3.dylib"
+    install_file "$cand" "${INSTALL_DIR}/libsqlite3.dylib" 644
     break
   fi
 done
 
-# Append marker block to rc files (idempotent — strip first if present).
+# Append the marker block to each rc file that lacks it (created if missing). Idempotent: the
+# block's only variable is INSTALL_DIR, which is always ${HOME}/.local/bin.
 BLOCK="${BEGIN_MARKER}
 export PATH=\"${INSTALL_DIR}:\$PATH\"
 ${END_MARKER}"
 
 for rc in "$@"; do
-  # Create rc file if missing.
-  [ -f "$rc" ] || touch "$rc"
-  # Strip any pre-existing nimbus block.
-  if grep -qF "$BEGIN_MARKER" "$rc" 2>/dev/null && grep -qF "$END_MARKER" "$rc" 2>/dev/null; then
-    awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '
-      $0==b {skip=1; next}
-      skip && $0==e {skip=0; next}
-      !skip {print}
-    ' "$rc" > "${rc}.tmp.nimbus" && mv "${rc}.tmp.nimbus" "$rc"
-  fi
-  # Append fresh block.
+  has_path_marker "$rc" && continue
   printf "\n%s\n" "$BLOCK" >> "$rc"
 done
 
@@ -526,8 +612,7 @@ fi
 # exit, so preserve a copy in the install dir. Never run it automatically —
 # a curl | sh installer must not chain into another script, let alone sudo.
 if [ "$FETCHED" -eq 1 ] && [ -f "${SCRIPT_DIR}/linux-postinstall.sh" ]; then
-  cp "${SCRIPT_DIR}/linux-postinstall.sh" "${INSTALL_DIR}/linux-postinstall.sh"
-  chmod +x "${INSTALL_DIR}/linux-postinstall.sh"
+  install_file "${SCRIPT_DIR}/linux-postinstall.sh" "${INSTALL_DIR}/linux-postinstall.sh" 755
   echo
   echo "  Required on Ubuntu 23.10 and later (asks for sudo): ${INSTALL_DIR}/linux-postinstall.sh"
 fi

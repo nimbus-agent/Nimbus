@@ -22,7 +22,7 @@ interface ProcSubset {
 async function readUntilMatch(
   stream: ReadableStream<Uint8Array>,
   marker: RegExp,
-  onMatch: () => void,
+  onMatch: (match: RegExpExecArray) => void,
   signal: AbortSignal,
   onChunk?: (chunk: string) => void,
 ): Promise<void> {
@@ -36,8 +36,9 @@ async function readUntilMatch(
       const chunk = decoder.decode(value, { stream: true });
       onChunk?.(chunk);
       buf += chunk;
-      if (marker.test(buf)) {
-        onMatch();
+      const match = marker.exec(buf);
+      if (match !== null) {
+        onMatch(match);
         return;
       }
     }
@@ -58,7 +59,7 @@ export interface MarkerStreams {
 
 export interface MarkerWatchHooks {
   /** Runs once, synchronously, at the first sighting and before `matched` resolves. */
-  onFirstMatch?: () => void;
+  onFirstMatch?: (match: RegExpExecArray) => void;
   /** Receives each decoded stderr chunk as it is read. */
   onStderrChunk?: (chunk: string) => void;
 }
@@ -66,6 +67,8 @@ export interface MarkerWatchHooks {
 export interface MarkerWatch {
   /** Resolves at the first sighting; never rejects, and stays pending if the marker never shows. */
   readonly matched: Promise<void>;
+  /** Resolves once both streams were read to their end (or to the marker); never rejects. */
+  readonly closed: Promise<void>;
   isMatched(): boolean;
 }
 
@@ -86,16 +89,28 @@ export function watchForMarker(
   const matchedPromise = new Promise<void>((resolve) => {
     resolveMatched = resolve;
   });
-  const onMatch = (): void => {
+  const onMatch = (match: RegExpExecArray): void => {
     if (matched) return;
     matched = true;
-    hooks.onFirstMatch?.();
+    hooks.onFirstMatch?.(match);
     ac.abort();
     resolveMatched();
   };
-  void readUntilMatch(streams.stdout, marker, onMatch, ac.signal);
-  void readUntilMatch(streams.stderr, marker, onMatch, ac.signal, hooks.onStderrChunk);
-  return { matched: matchedPromise, isMatched: () => matched };
+  const reads = [
+    readUntilMatch(streams.stdout, marker, onMatch, ac.signal),
+    readUntilMatch(streams.stderr, marker, onMatch, ac.signal, hooks.onStderrChunk),
+  ];
+  const closed = Promise.allSettled(reads).then(() => undefined);
+  return { matched: matchedPromise, closed, isMatched: () => matched };
+}
+
+/** How long an exited child's remaining output is read before "exited before marker" is final. */
+const EXIT_DRAIN_GRACE_MS = 500;
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 function validateMarkerOpts(opts: SpawnAndTimeOptions): void {
@@ -147,16 +162,24 @@ async function runExitMode(proc: ProcSubset, start: number, timeoutMs: number): 
   }
 }
 
+/** The time to the marker and the marker's match. */
+export interface MarkerHit {
+  readonly elapsedMs: number;
+  readonly match: RegExpExecArray;
+}
+
 async function runMarkerMode(
   proc: ProcSubset,
   marker: RegExp,
   start: number,
   timeoutMs: number,
-): Promise<number> {
+): Promise<MarkerHit> {
   let elapsed = 0;
+  let found: RegExpExecArray | undefined;
   const watch = watchForMarker(proc, marker, {
-    onFirstMatch: () => {
+    onFirstMatch: (match) => {
       elapsed = performance.now() - start;
+      found = match;
     },
   });
 
@@ -168,8 +191,13 @@ async function runMarkerMode(
         if (!watch.isMatched()) reject(new Error(`spawn-and-time timeout after ${timeoutMs}ms`));
       }, timeoutMs);
     }),
-    proc.exited.then((code) => {
-      if (!watch.isMatched() && code !== 0) {
+    proc.exited.then(async (code) => {
+      // Any exit before the marker, 0 included: a single-instance app hands over to a running
+      // copy and exits 0, which used to surface only as a misleading timeout. The exit can be
+      // seen before the last output is read, so read what is left first; a grandchild holding the
+      // pipe open (a gateway the app started) is not waited for past a short grace.
+      await Promise.race([watch.closed, sleepMs(EXIT_DRAIN_GRACE_MS)]);
+      if (!watch.isMatched()) {
         throw new Error(`child exited with code ${code} before marker matched`);
       }
     }),
@@ -191,10 +219,10 @@ async function runMarkerMode(
     }
   }
 
-  if (!watch.isMatched()) {
+  if (!watch.isMatched() || found === undefined) {
     throw new Error(`marker not found before timeout (${timeoutMs}ms)`);
   }
-  return elapsed;
+  return { elapsedMs: elapsed, match: found };
 }
 
 export async function spawnAndTimeToMarker(opts: SpawnAndTimeOptions): Promise<number> {
@@ -205,5 +233,20 @@ export async function spawnAndTimeToMarker(opts: SpawnAndTimeOptions): Promise<n
   if (opts.mode === "exit") {
     return runExitMode(proc, start, timeoutMs);
   }
-  return runMarkerMode(proc, opts.marker as RegExp, start, timeoutMs);
+  return (await runMarkerMode(proc, opts.marker as RegExp, start, timeoutMs)).elapsedMs;
+}
+
+/**
+ * Like `spawnAndTimeToMarker` in marker mode, returning the match too, so a marker can carry a
+ * value the child measured itself. End the marker at its line break when it captures a number, or
+ * a chunk boundary inside the number cuts it short.
+ */
+export async function spawnAndCaptureMarker(
+  opts: Omit<SpawnAndTimeOptions, "mode">,
+): Promise<MarkerHit> {
+  const full: SpawnAndTimeOptions = { ...opts, mode: "marker" };
+  validateMarkerOpts(full);
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const start = performance.now();
+  return runMarkerMode(spawnChild(full), opts.marker as RegExp, start, timeoutMs);
 }

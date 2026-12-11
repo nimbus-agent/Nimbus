@@ -129,16 +129,15 @@ test("onMessage forces the authenticated peerId (body peerId cannot impersonate)
 
   // Send query over the wire with a BOGUS body peerId — the answerer must use the
   // NaCl-authenticated askerPeerId (which holds the grant), not the body's "peer:bogus".
-  const res = await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    identity.publicKey,
-    "federation.query",
-    { namespace: "ns-imp", purpose: "test", peerId: "peer:bogus" },
-    undefined,
-    { known: 1 },
-  );
+    selfKp: askerKp,
+    peerPubkey: identity.publicKey,
+    method: "federation.query",
+    params: { namespace: "ns-imp", purpose: "test", peerId: "peer:bogus" },
+    link: { known: 1 },
+  });
 
   // If the answerer had honoured the body peerId, there would be no grant for "peer:bogus"
   // and it would return { kind: "error", error: "no_grant" }. An "ok" proves it used the
@@ -183,16 +182,15 @@ test("onMessage throws on an unhandled federation method (-32601 miss)", async (
   // → the encrypted error reply makes sendFederatedOverWire throw.
   let threw = false;
   try {
-    await sendFederatedOverWire(
-      "127.0.0.1",
+    await sendFederatedOverWire({
+      host: "127.0.0.1",
       port,
-      askerKp,
-      identity.publicKey,
-      "federation.bogusMethod",
-      {},
-      undefined,
-      { known: 1 },
-    );
+      selfKp: askerKp,
+      peerPubkey: identity.publicKey,
+      method: "federation.bogusMethod",
+      params: {},
+      link: { known: 1 },
+    });
   } catch {
     threw = true;
   }
@@ -249,16 +247,15 @@ test("buildFederationLanServer threads purgeSign + deletePurgeContributions into
 
   // Send federation.purge over the wire — the answerer approves (auto-consent), deletes via the
   // threaded accessor, and returns a signed DeletionRecord attesting selfPeerId.
-  const res = (await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = (await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    identity.publicKey,
-    "federation.purge",
-    { externalId: "user-99" },
-    undefined,
-    { known: 1 },
-  )) as { kind: string; record: DeletionRecord; sig: string };
+    selfKp: askerKp,
+    peerPubkey: identity.publicKey,
+    method: "federation.purge",
+    params: { externalId: "user-99" },
+    link: { known: 1 },
+  })) as { kind: string; record: DeletionRecord; sig: string };
 
   expect(res.kind).toBe("ok");
   expect(res.record.deletedCount).toBe(3);
@@ -331,16 +328,15 @@ test("onMessage uses body={} fallback when params is null (non-object arm)", asy
   // We capture that the throw comes from the wire client (peer error), confirming body={} was used.
   let threw = false;
   try {
-    await sendFederatedOverWire(
-      "127.0.0.1",
+    await sendFederatedOverWire({
+      host: "127.0.0.1",
       port,
-      askerKp,
-      identity.publicKey,
-      "federation.expertise",
-      null, // null params → body = {} → forced = {peerId} only → requireString(rec,"query") fails
-      undefined,
-      { known: 1 },
-    );
+      selfKp: askerKp,
+      peerPubkey: identity.publicKey,
+      method: "federation.expertise",
+      params: null,
+      link: { known: 1 },
+    });
   } catch {
     threw = true;
   }
@@ -372,16 +368,15 @@ test("buildFederationLanServer threads explicit discovery + pairing into ctx (??
   db.run(`INSERT OR IGNORE INTO item (id,service,type,external_id,title,body_preview,modified_at,synced_at,metadata)
           VALUES ('gh:pr-disc','github','pull_request','disc','Deploy docs patch','deploy docs',10,1,'{}')`);
 
-  const res = (await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = (await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    identity.publicKey,
-    "federation.expertise",
-    { query: "deploy docs", purpose: "coverage-test" },
-    undefined,
-    { known: 1 },
-  )) as { rank: string };
+    selfKp: askerKp,
+    peerPubkey: identity.publicKey,
+    method: "federation.expertise",
+    params: { query: "deploy docs", purpose: "coverage-test" },
+    link: { known: 1 },
+  })) as { rank: string };
 
   // At least one item matched → rank is not "none"
   expect(res.rank).toBeDefined();
@@ -419,16 +414,15 @@ test("buildFederationLanServer threads teamVault + identityGuard + delegateAppro
   // Fire federation.expertise so onMessage runs and builds ctx with all three set arms taken.
   // The spread arms { teamVault }, { identityGuard }, { delegateApproval } are all taken
   // (undefined === false for each dep). The server returns a valid response confirming ctx was built.
-  const res = (await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = (await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    identity.publicKey,
-    "federation.expertise",
-    { query: "test query", purpose: "coverage" },
-    undefined,
-    { known: 1 },
-  )) as { rank: string };
+    selfKp: askerKp,
+    peerPubkey: identity.publicKey,
+    method: "federation.expertise",
+    params: { query: "test query", purpose: "coverage" },
+    link: { known: 1 },
+  })) as { rank: string };
 
   expect(["none", "low", "medium", "high"].includes(res.rank)).toBe(true);
 
@@ -459,16 +453,15 @@ test("buildFederationLanServer threads preflight into ctx (preflight set arm)", 
 
   // Fire federation.expertise so onMessage runs and builds ctx with the preflight set arm taken.
   // The { preflight: deps.preflight } spread is taken (deps.preflight !== undefined).
-  const res = (await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = (await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    identity.publicKey,
-    "federation.expertise",
-    { query: "preflight test", purpose: "coverage" },
-    undefined,
-    { known: 1 },
-  )) as { rank: string };
+    selfKp: askerKp,
+    peerPubkey: identity.publicKey,
+    method: "federation.expertise",
+    params: { query: "preflight test", purpose: "coverage" },
+    link: { known: 1 },
+  })) as { rank: string };
 
   expect(["none", "low", "medium", "high"].includes(res.rank)).toBe(true);
 
@@ -569,16 +562,15 @@ test("a v2 session ratchets both rows to 2; an old-wire hello for that peer gets
   expect(h.index.getLanPeerByPubkey(askerKp.publicKey)?.proto_version).toBe(1);
 
   const asker = askerSide(h.identity.publicKey, port);
-  const res = (await sendFederatedOverWire(
-    "127.0.0.1",
+  const res = (await sendFederatedOverWire({
+    host: "127.0.0.1",
     port,
-    askerKp,
-    h.identity.publicKey,
-    "federation.query",
-    { namespace: "none", purpose: "test" },
-    undefined,
-    lanLinkFor(asker.row(), asker.index),
-  )) as { kind: string };
+    selfKp: askerKp,
+    peerPubkey: h.identity.publicKey,
+    method: "federation.query",
+    params: { namespace: "none", purpose: "test" },
+    link: lanLinkFor(asker.row(), asker.index),
+  })) as { kind: string };
   expect(res.kind).toBe("error");
   expect(h.index.getLanPeerByPubkey(askerKp.publicKey)?.proto_version).toBe(2); // responder
   expect(asker.row().proto_version).toBe(2); // initiator

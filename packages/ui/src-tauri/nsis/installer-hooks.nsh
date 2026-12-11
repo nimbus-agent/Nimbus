@@ -133,22 +133,25 @@
 
 ; The install hooks run a copy extracted from the installer itself: the helper and the lib of
 ; pure functions it dot-sources from its own folder.
-!macro NIMBUS_RUN_BUNDLED_HELPER PHASE
+!macro NIMBUS_RUN_BUNDLED_HELPER PHASE EXTRA
   InitPluginsDir
   File "/oname=$PLUGINSDIR\nimbus-install-helper.ps1" "${NIMBUS_HOOKS_DIR}\nimbus-install-helper.ps1"
   File "/oname=$PLUGINSDIR\nimbus-install-helper-lib.ps1" "${NIMBUS_HOOKS_DIR}\nimbus-install-helper-lib.ps1"
-  !insertmacro NIMBUS_EXEC_HELPER "$PLUGINSDIR\nimbus-install-helper.ps1" ${PHASE} ""
+  !insertmacro NIMBUS_EXEC_HELPER "$PLUGINSDIR\nimbus-install-helper.ps1" ${PHASE} "${EXTRA}"
 !macroend
 
 ; Interactive and passive installs: .onGUIInit runs after Tauri's .onInit has set its
 ; default and before the first page, so the directory page shows the Programs folder
 ; and a folder the user then picks on that page is kept as chosen.
 ;
-; It first refuses a desktop downgrade. Tauri's ALLOWDOWNGRADES check covers only silent,
-; passive and update runs; its GUI reinstall page would run the newer install's uninstaller
-; before any install hook. This function is compiled here, before ${VERSION} and the Tauri
-; plugin exist, so the installer's version is its own file version (VIProductVersion, set
-; from ${VERSION}). A prerelease tag on the installed version is ignored: equal cores are
+; It first refuses a desktop downgrade. Tauri's ALLOWDOWNGRADES check is off (slice 4c-2b: the
+; app's rollback runs the previous release's installer), and its GUI reinstall page would run
+; the newer install's uninstaller before any install hook. The one downgrade let through is the
+; app's own rollback, which passes /UPDATE (no reinstall page, no uninstaller) and
+; /NIMBUSROLLBACK; the PreInstall helper then refuses it unless update-state.json names this
+; very move, and refuses every other downgrade in every mode, silent included. This function
+; is compiled here, before ${VERSION} and the Tauri plugin exist, so the installer's version
+; is its own file version (VIProductVersion, set from ${VERSION}). A prerelease tag on the installed version is ignored: equal cores are
 ; allowed either way. .onGUIInit never runs silent, so the ${Silent} test only states that.
 !define MUI_CUSTOMFUNCTION_GUIINIT NimbusGuiInit
 Function NimbusGuiInit
@@ -157,6 +160,8 @@ Function NimbusGuiInit
     Push $1
     Push $2
     Push $3
+    Push $4
+    Push $5
     ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus" "DisplayVersion"
     ClearErrors
     ${GetFileVersion} "$EXEPATH" $0
@@ -176,24 +181,39 @@ Function NimbusGuiInit
       StrCpy $2 $1 $2
       ${VersionCompare} $2 $0 $3
       ${If} $3 = 1
-        ; Shown as x.y.z: drop the file version's build field.
-        StrLen $2 $0
-        ${Do}
-          IntOp $2 $2 - 1
-          StrCpy $3 $0 1 $2
-          ${If} $3 == "."
-          ${OrIf} $2 <= 0
-            ${ExitDo}
+        ; Testing ${Errors} clears the flag, so the outcome goes in $5.
+        StrCpy $5 "refuse"
+        ${GetParameters} $3
+        ClearErrors
+        ${GetOptions} $3 "/NIMBUSROLLBACK" $4
+        ${IfNot} ${Errors}
+          ${GetOptions} $3 "/UPDATE" $4
+          ${IfNot} ${Errors}
+            StrCpy $5 "rollback"
           ${EndIf}
-        ${Loop}
-        ${If} $2 > 0
-          StrCpy $0 $0 $2
         ${EndIf}
-        MessageBox MB_ICONSTOP "A newer Nimbus ($1) is installed. This installer is $0; install Nimbus $1 or newer instead." /SD IDOK
-        SetErrorLevel 3
-        Quit
+        ${If} $5 == "refuse"
+          ; Shown as x.y.z: drop the file version's build field.
+          StrLen $2 $0
+          ${Do}
+            IntOp $2 $2 - 1
+            StrCpy $3 $0 1 $2
+            ${If} $3 == "."
+            ${OrIf} $2 <= 0
+              ${ExitDo}
+            ${EndIf}
+          ${Loop}
+          ${If} $2 > 0
+            StrCpy $0 $0 $2
+          ${EndIf}
+          MessageBox MB_ICONSTOP "A newer Nimbus ($1) is installed. This installer is $0; install Nimbus $1 or newer instead." /SD IDOK
+          SetErrorLevel 3
+          Quit
+        ${EndIf}
       ${EndIf}
     ${EndIf}
+    Pop $5
+    Pop $4
     Pop $3
     Pop $2
     Pop $1
@@ -205,18 +225,31 @@ FunctionEnd
 ; Silent installs (/S) never run .onGUIInit. This hook runs before any file is copied
 ; and before the registry records $INSTDIR; Tauri has already called SetOutPath, so
 ; set it again on the corrected folder. Then the helper stops anything running from the
-; install folders, refuses a headless downgrade and removes the headless install.
+; install folders, refuses a desktop downgrade that is not the app's own rollback (slice 4c-2b:
+; /NIMBUSROLLBACK becomes -Rollback, and the helper checks it against update-state.json) and a
+; headless downgrade, and removes the headless install. NIMBUS_EXEC_HELPER uses only $R0-$R3.
 !macro NSIS_HOOK_PREINSTALL
   ${If} ${Silent}
     !insertmacro NIMBUS_MOVE_OFF_DATA_ROOT
     SetOutPath $INSTDIR
   ${EndIf}
-  !insertmacro NIMBUS_RUN_BUNDLED_HELPER PreInstall
+  Push $R4
+  Push $R5
+  StrCpy $R5 ""
+  ${GetParameters} $R4
+  ClearErrors
+  ${GetOptions} $R4 "/NIMBUSROLLBACK" $R4
+  ${IfNot} ${Errors}
+    StrCpy $R5 "-Rollback"
+  ${EndIf}
+  !insertmacro NIMBUS_RUN_BUNDLED_HELPER PreInstall "$R5"
+  Pop $R5
+  Pop $R4
 !macroend
 
 ; After the files are in place: the helper puts $INSTDIR on the user PATH.
 !macro NSIS_HOOK_POSTINSTALL
-  !insertmacro NIMBUS_RUN_BUNDLED_HELPER PostInstall
+  !insertmacro NIMBUS_RUN_BUNDLED_HELPER PostInstall ""
 !macroend
 
 ; NSIS forbids File in an uninstaller, so this runs the copies of the helper and its lib installed

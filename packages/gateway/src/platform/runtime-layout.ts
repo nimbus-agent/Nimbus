@@ -13,6 +13,7 @@ export const ROLE_SENTINELS = {
   connector: "__nimbus-connector",
   extension: "__nimbus-extension",
   eval: "__nimbus-eval",
+  handshake: "__nimbus-handshake",
 } as const;
 
 export type SelfRole = keyof typeof ROLE_SENTINELS;

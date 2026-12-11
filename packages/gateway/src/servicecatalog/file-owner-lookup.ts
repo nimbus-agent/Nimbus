@@ -91,7 +91,7 @@ function codeownersFor(db: Database, repoUrn: string, relPath: string): Codeowne
   const line =
     match.owners.length > 0 && lastContributing >= 0
       ? (match.lines[lastContributing] as number)
-      : (match.lines[match.lines.length - 1] as number);
+      : (match.lines.at(-1) as number);
   const contributing = match.lines.filter((_, i) => match.contributed[i] === true);
   const lines = match.owners.length > 0 && contributing.length > 0 ? contributing : [line];
   return { status: "found", owners: match.owners, file: file.path, line, lines };

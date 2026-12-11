@@ -162,10 +162,7 @@ function recordState(
   slots.set(name, perEnv);
   const prev = perEnv.get(key);
   if (prev === undefined) perEnv.set(key, state ?? POISONED);
-  else if (
-    prev !== POISONED &&
-    (state === null || state.killed !== prev.killed || state.single !== prev.single)
-  ) {
+  else if (prev !== POISONED && (state?.killed !== prev.killed || state.single !== prev.single)) {
     perEnv.set(key, POISONED);
   }
 }
@@ -224,13 +221,8 @@ async function readChanges(
       }
     };
     // One environment at a time through the shared Split rate limiter; capped at SPLIT_MAX_ENVIRONMENTS.
-    const walk = await walkPages(
-      ctx,
-      apiKey,
-      (o) => `${base}?${pageParams(o)}`,
-      record,
-      optionalGet,
-    ); // NOSONAR S9382
+    const pathFor = (o: number): string => `${base}?${pageParams(o)}`;
+    const walk = await walkPages(ctx, apiKey, pathFor, record, optionalGet); // NOSONAR S9382: one environment at a time through the shared Split rate limiter
     bytes += walk.bytes;
     complete &&= walk.complete;
   }

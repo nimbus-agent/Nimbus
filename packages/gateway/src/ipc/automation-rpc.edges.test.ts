@@ -1,7 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
@@ -363,7 +363,7 @@ describe("extension.install through the RPC", () => {
     expect(asked?.payload).toEqual({
       id: "test.ext.signed",
       version: "1.0.0",
-      sourcePath: src,
+      sourcePath: realpathSync(src), // slice 5a: the real path (macOS temp sits under /var -> /private/var)
       // R6: no Nimbus verification is stored, so the prompt says so plainly.
       verifiedPublisher: null,
       publisherBadge: "Unverified publisher",

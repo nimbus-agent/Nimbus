@@ -259,7 +259,10 @@ fn older_gateway_is_stopped_then_started() {
     // The stop takes the gateway down: that disconnect is expected.
     assert_eq!(p.on(Event::Disconnected), Action::None);
     assert_eq!(
-        p.on(Event::StopFinished { gen: stop_gen }),
+        p.on(Event::StopFinished {
+            gen: stop_gen,
+            ok: true
+        }),
         Action::RunStart {
             gen: stop_gen,
             after: Duration::ZERO

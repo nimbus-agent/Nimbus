@@ -2,9 +2,8 @@ use crate::bridge_proof::{self, fail_pending, PendingMap};
 use crate::gateway_endpoint::{current_euid, current_os, dial, log_refusal_once, resolve_endpoint};
 use serde_json::{json, Value};
 use std::sync::Arc;
-use std::sync::Mutex as StdMutex;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, State};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::mpsc;
 use tokio::time::sleep;
@@ -27,7 +26,7 @@ pub struct PendingHitl {
 
 /// Build the record for a `consent.request` notification, or `None` when it lacks the two fields
 /// every version has sent. `actionType` is optional and must be a string.
-fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> Option<PendingHitl> {
+pub(crate) fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> Option<PendingHitl> {
     let request_id = params.get("requestId")?.as_str()?.to_string();
     let prompt = params.get("prompt")?.as_str()?.to_string();
     Some(PendingHitl {
@@ -47,38 +46,7 @@ fn pending_hitl_from_params(params: &Value, received_at_ms: u64) -> Option<Pendi
     })
 }
 
-pub struct HitlInbox {
-    list: StdMutex<Vec<PendingHitl>>,
-}
-
-impl HitlInbox {
-    pub fn new() -> Self {
-        Self {
-            list: StdMutex::new(Vec::new()),
-        }
-    }
-    pub fn push_dedup(&self, r: PendingHitl) -> bool {
-        let mut g = self.list.lock().expect("lock poisoned");
-        if g.iter().any(|x| x.request_id == r.request_id) {
-            return false;
-        }
-        g.push(r);
-        true
-    }
-    pub fn remove(&self, request_id: &str) {
-        let mut g = self.list.lock().expect("lock poisoned");
-        g.retain(|x| x.request_id != request_id);
-    }
-    pub fn snapshot(&self) -> Vec<PendingHitl> {
-        self.list.lock().expect("lock poisoned").clone()
-    }
-}
-
-impl Default for HitlInbox {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+pub use crate::hitl_inbox::HitlInbox;
 
 pub const ALLOWED_METHODS: &[&str] = &[
     "admin.status",
@@ -118,7 +86,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "data.export",
     "data.getDeletePreflight",
     "data.getExportPreflight",
-    "data.import",
     "db.getMeta",
     "db.setMeta",
     "decisions.status",
@@ -204,10 +171,6 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "telemetry.setEnabled",
     "tribal.list",
     "tribal.status",
-    "updater.applyUpdate",
-    "updater.checkNow",
-    "updater.getStatus",
-    "updater.rollback",
     "watcher.create",
     "watcher.delete",
     "watcher.list",
@@ -276,12 +239,10 @@ const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(30);
 /// likewise resolves only once the owner answers its `pack.install` prompt (I47).
 pub const NO_TIMEOUT_METHODS: &[&str] = &[
     "data.export",
-    "data.import",
     "identity.login",
     "llm.pullModel",
     "migration.accept",
     "pack.install",
-    "updater.applyUpdate",
     "workflow.run",
 ];
 
@@ -289,10 +250,8 @@ pub fn is_no_timeout_method(method: &str) -> bool {
     NO_TIMEOUT_METHODS.contains(&method)
 }
 
-#[allow(dead_code)]
 pub const GLOBAL_BROADCAST_METHODS: &[&str] = &["profile.switched"];
 
-#[allow(dead_code)]
 pub fn is_global_broadcast_method(method: &str) -> bool {
     GLOBAL_BROADCAST_METHODS.contains(&method)
 }
@@ -302,7 +261,7 @@ pub use crate::bridge_proof::BridgeState;
 pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
     let (mut attempt, mut last_refusal): (u32, Option<String>) = (0, None);
     loop {
-        let _ = app.emit("gateway://connection-state", "connecting");
+        bridge_proof::announce(&app, &state, "connecting");
 
         // Resolved per attempt: a restarted gateway may have recorded a new socket path.
         let home = std::env::var("HOME").ok();
@@ -322,19 +281,20 @@ pub async fn connect_and_run(app: AppHandle, state: BridgeState) {
                     st.install_conn(tx, key_path, dc).await;
                 })
                 .await;
-                let _ = app.emit("gateway://connection-state", "connected");
+                bridge_proof::announce(&app, &state, "connected");
                 let reader = BufReader::new(read_half);
                 let writer_task = tokio::spawn(run_write_loop(write_half, rx));
                 let read_loop = run_read_loop(reader, state.pending.clone(), app.clone());
                 bridge_proof::until_dropped(read_loop, &drop_conn).await;
                 writer_task.abort();
                 state.clear_conn().await;
+                crate::profile_switch::on_disconnected(&app);
             }
             Err(err) => {
                 log_refusal_once(&err, &mut last_refusal);
             }
         }
-        let _ = app.emit("gateway://connection-state", "disconnected");
+        bridge_proof::announce(&app, &state, "disconnected");
         let backoff_ms = match attempt {
             0 => 200,
             1 => 2_000,
@@ -379,7 +339,7 @@ where
                 let _ = tx.send(payload);
             }
         } else if let Some(method) = msg.get("method").and_then(|v| v.as_str()).map(String::from) {
-            classify_notification(&app, &method, msg.get("params"));
+            crate::bridge_notifications::classify_notification(&app, &method, msg.get("params"));
             let _ = app.emit("gateway://notification", msg);
         }
     }
@@ -573,11 +533,11 @@ mod tests {
     }
 
     #[test]
-    fn allowlist_ws5c_updater_surface() {
-        assert!(is_method_allowed("updater.getStatus"));
-        assert!(is_method_allowed("updater.checkNow"));
-        assert!(is_method_allowed("updater.applyUpdate"));
-        assert!(is_method_allowed("updater.rollback"));
+    /// Phase 9 slice 4a: the app updates itself (`desktop_update_*` commands); a desktop
+    /// gateway defers every update to it, so no `updater.*` method is renderer-callable.
+    fn allowlist_has_no_gateway_updater_method() {
+        assert!(!ALLOWED_METHODS.iter().any(|m| m.starts_with("updater.")));
+        assert!(!NO_TIMEOUT_METHODS.iter().any(|m| m.starts_with("updater.")));
         assert!(is_method_allowed("diag.getVersion"));
     }
 
@@ -586,7 +546,10 @@ mod tests {
         assert!(is_method_allowed("data.getExportPreflight"));
         assert!(is_method_allowed("data.getDeletePreflight"));
         assert!(is_method_allowed("data.export"));
-        assert!(is_method_allowed("data.import"));
+        // S4-F6 (slice 5a): import reads only a file the owner chose in the native dialog, through
+        // `data_import_run`; a renderer-supplied `bundlePath` must never reach the gateway.
+        assert!(!is_method_allowed("data.import"));
+        assert!(!is_no_timeout_method("data.import"));
         assert!(is_method_allowed("data.delete"));
     }
 
@@ -1064,7 +1027,7 @@ mod tests {
 
     #[test]
     fn allowlist_exact_size() {
-        assert_eq!(ALLOWED_METHODS.len(), 141);
+        assert_eq!(ALLOWED_METHODS.len(), 136);
     }
 
     #[test]
@@ -1095,12 +1058,10 @@ mod tests {
     #[test]
     fn no_timeout_methods_contains_expected_eight() {
         assert!(is_no_timeout_method("data.export"));
-        assert!(is_no_timeout_method("data.import"));
         assert!(is_no_timeout_method("identity.login"));
         assert!(is_no_timeout_method("llm.pullModel"));
         assert!(is_no_timeout_method("migration.accept"));
         assert!(is_no_timeout_method("pack.install"));
-        assert!(is_no_timeout_method("updater.applyUpdate"));
         assert!(is_no_timeout_method("workflow.run"));
         assert!(!is_no_timeout_method("profile.list"));
         assert!(!is_no_timeout_method("audit.list"));
@@ -1108,7 +1069,7 @@ mod tests {
 
     #[test]
     fn no_timeout_methods_exact_size() {
-        assert_eq!(NO_TIMEOUT_METHODS.len(), 8);
+        assert_eq!(NO_TIMEOUT_METHODS.len(), 6);
     }
 
     #[test]
@@ -1135,11 +1096,6 @@ mod tests {
 }
 
 #[tauri::command]
-pub async fn get_pending_hitl(state: State<'_, HitlInbox>) -> Result<Vec<PendingHitl>, String> {
-    Ok(state.snapshot())
-}
-
-#[tauri::command]
 pub async fn hitl_resolved(
     app: AppHandle,
     state: State<'_, HitlInbox>,
@@ -1147,43 +1103,10 @@ pub async fn hitl_resolved(
     approved: bool,
 ) -> Result<(), String> {
     state.remove(&request_id);
+    crate::profile_switch::on_inbox_changed(&app);
     let _ = app.emit(
         "consent://resolved",
         json!({ "request_id": request_id, "approved": approved }),
     );
     Ok(())
-}
-
-fn classify_notification(app: &AppHandle, method: &str, params: Option<&Value>) {
-    match method {
-        "consent.request" => {
-            let Some(params) = params else {
-                return;
-            };
-            let received_at_ms = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            let Some(record) = pending_hitl_from_params(params, received_at_ms) else {
-                return;
-            };
-            if let Some(inbox) = app.try_state::<HitlInbox>() {
-                if inbox.push_dedup(record.clone()) {
-                    let _ = app.emit("consent://request", &record);
-                    let _ = crate::hitl_popup::open_or_focus(app);
-                }
-            }
-        }
-        "connector.healthChanged" => {
-            if let Some(p) = params.cloned() {
-                let _ = app.emit("connector://health-changed", p);
-            }
-        }
-        "profile.switched" => {
-            if let Some(p) = params.cloned() {
-                let _ = app.emit("profile://switched", p);
-            }
-        }
-        _ => {}
-    }
 }

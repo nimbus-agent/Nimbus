@@ -13,6 +13,7 @@ import {
   resolveExternalAgentMethod,
 } from "./agents-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
+import { notifyCalls } from "./testing/notify-calls.test-helpers.ts";
 
 function makeCtx(db: Database, extras?: { runner?: SynthesisRunner; configDir?: string }) {
   return {
@@ -64,8 +65,7 @@ async function waitForNotify(
   eventName: string,
   timeoutMs = 5_000,
 ): Promise<boolean> {
-  // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
-  const calls = (notify as ReturnType<typeof mock>).mock.calls;
+  const calls = notifyCalls(notify);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (calls.some((c) => c[0] === eventName)) return true;
@@ -84,8 +84,7 @@ async function waitForNotifyParams(
   eventName: string,
   timeoutMs = 5_000,
 ): Promise<Record<string, unknown> | undefined> {
-  // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
-  const calls = (notify as ReturnType<typeof mock>).mock.calls;
+  const calls = notifyCalls(notify);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const found = calls.find((c) => c[0] === eventName);
@@ -268,11 +267,11 @@ describe("dispatchAgentsRpc — agents.catchup", () => {
     await dispatchAgentsRpc("agents.catchup", {}, ctx);
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
-      const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+      const calls = notifyCalls(ctx.notify);
       if (calls.some((c) => c[0] === "catchup.briefReady")) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+    const calls = notifyCalls(ctx.notify);
     const briefReady = calls.find((c) => c[0] === "catchup.briefReady");
     expect(briefReady).toBeDefined();
   });
@@ -747,11 +746,11 @@ describe("dispatchAgentsRpc — agents.catchup configDir + mePersonId arms", () 
     // Confirm the brief was emitted (agent ran with mePersonIdOverride)
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
-      const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+      const calls = notifyCalls(ctx.notify);
       if (calls.some((c) => c[0] === "catchup.briefReady")) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+    const calls = notifyCalls(ctx.notify);
     expect(calls.some((c) => c[0] === "catchup.briefReady")).toBe(true);
   });
 

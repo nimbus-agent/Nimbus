@@ -134,9 +134,9 @@ const HELPER = "nimbus-install-helper.ps1";
 const HELPER_LIB = "nimbus-install-helper-lib.ps1";
 
 describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () => {
-  test("Tauri's own downgrade check is on (silent, passive and update modes)", () => {
+  test("Tauri's own downgrade check is off: the hooks refuse every downgrade but a rollback", () => {
     const windows = bundleConfig()["windows"];
-    expect(isRecord(windows) ? windows["allowDowngrades"] : undefined).toBe(false);
+    expect(isRecord(windows) ? windows["allowDowngrades"] : undefined).toBe(true);
   });
 
   test("the helper and its lib are bundle resources installed beside the app", () => {
@@ -174,21 +174,21 @@ describe("the Windows installer runs the install helper (Phase 9 slice 3b)", () 
       expect(existsSync(join(SRC_TAURI, hooks, "..", String(f[2])))).toBe(true);
     }
     expect(body).toMatch(
-      /!insertmacro NIMBUS_EXEC_HELPER "\$PLUGINSDIR\\nimbus-install-helper\.ps1" \$\{PHASE\} ""/,
+      /!insertmacro NIMBUS_EXEC_HELPER "\$PLUGINSDIR\\nimbus-install-helper\.ps1" \$\{PHASE\} "\$\{EXTRA\}"/,
     );
   });
 
   test("pre-install moves off the data root before it runs the helper", () => {
     const body = macroBody(hooksText(), "NSIS_HOOK_PREINSTALL");
     const move = body.indexOf("!insertmacro NIMBUS_MOVE_OFF_DATA_ROOT");
-    const helper = body.indexOf("!insertmacro NIMBUS_RUN_BUNDLED_HELPER PreInstall");
+    const helper = body.indexOf('!insertmacro NIMBUS_RUN_BUNDLED_HELPER PreInstall "$R5"');
     expect(move).toBeGreaterThanOrEqual(0);
     expect(helper).toBeGreaterThan(move);
   });
 
   test("post-install runs the PostInstall phase", () => {
     expect(macroBody(hooksText(), "NSIS_HOOK_POSTINSTALL")).toMatch(
-      /^\s*!insertmacro NIMBUS_RUN_BUNDLED_HELPER PostInstall$/m,
+      /^\s*!insertmacro NIMBUS_RUN_BUNDLED_HELPER PostInstall ""$/m,
     );
   });
 

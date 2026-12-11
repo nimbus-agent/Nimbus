@@ -34,6 +34,7 @@ beforeEach(() => {
     lastFetchAt: null,
     actionInFlight: false,
     connectionState: "connected",
+    switchNotice: null,
   });
 });
 
@@ -86,7 +87,7 @@ describe("ProfilesPanel", () => {
     await waitFor(() => expect(profileSwitchMock).toHaveBeenCalledWith("work"));
   });
 
-  it("switch flow shows the restart notice after a successful switch", async () => {
+  it("a switch with no word from the shell yet says the profile is set", async () => {
     profileListMock
       .mockResolvedValueOnce({
         profiles: [{ name: "default" }, { name: "work" }],
@@ -102,9 +103,9 @@ describe("ProfilesPanel", () => {
     const switchBtn = screen.getByRole("button", { name: "Switch to work" });
     await userEvent.click(switchBtn);
     await waitFor(() => expect(profileSwitchMock).toHaveBeenCalledWith("work"));
-    expect(
-      await screen.findByText(/Restart the Gateway.*nimbus stop && nimbus start/),
-    ).toBeInTheDocument();
+    expect(await screen.findByTestId("profile-switch-notice")).toHaveTextContent(
+      'Profile "work" is set.',
+    );
   });
 
   // I4: onCreate and onDelete both refetch; onSwitch did not, so the "active" marker stayed on

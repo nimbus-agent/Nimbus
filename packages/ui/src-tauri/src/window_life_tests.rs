@@ -11,6 +11,8 @@ fn snap(phase: Phase, gateway_version: Option<&str>) -> StateSnapshot {
         gateway_version: gateway_version.map(str::to_string),
         app_version: "12.3.0".to_string(),
         detail: None,
+        failed_starts: 0,
+        stable: false,
     }
 }
 
@@ -181,12 +183,42 @@ fn stop_on_exit_only_without_quit_and_never_for_a_newer_gateway() {
         Some(Phase::Running),
         Some(Phase::Failed),
     ] {
-        assert!(stop_on_exit(false, phase), "{phase:?}");
-        assert!(!stop_on_exit(true, phase), "{phase:?}");
+        assert!(stop_on_exit(false, true, phase), "{phase:?}");
+        assert!(!stop_on_exit(true, true, phase), "{phase:?}");
     }
-    assert!(!stop_on_exit(false, Some(Phase::NewerGateway)));
-    assert!(!stop_on_exit(true, Some(Phase::NewerGateway)));
-    assert!(!stop_on_exit(true, Some(Phase::Stopping)));
+    assert!(!stop_on_exit(false, true, Some(Phase::NewerGateway)));
+    assert!(!stop_on_exit(true, true, Some(Phase::NewerGateway)));
+    assert!(!stop_on_exit(true, true, Some(Phase::Stopping)));
+}
+
+/// R-PREBOOT: before `boot` the supervisor owns no gateway, so an exit (a refusal's or a move
+/// dialog's Quit) never runs `nimbus stop` against the headless one it left alone.
+#[test]
+fn no_stop_on_exit_before_boot() {
+    for phase in [
+        None,
+        Some(Phase::Starting),
+        Some(Phase::Checking),
+        Some(Phase::Running),
+        Some(Phase::Failed),
+        Some(Phase::NewerGateway),
+        Some(Phase::Stopping),
+    ] {
+        assert!(!stop_on_exit(false, false, phase), "{phase:?}");
+        assert!(!stop_on_exit(true, false, phase), "{phase:?}");
+    }
+}
+
+#[test]
+fn stop_on_exit_after_boot_except_for_a_newer_gateway() {
+    assert!(stop_on_exit(false, true, Some(Phase::Starting)));
+    assert!(!stop_on_exit(false, true, Some(Phase::NewerGateway)));
+}
+
+#[test]
+fn quit_sends_stop_only_after_boot() {
+    assert!(!quit_sends_stop(false));
+    assert!(quit_sends_stop(true));
 }
 
 #[test]

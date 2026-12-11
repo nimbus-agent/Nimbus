@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import type { SendFederatedOverWireOptions } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { emitHuddleBrief, runHuddle } from "./huddle.ts";
 
@@ -111,14 +112,7 @@ describe("runHuddle", () => {
     const store = new KnownNamespaceStore(db);
     store.record("peer:aa", "cached:ns", 1);
     const seen: string[] = [];
-    const send = async (
-      _h: string,
-      _p: number,
-      _s: BoxKeypair,
-      _k: Uint8Array,
-      _m: string,
-      params: unknown,
-    ) => {
+    const send = async ({ params }: SendFederatedOverWireOptions) => {
       seen.push((params as { namespace: string }).namespace);
       return {
         kind: "ok",

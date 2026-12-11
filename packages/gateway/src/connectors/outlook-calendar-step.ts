@@ -188,7 +188,7 @@ async function drainWindow(
       return { ...idle(half, acc), hasMore: true };
     }
     const { json, bytes } = await fetchMicrosoftGraphJson(
-      // NOSONAR S9382: each page request carries the previous page's link
+      // each page request carries the previous page's link
       ctx,
       token,
       nextUrl,

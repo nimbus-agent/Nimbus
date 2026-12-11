@@ -96,8 +96,18 @@ pub fn intercept_exit(code: Option<i32>) -> bool {
 /// `ExitRequested`), so a bounded `nimbus stop` runs. Never once the gateway is known to be
 /// newer (`NewerGateway`): it is not this app's to stop. A newer gateway still being checked,
 /// or one that stopped and left the supervisor `Failed`, is not known as newer here.
-pub fn stop_on_exit(quit_started: bool, phase: Option<Phase>) -> bool {
-    !quit_started && phase != Some(Phase::NewerGateway)
+///
+/// Never before `boot` either (R-PREBOOT): until the first-launch step has finished, the
+/// supervisor owns no gateway, and the one running may be a newer headless gateway the step
+/// refused to touch.
+pub fn stop_on_exit(quit_started: bool, booted: bool, phase: Option<Phase>) -> bool {
+    booted && !quit_started && phase != Some(Phase::NewerGateway)
+}
+
+/// Whether Quit Nimbus asks the supervisor to stop the gateway before exiting. Before `boot`
+/// (R-PREBOOT) it exits at once: there is no gateway of the app's to stop.
+pub fn quit_sends_stop(booted: bool) -> bool {
+    booted
 }
 
 /// The tray image for the supervisor's phase and the renderer's last state. A failed gateway

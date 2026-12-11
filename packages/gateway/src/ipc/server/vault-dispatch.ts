@@ -4,6 +4,8 @@ import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../engin
 import type { ConnectorDispatcher } from "../../engine/types.ts";
 import { validateVaultKeyOrThrow } from "../../vault/key-format.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import type { UnreadableVaultLedger } from "../../vault/unreadable-ledger.ts";
+import { unreadableItemMessage } from "../../vault/vault-recovery-messages.ts";
 import { secretResult } from "../proof/secret-result.ts";
 import type { ServerCtx } from "./context.ts";
 import { RpcMethodError } from "./rpc-error.ts";
@@ -25,6 +27,7 @@ export async function dispatchVaultGated(
   toolExecutor: ToolExecutor | undefined,
   method: string,
   params: unknown,
+  ledger?: UnreadableVaultLedger,
 ): Promise<VaultDispatchOutcome> {
   if ((method === "vault.set" || method === "vault.delete") && toolExecutor !== undefined) {
     const rec = asRecord(params);
@@ -34,13 +37,31 @@ export async function dispatchVaultGated(
       throw new RpcMethodError(-32000, gateResult.reason);
     }
   }
-  return dispatchVaultIfPresent(vault, method, params);
+  return dispatchVaultIfPresent(vault, method, params, ledger);
+}
+
+/**
+ * `vault.get`'s value, or M1 when the item is in the keychain but a different Nimbus build stored
+ * it: the recovering vault answers `null` for it, and "not set" would be untrue. Only the key
+ * name reaches the message.
+ */
+async function readVaultValue(
+  vault: NimbusVault,
+  key: string,
+  ledger: UnreadableVaultLedger | undefined,
+): Promise<string | null> {
+  const value = await vault.get(key);
+  if (value === null && ledger?.has(key) === true) {
+    throw new RpcMethodError(-32000, unreadableItemMessage(key));
+  }
+  return value;
 }
 
 async function dispatchVaultIfPresent(
   vault: NimbusVault,
   method: string,
   params: unknown,
+  ledger: UnreadableVaultLedger | undefined,
 ): Promise<VaultDispatchOutcome> {
   switch (method) {
     case "vault.set": {
@@ -58,7 +79,7 @@ async function dispatchVaultIfPresent(
         throw new RpcMethodError(-32602, "Invalid params");
       }
       assertWellFormedVaultKey(rec["key"]);
-      return { kind: "hit", value: secretResult(await vault.get(rec["key"])) };
+      return { kind: "hit", value: secretResult(await readVaultValue(vault, rec["key"], ledger)) };
     }
     case "vault.delete": {
       const rec = asRecord(params);
@@ -103,7 +124,13 @@ export async function rpcVaultOrMethodNotFound(
           NULL_EGRESS_SINK,
           ctx.options.policyHitl ?? NO_POLICY_OVERLAY,
         );
-  const vaultOutcome = await dispatchVaultGated(ctx.options.vault, toolExecutor, method, params);
+  const vaultOutcome = await dispatchVaultGated(
+    ctx.options.vault,
+    toolExecutor,
+    method,
+    params,
+    ctx.options.vaultLedger,
+  );
   if (vaultOutcome.kind === "hit") {
     return vaultOutcome.value;
   }

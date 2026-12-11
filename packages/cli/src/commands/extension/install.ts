@@ -259,7 +259,9 @@ export async function runExtensionInstall(
   const publisherKeyPath = takeFlagValue(args, "--publisher-key");
   const installParams: Record<string, unknown> = { sourcePath };
   if (publisherKeyPath !== undefined && publisherKeyPath !== "") {
-    installParams["publisherKeyPath"] = publisherKeyPath;
+    // Resolved here, like the source: the gateway refuses a relative path (slice 5a) and does not
+    // share this command's working directory.
+    installParams["publisherKeyPath"] = resolve(process.cwd(), publisherKeyPath);
   }
   const out = await client.call<{
     id: string;

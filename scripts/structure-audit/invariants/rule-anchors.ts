@@ -138,6 +138,9 @@ export const RULE_ANCHORS: readonly string[] = [
   // would leave those two allowances reading nothing.
   "packages/gateway/src/mcp-sink/capture-gate/owner-verbs.ts",
   "packages/gateway/src/extensions/approve-run.ts", // D33(b)(c) — scanned; the run-grant store's main caller
+  // D33(d) — anchored on handshake-spec.ts, which clause (a) SCANS (only runtime-layout.ts may name the
+  // sentinel) and (b)/(c) read then permit: the one module the rule confines the role's spawn to.
+  "packages/gateway/src/extensions/handshake-spec.ts",
   // D34(a)(b)(c) — anchored on the RPC path, which (a) and (b) SCAN (it names neither the table nor
   // the grant entry point) and (c) reads then permits.
   "packages/gateway/src/ipc/migration-rpc.ts",

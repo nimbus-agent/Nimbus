@@ -10,7 +10,7 @@ import type { Database } from "bun:sqlite";
 import { publisherKeyFingerprint, RegistryError } from "@nimbus-dev/registry-format";
 
 import type { NimbusVault } from "../../vault/index.ts";
-import { listTrustedPublisherKeys } from "../publisher-keys.ts";
+import { readTrustedPublisherKeys } from "../publisher-keys.ts";
 import type { BlockSubject } from "./trust-blocks.ts";
 import { type Continuity, keyContinuity } from "./trust-keys.ts";
 
@@ -19,13 +19,16 @@ export type KeyChange = { readonly from: readonly string[]; readonly to: string 
 
 export type KeyVia = Extract<Continuity, { ok: true }>["via"] | "owner";
 
+/**
+ * Why a key is refused: a continuity reason, or `unreadable` — the Vault lists a key it trusted
+ * for this publisher but cannot read it (a different Nimbus build stored it), and nothing else
+ * vouches for the new one, so the publisher must not pass as new.
+ */
+export type KeyRefusal = Extract<Continuity, { ok: false }>["reason"] | "unreadable";
+
 export type PublisherKeyDecision =
   | { readonly ok: true; readonly via: KeyVia; readonly change: KeyChange | null }
-  | {
-      readonly ok: false;
-      readonly reason: Extract<Continuity, { ok: false }>["reason"];
-      readonly change: KeyChange;
-    };
+  | { readonly ok: false; readonly reason: KeyRefusal; readonly change: KeyChange };
 
 export interface PublisherKeyQuery {
   readonly publisherId: string;
@@ -47,9 +50,8 @@ export async function publisherKeyDecision(
   deps: { readonly db: Database; readonly vault: NimbusVault },
   q: PublisherKeyQuery,
 ): Promise<PublisherKeyDecision> {
-  const inVault = (await listTrustedPublisherKeys(deps.vault, q.publisherId)).map((k) =>
-    publisherKeyFingerprint(k),
-  );
+  const held = await readTrustedPublisherKeys(deps.vault, q.publisherId);
+  const inVault = held.keys.map((k) => publisherKeyFingerprint(k));
   // Trust stays Vault-only: the installed key counts only while the Vault still holds it.
   const own = q.installedFingerprint;
   const trusted = own != null && inVault.includes(own) ? [own] : inVault;
@@ -60,12 +62,21 @@ export async function publisherKeyDecision(
       `--accept-publisher-key names ${q.acceptFingerprint}, but publisher "${q.publisherId}"'s key is now ${candidate}; nothing was accepted`,
     );
   }
-  const c = keyContinuity(
+  const continuity = keyContinuity(
     deps.db,
     { publisherId: q.publisherId, source: q.source },
     trusted,
     candidate,
   );
+  // An empty trusted set is a NEW publisher only when the Vault lists no key it failed to read.
+  // The candidate is still the SAME key when an unreadable key's name, or the installed row,
+  // records its fingerprint (a reinstall after an upgrade); any other key is refused.
+  const sameAsUnreadable =
+    held.unreadableFingerprints.includes(candidate) || q.installedFingerprint === candidate;
+  let c: Continuity | { ok: false; reason: "unreadable" } = continuity;
+  if (continuity.ok && continuity.via === "new_publisher" && held.unreadable) {
+    c = sameAsUnreadable ? { ok: true, via: "trusted" } : { ok: false, reason: "unreadable" };
+  }
   const unchanged = trusted.length === 0 || trusted.includes(candidate);
   const change: KeyChange = { from: trusted, to: candidate };
   if (c.ok) return { ok: true, via: c.via, change: unchanged ? null : change };
@@ -75,7 +86,9 @@ export async function publisherKeyDecision(
   return { ok: false, reason: c.reason, change };
 }
 
-const CONFLICT_REASON: Readonly<Record<Extract<Continuity, { ok: false }>["reason"], string>> = {
+const CONFLICT_REASON: Readonly<Record<KeyRefusal, string>> = {
+  unreadable:
+    "the key this machine trusted for it was stored by a different Nimbus build and cannot be read, so nothing vouches for the new one",
   fork: "the publisher's key rotations lead to more than one key",
   revoked: "that key is revoked",
   unvouched:
@@ -88,9 +101,10 @@ export function publisherKeyConflict(
   d: Extract<PublisherKeyDecision, { ok: false }>,
 ): RegistryError {
   const why = CONFLICT_REASON[d.reason];
+  const trusted = d.change.from.length > 0 ? d.change.from.join(", ") : "none readable";
   return new RegistryError(
     "ERR_REGISTRY_PUBLISHER_KEY_CONFLICT",
-    `publisher "${publisherId}" now uses key ${d.change.to} (trusted: ${d.change.from.join(", ")}); ${why}.${
+    `publisher "${publisherId}" now uses key ${d.change.to} (trusted: ${trusted}); ${why}.${
       // A revoked key is accepted by no path, so offering the override would only mislead.
       d.reason === "revoked"
         ? ""
@@ -101,7 +115,8 @@ export function publisherKeyConflict(
 
 /** The one sentence an install or update prompt shows for a key change. */
 export function keyChangeNote(change: KeyChange, via: KeyVia): string {
-  const from = change.from.join(", ");
+  // An empty `from` is the unreadable case: the trusted key exists but this build cannot read it.
+  const from = change.from.length > 0 ? change.from.join(", ") : "an unreadable key";
   if (via === "owner") {
     return `publisher key CHANGED from ${from} to ${change.to}, not vouched for by any rotation or by Nimbus`;
   }

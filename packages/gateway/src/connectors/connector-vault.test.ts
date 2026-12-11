@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { dbRun } from "../db/write.ts";
 import { createMemoryVault, openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
+import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { createRecoveringVault } from "../vault/recovering-vault.ts";
+import { createUnreadableLedger } from "../vault/unreadable-ledger.ts";
+import { VaultItemUnreadableError } from "../vault/vault-errors.ts";
 import {
   ALL_GOOGLE_OAUTH_VAULT_KEYS,
   type ConnectorSecretKeyOf,
@@ -346,6 +350,28 @@ describe("migrateToPerServiceOAuthKeys", () => {
     expect(await vault.get("google_drive.oauth")).toBeNull();
     expect(await vault.get("google_gmail.oauth")).toBeNull();
     expect(await vault.get("google_photos.oauth")).toBeNull();
+  });
+
+  test("through the recovering vault, a foreign per-service key is replaced by the readable shared token", async () => {
+    const memory = createMemoryVault();
+    const foreign = new Set(["outlook.oauth"]);
+    const inner: NimbusVault = {
+      get: (k) =>
+        foreign.has(k) ? Promise.reject(new VaultItemUnreadableError(k)) : memory.get(k),
+      set: async (k, v) => {
+        foreign.delete(k);
+        await memory.set(k, v);
+      },
+      delete: (k) => memory.delete(k),
+      listKeys: (p) => memory.listKeys(p),
+    };
+    const ledger = createUnreadableLedger();
+    const vault = createRecoveringVault(inner, ledger);
+    await vault.set("microsoft.oauth", "shared");
+    await migrateToPerServiceOAuthKeys(vault);
+    expect(await vault.get("outlook.oauth")).toBe("shared");
+    expect(ledger.has("outlook.oauth")).toBe(false);
+    expect(ledger.keys()).toEqual([]);
   });
 });
 

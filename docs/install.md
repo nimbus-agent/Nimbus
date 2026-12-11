@@ -11,6 +11,7 @@ All downloads are checksummed in `SHA256SUMS` and GPG-signed; verify with
 | macOS / Linux (Homebrew) | `brew install nimbus-agent/tap/nimbus` |
 | Windows (Scoop) | `scoop bucket add nimbus https://github.com/nimbus-agent/scoop-bucket; scoop install nimbus` |
 | Windows (winget) | `winget install NimbusAgent.Nimbus` |
+| macOS / Linux (Nix) | `nix run github:nimbus-agent/Nimbus#nimbus -- --version` · `nix profile install github:nimbus-agent/Nimbus#nimbus` |
 
 > **winget availability & trust:** the winget package tracks **stable releases only**
 > and is published by an automated `wingetcreate` PR to
@@ -23,6 +24,33 @@ All downloads are checksummed in `SHA256SUMS` and GPG-signed; verify with
 On Linux the Homebrew formula also needs your distribution's `bubblewrap` package: the gateway looks for
 `bwrap` at fixed paths, and Homebrew's own is not one of them. After `brew upgrade`, restart the gateway.
 
+### Nix
+
+The flake (`flake.nix`) packages the headless gateway and CLI from a published release: the tarball
+named in `nix/release.json`, which the release bot updates on `main` after each stable release, once
+it has checked the release's GPG-signed `SHA256SUMS` and built and run the flake with it. Systems:
+`x86_64-linux` and `aarch64-darwin`.
+
+- **Intel Macs are not covered.** Nix publishes no installer for `x86_64-darwin` from 2.36 on, so the
+  flake cannot be tested there; use the `.pkg` or Homebrew below.
+
+- **NixOS is not supported yet.** The binaries are Bun executables with their program appended, so they
+  are installed unmodified (patching the ELF interpreter would damage them), and NixOS has no
+  `/lib64/ld-linux-x86-64.so.2`. The gateway's Linux sandbox also expects the FHS layout (`/usr`,
+  `/lib`). Use Nix on another Linux distribution, or the AppImage.
+- On Linux, install your distribution's `bubblewrap` package, as for the Homebrew formula: the gateway
+  uses `/usr/bin/bwrap`, never one from the Nix store. On Ubuntu 23.10 and later it also needs the
+  AppArmor profile `nimbus doctor` describes.
+- On Linux the flake brings `secret-tool` (nixpkgs' libsecret) for the Vault, but the keyring that
+  answers it is your desktop's Secret Service (GNOME Keyring, KWallet). On a headless machine, start
+  Nimbus inside a D-Bus session with an unlocked keyring, as `nimbus start` explains when there is none.
+- Update with `nix profile upgrade nimbus`, then restart the gateway. From the release after v12.6.0,
+  `nimbus update` on a store path says so; v12.6.0, the first release the flake carries, predates
+  that message.
+- `github:nimbus-agent/Nimbus#nimbus` follows `main`. A release tag's own tree still names the release
+  before it (the bot's update lands after the tag), so `github:nimbus-agent/Nimbus/v<ver>#nimbus`
+  installs the previous version.
+
 ## Native installers (double-click)
 
 | Platform | Artifact | Scope |
@@ -34,15 +62,44 @@ On Linux the Homebrew formula also needs your distribution's `bubblewrap` packag
 | Linux (DEB) | `nimbus-headless_<ver>_amd64.deb` | `sudo apt install ./...deb` |
 
 Native installers and package-manager builds disable the self-updater — the
-installer/package owns updates. The standalone tarball and the raw binaries can check for a new
-version (`nimbus update --check`), but no build can apply one yet: `nimbus update` is refused with
-`ERR_UPDATER_INSTALL_UNSUPPORTED` before anything is downloaded, and prints what to do for that copy.
-For an `install.sh` install, run `nimbus stop` and re-run `install.sh` from the new release; it refuses,
-changing nothing, while a gateway is running from its directory. See [Direct downloads](#direct-downloads)
-for the AppImage and for a copy kept anywhere else.
+installer/package owns updates. An `install.sh` or `install.ps1` install updates with `nimbus update`:
+it verifies the new release's `SHA256SUMS` against its Ed25519 signature (`SHA256SUMS.sig`), checks
+the release's install script against it, stops the gateway, runs the script, and starts the gateway
+again (see [`cli-reference.md`](./cli-reference.md#nimbus-update)). Other direct copies can check
+for a new version (`nimbus update --check`) but are refused an install with
+`ERR_UPDATER_INSTALL_UNSUPPORTED`, and `nimbus update` prints what to do for that copy. See
+[Direct downloads](#direct-downloads) for the AppImage and for a copy kept anywhere else.
+
+The **desktop app** (experimental: unsigned until the last step of Phase 9, so your OS warns before
+the first launch) is published with each release as `nimbus-desktop-windows-x64-setup.exe`,
+`nimbus-desktop-macos-{arm64,x64}.dmg`, `nimbus-desktop-linux-x86_64.AppImage`,
+`nimbus-desktop_<v>_amd64.deb` and `nimbus-desktop-<v>-x86_64.rpm`, checksummed in a GPG-signed
+`SHA256SUMS-desktop`. How to get past SmartScreen and Gatekeeper:
+<https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>. The sections below say what
+installing it over a headless install does. Once it is installed, `nimbus desktop` opens it from a
+terminal.
+
+The desktop app is also in two package managers, stable releases only:
+
+| Platform | Command |
+| --- | --- |
+| macOS (Homebrew cask) | `brew install --cask nimbus-agent/tap/nimbus-desktop` |
+| Windows (winget) | `winget install NimbusAgent.NimbusDesktop` |
+
+- **Homebrew:** the cask refuses to install while the `nimbus` formula is installed, because the app
+  includes the CLI. Run `brew uninstall nimbus` first. The app updates itself in `/Applications`;
+  `brew upgrade` moves the cask only with `--greedy`. Uninstalling the cask removes
+  `~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` only where they point into `Nimbus.app`,
+  and never your data. While the app is not notarized, the cask prints the Gatekeeper step.
+- **winget:** each release's manifests go to `microsoft/winget-pkgs` as a pull request, so a version
+  is installable once Microsoft's moderators merge it, and the first one not before. The setup exe
+  is unsigned, like the headless MSI, so the same SmartScreen warning applies. Installing it over a
+  headless install is the upgrade described under
+  [Windows: moving to the desktop app](#windows-moving-to-the-desktop-app).
 
 To remove: Windows uses Add/Remove Programs; macOS runs `uninstall-nimbus`;
-RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless`.
+RPM/DEB use `sudo dnf remove nimbus-headless` / `sudo apt remove nimbus-headless` (the desktop
+package: `sudo dnf remove nimbus` / `sudo apt remove nimbus`).
 
 ### Windows: moving to the desktop app
 
@@ -60,14 +117,117 @@ your PATH, so run `scoop uninstall nimbus` if you want the desktop's `nimbus`.
 The other direction is refused: while the desktop app is installed, the headless MSI and
 `install.ps1` stop with "The Nimbus desktop app is installed and already includes the nimbus CLI"
 and change nothing. Uninstall the desktop app first if you want a CLI-only install. Uninstalling the
-desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS and Linux do
-not do this yet.
+desktop app stops it and the gateway, removes its PATH entry and keeps your data. macOS does not do
+this yet; for Linux see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package).
 
 On a machine locked down by Group Policy (an execution policy of AllSigned or RemoteSigned) or by
 WDAC or AppLocker (Constrained Language Mode), the installer's PowerShell helper cannot run: the
 install stops and shows the error, and the uninstaller asks
 "Continue uninstalling anyway?". Yes uninstalls, though it may not have stopped Nimbus or removed the PATH entry
 (run `nimbus stop` first); No, and every silent uninstall, keeps the app installed.
+
+### macOS: moving to the desktop app
+
+Download `nimbus-desktop-macos-arm64.dmg` (Apple silicon) or `nimbus-desktop-macos-x64.dmg`
+(Intel) from the release; the first launch needs the Gatekeeper steps linked above. Drag `Nimbus.app` into your Applications folder with Finder
+and open it from there. On its first launch from `/Applications` or `~/Applications` it replaces a
+`.pkg` or `install.sh` install: it stops the running headless gateway, points
+`~/.local/bin/nimbus` and `~/.local/bin/nimbus-gateway` at the app, removes the headless files and
+the `.pkg` receipt, and adds `~/.local/bin` to your PATH if no shell file does yet. Your data and
+configuration (`~/Library/Application Support/Nimbus`) stay where they are. Open a new Terminal
+for `nimbus` to be the app's. The app cannot read the secrets the headless build saved in the
+keychain, so sign in again to each connector and re-enter what `nimbus doctor` lists.
+
+- **Run from the disk image or anywhere else**, the app asks you to move it (**Move Nimbus to
+  Applications**). **Keep Running** works but sets up no `nimbus` command and no login item. Move
+  it with Finder: a copy made with `cp` or `ditto` from a downloaded disk image can still run from
+  a temporary location, and the app asks again.
+- **A newer headless install is refused**: "A newer Nimbus (x) is installed. This app is y;
+  install Nimbus x or newer instead." Nothing changes, and the app quits.
+- **The headless installers refuse to go over the app**: "The Nimbus desktop app is installed and
+  already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+  The `.pkg` shows Installer's generic failure; the reason is in `/var/log/install.log`.
+- A `~/.local/bin/nimbus` that is not from a Nimbus installer is left alone, and so are links to a
+  newer copy of the app. What the app did is in `~/Library/Logs/dev.nimbus.desktop/cli-link.log`.
+
+To uninstall the app:
+
+1. Turn **Start Nimbus at login** off in Settings → Startup (or remove Nimbus later in System
+   Settings → General → Login Items).
+2. Choose **Quit Nimbus** from the menu bar icon and wait for the app to exit; this also stops its
+   gateway. Closing the window only hides it.
+3. Drag `Nimbus.app` to the Trash.
+4. Remove the two `nimbus` links, but only where they point into the app (a `nimbus` the app left
+   alone is not one): `for f in ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway; do case "$(readlink "$f")" in *.app/Contents/MacOS/*) rm "$f" ;; esac; done`
+
+Optionally delete the lines from
+`# >>> nimbus PATH >>>` to `# <<< nimbus PATH <<<` in `~/.zshrc` (and any bash startup file). Your
+data stays.
+
+### Linux: moving to the desktop package
+
+Install from the [Nimbus apt or dnf repository](#linux-repositories-apt--yum), or download
+`nimbus-desktop_<v>_amd64.deb` or `nimbus-desktop-<v>-x86_64.rpm` from the release. The desktop package
+is named `nimbus`; it owns `/usr/local/bin/nimbus` and `/usr/local/bin/nimbus-gateway`, the same
+paths as `nimbus-headless`, so only one of the two can be installed.
+
+- **Debian / Ubuntu:** `sudo apt install nimbus` from the repository, or
+  `sudo apt install ./nimbus-desktop_<v>_amd64.deb`, is the upgrade. apt asks before it
+  removes `nimbus-headless`, then the package stops a running headless gateway (SIGTERM, then
+  SIGKILL after 10 s) and puts the AppArmor profile for bubblewrap back, so sandboxing keeps
+  working on Ubuntu 24.04.
+- **Fedora / RHEL:** `sudo dnf swap nimbus-headless nimbus` from the repository, or
+  `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm`, is the upgrade. A
+  plain `sudo dnf install nimbus` is refused while `nimbus-headless` is
+  installed (both packages own `/usr/local/bin/nimbus`), and nothing changes.
+
+Your data and configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. If
+the installed `nimbus-headless` is newer than the desktop package, the install is refused with "A
+newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead."; install a
+desktop version at least as new. With apt nothing changes. With `dnf swap` the refusal stops the
+desktop package, but dnf still removes `nimbus-headless`: your data stays, and
+`sudo dnf install nimbus-headless` puts the CLI back. From the repository this can happen in the hour
+or so after a release, while it still carries the previous desktop version: wait for the new one
+before you swap. If you also ran `install.sh`, its
+`~/.local/bin/nimbus` comes first on your PATH. Run `nimbus stop` first, then delete its files:
+`rm ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway ~/.local/bin/nimbus-sandbox-helper ~/.local/bin/vec0.so`.
+On Fedora / RHEL, `sudo`'s `secure_path` leaves out `/usr/local/bin`, so `sudo nimbus` runs the
+bare binary without its sidecar folder; do not run `nimbus` with sudo.
+
+To uninstall: `sudo apt remove nimbus` or `sudo dnf remove nimbus`. It stops the app and the gateway
+and keeps your data. The login entry the app created stays behind (a package may not touch your home
+directory); remove it with `rm ~/.config/autostart/Nimbus.desktop`.
+
+### Linux: moving to the desktop AppImage
+
+Download `nimbus-desktop-linux-x86_64.AppImage` from the release and make it executable. Keep the
+AppImage where you like and open it. Every
+time it starts, it makes `~/.local/bin/nimbus` a small script that runs the AppImage's own CLI
+(`<AppImage> --cli`), and it replaces an `install.sh` install: it stops the running headless
+gateway, removes `install.sh`'s `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` from
+`~/.local/bin`, and adds `~/.local/bin` to your PATH if no shell file does yet. Your data and
+configuration (`~/.local/share/nimbus`, `~/.config/nimbus`) stay where they are. Open a new
+terminal for `nimbus` to be the app's.
+
+- `<AppImage> --cli <args>` runs the CLI directly, also over SSH with no display. The first run of
+  each AppImage file copies the CLI and gateway into `~/.cache/nimbus/desktop-appimage` (and removes
+  other copies more than an hour old that nothing runs from), so a gateway it starts keeps running after the command ends.
+- **If you move the AppImage**, `nimbus` says where it last was; open the app once from its new
+  place and `nimbus` follows it.
+- **A newer `install.sh` CLI is refused**: "A newer Nimbus (x) is installed. This app is y; install
+  Nimbus x or newer instead." Nothing changes, and the app quits.
+- **`install.sh` refuses to go over the app**: "The Nimbus desktop app is installed and already
+  includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+- A `~/.local/bin/nimbus` or `nimbus-gateway` that is not from a Nimbus installer is left alone, and
+  so is the script of a newer AppImage. What the app did is in
+  `~/.local/share/dev.nimbus.desktop/logs/cli-link.log`. The `.deb` and `.rpm` packages do none of
+  this; their `nimbus` is in `/usr/local/bin`.
+
+To uninstall the AppImage: turn **Start Nimbus at login** off in Settings → Startup, choose **Quit
+Nimbus** from the tray icon and wait for the app to exit, delete the `.AppImage`, then remove the
+script only if it is the app's and the cached copies:
+`grep -qxF '# nimbus-desktop-appimage-cli 1' ~/.local/bin/nimbus && rm ~/.local/bin/nimbus; rm -rf "${XDG_CACHE_HOME:-$HOME/.cache}/nimbus/desktop-appimage"`.
+Optionally delete the `# >>> nimbus PATH >>>` block from your shell startup files. Your data stays.
 
 ## Linux repositories (apt / yum)
 
@@ -102,8 +262,16 @@ sudo dnf install nimbus-headless
 `apt upgrade` / `dnf upgrade` then keep Nimbus current. (Uses the modern `signed-by`
 keyring form — not the deprecated `apt-key add`.)
 
+The same repositories carry the desktop app as the package `nimbus` (experimental, Phase 9): on
+apt, `sudo apt install nimbus` replaces `nimbus-headless`; on dnf, `sudo dnf swap nimbus-headless
+nimbus` (see [Linux: moving to the desktop package](#linux-moving-to-the-desktop-package)). The
+desktop build finishes after the headless one, so for a while after each release the repositories
+still carry the previous desktop version. Existing `nimbus-headless` installs stay headless:
+`apt upgrade` and `dnf upgrade` never switch them.
+
 Both channels are pruned on publish: apt carries the newest release, yum the newest
-few, so `dnf downgrade nimbus-headless` reaches back only a release or two. Older
+few, so `dnf downgrade nimbus-headless` reaches back only a release or two (the desktop `nimbus`
+the same). Older
 versions stay available on the [releases page](https://github.com/nimbus-agent/Nimbus/releases)
 as direct `.deb`/`.rpm` downloads.
 
@@ -113,11 +281,11 @@ Every artifact — the native installers above, the raw `nimbus` / `nimbus-gatew
 binaries, the portable `.tar.gz` (macOS/Linux) and `.zip` (Windows) archives, the
 Linux `.AppImage`, and the `SHA256SUMS` + GPG signature — is published on the
 [releases page](https://github.com/nimbus-agent/Nimbus/releases). The portable
-archives and raw binaries can check for updates (`nimbus update --check`) but cannot apply one: the
-updater refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before it downloads anything. To update:
+archives and raw binaries can check for updates (`nimbus update --check`). To update:
 
-- **Installed with `install.sh`:** run `nimbus stop`, then re-run `install.sh` from the new release. It
-  refuses, changing nothing, while a gateway is running from its directory.
+- **Installed with `install.sh` or `install.ps1`:** run `nimbus update`. It verifies and runs the new
+  release's install script for you (a release published before this feature has no `SHA256SUMS.sig`;
+  for one of those, run `nimbus stop` and re-run the script by hand).
 - **An AppImage:** run `nimbus stop`, download the new `.AppImage` and use it in place of the old one.
   An AppImage runs from a copy of its binaries in `~/.cache/nimbus/appimage` (about 225 MB, see
   [`docs/sandbox.md`](./sandbox.md#linux)); delete an old version's directory there when you no longer need it.

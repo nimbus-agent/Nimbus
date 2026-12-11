@@ -82,7 +82,7 @@ function isOwnerToken(t: string): boolean {
 }
 
 // A GitLab section header: `[Name]`, `^[Name]` (optional), `[Name][2]` (approvals), default owners after.
-const SECTION_HEADER = /^\^?\[([^\]]+)\](?:\[\d+\])?\s*(.*)$/;
+const SECTION_HEADER = /^\^?\[([^\]]+)\](?:\[\d+\])?(.*)$/;
 
 /** GitLab's pattern in the gitignore form: unanchored paths at any depth, a terminal `/**` one level. */
 function gitlabGlob(pattern: string): string | undefined {
@@ -98,53 +98,72 @@ function githubUnsupported(raw: string): boolean {
   return SECTION_HEADER.test(raw) || raw.startsWith("!") || raw.startsWith(`${BACKSLASH}#`);
 }
 
+type ParseState = {
+  rules: CodeownersRule[];
+  skipped: number;
+  section: string;
+  defaults: string[];
+};
+
+/** The owners a rule carries: none for an exclusion, the section defaults for a bare pattern. */
+function ruleOwners(
+  exclude: boolean,
+  owners: readonly string[],
+  st: ParseState,
+): readonly string[] {
+  if (exclude) return [];
+  if (owners.length === 0 && st.section !== "") return st.defaults;
+  return owners.filter(isOwnerToken);
+}
+
+/** One rule line (not a header): pushed onto `st.rules`, or counted as skipped. */
+function readRule(raw: string, provider: CodeownersProvider, st: ParseState, line: number): void {
+  const [first, ...owners] = tokens(raw);
+  const exclude = provider === "gitlab" && first?.startsWith("!") === true;
+  const pattern = exclude ? first?.slice(1) : first;
+  if (
+    pattern === undefined ||
+    pattern === "" ||
+    pattern.length > MAX_PATTERN ||
+    st.rules.length >= MAX_RULES
+  ) {
+    st.skipped++;
+    return;
+  }
+  const glob = provider === "gitlab" ? gitlabGlob(pattern) : undefined;
+  st.rules.push({
+    pattern,
+    owners: ruleOwners(exclude, owners, st),
+    line,
+    section: st.section,
+    ...(exclude ? { exclude: true } : {}),
+    ...(glob === undefined ? {} : { glob }),
+    ...(provider === "gitlab" && !pattern.endsWith("/") ? { exact: true } : {}),
+  });
+}
+
 export function parseCodeowners(
   text: string,
   provider: CodeownersProvider,
 ): { rules: CodeownersRule[]; skipped: number } {
-  const rules: CodeownersRule[] = [];
-  let skipped = 0;
-  let section = "";
-  let defaults: string[] = [];
+  const st: ParseState = { rules: [], skipped: 0, section: "", defaults: [] };
   const lines = text.split(/\r?\n/);
   for (let n = 0; n < lines.length; n++) {
     const raw = stripComment(lines[n] as string).trim();
     if (raw === "") continue;
     if (provider === "github" && githubUnsupported(raw)) {
-      skipped++;
+      st.skipped++;
       continue;
     }
     const header = provider === "gitlab" ? SECTION_HEADER.exec(raw) : null;
-    if (header !== null) {
-      section = (header[1] as string).trim().toLowerCase();
-      defaults = tokens(header[2] ?? "").filter(isOwnerToken);
-      continue;
+    if (header === null) {
+      readRule(raw, provider, st, n + 1);
+    } else {
+      st.section = (header[1] as string).trim().toLowerCase();
+      st.defaults = tokens(header[2] ?? "").filter(isOwnerToken);
     }
-    const [first, ...owners] = tokens(raw);
-    const exclude = provider === "gitlab" && first?.startsWith("!") === true;
-    const pattern = exclude ? first?.slice(1) : first;
-    if (
-      pattern === undefined ||
-      pattern === "" ||
-      pattern.length > MAX_PATTERN ||
-      rules.length >= MAX_RULES
-    ) {
-      skipped++;
-      continue;
-    }
-    const glob = provider === "gitlab" ? gitlabGlob(pattern) : undefined;
-    const valid = owners.filter(isOwnerToken);
-    rules.push({
-      pattern,
-      owners: exclude ? [] : owners.length === 0 && section !== "" ? defaults : valid,
-      line: n + 1,
-      section,
-      ...(exclude ? { exclude: true } : {}),
-      ...(glob === undefined ? {} : { glob }),
-      ...(provider === "gitlab" && !pattern.endsWith("/") ? { exact: true } : {}),
-    });
   }
-  return { rules, skipped };
+  return { rules: st.rules, skipped: st.skipped };
 }
 
 /** After a `*`: every position from the smallest reachable one on, expanded once, not once per position. */
@@ -163,38 +182,71 @@ function charStep(reach: ReadonlySet<number>, seg: readonly string[], ch: string
   return next;
 }
 
+/** The pattern's characters with each run of `*` collapsed: a run matches exactly what one `*` does. */
+function squashStars(pattern: string): string[] {
+  const out: string[] = [];
+  for (const ch of pattern) {
+    if (ch !== "*" || out.at(-1) !== "*") out.push(ch);
+  }
+  return out;
+}
+
 /** `*` (any run inside a segment) and `?` (one character) against one path segment, by code point. */
 function globSegment(pattern: string, segment: string): boolean {
   const seg = Array.from(segment);
   let reach = new Set<number>([0]);
-  let prev = "";
-  for (const ch of pattern) {
-    // A run of `*` matches exactly what one `*` does; the extra ones are skipped, not expanded.
-    if (ch === "*" && prev === "*") continue;
-    prev = ch;
+  for (const ch of squashStars(pattern)) {
     reach = ch === "*" ? starStep(reach, seg.length) : charStep(reach, seg, ch);
     if (reach.size === 0) return false;
   }
   return reach.has(seg.length);
 }
 
+/** One pattern segment from the reachable positions: `**` = zero or more segments, else one glob. */
+function anchoredStep(
+  ps: string,
+  reach: ReadonlySet<number>,
+  segs: readonly string[],
+): Set<number> {
+  // Zero or more segments from the smallest reachable position, expanded once.
+  if (ps === "**") return starStep(reach, segs.length);
+  const next = new Set<number>();
+  for (const j of reach) {
+    if (j < segs.length && globSegment(ps, segs[j] as string)) next.add(j + 1);
+  }
+  return next;
+}
+
 /** Path-segment prefix lengths an anchored pattern can consume (`**` = zero or more segments). */
 function anchoredReach(pat: readonly string[], segs: readonly string[]): Set<number> {
   let reach = new Set<number>([0]);
   for (const ps of pat) {
-    const next = new Set<number>();
-    if (ps === "**") {
-      // Zero or more segments from the smallest reachable position, expanded once.
-      for (let k = Math.min(...reach); k <= segs.length; k++) next.add(k);
-    } else {
-      for (const j of reach) {
-        if (j < segs.length && globSegment(ps, segs[j] as string)) next.add(j + 1);
-      }
-    }
-    reach = next;
+    reach = anchoredStep(ps, reach, segs);
     if (reach.size === 0) break;
   }
   return reach;
+}
+
+/** An unanchored pattern: one segment at any depth, the file itself or a directory above it. */
+function matchesAnySegment(p: string, segs: readonly string[], dirOnly: boolean, exact: boolean) {
+  for (let i = 0; i < segs.length; i++) {
+    const last = i === segs.length - 1;
+    if (exact && !last) continue;
+    if (globSegment(p, segs[i] as string) && (!dirOnly || !last)) return true;
+  }
+  return false;
+}
+
+/** An anchored pattern: whether some reachable prefix is the whole path, or a directory above it. */
+function matchesAnchored(p: string, segs: readonly string[], dirOnly: boolean, exact: boolean) {
+  const pat = p.split("/");
+  // `/docs/*` owns direct children only; `/docs/*/` names directories, so it owns what is beneath them.
+  const childrenOnly = !dirOnly && pat.at(-1) === "*";
+  for (const k of anchoredReach(pat, segs)) {
+    if (k === segs.length && !dirOnly) return true;
+    if (k > 0 && k < segs.length && !childrenOnly && !exact) return true;
+  }
+  return false;
 }
 
 function matches(pattern: string, path: string, exact = false): boolean {
@@ -205,23 +257,9 @@ function matches(pattern: string, path: string, exact = false): boolean {
   if (p.startsWith("/")) p = p.slice(1);
   if (p === "") return false;
   const segs = path.split("/");
-  if (!anchored) {
-    // One segment, any depth: the file itself, or a directory above it.
-    for (let i = 0; i < segs.length; i++) {
-      const last = i === segs.length - 1;
-      if (exact && !last) continue;
-      if (globSegment(p, segs[i] as string) && (!dirOnly || !last)) return true;
-    }
-    return false;
-  }
-  const pat = p.split("/");
-  // `/docs/*` owns direct children only; `/docs/*/` names directories, so it owns what is beneath them.
-  const childrenOnly = !dirOnly && pat[pat.length - 1] === "*";
-  for (const k of anchoredReach(pat, segs)) {
-    if (k === segs.length && !dirOnly) return true;
-    if (k > 0 && k < segs.length && !childrenOnly && !exact) return true;
-  }
-  return false;
+  return anchored
+    ? matchesAnchored(p, segs, dirOnly, exact)
+    : matchesAnySegment(p, segs, dirOnly, exact);
 }
 
 /**
@@ -254,6 +292,26 @@ export function ownersForPathWithLines(
   | undefined {
   const order: string[] = [];
   for (const r of rules) if (!order.includes(r.section)) order.push(r.section);
+  const winner = sectionWinners(rules, path);
+  if (winner.size === 0) return undefined;
+  const owners: string[] = [];
+  const lines: number[] = [];
+  const contributed: boolean[] = [];
+  for (const section of order) {
+    const w = winner.get(section);
+    if (w === undefined) continue;
+    for (const o of w.owners) if (!owners.includes(o)) owners.push(o);
+    lines.push(w.line);
+    contributed.push(w.exclude !== true && w.owners.length > 0);
+  }
+  return { owners, lines, contributed };
+}
+
+/** Per section the deciding rule: a matching exclusion first, else the LAST matching rule. */
+function sectionWinners(
+  rules: readonly CodeownersRule[],
+  path: string,
+): Map<string, CodeownersRule> {
   const winner = new Map<string, CodeownersRule>();
   for (const r of rules) {
     if (
@@ -269,18 +327,7 @@ export function ownersForPathWithLines(
     if (winner.has(r.section) || r.exclude === true) continue;
     if (matches(r.glob ?? r.pattern, path, r.exact)) winner.set(r.section, r);
   }
-  if (winner.size === 0) return undefined;
-  const owners: string[] = [];
-  const lines: number[] = [];
-  const contributed: boolean[] = [];
-  for (const section of order) {
-    const w = winner.get(section);
-    if (w === undefined) continue;
-    for (const o of w.owners) if (!owners.includes(o)) owners.push(o);
-    lines.push(w.line);
-    contributed.push(w.exclude !== true && w.owners.length > 0);
-  }
-  return { owners, lines, contributed };
+  return winner;
 }
 
 const SEARCH_ORDER: Readonly<Record<CodeownersProvider, readonly string[]>> = {
