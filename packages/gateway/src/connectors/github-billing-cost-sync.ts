@@ -20,12 +20,7 @@ import {
 import { githubBillingLines } from "../finops/github-billing-lines.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
-import {
-  type CostMonthOutcome,
-  own,
-  requiredCostMonths,
-  runCostAccounts,
-} from "./cost-month-sync.ts";
+import { type CostMonthOutcome, own, runCostAccounts } from "./cost-month-sync.ts";
 import { readGithubCredentialPair } from "./github-api-base.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 
@@ -42,7 +37,7 @@ export const GITHUB_BILLING_GAPS = {
 } as const;
 
 /** The months to fetch for an org at `nowMs` (`YYYY-MM`, the current first): the shared rule. */
-export { requiredCostMonths as githubBillingMonths };
+export { requiredCostMonths as githubBillingMonths } from "./cost-month-sync.ts";
 
 export type GithubBillingSyncableOptions = {
   /** `[cost.github] orgs`, read at every run so a config edit takes effect on the next one. */
