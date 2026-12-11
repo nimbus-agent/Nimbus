@@ -18,6 +18,14 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: test coverage for refusal and edge branches in ten gateway modules and three CLI commands (tests only; no schema, IPC or behaviour change).**
+  What changed: new tests cover these paths.
+  - Gateway: the agent-door proof's undecodable and truncated rows, the registry install's missing-publisher and tampered-tree refusals, BigQuery's 429, quota and poll-cap paths, the flags RPC error remap, the incident brief's lanes, the status-page link and size gaps, and `nimbus bench --reference` without confirmation.
+  - CLI: `nimbus extension publish` failure paths (clone, commit, PR and fork), `nimbus incident update`'s gateway options, and `nimbus approve` edge cases.
+  - The one production edit exports `updateGatewayOptions` so a test can call it.
+  Who must act: nobody.
+  Stated bounds: `net-forward-host.ts`'s per-OS forwarder bodies and `iac-runner.ts`'s kube-run paths are still uncovered; the gateway-connected entry points of `approve` and `incident update` need an IPC injection seam first.
+
 - **2026-12-11: Phase 9, Desktop Distribution, slice 7b: `nimbus update` runs the release's install script on a script install (no schema change, no IPC change).**
   What changed: owner ruling 2026-12-11, a script-installed headless CLI updates through the release's own install script, never a gateway binary swap. `nimbus update` on an `install.sh` / `install.ps1` install (`packages/cli/src/update/`) resolves the latest stable release, downloads `SHA256SUMS`, the new `SHA256SUMS.sig` and the install script (1 MiB, 30 s caps, https only), verifies the Ed25519 signature (the updater key, over `nimbus-sha256sums v1`, the tag and the file, so an older release's checksums cannot be replayed) and the script's hash, stops the gateway and waits for it to exit, runs the script with `--checksums-file` / `-ChecksumsFile` (the archive is checked against the same verified file; no second copy is fetched), and starts the gateway again from the new binary. release.yml writes `SHA256SUMS.sig` (`scripts/release/sign-sha256sums.ts`) and fails without it; `verify-release-assets.ts` requires it. install.sh replaces every file by copy-and-rename (a running `nimbus` no longer fails with "Text file busy"); install.ps1 spares the calling `nimbus.exe` (`NIMBUS_INSTALL_PARENT_PID`, only when it is that install's CLI). The MSI keeps its own upgrade path (the CLI reads its registry marker). The roadmap's two `invokeInstaller` rows are closed by this replacement.
   Who must act: nobody; it works from the first release that carries `SHA256SUMS.sig`. A CLI older than it still prints the manual line once.
