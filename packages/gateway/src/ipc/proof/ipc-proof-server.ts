@@ -53,12 +53,9 @@ export function defaultProofKeyPublisher(
           : stageProofKey({ dataDir, socketPath, platform: process.platform, log });
     },
     commit() {
-      const s: ProofKeyStatus =
-        staged === undefined
-          ? { status: "unavailable", reason: "not staged" }
-          : staged.status === "staged"
-            ? staged.commit()
-            : staged;
+      let s: ProofKeyStatus;
+      if (staged === undefined) s = { status: "unavailable", reason: "not staged" };
+      else s = staged.status === "staged" ? staged.commit() : staged;
       staged = undefined;
       path = s.status === "ready" ? s.path : undefined;
       // This gateway owns the socket now: a stale key from an earlier run must not outlive it,

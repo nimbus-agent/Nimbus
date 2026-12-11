@@ -8,6 +8,10 @@ describe("resolveUpdateChannel", () => {
     expect(resolveUpdateChannel(() => "scoop")).toBe("scoop");
   });
 
+  it("answers the desktop channel locally: the desktop app's updater owns it", () => {
+    expect(resolveUpdateChannel(() => "desktop")).toBe("desktop");
+  });
+
   it("defers msi to the gateway, which checks the MSI's registry marker", () => {
     // A stale per-user NIMBUS_DISTRIBUTION_CHANNEL=msi after an install.ps1 install must not stop
     // the GitHub check; the gateway refuses with the MSI hint when the MSI really is the install.

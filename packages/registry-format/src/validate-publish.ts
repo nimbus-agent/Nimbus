@@ -11,8 +11,8 @@
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-// NOSONAR S1874: deprecated in SDK 1.32.0 with NO shipped replacement for the flat
-// `publisher.key` + `signature` shape. This is the same verify the gateway runs at install and at
+// NOSONAR S1874: deprecated in SDK 1.32.0; the `@nimbus-dev/sdk/signing` JWS replacement is a different
+// contract from the flat `publisher.key` + `signature` shape. This is the same verify the gateway runs at install and at
 // every startup (I16), so a manifest accepted here is one every client accepts.
 import { verifyManifestSignature } from "@nimbus-dev/sdk"; // NOSONAR S1874
 import semver from "semver";

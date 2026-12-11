@@ -117,7 +117,7 @@ export function bindEgressFeed(
 export function noteEgressAppended(db: Database): void {
   try {
     const f = feed;
-    if (f === undefined || f.db !== db) return;
+    if (f?.db !== db) return;
     if (!f.armed) arm(f);
   } catch {
     // runs after the row is written; a throw would read as an append failure

@@ -35,6 +35,7 @@ import type { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
 import { buildTelemetryPreview } from "../telemetry/collector.ts";
 import type { ConsentCoordinator } from "./consent.ts";
 import { diagAuditTailRow } from "./diag-audit-tail.ts";
+import { type UnreadableVaultLedger, vaultRecoverySnapshotPart } from "./diag-vault-recovery.ts";
 import { DiagnosticsRpcError } from "./diagnostics-rpc-error.ts";
 import { rpcIndexQueryItems } from "./query-items-rpc.ts";
 
@@ -79,6 +80,7 @@ export type DiagnosticsRpcContext = {
   readonly fleetDroppedJobs?: () => readonly FleetDroppedJob[];
   /** The semantic job check (`fleet/fleet-job-check.ts`), so `config.explain` agrees with the fleet. */
   readonly fleetJobCheck?: FleetJobChecker;
+  readonly vaultLedger?: UnreadableVaultLedger; // `diag.snapshot.vaultRecovery` (key names only)
 };
 
 /** The recorder's percentiles as `buildTelemetryPreview` params; empty when none is wired. */
@@ -561,15 +563,12 @@ function buildVectorSearchDiag(db: Database): Record<string, unknown> {
 
 function rpcDiagSnapshot(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
   const d = requireDb(ctx);
-  const health = getAllConnectorHealth(d).map(serializeHealthSnapshot);
-  const metrics = serializeMetrics(d);
   const watchers = listWatchers(d).map((w) => ({
     id: w.id,
     name: w.name,
     enabled: w.enabled === 1,
     lastFiredAtMs: w.last_fired_at,
   }));
-  const pendingConsent = ctx.consent.pendingCount();
   return {
     kind: "hit",
     value: {
@@ -577,11 +576,11 @@ function rpcDiagSnapshot(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
         version: ctx.gatewayVersion,
         uptimeMs: Date.now() - ctx.startedAtMs,
       },
-      connectorHealth: health,
-      index: metrics,
+      connectorHealth: getAllConnectorHealth(d).map(serializeHealthSnapshot),
+      index: serializeMetrics(d),
       embedding: ctx.embeddingReadiness?.(),
       vectorSearch: buildVectorSearchDiag(d),
-      hitl: { pendingConsentRequests: pendingConsent },
+      hitl: { pendingConsentRequests: ctx.consent.pendingCount() },
       watchers,
       auditLogTail: requireLocalIndex(ctx).listAudit(10).map(diagAuditTailRow),
       extensions: {
@@ -599,6 +598,7 @@ function rpcDiagSnapshot(ctx: DiagnosticsRpcContext): DiagnosticsRpcOutcome {
       },
       sandbox: buildSandboxDiagPayload(ctx.sandboxRunner),
       configLayers: buildConfigLayers(ctx),
+      ...vaultRecoverySnapshotPart(ctx.vaultLedger),
     },
   };
 }

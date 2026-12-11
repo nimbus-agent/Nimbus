@@ -17,10 +17,10 @@ describe("mergeMeasures and measureUnit", () => {
   });
 
   test("a row without a quantity makes the merged quantity unknown", () => {
-    expect(mergeMeasures(measured(2, "minute"), measured(null, "minute")).consumedQuantity).toBe(
-      null,
-    );
-    expect(mergeMeasures({} as CostLine, measured(2, "minute")).consumedQuantity).toBe(null);
+    expect(
+      mergeMeasures(measured(2, "minute"), measured(null, "minute")).consumedQuantity,
+    ).toBeNull();
+    expect(mergeMeasures({} as CostLine, measured(2, "minute")).consumedQuantity).toBeNull();
   });
 
   test("two units are never summed", () => {

@@ -18,7 +18,7 @@
 import type { Database } from "bun:sqlite";
 import { publisherKeyFingerprint } from "@nimbus-dev/registry-format";
 import { dbRun } from "../../db/write.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import {
   BUILTIN_REGISTRY_NAME,
   getRegistry,

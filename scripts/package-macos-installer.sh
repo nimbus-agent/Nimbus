@@ -64,26 +64,58 @@ EOF
 done
 install -m 0755 "${SCRIPT_DIR}/macos/uninstall-nimbus.sh" "${ROOT}/bin/uninstall-nimbus"
 
-# postinstall: add ~/.local/bin to PATH using the same marker block as install.sh.
+# preinstall: refuse to install over the desktop app, whose links in ~/.local/bin point into its
+# bundle (the payload's wrappers would replace them). Same test and message as install.sh's
+# desktop_app_present. The only enforced check: distribution.xml has no Installer JavaScript.
+cat > "${SCRIPTS}/preinstall" <<'EOF'
+#!/bin/sh
+INSTALL_DIR="${HOME}/.local/bin"
+SYSTEM_APPS_DIR="${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"   # testing seam; unset in real use
+found=""
+for name in nimbus nimbus-gateway; do
+  if [ -z "$found" ] && [ -L "${INSTALL_DIR}/${name}" ]; then
+    case "$(readlink "${INSTALL_DIR}/${name}" 2>/dev/null || true)" in
+      *.app/Contents/MacOS/*) found="${INSTALL_DIR}/${name}" ;;
+    esac
+  fi
+done
+for apps in "${SYSTEM_APPS_DIR}" "${HOME}/Applications"; do
+  if [ -z "$found" ] && [ -e "${apps}/Nimbus.app/Contents/MacOS/nimbus-gateway" ]; then
+    found="${apps}/Nimbus.app"
+  fi
+done
+if [ -n "$found" ]; then
+  echo "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install." >&2
+  echo "  Found: ${found}" >&2
+  [ -e "$found" ] || echo "  (it points to a missing app; remove it to continue)" >&2
+  exit 1
+fi
+exit 0
+EOF
+chmod 0755 "${SCRIPTS}/preinstall"
+
+# postinstall: add ~/.local/bin to PATH with install.sh's marker block and macOS rc rule (.zshrc
+# first, created if missing, for a zsh or unset $SHELL); a file whose line is the marker is skipped.
 cat > "${SCRIPTS}/postinstall" <<'EOF'
 #!/bin/sh
 set -eu
 INSTALL_DIR="${HOME}/.local/bin"
 BEGIN_MARKER="# >>> nimbus PATH >>>"
 END_MARKER="# <<< nimbus PATH <<<"
+CR="$(printf '\r')"
 BLOCK="${BEGIN_MARKER}
 export PATH=\"${INSTALL_DIR}:\$PATH\"
 ${END_MARKER}"
 set --
-[ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc"
+case "${SHELL:-}" in
+  ""|*/zsh) set -- "${HOME}/.zshrc" ;;
+  *) [ -f "${HOME}/.zshrc" ] && set -- "$@" "${HOME}/.zshrc" ;;
+esac
 [ -f "${HOME}/.bash_profile" ] && set -- "$@" "${HOME}/.bash_profile"
 [ -f "${HOME}/.bashrc" ] && set -- "$@" "${HOME}/.bashrc"
 [ "$#" -eq 0 ] && set -- "${HOME}/.profile"
 for rc in "$@"; do
-  [ -f "$rc" ] || touch "$rc"
-  if grep -qF "$BEGIN_MARKER" "$rc" 2>/dev/null && grep -qF "$END_MARKER" "$rc" 2>/dev/null; then
-    awk -v b="$BEGIN_MARKER" -v e="$END_MARKER" '$0==b{skip=1;next} skip&&$0==e{skip=0;next} !skip{print}' "$rc" > "${rc}.tmp.nimbus" && mv "${rc}.tmp.nimbus" "$rc"
-  fi
+  grep -qxF -e "$BEGIN_MARKER" -e "${BEGIN_MARKER}${CR}" "$rc" 2>/dev/null && continue
   printf "\n%s\n" "$BLOCK" >> "$rc"
 done
 exit 0

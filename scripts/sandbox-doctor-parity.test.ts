@@ -15,9 +15,11 @@ import { buildForwarderInnerFlags } from "../packages/gateway/src/platform/sandb
 import {
   buildForwarderArgv,
   HELPER_IN_SANDBOX,
+} from "../packages/gateway/src/platform/sandbox/linux-forwarder.ts";
+import {
   helperOverrideRefusal,
   resolveHelperPath,
-} from "../packages/gateway/src/platform/sandbox/linux-forwarder.ts";
+} from "../packages/gateway/src/platform/sandbox/linux-helper-path.ts";
 import { planForwardEntries } from "../packages/gateway/src/platform/sandbox/net-forward-host.ts";
 import type { SandboxPolicy } from "../packages/gateway/src/platform/sandbox/sandbox-policy.ts";
 
@@ -162,6 +164,8 @@ const CLI_EXEC = "/home/owner/.local/bin/nimbus";
 const BESIDE = "/home/owner/.local/bin/nimbus-sandbox-helper";
 const INSTALLED = "/usr/lib/nimbus/bin/nimbus-sandbox-helper";
 const OVERRIDE = "/opt/custom/helper";
+const SIDECAR_DIR = "/usr/lib/Nimbus";
+const IN_SIDECAR_DIR = "/usr/lib/Nimbus/nimbus-sandbox-helper";
 
 const HELPER_CASES: readonly HelperCase[] = [
   {
@@ -185,6 +189,22 @@ const HELPER_CASES: readonly HelperCase[] = [
     execPath: EXEC,
     env: { NIMBUS_SANDBOX_HELPER_PATH: "" },
     present: [BESIDE],
+    path: BESIDE,
+    kind: "found",
+  },
+  {
+    name: "next, NIMBUS_SIDECAR_DIR (Phase 9), before the executable's own directory",
+    execPath: EXEC,
+    env: { NIMBUS_SIDECAR_DIR: SIDECAR_DIR },
+    present: [IN_SIDECAR_DIR, BESIDE, INSTALLED],
+    path: IN_SIDECAR_DIR,
+    kind: "found",
+  },
+  {
+    name: "a relative NIMBUS_SIDECAR_DIR is ignored",
+    execPath: EXEC,
+    env: { NIMBUS_SIDECAR_DIR: "usr/lib/Nimbus" },
+    present: ["usr/lib/Nimbus/nimbus-sandbox-helper", BESIDE],
     path: BESIDE,
     kind: "found",
   },

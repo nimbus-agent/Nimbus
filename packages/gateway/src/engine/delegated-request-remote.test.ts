@@ -45,26 +45,12 @@ const reachablePeer: Partial<LanPeerRow> = {
 
 /** Build a type-safe sendOverWire fake that resolves to the given value. */
 function fakeSend(response: unknown): typeof SendFederatedOverWireType {
-  return async (
-    _host: string,
-    _port: number,
-    _selfKp: BoxKeypair,
-    _peerPubkey: Uint8Array,
-    _method: string,
-    _params: unknown,
-  ) => response;
+  return async () => response;
 }
 
 /** Build a type-safe sendOverWire fake that throws. */
 function fakeSendThrows(message: string): typeof SendFederatedOverWireType {
-  return async (
-    _host: string,
-    _port: number,
-    _selfKp: BoxKeypair,
-    _peerPubkey: Uint8Array,
-    _method: string,
-    _params: unknown,
-  ) => {
+  return async () => {
     throw new Error(message);
   };
 }

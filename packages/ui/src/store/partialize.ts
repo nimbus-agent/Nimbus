@@ -46,13 +46,11 @@ function deepScrubForbidden(value: unknown, seen: WeakSet<object> = new WeakSet(
   }
 }
 
-export function persistPartialize(
-  state: Record<string, unknown>,
-): Partial<Record<Whitelisted, unknown>> {
+export function persistPartialize(state: object): Partial<Record<Whitelisted, unknown>> {
   const out: Partial<Record<Whitelisted, unknown>> = {};
   for (const key of WHITELISTED_PERSIST_KEYS) {
     if (key in state) {
-      out[key] = structuredClone(state[key]);
+      out[key] = structuredClone(Reflect.get(state, key));
     }
   }
   for (const forbidden of FORBIDDEN_PERSIST_KEYS) {

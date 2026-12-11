@@ -151,7 +151,7 @@ describe("the Snowflake usage sync", () => {
       toDay: "2100-01-01",
       sources: ["snowflake_usage"],
     });
-    expect(lines.length).toBe(2 * sf.posted.length);
+    expect(lines).toHaveLength(2 * sf.posted.length);
     expect(lines.every((l) => l.billingAccountId === "xy12345.us-east-2.aws" && !l.priced)).toBe(
       true,
     );

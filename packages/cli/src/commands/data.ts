@@ -1,6 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
 import { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
+import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 
 export { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
@@ -61,19 +62,44 @@ async function runDataExportCli(args: string[]): Promise<void> {
   await withClient(
     { yes, ...(scriptConsentSource === undefined ? {} : { scriptConsentSource }) },
     async (client) => {
-      const result = await client.call<{
-        outputPath: string;
-        recoverySeed: string;
-        recoverySeedGenerated: boolean;
-      }>("data.export", { output, passphrase, includeIndex: !noIndex });
-      console.log(`[ok] wrote bundle to ${result.outputPath}`);
-      if (result.recoverySeedGenerated) {
-        console.log("");
-        console.log("Recovery seed (store offline — shown only once):");
-        console.log(`  ${result.recoverySeed}`);
-      }
+      const result = await client.call<DataExportResultLike>("data.export", {
+        output,
+        passphrase,
+        includeIndex: !noIndex,
+      });
+      printDataExportResult(result);
     },
   );
+}
+
+/** The `data.export` result fields the CLI prints. */
+export interface DataExportResultLike {
+  outputPath: string;
+  recoverySeed: string;
+  recoverySeedGenerated: boolean;
+  /** Key names the gateway left out because this build cannot read them (absent on older gateways). */
+  skippedUnreadable?: string[];
+}
+
+/**
+ * The export outcome. M7 (macOS Vault recovery) goes to stderr after the `[ok]` line, so a script
+ * reading stdout is unaffected; key names only, never a value.
+ */
+export function printDataExportResult(result: DataExportResultLike): void {
+  console.log(`[ok] wrote bundle to ${result.outputPath}`);
+  const skipped = Array.isArray(result.skippedUnreadable)
+    ? result.skippedUnreadable.filter((k): k is string => typeof k === "string")
+    : [];
+  if (skipped.length > 0) {
+    console.error(
+      `warning: ${String(skipped.length)} secret(s) were left out of this export because this build cannot read them: ${skipped.map(stripControlChars).join(", ")}.`,
+    );
+  }
+  if (result.recoverySeedGenerated) {
+    console.log("");
+    console.log("Recovery seed (store offline — shown only once):");
+    console.log(`  ${result.recoverySeed}`);
+  }
 }
 
 async function runDataImportCli(args: string[]): Promise<void> {

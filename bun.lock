@@ -44,7 +44,7 @@
     },
     "packages/cli": {
       "name": "@nimbus/cli",
-      "version": "0.1.0",
+      "version": "12.6.0",
       "bin": {
         "nimbus": "./dist/nimbus",
       },
@@ -52,7 +52,7 @@
         "@clack/prompts": "^1.9.0",
         "@nimbus-dev/client": "^0.24.0",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "ink": "^8.0.0",
         "pino": "^10.4.0",
         "react": "^19.3.1",
@@ -81,13 +81,13 @@
     },
     "packages/gateway": {
       "name": "@nimbus/gateway",
-      "version": "0.1.0",
+      "version": "12.6.0",
       "dependencies": {
         "@mastra/core": "^1.85.0",
         "@mastra/mcp": "^2.10.0",
         "@nimbus-dev/connectors": "^0.23.4",
         "@nimbus-dev/registry-format": "workspace:*",
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "@noble/hashes": "^2.4.0",
         "@scure/bip39": "^2.4.0",
         "@sigstore/bundle": "5.0.1",
@@ -121,7 +121,7 @@
       "name": "@nimbus-dev/registry-format",
       "version": "0.0.0",
       "dependencies": {
-        "@nimbus-dev/sdk": "^2.3.0",
+        "@nimbus-dev/sdk": "^3.0.0",
         "semver": "^7.8.6",
         "tar": "^8.0.5",
         "tweetnacl": "^1.0.3",
@@ -134,7 +134,7 @@
     },
     "packages/ui": {
       "name": "@nimbus/ui",
-      "version": "0.1.0",
+      "version": "12.6.0",
       "dependencies": {
         "@tauri-apps/api": "^2.12.5",
         "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
@@ -175,6 +175,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "body-parser": "2.4.0",
     "cross-spawn": "7.1.2",
+    "css-what": "8.1.0",
     "fast-uri": "4.2.3",
     "http-cache-semantics": "4.3.0",
     "markdown-it": "15.0.3",
@@ -621,7 +622,7 @@
 
     "@nimbus-dev/registry-format": ["@nimbus-dev/registry-format@workspace:packages/registry-format"],
 
-    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
+    "@nimbus-dev/sdk": ["@nimbus-dev/sdk@3.0.0", "", {}, "sha512-Z74VSIUiUFoTaA7MxqqVSn6IWTLnoyaA0IgfnyuopS3EC0t0qIDFBuYGINVVfLCuStyhz/DMY1zx0GBJlRTdlw=="],
 
     "@nimbus/cli": ["@nimbus/cli@workspace:packages/cli"],
 
@@ -1239,7 +1240,7 @@
 
     "css-tree": ["css-tree@3.2.1", "", { "dependencies": { "mdn-data": "2.27.1", "source-map-js": "^1.2.1" } }, "sha512-X7sjQzceUhu1u7Y/ylrRZFU2FS6LRiFVp6rKLPg23y3x3c3DOKAwuXGDp+PAGjh6CSnCjYeAul8pcT8bAl+lSA=="],
 
-    "css-what": ["css-what@7.0.0", "", {}, "sha512-wD5oz5xibMOPHzy13CyGmogB3phdvcDaB5t0W/Nr5Z2O/agcB8YwOz6e2Lsp10pNDzBoDO9nVa3RGs/2BttpHQ=="],
+    "css-what": ["css-what@8.1.0", "", {}, "sha512-P7VMq265N8+Qgb8o6dPpyGgq4oPa8kLaLKOadQva5Tk+JwPALXRh9TIqN3U4moxXJIUFrMFbgqg9D54FuWpGgQ=="],
 
     "css.escape": ["css.escape@1.5.1", "", {}, "sha512-YUifsXXuknHlUsmlgyY0PKzgPOr7/FjCePfHNt0jxm83wHZi44VDMQ7/fGNkjY3/jV1MC+1CmZbaHzugyeRtpg=="],
 
@@ -2532,6 +2533,10 @@
     "@mastra/core/ws": ["ws@8.23.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA=="],
 
     "@mswjs/interceptors/@open-draft/deferred-promise": ["@open-draft/deferred-promise@2.2.0", "", {}, "sha512-CecwLWx3rhxVQF6V4bAgPS5t+So2sTbPgAzafKkVizyi7tlwpcFpdFqq+wqF2OwNBmqFuu6tOyouTuxgpMfzmA=="],
+
+    "@nimbus-dev/client/@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
+
+    "@nimbus-dev/connectors/@nimbus-dev/sdk": ["@nimbus-dev/sdk@2.3.0", "", {}, "sha512-HWmjNMfEbTkhwsfdL+CkX7mF88qDGoz9AiGpjKvoQT40hwUFjCF78tObki2INC2B1oXBpf/awFdT5IC9qwignA=="],
 
     "@nimbus/docs/@astrojs/check": ["@astrojs/check@0.9.12", "", { "dependencies": { "@astrojs/language-server": "^2.17.3", "chokidar": "^5.0.0", "kleur": "^4.1.5", "yargs": "^18.2.0" }, "peerDependencies": { "typescript": "^5.0.0 || ^6.0.0" }, "bin": { "astro-check": "./bin/astro-check.js" } }, "sha512-hazpqxIfZWj2VhyPyR0pOEQ/IhFDM/2nIApL96zMXABdD8NrUKYDmhxTy7h+drTDl9MQG/Sd1ET/4amadVJUUA=="],
 

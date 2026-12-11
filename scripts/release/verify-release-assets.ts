@@ -24,7 +24,7 @@ export function diffReleaseAssets(
   return gaps;
 }
 
-const REQUIRED = ["SHA256SUMS", "SHA256SUMS.asc"] as const;
+const REQUIRED = ["SHA256SUMS", "SHA256SUMS.asc", "SHA256SUMS.sig"] as const;
 
 export async function runVerify(deps: {
   api: GitHubApi;

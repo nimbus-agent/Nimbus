@@ -1,3 +1,5 @@
+import { dropEdgeSlashes } from "../string/strip-trailing-slashes.ts";
+
 /**
  * `[cost.azure]` - the Azure cost source (Phase 7, the Cost Pack, slice 12a; owner rulings 2026-11-28). Read by
  * `cost-toml.ts`, which refuses the whole cost config on any error here, as it does for every cost section.
@@ -43,8 +45,8 @@ const GUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 /** The three scope shapes the Query API fallback reads (slice 12b): a subscription, a resource group, a billing account. */
 const SCOPE_RES: readonly RegExp[] = [
   new RegExp(`^/subscriptions/${GUID}$`, "i"),
-  new RegExp(`^/subscriptions/${GUID}/resourceGroups/(?!\\.+$)[A-Za-z0-9._()-]{1,90}$`, "i"),
-  /^\/providers\/Microsoft\.Billing\/billingAccounts\/(?!\.+$)[A-Za-z0-9:_.-]{1,100}$/i,
+  new RegExp(String.raw`^/subscriptions/${GUID}/resourceGroups/(?!\.+$)[a-z0-9._()-]{1,90}$`, "i"),
+  /^\/providers\/Microsoft\.Billing\/billingAccounts\/(?!\.+$)[a-z0-9:_.-]{1,100}$/i,
 ];
 
 /**
@@ -55,7 +57,7 @@ const SCOPE_RES: readonly RegExp[] = [
  * scope must never be two accounts (their lines would count twice).
  */
 export function normaliseAzureScope(s: string): string | null {
-  const bare = s.trim().replace(/^\/+|\/+$/g, "");
+  const bare = dropEdgeSlashes(s.trim());
   return SCOPE_RES.some((re) => re.test(`/${bare}`)) ? bare.toLowerCase() : null;
 }
 
@@ -86,7 +88,7 @@ function readExport(v: unknown): NimbusCostAzureConfig["export"] {
     throw bad("export.container", "must be a blob container name");
   }
   if (typeof rawPath !== "string") throw bad("export.path", "must be a string");
-  const path = rawPath.replace(/^\/+|\/+$/g, "");
+  const path = dropEdgeSlashes(rawPath);
   const segments = path.split("/");
   if (
     path === "" ||

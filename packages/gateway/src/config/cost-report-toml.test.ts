@@ -140,6 +140,26 @@ describe("compileCostReports", () => {
     );
   });
 
+  test("an address needs a dot inside its domain, and a long run of dots stays fast", () => {
+    const mail = {
+      report: "checkout-weekly",
+      kind: "gmail",
+      format: "text",
+      template: "x",
+      subject: "S",
+    };
+    const to = (address: string) => refused([REPORT], [{ ...mail, to: [address] }]);
+    for (const ok of ["a@b.co", "a@b.c.d", "a@.b.c", "a@b..c"]) {
+      expect(() => compileCostReports([REPORT], [{ ...mail, to: [ok] }])).not.toThrow();
+    }
+    for (const bad of ["a@b", "a@b.", "a@.b", "a@", "@b.c", "a@@b.c", "a b@c.d", "a@b,c.d"]) {
+      expect(to(bad)).toContain("email address");
+    }
+    const started = performance.now();
+    expect(to(`a@${".".repeat(200)}:`)).toContain("email address");
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   test("template_file is a plain file name inside cost-templates/", () => {
     const file = (name: string) =>
       refused([REPORT], [{ ...SLACK, template: undefined, template_file: name }]);

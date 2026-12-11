@@ -96,6 +96,61 @@ describe("releaseManagedFiles", () => {
   });
 });
 
+describe("releaseManagedFiles json extra-files", () => {
+  test("a $.version json entry is a json version file; another jsonpath is not", () => {
+    const m = releaseManagedFiles({
+      packages: {
+        ".": {
+          "extra-files": [
+            { type: "json", path: "a.json", jsonpath: "$.version" },
+            { type: "json", path: "b.json", jsonpath: "$.other" },
+          ],
+        },
+      },
+    });
+    expect(m.jsonVersionFiles?.has("a.json")).toBe(true);
+    expect(m.jsonVersionFiles?.has("b.json")).toBe(false);
+  });
+});
+
+describe("json extra-files", () => {
+  const managed = releaseManagedFiles({
+    packages: {
+      ".": {
+        "extra-files": [
+          { type: "json", path: "packages/ui/src-tauri/tauri.conf.json", jsonpath: "$.version" },
+        ],
+      },
+    },
+  });
+  const diff = (
+    removed: string,
+    added: string,
+  ) => `diff --git a/packages/ui/src-tauri/tauri.conf.json b/packages/ui/src-tauri/tauri.conf.json
+index 1..2 100644
+--- a/packages/ui/src-tauri/tauri.conf.json
++++ b/packages/ui/src-tauri/tauri.conf.json
+@@ -4 +4 @@
+-${removed}
++${added}
+`;
+
+  test("a release diff touching tauri.conf.json's version line is release-only", () => {
+    expect(
+      classifyDiff(diff('  "version": "12.3.0",', '  "version": "12.4.0",'), managed).releaseOnly,
+    ).toBe(true);
+  });
+
+  test("any other line change in that json file is not", () => {
+    expect(
+      classifyDiff(
+        diff('  "identifier": "dev.a.1.2.3",', '  "identifier": "dev.a.1.2.4",'),
+        managed,
+      ).releaseOnly,
+    ).toBe(false);
+  });
+});
+
 describe("isVersionOnlyChange", () => {
   test("a line that differs only in its version string is a bump", () => {
     expect(isVersionOnlyChange(['  "version": "7.46.0",'], ['  "version": "7.47.0",'])).toBe(true);

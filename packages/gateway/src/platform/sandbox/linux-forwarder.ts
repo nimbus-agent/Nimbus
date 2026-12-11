@@ -41,9 +41,6 @@ import {
 } from "./net-forward-host.ts";
 import type { SandboxPolicy } from "./sandbox-policy.ts";
 
-const HELPER_NAME = "nimbus-sandbox-helper";
-const INSTALLED_HELPER = `/usr/lib/nimbus/bin/${HELPER_NAME}`;
-
 /**
  * Where the outer view shows the helper. Fixed, so a helper in `~/.local/bin` or on an AppImage mount
  * resolves without binding that directory. Only this one file under `/run` is bound, never `/run`.
@@ -83,38 +80,6 @@ const START_PROBE_REPLY = new Uint8Array([0x4b]); // "K", which `--connect-probe
  * The literal is deliberate (Sonar S1313): it must be a public address for that rule to pass.
  */
 const START_PROBE_ANSWER = "1.1.1.1";
-
-export type HelperLookup = (path: string) => boolean;
-
-/**
- * Which helper binary this install uses. An override that names nothing is null rather than falling
- * through, so a typo cannot silently pick a different binary.
- */
-export function resolveHelperPath(
-  execPath: string,
-  env: Readonly<Record<string, string | undefined>>,
-  exists: HelperLookup,
-): string | null {
-  const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (override !== undefined && override !== "") return exists(override) ? override : null;
-  const beside = posix.join(posix.dirname(execPath), HELPER_NAME);
-  if (exists(beside)) return beside;
-  return exists(INSTALLED_HELPER) ? INSTALLED_HELPER : null;
-}
-
-/**
- * Why a SET helper override is unusable, or null. An operator who names a helper asked for that
- * helper's filtering; one that names nothing is a refusal, never a fall back to the whole network
- * (`--share-net`) or to a different binary.
- */
-export function helperOverrideRefusal(
-  env: Readonly<Record<string, string | undefined>>,
-  exists: HelperLookup,
-): string | null {
-  const override = env["NIMBUS_SANDBOX_HELPER_PATH"];
-  if (override === undefined || override === "" || exists(override)) return null;
-  return `nimbus-sandbox-helper not found: NIMBUS_SANDBOX_HELPER_PATH names ${override}, which does not exist (unset it to use the installed helper)`;
-}
 
 export type RootLookup = {
   readlink(path: string): string | null;

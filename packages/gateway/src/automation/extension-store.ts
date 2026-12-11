@@ -3,7 +3,7 @@ import type { Database } from "bun:sqlite";
 import { dbRun } from "../db/write.ts";
 import { deleteObservationsFor } from "../extensions/observation/observation-store.ts";
 import { deleteRunGrant } from "../extensions/run-grant-store.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 
 /** V79: what an installed package is — code to run, or a starter pack (dependencies, no code). */
 export type ExtensionKind = "extension" | "starter-pack";

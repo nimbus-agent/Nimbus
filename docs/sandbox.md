@@ -139,8 +139,9 @@ before it connects.
 
 **The helper.** `nimbus-sandbox-helper` ships in every Linux package (`.deb`, `.rpm`, tarball,
 AppImage, and the Homebrew formula on Linux) at mode 755, a static binary with no file capability and no setuid bit; it needs
-no `setcap` and no `libcap`. The gateway looks for it at `NIMBUS_SANDBOX_HELPER_PATH`, else beside
-the gateway executable, else `/usr/lib/nimbus/bin/nimbus-sandbox-helper`.
+no `setcap` and no `libcap`. The gateway looks for it at `NIMBUS_SANDBOX_HELPER_PATH`, else in the sidecar
+search list (`NIMBUS_SIDECAR_DIR` when set to an absolute path, then the gateway executable's directory),
+else `/usr/lib/nimbus/bin/nimbus-sandbox-helper`.
 
 - **No helper found:** the sandbox degrades to all-or-nothing network. A connector with a
   non-empty `permissions.network` gets the **whole internet**; one with none gets no
@@ -385,6 +386,62 @@ an extension that cwd is the fresh stage, so it can read only the extension's ow
 `nimbus extension remove` deletes it (with or without a grant) together with the old per-policy
 `ext.<serviceId>` leaf that an earlier shape of the runtime staged into. A stop alone (disable, an
 idle timeout) leaves the last stage until the next spawn sweeps it.
+
+### The contract-version handshake {#extension-handshake}
+
+An extension opts in to the nimbus-sdk contract-version handshake by declaring `contractVersions`
+in its manifest (for example `"contractVersions": ["1"]`). Only then is the process chain different:
+
+    MCPClient ── __nimbus-handshake (gateway, unconfined) ── __nimbus-sandbox wrapper ── extension (confined)
+
+The `__nimbus-handshake` role is the gateway executable re-run with that sentinel, in front of the
+same sandboxed spec a non-declaring extension gets; it adds no grant and removes none. It sends the
+gateway's hello, waits up to 30 seconds for the extension's (timed from the wrapper's spawn, so it
+covers sandbox setup and a cold start), and checks it against the gateway's supported versions and
+against the manifest's own declaration. On success it passes MCP traffic through byte for byte. On
+a refusal it forwards nothing, prints `nimbus-gateway: handshake refused for <label>: <token>` on
+its stderr (the gateway log for a run; for an eval, the `__nimbus-eval` role's stderr, which spawned
+it), stops the extension and exits with code 20. The token is one of the spec's reasons,
+such as `not-json`, `no-common-version` or `declaration-mismatch`.
+
+Three keys reach the role and are wrapper-only, so the extension never sees them:
+`NIMBUS_HANDSHAKE_DECLARED` (the declared versions, as JSON), `NIMBUS_HANDSHAKE_LABEL` (the name in
+the log line: the extension id for a run, `eval.<serviceId>` for an eval) and
+`NIMBUS_HANDSHAKE_REASON_FILE` (run only). The reason file is a fresh per-spawn path in
+`<data dir>/extension-handshake`, a directory the gateway owns (created owner-only when absent) and no grant covers, so
+the confined extension cannot write a reason of its own. After a failed start the gateway reads it,
+deletes it, and refuses the listing with `ERR_EXTENSION_RUN_HANDSHAKE` (`<serviceId> refused the
+contract handshake: <token>`), which the service's health records. If the reason file cannot be
+written or read, the listing fails `ERR_EXTENSION_RUN_START_FAILED` instead, and the token is still
+on the role's stderr line in the gateway log. A refusal the gateway caused itself (it stopped the
+spawn during the wait) writes no reason file, since a stop may already have dropped its reader.
+An eval has no reason file: a
+refusal fails its tool listing, and the eval reports `ERR_EVAL_START_FAILED`. A `--baseline` check
+records `no-listing` instead: the listing reports the failed connect as a server error, and the
+check retries once from a fresh stage.
+
+**A departure from the spec.** The contract-version spec's §4 says an absent `contractVersions`
+means `["1"]`, so every extension would handshake. Nimbus reads absence as "does not handshake":
+every extension installed before this declares nothing, speaks MCP from its first byte, and would
+be refused by a literal reading. A manifest without the field spawns exactly the chain it always
+has, with no handshake process.
+
+**Stated bounds.** An older gateway ignores the field and spawns a declaring extension with no
+handshake, where an extension that waits for the gateway's hello hangs until the MCP connect times
+out: declaring `contractVersions` needs a gateway from this release or later. The role stops the
+sandbox wrapper by ending its stdin first, which is how the MCP client stops every extension, so an
+extension that honours stdin EOF ends exactly as it does without the role. After that the role has
+two ladders. When the MCP client stops the extension (disable, revoke, an idle timeout, gateway
+shutdown), it ends the role's stdin, then SIGTERMs the role after 2 s and SIGKILLs it after 2 more;
+on Linux and macOS the role passes the SIGTERM on to the wrapper at once and SIGKILLs the wrapper
+1.5 s later at most, so the whole escalation ends inside the client's window (on Windows the
+client's SIGTERM ends the role without running that handler; see below). When the role's stdin ends with no signal
+after it (the gateway died), it waits 5 s, then SIGTERMs the wrapper, then SIGKILLs it after 2 more.
+Either way an extension that ignores stdin EOF is left to the sandbox wrapper, which does not kill
+its own child on a signal: on Linux bwrap's `--die-with-parent` ends it with the wrapper. On macOS
+(`sandbox-exec` has no equivalent) it can outlive the wrapper. On Windows the client's SIGTERM is
+`TerminateProcess` on the role, which runs no handler, and the helper's job object is not ended
+with the wrapper, so it can outlive both.
 
 ## Per-policy working directories {#per-policy-cwd}
 

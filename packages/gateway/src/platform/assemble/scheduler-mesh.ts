@@ -1,3 +1,5 @@
+import { join } from "node:path";
+
 import { createWatcherChatNotifier } from "../../automation/watcher-chat-notifier.ts";
 import {
   evaluateWatchersAfterSync,
@@ -361,6 +363,8 @@ export async function createSchedulerWithMesh(
         env: buildExtensionRunGrantEnv(userMcpProtectedRootsFor(paths), paths.extensionsDir),
         sandboxDir: paths.sandboxDir,
         observationDir: extensionObservationDir,
+        // A sibling of the observation directory: the gateway's own, never under the sandbox dir.
+        handshakeReasonDir: join(paths.dataDir, "extension-handshake"),
         runtimeReadPaths: () => resolveRuntimeById("bun").requiredReadPaths(),
         isConnectorAllowed,
         continuityTable,

@@ -74,7 +74,7 @@ describe("pack cost defaults: refused", () => {
     const p = problemsOf(
       '[[cost.rule]]\nmatch = { provider = "aws" }\nset = { product = "{nope}" }\n',
     );
-    expect(p.length).toBe(1);
+    expect(p).toHaveLength(1);
     expect(p[0]).toStartWith("cost: ");
   });
 

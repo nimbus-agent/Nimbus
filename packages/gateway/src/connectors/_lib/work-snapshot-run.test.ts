@@ -34,6 +34,12 @@ describe("snapshotDue and snapshotIntervalMs", () => {
     expect(snapshotDue(0, iv - 1, iv)).toBe(false);
     expect(snapshotDue(5_000, 1_000, iv)).toBe(true);
   });
+  test("a run the owner forced is always due; an unforced or unstated one keeps the interval", () => {
+    const iv = snapshotIntervalMs(15);
+    expect(snapshotDue(0, 1, iv, true)).toBe(true);
+    expect(snapshotDue(0, 1, iv, false)).toBe(false);
+    expect(snapshotDue(0, 1, iv, undefined)).toBe(false);
+  });
   test("an absent interval is 15 minutes and a configured one passes through", () => {
     expect(snapshotIntervalMs()).toBe(15 * 60_000);
     expect(snapshotIntervalMs(30)).toBe(30 * 60_000);

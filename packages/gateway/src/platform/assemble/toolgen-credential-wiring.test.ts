@@ -59,6 +59,6 @@ describe("toolgen credential wiring", () => {
 
   test("revoke with nothing failing resolves", async () => {
     const revoke = createRevokeToolCredentials({ delete: async () => {} } as never);
-    await revoke("t1", ["a.example.com"]);
+    await expect(revoke("t1", ["a.example.com"])).resolves.toBeUndefined();
   });
 });

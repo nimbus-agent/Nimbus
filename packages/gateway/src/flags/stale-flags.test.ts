@@ -150,7 +150,7 @@ describe("selectFlagRows", () => {
   }
 
   test("no filter returns every flag", () => {
-    expect(selectFlagRows(seed(), {}).length).toBe(4);
+    expect(selectFlagRows(seed(), {})).toHaveLength(4);
   });
 
   test("an empty binding list returns nothing", () => {

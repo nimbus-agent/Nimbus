@@ -8,10 +8,12 @@ export interface Rule {
   readonly apply: (text: string, ctx: NormalizationContext) => string;
 }
 
-// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI CSI parsing requires the literal ESC (\x1b) byte
-const ANSI_CSI = /\x1b\[[?]?[0-9;]*[A-Za-z]/g;
-// biome-ignore lint/suspicious/noControlCharactersInRegex: ANSI OSC parsing requires the literal ESC (\x1b) and BEL (\x07) bytes
-const ANSI_OSC = /\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g; // NOSONAR S6324: ANSI OSC parsing requires literal ESC/BEL control bytes
+// ANSI parsing needs the literal ESC and BEL control bytes; they are built from char codes so the
+// patterns carry no control characters in regex-literal source.
+const ESC = String.fromCodePoint(0x1b);
+const BEL = String.fromCodePoint(0x07);
+const ANSI_CSI = new RegExp(`${ESC}\\[[?]?[0-9;]*[A-Za-z]`, "g");
+const ANSI_OSC = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`, "g");
 const ISO_8601 = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?/g;
 const EPOCH_MS = /\b\d{13}\b/g;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g;

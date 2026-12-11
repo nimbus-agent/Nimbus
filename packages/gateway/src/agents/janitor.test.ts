@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { KnownNamespaceStore } from "../index/known-namespace-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
+import type { SendFederatedOverWireOptions } from "../ipc/lan-client.ts";
 import type { BoxKeypair } from "../ipc/lan-crypto.ts";
 import { type JanitorContext, runJanitor } from "./janitor.ts";
 
@@ -190,7 +191,8 @@ test("a peer answering with an error envelope is never clear", async () => {
 });
 
 test("one clear peer beside an unreadable one: withheld, and allowGaps keeps the clear answer", async () => {
-  const send = async (_ip: string, port: number) => (port === 7401 ? { touched: false } : {});
+  const send = async ({ port }: SendFederatedOverWireOptions) =>
+    port === 7401 ? { touched: false } : {};
   const strict = await runJanitor(STRICT, twoPeerCtx(freshDb(), "bob", send));
   expect(strict.idle).toBe(false);
   expect(strict.proposalSuppressed).toBe(true);

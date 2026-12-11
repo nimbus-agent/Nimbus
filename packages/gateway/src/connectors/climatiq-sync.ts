@@ -136,16 +136,17 @@ function resultOf(
   };
 }
 
-async function postBatch(
-  run: Run,
-  items: Record<string, unknown>[],
-  month: string,
-): Promise<BatchOutcome> {
-  await run.ctx.rateLimiter.acquire(CLIMATIQ_SOURCE);
-  let res: Response;
-  let body: unknown;
+const stopRetry: BatchOutcome = { kind: "stop", outcome: { kind: "retry" } };
+
+const recordedGap = (reason: string): BatchOutcome => ({
+  kind: "stop",
+  outcome: { kind: "month_gap", reason },
+  record: reason,
+});
+
+async function sendBatch(run: Run, items: Record<string, unknown>[]): Promise<Response | null> {
   try {
-    res = await fetchSameOriginOnly(
+    return await fetchSameOriginOnly(
       BATCH_URL,
       {
         method: "POST",
@@ -160,58 +161,71 @@ async function postBatch(
       run.fetchFn,
     );
   } catch {
-    return { kind: "stop", outcome: { kind: "retry" } };
+    return null;
   }
-  // The body is read apart from the request: a 200 is already billed, so one that cannot be read is a recorded
-  // gap (never re-sent for the same input), and an unreadable 429 still backs off.
+}
+
+/** The body is read apart from the request: `unreadable` is true only for a 200 whose body could not be read. */
+async function readBatchBody(res: Response): Promise<{ body: unknown; unreadable: boolean }> {
   try {
-    body =
-      res.ok || res.status === 400 || res.status === 422 || res.status === 429
-        ? ((await res.json()) as unknown)
-        : undefined;
+    const readable = res.ok || res.status === 400 || res.status === 422 || res.status === 429;
+    return { body: readable ? ((await res.json()) as unknown) : undefined, unreadable: false };
   } catch {
-    if (res.ok) {
-      const reason = CLIMATIQ_GAPS.unreadable(month);
-      return { kind: "stop", outcome: { kind: "month_gap", reason }, record: reason };
-    }
-    body = undefined;
+    return { body: undefined, unreadable: res.ok };
   }
-  if (res.status === 401 || res.status === 403) {
-    return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.access } };
+}
+
+/** The 429 outcome: a quota gap, or a back-off and retry. */
+function rateLimited(run: Run, res: Response, body: unknown): BatchOutcome {
+  if (errorCodeOf(body) === "quota_exceeded") {
+    return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.quota } };
   }
-  if (res.status === 429) {
-    if (errorCodeOf(body) === "quota_exceeded") {
-      return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.quota } };
-    }
-    const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
-    run.ctx.rateLimiter.penalise(
-      CLIMATIQ_SOURCE,
-      Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000,
-    );
-    return { kind: "stop", outcome: { kind: "retry" } };
-  }
-  if (res.status >= 500) return { kind: "stop", outcome: { kind: "retry" } };
-  // Only a refused input (400, 422) is recorded; any other non-2xx was not billed and is retried.
-  if (!res.ok && res.status !== 400 && res.status !== 422) {
-    return { kind: "stop", outcome: { kind: "retry" } };
-  }
-  if (!res.ok) {
-    const reason = CLIMATIQ_GAPS.refused(errorCodeOf(body));
-    return { kind: "stop", outcome: { kind: "month_gap", reason }, record: reason };
-  }
+  const sec = Number.parseInt(res.headers.get("retry-after") ?? "60", 10);
+  run.ctx.rateLimiter.penalise(
+    CLIMATIQ_SOURCE,
+    Number.isFinite(sec) && sec > 0 ? sec * 1000 : 60_000,
+  );
+  return stopRetry;
+}
+
+/** The outcome of a non-2xx answer other than 401/403/429. Only a refused input (400, 422) is recorded. */
+function failedStatus(res: Response, body: unknown): BatchOutcome {
+  if (res.status >= 500 || (res.status !== 400 && res.status !== 422)) return stopRetry;
+  return recordedGap(CLIMATIQ_GAPS.refused(errorCodeOf(body)));
+}
+
+function readResults(run: Run, body: unknown, month: string, count: number): BatchOutcome {
   const list = isObj(body) ? body["results"] : undefined;
-  if (!Array.isArray(list) || list.length !== items.length) {
-    const reason = CLIMATIQ_GAPS.unreadable(month);
-    return { kind: "stop", outcome: { kind: "month_gap", reason }, record: reason };
+  if (!Array.isArray(list) || list.length !== count) {
+    return recordedGap(CLIMATIQ_GAPS.unreadable(month));
   }
   const results: ClimatiqResult[] = [];
   for (const v of list) {
     const r = resultOf(v, month, run.cfg);
-    if (typeof r === "string")
-      return { kind: "stop", outcome: { kind: "month_gap", reason: r }, record: r };
+    if (typeof r === "string") return recordedGap(r);
     results.push(r);
   }
   return { kind: "results", results };
+}
+
+async function postBatch(
+  run: Run,
+  items: Record<string, unknown>[],
+  month: string,
+): Promise<BatchOutcome> {
+  await run.ctx.rateLimiter.acquire(CLIMATIQ_SOURCE);
+  const res = await sendBatch(run, items);
+  if (res === null) return stopRetry;
+  // A 200 is already billed, so one that cannot be read is a recorded gap (never re-sent for the same input),
+  // and an unreadable 429 still backs off.
+  const { body, unreadable } = await readBatchBody(res);
+  if (unreadable) return recordedGap(CLIMATIQ_GAPS.unreadable(month));
+  if (res.status === 401 || res.status === 403) {
+    return { kind: "stop", outcome: { kind: "gap", reason: CLIMATIQ_GAPS.access } };
+  }
+  if (res.status === 429) return rateLimited(run, res, body);
+  if (!res.ok) return failedStatus(res, body);
+  return readResults(run, body, month, items.length);
 }
 
 const currentMonth = (nowMs: number): string => new Date(nowMs).toISOString().slice(0, 7);
@@ -334,7 +348,7 @@ export function createClimatiqSyncable(options: ClimatiqSyncOptions = {}): Synca
         key,
         cfg: options.config?.() ?? DEFAULT_COST_CLIMATIQ_CONFIG,
         timeoutMs: options.timeoutMs ?? REQUEST_TIMEOUT_MS,
-        inputHash: { ...(prev.inputHash ?? {}) },
+        inputHash: { ...prev.inputHash },
       };
       const nowMs = (options.now ?? Date.now)();
       const result = await runCostAccounts(prev, [CLIMATIQ_SCOPE], nowMs, (_scope, month) =>

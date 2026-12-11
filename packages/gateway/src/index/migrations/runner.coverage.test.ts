@@ -8,11 +8,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import { resetVecLoadFailureForTest, tryLoadSqliteVec } from "../sqlite-vec-load.ts";
-import {
-  maxRegisteredIndexedSchemaVersion,
-  readIndexedUserVersion,
-  runIndexedSchemaMigrations,
-} from "./runner.ts";
+import { maxRegisteredIndexedSchemaVersion, runIndexedSchemaMigrations } from "./runner.ts";
+import { readIndexedUserVersion } from "./schema-refusal.ts";
 
 const VEC_AVAILABLE = ((): boolean => {
   const probe = new Database(":memory:");

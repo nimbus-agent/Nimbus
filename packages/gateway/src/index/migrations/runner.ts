@@ -1,9 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { CONNECTOR_REMOVE_INTENT_V15_SQL } from "../../connectors/remove-intent.ts";
-import { vacuumAndGzip } from "../../db/vacuum-gzip.ts";
 import { readJournalMode } from "../../db/writable-pragmas.ts";
 import { dbExec, dbRun } from "../../db/write.ts";
 import {
@@ -159,7 +155,17 @@ import {
   migrateIndexedV109ToV110,
   migrateIndexedV112ToV113,
 } from "./column-steps.ts";
-import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+import {
+  type MigrationBackupOptions,
+  oneBackupPerRun,
+  pruneOldBackups,
+} from "./migration-backup.ts";
+import { backfillResolveKey } from "./resolve-key-backfill.ts";
+import {
+  MigrationRollbackError,
+  readIndexedUserVersion,
+  refuseNewerIndexSchema,
+} from "./schema-refusal.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -168,12 +174,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-export function readIndexedUserVersion(db: Database): number {
-  const row = db.query("PRAGMA user_version").get() as { user_version: number } | undefined;
-  const v = row?.user_version;
-  return typeof v === "number" && Number.isFinite(v) ? Math.floor(v) : 0;
-}
 
 function recordMigration(db: Database, version: number, description: string, now: number): void {
   dbRun(
@@ -752,7 +752,8 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),
 ];
 
-export { RESOLVE_KEY_BACKFILL_CHUNK };
+export { RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+export type { MigrationBackupOptions };
 
 /**
  * The highest `toVersion` across every registered step — i.e. the schema version a fresh
@@ -839,56 +840,6 @@ function backfillMigrationsLedger(db: Database): void {
   })();
 }
 
-export type MigrationBackupOptions = {
-  backupDir: string;
-  dbPath: string;
-};
-
-export class MigrationRollbackError extends Error {
-  readonly migrationVersion: number;
-  readonly backupPath: string | null;
-  override readonly cause: unknown;
-
-  constructor(version: number, backupPath: string | null, cause: unknown) {
-    const hint =
-      backupPath === null
-        ? " No backup was available (in-memory or missing DB path)."
-        : ` A pre-migration backup was saved to: ${backupPath}`;
-    super(`Migration v${String(version)} failed and was rolled back.${hint}`);
-    this.name = "MigrationRollbackError";
-    this.migrationVersion = version;
-    this.backupPath = backupPath;
-    this.cause = cause;
-  }
-}
-
-/**
- * The pre-migration backup policy for ONE `runIndexedSchemaMigrations` call: at most one backup,
- * written lazily before the first step that actually runs, and its path reused for every later
- * step's rollback message (it predates all of them).
- *
- * It used to be one backup PER STEP. Each is a full `VACUUM INTO` plus a gzip, so an upgrade
- * across N versions copied the whole index N times, and a FRESH install — every step from 0 —
- * wrote ~70 backups of an empty database into `backups/` on first boot. That first-boot cost is
- * fsync-bound, which is why it is invisible on a dev machine (~0.5 s) and took the Windows CI
- * runner's PAL boot test past its 30 s budget.
- *
- * A database starting at version 0 is skipped outright: it has no schema, so it holds nothing a
- * backup could restore.
- */
-function oneBackupPerRun(
-  db: Database,
-  startVersion: number,
-  backupOptions: MigrationBackupOptions | undefined,
-): (firstToVersion: number) => string | null {
-  if (backupOptions === undefined || startVersion === 0) return () => null;
-  let path: string | null | undefined;
-  return (firstToVersion) => {
-    if (path === undefined) path = writePreMigrationBackup(db, firstToVersion, backupOptions);
-    return path;
-  };
-}
-
 /**
  * Whether `db` is a brand-new index: the only kind `withRelaxedSyncForFreshBuild` may build
  * without a flush per commit. Both halves are required.
@@ -965,52 +916,6 @@ function readSynchronousLevel(db: Database): number | null {
   return typeof level === "number" && Number.isInteger(level) && level >= 0 ? level : null;
 }
 
-function writePreMigrationBackup(
-  db: Database,
-  version: number,
-  opts: MigrationBackupOptions,
-): string {
-  mkdirSync(opts.backupDir, { recursive: true, mode: 0o700 });
-
-  const timestamp = Date.now();
-  const uniq = randomUUID();
-  const tmpPath = join(
-    opts.backupDir,
-    `pre-migration-${String(version)}-${String(timestamp)}-${uniq}.db`,
-  );
-  const gzPath = `${tmpPath}.gz`;
-
-  vacuumAndGzip(db, tmpPath, gzPath);
-
-  return gzPath;
-}
-
-// Exported for direct branch testing of the missing-directory catch path (the normal
-// migration flow always mkdir's the backup dir before pruning, so it can't reach it).
-export function pruneOldBackups(backupDir: string, maxAgeDays: number): void {
-  let entries: string[];
-  try {
-    entries = readdirSync(backupDir);
-  } catch {
-    return;
-  }
-  const cutoffMs = Date.now() - maxAgeDays * 24 * 60 * 60 * 1000;
-  for (const name of entries) {
-    if (!name.endsWith(".db.gz")) {
-      continue;
-    }
-    const fullPath = join(backupDir, name);
-    try {
-      const st = statSync(fullPath);
-      if (st.mtimeMs < cutoffMs) {
-        rmSync(fullPath);
-      }
-    } catch {
-      /* ignore stat/rm failures — best-effort pruning */
-    }
-  }
-}
-
 function applyIndexedSchemaStep(
   db: Database,
   step: IndexedSchemaStep,
@@ -1038,6 +943,7 @@ export function runIndexedSchemaMigrations(
   targetVersion: number,
   backupOptions?: MigrationBackupOptions,
 ): void {
+  refuseNewerIndexSchema(db, targetVersion);
   dbExec(db, MIGRATIONS_LEDGER_SQL);
   backfillMigrationsLedger(db);
 

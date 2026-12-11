@@ -8,9 +8,9 @@ import { join } from "node:path";
 import { LocalIndex } from "../../../src/index/local-index.ts";
 import {
   type MigrationBackupOptions,
-  MigrationRollbackError,
   runIndexedSchemaMigrations,
 } from "../../../src/index/migrations/runner.ts";
+import { MigrationRollbackError } from "../../../src/index/migrations/schema-refusal.ts";
 
 function makeTempDir(): string {
   const dir = join(tmpdir(), `nimbus-test-${String(Date.now())}-${randomBytes(8).toString("hex")}`);

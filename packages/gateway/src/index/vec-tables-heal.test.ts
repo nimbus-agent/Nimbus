@@ -12,9 +12,9 @@ import type { Embedder } from "../embedding/types.ts";
 import { upsertIndexedItem } from "./item-store.ts";
 import {
   maxRegisteredIndexedSchemaVersion,
-  readIndexedUserVersion,
   runIndexedSchemaMigrations,
 } from "./migrations/runner.ts";
+import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import {
   ensureSqliteVecForConnection,
   resetVecLoadFailureForTest,

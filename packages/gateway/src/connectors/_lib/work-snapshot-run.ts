@@ -35,12 +35,17 @@ export function snapshotIntervalMs(minutes?: number): number {
   return m * 60_000;
 }
 
-/** Whether a snapshot attempt is due: never attempted, the clock moved back, or the interval elapsed. */
+/**
+ * Whether a snapshot attempt is due: the owner forced this run (`SyncContext.forced`), never
+ * attempted, the clock moved back, or the interval elapsed.
+ */
 export function snapshotDue(
   lastAttemptMs: number | null,
   nowMs: number,
   intervalMs: number,
+  forced?: boolean,
 ): boolean {
+  if (forced === true) return true;
   if (lastAttemptMs === null) return true;
   if (lastAttemptMs > nowMs) return true;
   return nowMs - lastAttemptMs >= intervalMs;

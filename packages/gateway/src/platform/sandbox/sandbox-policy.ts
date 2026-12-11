@@ -1,5 +1,6 @@
 import { parseNetworkEntry, type SandboxPermissions } from "@nimbus-dev/registry-format";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
+import { SIDECAR_DIR_ENV } from "../sidecar-dirs.ts";
 import { isValidWildcardHost } from "./net-wildcard-hosts.ts";
 
 /**
@@ -195,12 +196,19 @@ export const SANDBOX_CWD_ENV = "NIMBUS_SANDBOX_CWD";
 
 /**
  * What the Linux wrapper needs from the gateway's environment and a child never gets. The allowlist
- * in `extensionProcessEnv` (I1) rightly drops both, and that dropped the helper override: a gateway
- * that saw a helper reported per-host, while its wrapper found none and gave the child the whole
- * internet. The wrapper strips them from the child's environment. Not on Windows, where `win32.ts`
- * reads the same override and its e2e tests rely on a helper copied beside the runtime instead.
+ * in `extensionProcessEnv` (I1) rightly drops all three, and that dropped the helper override: a
+ * gateway that saw a helper reported per-host, while its wrapper found none and gave the child the
+ * whole internet. `NIMBUS_SIDECAR_DIR` is the same bug class: `resolveHelperPath` looks there before
+ * the executable's own folder, so a helper found only through it must be found by the wrapper too.
+ * The wrapper strips them from the child's environment. The helper override is not forwarded on
+ * Windows, where `win32.ts` reads the same override and its e2e tests rely on a helper copied beside
+ * the runtime instead; `NIMBUS_SIDECAR_DIR` is (`WIN32_WRAPPER_ONLY_ENV`).
  */
-const LINUX_WRAPPER_ONLY_ENV = ["NIMBUS_SANDBOX_HELPER_PATH", "XDG_RUNTIME_DIR"] as const;
+const LINUX_WRAPPER_ONLY_ENV = [
+  "NIMBUS_SANDBOX_HELPER_PATH",
+  SIDECAR_DIR_ENV,
+  "XDG_RUNTIME_DIR",
+] as const;
 
 /**
  * The observation channel (`network-observation-writer.ts`): where the wrapper writes what its
@@ -212,11 +220,29 @@ const LINUX_WRAPPER_ONLY_ENV = ["NIMBUS_SANDBOX_HELPER_PATH", "XDG_RUNTIME_DIR"]
 export const SANDBOX_OBSERVATION_FILE_ENV = "NIMBUS_SANDBOX_OBSERVATION_PREFIX";
 export const SANDBOX_OBSERVATION_LABEL_ENV = "NIMBUS_SANDBOX_OBSERVATION_LABEL";
 
-/** Every key the wrapper strips from its child's environment, on every OS. */
+/**
+ * The `__nimbus-handshake` role's keys (`extensions/handshake-spec.ts` re-exports them): the declared
+ * contract versions as a JSON array, the absolute path the role writes a refusal reason to, and the
+ * label its refusal line names (a plain string: the extension id for a run, `eval.<serviceId>` for an
+ * eval). Defined here so this module value-imports nothing from
+ * extensions/. The `NIMBUS_` prefix is reserved against manifest credential env names.
+ */
+export const HANDSHAKE_DECLARED_ENV = "NIMBUS_HANDSHAKE_DECLARED";
+export const HANDSHAKE_REASON_FILE_ENV = "NIMBUS_HANDSHAKE_REASON_FILE";
+export const HANDSHAKE_LABEL_ENV = "NIMBUS_HANDSHAKE_LABEL";
+
+/**
+ * Every key the wrapper strips from its child's environment, on every OS. The three handshake keys
+ * (`extensions/handshake-spec.ts`) are the `__nimbus-handshake` role's, which deletes them before it
+ * spawns this wrapper; they are here so one that got past still never reaches the extension.
+ */
 const WRAPPER_ONLY_ENV: ReadonlySet<string> = new Set<string>([
   ...LINUX_WRAPPER_ONLY_ENV,
   SANDBOX_OBSERVATION_FILE_ENV,
   SANDBOX_OBSERVATION_LABEL_ENV,
+  HANDSHAKE_DECLARED_ENV,
+  HANDSHAKE_REASON_FILE_ENV,
+  HANDSHAKE_LABEL_ENV,
 ]);
 
 /** Whether a child under this policy has any network to reach. Wildcards alone count. */
@@ -243,13 +269,30 @@ export function isSandboxWrapperOnlyEnv(key: string): boolean {
   return WRAPPER_ONLY_ENV.has(key);
 }
 
+/**
+ * What the Windows wrapper needs from the gateway's environment: `NIMBUS_SIDECAR_DIR`, which
+ * `win32.ts` `helperPath` reads before the executable's own folder. The Windows helper confines
+ * EVERY spawn (AppContainer), not only a networked one, so it goes to every wrapper; without it a
+ * gateway that found the helper there would hand its wrapper none, and the wrapper refuses to spawn.
+ * The helper override stays out (see `LINUX_WRAPPER_ONLY_ENV`).
+ */
+const WIN32_WRAPPER_ONLY_ENV = [SIDECAR_DIR_ENV] as const;
+
+/**
+ * The gateway's own values of the wrapper-only keys this platform's wrapper reads, set and
+ * non-empty. `network` is whether the child declares any: the Linux helper serves only networked
+ * children, so a no-network Linux spawn gets nothing; the Windows helper serves every child.
+ */
 export function sandboxWrapperOnlyEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: NodeJS.Platform = process.platform,
+  network = true,
 ): Record<string, string> {
-  if (platform !== "linux") return {};
+  let keys: readonly string[] = [];
+  if (platform === "linux" && network) keys = LINUX_WRAPPER_ONLY_ENV;
+  else if (platform === "win32") keys = WIN32_WRAPPER_ONLY_ENV;
   const out: Record<string, string> = {};
-  for (const key of LINUX_WRAPPER_ONLY_ENV) {
+  for (const key of keys) {
     const value = env[key];
     if (value !== undefined && value !== "") out[key] = value;
   }

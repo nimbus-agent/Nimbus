@@ -103,6 +103,22 @@ describe("createUpdaterFromConfig", () => {
     expect(result).toBeUndefined();
   });
 
+  test("the desktop channel never builds an updater and says the desktop app updates itself", () => {
+    const updaterCfg: NimbusUpdaterToml = { ...DEFAULT_NIMBUS_UPDATER_TOML, enabled: true };
+    const reasons: string[] = [];
+    const result = createUpdaterFromConfig({
+      ...baseArgs,
+      updaterCfg,
+      _channelOverride: "desktop",
+      onUnavailable: (r) => reasons.push(r),
+    });
+    expect(result).toBeUndefined();
+    expect(reasons).toEqual([
+      "Installed with the Nimbus desktop app — updates come through the app.",
+    ]);
+    expect(effectiveChannel("desktop", () => false)).toBe("desktop");
+  });
+
   test("a stale msi channel with no MSI marker still builds the updater (matches the CLI's rule)", () => {
     const updaterCfg: NimbusUpdaterToml = { ...DEFAULT_NIMBUS_UPDATER_TOML, enabled: true };
     const stale = createUpdaterFromConfig({

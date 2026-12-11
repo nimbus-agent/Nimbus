@@ -1,7 +1,7 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Nimbus",
-  "version": "0.1.0",
+  "version": "12.7.0",
   "identifier": "dev.nimbus.desktop",
   "build": {
     "frontendDist": "../dist",
@@ -14,6 +14,7 @@
       {
         "label": "main",
         "title": "Nimbus",
+        "visible": false,
         "width": 1200,
         "height": 800,
         "minWidth": 1024,
@@ -31,7 +32,10 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "externalBin": [
+      "binaries/nimbus-gateway",
+      "binaries/nimbus"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
@@ -44,6 +48,18 @@
       "frameworks": [],
       "minimumSystemVersion": "13.0",
       "signingIdentity": null
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDU3RDlDMTBEMTZEMTM2OUEKUldTYU50RVdEY0haVnc0eUlaQzNia3IvVjZYY1c5N1RzRG0vUzQvNFVHRGZLZnJ1OEYvbDAybzgK",
+      "endpoints": [
+        "https://github.com/nimbus-agent/Nimbus/releases/latest/download/desktop-latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

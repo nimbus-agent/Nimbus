@@ -19,7 +19,7 @@ import {
 } from "./cost-import-rpc.ts";
 
 const METHOD = "cost.carbonImport";
-const BASES: readonly WatershedBasis[] = ["location", "market"];
+const BASES: ReadonlySet<string> = new Set<WatershedBasis>(["location", "market"]);
 
 function removeArm(
   ctx: CostImportRpcCtx,
@@ -57,7 +57,7 @@ export function handleCostCarbonImport(
     );
   }
   const basis = p["basis"] ?? "location";
-  if (!BASES.includes(basis as WatershedBasis)) {
+  if (!BASES.has(basis as WatershedBasis)) {
     throw new CostImportRpcError(-32602, `${METHOD}: basis must be location or market`);
   }
   const dryRun = p["dryRun"] ?? false;

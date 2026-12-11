@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
-import { readIndexedUserVersion, runIndexedSchemaMigrations } from "./runner.ts";
+import { runIndexedSchemaMigrations } from "./runner.ts";
+import { readIndexedUserVersion } from "./schema-refusal.ts";
 
 describe("V58 — media_pass_cursor", () => {
   /**

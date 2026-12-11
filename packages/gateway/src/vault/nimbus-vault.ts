@@ -17,4 +17,13 @@ export interface VaultLister {
   listKeys(prefix?: string): Promise<string[]>;
 }
 
-export interface NimbusVault extends VaultReader, VaultWriter, VaultDeleter, VaultLister {}
+/**
+ * What a read of a key WOULD give, without returning its value: `unreadable` means the item exists
+ * but a different build owns it; `locked` means the keychain would not answer.
+ */
+export type VaultProbe = "readable" | "absent" | "unreadable" | "locked";
+
+export interface NimbusVault extends VaultReader, VaultWriter, VaultDeleter, VaultLister {
+  /** macOS keychain only: classify `key` without its secret entering the JS heap. */
+  probeReadable?(key: string): Promise<VaultProbe>;
+}
