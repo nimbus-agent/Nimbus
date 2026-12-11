@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797027249896,
+  "lastUpdate": 1797028685495,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "17619088e67ba7174a3541e82d6753f33c4568d1",
-          "message": "test(search): bench vector and hybrid search latency at scale (#1759)\n\n## Summary\n\nAdds `packages/gateway/test/benchmark/vector-search-latency.test.ts`, a\nlatency benchmark for vector search (`vectorSearchChunks`) and\nsession-memory recall (`SessionMemoryStore.recall`) at scale: 4,000\nindexed items and 2,000 session turns.\n\nThe suite measured search quality and plain SQL item queries, but never\nvector-search latency. #1500 fixed the same quadratic defect in both\nqueries: the sqlite-vec KNN re-ran once per joined row until the query\nwas changed to `CROSS JOIN`, which is a planner hint. The `EXPLAIN QUERY\nPLAN` tests pin that keyword. This benchmark pins the number instead, so\nit also catches a different quadratic path that a plan check would not\nanticipate.\n\n- **Bounds:** a generous p95 bound of 2,000 ms by default, loose enough\nfor CI runners that are 13–18× slower than a dev machine.\n`NIMBUS_RUN_QUERY_BENCH=1` switches to a tight bound for local\nregression hunting. This is the same convention as\n`item-query-latency.test.ts`.\n- **Skips** when sqlite-vec cannot load.\n- **Inputs:** the corpus and query come from a fixed-seed generator, so\nevery run on every platform is identical.\n- **Test only.** No production code changes.\n\n## Verification\n- Proven by reverting the fix. With #1500's change undone by hand\n(`INNER JOIN` restored in `session-memory-store.ts`), recall took about\n22 s and the test failed. With the fix in place, both cases finish in\nsingle-digit milliseconds. The reverting edit was discarded and is not\nin this PR.\n- Locally: 2 pass, 0 fail, 3.2 s for the file. The per-test timeouts are\n60 s and 120 s.\n- `bun run preflight:fast` passed.\n- This commit was written on 2026-09-12 and rebased onto current `main`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Added optional performance benchmarks to track vector search and\nsession-memory recall latency across larger datasets. The benchmarks\nverify that expected results are returned and use relaxed limits unless\nexplicitly enabled.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T11:45:23Z",
-          "tree_id": "7f641a399dd63fea3c01654ad5b5befed5142cb9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/17619088e67ba7174a3541e82d6753f33c4568d1"
-        },
-        "date": 1792842809045,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 218.340955199999,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 217.01416494999793,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 204.76890749999401,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c4ab45bab7cfa83cbe3090a1b5494377cb8e4aa7",
+          "message": "ci: skip the CodeQL Rust analysis on PRs without Rust, and reuse main's link-check cache on PRs (#2395)\n\n## Why\n\nTwo PR checks repeated work that the PR could not change. Both run\nalongside the test jobs, so this cuts runner time and noise, not the\ngate's wall clock.\n\n- **`Analyze (rust)`** took ~8 min on every PR. The only Rust in the\nrepo is the Tauri crate (`packages/ui/src-tauri/`), and most PRs don't\ntouch it.\n- **The lychee link check** took ~6.5 min on every PR that touches\nMarkdown or `packages/cli/src/**`. That's nearly every PR, since\n`docs/CHANGELOG.md` changes in each one. `check-links.sh` already passes\n`--cache`, but the cache file was thrown away at the end of each run, so\nevery PR fetched every external link again.\n\n## What changed\n\n- **`codeql.yml`:** a new `scope` step (Rust leg, pull requests only)\ndiffs the PR against its base using a depth-1 fetch of the base commit.\n- If nothing matches `packages/ui/src-tauri/`, `*.rs`,\n`Cargo.{toml,lock}`, `.github/codeql/`, `codeql.yml` or\n`setup-rust-toolchain`, the Rust setup, init and analyze steps are\nskipped, and the job reports green.\n- The skip is per step because `Analyze (rust)` is a required check: a\npath filter or a job-level skip could leave it \"Expected\" forever.\n  - Fail-safe: a failed fetch or diff runs the analysis.\n  - Push, schedule and the JS/TS leg are unchanged.\n- Checked: the ruleset has no `code_scanning` rule, only `code_quality`,\nso a PR with no Rust analysis is not blocked.\n- **`docs-quality.yml` + `scripts/check-links.sh`:**\n- A push to `main` runs the full, uncached check as before, then saves\n`.lycheecache` (`lychee-cache-main-<run_id>`).\n- A PR restores the newest of those and runs with\n`LYCHEE_MAX_CACHE_AGE=1d`, so it fetches only links `main` has not\nconfirmed in the last day. Lychee 0.24.2 never caches failures (measured\nin the script header), so a broken link is always re-fetched.\n  - The local default stays `1h`.\n\n## Not done, and why\n\n- **Dropping macOS `Static` on push:** it is the only job that runs the\nrepo's audit scripts and `bun run build` on macOS (the PR legs only\ntypecheck). It costs 2 macOS-minutes per merge; #2393 frees about 30.\nNot worth losing that platform coverage.\n- **Folding the Linux Integration/E2E jobs into the coverage job:** that\nwork is in the coverage-sharding PR that follows.\n\n## Docs\n\n- `docs/security-hardening.md`: the CodeQL row now states when the Rust\nleg is skipped.\n- `docs/CHANGELOG.md`: this PR's entry lands in the last PR of this CI\nbatch (the coverage-sharding PR, after #2393), so parallel PRs don't\nconflict at the top of the file.\n- `CLAUDE.md`, `GEMINI.md`, `docs/roadmap.md`, `docs/architecture.md`,\n`docs/README.md`, `docs/cli-reference.md`: nothing to change. The CI\nrules, required checks and invariants they state are the same, and there\nis no CLI or status change.\n\n## Checks\n\n- `bun run preflight:fast` passes. `bash -n scripts/check-links.sh`\npasses.\n- The Rust path regex was checked against sample paths: Tauri sources,\n`Cargo.lock`, the CodeQL workflow and config, and a nested `Cargo.toml`\nrun the analysis; gateway TS, docs, UI TSX and `ci.yml` skip it.\n- This PR changes `codeql.yml`, so its own CodeQL run runs the Rust\nanalysis. The skip path is seen on the next non-Rust PR.\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Pull requests now skip Rust security analysis when no Rust-related\nfiles or security-analysis configuration have changed; other analysis\ncontinues as before.\n* Documentation link checks can reuse cached results, helping reduce\nrepeated checks.\n* **Documentation**\n* Updated security documentation to describe when Rust analysis runs and\nwhen it is skipped.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T22:27:08Z",
+          "tree_id": "552a79d2b5cae5d3201ae259f81c31983bf10e36",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c4ab45bab7cfa83cbe3090a1b5494377cb8e4aa7"
+        },
+        "date": 1797028678815,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 281.03708840000326,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.8418172500027,
             "unit": "ms"
           }
         ]
