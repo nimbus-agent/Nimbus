@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796984474292,
+  "lastUpdate": 1796987015533,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c959164b39e893b228d250e57c974d55e86c7a89",
-          "message": "test(extensions): make extension-sync.e2e's lifecycle explicit and count per step (#1736)\n\n## What changes\n\nFollow-up parked in #1713 (Task 3.4 #6, \"E2E tests share one gateway\").\n\n`extension-sync.e2e.test.ts` is one ordered lifecycle against one\ngateway: install and approve, sync without a credential, sync with one,\nrestart, remove. Its order dependence was hidden. Install and approve\nwas \"test 1\", so a setup failure read as one failing test plus four\nconfusing ones. Later steps asserted cumulative row counts that silently\nrelied on earlier steps.\n\nIt stays one gateway, on purpose. The steps share the OS Vault key and\nthe extension id, and the restart step's point is state that persists\nacross a reboot. The header comment now says so. Within that:\n\n- Install and approve moved into `beforeAll` and are asserted there, so\na failure is reported as setup.\n- Each step asserts its own effect as a before/after delta. Absolute\ncounts remain only where the claim is about state carried across the\nrestart, with a comment. The restart step is stronger than before:\ntitles and rows must match after boot, and its own sync must add exactly\none row.\n- The no-credential step asserts only observable outcomes (no items, no\nnew `sync.run` row). It holds whether or not the scheduler skips an\nunconfigured connector's sync (#1735).\n- `afterAll` removes the temp tree with `rmDirWithRetry`, since Bun's\n`rmSync` ignores `maxRetries`. A handle that stays locked now fails\n`afterAll` visibly instead of being swallowed.\n\nTest-only.\n\n## Verification\n\n- The e2e ran locally on Windows with the real sandbox (not skipped): 4\npass, 1 skip (the CI-only precondition test). 4.55 s before and after.\n- Each delta has teeth. Skipping step 3's sync on purpose failed steps\n3–5. Skipping step 4's post-restart sync failed its delta. Both were\nreverted.\n- `bun run preflight:fast` passed.\n- Review: approved, 0 Critical / 0 Important.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Expanded end-to-end coverage of extension synchronization across\ncredential-free and credentialed syncs, restarts, and removal.\n* Added checks that track changes in sync results and accumulated state\nat each stage, making lifecycle regressions easier to detect.\n  * Improved test cleanup reliability.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T12:58:43+03:00",
-          "tree_id": "07626c6507d93b59b4cc890370fa5f56397ed625",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c959164b39e893b228d250e57c974d55e86c7a89"
-        },
-        "date": 1792750659660,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 212.65896799999828,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 213.0591277499938,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 212.32515455000137,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "79118eff9dcee9af22cf79d16492d8198ade15a3",
+          "message": "fix(ui): the dashboard reads the gateway's metric names, and a late window learns the bridge is connected (#2384)\n\nTwo defects found by the first Windows smoke pass of desktop v12.6.0.\nThe pass installed the app over a headless install and drove the UI\nthrough WebView2 DevTools, with the local model `qwen3:14b`.\n\n## 1. The dashboard crashed for every connected user\n\n`IndexMetricsStrip` read `itemsTotal`, `embeddingCoveragePct` and\n`queryP95Ms`. The gateway's `index.metrics` (`serializeMetrics`) has\nalways sent `totalItems`, `embeddingCoveragePercent` and\n`queryLatencyP95Ms`. The undefined value threw in `toLocaleString`, and\nthe route's error page replaced the whole window, navigation included.\n\n- `IndexMetrics` (`packages/ui/src/ipc/types.ts`) now uses the gateway's\nnames.\n- A tile whose field is missing or not a finite number shows \"—\". It no\nlonger throws.\n- The component's tests fed it the UI's own made-up shape, which is why\nthey never failed.\n`packages/gateway/src/ipc/index-metrics-desktop-contract.test.ts` now\nreads the `IndexMetrics` interface from the UI source. It then requires\neach field as a finite number from the real handler over a migrated\nindex. Against the old interface it fails on `itemsTotal`.\n\n## 2. A window could stay on \"Loading…\" for good\n\nThe bridge emits `gateway://connection-state` only when the state\nchanges. Reproduced: when the app starts while a gateway is already\nrunning, the bridge connects before the window's JS listens. The store\nthen stays `initializing`, and every `useIpcQuery` page (On-call,\nIncidents, Briefs, the dashboard's connector list) never loads.\n\n- New Tauri command `gateway_connection_state` in `bridge_proof.rs`. It\nreturns `connected` while a connection is installed and `connecting`\notherwise. It is registered in `lib.rs`.\n- `listenConnectionState` (new\n`packages/ui/src/ipc/connection-state.ts`, used by `onConnectionState`)\nasks the bridge once after it starts listening.\n  - An event that arrived first wins.\n- An unreadable answer, or an older bridge without the command, is\nignored.\n- The command is not an IPC method and reaches no gateway method, so\n`ALLOWED_METHODS` (I7) is unchanged.\n\n## Tests\n\n- Rust: `the_connection_state_follows_the_installed_connection`. `cargo\nfmt --check` and `cargo clippy -D warnings` are clean.\n- UI vitest: all 1,413 tests pass. New tests cover the connection probe\n(the probe answer, an event arriving first, a bad answer and a missing\ncommand) and the strip's dash fallback. The `onConnectionState` and\n`indexMetrics` tests moved to `client-connection-metrics.test.ts`\nbecause of the file-size cap.\n- Gateway: the contract test above.\n- `bun run preflight:fast` passed.\n\nDocs: CHANGELOG, plus a roadmap Last-updated note and a note on the\nPhase 9 desktop smoke-pass row.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T10:52:45Z",
+          "tree_id": "57cd2ac69bb773532e46bf2ad7d637d6de14ce59",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/79118eff9dcee9af22cf79d16492d8198ade15a3"
+        },
+        "date": 1796987009094,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 269.50615645000124,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 269.9467067499998,
             "unit": "ms"
           }
         ]
