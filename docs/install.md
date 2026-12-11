@@ -44,8 +44,9 @@ it has checked the release's GPG-signed `SHA256SUMS` and built and run the flake
 - On Linux the flake brings `secret-tool` (nixpkgs' libsecret) for the Vault, but the keyring that
   answers it is your desktop's Secret Service (GNOME Keyring, KWallet). On a headless machine, start
   Nimbus inside a D-Bus session with an unlocked keyring, as `nimbus start` explains when there is none.
-- Update with `nix profile upgrade nimbus` (`nimbus update` says so on a store path), then restart the
-  gateway.
+- Update with `nix profile upgrade nimbus`, then restart the gateway. From the release after v12.6.0,
+  `nimbus update` on a store path says so; v12.6.0, the first release the flake carries, predates
+  that message.
 - `github:nimbus-agent/Nimbus#nimbus` follows `main`. A release tag's own tree still names the release
   before it (the bot's update lands after the tag), so `github:nimbus-agent/Nimbus/v<ver>#nimbus`
   installs the previous version.

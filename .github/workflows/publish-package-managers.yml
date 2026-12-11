@@ -270,6 +270,11 @@ jobs:
     name: Update the Nix flake's release
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # One run at a time across tags: with the publish-time checks below, an older tag's run can
+    # never write over a newer release's nix/release.json.
+    concurrency:
+      group: nix-flake-release
+      cancel-in-progress: false
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' &&
@@ -364,6 +369,26 @@ jobs:
           set -euo pipefail
           branch="release-bot/nix-${TAG#v}"
           main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          # Checked again here, not only at the start: a newer release may have published while
+          # this run built. Only the latest release, and only a version newer than main's, moves.
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$TAG is no longer the latest release ($latest); nix/release.json stays."
+            exit 0
+          fi
+          on_main="$(gh api "repos/$GITHUB_REPOSITORY/contents/nix/release.json?ref=$main_sha" --jq .content | base64 -d | jq -r .version)"
+          newest="$(printf '%s\n%s\n' "$on_main" "${TAG#v}" | sort -V | tail -n 1)"
+          if [ "$on_main" = "${TAG#v}" ] || [ "$newest" != "${TAG#v}" ]; then
+            echo "::notice::main's nix/release.json names $on_main; ${TAG} does not move it."
+            exit 0
+          fi
+          # An older release's PR still waiting to auto-merge would put its version back.
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("release-bot/nix-")) | "\(.number) \(.headRefName)"' |
+            while read -r number head; do
+              [ "$head" = "$branch" ] && continue
+              gh pr close "$number" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by ${TAG}."
+            done
           # Idempotent: a re-run finds the branch (and its PR) already there.
           if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" >/dev/null 2>&1; then
             gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$main_sha" >/dev/null

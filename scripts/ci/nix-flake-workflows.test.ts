@@ -22,6 +22,7 @@ interface Step {
 }
 interface Job {
   readonly needs?: readonly string[];
+  readonly concurrency?: { readonly group?: string; readonly "cancel-in-progress"?: boolean };
   readonly steps?: readonly Step[];
   readonly "timeout-minutes"?: number;
 }
@@ -60,6 +61,23 @@ describe("publish-package-managers.yml nix job", () => {
     expect(steps[build]?.run).toBe("bash scripts/ci/check-nix-flake.sh");
     expect(build).toBeLessThan(at("Mint release-bot token"));
     expect(build).toBeLessThan(at("Open the signed release-bot PR"));
+  });
+
+  test("an older release can never move the flake back: one run at a time, checked again at publish", () => {
+    const job = wf.jobs["nix"];
+    expect(job?.concurrency).toEqual({ group: "nix-flake-release", "cancel-in-progress": false });
+    const pr =
+      steps.find((s) => s.name === "Open the signed release-bot PR (auto-merge)")?.run ?? "";
+    const latest = pr.indexOf('if [ "$latest" != "$TAG" ]; then');
+    const newer = pr.indexOf("sort -V | tail -n 1");
+    const close = pr.indexOf('gh pr close "$number"');
+    const commit = pr.indexOf("bun scripts/release/signed-commit.ts");
+    for (const i of [latest, newer, close]) {
+      expect(i).toBeGreaterThan(-1);
+      expect(i).toBeLessThan(commit);
+    }
+    expect(pr).toContain('if [ "$on_main" = "${TAG#v}" ] || [ "$newest" != "${TAG#v}" ]; then');
+    expect(pr).toContain('select(.headRefName | startswith("release-bot/nix-"))');
   });
 
   test("the bot token reaches only the Nimbus repository", () => {

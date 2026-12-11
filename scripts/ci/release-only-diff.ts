@@ -154,6 +154,9 @@ interface FileChange {
   unsafe: string | undefined;
   removed: string[];
   added: string[];
+  /** The old file's line number of each removed line, and the new file's of each added one. */
+  removedAt: number[];
+  addedAt: number[];
 }
 
 const UNSAFE_MARKERS = [
@@ -172,6 +175,9 @@ const UNSAFE_MARKERS = [
 function parseDiff(diff: string): FileChange[] {
   const files: FileChange[] = [];
   let current: FileChange | undefined;
+  // Line counters from the latest hunk header (`--unified=0`: no context lines to count).
+  let oldAt = Number.NaN;
+  let newAt = Number.NaN;
   for (const line of diff.split("\n")) {
     if (line.startsWith("diff --git ")) {
       const m = /^diff --git a\/(\S+) b\/(\S+)$/.exec(line);
@@ -180,16 +186,23 @@ function parseDiff(diff: string): FileChange[] {
         unsafe: m === null ? "a path git had to quote" : m[1] !== m[2] ? "a rename" : undefined,
         removed: [],
         added: [],
+        removedAt: [],
+        addedAt: [],
       };
       files.push(current);
     } else if (current === undefined) {
     } else if (UNSAFE_MARKERS.some((marker) => line.startsWith(marker))) {
       current.unsafe ??= line;
     } else if (line.startsWith("--- ") || line.startsWith("+++ ")) {
+    } else if (line.startsWith("@@")) {
+      const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      [oldAt, newAt] = h === null ? [Number.NaN, Number.NaN] : [Number(h[1]), Number(h[2])];
     } else if (line.startsWith("-")) {
       current.removed.push(line.slice(1));
+      current.removedAt.push(oldAt++);
     } else if (line.startsWith("+")) {
       current.added.push(line.slice(1));
+      current.addedAt.push(newAt++);
     }
   }
   return files;
@@ -221,7 +234,12 @@ export function classifyDiff(
         reason: `${NIX_RELEASE_FILE} must be the only, plainly changed file`,
       };
     }
-    return isNixReleaseBump(nix.removed, nix.added)
+    // A bump rewrites each value where it stands: every changed line keeps its line number, so a
+    // value moved into another JSON object (same lines, same order) is not a bump.
+    const inPlace =
+      nix.removedAt.length === nix.addedAt.length &&
+      nix.removedAt.every((n, i) => Number.isInteger(n) && n === nix.addedAt[i]);
+    return inPlace && isNixReleaseBump(nix.removed, nix.added)
       ? { releaseOnly: true, reason: `${NIX_RELEASE_FILE}: a version, URL and hash bump` }
       : { releaseOnly: false, reason: `${NIX_RELEASE_FILE} changes more than a release bump` };
   }
