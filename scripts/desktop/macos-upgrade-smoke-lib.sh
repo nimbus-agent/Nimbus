@@ -173,14 +173,25 @@ launch() {
 
 # Wait up to <secs> for a READY gateway: `nimbus doctor` prints its Vector search line only from
 # the running gateway's own report, which needs gateway.json (written once the gateway is ready).
+# The deadline is wall time: each doctor call runs in the background and is killed when the
+# deadline passes, so a slow or hung call cannot stretch the wait.
 wait_gateway_ready() {
-  local out="" tries=$(($1 / 2)) _
-  [ "$tries" -ge 1 ] || tries=1
-  for _ in $(seq 1 "$tries"); do
-    out="$("$LOCAL_BIN/nimbus" doctor 2>&1 </dev/null)" || true
-    grep -qF "Vector search:" <<<"$out" && return 0
-    sleep 2
+  local deadline=$((SECONDS + $1)) out="" pid tmp
+  tmp="$(mktemp)"
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    "$LOCAL_BIN/nimbus" doctor >"$tmp" 2>&1 </dev/null &
+    pid=$!
+    while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$deadline" ]; do sleep 1; done
+    kill -KILL "$pid" 2>/dev/null || true
+    wait "$pid" 2>/dev/null || true
+    out="$(cat "$tmp")"
+    if grep -qF "Vector search:" <<<"$out"; then
+      rm -f "$tmp"
+      return 0
+    fi
+    [ "$SECONDS" -lt "$deadline" ] && sleep 2
   done
+  rm -f "$tmp"
   show "nimbus doctor" "$out"
   return 1
 }

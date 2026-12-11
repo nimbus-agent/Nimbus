@@ -154,9 +154,12 @@ describe("macos-upgrade-smoke.sh, statically", () => {
 
   test("nimbus update and nimbus doctor are captured with || true, their output asserted", () => {
     const captures = allLines.filter((l) => /\$\(.*nimbus"? (?:update|doctor)\b/.test(l));
-    expect(captures.length).toBe(3);
+    expect(captures.length).toBe(2);
     for (const c of captures) expect(c.endsWith("|| true")).toBe(true);
-    expect(libText).toContain('grep -qF "Vector search:" <<<"$out" && return 0');
+    // wait_gateway_ready runs doctor in the background under a wall-clock deadline instead.
+    expect(libText).toContain('"$LOCAL_BIN/nimbus" doctor >"$tmp" 2>&1 </dev/null &');
+    expect(libText).toContain('kill -KILL "$pid" 2>/dev/null || true');
+    expect(libText).toContain('if grep -qF "Vector search:" <<<"$out"; then');
     expect(scriptText).toContain('grep -qF "Installed with the Nimbus desktop app" <<<"$out"');
     expect(scriptText).toContain('grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$out"');
     expect(scriptText).toContain(
