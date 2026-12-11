@@ -1,0 +1,174 @@
+name: Desktop macOS signing check
+
+# Phase 9 slice 7a: proves the Apple Developer ID secrets work BEFORE a release depends on them.
+# Run it by hand once the seven APPLE_* secrets are set in the `release` environment
+# (docs/release/signing-keys.md § macOS Developer ID). On both macOS arches it builds the desktop
+# app from the dispatched ref the way a release leg does, signs, notarizes and staples it
+# (scripts/sign/sign-macos-desktop.sh), checks Gatekeeper accepts the app and the disk image, runs
+# the signed CLI and gateway (a hardened-runtime Bun binary without its JIT entitlements dies at
+# start), then builds a headless .pkg from the same binaries, signed and notarized as release.yml's
+# build-pkg does, and checks the installer is accepted too. It publishes nothing.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  signing-check:
+    name: macOS signing and notarization (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    # The APPLE_* secrets live here; its branch policy admits main.
+    environment: release
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            triple: x86_64-apple-darwin
+            arch: x64
+          - runner: macos-15
+            triple: aarch64-apple-darwin
+            arch: arm64
+    env:
+      TRIPLE: ${{ matrix.triple }}
+      ARCH: ${{ matrix.arch }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Require every signing secret
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
+          APPLE_DEVELOPER_ID_INSTALLER: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER }}
+          APPLE_NOTARY_ID: ${{ secrets.APPLE_NOTARY_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in APPLE_CERT_P12_BASE64 APPLE_CERT_PASSWORD APPLE_TEAM_ID APPLE_DEVELOPER_ID_APP \
+            APPLE_DEVELOPER_ID_INSTALLER APPLE_NOTARY_ID APPLE_NOTARY_PASSWORD; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::the release environment lacks: ${missing[*]} (docs/release/signing-keys.md)"
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Setup Rust + Tauri
+        uses: ./.github/actions/setup-rust-tauri
+        with:
+          run-checks: "false"
+          cache-save: "false"
+
+      - name: Stage the desktop sidecars (this ref's binaries)
+        run: bun run desktop:stage -- --dev
+
+      - name: Clear stale bundles
+        run: rm -rf "packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+
+      - name: Build the desktop app and disk image
+        working-directory: packages/ui
+        run: bunx tauri build --bundles app,dmg --target "$TRIPLE"
+
+      - name: Sign, notarize and staple the app and the disk image
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
+          APPLE_NOTARY_ID: ${{ secrets.APPLE_NOTARY_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          bash scripts/sign/sign-macos-desktop.sh \
+            --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" \
+            --marker "dist/notarized/macos-${ARCH}"
+          test -f "dist/notarized/macos-${ARCH}"
+
+      - name: Gatekeeper accepts the app and the disk image
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          BUNDLE="packages/ui/src-tauri/target/${TRIPLE}/release/bundle"
+          dmgs=("$BUNDLE"/dmg/*.dmg)
+          [ "${#dmgs[@]}" -eq 1 ] || { echo "::error::expected one .dmg"; exit 1; }
+          spctl -a -vv -t exec "$BUNDLE/macos/Nimbus.app"
+          spctl -a -vv -t open --context context:primary-signature "${dmgs[0]}"
+          xcrun stapler validate "$BUNDLE/macos/Nimbus.app"
+          xcrun stapler validate "${dmgs[0]}"
+
+      - name: The signed CLI and gateway run
+        run: |
+          set -euo pipefail
+          MACOS="packages/ui/src-tauri/target/${TRIPLE}/release/bundle/macos/Nimbus.app/Contents/MacOS"
+          "$MACOS/nimbus" --version
+          # setup-nimbus-ci points this at the build tree's SQLite: the gateway must load the
+          # signed copy in the app's Frameworks instead.
+          unset NIMBUS_SQLITE_PATH
+          "$MACOS/nimbus" start --no-wizard
+          ok=no
+          for _ in $(seq 1 60); do
+            if "$MACOS/nimbus" status >/dev/null 2>&1; then
+              # Captured, not piped: under pipefail `grep -q` could SIGPIPE doctor.
+              doc="$("$MACOS/nimbus" doctor 2>&1 || true)"
+              if grep -qF "Vector search:" <<<"$doc"; then ok=yes; break; fi
+            fi
+            sleep 2
+          done
+          "$MACOS/nimbus" doctor 2>&1 || true
+          "$MACOS/nimbus" stop || true
+          [ "$ok" = yes ] || { echo "::error::the signed gateway never answered"; exit 1; }
+
+      - name: Build, sign and notarize a headless .pkg from the same binaries
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
+          APPLE_DEVELOPER_ID_INSTALLER: ${{ secrets.APPLE_DEVELOPER_ID_INSTALLER }}
+          APPLE_NOTARY_ID: ${{ secrets.APPLE_NOTARY_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          STAGED=packages/ui/src-tauri/binaries
+          bin="$(mktemp -d)"
+          cp "$STAGED/nimbus-$TRIPLE" "$bin/nimbus"
+          cp "$STAGED/nimbus-gateway-$TRIPLE" "$bin/nimbus-gateway"
+          cp "$STAGED/vec0.dylib" "$bin/vec0.dylib"
+          cp "$STAGED/libsqlite3.dylib" "$bin/libsqlite3.dylib"
+          chmod 0755 "$bin/nimbus" "$bin/nimbus-gateway"
+          bash scripts/sign/sign-macos-bun.sh "$bin/nimbus" dev.nimbus.cli
+          bash scripts/sign/sign-macos-bun.sh "$bin/nimbus-gateway" dev.nimbus.gateway
+          bash scripts/sign/sign-macos-bun.sh --dylib "$bin/vec0.dylib"
+          bash scripts/sign/sign-macos-bun.sh --dylib "$bin/libsqlite3.dylib"
+          VERSION="$(jq -er .version package.json)"
+          mkdir -p dist/pkg
+          bash scripts/package-macos-installer.sh --bin-dir "$bin" --version "$VERSION" --out "dist/pkg/nimbus-headless-macos-${ARCH}.pkg"
+          bash scripts/sign/sign-macos.sh "dist/pkg/nimbus-headless-macos-${ARCH}.pkg"
+          spctl -a -vv -t install "dist/pkg/nimbus-headless-macos-${ARCH}.pkg"
+          xcrun stapler validate "dist/pkg/nimbus-headless-macos-${ARCH}.pkg"

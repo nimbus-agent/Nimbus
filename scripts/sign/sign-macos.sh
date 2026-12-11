@@ -1,45 +1,28 @@
 #!/usr/bin/env bash
-# scripts/sign/sign-macos.sh — codesign (binaries) / productsign (.pkg) + notarize.
+# scripts/sign/sign-macos.sh — codesign a file or .dmg / productsign a .pkg, then notarize + staple.
 # Convention (matches sign-linux-gpg.sh): cert secrets present -> sign; else warn + exit 0.
 # Required secrets when signing:
 #   APPLE_CERT_P12_BASE64, APPLE_CERT_PASSWORD, APPLE_TEAM_ID,
 #   APPLE_DEVELOPER_ID_APP, APPLE_DEVELOPER_ID_INSTALLER,
 #   APPLE_NOTARY_ID, APPLE_NOTARY_PASSWORD   (notarytool Apple-ID creds)
+# A .pkg's payload must already be Developer-ID-signed with hardened runtime (sign-macos-bun.sh),
+# or Apple's notary service rejects it. Notarization fails the script unless Apple ACCEPTS it, and
+# stapling a .pkg or .dmg must succeed (Phase 9 slice 7a).
 set -euo pipefail
 
 TARGET="${1:-}"
 if [[ -z "$TARGET" ]]; then echo "usage: $0 <path>" >&2; exit 1; fi
 
-if [[ -z "${APPLE_CERT_P12_BASE64:-}" || -z "${APPLE_TEAM_ID:-}" ]]; then
+# shellcheck source=scripts/sign/macos-keychain.sh
+source "$(dirname "${BASH_SOURCE[0]}")/macos-keychain.sh"
+
+if ! macos_signing_ready; then
   echo "signing skipped: APPLE_CERT_P12_BASE64 / APPLE_TEAM_ID not set"
   exit 0
 fi
 
-KEYCHAIN="$(mktemp -d)/nimbus-signing.keychain-db"
-KEYCHAIN_PW="$(uuidgen)"
-cleanup() {
-  rm -f "$KEYCHAIN.p12"
-  security delete-keychain "$KEYCHAIN" >/dev/null 2>&1 || true
-}
-trap cleanup EXIT
-
-security create-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
-security set-keychain-settings -lut 21600 "$KEYCHAIN"
-security unlock-keychain -p "$KEYCHAIN_PW" "$KEYCHAIN"
-echo "$APPLE_CERT_P12_BASE64" | base64 --decode > "$KEYCHAIN.p12"
-security import "$KEYCHAIN.p12" -k "$KEYCHAIN" -P "${APPLE_CERT_PASSWORD:-}" \
-  -T /usr/bin/codesign -T /usr/bin/productsign
-security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PW" "$KEYCHAIN" >/dev/null
-# Prepend our keychain to the user search list WITHOUT clobbering the existing
-# ones. `list-keychains -s` takes each keychain as a SEPARATE argv entry, so the
-# existing list must be split into distinct args (not one quoted string).
-existing_keychains=()
-while IFS= read -r kc; do
-  kc="$(printf '%s' "$kc" | sed -E 's/^[[:space:]]*"?//; s/"?[[:space:]]*$//')"
-  [[ -n "$kc" ]] && existing_keychains+=("$kc")
-done < <(security list-keychains -d user)
-security list-keychains -d user -s "$KEYCHAIN" "${existing_keychains[@]}"
-rm -f "$KEYCHAIN.p12"
+trap macos_keychain_cleanup EXIT
+macos_keychain_setup
 
 case "$TARGET" in
   *.pkg)
@@ -47,17 +30,22 @@ case "$TARGET" in
     productsign --sign "${APPLE_DEVELOPER_ID_INSTALLER:?}" "$TARGET" "$SIGNED"
     mv "$SIGNED" "$TARGET"
     ;;
+  *.dmg)
+    # A disk image is not a Mach-O: no hardened runtime.
+    "$CODESIGN" --force --timestamp --sign "${APPLE_DEVELOPER_ID_APP:?}" "$TARGET"
+    ;;
   *)
-    codesign --force --timestamp --options runtime \
+    "$CODESIGN" --force --timestamp --options runtime \
       --sign "${APPLE_DEVELOPER_ID_APP:?}" "$TARGET"
     ;;
 esac
 
-# Notarize + staple (best-effort: requires notary creds; skip if absent).
-if [[ -n "${APPLE_NOTARY_ID:-}" && -n "${APPLE_NOTARY_PASSWORD:-}" ]]; then
-  xcrun notarytool submit "$TARGET" --apple-id "$APPLE_NOTARY_ID" \
-    --password "$APPLE_NOTARY_PASSWORD" --team-id "$APPLE_TEAM_ID" --wait
-  xcrun stapler staple "$TARGET" || echo "stapler: target type not staple-able; skipping"
+if macos_notary_ready; then
+  macos_notarize "$TARGET"
+  case "$TARGET" in
+    *.pkg | *.dmg) xcrun stapler staple "$TARGET" ;;
+    *) echo "stapler: a bare binary cannot hold a ticket; Gatekeeper checks it online" ;;
+  esac
 else
   echo "notarization skipped: APPLE_NOTARY_ID / APPLE_NOTARY_PASSWORD not set"
 fi

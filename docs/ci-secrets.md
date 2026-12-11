@@ -33,7 +33,7 @@ Which secrets could move to environment scope as the workflows stand:
 | `UPDATER_SIGNING_KEY` | `release:build-gateway` |
 | `WINGET_PAT` | `publish-package-managers:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
-| `APPLE_*` (7) | `release:build-pkg` |
+| `APPLE_*` (7) | `release:build-gateway`, `release:build-cli`, `release:build-pkg`, `release-desktop:build-desktop`, `desktop-macos-signing-check` (all in `release` since Phase 9 slice 7a) |
 | `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
 
 Everything not listed (`SONAR_TOKEN`, `BENCHER_API_KEY`, `NIMBUS_CHECKS_TOKEN`,
@@ -63,7 +63,7 @@ at repository scope.
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (`release` environment) | Unlocking that key | String | `release-desktop.yml` |
 | `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
 | `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |
-| `APPLE_CERT_P12_BASE64` | macOS signing the `.pkg` | base64 of a `.p12` | `release.yml` |
+| `APPLE_CERT_P12_BASE64` | macOS signing: binaries, `.pkg`, desktop app and `.dmg` | base64 of a `.p12` | `release.yml`, `release-desktop.yml` |
 | `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml` |
 | `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml` |
 | `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml` |
@@ -221,7 +221,7 @@ export password. Consumed by `scripts/sign/sign-windows.ps1`.
 
 ### macOS code-signing & notarization — `APPLE_*`
 
-Seven secrets feed the per-arch `.pkg` build/sign/notarize step:
+Seven `release`-environment secrets feed every macOS signing step (Phase 9 slice 7a: the headless binaries and dylibs, the `.pkg`, the desktop app and its `.dmg`; setup and what changes for users: [`release/signing-keys.md` § macOS Developer ID](./release/signing-keys.md#macos-developer-id)):
 
 - `APPLE_CERT_P12_BASE64` — Developer ID certs exported as a `.p12`, base64-encoded.
 - `APPLE_CERT_PASSWORD` — the `.p12` export password.

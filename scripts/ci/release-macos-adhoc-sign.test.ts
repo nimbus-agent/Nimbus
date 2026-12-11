@@ -9,18 +9,22 @@ import { REPO_ROOT } from "../structure-audit/lib.ts";
 
 /**
  * `bun build --compile` on Intel keeps bun's own Developer ID signature, which is invalid once the
- * payload is embedded, so a later process is refused the binary's own keychain items. An ad hoc
- * re-sign fixes that. It must run right after the compile and BEFORE the Ed25519 sign (the
- * `.sig`/`.sha256` must cover the re-signed bytes) and before every upload.
+ * payload is embedded, so a later process is refused the binary's own keychain items. The re-sign
+ * fixes that: ad hoc without the Apple secrets, Developer ID with hardened runtime once they are
+ * set (Phase 9 slice 7a, `scripts/sign/sign-macos-bun.sh`). It must run right after the compile and
+ * BEFORE the Ed25519 sign (the `.sig`/`.sha256` must cover the re-signed bytes) and before every
+ * upload.
  */
 
 interface Step {
   readonly name?: string;
   readonly if?: string;
   readonly run?: string;
+  readonly env?: Record<string, string>;
   readonly "timeout-minutes"?: number;
 }
 interface Job {
+  readonly environment?: string;
   readonly strategy?: {
     readonly matrix?: { readonly target?: readonly { readonly os?: string }[] };
   };
@@ -31,7 +35,7 @@ interface Workflow {
   readonly jobs: Record<string, Job>;
 }
 
-const RESIGN = "Ad hoc re-sign (macOS)";
+const RESIGN = "Re-sign (macOS)";
 const release = loadYaml(
   readFileSync(join(REPO_ROOT, ".github", "workflows", "release.yml"), "utf8"),
 ) as Workflow;
@@ -85,17 +89,29 @@ for (const [jobId, build, identifier, before] of CASES) {
       ]);
     });
 
-    test("the job has exactly one ad hoc re-sign step", () => {
+    test("the job has exactly one re-sign step", () => {
       expect(stepsOf(jobId).filter((s) => s.name === RESIGN).length).toBe(1);
     });
 
-    test(`it signs ad hoc with the ${identifier} identifier and asserts Signature=adhoc`, () => {
+    test(`it signs through sign-macos-bun.sh as ${identifier} and checks the kind it expects`, () => {
       const run = resign(jobId).run ?? "";
       expect(run).toContain("set -euo pipefail");
-      expect(run).toContain(`codesign --force -s - --identifier ${identifier} "$BIN"`);
+      expect(run).toContain(`bash scripts/sign/sign-macos-bun.sh "$BIN" ${identifier}`);
       expect(run).toContain('codesign --verify --verbose "$BIN"');
       expect(run).toContain('sig_info="$(codesign -dvvv "$BIN" 2>&1)"');
       expect(run).toContain("grep -q '^Signature=adhoc$' <<< \"$sig_info\"");
+      expect(run).toContain("grep -q '^Authority=Developer ID Application' <<< \"$sig_info\"");
+      expect(run).toContain(`grep -q '^Identifier=${identifier}$' <<< "$sig_info"`);
+    });
+
+    test("the job runs in the release environment and the step gets only the codesign secrets", () => {
+      expect(release.jobs[jobId]?.environment).toBe("release");
+      expect(Object.keys(resign(jobId).env ?? {}).sort()).toEqual([
+        "APPLE_CERT_P12_BASE64",
+        "APPLE_CERT_PASSWORD",
+        "APPLE_DEVELOPER_ID_APP",
+        "APPLE_TEAM_ID",
+      ]);
     });
 
     test("the signature check pipes nothing into grep (SIGPIPE under pipefail)", () => {
@@ -114,3 +130,21 @@ for (const [jobId, build, identifier, before] of CASES) {
     });
   });
 }
+
+describe("build-gateway signs the dylibs (Phase 9 slice 7a)", () => {
+  test("a macOS-only step signs vec0 and libsqlite3 after staging them, before the upload", () => {
+    const steps = stepsOf("build-gateway");
+    const at = indexOf(steps, "Sign the dylibs (macOS)");
+    expect(at).toBe(indexOf(steps, "Stage bundled SQLite (macOS)") + 1);
+    expect(at).toBeLessThan(indexOf(steps, "Upload artifact"));
+    const step = steps[at];
+    expect(step?.if).toBe("startsWith(matrix.target.os, 'macos')");
+    expect(step?.run).toContain('bash scripts/sign/sign-macos-bun.sh --dylib "$f"');
+    expect(step?.run).toContain("dist/vec0.dylib dist/libsqlite3.dylib");
+  });
+
+  test("build-pkg runs in the release environment with room for two notarizations", () => {
+    expect(release.jobs["build-pkg"]?.environment).toBe("release");
+    expect(release.jobs["build-pkg"]?.["timeout-minutes"]).toBeGreaterThanOrEqual(90);
+  });
+});
