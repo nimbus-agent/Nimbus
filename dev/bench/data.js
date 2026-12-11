@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797019750650,
+  "lastUpdate": 1797021590595,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d33a2f1db04038404d54d4b6701f1ca47b8b0bee",
-          "message": "fix(admin-console): mount views as DOM nodes instead of innerHTML (Sonar S5696) (#1749)\n\nFixes the BLOCKER SonarCloud issue `AaFn6kR9J38e2eZ9NYE9`\n(tssecurity:S5696, DOM XSS at `admin-console/src/main.ts:136`) **in\ncode**, instead of marking it false positive again. Together with #1748\nthis is part of getting `main` green.\n\n## Why fix rather than re-mark\nThe sink was `app.innerHTML = renderView(...)`, and it was safe only as\nlong as every interpolation in `render.ts`/`views.ts` remembered to call\n`esc()`. That has already failed once: `policy.version` was unescaped\nwhile an earlier Sonar finding on this same flow had been closed as a\nfalse positive (see #1201). `esc()` also never escaped `'`.\n\n## What changed\n- New `view-tree.ts`: views build a `ViewNode` tree (`h(tag, attrs,\n...children)`), and `mount()` turns it into DOM with\n`createElement`/`setAttribute`/`createTextNode`. A string child is\nalways a text node, so no server-supplied value is ever parsed as HTML,\nin any field. Tag names and attribute names are closed unions\n(`class`/`id`/`rows`/`cols`), so neither can carry an event handler or a\n`src`/`href`.\n- `render.ts`/`views.ts` return trees; `esc()` is gone. The markup is\nthe same: same tags, classes and ids, so `styles.css` and the policy\neditor's `getElementById` wiring are unchanged.\n- `main.ts` calls `mount(app, …, document)` in place of `innerHTML`. The\npackage now has no `innerHTML` anywhere.\n\n## Tests\n- The XSS tests now assert the stronger property: a markup payload (in\n`version`, `org`, a peer id, a connector id, `lastHash`) appears\nverbatim in the text content and never as an element.\n- `view-tree.test.ts` drives `mount` through a minimal fake document.\nEvery node it creates is recorded, so the test proves a payload becomes\nONE text node and no element.\n\n## Not changed: c:S5849 (`sandbox-helper/main.c`)\nThat rule flags any `cap_set_proc`, and the call it flags is\n`drop_all_caps()`, which removes `CAP_NET_ADMIN` before exec. Any change\nthat satisfies the rule would weaken that defense, so it stays as is. It\nneeds its earlier \"accepted\" triage re-applied on SonarCloud: the issue\nwas re-keyed today from `AaCHEeXpGOMqvmq55deI`.\n\n## Verification\n- `bun test packages/admin-console/src`: 15 pass / 0 fail\n- `tsc --noEmit` (admin-console) passes, `biome check` is clean, `bun\nrun build` passes and the built `dist/main.js` contains no `innerHTML`\n- `bun run preflight:fast` passed\n- `admin-console-assets` and `check-boundaries` tests: 46 pass / 0 fail\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Admin-console values containing markup-like text are displayed as text\nrather than interpreted as page elements.\n* Policy status, organization details, version information, and restart\nwarnings continue to display in the admin console.\n* Connector, audit, namespace, user, and policy views retain their\ndisplayed information and conditions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T19:13:23Z",
-          "tree_id": "e147119056d6d4b434ea26c92b42fa4c5cb861ae",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d33a2f1db04038404d54d4b6701f1ca47b8b0bee"
-        },
-        "date": 1792783730767,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 215.56528434999782,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 214.6911369999998,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 270.877487750008,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f9645280e864ba2efba6cbb2088e1ed839c95c1d",
+          "message": "docs: record Phase 8.5 as complete and Phase 9's progress; map the desktop shell in the skills (#2389)\n\nDocs and skills only; no code change.\n\n**Status (stale since 2026-12-06):**\n- `docs/roadmap.md`: the status table said Phase 8.5 \"In progress\" and\nPhase 9 \"Planned\"; the build-order table, \"Current build position\"\n(still on Phase 7) and the Phase 8.5 status line now record 8.5 ✅\ncomplete (2026-12-06) and Phase 9 in progress (slices 1–6, 7a, 7c-1).\nThe \"what fixes the order\" note no longer says Phase 9 waits on the\ncertificates (owner ruling 2026-12-06: signing last).\n- `docs/README.md`: phase table and lead line match; the How It Works\ndiagram lists the desktop app (experimental) instead of \"desktop,\ncoming\", and the credentials line no longer says secrets never cross IPC\n(I62 allows a proven local connection).\n- `CLAUDE.md` / `GEMINI.md`: same status line, kept identical.\n\n**Missing design (`docs/architecture.md`):** the slice 5a native-picker\nbackup import, the slice 5c-2 paint markers, slice 7a macOS signing, and\nthe two 2026-12-11 smoke-pass fixes (late-window connection state,\ndashboard metric names). The signing footnote and the slice 1\nrelease-flow paragraph no longer say nothing is signed or published.\n\n**`docs/cli-reference.md`:** `nimbus bench` explains the desktop\nsurfaces S3/S5 and `NIMBUS_BENCH_DESKTOP_APP`.\n\n**Skills:** `nimbus-file-map` gains a \"Desktop shell and distribution\n(Phase 9)\" section and drops the removed `updater.rollback`;\n`nimbus-commands` gains `desktop:stage`, the desktop workflows, `nimbus\ndesktop`, the desktop `nimbus update` behaviour and the macOS signing\nhelpers; `nimbus-architecture` places the desktop shell and updates its\nphase line.\n\nVerified: `bun run preflight:fast` passed, including `audit:doc-refs`\nand `audit:status-drift`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated project status and roadmap details, marking Phase 8.5 complete\nand Phase 9 in progress, with shipped work and remaining tasks.\n* Expanded desktop app guidance for installation, release publishing,\nmacOS signing, self-updates, rollback, and performance benchmarks.\n* Clarified Homebrew and winget availability timelines, including the\nwinget moderation requirement.\n* Documented desktop app security and integration details, including\nlocal connection requirements for credential transfer.\n* Added desktop guidance covering dashboard metrics and connection\nstatus when a window opens later.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T20:26:47Z",
+          "tree_id": "91c8d612f27a3f6c6d1a6ba6e464c9090f3055c1",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f9645280e864ba2efba6cbb2088e1ed839c95c1d"
+        },
+        "date": 1797021586018,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 195.60097635000201,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 194.82185425000063,
             "unit": "ms"
           }
         ]
