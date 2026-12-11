@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: the desktop cask refuses over the nimbus formula with its own message again (cask only; no product change).**
+  What changed: the v12.7.0 re-publish's install check passed audit, install, the version check and uninstall, then failed at the refusal step with `uninitialized constant Cask::Cask::CaskError`. The cask's `preflight` runs with `Cask::Cask` as its constant scope, so `Cask::CaskError` looked inside that class. A user with the `nimbus` formula installed was still refused, but with that Ruby error instead of "The nimbus formula is installed. Run `brew uninstall nimbus` first". `scripts/release/desktop-channel-manifests.ts` now raises `::Cask::CaskError` (defined in Homebrew's `cask/exceptions.rb`).
+  Who must act: nobody; the next channel publish rewrites the cask.
+
 - **2026-12-11: the desktop reads the gateway's real reply shapes (audit verify, connectors panel, first run, role-pack card) and the Dashboard shows a stale chip (UI only; no gateway change).**
   What changed: the v12.7.0 Windows desktop smoke pass found five renderer methods read under field names the gateway never sends. All fixes are on the UI side; the gateway shapes are the contract.
   - `audit.verify`: the UI read `totalChecked`, `brokenAtId`, `expectedHash` and `actualHash`; the gateway sends `{ ok, verifiedRows, lastVerifiedId, firstBreakAtId?, reason? }` (`db/audit-verify.ts`). Settings > Audit said "Chain verified — undefined rows through id 81", and a broken chain threw at `expectedHash.slice`, so the panel showed "Verify failed" instead of the tamper evidence. It now says "Chain verified — N rows through id M" and "Chain BROKEN at id N" plus the gateway's `reason`.

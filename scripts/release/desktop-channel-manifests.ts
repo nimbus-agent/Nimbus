@@ -80,7 +80,7 @@ export function renderCask(version: string, h: DesktopHashes, notarized: boolean
   # The app includes the CLI. Homebrew documents \`conflicts_with formula:\` as not working.
   preflight do
     if File.exist?("#{HOMEBREW_PREFIX}/opt/nimbus")
-      raise Cask::CaskError,
+      raise ::Cask::CaskError,
             "The nimbus formula is installed. Run \`brew uninstall nimbus\` first: the app includes the nimbus CLI."
     end
   end

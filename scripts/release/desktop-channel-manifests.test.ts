@@ -59,7 +59,7 @@ describe("the cask", () => {
   test("updates itself, refuses over the formula, removes only its own links, never zaps data", () => {
     expect(signed).toContain("auto_updates true");
     expect(signed).toContain('if File.exist?("#{HOMEBREW_PREFIX}/opt/nimbus")');
-    expect(signed).toContain("raise Cask::CaskError,");
+    expect(signed).toContain("raise ::Cask::CaskError,");
     expect(signed).toContain('File.readlink(link).include?("/Nimbus.app/Contents/MacOS/")');
     const zap = signed.slice(
       signed.indexOf("zap trash: ["),
