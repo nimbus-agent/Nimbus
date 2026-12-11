@@ -3,6 +3,7 @@ import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { GENESIS_HASH } from "../db/audit-chain.ts";
 import { dbRun } from "../db/write.ts";
+import { noteEgressAppended } from "./egress-feed.ts";
 import type { EgressEntry } from "./egress-record.ts";
 
 export interface EgressRowHashInput {
@@ -88,6 +89,7 @@ export function appendEgressEntry(db: Database, entry: EgressEntry): { rowHash: 
       prevHash,
     ],
   );
+  noteEgressAppended(db);
   return { rowHash };
 }
 

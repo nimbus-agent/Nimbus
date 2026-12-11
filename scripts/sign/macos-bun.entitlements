@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Hardened-runtime entitlements for the Bun-compiled nimbus and nimbus-gateway (Phase 9 slice 7a),
+  as Bun's macOS codesign guide gives them (oven-sh/bun docs/guides/runtime/codesign-macos-executable.mdx).
+  JSC's JIT needs the first two; without them a hardened-runtime Bun binary dies at startup. Library
+  validation is off because the gateway loads vec0.dylib / libsqlite3.dylib and Bun extracts
+  embedded .node addons to a temp directory before loading them.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.cs.allow-jit</key>
+  <true/>
+  <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+  <true/>
+  <key>com.apple.security.cs.disable-executable-page-protection</key>
+  <true/>
+  <key>com.apple.security.cs.allow-dyld-environment-variables</key>
+  <true/>
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
+</dict>
+</plist>

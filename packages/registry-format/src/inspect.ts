@@ -69,8 +69,8 @@ export async function inspectPackage(tgz: string, work: string): Promise<Inspect
         badEntry = `package entry ${entry.path} is a ${describeEntryType(entry.type)}; only files and directories are allowed`;
       }
       if (entry.type === "File") files.push(entry.path.replaceAll("\\", "/"));
+      // tar 8 skips a body that is not read before the next entry; there is nothing to resume.
       declaredBytes += entry.size ?? 0;
-      entry.resume();
     },
   });
   if (badEntry !== undefined) throw extractFailed(badEntry);

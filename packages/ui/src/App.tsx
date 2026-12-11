@@ -7,6 +7,7 @@ import {
   RouterProvider,
 } from "react-router";
 import { RootLayout } from "./layouts/RootLayout";
+import { adoptHashRoute } from "./lib/hash-route";
 import { BriefRun } from "./pages/BriefRun";
 import { Briefs } from "./pages/Briefs";
 import { Captures } from "./pages/Captures";
@@ -31,6 +32,7 @@ import { ConnectorsPanel } from "./pages/settings/ConnectorsPanel";
 import { DataPanel } from "./pages/settings/DataPanel";
 import { ModelPanel } from "./pages/settings/ModelPanel";
 import { ProfilesPanel } from "./pages/settings/ProfilesPanel";
+import { StartupPanel } from "./pages/settings/StartupPanel";
 import { TelemetryPanel } from "./pages/settings/TelemetryPanel";
 import { UpdatesPanel } from "./pages/settings/UpdatesPanel";
 import { HitlStub } from "./pages/stubs/HitlStub";
@@ -41,6 +43,9 @@ import { GatewayConnectionProvider } from "./providers/GatewayConnectionProvider
 function Wrapper({ children }: { readonly children: ReactNode }) {
   return <GatewayConnectionProvider>{children}</GatewayConnectionProvider>;
 }
+
+// The popup and quick-query windows open at `index.html#/<route>`; route them by pathname.
+adoptHashRoute();
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -80,6 +85,7 @@ const router = createBrowserRouter(
         <Route path="data" element={<DataPanel />} />
         <Route path="telemetry" element={<TelemetryPanel />} />
         <Route path="updates" element={<UpdatesPanel />} />
+        <Route path="startup" element={<StartupPanel />} />
       </Route>
       <Route path="marketplace" element={<Marketplace />} />
       <Route path="watchers" element={<Watchers />} />

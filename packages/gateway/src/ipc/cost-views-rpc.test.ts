@@ -58,8 +58,8 @@ async function rpcError(p: Promise<unknown>): Promise<CostRpcError> {
 type View = { byCurrency: Record<string, { total: number; rows: { key: string }[] }> };
 
 describe("cost.products and cost.internal", () => {
-  test("cli and ui connections are served from the local lines and the owner's rules", async () => {
-    for (const kind of ["cli", "ui"] as const) {
+  test("cli, ui and editor connections are served from the local lines and the owner's rules", async () => {
+    for (const kind of ["cli", "ui", "editor"] as const) {
       const v = (await call("cost.products", { period: "30d" }, kind)) as View;
       expect(v.byCurrency["USD"]?.rows.map((r) => r.key)).toEqual(["checkout", "tools"]);
     }

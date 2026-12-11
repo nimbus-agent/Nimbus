@@ -30,12 +30,19 @@ describe("registerFinopsSyncables", () => {
       "github_billing",
       "openai_billing",
       "anthropic_billing",
+      "cloudhealth",
+      "flexera",
+      "cloud_carbon_footprint",
+      "climatiq",
       "gitlab_billing",
       "bitbucket_billing",
       "jenkins_billing",
       "aws_billing",
       "azure_billing",
       "gcp_billing",
+      "bigquery_jobs",
+      "snowflake_usage",
+      "databricks_usage",
     ]);
   });
 
@@ -49,6 +56,9 @@ describe("registerFinopsSyncables", () => {
       "aws_billing",
       "azure_billing",
       "gcp_billing",
+      "bigquery_jobs",
+      "snowflake_usage",
+      "databricks_usage",
     ]) {
       const r = await byId.get(id)?.sync(ctx, null);
       expect(r?.itemsUpserted ?? 0).toBe(0);

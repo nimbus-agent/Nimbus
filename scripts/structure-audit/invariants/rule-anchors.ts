@@ -37,6 +37,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/automation/workflow-import.ts", // D50 - the only way a workflow enters from outside
   "packages/gateway/src/index/schema-history.ts", // D24 (schema-history-confined) - the only writer of the schema history
   "packages/gateway/src/finops/cost-line-store.ts", // D24 (cost-line-confined) - the only writer of the cost lines
+  "packages/gateway/src/connectors/lazy-mesh/iac-cost-runner.ts", // D22 (iac-cost) - the one caller of the iac_cost appender
   "packages/gateway/src/memory/episodic-store.ts", // D52 - the only reader and writer of the episodic memory tables
   "packages/gateway/src/toolgen/toolgen-model-door.ts", // D51 - the model's only door to a saved generated tool
   "packages/gateway/src/ipc/lan-session.ts", // D47 — the only record sealer of the LAN wire (Noise); no v1 path exists
@@ -112,13 +113,15 @@ export const RULE_ANCHORS: readonly string[] = [
   // while scanning nothing the moment `iterateSourceFiles()` stopped reaching `toolgen/` — the same
   // inert-guard failure mode D23/D28 exist to catch.
   "packages/gateway/src/toolgen/toolgen-broker.ts",
-  // D30 — anchored on the embedding worker, the entry point whose absence would be least visible
-  // (a separate Bun `Worker` realm with its own connection, and the one that WRITES the vectors)
-  // and a file the rule SCANS: it carries a real value-import of `Database`, so the rule has to
-  // read it and check the init is there. Not `platform/sqlite-runtime.ts`, which the rule permits
-  // by virtue of defining `ensureFullSqlite` and whose presence would therefore prove nothing.
-  // Same shape as the D23/D28/D29 anchors above.
-  "packages/gateway/src/embedding/embedding-worker.ts",
+  // D30 — anchored on the embedding worker's database module (`setupDb`, called by the worker
+  // entry `embedding-worker.ts`), the open whose absence would be least visible (a separate Bun
+  // `Worker` realm with its own connection, and the one that WRITES the vectors) and a file the
+  // rule SCANS: it carries a real value-import of `Database`, so the rule has to read it and check
+  // the init is there. Not the worker entry itself, which since Phase 9 slice 3a imports no
+  // `Database` and so would prove nothing about whether the rule can see one. Not
+  // `platform/sqlite-runtime.ts`, which the rule permits by virtue of defining `ensureFullSqlite`
+  // and whose presence would therefore prove nothing. Same shape as the D23/D28/D29 anchors above.
+  "packages/gateway/src/embedding/embedding-worker-db.ts",
   // D31 — anchored on one of the six real listen sites, a file the rule SCANS: it carries a real
   // `Bun.serve(` call AND names `registerListener`, so the rule has to read it and confirm the
   // registration is there rather than reporting clean on an empty scan. Not
@@ -135,6 +138,9 @@ export const RULE_ANCHORS: readonly string[] = [
   // would leave those two allowances reading nothing.
   "packages/gateway/src/mcp-sink/capture-gate/owner-verbs.ts",
   "packages/gateway/src/extensions/approve-run.ts", // D33(b)(c) — scanned; the run-grant store's main caller
+  // D33(d) — anchored on handshake-spec.ts, which clause (a) SCANS (only runtime-layout.ts may name the
+  // sentinel) and (b)/(c) read then permit: the one module the rule confines the role's spawn to.
+  "packages/gateway/src/extensions/handshake-spec.ts",
   // D34(a)(b)(c) — anchored on the RPC path, which (a) and (b) SCAN (it names neither the table nor
   // the grant entry point) and (c) reads then permits.
   "packages/gateway/src/ipc/migration-rpc.ts",

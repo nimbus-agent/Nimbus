@@ -2,15 +2,19 @@
 // Where the IaC runner keeps its run directories, the folders no approved Terraform directory may
 // overlap, and which change sets a discard may name. Moved out of `iac-runner.ts` unchanged
 // (file-size baseline); the two roots are re-exported from there.
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { PlatformPaths } from "../../../platform/paths.ts";
+import { effectiveUid, fallbackDirPath } from "../../../platform/socket-dir.ts";
 import { isPlainStackName } from "../../connector-writes/iac-limits.ts";
 
 /**
  * The folders no approved Terraform directory may overlap (is, contain or sit inside): Nimbus's data,
  * config and sandbox directories, the extensions directory, the WHOLE cache root the sandbox and the
- * iac root live under, the temp directory Nimbus uses (`$TMP/nimbus`), the iac root itself and, on
- * Linux, the runtime directory (`XDG_RUNTIME_DIR`, which holds the gateway's socket).
+ * iac root live under, the temp directory Nimbus uses (`$TMP/nimbus`), the iac root itself, on
+ * Linux the runtime directory (`XDG_RUNTIME_DIR`, which holds the gateway's socket) and, on Linux
+ * and macOS, the private socket folder that holds it when no runtime folder is set (IPC secrets S5,
+ * `<tmpdir>/nimbus-<euid>`).
  */
 export function iacProtectedRootsFor(
   paths: Pick<PlatformPaths, "dataDir" | "configDir" | "sandboxDir" | "extensionsDir" | "tempDir">,
@@ -26,6 +30,9 @@ export function iacProtectedRootsFor(
     dirname(paths.sandboxDir),
     iacRootFor(paths),
     ...(platform === "linux" && runtimeDir !== undefined && runtimeDir !== "" ? [runtimeDir] : []),
+    ...(platform === "linux" || platform === "darwin"
+      ? [fallbackDirPath(platform, effectiveUid(), tmpdir())]
+      : []),
   ];
 }
 

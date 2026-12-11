@@ -8,7 +8,8 @@ import { invokeTeamToolList } from "../teamvault/team-tool-invoke.ts";
 import { teamVaultKey } from "../teamvault/team-vault-keys.ts";
 import { TeamVaultStore } from "../teamvault/team-vault-store.ts";
 import {
-  CONNECTOR_VAULT_SECRET_KEYS,
+  type CONNECTOR_VAULT_SECRET_KEYS,
+  requiredSecretKeysFor,
   TEAM_SECRET_ANYOF_GROUPS,
 } from "./connector-secrets-manifest.ts";
 import {
@@ -77,8 +78,8 @@ describe("warehouse team-credential sync (e2e via sink seam)", () => {
           {
             vault,
             sandboxCwd: sinkDir,
-            requiredSecretKeysFor: (s) =>
-              CONNECTOR_VAULT_SECRET_KEYS[s as keyof typeof CONNECTOR_VAULT_SECRET_KEYS],
+            // The production function (the manifest minus its optional keys), as federation-boot wires it.
+            requiredSecretKeysFor,
             anyOfSecretGroupsFor: (s) =>
               TEAM_SECRET_ANYOF_GROUPS[s as keyof typeof CONNECTOR_VAULT_SECRET_KEYS],
             // The sink replaces only the spawn; the gate's secret check still runs first.

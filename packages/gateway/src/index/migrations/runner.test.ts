@@ -19,14 +19,17 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { canonicalizeUrl } from "../../util/url-canonical.ts";
 import { CURRENT_SCHEMA_VERSION } from "../local-index.ts";
+import { pruneOldBackups } from "./migration-backup.ts";
 import {
-  MigrationRollbackError,
   maxRegisteredIndexedSchemaVersion,
-  pruneOldBackups,
   RESOLVE_KEY_BACKFILL_CHUNK,
-  readIndexedUserVersion,
   runIndexedSchemaMigrations,
 } from "./runner.ts";
+import {
+  IndexSchemaNewerError,
+  MigrationRollbackError,
+  readIndexedUserVersion,
+} from "./schema-refusal.ts";
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -58,34 +61,6 @@ function userVersion(db: Database): number {
 }
 
 // ---------------------------------------------------------------------------
-// readIndexedUserVersion
-// ---------------------------------------------------------------------------
-
-describe("readIndexedUserVersion", () => {
-  it("returns 0 on a fresh database", () => {
-    const db = freshDb();
-    expect(readIndexedUserVersion(db)).toBe(0);
-    db.close();
-  });
-
-  it("returns the numeric user_version after it has been set", () => {
-    const db = freshDb();
-    db.exec("PRAGMA user_version = 5");
-    expect(readIndexedUserVersion(db)).toBe(5);
-    db.close();
-  });
-
-  it("returns floor for a fractional user_version (finite non-integer)", () => {
-    // user_version only accepts integers in SQLite; but we can verify
-    // the code handles integer values correctly
-    const db = freshDb();
-    db.exec("PRAGMA user_version = 7");
-    expect(readIndexedUserVersion(db)).toBe(7);
-    db.close();
-  });
-});
-
-// ---------------------------------------------------------------------------
 // runIndexedSchemaMigrations — idempotent (ver >= targetVersion)
 // ---------------------------------------------------------------------------
 
@@ -114,11 +89,11 @@ describe("runIndexedSchemaMigrations — idempotent re-run skip", () => {
     db.close();
   });
 
-  it("calling with lower target after higher target is a no-op (ver >= target)", () => {
+  it("a lower target after a higher one refuses the newer index (V3 found, V2 supported)", () => {
     const db = freshDb();
     runIndexedSchemaMigrations(db, 3);
-    // now at v3; calling with v2 should not throw and should keep v3
-    expect(() => runIndexedSchemaMigrations(db, 2)).not.toThrow();
+    expect(() => runIndexedSchemaMigrations(db, 2)).toThrow(IndexSchemaNewerError);
+    expect(() => runIndexedSchemaMigrations(db, 2)).toThrow(/V3.*up to V2/);
     expect(userVersion(db)).toBe(3);
     db.close();
   });
@@ -822,10 +797,10 @@ test("V52 leaves resolve_key NULL for a row with neither url", () => {
   db.close();
 });
 
-test("CURRENT_SCHEMA_VERSION is 110, so the newest step runs in production", () => {
+test("CURRENT_SCHEMA_VERSION is 115, so the newest step runs in production", () => {
   // Without this bump the step exists but never executes: runIndexedSchemaMigrations early-returns
   // once user_version >= targetVersion, and every production caller passes CURRENT_SCHEMA_VERSION.
-  expect(CURRENT_SCHEMA_VERSION).toBe(110);
+  expect(CURRENT_SCHEMA_VERSION).toBe(115);
   const db = freshDb();
   runIndexedSchemaMigrations(db, 53);
   expect(tableNames(db)).toContain("item");

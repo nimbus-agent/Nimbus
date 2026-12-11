@@ -6,22 +6,20 @@
 // `connector.sync readwise` (a catalog id), catalog-id configured-ness in `connector.status`, and
 // the `readwise.token` legacy Vault key.
 //
-// Each describe boots ITS OWN gateway over its own temp dirs (one gateway is never shared across
-// describes):
+// Each describe boots ITS OWN gateway over its own temp dirs (never shared across describes):
 //   (a) upgrade in place — bundled-style `readwise` items, `readwise.token` and the resting cursor
 //       migrate to the extension; one forced `connector.sync readwise` updates them in place;
 //   (b) fresh install — a bare `registry.install com.nimbus.readwise` from the built-in registry binds
 //       to `readwise`; its credential lands at `readwise.token`;
 //   (c) no token — legacy items but no `readwise.token`: no migration row, no registry request;
-//   (d) offline (spec § 9.3) — the built-in registry is unreachable: the migration fails and
-//       `connector.status readwise` carries the paused reason.
+//   (d) offline (spec § 9.3) — registry unreachable: migration fails, status carries the paused reason.
 //
 // The extension is SYNTHETIC (ruling R-E2E): id `com.nimbus.readwise`, signed by the TEST publisher
 // key in a fixture built-in registry signed by the TEST root key, bound to `readwise` by a fixture
 // continuity entry (test key + test root fingerprint). Both reach the gateway as composition options
 // through the runner's NIMBUS_E2E_MIGRATION_FIXTURE_JSON (ruling B1), so the baked official entry and
-// URL are never used: nothing here reaches github.io or readwise.io. The npm package's own
-// Readwise sources are not bundled; that contract is covered in nimbus-mcp-servers.
+// URL are never used: nothing here reaches github.io or readwise.io (the npm package's own Readwise
+// sources are not bundled; nimbus-mcp-servers covers that contract).
 //
 // Unlike `migration.e2e`, the fixture registry is served over loopback HTTP by this test process
 // (the gateway itself is not sandboxed, so loopback works on every OS). A local-folder registry makes
@@ -71,6 +69,7 @@ import {
 import { createIpcClient } from "../../../cli/src/lib/rpc-timeouts.ts";
 import { evictPublisherKey } from "../../src/extensions/publisher-keys.ts";
 import { buildTestRegistry } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
+import { proveClient } from "../../src/ipc/testing/prove-connection.test-helpers.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
@@ -632,6 +631,7 @@ class Gateway {
     }
     this.client = new TestIpcClient();
     await this.client.connect(this.paths.socketPath);
+    await proveClient(this.client, this.paths.socketPath, this.paths.dataDir); // I62
     if (answerConsent) {
       this.client.onNotification("consent.request", (params) => {
         this.consentAsked.push(String(params["actionType"] ?? "unknown"));

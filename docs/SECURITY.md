@@ -2,16 +2,15 @@
 
 ## Supported Versions
 
-Nimbus is in active development (**Phase 6 — Team** is complete; Spines **S1 — Local Brain** and **S2 — Local Compute Fleet** are complete; the pre-S3 close-out finished 2026-10-10, and S3 is next). Security fixes land on `main` and ship in the next patch release.
+Nimbus is in active development; [`roadmap.md`](./roadmap.md) holds the current phase. Security fixes land on `main` and ship in the next release.
 
 Only the latest release is supported. There is no long-term-support branch and no backport programme — if you are not on the newest tag, the fix is to upgrade.
 
 | Branch / Tag | Supported |
 |---|---|
 | `main` (HEAD) | ✅ Yes — tracks the upcoming version |
-| Latest `v1.x` release | ✅ Yes |
-| Older `v1.x` releases | ❌ No — upgrade to the latest patch |
-| All `v0.x` releases | ❌ No — upgrade to `v1.x` |
+| The latest release | ✅ Yes |
+| Every earlier release | ❌ No — upgrade to the latest release |
 
 ### Linux runtime support — glibc floor
 
@@ -25,9 +24,23 @@ macOS and Windows binaries are unaffected by this change.
 
 **Do not open a public GitHub issue for security vulnerabilities.**
 
-Report privately through **GitHub private vulnerability reporting** — use "Report a vulnerability" on the [Security tab](https://github.com/nimbus-agent/Nimbus/security/advisories/new). It is private to the maintainer, gives you a private fork to collaborate on a fix, and issues a CVE on publication. Filing requires a free GitHub account.
+Report privately through **GitHub private vulnerability reporting** on the affected repository — its **Security** tab → **Report a vulnerability**, or the link below. It is private to the maintainer, gives you a private fork to collaborate on a fix, and issues a CVE on publication. Filing requires a free GitHub account.
 
-This is the only reporting channel. Nimbus publishes no security email address and no PGP key: the project is maintained by one developer, and an unmonitored inbox drops reports silently. The full policy, scope and safe-harbor terms live in [nimbus-security](https://github.com/nimbus-agent/nimbus-security/blob/main/SECURITY.md).
+| Repository | Report a vulnerability |
+|---|---|
+| Gateway, CLI, desktop app, docs (`Nimbus`) | [Report](https://github.com/nimbus-agent/Nimbus/security/advisories/new) |
+| First-party MCP connectors (`nimbus-mcp-servers`) | [Report](https://github.com/nimbus-agent/nimbus-mcp-servers/security/advisories/new) |
+| `nimbus-sdk` — extension-authoring contract | [Report](https://github.com/nimbus-agent/nimbus-sdk/security/advisories/new) |
+| `nimbus-client` — typed IPC wrapper | [Report](https://github.com/nimbus-agent/nimbus-client/security/advisories/new) |
+| `nimbus-mcp` — the MCP server launcher | [Report](https://github.com/nimbus-agent/nimbus-mcp/security/advisories/new) |
+| `nimbus-vscode` — VS Code / Open VSX extension | [Report](https://github.com/nimbus-agent/nimbus-vscode/security/advisories/new) |
+| `nimbus-web-clipper` — Chrome / Firefox MV3 extension | [Report](https://github.com/nimbus-agent/nimbus-web-clipper/security/advisories/new) |
+| `create-nimbus-connector` — connector scaffolder | [Report](https://github.com/nimbus-agent/create-nimbus-connector/security/advisories/new) |
+| Packaging: `homebrew-tap`, `scoop-bucket`, `linux-repo` | [tap](https://github.com/nimbus-agent/homebrew-tap/security/advisories/new) · [scoop](https://github.com/nimbus-agent/scoop-bucket/security/advisories/new) · [linux](https://github.com/nimbus-agent/linux-repo/security/advisories/new) |
+
+If you are unsure which repository is affected, report against [`Nimbus`](https://github.com/nimbus-agent/Nimbus/security/advisories/new) and we will move it. Please do not open a public issue, discussion or pull request for a suspected vulnerability.
+
+This is the only reporting channel. Nimbus publishes no security email address and no PGP key: the project is maintained by one developer, and an unmonitored inbox or an unrotated key drops reports silently. If private reporting is genuinely unusable for you, open a public issue that says only "requesting a private security contact", with no technical detail, and we will arrange one.
 
 Include:
 
@@ -37,7 +50,9 @@ Include:
 - Your severity assessment (CVSS score if available)
 - Whether you believe it is platform-specific
 
-**What to expect.** Nimbus is maintained by one person as a side project, so there is no guaranteed response time and no SLA. Reports are typically read within a week. Fixes are prioritised by severity, and credential-exposure or HITL/egress-bypass reports jump the queue. We support coordinated disclosure and will agree a timeline with you; if you have not heard back in **30 days**, consider yourself free to disclose publicly. There is no bug-bounty programme.
+**What to expect.** Nimbus is maintained by one person as a side project, so there is no guaranteed response time and no SLA. Reports are typically read within a week. Fixes are prioritised by severity, and credential-exposure or HITL/egress-bypass reports jump the queue. We support coordinated disclosure and will agree a timeline with you; if you have not heard back in **30 days**, consider yourself free to disclose publicly. We confirm receipt when we first read a report, tell you whether we consider it in scope, and keep you updated as we work on a fix. Reporters who wish to be named are credited in the published advisory. There is no bug-bounty programme and no monetary reward.
+
+**Safe harbor.** We will not pursue or support legal action against researchers who, in good faith, report promptly, avoid privacy violations and data destruction, interact only with accounts and systems they own or have permission to test, and give us reasonable time to remediate before public disclosure.
 
 ---
 
@@ -77,7 +92,7 @@ This boundary is the reason certain issue classes are listed as out of scope bel
 
 | Audit | Date | Scope | Outcome |
 |---|---|---|---|
-| **B1 — Phase 4 internal audit** | 2026-04-25 | 8 trust surfaces (HITL, Vault, LAN, Tauri allowlist, raw SQL, Updater, Extension sandbox, MCP boundary) + cross-surface chains | 78 unique findings filed (0 Critical / 16 High / 28 Medium / 34 Low). All High and Medium findings closed by PRs `#112` / `#113` / commit `806453a`. Of those three Low items, S6-F1 closed in `v0.1.0`; the two Tauri-specific items (S4-F6, S4-F8) are deferred to Phase 9 alongside the desktop release vehicle (`desktop-v0.1.0`). The two Phase 5 items have shipped — S8-F10 closed by T6 PR 2 (2026-05-15, V29 `tool_call_log`) and S5-F4 closed by T6 PR 4 (2026-05-16, typed `dbRun` / `dbExec` migration + invariant `I14`). One item remains tracked under Phase 10 (S3-F8 LAN forward secrecy). |
+| **B1 — Phase 4 internal audit** | 2026-04-25 | 8 trust surfaces (HITL, Vault, LAN, Tauri allowlist, raw SQL, Updater, Extension sandbox, MCP boundary) + cross-surface chains | 78 unique findings filed (0 Critical / 16 High / 28 Medium / 34 Low). All High and Medium findings closed by PRs `#112` / `#113` / commit `806453a`. Of those three Low items, S6-F1 closed in `v0.1.0`; the two Tauri-specific items went to Phase 9 with the desktop release vehicle: S4-F6 closed in Phase 9 slice 5a (2026-12-10; the import file is chosen in a native dialog the app's Rust side opens, and `data.import` left the renderer's allowlist), with the `extension.install` path checks S4-F5 and S7-F7; S4-F8 closed in slice 5b (2026-12-10; the shell answers `profile.switched` itself, restarts only its own gateway and never while an approval is pending, and tells every window through the window registry). The two Phase 5 items have shipped — S8-F10 closed by T6 PR 2 (2026-05-15, V29 `tool_call_log`) and S5-F4 closed by T6 PR 4 (2026-05-16, typed `dbRun` / `dbExec` migration + invariant `I14`). One item remains tracked under Phase 10 (S3-F8 LAN forward secrecy). |
 
 The B1 audit also surfaced three orphaned defenses (`extensionProcessEnv`, `checkLanMethodAllowed`, the `<tool_output>` envelope) that were defined but never wired in production. To prevent recurrence, every structural defense Nimbus relies on is now paired with a production wiring site and a regression test in `packages/gateway/src/security-invariants/`. The full list lives in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md). The audit's durable conclusions — Vault threat surface, LAN trust model, acknowledged residual risks — have been folded into this document; the original per-surface design specs were archived once their substantive content was migrated.
 
@@ -288,7 +303,14 @@ Nimbus is designed to support security-sensitive operational environments. The p
 - Extension sandbox escape
 - IPC authentication bypass or privilege escalation
 - Prompt injection leading to unintended actions
+- Egress-ledger bypass — dispatching an outbound action that writes no ledger row
+- Signature-verification bypass for publisher extensions or the trust feed
+- The desktop renderer reaching an RCE-class method
+- A web-clipper token minted outside an owner-opened pairing window
+- SQL injection
 - Dependency vulnerabilities with direct exploitability in the Nimbus runtime
+
+These cover the AGPL-3.0 core and the MIT SDK and client, the first-party connectors, the MCP launcher, the VS Code extension and the browser extension.
 
 **Out of scope:**
 
@@ -296,6 +318,7 @@ Nimbus is designed to support security-sensitive operational environments. The p
 - Attacks requiring physical access to an unlocked or unencrypted machine — physical and OS security are your side of the boundary
 - Theoretical attacks with no practical exploit path against a correctly configured machine
 - Rate limiting or DoS on the local IPC socket (already local-only and owner-gated)
+- Social engineering, and findings solely in a third-party cloud API
 
 ---
 

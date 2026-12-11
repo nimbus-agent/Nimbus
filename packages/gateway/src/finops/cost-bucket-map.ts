@@ -34,6 +34,55 @@ export interface CostBucketVendor {
   readonly lineOf: (day: string, month: string, row: Record<string, unknown>) => CostLine | null;
 }
 
+type Dropped = Record<CostDropReason, number>;
+
+/** One row of a bucket as a line, or the reason it was dropped. */
+function mapRow(
+  vendor: CostBucketVendor,
+  day: string | null,
+  month: string,
+  lastDay: string,
+  r: unknown,
+): CostLine | CostDropReason {
+  if (day === null || !isRecord(r)) return "malformed";
+  if (day.slice(0, 7) !== month || day > lastDay) return "outside_month";
+  return vendor.lineOf(day, month, r) ?? "malformed";
+}
+
+function addLine(merged: Map<string, CostLine>, day: string, line: CostLine): void {
+  const key = `${day}|${costLineGrainHash(line)}`;
+  const prior = merged.get(key);
+  merged.set(
+    key,
+    prior === undefined
+      ? line
+      : {
+          ...prior,
+          billedCost: prior.billedCost + line.billedCost,
+          effectiveCost: (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
+          ...mergeMeasures(prior, line),
+        },
+  );
+}
+
+/** Walk one bucket's rows; returns how many rows it held. */
+function mapBucket(
+  vendor: CostBucketVendor,
+  results: readonly unknown[],
+  day: string | null,
+  month: string,
+  lastDay: string,
+  merged: Map<string, CostLine>,
+  dropped: Dropped,
+): number {
+  for (const r of results) {
+    const out = mapRow(vendor, day, month, lastDay, r);
+    if (typeof out === "string") dropped[out]++;
+    else addLine(merged, day as string, out);
+  }
+  return results.length;
+}
+
 /** The lines of every bucket of one month (`YYYY-MM`), up to `lastDay` (`YYYY-MM-DD`). */
 export function mapCostBuckets(
   vendor: CostBucketVendor,
@@ -41,7 +90,7 @@ export function mapCostBuckets(
   month: string,
   lastDay: string,
 ): CostMapResult {
-  const dropped: Record<CostDropReason, number> = { malformed: 0, outside_month: 0 };
+  const dropped: Dropped = { malformed: 0, outside_month: 0 };
   const merged = new Map<string, CostLine>();
   let rows = 0;
   for (const b of buckets) {
@@ -51,36 +100,7 @@ export function mapCostBuckets(
       dropped.malformed++;
       continue;
     }
-    const day = vendor.dayOf(b);
-    for (const r of results) {
-      rows++;
-      if (day === null || !isRecord(r)) {
-        dropped.malformed++;
-        continue;
-      }
-      if (day.slice(0, 7) !== month || day > lastDay) {
-        dropped.outside_month++;
-        continue;
-      }
-      const line = vendor.lineOf(day, month, r);
-      if (line === null) {
-        dropped.malformed++;
-        continue;
-      }
-      const key = `${day}|${costLineGrainHash(line)}`;
-      const prior = merged.get(key);
-      merged.set(
-        key,
-        prior === undefined
-          ? line
-          : {
-              ...prior,
-              billedCost: prior.billedCost + line.billedCost,
-              effectiveCost: (prior.effectiveCost ?? 0) + (line.effectiveCost ?? 0),
-              ...mergeMeasures(prior, line),
-            },
-      );
-    }
+    rows += mapBucket(vendor, results, vendor.dayOf(b), month, lastDay, merged, dropped);
   }
   return { lines: [...merged.values()], rows, dropped };
 }

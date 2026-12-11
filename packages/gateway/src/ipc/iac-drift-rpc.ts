@@ -10,9 +10,9 @@
  * `iac.driftCheck` is CLI ONLY: answered only to a connection that declared `cli` (the dispatcher
  * passes the CONNECTION's kind, never a param), so never the desktop, an MCP agent, ChatOps, HTTP or a
  * fleet peer, and it is absent from the Tauri allowlist (I7). `iac.driftLatest` is a READ of the
- * stored findings and also answers a connection that declared `ui` (the desktop's Infrastructure
- * page; it is the one `iac.` entry on the allowlist). The whole `iac` namespace is LAN-forbidden
- * (I5, `ipc/lan-rpc.ts`, a DENYLIST). No runner is bound on a demo gateway (I41): both methods then
+ * stored findings and answers every owner READ kind (I63): also `ui` (the desktop's Infrastructure
+ * page; it is the one `iac.` entry on the allowlist) and `editor`. The whole `iac` namespace is
+ * LAN-forbidden (I5, `ipc/lan-rpc.ts`, a DENYLIST). No runner is bound on a demo gateway (I41): both methods then
  * refuse.
  */
 
@@ -20,6 +20,7 @@ import { type AcceptDriftOutcome, AcceptNotApprovedError } from "../iac-drift/ac
 import type { DriftFinding } from "../iac-drift/drift-findings.ts";
 import { IacDriftNotApprovedError, type IacDriftRunner } from "../iac-drift/drift-runner.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
+import { isOwnerReadKind } from "./_lib/owner-kinds.ts";
 import type { ClientKind } from "./server/client-kind.ts";
 
 export class IacDriftRpcError extends Error {
@@ -34,7 +35,7 @@ export class IacDriftRpcError extends Error {
 export const IAC_DRIFT_CLI_ONLY =
   "ERR_IAC_DRIFT_CLI_ONLY: the drift check is available only to the owner's CLI on the local socket";
 export const IAC_DRIFT_OWNER_ONLY =
-  "ERR_IAC_DRIFT_OWNER_ONLY: the latest drift findings are available only to the owner's CLI or desktop on the local socket";
+  "ERR_IAC_DRIFT_OWNER_ONLY: the latest drift findings are available only to the owner's CLI, desktop or editor on the local socket";
 export const IAC_DRIFT_UNAVAILABLE =
   "ERR_IAC_DRIFT_UNAVAILABLE: the drift check is not available on this gateway";
 export const IAC_DRIFT_BAD_PARAMS = "ERR_IAC_DRIFT_BAD_PARAMS: workdir must be a non-empty string";
@@ -48,10 +49,11 @@ export interface IacDriftRpcCtx {
 function runnerOf(
   ctx: IacDriftRpcCtx,
   kind: ClientKind,
-  allowed: readonly ClientKind[],
+  allowed: readonly ClientKind[] | ((kind: ClientKind) => boolean),
   refusal: string,
 ): IacDriftRunner {
-  if (!allowed.includes(kind)) throw new IacDriftRpcError(-32000, refusal);
+  const ok = typeof allowed === "function" ? allowed(kind) : allowed.includes(kind);
+  if (!ok) throw new IacDriftRpcError(-32000, refusal);
   const runner = ctx.runner();
   if (runner === undefined) throw new IacDriftRpcError(-32000, IAC_DRIFT_UNAVAILABLE);
   return runner;
@@ -104,7 +106,7 @@ export async function dispatchIacDriftRpc(
       }
     },
     "iac.driftLatest": (_p, c) => ({
-      findings: runnerOf(c, caller.kind, ["cli", "ui"], IAC_DRIFT_OWNER_ONLY).latest(),
+      findings: runnerOf(c, caller.kind, isOwnerReadKind, IAC_DRIFT_OWNER_ONLY).latest(),
     }),
   });
 }

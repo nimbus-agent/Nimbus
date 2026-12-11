@@ -53,7 +53,7 @@ const errorOf = async (p: Promise<unknown>): Promise<string> => {
 };
 
 describe("only the owner's own surfaces are served", () => {
-  for (const kind of ["mcp", "http", "chatops", "fleet", "push", "unknown"] as const) {
+  for (const kind of ["editor", "mcp", "http", "chatops", "fleet", "push", "unknown"] as const) {
     test(`${kind} is refused for both methods`, async () => {
       expect(await errorOf(call("scheduling.ask", {}, ctx(kind)))).toMatch(/FORBIDDEN_CLIENT/);
       expect(await errorOf(call("scheduling.respond", {}, ctx(kind)))).toMatch(/FORBIDDEN_CLIENT/);
@@ -72,7 +72,7 @@ describe("scheduling.ask", () => {
       "scheduling.ask",
       params,
       ctx("cli", {
-        sendOverWire: async (_h, _p, _kp, _pk, method, p, timeout) => {
+        sendOverWire: async ({ method, params: p, timeoutMs: timeout }) => {
           sent.push({ method, params: p, timeout });
           return { kind: "ok", reply: { fromMs: FROM, blockMs: BLOCK_MS, blocks: "0100" } };
         },

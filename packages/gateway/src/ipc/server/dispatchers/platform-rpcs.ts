@@ -283,6 +283,8 @@ export async function tryDispatchDiagnosticsRpc(
       ...(ctx.options.fleetJobCheck === undefined
         ? {}
         : { fleetJobCheck: ctx.options.fleetJobCheck }),
+      // `diag.snapshot.vaultRecovery` (M5): key names only, seen by every local client kind.
+      ...(ctx.options.vaultLedger === undefined ? {} : { vaultLedger: ctx.options.vaultLedger }),
     };
     const diagCtx =
       ctx.options.localIndex === undefined

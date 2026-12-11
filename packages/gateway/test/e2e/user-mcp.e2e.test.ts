@@ -33,6 +33,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { createSandboxRunner } from "../../src/platform/sandbox/sandbox-runner.ts";
+import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
 // --- TestIpcClient + until copied verbatim from local-auth.e2e.test.ts ---
 
@@ -704,9 +705,8 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(await agent.call("capture.state", { id: sub.id })).toMatchObject({ state: "executed" });
     // What the executor actually dispatched: the agent's input verbatim, under the gateway-chosen
     // `<serviceId>_<tool>` key (the I42 pairing), in the gate's own approved audit row.
-    const audit = await client.call<
-      Array<{ actionType: string; hitlStatus: string; actionJson: string }>
-    >("audit.list", { limit: 20 });
+    type Row = { actionType: string; hitlStatus: string; actionJson: string };
+    const audit = await readAuditAsOwner<Row>(paths.socketPath, 20);
     const dispatched = audit.find(
       (r) => r.actionType === "mcp_echo_srv.echo" && r.actionJson.includes("from-the-agent"),
     );
@@ -817,9 +817,9 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(owner.prompts[0]).toContain('"text": "via-approvals"');
     expect(prompts).toHaveLength(before);
 
-    const audit = await client.call<Array<{ actionType: string; actionJson: string }>>(
-      "audit.list",
-      { limit: 30 },
+    const audit = await readAuditAsOwner<{ actionType: string; actionJson: string }>(
+      paths.socketPath,
+      30,
     );
     const row = audit.find(
       (r) => r.actionType === "mcp_echo_srv.echo" && r.actionJson.includes("via-approvals"),
@@ -840,7 +840,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(out.state).toBe("rejected");
     expect(out.reason).toContain("did not come from a person");
     expect(await agent.call("capture.state", { id })).toMatchObject({ state: "rejected" });
-    const audit = await client.call<
+    const audit = await owner.c.call<
       Array<{ actionType: string; hitlStatus: string; actionJson: string }>
     >("audit.list", { limit: 30 });
     const echo = audit.filter(
@@ -1006,7 +1006,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(shown).toContain("Tool description (the server's own text, UNVERIFIED):");
     expect(shown).toContain('"text": "ad5a-approved"');
     expect(shown).toContain("Requested by: an outside agent (unverified)");
-    const audit = await client.call<
+    const audit = await owner.c.call<
       Array<{ actionType: string; hitlStatus: string; actionJson: string }>
     >("audit.list", { limit: 60 });
     const row = audit.find(
@@ -1069,7 +1069,7 @@ describe.skipIf(!sandboxAvailable)("a scaffolded user MCP over a real gateway", 
     expect(mine?.suspended[0]?.nowSha12).not.toBeNull();
 
     // Exactly one suspension audit row, however many checks saw the change.
-    const audit = await client.call<Array<{ actionType: string }>>("audit.list", { limit: 200 });
+    const audit = await owner.c.call<Array<{ actionType: string }>>("audit.list", { limit: 200 });
     expect(audit.filter((r) => r.actionType === "connector.writes.agent.suspend")).toHaveLength(1);
 
     // Only a re-approval by name clears it.

@@ -32,6 +32,7 @@ import {
 import { createIacDriftRunner } from "./iac-drift/drift-runner.ts";
 import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
 import { humanOnlyConsent } from "./ipc/consent.ts";
+import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
 import { createPlatformServices } from "./platform/index.ts";
@@ -198,8 +199,9 @@ export async function main(): Promise<void> {
           auditDb: platform.localIndex.getDatabase(),
           egressDb: platform.localIndex.getDatabase(),
           vendor: platform.agentVendor,
-          // `oncall_now` resolves a service through `[ci.service.*]`, read per call, degrading to none.
           personalization: personalizationDeps(platform.paths.configDir),
+          ownershipRoots: () => ownershipRoots(platform.paths.configDir),
+          // `oncall_now` resolves a service through `[ci.service.*]`, read per call, degrading to none.
           oncallServiceConfigs: () =>
             loadServiceConfigsOrEmpty(platform.paths.configDir, (m) =>
               oncallNowLogger.warn({ tool: "oncall_now" }, m),
@@ -210,9 +212,8 @@ export async function main(): Promise<void> {
           // The production-supplied agent tool family that runs owner code: user MCP servers
           // registered with `--model`, and extensions approved with `--model` (enabled, approved
           // for the code now installed, not signature-disabled). Offered only on a turn whose
-          // request context carries the user-MCP executor (the local owner); every call runs
-          // through that executor's I42 owner prompt, and every result through `wrapToolForLlm`
-          // (I11).
+          // request context carries the user-MCP executor (the local owner); every call runs through
+          // that executor's I42 owner prompt, and every result through `wrapToolForLlm` (I11).
           // The org-policy lock-off (`[policy.capabilities.ai_v2] user_mcp_model_access = false`)
           // is enforced HERE, at the source, for both halves: locked off — or no policy accessor
           // (fail-closed) — nothing is listed, so the model is offered nothing on any path. Read per
@@ -228,8 +229,7 @@ export async function main(): Promise<void> {
                 platform.localIndex.getDatabase(),
                 platform.enforcedPolicy?.(),
               ),
-            // `ext_*` lists through the extension slot (spawn re-verifies), anything else as a
-            // user MCP server.
+            // `ext_*` lists via the extension slot (spawn re-verifies), else as a user MCP server.
             listTools: (serviceId) => platform.connectorMesh.listOwnerCodeServerTools(serviceId),
             warn: (bindings, msg) => userMcpLogger.warn(bindings, msg),
           },

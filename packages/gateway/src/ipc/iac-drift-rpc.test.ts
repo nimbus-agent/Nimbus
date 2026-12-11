@@ -88,7 +88,16 @@ describe("iac.* (OR-DRIFT-1: the owner's CLI only)", () => {
         return h.r;
       },
     };
-    for (const kind of ["ui", "mcp", "chatops", "http", "fleet", "push", "unknown"] as const) {
+    for (const kind of [
+      "ui",
+      "editor",
+      "mcp",
+      "chatops",
+      "http",
+      "fleet",
+      "push",
+      "unknown",
+    ] as const) {
       for (const m of ["iac.driftCheck", "iac.acceptDrift"]) {
         const e = await err(dispatchIacDriftRpc(m, {}, ctx, { kind, clientId: "c1" }));
         expect(e.message).toBe(IAC_DRIFT_CLI_ONLY);
@@ -104,14 +113,16 @@ describe("iac.* (OR-DRIFT-1: the owner's CLI only)", () => {
     expect(h.calls).toEqual([]);
   });
 
-  test("the desktop (ui) reads the latest findings and is still refused the check", async () => {
+  test("the desktop (ui) and the editor read the latest findings and are still refused the check", async () => {
     const h = runner();
     const ctx = { runner: () => h.r };
-    const latest = await dispatchIacDriftRpc("iac.driftLatest", {}, ctx, {
-      kind: "ui",
-      clientId: "c1",
-    });
-    expect(latest).toEqual({ kind: "hit", value: { findings: [F] } });
+    for (const kind of ["ui", "editor"] as const) {
+      const latest = await dispatchIacDriftRpc("iac.driftLatest", {}, ctx, {
+        kind,
+        clientId: "c1",
+      });
+      expect(latest).toEqual({ kind: "hit", value: { findings: [F] } });
+    }
     expect(h.calls).toEqual([]);
   });
 

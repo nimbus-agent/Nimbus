@@ -10,8 +10,8 @@ const INSERT_V109 = `INSERT INTO cost_line (source, provider, billing_account_id
 
 describe("V110 cost line quantity and priced flag (Phase 7, slice 8)", () => {
   test("the schema constant and the registered chain reach 110", () => {
-    expect(CURRENT_SCHEMA_VERSION).toBe(110);
-    expect(maxRegisteredIndexedSchemaVersion()).toBe(110);
+    expect(CURRENT_SCHEMA_VERSION).toBeGreaterThanOrEqual(110);
+    expect(maxRegisteredIndexedSchemaVersion()).toBe(CURRENT_SCHEMA_VERSION);
   });
 
   test("a V109 line reads back priced, with no quantity", () => {

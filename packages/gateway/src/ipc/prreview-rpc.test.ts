@@ -27,7 +27,7 @@ function seeded(): Database {
 }
 
 function ctxFor(db: Database, extra: Partial<PrereviewRpcCtx> = {}): PrereviewRpcCtx {
-  return { db, now: () => NOW, ...extra };
+  return { db, now: () => NOW, resolveOwner: async () => [], ...extra };
 }
 
 async function call(

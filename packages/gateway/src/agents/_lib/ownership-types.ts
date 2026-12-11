@@ -1,6 +1,7 @@
 import type { GapNote } from "@nimbus-dev/sdk";
 
 import type { OwnershipCoverage, OwnershipOwner } from "../../ownership/ownership-store.ts";
+import type { CodeownersAnswer, ServiceAnswer } from "../../servicecatalog/file-owner-lookup.ts";
 
 /** One ranked target — the requested path, its parent directory, or a service. */
 export type OwnershipTargetView = {
@@ -42,6 +43,9 @@ export type OwnershipBrief = {
   /** Null in summary mode, and when a path resolved to no graph entity. */
   readonly target: OwnershipTargetView | null;
   readonly parentDirectory: OwnershipTargetView | null;
-  readonly service: { readonly id: string } | null;
+  /** The service the path's root (or the requested service) rolls up to, with its owners. */
+  readonly service: ServiceAnswer | null;
+  /** The path's CODEOWNERS answer; null for a service or summary query. */
+  readonly codeowners: CodeownersAnswer | null;
   readonly coverage: OwnershipCoverage;
 };

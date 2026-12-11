@@ -1,4 +1,4 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import {
   isNamespaceNotFound,
@@ -7,6 +7,7 @@ import {
 } from "./feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
+import { ProvingIpcClient } from "./ipc-proof/proving-ipc-client.ts";
 
 /** The lifecycle surface this runner needs — satisfied by `IPCClient`. */
 export interface GatewayCliClient {
@@ -33,7 +34,7 @@ export const GATEWAY_NOT_RUNNING_MESSAGE = gatewayNotRunningMessage(false);
 
 export const REAL_GATEWAY_CLI_IO: GatewayCliIo<IPCClient> = {
   readState: async () => readGatewayState(getCliPlatformPaths()),
-  makeClient: (socketPath) => new IPCClient(socketPath),
+  makeClient: (socketPath) => new ProvingIpcClient(socketPath),
   fail: (message) => {
     process.stderr.write(`${message}\n`);
     process.exit(1);

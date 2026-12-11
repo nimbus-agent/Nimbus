@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
 import { matchConfiguredRoot } from "../agents/_lib/why-subject.ts";
@@ -77,4 +77,13 @@ export function resolveOwnershipPath(
   const matched = matchConfiguredRoot(records, refPath, exists);
   if (matched !== null) return { repoRoot: matched.repoRoot, relPath: matched.filePath };
   return matchRootItself(roots, refPath);
+}
+
+/** A path's kind on disk; null when it cannot be read (deleted, permissions). */
+export function directoryOnDisk(p: string): boolean | null {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return null;
+  }
 }

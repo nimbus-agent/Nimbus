@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun, dbStmtRun } from "../../db/write.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 
 /**
  * The ONLY code that names `extension_network_observation` / `extension_observation_coverage`

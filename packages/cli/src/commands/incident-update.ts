@@ -328,7 +328,7 @@ export async function runUpdateWith(
 }
 
 /** A send waits on the owner's answer (a person only), and a synthesis waits on a model. */
-function updateGatewayOptions(
+export function updateGatewayOptions(
   a: UpdateArgs,
 ): { consent?: { kind: "human" }; requestTimeoutMs: number } | undefined {
   if (a.mode === "send") {

@@ -1,20 +1,12 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import {
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { checkEvalConfinement } from "../../../../scripts/structure-audit/check-nimbus-invariants.ts";
 import { stripComments } from "../../../../scripts/structure-audit/lib.ts";
-import { read, readDirFiles, SRC_ROOT } from "../../test/helpers/security-invariants.ts";
+import { evalRoleModuleGraph } from "../../test/helpers/eval-module-graph.ts";
+import { read, readDirFiles } from "../../test/helpers/security-invariants.ts";
 import { NULL_EGRESS_SINK } from "../egress/egress-ledger.ts";
 
 describe("I49 — extension code runs for evaluation only offline, without credentials", () => {
@@ -494,38 +486,9 @@ describe("I49 — extension code runs for evaluation only offline, without crede
   });
 
   test("the eval role's module graph reaches no Vault, DB, IPC, egress or executor, nor the gateway", () => {
-    // Static value edges and re-exports (`import type` is erased) plus dynamic `import()` edges,
-    // from the role: the graph the role actually evaluates, including its in-run imports.
-    const EDGE_RE =
-      /^\s*(?:import|export)\s+(?!type\b)(?:[^;]*?\bfrom\s*)?["'](\.[^"']+)["']|\bimport\s*\(\s*["'](\.[^"']+)["']\s*\)/gm;
-    const isFile = (p: string): boolean => {
-      try {
-        return statSync(p).isFile();
-      } catch {
-        return false;
-      }
-    };
-    const resolveSpec = (from: string, spec: string): string | undefined => {
-      const base = resolve(from, "..", spec);
-      return [base, `${base}.ts`, join(base, "index.ts")].find(isFile);
-    };
-    /** Repo-src-relative files reached from the role. */
-    const graph = (): string[] => {
-      const seen = new Set<string>();
-      const stack = [join(SRC_ROOT, "extensions", "eval", "eval-role.ts")];
-      while (stack.length > 0) {
-        const file = stack.pop() as string;
-        if (seen.has(file)) continue;
-        seen.add(file);
-        const code = stripComments(readFileSync(file, "utf8"));
-        for (const m of code.matchAll(EDGE_RE)) {
-          const r = resolveSpec(file, (m[1] ?? m[2]) as string);
-          if (r !== undefined) stack.push(r);
-        }
-      }
-      return [...seen].map((f) => relative(SRC_ROOT, f).replaceAll("\\", "/"));
-    };
-    const rel = graph();
+    // The walk (static value edges, re-exports and dynamic `import()` edges) is shared with
+    // i49-eval-handshake.test.ts.
+    const rel = evalRoleModuleGraph();
     // Red-proof that the walk followed the dynamic edges: the runtime and the spec builder are in.
     expect(rel).toContain("extensions/eval/eval-runtime.ts");
     expect(rel).toContain("extensions/eval/eval-spawn-spec.ts");

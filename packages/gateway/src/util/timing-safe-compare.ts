@@ -14,6 +14,12 @@ export function sha256HexEqualConstantTime(a: string, b: string): boolean {
   return timingSafeEqual(bufA, bufB);
 }
 
+/** Constant-time byte compare (I10). A length mismatch is unequal; the length itself is not secret. */
+export function bytesEqualConstantTime(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
 export function constantTimeStringEqual(a: string, b: string): boolean {
   // utf16le is a bijection on JS strings (2 bytes per code unit, no replacement),
   // so distinct strings — including lone surrogates — never produce equal buffers.

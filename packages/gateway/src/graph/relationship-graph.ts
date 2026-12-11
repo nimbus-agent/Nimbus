@@ -84,7 +84,7 @@ export function upsertGraphEntity<T extends string>(
  * namespace that nothing ever reads, which looks identical to data loss. Sub-project B adds
  * `"changed_files"` here when it lands, as a deliberate edit.
  */
-export type EntityMetadataWriter = "ownership" | "symbols";
+export type EntityMetadataWriter = "ownership" | "symbols" | "catalog";
 
 /**
  * Entity types whose metadata is namespaced. Every other type has a single writer and keeps

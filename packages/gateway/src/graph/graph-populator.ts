@@ -5,7 +5,7 @@ import { asRecord } from "../connectors/unknown-record.ts";
 import { dbRun } from "../db/write.ts";
 import { specFor } from "../index/item-history-keys.ts";
 import { itemPrimaryKey } from "../index/item-key.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { resolvePersonForSync } from "../people/linker.ts";
 import {
   linkDeploymentToChange,

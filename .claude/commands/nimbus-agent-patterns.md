@@ -3,7 +3,7 @@ name: nimbus-agent-patterns
 description: >
   Authoring built-in Nimbus agents (catchup, expert, impact, ghost, conflicts, huddle,
   janitor, preflight, why, glossary, decisions, ownership, pre-mortem, negotiate, changelog,
-  standup, oncall):
+  standup, oncall, excellence):
   file location, the read-only/HITL-free shape invariant (and pre-mortem's narrowly-bounded
   exception to it),
   parallel sub-agent decomposition via AgentCoordinator, tool-scope restriction, the briefReady
@@ -18,7 +18,7 @@ description: >
 
 ## Built-in Agent Location
 
-Currently implemented built-in agents live in `packages/gateway/src/agents/` as single files named after the command they serve: `catchup.ts`, `expert.ts`, `impact.ts`, `ghost.ts`, `conflicts.ts`, `huddle.ts`, `janitor.ts`, `preflight.ts`, `why.ts`, `why-peek.ts`, `glossary.ts`, `decisions.ts`, `ownership.ts`, `premortem.ts`, `negotiate.ts`, `changelog.ts`, `standup.ts`, `oncall.ts` — **seventeen** agent kinds across eighteen files (`why-peek.ts` is a lightweight companion to `why.ts`, not a kind of its own). `changelog.ts`, `standup.ts` and `oncall.ts` each additionally carry a query module, which is a lane implementation rather than an agent: `changelog-queries.ts` and `standup-queries.ts` sit beside their agents, while `oncall`'s moved to `agents/_lib/oncall-queries.ts` on 2026-10-02, because the on-call push runner and selector (`oncall-push/`) import it from outside `agents/` and static rule D22(d) treats every top-level `agents/<name>.ts` as an emitter. `meeting-prep` remains deferred to a future phase per the roadmap; `standup` shipped 2026-09-12 and `oncall` followed it, so neither is deferred any more.
+Currently implemented built-in agents live in `packages/gateway/src/agents/` as single files named after the command they serve: `catchup.ts`, `expert.ts`, `impact.ts`, `ghost.ts`, `conflicts.ts`, `huddle.ts`, `janitor.ts`, `preflight.ts`, `why.ts`, `why-peek.ts`, `glossary.ts`, `decisions.ts`, `ownership.ts`, `premortem.ts`, `negotiate.ts`, `changelog.ts`, `standup.ts`, `oncall.ts`, `excellence.ts` — **eighteen** agent kinds across nineteen files (`why-peek.ts` is a lightweight companion to `why.ts`, not a kind of its own). `changelog.ts`, `standup.ts` and `oncall.ts` each additionally carry a query module, which is a lane implementation rather than an agent: `changelog-queries.ts` and `standup-queries.ts` sit beside their agents, while `oncall`'s moved to `agents/_lib/oncall-queries.ts` on 2026-10-02, because the on-call push runner and selector (`oncall-push/`) import it from outside `agents/` and static rule D22(d) treats every top-level `agents/<name>.ts` as an emitter. `meeting-prep` remains deferred to a future phase per the roadmap; `standup` shipped 2026-09-12 and `oncall` followed it, so neither is deferred any more.
 
 ### Implicit-knowledge agents (Spine S1 — Local Brain)
 
@@ -43,7 +43,7 @@ It sits beside the implicit-knowledge trio (same S1 slot, same persisted-pass-pl
 
 **Root resolution is not `why`'s `whyRoots`.** `ownership/ownership-target.ts` `ownershipRoots()` merges **both** root sources — `[[filesystem.roots]]` **and** the `nimbus index add` registrations in `registered-roots.json` — because that is the exact set `platform/assemble.ts` hands the derivation pass; copying `why`'s TOML-only root set would report "no ownership data" for a path the pass has already blamed and written edges for.
 
-**The honesty rule this agent adds:** every brief carries an **unconditional** gap note stating that this is authorship-derived ownership, not accountability — there is no CODEOWNERS, no reviewer data, and no on-call rotation in the index. Unlike the conditional gap notes above it, this one never turns off: a standing disclaimer that readers could learn to skip is judged worse here than the alternative, because getting this specific fact wrong (mistaking "wrote the most lines" for "owns the approval") is the one failure mode the agent exists to prevent.
+**The honesty rule this agent adds:** every brief carries an **unconditional** gap note stating that the ranking is authorship-derived ownership, not accountability — CODEOWNERS, reviewer data and on-call rotations are not factored into it. Since Phase 8 S1d-2, lane 3 also answers CODEOWNERS for the path (`servicecatalog/file-owner-lookup.ts`, a separate `### CODEOWNERS` section with one of seven statuses, none of which reads as unowned) and the service's owners from the service view; the model tool `who_owns` (`engine/who-owns-tool.ts`) reads the same lookup. Unlike the conditional gap notes above it, this one never turns off: a standing disclaimer that readers could learn to skip is judged worse here than the alternative, because getting this specific fact wrong (mistaking "wrote the most lines" for "owns the approval") is the one failure mode the agent exists to prevent.
 
 `ownership.refresh` takes **no parameters** and has **no rebuild counterpart** — the pass clears and re-emits every edge it owns wholesale each run, so a caller-supplied root list would silently erase ownership for the omitted roots, and a "rebuild" verb would be a synonym for refresh. Like `glossary`/`decisions`, the whole `ownership` namespace is LAN-forbidden and absent from Tauri's `ALLOWED_METHODS` — only the read-only `agents.ownership` is renderer- and LAN-exposed.
 

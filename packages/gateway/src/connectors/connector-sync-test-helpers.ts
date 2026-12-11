@@ -64,6 +64,8 @@ export function silentSyncContextExtras(): Pick<
   | "scopedVaultView"
   | "accessToken"
   | "deleteItem"
+  | "deleteItemById"
+  | "listChildItems"
   | "countItems"
   | "itemExists"
   | "bodyFetchState"
@@ -219,4 +221,10 @@ export function describeWithFetchRestore(name: string, fn: () => void): void {
     });
     fn();
   });
+}
+
+/** One query parameter of a captured request URL; throws when no request was captured. */
+export function queryParam(url: string | undefined, key: string): string | null {
+  if (url === undefined) throw new Error("expected a captured request URL");
+  return new URL(url).searchParams.get(key);
 }

@@ -1,7 +1,7 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { rethrowAsNotConfigured } from "../lib/feature-not-configured.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export type ScimCommand =
@@ -93,7 +93,7 @@ export async function runScim(argv: string[], deps: ScimRunDeps = {}): Promise<v
   const connect =
     deps.connect ??
     (async (socketPath: string): Promise<ScimIpc> => {
-      const c = new IPCClient(socketPath);
+      const c = new ProvingIpcClient(socketPath);
       await c.connect();
       return c;
     });

@@ -1,18 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Outlet, useNavigate } from "react-router";
 import { Sidebar } from "../components/chrome/Sidebar";
-import { GatewayOfflineBanner } from "../components/GatewayOfflineBanner";
+import { GatewayStatusBanner } from "../components/GatewayOfflineBanner";
 import { HotkeyFailedBanner } from "../components/HotkeyFailedBanner";
-import { UpdaterRestartChrome } from "../components/updater/UpdaterRestartChrome";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
 import type { HitlRequest } from "../ipc/types";
-import { restartApp } from "../lib/restart";
+import { switchNoticeFrom } from "../lib/profile-switch";
 import { BriefRunsProvider } from "../providers/BriefRunsProvider";
 import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
 import { RolePacksProvider } from "../providers/RolePacksProvider";
 import { useNimbusStore } from "../store";
+
+/** The routes the tray may open (`tray://navigate`): the settings pages, by an exact path. */
+export function isTrayRoute(path: unknown): path is string {
+  return typeof path === "string" && /^\/settings(\/[a-z-]+)?$/.test(path);
+}
 
 interface ConsentRequestPayload {
   request_id: string;
@@ -63,6 +67,25 @@ export function RootLayout() {
   );
   useIpcSubscription<{ name: string }>("tray://open-connector", onTrayConnector);
 
+  // The tray's Settings and "Update to Nimbus X…" items. Only the settings pages are honoured.
+  const onTrayNavigate = useCallback(
+    (path: string) => {
+      if (isTrayRoute(path)) void navigate(path);
+    },
+    [navigate],
+  );
+  useIpcSubscription<string>("tray://navigate", onTrayNavigate);
+
+  // Phase 9 slice 4c-3: the shell opens Settings → Updates when an update's gateway failed to
+  // start twice, but that can happen before this page listens. Ask once on load as well.
+  useEffect(() => {
+    invoke<{ readonly rollback?: { readonly suggested?: unknown } } | null>("desktop_update_status")
+      .then((v) => {
+        if (v?.rollback?.suggested === true) void navigate("/settings/updates");
+      })
+      .catch(() => undefined);
+  }, [navigate]);
+
   const onConsentRequest = useCallback(
     (p: ConsentRequestPayload) => {
       const request: HitlRequest = {
@@ -88,10 +111,32 @@ export function RootLayout() {
   );
   useIpcSubscription<ConsentResolvedPayload>("consent://resolved", onConsentResolved);
 
-  const onProfileSwitched = useCallback(() => {
-    void restartApp();
-  }, []);
-  useIpcSubscription<{ name: string }>("profile://switched", onProfileSwitched);
+  // Phase 9 slice 5b (B1 S4-F8): the shell applies a profile switch itself (restarting its own
+  // gateway, never over a pending approval); every window only records what it was told.
+  const setSwitchNotice = useNimbusStore((s) => s.setSwitchNotice);
+  const switchNotice = useNimbusStore((s) => s.switchNotice);
+  const onProfileSwitched = useCallback(
+    (p: unknown) => {
+      const notice = switchNoticeFrom(p);
+      if (notice !== null) setSwitchNotice(notice);
+    },
+    [setSwitchNotice],
+  );
+  useIpcSubscription<unknown>("profile://switched", onProfileSwitched);
+  // A `now` restart is done once the bridge has dropped and come back.
+  const restartDropped = useRef(false);
+  useEffect(() => {
+    if (switchNotice?.restart !== "now") {
+      restartDropped.current = false;
+      return;
+    }
+    if (connectionState !== "connected") {
+      restartDropped.current = true;
+    } else if (restartDropped.current) {
+      restartDropped.current = false;
+      setSwitchNotice({ name: switchNotice.name, restart: "applied" });
+    }
+  }, [connectionState, switchNotice, setSwitchNotice]);
 
   useEffect(() => {
     invoke<ConsentRequestPayload[]>("get_pending_hitl")
@@ -115,9 +160,8 @@ export function RootLayout() {
 
   return (
     <div className="h-screen flex flex-col">
-      {offline && <GatewayOfflineBanner />}
+      <GatewayStatusBanner offline={offline} />
       <HotkeyFailedBanner />
-      <UpdaterRestartChrome />
       <div className="flex flex-1 min-h-0">
         <OncallBriefsProvider>
           <BriefRunsProvider>

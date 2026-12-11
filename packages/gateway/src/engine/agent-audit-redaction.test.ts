@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { LocalIndex } from "../index/local-index.ts";
 import { createNimbusEngineAgent } from "./agent.ts";
+import { agentRequestContext } from "./agent-request-context.ts";
 
 /**
  * The agent now REQUIRES a resolved vendor and an egress db: slice 2b removed
@@ -40,13 +41,16 @@ describe("getAuditLog redaction (S1-F6)", () => {
       egressDb: TEST_EGRESS_DB,
       agentModel: "openai/gpt-4o-mini",
     });
-    const tools = (await agent.listTools()) as Record<
-      string,
-      { execute?: (input: unknown, ctx?: unknown) => Promise<unknown> }
-    >;
-    const getAuditLog = tools["getAuditLog"];
-    expect(getAuditLog?.execute).toBeDefined();
-    const result = await getAuditLog!.execute!({ limit: 5 }, {});
+    // I63: the tool is offered, and reads rows, only on a turn the IPC entry marked as an owner's.
+    const result = await agentRequestContext.run({ auditLogToolOffered: true }, async () => {
+      const tools = (await agent.listTools()) as Record<
+        string,
+        { execute?: (input: unknown, ctx?: unknown) => Promise<unknown> }
+      >;
+      const getAuditLog = tools["getAuditLog"];
+      expect(getAuditLog?.execute).toBeDefined();
+      return await getAuditLog!.execute!({ limit: 5 }, {});
+    });
     const json = JSON.stringify(result);
     expect(json.includes("LEAK_VALUE_DO_NOT_DISCLOSE")).toBe(false);
     expect(json.includes("[REDACTED]")).toBe(true);

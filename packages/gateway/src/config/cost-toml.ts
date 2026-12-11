@@ -56,11 +56,29 @@ import {
   readCostAzureTable,
 } from "./cost-azure-toml.ts";
 import {
+  CostBigqueryConfigError,
+  DEFAULT_COST_BIGQUERY_CONFIG,
+  type NimbusCostBigqueryConfig,
+  readCostBigqueryTable,
+} from "./cost-bigquery-toml.ts";
+import {
   CostBitbucketConfigError,
   DEFAULT_COST_BITBUCKET_CONFIG,
   type NimbusCostBitbucketConfig,
   readCostBitbucketTable,
 } from "./cost-bitbucket-toml.ts";
+import {
+  CostClimatiqConfigError,
+  DEFAULT_COST_CLIMATIQ_CONFIG,
+  type NimbusCostClimatiqConfig,
+  readCostClimatiqTable,
+} from "./cost-climatiq-toml.ts";
+import {
+  CostDatabricksConfigError,
+  DEFAULT_COST_DATABRICKS_CONFIG,
+  type NimbusCostDatabricksConfig,
+  readCostDatabricksTable,
+} from "./cost-databricks-toml.ts";
 import {
   CostGcpConfigError,
   DEFAULT_COST_GCP_CONFIG,
@@ -84,6 +102,12 @@ import {
   type CostReportDef,
   compileCostReports,
 } from "./cost-report-toml.ts";
+import {
+  CostSnowflakeConfigError,
+  DEFAULT_COST_SNOWFLAKE_CONFIG,
+  type NimbusCostSnowflakeConfig,
+  readCostSnowflakeTable,
+} from "./cost-snowflake-toml.ts";
 import { getLayeredConfig, layerReadError, sectionFallbackSink } from "./layered-config.ts";
 import type { EffectiveSection } from "./layered-merge.ts";
 
@@ -107,6 +131,14 @@ export interface NimbusCostConfig {
   readonly azure: NimbusCostAzureConfig;
   /** `[cost.gcp]`: the BigQuery billing export table(s) and the byte cap (slice 13; see `cost-gcp-toml.ts`). */
   readonly gcp: NimbusCostGcpConfig;
+  /** `[cost.bigquery]`: the projects whose query jobs are attributed (Phase 8 S4a; see `cost-bigquery-toml.ts`). */
+  readonly bigquery: NimbusCostBigqueryConfig;
+  /** `[cost.snowflake]`: the warehouse Snowflake usage attribution runs on (Phase 8 S4b; see `cost-snowflake-toml.ts`). */
+  readonly snowflake: NimbusCostSnowflakeConfig;
+  /** `[cost.databricks]`: the SQL warehouse Databricks usage attribution runs on (Phase 8 S4c). */
+  readonly databricks: NimbusCostDatabricksConfig;
+  /** `[cost.climatiq]`: how Climatiq estimates carbon from the owner's spend (Phase 8 S5a-2). */
+  readonly climatiq: NimbusCostClimatiqConfig;
   /** `[[cost.report]]` with their `[[cost.report.channel]]` blocks (slice 3; see `cost-report-toml.ts`). */
   readonly reports: readonly CostReportDef[];
   /** Non-null: the report definitions are refused (`reports` is empty); the rules still apply. */
@@ -135,6 +167,10 @@ export const DEFAULT_COST_CONFIG: NimbusCostConfig = Object.freeze({
   aws: DEFAULT_COST_AWS_CONFIG,
   azure: DEFAULT_COST_AZURE_CONFIG,
   gcp: DEFAULT_COST_GCP_CONFIG,
+  bigquery: DEFAULT_COST_BIGQUERY_CONFIG,
+  snowflake: DEFAULT_COST_SNOWFLAKE_CONFIG,
+  databricks: DEFAULT_COST_DATABRICKS_CONFIG,
+  climatiq: DEFAULT_COST_CLIMATIQ_CONFIG,
   reports: Object.freeze([]) as readonly CostReportDef[],
   reportsError: null,
   error: null,
@@ -237,29 +273,59 @@ function readGithubTable(t: Record<string, unknown>): readonly string[] {
 
 type Draft = { -readonly [K in keyof NimbusCostConfig]: NimbusCostConfig[K] };
 
+/** The per-vendor cost tables: header (after `cost.`) to the reader that fills the draft from its table. */
+const VENDOR_SECTIONS: Readonly<Record<string, (t: Record<string, unknown>, d: Draft) => void>> = {
+  focus: (t, d) => {
+    d.focusDir = readFocusTable(t);
+  },
+  github: (t, d) => {
+    d.githubOrgs = readGithubTable(t);
+  },
+  gitlab: (t, d) => {
+    d.gitlab = readCostGitlabTable(t);
+  },
+  bitbucket: (t, d) => {
+    d.bitbucket = readCostBitbucketTable(t);
+  },
+  jenkins: (t, d) => {
+    d.jenkins = readCostJenkinsTable(t);
+  },
+  aws: (t, d) => {
+    d.aws = readCostAwsTable(t);
+  },
+  azure: (t, d) => {
+    d.azure = readCostAzureTable(t);
+  },
+  gcp: (t, d) => {
+    d.gcp = readCostGcpTable(t);
+  },
+  bigquery: (t, d) => {
+    d.bigquery = readCostBigqueryTable(t);
+  },
+  snowflake: (t, d) => {
+    d.snowflake = readCostSnowflakeTable(t);
+  },
+  databricks: (t, d) => {
+    d.databricks = readCostDatabricksTable(t);
+  },
+  climatiq: (t, d) => {
+    d.climatiq = readCostClimatiqTable(t);
+  },
+};
+
 /** Read one non-rule cost section into the draft; an unknown cost section is a refusal. */
 function readPlainSection(s: EffectiveSection & { header: string }, draft: Draft): void {
-  if (s.header === "cost" && !s.isArray) readCostTable(parseSection(s, "[cost]"), draft);
-  else if (s.header === "cost.focus" && !s.isArray) {
-    draft.focusDir = readFocusTable(parseSection(s, "[cost.focus]"));
-  } else if (s.header === "cost.github" && !s.isArray) {
-    draft.githubOrgs = readGithubTable(parseSection(s, "[cost.github]"));
-  } else if (s.header === "cost.gitlab" && !s.isArray) {
-    draft.gitlab = readCostGitlabTable(parseSection(s, "[cost.gitlab]"));
-  } else if (s.header === "cost.bitbucket" && !s.isArray) {
-    draft.bitbucket = readCostBitbucketTable(parseSection(s, "[cost.bitbucket]"));
-  } else if (s.header === "cost.jenkins" && !s.isArray) {
-    draft.jenkins = readCostJenkinsTable(parseSection(s, "[cost.jenkins]"));
-  } else if (s.header === "cost.aws" && !s.isArray) {
-    draft.aws = readCostAwsTable(parseSection(s, "[cost.aws]"));
-  } else if (s.header === "cost.azure" && !s.isArray) {
-    draft.azure = readCostAzureTable(parseSection(s, "[cost.azure]"));
-  } else if (s.header === "cost.gcp" && !s.isArray) {
-    draft.gcp = readCostGcpTable(parseSection(s, "[cost.gcp]"));
-  } else {
+  if (s.header === "cost" && !s.isArray) {
+    readCostTable(parseSection(s, "[cost]"), draft);
+    return;
+  }
+  const name = s.header.startsWith("cost.") ? s.header.slice(5) : "";
+  const read = Object.hasOwn(VENDOR_SECTIONS, name) ? VENDOR_SECTIONS[name] : undefined;
+  if (read === undefined || s.isArray) {
     const shown = s.isArray ? `[[${s.header}]]` : `[${s.header}]`;
     throw new CostConfigError(`unknown section ${shown}`);
   }
+  read(parseSection(s, `[${s.header}]`), draft);
 }
 
 function compileRules(blocks: readonly EffectiveSection[]): readonly CostRule[] {
@@ -319,6 +385,24 @@ function compileReportsScoped(
   }
 }
 
+/** A refusal any of the cost config readers throws (each becomes the config's `error`, never a crash). */
+function isCostConfigRefusal(e: unknown): e is Error {
+  return (
+    e instanceof CostConfigError ||
+    e instanceof CostRuleError ||
+    e instanceof CostGitlabConfigError ||
+    e instanceof CostBitbucketConfigError ||
+    e instanceof CostJenkinsConfigError ||
+    e instanceof CostAwsConfigError ||
+    e instanceof CostAzureConfigError ||
+    e instanceof CostGcpConfigError ||
+    e instanceof CostBigqueryConfigError ||
+    e instanceof CostSnowflakeConfigError ||
+    e instanceof CostDatabricksConfigError ||
+    e instanceof CostClimatiqConfigError
+  );
+}
+
 /** The cost config from the effective (layered) sections. Pure. */
 export function resolveCostConfig(sections: readonly EffectiveSection[]): NimbusCostConfig {
   const draft: Draft = { ...DEFAULT_COST_CONFIG };
@@ -342,16 +426,7 @@ export function resolveCostConfig(sections: readonly EffectiveSection[]): Nimbus
     );
     return Object.freeze(draft);
   } catch (e) {
-    if (
-      e instanceof CostConfigError ||
-      e instanceof CostRuleError ||
-      e instanceof CostGitlabConfigError ||
-      e instanceof CostBitbucketConfigError ||
-      e instanceof CostJenkinsConfigError ||
-      e instanceof CostAwsConfigError ||
-      e instanceof CostAzureConfigError ||
-      e instanceof CostGcpConfigError
-    ) {
+    if (isCostConfigRefusal(e)) {
       return Object.freeze({ ...DEFAULT_COST_CONFIG, error: e.message });
     }
     throw e;

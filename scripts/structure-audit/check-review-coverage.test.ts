@@ -3,7 +3,6 @@ import { describe, expect, test } from "bun:test";
 import {
   classifyRepoRead,
   diffReviewCoverage,
-  EXEMPT_REPOS,
   type LiveConfig,
   parseConfig,
 } from "./check-review-coverage.ts";
@@ -166,18 +165,5 @@ describe("classifyRepoRead", () => {
 
   test("an unknown status is `indeterminate`", () => {
     expect(classifyRepoRead({ ok: false, stdout: "", stderr: "" }).kind).toBe("indeterminate");
-  });
-});
-
-describe("exemptions", () => {
-  test("awesome-nimbus is exempt with a stated reason", () => {
-    // Recorded so the next reader can tell "decided" from "forgotten".
-    expect(EXEMPT_REPOS["awesome-nimbus"]).toContain("no source tree");
-  });
-
-  test("every exemption carries a non-empty reason", () => {
-    for (const [repo, reason] of Object.entries(EXEMPT_REPOS)) {
-      expect(reason.length, `${repo} needs a reason`).toBeGreaterThan(10);
-    }
   });
 });

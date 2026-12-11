@@ -1,7 +1,7 @@
 import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
 import { rowNamedByToolId } from "../connectors/connector-writes/preview.ts";
 import { agentVerbatimInputLines, escapeUnverifiedLine } from "../engine/proposer-block.ts";
-import { APPROVER_BY_KIND } from "../mcp-sink/capture-client-policy.ts";
+import { APPROVAL_READ_BY_KIND, APPROVER_BY_KIND } from "../mcp-sink/capture-client-policy.ts";
 import {
   acceptCapture,
   type CaptureCaller,
@@ -23,9 +23,11 @@ import type { ConsentCoordinator } from "./consent.ts";
 
 /**
  * `approvals.*` (agent door AD2, spec § 7.2): the owner's queue of action proposals from MCP
- * agents and the one-step approval. A `cli` or `ui` connection only (`APPROVER_BY_KIND`; an
- * undeclared `unknown` connection is refused here though `captures.*` still serves it). LAN-
- * forbidden by namespace (I5), no HTTP route (I13), not on the Tauri allowlist (I7).
+ * agents and the one-step approval. Reading the queue (`list`, `get`) takes a `cli`, `ui` or `editor`
+ * connection (`APPROVAL_READ_BY_KIND`); approving or declining takes `cli` or `ui` only
+ * (`APPROVER_BY_KIND`; the editor shows proposals read-only, I63). An undeclared `unknown`
+ * connection is refused here though `captures.*` still serves it. LAN-forbidden by namespace (I5),
+ * no HTTP route (I13), not on the Tauri allowlist (I7).
  *
  * `approvals.approve` reaches the act door ONLY through the gate's `acceptCapture` (the function
  * `captures.accept` uses), so `acceptAction` keeps its one caller (static D32(e)). What this module
@@ -48,12 +50,22 @@ const GET_NOTE = "the typed preview and the target's current state appear when y
 
 type Ctx = { readonly rpc: CaptureRpcCtx; readonly caller: CaptureCaller };
 
-/** Step 1 of every method: a declared `cli` or `ui` connection, else the standard forbidden-client error. */
+/** Step 1 of `list` and `get`: a declared `cli`, `ui` or `editor` connection (I63). */
+function requireApprovalReader(caller: CaptureCaller): void {
+  if (!APPROVAL_READ_BY_KIND[caller.kind]) {
+    throw new CaptureError(
+      "ERR_CAPTURE_FORBIDDEN_CLIENT",
+      "the approvals queue needs a connection that declared cli, ui or editor",
+    );
+  }
+}
+
+/** Step 1 of `approve` and `decline`: a declared `cli` or `ui` connection, never `editor` (I63). */
 function requireApprover(caller: CaptureCaller): void {
   if (!APPROVER_BY_KIND[caller.kind]) {
     throw new CaptureError(
       "ERR_CAPTURE_FORBIDDEN_CLIENT",
-      "approvals need a connection that declared cli or ui",
+      "approving or declining needs a connection that declared cli or ui",
     );
   }
 }
@@ -184,11 +196,11 @@ export async function dispatchApprovalsRpc(
       { rpc: ctx, caller },
       {
         "approvals.list": (_p, c) => {
-          requireApprover(c.caller);
+          requireApprovalReader(c.caller);
           return listView(c.rpc, c.caller);
         },
         "approvals.get": (p, c) => {
-          requireApprover(c.caller);
+          requireApprovalReader(c.caller);
           return getView(c.rpc, c.caller, idParam(p));
         },
         "approvals.approve": (p, c) => {

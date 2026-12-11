@@ -15,6 +15,7 @@ import {
   mergeMeasures,
   setTag,
 } from "./cost-line.ts";
+import { type CloudProvider, knownProvider, providerSlug } from "./provider-alias.ts";
 
 export class FocusCsvError extends Error {
   override readonly name = "FocusCsvError";
@@ -29,7 +30,7 @@ export const FOCUS_REQUIRED_COLUMNS = [
 ] as const;
 export const FOCUS_MAX_TAGS = 50;
 export const FOCUS_MAX_TAG_CHARS = 128;
-export type FocusProvider = "aws" | "azure" | "gcp";
+export type FocusProvider = CloudProvider;
 
 /** RFC 4180 records. Throws {@link FocusCsvError} on an unterminated quoted field. */
 export function parseCsv(text: string): string[][] {
@@ -119,35 +120,13 @@ export interface FocusParseOptions {
   readonly importId: string;
 }
 
-const PROVIDER_ALIASES: Readonly<Record<string, FocusProvider>> = {
-  aws: "aws",
-  "amazon web services": "aws",
-  amazon: "aws",
-  azure: "azure",
-  microsoft: "azure",
-  "microsoft azure": "azure",
-  gcp: "gcp",
-  google: "gcp",
-  "google cloud": "gcp",
-  "google cloud platform": "gcp",
-};
-
-function providerSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((part) => part !== "")
-    .join("-")
-    .slice(0, 64);
-}
-
 /** The provider of a row, or a reason it has none. */
 function resolveProvider(
   name: string,
   forced: FocusProvider | undefined,
 ): { provider: string } | { reason: string } {
   const trimmed = name.trim();
-  const known = PROVIDER_ALIASES[trimmed.toLowerCase()];
+  const known = knownProvider(trimmed);
   if (forced !== undefined) {
     if (known !== undefined && known !== forced) {
       return { reason: `ProviderName ${trimmed} is not --provider ${forced}` };

@@ -68,6 +68,8 @@ describe("demoRefusal", () => {
     "migration.decline",
     "migration.retry",
     "trust.refresh",
+    // I41: a targeted fetch makes a credentialed outbound call and writes into the index.
+    "items.fetch",
   ])("%s is refused", (m) => {
     expect(demoRefusal(m)?.rpcCode).toBe(-32000);
   });
@@ -92,6 +94,8 @@ describe("demoRefusal", () => {
     "incident.list",
     "incident.get",
     "incident.assemble",
+    // A metadata-only read of the (synthetic) index.
+    "items.resolve",
   ])("%s is allowed", (m) => {
     expect(demoRefusal(m)).toBeUndefined();
   });

@@ -41,7 +41,10 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
   // runtime-generated tool made through the broker (S2 runtime tool generation). Its
   // `COVERAGE_CLASSES` entry first landed at `"none"`, while `tool-egress.ts` had no production
   // caller; it is `per-call` now that `toolgen-broker.ts` appends before every brokered request.
-  test("is exactly these fifteen members, in this order", () => {
+  //
+  // `iac_cost` is the SIXTEENTH, an EGRESS class: the sandboxed Infracost child's price lookups for
+  // a scrubbed Terraform plan (Phase 8 S5c), one row before each spawn.
+  test("is exactly these sixteen members, in this order", () => {
     expect(EGRESS_SOURCE_TYPES).toEqual([
       "task",
       "prune",
@@ -58,6 +61,7 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
       "browser",
       "tool",
       "registry",
+      "iac_cost",
     ]);
   });
 
@@ -100,5 +104,12 @@ describe("tool source type", () => {
   test("tool is a source type and is NOT a marker", () => {
     expect(EGRESS_SOURCE_TYPES).toContain("tool");
     expect(isMarkerSourceType("tool")).toBe(false);
+  });
+});
+
+describe("iac_cost source type", () => {
+  test("iac_cost is a source type and is NOT a marker", () => {
+    expect(EGRESS_SOURCE_TYPES).toContain("iac_cost");
+    expect(isMarkerSourceType("iac_cost")).toBe(false);
   });
 });

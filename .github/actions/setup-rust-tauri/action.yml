@@ -1,11 +1,18 @@
 name: Setup Rust + Tauri checks
 description: >
   Install Linux libs (Linux only), Rust stable toolchain, restore Cargo cache,
-  then optionally run rustfmt and clippy for packages/ui/src-tauri.
+  then optionally run rustfmt, clippy and the crate's tests for packages/ui/src-tauri.
 
 inputs:
   run-checks:
-    description: Run rustfmt and clippy (set to false to only install and cache)
+    description: Run rustfmt, clippy and cargo test (set to false to only install and cache)
+    required: false
+    default: "true"
+  cache-save:
+    description: >
+      Save the Cargo cache at the end of the job (default). Set to "false" to restore only — a
+      release-profile build (release-desktop.yml) must not write its sidecars and bundles into the
+      key ci-rust and pr-quality share.
     required: false
     default: "true"
 
@@ -34,6 +41,7 @@ runs:
       uses: ./.github/actions/setup-rust-toolchain
 
     - name: Rust cache (Tauri)
+      if: inputs.cache-save != 'false'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
@@ -44,6 +52,48 @@ runs:
         key: ${{ runner.os }}-cargo-${{ hashFiles('packages/ui/src-tauri/Cargo.lock') }}
         restore-keys: |
           ${{ runner.os }}-cargo-
+
+    - name: Rust cache, restore only (Tauri)
+      if: inputs.cache-save == 'false'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index/
+          ~/.cargo/registry/cache/
+          ~/.cargo/git/db/
+          packages/ui/src-tauri/target/
+        key: ${{ runner.os }}-cargo-${{ hashFiles('packages/ui/src-tauri/Cargo.lock') }}
+        restore-keys: |
+          ${{ runner.os }}-cargo-
+
+    # tauri-build (build.rs) refuses to compile unless every `externalBin`, `resources` and
+    # (macOS) `frameworks` entry in tauri.conf.json + tauri.<os>.conf.json exists. Clippy and
+    # `cargo test` only need the files to EXIST — nothing is bundled from here — so they get empty
+    # placeholders. Plain shell, no Bun: `pr-quality-rust` and `ci-rust` call this action without
+    # `setup-nimbus-ci`. The real staging is `bun run desktop:stage` (scripts/desktop/
+    # stage-desktop-sidecars.ts); `stage-desktop-sidecars.test.ts` holds these names equal to it.
+    - name: Placeholder sidecars for tauri-build (Tauri)
+      if: inputs.run-checks == 'true'
+      shell: bash
+      working-directory: packages/ui/src-tauri
+      run: |
+        set -euo pipefail
+        triple="$(rustc --print host-tuple)"
+        mkdir -p binaries
+        case "${RUNNER_OS}" in
+          Windows)
+            names="nimbus-gateway-${triple}.exe nimbus-${triple}.exe nimbus-sandbox-helper-${triple}.exe vec0.dll nimbus-channel" ;;
+          macOS)
+            names="nimbus-gateway-${triple} nimbus-${triple} vec0.dylib libsqlite3.dylib nimbus-channel" ;;
+          Linux)
+            names="nimbus-gateway-${triple} nimbus-${triple} nimbus-sandbox-helper-${triple} vec0.so nimbus-channel" ;;
+          *) echo "::error::unknown RUNNER_OS ${RUNNER_OS}"; exit 1 ;;
+        esac
+        for n in ${names}; do
+          # Never clobber a real staged file (a self-hosted runner, a local `act` run).
+          [ -e "binaries/${n}" ] || : > "binaries/${n}"
+        done
+        ls -l binaries
 
     - name: Rustfmt (Tauri)
       if: inputs.run-checks == 'true'
@@ -56,3 +106,11 @@ runs:
       shell: bash
       working-directory: packages/ui/src-tauri
       run: cargo clippy --all-targets --all-features -- -D warnings
+
+    # The bridge's security code (the IPC proof, the socket resolution) is tested only here.
+    # Clippy only type-checks, so this step compiles the test binary (on the warm Cargo cache).
+    - name: Tests (Tauri)
+      if: inputs.run-checks == 'true'
+      shell: bash
+      working-directory: packages/ui/src-tauri
+      run: cargo test --all-features

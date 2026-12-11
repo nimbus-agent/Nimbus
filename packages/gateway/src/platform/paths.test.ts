@@ -9,6 +9,7 @@ import {
   createPlatformPathsForCurrentOs,
   createWindowsPaths,
 } from "./paths.ts";
+import { effectiveUid } from "./socket-dir.ts";
 
 // Real, unique temp root used as an arbitrary TMPDIR override value (S5443).
 const FAKE_TMPDIR = mkdtempSync(join(tmpdir(), "nimbus-paths-test-"));
@@ -122,10 +123,12 @@ describe("createDarwinPaths", () => {
     expect(paths.socketPath).toBe(join(FAKE_TMPDIR, "nimbus-gateway.sock"));
   });
 
-  it("falls back to /tmp for the socketPath base when TMPDIR is unset", () => {
-    const paths = createDarwinPaths();
-    // Asserts production's hardcoded /tmp socket fallback (darwin, TMPDIR unset).
-    expect(paths.socketPath).toBe(join("/tmp", "nimbus-gateway.sock")); // NOSONAR S5443: production fallback assertion
+  it("falls back to a private /tmp/nimbus-<euid> folder when TMPDIR is unset or empty (S5)", () => {
+    // Asserts production's /tmp socket fallback (darwin, TMPDIR unset): a per-uid 0700 folder.
+    const expected = join(`/tmp/nimbus-${effectiveUid()}`, "nimbus-gateway.sock"); // NOSONAR S5443: production fallback assertion
+    expect(createDarwinPaths().socketPath).toBe(expected);
+    process.env["TMPDIR"] = "";
+    expect(createDarwinPaths().socketPath).toBe(expected);
   });
 });
 
@@ -169,9 +172,22 @@ describe("createLinuxPaths", () => {
     expect(paths.dataDir).toBe(join(home, ".local", "share", "nimbus"));
   });
 
-  it("falls back to tmpdir() for the socket runtime dir when XDG_RUNTIME_DIR is unset", () => {
+  it("falls back to a private <tmpdir>/nimbus-<euid> folder when XDG_RUNTIME_DIR is unset or empty (S5)", () => {
+    const expected = join(tmpdir(), `nimbus-${effectiveUid()}`, "nimbus-gateway.sock");
+    expect(createLinuxPaths().socketPath).toBe(expected);
+    process.env["XDG_RUNTIME_DIR"] = "";
+    expect(createLinuxPaths().socketPath).toBe(expected);
+  });
+
+  it("reads an exported-but-empty XDG folder variable as unset, never as a relative path (S5)", () => {
+    process.env["XDG_CONFIG_HOME"] = "";
+    process.env["XDG_DATA_HOME"] = "";
+    process.env["XDG_CACHE_HOME"] = "";
     const paths = createLinuxPaths();
-    expect(paths.socketPath).toBe(join(tmpdir(), "nimbus-gateway.sock"));
+    const home = homedir();
+    expect(paths.configDir).toBe(join(home, ".config", "nimbus"));
+    expect(paths.dataDir).toBe(join(home, ".local", "share", "nimbus"));
+    expect(paths.sandboxDir).toBe(join(home, ".cache", "nimbus", "sandbox"));
   });
 });
 

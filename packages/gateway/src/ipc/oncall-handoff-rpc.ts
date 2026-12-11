@@ -22,8 +22,9 @@ export interface OncallHandoffRpcCtx {
   readonly now?: () => number;
   readonly warn?: (message: string) => void;
   /**
-   * Attach the incident-record sections (IC9a). Set by the dispatcher for a connection that DECLARED `cli` or
-   * `ui` only: a record holds titles of items from five services. Absent or false leaves the key out.
+   * Attach the incident-record sections (IC9a). Set by the dispatcher for a connection that DECLARED `cli`,
+   * `ui` or `editor` only (an owner read, I63): a record holds titles of items from five
+   * services. Absent or false leaves the key out.
    */
   readonly includeRecords?: boolean;
 }

@@ -1,21 +1,30 @@
 // packages/cli/src/commands/tail.test.ts
 import { describe, expect, test } from "bun:test";
 import type { IPCClient } from "../ipc-client/index.ts";
-import { parseTailArgs, renderEvent, runTailCommand, type TailCommandDeps } from "./tail.ts";
+import {
+  parseTailArgs,
+  renderEvent,
+  runTailCommand,
+  type TailCategory,
+  type TailCommandDeps,
+} from "./tail.ts";
+
+const DEFAULT_CATEGORIES: readonly TailCategory[] = [
+  "connector",
+  "watcher",
+  "sync",
+  "extension",
+  "hitl",
+  "oncall",
+  "briefing",
+  "incident",
+  "egress",
+];
 
 describe("parseTailArgs", () => {
   test("defaults to every category and human output", () => {
     const a = parseTailArgs([]);
-    expect(a.categories).toEqual([
-      "connector",
-      "watcher",
-      "sync",
-      "extension",
-      "hitl",
-      "oncall",
-      "briefing",
-      "incident",
-    ]);
+    expect(a.categories).toEqual(DEFAULT_CATEGORIES);
     expect(a.json).toBe(false);
   });
 
@@ -65,16 +74,7 @@ describe("parseTailArgs", () => {
   test("--json sets the json flag without changing the default categories", () => {
     const a = parseTailArgs(["--json"]);
     expect(a.json).toBe(true);
-    expect(a.categories).toEqual([
-      "connector",
-      "watcher",
-      "sync",
-      "extension",
-      "hitl",
-      "oncall",
-      "briefing",
-      "incident",
-    ]);
+    expect(a.categories).toEqual(DEFAULT_CATEGORIES);
   });
 
   test("an unknown --flag fails fast naming it", () => {

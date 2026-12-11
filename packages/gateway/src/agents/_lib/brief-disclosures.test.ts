@@ -375,7 +375,7 @@ describe("a rewrite that drops only sentence 2 is rejected (F27)", () => {
       "- this is authorship-derived ownership — who wrote the lines, not who is formally accountable.",
     );
     expect(truncated).toContain("authorship-derived");
-    expect(truncated).not.toContain("no CODEOWNERS");
+    expect(truncated).not.toContain("CODEOWNERS and on-call rotations are not factored");
 
     const violations = contractViolations(brief, truncated);
     expect(violations.some((v) => v.includes("CODEOWNERS"))).toBe(true);

@@ -1,6 +1,6 @@
-import { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import { runDeployAnnotate } from "./deploy-annotate.ts";
 
@@ -196,7 +196,7 @@ async function runDeployPreflight(args: readonly string[]): Promise<void> {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
     process.exit(2);
   }
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
   try {
     const result = await client.call<unknown>("deploy.preflight", {

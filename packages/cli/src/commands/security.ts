@@ -1,7 +1,7 @@
 import type { IPCClient } from "../ipc-client/index.ts";
-import { IPCClient as RealIPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export interface SecurityArgs {
@@ -260,7 +260,7 @@ export async function runSecurity(args: string[]): Promise<void> {
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
     process.exit(1);
   }
-  const client = new RealIPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
   let result: SecurityScanResult | undefined;
   try {

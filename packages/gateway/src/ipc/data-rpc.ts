@@ -9,6 +9,7 @@ import type { ToolExecutor } from "../engine/executor.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
 
 export type DataRpcContext = {
@@ -20,6 +21,8 @@ export type DataRpcContext = {
   kdfParams?: KdfParams;
   notify?: (method: string, params: Record<string, unknown>) => void;
   toolExecutor?: ToolExecutor;
+  /** macOS Vault recovery: `data.export` names the keys it left out as unreadable (M7). */
+  vaultLedger?: UnreadableVaultLedger;
 };
 
 export class DataRpcError extends Error {
@@ -70,6 +73,7 @@ async function handleDataExport(
     return gateResult;
   }
   const { index, vault } = requireDeps(ctx);
+  const ledger = ctx.vaultLedger;
   ctx.notify?.("data.exportProgress", { stage: "packing", bytesWritten: 0, totalBytes: 0 });
   const result = await runDataExport({
     output,
@@ -81,6 +85,7 @@ async function handleDataExport(
     nimbusVersion: ctx.nimbusVersion,
     schemaVersion: ctx.schemaVersion ?? CURRENT_SCHEMA_VERSION,
     ...(ctx.kdfParams === undefined ? {} : { kdfParams: ctx.kdfParams }),
+    ...(ledger === undefined ? {} : { isUnreadable: (key: string) => ledger.has(key) }),
   });
   ctx.notify?.("data.exportCompleted", {
     path: result.outputPath,

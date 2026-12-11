@@ -189,6 +189,7 @@ describe("connectorRequirementStatuses", () => {
     for (const id of ids) {
       const [s] = await connectorRequirementStatuses({ db, vault }, one([id]));
       const fallback = `nimbus connector auth ${id} --token <token>`;
+      if (id === "snowflake") continue; // its auth is the usage key pair only (connector-requirements-snowflake.test.ts)
       if (TOKEN_ONLY_CLI_AUTH.includes(id)) {
         expect({ id, fix: s?.fix }).toEqual({ id, fix: [fallback] });
       } else {
@@ -205,11 +206,9 @@ describe("connectorRequirementStatuses", () => {
   });
 
   test("a connector that connector auth refuses names one vault set per manifest key", async () => {
-    const [s] = await connectorRequirementStatuses({ db, vault }, one(["snowflake"]));
+    const [s] = await connectorRequirementStatuses({ db, vault }, one(["vercel"]));
     expect(s?.state).toBe("not_connected");
-    expect(s?.fix).toEqual(
-      CONNECTOR_VAULT_SECRET_KEYS.snowflake.map((k) => `nimbus vault set ${k}`),
-    );
+    expect(s?.fix).toEqual(CONNECTOR_VAULT_SECRET_KEYS.vercel.map((k) => `nimbus vault set ${k}`));
     expect(s?.fix.length).toBeGreaterThan(0);
     expect(s?.interactive).toBe(false);
   });

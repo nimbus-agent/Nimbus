@@ -3,6 +3,7 @@ import type { Logger } from "pino";
 import type { ConnectorServiceId } from "../connectors/connector-catalog.ts";
 import type { ResolvedRunCredentials } from "../extensions/extension-credentials.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import type { ProviderRateLimiter } from "./rate-limiter.ts";
 import type { SyncCapabilities } from "./sync-capabilities.ts";
 
@@ -23,6 +24,10 @@ export interface SyncRuntimeContext extends SyncContext {
    * tests and other constructors may omit it.
    */
   extensionCredentialsFor?: (serviceId: string) => ResolvedRunCredentials | undefined;
+  /** Phase 8 S5a-2: the config dir the scheduler hands to each run's capabilities (the spend read's `[cost]`). */
+  configDir?: string;
+  /** macOS Vault recovery: the run's unreadable-key ledger (the scheduler's configured-ness gate). */
+  vaultLedger?: UnreadableVaultLedger;
 }
 
 export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
@@ -77,12 +82,22 @@ export interface SyncContext<S extends ConnectorServiceId = ConnectorServiceId>
    * since it is more recent by construction.
    */
   historyFloorMs?: number;
+  /**
+   * Set by the scheduler on a run that answers an owner's `forceSync` (`nimbus connector sync`,
+   * the `connector.sync` IPC method behind an editor's or the dashboard's Sync now). Work a
+   * connector gates on its own interval and that the owner asking for a sync expects to see —
+   * the forge snapshot searches and review passes (`snapshotDue`'s `forced`) — runs on this run
+   * instead of waiting the interval out; the shared rate budget still bounds it. Absent on
+   * scheduled and continuation runs.
+   */
+  forced?: boolean;
 }
 
 /**
  * Bounds the single outbound request each connector's `fetchOne` makes (github/gitlab/bitbucket/
  * jenkins/jira today). Without this, an incomplete or stalled upstream response keeps
- * `POST /v1/items/fetch` — which awaits `fetchOne` end to end — pending indefinitely.
+ * `POST /v1/items/fetch` and the `items.fetch` IPC method — both await `fetchOne` end to end —
+ * pending indefinitely.
  *
  * `sync/targeted-fetch.ts` already bounds its rate-limit acquire at `ACQUIRE_TIMEOUT_MS` (5s), so
  * this is the SECOND half of the route's total worst-case latency: `ACQUIRE_TIMEOUT_MS +
@@ -149,8 +164,8 @@ export interface Syncable {
    * Fetch and index ONE item by its web URL.
    *
    * OPTIONAL, and the optionality does real work: 62 connectors do not move, and a service that
-   * omits it makes `POST /v1/items/fetch` answer `no_targeted_fetch` rather than pretending. An
-   * implementation MUST write through `upsertIndexedItemForSync` so index depth is enforced
+   * omits it makes a targeted fetch (`POST /v1/items/fetch` or `items.fetch` over IPC) answer
+   * `no_targeted_fetch` rather than pretending. An implementation MUST write through `upsertIndexedItemForSync` so index depth is enforced
    * centrally and `resolve_key` is populated by the same write. It must NOT call the rate
    * limiter, append to the egress ledger, or check the fetch-host boundary — those are the
    * orchestrator's job in a later layer; duplicating them here would make this method untestable
@@ -186,6 +201,8 @@ export interface SyncResult {
   bytesTransferred?: number;
   /** Items an extension returned that were not written, summed over the run. */
   dropped?: { undeclaredType: number; malformed: number; oversized: number };
+  /** Set when the run stopped before the end of the source (a fixed reason); nothing was pruned. */
+  truncated?: string;
 }
 
 export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: number): Date {
@@ -220,6 +237,17 @@ export function retryAfterDateFromHeader(value: string | null, fallbackSeconds: 
 export interface SyncStopOptions {
   readonly resumeCursor?: string;
 }
+
+declare const CREDENTIAL_UNREADABLE: unique symbol;
+
+/**
+ * M4 for a connector whose saved credential this build cannot read (macOS Vault recovery). An
+ * `unauthenticated` health event that carries one also sets `sync_state.configured = 1`
+ * (`connectors/health.ts`), so the brand keeps that side effect to ONE producer:
+ * `CredentialUnreadableError` in `sync/configured-probe.ts` (pinned by its test). A connector's own
+ * 401 is a plain `UnauthenticatedError` and cannot carry it.
+ */
+export type CredentialUnreadableDetail = string & { readonly [CREDENTIAL_UNREADABLE]: true };
 
 export class RateLimitError extends Error {
   readonly retryAfter: Date;

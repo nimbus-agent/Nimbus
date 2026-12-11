@@ -89,7 +89,7 @@ export const VALIDATOR_AGENT_OVERRIDES: Readonly<Record<string, readonly string[
  * `requireUrlArm` or `requireForgeField`, sub-parsers whose `typeof` runs on their own parameter.
  * `checkAgentParamKinds` silently skips fields attributed to an agent `AGENT_PARAM_KINDS` does not
  * list (`preflight`, `negotiate`, `premortem`, `changelog`, `standup`); `checkCatalogParams` does
- * not, since the catalog describes all seventeen.
+ * not, since the catalog describes all eighteen.
  */
 function deriveAgentNames(validatorName: string): readonly string[] {
   const override = VALIDATOR_AGENT_OVERRIDES[validatorName];
@@ -323,7 +323,7 @@ export function catalogParamsByAgent(): Record<
 
 /**
  * The catalog's twin of `checkAgentParamKinds`, and ONE-DIRECTIONAL for the same reason: every
- * field a validator type-checks, for every agent the walker maps — all seventeen, not only the
+ * field a validator type-checks, for every agent the walker maps — all eighteen, not only the
  * twelve external ones — must be a same-kind param in that agent's catalog entry. A catalog param
  * the walker cannot see checked (`namespaces`, `allowGaps`, `changedSurface`, …) is legitimate.
  *

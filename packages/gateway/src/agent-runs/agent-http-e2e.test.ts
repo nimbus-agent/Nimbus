@@ -214,7 +214,7 @@ describe("agents over HTTP — end to end", () => {
       expect(agents).not.toContain("standup");
       expect(agents).toContain("expert");
       expect(agents).toContain("oncall");
-      expect(agents).toHaveLength(12);
+      expect(agents).toHaveLength(13);
     } finally {
       s.stop();
     }

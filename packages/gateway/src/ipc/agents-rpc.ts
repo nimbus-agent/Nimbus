@@ -25,6 +25,7 @@ import {
   handleOncall,
   handleStandup,
 } from "./agents-rpc/handlers-core.ts";
+import { handleExcellence } from "./agents-rpc/handlers-excellence.ts";
 import {
   handleConflicts,
   handleGhost,
@@ -55,6 +56,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.changelog": handleChangelog,
   "agents.standup": handleStandup,
   "agents.oncall": handleOncall,
+  "agents.excellence": handleExcellence,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
   "agents.huddle": handleHuddle,
@@ -135,6 +137,11 @@ const AGENTS_METHOD_PREFIX = "agents.";
  * running the gateway, posted where the room can read it. Unlike `changelog`'s, this exclusion is
  * not waiting on a sequencing decision — an external surface for this brief needs a way to
  * establish WHO IS ASKING first, which is a different feature.
+ *
+ * `agents.excellence` (Phase 8 S6) is NOT here, by the plan's decision: it reads no person-scoped
+ * data beyond the owners `ownership` already exposes externally, and the spec names the ChatOps
+ * `@nimbus excellence` shortcut as its point, so `changelog`'s settle-on-one-consumer reason is
+ * answered by shipping its typed brief, its I31 disclosures and the MCP schema together.
  */
 const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.preflight",
@@ -188,6 +195,9 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // builds a dossier on every indexed person, nightly, unattended", which no current consent surface
   // covers. No sweep enumerator returns person-shaped subjects, and this stays deferred for that reason.
   "agents.negotiate": "deferred",
+  // Phase 8 S6: a pure read, but a fleet digest needs an extractor and `fleet-digest-extractors.ts`
+  // is at its file-size cap; deferred until that file is split.
+  "agents.excellence": "deferred",
   "agents.catchup": "eligible",
   // Eligible, and the identity question is what makes that a real decision rather than a
   // default. A fleet run is unattended, so `resolveSelfPerson`'s git leg spawns `git config

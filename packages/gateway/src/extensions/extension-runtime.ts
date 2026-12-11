@@ -5,7 +5,10 @@ import {
   type ExtensionManifestReader,
   indexServiceIdForCodeServer,
 } from "../connectors/extension-sync/extension-identity.ts";
-import type { ExtensionSlotSource } from "../connectors/lazy-mesh/extension-slot-source.ts";
+import type {
+  ExtensionSlotSource,
+  PreparedExtensionSpawn,
+} from "../connectors/lazy-mesh/extension-slot-source.ts";
 import type { ServerSpec } from "../connectors/lazy-mesh/slot.ts";
 import { wrapServerSpecInCwd } from "../connectors/lazy-mesh/wrap-server-spec.ts";
 import type { RuntimeLayout } from "../platform/runtime-layout.ts";
@@ -24,6 +27,12 @@ import {
   type StagedExtensionForSpawn,
   stageVerifiedExtension,
 } from "./extension-stage.ts";
+import {
+  handshakeReasonFileFor,
+  readHandshakeReason,
+  removeHandshakeReason,
+} from "./handshake-reason-file.ts";
+import { wrapHandshakeSpec } from "./handshake-spec.ts";
 import type { ExtensionManifest } from "./manifest.ts";
 import { observationPrefixFor } from "./observation/observation-ingest.ts";
 import { ExtensionRunGrantError } from "./run-grant-error.ts";
@@ -141,6 +150,12 @@ export type ExtensionSlotSourceDeps = VerifiedExtensionDeps & {
    * did. The gateway's own directory, never granted to an extension.
    */
   readonly observationDir: string;
+  /**
+   * `<dataDir>/extension-handshake`: where a declaring spawn's `__nimbus-handshake` role writes its
+   * refusal token. The gateway's own directory, never under `sandboxDir` and in no grant. Optional:
+   * without it a declaring spawn is still handshaken, but its refusal reads as a plain start failure.
+   */
+  readonly handshakeReasonDir?: string;
   /** A thunk so it is recomputed per spawn. */
   readonly runtimeReadPaths: () => readonly string[];
   readonly isConnectorAllowed: (serviceId: string) => boolean;
@@ -216,16 +231,60 @@ export function createExtensionSlotSource(deps: ExtensionSlotSourceDeps): Extens
         extensionStageRootFor(deps.sandboxDir, verified.serviceId),
         deps.stage,
       );
-      return {
-        extensionId: staged.extensionId,
-        serviceId: staged.serviceId,
-        spec: buildExtensionSpawnSpec(staged, {
-          runtimeReadPaths: deps.runtimeReadPaths(),
-          observationPrefix: observationPrefixFor(deps.observationDir, staged.serviceId),
-          credentialEnv,
-        }),
-        discard: () => removeBestEffort(staged.stagePath),
-      };
+      const spec = buildExtensionSpawnSpec(staged, {
+        runtimeReadPaths: deps.runtimeReadPaths(),
+        observationPrefix: observationPrefixFor(deps.observationDir, staged.serviceId),
+        credentialEnv,
+      });
+      return preparedSpawnFor(staged, spec, deps.handshakeReasonDir);
     },
   };
+}
+
+/**
+ * The prepared spawn. A manifest that declares no `contractVersions` spawns `spec` exactly as built;
+ * a declaring one spawns it behind the `__nimbus-handshake` role, labelled with the extension id,
+ * and — when the gateway has a reason directory — with a fresh reason file the slot reads back
+ * after a failed start (`readHandshakeRefusal`). The declaration is the one the verifier parsed
+ * from the manifest it verified on THIS call, carried through the stage; nothing is re-read here.
+ */
+function preparedSpawnFor(
+  staged: StagedExtensionForSpawn,
+  spec: ServerSpec,
+  handshakeReasonDir: string | undefined,
+): PreparedExtensionSpawn {
+  const ids = { extensionId: staged.extensionId, serviceId: staged.serviceId };
+  const declared = staged.contractVersions;
+  if (declared === undefined) {
+    return { ...ids, spec, discard: () => removeBestEffort(staged.stagePath) };
+  }
+  const reasonFile =
+    handshakeReasonDir === undefined ? undefined : reasonFileOrUnstage(handshakeReasonDir, staged);
+  const wrapped = wrapHandshakeSpec(spec, {
+    declared,
+    label: staged.extensionId,
+    ...(reasonFile === undefined ? {} : { reasonFile }),
+  });
+  if (reasonFile === undefined) {
+    return { ...ids, spec: wrapped, discard: () => removeBestEffort(staged.stagePath) };
+  }
+  return {
+    ...ids,
+    spec: wrapped,
+    discard: () => {
+      removeBestEffort(staged.stagePath);
+      removeHandshakeReason(reasonFile);
+    },
+    readHandshakeRefusal: () => readHandshakeReason(reasonFile),
+  };
+}
+
+/** A fresh reason path; if its directory cannot be made, the spawn refuses with no stage left. */
+function reasonFileOrUnstage(dir: string, staged: StagedExtensionForSpawn): string {
+  try {
+    return handshakeReasonFileFor(dir, staged.serviceId);
+  } catch (e) {
+    removeBestEffort(staged.stagePath);
+    throw e;
+  }
 }

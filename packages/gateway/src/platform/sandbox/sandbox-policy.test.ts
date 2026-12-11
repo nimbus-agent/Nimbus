@@ -69,6 +69,7 @@ describe("the observation channel's variables", () => {
     expect(isSandboxWrapperOnlyEnv(SANDBOX_OBSERVATION_FILE_ENV)).toBe(true);
     expect(isSandboxWrapperOnlyEnv(SANDBOX_OBSERVATION_LABEL_ENV)).toBe(true);
     expect(isSandboxWrapperOnlyEnv("NIMBUS_SANDBOX_HELPER_PATH")).toBe(true);
+    expect(isSandboxWrapperOnlyEnv("NIMBUS_SIDECAR_DIR")).toBe(true);
     expect(isSandboxWrapperOnlyEnv("PATH")).toBe(false);
   });
 

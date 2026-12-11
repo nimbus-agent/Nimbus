@@ -13,7 +13,7 @@ const { readGatewayState } = await import("../lib/gateway-process.ts");
 const { getCliPlatformPaths } = await import("../paths.ts");
 const { runTailCommand } = await import("./tail.ts");
 // A namespace, read inside each test: the fake class it holds is the one `tail.ts` constructs.
-const ipcClientModule = await import("../ipc-client/index.ts");
+const ipcClientModule = await import("../lib/ipc-proof/proving-ipc-client.ts");
 
 /** One macrotask: drains `runTailCommand`'s awaits before its subscriptions are inspected. */
 function nextMacrotask(): Promise<void> {
@@ -97,7 +97,7 @@ describe("runTailCommand with its PRODUCTION deps", () => {
     });
     // The shared fake client has no `onClose`, which this command subscribes to once connected.
     // Lend the current fake class one for this test only, and put the prototype back exactly.
-    const proto = ipcClientModule.IPCClient.prototype as unknown as Record<string, unknown>;
+    const proto = ipcClientModule.ProvingIpcClient.prototype as unknown as Record<string, unknown>;
     const savedOnClose = Object.getOwnPropertyDescriptor(proto, "onClose");
     let closeGateway: ((err: Error) => void) | undefined;
     Object.defineProperty(proto, "onClose", {

@@ -5,19 +5,11 @@
   "windows": ["main", "quick-query", "hitl-popup"],
   "permissions": [
     "core:default",
-    "shell:allow-spawn",
-    {
-      "identifier": "shell:allow-execute",
-      "allow": [
-        { "name": "nimbus", "cmd": "nimbus", "args": ["start"], "sidecar": false }
-      ]
-    },
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
     "clipboard-manager:allow-write-text",
     "clipboard-manager:allow-clear",
     "dialog:allow-save",
-    "dialog:allow-open",
     "fs:allow-write-text-file"
   ]
 }

@@ -21,16 +21,19 @@ import {
 import {
   type ForwarderSessionOpts,
   forwarderPathRefusal,
-  helperOverrideRefusal,
   innerResolvBind,
   openForwarderSession,
   type RootLookup,
   renderHostsFile,
   resolvConfTarget,
-  resolveHelperPath,
   rootDirFlags,
   runForwarderStartProbe,
 } from "./linux-forwarder.ts";
+import {
+  HELPER_NOT_FOUND_REASON,
+  helperOverrideRefusal,
+  resolveHelperPath,
+} from "./linux-helper-path.ts";
 import { planForwardEntries } from "./net-forward-host.ts";
 import type { NetworkObserver } from "./network-observation-writer.ts";
 import { declaresNetwork, type SandboxPolicy } from "./sandbox-policy.ts";
@@ -226,11 +229,7 @@ function probeHelper(): HelperState {
   if (HELPER_OVERRIDE_REFUSAL !== null)
     return { available: false, reason: HELPER_OVERRIDE_REFUSAL };
   if (HELPER_PATH === null) {
-    return {
-      available: false,
-      reason:
-        "nimbus-sandbox-helper not found (set NIMBUS_SANDBOX_HELPER_PATH, or install it beside the gateway or at /usr/lib/nimbus/bin)",
-    };
+    return { available: false, reason: HELPER_NOT_FOUND_REASON };
   }
   try {
     // windows-console-ok: Linux-only module.

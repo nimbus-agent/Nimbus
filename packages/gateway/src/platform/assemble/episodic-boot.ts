@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { embedQueryBestEffort } from "../../embedding/embedding-readiness.ts";
 import type { EmbeddingRuntime } from "../../embedding/embedding-runtime.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { LlmRouter } from "../../llm/router.ts";
 import { EpisodicMemory, memoryConfigFor } from "../../memory/episodic-memory.ts";
 import { EpisodicStore } from "../../memory/episodic-store.ts";

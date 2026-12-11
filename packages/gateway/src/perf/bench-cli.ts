@@ -6,12 +6,10 @@ import { appendHistoryLine, type HistoryLine, type HistoryLineSurface } from "./
 import { runCliOverheadColdOnce } from "./surfaces/bench-cli-overhead-cold.ts";
 import { runCliOverheadWarmOnce } from "./surfaces/bench-cli-overhead-warm.ts";
 import { runColdStartOnce } from "./surfaces/bench-cold-start.ts";
-import {
-  runDashboardFirstPaintOnce,
-  S3_STUB_REASON,
-} from "./surfaces/bench-dashboard-first-paint.ts";
+import { runDashboardFirstPaintOnce } from "./surfaces/bench-dashboard-first-paint.ts";
+import { DESKTOP_APP_UNSET_REASON, desktopAppPath } from "./surfaces/bench-desktop-app.ts";
 import { runEmbeddingThroughputOnce } from "./surfaces/bench-embedding-throughput.ts";
-import { runHitlPopupOnce, S5_STUB_REASON } from "./surfaces/bench-hitl-popup.ts";
+import { runHitlPopupOnce } from "./surfaces/bench-hitl-popup.ts";
 import { runLlmRoundtripOnce, S9_STUB_REASON } from "./surfaces/bench-llm-roundtrip.ts";
 import { runQueryLatencyOnce } from "./surfaces/bench-query-latency.ts";
 import { runQueryLatency1mOnce } from "./surfaces/bench-query-latency-1m.ts";
@@ -46,18 +44,25 @@ export interface BenchCliDeps {
   confirmReferenceProtocol?: () => boolean | Promise<boolean>;
   resolveGitSha?: () => string;
   surfaceDriverOverrides?: Partial<Record<BenchSurfaceId, DriverFn>>;
+  /** The environment the desktop surfaces read (`NIMBUS_BENCH_DESKTOP_APP`); default `process.env`. */
+  env?: Readonly<Record<string, string | undefined>>;
 }
 
-type DriverFn = (opts: BenchRunOptions, runOpts: { cacheDir?: string }) => Promise<number[]>;
+type DriverFn = (
+  opts: BenchRunOptions,
+  runOpts: { cacheDir?: string; env?: BenchCliDeps["env"] },
+) => Promise<number[]>;
 
 const SURFACE_REGISTRY: Partial<Record<BenchSurfaceId, DriverFn>> = {
   S1: (opts) => runColdStartOnce(opts),
   "S2-a": (opts, runOpts) => runQueryLatencyOnce(opts, runOpts),
   "S2-b": (opts, runOpts) => runQueryLatency100kOnce(opts, runOpts),
   "S2-c": (opts, runOpts) => runQueryLatency1mOnce(opts, runOpts),
-  S3: (opts) => runDashboardFirstPaintOnce(opts),
+  S3: (opts, runOpts) =>
+    runDashboardFirstPaintOnce(opts, runOpts.env === undefined ? {} : { env: runOpts.env }),
   S4: (opts) => runTuiFirstPaintOnce(opts),
-  S5: (opts) => runHitlPopupOnce(opts),
+  S5: (opts, runOpts) =>
+    runHitlPopupOnce(opts, runOpts.env === undefined ? {} : { env: runOpts.env }),
   "S6-drive": (opts) => runSyncThroughputDriveOnce(opts),
   "S6-gmail": (opts) => runSyncThroughputGmailOnce(opts),
   "S6-github": (opts) => runSyncThroughputGithubOnce(opts),
@@ -98,10 +103,22 @@ for (const length of S8_LENGTHS) {
 }
 
 const STUB_SURFACES: Partial<Record<BenchSurfaceId, string>> = {
-  S3: S3_STUB_REASON,
-  S5: S5_STUB_REASON,
   S9: S9_STUB_REASON,
 };
+
+/** S3 and S5 launch a built desktop app (Phase 9 slice 5c-2); without one named they are stubs. */
+const DESKTOP_SURFACES: ReadonlySet<BenchSurfaceId> = new Set<BenchSurfaceId>(["S3", "S5"]);
+
+/** The stub reason for `id` in this run, if it is not driven (a test drives S3/S5 by naming an app in `env`). */
+export function stubReasonFor(
+  id: BenchSurfaceId,
+  deps: Pick<BenchCliDeps, "env">,
+): string | undefined {
+  if (DESKTOP_SURFACES.has(id) && desktopAppPath(deps.env ?? process.env) === undefined) {
+    return DESKTOP_APP_UNSET_REASON;
+  }
+  return STUB_SURFACES[id];
+}
 
 const REFERENCE_ONLY: ReadonlySet<BenchSurfaceId> = new Set<BenchSurfaceId>(["S2-c", "S7-c", "S9"]);
 
@@ -183,7 +200,7 @@ async function processSurface(
   runner: RunnerKind,
   deps: BenchCliDeps,
 ): Promise<SurfaceOutcome> {
-  const stubReason = STUB_SURFACES[id];
+  const stubReason = stubReasonFor(id, deps);
   if (stubReason !== undefined) {
     return {
       kind: "result",
@@ -205,7 +222,10 @@ async function processSurface(
   if (driver === undefined) {
     return { kind: "abort", reason: `Surface ${id} has no driver registered yet (PR-B-2b work).` };
   }
-  const runOpts = deps.fixtureCacheDir === undefined ? {} : { cacheDir: deps.fixtureCacheDir };
+  const runOpts = {
+    ...(deps.fixtureCacheDir !== undefined && { cacheDir: deps.fixtureCacheDir }),
+    ...(deps.env !== undefined && { env: deps.env }),
+  };
 
   let result: BenchSurfaceResult;
   try {

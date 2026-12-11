@@ -1,6 +1,7 @@
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { deleteEvidenceCitingItem } from "../../decisions/decision-store.ts";
 import { deleteItemByPrimaryKey } from "../../index/item-store.ts";
+import { requireCaptureDecider } from "../capture-client-policy.ts";
 import { revokeCaptureNative } from "../capture-native.ts";
 import { actionTypeOfPayload } from "../capture-store.ts";
 import { CaptureError, type CaptureState } from "../capture-types.ts";
@@ -15,6 +16,7 @@ export function revokeCapture(
   idRaw: unknown,
 ): { id: string; state: "revoked" } {
   requireOwner(caller);
+  requireCaptureDecider(caller);
   const id = requireId(idRaw);
   const row = deps.store.get(id);
   if (row === undefined) throw new CaptureError("ERR_CAPTURE_NOT_FOUND", `no capture ${id}`);
@@ -91,6 +93,7 @@ export function purgeCapture(
   idRaw: unknown,
 ): { id: string; state: "purged" } {
   requireOwner(caller);
+  requireCaptureDecider(caller);
   const id = requireId(idRaw);
   const row = deps.store.get(id);
   if (row === undefined) throw new CaptureError("ERR_CAPTURE_NOT_FOUND", `no capture ${id}`);

@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -124,6 +124,75 @@ describe("rawSocketClient", () => {
       await expect(client.connect()).rejects.toThrow();
     } finally {
       await client.disconnect();
+    }
+  });
+});
+
+describe.skipIf(process.platform === "win32")(
+  "rawSocketClient and the private socket folder (S5)",
+  () => {
+    /** A listener inside `<root>/nimbus-<euid>/`, with that folder at `mode`. */
+    async function listenInFolder(mode: number): Promise<{ path: string; server: net.Server }> {
+      const root = mkdtempSync(join(tmpdir(), "nimbus-probe-s5-"));
+      roots.push(root);
+      const dir = join(root, `nimbus-${process.geteuid?.() ?? 0}`);
+      mkdirSync(dir, { mode: 0o700 });
+      const path = join(dir, "g.sock");
+      const server = await listenOn(path);
+      chmodSync(dir, mode);
+      return { path, server };
+    }
+
+    test("a listener in a folder another user could write does not count as the gateway", async () => {
+      const { path, server } = await listenInFolder(0o755);
+      try {
+        expect(await probeSocketReachable(rawSocketClient(path), 2000)).toBe(false);
+      } finally {
+        await closeServer(server);
+      }
+    });
+
+    test("a link followed by .. is judged where the dial lands", async () => {
+      const { path, server } = await listenInFolder(0o755);
+      const dir = join(path, "..");
+      const parent = join(dir, "..");
+      // <parent>/entry -> <dir>/x, so <parent>/entry/.. is <dir>: the unsafe listener's folder.
+      mkdirSync(join(dir, "x"));
+      const { symlinkSync } = await import("node:fs");
+      symlinkSync(join(dir, "x"), join(parent, "entry"));
+      try {
+        const viaLink = `${parent}/entry/../g.sock`;
+        expect(await probeSocketReachable(rawSocketClient(viaLink), 2000)).toBe(false);
+      } finally {
+        await closeServer(server);
+      }
+    });
+
+    test("a listener in our own 0700 folder answers", async () => {
+      const { path, server } = await listenInFolder(0o700);
+      try {
+        expect(await probeSocketReachable(rawSocketClient(path), 2000)).toBe(true);
+      } finally {
+        await closeServer(server);
+      }
+    });
+  },
+);
+
+describe("rawSocketClient when the folder check itself fails after connecting", () => {
+  test("an error from the post-connect check rejects the probe instead of escaping", async () => {
+    const path = freshSocketPath();
+    const server = await listenOn(path);
+    const check = (_p: string, _os: NodeJS.Platform, when?: "before" | "after"): boolean => {
+      if (when === "after") throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+      return false;
+    };
+    try {
+      expect(await probeSocketReachable(rawSocketClient(path, process.platform, check), 2000)).toBe(
+        false,
+      );
+    } finally {
+      await closeServer(server);
     }
   });
 });

@@ -162,6 +162,11 @@ export function renderJanitor(brief: JanitorBrief, opts?: RenderOpts): string {
       brief.cleanupAction === null
         ? `Idle ≥ ${brief.query.idleDays}d across ${brief.peersClear} peer(s). Consider cleanup.`
         : `Idle ≥ ${brief.query.idleDays}d across ${brief.peersClear} peer(s). Cleanup: \`nimbus run ${brief.cleanupAction} ${brief.query.resourceRef}\``;
+  } else if (brief.peersTouched.length === 0) {
+    // Not idle, not withheld, nobody touched it: --allow-gaps with no usable answer (every
+    // teammate gapped, none paired, or an invalid ref). Italic, so synthesis leaves it alone;
+    // `## Gaps` below says why.
+    verdict = "_no teammate's answer to go on — cannot tell whether it is still in use_";
   } else {
     const lines = brief.peersTouched.map(
       (p) => `   - ${p.who ?? p.peerId}: last seen ${p.lastSeenDaysAgo ?? "?"}d ago`,

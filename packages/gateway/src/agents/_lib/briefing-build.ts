@@ -1,28 +1,38 @@
-import type { GapNote } from "@nimbus-dev/sdk";
-
 import { dateKeyInZone, dayRange } from "../../briefing/briefing-day.ts";
 import { type OncallShiftView, queryOncallNow } from "../../index/oncall-now-query.ts";
+import { FLAGS_CAP, flagsSection } from "./briefing-flags-section.ts";
 import {
   type CalendarEntry,
-  SECTION_SERVICES,
-  type ServiceFreshness,
   selectCalendarDay,
   selectIncidents,
   selectReviews,
   selectTickets,
   selectUnreadMail,
-  serviceFreshness,
   type TicketEntry,
 } from "./briefing-queries.ts";
+import {
+  addGap,
+  ageLabel,
+  type Ctx,
+  freshnessText,
+  link,
+  MIN,
+  moreNote,
+  notConnected,
+  plain,
+  type SectionOut,
+  sourceCheck,
+  timeLabel,
+  txt,
+} from "./briefing-section-kit.ts";
+import { SECTION_SERVICES, sectionApplies, serviceFreshness } from "./briefing-sources.ts";
 import type {
   BriefingBrief,
   BriefingBuildInput,
   BriefingCounts,
-  BriefingDay,
   BriefingRow,
   BriefingSectionBlock,
   ChatUnreadThread,
-  FreshnessRow,
 } from "./briefing-types.ts";
 import { detectEmptyIndex } from "./gap-notes.ts";
 
@@ -41,12 +51,13 @@ export const CAPS = {
   tickets: 25,
   mail: 10,
   chat: 10,
+  flags: FLAGS_CAP,
 } as const;
 
 export const CHAT_UNAVAILABLE_TEXT =
   "Unread Slack threads are not available yet: Slack read markers are not indexed in this version.";
 
-const EMPTY_COUNTS: BriefingCounts = {
+export const EMPTY_COUNTS: BriefingCounts = {
   meetings: 0,
   onCallShifts: 0,
   incidents: 0,
@@ -54,101 +65,8 @@ const EMPTY_COUNTS: BriefingCounts = {
   ticketsDue: 0,
   unreadMail: 0,
   unreadChat: 0,
+  staleFlags: 0,
 };
-
-const MIN = 60_000;
-const HOUR = 3_600_000;
-
-/** "4 min ago", "3 h ago", "2 d ago". */
-export function ageLabel(nowMs: number, thenMs: number): string {
-  const age = Math.max(0, nowMs - thenMs);
-  if (age < HOUR) return `${String(Math.floor(age / MIN))} min ago`;
-  if (age < 48 * HOUR) return `${String(Math.floor(age / HOUR))} h ago`;
-  return `${String(Math.floor(age / (24 * HOUR)))} d ago`;
-}
-
-const timeFormatters = new Map<string, Intl.DateTimeFormat>();
-
-/** `HH:mm` of an instant in `tz`. */
-export function timeLabel(ms: number, tz: string): string {
-  let f = timeFormatters.get(tz);
-  if (f === undefined) {
-    f = new Intl.DateTimeFormat("en-GB", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    });
-    timeFormatters.set(tz, f);
-  }
-  return f.format(new Date(ms));
-}
-
-type Ctx = {
-  readonly input: BriefingBuildInput;
-  readonly day: BriefingDay;
-  readonly gaps: GapNote[];
-  readonly freshness: FreshnessRow[];
-};
-
-type SectionOut = {
-  readonly block: BriefingSectionBlock;
-  readonly counts: Partial<BriefingCounts>;
-};
-
-const txt = (text: string) => ({ t: "text", text }) as const;
-const plain = (text: string) => ({ t: "plain", text }) as const;
-const link = (title: string, url: string | null) => ({ t: "link", title, url }) as const;
-
-function moreNote(total: number, shown: number): string[] {
-  return total > shown ? [`and ${String(total - shown)} more`] : [];
-}
-
-function addGap(ctx: Ctx, category: GapNote["category"], detail: string, remediation?: string) {
-  ctx.gaps.push(
-    remediation === undefined ? { category, detail } : { category, detail, remediation },
-  );
-}
-
-function freshnessText(nowMs: number, rows: readonly ServiceFreshness[]): string {
-  return rows
-    .map((r) => {
-      if (!r.connected) return `${r.id} not connected`;
-      return r.lastSyncMs === null
-        ? `${r.id} never synced`
-        : `${r.id} ${ageLabel(nowMs, r.lastSyncMs)}`;
-    })
-    .join(", ");
-}
-
-/** Reads each service's sync state, records the freshness row, and reports whether any is connected. */
-function sourceCheck(ctx: Ctx, section: string, ids: readonly string[]): boolean {
-  const rows = serviceFreshness(ctx.input.db, ids);
-  ctx.freshness.push({ section, text: freshnessText(ctx.input.nowMs, rows) });
-  const connected = rows.some((r) => r.connected);
-  if (!connected) {
-    addGap(
-      ctx,
-      "missing_connector",
-      `No ${section.toLowerCase()} source is connected (${ids.join(", ")}).`,
-      `Run \`nimbus connector auth ${ids[0] ?? ""}\` to register and sync.`,
-    );
-  }
-  return connected;
-}
-
-function notConnected(section: BriefingSectionBlock["section"], title: string): SectionOut {
-  return {
-    block: {
-      section,
-      title,
-      rows: [],
-      notes: [],
-      emptyText: "No source is connected for this section (see Gaps).",
-    },
-    counts: {},
-  };
-}
 
 // ---- calendar ----------------------------------------------------------------------------------
 
@@ -508,6 +426,7 @@ const BUILDERS: Readonly<Record<BriefingSectionBlock["section"], (ctx: Ctx) => S
   tickets: ticketsSection,
   mail: mailSection,
   chat: chatSection,
+  flags: flagsSection,
 };
 
 export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
@@ -516,6 +435,7 @@ export function buildMorningBriefing(input: BriefingBuildInput): BriefingBrief {
   const blocks: BriefingSectionBlock[] = [];
   let counts = EMPTY_COUNTS;
   for (const section of input.sections) {
+    if (!sectionApplies(input.db, section)) continue;
     const out = BUILDERS[section](ctx);
     blocks.push(out.block);
     counts = { ...counts, ...out.counts };

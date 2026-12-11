@@ -142,9 +142,15 @@ describe("unleashSyncRoot (the connector's URL rule)", () => {
 });
 
 describe("registerFlagSyncables", () => {
-  test("registers the four flag syncables, each ensuring the phase-3 bundle", () => {
+  test("registers the five flag syncables, each ensuring the phase-3 bundle", () => {
     const got: Syncable[] = [];
     registerFlagSyncables({ register: (s) => got.push(s) }, async () => {});
-    expect(got.map((s) => s.serviceId)).toEqual(["launchdarkly", "flagsmith", "unleash", "split"]);
+    expect(got.map((s) => s.serviceId)).toEqual([
+      "launchdarkly",
+      "flagsmith",
+      "unleash",
+      "split",
+      "statsig",
+    ]);
   });
 });

@@ -20,7 +20,18 @@ export interface UpdaterRpcContext {
   updater: Updater | undefined;
   /** Why there is no updater, when the boot wiring recorded one. */
   unavailableReason?: string | undefined;
+  /**
+   * Sends {@link DESKTOP_CHECK_REQUESTED_NOTIFICATION} to every connected desktop app (kind `ui`)
+   * and returns how many got it.
+   */
+  requestDesktopCheck?: () => number;
 }
+
+/**
+ * Phase 9 slice 4c-1: what the desktop app receives when `nimbus update` runs in a desktop install.
+ * The app's own updater checks the release (`desktop_update_run.rs`); the gateway updates nothing.
+ */
+export const DESKTOP_CHECK_REQUESTED_NOTIFICATION = "updater.desktopCheckRequested";
 
 /** `updater.checkNow`: an unreachable manifest becomes `ERR_UPDATER_MANIFEST_UNREACHABLE`. */
 async function checkNow(updater: Updater): Promise<unknown> {
@@ -58,6 +69,11 @@ export async function dispatchUpdaterRpc(
   _params: unknown,
   ctx: UpdaterRpcContext,
 ): Promise<unknown> {
+  // Before the updater check: in a desktop install the gateway has no updater by design, and this
+  // is how its CLI reaches the one that updates it. Nothing here downloads or installs.
+  if (method === "updater.requestDesktopCheck") {
+    return { delivered: ctx.requestDesktopCheck?.() ?? 0 };
+  }
   if (!ctx.updater) {
     throw new UpdaterRpcError(
       -32602,
@@ -71,8 +87,6 @@ export async function dispatchUpdaterRpc(
       return checkNow(ctx.updater);
     case "updater.applyUpdate":
       return applyUpdate(ctx.updater);
-    case "updater.rollback":
-      return { ok: true };
     default:
       throw new UpdaterRpcError(-32601, `ERR_UPDATER_UNKNOWN_METHOD: ${method}`);
   }

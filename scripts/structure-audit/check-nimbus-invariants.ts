@@ -54,7 +54,9 @@ export {
   checkRunGrantWriters,
   checkTrustTableConfinement,
 } from "./invariants/extension-grants-eval.ts";
+export { checkHandshakeRoleConfinement } from "./invariants/extension-handshake.ts";
 export { checkFreeBusyConfinement } from "./invariants/free-busy.ts";
+export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {
   checkConnectorSpawnIsHidden,
   checkFleetClientKindConfinement,
@@ -92,6 +94,7 @@ export {
   checkSharePublishConfinement,
   checkTribalKbWriteInvariant,
 } from "./invariants/policy-chatops-writes.ts";
+export { checkRepoFileConfinement } from "./invariants/repo-file.ts";
 export { assertScanIsMeaningful, RULE_ANCHORS } from "./invariants/rule-anchors.ts";
 export { checkSchemaHistoryConfinement } from "./invariants/schema-history.ts";
 export {

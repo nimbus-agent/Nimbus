@@ -4,7 +4,7 @@ import type { Logger } from "pino";
 
 import type { NimbusEmbeddingToml } from "../config/nimbus-toml.ts";
 import { wrapLedgeredEmbedder } from "../egress/embedding-egress.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal.ts";
 import { ensureSqliteVecForConnection } from "../index/sqlite-vec-load.ts";
 import type { PlatformPaths } from "../platform/paths.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";

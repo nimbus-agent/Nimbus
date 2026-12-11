@@ -78,7 +78,8 @@ export function ModelPanel() {
         return;
       }
       if (n.method === "llm.pullProgress") {
-        upsertPullProgress(n.params as LlmPullProgressPayload); // NOSONAR S4325: n.params is unknown; narrowed to the typed notification payload
+        const payload = n.params as LlmPullProgressPayload;
+        upsertPullProgress(payload);
         return;
       }
       if (n.method === "llm.pullCompleted" || n.method === "llm.pullFailed") {

@@ -61,6 +61,9 @@ export const PLATFORM_VAULT_KEYS = [
   "chatops.channel.salt",
   "toolgen.signing.privkey",
   "toolgen.signing.pubkey",
+  // Phase 8 S5c: read per Terraform approval by `connectors/lazy-mesh/iac-cost-runner.ts`, passed
+  // only to the sandboxed Infracost child's env.
+  "infracost.api_key",
 ] as const;
 
 const SPAWN_RE = /\b(?:Bun\.spawn|Bun\.spawnSync|child_process\.spawn|spawn)\s*\(/;
@@ -248,7 +251,8 @@ export const DB_RUN_EXEC_ALLOW_LIST: readonly string[] = ["packages/gateway/src/
  * quadratically on a long word-character run, and this scans every line of every source file.
  *
  * Known bound, stated rather than papered over: a `Database` bound to a name that does not end
- * in `db` stays invisible — `embedding/embedding-worker.ts:26` binds one to `d`. A text scan
+ * in `db` stays invisible — the embedding worker once bound one to `d` (renamed to `db`, now in
+ * `embedding/embedding-worker-db.ts`). A text scan
  * cannot resolve types. What it can do is cover the naming convention and say where it stops.
  */
 const DB_RUN_EXEC_RE = /\b[\w$]{0,64}[dD][bB]\s*\.\s*(?:run|exec)\s*\(/;

@@ -1,8 +1,11 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
+import { resolvePrereviewOwner } from "../../../prreview/prreview-owner.ts";
+import { isOwnerReadKind } from "../../_lib/owner-kinds.ts";
 import { BriefingRpcError, dispatchBriefingRpc } from "../../briefing-rpc.ts";
 import { CostRpcError, dispatchCostRpc } from "../../cost-rpc.ts";
+import { dispatchFlagsRpc, FlagsRpcError } from "../../flags-rpc.ts";
 import { dispatchIacDriftRpc, IacDriftRpcError } from "../../iac-drift-rpc.ts";
-import { dispatchIncidentRpc, IncidentRpcError, isOwnerKind } from "../../incident-rpc.ts";
+import { dispatchIncidentRpc, IncidentRpcError } from "../../incident-rpc.ts";
 import { dispatchIncidentUpdateRpc } from "../../incident-update-rpc.ts";
 import { dispatchInvestigationRpc } from "../../investigation-rpc.ts";
 import { dispatchNotificationsRpc } from "../../notifications-rpc.ts";
@@ -39,8 +42,8 @@ export async function tryDispatchOncallNowRpc(
     const rpcCtx = {
       db: ctx.options.localIndex.getDatabase(),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
-      // IC9a: the incident-record sections of the handoff, for a connection that declared cli or ui only.
-      includeRecords: clientId !== undefined && isOwnerKind(ctx.getClientKind(clientId)),
+      // IC9a: the incident-record sections of the handoff, an owner read: cli, ui or editor only (I63).
+      includeRecords: clientId !== undefined && isOwnerReadKind(ctx.getClientKind(clientId)),
     };
     const out =
       method === "oncall.now"
@@ -99,6 +102,7 @@ export async function tryDispatchCostRpc(
       db: ctx.options.localIndex.getDatabase(),
       caller: { kind: ctx.getClientKind(clientId) },
       chatops: () => ctx.options.enforcedPolicy?.()?.chatops,
+      ...(ctx.options.vault === undefined ? {} : { vault: ctx.options.vault }),
       ...(ctx.options.demo === true ? { demo: true } : {}),
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
     });
@@ -134,9 +138,10 @@ export async function tryDispatchBriefingRpc(
 }
 
 /**
- * `incident.*` (Phase 10 IC3) - the incident records the engine assembled. Served only to a connection that
- * DECLARED `cli` or `ui` (the kind is the CONNECTION's, `getClientKind`, never a param; `requireOwnerKind`
- * answers every other kind with `ERR_INCIDENT_FORBIDDEN_CLIENT` before any query). The namespace is
+ * `incident.*` (Phase 10 IC3) - the incident records the engine assembled. The reads serve a connection that
+ * DECLARED `cli`, `ui` or `editor`, the writes `cli` or `ui` only (I63; the kind is the CONNECTION's,
+ * `getClientKind`, never a param; `requireOwnerReadKind` / `requireOwnerKind` answer every other kind with
+ * `ERR_INCIDENT_FORBIDDEN_CLIENT` before any query). The namespace is
  * LAN-forbidden (I5) and has no entry in the Tauri allowlist (I7); answered on a demo gateway too (its index is
  * the synthetic corpus, in its own database).
  */
@@ -444,12 +449,42 @@ export async function tryDispatchPrereviewRpc(
     const out = await dispatchPrereviewRpc(
       method,
       params,
-      { db, now: () => Date.now() },
+      {
+        db,
+        now: () => Date.now(),
+        resolveOwner: () => resolvePrereviewOwner(db, ctx.options.configDir),
+      },
       { kind: ctx.getClientKind(clientId) },
     );
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof PrereviewRpcError) throw new RpcMethodError(e.rpcCode, e.message);
+    throw e;
+  }
+  return phase4RpcSkipped;
+}
+
+/**
+ * `flags.list` / `flags.show` (Phase 8 S2a) - the indexed feature flags and the stale rule, from the local
+ * index and `[flags]` / `[ci.service.*]` in nimbus.toml (read per call). CLI-only: LAN-forbidden by the `flags`
+ * namespace entry (I5) and absent from the Tauri allowlist (I7).
+ */
+export async function tryDispatchFlagsRpc(
+  ctx: ServerCtx,
+  method: string,
+  params: unknown,
+): Promise<unknown> {
+  if (!method.startsWith("flags.") || ctx.options.localIndex === undefined) {
+    return phase4RpcSkipped;
+  }
+  try {
+    const out = await dispatchFlagsRpc(method, params, {
+      db: ctx.options.localIndex.getDatabase(),
+      ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
+    });
+    if (out.kind === "hit") return out.value;
+  } catch (e) {
+    if (e instanceof FlagsRpcError) throw new RpcMethodError(e.rpcCode, e.message);
     throw e;
   }
   return phase4RpcSkipped;

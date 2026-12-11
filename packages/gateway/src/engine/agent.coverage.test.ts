@@ -459,12 +459,13 @@ describe("user MCP spread", () => {
       "findDeploymentsWithoutIncident",
       "findPeopleWithoutReviews",
       "findPrsNotTouching",
-      "getAuditLog",
+      // no "getAuditLog": offered only on an owner turn (I63, audit-log-tool.test.ts)
       "listConnectors",
       "oncall_now",
       "resolvePerson",
       "searchLocalIndex",
       "traverseGraph",
+      "who_owns",
     ];
     const { agent: plain } = createNimbusEngineAgent(baseDeps(localIndex));
     expect(Object.keys(await listTools(plain)).sort()).toEqual(builtIns);

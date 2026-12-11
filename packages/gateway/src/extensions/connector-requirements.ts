@@ -8,7 +8,10 @@ import {
   oauthUnsupportedDetail,
   UNBUNDLED_CONNECTOR_IDS,
 } from "../connectors/connector-catalog.ts";
-import { CONNECTOR_VAULT_SECRET_KEYS } from "../connectors/connector-secrets-manifest.ts";
+import {
+  CONNECTOR_VAULT_SECRET_KEYS,
+  requiredSecretKeysFor,
+} from "../connectors/connector-secrets-manifest.ts";
 import {
   type ExtensionManifestReader,
   parseCredentials,
@@ -265,6 +268,12 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
   sentry: "--token <token> --sentry-org <slug>",
   jenkins: "--username <user> --token <api_token> --api-base <url>",
   grafana: "--api-base <url> --token <api_token>",
+  backstage: "--api-base <url> --token <token>",
+  statsig: "--token <console_api_key>",
+  cloudhealth: "--token <api_key>",
+  flexera: "--token <refresh_token> --org-id <id>",
+  cloud_carbon_footprint: "--api-base <url>",
+  climatiq: "--token <api_key>",
   discord: "--token <bot_token> --enable",
   datadog: "--datadog-api-key <api_key> --datadog-app-key <app_key>",
   kubernetes: "--kubeconfig <path>",
@@ -282,6 +291,11 @@ const TOKEN_CONNECTOR_AUTH_FLAGS: Readonly<Record<string, string>> = {
  * `connector auth` itself names when it refuses the service).
  */
 function tokenConnectorFix(target: ConnectorServiceId): string[] {
+  // `connector auth snowflake` stores only the usage-attribution key pair (Phase 8 S4b): the MCP connector a
+  // requirement names is still connected by its own keys (the manifest minus the optional key pair).
+  if (target === "snowflake") {
+    return (requiredSecretKeysFor(target) ?? []).map((k) => `nimbus vault set ${k}`);
+  }
   if (connectorAuthUnavailableMessage(target) === null) {
     return [
       `nimbus connector auth ${target} ${TOKEN_CONNECTOR_AUTH_FLAGS[target] ?? "--token <token>"}`,

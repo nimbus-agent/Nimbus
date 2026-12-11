@@ -67,9 +67,9 @@ export type ConnectorStatus = {
 };
 
 export interface IndexMetrics {
-  itemsTotal: number;
-  embeddingCoveragePct: number;
-  queryP95Ms: number;
+  totalItems: number;
+  embeddingCoveragePercent: number;
+  queryLatencyP95Ms: number;
   indexSizeBytes: number;
 }
 
@@ -227,70 +227,6 @@ export interface AuditExportRow {
   readonly prevHash: string;
 }
 
-export type UpdaterStateName =
-  | "idle"
-  | "checking"
-  | "downloading"
-  | "verifying"
-  | "applying"
-  | "rolled_back"
-  | "failed";
-
-/** Mirrors the gateway's cached result of its last SUCCESSFUL `updater.checkNow`. */
-export interface UpdaterLastCheck {
-  readonly latestVersion: string;
-  readonly updateAvailable: boolean;
-  readonly notes?: string;
-  readonly checkedAt: string;
-}
-
-export interface UpdaterStatus {
-  readonly state: UpdaterStateName;
-  readonly currentVersion: string;
-  readonly configUrl: string;
-  readonly lastCheckAt?: string;
-  readonly lastError?: string;
-  readonly lastCheck?: UpdaterLastCheck;
-}
-
-export interface UpdaterCheckResult {
-  readonly currentVersion: string;
-  readonly latestVersion: string;
-  readonly updateAvailable: boolean;
-  readonly notes?: string;
-}
-
-export interface UpdaterApplyStarted {
-  readonly jobId: string;
-}
-
-export interface UpdaterRollbackResult {
-  readonly ok: true;
-}
-
-export interface UpdaterUpdateAvailablePayload {
-  readonly version: string;
-  readonly notes?: string;
-}
-
-export interface UpdaterDownloadProgressPayload {
-  readonly receivedBytes: number;
-  readonly totalBytes?: number;
-}
-
-export interface UpdaterRestartingPayload {
-  readonly fromVersion: string;
-  readonly toVersion: string;
-}
-
-export interface UpdaterRolledBackPayload {
-  readonly reason: "download_failed" | "hash_mismatch" | "signature_invalid" | "installer_failed";
-}
-
-export interface UpdaterVerifyFailedPayload {
-  readonly reason: "hash_mismatch" | "signature_invalid";
-}
-
 export interface DiagVersionResult {
   readonly version: string;
 }
@@ -313,6 +249,12 @@ export interface DataExportResult {
   readonly recoverySeed: string;
   readonly recoverySeedGenerated: boolean;
   readonly itemsExported: number;
+}
+
+/** A backup the owner chose in the shell's native dialog: a token for it, and its file name. */
+export interface ImportPick {
+  readonly token: string;
+  readonly name: string;
 }
 
 export interface DataImportResult {
@@ -428,14 +370,6 @@ export interface ExtensionSummary {
 
 export interface ExtensionListResult {
   readonly extensions: ReadonlyArray<ExtensionSummary>;
-}
-
-export interface ExtensionInstallResult {
-  readonly id: string;
-  readonly version: string;
-  readonly installPath: string;
-  readonly manifestHash: string;
-  readonly entryHash: string;
 }
 
 export interface WorkflowSummary {

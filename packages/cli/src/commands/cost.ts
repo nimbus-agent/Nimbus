@@ -4,6 +4,8 @@ import { runStatusCall } from "../lib/status-call.ts";
 import { stripControlChars } from "../lib/strip-control-chars.ts";
 import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import { parseCostCarbonArgs, runCostCarbonWith } from "./cost-carbon.ts";
+import { parseCostCarbonImportArgs, runCostCarbonImportWith } from "./cost-carbon-import.ts";
 import { parseCostImportArgs, runCostImportWith } from "./cost-import-cli.ts";
 import { parseCostReportArgs, runCostReportWith } from "./cost-report-cli.ts";
 import {
@@ -42,7 +44,10 @@ export const COST_USAGE =
   "       nimbus cost why <product|service> [--period <N>d|week|month] [--json]\n" +
   "       nimbus cost rules check [--period <N>d|week|month] [--json]\n" +
   "       nimbus cost report [<name> [--channel slack|teams|gmail|outlook] [--json|--csv]]\n" +
-  "       nimbus cost report schedule <name> [--channel slack|teams|gmail|outlook] [--json]";
+  "       nimbus cost report schedule <name> [--channel slack|teams|gmail|outlook] [--json]\n" +
+  "       nimbus cost carbon [--since 7d|30d|90d] [--json]\n" +
+  "       nimbus cost carbon import <dir> [--basis location|market] [--dry-run] [--json]\n" +
+  "       nimbus cost carbon import --remove <importId> [--json]";
 
 export interface CostAnomaliesArgs {
   readonly json: boolean;
@@ -257,40 +262,46 @@ export function costRunner(args: readonly string[], sink: CostSink): CostRun | u
   return run === undefined ? undefined : declaringCli(run);
 }
 
+/** Parse `rest`; undefined (usage error) when the parser refuses, else the bound run. */
+function bindRun<A>(
+  rest: readonly string[],
+  parse: (r: string[]) => A | undefined,
+  run: (c: CostIpc, a: A, sink: CostSink) => Promise<number>,
+  sink: CostSink,
+): CostRun | undefined {
+  const parsed = parse(rest.slice());
+  return parsed === undefined ? undefined : (c) => run(c, parsed, sink);
+}
+
 function subcommandRunner(args: readonly string[], sink: CostSink): CostRun | undefined {
-  if (args[0] === "anomalies") {
-    const a = parseCostAnomaliesArgs(args.slice(1));
-    return a === undefined ? undefined : (c) => runCostAnomaliesWith(c, a, sink);
+  const rest = args.slice(1);
+  switch (args[0]) {
+    case "anomalies":
+      return bindRun(rest, parseCostAnomaliesArgs, runCostAnomaliesWith, sink);
+    case "products":
+    case "internal": {
+      const view = args[0];
+      return bindRun(rest, (r) => parseCostViewsArgs(view, r), runCostViewsWith, sink);
+    }
+    case "import":
+      return bindRun(rest, parseCostImportArgs, runCostImportWith, sink);
+    case "why":
+      return bindRun(rest, parseCostWhyArgs, runCostWhyWith, sink);
+    case "rules":
+      return bindRun(rest, parseCostRulesCheckArgs, runCostRulesCheckWith, sink);
+    case "report":
+      return args[1] === "schedule" && args.length > 2
+        ? bindRun(args.slice(2), parseCostReportScheduleArgs, runCostReportScheduleWith, sink)
+        : bindRun(rest, parseCostReportArgs, runCostReportWith, sink);
+    case "carbon":
+      return args[1] === "import"
+        ? bindRun(args.slice(2), parseCostCarbonImportArgs, runCostCarbonImportWith, sink)
+        : bindRun(rest, parseCostCarbonArgs, runCostCarbonWith, sink);
+    case "waste":
+      return bindRun(rest, parseCostWasteArgs, runCostWasteWith, sink);
+    default:
+      return undefined;
   }
-  if (args[0] === "products" || args[0] === "internal") {
-    const v = parseCostViewsArgs(args[0], args.slice(1));
-    return v === undefined ? undefined : (c) => runCostViewsWith(c, v, sink);
-  }
-  if (args[0] === "import") {
-    const i = parseCostImportArgs(args.slice(1));
-    return i === undefined ? undefined : (c) => runCostImportWith(c, i, sink);
-  }
-  if (args[0] === "why") {
-    const y = parseCostWhyArgs(args.slice(1));
-    return y === undefined ? undefined : (c) => runCostWhyWith(c, y, sink);
-  }
-  if (args[0] === "rules") {
-    const r = parseCostRulesCheckArgs(args.slice(1));
-    return r === undefined ? undefined : (c) => runCostRulesCheckWith(c, r, sink);
-  }
-  if (args[0] === "report" && args[1] === "schedule" && args.length > 2) {
-    const s = parseCostReportScheduleArgs(args.slice(2));
-    return s === undefined ? undefined : (c) => runCostReportScheduleWith(c, s, sink);
-  }
-  if (args[0] === "report") {
-    const p = parseCostReportArgs(args.slice(1));
-    return p === undefined ? undefined : (c) => runCostReportWith(c, p, sink);
-  }
-  if (args[0] === "waste") {
-    const w = parseCostWasteArgs(args.slice(1));
-    return w === undefined ? undefined : (c) => runCostWasteWith(c, w, sink);
-  }
-  return undefined;
 }
 
 export async function runCostCommand(args: string[]): Promise<void> {

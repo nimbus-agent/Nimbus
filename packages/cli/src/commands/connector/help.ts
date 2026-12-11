@@ -66,7 +66,24 @@ CircleCI: --token (personal API token) or env NIMBUS_CIRCLECI_API_TOKEN / CIRCLE
   );
   console.log(`Kubernetes: --kubeconfig <path> [--context <name>] or env NIMBUS_KUBECONFIG / KUBECONFIG (vault keys kubernetes.kubeconfig, optional kubernetes.context). Indexes cluster deployments.
 
-Most other token / API-key connectors (stripe, vercel, snowflake, elasticsearch, …) have no auth flow:
+Snowflake usage attribution: --account <account identifier> --user <name> --private-key-file <unencrypted RSA key>
+  (vault keys snowflake.account, snowflake.user, snowflake.private_key; the user needs the SNOWFLAKE.USAGE_VIEWER
+  database role and USAGE on the [cost.snowflake] warehouse). The MCP snowflake connector still needs its own
+  snowflake.oauth_token or snowflake.key_pair_jwt (nimbus vault set).
+
+Flexera One: --token <refresh_token> --org-id <id> [--region us|eu|au] (or env NIMBUS_FLEXERA_REFRESH_TOKEN; vault keys
+  flexera.refresh_token, flexera.org_id, flexera.region). A daily sync of the org's cost data, per provider, account
+  and service, in the org's currency. Re-running without --region sets it back to us.
+
+Cloud Carbon Footprint: --api-base <url> (or env NIMBUS_CCF_URL; vault key cloud_carbon_footprint.base_url). The
+  address of your self-hosted CCF API (https, or http only to this machine); a daily sync of its kgCO2e and kWh
+  estimates per provider, service and day, shown by nimbus cost carbon.
+
+Climatiq: --token <api_key> (or env NIMBUS_CLIMATIQ_API_KEY; vault key climatiq.api_key). Spend-based carbon
+  estimates for your own cost data, closed months only, one billed Climatiq call per (provider, service, currency)
+  group; [cost.climatiq] sets activity_id, region and max_items. Shown by nimbus cost carbon, never summed with CCF.
+
+Most other token / API-key connectors (stripe, vercel, elasticsearch, …) have no auth flow:
 store their settings with \`nimbus vault set <service>.<key>\`, which prompts for the value (each write asks for approval).
 \`nimbus connector auth <service>\` prints the exact keys for one of them.
 

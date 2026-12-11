@@ -927,15 +927,12 @@ describe("AD4 (acceptance A5): the proof names the door and the proposer in both
       labelSource: "declared",
     });
 
+    type EgressRow = { source_id: string; payload_summary: string; result_status: string };
     const egress = db
       .query(
         "SELECT source_id, payload_summary, result_status FROM egress_ledger WHERE method = 'github.pr.merge' AND source_id = ?",
       )
-      .all(`agent:${id}`) as {
-      source_id: string;
-      payload_summary: string;
-      result_status: string;
-    }[];
+      .all(`agent:${id}`) as EgressRow[];
     expect(egress).toHaveLength(1);
     expect(egress[0]?.result_status).toBe("authorized");
     expect(egress[0]?.payload_summary.startsWith('{"agent":{"label":"claude-code"')).toBe(true);
@@ -1019,9 +1016,9 @@ describe("AD4 (acceptance A5): the proof names the door and the proposer in both
 
   test("an mcp connection (and an undeclared one) is refused both methods", async () => {
     for (const client of [AGENT, UNDECLARED]) {
-      expect(await code(rpc(client, "audit.proveByProposer", {}))).toContain("declared cli or ui");
+      expect(await code(rpc(client, "audit.proveByProposer", {}))).toContain("cli, ui or editor");
       expect(await code(rpc(client, "audit.listByDoor", { door: "agent" }))).toContain(
-        "declared cli or ui",
+        "declared cli, ui or editor",
       );
     }
     expect((await prove(OWNER_UI)).labelsVerified).toBe(false);

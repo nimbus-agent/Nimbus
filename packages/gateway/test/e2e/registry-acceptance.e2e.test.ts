@@ -44,6 +44,7 @@ import {
 } from "../../src/extensions/registry/__fixtures__/build-test-registry.ts";
 import type { PlatformPaths } from "../../src/platform/paths.ts";
 import { createNimbusVault } from "../../src/vault/factory.ts";
+import { readAuditAsOwner } from "../helpers/owner-audit-read.ts";
 
 // --- TestIpcClient + until, as in extension-runtime.e2e.test.ts ---
 
@@ -453,10 +454,8 @@ describe("registry acceptance: add, search, install, approve, update, tamper", (
     });
     expect(result).toMatchObject({ applied: false, reason: "sha256_mismatch" });
     // The audit row names the same phase: the package hash, not some unrelated failure.
-    const audit = await client.call<Array<{ actionType: string; actionJson: string }>>(
-      "audit.list",
-      { limit: 50 },
-    );
+    type Row = { actionType: string; actionJson: string };
+    const audit = await readAuditAsOwner<Row>(paths.socketPath, 50);
     const failed = audit.find((a) => a.actionType === "extension.autoUpdate.failed");
     expect(JSON.parse(failed?.actionJson ?? "{}")).toMatchObject({
       id: EXTENSION_ID,

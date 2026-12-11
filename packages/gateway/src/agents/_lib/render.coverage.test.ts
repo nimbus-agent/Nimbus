@@ -226,8 +226,7 @@ describe("renderGlossary", () => {
     expect(md).toContain("### Sources");
     expect(md).toContain("- [Design doc](https://github.com/acme/a/pull/1) — github, 2023-11-14");
     expect(md).toContain("- standup thread — slack, 2023-11-15");
-    // A null definitionSource carries no provenance line.
-    expect(md).not.toContain("no LLM configured");
+    expect(md).not.toContain("no LLM configured"); // a null definitionSource: no provenance line
     expect(md).not.toContain("not derived from indexed sources");
   });
 
@@ -276,6 +275,7 @@ function ownershipBrief(over: Partial<OwnershipBrief>): OwnershipBrief {
     target: null,
     parentDirectory: null,
     service: null,
+    codeowners: null,
     coverage: {
       lastPassAt: T0,
       lastDurationMs: 10,
@@ -310,7 +310,7 @@ describe("renderOwnership", () => {
           ownersAboveFloor: 4,
           truncated: true,
         }),
-        service: { id: "checkout" },
+        service: { id: "checkout", owners: [] },
       }),
     );
     expect(md).toContain("(4 of 9 contributor(s) clear the share floor; showing top 2)");

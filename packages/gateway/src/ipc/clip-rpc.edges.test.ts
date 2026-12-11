@@ -4,6 +4,7 @@ import { API_SCOPES, LEGACY_SCOPES } from "../clips/api-scopes.ts";
 import { ingestClip } from "../clips/clip-ingest.ts";
 import { PairingWindowController } from "../clips/pairing-window.ts";
 import { LocalIndex } from "../index/local-index.ts";
+import { compareDesc } from "../testing/compare-desc.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { dispatchClipRpc } from "./clip-rpc.ts";
 
@@ -168,6 +169,31 @@ describe("clip.list — legacy rows whose nullable columns are empty", () => {
     // Each fallback is confined to its own field: the sibling read off the same row is untouched.
     expect(byId.get(ids[0])).toMatchObject({ title: "", clippedAt: 2000, url: "https://b.com/1" });
     expect(byId.get(ids[1])).toMatchObject({ title: "T1", clippedAt: 0, url: "https://b.com/2" });
+  });
+});
+
+describe("clip.list — order", () => {
+  test("clip.list without a tag orders clips tied on capturedAt by id DESC", async () => {
+    const db = indexDb();
+    const ids = ["https://c.com/1", "https://c.com/2", "https://c.com/3"].map(
+      (url, i) =>
+        ingestClip(db, {
+          url,
+          title: `T${i}`,
+          body: "two words",
+          mode: "article",
+          tags: [],
+          capturedAt: 5000,
+        }).id,
+    );
+    const want = ids.toSorted(compareDesc);
+    const read = async (params: Record<string, unknown>): Promise<string[]> => {
+      const out = await dispatchClipRpc("clip.list", params, deps({ db }).deps);
+      const clips = (out as { value: { clips: Array<{ id: string }> } }).value.clips;
+      return clips.map((c) => c.id);
+    };
+    expect(await read({})).toEqual(want);
+    expect(await read({ limit: 2 })).toEqual(want.slice(0, 2));
   });
 });
 

@@ -35,6 +35,7 @@ export async function runAuditList(
   limit: number,
   opts: { json?: boolean } = {},
 ): Promise<void> {
+  await declareCliClientKind(client);
   const rows = await client.call<AuditRow[]>("audit.list", { limit });
   if (opts.json === true) {
     // Raw `audit.list` rows, unwrapped. `actionJson` stays the string the chain stored — parsing it
@@ -355,6 +356,7 @@ export async function runAuditExport(
   outPath: string,
   writeFile: (p: string, data: string) => Promise<unknown>,
 ): Promise<void> {
+  await declareCliClientKind(client);
   const rows = await client.call<unknown[]>("audit.exportAll", {});
   await writeFile(outPath, JSON.stringify(rows, null, 2));
   console.log(`[ok] wrote ${String(rows.length)} audit rows to ${outPath}`);

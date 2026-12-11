@@ -50,6 +50,7 @@ export function newSessionId(
     | "changelog"
     | "standup"
     | "oncall"
+    | "excellence"
     | "ghost"
     | "glossary"
     | "conflicts"

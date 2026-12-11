@@ -220,6 +220,7 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
     const order = [
       "cap.actionEnabled",
       "CAPTURE_ROLE_BY_KIND[caller.kind]",
+      "requireCaptureDecider(caller)",
       'row.state !== "proposed"',
       "deps.now() >= expiresAt",
       // AD3a-2a: step 4 is named steps, each a function above `acceptAction` that reads the live
@@ -353,11 +354,22 @@ describe("I28 — MCP content enters only through the capture gate, in a fixed o
       stripComments(await read("packages/gateway/src/ipc/approvals-rpc.ts")),
     );
     const approve = src.slice(src.indexOf("async function approve("));
-    // requireApprover is the first call of every handler, before the gate is touched.
+    // A kind check is the first call of every handler, before the gate is touched: the reader
+    // check on list/get, the approver check on approve/decline (I63's read split).
     for (const m of ["approvals.list", "approvals.get", "approvals.approve", "approvals.decline"]) {
       expect(await read("packages/gateway/src/ipc/approvals-rpc.ts")).toContain(`"${m}"`);
     }
-    expect(src.match(/requireApprover\(c\.caller\);/g)).toHaveLength(4);
+    // Anchored to the handler key, so a swapped pair or a check moved into another handler fails.
+    // (`src` has its string literals blanked, so the handler keys are matched in the comment-stripped source.)
+    const keyed = stripComments(await read("packages/gateway/src/ipc/approvals-rpc.ts"));
+    const firstCallOf = (method: string): string | undefined =>
+      new RegExp(
+        `"${method.replace(".", "\\.")}": \\(\\w+, c\\) => \\{\\s*(\\w+)\\(c\\.caller\\);`,
+      ).exec(keyed)?.[1];
+    expect(firstCallOf("approvals.list")).toBe("requireApprovalReader");
+    expect(firstCallOf("approvals.get")).toBe("requireApprovalReader");
+    expect(firstCallOf("approvals.approve")).toBe("requireApprover");
+    expect(firstCallOf("approvals.decline")).toBe("requireApprover");
     // approve: the kind check (getCapture via requireActionRow) precedes acceptCapture, which
     // precedes the reply; the human-only option (buildActDeps wraps the consent itself) is asked
     // for before acceptCapture runs, and approvals-rpc.ts never wraps a consent on its own.

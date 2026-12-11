@@ -3,6 +3,7 @@ import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { LEGACY_SCOPES } from "./api-scopes.ts";
 import {
   addApiToken,
+  assertClipLabelAllowed,
   CLIP_TOKENS_VAULT_KEY,
   generateClipToken,
   listApiTokens,
@@ -136,6 +137,28 @@ describe("clip-token-store", () => {
     expect(await loadApiTokens(v)).toEqual({
       chrome: { token: "tok-1", scopes: ["clip", "agents"] },
     });
+  });
+
+  // The `ipc:` prefix is reserved for the IPC caller labels `items.fetch` writes into an egress
+  // row's `source_id` (`ipc:cli`, `ipc:ui`, ...). A clipper token minted under such a label would
+  // make an HTTP-initiated fetch indistinguishable from an IPC one in the ledger.
+  test("addApiToken refuses an ipc:-prefixed label and stores nothing", async () => {
+    const v = fakeVault();
+    await expect(addApiToken(v, "ipc:x", "tok-1", ["clip"])).rejects.toThrow(/ipc:/);
+    expect(await loadApiTokens(v)).toEqual({});
+  });
+
+  test("addApiToken still accepts an ordinary label such as browser", async () => {
+    const v = fakeVault();
+    await addApiToken(v, "browser", "tok-1", ["clip"]);
+    expect(await loadApiTokens(v)).toEqual({ browser: { token: "tok-1", scopes: ["clip"] } });
+  });
+
+  test("assertClipLabelAllowed throws only on the ipc: prefix", () => {
+    expect(() => assertClipLabelAllowed("ipc:cli")).toThrow(/ipc:/);
+    expect(() => assertClipLabelAllowed("ipc:")).toThrow(/ipc:/);
+    expect(() => assertClipLabelAllowed("browser")).not.toThrow();
+    expect(() => assertClipLabelAllowed("my-ipc:thing")).not.toThrow();
   });
 
   test("unknown scopes in a stored record are dropped, not carried", async () => {

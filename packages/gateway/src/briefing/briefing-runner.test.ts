@@ -19,6 +19,7 @@ const COUNTS: BriefingCounts = {
   ticketsDue: 0,
   unreadMail: 0,
   unreadChat: 0,
+  staleFlags: 0,
 };
 
 function fakeBrief(counts = COUNTS): BriefingBrief {

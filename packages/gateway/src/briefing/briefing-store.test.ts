@@ -13,6 +13,7 @@ const COUNTS: BriefingCounts = {
   ticketsDue: 4,
   unreadMail: 5,
   unreadChat: 6,
+  staleFlags: 0,
 };
 
 let db: Database;
@@ -154,6 +155,33 @@ describe("briefing runs", () => {
     db.run("UPDATE briefing_run SET counts_json = '{\"meetings\":1}' WHERE id = ?", [id]);
     expect(store.get(id)?.counts).toBeNull();
     db.run("UPDATE briefing_run SET counts_json = 'null' WHERE id = ?", [id]);
+    expect(store.get(id)?.counts).toBeNull();
+  });
+});
+
+describe("counts written before staleFlags existed", () => {
+  test("a stored row without staleFlags reads it as 0", () => {
+    const id = store.insertRun({ firedAt: 1, firedBy: "manual", status: "ok", headline: "a" });
+    const legacy =
+      '{"meetings":1,"onCallShifts":0,"incidents":2,"reviews":0,"ticketsDue":0,"unreadMail":0,"unreadChat":0}';
+    db.run("UPDATE briefing_run SET counts_json = ? WHERE id = ?", [legacy, id]);
+    expect(store.get(id)?.counts).toEqual({
+      meetings: 1,
+      onCallShifts: 0,
+      incidents: 2,
+      reviews: 0,
+      ticketsDue: 0,
+      unreadMail: 0,
+      unreadChat: 0,
+      staleFlags: 0,
+    });
+  });
+
+  test("a non-numeric staleFlags still rejects the row", () => {
+    const id = store.insertRun({ firedAt: 1, firedBy: "manual", status: "ok", headline: "a" });
+    const bad =
+      '{"meetings":1,"onCallShifts":0,"incidents":2,"reviews":0,"ticketsDue":0,"unreadMail":0,"unreadChat":0,"staleFlags":"x"}';
+    db.run("UPDATE briefing_run SET counts_json = ? WHERE id = ?", [bad, id]);
     expect(store.get(id)?.counts).toBeNull();
   });
 });

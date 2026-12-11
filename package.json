@@ -1,6 +1,6 @@
 {
   "name": "nimbus",
-  "version": "11.24.0",
+  "version": "12.7.0",
   "private": true,
   "repository": {
     "type": "git",
@@ -8,6 +8,7 @@
   },
   "overrides": {
     "sharp": "0.35.5",
+    "cross-spawn": "7.1.2",
     "protobufjs": "8.8.1",
     "qs": "6.17.1",
     "zod": "4.6.7",
@@ -23,7 +24,8 @@
     "fast-uri": "4.2.3",
     "nodemailer": "10.6.1",
     "@expressive-code/core": "0.44.4",
-    "@emnapi/runtime": "1.11.3"
+    "@emnapi/runtime": "1.11.3",
+    "css-what": "8.1.0"
   },
   "workspaces": [
     "packages/admin-console",
@@ -41,6 +43,7 @@
     "prepare": "bun run build:console && bun run build:workers",
     "build:debug": "bun scripts/build-debug.ts",
     "build:release": "bun scripts/build-release.ts",
+    "desktop:stage": "bun scripts/desktop/stage-desktop-sidecars.ts",
     "typecheck": "bun run --filter '*' --sequential typecheck && tsc -p scripts/tsconfig.json && tsc -p packages/github-actions/registry-action/tsconfig.json",
     "typecheck:no-docs": "bun run --filter '!@nimbus/docs' --sequential typecheck && tsc -p scripts/tsconfig.json && tsc -p packages/github-actions/registry-action/tsconfig.json",
     "typecheck:tests": "bun scripts/typecheck-tests/check.ts",

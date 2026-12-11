@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import { createHash } from "node:crypto";
-import { serviceFreshness } from "../agents/_lib/briefing-queries.ts";
+import { serviceFreshness } from "../agents/_lib/briefing-sources.ts";
 import type { IncidentBrief, IncidentDataBrief } from "../agents/_lib/incident-types.ts";
 import { synthesize } from "../agents/_lib/synthesize.ts";
 import { CREATED_KEY } from "../index/item-history.ts";

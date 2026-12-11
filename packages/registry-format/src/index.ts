@@ -30,6 +30,7 @@ export {
   MAX_UNPACKED_BYTES,
 } from "./caps.ts";
 export { codeUnitCompare } from "./code-unit-compare.ts";
+export { parseContractVersions } from "./contract-versions.ts";
 export { RegistryError, type RegistryErrorCode } from "./errors.ts";
 export {
   EVAL_BASELINE_FAILURES,

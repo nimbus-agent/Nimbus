@@ -88,6 +88,7 @@ describe("chat section through readUnreadChatThreads", () => {
       sections: ["chat"],
       selfPersonId: null,
       serviceConfigs: [],
+      staleAfterDays: 90,
       readUnreadChat: readUnreadChatThreads,
     });
     expect(brief.counts.unreadChat).toBe(1);

@@ -385,6 +385,12 @@ describe("section fallbacks", () => {
     expect(r.sectionFallback).toContain("snapshot_interval_minutes");
   });
 
+  test("an out-of-range [flags] stale_after_days is reported as a fallback", () => {
+    writeBase("[flags]\nstale_after_days = 0\n");
+    const r = explainConfig(initLayeredConfig(dir), "flags.stale_after_days", noEnv);
+    expect(r.sectionFallback).toContain("stale_after_days");
+  });
+
   test("an out-of-range [index] history_retention_days is reported as a fallback", () => {
     writeBase("[index]\nhistory_retention_days = 1\n");
     const r = explainConfig(initLayeredConfig(dir), "index.history_retention_days", noEnv);

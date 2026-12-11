@@ -111,10 +111,10 @@ describe("every sentence of a disclosure is anchored (F27)", () => {
   });
 
   test("the ownership disclosure anchors its substantive second sentence", () => {
-    // Sentence 2 carries the facts: no CODEOWNERS, no on-call rotation, reviewer data not
-    // factored in. Sentence 1 ("authorship-derived") was the only anchored half.
+    // Sentence 2 carries the facts: CODEOWNERS and on-call rotations not factored in, reviewer
+    // data not either. Sentence 1 ("authorship-derived") was the only anchored half.
     const d = negotiateOwnershipDisclosures(ownership()).accountability;
-    expect(d.anchors.some((a) => a.includes("CODEOWNERS"))).toBe(true);
+    expect(d.anchors).toContain("CODEOWNERS and on-call rotations are not factored");
   });
 
   test("changelog's preamble anchors are not satisfiable by a sibling disclosure's line", () => {

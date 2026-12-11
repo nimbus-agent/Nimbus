@@ -20,8 +20,11 @@ import {
 import { LocalIndex } from "../index/local-index.ts";
 import { openMemoryIndexDatabase } from "../testing/bun-test-support.ts";
 import { MockVault } from "../vault/mock.ts";
+import { proofKeyFileName } from "./proof/ipc-proof-crypto.ts";
+import { SECRET_IPC_METHODS } from "./proof/secret-ipc-methods.ts";
 import { createIpcServer } from "./server/index.ts";
 import type { CreateIpcServerOptions } from "./server/options.ts";
+import { proveConnection } from "./testing/prove-connection.test-helpers.ts";
 
 /**
  * PR 7 · C7: the gateway composition's continuity table reaches the three IPC paths that bind —
@@ -47,11 +50,16 @@ interface Frame {
   readonly error?: { code: number; message: string };
 }
 
-/** One connection: approves every `consent.request` and resolves with the response to `frame`. */
-function call(listenPath: string, frame: Frame): Promise<Frame> {
+/**
+ * One connection: approves every `consent.request` and resolves with the response to `frame`.
+ * A secret-carrying method (I62) is sent only after the connection proves the gateway with the
+ * key file at `keyPath`.
+ */
+function call(listenPath: string, frame: Frame, keyPath?: string): Promise<Frame> {
   return new Promise((done, fail) => {
     const sock = net.createConnection(listenPath);
     let buf = "";
+    const waiting = new Map<string | number, (f: Frame) => void>();
     const deadline = setTimeout(() => {
       sock.destroy();
       fail(new Error("TIMEOUT"));
@@ -59,7 +67,40 @@ function call(listenPath: string, frame: Frame): Promise<Frame> {
     const send = (f: Frame): void => {
       sock.write(`${JSON.stringify({ jsonrpc: "2.0", ...f })}\n`);
     };
-    sock.on("connect", () => send(frame));
+    const request = (f: Frame): Promise<Frame> =>
+      new Promise((resolve) => {
+        if (f.id !== undefined) waiting.set(f.id, resolve);
+        send(f);
+      });
+    let proofIds = 0;
+    const proofCall = async (method: string, params: unknown): Promise<unknown> => {
+      const r = await request({
+        id: `proof-${String(++proofIds)}`,
+        method,
+        params: params as Record<string, unknown>,
+      });
+      if (r.error !== undefined) throw new Error(r.error.message);
+      return r.result;
+    };
+    sock.on("connect", () => {
+      const needsProof = frame.method !== undefined && SECRET_IPC_METHODS.has(frame.method);
+      const ready =
+        needsProof && keyPath !== undefined
+          ? proveConnection(proofCall, keyPath)
+          : Promise.resolve();
+      ready
+        .then(() => request(frame))
+        .then((msg) => {
+          clearTimeout(deadline);
+          sock.destroy();
+          done(msg);
+        })
+        .catch((e: unknown) => {
+          clearTimeout(deadline);
+          sock.destroy();
+          fail(e);
+        });
+    });
     sock.on("data", (d) => {
       buf += d.toString();
       for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
@@ -71,10 +112,8 @@ function call(listenPath: string, frame: Frame): Promise<Frame> {
             method: "consent.respond",
             params: { requestId: msg.params?.["requestId"], approved: true },
           });
-        } else if (msg.id === frame.id) {
-          clearTimeout(deadline);
-          sock.destroy();
-          done(msg);
+        } else if (msg.id !== undefined) {
+          waiting.get(msg.id)?.(msg);
         }
       }
     });
@@ -87,6 +126,8 @@ function call(listenPath: string, frame: Frame): Promise<Frame> {
 
 interface Gateway {
   readonly listenPath: string;
+  /** The running server's proof key file (I62: secret-carrying calls prove first). */
+  readonly keyPath: string;
   readonly db: Database;
   readonly vault: MockVault;
   readonly root: string;
@@ -129,7 +170,8 @@ async function gateway(continuityTable: readonly ContinuityEntry[] | undefined):
   cleanups.push(() => rmSync(root, { recursive: true, force: true }));
   cleanups.push(() => db.close());
   cleanups.push(() => server.stop());
-  return { listenPath, db, vault, root, extensionsDir };
+  const keyPath = join(dataDir, proofKeyFileName(listenPath, process.platform));
+  return { listenPath, keyPath, db, vault, root, extensionsDir };
 }
 
 /** Installs a signed `id` declaring a `token` credential; its row carries the fixture root fp. */
@@ -201,11 +243,15 @@ describe("C7: the IPC paths bind through the composition's continuity table", ()
     expect(approved.error).toBeUndefined();
     expect(grantVaultKey(g.db, "com.nimbus.readwise")).toBe("readwise.token");
 
-    const set = await call(g.listenPath, {
-      id: "set",
-      method: "extension.credentialSet",
-      params: { id: "com.nimbus.readwise", name: "token", value: SECRET },
-    });
+    const set = await call(
+      g.listenPath,
+      {
+        id: "set",
+        method: "extension.credentialSet",
+        params: { id: "com.nimbus.readwise", name: "token", value: SECRET },
+      },
+      g.keyPath,
+    );
     expect(set.error).toBeUndefined();
     expect(await g.vault.get("readwise.token")).toBe(SECRET);
     expect(await g.vault.get("ext.ext_com_nimbus_readwise.token")).toBeNull();
@@ -256,11 +302,15 @@ describe("C7: the IPC paths bind through the composition's continuity table", ()
       credentials_json: '{"token":{"env":"FIXTURE_TOKEN","vaultKey":"fixturewise.token"}}',
     });
 
-    const set = await call(g.listenPath, {
-      id: "set",
-      method: "extension.credentialSet",
-      params: { id, name: "token", value: SECRET },
-    });
+    const set = await call(
+      g.listenPath,
+      {
+        id: "set",
+        method: "extension.credentialSet",
+        params: { id, name: "token", value: SECRET },
+      },
+      g.keyPath,
+    );
     expect(set.error).toBeUndefined();
     expect(await g.vault.get("fixturewise.token")).toBe(SECRET);
     const status = await call(g.listenPath, {
@@ -290,11 +340,15 @@ describe("C7: the IPC paths bind through the composition's continuity table", ()
       "another-root-fp",
       "com.nimbus.readwise",
     ]);
-    const set = await call(g.listenPath, {
-      id: "set",
-      method: "extension.credentialSet",
-      params: { id: "com.nimbus.readwise", name: "token", value: SECRET },
-    });
+    const set = await call(
+      g.listenPath,
+      {
+        id: "set",
+        method: "extension.credentialSet",
+        params: { id: "com.nimbus.readwise", name: "token", value: SECRET },
+      },
+      g.keyPath,
+    );
     expect(set.error?.code).toBe(-32602);
     expect(set.error?.message).toStartWith("ERR_EXTENSION_CREDENTIAL_BINDING_LAPSED:");
     expect(set.error?.message).toEndWith(

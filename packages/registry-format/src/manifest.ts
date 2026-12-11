@@ -5,12 +5,20 @@
  */
 import semver from "semver";
 import { codeUnitCompare } from "./code-unit-compare.ts";
-import { isExtensionBaselineEnvKey } from "./extension-env.ts";
+import { parseContractVersions } from "./contract-versions.ts";
+import {
+  asPlainObject,
+  parseCredentials,
+  rejectUnknownKeys,
+  SYNC_NAME_RE,
+} from "./manifest-credentials.ts";
 import { PACKAGE_MANIFEST_FILE } from "./package-set.ts";
 import {
   type SandboxPermissions,
   validateAndNormalizePermissions,
 } from "./permissions-validator.ts";
+
+export { isReservedEnv } from "./manifest-credentials.ts";
 
 /** The entry an extension runs when its manifest names none. */
 export const DEFAULT_EXTENSION_ENTRY = "dist/index.js";
@@ -89,6 +97,8 @@ export type ExtensionManifest = {
   kind?: ExtensionKind;
   /** Connectors that must be configured for this package to be useful — sorted, de-duplicated. */
   requires?: { readonly connectors: readonly string[] };
+  /** Contract versions the extension declares it speaks; absent when the manifest names none. */
+  contractVersions?: readonly string[];
 };
 
 /** A connector id as `requires.connectors` may name it. Well-formed but unknown ids still parse. */
@@ -235,42 +245,7 @@ function parseDependsOn(value: unknown): Readonly<Record<string, DependencySpec>
   return Object.keys(out).length === 0 ? undefined : out;
 }
 
-const SYNC_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
-const CREDENTIAL_ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
-/**
- * A credential env name is refused when it could change what the child RUNS rather than carry a
- * secret: the gateway's and the runtimes' own namespaces, the dynamic loaders' injection variables
- * (`LD_PRELOAD`, `DYLD_INSERT_LIBRARIES`, ...), Windows command resolution, and every baseline key
- * `extensionProcessEnv` copies, which a credential of that name would overwrite.
- */
-const RESERVED_ENV_PREFIXES = ["NIMBUS_", "BUN_", "NODE_", "LD_", "DYLD_"] as const;
-const RESERVED_ENV_NAMES: ReadonlySet<string> = new Set([
-  "PATH",
-  "HOME",
-  "USERPROFILE",
-  "TEMP",
-  "TMP",
-  "TMPDIR",
-  "SYSTEMROOT",
-  "COMSPEC",
-  "PATHEXT",
-]);
 const MIN_SYNC_INTERVAL_SECONDS = 60;
-
-function asPlainObject(value: unknown, what: string): Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`extension manifest ${what} must be an object`);
-  }
-  return value as Record<string, unknown>;
-}
-
-function rejectUnknownKeys(o: Record<string, unknown>, allowed: readonly string[], what: string) {
-  for (const k of Object.keys(o)) {
-    if (!allowed.includes(k)) {
-      throw new Error(`extension manifest ${what} has unknown key: ${k}`);
-    }
-  }
-}
 
 function parseSync(value: unknown): ExtensionSyncManifest | undefined {
   if (value === undefined) return undefined;
@@ -300,43 +275,6 @@ function parseSync(value: unknown): ExtensionSyncManifest | undefined {
     );
   }
   return { contract: "1", intervalSeconds: interval, itemTypes: [...(types as string[])] };
-}
-
-/** `true` when `env` may not name an extension credential (see the reserved lists above). */
-export function isReservedEnv(env: string): boolean {
-  return (
-    RESERVED_ENV_NAMES.has(env) ||
-    isExtensionBaselineEnvKey(env) ||
-    RESERVED_ENV_PREFIXES.some((p) => env.startsWith(p))
-  );
-}
-
-function parseCredentials(value: unknown): ExtensionCredentialDecls | undefined {
-  if (value === undefined) return undefined;
-  const o = asPlainObject(value, "credentials");
-  const out: Record<string, { readonly env: string }> = {};
-  const seenEnv = new Set<string>();
-  for (const [name, entry] of Object.entries(o)) {
-    if (!SYNC_NAME_RE.test(name)) {
-      throw new Error(
-        `extension manifest credentials name must match [a-z][a-z0-9_]{0,31}: ${name}`,
-      );
-    }
-    const e = asPlainObject(entry, `credentials.${name}`);
-    rejectUnknownKeys(e, ["env"], `credentials.${name}`);
-    const env = e["env"];
-    if (typeof env !== "string" || !CREDENTIAL_ENV_RE.test(env) || isReservedEnv(env)) {
-      throw new Error(
-        `extension manifest credentials.${name}.env must match [A-Z][A-Z0-9_]{0,63} and not be a reserved variable`,
-      );
-    }
-    if (seenEnv.has(env)) {
-      throw new Error(`extension manifest credentials has duplicate env var: ${env}`);
-    }
-    seenEnv.add(env);
-    out[name] = { env };
-  }
-  return out;
 }
 
 function parseKind(value: unknown): ExtensionKind {
@@ -395,7 +333,7 @@ function assertStarterPackShape(
   if (grantsAnyPermission(o["permissions"])) {
     throw new Error("extension manifest: a starter pack must not declare permissions");
   }
-  for (const key of ["sync", "credentials"] as const) {
+  for (const key of ["sync", "credentials", "contractVersions"] as const) {
     if (o[key] !== undefined) {
       throw new Error(`extension manifest: a starter pack must not declare ${key}`);
     }
@@ -451,18 +389,23 @@ function parseManifestObject(text: string): Record<string, unknown> {
 /** The optional manifest blocks that are present; an absent block leaves no key at all. */
 function parseOptionalBlocks(
   o: Record<string, unknown>,
-): Pick<ExtensionManifest, "changelog" | "dependsOn" | "sync" | "credentials" | "requires"> {
+): Pick<
+  ExtensionManifest,
+  "changelog" | "dependsOn" | "sync" | "credentials" | "requires" | "contractVersions"
+> {
   const changelog = parseChangelog(o["changelog"]);
   const dependsOn = parseDependsOn(o["dependsOn"]);
   const sync = parseSync(o["sync"]);
   const credentials = parseCredentials(o["credentials"]);
   const requires = parseRequires(o["requires"]);
+  const contractVersions = parseContractVersions(o["contractVersions"]);
   return {
     ...(changelog === undefined ? {} : { changelog }),
     ...(dependsOn === undefined ? {} : { dependsOn }),
     ...(sync === undefined ? {} : { sync }),
     ...(credentials === undefined ? {} : { credentials }),
     ...(requires === undefined ? {} : { requires }),
+    ...(contractVersions === undefined ? {} : { contractVersions }),
   };
 }
 

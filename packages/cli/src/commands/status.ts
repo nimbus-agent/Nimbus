@@ -1,6 +1,7 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 type ConnectorHealthRow = {
@@ -333,7 +334,7 @@ export async function runStatus(args: string[]): Promise<void> {
   const wantDrift = args.includes("--drift");
   const verbose = args.includes("--verbose");
 
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   try {
     try {
       await client.connect();

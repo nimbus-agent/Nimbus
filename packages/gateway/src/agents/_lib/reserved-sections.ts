@@ -69,6 +69,7 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
     changelog: [GAPS_HEADING],
     standup: [GAPS_HEADING],
     oncall: [GAPS_HEADING],
+    excellence: [GAPS_HEADING],
     briefing: [GAPS_HEADING, BRIEFING_FRESHNESS_HEADING],
     incident: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
     incident_data: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],

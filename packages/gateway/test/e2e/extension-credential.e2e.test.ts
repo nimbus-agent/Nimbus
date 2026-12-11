@@ -25,6 +25,8 @@ describe("extension credentials over a real socket", () => {
         expect(status.error?.code).toBe(-32602);
         expect(status.error?.message).toBe("Extension not found");
 
+        // A secret-carrying method (I62): the connection proves the gateway first.
+        await client.prove(gw.socketPath, gw.dataDir);
         const set = await client.raw("extension.credentialSet", {
           id: "e2e.not.installed",
           name: "token",

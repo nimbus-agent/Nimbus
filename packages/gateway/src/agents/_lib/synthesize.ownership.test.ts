@@ -21,6 +21,7 @@ const BRIEF: OwnershipBrief = {
   },
   parentDirectory: null,
   service: null,
+  codeowners: null,
   coverage: {
     lastPassAt: 1_800_000_000_000,
     lastDurationMs: 12,

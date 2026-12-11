@@ -294,3 +294,35 @@ export function functionBodyOf(text: string, signature: string): string {
 
 /** The assembly's source for pins: `asm.code("assemble/x.ts")` reads a module, `asm.body(text, sig)` slices one function. */
 export const asm = { code: platformCode, body: functionBodyOf };
+
+/** The exact body of `dispatchIncidentRpc`'s `read(...)` wrapper: the read kind check, then the handler (I63). */
+const INCIDENT_READ_WRAPPER =
+  "const read = (run: (raw: unknown) => unknown) => (raw: unknown) => {\n    requireOwnerReadKind(caller.kind);\n    return run(raw);\n  };";
+
+/**
+ * Which kind check a dispatcher entry `"<method>": …` runs FIRST (I63): `"read"` for `requireOwnerReadKind` (directly, or
+ * through the pinned `read(...)` wrapper), `"write"` for `requireOwnerKind`, `null` when the entry is missing or
+ * opens with neither. Only the first statement of the handler counts, so a check placed after other work is `null`.
+ */
+export function ownerGateOf(source: string, method: string): "read" | "write" | null {
+  const at = source.indexOf(`"${method}": `);
+  if (at < 0) return null;
+  const entry = source.slice(at + method.length + 4);
+  if (entry.startsWith("read(")) {
+    const flat = (t: string): string => t.replace(/\s+/g, " ");
+    return flat(source).includes(flat(INCIDENT_READ_WRAPPER)) ? "read" : null;
+  }
+  const first = /^(?:async )?\(raw\) => \{\s*(\S+)/.exec(entry)?.[1];
+  if (first === "requireOwnerReadKind(caller.kind);") return "read";
+  if (first === "requireOwnerKind(caller.kind);") return "write";
+  return null;
+}
+
+/** `ownerGateOf` for each of `methods`, every one prefixed with `prefix` (for example `"incident."`). */
+export function ownerGatesOf(
+  source: string,
+  prefix: string,
+  methods: readonly string[],
+): ("read" | "write" | null)[] {
+  return methods.map((m) => ownerGateOf(source, `${prefix}${m}`));
+}

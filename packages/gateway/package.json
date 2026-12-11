@@ -1,6 +1,6 @@
 {
   "name": "@nimbus/gateway",
-  "version": "0.1.0",
+  "version": "12.7.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -20,7 +20,7 @@
     "@mastra/mcp": "^2.10.0",
     "@nimbus-dev/connectors": "^0.23.4",
     "@nimbus-dev/registry-format": "workspace:*",
-    "@nimbus-dev/sdk": "^2.3.0",
+    "@nimbus-dev/sdk": "^3.0.0",
     "@noble/hashes": "^2.4.0",
     "@scure/bip39": "^2.4.0",
     "@sigstore/bundle": "5.0.1",
@@ -36,7 +36,7 @@
     "pino": "^10.4.0",
     "semver": "^7.8.6",
     "sqlite-vec": "^0.1.6",
-    "tar": "^7.5.23",
+    "tar": "^8.0.5",
     "tsdav": "^2.5.1",
     "tweetnacl": "^1.0.3",
     "zod": "^4.6.5"

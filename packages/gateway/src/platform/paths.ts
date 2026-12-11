@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { demoModeRequested, deriveDemoPaths } from "./demo-root.ts";
 import { processEnvGet } from "./env-access.ts";
 import { PlatformInitError } from "./errors.ts";
+import { defaultPosixSocketDir, effectiveUid, envNonEmpty } from "./socket-dir.ts";
 
 export interface PlatformPaths {
   configDir: string;
@@ -98,12 +99,13 @@ export function createDarwinPaths(): PlatformPaths {
   const demo = demoModeRequested(processEnvGet);
   const root = join(homedir(), "Library", "Application Support", "Nimbus");
   const configDir = configDirOverride() ?? root;
-  const tmp = processEnvGet("TMPDIR") ?? "/tmp";
+  // IPC secrets S5: with TMPDIR unset or empty, a private `/tmp/nimbus-<euid>` folder.
+  const socketDir = defaultPosixSocketDir("darwin", processEnvGet, effectiveUid(), tmpdir());
   const real: PlatformPaths = {
     configDir,
     dataDir: root,
     logDir: join(root, "logs"),
-    socketPath: socketPathOverride() ?? join(tmp, "nimbus-gateway.sock"),
+    socketPath: socketPathOverride() ?? join(socketDir, "nimbus-gateway.sock"),
     extensionsDir: join(root, "extensions"),
     tempDir: join(tmpdir(), "nimbus"),
     sandboxDir: join(homedir(), "Library", "Caches", "Nimbus", "sandbox"),
@@ -114,17 +116,19 @@ export function createDarwinPaths(): PlatformPaths {
 export function createLinuxPaths(): PlatformPaths {
   const demo = demoModeRequested(processEnvGet);
   const home = homedir();
-  const configRoot = processEnvGet("XDG_CONFIG_HOME") ?? join(home, ".config");
-  const dataRoot = processEnvGet("XDG_DATA_HOME") ?? join(home, ".local", "share");
-  const cacheRoot = processEnvGet("XDG_CACHE_HOME") ?? join(home, ".cache");
-  const runtimeDir = processEnvGet("XDG_RUNTIME_DIR") ?? tmpdir();
+  // An exported-but-empty variable reads as unset: honouring it gave a relative path (IPC secrets S5).
+  const configRoot = envNonEmpty(processEnvGet, "XDG_CONFIG_HOME") ?? join(home, ".config");
+  const dataRoot = envNonEmpty(processEnvGet, "XDG_DATA_HOME") ?? join(home, ".local", "share");
+  const cacheRoot = envNonEmpty(processEnvGet, "XDG_CACHE_HOME") ?? join(home, ".cache");
+  // With XDG_RUNTIME_DIR unset or empty, a private `<tmpdir>/nimbus-<euid>` folder (S5).
+  const socketDir = defaultPosixSocketDir("linux", processEnvGet, effectiveUid(), tmpdir());
   const configDir = configDirOverride() ?? join(configRoot, "nimbus");
   const dataDir = join(dataRoot, "nimbus");
   const real: PlatformPaths = {
     configDir,
     dataDir,
     logDir: join(dataDir, "logs"),
-    socketPath: socketPathOverride() ?? join(runtimeDir, "nimbus-gateway.sock"),
+    socketPath: socketPathOverride() ?? join(socketDir, "nimbus-gateway.sock"),
     extensionsDir: join(dataDir, "extensions"),
     tempDir: join(tmpdir(), "nimbus"),
     sandboxDir: join(cacheRoot, "nimbus", "sandbox"),

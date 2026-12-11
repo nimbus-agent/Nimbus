@@ -31,6 +31,9 @@ export const SENSITIVE_VALUE_PATTERNS: ReadonlyMap<string, RegExp> = new Map([
   ["bearer", /(?<![A-Za-z0-9])Bearer\s+[A-Za-z0-9_.\-+/]{16,}={0,2}(?![A-Za-z0-9_./+-])/g],
   ["jwt", /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+(?![A-Za-z0-9_-])/g],
   ["aws", /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Z0-9])/g],
+  // An Infracost API key (Phase 8 S5c; it reaches only the sandboxed child's env, so this is
+  // defense in depth).
+  ["infracost", /(?<![A-Za-z0-9])ico-[A-Za-z0-9]{20,}(?![A-Za-z0-9])/g],
 ]);
 
 export function redactSensitiveValueString(s: string): string {

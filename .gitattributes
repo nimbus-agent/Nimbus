@@ -69,3 +69,6 @@ LICENSE       text eol=lf
 *.zip         binary
 *.tar.gz      binary
 *.node        binary
+
+# Signed byte-for-byte by a throwaway updater key (Phase 9 slice 4a): never normalize.
+scripts/desktop/fixtures/updater-sig/artifact.bin binary

@@ -14,4 +14,4 @@ Contact: https://github.com/nimbus-agent/Nimbus/security/advisories/new
 Expires: 2027-07-01T00:00:00.000Z
 Preferred-Languages: en
 Canonical: https://nimbus-agent.dev/.well-known/security.txt
-Policy: https://github.com/nimbus-agent/nimbus-security/blob/main/SECURITY.md
+Policy: https://github.com/nimbus-agent/Nimbus/blob/main/docs/SECURITY.md

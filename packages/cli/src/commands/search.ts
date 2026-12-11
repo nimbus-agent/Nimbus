@@ -1,6 +1,7 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { gatewayStartCommand } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { parseSearchRankedResponse } from "../lib/search-ranked-response.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
@@ -117,7 +118,7 @@ export async function runSearch(args: string[]): Promise<void> {
       `Gateway is not running (start with: ${gatewayStartCommand(paths.demo === true)})`,
     );
   }
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   try {
     await client.connect();
     const params: Record<string, unknown> = {

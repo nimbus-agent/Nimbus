@@ -119,9 +119,9 @@ export function parseProveByProposerArgs(
   now: number,
 ): ProveByProposerArgs {
   const s: ProveScan = { json: false };
-  for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === "--by-proposer") continue;
-    i = takeProveToken(s, args, i, now);
+  let at = 0;
+  while (at < args.length) {
+    at = args[at] === "--by-proposer" ? at + 1 : takeProveToken(s, args, at, now) + 1;
   }
   if (s.proposer === "") throw usage("--proposer needs a non-empty label.");
   return { sinceMs: s.sinceMs, proposer: s.proposer, json: s.json };

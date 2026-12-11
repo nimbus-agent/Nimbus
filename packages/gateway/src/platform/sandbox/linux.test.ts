@@ -22,9 +22,9 @@ import {
   renderHostsFile,
   renderResolvConf,
   resolvConfTarget,
-  resolveHelperPath,
   rootDirFlags,
 } from "./linux-forwarder.ts";
+import { resolveHelperPath } from "./linux-helper-path.ts";
 import { type ForwardEntry, planForwardEntries } from "./net-forward-host.ts";
 import type { SandboxPolicy } from "./sandbox-policy.ts";
 

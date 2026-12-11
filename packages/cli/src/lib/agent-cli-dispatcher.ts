@@ -1,4 +1,4 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import type { IPCClient } from "../ipc-client/index.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 import {
   awaitAgentBrief,
@@ -11,6 +11,7 @@ import { disconnectQuietly } from "./disconnect-quietly.ts";
 import { gatewayNotRunningMessage } from "./gateway-not-running.ts";
 import { readGatewayState } from "./gateway-process.ts";
 import { registerInteractiveCliIpcHandlers } from "./interactive-ipc-handlers.ts";
+import { ProvingIpcClient } from "./ipc-proof/proving-ipc-client.ts";
 
 /** A brief as the gateway delivered it: the rendered Markdown plus the structured findings. */
 export type AgentBriefResult<B> = { brief: string; findings: B };
@@ -39,7 +40,7 @@ export async function agentBriefClientOrExit(): Promise<{ client: IPCClient; dem
     process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
     throw new CliExit(1);
   }
-  return { client: new IPCClient(state.socketPath), demo: paths.demo === true };
+  return { client: new ProvingIpcClient(state.socketPath), demo: paths.demo === true };
 }
 
 /**

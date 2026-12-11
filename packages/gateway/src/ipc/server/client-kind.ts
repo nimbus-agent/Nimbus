@@ -6,11 +6,23 @@
  * This is an honesty-of-record mechanism, not an authorization one: every client on this socket is
  * a local process the owner started, and anyone who can open the socket can already call anything.
  *
+ * `editor` is the VS Code extension: a declared kind served the owner's reads, never their writes
+ * or approvals (I63).
+ *
  * `http` is on the union but is NOT a socket kind at all: it is constructed by the HTTP route
  * handler for a caller whose bearer token it just verified. It is on this union because the egress
  * ledger records the transport, and one union keeps that record total.
  */
-export type ClientKind = "cli" | "mcp" | "ui" | "http" | "chatops" | "fleet" | "push" | "unknown";
+export type ClientKind =
+  | "cli"
+  | "mcp"
+  | "ui"
+  | "editor"
+  | "http"
+  | "chatops"
+  | "fleet"
+  | "push"
+  | "unknown";
 
 /**
  * The kinds a client may DECLARE at connect time.
@@ -28,7 +40,7 @@ export type ClientKind = "cli" | "mcp" | "ui" | "http" | "chatops" | "fleet" | "
  *
  * `push` is likewise DERIVED (set only by `oncall-push/push-runner.ts`) and absent from RECOGNISED.
  */
-const RECOGNISED: ReadonlySet<string> = new Set(["cli", "mcp", "ui"]);
+const RECOGNISED: ReadonlySet<string> = new Set(["cli", "mcp", "ui", "editor"]);
 
 export class ClientKindStore {
   private readonly kinds = new Map<string, ClientKind>();

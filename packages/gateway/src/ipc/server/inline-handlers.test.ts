@@ -21,7 +21,6 @@ import {
   dispatchAgentInvoke,
   dispatchEngineAskStream,
   dispatchWorkflowRunRpc,
-  rpcAuditList,
   rpcConsentRespond,
   rpcGatewayPing,
   rpcIndexSearchRanked,
@@ -155,27 +154,6 @@ describe("rpcGatewayPing", () => {
     const ctx = makeCtx();
     const r = rpcGatewayPing(ctx, null) as Record<string, unknown>;
     expect(r["drift"]).toBeUndefined();
-  });
-});
-
-describe("rpcAuditList", () => {
-  test("returns [] when localIndex is undefined", () => {
-    const ctx = makeCtx();
-    expect(rpcAuditList(ctx, {})).toEqual([]);
-  });
-
-  test("delegates to localIndex.listAudit with default limit when no params", () => {
-    const ctx = makeCtx({ localIndex: makeIndex() });
-    const r = rpcAuditList(ctx, undefined);
-    expect(Array.isArray(r)).toBe(true);
-  });
-
-  test("limit is clamped to [1, 1000] and floored", () => {
-    const ctx = makeCtx({ localIndex: makeIndex() });
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 0 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 9999 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: 5.9 }))).toBe(true);
-    expect(Array.isArray(rpcAuditList(ctx, { limit: "many" }))).toBe(true);
   });
 });
 
@@ -1033,8 +1011,8 @@ describe("rpcConsentRespond — the accepted answer", () => {
 const EXPECTED_OFFER: Record<ClientKind, boolean> = {
   cli: true,
   ui: true,
-  // The plain CLI never declares a kind, so it arrives as `unknown`.
-  unknown: true,
+  editor: true,
+  unknown: true, // the plain CLI never declares a kind
   mcp: false,
   http: false,
   chatops: false,
@@ -1111,13 +1089,13 @@ describe("offerUserMcpTools crosses both agent entry points from the session's k
 
 // ---------------------------------------------------------------------------
 // The model's connector-write door (Phase 9.7): offered ONLY to `cli` and `ui` — stricter than
-// user-MCP, `unknown` is false (the CLI's ask/repl declare `cli`; the desktop bridge declares `ui`).
-// The kind is self-reported, not an authorization; the owner's HITL prompt guards every call.
+// user-MCP, `unknown` is false. The kind is self-reported; the owner's HITL prompt guards every call.
 // ---------------------------------------------------------------------------
 
 const EXPECTED_WRITE_OFFER: Record<ClientKind, boolean> = {
   cli: true,
   ui: true,
+  editor: false,
   unknown: false,
   mcp: false,
   http: false,

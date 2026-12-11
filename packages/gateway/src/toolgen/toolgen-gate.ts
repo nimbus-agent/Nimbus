@@ -345,6 +345,36 @@ function revokeFailureField(revokeFailed: boolean): { readonly credentialRevokeF
   return revokeFailed ? { credentialRevokeFailed: true } : {};
 }
 
+/** The audit row + outcome for the outer `catch` of {@link createGeneratedTool}, after the revoke. */
+function auditFailedCreate(
+  deps: ToolgenGateDeps,
+  state: { readonly toolId: string; readonly approved: boolean; readonly revokeFailed: boolean },
+  err: unknown,
+): ToolgenOutcome {
+  const { toolId, approved, revokeFailed } = state;
+  const code = err instanceof ToolgenError ? err.code : "ERR_TOOLGEN_INTERNAL";
+  // Only a `ToolgenError` that carried one (today `ERR_TOOLGEN_DRAFT_INVALID`); diagnostic, never part
+  // of the approved artifact, and omitted from the outcome rather than sent as `undefined`.
+  const locality = err instanceof ToolgenError ? err.locality : undefined;
+  // An owner-approved attempt that then failed is recorded as APPROVED, because it was (the owner saw
+  // the verbatim body and a process may already have spawned); only a pre-consent failure may claim
+  // the owner never saw it (mirrors `exec-gate.ts`'s `approvedAt` sentinel).
+  const [hitl, outcome] = approved
+    ? (["approved", "failed_after_approval"] as const)
+    : (["rejected", "refused_before_consent"] as const);
+  audit(deps, hitl, outcome, {
+    // See the denial arm: present ONLY when a bound credential failed to revoke, so an
+    // operator can find the toolId and remove the key by hand.
+    ...revokeFailureField(revokeFailed),
+    toolId,
+    code,
+    message: (err as Error).message,
+  });
+  return locality === undefined
+    ? { status: "refused", code }
+    : { status: "refused", code, locality };
+}
+
 /**
  * The ONE path from a model-authored body to a registered, callable tool (invariant I39).
  *
@@ -508,38 +538,6 @@ export async function createGeneratedTool(
     // reason as the denial path above: this IS the outer catch, so an unguarded revoke failure here
     // would escape `createGeneratedTool` outright and neither `audit()` call below would ever run.
     const revokeFailed = await revokeIfBound(deps, toolId, cleanup);
-    const code = err instanceof ToolgenError ? err.code : "ERR_TOOLGEN_INTERNAL";
-    // Present only when the caught error is a `ToolgenError` that actually carried one (today,
-    // only `ERR_TOOLGEN_DRAFT_INVALID` does) -- diagnostic about which route FAILED, never part of
-    // the artifact the owner approves. Omitted from the outcome entirely rather than sent as
-    // `undefined`, matching every other optional field on `ToolgenOutcome`.
-    const locality = err instanceof ToolgenError ? err.locality : undefined;
-    // An owner-approved attempt that then failed is recorded as APPROVED, because it was: the owner
-    // saw and consented to the verbatim body, and a process may already have spawned. Only a
-    // pre-consent failure may claim the owner never saw it -- conflating the two would let an
-    // auditor filtering `hitl_status='approved'` on `tool.generate` miss a run the owner actually
-    // approved (mirrors `exec-gate.ts`'s `approvedAt` sentinel and its identical reasoning).
-    if (approved) {
-      audit(deps, "approved", "failed_after_approval", {
-        // See the denial arm: present ONLY when a bound credential failed to revoke, so an
-        // operator can find the toolId and remove the key by hand.
-        ...revokeFailureField(revokeFailed),
-        toolId,
-        code,
-        message: (err as Error).message,
-      });
-    } else {
-      audit(deps, "rejected", "refused_before_consent", {
-        // See the denial arm: present ONLY when a bound credential failed to revoke, so an
-        // operator can find the toolId and remove the key by hand.
-        ...revokeFailureField(revokeFailed),
-        toolId,
-        code,
-        message: (err as Error).message,
-      });
-    }
-    return locality === undefined
-      ? { status: "refused", code }
-      : { status: "refused", code, locality };
+    return auditFailedCreate(deps, { toolId, approved, revokeFailed }, err);
   }
 }

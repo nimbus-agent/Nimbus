@@ -97,26 +97,29 @@ async function request(
 }
 
 /**
- * The URL of the next page named by a body, or null when there is none; `bad` when the link is not usable: not a
- * string, not on the configured origin, or the page it names was already requested (a link that does not advance
- * would read the same page again and count its rows twice).
+ * The URL of the next page named by a body (null when there is none), or the outcome when the link is not usable:
+ * not a string, not on the configured origin, or the page it names was already requested (a link that does not
+ * advance would read the same page again and count its rows twice).
  */
 function nextLink(
   c: BitbucketConn,
+  workspace: string,
   body: Record<string, unknown>,
   requested: ReadonlySet<string>,
-): string | null | "bad" | "foreign" {
+): { kind: "next"; url: string | null } | Exclude<CostMonthOutcome, { kind: "ok" }> {
   const next = body["next"];
-  if (next === undefined || next === null) return null;
-  if (typeof next !== "string" || next === "") return "bad";
+  if (next === undefined || next === null) return { kind: "next", url: null };
+  if (typeof next !== "string" || next === "") return { kind: "retry" };
   let u: URL;
   try {
     u = new URL(next);
   } catch {
-    return "bad";
+    return { kind: "retry" };
   }
-  if (u.origin !== new URL(c.apiRoot).origin) return "foreign";
-  return requested.has(u.toString()) ? "bad" : u.toString();
+  if (u.origin !== new URL(c.apiRoot).origin) {
+    return { kind: "gap", reason: BITBUCKET_COST_GAPS.redirect(workspace) };
+  }
+  return requested.has(u.toString()) ? { kind: "retry" } : { kind: "next", url: u.toString() };
 }
 
 /** Follows `next` links from `first`, handing each page's `values` to `take`, up to `maxPages` pages. */
@@ -138,17 +141,15 @@ async function pages(
   for (let page = 0; page < maxPages && url !== null; page++) {
     requested.add(new URL(url).toString());
     const r = await request(c, url, workspace);
-    if (r.kind === "not_found" || r.kind === "denied") return r;
     if (r.kind !== "body") return r;
     const body = r.body;
     if (!isRecord(body) || !Array.isArray(body["values"])) return { kind: "retry" };
     const verdict = take(body["values"] as unknown[]);
     if (verdict === "bad") return { kind: "retry" };
     if (verdict === "stop") return { kind: "done" };
-    const next = nextLink(c, body, requested);
-    if (next === "bad") return { kind: "retry" };
-    if (next === "foreign") return { kind: "gap", reason: BITBUCKET_COST_GAPS.redirect(workspace) };
-    url = next;
+    const next = nextLink(c, workspace, body, requested);
+    if (next.kind !== "next") return next;
+    url = next.url;
   }
   return url === null ? { kind: "done" } : { kind: "capped" };
 }
@@ -193,6 +194,29 @@ const createdDay = (p: unknown): string | null => {
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 };
 
+interface PipelineScan {
+  oldestDay: string | null;
+  readonly pipelines: unknown[];
+  readonly seen: Set<string>;
+}
+
+/** Take one page of pipelines (each uuid once) into `state`; "stop" once the listing reached `sinceDay`. */
+function takePipelines(state: PipelineScan, values: unknown[], sinceDay: string): "more" | "stop" {
+  for (const p of values) {
+    const id = isRecord(p) && typeof p["uuid"] === "string" ? p["uuid"] : null;
+    if (id !== null) {
+      if (state.seen.has(id)) continue;
+      state.seen.add(id);
+    }
+    state.pipelines.push(p);
+  }
+  const oldest = createdDay(values.at(-1));
+  if (oldest !== null && (state.oldestDay === null || oldest < state.oldestDay)) {
+    state.oldestDay = oldest;
+  }
+  return values.length === 0 || (oldest !== null && oldest < sinceDay) ? "stop" : "more";
+}
+
 /**
  * A repository's pipelines, newest first, down to those created before `sinceDay` (a few days before the earliest
  * month, so a pipeline started before midnight and finished inside the month is kept), each uuid once; or what to
@@ -218,9 +242,7 @@ export async function bitbucketRepoPipelines(
   | { kind: "unavailable" }
   | Exclude<CostMonthOutcome, { kind: "ok" }>
 > {
-  let oldestDay: string | null = null;
-  const pipelines: unknown[] = [];
-  const seen = new Set<string>();
+  const state: PipelineScan = { oldestDay: null, pipelines: [], seen: new Set<string>() };
   const slash = repo.fullName.indexOf("/");
   const slug = slash < 0 ? repo.fullName : repo.fullName.slice(slash + 1);
   const first = `${c.apiRoot}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}/pipelines?sort=-created_on&pagelen=100`;
@@ -229,20 +251,9 @@ export async function bitbucketRepoPipelines(
     workspace,
     first,
     c.maxPipelinePages ?? BITBUCKET_MAX_PIPELINE_PAGES,
-    (values) => {
-      for (const p of values) {
-        const id = isRecord(p) && typeof p["uuid"] === "string" ? p["uuid"] : null;
-        if (id !== null) {
-          if (seen.has(id)) continue;
-          seen.add(id);
-        }
-        pipelines.push(p);
-      }
-      const oldest = createdDay(values[values.length - 1]);
-      if (oldest !== null && (oldestDay === null || oldest < oldestDay)) oldestDay = oldest;
-      return values.length === 0 || (oldest !== null && oldest < sinceDay) ? "stop" : "more";
-    },
+    (values) => takePipelines(state, values, sinceDay),
   );
+  const { oldestDay, pipelines } = state;
   if (r.kind === "done") {
     return { kind: "pipelines", pipelines, complete: true, oldestDay, gap: null };
   }

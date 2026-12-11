@@ -1,0 +1,1 @@
+It is **experimental**: the installers are not yet signed by Apple or Microsoft, so your OS warns before the first launch. How to get past the warning on each OS: <https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>.

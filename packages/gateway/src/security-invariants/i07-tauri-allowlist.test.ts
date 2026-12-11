@@ -33,9 +33,75 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect(rust).not.toContain("toolgen.");
   });
 
-  test("allowlist_exact_size assertion is 141", async () => {
+  // Regression guard (green on day one by design): `items.resolve` reads index membership and
+  // `items.fetch` makes a credentialed outbound call; neither is a renderer verb. By NAME, because
+  // the count cannot protect a one-for-one swap.
+  // `items.reviews` too: the owner's review threads are an editor read (I63), not a renderer one. Every quoted
+  // entry of the array body is checked, with no line anchors, so an inline `"a", "items.reviews",` fails too.
+  test("items.resolve, items.fetch and items.reviews are not renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    const head = "pub const ALLOWED_METHODS: &[&str] = &[";
+    const start = rust.indexOf(head);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = rust.slice(start + head.length, rust.indexOf("];", start));
+    const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(entries).toHaveLength(136);
+    for (const m of ["items.resolve", "items.fetch", "items.reviews"]) {
+      expect(entries).not.toContain(m);
+    }
+  });
+
+  // Regression guard (green on day one by design): the owner's consent history is an editor read (I63), and the
+  // desktop's audit panel needs nothing new. By NAME, parsed as the items.* test above, with the count unchanged.
+  test("audit.consentHistory is not renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    const head = "pub const ALLOWED_METHODS: &[&str] = &[";
+    const start = rust.indexOf(head);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = rust.slice(start + head.length, rust.indexOf("];", start));
+    const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(entries).toHaveLength(136);
+    expect(entries).not.toContain("audit.consentHistory");
+    // Session titles and pins (Phase 8.5) are editor and CLI labels; the desktop reaches no session.* method.
+    expect(entries).not.toContain("session.setTitle");
+    expect(entries).not.toContain("session.setPinned");
+  });
+
+  // Phase 9 slice 4a: 141 - 4 = 137. The desktop app updates itself through its own commands, and a desktop
+  // gateway defers every update to the app, so the renderer reaches no gateway updater method. By NAME.
+  test("no updater.* method is renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    const head = "pub const ALLOWED_METHODS: &[&str] = &[";
+    const start = rust.indexOf(head);
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = rust.slice(start + head.length, rust.indexOf("];", start));
+    const entries = [...body.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+    expect(entries.filter((m) => m?.startsWith("updater."))).toEqual([]);
+  });
+
+  // Phase 9 slice 5a (B1 S4-F6): 137 - 1 = 136. `data.import` left: the shell's `data_import_run` imports
+  // only a file the owner chose in the native dialog, so a renderer-supplied `bundlePath` never reaches
+  // the gateway. By NAME, and off the no-timeout list too.
+  test("data.import is not renderer-callable", async () => {
+    const source = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
+    const rust = stripComments(source.replaceAll("\r\n", "\n"));
+    for (const head of [
+      "pub const ALLOWED_METHODS: &[&str] = &[",
+      "pub const NO_TIMEOUT_METHODS: &[&str] = &[",
+    ]) {
+      const start = rust.indexOf(head);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const body = rust.slice(start + head.length, rust.indexOf("];", start));
+      expect([...body.matchAll(/"([^"]*)"/g)].map((m) => m[1])).not.toContain("data.import");
+    }
+  });
+
+  test("allowlist_exact_size assertion is 136", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
-    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*141\s*\)/);
+    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*136\s*\)/);
   });
 
   // Role packs Project 4: 111 + 7 - 2 = 116; Project 5 (onboarding): + pack.install, decisions.status
@@ -55,8 +121,10 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     expect([...list.matchAll(/"(decisions\.[A-Za-z]+)"/g)].map((m) => m[1])).toEqual([
       "decisions.status",
     ]);
-    // pack.install resolves only once the owner answers, so the bridge must not time it out.
-    expect(rust).toMatch(/assert_eq!\s*\(\s*NO_TIMEOUT_METHODS\.len\(\),\s*8\s*\)/);
+    // pack.install resolves only once the owner answers, so the bridge must not time it out. 7 since
+    // Phase 9 slice 4a removed updater.applyUpdate (the renderer reaches no updater.* method), 6 since
+    // slice 5a removed data.import.
+    expect(rust).toMatch(/assert_eq!\s*\(\s*NO_TIMEOUT_METHODS\.len\(\),\s*6\s*\)/);
     expect(rust).toContain('assert!(is_no_timeout_method("pack.install"));');
     for (const m of ["catalog.list", "agents.oncall", "agents.standup", "agents.changelog"]) {
       expect(list).toContain(`"${m}"`);

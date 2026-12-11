@@ -1,7 +1,17 @@
-import { IPCClient } from "../ipc-client/index.ts";
+import { declareCliClientKind } from "../lib/declare-client-kind.ts";
 import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
+import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+
+const USAGE =
+  "Usage: nimbus session list | clear [sessionId] | recall <sessionId> <query> | title <sessionId> [title…] | pin <sessionId> | unpin <sessionId>";
+
+function requireSessionId(args: string[], usage: string): string {
+  const sessionId = args[1]?.trim() ?? "";
+  if (sessionId === "") throw new Error(`Usage: ${usage}`);
+  return sessionId;
+}
 
 export async function runSession(args: string[]): Promise<void> {
   const sub = args[0]?.trim() ?? "";
@@ -11,7 +21,7 @@ export async function runSession(args: string[]): Promise<void> {
     throw new Error(gatewayNotRunningMessage(paths.demo === true));
   }
 
-  const client = new IPCClient(state.socketPath);
+  const client = new ProvingIpcClient(state.socketPath);
   await client.connect();
 
   try {
@@ -39,9 +49,26 @@ export async function runSession(args: string[]): Promise<void> {
       console.log(JSON.stringify(out, undefined, 2));
       return;
     }
-    throw new Error(
-      "Usage: nimbus session list | nimbus session clear [sessionId] | nimbus session recall <sessionId> <query>",
-    );
+    if (sub === "title") {
+      const sessionId = requireSessionId(args, "nimbus session title <sessionId> [title…]");
+      const title = args.slice(2).join(" ").trim();
+      // The labels are served only to a declared owner kind (I63), so declare first.
+      await declareCliClientKind(client);
+      const out = await client.call("session.setTitle", {
+        sessionId,
+        title: title === "" ? null : title,
+      });
+      console.log(JSON.stringify(out, undefined, 2));
+      return;
+    }
+    if (sub === "pin" || sub === "unpin") {
+      const sessionId = requireSessionId(args, `nimbus session ${sub} <sessionId>`);
+      await declareCliClientKind(client);
+      const out = await client.call("session.setPinned", { sessionId, pinned: sub === "pin" });
+      console.log(JSON.stringify(out, undefined, 2));
+      return;
+    }
+    throw new Error(USAGE);
   } finally {
     await client.disconnect();
   }

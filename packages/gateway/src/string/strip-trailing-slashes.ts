@@ -5,3 +5,22 @@ export function stripTrailingSlashes(input: string): string {
   }
   return s;
 }
+
+const SLASH = 47;
+
+/**
+ * `input` without its trailing `/` run. A scan from the end, not `/\/+$/`: that expression retries from every
+ * slash of a long run in the middle of the string, which is quadratic.
+ */
+export function dropTrailingSlashes(input: string): string {
+  let end = input.length;
+  while (end > 0 && input.codePointAt(end - 1) === SLASH) end--;
+  return input.slice(0, end);
+}
+
+/** `input` without its leading and trailing `/` runs (the linear form of `/^\/+|\/+$/g`). */
+export function dropEdgeSlashes(input: string): string {
+  let start = 0;
+  while (start < input.length && input.codePointAt(start) === SLASH) start++;
+  return dropTrailingSlashes(input.slice(start));
+}

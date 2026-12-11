@@ -15,11 +15,10 @@ import {
   createForwarderDir,
   ForwarderSocketPathError,
   forwarderPathRefusal,
-  helperOverrideRefusal,
   openForwarderSession,
-  resolveHelperPath,
   runForwarderStartProbe,
 } from "./linux-forwarder.ts";
+import { helperOverrideRefusal, resolveHelperPath } from "./linux-helper-path.ts";
 import { type ForwardEntry, planForwardEntries } from "./net-forward-host.ts";
 import { declaresNetwork, type SandboxPolicy } from "./sandbox-policy.ts";
 
@@ -333,6 +332,25 @@ describe("the forwarder's small rules", () => {
         context,
       ),
     ).not.toBeNull();
+  });
+
+  test("the private socket folder (S5) and what is inside it are refused; a /tmp grant above it is kept", () => {
+    const at = (env: Record<string, string>, path: string): string | null =>
+      forwarderPathRefusal(policyWith({ filesystem: { read: [path], write: [] } }), {
+        env,
+        home: "/home/o",
+        uid: 1000,
+        realpath: (p: string): string => p,
+      });
+    expect(at({}, "/tmp/nimbus-1000")).not.toBeNull();
+    expect(at({}, "/tmp/nimbus-1000/inner")).not.toBeNull();
+    expect(at({ TMPDIR: "/t" }, "/t/nimbus-1000")).not.toBeNull();
+    expect(at({ TMPDIR: "", TMP: "/u/" }, "/u/nimbus-1000")).not.toBeNull();
+    expect(at({ XDG_RUNTIME_DIR: "/run/user/1000" }, "/tmp/nimbus-1000")).not.toBeNull();
+    expect(at({}, "/tmp/nimbus-1000-other")).toBeNull();
+    // A grant ABOVE the folder stays the owner's (I50 bound 1): only the folder and below refuse.
+    expect(at({}, "/tmp")).toBeNull();
+    expect(at({ XDG_RUNTIME_DIR: "/run/user/1000" }, "/tmp")).toBeNull();
   });
 
   test("$HOME and the runtime directory are compared by where they really are", () => {

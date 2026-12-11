@@ -13,6 +13,7 @@ import {
   resolveExternalAgentMethod,
 } from "./agents-rpc.ts";
 import type { ClientKind } from "./server/client-kind.ts";
+import { notifyCalls } from "./testing/notify-calls.test-helpers.ts";
 
 function makeCtx(db: Database, extras?: { runner?: SynthesisRunner; configDir?: string }) {
   return {
@@ -64,8 +65,7 @@ async function waitForNotify(
   eventName: string,
   timeoutMs = 5_000,
 ): Promise<boolean> {
-  // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
-  const calls = (notify as ReturnType<typeof mock>).mock.calls;
+  const calls = notifyCalls(notify);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (calls.some((c) => c[0] === eventName)) return true;
@@ -84,8 +84,7 @@ async function waitForNotifyParams(
   eventName: string,
   timeoutMs = 5_000,
 ): Promise<Record<string, unknown> | undefined> {
-  // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
-  const calls = (notify as ReturnType<typeof mock>).mock.calls;
+  const calls = notifyCalls(notify);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const found = calls.find((c) => c[0] === eventName);
@@ -268,11 +267,11 @@ describe("dispatchAgentsRpc — agents.catchup", () => {
     await dispatchAgentsRpc("agents.catchup", {}, ctx);
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
-      const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+      const calls = notifyCalls(ctx.notify);
       if (calls.some((c) => c[0] === "catchup.briefReady")) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+    const calls = notifyCalls(ctx.notify);
     const briefReady = calls.find((c) => c[0] === "catchup.briefReady");
     expect(briefReady).toBeDefined();
   });
@@ -747,11 +746,11 @@ describe("dispatchAgentsRpc — agents.catchup configDir + mePersonId arms", () 
     // Confirm the brief was emitted (agent ran with mePersonIdOverride)
     const deadline = Date.now() + 5_000;
     while (Date.now() < deadline) {
-      const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+      const calls = notifyCalls(ctx.notify);
       if (calls.some((c) => c[0] === "catchup.briefReady")) break;
       await new Promise((r) => setTimeout(r, 25));
     }
-    const calls = (ctx.notify as ReturnType<typeof mock>).mock.calls; // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
+    const calls = notifyCalls(ctx.notify);
     expect(calls.some((c) => c[0] === "catchup.briefReady")).toBe(true);
   });
 
@@ -1031,8 +1030,8 @@ describe("dispatchAgentsRpc — agents.negotiate", () => {
 });
 
 describe("the externally-invokable agent set", () => {
-  test("the external agent set is exactly twelve and excludes the six", () => {
-    expect(EXTERNAL_AGENT_NAMES).toHaveLength(12);
+  test("the external agent set is exactly thirteen and excludes the six", () => {
+    expect(EXTERNAL_AGENT_NAMES).toHaveLength(13);
     for (const excluded of [
       "preflight",
       "premortem",
@@ -1047,15 +1046,15 @@ describe("the externally-invokable agent set", () => {
   });
 
   test("resolveExternalAgentMethod does not resolve prototype keys", () => {
-    expect(resolveExternalAgentMethod("constructor")).toBeNull();
-    expect(resolveExternalAgentMethod("toString")).toBeNull();
+    for (const k of ["constructor", "toString"]) expect(resolveExternalAgentMethod(k)).toBeNull();
   });
 
-  test("is exactly the twelve asynchronous, non-preflight, non-premortem agents", () => {
+  test("is exactly the thirteen asynchronous, non-preflight, non-premortem agents", () => {
     expect([...EXTERNAL_AGENT_NAMES]).toEqual([
       "catchup",
       "conflicts",
       "decisions",
+      "excellence",
       "expert",
       "ghost",
       "glossary",
@@ -1467,15 +1466,15 @@ describe("the forge-file arm", () => {
  */
 describe("agents.oncall — the external shape bound", () => {
   const EXTERNAL: readonly ClientKind[] = ["http", "mcp", "chatops"];
-  const LOCAL: readonly ClientKind[] = ["cli", "ui", "unknown", "fleet"];
-  // Kinds refused the owner-scoped shape. `push` is LOCAL (the gateway's own post-sync hook) but
-  // always names its incident, so it is refused the shape that would let it lose one.
+  const LOCAL: readonly ClientKind[] = ["cli", "ui", "editor", "unknown", "fleet"];
+  // Refused the owner-scoped shape. `push` is LOCAL but always names its incident, so it loses none.
   const OWNER_SCOPED_REFUSED: readonly ClientKind[] = [...EXTERNAL, "push"];
 
   test("the kind lists together cover every ClientKind exactly", () => {
     const ALL: Record<ClientKind, true> = {
       cli: true,
       ui: true,
+      editor: true,
       unknown: true,
       fleet: true,
       push: true,

@@ -1,7 +1,6 @@
 import type { Database } from "bun:sqlite";
-import type { AtClause } from "../index/item-history-at.ts";
 
-import { vectorSearchChunksDual } from "./dual-search.ts";
+import { type DualSearchOptions, vectorSearchChunksDual } from "./dual-search.ts";
 import type { HybridIndexedItem, HybridSearchOptions, HybridSearchResult } from "./hybrid-types.ts";
 import type { VectorChunkHit } from "./vec-store.ts";
 
@@ -83,9 +82,13 @@ export function loadBm25Hits(
     whereExtra += " AND i.type = ?";
     params.push(opts.itemType);
   }
-  if (opts.since !== undefined && opts.since > 0) {
+  if (opts.since !== undefined) {
     whereExtra += " AND i.modified_at >= ?";
     params.push(opts.since);
+  }
+  if (opts.until !== undefined) {
+    whereExtra += " AND i.modified_at <= ?";
+    params.push(opts.until);
   }
   if (opts.at !== undefined) {
     whereExtra += ` AND ${opts.at.sql}`;
@@ -115,16 +118,56 @@ export function loadBm25Hits(
 }
 
 /**
- * How many nearest chunks the vector arm asks for. Under `--at` the KNN top-k is fixed BEFORE the temporal
+ * How many nearest chunks the vector arm asks for. Under `--at` or a modified_at window the KNN top-k is fixed BEFORE the temporal
  * clause applies (vec0 cannot filter inside `MATCH`), so a later item could occupy a slot and starve an
  * admitted one: ask for the maximum k (500). The residual recall bound is stated in the docs: a query whose
  * nearest 500 chunks are all newer than T gets no vector hits (the keyword arm is exact).
  */
 export function vectorCandidateLimit(
   limit: number,
-  query: { readonly pointInTime: boolean },
+  query: { readonly pointInTime: boolean; readonly windowed: boolean },
 ): number {
-  return query.pointInTime ? 500 : Math.min(500, limit * 25);
+  return query.pointInTime || query.windowed ? 500 : Math.min(500, limit * 25);
+}
+
+function hasWindow(opts: HybridSearchOptions): boolean {
+  return opts.since !== undefined || opts.until !== undefined;
+}
+
+/** The scope filters of the vector arm: service, type, the modified_at window and the `--at` clause. */
+function applyVectorFilters(
+  dualOpts: DualSearchOptions,
+  opts: HybridSearchOptions,
+  serviceFilter: string | undefined,
+): void {
+  if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
+  if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
+  if (opts.since !== undefined) dualOpts.since = opts.since;
+  if (opts.until !== undefined) dualOpts.until = opts.until;
+  if (opts.at !== undefined) dualOpts.at = opts.at;
+}
+
+function dualVectorOptions(
+  opts: HybridSearchOptions,
+  limit: number,
+  serviceFilter: string | undefined,
+): DualSearchOptions {
+  const dualOpts: DualSearchOptions = {
+    limit: vectorCandidateLimit(limit, {
+      pointInTime: opts.at !== undefined,
+      windowed: hasWindow(opts),
+    }),
+  };
+  if (opts.queryEmbedding !== undefined) {
+    dualOpts.queryEmbedding384 = opts.queryEmbedding;
+    dualOpts.model384 = opts.embeddingModel;
+  }
+  if (opts.queryEmbedding1536 !== undefined && opts.embeddingModel1536 !== undefined) {
+    dualOpts.queryEmbedding1536 = opts.queryEmbedding1536;
+    dualOpts.model1536 = opts.embeddingModel1536;
+  }
+  applyVectorFilters(dualOpts, opts, serviceFilter);
+  return dualOpts;
 }
 
 export function runVectorSearch(
@@ -143,30 +186,7 @@ export function runVectorSearch(
   if (!has384 && !has1536) {
     return [];
   }
-  const dualOpts: {
-    queryEmbedding384?: Float32Array;
-    queryEmbedding1536?: Float32Array;
-    model384?: string;
-    model1536?: string;
-    limit: number;
-    service?: string;
-    itemType?: string;
-    since?: number;
-    at?: AtClause;
-  } = { limit: vectorCandidateLimit(limit, { pointInTime: opts.at !== undefined }) };
-  if (opts.queryEmbedding !== undefined) {
-    dualOpts.queryEmbedding384 = opts.queryEmbedding;
-    dualOpts.model384 = opts.embeddingModel;
-  }
-  if (opts.queryEmbedding1536 !== undefined && opts.embeddingModel1536 !== undefined) {
-    dualOpts.queryEmbedding1536 = opts.queryEmbedding1536;
-    dualOpts.model1536 = opts.embeddingModel1536;
-  }
-  if (serviceFilter !== undefined) dualOpts.service = serviceFilter;
-  if (opts.itemType !== undefined && opts.itemType !== "") dualOpts.itemType = opts.itemType;
-  if (opts.since !== undefined && opts.since > 0) dualOpts.since = opts.since;
-  if (opts.at !== undefined) dualOpts.at = opts.at;
-  return vectorSearchChunksDual(db, dualOpts);
+  return vectorSearchChunksDual(db, dualVectorOptions(opts, limit, serviceFilter));
 }
 
 export function dedupeHybridByCanonicalUrl(results: HybridSearchResult[]): HybridSearchResult[] {

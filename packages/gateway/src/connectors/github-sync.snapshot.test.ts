@@ -68,8 +68,10 @@ function setup(vaultExtra: Record<string, string> = {}) {
   return { db, ctx, logs, acquired };
 }
 
+// `reviewsAt` keeps the review pass (`_lib/github/review-pass.ts`, tested there) out of these snapshot
+// tests: with the real limiter its `tryAcquire` tokens would make the later searches' `acquire` wait.
 const cursor = (extra: Record<string, unknown> = {}): string =>
-  encodeNimbusJsonCursor(PREFIX, { etag: null, login: "octo", ...extra });
+  encodeNimbusJsonCursor(PREFIX, { etag: null, login: "octo", reviewsAt: Date.now(), ...extra });
 
 function queryOf(url: string): string {
   return new URL(url).searchParams.get("q") ?? "";

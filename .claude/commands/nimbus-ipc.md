@@ -18,8 +18,8 @@ JSON-RPC 2.0 over a **local-only** domain socket (macOS/Linux) or named pipe (Wi
 | Platform | Socket path |
 |---|---|
 | Windows 10+ | `\\.\pipe\nimbus-gateway` |
-| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-gateway.sock`) |
-| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-gateway.sock` if `XDG_RUNTIME_DIR` is unset) |
+| macOS 13+ | `$TMPDIR/nimbus-gateway.sock` (defaults to `/tmp/nimbus-<uid>/nimbus-gateway.sock`, a private `0700` folder) |
+| Ubuntu 22.04+ | `$XDG_RUNTIME_DIR/nimbus-gateway.sock` (defaults to `<tmpdir>/nimbus-<uid>/nimbus-gateway.sock`, a private `0700` folder, if `XDG_RUNTIME_DIR` is unset or empty) |
 
 Use `PlatformServices` to resolve the path — never hardcode it.
 
@@ -130,7 +130,8 @@ still subscribes to `agent.hitlBatch` (`packages/cli/src/tui/App.tsx`), so that 
 Also registered: `connector.status`, `connector.sync`, `connector.pause`, `connector.resume`,
 `connector.remove`, `connector.reindex` (HITL-gated), `connector.setConfig`, `connector.setInterval`,
 `connector.auth`, `connector.addMcp`, `connector.detectLocalAuth` and `connector.adoptLocalAuth`
-(`addMcp`, `detectLocalAuth` and `adoptLocalAuth` are LAN-forbidden). Derive the live set from
+(`auth`, `addMcp`, `detectLocalAuth` and `adoptLocalAuth` are LAN-forbidden; `auth` is also
+secret-carrying, so I62 refuses it on an unproven local connection). Derive the live set from
 `ipc/connector-rpc.ts` before relying on this list.
 
 **Notifications (connector):**
@@ -174,20 +175,20 @@ broadcast as `watcher.fired` on the `gateway.event` envelope.
 | `workflow.scheduleList` | request | Scheduled workflows: cron, zone, next and last fire, last run status, any blocked run (Phase 10 SA4; renderer-safe read) |
 | `workflow.unschedule` | request | Clear a workflow's schedule (LAN write method; not on the renderer allowlist) |
 | `workflow.resume` | request | Continue a run blocked on an approval, `{ runId, discard? }`; local `cli`/`ui` only, LAN-forbidden (Phase 10 SA4) |
-| `workflow.export` | request | `{ name, author? }` -> `{ bundle, fingerprint, stepsSha256, issuedAt }`: sign a saved workflow with the share key (I59). `cli`/`ui` only, LAN-forbidden, demo-refused, not on the renderer allowlist |
+| `workflow.export` | request | `{ name, author? }` -> `{ bundle, fingerprint, stepsSha256, issuedAt }`: sign a saved workflow with the share key (I59). `cli`/`ui` only (a write, I63: never `editor`), LAN-forbidden, demo-refused, not on the renderer allowlist |
 | `workflow.import` | request | `{ bundle, replace?, acceptSignerChange?, signer?, schedule?, scheduleTz?, dryRun? }`: import a signed workflow bundle after the owner's human approval of the verbatim steps (I59, HITL type `workflow.import`, never delegable, never an MCP proposal). `cli`/`ui` only, LAN-forbidden, demo-refused, not on the renderer allowlist; `workflow.list` adds `source` for those kinds only |
 
 ---
 
 ### `index.*` — Read-only index queries (plus CLI-only reembed)
 
-Read methods are available to LAN peers without `grant-write` and never mutate data. The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
+Read methods never mutate data. The LAN allowlist admits them (except `index.demoSymbol`, which is LAN-forbidden; I5), but a paired peer cannot call them: the LAN server dispatches only federation methods (`federation-server.ts` `onMessage` → `dispatchFederationRpc`). The `index.reembed*` write methods are **CLI-only** — NOT in the Tauri renderer allowlist (I7), and listed by full method name in `FORBIDDEN_OVER_LAN` (I5).
 
 | Method | Type | Description |
 |---|---|---|
-| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`) |
+| `index.queryItems` | request | Structured filter query over indexed items (`nimbus query`). Params: `services`, `types`, `sinceMs`, `untilMs`, `limit`, `notTouching`, `noDownstreamIncident`, `explain`, `at`, `cursor` (`{ modifiedAt, indexPrimaryKey }`). Order `modified_at DESC, id DESC`. The plain path returns `hasMore` and `nextCursor` (`{ modifiedAt, indexPrimaryKey }`, or `null` on the last page); `cursor` is refused with `-32602` alongside `at` or the negations. A pass is a position, not a snapshot: a row that moves newer than the cursor, into the part already read, is missed; one that moves older can appear twice (see `docs/architecture.md`) |
 | `index.querySql` | request | Guarded read-only SQL (`nimbus query --sql`); kept OFF the Tauri allowlist |
-| `index.searchRanked` | request | Ranked hybrid BM25 + vector search |
+| `index.searchRanked` | request | Ranked hybrid BM25 + vector search. Params: `name`, `service`, `itemType`, `limit`, `semantic`, `contextChunks`, `envelope`, `at`, `sinceMs`, `untilMs`. The window is inclusive on `modified_at`, applied before ranking, `null` or absent is unbounded, and `at` alongside it is `-32602` |
 | `index.metrics` | request | Per-service item counts and one global embedding-coverage figure (the only method in this table on the Tauri allowlist) |
 | `index.health` | request | Index QUALITY — per-connector embedding coverage, staleness, a 0-100 score (`nimbus index health`) |
 | `index.regraph` | request | Re-run the graph populator over existing rows (`nimbus index regraph`). CLI-only; `FORBIDDEN_OVER_LAN` (I5), like the other write-class index methods |
@@ -207,7 +208,7 @@ Read methods are available to LAN peers without `grant-write` and never mutate d
 
 ### `status.*` — Health and diagnostics (read-only)
 
-Available to LAN peers. Never mutates data.
+Never mutates data. The LAN allowlist admits these reads, but a paired peer cannot call them: the LAN server dispatches only federation methods.
 
 | Method | Type | Description |
 |---|---|---|
@@ -229,8 +230,11 @@ Available to LAN peers. Never mutates data.
 
 ### `updater.*` — Auto-update (Phase 4)
 
+Gateway-side, for headless installs. Not renderer-callable since Phase 9 slice 4a: the desktop app updates itself (gateway and CLI included) through its own `desktop_update_*` Tauri commands, and a desktop gateway defers every update to it.
+
 | Method | Type | Description |
 |---|---|---|
+| `updater.requestDesktopCheck` | request | `{}` → `{ delivered }`: `nimbus update` in a desktop install asks the connected app to check now. Answered even with no updater configured (a desktop install has none); LAN-forbidden with the namespace; not on the Tauri allowlist |
 | `updater.applyUpdate` | request | User-initiated; verifies Ed25519 signature before applying. Refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` (-32000) before any download while no platform installer is wired — today, every platform |
 
 **Notifications (updater):**
@@ -238,6 +242,7 @@ Available to LAN peers. Never mutates data.
 | Notification | Payload |
 |---|---|
 | `updater.updateAvailable` | `{ version, notes }` — emitted on Gateway startup if newer version found |
+| `updater.desktopCheckRequested` | `{}` — sent ONLY to connections that declared `ui` (the desktop app) when `updater.requestDesktopCheck` runs; the app checks its own release manifest (Phase 9 slice 4c-1) |
 | `updater.rolledBack` | `{ reason }` — emitted if corrupted binary triggers rollback |
 
 ---
@@ -279,11 +284,11 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 
 ---
 
-### `diag.*` — Diagnostics (read-only, available to LAN peers)
+### `diag.*` — Diagnostics (read-only; not reachable from a paired LAN peer, which dispatches only federation methods)
 
 | Method | Type | Description |
 |---|---|---|
-| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health) |
+| `diag.snapshot` | request | Full diagnostic snapshot (index metrics, latency percentiles, connector health). Its `auditLogTail` is the newest 10 audit rows as `{ id, actionType, hitlStatus, timestamp }` only, never `actionJson`, for every caller (I63) |
 | `diag.slowQueries` | request | Recent slow queries from ring buffer |
 
 ---
@@ -302,7 +307,10 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.huddle` | request | Slice 6a — team-scoped morning briefing across paired peers |
 | `briefing.latest` / `list` / `get` / `status` | request | Phase 10 MB5 — the morning briefing runs the gateway stored. Renderer-callable (I7); the whole `briefing` namespace is LAN-forbidden (I5); served on a demo gateway. |
 | `incident.timeline` | request | Phase 10 IC4 — one record version's timeline (`{ id, version? }`), events with their clock. Same owner-kind rule, LAN-forbidden by the `incident` namespace entry and renderer-callable since IC10a (Tauri allowlist 132 -> 135 with `incident.list` and `incident.get`; the renderer declares kind `ui`). `incident.get` also answers a live `cascade`; `incident.list { cascade: true }` also answers `groups`. |
-| `prreview.run` | request | Phase 10 *Automated PR pre-review* — `nimbus pre-review <pr-url>`: `{ url }` -> `{ markdown, brief }`, a read-only brief from co-change in the repository's merged PRs and the owner's own past GitHub reviews. `ipc/prreview-rpc.ts`; owner kinds (`cli`/`ui`) checked first; no model. The `prreview` namespace is in `FORBIDDEN_OVER_LAN`; NOT on the Tauri allowlist. |
+| `items.resolve` | request | Phase 8.5 — look up an indexed item without searching. Params (exactly one form): `{ url }` (the `item.resolve_key` ladder; an ambiguous URL answers with candidates, and `fetchable` says whether a miss could be fetched); `{ type?: "pr"\|"ci_run", repo, branch, service? }` (`service` required for `pr`; a leading `refs/heads/` is stripped); `{ service, repo, number }` (pull requests only). Open to every connection kind (metadata-only local read). `ipc/items-rpc.ts`. |
+| `items.fetch` | request | Phase 8.5 — index one item on demand (what `POST /v1/items/fetch` does): `{ url }` -> `{ status }`, one of six outcomes: `indexed` (`itemId`), `not_found` (`reason`), `unsupported_url`, `no_targeted_fetch` (`service`), `not_configured` (`service?`), `rate_limited`. Owner read kinds only (`cli`/`ui`/`editor`, I63, checked before params; others get -32000 `ERR_ITEMS_FETCH_FORBIDDEN_CLIENT`); -32001 `ERR_ITEMS_FETCH_UNAVAILABLE` when the seam is not wired. Appends one `sync` egress row labelled `ipc:<kind>` before the request (I29, fail-closed). Refused in demo mode; the `items` namespace is in `FORBIDDEN_OVER_LAN`; NOT on the Tauri allowlist. |
+| `items.reviews` | request | Phase 8.5 — the reviews and comments the index holds for one pull request: `{ id }` (the pr's item id as `items.resolve` returns it) -> `{ found: false }` or `{ found: true, pr: { id, service, title, url }, reviews, reviewsTruncated, comments, truncated }`. `reviews` is the newest 100 `review` / `reviewer_state` children, oldest first, `reviewsTruncated` when more exist; `comments` is the newest 500 `review_comment` children, oldest first, `truncated` when more exist. Each entry: `id`, `authorId`, `authorName`, `state` (`approved`/`changes_requested`/`commented`/`dismissed`, else null; null on comments), `kind`, `path`, `line`, `inReplyTo`, `body`, `url`, `modifiedAt`. Owner read kinds only (`cli`/`ui`/`editor`, I63, checked before params; others get -32000 `ERR_ITEMS_REVIEWS_FORBIDDEN_CLIENT`). Local index read: no model, no forge, no egress row. The `items` namespace is in `FORBIDDEN_OVER_LAN`; NOT on the Tauri allowlist. |
+| `prreview.run` | request | Phase 10 *Automated PR pre-review* — `nimbus pre-review <pr-url>`: `{ url }` -> `{ markdown, brief }`, a read-only brief from co-change in the repository's merged PRs and the owner's own past GitHub reviews. `ipc/prreview-rpc.ts`; owner read kinds (`cli`/`ui`/`editor`, I63) checked first; no model. The `prreview` namespace is in `FORBIDDEN_OVER_LAN`; NOT on the Tauri allowlist. |
 | `incident.postmortem` / `incident.postmortemPush` | request | Phase 10 IC7a — `nimbus incident postmortem <id>`: the draft (`{ id, template?, synthesize? }` -> `{ recordId, version, markdown, synthesis }`; `synthesize` is the only way a model is reached) and the owner's HITL-gated push of the edited file to Notion or Confluence through the existing page-create rows (`{ id, target, parent?, space?, title?, markdown }` -> an outcome value: `pushed`, `refused`, `denied`, `partial`, `unavailable`). `ipc/postmortem-rpc.ts`; `requireOwnerKind` first in both, the push asks THIS connection's consent channel on an executor from `buildOwnerPushExecutor`. LAN-forbidden by the `incident` namespace, NOT on the Tauri allowlist (the count stays 132). |
 | `incident.investigateSynthesize` | request | Phase 10 IC9a — `nimbus incident investigate <id> --synthesize`: `{ id }` → `{ recordId, version, markdown, synthesis }`. Owner kinds only (`requireOwnerKind` first), off the LAN (whole `incident` namespace), not renderer-callable. Runs the existing `incident.investigate` handler, then offers the investigation to `synthesize()` as the `incident_investigation` brief (reserved: What Nimbus did, Leads, Gaps, Data freshness; I31). The only model path for an investigation; `synthesis.attempted` is `false` with no usable model. |
 | `incident.investigateLive` | request | Owner ruling 9 — `nimbus incident investigate <id> --live`: `{ id, budgetSeconds? }` → `{ investigation, markdown }` (`investigation.live` holds the correlated live Sentry issues; never stored). Owner kinds first (`requireOwnerKind`), then `cli` ONLY (`requireLiveKind`; the desktop is refused), off the LAN (whole `incident` namespace), not renderer-callable. Each read is a `<service>.investigate.read` action through the remediation executor factory (audited, I29-ledgered, incident-linked); `incident.investigateSynthesize` also takes `live: true` and `budgetSeconds`, and is then the only way live rows reach a model (inside the I11 envelope). Static D46(h), I57 (a). |
@@ -311,12 +319,12 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `incident.proposals` / `remediate` / `undo` / `advisory` / `advisorySet` | request | Phase 10 IC5a — the incident engine's remediation (`ipc/incident-rpc.ts`, owner kinds only, off the LAN; `remediate`, `undo`, `advisory` and `advisorySet` are NEVER renderer-callable: the renderer can answer a consent prompt, so it must not also start an action). `proposals { id }` derives, stores and lists; `remediate { id, proposalId }` runs ONE stored proposal and `undo { actionId }` its declared inverse, both on the asking connection with a human-only consent channel and refused in advisory mode first; `advisory {}` / `advisorySet { on }` read and set the switch. `incident.proposals` is renderer-callable since IC10b (Tauri allowlist 135 -> 137 with `incident.findings`); from a `ui` connection it stores new proposals but revives none, and a `cli` caller can opt out of reviving with `proposals { id, revive: false }` (only `false` is accepted; the CLI's `--dry-run` sends it, so a dry run reopens no proposal and renews no TTL). |
 | `incident.debt` | request | Phase 10 IC7b — code symbols in files incidents keep pointing at that nobody has touched (`{ since?, untouched?, minIncidents?, limit? }`, strict integer ranges). Same owner-kind rule, LAN-forbidden by the `incident` namespace entry, NOT on the Tauri allowlist. Runs `git` only through `debt/git-history.ts` (never from `incident/`). |
 | `iac.driftCheck` | request | Phase 10 IaC drift D2 — runs the read-only Terraform drift check now (`{ workdir? }`: one approved workdir, its exact stored spelling, or each in turn) and returns `{ findings }`. No prompt, no apply (I54, static D42(i)). Answered only to a connection that declared `cli` (`ERR_IAC_DRIFT_CLI_ONLY`); the whole `iac` namespace is LAN-forbidden; NOT on the Tauri allowlist; refused on a demo gateway (`ERR_IAC_DRIFT_UNAVAILABLE`). |
-| `iac.driftLatest` | request | Phase 10 IaC drift D2 — the stored latest finding per workdir (`{ findings }`). Answers `cli` and `ui`; LAN-forbidden; the one `iac.` method on the Tauri allowlist (`driftCheck` stays CLI-only and off it). |
+| `iac.driftLatest` | request | Phase 10 IaC drift D2 — the stored latest finding per workdir (`{ findings }`). Answers `cli`, `ui` and `editor` (I63); LAN-forbidden; the one `iac.` method on the Tauri allowlist (`driftCheck` stays CLI-only and off it). |
 | `incident.findings` | request | Phase 10 IC8 — the radar's and the anomaly baseline's findings (`{ all?, limit? }`, `limit` 1..500, default 50) -> `{ findings: [{ id, kind, key, service, detail, openedAtMs, lastSeenAtMs, clearedAtMs }] }`, open first. Read only. Same owner-kind rule, LAN-forbidden by the `incident` namespace entry, renderer-callable since IC10b. A pass also emits the `incident.finding` gateway event `{ opened, cleared }`. |
 | `incident.runbooks` / `incident.runbookRun` / `incident.runbookDone` | request | Phase 10 IC6 (`ipc/incident-rpc.ts`) — the owner's runbooks (`<configDir>/runbooks/*.toml`) for a record: `runbooks { id, runbook? }` -> `{ recordId, version, advisory, runbooks, errors }` (without `runbook`: the runbooks that match the record; with it: that ONE runbook whether or not it matches, its `matched` flag saying which, or `ERR_RUNBOOK_NOT_FOUND`; each step with its state; refused files by name); `runbookRun { id, runbook, step }` runs ONE read or action step on THIS connection through the remediation executor (human-only consent, no delegation, no standing rule; the prompt names `Proposed by: runbook <name>, step N`) -> `{ runbook, step, kind, actionId, status, reason?, nonHuman, result? }`; `runbookDone { id, runbook, step }` marks a check done. Owner kinds only (`requireOwnerKind` first), LAN-forbidden by the `incident` root, NOT renderer-callable. Parameters interpolate typed record fields only (I57 (c)). |
 | `incident.update` / `incident.updateSend` / `incident.updateQueue` | request | Phase 10 IC9b (`ipc/incident-update-rpc.ts`) — the update draft (`{ id, audience?, version? }`), the owner's incident-linked Slack or Teams channel post (`{ id, platform, channel? \| teamId? + channelId?, text }`, the B1 messaging refusals first, then one `execute()` on `buildOwnerPushExecutor` on THIS connection) and the scribe's metadata queue. Same owner-kind rule, LAN-forbidden by the `incident` namespace entry, NOT on the Tauri allowlist (the Rust test names all three). The scribe's gateway event is `incident.updateDrafted` (`{ recordId, version, queued }`, never text). |
-| `audit.replay` | request | Phase 10 IC4 — `nimbus audit replay <incident-id>`: a record's versions, its linked actions with the prompt shown to the owner, and both chains verified over the range read. `requireProofCaller` first (cli or ui only), LAN-forbidden with the whole `audit` namespace, never renderer-callable. |
-| `incident.list` / `get` / `assemble` | request | Phase 10 IC3 — the incident records the engine assembled. Served ONLY to a connection that declared `cli` or `ui` (`ERR_INCIDENT_FORBIDDEN_CLIENT` otherwise, before any query; the kind is the connection's, never a param); the whole `incident` namespace is LAN-forbidden (I5) `list` and `get` renderer-callable since IC10a (the allowlist is 135), `assemble` never; served on a demo gateway. `incident.assembled` is a `gateway.event` kind carrying `{ recordId, version, status }`. |
+| `audit.replay` | request | Phase 10 IC4 — `nimbus audit replay <incident-id>`: a record's versions, its linked actions with the prompt shown to the owner, and both chains verified over the range read. `requireProofCaller` first (cli, ui or editor only, I63), LAN-forbidden with the whole `audit` namespace, never renderer-callable. |
+| `incident.list` / `get` / `assemble` | request | Phase 10 IC3 — the incident records the engine assembled. `list` and `get` are served ONLY to a connection that declared `cli`, `ui` or `editor`; `assemble` (it runs the engine) ONLY to `cli` or `ui`, so an `editor` is refused it (I63) (`ERR_INCIDENT_FORBIDDEN_CLIENT` otherwise, before any query; the kind is the connection's, never a param); the whole `incident` namespace is LAN-forbidden (I5) `list` and `get` renderer-callable since IC10a (the allowlist is 135), `assemble` never; served on a demo gateway. `incident.assembled` is a `gateway.event` kind carrying `{ recordId, version, status }`. |
 | `briefing.runNow` | request | Composes a briefing now (CLI-only: not on the Tauri allowlist), `-32000 ERR_BRIEFING_BUSY` while one runs. |
 | `agents.janitor` | request | Slice 6b — idle cloud-resource verdict; a `--cleanup` proposal is HITL-gated at the executor (`I24`) |
 | `agents.preflight` | request | Slice 6b — blast-radius preflight over a peer namespace; each downstream owner approves behind their own gate (`I24`/`D18`) |
@@ -449,7 +457,7 @@ Consent-scoped peer-to-peer federated query over the E2EE LAN channel. Over-the-
 | `federation.peers` | request | List paired peers. Renderer-callable |
 | `federation.namespace.grant` / `.publish` / `.revoke` | request | Per-peer namespace RBAC grants. Renderer-callable |
 | `federation.freeBusy` | request | **Over-the-wire** — a peer asks for free/busy blocks over a window (Phase 10, OR-S4-SCHED, `I17` (b)): answered only by `federation/free-busy-gate.ts` after THIS owner approves that request; the reply is `{ fromMs, blockMs, blocks }` (30-minute blocks) and nothing else. Admitted over LAN |
-| `scheduling.ask` / `scheduling.respond` | request | Owner's own request to a peer (intersects the peer's blocks with the owner's) and the owner's answer to the prompt; the WHOLE `scheduling` namespace is LAN-forbidden, `cli`/`ui` connections only, not on the Tauri allowlist. `federation.scheduleRequest` is the prompt notification |
+| `scheduling.ask` / `scheduling.respond` | request | Owner's own request to a peer (intersects the peer's blocks with the owner's) and the owner's answer to the prompt; the WHOLE `scheduling` namespace is LAN-forbidden, `cli`/`ui` connections only (never `editor`, I63), not on the Tauri allowlist. `federation.scheduleRequest` is the prompt notification |
 | `federation.consentRespond` | request | Owner's local consent decision for an over-the-wire query (`federation.consentRequest` is a notification delivered to the renderer) |
 | `federation.pair` | request | Mutual-approval peer pairing. **CLI-only** — transmits an out-of-band pairing code |
 
@@ -512,6 +520,8 @@ The append-only, BLAKE3-chained egress ledger — invariant `I29` / static `D22`
 | `egress.proveWindow` | request | Rows + completeness tier for `nimbus prove` (read; renderer-exposed) |
 | `egress.prune` | request | Sole mutation: HITL-gated continuing tombstone (I2). **CLI-only** |
 
+`egress.appended` is a `gateway.event` kind, not a method: `{ headId, rowCount }` (the newest committed row's `id` and the ledger's row count, nothing else), broadcast to every local connection after rows commit, coalesced to at most one per 250 ms (Phase 8.5, I29). Not carried over LAN; a client reads the new rows with `egress.list` (`since` is a timestamp, so it detects a missed row by an id gap above its previous maximum, or its largest id staying below `headId`, then re-reads with an earlier `since`).
+
 ---
 
 ### `clip.*` — Web clipper (Phase 6 / Slice 9)
@@ -561,11 +571,13 @@ file is the authority for its method set.
 | `ask.*` | `explainLast` | `ipc/diagnostics-rpc.ts` | `nimbus explain last`; also needs its entry in `tryDispatchDiagnosticsRpc`'s outer match |
 | `oncall.*` | `now`, `handoff`, `pushedList`, `pushedGet`, `pushedRetry` | `ipc/oncall-now-rpc.ts` (`now`: who is on call from the indexed shifts, own dispatcher, no push runtime needed, served in a demo gateway), `handoff`: the shift handoff brief from the local index, `ipc/oncall-handoff-rpc.ts`, read-only, no HITL, on the Tauri allowlist), `ipc/oncall-push-rpc.ts` | the on-call pushed brief, default-off `[oncall.push]`; `now`, `pushedList` and `pushedGet` ARE on the Tauri `ALLOWED_METHODS` (desktop On-call page), `pushedRetry` is CLI-only |
 | `standing.*` | `list`, `show`, `fires`, `pause`, `revoke`, `suggestions`, `dismissSuggestion` (renderer-readable), `create`, `resume`, `rule.create`, `rule.resume`, `suggestion.dismiss` | `ipc/standing-rpc.ts` | standing approvals (I55, Phase 10 SA3/SA5); creating or resuming a rule is the local owner's `cli` approval, human answers only |
-| `approvals.*` | `list`, `get`, `approve`, `decline` | `ipc/approvals-rpc.ts` | the owner's queue of outside-agent proposals (Phase 28 AD2); `cli`/`ui` connections only, not on the Tauri allowlist |
-| `capture.*` / `captures.*` | `capture.submit`, `status`, `state`, `mine`, `describe`; `captures.list`, `get`, `accept`, `reject`, `revoke`, `purge` | `ipc/capture-rpc.ts` | the MCP capture sink and agent door (I28/I58); see `nimbus-mcp-sink` |
+| `approvals.*` | `list`, `get`, `approve`, `decline` | `ipc/approvals-rpc.ts` | the owner's queue of outside-agent proposals (Phase 28 AD2); `cli`/`ui` connections only (`approvals.list` and `get` also `editor`, I63), not on the Tauri allowlist |
+| `capture.*` / `captures.*` | `capture.submit`, `status`, `state`, `mine`, `describe`; `captures.list`, `get`, `accept`, `reject`, `revoke`, `purge` | `ipc/capture-rpc.ts` | the MCP capture sink and agent door (I28/I58); an `editor` connection gets `captures.list` and `get` only, never `accept`/`reject`/`revoke`/`purge` (I63); see `nimbus-mcp-sink` |
 | `memory.*` | `list`, `forget` | `ipc/memory-rpc.ts` | long-term episodic memory (I61) |
-| `cost.*` | `anomalies`, `waste`, `import`, `importRemove`, `products`, `internal`, `why`, `rulesCheck`, `reportList`, `reportRender`, `reportSchedule` | `ipc/cost-rpc.ts` (+ `cost-import-rpc.ts`, `cost-views-rpc.ts`, `cost-why-rpc.ts`, `cost-report-rpc.ts`, `cost-report-schedule-rpc.ts`) | Cost reads from the local index (and FOCUS imports); `import`/`importRemove`/`reportSchedule` serve `cli` only (and refuse in a demo), the rest `cli`/`ui`; the namespace is LAN-forbidden |
+| `cost.*` | `anomalies`, `waste`, `import`, `importRemove`, `products`, `internal`, `why`, `rulesCheck`, `reportList`, `reportRender`, `reportSchedule` | `ipc/cost-rpc.ts` (+ `cost-import-rpc.ts`, `cost-views-rpc.ts`, `cost-why-rpc.ts`, `cost-report-rpc.ts`, `cost-report-schedule-rpc.ts`) | Cost reads from the local index (and FOCUS imports); `import`/`importRemove`/`reportSchedule` serve `cli` only (and refuse in a demo), the owner views (`products`, `internal`, `carbon`, `why`, `rulesCheck`, `reportList`, `reportRender`) `cli`/`ui`/`editor` (I63); the namespace is LAN-forbidden |
 | `statuspage.*` | `model` | `ipc/statuspage-rpc.ts` | `nimbus statuspage draft` data; CLI only |
+| `services.*` | `list`, `show` | `ipc/services-rpc.ts` | `nimbus services` (Phase 8 S1d-1); read-only service view; CLI only, LAN-forbidden |
+| `flags.*` | `list`, `show` | `ipc/flags-rpc.ts` | `nimbus flags` (Phase 8 S2a): indexed flags + the stale rule; CLI only, LAN-forbidden |
 | `scheduling.*` | `ask`, `respond` | `ipc/scheduling-rpc.ts` | federated free/busy scheduling (I17 (b)); `respond` is the local owner approving a peer's request |
 | `trust.*` | `status`, `refresh` | `ipc/trust-rpc.ts` | the Nimbus trust feed snapshot |
 | `demo.*` | `seed`, `firePage` | `ipc/demo-rpc.ts` | claimed only by a demo-rooted gateway (I41) |
@@ -573,22 +585,25 @@ file is the authority for its method set.
 
 **`gateway.event`** is the single notification envelope behind `nimbus tail`: `{ kind, ts, payload }`,
 where `kind` is one of `watcher.fired`, `sync.completed`, `extension.stateChanged`, `hitl.requested`,
-`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding` and `incident.updateDrafted` (`GatewayEventKind` in `ipc/gateway-events.ts`).
+`hitl.resolved`, `oncall.briefPushed`, `briefing.ready`, `incident.assembled`, `incident.finding`, `incident.updateDrafted` and `egress.appended` (`GatewayEventKind` in `ipc/gateway-events.ts`).
 `connector.healthChanged` keeps its own method name because the Tauri bridge matches on names. The
 two HITL kinds carry `{ requestId, actionType }` only, never the rendered prompt.
 
 ---
 
-### `audit.*` — Audit log (read-only; CLI-only)
+### `audit.*` — Audit log (read-only; payload reads served to `cli` / `ui` / `editor` only)
 
 | Method | Type | Description |
 |---|---|---|
-| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log |
-| `audit.exportAll` | request | Export the full audit log as a JSON array |
-| `audit.getSummary` | request | Aggregate audit summary |
-| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`). NOT LAN-callable, NOT in the Tauri allowlist |
-| `audit.proveByProposer` | request | `{ sinceMs?, untilMs?, proposer? }` -> outside-agent actions grouped by the client's own (UNVERIFIED) label, with a completeness check of the audit log against the egress ledger (Phase 28 AD4). `cli`/`ui` connections only (-32001 otherwise); LAN-forbidden, NOT in the Tauri allowlist |
+| `audit.verify` | request | Verify the BLAKE3 chain integrity of the audit log. Open to every kind (no payload) |
+| `audit.list` | request | `{ limit? }` (a non-number is 100; floored, clamped to 1-1000) -> the newest audit rows with `actionJson`; `[]` with no index. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.exportAll` | request | Export the audit log (up to 10,000 rows, with chain hashes) as a JSON array. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). |
+| `audit.export` | request | Alias of `audit.exportAll`, used by the desktop's audit panel. Same gate |
+| `audit.getSummary` | request | Aggregate audit summary. Open to every kind (counts only, no payload) |
+| `audit.toolCalls` | request | Forensic `tool_call_log` read surface (V29; complement to `I11`): each call's params and result envelope. Served to `cli`/`ui`/`editor` connections; a declared non-owner kind gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). An undeclared connection is still served and logs a deprecation warning once per connection per method (step 1; step 2 will refuse it). NOT LAN-callable, NOT in the Tauri allowlist |
+| `audit.proveByProposer` | request | `{ sinceMs?, untilMs?, proposer? }` -> outside-agent actions grouped by the client's own (UNVERIFIED) label, with a completeness check of the audit log against the egress ledger (Phase 28 AD4). `cli`/`ui`/`editor` connections only (-32001 otherwise); LAN-forbidden, NOT in the Tauri allowlist |
 | `audit.listByDoor` | request | `{ door, proposer?, sinceMs?, untilMs?, limit? }` -> audit rows through one door (`agent`/`model`/`workflow`/`other`), newest first, with `scanCut`. Same caller rule |
+| `audit.consentHistory` | request | `{ cursor?: { id }, limit? (1-100, default 100), sinceMs?, untilMs?, decision? ('approved' \| 'rejected' \| 'standing_approved') }` -> `{ decisions: [{ auditId, actionType, decision, answerSource, timestamp }], hasMore, nextCursor }`, the owner's recorded consent decisions newest first, metadata only (never `action_json`; Phase 8.5). `cli`/`ui`/`editor` connections only: every other kind, an undeclared one included, gets `-32000 ERR_AUDIT_FORBIDDEN_CLIENT` before any query (I63). LAN-forbidden, NOT in the Tauri allowlist; no side effects |
 
 ---
 

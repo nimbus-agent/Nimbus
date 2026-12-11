@@ -9,7 +9,6 @@ import {
   callMock,
   extensionDisableMock,
   extensionEnableMock,
-  extensionInstallMock,
   extensionRemoveMock,
 } from "../../src/ipc/__mocks__/client";
 import { Marketplace } from "../../src/pages/Marketplace";
@@ -50,7 +49,6 @@ beforeEach(() => {
   callMock.mockReset();
   extensionEnableMock.mockReset();
   extensionDisableMock.mockReset();
-  extensionInstallMock.mockReset();
   extensionRemoveMock.mockReset();
   useNimbusStore.setState({ connectionState: "connected" });
 });
@@ -222,7 +220,6 @@ describe("Marketplace page", () => {
     await waitFor(() => expect(callMock).toHaveBeenCalled());
     expect(screen.queryByRole("button", { name: /install/i })).toBeNull();
     expect(screen.getByTestId("install-hint")).toHaveTextContent("nimbus extension install <path>");
-    expect(extensionInstallMock).not.toHaveBeenCalled();
     expect(callMock.mock.calls.map((c) => c[0])).not.toContain("extension.install");
   });
 

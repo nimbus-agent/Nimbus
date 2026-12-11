@@ -7,7 +7,7 @@ import type { FetchOneResult, Syncable, SyncContext } from "../../sync/types.ts"
 import { createMemoryVault } from "../../testing/bun-test-support.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { HttpSidecarOpts } from "./http-sidecar.ts";
-import { bootTargetedFetchIntoHttpSidecar } from "./http-sidecar-boot.ts";
+import { wireTargetedFetch } from "./http-sidecar-boot.ts";
 
 let db: Database;
 beforeEach(() => {
@@ -81,21 +81,44 @@ function boot(
     syncContextFor: () => ctx,
   } as unknown as SyncScheduler;
   const httpSidecarOpts: HttpSidecarOpts = {};
-  bootTargetedFetchIntoHttpSidecar({
+  wireTargetedFetch({
     db,
     vault,
     syncScheduler: scheduler,
     httpSidecarOpts,
+    ipcOpts: {},
     logger: { warn: (...args: unknown[]) => warnings.push(args) } as never,
   });
-  const fetchItem = httpSidecarOpts.fetchItem as FetchItem | undefined;
+  const fetchItem = httpSidecarOpts.fetchItem;
   if (fetchItem === undefined) throw new Error("fetchItem was not wired");
   return { fetchItem, fetched, warnings };
 }
 
 const GITHUB_PR = "https://github.com/acme/widgets/pull/7";
 
-describe("bootTargetedFetchIntoHttpSidecar", () => {
+describe("wireTargetedFetch", () => {
+  test("hands the same closure to HTTP and IPC", () => {
+    const httpSidecarOpts: HttpSidecarOpts = {};
+    const ipcOpts: {
+      fetchItem?: FetchItem;
+      resolveFetchable?: () => Promise<(h: string) => boolean>;
+    } = {};
+    wireTargetedFetch({
+      db,
+      vault: createMemoryVault(),
+      syncScheduler: {} as unknown as SyncScheduler,
+      httpSidecarOpts,
+      ipcOpts,
+      logger: { warn: () => undefined } as never,
+    });
+    expect(httpSidecarOpts.fetchItem).toBeDefined();
+    expect(httpSidecarOpts.fetchItem).toBe(ipcOpts.fetchItem);
+    expect(httpSidecarOpts.resolveFetchable).toBeDefined();
+    expect(httpSidecarOpts.resolveFetchable).toBe(ipcOpts.resolveFetchable);
+  });
+});
+
+describe("targeted fetch closure", () => {
   test("a host no configured service claims is not_configured and writes no ledger row", async () => {
     const h = boot(await vaultWith({}));
     expect(await h.fetchItem(GITHUB_PR)).toEqual({ status: "not_configured" });

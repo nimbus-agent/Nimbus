@@ -144,7 +144,7 @@ export function hashFileCapped(path: string, maxBytes: number = COST_IMPORT_MAX_
 const importIdOf = (sha256: string): string => `focus:${sha256.slice(0, 16)}`;
 
 /** The bytes of one file, through one handle, refused above the cap. */
-function readCapped(path: string, maxBytes: number): Buffer {
+export function readCapped(path: string, maxBytes: number): Buffer {
   const fd = openSync(path, "r");
   try {
     const size = fstatSync(fd).size;

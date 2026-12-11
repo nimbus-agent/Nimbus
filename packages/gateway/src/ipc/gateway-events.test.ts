@@ -1,6 +1,7 @@
 // packages/gateway/src/ipc/gateway-events.test.ts
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  type EgressAppendedPayload,
   emitConnectorHealthChanged,
   emitGatewayEvent,
   setGatewayEventBroadcast,
@@ -138,5 +139,20 @@ describe("briefing.ready", () => {
     const p = seen[0]?.params as { kind: string; payload: Record<string, unknown> };
     expect(p.kind).toBe("briefing.ready");
     expect(Object.keys(p.payload).sort()).toEqual(["counts", "firedBy", "headline", "runId"]);
+  });
+});
+
+describe("egress.appended", () => {
+  test("egress.appended reaches a bound broadcast as gateway.event with exactly headId and rowCount", () => {
+    const seen: Array<{ method: string; params: unknown }> = [];
+    setGatewayEventBroadcast((method, params) => seen.push({ method, params }));
+    const payload: EgressAppendedPayload = { headId: 12, rowCount: 9 };
+    emitGatewayEvent("egress.appended", { ...payload });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.method).toBe("gateway.event");
+    const p = seen[0]?.params as { kind: string; payload: Record<string, unknown> };
+    expect(p.kind).toBe("egress.appended");
+    expect(p.payload).toEqual({ headId: 12, rowCount: 9 });
+    expect(new Set(Object.keys(p.payload))).toEqual(new Set(["headId", "rowCount"]));
   });
 });

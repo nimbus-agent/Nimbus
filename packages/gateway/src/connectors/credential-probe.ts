@@ -3,9 +3,12 @@
 import { stripTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import { basicAuthHeader } from "./atlassian-api-sync-helpers.ts";
 import { pickBitbucketCredential } from "./bitbucket-credential.ts";
+import { cloudhealthProbe } from "./cloudhealth-credential-probe.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
+import { flexeraProbe } from "./flexera-credential-probe.ts";
 import { resolveGithubBase } from "./github-api-base.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
+import { snowflakeProbe } from "./snowflake-credential-probe.ts";
 
 /**
  * Bounds the single probe request. Without it `nimbus connector auth` — an
@@ -77,6 +80,30 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
       Accept: "application/json",
     },
   }),
+  // Phase 8 S2b: one gate, the cheapest authenticated Console API read.
+  statsig: (c) => ({
+    url: "https://statsigapi.net/console/v1/gates?limit=1",
+    headers: {
+      "STATSIG-API-KEY": c["api_key"] ?? "",
+      "STATSIG-API-VERSION": "20240601",
+      Accept: "application/json",
+    },
+  }),
+  // Phase 8 S1c: one catalog entity, the cheapest authenticated read the catalog API has.
+  backstage: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/catalog/entities/by-query?limit=1`,
+    headers: { Authorization: `Bearer ${c["token"] ?? ""}`, Accept: "application/json" },
+  }),
+  // Phase 8 S5a-1: CCF has no auth; the probe proves the address answers as a CCF API (a list of emissions factors).
+  cloud_carbon_footprint: (c) => ({
+    url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/regions/emissions-factors`,
+    headers: { Accept: "application/json" },
+  }),
+  // Phase 8 S5a-2: a free factor search, never a billed estimate.
+  climatiq: (c) => ({
+    url: "https://api.climatiq.io/data/v1/search?query=computer&data_version=%5E0&results_per_page=1",
+    headers: { Authorization: `Bearer ${c["api_key"] ?? ""}`, Accept: "application/json" },
+  }),
   jenkins: (c) => ({
     url: `${stripTrailingSlashes(c["base_url"] ?? "")}/api/json`,
     headers: {
@@ -87,8 +114,25 @@ export const CREDENTIAL_PROBES: Partial<Record<ConnectorServiceId, CredentialPro
 };
 
 /** True exactly when `runCredentialProbe(serviceId, …)` would make an outbound request. */
+/**
+ * Probes that are a whole exchange rather than one GET (Phase 8 S4b: Snowflake mints a JWT and POSTs a statement).
+ * Each never throws and never passes reply text on.
+ */
+export const FULL_CREDENTIAL_PROBES: Partial<
+  Record<
+    ConnectorServiceId,
+    (creds: Record<string, string>, fetchFn: FetchFn) => Promise<ProbeVerdict>
+  >
+> = {
+  snowflake: snowflakeProbe,
+  cloudhealth: cloudhealthProbe,
+  flexera: flexeraProbe,
+};
+
 export function hasCredentialProbe(serviceId: ConnectorServiceId): boolean {
-  return CREDENTIAL_PROBES[serviceId] !== undefined;
+  return (
+    CREDENTIAL_PROBES[serviceId] !== undefined || FULL_CREDENTIAL_PROBES[serviceId] !== undefined
+  );
 }
 
 const SCOPE_TOKEN = /^[a-z0-9_:-]+$/;
@@ -139,6 +183,59 @@ export function verdictForProbeResponse(httpStatus: number): ProbeVerdict {
 
 type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
 
+/** The most of a probe body read for a shape check; a larger body is never read whole. */
+const PROBE_BODY_MAX_BYTES = 1024 * 1024;
+
+/** The body as text, or `null` once it passes `PROBE_BODY_MAX_BYTES` (the reader is cancelled). */
+async function readProbeBody(res: Response): Promise<string | null> {
+  const reader = res.body?.getReader();
+  if (reader === undefined) return "";
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read(); // NOSONAR S9382: chunks arrive in order
+    if (done) break;
+    total += value.byteLength;
+    if (total > PROBE_BODY_MAX_BYTES) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/** The probe's JSON body within the byte cap, or `undefined` (not JSON, too large or unreadable). */
+async function probeJson(res: Response): Promise<unknown> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return undefined;
+  try {
+    const text = await readProbeBody(res);
+    return text === null ? undefined : (JSON.parse(text) as unknown);
+  } catch {
+    return undefined;
+  }
+}
+
+/** A CCF answer: a JSON array within the byte cap (an HTML 200 fallback is never one). */
+async function isJsonArray(res: Response): Promise<boolean> {
+  return Array.isArray(await probeJson(res));
+}
+
+/** A Climatiq search answer: a JSON object within the byte cap. */
+async function isJsonObject(res: Response): Promise<boolean> {
+  const body = await probeJson(res);
+  return body !== null && typeof body === "object" && !Array.isArray(body);
+}
+
+/** Probes whose target is an owner-typed host or whose credential is in a header: never follow a redirect off it. */
+const SAME_ORIGIN_PROBES: ReadonlySet<string> = new Set([
+  "github",
+  "backstage",
+  "statsig",
+  "cloud_carbon_footprint",
+  "climatiq",
+]);
+
 /**
  * Runs `serviceId`'s probe. Returns `null` when no probe is registered.
  *
@@ -153,11 +250,39 @@ type FetchFn = (url: string, init?: RequestInit) => Promise<Response>;
  * carry the request URL, which for jenkins/jira embeds the Vault-stored
  * `base_url`.
  */
+async function isCatalogPage(res: Response): Promise<boolean> {
+  if (!(res.headers.get("content-type") ?? "").includes("json")) return false;
+  try {
+    const body = (await res.json()) as unknown;
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      Array.isArray((body as { items?: unknown }).items)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Per service, the body a 2xx must carry to be `valid`. */
+const BODY_CHECKS: Partial<Record<ConnectorServiceId, (res: Response) => Promise<boolean>>> = {
+  backstage: isCatalogPage,
+  cloud_carbon_footprint: isJsonArray,
+  climatiq: isJsonObject,
+};
+
+/** Services whose 403 means the key itself is refused (Climatiq answers a bad key with 401 or 403). */
+const REJECTED_ON_403: ReadonlySet<string> = new Set(["climatiq"]);
+
 export async function runCredentialProbe(
   serviceId: ConnectorServiceId,
   creds: Record<string, string>,
   fetchFn: FetchFn = globalThis.fetch as FetchFn,
 ): Promise<ProbeVerdict | null> {
+  const full = FULL_CREDENTIAL_PROBES[serviceId];
+  if (full !== undefined) {
+    return full(creds, fetchFn);
+  }
   const probe = CREDENTIAL_PROBES[serviceId];
   if (probe === undefined) {
     return null;
@@ -169,17 +294,22 @@ export async function runCredentialProbe(
       headers: req.headers,
       signal: AbortSignal.timeout(PROBE_TIMEOUT_MS),
     };
-    // GitHub's probe can target an owner-typed enterprise host, so it never follows a redirect off
-    // that origin (the PAT is in the request). The other probes keep the default behaviour: none of
-    // them has been verified to tolerate manual redirects.
-    const res =
-      serviceId === "github"
-        ? await fetchSameOriginOnly(req.url, init, fetchFn)
-        : await fetchFn(req.url, init);
+    // `SAME_ORIGIN_PROBES` never follow a redirect off their origin. The other probes keep the default
+    // behaviour: none of them has been verified to tolerate manual redirects.
+    const res = SAME_ORIGIN_PROBES.has(serviceId)
+      ? await fetchSameOriginOnly(req.url, init, fetchFn)
+      : await fetchFn(req.url, init);
     const verdict = verdictForProbeResponse(res.status);
     if (verdict.kind === "valid" && serviceId === "github") {
       return { kind: "valid", scopes: parseOAuthScopes(res.headers.get("x-oauth-scopes")) };
     }
+    // A 2xx whose body is not the service's own shape (e.g. an HTML fallback) is unconfirmed, never valid.
+    const bodyCheck = BODY_CHECKS[serviceId];
+    if (verdict.kind === "valid" && bodyCheck !== undefined && !(await bodyCheck(res))) {
+      return { kind: "unconfirmed" };
+    }
+    if (res.status === 403 && REJECTED_ON_403.has(serviceId))
+      return { kind: "rejected", httpStatus: 403 };
     return verdict;
   } catch {
     return { kind: "unconfirmed" };

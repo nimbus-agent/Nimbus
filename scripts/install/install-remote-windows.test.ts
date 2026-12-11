@@ -229,23 +229,22 @@ async function runInstallPs1(args: string[], env: Record<string, string | undefi
 }
 
 /**
- * install.ps1 always writes the real HKCU\Environment User PATH via .NET's
- * `Environment.SetEnvironmentVariable(..., "User")`, regardless of the
- * sandboxed LOCALAPPDATA a test passes in — that install-dir registry write
- * is not something a test can sandbox away on Windows. (On non-Windows this
- * call is a documented no-op, which is also why running this file's tests
- * via `pwsh` on Linux CI is side-effect-free: nothing to clean up there.)
- * Every test below uses a fresh, uniquely-named LOCALAPPDATA specifically so
- * this cleanup can surgically remove only the PATH segment IT added, never
- * anything a real user's shell put there.
+ * install.ps1 writes the real HKCU\Environment `Path` (REG_EXPAND_SZ) whatever
+ * LOCALAPPDATA a test passes; off Windows, or with no such key, there is nothing
+ * to clean. A unique LOCALAPPDATA per test means this removes only ITS segment,
+ * reading raw and writing REG_EXPAND_SZ: .NET's `SetEnvironmentVariable` would
+ * expand every `%VAR%` entry for good.
  */
 async function cleanupUserPathContaining(fragment: string): Promise<void> {
   if (process.platform !== "win32") return;
   const script = `
-    $p = [Environment]::GetEnvironmentVariable('PATH','User')
+    $ErrorActionPreference = 'Stop'
+    $k = 'HKCU:\\Environment'
+    if (-not (Test-Path -LiteralPath $k)) { return }
+    $p = [string](Get-Item -LiteralPath $k).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
     if ($p) {
       $clean = ($p -split ';' | Where-Object { $_ -notlike '*${fragment}*' }) -join ';'
-      if ($clean -ne $p) { [Environment]::SetEnvironmentVariable('PATH', $clean, 'User') }
+      if ($clean -ne $p) { Set-ItemProperty -LiteralPath $k -Name Path -Value $clean -Type ExpandString }
     }
   `;
   const proc = Bun.spawn([pwsh ?? "pwsh", "-NoProfile", "-Command", script], {

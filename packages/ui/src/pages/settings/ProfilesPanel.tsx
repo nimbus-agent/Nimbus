@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { PanelError } from "../../components/settings/PanelError";
 import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
 import { useConfirm } from "../../hooks/useConfirm";
 import { createIpcClient } from "../../ipc/client";
 import type { ProfileListResult, ProfileSummary } from "../../ipc/types";
+import { switchNoticeText } from "../../lib/profile-switch";
 import { useNimbusStore } from "../../store";
 
 export function ProfilesPanel() {
@@ -15,7 +16,11 @@ export function ProfilesPanel() {
   const setProfileList = useNimbusStore((s) => s.setProfileList);
   const setProfileActionInFlight = useNimbusStore((s) => s.setProfileActionInFlight);
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [switchNotice, setSwitchNotice] = useState<string | null>(null);
+  // The last switch's outcome lives in the store: RootLayout records the shell's
+  // `profile://switched` in every window, so it survives leaving this page (slice 5b).
+  const switchNotice = useNimbusStore((s) => s.switchNotice);
+  const setSwitchNotice = useNimbusStore((s) => s.setSwitchNotice);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState("");
   const confirm = useConfirm();
@@ -37,6 +42,14 @@ export function ProfilesPanel() {
     refresh().catch(() => undefined);
   }, [refresh]);
 
+  // A restarted gateway (or any reconnect) may name another active profile: read it again.
+  const wasConnected = useRef(connectionState === "connected");
+  useEffect(() => {
+    const connected = connectionState === "connected";
+    if (connected && !wasConnected.current) refresh().catch(() => undefined);
+    wasConnected.current = connected;
+  }, [connectionState, refresh]);
+
   const onCreate = useCallback(async () => {
     if (newName.trim() === "") return;
     setProfileActionInFlight(true);
@@ -55,24 +68,28 @@ export function ProfilesPanel() {
       if (name === active) return;
       setProfileActionInFlight(true);
       setSwitchNotice(null);
+      setSwitchError(null);
+      // The shell's event for THIS switch, read fresh (the gateway notifies before it answers).
+      const told = () => {
+        const n = useNimbusStore.getState().switchNotice;
+        return n !== null && n.name === name ? n : null;
+      };
       try {
         await createIpcClient().profileSwitch(name);
-        // Re-read the list, exactly as onCreate/onDelete do. Without this the `active` marker
-        // stays on the OLD row while the notice below says the switch succeeded — two
-        // contradictory statements on screen at once. The server is the source of truth for
-        // which profile is active, so this refetches rather than setting it optimistically.
-        await refresh();
-        // Switching a profile only updates the on-disk marker: NIMBUS_PROFILE is read at spawn
-        // (cli/src/lib/spawn-gateway.ts), so the switch takes effect on the next Gateway start,
-        // not this one. The CLI already prints this (cli/src/commands/profile.ts); mirror it here.
-        setSwitchNotice(
-          "Active profile set. Restart the Gateway for it to take effect (nimbus stop && nimbus start).",
-        );
+        // Switching only updates the on-disk marker: the profile takes effect when the gateway
+        // next starts, which the shell does itself for its own gateway (`profile://switched`).
+        if (told() === null) setSwitchNotice({ name, restart: "set" });
+        // Re-read the list as onCreate/onDelete do, unless the gateway is restarting: the
+        // reconnect re-reads it.
+        if (told()?.restart !== "now") await refresh();
+      } catch (e) {
+        // A restart can close the connection before the reply arrives: the switch happened.
+        if (told() === null) setSwitchError((e as Error).message);
       } finally {
         setProfileActionInFlight(false);
       }
     },
-    [active, refresh, setProfileActionInFlight],
+    [active, refresh, setProfileActionInFlight, setSwitchNotice],
   );
 
   const onDelete = useCallback(
@@ -105,9 +122,13 @@ export function ProfilesPanel() {
       {fetchError !== null && (
         <PanelError message={`Failed to load profiles: ${fetchError}`} onRetry={refresh} />
       )}
+      {switchError !== null && <PanelError message={`Failed to switch profile: ${switchError}`} />}
       {switchNotice !== null && (
-        <output className="block p-3 text-sm rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
-          {switchNotice}
+        <output
+          data-testid="profile-switch-notice"
+          className="block p-3 text-sm rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)]"
+        >
+          {switchNoticeText(switchNotice)}
         </output>
       )}
       <div className="flex justify-end">

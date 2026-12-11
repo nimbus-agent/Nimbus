@@ -60,6 +60,13 @@ export interface RenderedText {
   readonly sha256: string;
 }
 
+/** One resource the plan creates, updates, replaces or destroys (Phase 8 S5b cost context). */
+export type PlanResource = {
+  readonly type: string;
+  readonly providerName: string;
+  readonly action: "create" | "update" | "delete" | "replace";
+};
+
 /** The rendered plan: structured lines, the joined text and its digest. */
 export interface PlanPreview extends RenderedText {
   readonly terraformVersion: string;
@@ -76,6 +83,8 @@ export interface PlanPreview extends RenderedText {
   readonly driftCount: number | null;
   /** The drift block's own lines (escaped; names, never values), as spliced into `lines`. */
   readonly driftLines: readonly string[];
+  /** The changing resources, in plan order; derived data only, never part of `text` (I54). */
+  readonly resources: readonly PlanResource[];
 }
 
 export type PlanPreviewOutcome =
@@ -226,6 +235,19 @@ function tally(changes: readonly ResourceChange[]): PlanPreviewCounts {
     else counts[c.label] += 1;
   }
   return counts;
+}
+
+function resourcesOf(changes: readonly ResourceChange[]): PlanResource[] {
+  const out: PlanResource[] = [];
+  for (const c of changes) {
+    if (c.label === "no-op" || c.label === "read") continue;
+    out.push({
+      type: own(c.entry, "type") as string,
+      providerName: own(c.entry, "provider_name") as string,
+      action: c.label,
+    });
+  }
+  return out;
 }
 
 function actionText(rc: ResourceChange): string {
@@ -425,6 +447,7 @@ function build(plan: Obj, planSha256: string, limits: PlanPreviewLimits): PlanPr
     deleteCount,
     driftCount: drift.count,
     driftLines: drift.lines,
+    resources: resourcesOf(changes),
     lines: all,
     text,
     bytes: Buffer.byteLength(text, "utf8"),

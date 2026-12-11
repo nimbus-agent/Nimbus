@@ -65,7 +65,16 @@ export type Provider =
   | "vantage"
   | "openai_billing"
   | "anthropic_billing"
+  | "backstage"
+  | "statsig"
   | "gcp_billing"
+  | "bigquery_jobs"
+  | "snowflake_usage"
+  | "databricks_usage"
+  | "cloudhealth"
+  | "flexera"
+  | "cloud_carbon_footprint"
+  | "climatiq"
   | "opencost"
   | "kubecost"
   | "zoom"
@@ -167,8 +176,17 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   // Daily cost reports: a few paged requests per run. Anthropic asks for at most one request a minute sustained.
   openai_billing: { requestsPerMinute: 10, burstSize: 3 },
   anthropic_billing: { requestsPerMinute: 1, burstSize: 5 },
+  backstage: { requestsPerMinute: 60, burstSize: 10 },
+  statsig: { requestsPerMinute: 60, burstSize: 10 },
   // One query, a few polls and result pages per month read; BigQuery REST allows far more.
   gcp_billing: { requestsPerMinute: 30, burstSize: 5 },
+  bigquery_jobs: { requestsPerMinute: 30, burstSize: 5 },
+  snowflake_usage: { requestsPerMinute: 30, burstSize: 5 },
+  databricks_usage: { requestsPerMinute: 30, burstSize: 5 },
+  cloudhealth: { requestsPerMinute: 30, burstSize: 5 },
+  flexera: { requestsPerMinute: 30, burstSize: 5 },
+  cloud_carbon_footprint: { requestsPerMinute: 30, burstSize: 5 },
+  climatiq: { requestsPerMinute: 30, burstSize: 5 },
   // The owner's own cluster service: one paged request per sync, so a low limit is plenty.
   opencost: { requestsPerMinute: 30, burstSize: 5 },
   kubecost: { requestsPerMinute: 30, burstSize: 5 },

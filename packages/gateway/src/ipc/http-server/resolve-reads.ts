@@ -9,6 +9,7 @@ import {
   type ServiceConfig,
 } from "../../metrics/dora-config.ts";
 import { resolveServicesByRepoUrn } from "../../metrics/service-identity.ts";
+import { fetchableOrUndefined } from "../_lib/fetchable.ts";
 import {
   ROUTE_KEY_ITEMS_RESOLVE,
   ROUTE_KEY_ITEMS_RESOLVE_FILE,
@@ -53,10 +54,7 @@ export async function handleItemsResolve(
   // reason at all, so a Vault outage regressing resolve availability would be new breakage. The
   // rejection reason is deliberately NOT logged: a Vault error message can embed a base URL, which
   // is a secret.
-  const fetchable =
-    opts.resolveFetchable === undefined
-      ? undefined
-      : await opts.resolveFetchable().catch(() => undefined);
+  const fetchable = await fetchableOrUndefined(opts.resolveFetchable);
   return json(resolveItemByUrl(db, raw, fetchable === undefined ? undefined : { fetchable }));
 }
 

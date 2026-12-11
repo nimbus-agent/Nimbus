@@ -1,3 +1,5 @@
+import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
+
 /**
  * `[cost.aws]` - the AWS cost source (Phase 7, the Cost Pack, slice 11a; owner rulings 2026-11-28). Read by
  * `cost-toml.ts`, which refuses the whole cost config on any error here, as it does for every cost section.
@@ -41,7 +43,7 @@ export function parseS3ExportUrl(v: unknown): { bucket: string; prefix: string }
   const rest = v.slice("s3://".length);
   const slash = rest.indexOf("/");
   const bucket = slash === -1 ? rest : rest.slice(0, slash);
-  const prefix = (slash === -1 ? "" : rest.slice(slash + 1)).replace(/\/+$/, "");
+  const prefix = dropTrailingSlashes(slash === -1 ? "" : rest.slice(slash + 1));
   if (!BUCKET_RE.test(bucket) || bucket.includes("..") || IPV4_RE.test(bucket)) {
     throw bad("does not name a valid S3 bucket");
   }

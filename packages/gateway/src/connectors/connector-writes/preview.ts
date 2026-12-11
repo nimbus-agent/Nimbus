@@ -7,6 +7,7 @@ import { serviceOf } from "../../engine/service-of.ts";
 import { extractToolInput } from "../../engine/tool-input.ts";
 import type { PlannedAction } from "../../engine/types.ts";
 import { diffTextLines, type PreviewDiff } from "./diff.ts";
+import type { PlanResource } from "./iac-plan-preview.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { sanitisePreviewText } from "./sanitise.ts";
 import {
@@ -88,6 +89,11 @@ export interface PreviewPlan {
   readonly driftCount?: number | null;
   /** Terraform only: the drift block's escaped lines (names, never values). */
   readonly driftLines?: readonly string[];
+  /**
+   * Terraform only, gateway-internal (Phase 8 S5b): the changing resources the cost context reads.
+   * Removed by `connectors/iac-cost-field.ts` before the plan leaves the gateway.
+   */
+  readonly resources?: readonly PlanResource[];
 }
 
 /** Lives in `./sanitise.ts` (the diff renderer needs it without importing this builder). */

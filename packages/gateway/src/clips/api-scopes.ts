@@ -18,6 +18,11 @@
  * `/v1/people/<id>` and `/v1/audit`, which were PUBLIC until 2026-10-19. Absent from
  * LEGACY_SCOPES for the same reason as `egress`: making those routes require a token would mean
  * nothing if every token already in the wild silently gained them.
+ *
+ * `prereview` is the PR pre-review read, `POST /v1/prereview` (Phase 8 S3). Its own scope, absent
+ * from LEGACY_SCOPES, rather than `agents`: the brief quotes the owner's own past review text, which
+ * the IPC `prreview.run` serves only to the owner's CLI and desktop. A token reaches it only when the
+ * owner grants it, in place, with `nimbus clip scopes <label> --set …,prereview`.
  */
 export const API_SCOPES = [
   "clip",
@@ -27,6 +32,7 @@ export const API_SCOPES = [
   "fetch",
   "egress",
   "data",
+  "prereview",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];

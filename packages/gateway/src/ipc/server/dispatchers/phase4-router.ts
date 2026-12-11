@@ -33,6 +33,7 @@ import {
   tryDispatchPreflightRpc,
   tryDispatchReindexRpc,
 } from "./index-rpcs.ts";
+import { tryDispatchItemsRpc } from "./items-rpcs.ts";
 import {
   tryDispatchCatalogRpc,
   tryDispatchChatopsRpc,
@@ -53,6 +54,7 @@ import { tryDispatchMigrationRpc } from "./migration-rpcs.ts";
 import {
   tryDispatchBriefingRpc,
   tryDispatchCostRpc,
+  tryDispatchFlagsRpc,
   tryDispatchIacDriftRpc,
   tryDispatchIncidentRpc,
   tryDispatchIncidentUpdateRpc,
@@ -66,6 +68,7 @@ import {
   tryDispatchUpdateSynthesisRpc,
 } from "./ops-rpcs.ts";
 import { tryDispatchSchedulingRpc } from "./scheduling-rpcs.ts";
+import { tryDispatchServicesRpc } from "./services-rpcs.ts";
 import {
   tryDispatchAdminRpc,
   tryDispatchClipRpc,
@@ -173,6 +176,8 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchFleetRpc,
   tryDispatchOncallNowRpc,
   tryDispatchStatuspageRpc,
+  tryDispatchFlagsRpc,
+  tryDispatchServicesRpc,
   tryDispatchCostRpc,
   tryDispatchOncallPushRpc,
   tryDispatchBriefingRpc,
@@ -180,6 +185,7 @@ const PHASE4_PLATFORM_DISPATCHERS: ReadonlyArray<
   tryDispatchInvestigationRpc,
   tryDispatchUpdateSynthesisRpc,
   tryDispatchPostmortemRpc,
+  tryDispatchItemsRpc,
   tryDispatchPrereviewRpc,
   tryDispatchIncidentUpdateRpc,
   tryDispatchNotificationsRpc,
@@ -234,6 +240,7 @@ export async function tryDispatchSessionRpc(
   ctx: ServerCtx,
   method: string,
   params: unknown,
+  clientId?: string,
 ): Promise<unknown> {
   if (!method.startsWith("session.")) {
     return sessionRpcSkipped;
@@ -246,6 +253,7 @@ export async function tryDispatchSessionRpc(
       method,
       params,
       store: ctx.options.sessionMemoryStore,
+      ...(clientId === undefined ? {} : { kind: ctx.getClientKind(clientId) }),
     });
     if (out.kind === "hit") {
       return out.value;

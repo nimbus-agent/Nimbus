@@ -37,12 +37,17 @@ export type ServiceConfig = {
    * ones produce a flag list; the other three services parse so a config is not rejected (owner ruling D8).
    */
   readonly featureFlags: readonly FeatureFlagBinding[];
+  /**
+   * The Backstage entity this service is, when its name there differs (Phase 8 S1c), normalized to
+   * `kind:namespace/name`; null matches by name. Only the service view reads it.
+   */
+  readonly catalogRef: string | null;
 };
 
-export type FeatureFlagService = "launchdarkly" | "unleash" | "split" | "flagsmith";
+export type FeatureFlagService = "launchdarkly" | "unleash" | "split" | "flagsmith" | "statsig";
 export interface FeatureFlagBinding {
   readonly service: FeatureFlagService;
-  /** The project (workspace for Split). */
+  /** The project (workspace for Split; for Statsig the kind, `gate` or `dynamic_config`). */
   readonly project: string;
   /** One flag key, or null for every flag of the project. */
   readonly flag: string | null;
@@ -58,6 +63,7 @@ export const NO_INCIDENT_BINDINGS: Pick<
   | "chatAliases"
   | "argocdApps"
   | "featureFlags"
+  | "catalogRef"
 > = Object.freeze({
   jsmAlertTags: [],
   sentryProjects: [],
@@ -66,6 +72,7 @@ export const NO_INCIDENT_BINDINGS: Pick<
   chatAliases: [],
   argocdApps: [],
   featureFlags: [],
+  catalogRef: null,
 });
 
 export const DEFAULT_DEPLOY_WORKFLOW_PATTERN = "^[Dd]eploy";

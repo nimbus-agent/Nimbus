@@ -101,6 +101,40 @@ function overlapNotes(lines: readonly CostLine[], mapping: readonly JenkinsAgent
   return [...pairs].sort(codeUnitCompare);
 }
 
+/** Push the Jenkins lines that were not priced; returns how many day-lines stayed per agent. */
+function keepUnmatchedJenkins(
+  lines: readonly CostLine[],
+  builds: ReturnType<typeof buildsByAgentDay>,
+  claimed: ReadonlySet<string>,
+  out: CostLine[],
+): Map<string, number> {
+  const unmatched = new Map<string, number>();
+  for (const l of lines) {
+    const agent = agentOf(l);
+    if (agent === null) continue;
+    const k = JSON.stringify([agent, l.chargeDay]);
+    const b = builds.get(k);
+    if (claimed.has(k) && (b?.minutes ?? 0) > 0) continue;
+    out.push(l);
+    unmatched.set(agent, (unmatched.get(agent) ?? 0) + 1);
+  }
+  return unmatched;
+}
+
+function unmatchedNote(
+  lines: readonly CostLine[],
+  m: JenkinsAgentCost,
+  count: number | undefined,
+): string {
+  const noResourceId = lines.some(
+    (l) => l.provider === m.provider && l.resourceId === null && l.resourceName === null,
+  );
+  const extra = noResourceId
+    ? `; some ${m.provider} lines carry no resource id (AWS Cost Explorer lines never do), so a machine can only be found in an export`
+    : "";
+  return `Jenkins agent ${m.agent}: no ${m.provider} cost line matched "${m.resource}" on ${String(count)} day-lines of its builds, so those minutes stay unpriced${extra}`;
+}
+
 /**
  * The cost lines with each mapped agent's machine cost split over its builds. Quantity-only Jenkins lines whose
  * machine cost was found are replaced by their priced shares; a machine-day with no builds is left whole; a build
@@ -129,29 +163,12 @@ export function splitAgentMachineCost(
     out.push(...pieces(l, b));
   }
   // The Jenkins lines whose machine cost was not found stay (minutes only), so their minutes are never lost.
-  const unmatched = new Map<string, number>();
-  for (const l of lines) {
-    const agent = agentOf(l);
-    if (agent === null) continue;
-    const k = JSON.stringify([agent, l.chargeDay]);
-    const b = builds.get(k);
-    if (claimed.has(k) && (b?.minutes ?? 0) > 0) continue;
-    out.push(l);
-    unmatched.set(agent, (unmatched.get(agent) ?? 0) + 1);
-  }
+  const unmatched = keepUnmatchedJenkins(lines, builds, claimed, out);
   const notes = overlapNotes(lines, agentCost);
   for (const agent of [...unmatched.keys()].sort(codeUnitCompare)) {
     const m = agentCost.find((e) => e.agent === agent);
     if (m === undefined) continue;
-    const noResourceId = lines.some(
-      (l) => l.provider === m.provider && l.resourceId === null && l.resourceName === null,
-    );
-    notes.push(
-      `Jenkins agent ${agent}: no ${m.provider} cost line matched "${m.resource}" on ${String(unmatched.get(agent))} day-lines of its builds, so those minutes stay unpriced` +
-        (noResourceId
-          ? `; some ${m.provider} lines carry no resource id (AWS Cost Explorer lines never do), so a machine can only be found in an export`
-          : ""),
-    );
+    notes.push(unmatchedNote(lines, m, unmatched.get(agent)));
   }
   return { lines: out, notes };
 }

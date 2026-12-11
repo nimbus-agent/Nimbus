@@ -45,10 +45,10 @@ export function classifyRepoRead(res: GhResult): { kind: "read" | "absent" | "in
 /**
  * Repos whose PRs carry source worth an automated review pass.
  *
- * `awesome-nimbus` is deliberately absent: it is a curated link list with no
- * source tree, so a review config there would assert a control that reviews
- * nothing. Recorded as an explicit exemption rather than an omission, so the
- * next person can tell "decided" from "forgotten".
+ * A repo with no source tree to review is left out with a comment here saying
+ * why, so the next person can tell "decided" from "forgotten". None is left out
+ * today: `awesome-nimbus`, the one link list there was, was archived on
+ * 2026-12-03.
  */
 const GATED_REPOS = [
   "Nimbus",
@@ -61,10 +61,6 @@ const GATED_REPOS = [
   // adding it here is what makes that a gated fact rather than a coincidence.
   "create-nimbus-connector",
 ];
-
-export const EXEMPT_REPOS: Readonly<Record<string, string>> = {
-  "awesome-nimbus": "curated link list — no source tree to review",
-};
 
 /** The branch PRs are expected to target across the org. */
 const EXPECTED_BASE = "main";
@@ -199,6 +195,5 @@ if (import.meta.main) {
     for (const err of result.errors) console.error(`${label}: ${err}`);
     process.exit(1);
   }
-  const exempt = Object.keys(EXEMPT_REPOS).length;
-  console.log(`${label}: OK (${GATED_REPOS.length} repos, ${exempt} exempt)`);
+  console.log(`${label}: OK (${GATED_REPOS.length} repos)`);
 }

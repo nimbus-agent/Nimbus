@@ -8,7 +8,15 @@ import {
 } from "../cost-line-quantity-v110-sql.ts";
 import { EXTENSION_PROVENANCE_V105_SQL } from "../extension-provenance-v105-sql.ts";
 import { INCIDENT_EXECUTED_AT_V106_SQL } from "../incident-executed-at-v106-sql.ts";
+import {
+  ITEM_PARENT_V113_ALTER_SQL,
+  ITEM_PARENT_V113_DESCRIPTION,
+  ITEM_PARENT_V113_SQL,
+} from "../item-parent-v113-sql.ts";
 import { LAN_PEER_PROTO_V95_SQL } from "../lan-peer-proto-v95-sql.ts";
+import { LLM_CONTEXT_WINDOW_V16_ALTER_SQL, LLM_MODELS_V16_SQL } from "../llm-models-v16-sql.ts";
+import { PERSON_HANDLES_V5_ALTER_SQL } from "../person-handles-v5-sql.ts";
+import { PERSON_LINKED_V4_ALTER_SQL } from "../person-linked-v4-sql.ts";
 import { USER_MCP_WRITE_V98_SQL } from "../user-mcp-write-v98-sql.ts";
 
 /**
@@ -17,7 +25,12 @@ import { USER_MCP_WRITE_V98_SQL } from "../user-mcp-write-v98-sql.ts";
  * suites rewind `user_version` and run every step again).
  */
 
-function recordMigration(db: Database, version: number, description: string, now: number): void {
+export function recordMigration(
+  db: Database,
+  version: number,
+  description: string,
+  now: number,
+): void {
   dbRun(
     db,
     `INSERT OR IGNORE INTO _schema_migrations (version, description, applied_at) VALUES (?, ?, ?)`,
@@ -28,6 +41,32 @@ function recordMigration(db: Database, version: number, description: string, now
 function hasColumn(db: Database, table: string, columnName: string): boolean {
   const rows = db.query(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   return rows.some((r) => r.name === columnName);
+}
+
+/** V4 - `person.linked` (moved here from `runner.ts`, unchanged). */
+export function migrateIndexedV3ToV4(db: Database, now: number): void {
+  db.transaction(() => {
+    if (!hasColumn(db, "person", "linked")) {
+      dbExec(db, PERSON_LINKED_V4_ALTER_SQL.trim());
+    }
+    dbRun(
+      db,
+      `UPDATE person SET linked = 0 WHERE canonical_email IS NULL OR trim(canonical_email) = ''`,
+    );
+    dbExec(db, "PRAGMA user_version = 4");
+    recordMigration(db, 4, "person.linked column", now);
+  })();
+}
+
+/** V5 - the extra `person` handles (moved here from `runner.ts`, unchanged). */
+export function migrateIndexedV4ToV5(db: Database, now: number): void {
+  db.transaction(() => {
+    if (!hasColumn(db, "person", "bitbucket_uuid")) {
+      dbExec(db, PERSON_HANDLES_V5_ALTER_SQL.trim());
+    }
+    dbExec(db, "PRAGMA user_version = 5");
+    recordMigration(db, 5, "person bitbucket_uuid + microsoft_user_id + discord_user_id", now);
+  })();
 }
 
 /**
@@ -122,5 +161,42 @@ export function migrateIndexedV109ToV110(db: Database, now: number): void {
     }
     dbExec(db, "PRAGMA user_version = 110");
     recordMigration(db, 110, COST_LINE_QUANTITY_V110_DESCRIPTION, now);
+  })();
+}
+
+/**
+ * V113 - `item.parent_item_id` and `idx_item_parent`, and `resolve_key` cleared on existing `review` rows
+ * (Phase 8.5, reviews you receive). The probe is finalized before the `ALTER`, as V110's is, for the same reason.
+ */
+export function migrateIndexedV112ToV113(db: Database, now: number): void {
+  db.transaction(() => {
+    const probe = db.prepare("PRAGMA table_info(item)");
+    let present: boolean;
+    try {
+      present = (probe.all() as Array<{ name: string }>).some((r) => r.name === "parent_item_id");
+    } finally {
+      probe.finalize();
+    }
+    if (!present) dbExec(db, ITEM_PARENT_V113_ALTER_SQL);
+    for (const sql of ITEM_PARENT_V113_SQL) dbExec(db, sql);
+    dbExec(db, "PRAGMA user_version = 113");
+    recordMigration(db, 113, ITEM_PARENT_V113_DESCRIPTION, now);
+  })();
+}
+
+function llmModelsSyncStateHasContextWindowColumn(db: Database): boolean {
+  const cols = db.query("PRAGMA table_info(sync_state)").all() as Array<{ name: string }>;
+  return cols.some((c) => c.name === "context_window_tokens");
+}
+
+/** V16 - `llm_models` and `sync_state.context_window_tokens` (moved here from `runner.ts`, unchanged). */
+export function migrateIndexedV15ToV16(db: Database, now: number): void {
+  db.transaction(() => {
+    dbExec(db, LLM_MODELS_V16_SQL);
+    if (!llmModelsSyncStateHasContextWindowColumn(db)) {
+      dbExec(db, LLM_CONTEXT_WINDOW_V16_ALTER_SQL.trim());
+    }
+    dbExec(db, "PRAGMA user_version = 16");
+    recordMigration(db, 16, "llm_models table + sync_state.context_window_tokens", now);
   })();
 }

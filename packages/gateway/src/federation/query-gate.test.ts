@@ -190,3 +190,30 @@ test("service-only namespace honours a peer's type narrowing", async () => {
   expect(res.kind).toBe("ok");
   if (res.kind === "ok") expect(res.response.items).toHaveLength(2);
 });
+
+test("tied modified_at rows come back in id DESC order", async () => {
+  for (const id of ["pr3", "pr0"]) {
+    db.run(`INSERT INTO item (id,service,type,external_id,title,body_preview,modified_at,synced_at,metadata)
+            VALUES ('github:${id}','github','pull_request','${id}','T ${id}','b',20,1,'{}')`);
+  }
+  store.grant("project:zurich", "peerA", "viewer", true);
+  const all = await answerFederatedQuery(ctx(autoDeny), {
+    peerId: "peerA",
+    request: { namespace: "project:zurich", purpose: "review" },
+  });
+  expect(all.kind).toBe("ok");
+  if (all.kind !== "ok") return;
+  expect(all.response.items.map((i) => i.id)).toEqual([
+    "github:pr3",
+    "github:pr2",
+    "github:pr0",
+    "github:pr1",
+  ]);
+  const two = await answerFederatedQuery(ctx(autoDeny), {
+    peerId: "peerA",
+    request: { namespace: "project:zurich", purpose: "review", limit: 2 },
+  });
+  expect(two.kind).toBe("ok");
+  if (two.kind !== "ok") return;
+  expect(two.response.items.map((i) => i.id)).toEqual(["github:pr3", "github:pr2"]);
+});

@@ -1,31 +1,26 @@
 import type { NimbusWorkdayToml } from "../config/nimbus-toml-workday.ts";
-import { fetchAppleCalendarEvents } from "../connectors/_lib/apple-caldav-fetch.ts";
-import { fetchImapMessages } from "../connectors/_lib/imap-client.ts";
 import { createAirflowSyncable } from "../connectors/airflow-sync.ts";
-import { createAppleSyncable } from "../connectors/apple-sync.ts";
 import { createArgocdSyncable } from "../connectors/argocd-sync.ts";
 import { createAthenaSyncable } from "../connectors/athena-sync.ts";
 import { createAwsSyncable } from "../connectors/aws-sync.ts";
 import { createAzureSyncable } from "../connectors/azure-sync.ts";
-import { createBigeyeSyncable } from "../connectors/bigeye-sync.ts";
 import { createBigquerySyncable } from "../connectors/bigquery-sync.ts";
 import { createBitbucketSyncable } from "../connectors/bitbucket-sync.ts";
 import { createBitriseSyncable } from "../connectors/bitrise-sync.ts";
 import { createCanvaSyncable } from "../connectors/canva-sync.ts";
+import { registerCatalogAndQualitySyncables } from "../connectors/catalog-syncables.ts";
 import { createCircleciSyncable } from "../connectors/circleci-sync.ts";
 import { createCloudLoggingSyncable } from "../connectors/cloud-logging-sync.ts";
 import { createCloudwatchSyncable } from "../connectors/cloudwatch-sync.ts";
 import { createCodemagicSyncable } from "../connectors/codemagic-sync.ts";
 import { createConfluenceSyncable } from "../connectors/confluence-sync.ts";
 import { createDagsterSyncable } from "../connectors/dagster-sync.ts";
-import { createDataProfileSyncable } from "../connectors/data-profile-sync.ts";
 import { createDatabricksSyncable } from "../connectors/databricks-sync.ts";
 import { createDatadogSyncable } from "../connectors/datadog-sync.ts";
 import { createDbtSyncable } from "../connectors/dbt-sync.ts";
 import { createDependencytrackSyncable } from "../connectors/dependencytrack-sync.ts";
 import { createDiscordSyncable } from "../connectors/discord-sync.ts";
 import { createElasticsearchSyncable } from "../connectors/elasticsearch-sync.ts";
-import { createFastmailSyncable } from "../connectors/fastmail-sync.ts";
 import { createFigmaSyncable } from "../connectors/figma-sync.ts";
 import { type FinopsSyncOptions, registerFinopsSyncables } from "../connectors/finops-syncables.ts";
 import { createFirebaseSyncable } from "../connectors/firebase-sync.ts";
@@ -41,11 +36,9 @@ import { createGoogleDriveSyncable } from "../connectors/google-drive-sync.ts";
 import { createGoogleMeetSyncable } from "../connectors/google-meet-sync.ts";
 import { createGooglePhotosSyncable } from "../connectors/google-photos-sync.ts";
 import { createGrafanaSyncable } from "../connectors/grafana-sync.ts";
-import { createGreatExpectationsSyncable } from "../connectors/great-expectations-sync.ts";
 import { createGreenhouseSyncable } from "../connectors/greenhouse-sync.ts";
 import { createHubspotSyncable } from "../connectors/hubspot-sync.ts";
 import { createIacSyncable } from "../connectors/iac-sync.ts";
-import { createImapSyncable } from "../connectors/imap-sync.ts";
 import { createIntercomSyncable } from "../connectors/intercom-sync.ts";
 import { createJenkinsSyncable } from "../connectors/jenkins-sync.ts";
 import { createJiraSyncable } from "../connectors/jira-sync.ts";
@@ -53,14 +46,12 @@ import { createKubernetesSyncable } from "../connectors/kubernetes-sync.ts";
 import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import { createLeverSyncable } from "../connectors/lever-sync.ts";
 import { createLinearSyncable } from "../connectors/linear-sync.ts";
-import { createLocaldbSyncable } from "../connectors/localdb-sync.ts";
 import { createLookerSyncable } from "../connectors/looker-sync.ts";
 import { createMendeleySyncable } from "../connectors/mendeley-sync.ts";
 import { createMercurySyncable } from "../connectors/mercury-sync.ts";
 import { createMetabaseSyncable } from "../connectors/metabase-sync.ts";
 import { createMiroSyncable } from "../connectors/miro-sync.ts";
 import { createMlflowSyncable } from "../connectors/mlflow-sync.ts";
-import { createMonteCarloSyncable } from "../connectors/monte-carlo-sync.ts";
 import { createNetlifySyncable } from "../connectors/netlify-sync.ts";
 import { createNewrelicSyncable } from "../connectors/newrelic-sync.ts";
 import { createNotionSyncable } from "../connectors/notion-sync.ts";
@@ -70,7 +61,6 @@ import { createPagerdutySyncable } from "../connectors/pagerduty-sync.ts";
 import { createPipedriveSyncable } from "../connectors/pipedrive-sync.ts";
 import { createPowerBiSyncable } from "../connectors/powerbi-sync.ts";
 import { createPrefectSyncable } from "../connectors/prefect-sync.ts";
-import { createProtonmailSyncable } from "../connectors/protonmail-sync.ts";
 import { createRaindropSyncable } from "../connectors/raindrop-sync.ts";
 import { createRampSyncable } from "../connectors/ramp-sync.ts";
 import { createSagemakerSyncable } from "../connectors/sagemaker-sync.ts";
@@ -82,7 +72,6 @@ import { createSnowflakeSyncable } from "../connectors/snowflake-sync.ts";
 import { createSnykSyncable } from "../connectors/snyk-sync.ts";
 import { createSonarqubeSyncable } from "../connectors/sonarqube-sync.ts";
 import { createStackOverflowSyncable } from "../connectors/stackoverflow-sync.ts";
-import { createStorybookSyncable } from "../connectors/storybook-sync.ts";
 import { createStripeSyncable } from "../connectors/stripe-sync.ts";
 import { createSupersetSyncable } from "../connectors/superset-sync.ts";
 import { createTableauSyncable } from "../connectors/tableau-sync.ts";
@@ -96,6 +85,8 @@ import { createZendeskSyncable } from "../connectors/zendesk-sync.ts";
 import { createZoomSyncable } from "../connectors/zoom-sync.ts";
 import { createZoteroSyncable } from "../connectors/zotero-sync.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
+import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
+import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
 
 export type ConnectorMeshSyncableOptions = {
   pagerdutyMaxPagesPerSync: number;
@@ -165,11 +156,13 @@ export function registerConnectorMeshSyncables(
   syncScheduler.register(
     createGitlabSyncable({
       ensureGitlabMcpRunning: () => connectorMesh.ensureGitlabRunning(),
+      ...snapshotInterval,
     }),
   );
   syncScheduler.register(
     createBitbucketSyncable({
       ensureBitbucketMcpRunning: () => connectorMesh.ensureBitbucketRunning(),
+      ...snapshotInterval,
     }),
   );
   syncScheduler.register(
@@ -503,51 +496,8 @@ export function registerConnectorMeshSyncables(
       ensureRampMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  syncScheduler.register(
-    createImapSyncable({
-      ensureImapMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-      fetchMessages: fetchImapMessages,
-    }),
-  );
-  syncScheduler.register(
-    createFastmailSyncable({
-      ensureFastmailMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createProtonmailSyncable({
-      ensureProtonmailMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-      fetchMessages: fetchImapMessages,
-    }),
-  );
-  syncScheduler.register(
-    createAppleSyncable({
-      ensureAppleMcpRunning: () => connectorMesh.ensureAppleRunning(),
-      fetchMessages: fetchImapMessages,
-      fetchEvents: fetchAppleCalendarEvents,
-    }),
-  );
-  syncScheduler.register(
-    createLocaldbSyncable({
-      ensureLocaldbMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createStorybookSyncable({
-      ensureStorybookMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createDataProfileSyncable({
-      ensureDataprofileMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(
-    createGreatExpectationsSyncable({
-      ensureGreatExpectationsMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
-    }),
-  );
-  syncScheduler.register(createMonteCarloSyncable());
-  syncScheduler.register(createBigeyeSyncable());
+  registerMailSyncables(syncScheduler, connectorMesh);
+  registerLocalDataSyncables(syncScheduler, connectorMesh);
+  registerCatalogAndQualitySyncables(syncScheduler);
   registerFinopsSyncables(syncScheduler, options.finops);
 }

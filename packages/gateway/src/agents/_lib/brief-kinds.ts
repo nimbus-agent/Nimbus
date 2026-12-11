@@ -1,6 +1,7 @@
 import type { BriefingBrief } from "./briefing-types.ts";
 import type { ChangelogBrief } from "./changelog-types.ts";
 import type { DecisionsBrief } from "./decisions-types.ts";
+import type { ExcellenceBrief } from "./excellence-types.ts";
 import type {
   CatchupBrief,
   ConflictBrief,
@@ -44,6 +45,7 @@ export type SynthInput =
   | ChangelogBrief
   | StandupBrief
   | OncallBrief
+  | ExcellenceBrief
   | BriefingBrief
   | IncidentBrief
   | IncidentDataBrief

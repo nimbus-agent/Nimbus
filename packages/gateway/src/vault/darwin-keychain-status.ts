@@ -86,3 +86,19 @@ export function describeKeychainFailure(op: KeychainOp, status: number): string 
   }
   return `${headline}: the macOS keychain requires interactive authorization.\n\n${INTERACTION_REMEDY}`;
 }
+
+/**
+ * Why the keychain refused a read, when it did.
+ *
+ * `locked`: the keychain would not answer (or we cannot tell), so nothing may be forgotten or
+ * overwritten. `foreign`: the keychain is known to be unlocked yet still refused, so the item
+ * was saved by a different Nimbus build. `null`: not a refusal at all. An unknown lock state
+ * fails closed to `locked`.
+ */
+export function classifyKeychainRefusal(
+  status: number,
+  unlocked: boolean | undefined,
+): "locked" | "foreign" | null {
+  if (!isInteractionBlockedStatus(status)) return null;
+  return unlocked === true ? "foreign" : "locked";
+}

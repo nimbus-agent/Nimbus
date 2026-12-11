@@ -6,7 +6,6 @@ import {
   type DueService,
   dueInstant,
 } from "../../briefing/briefing-due.ts";
-import { connectedSyncTime } from "../../db/connector-connected.ts";
 import { codeUnitCompare } from "../../util/code-unit-compare.ts";
 import type { BriefingDay } from "./briefing-types.ts";
 import { selectActiveAssignedIncidents, selectAllActiveIncidents } from "./oncall-queries.ts";
@@ -561,32 +560,4 @@ export function selectUnreadMail(db: Database, nowMs: number): MailResult {
     scanned: scanned.length,
     capped,
   };
-}
-
-// ---- sources and freshness ----------------------------------------------------------------------
-
-/** The connector ids each section reads (a section is "connected" when any one has a `sync_state` row). */
-export const SECTION_SERVICES = {
-  calendar: ["apple", "google_calendar", "outlook"],
-  oncall: ["pagerduty"],
-  incidents: ["pagerduty"],
-  reviews: ["github"],
-  tickets: ["jira", "linear", "github"],
-  mail: ["gmail", "outlook"],
-  chat: ["slack"],
-} as const;
-
-export type ServiceFreshness = {
-  readonly id: string;
-  readonly connected: boolean;
-  readonly lastSyncMs: number | null;
-};
-
-/** "Connected" is `isConnectorConnected` (a row alone is not enough); `lastSyncMs` is `last_sync_at`. */
-export function serviceFreshness(db: Database, ids: readonly string[]): ServiceFreshness[] {
-  const out: ServiceFreshness[] = [];
-  for (const id of ids) {
-    out.push({ id, ...connectedSyncTime(db, id) });
-  }
-  return out;
 }

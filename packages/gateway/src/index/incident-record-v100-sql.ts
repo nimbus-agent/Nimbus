@@ -18,6 +18,9 @@
  *
  * Backfill: none. The next engine pass, or `nimbus incident show`, assembles. Re-runnable (IF NOT EXISTS only).
  */
+export const INCIDENT_RECORD_V100_DESCRIPTION =
+  "incident records and their versions (Phase 10 IC3)";
+
 export const INCIDENT_RECORD_V100_SQL = [
   `CREATE TABLE IF NOT EXISTS incident_record (
   id               TEXT PRIMARY KEY,

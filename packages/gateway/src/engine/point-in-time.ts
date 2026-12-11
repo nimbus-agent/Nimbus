@@ -26,6 +26,7 @@ export const POINT_IN_TIME_WITHHELD_TOOL_IDS: readonly string[] = [
   "findDeploymentsWithoutIncident",
   "findPeopleWithoutReviews",
   "oncall_now", // a live schedule
+  "who_owns", // the current repo files (CODEOWNERS, catalog-info) and the current ownership graph
   "recallSessionMemory", // session memory is not index state
   "appendSessionMemory", // a write
 ];

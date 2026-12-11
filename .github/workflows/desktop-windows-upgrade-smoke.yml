@@ -1,0 +1,127 @@
+name: Desktop Windows upgrade smoke
+
+# Phase 9 slice 3b: proves on a disposable Windows runner that the desktop NSIS installer built
+# from THIS ref upgrades a headless install (the latest release's MSI, then its install.ps1
+# layout), refuses a newer headless install, and that its uninstaller cleans up the user PATH.
+# The steps and assertions live in scripts/desktop/windows-upgrade-smoke.ps1.
+#
+# release-desktop.yml checks out refs/tags/<tag>, so it can never test a branch; this workflow
+# checks out the triggering ref and stages the latest release's nimbus-headless-windows-x64.zip
+# (gateway, CLI, sandbox helper, vec0.dll) as the desktop sidecars, as release-desktop.yml's
+# workflow_dispatch path does. The staged CLI is therefore the release's version, passed as
+# -ExpectedCliVersion; the desktop version is the branch's tauri.conf.json.
+#
+# Not a required check: it installs real software on the runner and takes a full Tauri build.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "packages/ui/src-tauri/nsis/**"
+      - "packages/ui/src-tauri/tauri.windows.conf.json"
+      - "packages/ui/src-tauri/tauri.conf.json"
+      - "scripts/desktop/stage-desktop-sidecars.ts"
+      - ".github/actions/setup-rust-tauri/**"
+      - "scripts/desktop/windows-upgrade-smoke.ps1"
+      - "scripts/windows/nimbus.wxs"
+      - "scripts/install/windows/install.ps1"
+      - ".github/workflows/desktop-windows-upgrade-smoke.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  upgrade-smoke:
+    name: Windows desktop upgrade over a headless install
+    runs-on: windows-2025
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      TRIPLE: x86_64-pc-windows-msvc
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Setup Rust + Tauri
+        uses: ./.github/actions/setup-rust-tauri
+        with:
+          run-checks: "false"
+          # Restore only, as in release-desktop.yml: a release-profile target/ must not be saved
+          # into the cache key ci-rust and pr-quality-rust share.
+          cache-save: "false"
+
+      - name: Check the host triple
+        run: |
+          $hostTriple = (rustc --print host-tuple).Trim()
+          if ($hostTriple -ne $env:TRIPLE) { throw "runner host triple is $hostTriple, this job builds $env:TRIPLE" }
+
+      - name: Resolve the latest release and download its Windows archive
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = (gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName).Trim()
+          if ($LASTEXITCODE -ne 0) { throw "gh release view exited $LASTEXITCODE" }
+          if ($tag -notmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$') { throw "the latest release tag '$tag' is not vMAJOR.MINOR.PATCH[-pre]" }
+          New-Item -ItemType Directory -Force -Path dist/release, dist/release-extracted | Out-Null
+          gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern nimbus-headless-windows-x64.zip --dir dist/release
+          if ($LASTEXITCODE -ne 0) { throw "gh release download exited $LASTEXITCODE" }
+          Expand-Archive -LiteralPath dist/release/nimbus-headless-windows-x64.zip -DestinationPath dist/release-extracted
+          $version = (Get-Content -Raw packages/ui/src-tauri/tauri.conf.json | ConvertFrom-Json).version
+          Write-Host "latest release $tag; desktop version $version"
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: Stage the desktop sidecars
+        run: |
+          bun run desktop:stage -- --gateway dist/release-extracted/nimbus-gateway.exe --cli dist/release-extracted/nimbus.exe --sidecar-dir dist/release-extracted --target-triple $env:TRIPLE
+          if ($LASTEXITCODE -ne 0) { throw "desktop:stage exited $LASTEXITCODE" }
+
+      - name: Verify the staged layout
+        run: |
+          bun run desktop:stage -- --verify --target-triple $env:TRIPLE
+          if ($LASTEXITCODE -ne 0) { throw "desktop:stage --verify exited $LASTEXITCODE" }
+
+      # setup-rust-tauri restores target/ from cache; an earlier run's installer must not be the
+      # one this job tests.
+      - name: Clear stale bundles
+        run: Remove-Item -Recurse -Force -ErrorAction SilentlyContinue "packages/ui/src-tauri/target/$env:TRIPLE/release/bundle"
+
+      - name: Build the desktop NSIS installer
+        working-directory: packages/ui
+        run: |
+          bunx tauri build --bundles nsis --target $env:TRIPLE
+          if ($LASTEXITCODE -ne 0) { throw "tauri build exited $LASTEXITCODE" }
+
+      # Windows PowerShell 5.1, which the installer runs the helper under: the smoke dot-sources
+      # the helper's late-bound Windows Installer COM probe.
+      - name: Run the upgrade smoke
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+          DESKTOP_VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          $bundle = "packages/ui/src-tauri/target/$env:TRIPLE/release/bundle/nsis"
+          $exes = @(Get-ChildItem -Path $bundle -Filter "*-setup.exe")
+          if ($exes.Count -ne 1) { throw "expected one NSIS *-setup.exe under $bundle, found $($exes.Count)" }
+          ./scripts/desktop/windows-upgrade-smoke.ps1 -Setup $exes[0].FullName -Version $env:DESKTOP_VERSION -ExpectedCliVersion ($env:TAG -replace '^v', '') -Tag $env:TAG
+          if ($LASTEXITCODE -ne 0) { throw "windows-upgrade-smoke.ps1 exited $LASTEXITCODE" }
