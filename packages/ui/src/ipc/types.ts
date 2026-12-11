@@ -67,9 +67,9 @@ export type ConnectorStatus = {
 };
 
 export interface IndexMetrics {
-  itemsTotal: number;
-  embeddingCoveragePct: number;
-  queryP95Ms: number;
+  totalItems: number;
+  embeddingCoveragePercent: number;
+  queryLatencyP95Ms: number;
   indexSizeBytes: number;
 }
 
