@@ -107,3 +107,10 @@ describe("Nix is installed by the pinned, checksummed installer", () => {
     );
   });
 });
+
+test("every Nix job reads GitHub with the job's token, not the shared anonymous limit", () => {
+  for (const name of ["nix-flake.yml", "publish-package-managers.yml"]) {
+    const text = readFileSync(join(REPO_ROOT, ".github", "workflows", name), "utf8");
+    expect(text).toContain('NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"');
+  }
+});

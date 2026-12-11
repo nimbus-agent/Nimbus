@@ -31,6 +31,10 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, macos-15, macos-15-intel]
+    # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
+    # and exhaust (HTTP 403). The job's own read-only token lifts it.
+    env:
+      NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
     steps:
       - name: Harden Runner
         if: runner.os == 'Linux'

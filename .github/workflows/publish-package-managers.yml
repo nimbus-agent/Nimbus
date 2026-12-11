@@ -306,6 +306,10 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v') &&
       !contains(github.event.workflow_run.head_branch, '-'))
+    # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
+    # and exhaust (HTTP 403). The job's own read-only token lifts it.
+    env:
+      NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
