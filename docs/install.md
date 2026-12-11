@@ -79,7 +79,10 @@ the first launch) is published with each release as `nimbus-desktop-windows-x64-
 installing it over a headless install does. Once it is installed, `nimbus desktop` opens it from a
 terminal.
 
-The desktop app is also in two package managers, stable releases only:
+The desktop app is also in two package managers, stable releases only. Both are published after each
+latest release, starting with the first release after v12.6.0; until that release, the cask and the
+winget package do not exist yet, so download the app from the release page above. Each winget version
+becomes installable only once Microsoft's moderators merge its submission, the first one included:
 
 | Platform | Command |
 | --- | --- |

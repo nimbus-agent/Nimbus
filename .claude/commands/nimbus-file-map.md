@@ -250,7 +250,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/ipc/agents-rpc.ts` | `dispatchAgentsRpc`, the handler map and the fleet/external tables; the validators and handlers are in `ipc/agents-rpc/` (`file-param.ts` holds I36's `requireFileParam`) |
 | `packages/gateway/src/ipc/llm-rpc.ts` | `dispatchLlmRpc` — `llm.listModels` / `llm.getStatus` |
 | `packages/gateway/src/ipc/voice-rpc.ts` | `dispatchVoiceRpc` — `voice.*` |
-| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate/rollback` |
+| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate/requestDesktopCheck` (the `updater.rollback` stub was removed in Phase 9 slice 4c-2a; the desktop app rolls back itself) |
 | `packages/gateway/src/ipc/http-server.ts` | Read-only local HTTP API (`localhost`, `SQLITE_OPEN_READONLY`): the ordered request pipeline |
 | `packages/gateway/src/ipc/http-server/` | The HTTP API's route families: `_shared.ts` (scoped-read gate, params), `metrics-reads`, `admin-reads`, `data-reads`, `resolve-reads`, `egress-reads`, `run-reads`, `clip-related`, `write-seams`, `options` |
 | `packages/gateway/src/ipc/http-routes.ts` | `HTTP_ROUTES` — source of truth for OpenAPI drift gate |
@@ -344,6 +344,41 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src/hooks/useIpcSubscription.ts` | Typed Tauri event listener hook |
 | `packages/ui/src/hooks/useConfirm.tsx` | Inline confirm dialog hook with typed-name confirmation |
 | `packages/ui/src/store/slices/` | Per-domain Zustand slices (dashboard / hitl / settings / profile / telemetry / connectors / model / data) |
+| `packages/ui/src/ipc/connection-state.ts` | `onConnectionState` — listens for `gateway://connection-state`, then asks `gateway_connection_state` once for a late window |
+
+## Desktop shell and distribution (Phase 9)
+
+Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and lifecycle. Rust files are under `packages/ui/src-tauri/src/`; each has `*_tests.rs` siblings.
+
+| File | Purpose |
+|---|---|
+| `supervisor.rs`, `supervisor_run.rs`, `supervisor_cli.rs`, `supervisor_helpers.rs` | The gateway supervisor (slice 2): start/stop through the bundled CLI by absolute path, restart backoff, failed state, `diag.getVersion` check |
+| `supervisor_update.rs` | `Event::UpdateStop` for self-update; `GatewayHealth::of` (`Own` / `Failing` / `Other`) for the rollback offer |
+| `window_life.rs`, `autostart.rs`, `tray.rs` | Hide-on-close, `stop_on_exit`, start-at-login (`--hidden`), tray status line and Quit |
+| `bridge_proof.rs`, `bridge_notifications.rs`, `ipc_proof.rs` | Bridge connect loop and the I62 key-file proof; `announce` + `gateway_connection_state`; `classify_notification`, `broadcast_global` |
+| `first_launch.rs`, `cli_link*.rs` | macOS first launch (slice 3d): place the bundle, classify and relink `~/.local/bin/nimbus{,-gateway}`, take over a headless install |
+| `first_launch_linux.rs`, `appimage_cli*.rs`, `appimage_link*.rs` | Linux AppImage (slice 3e): `--cli` runs the bundled CLI from a cache copy; `~/.local/bin` wrapper |
+| `desktop_update.rs`, `desktop_update_run.rs` | Self-update (slice 4a): `tauri-plugin-updater`, channel guard, `update-state.json` rollback record |
+| `desktop_rollback*.rs` | Rollback (slices 4c-2b, 4c-3): decide, move the index aside, restore the pre-migration backup, install N; `desktop_rollback_suggest.rs` offers it after two failures |
+| `profile_switch.rs` | Profile switch applied by the shell (slice 5b, B1 S4-F8) |
+| `data_import.rs` | `data_import_pick` / `data_import_run` — native-picker backup import (slice 5a, B1 S4-F6) |
+| `bench_marks.rs` | `bench_paint` — `[desktop] first-paint` / `hitl-popup-paint` markers under `NIMBUS_BENCH=1` (slice 5c-2) |
+| `sidecar.rs`, `gateway_endpoint.rs` | Bundled sidecar paths; the gateway's socket / pipe endpoint |
+| `packages/ui/src-tauri/nsis/` | `installer-hooks.nsh`, `nimbus-install-helper.ps1` (+ `-lib.ps1`) — Windows install over headless (slice 3b) |
+| `packages/ui/src-tauri/tauri.{windows,macos,linux}.conf.json` | Per-OS bundle configs (sidecars, resources, updater artifacts) |
+| `scripts/desktop/stage-desktop-sidecars.ts` | `bun run desktop:stage` (`--dev`, `--verify`) — stage gateway/CLI/sidecars into `src-tauri/binaries/` |
+| `scripts/desktop/linux-packaging.ts` | `/usr/local/bin` wrappers, channel markers, deb maintainer scripts / rpm scriptlets (slice 3c) |
+| `scripts/desktop/repack-appimage.sh` | Restore the Bun binaries linuxdeploy's `patchelf` broke, repack the AppImage |
+| `scripts/desktop/desktop-release-assets.ts`, `verify-updater-signature.ts`, `desktop-release-notes*.md` | Publish staging (`nimbus-desktop-*` names), updater `.sig` checks, release-note text |
+| `scripts/desktop/{windows,macos,linux}-upgrade-smoke.*` | Upgrade-over-headless smokes run by the `desktop-*-upgrade-smoke.yml` workflows |
+| `scripts/release/carry-desktop-manifest.ts`, `linux-repo-desktop.ts`, `desktop-channel-manifests.ts` | Carry `desktop-latest.json` forward; desktop deb/rpm into apt/dnf; Homebrew cask + winget manifests |
+| `scripts/sign/sign-macos-bun.sh`, `sign-macos-app.sh`, `sign-macos-desktop.sh`, `macos-bun.entitlements` | macOS Developer ID signing + notarization (slice 7a; inert without the `APPLE_*` secrets) |
+| `.github/workflows/release-desktop.yml` | Build the four desktop targets after each Release; `publish-desktop` attaches files + `desktop-latest.json` |
+| `.github/workflows/publish-desktop-channels.yml`, `desktop-macos-signing-check.yml` | Cask + winget publish (slice 7c-1); dispatch-only Apple-secrets check |
+| `packages/gateway/src/updater/desktop-migration-record.ts` | Writes `migration: { forVersion, fromSchema, backup, at }` into `update-state.json` for the rollback (slice 4c-2a) |
+| `packages/gateway/src/index/migrations/schema-refusal.ts` | `ERR_INDEX_SCHEMA_NEWER` — an older gateway refuses a newer index (slice 3a) |
+| `packages/cli/src/commands/desktop.ts` | `nimbus desktop` — find and start the installed app (slice 5c-1) |
+| `docs/release/manual-smoke-desktop.md` | The owner's desktop smoke checklist (slice 6) |
 
 ## Audit + Structure Audit
 
