@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797025755217,
+  "lastUpdate": 1797027249896,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "81ff8ec0a5538bbd420171ff4e05569a36f52117",
-          "message": "feat(catalog): agent visibility and a catalog of agents and connectors (#1757)\n\n## Summary\n\nRole packs P1, PR 5 of 5: agent visibility and a catalog of agents and\nconnectors.\n\n- **`[agents] visible` is pack-settable.** It is the first pack setting\nthat holds a list. Lists from several packs are combined, never refused\nas a conflict. Names must be quoted, 1–64 per list; an empty list is\nrefused.\n- **The owner can show or hide single agents** with `[agents] show` /\n`hide` in `nimbus.toml` or a profile file. Visibility starts from all\nagents, or from the combined pack lists when a pack sets one. Then each\nagent is decided by the highest user file that names it, and within one\nfile `hide` beats `show`. A `visible` key in a user file is ignored and\nreported. An `agents.` prefix is accepted. Unknown names are reported,\nnever fatal.\n- **Visibility is presentation only.** One resolver\n(`catalog/agent-visibility.ts`) reads it, and nothing that serves a call\ndoes. Hiding an agent never refuses it on the CLI, HTTP, MCP, fleet or\nChatOps. A guard test enforces this: it parses imports with Bun's\nscanner and allow-lists the only two files that may import `catalog/`.\nAn e2e test proves a hidden agent still answers over a real socket.\n- **Catalog metadata:**\n- `catalog/agent-catalog.ts` covers all 17 briefs (`whyPeek` is\nexcluded), and a missing agent is a compile error. Each entry has a\ndisplay name, description, category, roles, surfaces (external and\nfleet, derived from the existing tables) and parameter descriptors,\nincluding mutually exclusive argument groups.\n- `audit:agent-param-kinds` now also checks that every validator field\nof all 17 agents appears in the descriptors.\n- `catalog/connector-catalog-meta.ts` covers every bundled connector\nplus the four gateway-synced sources.\n- Extensions (`ext_*`) and user MCP servers (`mcp_*`) are listed from\nthe database when the catalog is read, and their text is shown as data.\n- **`catalog.list`** (new IPC method, no params): CLI-callable,\nLAN-forbidden, and not on the Tauri allowlist. The desktop adopts it in\nProject 4.\n- **`nimbus catalog [agents|connectors] [--json]`**: control characters\nare stripped from owner-added text. `nimbus help` is not filtered.\n- **`nimbus config explain agents…`** now reports the visibility\nsummary, which agents each file shows or hides, ignored keys and unknown\nnames.\n\n### Decisions where the spec didn't match the code\n1. `negotiate` has no `service` parameter; its validator accepts only\n`sinceMs` and `personId`.\n2. Extension manifests have a `name` but no description. The name comes\nfrom the verified manifest; a failed read lists the extension with no\nname rather than failing the catalog.\n3. A user MCP server's name is its registered `service_id`.\n4. A pack's `visible` must be non-empty.\n5. `catalog.list` takes no params; the CLI filters.\n6. Unbundled connectors (Readwise today) are not listed as built in. An\ninstalled `com.nimbus.readwise` appears once, as an extension.\n7. Two CLI command names differ from their agent names: `nimbus owners`\nis agent `ownership`, and `nimbus pre-mortem` is `premortem`. The docs\nsay to use the `name` column of `nimbus catalog agents`.\n\n### Not breaking\nNo user has to change anything. No migration, HITL type, invariant or\negress class.\n\n### Not included\nDesktop and onboarding adoption of the catalog (Projects 4 and 5), and\n`pack.install` (Project 3).\n\n## Verification\n- `bun run preflight:fast`: passed.\n- Affected trees (`catalog`, `config`, `packs`, `ipc`, CLI commands,\n`scripts/structure-audit`, the new e2e): 8823 pass, 0 fail.\n- `bun run typecheck`, `audit:doc-refs`, `audit:agent-param-kinds` and\n`audit:boundaries` are clean.\n- Each guard rule was red-proven at interior positions: a static import\nin `http-route-auth.ts`, a dynamic import in `http-server.ts`, and a\nliteral key in `fleet/`.\n- Coverage gates are CI-Linux-only and were not run locally.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus catalog` to list agents and connectors, with text or\nJSON output and visibility details.\n* Added agent visibility settings for packs and user configuration.\nVisibility affects catalog presentation only; agents remain invokable.\n  * Added visibility notes to configuration explanations.\n* **Documentation**\n* Updated CLI, architecture, and changelog documentation for catalog\nlistings and visibility rules.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T13:02:04+03:00",
-          "tree_id": "f2b3146ad00d18c771368acf0979615037d6ba87",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/81ff8ec0a5538bbd420171ff4e05569a36f52117"
-        },
-        "date": 1792836770188,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 271.47855214999544,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 271.7706837499991,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 259.32516705000126,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "79f029fdcbecd343cbf350f352dc36e4c94d6f77",
+          "message": "ci: split the macOS PR leg into two shards, and bench only Ubuntu on a push to main (#2393)\n\n## Why\n\nMeasured over 24 PR runs and the recent `main` pushes on 2026-12-11:\n\n- **The macOS leg was the PR gate's slowest job.** Its test step took\n670–930 s as one job. Each Windows shard took 385–580 s. The matrix\ncomment said macOS stayed one job because it took ~200 s when the split\nwas designed (#1654).\n- **macOS PR legs waited for runners.** The wait averaged 245 s and\nreached 1083 s at worst. Linux and Windows legs barely waited. The org\ncan run only five macOS jobs at once. Every merge ran `Bench (macos-15)`\nfor 29–32 min and `Bench (windows-2025)` for about 23 min. That was\nabout 51 macOS-minutes per merge, including the push test matrix.\n\n## What changed\n\n- **`_perf.yml`:** `detect-trigger` now builds the bench matrix.\n- A push to `main` runs **Ubuntu only**. No macOS or Windows runner is\nprovisioned at all.\n- Nightly (one daily 04:00 UTC cron, replacing the Mon–Sat Ubuntu-only\nand Sunday three-OS pair) and `perf`-labelled PRs run all three OSes.\n- The per-step skip conditions are gone, because every OS in the matrix\nnow benches fully.\n- The `perf` label check now uses `contains(labels.*.name, 'perf')`\nthrough `env`. Before, label text was put directly into the script.\n- **`bench-ci.ts`:** `baselineEventFor(runner)` restricts the macOS and\nWindows baseline lookup to `schedule` runs (`gh run list --event\nschedule`), the only `main` runs that will carry\n`perf-gha-{macos,windows}-<sha>`. Without it, the five baseline slots\nwould fill with Ubuntu-only push runs, leaving those PRs with no\nbaseline. Ubuntu is unchanged. `drift-check.ts` runs only for\n`gha-ubuntu`, so it is unaffected.\n- **`ci.yml`:** the macOS leg runs as `1/2` + `2/2`.\n- `filter` now also uploads ONE macOS timings snapshot\n(`test-timings-snapshot-macos`), the same way it does for Windows, so\nboth macOS shards split with the same table.\n- It clears the Windows file between the two restores, so a macOS cache\nmiss can't hand over the Windows table.\n- The legs fetch their OS's snapshot through one step keyed on\n`matrix.timings`.\n- **`cross-platform-parity.test.ts`:** now covers every OS. No cache\nrestore of timings is allowed in the job, the fetch names\n`test-timings-snapshot-${{ matrix.timings }}`, all of one OS's shards\nname the same snapshot, and `filter` uploads it and exposes\n`<name>-timings`.\n- **Tests:** `--event` pass-through in `GhCli`, and the runner→event\nmapping as `bench-ci` sends it.\n\nExpected effect: the macOS test step drops to about 450 s, and most of\nthe macOS wait goes away.\n\n## Not done, and why\n\nI had proposed speeding up `remote-content.test.ts`'s \"linear time\"\ntests (67 s on macOS, 110 s on Windows). They are the remote-content\nscanner's quadratic-time/DoS detectors, using interleaved best-of-5\ntiming so runner noise cannot produce a false pass. Every way to make\nthem faster either loosens the detector or only moves time between\nfiles. With `--parallel` running the slowest file first, a 110 s file\ndoes not hold up a ~450 s shard, so I left them alone.\n\n## Docs\n\n- `CLAUDE.md` + `GEMINI.md`: the shard sentence in CI gating.\n- `docs/architecture.md`: the `_perf.yml` triggers.\n- `docs/CHANGELOG.md`: new entry.\n- `docs/roadmap.md`, `docs/README.md`, `docs/cli-reference.md`: nothing\nto change (CI only, no phase, status or CLI change).\n\n## Checks\n\n- `bun run preflight:fast` passes.\n- The parity, flaky-report and bench-ci tests pass (122).\n- This PR's own run is the live check of the new matrix: four\nCross-platform legs, and the macOS shards fetching\n`test-timings-snapshot-macos`.\n\nWho must act: nobody. Renamed check: `PR quality — Cross-platform\n(macos-15)` becomes `(macos-15, 1/2)` / `(macos-15, 2/2)`. No ruleset\nrequires either name; `PR quality — required gates` aggregates them.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Chores**\n* Pull requests with the `perf` label now run benchmarks across all\nthree operating systems; pushes to `main` run Ubuntu benchmarks, while\nscheduled runs cover all three.\n* macOS and Windows pull-request tests now run in two shards per\noperating system, using shared timing data. Benchmark comparisons use\nscheduled macOS and Windows results.\n* **Documentation**\n* Updated CI guidance and the changelog to reflect the revised benchmark\nand cross-platform test coverage.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T22:07:58Z",
+          "tree_id": "c0f815f03752e3e8e66dfd7b3dfd76c99a317062",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/79f029fdcbecd343cbf350f352dc36e4c94d6f77"
+        },
+        "date": 1797027244430,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.06389260000032,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 204.76890749999401,
             "unit": "ms"
           }
         ]
