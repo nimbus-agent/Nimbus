@@ -96,6 +96,41 @@ function newer(a: ManifestRef, b: ManifestRef): boolean {
     : codeUnitCompare(a.key, b.key) > 0;
 }
 
+/** A listing entry that is a manifest under the export prefix, with its billing period; otherwise null. */
+function manifestEntry(
+  entry: unknown,
+  keyPrefix: string,
+): { period: string; ref: ManifestRef } | null {
+  const rec = asRecord(entry);
+  const key = rec === undefined ? undefined : stringField(rec, "Key");
+  const m = key === undefined ? null : MANIFEST_RE.exec(key);
+  if (key === undefined || m === null || !key.startsWith(keyPrefix)) return null;
+  const at = Date.parse(stringField(rec ?? {}, "LastModified") ?? "");
+  return { period: m[1] ?? "", ref: { key, lastModified: Number.isNaN(at) ? 0 : at } };
+}
+
+/** Folds one listing page into the newest manifest per billing period and the set of export folders. */
+function collectManifests(
+  parsed: unknown,
+  keyPrefix: string,
+  periods: Map<string, ManifestRef>,
+  exportDirs: Set<string>,
+): void {
+  for (const entry of extractArray(parsed, "Contents")) {
+    const found = manifestEntry(entry, keyPrefix);
+    if (found === null) continue;
+    exportDirs.add(found.ref.key.slice(0, found.ref.key.toLowerCase().lastIndexOf("/metadata/")));
+    const held = periods.get(found.period);
+    if (held === undefined || newer(found.ref, held)) periods.set(found.period, found.ref);
+  }
+}
+
+function finishListing(periods: Map<string, ManifestRef>, exportDirs: Set<string>): ExportListing {
+  if (exportDirs.size === 0) return { kind: "gap", reason: AWS_COST_GAPS.empty };
+  if (exportDirs.size > 1) return { kind: "gap", reason: AWS_COST_GAPS.severalExports };
+  return { kind: "listing", periods };
+}
+
 /** Every key under the export prefix, and from them the newest manifest of each billing period. */
 export async function listExport(
   ctx: SyncContext,
@@ -112,23 +147,10 @@ export async function listExport(
     const res = await cli.list(bucket, keyPrefix, token); // NOSONAR S9382
     const parsed = res.ok ? parseJson(res.text) : undefined;
     if (parsed === undefined) return { kind: "gap", reason: AWS_COST_GAPS.list };
-    for (const entry of extractArray(parsed, "Contents")) {
-      const rec = asRecord(entry);
-      const key = rec === undefined ? undefined : stringField(rec, "Key");
-      const m = key === undefined ? null : MANIFEST_RE.exec(key);
-      if (key === undefined || m === null || !key.startsWith(keyPrefix)) continue;
-      const period = m[1] ?? "";
-      const at = Date.parse(stringField(rec ?? {}, "LastModified") ?? "");
-      const ref: ManifestRef = { key, lastModified: Number.isNaN(at) ? 0 : at };
-      exportDirs.add(key.slice(0, key.toLowerCase().lastIndexOf("/metadata/")));
-      const held = periods.get(period);
-      if (held === undefined || newer(ref, held)) periods.set(period, ref);
-    }
+    collectManifests(parsed, keyPrefix, periods, exportDirs);
     const next = awsNextToken(parsed, "NextToken");
     if (next === null) {
-      if (exportDirs.size === 0) return { kind: "gap", reason: AWS_COST_GAPS.empty };
-      if (exportDirs.size > 1) return { kind: "gap", reason: AWS_COST_GAPS.severalExports };
-      return { kind: "listing", periods };
+      return finishListing(periods, exportDirs);
     }
     if (next === token) return { kind: "gap", reason: AWS_COST_GAPS.list };
     token = next;
@@ -151,7 +173,8 @@ function manifestFiles(
   if (!Array.isArray(files) || files.length === 0 || !files.every((f) => typeof f === "string")) {
     return monthGap(`the ${month} export manifest lists no data files; that month was not updated`);
   }
-  const root = `s3://${bucket}/${prefix === "" ? "" : `${prefix}/`}`;
+  const dir = prefix === "" ? "" : `${prefix}/`;
+  const root = `s3://${bucket}/${dir}`;
   const urls = files as string[];
   if (urls.some((u) => !u.startsWith(root) || u.split("/").includes(".."))) {
     return monthGap(
@@ -177,6 +200,39 @@ const firstLine = (text: string): string => {
   return (i === -1 ? t : t.slice(0, i)).trim();
 };
 
+/** One data file, downloaded and decoded; `acc` carries the running byte totals across the period's files. */
+async function fileText(
+  cli: Pick<AwsBillingCli, "download">,
+  url: string,
+  month: string,
+  maxTextBytes: number,
+  acc: { total: number; textTotal: number },
+): Promise<string | CostMonthOutcome> {
+  const got = await cli.download(url);
+  if (!got.ok) {
+    return monthGap(`a ${month} export file could not be read; that month was not updated`);
+  }
+  acc.total += got.bytes.byteLength;
+  if (acc.total > AWS_EXPORT_MAX_TOTAL_BYTES) {
+    return monthGap(`the ${month} export is larger than the read cap; that month was not updated`);
+  }
+  let text: string;
+  try {
+    text = focusFileText(got.bytes, url);
+  } catch (e) {
+    return monthGap(
+      `${short(e instanceof Error ? e.message : String(e))}; ${month} was not updated`,
+    );
+  }
+  acc.textTotal += Buffer.byteLength(text);
+  if (acc.textTotal > maxTextBytes) {
+    return monthGap(
+      `the ${month} export is larger than the decoded-text cap; that month was not updated`,
+    );
+  }
+  return text;
+}
+
 /** Every data file, decoded and joined under ONE header; an empty chunk is skipped, a differing header refused. */
 export async function exportText(
   cli: Pick<AwsBillingCli, "download">,
@@ -186,32 +242,10 @@ export async function exportText(
 ): Promise<string | CostMonthOutcome> {
   const parts: string[] = [];
   let header: string | null = null;
-  let total = 0;
-  let textTotal = 0;
+  const acc = { total: 0, textTotal: 0 };
   for (const url of urls) {
-    const got = await cli.download(url); // NOSONAR S9382: one file at a time
-    if (!got.ok)
-      return monthGap(`a ${month} export file could not be read; that month was not updated`);
-    total += got.bytes.byteLength;
-    if (total > AWS_EXPORT_MAX_TOTAL_BYTES) {
-      return monthGap(
-        `the ${month} export is larger than the read cap; that month was not updated`,
-      );
-    }
-    let text: string;
-    try {
-      text = focusFileText(got.bytes, url);
-    } catch (e) {
-      return monthGap(
-        `${short(e instanceof Error ? e.message : String(e))}; ${month} was not updated`,
-      );
-    }
-    textTotal += Buffer.byteLength(text);
-    if (textTotal > maxTextBytes) {
-      return monthGap(
-        `the ${month} export is larger than the decoded-text cap; that month was not updated`,
-      );
-    }
+    const text = await fileText(cli, url, month, maxTextBytes, acc); // NOSONAR S9382: one file at a time
+    if (typeof text !== "string") return text;
     if (text.trim() === "") continue; // Data Exports overwrites surplus chunks with empty data
     const h = firstLine(text);
     if (header !== null && h !== header) {
@@ -281,9 +315,11 @@ export function focusLinesFromText(
     (l) => l.billingPeriod !== month || l.billingAccountId === "",
   ).length;
   if (stray > 0 || parsed.lines.length === 0) {
-    return monthGap(
-      `the ${month} export has ${stray > 0 ? `${String(stray)} rows outside the period or with no BillingAccountId` : "no rows"}; that month was not updated`,
-    );
+    const what =
+      stray > 0
+        ? `${String(stray)} rows outside the period or with no BillingAccountId`
+        : "no rows";
+    return monthGap(`the ${month} export has ${what}; that month was not updated`);
   }
   return parsed.lines.map((l) => ({ ...l, source }));
 }

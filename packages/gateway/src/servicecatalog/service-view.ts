@@ -28,6 +28,7 @@ import {
   ownersForPath,
   parseCodeowners,
 } from "./codeowners.ts";
+import { canonicalOwner } from "./owner-ref.ts";
 import { type RepoFileRow, readRepoFiles } from "./repo-file-store.ts";
 
 export type ServiceSource = "nimbus.toml" | "backstage" | "catalog-info" | "CODEOWNERS";
@@ -263,12 +264,17 @@ function absorbBackstage(d: Draft, c: BackstageComponent): void {
   d.lifecycle ??= sourced(c.lifecycle, "backstage");
 }
 
-/** Matches the Backstage Components to declared services; the rest become catalog-only drafts. */
-function applyBackstage(
-  db: Database,
-  declared: ReadonlyMap<string, Draft>,
-  catalogOnly: Map<string, Draft>,
-): void {
+type BackstageMatch = {
+  readonly declared: ReadonlyMap<string, Draft>;
+  readonly catalogOnly: Map<string, Draft>;
+  readonly claims: ReadonlyMap<string, Draft[]>;
+  readonly declaredIds: ReadonlySet<string>;
+  readonly matchedRefs: Set<string>;
+  readonly nameTaken: Set<string>;
+};
+
+/** The declared services that claim each `catalog_ref`; a ref claimed twice is noted and used by none. */
+function catalogClaims(declared: ReadonlyMap<string, Draft>): Map<string, Draft[]> {
   const claims = new Map<string, Draft[]>();
   for (const d of declared.values()) {
     if (d.catalogRef !== null) claims.set(d.catalogRef, [...(claims.get(d.catalogRef) ?? []), d]);
@@ -279,35 +285,49 @@ function applyBackstage(
       d.notes.push(`catalog_ref ${ref} is claimed by more than one declared service; none uses it`);
     }
   }
-  const matchedRefs = new Set<string>();
-  const nameTaken = new Set<string>();
-  const declaredIds = new Set([...declared.values()].map((d) => d.id.toLowerCase()));
-  for (const c of backstageComponents(db)) {
-    const claimants = claims.get(c.ref);
-    if (claimants?.length === 1) {
-      absorbBackstage(claimants[0] as Draft, c);
-      matchedRefs.add(c.ref);
-      continue;
-    }
-    const key = c.name.toLowerCase();
-    const named = declaredByName(declared, c.name);
-    if (claimants === undefined && named?.catalogRef === null && !nameTaken.has(key)) {
-      absorbBackstage(named, c);
-      nameTaken.add(key);
-      continue;
-    }
-    const free = !declaredIds.has(key) && !nameTaken.has(key);
-    const id = free ? key : `${c.namespace}/${c.name}`.toLowerCase();
-    nameTaken.add(key);
-    let d = catalogOnly.get(id);
-    if (d === undefined) {
-      d = draft(id, false, [], c.ref);
-      catalogOnly.set(id, d);
-    }
-    absorbBackstage(d, c);
+  return claims;
+}
+
+/** One Component: by its single claimed ref, by name, or as a catalog-only draft. */
+function placeBackstageComponent(m: BackstageMatch, c: BackstageComponent): void {
+  const claimants = m.claims.get(c.ref);
+  if (claimants?.length === 1) {
+    absorbBackstage(claimants[0] as Draft, c);
+    m.matchedRefs.add(c.ref);
+    return;
   }
-  for (const [ref, ds] of claims) {
-    if (ds.length === 1 && !matchedRefs.has(ref)) {
+  const key = c.name.toLowerCase();
+  const named = declaredByName(m.declared, c.name);
+  if (claimants === undefined && named?.catalogRef === null && !m.nameTaken.has(key)) {
+    absorbBackstage(named, c);
+    m.nameTaken.add(key);
+    return;
+  }
+  const free = !m.declaredIds.has(key) && !m.nameTaken.has(key);
+  const id = free ? key : `${c.namespace}/${c.name}`.toLowerCase();
+  m.nameTaken.add(key);
+  const d = m.catalogOnly.get(id) ?? draft(id, false, [], c.ref);
+  m.catalogOnly.set(id, d);
+  absorbBackstage(d, c);
+}
+
+/** Matches the Backstage Components to declared services; the rest become catalog-only drafts. */
+function applyBackstage(
+  db: Database,
+  declared: ReadonlyMap<string, Draft>,
+  catalogOnly: Map<string, Draft>,
+): void {
+  const m: BackstageMatch = {
+    declared,
+    catalogOnly,
+    claims: catalogClaims(declared),
+    declaredIds: new Set([...declared.values()].map((d) => d.id.toLowerCase())),
+    matchedRefs: new Set<string>(),
+    nameTaken: new Set<string>(),
+  };
+  for (const c of backstageComponents(db)) placeBackstageComponent(m, c);
+  for (const [ref, ds] of m.claims) {
+    if (ds.length === 1 && !m.matchedRefs.has(ref)) {
       (ds[0] as Draft).notes.push(`catalog_ref ${ref} matches no Backstage entity`);
     }
   }
@@ -451,24 +471,6 @@ function toView(d: Draft, facts: ReadonlyMap<string, RepoFacts>): ServiceView {
     codeowners,
     notes: d.notes,
   };
-}
-
-/**
- * An owner in one comparable form: a CODEOWNERS `@handle` (or e-mail) as written; a Backstage entity
- * ref `[kind:][namespace/]name` expanded with Backstage's defaults for an owner (`group`, `default`),
- * so `payments-team`, `group:payments-team` and `group:default/payments-team` are one owner and
- * `user:default/payments-team` another. Lower-cased.
- */
-function canonicalOwner(owner: string): string {
-  const o = owner.trim().toLowerCase();
-  if (o.startsWith("@") || o.includes("@")) return o;
-  const colon = o.indexOf(":");
-  const kind = colon < 0 ? "group" : o.slice(0, colon);
-  const rest = colon < 0 ? o : o.slice(colon + 1);
-  const slash = rest.indexOf("/");
-  const namespace = slash < 0 ? "default" : rest.slice(0, slash);
-  const name = slash < 0 ? rest : rest.slice(slash + 1);
-  return `${kind}:${namespace}/${name}`;
 }
 
 export function filterServiceViews(
