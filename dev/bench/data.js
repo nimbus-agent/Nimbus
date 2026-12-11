@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796981377197,
+  "lastUpdate": 1796983498066,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1e5cdfb0d900e72e704b70dcad01767571b280b3",
-          "message": "chore: release main (#1733)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.1.2</summary>\n\n##\n[10.1.2](https://github.com/nimbus-agent/Nimbus/compare/v10.1.1...v10.1.2)\n(2026-10-23)\n\n\n### Bug Fixes\n\n* **index:** rebody skips a service no connector is registered for\ninstead of waiting forever\n([#1730](https://github.com/nimbus-agent/Nimbus/issues/1730))\n([eb58154](https://github.com/nimbus-agent/Nimbus/commit/eb58154af68f436737539b1f3e559d58961f1d6e))\n* **sync:** connector.sync waits for a run that started after it\n([#1727](https://github.com/nimbus-agent/Nimbus/issues/1727))\n([002bc8b](https://github.com/nimbus-agent/Nimbus/commit/002bc8b94fd2bfc305f29c1cd1309465281d841f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-23T08:42:11Z",
-          "tree_id": "ff8f8de00c7c933439947032f16ed2dd3aa849e0",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e5cdfb0d900e72e704b70dcad01767571b280b3"
-        },
-        "date": 1792745564576,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 286.0051918500005,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 286.7798902999963,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 294.63820930000077,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d6168740bb5569d8bc24d6f3e1e9b915bcef4c3f",
+          "message": "refactor: resolve Sonar findings across regexes, tests and small smells (#2383)\n\nPart of a SonarCloud cleanup batch (#2380 complexity, #2381 NOSONAR\nreview, #2382 coverage, and this PR). This PR is the LAST of the batch\nand carries the batch's `docs/CHANGELOG.md` entry. CLAUDE.md, GEMINI.md,\ndocs/README.md, docs/roadmap.md, docs/architecture.md and\ndocs/cli-reference.md are unchanged: no phase, invariant, schema, IPC or\nCLI-surface change.\n\n**What changes (about 110 of the 123 findings in this bucket)**\n- **S8786, super-linear regexes (8):**\n- `/\\/+$/` in the azure, aws, bitbucket and unleash connectors is\nreplaced by linear `dropTrailingSlashes`/`dropEdgeSlashes`\n(`string/strip-trailing-slashes.ts`).\n- The cue-mining ellipsis strip, the cost-report address check and the\ncost-why query are now linear.\n  - Each rewrite is tested against adversarial inputs.\n- **S5843, S6353, S5869:** `point-in-time-parse` shares one date-time\nsource; the regex classes are simplified to the same accept set.\n- **S107 / S1788:** `sendFederatedOverWire` takes a\n`SendFederatedOverWireOptions` object (17 call-site files, 9 test\ndoubles).\n- **`nimbus extension keygen|sign`:** both resolve the default key path\nfrom an injected home directory (default `os.homedir()`).\n- The earlier S8968 rewrite to `test.skipIf(darwin)` was not equivalent\nto the guard it replaced. On Linux CI the test wrote\n`~/.nimbus/publisher-key` on the runner, and a later test found it.\n- The test now passes its temp root and runs on every OS, with no guard\nand no skip.\n- **Tests:**\n  - S5906 x24: precise matchers.\n  - S2699: a real assertion.\n  - S7785: top-level await in the `hello-child` fixture.\n  - S7503, S7737.\n- **Small smells:** S3358, S4624, S6582 (incl. `UpdatesPanel.tsx`),\nS7763 (`export … from`), S2310, S7780, S7755, S7776, S4043, S6551, S1874\n(`loadAll` overload), and others.\n- **S9382:** the `auth-backstage` rollback restores are two sequential\nstatements (no loop), never concurrent, because each Vault write on\nmacOS rewrites one shared key index. A test pins this. The `split-sync`\nmarker sat on the wrong line and is moved onto the flagged one.\n- **Owner-approved suppressions (2026-12-11):** 11 `// NOSONAR S9382`\nmarkers on loops that are serial by design (the 12th, Flagsmith, is in\n#2380), recorded in `docs/structure-audit/sonarqube-rule-tuning.md`.\n- **Registry action:** `registry-format` changes are rebuilt into the\naction dist (Bun 1.4.3, re-done after the rebase onto #2381).\n\n**Suppressed with owner approval** (see above):\n- perf benchmarks;\n- stdin and polling test helpers;\n- the repo-file-fetch token budget;\n- connector-sync-state;\n- the aws-cli retry;\n- the Split and Flagsmith rate limiters.\n\n**Verified (after rebasing onto main with #2381)**\n- `typecheck` passes for every package.\n- Biome is clean.\n- Federation, lan and teamvault unit and integration tests plus the\nshare-forward e2e: 2582 pass / 0 fail.\n- UI vitest: 1409 pass.\n- Extension keys tests: 39 pass, and no key is written outside the temp\nroot.\n- `registry-action-sign` and registry-format: 898 pass.\n- `preflight:fast`, `audit:doc-refs` and `audit:status-drift` pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Corrected incident command parsing so arguments following value flags\nare processed.\n* Improved validation for repository identifiers, email addresses, and\nconfiguration inputs.\n  * Fixed update progress handling when download totals are missing.\n  * Improved truncated-title cleanup and handling of empty flag filters.\n\n* **New Features**\n  * Added utilities for removing leading and trailing slashes.\n\n* **Documentation**\n* Updated the changelog and quality-audit guidance for recent cleanup\nwork.\n\n* **Refactor**\n* Streamlined federation requests and command handling without changing\ntheir expected behavior.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T09:57:23Z",
+          "tree_id": "305a3b6cf74f201b80e2bade41d926f03f7152bd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d6168740bb5569d8bc24d6f3e1e9b915bcef4c3f"
+        },
+        "date": 1796983492970,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.09379509999943,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 191.57543525000074,
             "unit": "ms"
           }
         ]
