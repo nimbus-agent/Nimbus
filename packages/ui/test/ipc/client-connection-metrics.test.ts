@@ -22,6 +22,9 @@ beforeEach(() => {
   listenMock.mockResolvedValue(() => {});
 });
 
+/** Lets the probe's promise chain settle. */
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
 afterEach(() => {
   __resetIpcClientForTests();
 });
@@ -46,12 +49,27 @@ describe("onConnectionState", () => {
     expect(unlisten).toHaveBeenCalledTimes(1);
   });
 
-  it("asks the bridge once, so a window that listens after the bridge connected still learns it", async () => {
-    invokeMock.mockResolvedValueOnce("connected");
+  it.each(["connected", "disconnected", "connecting"])(
+    "asks the bridge once, so a window that listens late still learns it is %s",
+    async (state) => {
+      invokeMock.mockResolvedValueOnce(state);
+      const handler = vi.fn();
+      await createIpcClient().onConnectionState(handler);
+      await flush();
+      expect(invokeMock).toHaveBeenCalledWith("gateway_connection_state");
+      expect(handler.mock.calls).toEqual([[state]]);
+    },
+  );
+
+  it("returns before the bridge answers, so the caller can stop it at once", async () => {
+    let answer: (v: unknown) => void = () => undefined;
+    invokeMock.mockImplementationOnce(() => new Promise((r) => (answer = r)));
     const handler = vi.fn();
-    await createIpcClient().onConnectionState(handler);
-    expect(invokeMock).toHaveBeenCalledWith("gateway_connection_state");
-    expect(handler).toHaveBeenCalledWith("connected");
+    const stop = await createIpcClient().onConnectionState(handler);
+    stop();
+    answer("connected");
+    await flush();
+    expect(handler).not.toHaveBeenCalled();
   });
 
   it("lets an event that arrived first win over the bridge's answer", async () => {
@@ -66,6 +84,7 @@ describe("onConnectionState", () => {
     });
     const handler = vi.fn();
     await createIpcClient().onConnectionState(handler);
+    await flush();
     expect(handler.mock.calls).toEqual([["connected"]]);
   });
 
@@ -75,6 +94,7 @@ describe("onConnectionState", () => {
     await createIpcClient().onConnectionState(handler);
     invokeMock.mockRejectedValueOnce(new Error("unknown command"));
     await createIpcClient().onConnectionState(handler);
+    await flush();
     expect(handler).not.toHaveBeenCalled();
   });
 });
@@ -96,6 +116,7 @@ describe("indexMetrics", () => {
   it.each([
     ["a string", "oops"],
     ["null", null],
+    ["an array", [1, 2]],
   ])("rejects %s", async (_label, value) => {
     invokeMock.mockResolvedValueOnce(value);
     await expect(createIpcClient().indexMetrics()).rejects.toThrow(

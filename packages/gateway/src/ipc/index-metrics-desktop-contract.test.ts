@@ -19,12 +19,22 @@ function uiIndexMetricsFields(): string[] {
   const src = readFileSync(UI_TYPES, "utf8");
   const body = /export interface IndexMetrics \{([^}]*)\}/.exec(src)?.[1];
   if (body === undefined) throw new Error(`no IndexMetrics interface in ${UI_TYPES}`);
-  return [...body.matchAll(/^\s*(?:readonly\s+)?(\w+)\??:\s*number;/gm)].map((m) => m[1] as string);
+  // Every member must be a plain `name: number;` line: anything else fails here rather than being
+  // skipped, so a new field cannot slip past the check below.
+  const members = body
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l !== "" && !l.startsWith("//") && !l.startsWith("*") && !l.startsWith("/*"));
+  return members.map((l) => {
+    const m = /^(?:readonly\s+)?(\w+):\s*number;$/.exec(l);
+    if (m === null) throw new Error(`IndexMetrics member is not a plain number field: ${l}`);
+    return m[1] as string;
+  });
 }
 
 describe("index.metrics serves the fields the desktop dashboard reads", () => {
-  test("the UI interface names at least the four dashboard tiles", () => {
-    expect(uiIndexMetricsFields().length).toBeGreaterThanOrEqual(4);
+  test("the UI interface names the four dashboard tiles", () => {
+    expect(uiIndexMetricsFields()).toHaveLength(4);
   });
 
   test("every IndexMetrics field is a finite number in the gateway's answer", async () => {
