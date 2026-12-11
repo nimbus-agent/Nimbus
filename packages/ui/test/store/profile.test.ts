@@ -22,7 +22,10 @@ describe("profile slice", () => {
   it("setProfileList replaces list + active + stamps lastFetchAt", () => {
     const before = Date.now();
     store.getState().setProfileList({
-      profiles: [{ name: "default" }, { name: "work" }],
+      profiles: [
+        { name: "default", active: true },
+        { name: "work", active: false },
+      ],
       active: "default",
     });
     const s = store.getState();
@@ -34,7 +37,10 @@ describe("profile slice", () => {
 
   it("setActiveProfileOptimistic updates active without altering the list", () => {
     store.getState().setProfileList({
-      profiles: [{ name: "default" }, { name: "work" }],
+      profiles: [
+        { name: "default", active: true },
+        { name: "work", active: false },
+      ],
       active: "default",
     });
     store.getState().setActiveProfileOptimistic("work");
