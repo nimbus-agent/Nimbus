@@ -219,7 +219,7 @@ describe("AuditPanel", () => {
     await waitFor(() => expect(writeTextFileMock).toHaveBeenCalled());
     const [, contents] = writeTextFileMock.mock.calls[0]!;
     const [header, line] = (contents as string).split("\n");
-    expect(header).toBe("timestamp,service,actor,action,outcome,rowHash");
+    expect(header).toBe("id,timestamp,service,actor,action,outcome,rowHash");
     expect(line).toContain("github");
     expect(line).toContain("alice");
     expect(line).toContain("abc");
