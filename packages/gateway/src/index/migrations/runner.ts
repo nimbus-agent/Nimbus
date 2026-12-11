@@ -160,7 +160,7 @@ import {
   oneBackupPerRun,
   pruneOldBackups,
 } from "./migration-backup.ts";
-import { backfillResolveKey, RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
+import { backfillResolveKey } from "./resolve-key-backfill.ts";
 import {
   MigrationRollbackError,
   readIndexedUserVersion,
@@ -752,8 +752,8 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),
 ];
 
+export { RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
 export type { MigrationBackupOptions };
-export { RESOLVE_KEY_BACKFILL_CHUNK };
 
 /**
  * The highest `toVersion` across every registered step — i.e. the schema version a fresh

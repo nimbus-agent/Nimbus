@@ -19,12 +19,14 @@ const LIVE_PROBE_TIMEOUT_MS = 1_000;
  * listener (the error code differs by OS for a stale socket, a regular file or a directory), so
  * it counts as "dead"; only a probe that neither connects nor fails in time is "unknown".
  */
-function probeUnixSocket(listenPath: string): Promise<"live" | "dead" | "unknown"> {
+type SocketProbe = "live" | "dead" | "unknown";
+
+function probeUnixSocket(listenPath: string): Promise<SocketProbe> {
   return new Promise((resolve) => {
     // Listeners first, then connect: Bun can report a failed connect during the call itself.
     // `resolve` and `destroy` are idempotent, so a second event after the first is harmless.
     const c = new net.Socket();
-    const done = (r: "live" | "dead" | "unknown"): void => {
+    const done = (r: SocketProbe): void => {
       clearTimeout(timer);
       c.destroy();
       resolve(r);

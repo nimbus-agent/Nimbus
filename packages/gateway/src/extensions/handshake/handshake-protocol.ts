@@ -211,7 +211,7 @@ function prepend(head: readonly number[], tail: Uint8Array): Uint8Array {
 }
 
 function trailingCr(b: Uint8Array): number {
-  return b[b.length - 1] === CR ? 1 : 0;
+  return b.at(-1) === CR ? 1 : 0;
 }
 
 /** Scan one complete buffer: {@link HelloScanner} fed a single chunk. */

@@ -464,7 +464,8 @@ function fmtTimestamp(ms: number): string {
 
 function renderModelRoute(m: ModelRoute | undefined): string {
   if (m === undefined) return "no model route was resolved";
-  return `${m.provider} / ${m.model} (${m.isLocal ? "local" : "remote"})${m.fallbackFrom === undefined ? "" : ` — fallback, ${m.fallbackFrom}`}`;
+  const fallback = m.fallbackFrom === undefined ? "" : ` — fallback, ${m.fallbackFrom}`;
+  return `${m.provider} / ${m.model} (${m.isLocal ? "local" : "remote"})${fallback}`;
 }
 
 function renderClassifier(c: ClassifierVerdict): string {

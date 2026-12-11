@@ -27,12 +27,12 @@ export function doctorPrintVaultRecoveryFromSnapshot(snap: { vaultRecovery?: unk
   if (unreadable.length === 0) return 0;
   // The gateway's exact commands; an older gateway sends authTargets, an older one still only the
   // affected connectors.
+  const targets = Array.isArray(rec["authTargets"])
+    ? stringList(rec, "authTargets")
+    : stringList(rec, "connectors");
   const commands = Array.isArray(rec["recoveryCommands"])
     ? stringList(rec, "recoveryCommands")
-    : (Array.isArray(rec["authTargets"])
-        ? stringList(rec, "authTargets")
-        : stringList(rec, "connectors")
-      ).map((id) => `nimbus connector auth ${id}`);
+    : targets.map((id) => `nimbus connector auth ${id}`);
   const reenter = stringList(rec, "reenterKeys");
   const regenerated = stringList(rec, "regenerated");
   const publishers = stringList(rec, "reinstallPublishers");

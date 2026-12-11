@@ -37,7 +37,7 @@ function decodeFileBody(body: unknown, requireFileType: boolean): FetchedFile {
   try {
     const content = UTF8.decode(Buffer.from(o["content"], "base64"));
     // Valid UTF-8 is not yet text: a NUL byte marks binary content.
-    if (content.includes(String.fromCharCode(0)))
+    if (content.includes(String.fromCodePoint(0)))
       return { kind: "error", detail: "binary content" };
     return { kind: "found", content, sizeBytes: size };
   } catch {

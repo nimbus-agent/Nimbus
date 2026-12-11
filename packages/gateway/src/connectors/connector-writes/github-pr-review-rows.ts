@@ -59,8 +59,7 @@ export const GITHUB_REVIEW_HEAD_GUARD: BeforeStateGuard = {
     return (
       typeof commitId === "string" &&
       SHA_40.test(commitId) &&
-      head !== undefined &&
-      commitId.toLowerCase() === head.toLowerCase()
+      commitId.toLowerCase() === head?.toLowerCase()
     );
   },
 };

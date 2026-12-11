@@ -42,7 +42,7 @@ export const GITHUB_BILLING_GAPS = {
 } as const;
 
 /** The months to fetch for an org at `nowMs` (`YYYY-MM`, the current first): the shared rule. */
-export const githubBillingMonths = requiredCostMonths;
+export { requiredCostMonths as githubBillingMonths };
 
 export type GithubBillingSyncableOptions = {
   /** `[cost.github] orgs`, read at every run so a config edit takes effect on the next one. */

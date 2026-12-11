@@ -201,10 +201,11 @@ function takeInvestigateToken(
 /** `investigate <id> [--live [--live-budget <seconds>]] [--synthesize] [--json]`; each flag at most once. */
 function parseInvestigateArgs(rest: readonly string[]): IncidentArgs | undefined {
   const st: InvestigateState = { seen: new Set<string>(), liveBudget: undefined, id: undefined };
-  for (let i = 0; i < rest.length; i += 1) {
-    const last = takeInvestigateToken(st, rest, i);
+  let at = 0;
+  while (at < rest.length) {
+    const last = takeInvestigateToken(st, rest, at);
     if (last === undefined) return undefined;
-    i = last;
+    at = last + 1;
   }
   const { seen, liveBudget, id } = st;
   const live = seen.has("--live");
@@ -256,10 +257,11 @@ function takeTimelineToken(
 
 function parseTimelineArgs(rest: readonly string[]): IncidentArgs | undefined {
   const st: TimelineState = { json: false, version: undefined, id: undefined };
-  for (let i = 0; i < rest.length; i += 1) {
-    const last = takeTimelineToken(st, rest, i);
+  let at = 0;
+  while (at < rest.length) {
+    const last = takeTimelineToken(st, rest, at);
     if (last === undefined) return undefined;
-    i = last;
+    at = last + 1;
   }
   const { json, version, id } = st;
   if (id === undefined) return undefined;
