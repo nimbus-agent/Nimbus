@@ -93,22 +93,22 @@ describe("csvEscape", () => {
 
 describe("rowsToCsv", () => {
   it("emits header even for empty input", () => {
-    expect(rowsToCsv([])).toBe("timestamp,service,actor,action,outcome,rowHash");
+    expect(rowsToCsv([])).toBe("id,timestamp,service,actor,action,outcome,rowHash");
   });
 
   it("emits header + one row for one input", () => {
     const csv = rowsToCsv([baseRow]);
     const [header, line] = csv.split("\n");
-    expect(header).toBe("timestamp,service,actor,action,outcome,rowHash");
+    expect(header).toBe("id,timestamp,service,actor,action,outcome,rowHash");
     expect(line).toBe(
-      `${new Date(baseRow.timestamp).toISOString()},github,alice,sync,approved,abc`,
+      `1,${new Date(baseRow.timestamp).toISOString()},github,alice,sync,approved,abc`,
     );
   });
 
   it("escapes commas inside fields", () => {
     const csv = rowsToCsv([{ ...baseRow, actionJson: '{"actor":"a,b"}' }]);
     const [, line] = csv.split("\n");
-    expect(line.split(",").length).toBeGreaterThan(6);
+    expect(line.split(",").length).toBeGreaterThan(7);
     expect(line).toContain('"a,b"');
   });
 });
