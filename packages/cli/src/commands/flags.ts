@@ -86,10 +86,11 @@ export function parseFlagsArgs(argv: readonly string[]): FlagsArgs | undefined {
   }
   if (sub !== "list") return undefined;
   const acc: ListFlags = { stale: false };
-  for (let i = 0; i < args.length; i += 1) {
-    const last = takeListFlag(args, i, acc);
+  let at = 0;
+  while (at < args.length) {
+    const last = takeListFlag(args, at, acc);
     if (last < 0) return undefined;
-    i = last;
+    at = last + 1;
   }
   return { kind: "list", ...acc, json };
 }
@@ -101,8 +102,8 @@ function isoDay(ms: number | null): string {
 function reportLine(r: ListResult): string {
   const cannot = Object.entries(r.report.cannotJudge);
   const cannotTotal = cannot.reduce((a, [, n]) => a + n, 0);
-  const detail =
-    cannot.length === 0 ? "" : ` (${cannot.map(([s, n]) => `${s} ${String(n)}`).join(", ")})`;
+  const parts = cannot.map(([s, n]) => `${s} ${String(n)}`).join(", ");
+  const detail = cannot.length === 0 ? "" : ` (${parts})`;
   return (
     `${String(r.report.stale)} stale · ${String(r.report.fresh)} fresh · ` +
     `${String(cannotTotal)} not judged${detail} · ${String(r.report.unverifiable)} no change time` +
@@ -133,7 +134,8 @@ function renderList(r: ListResult, sink: FlagsSink): void {
     sink.out("KEY\tVERDICT\tLAST CHANGE\n");
     for (const f of r.flags) {
       const verdict = f.rules.length > 0 ? `${f.verdict}: ${f.rules.join(", ")}` : f.verdict;
-      sink.out(`${clean(`${f.service}:${f.key}`)}\t${verdict}\t${isoDay(f.updatedAt)}\n`);
+      const label = clean(`${f.service}:${f.key}`);
+      sink.out(`${label}\t${verdict}\t${isoDay(f.updatedAt)}\n`);
     }
     if (r.matched !== undefined && r.matched > r.flags.length) {
       sink.out(`showing ${String(r.flags.length)} of ${String(r.matched)}; use --limit for more\n`);

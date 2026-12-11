@@ -119,16 +119,15 @@ export async function bootFederationIntoIpcOpts(
     // The row is read fresh: the link policy needs the peer's CURRENT recorded protocol (the ratchet).
     const row = localIndex.getLanPeerByPubkey(pubkey);
     if (row === undefined) throw new Error("share forward: recipient is no longer a paired peer");
-    await sendFederatedOverWire(
-      peer.host,
-      peer.port,
-      identity,
-      pubkey,
-      "federation.shareReceive",
-      { share },
-      undefined,
-      lanLinkFor(row, localIndex),
-    );
+    await sendFederatedOverWire({
+      host: peer.host,
+      port: peer.port,
+      selfKp: identity,
+      peerPubkey: pubkey,
+      method: "federation.shareReceive",
+      params: { share },
+      link: lanLinkFor(row, localIndex),
+    });
   };
   // peerId/pubkey → reachable ForwardPeer (paired only, host+port must be present).
   const lookupForwardPeer = (

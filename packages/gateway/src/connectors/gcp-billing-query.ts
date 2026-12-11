@@ -18,9 +18,6 @@ import { GCP_ROW_COLUMNS, type GcpRawRow } from "../finops/gcp-billing-lines.ts"
 import type { SyncContext } from "../sync/types.ts";
 import {
   BQ_BASE,
-  BQ_QUERY_MAX_PAGES,
-  BQ_QUERY_MAX_POLLS,
-  BQ_QUERY_PAGE_SIZE,
   type BqCall,
   type BqDeps,
   type BqFail,
@@ -31,11 +28,13 @@ import {
 
 // The query runner moved to `_lib/bq-query.ts` (Phase 8 S4a); these names stay for the billing sync and its tests.
 export const GCP_BQ_BASE = BQ_BASE;
-export const GCP_QUERY_PAGE_SIZE = BQ_QUERY_PAGE_SIZE;
-/** Pages of one month's result; a longer result is a `month_gap`, never a partial write. */
-export const GCP_QUERY_MAX_PAGES = BQ_QUERY_MAX_PAGES;
-/** Polls of an unfinished job; then the month is retried. */
-export const GCP_QUERY_MAX_POLLS = BQ_QUERY_MAX_POLLS;
+// `GCP_QUERY_MAX_PAGES`: pages of one month's result; a longer result is a `month_gap`, never a partial write.
+// `GCP_QUERY_MAX_POLLS`: polls of an unfinished job; then the month is retried.
+export {
+  BQ_QUERY_MAX_PAGES as GCP_QUERY_MAX_PAGES,
+  BQ_QUERY_MAX_POLLS as GCP_QUERY_MAX_POLLS,
+  BQ_QUERY_PAGE_SIZE as GCP_QUERY_PAGE_SIZE,
+} from "./_lib/bq-query.ts";
 /**
  * A failed read. `scanned` is true once BigQuery accepted the job (a scan may have been billed), so a retry would
  * bill another scan: the sync records it and does not rescan every day.

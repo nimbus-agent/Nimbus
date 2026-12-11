@@ -26,6 +26,7 @@ import {
   decodeCostSyncCursor,
   encodeCostSyncCursor,
 } from "../finops/cost-source-gaps.ts";
+import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import { codeUnitCompare } from "../util/code-unit-compare.ts";
@@ -221,7 +222,7 @@ function safeRoot(root: string): string | null {
   }
   const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(base.hostname);
   const ok = base.protocol === "https:" || (base.protocol === "http:" && loopback);
-  return ok ? root.replace(/\/+$/, "") : null;
+  return ok ? dropTrailingSlashes(root) : null;
 }
 
 export function createBitbucketCostSyncable(options: BitbucketCostSyncableOptions): Syncable {

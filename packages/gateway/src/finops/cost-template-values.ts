@@ -86,8 +86,11 @@ const money = (n: number, currency: string, t: CostRenderTarget): string =>
   `${n.toFixed(2)} ${escapeValue(currency, t)}`;
 const signedMoney = (n: number, currency: string, t: CostRenderTarget): string =>
   `${n > 0 ? "+" : ""}${money(n, currency, t)}`;
-const signedPct = (p: number | null): string =>
-  p === null ? "new" : `${p > 0 ? "+" : ""}${p.toFixed(1)}%`;
+function signedPct(p: number | null): string {
+  if (p === null) return "new";
+  const sign = p > 0 ? "+" : "";
+  return `${sign}${p.toFixed(1)}%`;
+}
 
 /** One entry per currency of the model, in its (code-unit) order, joined `; `. */
 function perCurrency(

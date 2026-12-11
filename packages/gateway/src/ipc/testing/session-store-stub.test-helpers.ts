@@ -49,12 +49,13 @@ export function makeStubStore(): StubStore {
       clearUnpinnedCalls += 1;
       return { kept: 2 };
     },
-    async append(chunk: SessionChunk): Promise<void> {
+    append(chunk: SessionChunk): Promise<void> {
       appendCalls.push(chunk);
+      return Promise.resolve();
     },
-    async recall(sessionId: string, query: string, topK = 8): Promise<SessionMemoryRecallHit[]> {
+    recall(sessionId: string, query: string, topK = 8): Promise<SessionMemoryRecallHit[]> {
       recallCalls.push({ sessionId, query, topK });
-      return recallHits;
+      return Promise.resolve(recallHits);
     },
     deleteSession(sessionId: string): void {
       deleted.push(sessionId);

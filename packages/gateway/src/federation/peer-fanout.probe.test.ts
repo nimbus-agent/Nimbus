@@ -206,7 +206,7 @@ describe("fanOutProbe — an answer it cannot use is a gap, never clear", () => 
         index: idx,
         selfIdentity: SELF,
         store: new KnownNamespaceStore(db),
-        sendOverWire: async (_ip, port) => {
+        sendOverWire: async ({ port }) => {
           asked.push(String(port));
           return { touched: false };
         },
