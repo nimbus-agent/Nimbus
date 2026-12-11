@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796980268383,
+  "lastUpdate": 1796980689167,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4da0e18b966ef96881b7cfb9a77f67bfffbafcae",
-          "message": "fix(extensions): re-check a legacy-key binding before storing or reading an extension credential (#1726)\n\n## What changes\n\nFollow-up parked in #1713 (Task 7.2a, Minor 3).\n\nAn extension migrated from a bundled connector (e.g.\n`com.nimbus.readwise` taking over `readwise`) can have a run grant whose\ncredential maps to the legacy Vault key (`readwise.token`). That mapping\nis valid only while the continuity binding holds: extension id +\nverified publisher key + root fingerprint. Approval and the spawn\nverifier both re-derive it. `extension.credentialSet` and\n`extension.credentialStatus` did not: they accepted the legacy key if\nany continuity-table entry for the extension id named it. If the binding\nhad lapsed (the installed package changed fingerprint, stopped\nverifying, or the table entry went away), an owner could still write\n`readwise.token` through the grant, and no spawn would ever use the\nvalue.\n\n- Approval, the spawn verifier and the credential path now share one\nderivation: `resolvedCredentialsFor` (now exported) plus\n`currentRunCredentials(db, id, table)`, which re-reads the installed\nrow, the grant and the verified manifest. The verifier's step 9 calls\nthe same function, with the same error text.\n- When a grant holds a legacy key, set and status re-derive the binding\nfirst. If it no longer matches the grant, they refuse with\n`ERR_EXTENSION_CREDENTIAL_BINDING_LAPSED` (-32602) before the prompt and\nbefore any Vault read. The message names the extension and the legacy\nconnector only, with no Vault key and no value:\n- set: \"…the installed package no longer binds to it; nothing was\nwritten — run `nimbus extension approve <id>` again\"\n- status: \"…nothing was read — run `nimbus extension approve <id>`\nagain\"\n- The dependency is required, so a new caller cannot skip the check and\nstill compile. A binding that lapses while the approval prompt is open\nstill ends in `ERR_EXTENSION_CREDENTIAL_CHANGED`, with nothing written.\n- A grant holding only the extension's own keys behaves exactly as\nbefore. In a grant holding both kinds, a lapsed binding refuses every\nname, which matches the verifier refusing the whole grant at spawn.\n- Both IPC handlers get the dependency from one\n`credentialReadDeps(ctx)`, so the composed continuity table reaches the\ntrust check and the live derivation alike.\n\n## Verification\n\n- New tests, red-first:\n- unit (`extension-credential-set.test.ts`): set refused before\nprompting when the binding lapsed; an unreadable manifest refused;\nstatus refused with 0 Vault reads; a lapse during the prompt writes\nnothing; own-key grants unaffected; a mixed grant's own key refused when\nlapsed; the exact wording of both messages;\n- `approve-run.test.ts`: one test per `currentRunCredentials`\n`undefined` branch;\n- IPC (`composed-continuity-table.test.ts`): approve, change the\nfingerprint, then set and status both refuse, and `readwise.token` stays\nempty. The older test there passed a credential through a package that\ncould not verify (the lapsed case itself) and now installs a signed\npackage.\n- `bun test src/extensions src/ipc` (gateway): 3907 pass, 32 skip, 0\nfail. `tsc` clean. `bun run preflight:fast` passed.\n- The sandbox-gated e2e case in `readwise-cutover.e2e.test.ts`, which\nsets a credential through a valid binding, skips on Windows. This PR's\nmacOS and Linux CI legs are its check.\n- Review: spec compliant, quality approved, 0 Critical / 0 Important.\nThe three Minors are fixed in the second commit and re-reviewed clean.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Credential reads and updates are now blocked when an extension’s\napproved credential binding is no longer valid, including when that\nbinding changes during approval.\n* When a binding has lapsed, credential status checks report the issue\nwithout exposing stored vault keys.\n* Extensions that use only their own credentials can still be approved\nwhen live credential details are unavailable.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T08:11:20Z",
-          "tree_id": "1307160efa58c5a324406bc249ad8d1c6537a6ce",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4da0e18b966ef96881b7cfb9a77f67bfffbafcae"
-        },
-        "date": 1792744268900,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 266.155977300001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.89851064999493,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 196.7566545000027,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "04970f6390ca1903a353b8f0fba6d9d615fdf2b4",
+          "message": "test(coverage): retire 18 coverage-floor exclusions and cover the Azure blob client, Climatiq and the k8s scan (#2382)\n\nPart of a SonarCloud cleanup batch (#2380 complexity, #2381 NOSONAR\nreview, sonar-other, this one). The shared hot docs (CHANGELOG top,\nCLAUDE.md/GEMINI.md status, docs/README.md) land in the LAST PR of the\nbatch.\n\n**Exclusions retired from `scripts/coverage-floor/exclusions.ts` (18)**\n- 12 perf modules (`bench-ci-gh`, `bench-ci`, `bench-cli`,\n`bench-harness`, `bench-runner`, `derive-latest-json`,\n`gateway-spawn-bench`, `history-line`, `perf-fixture`, `rss-sampler`,\n`signal-handler`, `fixtures/msw-handlers`). They now measure 85–100%\nline and 84–100% branch locally.\n- 4 CLI commands (`policy`, `admin`, `chatops`, `tribal`) at 96–98%\nline.\n- 2 test harnesses (`briefs/poll-until-terminal`,\n`ipc/test-token-vault`) at 100/100.\n- None of them were Sonar coverage exclusions, so\n`audit:exclusion-parity` stays green.\n\n**Kept, with reasons**\n- `synthetic-text.ts` and `glossary/near-miss.ts`: their remaining\nbranches are unreachable `??` guards under `noUncheckedIndexedAccess`.\n- The `host-activity` OS arms: only one runs per OS.\n- Type-only files, entry points, FFI, sandbox and vault OS files, and\nthe generated registry.\n\n**New tests**\n- The Azure Blob export client: status mapping, 401 refresh,\nRetry-After, XML parsing, size cap (15 tests).\n- The Climatiq sync's unreadable-answer paths.\n- The k8s manifest pre-scan (21 tests).\n- `gateway-spawn-bench` and `bench-cli` platform detection.\n- `poll-until-terminal` over a loopback server.\n- Near-miss edit-distance edges and the incident-update no-lead note.\n\nThere are no production source changes.\n\n**Verified**\n- The new and modified tests ran 3x with 0 failures.\n- Biome is clean; `typecheck` and `typecheck:tests` show 0 new errors.\n- `audit:exclusion-parity` and `preflight:fast` pass.\n- Risk: `bench-cli.ts` sits at 85.05% line on Windows, right at the\nfloor. CI-Linux `audit:coverage-floor` is authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T11:06:41+02:00",
+          "tree_id": "b37a79d965b3af4b6d90193eaf3dfc7491fdb489",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/04970f6390ca1903a353b8f0fba6d9d615fdf2b4"
+        },
+        "date": 1796980684669,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 178.83359770000024,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 179.32728785000216,
             "unit": "ms"
           }
         ]
