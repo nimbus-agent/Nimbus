@@ -80,6 +80,16 @@ impl BridgeState {
         fail_pending(&self.pending).await;
     }
 
+    /// The state `gateway://connection-state` last announced: `connected` while a connection is
+    /// installed, otherwise `connecting` (the connect loop is dialling or backing off).
+    pub(crate) async fn connection_state(&self) -> &'static str {
+        if self.conn.lock().await.is_some() {
+            "connected"
+        } else {
+            "connecting"
+        }
+    }
+
     async fn current_generation(&self) -> Option<u64> {
         self.conn.lock().await.as_ref().map(|c| c.generation)
     }
@@ -261,6 +271,16 @@ pub(crate) async fn call(
         Err(SendFailure::Timeout) => Err("ERR_TIMEOUT".into()),
         Err(SendFailure::Closed) => Err(OFFLINE.into()),
     }
+}
+
+/// The bridge's connection state now. `gateway://connection-state` fires only on a change, so a
+/// window that starts listening after the last change (the app relaunched against a gateway that
+/// was already running, or a reload) asks once instead of waiting for an event that never comes.
+#[tauri::command]
+pub async fn gateway_connection_state(
+    state: tauri::State<'_, BridgeState>,
+) -> Result<&'static str, String> {
+    Ok(state.connection_state().await)
 }
 
 #[cfg(test)]

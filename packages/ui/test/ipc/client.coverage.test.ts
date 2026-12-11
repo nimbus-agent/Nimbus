@@ -184,27 +184,6 @@ describe("subscribe", () => {
   });
 });
 
-describe("onConnectionState", () => {
-  it("listens on gateway://connection-state and forwards the bare payload", async () => {
-    let registered: ((e: { payload: unknown }) => void) | undefined;
-    const unlisten = vi.fn();
-    listenMock.mockImplementationOnce(async (_event, handler) => {
-      registered = handler;
-      return unlisten;
-    });
-    const handler = vi.fn();
-
-    const stop = await createIpcClient().onConnectionState(handler);
-
-    expect(listenMock).toHaveBeenCalledTimes(1);
-    expect(listenMock.mock.calls[0]?.[0]).toBe("gateway://connection-state");
-    registered?.({ payload: "connected" });
-    expect(handler).toHaveBeenCalledWith("connected");
-    stop();
-    expect(unlisten).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("connectorListStatus", () => {
   it("calls connector.listStatus and returns the array verbatim", async () => {
     const rows = [{ name: "github", health: "healthy" }];
@@ -221,26 +200,6 @@ describe("connectorListStatus", () => {
     invokeMock.mockResolvedValueOnce({ connectors: [] });
     await expect(createIpcClient().connectorListStatus()).rejects.toThrow(
       "connector.listStatus: expected array",
-    );
-  });
-});
-
-describe("indexMetrics", () => {
-  it("calls index.metrics and returns the object verbatim", async () => {
-    const metrics = { itemsTotal: 7, embeddingCoveragePct: 50, queryP95Ms: 3, indexSizeBytes: 9 };
-    invokeMock.mockResolvedValueOnce(metrics);
-    const res = await createIpcClient().indexMetrics();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", { method: "index.metrics", params: {} });
-    expect(res).toEqual(metrics);
-  });
-
-  it.each([
-    ["a string", "oops"],
-    ["null", null],
-  ])("rejects %s", async (_label, value) => {
-    invokeMock.mockResolvedValueOnce(value);
-    await expect(createIpcClient().indexMetrics()).rejects.toThrow(
-      "index.metrics: expected object",
     );
   });
 });

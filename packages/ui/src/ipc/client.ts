@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { listenConnectionState } from "./connection-state";
 import { redactSensitiveSubstrings } from "./redact";
 import {
   type AuditEntry,
@@ -185,7 +186,7 @@ export function createIpcClient(): NimbusIpcClient {
       return listen<JsonRpcNotification>("gateway://notification", (evt) => handler(evt.payload));
     },
     async onConnectionState(handler): Promise<() => void> {
-      return listen<ConnectionState>("gateway://connection-state", (evt) => handler(evt.payload));
+      return listenConnectionState(handler);
     },
     async connectorListStatus(): Promise<ConnectorStatus[]> {
       const res = await this.call<unknown>("connector.listStatus", {});

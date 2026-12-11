@@ -363,3 +363,14 @@ async fn the_read_loop_ending_ends_the_connection_without_a_drop_request() {
         tokio::time::timeout(Duration::from_secs(5), until_dropped(async {}, &drop_conn)).await;
     assert!(ended.is_ok());
 }
+
+#[tokio::test]
+async fn the_connection_state_follows_the_installed_connection() {
+    let state = BridgeState::new();
+    assert_eq!(state.connection_state().await, "connecting");
+    let (tx, _rx) = mpsc::channel(1);
+    state.install_conn(tx, None, Arc::new(Notify::new())).await;
+    assert_eq!(state.connection_state().await, "connected");
+    state.clear_conn().await;
+    assert_eq!(state.connection_state().await, "connecting");
+}
