@@ -13,9 +13,11 @@ vi.mock("../../src/hooks/useIpcSubscription", () => ({
   useIpcSubscription: () => undefined,
 }));
 
+const conn = vi.hoisted(() => ({ state: "connected" as string }));
 vi.mock("../../src/store", () => ({
   useNimbusStore: (
     sel: (s: {
+      connectionState: string;
       connectors: never[];
       highlightConnector: null;
       setConnectors: () => void;
@@ -26,6 +28,7 @@ vi.mock("../../src/store", () => ({
     }) => unknown,
   ) =>
     sel({
+      connectionState: conn.state,
       connectors: [],
       highlightConnector: null,
       setConnectors: () => undefined,
@@ -59,6 +62,20 @@ function renderDash() {
 }
 
 describe("Dashboard", () => {
+  it("shows the stale chip only while the gateway is disconnected", () => {
+    conn.state = "disconnected";
+    try {
+      const { unmount } = renderDash();
+      expect(screen.getByLabelText("Stale · gateway offline")).toBeInTheDocument();
+      unmount();
+      conn.state = "connected";
+      renderDash();
+      expect(screen.queryByLabelText(/Stale/)).toBeNull();
+    } finally {
+      conn.state = "connected";
+    }
+  });
+
   it("renders PageHeader + three panels", () => {
     render(
       <MemoryRouter>

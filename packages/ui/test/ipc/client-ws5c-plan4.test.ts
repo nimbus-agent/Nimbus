@@ -39,21 +39,22 @@ describe("WS5-C Plan 4 IPC wrappers", () => {
   });
 
   it("auditVerify defaults `full` to false and forwards", async () => {
-    invokeMock.mockResolvedValueOnce({ ok: true, lastVerifiedId: 42, totalChecked: 42 });
+    invokeMock.mockResolvedValueOnce({ ok: true, verifiedRows: 42, lastVerifiedId: 42 });
     const result = await createIpcClient().auditVerify();
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "audit.verify",
       params: { full: false },
     });
-    expect(result).toEqual({ ok: true, lastVerifiedId: 42, totalChecked: 42 });
+    expect(result).toEqual({ ok: true, verifiedRows: 42, lastVerifiedId: 42 });
   });
 
   it("auditVerify(true) forwards `full: true`", async () => {
     invokeMock.mockResolvedValueOnce({
       ok: false,
-      brokenAtId: 7,
-      expectedHash: "a",
-      actualHash: "b",
+      verifiedRows: 6,
+      lastVerifiedId: 6,
+      firstBreakAtId: 7,
+      reason: "row_hash mismatch",
     });
     await createIpcClient().auditVerify(true);
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
