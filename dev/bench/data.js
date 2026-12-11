@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796992118468,
+  "lastUpdate": 1796993993363,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b9ee967e34f5e92054dc430a91a620c73c2521c4",
-          "message": "feat(extensions): extension approve says when the sync it registered came up paused (#1742)\n\n`nimbus extension approve <id>` registers the extension's sync (when its\nmanifest declares one), but registration can leave that sync **paused**,\nfor example when the sandbox helper is missing or a credential is unset.\nThe command still printed only \"approved to run as ext_…\", so the owner\nhad no sign that nothing would sync until they went looking in `nimbus\nconnector status`.\n\n## Change\n- **Gateway:** `ExtensionSyncRegistrar.syncServiceIdFor(id)` returns the\nid the registrar actually registered the sync under: the `ext_` id, or\nthe legacy connector id for a bound extension (Readwise → `readwise`).\nIt returns `undefined` when there is no sync block, the sync isn't live,\nor another syncable owns that id. `extension.approveRun` adds it to its\nresult as `syncServiceId`, and leaves the field out when there is none.\nThis is an additive field; the method is still CLI-only and\nLAN-forbidden.\n- **CLI:** when `syncServiceId` is present, `approve` reads\n`connector.listStatus` for that service. If the sync is paused, it\nprints a second line: `<id>: approved, but sync is paused: <reason>. Run\n\\`nimbus connector status <service>\\` for details.` The reason goes\nthrough `stripControl` (same as `connector-migrate`). The read is\nbest-effort: if the status call fails, nothing is added and the approval\nis not failed.\n- **Docs:** one sentence in `docs/cli-reference.md` § `nimbus extension\napprove`.\n\n## Tests\n- Registrar: bound → `readwise`, unbound → `ext_`, no sync block, after\nunregister, id owned by another syncable, null registrar.\n- RPC: `syncServiceId` is reported after refresh, and omitted when\nnothing is registered or there is no sync host.\n- CLI: paused (changed and unchanged approvals), a bound extension read\nunder its index id, running adds nothing, no sync means no status call,\na failed status read adds nothing, and the reason is control-stripped.\n- Red-proven: dropping the CLI print fails 4 tests; dropping the RPC\nfield fails 1. `bun run preflight:fast` passes.\n\nNo migration, no invariant, no Tauri allowlist change.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension approval now reports when connector sync remains paused,\nincluding the affected sync service and pause reason when available.\nApproval still succeeds.\n* The status notice appears after the approval result and is omitted\nwhen sync is running or its status cannot be confirmed.\n* **Documentation**\n* Updated the CLI reference to explain paused-sync reporting and clarify\nthat a pause does not prevent approval.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T14:32:08+03:00",
-          "tree_id": "a1692d8bea3f2b729d125c172a549a7f6118e30c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b9ee967e34f5e92054dc430a91a620c73c2521c4"
-        },
-        "date": 1792755923501,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 288.0911900000034,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.7539528499994,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 215.43894754999673,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "4c229048a6f8eb1f76d538cf3ae0a7577edd0f4f",
+          "message": "feat(release): a Nix flake for the headless build, moved by a signed release-bot PR after each release (Phase 9 slice 7c-2) (#2378)\n\nPhase 9 slice 7c-2, owner ruling 2026-12-11 (\"Nix flake\").\n\n## What ships\n\n`nix run github:nimbus-agent/Nimbus#nimbus` runs the headless gateway\nand CLI on `x86_64-linux`, `x86_64-darwin` and `aarch64-darwin`.\n\n- **Packaging:**\n- `flake.nix` and `nix/package.nix` repackage the release tarball and\nSRI hash named in `nix/release.json`, which is seeded with v12.6.0,\nGPG-verified.\n- The Bun binaries are installed unmodified (`dontFixup`, no patchelf),\nbecause patching would damage the appended program. They sit beside\n`vec0` / `libsqlite3` / `nimbus-sandbox-helper`, with `makeWrapper`\nwrappers in `bin/`.\n- **Per release** (`publish-package-managers.yml`, new job `nix`):\n  1. Guard: only the latest stable tag.\n  2. Check out `main`.\n3. Verify `SHA256SUMS.asc` against the committed key with the new\n`scripts/release/verify-sums-gpg.sh`. The primary fingerprint must be\nthe pinned one.\n  4. Write the file (`scripts/release/nix-release-json.ts`).\n  5. Build and run the flake with it.\n6. Mint a Nimbus-only bot token, make a signed commit on\n`release-bot/nix-<ver>`, open the PR and set auto-merge. Re-runs reuse\nthe branch and PR.\n  7. A failure raises the existing publish alert.\n- **CI skip for that PR:** `ci.yml` runs the base commit's\n`release-only-diff.ts` for `release-bot/nix-*` too. The new\n`isNixReleaseBump` accepts only `nix/release.json`, as the only file,\nwith a 1:1 bump of:\n  - the version;\n- a release URL on this repository naming one of the three archives\n(names inlined, since the judge imports nothing; a test holds them equal\nto `release-assets.ts`);\n  - the SRI hash.\n\n  Anything else gets the full run.\n- **`nix-flake.yml`:** on PRs touching the flake, builds it on\nubuntu-24.04, macos-15 and macos-15-intel. It asserts `nimbus --version`\nprints the version from `release.json` (a damaged Bun binary falls back\nto bare `bun`), and that the gateway starts and answers.\n- **`nimbus update`:** on a `/nix/store/` path it names `nix profile\nupgrade nimbus`.\n\n## Deviation from the plan\n\nThe plan put a `--create-branch-from` flag on `signed-commit.ts`. That\nfile is in the file-size baseline (814 lines) and cannot grow, so the\njob instead creates the branch idempotently with `gh api git/refs`.\n\n## Bounds (in `docs/install.md` and the roadmap)\n\n- NixOS is not supported: there is no FHS loader, and the Linux sandbox\nbinds `/usr` and `/lib`.\n- Linux needs the distribution's `bubblewrap`.\n- A tag's own tree names the previous release.\n- The flake repackages released binaries; it does not build from source.\n\n## Status\n\n`flake.lock` comes from this PR's first `nix-flake.yml` run (no Nix on\nthe authoring machine) and lands in a follow-up commit here.\n\n## Docs\n\n- Updated: install, README, ci-secrets, architecture, roadmap (Nix row\n✅), CHANGELOG.\n- No change needed:\n  - SECURITY-INVARIANTS: no invariant changes.\n  - nimbus-commands: no new bun script.\n\nAntigravity approved the plan after two revisions.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Nimbus is now available through Nix for 64-bit Linux and Apple Silicon\nmacOS. Install it with `nix profile install` or run it directly with\n`nix run`.\n* Nix-managed installations now receive upgrade guidance to use `nix\nprofile upgrade nimbus`.\n* **Documentation**\n* Added Nix installation and upgrade instructions, including supported\nplatforms and known limitations. NixOS and Intel-based macOS are not\nsupported.\n* **Chores**\n* Added automated Nix release packaging and checks to help keep\npublished packages verified and up to date.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T12:50:27Z",
+          "tree_id": "a1ac9e584072c932d6cacd8eed53626e9c783d06",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/4c229048a6f8eb1f76d538cf3ae0a7577edd0f4f"
+        },
+        "date": 1796993986561,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 262.28972900000514,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 265.0228788999968,
             "unit": "ms"
           }
         ]
