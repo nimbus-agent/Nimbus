@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: the released-install smoke judges today's on-call brief (CI only; no product change).**
+  What changed: `released-install-smoke.yml` had failed on every release from v12.3.0 to v12.7.0 on all three OSes, after the published `nimbus demo` ran correctly. Its check (`scripts/release/assert-demo-tour.ts`) required each brief to END with `## Gaps`. But a rendered brief puts `## Data freshness` after its gaps (`agents/_lib/reserved-sections.ts`), and a pushed on-call brief then adds `## Proposed remediation` when the incident has an open proposal (IC5b). The check now allows exactly those two sections after `## Gaps`, each optional, in that order, and fails on any other section, a repeat or a swapped order. Its fixture's on-call section is replaced with the v12.7.0 Windows capture of the record brief.
+  Who must act: nobody.
+
 - **2026-12-11: test coverage for refusal and edge branches in ten gateway modules and three CLI commands (tests only; no schema, IPC or behaviour change).**
   What changed: new tests cover these paths.
   - Gateway: the agent-door proof's undecodable and truncated rows, the registry install's missing-publisher and tampered-tree refusals, BigQuery's 429, quota and poll-cap paths, the flags RPC error remap, the incident brief's lanes, the status-page link and size gaps, and `nimbus bench --reference` without confirmation.
