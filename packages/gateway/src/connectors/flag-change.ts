@@ -28,9 +28,15 @@ export function recordFlagChange<K>(
     : [...envs, environment].sort(codeUnitCompare);
   const reading = atMs !== null && Number.isFinite(atMs) ? atMs : null;
   const before = prev?.updatedAtMs ?? null;
-  const updatedAtMs =
-    reading === null ? before : before === null ? reading : Math.max(before, reading);
+  const updatedAtMs = latestOf(before, reading);
   map.set(key, { updatedAtMs, environments });
+}
+
+/** The later of two optional change times; null only when both are. */
+function latestOf(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.max(a, b);
 }
 
 /**

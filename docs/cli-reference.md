@@ -321,7 +321,7 @@ one command everywhere, demo or real install, that genuinely needs one.
 
 ### `nimbus start`
 
-Start the Gateway as a background process. It does not register the Gateway to start on login; nothing in Nimbus does yet.
+Start the Gateway as a background process. The headless Gateway does not register itself to start on login; the desktop app turns on start-at-login (Phase 9 slice 2).
 
 ```bash
 nimbus start
@@ -332,6 +332,8 @@ The Gateway starts in the background and listens on the platform-native IPC sock
 
 The Gateway also writes **structured JSON logs** (Pino) to a daily file under your data directory’s **`logs/`** folder, named `gateway-YYYY-MM-DD.log` (same path the CLI uses when it redirects the child process). This applies whether you start via `nimbus start` or run the gateway binary directly, so logs are available even when nothing is attached to a console.
 
+If the index was written by a newer Nimbus (its `PRAGMA user_version` is above this build's schema), the Gateway refuses to open it and exits, and `nimbus start` exits `1` with the refusal (`ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…`) as its last output line. The index gets no schema, data or journal-mode change; install the newer Nimbus (or a newer one still) to open it.
+
 ---
 
 ### `nimbus stop`
@@ -341,6 +343,20 @@ Stop the running Gateway process.
 ```bash
 nimbus stop
 ```
+
+`nimbus stop` signals the pid in `gateway.json` only after checking that the pid is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is not signalled: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. The exit code is `0` in every case.
+
+---
+
+### `nimbus desktop`
+
+Open the installed Nimbus desktop app, or bring its window forward if it is already running.
+
+```bash
+nimbus desktop
+```
+
+The app is found on disk, never through a shell or `PATH`: first beside this CLI (the desktop bundle ships the CLI next to the app), then at the install locations: `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe` on Windows, `/Applications/Nimbus.app` then `~/Applications/Nimbus.app` on macOS (opened with `open`, which brings a running app forward; `open` failing, for example on Gatekeeper's refusal, exits `1`), and `/usr/bin/nimbus-desktop` from the `.deb`/`.rpm` on Linux. Only absolute paths to regular files count, and links to this CLI are resolved first (`~/.local/bin/nimbus` finds the app it points into). The AppImage's own CLI (its copy under `~/.cache/nimbus/desktop-appimage`) starts the AppImage named by `$APPIMAGE`; any other process's `$APPIMAGE` (a terminal or editor that is an AppImage) is ignored. With no desktop app installed it prints where to download one and exits `1`; it never installs anything. The command takes no flags (`--help` prints usage; anything else exits `2`). Added in Phase 9 slice 5c-1.
 
 ---
 
@@ -4232,7 +4248,7 @@ Only `false` carries meaning, matching `nimbus exec`'s lockoff. It is enforced w
 
 ### `nimbus connector tools <mcp_id> [--json]`
 
-List the tools a registered user MCP server or an approved extension (`ext_<id>`) exposes. Listing an extension starts it if it is not running: before every spawn the gateway re-verifies the install row, the grant, the manifest and entry hashes, the tree digest, the publisher signature (I16), entry containment and the re-resolved grants, copies the verified tree into a fresh per-spawn stage and re-digests the copy (invariant I43). The stage is also the extension's working directory and is made new for every start, so an extension keeps no state there between runs; its declared write paths are its only persistence. Under a signed org policy with a connector allowlist, an extension is refused `ERR_EXTENSION_RUN_POLICY` unless its `ext_` service id is on the list — checked before every start and on every listing of a running extension, which a tightened allowlist stops. Further extension refusals: `ERR_EXTENSION_RUN_START_FAILED` (the child did not start — a sandbox refusal or a crash at import; its message carries the reason and the service's health records it), `ERR_EXTENSION_RUN_DISABLED` (approved, but the extension is disabled — `nimbus extension enable <id>`), and `ERR_EXTENSION_RUN_STOPPED` (it was stopped while it was starting — retry). Backed by the CLI-only, LAN-forbidden `connector.userMcpTools` method, which is not on the Tauri allowlist.
+List the tools a registered user MCP server or an approved extension (`ext_<id>`) exposes. Listing an extension starts it if it is not running: before every spawn the gateway re-verifies the install row, the grant, the manifest and entry hashes, the tree digest, the publisher signature (I16), entry containment and the re-resolved grants, copies the verified tree into a fresh per-spawn stage and re-digests the copy (invariant I43). The stage is also the extension's working directory and is made new for every start, so an extension keeps no state there between runs; its declared write paths are its only persistence. Under a signed org policy with a connector allowlist, an extension is refused `ERR_EXTENSION_RUN_POLICY` unless its `ext_` service id is on the list — checked before every start and on every listing of a running extension, which a tightened allowlist stops. Further extension refusals: `ERR_EXTENSION_RUN_START_FAILED` (the child did not start — a sandbox refusal or a crash at import; its message carries the reason and the service's health records it), `ERR_EXTENSION_RUN_HANDSHAKE` (an extension that declares `contractVersions` was refused by the contract handshake before it started — its message names the reason, such as `declaration-mismatch` or `not-json`, and the service's health records it), `ERR_EXTENSION_RUN_DISABLED` (approved, but the extension is disabled — `nimbus extension enable <id>`), and `ERR_EXTENSION_RUN_STOPPED` (it was stopped while it was starting — retry). Backed by the CLI-only, LAN-forbidden `connector.userMcpTools` method, which is not on the Tauri allowlist.
 
 ---
 
@@ -5559,6 +5575,7 @@ nimbus doctor
 - Role packs: `[info]` naming installed packs whose bundled copy differs from the installed one (`pm 1.0.0 -> 1.1.0`, or `version unknown`, or `a different build`), with the hint `nimbus pack install <id>`; never changes the exit code, and silent when none has an update or the gateway cannot answer `pack.list`
 - Connector migration: `[warn]` for a built-in connector that moved to an extension and is waiting for your answer (`nimbus connector migrate accept <id>`, or `decline <id>`), and for one whose migration failed, with the reason (`nimbus connector migrate retry`); a quiet `[info]` (no effect on the exit code) for one you declined, naming `nimbus connector migrate retry` as the way to change your mind. Silent with no migrations and on a gateway too old to serve `migration.list`. See [`nimbus connector migrate`](#nimbus-connector-migrate-list--accept-id--decline-id--retry)
 - Per-connector health table
+- Vault (macOS): `[fail] Vault: <n> saved secret(s) cannot be read by this Nimbus build (a different build stored them).` (exit `1`, as a `[fail] <connector>: unauthenticated` line), then indented lines naming the fix: `Sign in again: nimbus connector auth <id>, ...`, `Re-enter: nimbus vault set <key>, ...`, `Deleted, and replaced when next needed: <labels>` and `Reinstall: nimbus extension install <id> (extensions from <publisherId>)`; each line prints only when it has entries, and key names only, never values. Gateway keys that were deleted and have nothing for you to re-enter print nothing on their own (each feature makes a new key when it is next needed; the policy key on the same start). `nimbus vault set <key>` clears the block, but a connector stays `unauthenticated` until `nimbus connector auth <id>`. A gateway that does not send the field prints nothing extra. See [the macOS install page](install-macos-unsigned.md#nimbus-cannot-read-a-saved-secret-after-an-upgrade)
 - Vector search: whether `sqlite-vec` actually loaded on the gateway's connection, and if not, why. On macOS a passing line also names the full SQLite library it loaded through (`using full SQLite at <path>`), since that can be the bundled copy, `NIMBUS_SQLITE_PATH` or a Homebrew install
 
 **Exit codes:** `0` = all healthy, `1` = warnings, `2` = hard failures.
@@ -7139,6 +7156,8 @@ Retrieve and print a Vault secret. Because the value echoes to the terminal, the
 nimbus vault get github.pat
 ```
 
+On macOS, a key that a different Nimbus build saved and this build cannot read fails with `Vault read failed: the macOS keychain item "<key>" was saved by a different Nimbus build, and this build is not allowed to read it. Store it again to replace it (nimbus vault set <key>, or the sign-in command nimbus doctor names).` instead of printing nothing. The gateway remembers the key until it restarts or you set or delete it through Nimbus, so an item you delete outside Nimbus keeps raising this until the gateway restarts.
+
 ---
 
 ### `nimbus vault list [prefix]`
@@ -7281,6 +7300,8 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 |---|---|
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
 
+A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr; sign in again (see `nimbus doctor`) and export again to include them. A gateway that does not report the field prints nothing, and the desktop app's export does not show this warning yet.
+
 On first export, the Gateway generates a 12-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
 
 ---
@@ -7365,12 +7386,26 @@ The harness writes a structured `HistoryLine` per surface/run to `history.jsonl`
 
 ### `nimbus update`
 
-Check for a Nimbus software update. The apply path is designed to download the release, verify it against an Ed25519 signature, and hand it to a platform installer — but **no platform installer ships yet**, so on a direct (non-package-manager) install `nimbus update` / `nimbus update --yes` currently refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything, prints a manual-download hint, and exits `1`. Nothing is downloaded, nothing is installed, and no audit row is written. Use `nimbus update --check` to see whether a newer release exists, then download it manually. On a package-manager install (Homebrew, Scoop, …) `nimbus update` prints that channel's upgrade command instead. On the `desktop` channel (an install made by the Nimbus desktop app, recognized by `NIMBUS_DISTRIBUTION_CHANNEL=desktop` or the `nimbus-channel` marker file the app bundles: on Windows beside its binaries, on macOS in `Contents/Resources`; on Linux the marker is not reachable yet, until the Phase 9 slice that wires the Linux launchers sets `NIMBUS_SIDECAR_DIR`) it prints "Installed with the Nimbus desktop app — updates come through the app." and does nothing else. On Windows the `msi` channel marker (`NIMBUS_DISTRIBUTION_CHANNEL=msi`) is honoured only while the MSI's own registry marker also exists: `HKCU\Software\Nimbus`, DWORD `installed` equal to `1`. The gateway makes that decision (the CLI defers `msi` to it, so the two cannot disagree when their environments differ): with both present it builds no updater and `updater.*` refuses with `ERR_UPDATER_NOT_CONFIGURED: <the MSI upgrade hint>`; a stale marker with no registry value no longer redirects an `install.ps1` install, and `install.ps1` removes it from the User environment. Every `ERR_UPDATER_NOT_CONFIGURED` now names its reason: `[updater] enabled = false`, a package-manager channel (that channel's upgrade hint), or no self-update build for this platform.
+Check for a Nimbus software update, and install it where the CLI can.
+
+**Installed with `install.sh` or `install.ps1`** (the CLI runs from `~/.local/bin`, or `%LOCALAPPDATA%\Programs\Nimbus\bin` without the MSI's registry marker; Phase 9 slice 7b): `nimbus update` updates through the release's own install script. In order:
+
+1. Resolve the latest stable release from `https://github.com/nimbus-agent/Nimbus/releases/latest`; if it is not newer, print "Nimbus is up to date." and stop.
+2. Prompt, unless `--yes`.
+3. Download that release's `SHA256SUMS`, `SHA256SUMS.sig` and `install.sh` / `install.ps1`, each capped at 1 MiB and 30 s.
+4. Verify `SHA256SUMS.sig`: an Ed25519 signature by the updater key over that tag and `SHA256SUMS`, so another release's checksums cannot be replayed. Then require the script to match exactly one `SHA256SUMS` line.
+5. Stop a running gateway and wait up to 20 s for it to exit. Only a pid that is the gateway counts: a stale `gateway.json` whose pid now belongs to another process is ignored, and a pid whose image cannot be read stops the update before anything is stopped.
+6. Run the script with `--from-release <version> --yes --checksums-file <the verified SHA256SUMS>` (Windows: Windows PowerShell 5.1, `-FromRelease … -Yes -ChecksumsFile …`), so it checks the archive against the same verified file and fetches no other copy.
+7. Start the gateway again with the new binary, if it was running.
+
+Any verification failure runs nothing and exits `1`; a script failure exits with the script's code; a failed restart is reported, not hidden. A release published before this change has no `SHA256SUMS.sig`, and the command then says to re-run the install script by hand. `NIMBUS_UPDATER_DISABLE=1` turns this off too.
+
+**Any other direct copy** (an AppImage, a raw binary, an archive kept in its own directory): the gateway's apply path still refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before downloading anything, prints what to do for that copy, and exits `1`; nothing is downloaded, installed or audited. Use `nimbus update --check` to see whether a newer release exists. On a package-manager install (Homebrew, Scoop, …) `nimbus update` prints that channel's upgrade command instead. On the `desktop` channel (an install made by the Nimbus desktop app, recognized by `NIMBUS_DISTRIBUTION_CHANNEL=desktop` or the `nimbus-channel` marker file the app bundles: on Windows beside its binaries, on macOS in `Contents/Resources`, on Linux through `NIMBUS_SIDECAR_DIR`, which the `.deb`/`.rpm` wrappers and the AppImage's `--cli` set; the `.deb` and `.rpm` markers say `apt` and `yum`, so those installs print the package manager's upgrade command instead) it prints "Installed with the Nimbus desktop app — updates come through the app." and does nothing else. On Windows the `msi` channel marker (`NIMBUS_DISTRIBUTION_CHANNEL=msi`) is honoured only while the MSI's own registry marker also exists: `HKCU\Software\Nimbus`, DWORD `installed` equal to `1`. The gateway makes that decision (the CLI defers `msi` to it, so the two cannot disagree when their environments differ): with both present it builds no updater and `updater.*` refuses with `ERR_UPDATER_NOT_CONFIGURED: <the MSI upgrade hint>`; a stale marker with no registry value no longer redirects an `install.ps1` install, and `install.ps1` removes it from the User environment. Every `ERR_UPDATER_NOT_CONFIGURED` now names its reason: `[updater] enabled = false`, a package-manager channel (that channel's upgrade hint), or no self-update build for this platform.
 
 ```bash
 nimbus update --check               # Print current vs. latest version; exit 1 if update available, 0 if current
-nimbus update                       # Check, prompt, then apply — refused today (no installer yet; exit 1)
-nimbus update --yes                 # Skip confirmation prompt — likewise refused today
+nimbus update                       # install.sh/install.ps1 install: check, prompt, run the verified release script
+nimbus update --yes                 # Same, without the prompt (any other direct copy: refused, exit 1)
 ```
 
 **Options:**
@@ -7382,9 +7417,11 @@ nimbus update --yes                 # Skip confirmation prompt — likewise refu
 
 **Security:** Once an installer exists, the downloaded binary's SHA-256 hash is computed and verified against the Ed25519-signed manifest before it is invoked, and a tampered binary is rejected. Each apply attempt that gets past the installer check writes BLAKE3-chained `audit_log` rows (`system.update.start` / `verified` / `installed` / `failed`, `hitl_status = not_required`, the manifest URL with any `user:password@` stripped); a failure to write the `start` row aborts the apply before any download, so `nimbus audit verify` covers every install attempt.
 
-**Status:** `updater.getStatus` also carries `lastCheck` (`latestVersion`, `updateAvailable`, `notes`, `checkedAt`) from the most recent SUCCESSFUL check — including the gateway's startup check — so a client that connects later (the desktop Updates panel) can show it without re-fetching. A failed check keeps the previous `lastCheck` and reports the failure in `lastError`.
+**Status:** `updater.getStatus` also carries `lastCheck` (`latestVersion`, `updateAvailable`, `notes`, `checkedAt`) from the most recent SUCCESSFUL check — including the gateway's startup check — so a client that connects later can show it without re-fetching. (The desktop app does not read it: since Phase 9 slice 4a it updates itself, gateway and CLI included, and its Settings → Updates panel uses the app's own updater.) A failed check keeps the previous `lastCheck` and reports the failure in `lastError`.
 
-**Environment overrides:** `NIMBUS_UPDATER_URL` overrides the manifest URL. `NIMBUS_UPDATER_DISABLE=1` disables all update checks (only the value `1` counts; `true` is ignored).
+**In a desktop install** (the app's bundled CLI; Phase 9 slice 4c-1): the app updates everything, gateway and CLI included. `nimbus update`, with or without `--check` or `--yes`, prints that updates come through the app and asks the running app to check now (`updater.requestDesktopCheck`); a newer release then shows in the app's tray menu and in Settings → Updates, and nothing installs until you choose **Install and restart** there. With no gateway running it says the app is not running (it never starts one); with no app connected it says to open it. The app ignores the request where it does not update itself (a development build, or macOS outside the Applications folders), and while an update installs; the CLI cannot tell, because it only asks. It exits 0 in every case. A `.deb`/`.rpm` desktop install is the package manager's: `nimbus update` prints the apt or dnf command instead.
+
+**Environment overrides:** `NIMBUS_UPDATER_URL` overrides the gateway updater's manifest URL; the desktop app always checks its own configured endpoint. `NIMBUS_UPDATER_DISABLE=1` disables the gateway updater's checks (only the value `1` counts; `true` is ignored). It does not reach the desktop app, which checks its own release manifest, including when `nimbus update` asks it to.
 
 ---
 

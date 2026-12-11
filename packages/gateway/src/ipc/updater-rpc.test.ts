@@ -233,14 +233,15 @@ describe("dispatchUpdaterRpc", () => {
     );
   });
 
-  // ── switch branch=4: case "updater.rollback" ─────────────────────────────
-  test("rollback returns ok:true", async () => {
+  // Phase 9 slice 4c-2: `updater.rollback` answered `{ ok: true }` and did nothing. Rollback is the
+  // desktop app's (Settings → Updates); the gateway no longer claims a success it never had.
+  test("updater.rollback is gone: an unknown method, not a false success", async () => {
     const stub = makeStubUpdater({});
-    const result = (await dispatchUpdaterRpc("updater.rollback", {}, { updater: stub })) as Record<
-      string,
-      unknown
-    >;
-    expect(result["ok"]).toBe(true);
+    await expectRpcError(
+      dispatchUpdaterRpc("updater.rollback", {}, { updater: stub }),
+      -32601,
+      /^ERR_UPDATER_UNKNOWN_METHOD: updater\.rollback$/,
+    );
   });
 
   // ── default branch (already covered by existing test — kept for reference)
@@ -272,5 +273,43 @@ describe("dispatchUpdaterRpc", () => {
       -32602,
       /^ERR_UPDATER_NOT_CONFIGURED: Installed via the Windows installer — x$/,
     );
+  });
+});
+
+describe("updater.requestDesktopCheck (Phase 9 slice 4c-1)", () => {
+  test("is answered with no updater, which a desktop install never has", async () => {
+    let asked = 0;
+    const out = await dispatchUpdaterRpc(
+      "updater.requestDesktopCheck",
+      {},
+      {
+        updater: undefined,
+        unavailableReason: "Installed with the Nimbus desktop app",
+        requestDesktopCheck: () => {
+          asked += 1;
+          return 2;
+        },
+      },
+    );
+    expect(out).toEqual({ delivered: 2 });
+    expect(asked).toBe(1);
+  });
+
+  test("reports no delivery when nothing can send it", async () => {
+    const out = await dispatchUpdaterRpc("updater.requestDesktopCheck", {}, { updater: undefined });
+    expect(out).toEqual({ delivered: 0 });
+  });
+
+  test("never touches the gateway's own updater", async () => {
+    const updater = makeStubUpdater({
+      checkNow: () => Promise.reject(new Error("must not check")),
+      applyUpdate: () => Promise.reject(new Error("must not apply")),
+    });
+    const out = await dispatchUpdaterRpc(
+      "updater.requestDesktopCheck",
+      {},
+      { updater, requestDesktopCheck: () => 0 },
+    );
+    expect(out).toEqual({ delivered: 0 });
   });
 });

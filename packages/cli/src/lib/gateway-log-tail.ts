@@ -46,6 +46,36 @@ export class GatewayLogTailer {
   }
 }
 
+/**
+ * The gateway's newer-index refusal (code literal copied: the CLI never imports gateway code). The
+ * colon and the closing sentence are required, so the bare `code: "ERR_INDEX_SCHEMA_NEWER"` property
+ * line Bun prints after a stack never matches.
+ */
+const REFUSAL_PATTERN = /ERR_INDEX_SCHEMA_NEWER: .*?The index was not changed\./g;
+
+/** The LAST refusal message in the log from `fromOffset` on, or null (also when the file is missing). */
+export function findRefusalMessage(logPath: string, fromOffset: number): string | null {
+  let fd: number;
+  try {
+    fd = openSync(logPath, "r");
+  } catch {
+    return null;
+  }
+  try {
+    const size = fstatSync(fd).size;
+    if (size <= fromOffset) {
+      return null;
+    }
+    const len = size - fromOffset;
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, fromOffset);
+    const matches = buf.toString("utf8").match(REFUSAL_PATTERN);
+    return matches === null ? null : (matches.at(-1) ?? null);
+  } finally {
+    closeSync(fd);
+  }
+}
+
 export function extractLatestMessage(line: string): string {
   const trimmed = line.trim();
   if (trimmed.startsWith("{")) {

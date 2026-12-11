@@ -37,12 +37,18 @@ import {
   type LocalIndexOptions,
   type SemanticSearchDeps,
 } from "../../index/local-index.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import {
+  readIndexedUserVersion,
+  refuseNewerIndexFile,
+  refuseNewerIndexSchema,
+} from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
+import { GATEWAY_VERSION } from "../../version.ts";
 import type { HostActivity } from "../host-activity.ts";
 import { ensureOwnerOnlyFile, tightenToOwnerOnly } from "../owner-only-mode.ts";
 import type { PlatformPaths } from "../paths.ts";
@@ -54,6 +60,13 @@ function loadOpenapiConfig(configDir: string): OpenapiConfig {
 
 export type EmbeddingRuntime = ConcreteEmbeddingRuntime | null;
 
+/** `nimbus.db` and its sidecars to owner-only (a no-op on Windows). */
+function ownerOnlyIndexFiles(dbPath: string): void {
+  ensureOwnerOnlyFile(dbPath);
+  tightenToOwnerOnly(`${dbPath}-wal`);
+  tightenToOwnerOnly(`${dbPath}-shm`);
+}
+
 export function openGatewaySqlite(
   dataDir: string,
   sidecarStops: Array<() => void>,
@@ -63,16 +76,49 @@ export function openGatewaySqlite(
   // only works while no database is open, and without it `loadExtension` — and therefore
   // sqlite-vec — cannot work at all. No-op off darwin. See platform/sqlite-runtime.ts.
   ensureFullSqlite();
+  // First, on a read-only handle, before ANY write-capable step (the chmod below, the writable
+  // open, its PRAGMAs): a read-write open+close would checkpoint a leftover `-wal` into a newer
+  // index, and a chmod touches it. No schema, data or journal-mode change reaches a newer index.
+  const probe = refuseNewerIndexFile(dbPath, LocalIndex.SCHEMA_VERSION);
   // Owner-only before the first open, so SQLite creates `-wal`/`-shm` with the same mode; the
-  // sidecars of an older install are tightened explicitly.
-  ensureOwnerOnlyFile(dbPath);
-  tightenToOwnerOnly(`${dbPath}-wal`);
-  tightenToOwnerOnly(`${dbPath}-shm`);
+  // sidecars of an older install are tightened explicitly. Not yet when the version is unchecked.
+  if (probe !== "hot-journal") ownerOnlyIndexFiles(dbPath);
   const db = new Database(dbPath);
+  if (probe === "hot-journal") {
+    // A hot rollback journal the read-only probe could not roll back: check the version here,
+    // FIRST, on the writable handle (its first read is SQLite's crash recovery to the last
+    // commit), before the chmod, the journal-mode PRAGMA and the migrations.
+    try {
+      refuseNewerIndexSchema(db, LocalIndex.SCHEMA_VERSION);
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    ownerOnlyIndexFiles(dbPath);
+  }
   // Before ensureSchema: migrations write, and this is the handle that converts
   // nimbus.db to WAL for every other connection (journal_mode is a file property).
   applyWritablePragmas(db);
-  LocalIndex.ensureSchema(db, { backupDir: join(dataDir, "backups"), dbPath });
+  try {
+    LocalIndex.ensureSchema(db, {
+      backupDir: join(dataDir, "backups"),
+      dbPath,
+      // Phase 9 slice 4c-2: after a desktop update, tell the app which backup undoes this
+      // version's schema change. Throws (and so migrates nothing) when it cannot be recorded.
+      beforeFirstStep: ({ fromVersion, backupPath }) => {
+        recordDesktopMigration({
+          dataDir,
+          gatewayVersion: GATEWAY_VERSION,
+          fromVersion,
+          backupPath,
+        });
+      },
+    });
+  } catch (err) {
+    // A failed boot must not keep the index open (the process exits, and a test removes the dir).
+    db.close();
+    throw err;
+  }
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

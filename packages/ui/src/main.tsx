@@ -3,8 +3,11 @@ import ReactDOM from "react-dom/client";
 import "./index.css";
 import { App } from "./App";
 
-// getElementById returns HTMLElement|null; the #root element is guaranteed present in index.html.
-const rootElement = document.getElementById("root") as HTMLElement; // NOSONAR S4325: required non-null DOM assertion
+// The #root element is present in index.html; a missing one is a build error, not a runtime state.
+const rootElement = document.getElementById("root");
+if (rootElement === null) {
+  throw new Error("index.html has no #root element");
+}
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <App />

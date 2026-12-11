@@ -42,6 +42,10 @@ export function Welcome() {
         <li>Every action is logged and auditable</li>
         <li>You approve every write before it happens (HITL)</li>
       </ul>
+      <p style={{ color: "var(--color-fg-muted)", fontSize: 13 }}>
+        Nimbus starts when you log in and runs in the tray. You can turn this off in Settings →
+        Startup.
+      </p>
       <div style={{ display: "flex", justifyContent: "space-between", marginTop: 32 }}>
         <button type="button" onClick={onSkip} style={btn("ghost")}>
           Skip setup

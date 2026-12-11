@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { dbRun } from "../db/write.ts";
-import { readIndexedUserVersion } from "../index/migrations/runner";
+import { readIndexedUserVersion } from "../index/migrations/schema-refusal";
 
 export interface WorkflowRunHistoryRow {
   readonly id: string;

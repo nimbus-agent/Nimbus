@@ -198,14 +198,17 @@ jobs:
       # branch AND release-please's branch prefix, so a fork that names its branch to match does
       # not qualify. And the decision is made by the detector AS IT IS ON THE BASE COMMIT, reading
       # the base's release-please config, so the PR being judged can neither edit the judge nor
-      # widen what counts as release-managed. Any error leaves `release-only` unset, which means a
+      # widen what counts as release-managed. The release bot's `release-bot/nix-*` PR (Phase 9
+      # slice 7c-2) takes the same path, judged by the same base-commit detector, which accepts it
+      # only as a bump of `nix/release.json` alone. Any error leaves `release-only` unset, which means a
       # full run (`continue-on-error` below is that fail-safe, not a way past it).
       - name: Setup Bun (release PRs only)
         if: >-
           github.event_name == 'pull_request'
           && github.event.pull_request.user.login == 'nimbus-release-bot[bot]'
           && github.event.pull_request.head.repo.full_name == github.repository
-          && startsWith(github.event.pull_request.head.ref, 'release-please--branches--')
+          && (startsWith(github.event.pull_request.head.ref, 'release-please--branches--')
+            || startsWith(github.event.pull_request.head.ref, 'release-bot/nix-'))
         continue-on-error: true
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -217,15 +220,21 @@ jobs:
           github.event_name == 'pull_request'
           && github.event.pull_request.user.login == 'nimbus-release-bot[bot]'
           && github.event.pull_request.head.repo.full_name == github.repository
-          && startsWith(github.event.pull_request.head.ref, 'release-please--branches--')
+          && (startsWith(github.event.pull_request.head.ref, 'release-please--branches--')
+            || startsWith(github.event.pull_request.head.ref, 'release-bot/nix-'))
         continue-on-error: true
         shell: bash
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          # The branch says which judgement applies: a Nix bump branch may change only
+          # nix/release.json, and release-please's may never change it.
+          kind=release-please
+          case "$HEAD_REF" in release-bot/nix-*) kind=nix ;; esac
           git show "${BASE_SHA}:scripts/ci/release-only-diff.ts" > "${RUNNER_TEMP}/release-only-diff.ts"
-          bun "${RUNNER_TEMP}/release-only-diff.ts" "${BASE_SHA}" "${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          bun "${RUNNER_TEMP}/release-only-diff.ts" "${BASE_SHA}" "${HEAD_SHA}" --kind "$kind" >> "$GITHUB_OUTPUT"
 
   # ── PR: fast feedback (three jobs run in parallel) ─────────────────────────
 

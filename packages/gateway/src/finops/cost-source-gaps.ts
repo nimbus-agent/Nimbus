@@ -246,7 +246,6 @@ export function decodeCostSyncCursor(prefix: string, raw: string | null): CostSy
 }
 
 /** Slice 5 names, kept so the GitHub billing sync and its tests read as before. */
-export type GithubBillingCursor = CostSyncCursor;
 export const encodeGithubBillingCursor = (c: CostSyncCursor): string =>
   encodeCostSyncCursor(COST_SYNC_CURSOR_PREFIXES.github_billing, c);
 export const decodeGithubBillingCursor = (raw: string | null): CostSyncCursor =>

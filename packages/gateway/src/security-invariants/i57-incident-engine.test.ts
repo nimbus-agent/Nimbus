@@ -640,8 +640,8 @@ describe("I57 (b) - an engine-proposed action reaches dispatch only as the local
     expect(start).toBeGreaterThan(-1);
     const body = rem.slice(start, rem.indexOf("\n  }\n", start));
     // Advisory mode refuses before anything else (I57 (b)), as remediate and undo do.
-    expect(body.indexOf("isAdvisory(db)")).toBeGreaterThan(-1);
-    expect(body.indexOf("isAdvisory(db)")).toBeLessThan(body.indexOf("requireReady()"));
+    expect(body).toMatch(/refuseIfAdvisory\([\s\S]*requireReady\(\)/);
+    expect(rem).toMatch(/function refuseIfAdvisory[^{]*\{\s*if \(isAdvisory\(db\)\)/);
     // It never claims, never finishes and never writes the proposal store.
     for (const forbidden of [
       "claimProposal",

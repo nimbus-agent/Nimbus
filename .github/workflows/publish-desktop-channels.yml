@@ -1,0 +1,351 @@
+name: Publish desktop channels
+
+# Phase 9 slice 7c-1: the desktop app's Homebrew cask (nimbus-agent/homebrew-tap,
+# Casks/nimbus-desktop.rb) and winget package (NimbusAgent.NimbusDesktop). release-desktop.yml's
+# publish-desktop dispatches this once every desktop asset is attached, for the latest release
+# only, with the notarized fact its release notes used. No workflow_run trigger: this must never
+# run before the desktop assets exist.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Stable release tag whose desktop assets to publish (e.g. v12.6.0)"
+        required: true
+        type: string
+      notarized:
+        description: "Both macOS disk images are notarized"
+        required: true
+        type: choice
+        options: ["no", "yes"]
+
+concurrency:
+  group: publish-desktop-channels-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # Verify SHA256SUMS-desktop against the release key committed here (never one from the release),
+  # then generate both channels' files from it once. The other jobs publish exactly these files.
+  manifests:
+    name: Verify the desktop checksums and generate the manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: A stable tag only
+        env:
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a stable release tag (vX.Y.Z)"
+            exit 1
+          fi
+
+      - name: Download and verify SHA256SUMS-desktop
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p in
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --pattern SHA256SUMS-desktop --pattern SHA256SUMS-desktop.asc --dir in
+          bash scripts/release/verify-sums-gpg.sh in/SHA256SUMS-desktop in/SHA256SUMS-desktop.asc
+
+      - name: Generate the cask and the winget manifests
+        env:
+          TAG: ${{ inputs.tag_name }}
+          NOTARIZED: ${{ inputs.notarized }}
+        run: |
+          set -euo pipefail
+          bun scripts/release/desktop-channel-manifests.ts --version "${TAG#v}" \
+            --sha256sums in/SHA256SUMS-desktop --notarized "$NOTARIZED" --out-dir out
+          find out -type f -print -exec cat {} \;
+
+      - name: Keep the manifests for the publish jobs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-channel-manifests
+          path: out/
+          retention-days: 14
+
+  cask:
+    name: Publish the desktop cask to homebrew-tap
+    needs: manifests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Fetch the manifests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-channel-manifests
+          path: out
+
+      - name: Mint release-bot token
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: nimbus-agent
+          repositories: homebrew-tap
+          permission-contents: write
+
+      - name: Publish to homebrew-tap (signed commit)
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          bun scripts/release/signed-commit.ts \
+            --repo nimbus-agent/homebrew-tap \
+            --message "nimbus-desktop ${TAG#v}" \
+            --add "Casks/nimbus-desktop.rb=out/nimbus-desktop.rb"
+
+  # Self-proving: the cask as published installs, carries the tag's version, uninstalls without
+  # leaving a link, and refuses to install over the nimbus formula.
+  cask-verify:
+    name: Install the published cask on macOS
+    needs: cask
+    runs-on: macos-15
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Audit, install, check, uninstall, and refuse over the formula
+        env:
+          TAG: ${{ inputs.tag_name }}
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -euo pipefail
+          brew tap nimbus-agent/tap
+          brew audit --cask --strict nimbus-agent/tap/nimbus-desktop
+          brew install --cask nimbus-agent/tap/nimbus-desktop
+          got="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Nimbus.app/Contents/Info.plist)"
+          if [ "$got" != "${TAG#v}" ]; then
+            echo "::error::the cask installed Nimbus $got, not ${TAG#v}"
+            exit 1
+          fi
+          # The links the app's first launch makes, plus one that is not the app's: the uninstall
+          # removes the first two and leaves the third.
+          mkdir -p "$HOME/.local/bin"
+          ln -sf /Applications/Nimbus.app/Contents/MacOS/nimbus "$HOME/.local/bin/nimbus"
+          ln -sf /Applications/Nimbus.app/Contents/MacOS/nimbus-gateway "$HOME/.local/bin/nimbus-gateway"
+          ln -sf /usr/bin/true "$HOME/.local/bin/not-nimbus"
+          brew uninstall --cask nimbus-agent/tap/nimbus-desktop
+          for name in nimbus nimbus-gateway; do
+            if [ -L "$HOME/.local/bin/$name" ]; then
+              echo "::error::~/.local/bin/$name is still linked after the uninstall"
+              exit 1
+            fi
+          done
+          if [ ! -L "$HOME/.local/bin/not-nimbus" ]; then
+            echo "::error::the uninstall removed a link that does not point into Nimbus.app"
+            exit 1
+          fi
+          prefix="$(brew --prefix)"
+          mkdir -p "$prefix/opt/nimbus"
+          if brew install --cask nimbus-agent/tap/nimbus-desktop >refused.log 2>&1; then
+            cat refused.log
+            echo "::error::the cask installed over a nimbus formula"
+            exit 1
+          fi
+          rmdir "$prefix/opt/nimbus"
+          if ! grep -F "The nimbus formula is installed" refused.log; then
+            cat refused.log
+            echo "::error::the install failed, but not with the preflight's refusal"
+            exit 1
+          fi
+
+  winget:
+    name: Submit the desktop winget manifests
+    needs: manifests
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    # No step-security/harden-runner here: it supports Linux runners only.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch the manifests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: desktop-channel-manifests
+          path: out
+
+      - name: Require WINGET_PAT
+        shell: pwsh
+        env:
+          WINGET_PAT: ${{ secrets.WINGET_PAT }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:WINGET_PAT)) {
+            Write-Output "::error::WINGET_PAT is not set. Add a classic PAT with the 'public_repo' AND 'workflow' scopes so wingetcreate can fork microsoft/winget-pkgs, sync + push to the fork, and open a PR. Repo Settings -> Secrets -> Actions."
+            exit 1
+          }
+
+      # A re-run must not open a second pull request while the first waits on Microsoft's moderators.
+      - name: Already submitted?
+        id: open
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_PAT }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          $version = $env:TAG -replace '^v',''
+          $q = "repo:microsoft/winget-pkgs is:pr is:open in:title `"NimbusAgent.NimbusDesktop version $version`""
+          $n = gh api -X GET search/issues -f "q=$q" --jq .total_count
+          if ($LASTEXITCODE -ne 0) { throw "could not search microsoft/winget-pkgs" }
+          if ([int]$n -gt 0) {
+            Write-Output "::notice::an open winget-pkgs pull request already submits NimbusAgent.NimbusDesktop $version"
+            "submitted=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "submitted=false" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Check the setup exe against the manifest
+        if: steps.open.outputs.submitted == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          $version = $env:TAG -replace '^v',''
+          gh release download "$env:TAG" --repo "$env:GITHUB_REPOSITORY" `
+            --pattern nimbus-desktop-windows-x64-setup.exe --dir exe
+          if ($LASTEXITCODE -ne 0) { throw "gh release download failed for $env:TAG" }
+          $manifest = Get-Content "out/winget/NimbusAgent.NimbusDesktop/$version/NimbusAgent.NimbusDesktop.installer.yaml" -Raw
+          if ($manifest -notmatch 'InstallerSha256: ([0-9A-F]{64})') { throw "no InstallerSha256 in the manifest" }
+          $expected = $Matches[1]
+          $actual = (Get-FileHash -Algorithm SHA256 exe/nimbus-desktop-windows-x64-setup.exe).Hash
+          if ($actual -ne $expected) {
+            Write-Output "::error::setup exe sha256 mismatch (manifest=$expected computed=$actual)"
+            exit 1
+          }
+          Write-Output "verified setup exe sha256 = $actual"
+
+      - name: Sync the winget-pkgs fork with upstream
+        if: steps.open.outputs.submitted == 'false'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_PAT }}
+        run: ./scripts/release/winget-sync-fork.ps1
+
+      - name: Bootstrap wingetcreate (pinned + checksum-verified)
+        if: steps.open.outputs.submitted == 'false'
+        shell: pwsh
+        run: ./scripts/release/winget-bootstrap.ps1
+
+      # `submit` takes the generated manifests as they are and validates them itself; it works for a
+      # package id winget-pkgs does not have yet, so the first release needs no manual `new`.
+      - name: Submit the manifests
+        if: steps.open.outputs.submitted == 'false'
+        shell: pwsh
+        env:
+          WINGET_PAT: ${{ secrets.WINGET_PAT }}
+          TAG: ${{ inputs.tag_name }}
+        run: |
+          $version = $env:TAG -replace '^v',''
+          ./wingetcreate.exe submit --token $env:WINGET_PAT "out/winget/NimbusAgent.NimbusDesktop/$version"
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit failed" }
+
+  alert-on-failure:
+    name: Alert on publish failure
+    needs: [manifests, cask, cask-verify, winget]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+      - name: File a release-health issue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEALTH_KEY: publish-desktop-channels
+          HEALTH_TITLE: "🚨 Desktop cask / winget publish is failing"
+          HEALTH_BODY: "Publishing the `${{ inputs.tag_name }}` desktop app failed: manifests `${{ needs.manifests.result }}`, cask `${{ needs.cask.result }}`, cask install check `${{ needs.cask-verify.result }}`, winget `${{ needs.winget.result }}`. Users of the failed channel stay on the previous version. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bun scripts/release/open-health-issue.ts
+
+  resolve-alert:
+    name: Resolve publish alert
+    needs: [manifests, cask, cask-verify, winget]
+    if: ${{ success() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Bun
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+      - name: Close the release-health issue, if any
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          HEALTH_KEY: publish-desktop-channels
+          HEALTH_RESOLVE: "1"
+          HEALTH_BODY: "Resolved: the `${{ inputs.tag_name }}` desktop app is in the cask and submitted to winget. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: bun scripts/release/open-health-issue.ts

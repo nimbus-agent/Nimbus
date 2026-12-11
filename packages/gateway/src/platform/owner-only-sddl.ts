@@ -7,7 +7,7 @@ export function ownerOnlySddl(sid: string): string {
 }
 
 function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 }
 
 const WELL_KNOWN_ALIASES: Readonly<Record<string, string>> = {
@@ -38,5 +38,5 @@ export function sddlTrusteeForms(sid: string): string[] {
  */
 export function isOwnerOnlySddl(sddl: string, sid: string): boolean {
   const self = `(?:${sddlTrusteeForms(sid).map(escapeRegExp).join("|")})`;
-  return new RegExp(`^O:${self}D:P(?:AI)?\\(A;;(?:FA|0x1f01ff);;;${self}\\)$`).test(sddl);
+  return new RegExp(String.raw`^O:${self}D:P(?:AI)?\(A;;(?:FA|0x1f01ff);;;${self}\)$`).test(sddl);
 }

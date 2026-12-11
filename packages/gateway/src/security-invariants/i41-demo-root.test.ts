@@ -375,9 +375,13 @@ describe("I41 — a demo-rooted process never reaches the real install", () => {
     expect(family.match(/(?<!function )wireUpdaterIntoIpc\(/g)?.length).toBe(1);
     expect(family.match(/function wireUpdaterIntoIpc\(/g)?.length).toBe(1);
     expect(family.match(/startTelemetryFlushScheduler\(/g)?.length).toBe(1);
-    expect(src).toMatch(/if \(bootPolicy\.updaterStartupCheck\) \{\s*wireUpdaterIntoIpc\(/);
-    expect(src).toMatch(
-      /if \(bootPolicy\.telemetryFlush\) \{\s*const telemetryStop = startTelemetryFlushScheduler\(/,
+    // Both start inside `startPolicyGatedBackgroundWork` (`assemble/boot-tail.ts`), called once from
+    // assemble.ts with the boot policy; each start sits behind its own policy flag there.
+    const tail = await read("packages/gateway/src/platform/assemble/boot-tail.ts");
+    expect(src.match(/startPolicyGatedBackgroundWork\(\{\s*bootPolicy,/g)?.length).toBe(1);
+    expect(tail).toMatch(/if \(i\.bootPolicy\.updaterStartupCheck\) \{\s*wireUpdaterIntoIpc\(/);
+    expect(tail).toMatch(
+      /if \(i\.bootPolicy\.telemetryFlush\) \{\s*const telemetryStop = startTelemetryFlushScheduler\(/,
     );
     // `extensionsAutoUpdate` is one of two ANDed preconditions (not env-disabled), not a lone
     // `if (bootPolicy.X)` — pin the exact conjunction, not just presence. The daemon is built ONCE.

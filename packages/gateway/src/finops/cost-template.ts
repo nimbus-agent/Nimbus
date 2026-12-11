@@ -45,7 +45,11 @@ export const COST_REPORT_BODY_MAX: Readonly<Record<CostChannelKind, number>> = {
 };
 
 /** Multi-line placeholders a one-line subject cannot hold. */
-const NOT_IN_SUBJECT: readonly CostTemplatePlaceholder[] = ["top_movers", "breakdown", "freshness"];
+const NOT_IN_SUBJECT: ReadonlySet<CostTemplatePlaceholder> = new Set([
+  "top_movers",
+  "breakdown",
+  "freshness",
+]);
 
 export type CostTemplatePart = { readonly lit: string } | { readonly ph: CostTemplatePlaceholder };
 export interface CostTemplate {
@@ -58,6 +62,21 @@ export class CostTemplateError extends Error {
 
 const isPlaceholder = (n: string): n is CostTemplatePlaceholder =>
   (COST_TEMPLATE_PLACEHOLDERS as readonly string[]).includes(n);
+
+/** The placeholder starting at the `{` at `i`, and the index just past its `}`. Throws on a bad one. */
+function readPlaceholder(text: string, i: number): { name: CostTemplatePlaceholder; next: number } {
+  const end = text.indexOf("}", i + 1);
+  const open = text.indexOf("{", i + 1);
+  if (end === -1 || (open !== -1 && open < end)) {
+    throw new CostTemplateError(`an unclosed { at character ${String(i + 1)}`);
+  }
+  const name = text.slice(i + 1, end);
+  if (!isPlaceholder(name)) {
+    const known = COST_TEMPLATE_PLACEHOLDERS.map((p) => `{${p}}`).join(", ");
+    throw new CostTemplateError(`unknown placeholder {${name.slice(0, 64)}} (known: ${known})`);
+  }
+  return { name, next: end + 1 };
+}
 
 /** Parse a template. `{{` and `}}` are literal braces. Throws {@link CostTemplateError}. */
 export function parseCostTemplate(text: string): CostTemplate {
@@ -73,20 +92,11 @@ export function parseCostTemplate(text: string): CostTemplate {
     } else if (c === "}") {
       throw new CostTemplateError(`a } with no { at character ${String(i + 1)}`);
     } else if (c === "{") {
-      const end = text.indexOf("}", i + 1);
-      const open = text.indexOf("{", i + 1);
-      if (end === -1 || (open !== -1 && open < end)) {
-        throw new CostTemplateError(`an unclosed { at character ${String(i + 1)}`);
-      }
-      const name = text.slice(i + 1, end);
-      if (!isPlaceholder(name)) {
-        const known = COST_TEMPLATE_PLACEHOLDERS.map((p) => `{${p}}`).join(", ");
-        throw new CostTemplateError(`unknown placeholder {${name.slice(0, 64)}} (known: ${known})`);
-      }
+      const ph = readPlaceholder(text, i);
       if (lit !== "") parts.push({ lit });
       lit = "";
-      parts.push({ ph: name });
-      i = end + 1;
+      parts.push({ ph: ph.name });
+      i = ph.next;
     } else {
       lit += c;
       i += 1;
@@ -113,8 +123,10 @@ function listText(items: readonly string[], keep: number, t: CostRenderTarget): 
   const more = items.length - kept.length;
   if (kept.length === 0 && more === 0) return "none";
   const tail = more > 0 ? [`… and ${String(more)} more`] : [];
-  if (t.format === "html")
-    return `<ul>${[...kept, ...tail].map((x) => `<li>${x}</li>`).join("")}</ul>`;
+  if (t.format === "html") {
+    const lis = [...kept, ...tail].map((x) => `<li>${x}</li>`).join("");
+    return `<ul>${lis}</ul>`;
+  }
   return [...kept.map((x) => `- ${x}`), ...tail].join("\n");
 }
 
@@ -212,7 +224,7 @@ export function renderCostTemplate(
 /** A subject template uses no multi-line placeholder. Throws {@link CostTemplateError}. */
 export function assertSubjectTemplate(t: CostTemplate): void {
   for (const p of t.parts) {
-    if ("ph" in p && NOT_IN_SUBJECT.includes(p.ph)) {
+    if ("ph" in p && NOT_IN_SUBJECT.has(p.ph)) {
       throw new CostTemplateError(`{${p.ph}} cannot be used in a subject`);
     }
   }

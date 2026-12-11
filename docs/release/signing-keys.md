@@ -1,5 +1,7 @@
 # Signing Key Lifecycle
 
+The desktop app's own updater key (minisign, Phase 9 slice 4a) has its own page: [`desktop-updater-key.md`](./desktop-updater-key.md).
+
 Operational runbooks for the two signing keys Nimbus depends on: the **updater signing key** (Ed25519, gates auto-update) and the **release signing key** (GPG, signs release artifacts). The security *model* and reporting policy live in [`../SECURITY.md`](../SECURITY.md); this file is the maintainer-facing procedure for rotation and compromise response. The full inventory of every CI/release secret (PATs, signing certs, publish tokens) and how to mint each one is in [`../ci-secrets.md`](../ci-secrets.md).
 
 ---
@@ -85,3 +87,71 @@ gpg --keyserver keyserver.ubuntu.com --recv-keys 5A20457CCD8B53FFAA945240886ADA6
 **First-time users:** the `nimbus-verify.sh` / `nimbus-verify.ps1` helper scripts print the fingerprint they imported before running `gpg --verify`. Match that printed value against this file, the README, and a keyserver lookup before allowing the script to touch your keyring. See [`../verify-release-integrity.md`](../verify-release-integrity.md) for the full walkthrough.
 
 **Key rotation.** When the project rotates its signing key, the transition runs over two releases: one signed by the old key but carrying the new fingerprint in the scripts' `TRUSTED_FINGERPRINTS` array, and a subsequent release signed by the new key only. See [`../verify-release-integrity.md#key-rotation`](../verify-release-integrity.md#key-rotation) for the worked example.
+
+---
+
+## macOS Developer ID
+
+Phase 9 slice 7a. Without these secrets every macOS signer does what it did before: the headless
+binaries are re-signed ad hoc and the desktop app ships unsigned. With them, every macOS binary,
+the headless `.pkg`, the desktop `.app` and its `.dmg` are signed with Developer ID, notarized and
+stapled (`scripts/sign/README.md`). All seven are secrets of the **`release` environment**, like
+the desktop updater key, never repository secrets.
+
+| Secret | What it holds |
+| --- | --- |
+| `APPLE_CERT_P12_BASE64` | One `.p12` holding BOTH the "Developer ID Application" and the "Developer ID Installer" certificates with their private keys, base64-encoded |
+| `APPLE_CERT_PASSWORD` | The password the `.p12` was exported with |
+| `APPLE_TEAM_ID` | The 10-character Team ID (Apple Developer account, Membership details) |
+| `APPLE_DEVELOPER_ID_APP` | The codesign identity, exactly: `Developer ID Application: <Name> (<TEAMID>)` |
+| `APPLE_DEVELOPER_ID_INSTALLER` | The productsign identity, exactly: `Developer ID Installer: <Name> (<TEAMID>)` |
+| `APPLE_NOTARY_ID` | The Apple ID email that notarytool signs in with |
+| `APPLE_NOTARY_PASSWORD` | An app-specific password for that Apple ID (account.apple.com, Sign-In and Security) |
+
+### Setting them up
+
+1. In the Apple Developer account, create a **Developer ID Application** and a **Developer ID
+   Installer** certificate (Certificates, Identifiers & Profiles; only the Account Holder can create
+   Developer ID certificates).
+2. Install both in Keychain Access on a Mac, select the two certificates with their keys, and
+   export them as one `.p12` with a strong password.
+3. Set the secrets from a shell, reading the files so nothing lands in shell history:
+
+   ```bash
+   base64 -i developer-id.p12 | gh secret set APPLE_CERT_P12_BASE64 --env release --repo nimbus-agent/Nimbus
+   gh secret set APPLE_CERT_PASSWORD --env release --repo nimbus-agent/Nimbus   # prompts
+   gh secret set APPLE_TEAM_ID --env release --repo nimbus-agent/Nimbus
+   gh secret set APPLE_DEVELOPER_ID_APP --env release --repo nimbus-agent/Nimbus
+   gh secret set APPLE_DEVELOPER_ID_INSTALLER --env release --repo nimbus-agent/Nimbus
+   gh secret set APPLE_NOTARY_ID --env release --repo nimbus-agent/Nimbus
+   gh secret set APPLE_NOTARY_PASSWORD --env release --repo nimbus-agent/Nimbus
+   ```
+
+4. Run **Desktop macOS signing check** (`desktop-macos-signing-check.yml`, Actions, Run workflow on
+   `main`). On both arches it signs, notarizes and staples the app, the `.dmg` and a headless
+   `.pkg`, checks Gatekeeper accepts all three, and runs the signed CLI and gateway. Fix any failure
+   before the next release tag: from then on a release depends on these secrets.
+5. Delete the `.p12` from disk once the check passes.
+
+### What changes for users
+
+- The `.pkg`, the `.dmg` and the app open without a Gatekeeper warning; the release notes say so
+  only when both macOS desktop legs notarized.
+- **The first signed release costs macOS users their keychain items once more.** A keychain item is
+  bound to the binary's designated requirement: ad hoc builds are matched by their exact hash, so
+  every update lost them; Developer ID builds are matched by team and identifier, so from the first
+  signed release on they survive every update. The Vault recovery (#2349) handles the one-time loss.
+- No signing secrets at all leaves every macOS artifact unsigned (ad hoc binaries), as before.
+  Any other partial set fails the job instead of shipping something half-signed:
+  `APPLE_CERT_P12_BASE64` without `APPLE_TEAM_ID` (or the reverse) fails every macOS signing step;
+  the certificate without `APPLE_NOTARY_ID` / `APPLE_NOTARY_PASSWORD` fails the desktop leg and the
+  `.pkg` build (a signed, un-notarized app or package is blocked by Gatekeeper); and a notarization
+  Apple rejects fails the job with Apple's log.
+
+### Rotation
+
+A Developer ID certificate lasts five years. Replace it before it expires: create the new
+certificates, export a new `.p12`, set `APPLE_CERT_P12_BASE64` and `APPLE_CERT_PASSWORD`, run the
+signing check. The designated requirement names the team and identifier, not the certificate, so a
+renewed certificate keeps users' keychain items. A revoked certificate invalidates every release it
+signed: in that case, revoke, re-issue and cut a new release at once.

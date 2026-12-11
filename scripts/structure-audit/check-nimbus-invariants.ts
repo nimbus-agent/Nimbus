@@ -54,6 +54,7 @@ export {
   checkRunGrantWriters,
   checkTrustTableConfinement,
 } from "./invariants/extension-grants-eval.ts";
+export { checkHandshakeRoleConfinement } from "./invariants/extension-handshake.ts";
 export { checkFreeBusyConfinement } from "./invariants/free-busy.ts";
 export { checkIacCostAppenderConfinement } from "./invariants/iac-cost-egress.ts";
 export {

@@ -1,0 +1,70 @@
+name: Nix flake
+
+# Phase 9 slice 7c-2. Builds the flake on each supported system and runs what it installs: the CLI
+# must print the version nix/release.json names (a Bun binary whose appended program was damaged
+# falls back to bare `bun` and would print Bun's version instead), and the gateway must start and
+# answer (scripts/ci/check-nix-flake.sh). Not a required check: publish-package-managers.yml's
+# `nix` job runs that same script before it opens the release bot's nix/release.json PR.
+
+on:
+  pull_request:
+    paths:
+      - flake.nix
+      - flake.lock
+      - nix/**
+      - .github/workflows/nix-flake.yml
+      - scripts/ci/install-nix.sh
+      - scripts/ci/check-nix-flake.sh
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-flake-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  flake:
+    name: Nix flake — ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    steps:
+      - name: Harden Runner
+        if: runner.os == 'Linux'
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        # Pinned installer, checked by sha256 (scripts/ci/install-nix.sh): third-party actions
+        # are allowlisted in this org and no Nix action is on the list.
+        run: bash scripts/ci/install-nix.sh
+
+      # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
+      # and exhaust (HTTP 403): the job's read-only token, given only to the steps that run Nix.
+      - name: The lock file is committed
+        env:
+          NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
+        run: |
+          set -euo pipefail
+          if [ ! -f flake.lock ]; then
+            nix flake lock
+            echo "::group::flake.lock to commit"; cat flake.lock; echo "::endgroup::"
+            echo "::error::flake.lock is not committed; commit the file printed above"
+            exit 1
+          fi
+
+      - name: Check, build and run the flake
+        env:
+          NIX_GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-nix-flake.sh

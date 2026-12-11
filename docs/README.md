@@ -197,13 +197,20 @@ Windows, macOS, and Linux are equally supported. Every PR runs the full gate on 
 
 ### Extensible
 
-Installing an extension does not run it. `nimbus extension install` copies a package, hashes it, verifies a publisher's Ed25519 signature and records it; `nimbus extension approve` then lets it run, sandboxed, on first use, and you call its tools yourself with `nimbus connector call ext_<id>`. The agent sees an extension's tools only after `nimbus extension approve <id> --model`, and every call it makes still asks you first. Extensions come from **registries**: signed static folders or websites you add with `nimbus registry add`, each pinned to its own root key, with no Nimbus-run service in between. Authors publish with `nimbus extension publish`, which opens a pull request against the registry's repository. Readwise is the first first-party connector shipped this way rather than bundled. The other ~90 first-party connectors are still bundled, and they are what the agent mostly uses. A local Extension Marketplace is code-complete in the Tauri desktop app, which has not been released; it is planned to ship with a `vX.Y.Z` release in Phase 9 (no separate desktop tag).
+Installing an extension does not run it. `nimbus extension install` copies a package, hashes it, verifies a publisher's Ed25519 signature and records it; `nimbus extension approve` then lets it run, sandboxed, on first use, and you call its tools yourself with `nimbus connector call ext_<id>`. The agent sees an extension's tools only after `nimbus extension approve <id> --model`, and every call it makes still asks you first. Extensions come from **registries**: signed static folders or websites you add with `nimbus registry add`, each pinned to its own root key, with no Nimbus-run service in between. Authors publish with `nimbus extension publish`, which opens a pull request against the registry's repository. Readwise is the first first-party connector shipped this way rather than bundled. The other ~90 first-party connectors are still bundled, and they are what the agent mostly uses. A local Extension Marketplace is in the Tauri desktop app, published (experimental) with each `vX.Y.Z` release since Phase 9 slice 4b-1.
 
 ---
 
 ## Quick Start
 
 ### 1. Install
+
+**Desktop app (experimental).** Each release also carries the Nimbus desktop app, which bundles
+the Gateway and the CLI, runs from the tray and updates itself. It is not yet signed by Apple or
+Microsoft, so your OS warns before the first launch: downloads and the steps past the warning are in
+[Desktop app (experimental)](https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental).
+On Linux the Nimbus apt and dnf repositories carry it as the package `nimbus`.
+The headless install below is the supported route.
 
 No admin on macOS and Windows; the Linux `.deb` uses `sudo`.
 
@@ -311,10 +318,13 @@ notepad "$env:TEMP\nimbus\install.ps1"
 | macOS / Linux (Homebrew) | `brew install nimbus-agent/tap/nimbus` |
 | Windows (Scoop) | `nimbus` bucket — see [`install.md`](./install.md#package-managers-recommended--auto-updating) |
 | Windows (winget) | `winget install NimbusAgent.Nimbus` |
+| macOS / Linux (Nix, not NixOS) | `nix profile install github:nimbus-agent/Nimbus#nimbus` |
 | Debian / Ubuntu (apt) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 | Fedora / RHEL (dnf) | signed repo — see [`install.md`](./install.md#linux-repositories-apt--yum) |
 
-Package-manager and native-installer builds disable the self-updater (the package owns updates); the portable archives can check for updates but cannot apply one (`ERR_UPDATER_INSTALL_UNSUPPORTED`), and `nimbus update` prints what to do for that copy. The full install matrix — native `.msi` / `.pkg` / `.rpm` installers, the GPG-signed apt/yum repositories, AppImage, portable tarballs, and download verification — lives in **[`install.md`](./install.md)**.
+The desktop app (experimental) is in Homebrew as a cask (`brew install --cask nimbus-agent/tap/nimbus-desktop`, macOS) and in winget (`winget install NimbusAgent.NimbusDesktop`); see [`install.md`](./install.md).
+
+Package-manager and native-installer builds disable the self-updater (the package owns updates); an `install.sh` / `install.ps1` install updates with `nimbus update`, which verifies the release's Ed25519-signed `SHA256SUMS` and runs the release's install script; other portable copies can check for updates, and `nimbus update` prints what to do for them. The full install matrix — native `.msi` / `.pkg` / `.rpm` installers, the GPG-signed apt/yum repositories, AppImage, portable tarballs, and download verification — lives in **[`install.md`](./install.md)**.
 
 **Verifying what you downloaded.** Every release artefact is covered by a GPG-signed SHA-256 manifest (`SHA256SUMS.asc`, key `5A20457CCD8B53FFAA945240886ADA6B487CAB6E`) — that manifest is the cross-platform integrity proof. Linux artefacts and the AppImage additionally ship an individual `.asc` sidecar; the macOS and Windows archives do not, so verify those against the manifest. The gateway and CLI binaries also carry GitHub build-provenance attestations. When it downloads a release, the installer runs the manifest check for you: it verifies `SHA256SUMS.asc` against a fingerprint pinned inside the script itself, refuses to install on a mismatched, expired or revoked key, then checks the downloaded archive against the manifest. If `gpg` is missing, or the signature file cannot be fetched, it installs on the checksum alone and says so — `SIGNATURE NOT CHECKED` — rather than letting a checksum pass read as a signature pass. To verify by hand, see [`verify-release-integrity.md`](./verify-release-integrity.md); the fingerprint is published at [`release/SIGNING-KEY.asc`](./release/SIGNING-KEY.asc) and in the [Security Policy](./SECURITY.md).
 
@@ -877,7 +887,7 @@ The complete command reference — every subcommand, flag, exit code, and the fu
 - **Full audit log** — every action, including every HITL decision, is recorded in a local BLAKE3-chained SQLite table before the action executes; `nimbus audit verify` proves the chain.
 - **Egress ledger** — every authorized outbound action is appended to an append-only, BLAKE3-chained ledger before dispatch, and a failed append aborts the action. `nimbus prove` reports what left the machine.
 - **Forty-six enumerated invariants** — `I1`–`I46`, each with a production wiring site, a section in [`SECURITY-INVARIANTS.md`](./SECURITY-INVARIANTS.md), and an enforcement test. A static audit runs before the test suite; the runtime tests stay authoritative.
-- **Internal security audit (B1, 2026-04-25)** — 8 trust surfaces reviewed; 78 unique findings filed (0 Critical); all High and Medium items closed pre-`v0.1.0`. One Low item (`S6-F1`) closed in `v0.1.0`, and the two Tauri-specific Low items (`S4-F6`, `S4-F8`) are deferred to Phase 9 (the desktop app in a `vX.Y.Z` release); see [SECURITY.md](./SECURITY.md#security-audits) for the full record. A formal third-party penetration test is scheduled for Phase 20.
+- **Internal security audit (B1, 2026-04-25)** — 8 trust surfaces reviewed; 78 unique findings filed (0 Critical); all High and Medium items closed pre-`v0.1.0`. One Low item (`S6-F1`) closed in `v0.1.0`, the Tauri-specific Low item `S4-F6` closed in Phase 9 slice 5a (2026-12-10), and `S4-F8` closed in Phase 9 slice 5b (2026-12-10); see [SECURITY.md](./SECURITY.md#security-audits) for the full record. A formal third-party penetration test is scheduled for Phase 20.
 
 > **Note:** Nimbus's guarantees hold at the process boundary. It is not a firewall, antivirus, or VPN application; endpoint protection (AV/EDR), network security (VPN/Firewall), and OS-level hardening are your responsibility. See [SECURITY.md](./SECURITY.md) for the full boundary definition.
 
@@ -986,7 +996,7 @@ nimbus/
 │   ├── README.md             # this file — the repository landing page
 │   ├── architecture.md       # subsystem design, IPC catalogue, schema reference
 │   ├── SECURITY.md           # security model + vulnerability reporting
-│   ├── SECURITY-INVARIANTS.md# I1–I63 rationale + anti-patterns
+│   ├── SECURITY-INVARIANTS.md# I1–I64 rationale + anti-patterns
 │   ├── roadmap.md            # acceptance-criteria-driven roadmap
 │   ├── CHANGELOG.md          # dated delivery log (canonical)
 │   ├── cli-reference.md      # full CLI + nimbus.toml reference

@@ -70,6 +70,12 @@ export class ExtensionSlots {
    * miss; the post-preparation check still decides.
    */
   private readonly lastExtensionIdByServiceId = new Map<string, string>();
+  /**
+   * Per service id: the running child's `readHandshakeRefusal`, when it runs behind the handshake
+   * role with a reason file. Taken out by the failure branch of a listing, and called (deleting
+   * any stray file) by every other disconnect path through {@link forgetService}.
+   */
+  private readonly handshakeReaders = new Map<string, () => string | undefined>();
 
   constructor(
     private readonly host: ExtensionSlotHost,
@@ -122,7 +128,8 @@ export class ExtensionSlots {
    * Uses `listToolsWithErrors` because `listTools` swallows a per-server connect failure into an
    * empty map: a child that failed to start (a sandbox refusal, a crash at import) would list
    * nothing while `runState` read `running`. Such a failure is recorded, its client is stopped,
-   * and the listing rejects `ERR_EXTENSION_RUN_START_FAILED`.
+   * and the listing rejects `ERR_EXTENSION_RUN_START_FAILED` — or `ERR_EXTENSION_RUN_HANDSHAKE`,
+   * naming the reason, when the `__nimbus-handshake` role refused the child.
    */
   async listTools(serviceId: string): Promise<LazyMeshToolMap | undefined> {
     const all = await this.listToolsUnfiltered(serviceId);
@@ -147,13 +154,24 @@ export class ExtensionSlots {
     const { tools, errors } = await client.listToolsWithErrors();
     const failure = Object.values(errors)[0];
     if (failure !== undefined) {
+      // Out of the map BEFORE the stop: `stopLazyClient` runs `forgetService` synchronously, which
+      // would call the reader (and delete the file) while the role may still be writing it. Called
+      // AFTER the stop resolves, once the child has exited and the file is complete.
+      const readRefusal = this.handshakeReaders.get(serviceId);
+      this.handshakeReaders.delete(serviceId);
       await this.host.stopLazyClient(key);
+      const token = readRefusal?.();
       throw this.recordRefusal(
         serviceId,
-        new ExtensionRunGrantError(
-          "ERR_EXTENSION_RUN_START_FAILED",
-          `${serviceId} did not start: ${failure}`,
-        ),
+        token === undefined
+          ? new ExtensionRunGrantError(
+              "ERR_EXTENSION_RUN_START_FAILED",
+              `${serviceId} did not start: ${failure}`,
+            )
+          : new ExtensionRunGrantError(
+              "ERR_EXTENSION_RUN_HANDSHAKE",
+              `${serviceId} refused the contract handshake: ${token}`,
+            ),
       );
     }
     return tools as LazyMeshToolMap;
@@ -248,6 +266,11 @@ export class ExtensionSlots {
 
   /** Called by the mesh whenever an extension slot's client is cleared. */
   forgetService(serviceId: string): void {
+    const readRefusal = this.handshakeReaders.get(serviceId);
+    if (readRefusal !== undefined) {
+      this.handshakeReaders.delete(serviceId);
+      readRefusal();
+    }
     for (const [extensionId, sid] of this.serviceIdByExtensionId) {
       if (sid === serviceId) this.serviceIdByExtensionId.delete(extensionId);
     }
@@ -291,6 +314,9 @@ export class ExtensionSlots {
       [serverKey]: prepared.spec,
     });
     this.host.setLazyClient(key, client);
+    if (prepared.readHandshakeRefusal !== undefined) {
+      this.handshakeReaders.set(serviceId, () => prepared.readHandshakeRefusal?.());
+    }
     this.serviceIdByExtensionId.set(prepared.extensionId, serviceId);
     this.lastExtensionIdByServiceId.set(serviceId, prepared.extensionId);
     this.host.bumpToolsEpoch();

@@ -230,8 +230,11 @@ Never mutates data. The LAN allowlist admits these reads, but a paired peer cann
 
 ### `updater.*` — Auto-update (Phase 4)
 
+Gateway-side, for headless installs. Not renderer-callable since Phase 9 slice 4a: the desktop app updates itself (gateway and CLI included) through its own `desktop_update_*` Tauri commands, and a desktop gateway defers every update to it.
+
 | Method | Type | Description |
 |---|---|---|
+| `updater.requestDesktopCheck` | request | `{}` → `{ delivered }`: `nimbus update` in a desktop install asks the connected app to check now. Answered even with no updater configured (a desktop install has none); LAN-forbidden with the namespace; not on the Tauri allowlist |
 | `updater.applyUpdate` | request | User-initiated; verifies Ed25519 signature before applying. Refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` (-32000) before any download while no platform installer is wired — today, every platform |
 
 **Notifications (updater):**
@@ -239,6 +242,7 @@ Never mutates data. The LAN allowlist admits these reads, but a paired peer cann
 | Notification | Payload |
 |---|---|
 | `updater.updateAvailable` | `{ version, notes }` — emitted on Gateway startup if newer version found |
+| `updater.desktopCheckRequested` | `{}` — sent ONLY to connections that declared `ui` (the desktop app) when `updater.requestDesktopCheck` runs; the app checks its own release manifest (Phase 9 slice 4c-1) |
 | `updater.rolledBack` | `{ reason }` — emitted if corrupted binary triggers rollback |
 
 ---

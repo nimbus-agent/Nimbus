@@ -60,17 +60,18 @@ async function writePair(
     await writeConnectorSecret(ctx.vault, "backstage", "base_url", root);
     await writeConnectorSecret(ctx.vault, "backstage", "token", token);
   } catch (err) {
-    for (const [key, prev] of [
-      ["base_url", prevBase],
-      ["token", prevToken],
-    ] as const) {
+    // One restore at a time: on macOS each Vault write rewrites one shared key index, and two
+    // overlapping writes can drop each other's index entry. Neither can fail the rollback.
+    const restore = async (key: "base_url" | "token", prev: string | null): Promise<void> => {
       try {
         if (prev === null) await deleteConnectorSecret(ctx.vault, "backstage", key);
         else await writeConnectorSecret(ctx.vault, "backstage", key, prev);
       } catch {
         // Best effort: the original error is the one the owner must see.
       }
-    }
+    };
+    await restore("base_url", prevBase);
+    await restore("token", prevToken);
     throw err;
   }
 }

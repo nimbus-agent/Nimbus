@@ -65,7 +65,7 @@ export function climatiqGroups(rows: readonly CostSpendRow[]): {
       .sort((x, y) => codeUnitCompare(x.chargeDay, y.chargeDay));
     // Credits that cancel the charges leave float residue (0.1 + 0.2 - 0.3 is about 5.6e-17): round it away first.
     const money = Math.round(a.money * MONEY_SCALE) / MONEY_SCALE;
-    if (!(money > 0) || days.length === 0) {
+    if (Number.isNaN(money) || money <= 0 || days.length === 0) {
       skipped += 1;
       continue;
     }
@@ -89,6 +89,60 @@ interface Grain {
   method: string;
 }
 
+function addGrains(grains: Map<string, Grain>, g: ClimatiqGroup, r: ClimatiqResult): void {
+  const positive = g.days.reduce((a, d) => a + d.spend, 0);
+  for (const d of g.days) {
+    const kg = (r.kg * d.spend) / positive;
+    const key = JSON.stringify([g.provider, g.serviceName, d.chargeDay]);
+    const prev = grains.get(key);
+    if (prev === undefined) {
+      grains.set(key, {
+        provider: g.provider,
+        service: g.serviceName,
+        day: d.chargeDay,
+        kg,
+        factor: r.factor,
+        method: r.method,
+      });
+      continue;
+    }
+    prev.kg += kg;
+    if (prev.factor !== r.factor) prev.factor = "mixed";
+    if (prev.method !== r.method) prev.method = "mixed";
+  }
+}
+
+function grainLine(g: Grain, month: string): CostLine {
+  return {
+    source: CLIMATIQ_SOURCE,
+    provider: g.provider,
+    billingAccountId: CLIMATIQ_SCOPE,
+    billingPeriod: month,
+    chargeDay: g.day,
+    subAccountId: null,
+    subAccountName: null,
+    serviceName: g.service,
+    serviceCategory: null,
+    regionId: null,
+    resourceId: null,
+    resourceName: null,
+    skuId: null,
+    chargeCategory: "usage",
+    billedCost: 0,
+    effectiveCost: null,
+    // Required by the line contract; no money is carried.
+    currency: "USD",
+    tags: { carbon_source: "climatiq", method: g.method, factor: g.factor, basis: "spend" },
+    repo: null,
+    workflow: null,
+    model: null,
+    importId: `${CLIMATIQ_SOURCE}:${month}`,
+    consumedQuantity: g.kg,
+    consumedUnit: CARBON_UNIT,
+    priced: false,
+  };
+}
+
 /** `results[i]` is `groups[i]`'s estimate. The lines, grouped by provider. */
 export function climatiqLines(
   groups: readonly ClimatiqGroup[],
@@ -98,60 +152,13 @@ export function climatiqLines(
   const grains = new Map<string, Grain>();
   for (const [i, g] of groups.entries()) {
     const r = results[i];
-    if (r === undefined) continue;
-    const positive = g.days.reduce((a, d) => a + d.spend, 0);
-    for (const d of g.days) {
-      const kg = (r.kg * d.spend) / positive;
-      const key = JSON.stringify([g.provider, g.serviceName, d.chargeDay]);
-      const prev = grains.get(key);
-      if (prev === undefined) {
-        grains.set(key, {
-          provider: g.provider,
-          service: g.serviceName,
-          day: d.chargeDay,
-          kg,
-          factor: r.factor,
-          method: r.method,
-        });
-      } else {
-        prev.kg += kg;
-        if (prev.factor !== r.factor) prev.factor = "mixed";
-        if (prev.method !== r.method) prev.method = "mixed";
-      }
-    }
+    if (r !== undefined) addGrains(grains, g, r);
   }
   const byProvider = new Map<string, CostLine[]>();
   const sorted = [...grains.values()].sort((a, b) => codeUnitCompare(a.day, b.day));
   for (const g of sorted) {
     const list = byProvider.get(g.provider) ?? [];
-    list.push({
-      source: CLIMATIQ_SOURCE,
-      provider: g.provider,
-      billingAccountId: CLIMATIQ_SCOPE,
-      billingPeriod: month,
-      chargeDay: g.day,
-      subAccountId: null,
-      subAccountName: null,
-      serviceName: g.service,
-      serviceCategory: null,
-      regionId: null,
-      resourceId: null,
-      resourceName: null,
-      skuId: null,
-      chargeCategory: "usage",
-      billedCost: 0,
-      effectiveCost: null,
-      // Required by the line contract; no money is carried.
-      currency: "USD",
-      tags: { carbon_source: "climatiq", method: g.method, factor: g.factor, basis: "spend" },
-      repo: null,
-      workflow: null,
-      model: null,
-      importId: `${CLIMATIQ_SOURCE}:${month}`,
-      consumedQuantity: g.kg,
-      consumedUnit: CARBON_UNIT,
-      priced: false,
-    });
+    list.push(grainLine(g, month));
     byProvider.set(g.provider, list);
   }
   return byProvider;

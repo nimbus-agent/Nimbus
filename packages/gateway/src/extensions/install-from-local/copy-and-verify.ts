@@ -16,7 +16,7 @@ import {
   setExtensionPublisherKeyFingerprint,
 } from "../../automation/extension-store.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
-import { readIndexedUserVersion } from "../../index/migrations/runner.ts";
+import { readIndexedUserVersion } from "../../index/migrations/schema-refusal.ts";
 import type { NimbusVault } from "../../vault/index.ts";
 import {
   type ExtensionManifest,
@@ -172,6 +172,12 @@ async function completeExtensionInstallAfterCopy(options: {
 }
 
 function scanForSymlinks(root: string): void {
+  // The root too, not only what is under it: a source the owner approved that is swapped for a link
+  // before the copy would otherwise be followed (`cpSync` dereferences). `extension.install` passes
+  // the source's real path, so its root is never a link when the owner is asked.
+  if (lstatSync(root).isSymbolicLink()) {
+    throw new Error(`extension source is a symlink: ${root}`);
+  }
   const stack = [root];
   while (stack.length > 0) {
     const dir = stack.pop();

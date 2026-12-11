@@ -51,7 +51,7 @@ function parseRow(r: unknown, month: string, today: string): Parsed | undefined 
   const ts = r["timestamp"];
   const m = typeof ts === "string" ? DAY_PREFIX.exec(ts) : null;
   const day = m?.[1];
-  if (day === undefined || day.slice(0, 7) !== month || day > today) return undefined;
+  if (day?.slice(0, 7) !== month || day > today) return undefined;
   const d = r["dimensions"];
   const vendor = required(d["vendor"]);
   const service = required(d["service"]);

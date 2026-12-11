@@ -129,7 +129,7 @@ export async function signWithRetries<A extends { commit: string | undefined }>(
   s: SignLoopSteps<A>,
 ): Promise<void> {
   for (let attempt = 1; attempt <= MAX_PUSH_ATTEMPTS; attempt++) {
-    // NOSONAR S9382: sequential by design - each attempt starts from a fresh fetch after a lost race
+    // sequential by design - each attempt starts from a fresh fetch after a lost race
     const a = await s.attempt();
     if (a.commit === undefined) {
       s.report(a, false);

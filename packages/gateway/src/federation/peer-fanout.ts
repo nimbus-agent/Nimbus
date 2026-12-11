@@ -94,16 +94,15 @@ export async function fanOutQuery(
     async (row) => {
       const who = row.display_name ?? row.peer_id;
       try {
-        const result = (await send(
-          row.host_ip as string,
-          row.host_port as number,
-          deps.selfIdentity,
-          row.peer_pubkey,
-          "federation.query",
-          body,
-          undefined,
-          lanLinkFor(row, deps.index),
-        )) as { kind?: string; response?: { items?: readonly FederatedItem[] }; error?: string };
+        const result = (await send({
+          host: row.host_ip as string,
+          port: row.host_port as number,
+          selfKp: deps.selfIdentity,
+          peerPubkey: row.peer_pubkey,
+          method: "federation.query",
+          params: body,
+          link: lanLinkFor(row, deps.index),
+        })) as { kind?: string; response?: { items?: readonly FederatedItem[] }; error?: string };
         if (result.kind === "error") {
           if (result.error === "no_grant") deps.store.prune(row.peer_id, req.namespace);
           return {
@@ -139,16 +138,15 @@ export async function fanOutExpertise(
     reachablePeers(deps.index),
     async (row) => {
       try {
-        const result = (await send(
-          row.host_ip as string,
-          row.host_port as number,
-          deps.selfIdentity,
-          row.peer_pubkey,
-          "federation.expertise",
-          { query: req.query, purpose: req.purpose },
-          undefined,
-          lanLinkFor(row, deps.index),
-        )) as { kind?: string; rank?: ExpertiseRank };
+        const result = (await send({
+          host: row.host_ip as string,
+          port: row.host_port as number,
+          selfKp: deps.selfIdentity,
+          peerPubkey: row.peer_pubkey,
+          method: "federation.expertise",
+          params: { query: req.query, purpose: req.purpose },
+          link: lanLinkFor(row, deps.index),
+        })) as { kind?: string; rank?: ExpertiseRank };
         // Defensive: treat a gated/error envelope as rank "none" (consistent with fanOutQuery).
         if ((result as { kind?: string }).kind === "error") {
           return {
@@ -238,16 +236,15 @@ export async function fanOutProbe(
   const { perPeer, gaps } = await runPool<PeerProbeResult>(addressable, async (row) => {
     const who = row.display_name ?? row.peer_id;
     try {
-      const result: unknown = await send(
-        row.host_ip as string,
-        row.host_port as number,
-        deps.selfIdentity,
-        row.peer_pubkey,
-        "federation.probe",
-        { resourceRef: req.resourceRef, purpose: req.purpose },
-        undefined,
-        lanLinkFor(row, deps.index),
-      );
+      const result: unknown = await send({
+        host: row.host_ip as string,
+        port: row.host_port as number,
+        selfKp: deps.selfIdentity,
+        peerPubkey: row.peer_pubkey,
+        method: "federation.probe",
+        params: { resourceRef: req.resourceRef, purpose: req.purpose },
+        link: lanLinkFor(row, deps.index),
+      });
       const answer = probeAnswer(result);
       if ("problem" in answer) {
         return { gap: { category: "missing_connector", detail: `peer ${who}: ${answer.problem}` } };
@@ -282,21 +279,20 @@ export async function fanOutPreflight(
     reachablePeers(deps.index),
     async (row) => {
       try {
-        const r = (await send(
-          row.host_ip as string,
-          row.host_port as number,
-          deps.selfIdentity,
-          row.peer_pubkey,
-          "federation.preflight",
-          {
+        const r = (await send({
+          host: row.host_ip as string,
+          port: row.host_port as number,
+          selfKp: deps.selfIdentity,
+          peerPubkey: row.peer_pubkey,
+          method: "federation.preflight",
+          params: {
             namespace: req.namespace,
             ref: req.ref,
             changedSurface: [...req.changedSurface],
             purpose: req.purpose,
           },
-          undefined,
-          lanLinkFor(row, deps.index),
-        )) as { kind?: string; passed?: boolean; summary?: string; error?: string };
+          link: lanLinkFor(row, deps.index),
+        })) as { kind?: string; passed?: boolean; summary?: string; error?: string };
         if (r.kind === "ok") {
           return {
             ok: {

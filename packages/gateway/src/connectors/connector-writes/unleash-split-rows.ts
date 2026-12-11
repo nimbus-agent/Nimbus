@@ -43,7 +43,8 @@ export function unleashActiveStrategy(reply: unknown): "yes" | "no" | "unknown" 
   const strategies = isRecord(j) ? j["strategies"] : undefined;
   if (!Array.isArray(strategies)) return "unknown";
   if (strategies.some((s) => isRecord(s) && s["disabled"] !== true)) return "yes";
-  return notShown(isRecord(j) ? j["strategiesNotShown"] : undefined) > 0 ? "unknown" : "no";
+  const hidden = notShown(isRecord(j) ? j["strategiesNotShown"] : undefined);
+  return hidden > 0 ? "unknown" : "no";
 }
 
 /** The `Enabled now` of an Unleash environment; a reply without a boolean `enabled` throws. */

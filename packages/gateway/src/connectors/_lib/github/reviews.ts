@@ -115,7 +115,7 @@ export type GithubCommentKind = "inline" | "conversation";
 /**
  * A line comment (`GET /pulls/{n}/comments`, `inline`) or a conversation comment (`GET /issues/{n}/comments`,
  * `conversation`) as a `review_comment` row under its pull request. An outdated line comment has `line: null`
- * and falls back to `original_line`. Returns the external id written, or undefined when the comment has no id.
+ * and falls back to `original_line`; a file-level comment has no line. Returns the external id written, or undefined when the comment has no id.
  */
 export function upsertReviewComment(
   ctx: SyncContext,
@@ -134,7 +134,12 @@ export function upsertReviewComment(
   const inline: Record<string, unknown> = {};
   if (kind === "inline") {
     const path = stringField(comment, "path");
-    const line = numberField(comment, "line") ?? numberField(comment, "original_line");
+    // A comment on a whole file (`subject_type: "file"`) arrives with `line: 1`, which is not a line
+    // anyone commented on: it keeps its path and carries no line.
+    const onFile = stringField(comment, "subject_type") === "file";
+    const line = onFile
+      ? undefined
+      : (numberField(comment, "line") ?? numberField(comment, "original_line"));
     const inReplyTo = numberField(comment, "in_reply_to_id");
     const reviewId = numberField(comment, "pull_request_review_id");
     if (path !== undefined) inline["path"] = path;

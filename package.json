@@ -1,6 +1,6 @@
 {
   "name": "nimbus",
-  "version": "12.3.0",
+  "version": "12.7.0",
   "private": true,
   "repository": {
     "type": "git",
@@ -24,7 +24,8 @@
     "fast-uri": "4.2.3",
     "nodemailer": "10.6.1",
     "@expressive-code/core": "0.44.4",
-    "@emnapi/runtime": "1.11.3"
+    "@emnapi/runtime": "1.11.3",
+    "css-what": "8.1.0"
   },
   "workspaces": [
     "packages/admin-console",

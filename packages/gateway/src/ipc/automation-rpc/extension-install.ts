@@ -26,6 +26,7 @@ import { verifyOneExtensionStrict } from "../../extensions/verify-extensions.ts"
 import { asRecord } from "../connector-rpc-shared.ts";
 import { emitGatewayEvent } from "../gateway-events.ts";
 import { requirementDeps } from "./extension-read.ts";
+import { checkedInstallSource, checkedPublisherKeyPath } from "./install-source-path.ts";
 import {
   type AutomationCtx,
   type AutomationHandler,
@@ -75,19 +76,26 @@ async function handleExtensionInstall(
   if (ownerGate === undefined) {
     throw new AutomationRpcError(-32603, "extension.install requires the owner's HITL gate");
   }
-  const publisherKeyPath = publisherKeyPathOf(rec);
+  // S4-F5/S7-F7: absolute, real, and not the gateway's own extensions directory, checked before the
+  // installer reads anything or the owner is asked (the prompt then names the real location).
+  const realSource = checkedInstallSource(sourcePath, dir);
+  const keyPathRaw = publisherKeyPathOf(rec);
+  const publisherKeyPath =
+    keyPathRaw === undefined || keyPathRaw === "" ? undefined : checkedPublisherKeyPath(keyPathRaw);
   let installed: Awaited<ReturnType<typeof installExtensionFromLocalDirectory>>;
   try {
     installed = await installExtensionFromLocalDirectory({
       db: ctx.db,
       extensionsDir: dir,
-      sourcePath,
+      sourcePath: realSource,
+      // A `.tgz` link to a file named otherwise is still an archive.
+      sourceName: sourcePath,
       ...(ctx.vault !== undefined && { vault: ctx.vault }),
       ...continuityTableOf(ctx),
       ...(ctx.requirementStatuses !== undefined && {
         requirementStatuses: ctx.requirementStatuses,
       }),
-      ...(publisherKeyPath !== undefined && publisherKeyPath !== "" && { publisherKeyPath }),
+      ...(publisherKeyPath !== undefined && { publisherKeyPath }),
       approve: (request) =>
         ownerGate({
           type: "extension.install",

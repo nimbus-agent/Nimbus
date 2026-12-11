@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
-import { readIndexedUserVersion, runIndexedSchemaMigrations } from "./runner.ts";
+import { runIndexedSchemaMigrations } from "./runner.ts";
+import { readIndexedUserVersion } from "./schema-refusal.ts";
 
 const dbs: Database[] = [];
 

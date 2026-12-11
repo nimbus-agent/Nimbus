@@ -1,6 +1,6 @@
 {
   "name": "@nimbus/cli",
-  "version": "12.3.0",
+  "version": "12.7.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "bun run --watch src/index.ts",
-    "build": "bun build src/index.ts --target bun --compile --outfile dist/nimbus",
+    "build": "bun ../../scripts/compile-cli.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src/",
     "test": "bun test",

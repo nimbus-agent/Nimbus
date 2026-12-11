@@ -23,6 +23,7 @@ exclude = [
   # are infrastructure noise, not broken links.
   "npmjs\\.com",           # 403 to non-browser UAs
   "canva\\.com",           # 403 to non-browser UAs
+  "support\\.mozilla\\.org",  # 406 to lychee from runner egress (twice on PR #2344); the page is the Pocket shutdown notice the roadmap cites
   "opengraph\\.xyz",       # aggressive 429 rate limit
   "tauri\\.app",           # intermittent connection failures from runners
   "conventionalcommits\\.org",  # intermittent TCP RST from GH runner egress

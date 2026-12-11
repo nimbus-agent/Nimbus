@@ -14,6 +14,7 @@ import {
   gatewaySandboxPosture,
 } from "./doctor-bwrap.ts";
 import { type FixKeyringDeps, runFixKeyringCommand } from "./doctor-fix-keyring.ts";
+import { doctorPrintVaultRecoveryFromSnapshot } from "./doctor-vault-recovery.ts";
 import {
   doctorExtensionsLines,
   doctorMigrationLines,
@@ -1167,14 +1168,14 @@ async function doctorRunGatewayRpcs(
     embedding?: unknown;
     vectorSearch?: unknown;
     configLayers?: unknown;
+    vaultRecovery?: unknown;
   }>("diag.snapshot", {});
   exit = Math.max(exit, onSnapshot(snap));
   exit = Math.max(exit, doctorPrintProfile(snap.configLayers));
   exit = Math.max(exit, doctorPrintIndexFromSnapshot(snap));
-  // A second call rather than a field on `diag.snapshot`: the health report is several GROUP BY
-  // scans over `item`, and `diag.snapshot` is polled by the desktop. Paying that cost on every
-  // poll to serve one line in `doctor` would be the wrong trade. Tolerant of a gateway that does
-  // not serve the method at all — an older binary answers -32601 and doctor stays quiet.
+  // A second call, not a `diag.snapshot` field: the health report is several GROUP BY scans over
+  // `item`, and the desktop polls `diag.snapshot`, so every poll would pay for one doctor line.
+  // Tolerant of a gateway without the method: an older binary answers -32601, doctor stays quiet.
   const health = await client
     .call<{ confidence?: unknown; confidenceUnavailableReason?: unknown }>("index.health", {})
     .catch(() => ({}) as { confidence?: unknown; confidenceUnavailableReason?: unknown });
@@ -1206,11 +1207,10 @@ async function doctorRunGatewayRpcs(
   // Reported BEFORE connector health: a dead embedding runtime disables semantic search for the
   // whole gateway run, which outranks any one connector being unreachable.
   exit = Math.max(exit, doctorPrintEmbeddingFromSnapshot(snap));
-  // Immediately after embeddings and before connector health, for the same reason: embeddings and
-  // sqlite-vec are the two halves of semantic search, and either one missing disables it for the
-  // whole gateway run — which outranks any single connector being unreachable.
+  // sqlite-vec next, for the same reason: it is the other half of semantic search.
   exit = Math.max(exit, doctorPrintVectorSearchFromSnapshot(snap));
   exit = Math.max(exit, doctorPrintHealthFromSnapshot(snap));
+  exit = Math.max(exit, doctorPrintVaultRecoveryFromSnapshot(snap));
   return exit;
 }
 

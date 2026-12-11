@@ -2,9 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { listeners, openMock } = vi.hoisted(() => ({
+const { listeners } = vi.hoisted(() => ({
   listeners: new Map<string, Array<(payload: unknown) => void>>(),
-  openMock: vi.fn<(opts: unknown) => Promise<string | string[] | null>>(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -20,14 +19,15 @@ vi.mock("@tauri-apps/api/event", () => ({
   }),
 }));
 vi.mock("../../../../src/ipc/client");
-vi.mock("@tauri-apps/plugin-dialog", () => ({ open: openMock }));
 
 import { ImportWizard } from "../../../../src/components/settings/data/ImportWizard";
-import { dataImportMock } from "../../../../src/ipc/__mocks__/client";
+import { dataImportMock, pickImportBundleMock } from "../../../../src/ipc/__mocks__/client";
 import { JsonRpcError } from "../../../../src/ipc/types";
 import { useNimbusStore } from "../../../../src/store";
 
-const BUNDLE = "/mock-input/nimbus.tar.gz";
+// The shell keeps the path (S4-F6): the wizard sees a token and the file name only.
+const BUNDLE = "nimbus.tar.gz";
+const TOKEN = "a".repeat(64);
 
 function LocationProbe() {
   return <output data-testid="location">{useLocation().pathname}</output>;
@@ -48,7 +48,7 @@ function fireNotification(method: string, params: unknown): void {
 }
 
 async function toAuth(): Promise<void> {
-  openMock.mockResolvedValue(BUNDLE);
+  pickImportBundleMock.mockResolvedValue({ token: TOKEN, name: BUNDLE });
   fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
   await screen.findByRole("heading", { name: "Unlock the backup" });
 }
@@ -80,7 +80,7 @@ async function importFailingWith(err: unknown): Promise<void> {
 
 beforeEach(() => {
   listeners.clear();
-  openMock.mockReset();
+  pickImportBundleMock.mockReset();
   dataImportMock.mockReset();
   useNimbusStore.setState({
     importFlow: { status: "idle", progress: null, errorKind: null, errorMessage: null },
@@ -95,26 +95,34 @@ afterEach(() => {
 
 describe("ImportWizard — file step", () => {
   it("stays on the file step when the picker is dismissed", async () => {
-    openMock.mockResolvedValue(null);
+    pickImportBundleMock.mockResolvedValue(null);
     renderWizard();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
     });
-    expect(openMock).toHaveBeenCalledTimes(1);
-    expect(openMock).toHaveBeenCalledWith({
-      filters: [{ name: "Nimbus backup", extensions: ["tar.gz"] }],
-    });
+    expect(pickImportBundleMock).toHaveBeenCalledTimes(1);
     expect(screen.getByRole("heading", { name: "Pick a backup file" })).toBeInTheDocument();
   });
 
-  it("ignores a multi-file selection", async () => {
-    openMock.mockResolvedValue(["/a.tar.gz", "/b.tar.gz"]);
+  it("says so when the file dialog fails, and stays on the file step", async () => {
+    pickImportBundleMock.mockRejectedValue(new Error("no window"));
     renderWizard();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Choose file…" }));
     });
+    expect(screen.getByTestId("import-pick-error")).toHaveTextContent("no window");
     expect(screen.getByRole("heading", { name: "Pick a backup file" })).toBeInTheDocument();
-    expect(screen.queryByText("/a.tar.gz")).toBeNull();
+  });
+
+  it("shows the chosen file's name, never a path, and imports by its token", async () => {
+    renderWizard();
+    await toAuth();
+    expect(screen.getByText(BUNDLE)).toBeInTheDocument();
+    toConfirmWithPassphrase();
+    vi.useFakeTimers();
+    dataImportMock.mockResolvedValue({ credentialsRestored: 0, oauthEntriesFlagged: 0 });
+    await confirmImport();
+    expect(dataImportMock).toHaveBeenCalledWith({ token: TOKEN, passphrase: "demo-passphrase" });
   });
 
   it("closes from the file step", () => {
@@ -186,7 +194,7 @@ describe("ImportWizard — navigation and auth", () => {
     await confirmImport();
 
     expect(dataImportMock).toHaveBeenCalledWith({
-      bundlePath: BUNDLE,
+      token: TOKEN,
       recoverySeed: "abandon ability zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo",
     });
   });
@@ -407,7 +415,7 @@ describe("ImportWizard — progress and completion", () => {
     expect(screen.getByText("Restored 1 credential.")).toBeInTheDocument();
     expect(screen.queryByText(/OAuth connector/)).toBeNull();
     expect(dataImportMock).toHaveBeenCalledWith({
-      bundlePath: BUNDLE,
+      token: TOKEN,
       passphrase: "demo-passphrase",
     });
   });

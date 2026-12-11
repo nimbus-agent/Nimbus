@@ -129,7 +129,7 @@ describe("buildVectorChunkQuery with a window", () => {
   test("without since or until, the SQL and params are unchanged", () => {
     const q = buildVectorChunkQuery({ queryEmbedding: QUERY, model: "m", limit: 5, service: "g" });
     expect(q.sql).not.toContain("modified_at");
-    expect(q.params.length).toBe(4);
+    expect(q.params).toHaveLength(4);
   });
 
   test("since: 0 is a bound: one >= term, its 0 param after the service param", () => {

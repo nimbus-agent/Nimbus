@@ -363,3 +363,17 @@ async fn the_read_loop_ending_ends_the_connection_without_a_drop_request() {
         tokio::time::timeout(Duration::from_secs(5), until_dropped(async {}, &drop_conn)).await;
     assert!(ended.is_ok());
 }
+
+#[test]
+fn the_connection_state_is_the_last_one_announced() {
+    let state = BridgeState::new();
+    assert_eq!(state.connection_state(), "connecting");
+    for s in ["connected", "disconnected", "connecting", "connected"] {
+        state.set_announced(s);
+        assert_eq!(state.connection_state(), s);
+    }
+    // A clone (the connect loop's copy) shares the record with the command's.
+    let other = state.clone();
+    other.set_announced("disconnected");
+    assert_eq!(state.connection_state(), "disconnected");
+}

@@ -1010,7 +1010,16 @@ jobs:
         run: mkdir -p junit-reports
 
       - name: E2E CLI tests
-        run: bun test packages/cli/test/e2e/ --reporter=junit --reporter-outfile=junit-reports/junit-e2e-cli.xml
+        # Linux: wrap in a D-Bus session + initialized keyring, as E2E Gateway does. `nimbus start`
+        # spawns a real gateway (start-newer-index), whose platform init probes the libsecret Vault
+        # before it opens the index; without a live session bus it exits on that probe first.
+        shell: bash
+        run: |
+          if [[ "${{ runner.os }}" == "Linux" ]]; then
+            bash scripts/ci/run-with-optional-dbus.sh bun test packages/cli/test/e2e/ --reporter=junit --reporter-outfile=junit-reports/junit-e2e-cli.xml
+          else
+            bun test packages/cli/test/e2e/ --reporter=junit --reporter-outfile=junit-reports/junit-e2e-cli.xml
+          fi
         env:
           CI: "true"
 

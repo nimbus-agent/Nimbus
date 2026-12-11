@@ -515,7 +515,7 @@ async function scoreAll(
       continue;
     }
     const v = o.verdict;
-    // NOSONAR S9382: sequential by design - one sandboxed role at a time, inside the validation loop
+    // sequential by design - one sandboxed role at a time, inside the validation loop
     const entry = await recordVersion(
       run,
       { verdict: v, packageBytes: o.candidate.packageBytes },

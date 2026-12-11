@@ -220,11 +220,29 @@ const LINUX_WRAPPER_ONLY_ENV = [
 export const SANDBOX_OBSERVATION_FILE_ENV = "NIMBUS_SANDBOX_OBSERVATION_PREFIX";
 export const SANDBOX_OBSERVATION_LABEL_ENV = "NIMBUS_SANDBOX_OBSERVATION_LABEL";
 
-/** Every key the wrapper strips from its child's environment, on every OS. */
+/**
+ * The `__nimbus-handshake` role's keys (`extensions/handshake-spec.ts` re-exports them): the declared
+ * contract versions as a JSON array, the absolute path the role writes a refusal reason to, and the
+ * label its refusal line names (a plain string: the extension id for a run, `eval.<serviceId>` for an
+ * eval). Defined here so this module value-imports nothing from
+ * extensions/. The `NIMBUS_` prefix is reserved against manifest credential env names.
+ */
+export const HANDSHAKE_DECLARED_ENV = "NIMBUS_HANDSHAKE_DECLARED";
+export const HANDSHAKE_REASON_FILE_ENV = "NIMBUS_HANDSHAKE_REASON_FILE";
+export const HANDSHAKE_LABEL_ENV = "NIMBUS_HANDSHAKE_LABEL";
+
+/**
+ * Every key the wrapper strips from its child's environment, on every OS. The three handshake keys
+ * (`extensions/handshake-spec.ts`) are the `__nimbus-handshake` role's, which deletes them before it
+ * spawns this wrapper; they are here so one that got past still never reaches the extension.
+ */
 const WRAPPER_ONLY_ENV: ReadonlySet<string> = new Set<string>([
   ...LINUX_WRAPPER_ONLY_ENV,
   SANDBOX_OBSERVATION_FILE_ENV,
   SANDBOX_OBSERVATION_LABEL_ENV,
+  HANDSHAKE_DECLARED_ENV,
+  HANDSHAKE_REASON_FILE_ENV,
+  HANDSHAKE_LABEL_ENV,
 ]);
 
 /** Whether a child under this policy has any network to reach. Wildcards alone count. */

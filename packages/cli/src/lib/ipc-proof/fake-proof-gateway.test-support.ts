@@ -35,6 +35,61 @@ export interface FakeProofGateway {
   stop(): Promise<void>;
 }
 
+interface FakeRequest {
+  id: unknown;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+type Reply = (body: Record<string, unknown>) => void;
+
+type FakeProofOpts = Parameters<typeof startFakeProofGateway>[0];
+
+/** Per-connection handler: answers one parsed request, keeping the pending challenge state. */
+function makeMessageHandler(sock: net.Socket, opts: FakeProofOpts): (msg: FakeRequest) => void {
+  let pending: { cn: Uint8Array; sn: Uint8Array } | undefined;
+  const answerProve = (msg: FakeRequest, reply: Reply): void => {
+    if (opts.proveSilent === true) return; // no answer at all
+    if (opts.closeOnProve === true) {
+      sock.destroy();
+      return;
+    }
+    if (opts.proveError !== undefined) {
+      reply({ error: { code: opts.proveErrorCode ?? -32000, message: opts.proveError } });
+      return;
+    }
+    const cn = parseHex32(msg.params?.["clientNonce"]) ?? new Uint8Array(32);
+    const sn = newNonce();
+    pending = { cn, sn };
+    reply({
+      result: {
+        serverNonce: toHex(sn),
+        serverProof: toHex(computeProof(opts.serverKey, PROOF_LABEL_SERVER, cn, sn)),
+      },
+    });
+  };
+  const answerProveClient = (msg: FakeRequest, reply: Reply): void => {
+    const got = parseHex32(msg.params?.["clientProof"]);
+    const ok =
+      pending !== undefined &&
+      got !== undefined &&
+      proofMatches(computeProof(opts.serverKey, PROOF_LABEL_CLIENT, pending.cn, pending.sn), got);
+    reply(
+      ok ? { result: { proven: true } } : { error: { code: -32000, message: "ERR_PROOF_REFUSED" } },
+    );
+    if (ok && opts.closeAfterProof === true) sock.end();
+  };
+  return (msg) => {
+    const reply: Reply = (body) => {
+      if (sock.writableEnded || sock.destroyed) return;
+      sock.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body })}\n`);
+    };
+    if (msg.method === "session.prove") answerProve(msg, reply);
+    else if (msg.method === "session.proveClient") answerProveClient(msg, reply);
+    else reply({ result: { ok: true } });
+  };
+}
+
 export async function startFakeProofGateway(opts: {
   /** The key the fake proves with. */
   readonly serverKey: Uint8Array;
@@ -66,7 +121,6 @@ export async function startFakeProofGateway(opts: {
   const server = net.createServer((sock) => {
     sockets.add(sock);
     let buf = "";
-    let pending: { cn: Uint8Array; sn: Uint8Array } | undefined;
     sock.setEncoding("utf8");
     // A client may write between our `end()` and its FIN arriving; that is not a test failure.
     sock.on("error", () => undefined);
@@ -74,55 +128,15 @@ export async function startFakeProofGateway(opts: {
       sockets.delete(sock);
       for (const w of closeWaiters.splice(0)) w();
     });
+    const handle = makeMessageHandler(sock, opts);
     sock.on("data", (chunk: string) => {
       raw += chunk;
       buf += chunk;
       for (let nl = buf.indexOf("\n"); nl >= 0; nl = buf.indexOf("\n")) {
-        const msg = JSON.parse(buf.slice(0, nl)) as {
-          id: unknown;
-          method: string;
-          params?: Record<string, unknown>;
-        };
+        const msg = JSON.parse(buf.slice(0, nl)) as FakeRequest;
         buf = buf.slice(nl + 1);
         methods.push(msg.method);
-        const reply = (body: Record<string, unknown>): void => {
-          if (sock.writableEnded || sock.destroyed) return;
-          sock.write(`${JSON.stringify({ jsonrpc: "2.0", id: msg.id, ...body })}\n`);
-        };
-        if (msg.method === "session.prove" && opts.proveSilent === true) {
-          // no answer at all
-        } else if (msg.method === "session.prove" && opts.closeOnProve === true) {
-          sock.destroy();
-        } else if (msg.method === "session.prove" && opts.proveError !== undefined) {
-          reply({ error: { code: opts.proveErrorCode ?? -32000, message: opts.proveError } });
-        } else if (msg.method === "session.prove") {
-          const cn = parseHex32(msg.params?.["clientNonce"]) ?? new Uint8Array(32);
-          const sn = newNonce();
-          pending = { cn, sn };
-          reply({
-            result: {
-              serverNonce: toHex(sn),
-              serverProof: toHex(computeProof(opts.serverKey, PROOF_LABEL_SERVER, cn, sn)),
-            },
-          });
-        } else if (msg.method === "session.proveClient") {
-          const got = parseHex32(msg.params?.["clientProof"]);
-          const ok =
-            pending !== undefined &&
-            got !== undefined &&
-            proofMatches(
-              computeProof(opts.serverKey, PROOF_LABEL_CLIENT, pending.cn, pending.sn),
-              got,
-            );
-          reply(
-            ok
-              ? { result: { proven: true } }
-              : { error: { code: -32000, message: "ERR_PROOF_REFUSED" } },
-          );
-          if (ok && opts.closeAfterProof === true) sock.end();
-        } else {
-          reply({ result: { ok: true } });
-        }
+        handle(msg);
       }
     });
   });

@@ -173,14 +173,16 @@ function takeHandoffFlag(v: HandoffValues, argv: readonly string[], i: number): 
 export function parseOncallHandoffArgs(argv: readonly string[]): OncallHandoffArgs | undefined {
   let json = false;
   const v: HandoffValues = {};
-  for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === "--json") {
+  let at = 0;
+  while (at < argv.length) {
+    if (argv[at] === "--json") {
       json = true;
+      at += 1;
       continue;
     }
-    const last = takeHandoffFlag(v, argv, i);
+    const last = takeHandoffFlag(v, argv, at);
     if (last === undefined) return undefined;
-    i = last;
+    at = last + 1;
   }
   return {
     json,

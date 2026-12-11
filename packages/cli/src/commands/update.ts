@@ -1,9 +1,18 @@
-import { homedir } from "node:os";
 import { channelUpgradeHint, type DistributionChannel } from "@nimbus-dev/sdk";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
-import { withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
+import {
+  currentInstallShape,
+  type InstallShape,
+  isScriptInstall,
+  readMsiInstalledMarker,
+  scriptInstallDir,
+} from "../update/install-shape.ts";
 import { resolveUpdateChannel } from "./update-channel.ts";
+import { runScriptUpdateCommand } from "./update-script.ts";
+
+export type { InstallShape } from "../update/install-shape.ts";
 
 export type UpdateArgs = { mode: "check" | "apply"; yes: boolean };
 
@@ -46,26 +55,6 @@ export async function runUpdateCheck(client: IPCClient): Promise<void> {
 /** The gateway refuses `updater.applyUpdate` with this code when it has no installer to run. */
 const INSTALL_UNSUPPORTED_CODE = "ERR_UPDATER_INSTALL_UNSUPPORTED";
 
-/** Where this CLI runs from, which decides what a manual update has to do. */
-export type InstallShape = {
-  readonly platform: string;
-  readonly execPath: string;
-  /** Set by the AppImage runtime, to the path of the `.AppImage` file. */
-  readonly appImage: string | undefined;
-  readonly home: string;
-  readonly localAppData: string | undefined;
-};
-
-function currentInstallShape(): InstallShape {
-  return {
-    platform: process.platform,
-    execPath: process.execPath,
-    appImage: process.env["APPIMAGE"],
-    home: homedir(),
-    localAppData: process.env["LOCALAPPDATA"],
-  };
-}
-
 const HELPER_NOTE =
   "Replacing only the gateway binary leaves out files that ship beside it, such as the Linux sandbox helper.";
 
@@ -78,6 +67,8 @@ const PACKAGE_MANAGERS: readonly { pattern: RegExp; name: string; command: strin
   },
   { pattern: /\/Cellar\/nimbus(\/|$)/i, name: "Homebrew", command: "`brew upgrade nimbus`" },
   { pattern: /\/scoop\/apps\/nimbus(\/|$)/i, name: "Scoop", command: "`scoop update nimbus`" },
+  // The Nix flake (Phase 9 slice 7c-2) installs into the read-only store.
+  { pattern: /^\/nix\/store\//, name: "Nix", command: "`nix profile upgrade nimbus`" },
 ];
 
 /**
@@ -94,11 +85,11 @@ export function manualUpdateLine(shape: InstallShape): string {
   const windows = shape.platform === "win32";
   const separator = windows ? "\\" : "/";
   const installer = windows ? "install.ps1" : "install.sh";
-  const installerDir = windows
-    ? [shape.localAppData ?? "", "Programs", "Nimbus", "bin"].join(separator)
-    : [shape.home, ".local", "bin"].join(separator);
+  const installerDir =
+    scriptInstallDir(shape) ??
+    (windows ? String.raw`%LOCALAPPDATA%\Programs\Nimbus\bin` : "~/.local/bin");
   const here = shape.execPath.slice(0, shape.execPath.lastIndexOf(separator));
-  if (here === installerDir) {
+  if (isScriptInstall(shape)) {
     const refusal = windows
       ? `${stop} first (a running gateway keeps its files open) and re-run ${installer} from the new release.`
       : `${stop} and re-run ${installer} from the new release, which refuses while a gateway is running.`;
@@ -139,8 +130,43 @@ export async function runUpdateApply(
   console.log("Update installed.");
 }
 
+/**
+ * Phase 9 slice 4c-1: in a desktop install the app updates everything, gateway and CLI included, so
+ * `nimbus update` asks the running app to check now. The gateway passes the request on to each
+ * connected app (`updater.requestDesktopCheck`); it never starts one, and neither does this.
+ * Whatever happens, the command has already said where updates come from, so it exits 0.
+ */
+export async function askDesktopAppToCheck(): Promise<void> {
+  const open = "Open the Nimbus app to check for updates (Settings → Updates).";
+  let delivered: number;
+  try {
+    const reply = await withGatewayIpc((c) =>
+      c.call<{ delivered?: unknown }>("updater.requestDesktopCheck", {}),
+    );
+    delivered = typeof reply.delivered === "number" ? reply.delivered : 0;
+  } catch (err) {
+    // No gateway means no app: the app is what runs the gateway in a desktop install.
+    if (err instanceof GatewayNotRunningError) {
+      console.log(`The Nimbus app is not running. ${open}`);
+      return;
+    }
+    // A gateway older than this request refuses it; the app's own check still works.
+    console.log(open);
+    return;
+  }
+  if (delivered > 0) {
+    console.log(
+      "Asked the Nimbus app to check now. A newer release shows in its tray menu and in Settings → Updates.",
+    );
+  } else {
+    console.log(`The Nimbus app is not connected to the gateway. ${open}`);
+  }
+}
+
 export interface RunUpdateOptions {
   channel?: DistributionChannel | null;
+  shape?: InstallShape;
+  msiInstalled?: () => boolean;
 }
 
 export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Promise<void> {
@@ -152,6 +178,7 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
   const channel = opts.channel === undefined ? resolveUpdateChannel() : opts.channel;
   if (channel !== null) {
     console.log(channelUpgradeHint(channel));
+    if (channel === "desktop") await askDesktopAppToCheck();
     process.exitCode = 0;
     return;
   }
@@ -160,6 +187,19 @@ export async function runUpdate(argv: string[], opts: RunUpdateOptions = {}): Pr
     await withGatewayIpc(async (c) => {
       await runUpdateCheck(c);
     });
+    return;
+  }
+
+  // Phase 9 slice 7b: the install script's own directory updates through the release's install
+  // script, never through the gateway, unless the Windows MSI (same directory) is the install.
+  const shape = opts.shape ?? currentInstallShape();
+  if (isScriptInstall(shape)) {
+    if ((opts.msiInstalled ?? (() => readMsiInstalledMarker(shape.platform)))()) {
+      console.log(channelUpgradeHint("msi"));
+      process.exitCode = 0;
+      return;
+    }
+    process.exitCode = await runScriptUpdateCommand(shape, args.yes, readLine);
     return;
   }
 

@@ -1,31 +1,37 @@
 # Manual Smoke Checklist — Tauri Desktop UI
 
-Run this end-to-end on **every supported platform** against the desktop artifacts of a `vX.Y.Z` release before the desktop app is published for it. Anything blocking stops the desktop publish for that version — it does **not** gate the headless binaries of the same release (owner ruling 2026-12-06: the desktop publishes separately).
+Run this end-to-end on **every supported platform** against the desktop files a stable `vX.Y.Z` release published. v12.5.0 was the first to publish them, but slice 5 (§3.1's profile switch, §3.8's import, §4, and the window fix §1.4 and §2.3 check) shipped after it: the full pass needs the release after v12.5.0, with v12.5.0 or later as N for the update rows. The pass is Phase 9's acceptance for the desktop app; it never gates the headless binaries of the same release (owner ruling 2026-12-06: the desktop publishes separately).
 
 This consolidates the three Tauri-only per-workstream checklists (WS5-A app shell + onboarding, WS5-B dashboard + tray + HITL, WS5-C / WS5-D settings panels). It was extracted from [`docs/release/manual-smoke-headless.md`](./manual-smoke-headless.md) when the desktop release vehicle was moved out of `v0.1.0` and into Phase 9 (Desktop Distribution) — see [`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution).
 
 ## Release vehicle
 
-There is no separate desktop tag (the `desktop-v*` tag was retired 2026-12-06). The desktop app carries the same version as the gateway and CLI and ships with each `vX.Y.Z` release: `.github/workflows/release-desktop.yml` builds it on the four release targets after the Release workflow, separately, so a failing desktop leg never blocks the headless release. Until Phase 9's publishing slice lands, that workflow only uploads workflow artifacts; this checklist runs against those.
+There is no separate desktop tag (the `desktop-v*` tag was retired 2026-12-06). The desktop app carries the same version as the gateway and CLI and ships with each `vX.Y.Z` release: `.github/workflows/release-desktop.yml` builds it on the four release targets after the Release workflow, separately, so a failing desktop leg never blocks the headless release. When every leg passes, its `publish-desktop` job attaches the `nimbus-desktop-*` files, `SHA256SUMS-desktop` (and `.asc`) and `desktop-latest.json` to the release (Phase 9 slice 4b-1); a prerelease tag (one with a `-`) publishes nothing. Publishing does not wait for this checklist: it runs against the published files, and what it finds is fixed on `main` and checked again on the next release. Until slice 7 signs the app, the release notes label it experimental.
+
+CI already runs parts of this on disposable runners for every release (and on PRs that touch them): the install-over-headless flows (`scripts/desktop/windows-upgrade-smoke.ps1`, `linux-upgrade-smoke.sh`, `macos-upgrade-smoke.sh`) and, on macOS, a gateway killed with SIGKILL being restarted by the app (Phase 9 slice 6). The rows below check what CI cannot: dialogs, Gatekeeper and SmartScreen, the tray, real logins and real data.
 
 ## Test environment
 
-| Platform | Terminal / Shell | Build target |
+| Platform | Terminal / Shell | Release files |
 |---|---|---|
-| Windows 11 | Windows Terminal (PowerShell 7) | Tauri release build + headless gateway |
-| macOS 13+ Apple Silicon | Terminal.app, iTerm2 | Tauri release build + headless gateway |
-| macOS 13+ Intel | Terminal.app, iTerm2 | Tauri release build + headless gateway |
-| Ubuntu 24.04+ | gnome-terminal | Tauri release build + headless gateway |
+| Windows 11 | Windows Terminal (PowerShell 7) | `nimbus-desktop-windows-x64-setup.exe` |
+| macOS 13+ Apple Silicon | Terminal.app, iTerm2 | `nimbus-desktop-macos-arm64.dmg` |
+| macOS 13+ Intel | Terminal.app, iTerm2 | `nimbus-desktop-macos-x64.dmg` |
+| Ubuntu 24.04+ | gnome-terminal | `nimbus-desktop_<v>_amd64.deb`, `nimbus-desktop-linux-x86_64.AppImage` |
+| Fedora (current release) | gnome-terminal | `nimbus-desktop-<v>-x86_64.rpm` (the rpm rows of §1.5d, §3.5b and §3.5c only) |
 
-Each platform runs every section. Record observations inline. Mark blocked items 🚧 with a tracking-issue link; mark passed-with-caveat items ⚠ and describe inline.
+Each platform runs every section that applies to it; a section for another OS (§1.5c–§1.5f, §1.7) is N/A. Record observations inline. Mark blocked items 🚧 with a tracking-issue link; mark passed-with-caveat items ⚠ and describe inline.
 
 ## Preconditions
 
+- The release's desktop files, downloaded from the release page, each checked against its line in `SHA256SUMS-desktop` (§3.5b checks the signature).
 - A clean OS user account (no prior `nimbus.toml`, no prior data dir) — at least one platform should run the **fresh install** path.
-- Nimbus Gateway built and installed (`bun run build:release` or platform installer).
-- Tauri desktop UI built (`cd packages/ui && bunx tauri build`) or running in dev (`bunx tauri dev`).
+- For the install-over-headless sections, each headless channel installed with data in turn: Windows MSI and `install.ps1`, macOS `.pkg` and `install.sh`, Linux `nimbus-headless` deb and rpm and `install.sh`.
 - At least two connectors authenticated (e.g. filesystem + GitHub). One should be in a deliberately broken state to exercise degraded-health UI.
 - A valid Nimbus backup `.tar.gz` from a previous export available for the import test.
+- For the update and rollback sections (§3.6–§3.6b): releases N and N+1, the app installed at N.
+
+A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) is useful to try a row early, but it is not the pass.
 
 ---
 
@@ -51,9 +57,9 @@ Each platform runs every section. Record observations inline. Mark blocked items
 ### 1.3 System tray
 
 - [ ] Tray icon appears on launch.
-- [ ] Right-click tray menu shows "Open Nimbus" + "Quit".
-- [ ] "Open Nimbus" focuses the main window.
-- [ ] "Quit" exits the app and the tray icon disappears.
+- [ ] The tray menu reads, top to bottom: the status line (greyed, e.g. "Gateway running (v…)"); **Update to Nimbus N…** only when an update is known (§3.6); **Open Dashboard** and **Quick Query**; the **Connectors** submenu; **Settings**; **Quit Nimbus**, with separators between the groups.
+- [ ] **Open Dashboard** focuses the main window; **Settings** opens it on Settings; **Quick Query** opens the popup (§1.4).
+- [ ] **Quit Nimbus** exits the app and the tray icon disappears (the rest of the lifecycle is §1.5b).
 - [ ] Icon style matches OS conventions (monochrome template on macOS).
 
 ### 1.4 Quick Query (global hotkey)
@@ -66,12 +72,79 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] Popup auto-closes ≈ 2 s after stream finishes.
 - [ ] `Esc` closes the popup immediately; clicking outside closes after 150 ms debounce.
 - [ ] Pressing the hotkey while the popup is open **focuses** the existing popup (no second instance).
+- [ ] The popup shows its page (the prompt box), never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/quick`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
 
 ### 1.5 Gateway-offline + hotkey-conflict banners
 
-- [ ] `nimbus stop` → "Gateway is offline" banner appears in the main window within 2 s.
-- [ ] **Start Gateway** spawns `nimbus start`; banner clears on reconnect.
+- [ ] With the app running, `nimbus stop` in a terminal: the status banner shows the gateway restarting and clears once the app has started it again (the app owns the gateway; **Quit Nimbus** in the tray is the way to stop it).
+- [ ] The app never starts anything from `PATH` (only the bundled CLI, by absolute path). Crashes and the failed state after three failures are §1.5g.
+- [ ] Start an older gateway by hand, then launch the app: the app stops it and starts the bundled one (once per owner cycle). Start a newer one: it is left running and the banner says so; stop that newer gateway and the banner shows the failed state with **Start Gateway** (the app does not start its older gateway on its own); **Quit Nimbus** while the newer one runs leaves it running.
 - [ ] When the global hotkey can't be registered (manual: bind `Ctrl+Shift+N` in another app first), the toolbar shows the conflict banner; **Dismiss** hides it for the session.
+
+### 1.5b Tray, window lifecycle and start-at-login (Phase 9 slice 2)
+
+- [ ] The tray status line is the first menu item; **Open Dashboard** opens the window; on Windows a left click opens it too (on Linux GNOME/AppIndicator a left click opens the menu).
+- [ ] Closing the window hides it; the app and the gateway keep running.
+- [ ] Launching a second instance focuses the first (macOS: relaunching the app shows the window).
+- [ ] **Quit Nimbus** stops the gateway, then exits.
+- [ ] macOS: Cmd+Q, and a logout, stop the gateway (a bounded 5 s `nimbus stop`) before the app exits. Windows: a sign-out or shutdown runs the same stop within the time Windows allows; otherwise the gateway ends with the session. Linux: a logout may leave the gateway running if logind keeps user processes (`KillUserProcesses=no`), a stated bound.
+- [ ] A release build's first run turns start-at-login on and the Welcome page says so; **Settings → Startup** turns it off and on (the toggle is locked while saving). After a login the app starts hidden in the tray (`--hidden`) with the gateway running. Windows: turn it off, then uninstall and reinstall (or run a newer installer by hand, which uninstalls first): start-at-login is on again (a stated bound; only the self-updater's `/UPDATE` run keeps "off").
+- [ ] Newer index (Phase 9 slice 3a): **Quit Nimbus** first (with the app running, a stopped gateway is restarted on the default data dir, so a copy elsewhere is never read). Back up the default data dir (Windows `%LOCALAPPDATA%\Nimbus\data`, macOS `~/Library/Application Support/Nimbus`, Linux `~/.local/share/nimbus` or `$XDG_DATA_HOME/nimbus`), then put a `nimbus.db` (and its `nimbus.db-wal`, if present) whose `PRAGMA user_version` is above this build's schema there. Before relaunching, record `PRAGMA user_version` and `PRAGMA journal_mode` over a **read-only** connection only (`sqlite3 "file:nimbus.db?mode=ro" "PRAGMA user_version; PRAGMA journal_mode;"`): a writable connection can checkpoint and delete an orphan `-wal` when it closes. Then, immediately before launch, record the data fingerprint: whether `nimbus.db-wal` exists, and the hash of `nimbus.db` (and `nimbus.db-wal`, if present) via `Get-FileHash -Algorithm SHA256` on Windows or `shasum -a 256` on macOS/Linux. The fingerprint comes after the query because even a read-only query can leave an empty `-wal` behind. After the refused launch, take the fingerprint first (WAL presence and hashes) and compare it before running any query; only then read the PRAGMAs, read-only again. Relaunch: the banner shows `ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V…, but this Nimbus supports up to V…` and the index gets no schema, data or journal-mode change: after the refused launch (Nimbus quit), `user_version`, `journal_mode` and the file hashes all equal what you recorded. Then **Quit Nimbus**, restore the backup and relaunch.
+
+### 1.5c Windows: installing over a headless install (Phase 9 slice 3b)
+
+CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-smoke.ps1`); these rows check it on a real machine, through the interactive installer as well as `/S`. Note your data before each row (for example `nimbus status` and a search you know the answer to).
+
+- [ ] **MSI to desktop.** With the headless `nimbus-headless-windows-x64.msi` installed and its gateway running, run the desktop installer: the gateway is stopped, the MSI is gone from Add/Remove Programs, `%LOCALAPPDATA%\Programs\Nimbus\bin` holds no Nimbus files, the user PATH holds `%LOCALAPPDATA%\Programs\Nimbus` and not `...\bin`, `NIMBUS_DISTRIBUTION_CHANNEL` is no longer set for the user, and in a new terminal `nimbus --version` is the desktop's version and your data is all there.
+- [ ] **`install.ps1` to desktop.** The same with an `install.ps1` install (no MSI): its four files are deleted from `bin\` (and `bin\` too if that left it empty), and the rest as above.
+- [ ] **A newer headless install is refused.** With a headless install newer than the desktop installer, run the installer interactively: it shows "A newer Nimbus (x) is installed. This installer is y; install Nimbus x or newer instead." and stops. Run it with `/S`: it exits non-zero (3) with no window. Either way nothing is removed (Tauri's WebView2 check has already run and `%LOCALAPPDATA%\Programs\Nimbus` may have been created; `%TEMP%\nimbus-desktop-install.log` records the refusal as `plan: Refuse:<x>`).
+- [ ] **The headless installers refuse to go over the desktop app.** With the desktop app installed, the MSI and `install.ps1` both refuse with "The Nimbus desktop app is installed and already includes the nimbus CLI. ..." and change nothing.
+- [ ] **Reinstall and uninstall.** Run the same desktop installer again: the user PATH still holds exactly one `%LOCALAPPDATA%\Programs\Nimbus` entry. Uninstall from Add/Remove Programs: the app and the gateway are stopped, that PATH entry is gone, and `%LOCALAPPDATA%\Nimbus` and `%APPDATA%\Nimbus` are untouched.
+
+### 1.5d Linux: installing over a headless package (Phase 9 slice 3c)
+
+CI runs the same flow on a disposable runner (`scripts/desktop/linux-upgrade-smoke.sh`: the deb on ubuntu-24.04, the rpm in a `fedora:42` container with no gateway or sandbox steps); these rows check it on real machines. Note your data before each row (for example `nimbus status` and a search you know the answer to). The desktop package is named `nimbus`; the headless one is `nimbus-headless`.
+
+- [ ] **deb over headless (Ubuntu 24.04).** With `nimbus-headless` installed from the `.deb` and its gateway running (`nimbus start`), run `sudo apt install ./nimbus-desktop_<v>_amd64.deb`: apt asks to remove `nimbus-headless`, then prints `Stopped <n> running Nimbus process(es) from /usr/lib/nimbus/bin/nimbus-gateway.` Afterwards `dpkg -S /usr/local/bin/nimbus` names `nimbus`, `/etc/apparmor.d/nimbus-bwrap` exists, `nimbus doctor` prints `[ok] Sandbox: the network forwarder can start here.`, `nimbus --version` is the desktop's version, `nimbus update` says `Installed via apt`, `nimbus start` runs `/usr/bin/nimbus-gateway`, and your data is all there.
+- [ ] **rpm over headless (Fedora).** With `nimbus-headless` installed from the `.rpm`, a plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is refused (`file /usr/local/bin/nimbus from install of nimbus-… conflicts with file from package nimbus-headless-…`) and nothing changes. `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm` then replaces it in one transaction: `rpm -qf /usr/local/bin/nimbus` names `nimbus`, `nimbus update` says `Installed via dnf/yum`, and your data is all there.
+- [ ] **A newer headless is refused (deb).** With a `nimbus-headless` newer than the desktop package installed, `sudo apt install ./nimbus-desktop_<v>_amd64.deb` fails with "A newer Nimbus (x) is installed. This package is y; install Nimbus x or newer instead.": `nimbus-headless` is still installed at its version, still owns `/usr/local/bin/nimbus`, and `nimbus` is not installed.
+- [ ] **A newer headless is refused (rpm).** With a newer `nimbus-headless` installed, a plain `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` is refused by the same file conflict and nothing changes. An explicit `sudo dnf swap nimbus-headless ./nimbus-desktop-<v>-x86_64.rpm` prints the same refusal from the package's `%pre` and fails, but dnf5 still removes `nimbus-headless` (a stated bound): the data stays, and reinstalling the headless package puts the CLI back: `sudo dnf install ./nimbus-headless-<v>-x86_64.rpm` from the local file (or `sudo dnf install nimbus-headless` with the repository set up as in `docs/install.md`).
+- [ ] **Reinstall and uninstall.** `sudo apt install --reinstall ./nimbus-desktop_<v>_amd64.deb` (or `sudo dnf reinstall ./nimbus-desktop-<v>-x86_64.rpm`) stops nothing: a running desktop gateway keeps running, and on Ubuntu `/etc/apparmor.d/nimbus-bwrap` is still there. `sudo apt remove nimbus` (or `sudo dnf remove nimbus`) stops the app and the gateway, removes both `/usr/local/bin` wrappers and (on Ubuntu) the AppArmor profile, and leaves `~/.local/share/nimbus`, `~/.config/nimbus` and the login entry `~/.config/autostart/Nimbus.desktop`; `rm ~/.config/autostart/Nimbus.desktop` removes that.
+
+### 1.5e macOS: first launch over a headless install (Phase 9 slice 3d)
+
+CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smoke.sh` on `macos-15-intel` and `macos-15`), launching the app from a shell and asserting `~/Library/Logs/dev.nimbus.desktop/cli-link.log` and the files, never a dialog; these rows check the dialogs and Gatekeeper on real Macs. Run every row on Apple silicon and on Intel. Note your data before each row (for example `nimbus status` and a search you know the answer to).
+
+- [ ] **From the disk image.** Open the `.dmg` and run Nimbus from it: the **Move Nimbus to Applications** dialog says Nimbus is running from the disk image, with **Quit Nimbus** (the default) and **Keep Running**. Quit Nimbus quits; Keep Running starts the gateway, and `~/.local/bin` gains no link and Login Items no Nimbus.
+- [ ] **A downloaded (quarantined) disk image.** Download the `.dmg` with a browser, drag the app to Applications with Finder, open it, approve it in System Settings → Privacy & Security → Open Anyway. The links are made; in a NEW Terminal `nimbus --version` prints the app's version. Record whether Gatekeeper blocks `nimbus` or `nimbus doctor`'s `Vector search` line (if so, `xattr -dr com.apple.quarantine /Applications/Nimbus.app` and check that the install page names this step).
+- [ ] **Over the `.pkg`, gateway running.** With the headless `.pkg` installed and `nimbus start` run, open the app from Applications: no dialog; `ls -l ~/.local/bin/nimbus ~/.local/bin/nimbus-gateway` shows links into `/Applications/Nimbus.app/Contents/MacOS`, `~/.local/nimbus` and `uninstall-nimbus` are gone, `pkgutil --pkgs | grep dev.nimbus.headless` prints nothing, the log says `Stopped 1 running Nimbus process(es) from …`, `nimbus update` reads the desktop channel, and your data is all there. Connectors ask you to sign in again (`nimbus doctor` lists them).
+- [ ] **Over `install.sh`.** The same, from an `install.sh` install: the links replace its binaries and `~/.local/bin/vec0.dylib` and `libsqlite3.dylib` are gone.
+- [ ] **A fresh user with no `.zshrc`.** On a user with zsh and no rc file, the takeover creates `~/.zshrc` with the `# >>> nimbus PATH >>>` block, and `nimbus` works in a new Terminal.
+- [ ] **A newer headless is refused.** With a headless install newer than the app, opening the app shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; the headless files, its receipt and its running gateway are untouched.
+- [ ] **The headless installers refuse.** With the app installed, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …", and the `.pkg` fails in Installer (the message is in `/var/log/install.log`); the links are unchanged.
+- [ ] **Two copies.** With the installed app linked, open an older copy left in Downloads: it asks to be moved and the links stay on the installed app. Open an older copy from `~/Applications`: the log says `left the links to the newer …`.
+- [ ] **Removal.** Turn Start Nimbus at login off (Settings → Startup), choose **Quit Nimbus** in the menu bar and check that no `nimbus-gateway` runs (`pgrep -fl nimbus-gateway`), drag the app to the Trash, run `docs/install.md`'s link-removal loop (with a foreign `~/.local/bin/nimbus` present, it stays), delete the PATH block: `nimbus` is gone in a new Terminal, and `~/Library/Application Support/Nimbus` is still there.
+
+### 1.5f Linux: the AppImage's CLI and `~/.local/bin` (Phase 9 slice 3e)
+
+- [ ] **`--cli` without a display.** Over SSH (no `DISPLAY`), `./nimbus-desktop-linux-x86_64.AppImage --cli --version` prints the version and no app starts. `ls ~/.cache/nimbus/desktop-appimage/*/` lists `nimbus`, `nimbus-gateway`, `nimbus-sandbox-helper`, `vec0.so` and `nimbus-channel`.
+- [ ] **A gateway outlives the command.** `./nimbus-desktop-linux-x86_64.AppImage --cli start`, then `nimbus-gateway`'s `/proc/<pid>/exe` is under `~/.cache/nimbus/desktop-appimage/`, and `--cli status` still reaches it a minute later. `--cli stop` stops it.
+- [ ] **Over `install.sh`, gateway running.** With an older `install.sh` install and `nimbus start` run, open the AppImage: no dialog; the headless gateway has stopped; `~/.local/bin/nimbus` is the wrapper (`sed -n 2p ~/.local/bin/nimbus` prints `# nimbus-desktop-appimage-cli 1`); `nimbus-gateway`, `nimbus-sandbox-helper` and `vec0.so` are gone from `~/.local/bin`; `linux-postinstall.sh` stays; `nimbus status` in a new terminal reaches the app's gateway; `~/.local/share/dev.nimbus.desktop/logs/cli-link.log` records each step.
+- [ ] **Sandboxing still works** after the takeover on Ubuntu 24.04 with the AppArmor profile from `linux-postinstall.sh`: a sandboxed connector syncs.
+- [ ] **A newer `install.sh` CLI is refused.** Opening the AppImage shows "A newer Nimbus (x) is installed. This app is y; install Nimbus x or newer instead.", then quits; `~/.local/bin` is unchanged.
+- [ ] **The AppImage moves.** Move the AppImage: `nimbus status` exits 127 and says where the app was. Open the app from its new place: `nimbus` works again, and an update in place (a newer AppImage at the same path) rewrites the wrapper's version.
+- [ ] **`install.sh` refuses.** With the wrapper in place, `install.sh` exits 1 with "The Nimbus desktop app is installed and already includes the nimbus CLI. …" and the wrapper is unchanged.
+- [ ] **The packages do nothing here.** From the `.deb` or `.rpm`, the app's launch writes nothing to `~/.local/bin` (and `cli-link.log` gets no line).
+- [ ] **Removal.** Turn Start Nimbus at login off, **Quit Nimbus** from the tray, delete the AppImage, run the two commands from `docs/install.md` (Linux: moving to the desktop AppImage): the wrapper and the cache are gone and the data in `~/.local/share/nimbus` stays.
+
+### 1.5g Crash restart (Phase 9 slice 6)
+
+The app restarts a gateway that stops on its own after 1 s, then 5 s; the third stop without 60 s of running in between leaves it stopped (`supervisor.rs`). CI kills the gateway once on macOS (`macos-upgrade-smoke.sh` step 3); these rows check the rest. Kill the gateway hard with Windows `taskkill /F /IM nimbus-gateway.exe`, or macOS/Linux `pkill -KILL -x nimbus-gateway`.
+
+- [ ] **One crash.** With the app running its gateway, kill the gateway: the banner shows "Starting Nimbus…" and the tray status line "Gateway starting…"; within about 10 s a new `nimbus-gateway` runs, the banner clears and the status line is "Gateway running (v…)" again. `nimbus status` in a terminal reaches it and your data is all there.
+- [ ] **Three crashes.** Let the gateway run for more than 60 s first (or click **Start Gateway**), so a kill from the row above no longer counts. Then kill it three times, each within 60 s of the restart before it: the banner shows "Nimbus could not start its gateway.", the log path and "The gateway stopped repeatedly.", with **Start Gateway**; the tray status line reads "Gateway stopped — open Nimbus for details" and the icon is red; nothing starts on its own. While it is stopped the Dashboard keeps its last values with the stale chip, and the Data panel's buttons are disabled (§3.7). **Start Gateway** starts it again.
+- [ ] **The count resets after 60 s.** **Start Gateway** resets the count by itself, so check this without it: kill the gateway twice within 60 s, let it run for more than 60 s, then kill it a third time: it restarts instead of stopping.
+- [ ] **The app crashes, not the gateway.** Kill the app hard (Windows `taskkill /F /IM nimbus-desktop.exe`; macOS/Linux `pkill -KILL -x nimbus-desktop`): the gateway keeps running (only a normal exit runs the bounded `nimbus stop`). Open the app again: it uses that gateway, and no second `nimbus-gateway` starts.
 
 ### 1.6 IPC method allowlist
 
@@ -95,7 +168,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] Hovering a degraded tile shows `degradationReason` in a tooltip.
 - [ ] Audit feed lists recent entries newest-first.
 - [ ] Switching away for 1 minute → no network activity (verify in DevTools Network tab); return → immediate refetch.
-- [ ] `nimbus stop` → offline banner; Dashboard keeps last-known values with a "stale" chip.
+- [ ] While the gateway is down (during a restart, or stopped after three crashes, §1.5g), the Dashboard keeps its last-known values with a "stale" chip; it refetches once the gateway is back. (`nimbus stop` alone is followed by a restart within seconds, §1.5.)
 
 ### 2.2 Aggregate-health tray
 
@@ -108,11 +181,11 @@ Each platform runs every section. Record observations inline. Mark blocked items
 
 - [ ] `nimbus ask "create a file called test.md"` (or any consent-gated action) → popup opens within 1 s.
 - [ ] Popup window is frameless, 480×360, always-on-top, **not** in the taskbar.
-- [ ] Popup shows prompt + structured preview + Approve / Reject.
+- [ ] Popup shows prompt + structured preview + Approve / Reject — its page, never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/hitl-popup`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
 - [ ] Approve → Gateway proceeds; audit row appears in Dashboard feed within 10 s; popup closes.
 - [ ] Trigger two consent requests rapidly → popup shows "+1 more pending"; after the first approve, the second becomes head.
 - [ ] Reject → action aborts; audit row shows `rejected`.
-- [ ] Close popup (X) without responding → tray badge shows `1`; clicking tray "Pending actions" re-opens popup with the same request.
+- [ ] Close popup (X) without responding → the tray tooltip reads "Nimbus (1 pending)" and the sidebar's **HITL** entry shows the badge; its page says "1 pending action." with **Open popup**, which reopens the popup on the same request.
 - [ ] Trigger a `file.delete` consent request → Approve does **not** receive initial focus (deny-list).
 
 ---
@@ -124,6 +197,9 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] Lists all profiles; active profile is highlighted.
 - [ ] Create a new profile → appears in list immediately.
 - [ ] Switch to new profile → UI reflects the switch; sidebar shows new active profile.
+- [ ] **The switch is applied by the app (Phase 9 slice 5b).** With the app running its own gateway and no approval pending, switching shows "Restarting the gateway with profile …", the gateway stops and starts again (tray and Settings → Gateway show it), and the notice changes to say the profile is in use. Every open window (main, Quick Query) gets the notice once; none reloads.
+- [ ] **Never over a pending approval.** Leave an approval open (for example `nimbus extension install <dir>` without answering), then switch: the notice says the gateway restarts once the pending approvals are answered, and nothing restarts. Answer the approval: the restart follows.
+- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) shows the same notices in the app.
 - [ ] Typed-name confirmation required before deleting.
 - [ ] Delete profile → removed from list; active profile unchanged if different.
 
@@ -159,18 +235,63 @@ Each platform runs every section. Record observations inline. Mark blocked items
 - [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
 - [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
 
-### 3.6 Updates panel
+### 3.5b Installing from the release (Phase 9 slice 4b-1)
 
-- [ ] Shows current version and last-check time.
-- [ ] **Check now** runs; either shows "Up to date" or an update-available banner.
-- [ ] Rollback button is visible only after a rolled-back or failed update.
-- [ ] During a download, progress bar animates; **Cancel** stops it.
-- [ ] After applying an update, the restart overlay appears and the app relaunches.
+- [ ] The latest stable release lists every `nimbus-desktop-*` file, `SHA256SUMS-desktop`(`.asc`) and `desktop-latest.json`; `gpg --verify SHA256SUMS-desktop.asc SHA256SUMS-desktop` passes and each downloaded file's hash matches its line.
+- [ ] The release notes end with the "Desktop app (experimental)" section, once.
+- [ ] Windows: `nimbus-desktop-windows-x64-setup.exe` shows SmartScreen's "Windows protected your PC"; **More info → Run anyway** installs it.
+- [ ] macOS (both arches): from the downloaded `.dmg`, drag to Applications and open: note which dialog appears ("cannot verify" with **Open Anyway** in Privacy & Security, or "damaged"), and that the install page's step for it works.
+- [ ] Linux: the AppImage runs after `chmod +x`; `sudo apt install ./nimbus-desktop_<v>_amd64.deb` and `sudo dnf install ./nimbus-desktop-<v>-x86_64.rpm` install the package named `nimbus`.
+- [ ] `curl -fsSL https://github.com/nimbus-agent/Nimbus/releases/latest/download/desktop-latest.json` names the latest version and four platforms whose URLs download.
+
+### 3.5c The apt and dnf repositories (Phase 9 slice 4b-2)
+
+Once the release's `publish-linux-repo.yml` run dispatched by `publish-desktop` is green, with the repository set up as in `docs/install.md` § Linux repositories:
+
+- [ ] Ubuntu 24.04, `nimbus-headless` installed from the repository: `apt-cache policy nimbus nimbus-headless` shows this release for both; `sudo apt upgrade` keeps `nimbus-headless` and does not install `nimbus`.
+- [ ] `sudo apt install nimbus` removes `nimbus-headless` after asking and installs the desktop package; `nimbus --version` prints this release and sandboxing still works (`nimbus doctor`).
+- [ ] Fedora: `sudo dnf upgrade` keeps `nimbus-headless`; `sudo dnf swap nimbus-headless nimbus` installs the desktop package; `dnf list --showduplicates nimbus` lists at most the retention count.
+- [ ] A fresh machine: `sudo apt install nimbus` / `sudo dnf install nimbus` installs the desktop package with no headless one.
+
+### 3.6 Updates panel (Phase 9 slice 4a)
+
+Needs a release N with the app installed and a release N+1 whose `desktop-latest.json` is published (slice 4b).
+
+- [ ] Opening the panel shows the current version and makes no network request (offline: the panel still opens).
+- [ ] **Check for updates** shows "Nimbus N+1 is available" with its notes, and **Install N+1 and restart**.
+- [ ] Within a minute of a login launch the tray shows **Update to Nimbus N+1…**; it opens Settings → Updates.
+- [ ] **Install** shows the download progress, then "Installing the update; Nimbus will restart…"; the gateway stops (`nimbus status` in a terminal), the app restarts on N+1, and the gateway comes back at N+1 (`nimbus --version`, `diag.getVersion`). Data, connectors and Vault entries are unchanged.
+- [ ] Windows: the passive NSIS installer shows progress and relaunches the app; start-at-login keeps the owner's setting; a launch from login stays hidden.
+- [ ] macOS (installed in Applications): no Gatekeeper prompt after the update (`xattr -l /Applications/Nimbus.app` lists no `com.apple.quarantine`). From the disk image the panel says to move Nimbus to Applications and offers no check.
+- [ ] Linux AppImage: the file is replaced in place, the app restarts, and `nimbus` (the `~/.local/bin` wrapper) runs N+1. From the `.deb`/`.rpm`: the panel names `sudo apt upgrade` / `sudo dnf upgrade` and offers no check.
+- [ ] Only one app instance runs after the restart (single-instance), on every OS.
+- [ ] A failed install (for instance, cut the network during the download) leaves N running, and the panel shows "The update to N+1 did not install: …".
+- [ ] `<dataDir>/update-state.json` names `previousVersion` N and `targetVersion` N+1 after the update.
+
+### 3.6a Rolling back (Phase 9 slice 4c-2b)
+
+Needs releases N and N+1 (Windows: N at least 12.5.0) with the app updated from N to N+1 through §3.6, ideally across a schema migration.
+
+- [ ] Settings → Updates shows **Roll back to N…** once the gateway is running; while it starts, or with a newer gateway, it says why not.
+- [ ] **Roll back** downloads N ("Downloading Nimbus N…"); nothing changes on disk; the panel then names what happens to the index and offers **Roll back to N and restart** and **Cancel**.
+- [ ] Confirm: the gateway stops, `<dataDir>/rollback-N+1-<ms>/` holds the N+1 `nimbus.db` (and its `-wal` if any), the app restarts on N, the gateway starts at N with the restored index (`nimbus status`), and the panel says "Rolled back from N+1 to N" with the folder name. No Roll back is offered any more.
+- [ ] Without a migration in N+1: nothing is moved, the index is unchanged.
+- [ ] Windows: the passive installer runs N's installer without a "newer Nimbus is installed" box; `%TEMP%\nimbus-desktop-install.log` shows `rollback=True refused=False`. Running N's installer by hand (double-click, or `/S`) over N+1 is still refused.
+- [ ] A failed rollback (cut the network after the download, or delete the recorded backup before confirming) leaves N+1 running with its index, and the panel says "The rollback to N did not happen: …".
+- [ ] macOS / AppImage: the app in place is N after the restart; `.deb`/`.rpm`: the panel names `sudo apt install nimbus=<version>` / `sudo dnf downgrade nimbus` and offers no rollback.
+
+### 3.6b The rollback offered when the update fails (Phase 9 slice 4c-3)
+
+Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made to fail (for example, rename the bundled `nimbus-gateway` sidecar, or make the data folder's `nimbus.db` unreadable to the user) before the app restarts.
+
+- [ ] After the second failed start the main window opens on Settings → Updates (also when the app started hidden at login), saying Nimbus N+1's gateway failed to start twice since the update, with **Roll back to N…**. It opens once per run: Start Gateway and two more failures do not open it again.
+- [ ] Confirming rolls back as in §3.6a, and N starts its gateway.
+- [ ] Repair the gateway instead: once it has run 60 s, `update-state.json` holds `verified` for N+1; break it again and restart: the window does not open, and while it is failing the panel says rolling back is not possible because the gateway is not running.
 
 ### 3.7 Data panel — Export
 
 - [ ] Renders three cards: Back up, Restore, Delete.
-- [ ] While Gateway is offline, all three buttons are disabled with a stale chip.
+- [ ] While the gateway is down (stopped after three crashes, §1.5g, so it stays down), all three buttons are disabled with a stale chip.
 - [ ] "Last export" shows "Never" on a fresh install, or a formatted timestamp after export.
 - [ ] Index size and item count populate from preflight.
 - [ ] **Export backup…** opens the ExportWizard.
@@ -187,7 +308,7 @@ Each platform runs every section. Record observations inline. Mark blocked items
 ### 3.8 Data panel — Import
 
 - [ ] **Restore backup…** opens the ImportWizard.
-- [ ] **Choose file** opens an open-file dialog filtered to `.tar.gz`.
+- [ ] **Choose file…** opens the system's file dialog (from the app's Rust side, Phase 9 slice 5a) filtered to `.tar.gz` ("Nimbus backup"); cancelling it leaves the wizard on the file step; after a pick the next step shows only the file's name (`File: <name>`), never a path.
 - [ ] Passphrase auth: valid passphrase enables **Next**.
 - [ ] Recovery-seed auth: filling all 12 words enables **Next**.
 - [ ] Typed confirmation "replace my data" gates the **Replace my data** button.
@@ -218,21 +339,29 @@ Each platform runs every section. Record observations inline. Mark blocked items
 
 ---
 
+## 4. CLI and bench (Phase 9 slices 5c-1, 5c-2)
+
+- [ ] `nimbus desktop` in a new terminal opens the installed app; run again while it is open, it brings the running one forward (no second instance). With no app installed (for example a headless-only machine), it exits 1 with `No Nimbus desktop app is installed. Download it from https://github.com/nimbus-agent/Nimbus/releases (the nimbus-desktop-* assets).` and installs nothing. Through the AppImage's `~/.local/bin/nimbus` wrapper (§1.5f) it opens that AppImage.
+- [ ] On one machine per OS, with no Nimbus app running (**Quit Nimbus** first), set `NIMBUS_BENCH_DESKTOP_APP` to the installed app's executable (Windows `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe`, macOS `/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop`, Linux `/usr/bin/nimbus-desktop`) and run `nimbus bench --surface S3 --runs 1` and `nimbus bench --surface S5 --runs 1`: each reports five samples (no `skipped`; without `--runs 1` the default five runs give 25). Record the numbers inline; they gate nothing (both surfaces are `trend`).
+
+---
+
 ## Results matrix
 
-Fill this in as each platform completes. Legend: ✅ passed · 🚧 blocked (link issue) · ⚠ passed with caveat (describe inline).
+Fill this in as each platform completes. Legend: ✅ passed · 🚧 blocked (link issue) · ⚠ passed with caveat (describe inline) · N/A not for this platform.
 
-| Platform | 1. App shell | 2. Dashboard + HITL | 3. Settings |
-|---|---|---|---|
-| Windows 11 | | | |
-| macOS Apple Silicon | | | |
-| macOS Intel | | | |
-| Ubuntu 24.04 | | | |
+| Platform | 1. App shell (1.1–1.5b, 1.5g, 1.6, 1.7) | Over headless (1.5c–1.5f) | 2. Dashboard + HITL | 3. Settings (3.1–3.5, 3.7–3.10) | Release install + repos (3.5b, 3.5c) | Update + rollback (3.6–3.6b) | 4. CLI + bench |
+|---|---|---|---|---|---|---|---|
+| Windows 11 | | 1.5c: | | | | | |
+| macOS Apple Silicon | | 1.5e: | | | | | |
+| macOS Intel | | 1.5e: | | | | | |
+| Ubuntu 24.04 | | 1.5d deb: · 1.5f: | | | | | |
+| Fedora | N/A | 1.5d rpm: | N/A | N/A | rpm rows: | N/A | N/A |
 
-A platform is **desktop-release-ready** when every section in its row is ✅ or ⚠ (with the caveat documented). Any 🚧 is a desktop-release blocker — link the issue, do not flip.
+§1.7 is macOS only. A platform is **done** when every cell in its row is ✅, ⚠ (with the caveat documented) or N/A. A 🚧 is a desktop defect: link the issue, do not flip it.
 
 ## Release gate
 
-When every row is ✅/⚠ across the matrix for a `vX.Y.Z` release's desktop artifacts, the desktop app may be published for that version (Phase 9's publishing slice; until then the artifacts stay workflow artifacts).
+The matrix all ✅/⚠/N/A for one stable release's desktop files is Phase 9's acceptance for the smoke pass ([`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution)). It does not hold up a release: `publish-desktop` publishes the desktop files as soon as every build leg passes. A 🚧 is fixed on `main` and checked again on the next release, whose notes say what changed.
 
 If a regression is found after a release, do **not** delete or move the tag (release tags are immutable): fix it on `main` and cut the next `vX.Y.Z`, with a release note describing the rollback path.
