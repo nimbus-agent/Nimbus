@@ -28,8 +28,18 @@ async function writeKeys(
   ctx: ConnectorRpcHandlerContext,
   values: Readonly<Record<Key, string | null>>,
 ): Promise<void> {
-  const before = new Map<Key, string | null>();
-  for (const k of KEYS) before.set(k, await readConnectorSecret(ctx.vault, "flexera", k)); // NOSONAR S9382: Vault reads, in order
+  // The snapshot reads are independent and read-only (three fixed keys), so they run together; the
+  // writes and the rollback below stay serial (one shared key index on macOS).
+  const before = new Map<Key, string | null>(
+    await Promise.all(
+      KEYS.map(
+        async (k): Promise<[Key, string | null]> => [
+          k,
+          await readConnectorSecret(ctx.vault, "flexera", k),
+        ],
+      ),
+    ),
+  );
   const put = async (k: Key, v: string | null): Promise<void> => {
     if (v === null) await deleteConnectorSecret(ctx.vault, "flexera", k);
     else await writeConnectorSecret(ctx.vault, "flexera", k, v);

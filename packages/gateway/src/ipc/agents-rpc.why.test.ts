@@ -25,7 +25,6 @@ async function waitForNotify(
   eventNames: readonly string[],
   timeoutMs = 5_000,
 ): Promise<boolean> {
-  // NOSONAR S4325: cast exposes the bun mock's .mock.calls (ctx.notify is typed as a plain fn)
   const calls = (notify as ReturnType<typeof mock>).mock.calls;
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
