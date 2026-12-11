@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796998393723,
+  "lastUpdate": 1797019750650,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "baba9cebe4bdab6efc1dbfdba4abe54fa667b669",
-          "message": "fix(deps): clear main's red Security run (withdrawn braces advisory, tokio + clipboard-win) (#1748)\n\n`main` has been red since 08:42 UTC today. This clears the two Security\nfailures. The third red, CI's Sonar gate, is not a code problem; see\nbelow.\n\n## Dependency audit: `audit:advisories` stale row\nGitHub **withdrew** GHSA-vfj7-8cjw-p6xm (`braces`) at 2026-10-23 12:53\nUTC, so `bun audit` no longer reports it and the registry's retire rule\nfails on the leftover row. The row is deleted and recorded in the\nregistry's History comment. 3 live advisories, 3 rows.\n\n## Cargo deny: `packages/ui/src-tauri/Cargo.lock`\n- `tokio` 1.53.1 → 1.54.1 (RUSTSEC-2026-0386, `AsyncFd` I/O-safety\nunsoundness; fixed in >=1.53.3)\n- `clipboard-win` 5.4.1 → 5.4.3 (5.4.1 was yanked)\n\nThese are lockfile-only changes, made with `cargo update -p tokio -p\nclipboard-win`.\n\n## Not fixed here: the SonarQube gate (Unit + Coverage)\n`new_security_rating` is E because Sonar **re-keyed** two issues at\n08:34 UTC today. The old keys had already been triaged, and Sonar\nauto-closed them and reopened identical issues under new keys. The code\ndid not change:\n- `AaFn6kR9J38e2eZ9NYE9` tssecurity:S5696\n`admin-console/src/main.ts:136`. This was previously\n`AZ6oZkIN_SG5v6lJ9_xt`, marked false positive because every\ninterpolation goes through `esc()`.\n- `AaFn6kN2J38e2eZ9NYEt` c:S5849 `sandbox-helper/main.c:494`. This was\npreviously `AaCHEeXpGOMqvmq55deI`, accepted because `drop_all_caps()`\ndrops capabilities and grants none.\n\nRe-applying those two transitions on SonarCloud turns the gate green. No\ncode change is needed.\n\n## Verification\n- `bun run audit:advisories`, `bun audit`, `bun run audit:js-licenses`:\nall pass\n- `cargo deny check` reports advisories, bans, licenses and sources ok;\n`cargo check --locked` passes\n- `bun run preflight:fast` passed, and the `scripts/structure-audit`\ntests ran 1187 pass / 0 fail\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T19:01:57Z",
-          "tree_id": "fdd24a0da9c65555664ee02f6f26d47a88c39bca",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/baba9cebe4bdab6efc1dbfdba4abe54fa667b669"
-        },
-        "date": 1792782879028,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 276.0798805000031,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 273.4677586499976,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 181.22092394999345,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5daaeea3561fab41ef01c19b55de6b2f035c92a8",
+          "message": "chore(nix): nimbus 12.7.0 (#2391)\n\nThe Nix flake now fetches v12.7.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-11T19:58:12Z",
+          "tree_id": "190a4634ff5f97f0e7120ea17504811cde97fa5a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5daaeea3561fab41ef01c19b55de6b2f035c92a8"
+        },
+        "date": 1797019744678,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 270.40731899999736,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 270.877487750008,
             "unit": "ms"
           }
         ]
