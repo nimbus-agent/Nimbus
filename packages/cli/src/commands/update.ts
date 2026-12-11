@@ -78,6 +78,8 @@ const PACKAGE_MANAGERS: readonly { pattern: RegExp; name: string; command: strin
   },
   { pattern: /\/Cellar\/nimbus(\/|$)/i, name: "Homebrew", command: "`brew upgrade nimbus`" },
   { pattern: /\/scoop\/apps\/nimbus(\/|$)/i, name: "Scoop", command: "`scoop update nimbus`" },
+  // The Nix flake (Phase 9 slice 7c-2) installs into the read-only store.
+  { pattern: /^\/nix\/store\//, name: "Nix", command: "`nix profile upgrade nimbus`" },
 ];
 
 /**
