@@ -51,10 +51,13 @@ export function csvEscape(field: string): string {
 }
 
 export function rowsToCsv(rows: ReadonlyArray<AuditExportRow>): string {
-  const header = "timestamp,service,actor,action,outcome,rowHash";
+  // `id` first: "Chain BROKEN at id N" (audit verify) names a row by it.
+  const header = "id,timestamp,service,actor,action,outcome,rowHash";
   const lines = rows.map((r) => {
     const d = toDisplayRow(r);
-    return [d.tsIso, d.service, d.actor, d.action, d.outcome, d.rowHash].map(csvEscape).join(",");
+    return [String(d.id), d.tsIso, d.service, d.actor, d.action, d.outcome, d.rowHash]
+      .map(csvEscape)
+      .join(",");
   });
   return [header, ...lines].join("\n");
 }

@@ -18,6 +18,10 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop's audit CSV export carries each row's id.**
+  What changed: found in the v12.7.0 Windows smoke pass. The JSON export listed `id` but the CSV began at `timestamp`, so a "Chain BROKEN at id N" from Verify chain could not be found in a CSV. The CSV now starts with `id`.
+  Who must act: anyone parsing the desktop's audit CSV by column position, since the columns move one place right. Parsing by header name is unaffected.
+
 - **2026-12-11: CI: the Linux unit + coverage run is split into four parallel parts (CI only; no product change).**
   What changed: `_test-suite.yml`'s new `unit-shards` job runs the gateway suite as `--shard=1/3`…`3/3` plus a `rest` part (cli, registry-format, the GitHub Actions, `scripts/`, the UI vitest), with the same instrumented `--parallel --no-isolate` command as before. Each part combines its Istanbul maps with the new `merge-coverage.ts --json`. On Linux, `Unit + Coverage` now runs no tests: it requires all four maps, merges them into the same `coverage/lcov.info`, and runs the coverage floor, scopes, Codecov and Sonar on it. The old single job's test step took 650–850 s; on this PR's run the parts took 221–365 s and the merge job 124 s. The merged result matched the single job's exactly: the same 2,656 files and the same 23 scope figures. macOS/Windows push runs are unchanged. `scripts/ci/linux-unit-shards.test.ts` holds the shard set complete and the merge step's part list equal to the matrix.
   Who must act: nobody.
