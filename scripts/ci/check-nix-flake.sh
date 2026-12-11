@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# scripts/ci/check-nix-flake.sh — build the flake in the current tree and run what it installs
+# (Phase 9 slice 7c-2). nix-flake.yml runs it on each PR that touches the flake, and
+# publish-package-managers.yml's `nix` job runs it before it opens the release-bot PR, so both
+# prove the same things:
+#   1. `nix flake check` and `nix build` pass with the committed lock file;
+#   2. the CLI, built and through `nix run`, prints the version nix/release.json names (a Bun
+#      binary whose appended program was damaged falls back to bare `bun` and prints Bun's);
+#   3. the gateway starts, answers `nimbus status`, and stops.
+# Reads GitHub through NIX_GITHUB_TOKEN when set (the anonymous API limit runners share 403s).
+set -euo pipefail
+
+if [[ -n "${NIX_GITHUB_TOKEN:-}" ]]; then
+  export NIX_CONFIG="access-tokens = github.com=${NIX_GITHUB_TOKEN}"
+fi
+unset NIX_GITHUB_TOKEN
+
+nix flake check --no-update-lock-file
+nix build .#nimbus --no-update-lock-file --print-build-logs
+
+want="$(jq -r .version nix/release.json)"
+for got in "$(./result/bin/nimbus --version)" "$(nix run .#nimbus --no-update-lock-file -- --version)"; do
+  echo "nimbus --version: $got"
+  case "$got" in
+    *"$want"*) ;;
+    *) echo "::error::expected Nimbus $want, got: $got" >&2; exit 1 ;;
+  esac
+done
+unset NIX_CONFIG
+
+./result/bin/nimbus start --no-wizard
+ok=no
+for _ in $(seq 1 60); do
+  if ./result/bin/nimbus status >/dev/null 2>&1; then ok=yes; break; fi
+  sleep 2
+done
+./result/bin/nimbus status || true
+./result/bin/nimbus stop || true
+if [[ "$ok" != yes ]]; then
+  echo "::error::the gateway never answered" >&2
+  exit 1
+fi

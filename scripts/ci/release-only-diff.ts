@@ -128,19 +128,26 @@ const SRI = /sha256-[A-Za-z0-9+/]{43}=/g;
 
 /** True when a `nix/release.json` change is a version + URL + hash bump and nothing else. */
 export function isNixReleaseBump(removed: readonly string[], added: readonly string[]): boolean {
-  if (removed.length === 0 || removed.length !== added.length) return false;
-  for (const line of [...removed, ...added]) {
-    const m = NIX_LINES.map((re) => re.exec(line)).find((x) => x !== null);
-    if (m === undefined) return false;
-    // A URL's tag and the version inside a Linux archive name must agree.
-    const versions = m.slice(1).filter((v) => v !== undefined);
-    if (new Set(versions).size > 1) return false;
-  }
-  const mask = (lines: readonly string[]) =>
-    lines.map((l) => l.replaceAll(VERSION, "<v>").replaceAll(SRI, "<h>")).sort();
-  const a = mask(removed);
-  const b = mask(added);
-  return a.every((line, i) => line === b[i]);
+  // A bump rewrites every value: the version, and each platform's URL and hash. A platform left
+  // on the old release is not a bump.
+  const lines = 1 + 2 * NIX_ASSET_PATTERNS.length;
+  if (removed.length !== lines || added.length !== lines) return false;
+  // Each side names ONE version everywhere: the version key, every URL's tag and the Linux
+  // archive name. One platform's URL left on (or moved to) another release is a full run.
+  const oneVersion = (lines: readonly string[]): boolean => {
+    const versions = new Set<string>();
+    for (const line of lines) {
+      const m = NIX_LINES.map((re) => re.exec(line)).find((x) => x !== null);
+      if (m === undefined) return false;
+      for (const v of m.slice(1)) if (v !== undefined) versions.add(v);
+    }
+    return versions.size === 1;
+  };
+  if (!oneVersion(removed) || !oneVersion(added)) return false;
+  // Line i of the old file pairs with line i of the new one, in order, so a moved line or two
+  // platforms' URLs swapped is not a bump.
+  const mask = (l: string) => l.replaceAll(VERSION, "<v>").replaceAll(SRI, "<h>");
+  return removed.every((line, i) => mask(line) === mask(added[i] ?? ""));
 }
 
 interface FileChange {
@@ -189,11 +196,25 @@ function parseDiff(diff: string): FileChange[] {
   return files;
 }
 
+/** Which release branch is judged: release-please's, or the release bot's Nix bump. */
+export type ReleaseKind = "release-please" | "nix";
+
 /** Whether a `git diff --unified=0` touches only release-managed files, and only their versions. */
-export function classifyDiff(diff: string, managed: ManagedFiles): Classification {
+export function classifyDiff(
+  diff: string,
+  managed: ManagedFiles,
+  kind: ReleaseKind = "release-please",
+): Classification {
   const files = parseDiff(diff);
   if (files.length === 0) return { releaseOnly: false, reason: "the diff is empty" };
   const nix = files.find((f) => f.path === NIX_RELEASE_FILE);
+  // A Nix branch may change nix/release.json and nothing else; release-please's never changes it.
+  if (kind === "nix" && nix === undefined) {
+    return { releaseOnly: false, reason: `a Nix release branch changes only ${NIX_RELEASE_FILE}` };
+  }
+  if (kind === "release-please" && nix !== undefined) {
+    return { releaseOnly: false, reason: `release-please never changes ${NIX_RELEASE_FILE}` };
+  }
   if (nix !== undefined) {
     if (files.length !== 1 || nix.unsafe !== undefined) {
       return {
@@ -236,10 +257,19 @@ function git(args: readonly string[]): string {
 }
 
 function main(argv: readonly string[]): void {
-  const [base, head] = argv;
+  const [base, head, kindFlag, kindValue] = argv;
   let result: Classification;
   try {
-    if (base === undefined || head === undefined) throw new Error("usage: <base-sha> <head-sha>");
+    if (base === undefined || head === undefined) {
+      throw new Error("usage: <base-sha> <head-sha> [--kind release-please|nix]");
+    }
+    let kind: ReleaseKind = "release-please";
+    if (kindFlag !== undefined) {
+      if (kindFlag !== "--kind" || (kindValue !== "release-please" && kindValue !== "nix")) {
+        throw new Error("--kind must be release-please or nix");
+      }
+      kind = kindValue;
+    }
     const config: unknown = JSON.parse(git(["show", `${base}:.release-please-config.json`]));
     const diff = git([
       "diff",
@@ -250,7 +280,7 @@ function main(argv: readonly string[]): void {
       base,
       head,
     ]);
-    result = classifyDiff(diff, releaseManagedFiles(config));
+    result = classifyDiff(diff, releaseManagedFiles(config), kind);
   } catch (err) {
     result = {
       releaseOnly: false,

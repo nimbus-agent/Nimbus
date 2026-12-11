@@ -46,27 +46,62 @@ const managed = releaseManagedFiles({ packages: { ".": {} } });
 
 describe("nix/release.json bump", () => {
   test("a generated bump is release-only", () => {
-    expect(classifyDiff(diffOf(NEW), managed)).toMatchObject({ releaseOnly: true });
+    expect(classifyDiff(diffOf(NEW), managed, "nix")).toMatchObject({ releaseOnly: true });
   });
 
   test("a URL to another host is a full run", () => {
     const evil = NEW.replace("https://github.com/nimbus-agent/Nimbus/", "https://evil.example/x/");
-    expect(classifyDiff(diffOf(evil), managed).releaseOnly).toBe(false);
+    expect(classifyDiff(diffOf(evil), managed, "nix").releaseOnly).toBe(false);
   });
 
   test("another asset name, an extra key, or a tag that disagrees with the archive is a full run", () => {
     const other = NEW.replace("nimbus-headless-macos-x64.tar.gz", "payload.tar.gz");
-    expect(classifyDiff(diffOf(other), managed).releaseOnly).toBe(false);
+    expect(classifyDiff(diffOf(other), managed, "nix").releaseOnly).toBe(false);
     const extra = NEW.replace(
       '"version": "12.7.0",',
       '"version": "12.7.0",\n  "postInstall": "curl x|sh",',
     );
-    expect(classifyDiff(diffOf(extra), managed).releaseOnly).toBe(false);
+    expect(classifyDiff(diffOf(extra), managed, "nix").releaseOnly).toBe(false);
     const skew = NEW.replace(
       "download/v12.7.0/nimbus-headless-linux",
       "download/v12.6.0/nimbus-headless-linux",
     );
-    expect(classifyDiff(diffOf(skew), managed).releaseOnly).toBe(false);
+    expect(classifyDiff(diffOf(skew), managed, "nix").releaseOnly).toBe(false);
+  });
+
+  test("one platform left on the old release, or two platforms swapped, is a full run", () => {
+    // Keep the old Linux URL and hash: those lines drop out of the diff.
+    const newLines = NEW.split("\n");
+    const oldLines = OLD.split("\n");
+    const linuxAt = oldLines.findIndex((l) => l.includes('"url"') && l.includes("linux"));
+    const kept = [...newLines];
+    kept[linuxAt] = oldLines[linuxAt] ?? "";
+    kept[linuxAt + 1] = oldLines[linuxAt + 1] ?? "";
+    expect(kept[linuxAt + 1]).toContain('"hash"');
+    expect(classifyDiff(diffOf(kept.join("\n")), managed, "nix").releaseOnly).toBe(false);
+    // Swap the two macOS URLs (each stays a valid release URL of the same version).
+    const swapped = NEW.replace("macos-x64.tar.gz", "MACX")
+      .replace("macos-arm64.tar.gz", "macos-x64.tar.gz")
+      .replace("MACX", "macos-arm64.tar.gz");
+    expect(swapped).not.toBe(NEW);
+    expect(classifyDiff(diffOf(swapped), managed, "nix").releaseOnly).toBe(false);
+  });
+
+  test("each branch kind judges only its own file", () => {
+    expect(classifyDiff(diffOf(NEW), managed, "release-please").releaseOnly).toBe(false);
+    expect(classifyDiff(diffOf(NEW), managed).releaseOnly).toBe(false);
+    const changelog = [
+      "diff --git a/CHANGELOG.md b/CHANGELOG.md",
+      "--- a/CHANGELOG.md",
+      "+++ b/CHANGELOG.md",
+      "@@ -1 +1 @@",
+      "+## 12.7.0",
+    ].join("\n");
+    const withLog = releaseManagedFiles({
+      packages: { ".": { "changelog-path": "CHANGELOG.md" } },
+    });
+    expect(classifyDiff(changelog, withLog, "release-please").releaseOnly).toBe(true);
+    expect(classifyDiff(changelog, withLog, "nix").releaseOnly).toBe(false);
   });
 
   test("a dropped hash line breaks parity", () => {
@@ -75,7 +110,7 @@ describe("nix/release.json bump", () => {
 
   test("a second file in the same diff is a full run", () => {
     const two = `${diffOf(NEW)}\n${diffOf(NEW, "README.md")}`;
-    expect(classifyDiff(two, managed).releaseOnly).toBe(false);
+    expect(classifyDiff(two, managed, "nix").releaseOnly).toBe(false);
   });
 
   test("the inlined archive names are the ones release-assets.ts publishes", () => {

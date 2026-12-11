@@ -227,9 +227,14 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
+          # The branch says which judgement applies: a Nix bump branch may change only
+          # nix/release.json, and release-please's may never change it.
+          kind=release-please
+          case "$HEAD_REF" in release-bot/nix-*) kind=nix ;; esac
           git show "${BASE_SHA}:scripts/ci/release-only-diff.ts" > "${RUNNER_TEMP}/release-only-diff.ts"
-          bun "${RUNNER_TEMP}/release-only-diff.ts" "${BASE_SHA}" "${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          bun "${RUNNER_TEMP}/release-only-diff.ts" "${BASE_SHA}" "${HEAD_SHA}" --kind "$kind" >> "$GITHUB_OUTPUT"
 
   # ── PR: fast feedback (three jobs run in parallel) ─────────────────────────
 

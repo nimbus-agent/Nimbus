@@ -3,8 +3,8 @@ name: Nix flake
 # Phase 9 slice 7c-2. Builds the flake on each supported system and runs what it installs: the CLI
 # must print the version nix/release.json names (a Bun binary whose appended program was damaged
 # falls back to bare `bun` and would print Bun's version instead), and the gateway must start and
-# answer. Not a required check: the release bot's nix/release.json PR runs the same checks itself
-# before it opens (publish-package-managers.yml, job `nix`).
+# answer (scripts/ci/check-nix-flake.sh). Not a required check: publish-package-managers.yml's
+# `nix` job runs that same script before it opens the release bot's nix/release.json PR.
 
 on:
   pull_request:
@@ -13,6 +13,8 @@ on:
       - flake.lock
       - nix/**
       - .github/workflows/nix-flake.yml
+      - scripts/ci/install-nix.sh
+      - scripts/ci/check-nix-flake.sh
   workflow_dispatch:
 
 permissions:
@@ -31,10 +33,6 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, macos-15, macos-15-intel]
-    # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
-    # and exhaust (HTTP 403). The job's own read-only token lifts it.
-    env:
-      NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
     steps:
       - name: Harden Runner
         if: runner.os == 'Linux'
@@ -52,7 +50,11 @@ jobs:
         # are allowlisted in this org and no Nix action is on the list.
         run: bash scripts/ci/install-nix.sh
 
+      # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
+      # and exhaust (HTTP 403): the job's read-only token, given only to the steps that run Nix.
       - name: The lock file is committed
+        env:
+          NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
         run: |
           set -euo pipefail
           if [ ! -f flake.lock ]; then
@@ -62,30 +64,7 @@ jobs:
             exit 1
           fi
 
-      - name: Check and build
-        run: |
-          set -euo pipefail
-          nix flake check --no-update-lock-file
-          nix build .#nimbus --no-update-lock-file --print-build-logs
-
-      - name: The CLI is Nimbus, at the version nix/release.json names
-        run: |
-          set -euo pipefail
-          want="$(jq -r .version nix/release.json)"
-          got="$(./result/bin/nimbus --version)"
-          echo "nimbus --version: $got"
-          case "$got" in *"$want"*) ;; *) echo "::error::expected $want, got: $got"; exit 1 ;; esac
-          nix run .#nimbus --no-update-lock-file -- --version | grep -qF "$want"
-
-      - name: The gateway starts and answers
-        run: |
-          set -euo pipefail
-          ./result/bin/nimbus start --no-wizard
-          ok=no
-          for _ in $(seq 1 60); do
-            if ./result/bin/nimbus status >/dev/null 2>&1; then ok=yes; break; fi
-            sleep 2
-          done
-          ./result/bin/nimbus status || true
-          ./result/bin/nimbus stop || true
-          [ "$ok" = yes ] || { echo "::error::the gateway never answered"; exit 1; }
+      - name: Check, build and run the flake
+        env:
+          NIX_GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-nix-flake.sh

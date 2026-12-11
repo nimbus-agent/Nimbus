@@ -306,10 +306,6 @@ jobs:
       (github.event.workflow_run.conclusion == 'success' &&
       startsWith(github.event.workflow_run.head_branch, 'v') &&
       !contains(github.event.workflow_run.head_branch, '-'))
-    # Nix reads github: inputs through the GitHub API, whose unauthenticated limit runners share
-    # and exhaust (HTTP 403). The job's own read-only token lifts it.
-    env:
-      NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
@@ -374,12 +370,9 @@ jobs:
 
       - name: The flake builds and runs with the new release
         if: steps.gen.outputs.changed == 'true'
-        run: |
-          set -euo pipefail
-          nix build .#nimbus --no-update-lock-file --print-build-logs
-          want="$(jq -r .version nix/release.json)"
-          got="$(./result/bin/nimbus --version)"
-          case "$got" in *"$want"*) ;; *) echo "::error::expected $want, got: $got"; exit 1 ;; esac
+        env:
+          NIX_GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-nix-flake.sh
 
       - name: Mint release-bot token (Nimbus only)
         id: app-token
@@ -411,12 +404,12 @@ jobs:
             --branch "$branch" \
             --message "chore(nix): nimbus ${TAG#v}" \
             --add "nix/release.json=nix/release.json"
-          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number // empty')"
+          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url // empty')"
           if [ -z "$pr" ]; then
-            gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+            # gh prints the new PR's URL; a second list call could miss a PR just created.
+            pr="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
               --title "chore(nix): nimbus ${TAG#v}" \
-              --body "The Nix flake now fetches ${TAG}: nix/release.json from the release's GPG-verified SHA256SUMS, built and run by publish-package-managers before this PR opened."
-            pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json number --jq '.[0].number')"
+              --body "The Nix flake now fetches ${TAG}: nix/release.json from the release's GPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh before this PR opened.")"
           fi
           gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash
 

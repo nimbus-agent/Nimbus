@@ -26,7 +26,8 @@ interface Job {
   readonly "timeout-minutes"?: number;
 }
 interface Workflow {
-  readonly jobs: Record<string, Job>;
+  readonly on?: unknown;
+  readonly jobs: Record<string, Job & { readonly env?: unknown }>;
 }
 
 function workflow(name: string): Workflow {
@@ -43,6 +44,7 @@ describe("publish-package-managers.yml nix job", () => {
     const guard = steps.find((s) => s.name === "Only the latest stable release moves the flake");
     expect(guard?.run).toContain("^v[0-9]+\\.[0-9]+\\.[0-9]+$");
     expect(guard?.run).toContain('if [ "$latest" = "$TAG" ]');
+    expect(at("Only the latest stable release")).toBeGreaterThan(-1);
     expect(at("Only the latest stable release")).toBeLessThan(at("Checkout main"));
   });
 
@@ -53,7 +55,11 @@ describe("publish-package-managers.yml nix job", () => {
       "";
     expect(gen.indexOf("verify-sums-gpg.sh out/SHA256SUMS out/SHA256SUMS.asc")).toBeGreaterThan(-1);
     expect(gen.indexOf("verify-sums-gpg.sh")).toBeLessThan(gen.indexOf("nix-release-json.ts"));
-    expect(at("The flake builds and runs")).toBeLessThan(at("Open the signed release-bot PR"));
+    const build = at("The flake builds and runs");
+    expect(build).toBeGreaterThan(-1);
+    expect(steps[build]?.run).toBe("bash scripts/ci/check-nix-flake.sh");
+    expect(build).toBeLessThan(at("Mint release-bot token"));
+    expect(build).toBeLessThan(at("Open the signed release-bot PR"));
   });
 
   test("the bot token reaches only the Nimbus repository", () => {
@@ -67,8 +73,12 @@ describe("publish-package-managers.yml nix job", () => {
     expect(open).toContain('branch="release-bot/nix-${TAG#v}"');
     expect(open).toContain("signed-commit.ts");
     expect(open).toContain("--auto --squash");
+    // The new PR's URL comes from `gh pr create` itself, not a second list call.
+    expect(open).toContain('pr="$(gh pr create');
     const ci = readFileSync(join(REPO_ROOT, ".github", "workflows", "ci.yml"), "utf8");
     expect(ci).toContain("startsWith(github.event.pull_request.head.ref, 'release-bot/nix-')");
+    expect(ci).toContain('case "$HEAD_REF" in release-bot/nix-*) kind=nix ;; esac');
+    expect(ci).toContain('--kind "$kind"');
   });
 
   test("a failing nix job raises the publish alert, and a full success clears it", () => {
@@ -82,14 +92,49 @@ describe("nix-flake.yml", () => {
   const steps = wf.jobs["flake"]?.steps ?? [];
   const all = steps.map((s) => s.run ?? "").join("\n");
 
-  test("requires the committed lock file and the version nix/release.json names", () => {
-    expect(all).toContain("--no-update-lock-file");
-    expect(all).toContain("jq -r .version nix/release.json");
-    expect(all).toContain('case "$got" in *"$want"*)');
+  test("requires the committed lock file, then runs the shared check", () => {
+    expect(all).toContain("if [ ! -f flake.lock ]; then");
+    expect(steps.some((s) => s.run === "bash scripts/ci/check-nix-flake.sh")).toBe(true);
   });
 
-  test("starts the gateway it installed", () => {
-    expect(all).toContain("./result/bin/nimbus start --no-wizard");
+  test("runs on a change to either Nix CI script", () => {
+    const on = wf.on as { pull_request: { paths: string[] } };
+    expect(on.pull_request.paths).toContain("scripts/ci/install-nix.sh");
+    expect(on.pull_request.paths).toContain("scripts/ci/check-nix-flake.sh");
+  });
+});
+
+describe("scripts/ci/check-nix-flake.sh", () => {
+  const script = readFileSync(join(REPO_ROOT, "scripts", "ci", "check-nix-flake.sh"), "utf8");
+  const order = (needles: string[]) => {
+    const at = needles.map((n) => script.indexOf(n));
+    expect(at.every((i) => i > -1)).toBe(true);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
+  };
+
+  test("checks and builds with the committed lock, then the CLI version, then the gateway", () => {
+    order([
+      "nix flake check --no-update-lock-file",
+      "nix build .#nimbus --no-update-lock-file",
+      'want="$(jq -r .version nix/release.json)"',
+      "./result/bin/nimbus --version",
+      "nix run .#nimbus --no-update-lock-file -- --version",
+      '*"$want"*) ;;',
+      "./result/bin/nimbus start --no-wizard",
+      "./result/bin/nimbus status >/dev/null",
+      'if [[ "$ok" != yes ]]; then',
+    ]);
+  });
+
+  test("the token reaches Nix only, never the gateway it starts", () => {
+    order([
+      'export NIX_CONFIG="access-tokens',
+      "unset NIX_GITHUB_TOKEN",
+      "unset NIX_CONFIG",
+      "nimbus start",
+    ]);
+    // No `| grep -q` under pipefail: an early exit would SIGPIPE `nix run`.
+    expect(script).not.toMatch(/\|\s*grep -q/);
   });
 });
 
@@ -102,15 +147,20 @@ describe("Nix is installed by the pinned, checksummed installer", () => {
     }
     const script = readFileSync(join(REPO_ROOT, "scripts", "ci", "install-nix.sh"), "utf8");
     expect(script).toMatch(/INSTALLER_SHA256="[0-9a-f]{64}"/);
-    expect(script.indexOf('if [ "$got" != "$INSTALLER_SHA256" ]')).toBeLessThan(
-      script.indexOf('sh "$work/install"'),
-    );
+    const check = script.indexOf('if [ "$got" != "$INSTALLER_SHA256" ]');
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(script.indexOf('sh "$work/install"'));
   });
 });
 
-test("every Nix job reads GitHub with the job's token, not the shared anonymous limit", () => {
+test("Nix reads GitHub with the job's token, given only to the steps that run Nix", () => {
   for (const name of ["nix-flake.yml", "publish-package-managers.yml"]) {
+    const doc = workflow(name);
+    for (const [jobName, job] of Object.entries(doc.jobs)) {
+      // No job-level env: the token would reach every step, the gateway run included.
+      expect(`${jobName}:${JSON.stringify(job.env ?? null)}`).toBe(`${jobName}:null`);
+    }
     const text = readFileSync(join(REPO_ROOT, ".github", "workflows", name), "utf8");
-    expect(text).toContain('NIX_CONFIG: "access-tokens = github.com=${{ github.token }}"');
+    expect(text).toContain("NIX_GITHUB_TOKEN: ${{ github.token }}");
   }
 });
