@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796995520436,
+  "lastUpdate": 1796996534016,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e6648b4311d6f0e093da379dd0f2009c523786f1",
-          "message": "feat(extensions): publish extensions to a GitHub-hosted registry (Phase 9.5 project 2) (#1745)\n\nPhase 9.5 project 2 (publishing). An author can now publish an extension\nto a GitHub-hosted registry, and the registry repository validates and\nsigns what gets published. PR A, the shared `packages/registry-format`\nworkspace, already shipped as #1701. This PR carries PR B and PR C. No\nmigration, no new invariant, no new egress class.\n\n## PR B — `nimbus extension publish`\n- `nimbus extension publish <dir> --registry-repo <owner/repo> [--clone\n<path>] [--channel stable|beta] [--no-pr]` packs the extension's package\nfile set, validates it, and opens a pull request adding\n`extensions/<id>/<version>/{manifest.json,package.tgz,publish-request.json}`.\nIt needs no gateway, Vault or token: `gh` owns GitHub auth, and without\n`gh` (or with `--no-pr`) it commits locally and prints the exact `git\npush` / `gh pr create` commands.\n- It reads the registry's signed `index.json` from `gh-pages` and\nverifies it against its own root key before trusting it. A registry with\nno `gh-pages` is refused as not initialised, as is a `--clone` whose\n`origin` is not the registry. Every refusal happens before any branch or\nfile is written.\n- One validator, `validatePublish`\n(`packages/registry-format/src/validate-publish.ts`): thirteen checks in\na fixed order, shared by `extension publish`, `registry maintain add`\nand the registry CI. Six new refusal codes:\n`ERR_REGISTRY_PUBLISH_REQUEST_INVALID`,\n`ERR_REGISTRY_NAMESPACE_REQUIRED`, `ERR_REGISTRY_SERVICE_ID_COLLISION`,\n`ERR_REGISTRY_VERSION_EXISTS`, `ERR_REGISTRY_PACKAGE_FILE_SET`,\n`ERR_REGISTRY_CONFIG_INVALID`.\n- Also new: `nimbus scaffold extension <name> [--publisher <id>]`. And\n`nimbus extension sign` now fills a missing `publisher.key`, refusing\n(exit 2) to re-key a manifest whose key differs.\n- **Behaviour change:** `nimbus registry maintain add` now validates\nthrough `validatePublish`. It newly refuses a build-metadata version\ntwin, a service-id collision and an entry outside `dist/`, and it reads\n`<dir>/nimbus-registry.json`.\n\n## PR C — registry CI\n- New node24 action `packages/github-actions/registry-action`:\n- **`check`** runs on pull requests with a read-only token and no\nsecrets, and summarises the PR for the reviewer. It is a reviewer aid,\nnot a boundary, because a PR can edit the workflow that runs it.\n- **`sign`** runs on a push to the default branch, behind the\n`registry-signing` environment's required reviewers, and is the\nboundary. It refuses if the `gh-pages` index doesn't verify, the root\nkey doesn't match, `nimbus-registry.json` loosens the last signed rules,\nor an already-signed version changed. Otherwise it re-validates every\nunsigned version, signs at `sequence + 1` and pushes `gh-pages`.\n- `nimbus registry maintain init <dir> --github [--action-ref <40-hex>]\n[--site <path>] [--default-branch <name>]` writes the whole repository:\ntwo SHA-pinned workflows (the action pinned to the release commit,\nembedded via `packages/cli/src/release-commit.ts`),\n`nimbus-registry.json`, a README and a signed empty `gh-pages` site. It\nthen prints the owner's steps (`docs/registry-hosting.md`).\n- New gate `audit:action-dist` checks the bundled `dist/index.js` header\nhash.\n- **Fixed (user-visible) in the two existing actions:**\n`shared/gha-io.ts` read hyphenated inputs under the wrong env name\n(`INPUT_ROOT_KEY` vs the runner's `INPUT_ROOT-KEY`), so `target-ref`,\n`gateway-url` and `timeout-ms` silently fell back to defaults in\nannotate and preflight-query. Both bundles are rebuilt. The\npreflight-query rebuild also ships an already-merged source change: an\nunknown verdict maps to \"warn\", not \"ok\".\n\n## Bounds, stated\n- A force-push of `gh-pages` lets a later sign publish a different index\nat an already-used `sequence`, and the client accepts an equal sequence.\nThe owner must protect `gh-pages`; client-side refusal is a trust-layer\nfollow-up.\n- The registry repository must be public, because `check` fetches\nwithout credentials.\n- On Windows the CLI sets no ACL on the key file.\n- The GitHub fork fallback in `extension publish` is untested.\n- **Not shipped:** the `nimbus eval` score, forges other than GitHub,\nprivate registries.\n\n## Merge notes\nThe branch was cut on 10-18 and carried cherry-picked copies of PR A's\nfirst nine commits. I merged `main` in rather than rebasing (32 commits\nbehind, 26 files in conflict):\n- **Files where main equals PR A's tip:** re-merged against PR A's own\ncommit as the base. That picks up PR A's last two commits (manifest\nsingle-descriptor read, widened purity rule), which the branch never\nhad.\n- **Gateway registry files:** main's side, which adds the built-in\nofficial registry and connector migration.\n- **`extension.ts`:** both imports kept, plus the `credential` and\n`publish` usage segments.\n- **Docs and lockfile:** CHANGELOG entries re-dated to today,\n`CLAUDE.md`/`GEMINI.md` status merged, `bun.lock` regenerated.\n- The spec and plan were stripped from the branch before this PR.\n\n## Verification\nFull `bun run preflight` locally (Windows):\n- Every static gate and typecheck passes, including `audit:action-dist`\nafter rebuilding `registry-action/dist` under the recorded Bun 1.4.3.\nThat also passes in CI mode, which byte-compares the bundle.\n- **`test:ci`: 30,990 pass, 12 fail.** One failure came from the merge\nand is fixed: `registry-action-sign.test.ts` now passes `builtin: null`.\nMain's built-in official registry joins every bare-id lookup, and with\nevery fetch stubbed to fail it read as unreachable, so the install\nrefused as ambiguous. Main's own tests opt out the same way.\n- **The other 11 are not this branch:**\n- The 6 `migration.e2e` / `readwise-cutover.e2e` failures pass in\nisolation (4/4, 11/11). They are a known cross-file contamination when\nrun beside `cli/src` in one process, already present on main.\n- The 5 PowerShell `install.ps1` / `nimbus-verify-ps1` failures are\nidentical on main's checkout, and this branch doesn't touch those\nscripts.\n- `audit:coverage-scopes` passes (23 scopes). `audit:coverage-floor`\nreports 5 violations, all in files this PR doesn't touch\n(`owner-only-mode.ts`, `socket-listeners.ts`, `sandbox/win32.ts`,\n`stop-and-wait.ts`). They are a Windows measurement; the floor is\nCI-Linux-authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Added commands to scaffold installable extensions and publish them to\nGitHub-hosted registries through pull requests.\n- Added GitHub registry setup and automated review checks and signing\nfor extension submissions.\n- Signing now fills in a missing publisher key and rejects a key that\nconflicts with the signing key.\n\n- **Bug Fixes**\n  - Corrected handling of hyphenated GitHub Action inputs.\n- Improved checks for extension packages, registry submissions, and\npublisher identity.\n\n- **Documentation**\n- Added guidance for creating, signing, publishing, and hosting\nextensions, including current platform and registry limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T13:39:43Z",
-          "tree_id": "e0673a37e0b882aac056abf9b1a3b851c5ee14c5",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e6648b4311d6f0e093da379dd0f2009c523786f1"
-        },
-        "date": 1792763423713,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 284.88415040000035,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.96920675000075,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.08880949999622,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e5fc6df39daac67c478155f18db50a31762c7623",
+          "message": "chore: release main (#2387)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.7.0</summary>\n\n##\n[12.7.0](https://github.com/nimbus-agent/Nimbus/compare/v12.6.0...v12.7.0)\n(2026-12-11)\n\n\n### Features\n\n* **cli:** nimbus update runs the release's verified install script on a\nscript install (Phase 9 slice 7b)\n([#2376](https://github.com/nimbus-agent/Nimbus/issues/2376))\n([cde790a](https://github.com/nimbus-agent/Nimbus/commit/cde790a293bd6539a154bd39d63bc42849ad862f))\n* **release:** a Nix flake for the headless build, moved by a signed\nrelease-bot PR after each release (Phase 9 slice 7c-2)\n([#2378](https://github.com/nimbus-agent/Nimbus/issues/2378))\n([4c22904](https://github.com/nimbus-agent/Nimbus/commit/4c229048a6f8eb1f76d538cf3ae0a7577edd0f4f))\n* **release:** macOS Developer ID signing and notarization, inert until\nthe Apple secrets exist (Phase 9 slice 7a)\n([#2375](https://github.com/nimbus-agent/Nimbus/issues/2375))\n([0e46d0d](https://github.com/nimbus-agent/Nimbus/commit/0e46d0da3f17a2329ea69c8f17527192f8715bf8))\n* **release:** the desktop app in the Homebrew cask and winget,\npublished after each latest release (Phase 9 slice 7c-1)\n([#2379](https://github.com/nimbus-agent/Nimbus/issues/2379))\n([b2bab51](https://github.com/nimbus-agent/Nimbus/commit/b2bab51efd7444f16be54e4b6aa475ef18d465d9))\n\n\n### Bug Fixes\n\n* **ui:** the dashboard reads the gateway's metric names, and a late\nwindow learns the bridge is connected\n([#2384](https://github.com/nimbus-agent/Nimbus/issues/2384))\n([79118ef](https://github.com/nimbus-agent/Nimbus/commit/79118eff9dcee9af22cf79d16492d8198ade15a3))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-11T15:34:45+02:00",
+          "tree_id": "952c1f28b8158cae571469d07eb82e9550ac7d6a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e5fc6df39daac67c478155f18db50a31762c7623"
+        },
+        "date": 1796996529503,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.69189239999886,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 192.21769850000237,
             "unit": "ms"
           }
         ]
