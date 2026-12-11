@@ -177,12 +177,12 @@ export function AuditPanel() {
       if (result.ok) {
         setToast({
           kind: "success",
-          text: `Chain verified — ${result.totalChecked} rows through id ${result.lastVerifiedId}.`,
+          text: `Chain verified — ${result.verifiedRows} rows through id ${result.lastVerifiedId}.`,
         });
       } else {
         setToast({
           kind: "error",
-          text: `Chain BROKEN at id ${result.brokenAtId}: expected ${result.expectedHash.slice(0, 12)}…, got ${result.actualHash.slice(0, 12)}…`,
+          text: `Chain BROKEN at id ${result.firstBreakAtId ?? "unknown"}${result.reason === undefined ? "" : `: ${result.reason}`}`,
         });
       }
     } catch (e) {

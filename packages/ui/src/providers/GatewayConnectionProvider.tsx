@@ -1,6 +1,7 @@
 import { type PropsWithChildren, useEffect, useRef } from "react";
 import { type NavigateFunction, useNavigate } from "react-router";
 import { createIpcClient } from "../ipc/client";
+import { diagConnectorCount, diagItemCount, getMeta } from "../ipc/gateway-replies";
 import type { ConnectionState, DiagSnapshot } from "../ipc/types";
 import { useNimbusStore } from "../store";
 
@@ -18,10 +19,10 @@ function isFreshInstall(snap: DiagSnapshot, meta: string | null): boolean {
   if (meta != null) {
     return false;
   }
-  if (snap.connectorCount !== 0) {
+  if (diagConnectorCount(snap) !== 0) {
     return false;
   }
-  return snap.indexTotalItems === 0;
+  return diagItemCount(snap) === 0;
 }
 
 async function tryFirstConnectOnce(
@@ -35,9 +36,7 @@ async function tryFirstConnectOnce(
     if (args.isCancelled()) {
       return "cancelled";
     }
-    const meta = await args.client.call<string | null>("db.getMeta", {
-      key: "onboarding_completed",
-    });
+    const meta = await getMeta(args.client, "onboarding_completed");
     if (args.isCancelled()) {
       return "cancelled";
     }
