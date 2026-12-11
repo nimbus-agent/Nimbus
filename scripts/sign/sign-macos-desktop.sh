@@ -30,6 +30,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/sign/macos-keychain.sh
 source "$HERE/macos-keychain.sh"
 
+macos_refuse_partial
 if ! macos_signing_ready; then
   echo "signing skipped: APPLE_CERT_P12_BASE64 / APPLE_TEAM_ID not set; the desktop app stays unsigned"
   exit 0

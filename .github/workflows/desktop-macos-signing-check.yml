@@ -140,9 +140,14 @@ jobs:
             fi
             sleep 2
           done
-          "$MACOS/nimbus" doctor 2>&1 || true
+          printf '%s\n' "${doc:-}"
           "$MACOS/nimbus" stop || true
           [ "$ok" = yes ] || { echo "::error::the signed gateway never answered"; exit 1; }
+          # A signed sqlite-vec that fails to load still prints a Vector search line ([fail]).
+          grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$doc" \
+            || { echo "::error::the signed gateway did not load sqlite-vec"; exit 1; }
+          grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$doc" \
+            || { echo "::error::the signed gateway did not use the app's libsqlite3.dylib"; exit 1; }
 
       - name: Build, sign and notarize a headless .pkg from the same binaries
         env:

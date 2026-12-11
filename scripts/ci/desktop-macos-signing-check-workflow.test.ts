@@ -90,6 +90,9 @@ describe("desktop-macos-signing-check.yml", () => {
     expect(all).toContain("spctl -a -vv -t install");
     expect(all).toContain("unset NIMBUS_SQLITE_PATH");
     expect(all).toContain('grep -qF "Vector search:" <<<"$doc"');
+    // A [fail] Vector search line must not pass: require the load and the app's own SQLite.
+    expect(all).toContain('grep -qF "[ok] Vector search: sqlite-vec loaded" <<<"$doc"');
+    expect(all).toContain('grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$doc"');
     // The .pkg's payload is signed before it is packaged, as release.yml does.
     const pkg = step("Build, sign and notarize a headless .pkg from the same binaries").run ?? "";
     expect(pkg.indexOf("sign-macos-bun.sh")).toBeLessThan(

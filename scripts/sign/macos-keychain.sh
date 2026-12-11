@@ -4,6 +4,7 @@
 #
 #   macos_signing_ready      0 when APPLE_CERT_P12_BASE64 and APPLE_TEAM_ID are set (sign), else 1
 #   macos_notary_ready       0 when APPLE_NOTARY_ID and APPLE_NOTARY_PASSWORD are set
+#   macos_refuse_partial     exits 1 when only one of APPLE_CERT_P12_BASE64 / APPLE_TEAM_ID is set
 #   macos_keychain_setup     imports the .p12 into a temp keychain first on the user search list
 #   macos_keychain_cleanup   deletes that keychain and its temp directory (safe to call twice)
 #   macos_notarize <file>    notarytool submit --wait; fails unless the status is Accepted
@@ -16,6 +17,14 @@ SIGNING_KC=""
 
 macos_signing_ready() {
   [[ -n "${APPLE_CERT_P12_BASE64:-}" && -n "${APPLE_TEAM_ID:-}" ]]
+}
+
+# Half a signing identity is a misconfiguration, never "unsigned on purpose": fail, don't skip.
+macos_refuse_partial() {
+  if ! macos_signing_ready && [[ -n "${APPLE_CERT_P12_BASE64:-}${APPLE_TEAM_ID:-}" ]]; then
+    echo "::error::APPLE_CERT_P12_BASE64 and APPLE_TEAM_ID must be set together; only one is" >&2
+    exit 1
+  fi
 }
 
 macos_notary_ready() {

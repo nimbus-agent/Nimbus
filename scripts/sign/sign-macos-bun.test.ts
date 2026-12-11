@@ -78,13 +78,6 @@ describe("sign-macos-bun.sh without the Developer ID secrets", () => {
     expect(calls()).toEqual([]);
   });
 
-  test("a certificate without a team id still signs ad hoc (both are needed)", () => {
-    const bin = file("nimbus");
-    const r = run("sign-macos-bun.sh", [bin, "dev.nimbus.cli"], { APPLE_CERT_P12_BASE64: "eA==" });
-    expect(r.status).toBe(0);
-    expect(calls()).toEqual([`--force -s - --identifier dev.nimbus.cli ${bin}`]);
-  });
-
   test("refuses a missing identifier, a missing file and a bare --dylib", () => {
     expect(run("sign-macos-bun.sh", [file("nimbus")]).status).not.toBe(0);
     expect(run("sign-macos-bun.sh", [join(dir, "absent"), "dev.nimbus.cli"]).status).not.toBe(0);
@@ -156,5 +149,33 @@ describe("the entitlements are the five Bun's codesign guide gives", () => {
       "com.apple.security.cs.disable-executable-page-protection",
       "com.apple.security.cs.disable-library-validation",
     ]);
+  });
+});
+
+describe("a partial Developer ID set fails every macOS signer instead of skipping", () => {
+  for (const extra of [{ APPLE_CERT_P12_BASE64: "cert" }, { APPLE_TEAM_ID: "TEAM" }]) {
+    test(`sign-macos-bun.sh, sign-macos.sh and sign-macos-desktop.sh refuse ${Object.keys(extra)[0]} alone`, () => {
+      const bin = file("nimbus");
+      for (const [script, args] of [
+        ["sign-macos-bun.sh", [bin, "dev.nimbus.cli"]],
+        ["sign-macos.sh", [file("a.pkg")]],
+        ["sign-macos-desktop.sh", ["--bundle", file("b"), "--marker", file("m")]],
+      ] as const) {
+        const r = run(script, [...args], extra);
+        expect(r.status).toBe(1);
+        expect(r.stderr).toContain("must be set together");
+      }
+      expect(calls()).toEqual([]);
+    });
+  }
+
+  test("sign-macos.sh refuses a certificate without the notary secrets, before signing anything", () => {
+    const r = run("sign-macos.sh", [file("c.pkg")], {
+      APPLE_CERT_P12_BASE64: "cert",
+      APPLE_TEAM_ID: "TEAM",
+    });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("refusing to sign without notarizing");
+    expect(calls()).toEqual([]);
   });
 });

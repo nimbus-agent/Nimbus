@@ -141,8 +141,11 @@ the desktop updater key, never repository secrets.
   bound to the binary's designated requirement: ad hoc builds are matched by their exact hash, so
   every update lost them; Developer ID builds are matched by team and identifier, so from the first
   signed release on they survive every update. The Vault recovery (#2349) handles the one-time loss.
-- A partial set fails loudly: a certificate without the notary secrets fails the desktop leg (a
-  signed, un-notarized app would be blocked and published as if it were not), and a notarization
+- No signing secrets at all leaves every macOS artifact unsigned (ad hoc binaries), as before.
+  Any other partial set fails the job instead of shipping something half-signed:
+  `APPLE_CERT_P12_BASE64` without `APPLE_TEAM_ID` (or the reverse) fails every macOS signing step;
+  the certificate without `APPLE_NOTARY_ID` / `APPLE_NOTARY_PASSWORD` fails the desktop leg and the
+  `.pkg` build (a signed, un-notarized app or package is blocked by Gatekeeper); and a notarization
   Apple rejects fails the job with Apple's log.
 
 ### Rotation

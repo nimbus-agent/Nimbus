@@ -31,6 +31,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/sign/macos-keychain.sh
 source "$HERE/macos-keychain.sh"
 
+macos_refuse_partial
 if ! macos_signing_ready; then
   if [[ "$DYLIB" == yes ]]; then
     echo "signing skipped: no Developer ID secrets; $TARGET left as built"
