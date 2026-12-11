@@ -850,14 +850,22 @@ jobs:
           cat SHA256SUMS
           echo "=================="
 
+      # Two signatures over the same file. SHA256SUMS.asc (GPG) is what people and the install
+      # scripts check. SHA256SUMS.sig (Ed25519, the updater key, over this tag and the file) is what
+      # `nimbus update` checks before it runs this release's install script (Phase 9 slice 7b); it
+      # is required, so a release without the key fails here, before anything is published.
       - name: Sign SHA256SUMS
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_SIGNING_SUBKEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
+          TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -e
           bash scripts/sign-linux-gpg.sh dist/stage/SHA256SUMS
+          bun scripts/release/sign-sha256sums.ts --tag "$TAG" dist/stage/SHA256SUMS
+          test -s dist/stage/SHA256SUMS.sig || { echo "::error::SHA256SUMS.sig was not written"; exit 1; }
           ls -la dist/stage/SHA256SUMS*
 
       - name: Create GitHub Release

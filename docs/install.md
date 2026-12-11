@@ -62,12 +62,13 @@ it has checked the release's GPG-signed `SHA256SUMS` and built and run the flake
 | Linux (DEB) | `nimbus-headless_<ver>_amd64.deb` | `sudo apt install ./...deb` |
 
 Native installers and package-manager builds disable the self-updater — the
-installer/package owns updates. The standalone tarball and the raw binaries can check for a new
-version (`nimbus update --check`), but no build can apply one yet: `nimbus update` is refused with
-`ERR_UPDATER_INSTALL_UNSUPPORTED` before anything is downloaded, and prints what to do for that copy.
-For an `install.sh` install, run `nimbus stop` and re-run `install.sh` from the new release; it refuses,
-changing nothing, while a gateway is running from its directory. See [Direct downloads](#direct-downloads)
-for the AppImage and for a copy kept anywhere else.
+installer/package owns updates. An `install.sh` or `install.ps1` install updates with `nimbus update`:
+it verifies the new release's `SHA256SUMS` against its Ed25519 signature (`SHA256SUMS.sig`), checks
+the release's install script against it, stops the gateway, runs the script, and starts the gateway
+again (see [`cli-reference.md`](./cli-reference.md#nimbus-update)). Other direct copies can check
+for a new version (`nimbus update --check`) but are refused an install with
+`ERR_UPDATER_INSTALL_UNSUPPORTED`, and `nimbus update` prints what to do for that copy. See
+[Direct downloads](#direct-downloads) for the AppImage and for a copy kept anywhere else.
 
 The **desktop app** (experimental: unsigned until the last step of Phase 9, so your OS warns before
 the first launch) is published with each release as `nimbus-desktop-windows-x64-setup.exe`,
@@ -280,11 +281,11 @@ Every artifact — the native installers above, the raw `nimbus` / `nimbus-gatew
 binaries, the portable `.tar.gz` (macOS/Linux) and `.zip` (Windows) archives, the
 Linux `.AppImage`, and the `SHA256SUMS` + GPG signature — is published on the
 [releases page](https://github.com/nimbus-agent/Nimbus/releases). The portable
-archives and raw binaries can check for updates (`nimbus update --check`) but cannot apply one: the
-updater refuses with `ERR_UPDATER_INSTALL_UNSUPPORTED` before it downloads anything. To update:
+archives and raw binaries can check for updates (`nimbus update --check`). To update:
 
-- **Installed with `install.sh`:** run `nimbus stop`, then re-run `install.sh` from the new release. It
-  refuses, changing nothing, while a gateway is running from its directory.
+- **Installed with `install.sh` or `install.ps1`:** run `nimbus update`. It verifies and runs the new
+  release's install script for you (a release published before this feature has no `SHA256SUMS.sig`;
+  for one of those, run `nimbus stop` and re-run the script by hand).
 - **An AppImage:** run `nimbus stop`, download the new `.AppImage` and use it in place of the old one.
   An AppImage runs from a copy of its binaries in `~/.cache/nimbus/appimage` (about 225 MB, see
   [`docs/sandbox.md`](./sandbox.md#linux)); delete an old version's directory there when you no longer need it.
