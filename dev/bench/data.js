@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796933081980,
+  "lastUpdate": 1796970182851,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c5cefb840fe42a856b1998c3930c218c4963c782",
-          "message": "fix(cli): vault set reads the value from a hidden prompt or stdin (#1723)\n\n## What changes\n\n`nimbus vault set <key>` failed with `Usage: nimbus vault set <key>\n<value>`, though `docs/README.md` and `docs/cli-reference.md` already\ndocument it as \"prompts for the value; never on the command line\". The\nonly working form put the secret in argv, where it is kept in shell\nhistory and shown in the process list. Follow-up parked in #1713.\n\n- **`nimbus vault set <key>`** now reads the value the way `nimbus\nextension credential set` does:\n  - at a terminal, from a hidden prompt;\n- with stdin piped, from stdin, dropping one trailing newline. A piped\nvalue needs `NIMBUS_SCRIPT_CONSENT_SOURCE` to answer the `vault.set`\napproval, and is refused before stdin is read without it.\n- A blank value or a cancelled prompt stores nothing. A stopped gateway\nis reported before anyone types a secret.\n- **`nimbus vault set <key> <value>` still works, deprecated.** It\nprints a stderr warning that never quotes the value. Removing it is left\nfor a future major release.\n- **One reader.** The prompt/stdin code moves from `extension.ts` to\n`lib/secret-input.ts`, and both commands use it. `extension credential\nset` keeps the same checks, order and messages.\n- **Approval timeout.** `vault set` now uses the interactive IPC bound,\nas `extension credential set` does, so a slow approval no longer times\nout after 30s.\n- **Hints, docs and CI** move to the prompt or stdin form:\n- the gateway's `connector auth` refusal, the HTTP write-surface hint,\nthe re-embed and OpenAI-key messages, and the CLI connector help;\n  - the annotate action (`src` and its rebuilt `dist`) and its README;\n- the OpenAPI spec, `cli-reference.md`, `CONTRIBUTING.md`, and the\nDiscord, IaC and monitoring docs;\n- both legs of `install-smoke.yml`, which now pipe the admin token on\nstdin.\n\n## Verification\n\n- New tests:\n- `vault.test.ts`: the hidden prompt, piped stdin, the consent-source\nrefusal, a stopped gateway before the read, blank or cancelled input,\nand the deprecation warning (which never contains the value);\n  - `secret-input.test.ts`: the line-ending and consent-source rules.\n- `bun test` results, all with 0 failures:\n  - CLI: 4554 pass (before the last test additions);\n  - gateway `src/ipc` and `src/embedding`: 3434 pass;\n  - annotate-action: 26 pass;\n  - gateway OpenAPI tests: 91 pass.\n- `bun run preflight:fast`: passed.\n- An independent review asked for the rebuilt action bundle, the\nremaining doc hints, the extra tests and the timeout. All four are in\nthe second commit.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* `nimbus vault set <key>` now prompts for secret values in the terminal\nor reads them from piped input.\n* Piped input requires configured script consent. Values supplied as\ncommand-line arguments remain supported but are deprecated.\n* **Documentation**\n* Updated setup instructions and CLI guidance to use the key-only\ncommand and explain prompts, piped input, approval, and the deprecation\nwarning.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T06:15:00Z",
-          "tree_id": "d134163197ffe6d1d0525884241084ffa9c793cf",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5cefb840fe42a856b1998c3930c218c4963c782"
-        },
-        "date": 1792736462836,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 181.44838370000016,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 174.17175609999867,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 212.96496844999746,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e9f031d88aa16830465f76acfd99dd77d6f05c05",
+          "message": "docs(desktop): the smoke checklist is ready for the pass, and the macOS CI smoke checks a crash restart (Phase 9 slice 6) (#2374)\n\nPhase 9 slice 6 (the design's step 6: the smoke). Slices 2–5 had already\nadded most of the sections the design asked for (install over headless\nper channel, start-at-login, tray, update, rollback); this slice adds\nwhat was missing, fixes what had gone stale, and gives crash restart a\nCI check.\n\n## What changed\n\n**`docs/release/manual-smoke-desktop.md`**\n- **Runs against published files.** The checklist now runs against the\nfiles a stable release published. Since slice 4b-1, `publish-desktop`\npublishes as soon as every build leg passes, so the old \"the app may be\npublished when the matrix is green\" gate no longer described anything.\nWhat the pass finds is fixed on `main` and checked again on the next\nrelease. Prereleases publish nothing.\n- **Which release.** v12.5.0 was the first to publish desktop files, but\nslice 5 shipped after it, so the full pass needs the next release.\n- **New §1.5g, crash restart.**\n  - One hard-killed gateway restarts (1 s, then 5 s).\n- Three kills within 60 s leave the failed state: \"The gateway stopped\nrepeatedly.\", **Start Gateway**, a red tray icon.\n- The count resets after 60 s of running. The test does this without\n**Start Gateway**, which resets the count by itself.\n  - A hard-killed app leaves its gateway for the next launch to use.\n  - §1.5's three-failure row moved here, so it is checked in one place.\n- **New §4.** `nimbus desktop`, and the S3/S5 bench against the\ninstalled app, run per OS.\n- **Stale rows fixed:**\n  - The tray menu, as `tray.rs` builds it.\n- The pending-approval path: the tray tooltip \"Nimbus (1 pending)\" and\nthe sidebar's HITL page with **Open popup**. There was never a \"Pending\nactions\" tray item.\n  - The release file names in §1.5d/§1.5f.\n  - The slice 5a import picker.\n- The stale-chip and offline rows: `nimbus stop` is now followed by a\nrestart, so those rows use the failed state.\n- Preconditions: the release files and each headless channel, not a\nsource build.\n- **New window rows.** Two rows check that the Quick Query and HITL\nwindows show their page. This is the slice 5c-2 route fix's first\nreal-app check.\n- **Results matrix.**\n- New columns for install over headless, release install and repos,\nupdate and rollback, and CLI and bench.\n  - A Fedora row for the rpm rows.\n  - N/A for cells that do not apply to a platform.\n\n**`scripts/desktop/macos-upgrade-smoke.sh`, step 3**\n- The app is running its own gateway at this point. The step waits for a\nready gateway (`wait_gateway_ready`, a new lib helper: the gateway's own\n`nimbus doctor` report), then 12 s more for the app's bridge. That is\nlonger than its longest reconnect delay, so the kill tests a crash and\nnot a start retry.\n- It then sends SIGKILL to the bundled gateway. Within 120 s it requires\na new bundled gateway that answers `nimbus doctor`, with the app still\nrunning.\n- `desktop-macos-upgrade-smoke.yml` now runs on any `supervisor*.rs`\nchange, so a change to the restart policy runs this step on both Mac\narchitectures.\n- The static tests pin the step's order.\n\n**Docs:** CHANGELOG entry; the roadmap's *Desktop smoke pass* row and\n*Last updated* line. The row stays open until the owner runs the pass.\nCLAUDE.md, architecture, README and cli-reference have nothing to\nchange: no new behaviour, CLI or IPC.\n\n## Who must act\nThe owner, to run the pass on Windows, both macOS architectures, Ubuntu\n24.04 and Fedora, on the first release after v12.5.0.\n\n## Stated bounds\n- CI kills the gateway on macOS only; the Windows and Linux smokes do\nnot launch the app.\n- The pass is manual and has not been run.\n\n## Review\n- Antigravity approved the plan on its third pass (CHANGES REQUIRED\ntwice; every finding addressed) and approved the code with 5 minors, all\nfixed in this commit.\n- `bun run preflight:fast` passes; `bun test\nscripts/desktop/macos-upgrade-smoke*` passes (42 tests).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated the desktop release smoke checklist with platform-specific\ninstallation, update, rollback, and acceptance checks, including\ncoverage for tray actions, windows, and gateway recovery.\n* Clarified the desktop release-gating process and documented the\nremaining manual acceptance steps and testing limitations.\n* Added a changelog entry describing the updated desktop smoke coverage.\n\n* **Tests**\n* Expanded the macOS upgrade smoke test to verify that the app remains\nrunning and its gateway becomes ready again after the gateway is\nforcibly stopped.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T06:10:26Z",
+          "tree_id": "16f7b199e8d71e2c1c3b76bbcea15e7f84b765b6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e9f031d88aa16830465f76acfd99dd77d6f05c05"
+        },
+        "date": 1796970175906,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 259.5848926000028,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 259.83521904999543,
             "unit": "ms"
           }
         ]
