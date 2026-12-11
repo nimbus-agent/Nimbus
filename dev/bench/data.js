@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796993993363,
+  "lastUpdate": 1796995520436,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "469cae88e1c44fc4d2444cef2792ec6747458698",
-          "message": "chore: release main (#1743)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.2.0</summary>\n\n##\n[10.2.0](https://github.com/nimbus-agent/Nimbus/compare/v10.1.2...v10.2.0)\n(2026-10-23)\n\n\n### Features\n\n* **extensions:** extension approve says when the sync it registered\ncame up paused\n([#1742](https://github.com/nimbus-agent/Nimbus/issues/1742))\n([b9ee967](https://github.com/nimbus-agent/Nimbus/commit/b9ee967e34f5e92054dc430a91a620c73c2521c4))\n\n\n### Bug Fixes\n\n* **extensions:** registering an extension's sync pauses it when the\nsandbox cannot confine it\n([#1737](https://github.com/nimbus-agent/Nimbus/issues/1737))\n([196e675](https://github.com/nimbus-agent/Nimbus/commit/196e675827f679edb603c033f25cf1b9adee1288))\n* **health:** an unconfigured connector reads not_configured from its\nfirst run ([#1741](https://github.com/nimbus-agent/Nimbus/issues/1741))\n([0805c0f](https://github.com/nimbus-agent/Nimbus/commit/0805c0f7175fca192231e5ad6b0a23e77cc51675))\n* **index:** rebody forces a full run, and --since survives a run\nalready in flight\n([#1739](https://github.com/nimbus-agent/Nimbus/issues/1739))\n([4fb51b9](https://github.com/nimbus-agent/Nimbus/commit/4fb51b978c29008da68543fcec66e90c610062ea))\n* **sync:** skip an unconfigured connector's sync instead of probing the\nVault for it\n([#1735](https://github.com/nimbus-agent/Nimbus/issues/1735))\n([1aeb34e](https://github.com/nimbus-agent/Nimbus/commit/1aeb34e8ee3adc86c87e37fe2af9c22c0635af5f))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-23T11:38:57Z",
-          "tree_id": "c8274728e7774481203b43ad220b31135fc55472",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/469cae88e1c44fc4d2444cef2792ec6747458698"
-        },
-        "date": 1792756673068,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 197.22463864999824,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 196.0576339999996,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 265.0228788999968,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "cde790a293bd6539a154bd39d63bc42849ad862f",
+          "message": "feat(cli): nimbus update runs the release's verified install script on a script install (Phase 9 slice 7b) (#2376)\n\nPhase 9 slice 7b (owner ruling 2026-12-11: \"Run install script\"). A\nheadless CLI that `install.sh` / `install.ps1` installed now updates\nitself with `nimbus update` by running the release's own install script,\nverified end to end. The gateway still installs nothing:\n`updater.applyUpdate` keeps refusing with\n`ERR_UPDATER_INSTALL_UNSUPPORTED`.\n\n## What `nimbus update` does on a script install\n\nOn a script install (`~/.local/bin`, or\n`%LOCALAPPDATA%\\Programs\\Nimbus\\bin` without the MSI's registry marker),\nin order:\n\n1. Resolve the latest stable tag. Stop if it is not newer.\n2. Prompt, unless `--yes`.\n3. Download `SHA256SUMS`, `SHA256SUMS.sig` and the install script: https\nonly, 1 MiB cap, 30 s timeout each.\n4. Verify `SHA256SUMS.sig`: Ed25519, with the updater key already pinned\nin the gateway, over `nimbus-sha256sums v1\\n<tag>\\n` plus the file.\nBinding the tag stops an older release's checksums from being replayed.\nThen require the script's hash to match exactly one line of the file.\n5. Stop the gateway and wait for it to exit. Only a pid that is the\ngateway counts: a stale `gateway.json` naming a reused pid is ignored,\nand an unreadable image refuses the update.\n6. Run the script with `--checksums-file` / `-ChecksumsFile` pointing at\nthe verified file, so it checks the archive against that same file and\nfetches no second copy.\n7. Start the gateway again with the new binary, if it was running.\n\nA release without `SHA256SUMS.sig` (every release before this one) gets\nthe manual line instead.\n\n## Release, script and doc changes\n\n- **Release:** `scripts/release/sign-sha256sums.ts` writes\n`SHA256SUMS.sig` in `publish-release` under the release environment\n(`UPDATER_SIGNING_KEY`), and `verify-release-assets.ts` now requires it.\n- **install.sh:** new `--checksums-file`. It also replaces every\ninstalled file by copy-and-rename, so a running `nimbus` no longer fails\nwith \"Text file busy\". The new test fails against the old `cp`.\n- **install.ps1:** new `-ChecksumsFile`. It spares the calling\n`nimbus.exe` named in `NIMBUS_INSTALL_PARENT_PID`, and only when that\npid is this install's CLI. Windows PowerShell 5.1 runs with\n`PSModulePath` pinned; the env keys are matched case-insensitively.\n- **Roadmap:** closes the two `invokeInstaller` rows by replacement.\n- **Docs:**\n- Updated: cli-reference, install, README, architecture, roadmap,\nCHANGELOG, verify-release-integrity and the nimbus-commands skill.\n  - No change needed:\n    - SECURITY-INVARIANTS: no invariant changes.\n    - IPC skill: no IPC change.\n\n## Tests\n\n- Unit tests for the signature, the install shape, the downloads and the\nupdate flow.\n- A loopback end-to-end test: real HTTP, real fetch, a real script\nspawned through `runInherited`. A tampered script never runs. Passed on\nWindows (PowerShell 5.1) and Linux (WSL).\n- install.sh `--checksums-file` tests and the running-binary rename\ntest, which is red against the old code. Run on Linux.\n- install.ps1 parent-pid exclusion test.\n- A test that pins the key, the domain string and the MSI constants to\nthe gateway's.\n\nAntigravity approved the plan (after 10 revisions) and the code (3\nfindings, all fixed, then re-approved). `preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T13:17:50Z",
+          "tree_id": "4115d0d4f88f07f01de45dbd7d49f72e27bf0a3d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/cde790a293bd6539a154bd39d63bc42849ad862f"
+        },
+        "date": 1796995516379,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 193.52041395000325,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.08880949999622,
             "unit": "ms"
           }
         ]
