@@ -2,6 +2,19 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.0](https://github.com/nimbus-agent/Nimbus/compare/v12.6.0...v12.7.0) (2026-12-11)
+
+
+### Features
+
+* **release:** macOS Developer ID signing and notarization, inert until the Apple secrets exist (Phase 9 slice 7a) ([#2375](https://github.com/nimbus-agent/Nimbus/issues/2375)) ([0e46d0d](https://github.com/nimbus-agent/Nimbus/commit/0e46d0da3f17a2329ea69c8f17527192f8715bf8))
+* **release:** the desktop app in the Homebrew cask and winget, published after each latest release (Phase 9 slice 7c-1) ([#2379](https://github.com/nimbus-agent/Nimbus/issues/2379)) ([b2bab51](https://github.com/nimbus-agent/Nimbus/commit/b2bab51efd7444f16be54e4b6aa475ef18d465d9))
+
+
+### Bug Fixes
+
+* **ui:** the dashboard reads the gateway's metric names, and a late window learns the bridge is connected ([#2384](https://github.com/nimbus-agent/Nimbus/issues/2384)) ([79118ef](https://github.com/nimbus-agent/Nimbus/commit/79118eff9dcee9af22cf79d16492d8198ade15a3))
+
 ## [12.6.0](https://github.com/nimbus-agent/Nimbus/compare/v12.5.0...v12.6.0) (2026-12-11)
 
 
