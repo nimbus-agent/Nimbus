@@ -91,16 +91,15 @@ test("payoff: upstream sends a preflight to a downstream owner over the wire —
     await aRuntime.pairing.initiatePair("127.0.0.1", bPort, code);
 
     const preflight = (body: Record<string, unknown>) =>
-      sendFederatedOverWire(
-        "127.0.0.1",
-        bPort,
-        askerKp,
-        bIdentity.publicKey,
-        "federation.preflight",
-        body,
-        undefined,
-        { known: 1 },
-      ) as Promise<WirePreflight>;
+      sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: bPort,
+        selfKp: askerKp,
+        peerPubkey: bIdentity.publicKey,
+        method: "federation.preflight",
+        params: body,
+        link: { known: 1 },
+      }) as Promise<WirePreflight>;
 
     // 1. granted + approved → pass; the caller's injected `command` is ignored (only B's runs).
     const ok = await preflight({

@@ -123,21 +123,17 @@ function exchangeV2(
   });
 }
 
-/**
- * The positional arguments of {@link sendFederatedOverWire}: host, port, our keypair, the peer's public key, the
- * method, its params, the exchange timeout (`undefined` for the default) and the link state. A tuple, so every
- * caller (and every `typeof sendFederatedOverWire` test double) keeps its positional call.
- */
-export type SendFederatedArgs = [
-  host: string,
-  port: number,
-  selfKp: BoxKeypair,
-  peerPubkey: Uint8Array,
-  method: string,
-  params: unknown,
-  timeoutMs: number | undefined,
-  link: LanLink,
-];
+/** The arguments of {@link sendFederatedOverWire}; `timeoutMs` defaults to the wire's handshake timeout. */
+export type SendFederatedOverWireOptions = {
+  readonly host: string;
+  readonly port: number;
+  readonly selfKp: BoxKeypair;
+  readonly peerPubkey: Uint8Array;
+  readonly method: string;
+  readonly params: unknown;
+  readonly timeoutMs?: number | undefined;
+  readonly link: LanLink;
+};
 
 /**
  * Send one authenticated federation RPC to a paired peer and return its result. Every call is a
@@ -145,9 +141,9 @@ export type SendFederatedArgs = [
  * secrecy gets no answer to message 1 and the call fails with `NO_REPLY_HINT` or the handshake-timeout
  * text, both of which tell the owner to upgrade it.
  */
-export async function sendFederatedOverWire(...call: SendFederatedArgs): Promise<unknown> {
-  const [host, port, selfKp, peerPubkey, method, params, timeoutArg, link] = call;
-  const timeoutMs = timeoutArg ?? DEFAULT_TIMEOUT_MS;
+export async function sendFederatedOverWire(opts: SendFederatedOverWireOptions): Promise<unknown> {
+  const { host, port, selfKp, peerPubkey, method, params, link } = opts;
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const request = new TextEncoder().encode(JSON.stringify({ id: 1, method, params }));
   const reply = await exchangeV2(host, port, selfKp, peerPubkey, request, timeoutMs, () => {
     if (link.known === 1) link.onNegotiated?.(2);

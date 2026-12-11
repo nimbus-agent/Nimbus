@@ -207,7 +207,7 @@ describe("types narrowing", () => {
       ...baseCtx(db, index),
       index,
       selfIdentity: generateBoxKeypair(),
-      sendOverWire: async (_h, _p, _kp, _pub, method, params) => {
+      sendOverWire: async ({ method, params }) => {
         sent.push({ method, params });
         return { kind: "ok", response: { items: [] } };
       },

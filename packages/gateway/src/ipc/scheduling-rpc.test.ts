@@ -72,7 +72,7 @@ describe("scheduling.ask", () => {
       "scheduling.ask",
       params,
       ctx("cli", {
-        sendOverWire: async (_h, _p, _kp, _pk, method, p, timeout) => {
+        sendOverWire: async ({ method, params: p, timeoutMs: timeout }) => {
           sent.push({ method, params: p, timeout });
           return { kind: "ok", reply: { fromMs: FROM, blockMs: BLOCK_MS, blocks: "0100" } };
         },

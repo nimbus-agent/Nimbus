@@ -97,16 +97,16 @@ async function ask(params: unknown, ctx: SchedulingRpcCtx): Promise<ScheduleAskR
       ...(ctx.now === undefined ? {} : { now: ctx.now }),
       // The peer's owner may take the whole consent timeout (+ the broker's margin) to answer.
       send: (p) =>
-        send(
+        send({
           host,
           port,
-          self,
-          row.peer_pubkey,
-          "federation.freeBusy",
-          p,
-          ctx.consentTimeoutMs + 15_000,
-          lanLinkFor(row, ctx.index),
-        ),
+          selfKp: self,
+          peerPubkey: row.peer_pubkey,
+          method: "federation.freeBusy",
+          params: p,
+          timeoutMs: ctx.consentTimeoutMs + 15_000,
+          link: lanLinkFor(row, ctx.index),
+        }),
     },
     {
       fromMs: rec["fromMs"] as number,

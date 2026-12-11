@@ -86,16 +86,16 @@ describe("FS-A2 - replay", () => {
     stops.push(() => replayer.stop());
     let message = "";
     try {
-      await sendFederatedOverWire(
-        "127.0.0.1",
-        replayer.port,
-        s.initiator,
-        s.responder.publicKey,
-        "federation.ping",
-        { secret: SECRET_REQUEST },
-        1500,
-        { known: 2 },
-      );
+      await sendFederatedOverWire({
+        host: "127.0.0.1",
+        port: replayer.port,
+        selfKp: s.initiator,
+        peerPubkey: s.responder.publicKey,
+        method: "federation.ping",
+        params: { secret: SECRET_REQUEST },
+        timeoutMs: 1500,
+        link: { known: 2 },
+      });
     } catch (e) {
       message = (e as Error).message;
     }
@@ -123,18 +123,18 @@ describe("FS3 - the old wire is gone: a peer from before LAN forward secrecy is 
       stops.push(() => old.stop());
       let message = "";
       try {
-        await sendFederatedOverWire(
-          "127.0.0.1",
-          old.port,
-          a,
-          b.publicKey,
-          "federation.ping",
-          {},
-          1500,
-          {
+        await sendFederatedOverWire({
+          host: "127.0.0.1",
+          port: old.port,
+          selfKp: a,
+          peerPubkey: b.publicKey,
+          method: "federation.ping",
+          params: {},
+          timeoutMs: 1500,
+          link: {
             known,
           },
-        );
+        });
       } catch (e) {
         message = (e as Error).message;
       }
