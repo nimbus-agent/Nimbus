@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797031225591,
+  "lastUpdate": 1797032038307,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "232fa19136d896c6173b85f972fd2f312de8c0e4",
-          "message": "feat(oncall-push): a role pack can turn the pushed brief on, live (#1767)\n\nRole packs, project 3, PR 3 of 3. This closes Project 3.\n\n## What changed\n\n- **`[oncall.push] enabled` is pack-settable and live.** It joins the\npack-settable allowlist as a `reactive` key.\n- The on-call push runtime no longer reads `enabled` from its startup\nconfig. A small synchronous reader (`oncall-push/push-live-enabled.ts`)\nchecks the layered config's version on every read and on a 5 s timer.\n- When the version moves, it re-reads `[oncall.push]` and updates the\npush store before it reports the new value. The runner therefore never\nsees \"enabled\" without an `enabled_at` row, and a re-enable records a\nfresh `enabled_at`.\n- The runner, the `oncall.pushedList` RPC and startup all read through\nthis reader. A run already in progress stops at the next incident when\npush is disabled mid-run.\n  - The timer stops at gateway shutdown (it joins `pushStops`).\n- **Only `enabled` is live.** Every other `[oncall.push]` key is still\nread at startup, and `chatops_namespace` stays off the allowlist.\n- **The owner's own file still wins.** If a config layer can't be read,\na reload is refused and the last value is kept. Otherwise an unreadable\n`nimbus.toml` holding `enabled = false` would let a pack's `enabled =\ntrue` win.\n- If a layer can't be read at startup, the push starts disabled and\nleaves its store row alone. The first good read then reconciles, even if\nthe value didn't change. A brief file lock at startup therefore never\nresets the \"enabled since\" window.\n- **The DevOps pack is now 1.1.0 and sets `[oncall.push] enabled =\ntrue`.** PR 2 shipped 1.0.0 without that line, so an existing DevOps\ninstall shows \"update available\", and re-installing shows a one-line\ndiff.\n- **`nimbus doctor`** prints one `[info]` line per profile naming packs\nwith an update available. It never changes the exit code, and prints\nnothing on a gateway without `pack.list`.\n- **Docs:** `docs/architecture.md`, `docs/cli-reference.md` and a\nCHANGELOG entry. Re-enabling pushes incidents opened no further back\nthan 5 minutes before the re-enable (the existing grace).\n\n## Not breaking\n\nPush stays off by default. Nothing a user wrote stops working.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T22:23:58+03:00",
-          "tree_id": "01263e4a575ed1c2419441258614e6a279d54c14",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/232fa19136d896c6173b85f972fd2f312de8c0e4"
-        },
-        "date": 1792870725426,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 233.07031225000392,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 236.35490829999836,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 195.44192044999872,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d8b7f94fa0b4ff909fa35d5c7f76edc299a8994b",
+          "message": "fix(ui): the desktop's audit CSV export carries each row's id (#2404)\n\n## Why\n\nFound in the v12.7.0 Windows smoke pass. Settings → Audit → Export…\nwrites:\n- JSON with `id, tsIso, service, action, outcome, actor, rowHash`;\n- CSV with only `timestamp, service, actor, action, outcome, rowHash`.\n\nVerify chain reports a break as \"Chain BROKEN at id N\", and the CSV gave\nno way to find row N.\n\n## What\n\n- `rowsToCsv`\n(`packages/ui/src/pages/settings/audit/audit-row-utils.ts`) emits `id`\nas the first column.\n- Tests updated (`audit-row-utils.test.ts`, `AuditPanel.test.tsx`).\n- `docs/CHANGELOG.md` entry. It notes that a consumer reading the CSV by\ncolumn position sees the columns move one place right, while reading by\nheader name is unaffected. The desktop app is labelled experimental and\nnothing in this repo parses this CSV, so this is not a `!`.\n\n## Test plan\n\n- [x] `bunx vitest run test/pages/settings/audit/audit-row-utils.test.ts\ntest/pages/settings/AuditPanel.test.tsx`: 32 pass\n- [x] `bun run preflight:fast`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Desktop audit CSV exports now include each row’s ID as the first\ncolumn, making exported records easier to identify.\n\n* **Documentation**\n* Updated the changelog to note that positional parsers may need to\naccount for the new column; header-based parsing is unaffected.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T23:22:57Z",
+          "tree_id": "901882411b355ed95e97e2e6d133748644a01f51",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d8b7f94fa0b4ff909fa35d5c7f76edc299a8994b"
+        },
+        "date": 1797032031800,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 282.4802244000028,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 283.723126149999,
             "unit": "ms"
           }
         ]
