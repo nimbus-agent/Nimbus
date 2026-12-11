@@ -63,6 +63,28 @@ export const runInherited: RunProgram = (command, args, env) =>
     child.once("exit", (code, signal) => resolveExit(code ?? (signal === null ? 1 : 128)));
   });
 
+/**
+ * Windows environment names are case-insensitive, but a spread of process.env is a plain object:
+ * `SYSTEMROOT` (as MSYS shells spell it) must still be found, and a `PSMODULEPATH` left beside the
+ * pinned `PSModulePath` would sort first in the environment block and win.
+ */
+function envLookup(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+): string | undefined {
+  const lower = name.toLowerCase();
+  for (const [k, v] of Object.entries(env)) if (k.toLowerCase() === lower && v) return v;
+  return undefined;
+}
+
+function withoutKeys(
+  env: Readonly<Record<string, string | undefined>>,
+  names: readonly string[],
+): Record<string, string | undefined> {
+  const drop = new Set(names.map((n) => n.toLowerCase()));
+  return Object.fromEntries(Object.entries(env).filter(([k]) => !drop.has(k.toLowerCase())));
+}
+
 const sleepMs = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 /** The command line that runs the downloaded script. */
@@ -74,7 +96,8 @@ export function scriptCommand(
   env: Readonly<Record<string, string | undefined>>,
 ): { command: string; args: string[]; env: Record<string, string | undefined> } {
   if (shape.platform === "win32") {
-    const systemRoot = env["SystemRoot"] ?? env["windir"] ?? String.raw`C:\Windows`;
+    const systemRoot =
+      envLookup(env, "SystemRoot") ?? envLookup(env, "windir") ?? String.raw`C:\Windows`;
     const psHome = win32.join(systemRoot, "System32", "WindowsPowerShell", "v1.0");
     return {
       command: win32.join(psHome, "powershell.exe"),
@@ -93,7 +116,7 @@ export function scriptCommand(
       ],
       // A pwsh terminal's PSModulePath shadows Windows PowerShell 5.1's own modules.
       env: {
-        ...env,
+        ...withoutKeys(env, ["PSModulePath", "NIMBUS_INSTALL_PARENT_PID"]),
         PSModulePath: win32.join(psHome, "Modules"),
         NIMBUS_INSTALL_PARENT_PID: String(process.pid),
       },

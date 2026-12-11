@@ -213,4 +213,25 @@ describe("scriptCommand", () => {
     );
     expect(cmd.env["NIMBUS_INSTALL_PARENT_PID"]).toBe(String(process.pid));
   });
+
+  test("Windows finds SYSTEMROOT in any case and leaves no second PSModulePath to win", () => {
+    const cmd = scriptCommand(
+      { ...linux, platform: "win32", localAppData: String.raw`C:\Users\u\AppData\Local` },
+      String.raw`C:\t\install.ps1`,
+      "12.7.0",
+      String.raw`C:\t\SHA256SUMS`,
+      {
+        SYSTEMROOT: String.raw`D:\Win`,
+        PSMODULEPATH: String.raw`C:\pwsh\Modules`,
+        nimbus_install_parent_pid: "1",
+      },
+    );
+    expect(cmd.command).toBe(String.raw`D:\Win\System32\WindowsPowerShell\v1.0\powershell.exe`);
+    const keys = Object.keys(cmd.env).map((k) => k.toLowerCase());
+    expect(keys.filter((k) => k === "psmodulepath")).toHaveLength(1);
+    expect(keys.filter((k) => k === "nimbus_install_parent_pid")).toHaveLength(1);
+    expect(cmd.env["PSModulePath"]).toBe(
+      String.raw`D:\Win\System32\WindowsPowerShell\v1.0\Modules`,
+    );
+  });
 });

@@ -39,7 +39,7 @@ export type StopDeps = {
  * `"unknown"` and is never signalled — a wrong "no" leaves a gateway running, a wrong "yes" kills
  * someone else's process.
  */
-type StopTarget =
+export type StopTarget =
   | { readonly kind: "gateway" }
   | { readonly kind: "dead" }
   | { readonly kind: "foreign"; readonly image: string }
@@ -66,6 +66,19 @@ async function identifyStopTarget(pid: number, deps: StopDeps): Promise<StopTarg
   return isNimbusGatewayImage(found.image, deps.platform, override)
     ? { kind: "gateway" }
     : { kind: "foreign", image: found.image };
+}
+
+/**
+ * What the pid in gateway.json is, with the real process lookup: `nimbus update` uses it so a
+ * stale state file whose pid now belongs to another process does not count as a running gateway.
+ */
+export async function identifyRecordedGateway(pid: number): Promise<StopTarget> {
+  return identifyStopTarget(pid, {
+    lookupProcessImage,
+    kill: () => undefined,
+    removeStateFile: async () => undefined,
+    platform: process.platform,
+  });
 }
 
 export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>): Promise<void> {

@@ -7394,7 +7394,7 @@ Check for a Nimbus software update, and install it where the CLI can.
 2. Prompt, unless `--yes`.
 3. Download that release's `SHA256SUMS`, `SHA256SUMS.sig` and `install.sh` / `install.ps1`, each capped at 1 MiB and 30 s.
 4. Verify `SHA256SUMS.sig`: an Ed25519 signature by the updater key over that tag and `SHA256SUMS`, so another release's checksums cannot be replayed. Then require the script to match exactly one `SHA256SUMS` line.
-5. Stop a running gateway and wait up to 20 s for it to exit.
+5. Stop a running gateway and wait up to 20 s for it to exit. Only a pid that is the gateway counts: a stale `gateway.json` whose pid now belongs to another process is ignored, and a pid whose image cannot be read stops the update before anything is stopped.
 6. Run the script with `--from-release <version> --yes --checksums-file <the verified SHA256SUMS>` (Windows: Windows PowerShell 5.1, `-FromRelease … -Yes -ChecksumsFile …`), so it checks the archive against the same verified file and fetches no other copy.
 7. Start the gateway again with the new binary, if it was running.
 
