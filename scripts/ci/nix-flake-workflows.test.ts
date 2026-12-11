@@ -126,6 +126,14 @@ describe("scripts/ci/check-nix-flake.sh", () => {
     ]);
   });
 
+  test("a gateway that never answers fails the check", () => {
+    // `nimbus status` exits 0 with no gateway at all, so only `--json`'s `running` counts, and a
+    // failed `nimbus start` is never swallowed.
+    expect(script).toContain(`jq -e '.running == true'`);
+    expect(script).not.toMatch(/nimbus start[^\n]*\|\|\s*true/);
+    expect(script).not.toMatch(/nimbus status >\/dev\/null/);
+  });
+
   test("the token reaches Nix only, never the gateway it starts", () => {
     order([
       'export NIX_CONFIG="access-tokens',

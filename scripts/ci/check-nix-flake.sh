@@ -28,12 +28,17 @@ for got in "$(./result/bin/nimbus --version)" "$(nix run .#nimbus --no-update-lo
 done
 unset NIX_CONFIG
 
-./result/bin/nimbus start --no-wizard || true
+# `nimbus status` exits 0 with no gateway at all; only `--json`'s `running` says it answered.
 ok=no
-for _ in $(seq 1 60); do
-  if ./result/bin/nimbus status >/dev/null 2>&1; then ok=yes; break; fi
-  sleep 2
-done
+if ./result/bin/nimbus start --no-wizard; then
+  for _ in $(seq 1 60); do
+    if ./result/bin/nimbus status --json 2>/dev/null | jq -e '.running == true' >/dev/null; then
+      ok=yes
+      break
+    fi
+    sleep 2
+  done
+fi
 ./result/bin/nimbus status || true
 ./result/bin/nimbus stop || true
 if [[ "$ok" != yes ]]; then
