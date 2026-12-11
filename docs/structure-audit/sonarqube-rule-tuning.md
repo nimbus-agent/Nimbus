@@ -627,7 +627,7 @@ marker for each on 2026-12-11. Each is a loop that is serial by design; the reas
 | `gateway/src/connectors/flagsmith-sync.ts` `readChanges` | one environment at a time through the shared Flagsmith rate limiter (lands with #2380) |
 
 `connectors/split-sync.ts`'s existing marker sat on the line above the flagged `await`, where Sonar ignores it;
-#2383 moved the statement onto one line so the same marker now applies.
+PR #2383 moved the statement onto one line so the same marker now applies.
 
 If you disable a rule, record:
 
