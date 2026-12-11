@@ -53,7 +53,7 @@ describe("scanHelloLine", () => {
     const r = scanHelloLine(bytes(HELLO('["1"]'), "\n", "{", [0xc3]));
     if (r.kind !== "line") throw new Error("expected line");
     expect(r.rest[r.rest.length - 1]).toBe(0xc3);
-    expect(r.rest.length).toBe(2);
+    expect(r.rest).toHaveLength(2);
   });
 
   test("a trailing CR after the next frame is kept", () => {

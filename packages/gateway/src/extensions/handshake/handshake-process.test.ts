@@ -104,7 +104,7 @@ describe("runHandshakeProcess", () => {
     // every byte (the role calls process.exit right after, which would truncate the rest).
     const out = h.outBytes();
     expect(code).toBe(0);
-    expect(out.length).toBe(2_097_153);
+    expect(out).toHaveLength(2_097_153);
     expect(out.indexOf(0x0a)).toBe(2_097_152);
     expect(out.subarray(0, 2_097_152).every((b) => b === 0x78)).toBe(true);
   }, 15_000);
