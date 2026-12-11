@@ -60,11 +60,8 @@ import {
   upsertNimbusItemIntoItemTable,
 } from "./item-store.ts";
 import { insertLanPeer, type LanPeerInsert } from "./lan-peer-insert.ts";
-import {
-  type MigrationBackupOptions,
-  readIndexedUserVersion,
-  runIndexedSchemaMigrations,
-} from "./migrations/runner.ts";
+import { type MigrationBackupOptions, runIndexedSchemaMigrations } from "./migrations/runner.ts";
+import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 import type { RankedIndexItem } from "./ranked-item.ts";
 import { type IndexSearchQuery, searchFiltersAndParams } from "./search-filters.ts";
 import {
@@ -298,7 +295,7 @@ export interface LanPeerRow {
   proto_version: number;
 }
 
-export const CURRENT_SCHEMA_VERSION = 113;
+export const CURRENT_SCHEMA_VERSION = 115;
 
 // `role_pack_card_dismissed`: the desktop's "Try a role pack" card, set once when an upgraded user
 // dismisses it so it never returns (role packs P5).

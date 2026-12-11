@@ -2,3 +2,6 @@
 # will have compiled files and executables
 /target/
 /gen/schemas
+
+# Staged by `bun run desktop:stage` (scripts/desktop/stage-desktop-sidecars.ts); never committed.
+/binaries/

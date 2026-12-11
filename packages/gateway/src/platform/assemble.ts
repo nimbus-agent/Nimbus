@@ -138,7 +138,6 @@ import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import { unboundSyncCapabilities } from "../sync/sync-capabilities.ts";
 import type { SyncRuntimeContext } from "../sync/types.ts";
 import { AgentLatencyRecorder } from "../telemetry/agent-latency.ts";
-import { startTelemetryFlushScheduler } from "../telemetry/flush-scheduler.ts";
 import { reconcileSavedToolsOrWarn } from "../toolgen/toolgen-boot-reconcile.ts";
 import { ToolgenBroker } from "../toolgen/toolgen-broker.ts";
 import { spawnGeneratedTool } from "../toolgen/toolgen-client.ts";
@@ -189,7 +188,6 @@ import {
 import type { TribalBoot } from "../tribal/tribal-boot.ts";
 import { setApprovalPendingNotifier } from "../util/approval-pending.ts";
 import { OWNER_PROMPT_TIMEOUT_MS } from "../util/owner-prompt-timeout.ts";
-import { createNimbusVault } from "../vault/factory.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { GATEWAY_VERSION } from "../version.ts";
 import {
@@ -202,6 +200,7 @@ import {
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
+import { runSidecarStops, startPolicyGatedBackgroundWork } from "./assemble/boot-tail.ts";
 import {
   bindChatopsLocalConsent,
   bootChatopsAgentInvoker,
@@ -252,11 +251,8 @@ import {
   createRevokeToolCredentials,
 } from "./assemble/toolgen-credential-wiring.ts";
 import { bootTribalKnowledge, tribalKbConfigOf } from "./assemble/tribal-boot.ts";
-import {
-  autoUpdateIpcOpts,
-  maybeStartAutoUpdateRuntime,
-  wireUpdaterIntoIpc,
-} from "./assemble/updater-boot.ts";
+import { autoUpdateIpcOpts, maybeStartAutoUpdateRuntime } from "./assemble/updater-boot.ts";
+import { createBootVault, sweepUnreadableVaultKeysOrWarn } from "./assemble/vault-recovery-boot.ts";
 import { openUrlInDefaultBrowser } from "./browser.ts";
 import { bootPolicyFor } from "./demo-boot.ts";
 import { ensurePlatformDirectories } from "./dirs.ts";
@@ -320,21 +316,22 @@ export async function assemblePlatformServices(
   );
   // A skipped pack is never fatal, but it is reported: here, in `diag.snapshot`, and in `nimbus config explain`.
   for (const line of packSkipLogLines(layeredConfig.snapshot())) syncLogger.error(line);
-  const vault = customVault ?? (await createNimbusVault(paths));
-  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes
-  // the helper via `--check-caps` (creating, then deleting, a throwaway
-  // `nimbus-ext-probe-<pid>-<tick>` AppContainer profile) — BEFORE `reapAppContainersAtBoot` runs
-  // below. So if that probe's own delete ever fails and leaves its profile behind, the reaper that
-  // runs right after on this same boot is what cleans it up, not a later restart.
+  const { vault, vaultLedger } = await createBootVault(paths, customVault, syncLogger);
+  // Ordering is load-bearing on Windows: this constructs the runner, which synchronously probes the
+  // helper via `--check-caps` (creating, then deleting, a throwaway `nimbus-ext-probe-<pid>-<tick>`
+  // AppContainer profile) BEFORE `reapAppContainersAtBoot` below. If that probe's delete fails, the
+  // reaper right after on this same boot cleans the profile up, not a later restart.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
   const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops);
   // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
-  // covering marker `proveWindow` reports `indeterminate` rather than a false zero, so this append
-  // is what makes a clean window provable. Safe here: openGatewaySqlite ran LocalIndex.ensureSchema,
-  // so egress_ledger (V44) exists. Non-fatal on failure (see `appendBootMarkerOrWarn`) — a corrupted
-  // or locked ledger degrades proofs to `indeterminate`, it does not stop the gateway from booting.
+  // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
+  // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
   appendBootMarkerOrWarn(db, THIS_BINARY_COVERAGE, Date.now(), syncLogger);
+  // OAuth migration first (a token it restores is never parked), then macOS Vault recovery, before
+  // the LLM registry and policy anchor reads. A locked keychain still fails the migration fast.
+  await migrateToPerServiceOAuthKeys(vault);
+  await sweepUnreadableVaultKeysOrWarn({ vault, vaultLedger, db, logger: syncLogger, paths });
   // The AppContainer profiles the Windows sandbox creates are per-user registry state. Reap the
   // ones whose extension is gone, or they accumulate across every install/uninstall cycle. Deleting
   // a profile does not remove the ACEs its SID holds, so the reap is followed by a sweep of the
@@ -393,12 +390,11 @@ export async function assemblePlatformServices(
   // A2: resolve the persona ONCE at boot, discarding the result, purely so an unrecognised
   // `[persona]` value is reported. This is the ONLY site that passes a logger.
   //
-  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona
-  // per invocation and both deliberately pass NO logger, because warning on every turn and
-  // every brief would be noise. Without this line the warn-once path in `config/persona.ts`
-  // is never reached in production — the loader would be `OrWarn` in name only, and a user
-  // with `tone = "tree"` would get silent neutral behaviour, which is the exact failure the
-  // design review raised (Q2).
+  // Why it has to exist: `run-ask.ts` and `agent-synthesis-runner.ts` both resolve the persona per
+  // invocation and deliberately pass NO logger (warning on every turn and brief would be noise).
+  // Without this line the warn-once path in `config/persona.ts` is never reached in production: the
+  // loader would be `OrWarn` in name only, and `tone = "tree"` would get silent neutral behaviour,
+  // the exact failure the design review raised (Q2).
   resolvePersona(paths.configDir, syncLogger);
   const sessionToml = loadNimbusSessionFromConfigDir(paths.configDir);
   // `[llm] max_agent_depth` / `max_tool_calls_per_session` are LIVE from here on: resolved
@@ -427,8 +423,6 @@ export async function assemblePlatformServices(
     sidecarStops,
   );
   await ensureGithubCircleCiSchedulerCompanions(localIndex, vault);
-
-  await migrateToPerServiceOAuthKeys(vault);
 
   await resumePendingRemovals(vault, localIndex);
 
@@ -568,6 +562,7 @@ export async function assemblePlatformServices(
   const syncContext: SyncRuntimeContext = {
     ...unboundSyncCapabilities(),
     vault,
+    vaultLedger,
     db,
     logger: syncLogger,
     rateLimiter,
@@ -858,6 +853,7 @@ export async function assemblePlatformServices(
     enforcedPolicy: () => policyGate.enforced(),
     listenPath: paths.socketPath,
     vault,
+    vaultLedger,
     version: GATEWAY_VERSION,
     localIndex,
     dbPath,
@@ -1869,23 +1865,17 @@ export async function assemblePlatformServices(
 
   bindChatopsLocalConsent(ipc, chatopsBoot, syncLogger);
 
-  if (bootPolicy.updaterStartupCheck) {
-    wireUpdaterIntoIpc(paths.configDir, ipc, syncLogger, db);
-  }
-
   const gatewayAssemblyMs = Math.max(0, Math.round(performance.now() - assemblyStartedMs));
-  if (bootPolicy.telemetryFlush) {
-    const telemetryStop = startTelemetryFlushScheduler({
-      dataDir: paths.dataDir,
-      configDir: paths.configDir,
-      getDatabase: () => db,
-      gatewayVersion: GATEWAY_VERSION,
-      logger: syncLogger,
-      coldStartMs: gatewayAssemblyMs,
-      agentLatencyRecorder,
-    });
-    sidecarStops.push(telemetryStop.stop);
-  }
+  startPolicyGatedBackgroundWork({
+    bootPolicy,
+    paths,
+    ipc,
+    db,
+    syncLogger,
+    sidecarStops,
+    agentLatencyRecorder,
+    gatewayAssemblyMs,
+  });
 
   const services: PlatformServices = {
     vault,
@@ -1922,15 +1912,7 @@ export async function assemblePlatformServices(
     // `user_mcp_model_access` lock-off) on the next turn, not the next restart.
     enforcedPolicy: () => policyGate.enforced(),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
-    disposeSidecars(): void {
-      for (const s of sidecarStops) {
-        try {
-          s();
-        } catch {
-          /* ignore */
-        }
-      }
-    },
+    disposeSidecars: () => runSidecarStops(sidecarStops),
   };
   // The members only some installs have — OMITTED when absent, never set to `undefined`
   // (`exactOptionalPropertyTypes`).

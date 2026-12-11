@@ -3,7 +3,88 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { extractLatestMessage, GatewayLogTailer, truncatePreview } from "./gateway-log-tail.ts";
+import {
+  extractLatestMessage,
+  findRefusalMessage,
+  GatewayLogTailer,
+  truncatePreview,
+} from "./gateway-log-tail.ts";
+
+const REFUSAL =
+  "ERR_INDEX_SCHEMA_NEWER: the Nimbus index uses schema V9999, but this Nimbus supports up to V115. It was written by a newer Nimbus; install that version or newer. The index was not changed.";
+
+describe("findRefusalMessage", () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "nimbus-refusal-"));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("finds the refusal followed by later lines", () => {
+    const p = join(dir, "g.log");
+    writeFileSync(
+      p,
+      [
+        `{"level":30,"msg":"booting"}`,
+        `[2026-12-07T10:00:00.000Z] [gateway] fatal: IndexSchemaNewerError: ${REFUSAL}`,
+        `    at refuseNewerIndexSchema (schema-refusal.ts:30:11)`,
+        `{"level":30,"msg":"exit","code":1}`,
+        "",
+      ].join("\n"),
+    );
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
+  });
+
+  test("ignores the code property line of a console.error dump", () => {
+    const p = join(dir, "g.log");
+    writeFileSync(
+      p,
+      [
+        `[gateway] fatal: IndexSchemaNewerError: ${REFUSAL}`,
+        `      at refuseNewerIndexSchema (schema-refusal.ts:30:11)`,
+        `  code: "ERR_INDEX_SCHEMA_NEWER",`,
+        `}`,
+        "",
+      ].join("\n"),
+    );
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
+  });
+
+  test("ignores a refusal before the offset", () => {
+    const p = join(dir, "g.log");
+    const old = `[gateway] fatal: ${REFUSAL}\n`;
+    writeFileSync(p, `${old}[gateway] ready\n`);
+    expect(findRefusalMessage(p, Buffer.byteLength(old))).toBeNull();
+  });
+
+  test("null when absent", () => {
+    const p = join(dir, "g.log");
+    writeFileSync(p, "[gateway] ready\n");
+    expect(findRefusalMessage(p, 0)).toBeNull();
+  });
+
+  test("null when the file is missing", () => {
+    expect(findRefusalMessage(join(dir, "missing.log"), 0)).toBeNull();
+  });
+
+  test("returns the last of two refusals", () => {
+    const p = join(dir, "g.log");
+    const older = REFUSAL.replace("V9999", "V9998");
+    writeFileSync(p, `[gateway] fatal: ${older}\n[gateway] fatal: ${REFUSAL}\n`);
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
+  });
+
+  test("finds the refusal inside a pino JSON line", () => {
+    const p = join(dir, "g.log");
+    writeFileSync(
+      p,
+      `${JSON.stringify({ level: 60, time: 1, msg: `fatal ${REFUSAL} exiting` })}\n`,
+    );
+    expect(findRefusalMessage(p, 0)).toBe(REFUSAL);
+  });
+});
 
 describe("extractLatestMessage", () => {
   test("returns the `msg` field of a pino JSON line", () => {

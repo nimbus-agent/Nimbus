@@ -1,4 +1,5 @@
 import type { FeatureFlagBinding } from "../metrics/dora-config.ts";
+import { dropTrailingSlashes } from "../string/strip-trailing-slashes.ts";
 import {
   syncPassCursorHttpEmpty,
   syncPassCursorParseEmpty,
@@ -84,7 +85,7 @@ export function unleashSyncRoot(raw: string): string | null {
   if (u.protocol !== "https:" && !loopbackHttp) return null;
   if (u.username !== "" || u.password !== "") return null;
   if (u.search !== "" || u.hash !== "" || raw.includes("?") || raw.includes("#")) return null;
-  const path = u.pathname.replace(/\/+$/, "").replace(/\/api$/, "");
+  const path = dropTrailingSlashes(u.pathname).replace(/\/api$/, "");
   return `${u.origin}${path}`;
 }
 

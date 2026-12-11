@@ -43,9 +43,9 @@ describe("I57 (b) - an undo of a conditionally reversible row is judged on a fre
     // The veto is checked before the outcome is read, and refuses rather than reporting a denial.
     const veto = undo.indexOf("if (vetoed !== undefined)");
     expect(veto).toBeGreaterThan(-1);
-    expect(veto).toBeLessThan(undo.indexOf('if (result.status === "ok")'));
-    expect(undo.slice(veto, undo.indexOf('if (result.status === "ok")'))).toContain(
-      "throw refusal(vetoed)",
+    expect(veto).toBeLessThan(undo.indexOf("return settleUndo("));
+    expect(undo.slice(veto, undo.indexOf("return settleUndo("))).toContain(
+      "throw undoRefusal(vetoed)",
     );
   });
 

@@ -70,5 +70,6 @@ export function unpricedText(
     .map((u) => `${QUANTITY.format(u.quantity)} ${escapeText(u.unit)}`)
     .join(", ");
   const hint = rateHintOf(source);
-  return `${amounts} unpriced${hint === undefined ? "" : ` (set a rate: ${escapeText(hint)})`}`;
+  const suffix = hint === undefined ? "" : ` (set a rate: ${escapeText(hint)})`;
+  return `${amounts} unpriced${suffix}`;
 }

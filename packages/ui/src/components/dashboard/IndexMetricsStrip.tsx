@@ -12,12 +12,17 @@ function Tile({ label, value }: { readonly label: string; readonly value: string
   );
 }
 
+/** A field the gateway did not send shows a dash, never an error that takes the page down. */
+function show(v: unknown, format: (n: number) => string): string {
+  return typeof v === "number" && Number.isFinite(v) ? format(v) : "—";
+}
+
 export function IndexMetricsStrip(): ReactNode {
-  const { data } = useIpcQuery<IndexMetrics>("index.metrics", 30_000);
-  const items = data ? formatCount(data.itemsTotal) : "—";
-  const cov = data ? formatPercent(data.embeddingCoveragePct) : "—";
-  const p95 = data ? formatMs(data.queryP95Ms) : "—";
-  const size = data ? formatBytes(data.indexSizeBytes) : "—";
+  const { data } = useIpcQuery<Partial<IndexMetrics>>("index.metrics", 30_000);
+  const items = show(data?.totalItems, formatCount);
+  const cov = show(data?.embeddingCoveragePercent, formatPercent);
+  const p95 = show(data?.queryLatencyP95Ms, formatMs);
+  const size = show(data?.indexSizeBytes, formatBytes);
   return (
     <section className="grid grid-cols-4 gap-4" aria-label="Index metrics">
       <Tile label="items" value={items} />

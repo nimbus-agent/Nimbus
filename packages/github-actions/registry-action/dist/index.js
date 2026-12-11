@@ -1,4 +1,4 @@
-// nimbus-action-dist bun=1.4.5 inputHash=sha256:70e45f1ec20c7f3fffb4ac675377858dbc0ab200d66fe80ac659887579673689
+// nimbus-action-dist bun=1.4.3 inputHash=sha256:df9c5c29dc2fccb3bb90efda5c93267d64a4412194604d2561667067d5a66aeb
 import { createRequire } from "node:module";
 var __create = Object.create;
 var __getProtoOf = Object.getPrototypeOf;
@@ -4658,6 +4658,26 @@ function codeUnitCompare(a, b) {
   }
   return 0;
 }
+// ../../registry-format/src/contract-versions.ts
+var CONTRACT_VERSION_RE = /^[1-9]\d*$/;
+function parseContractVersions(value) {
+  if (value === undefined)
+    return;
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error("extension manifest contractVersions must be a non-empty array of strings");
+  }
+  const seen = new Set;
+  for (const entry of value) {
+    if (typeof entry !== "string" || !CONTRACT_VERSION_RE.test(entry)) {
+      throw new Error("extension manifest contractVersions entries must be canonical positive integers (no leading zero)");
+    }
+    if (seen.has(entry)) {
+      throw new Error(`extension manifest contractVersions has duplicate entry: ${entry}`);
+    }
+    seen.add(entry);
+  }
+  return [...seen];
+}
 // ../../registry-format/src/eval-role-envelope.ts
 function isObject2(v) {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -4956,7 +4976,7 @@ import { createHash } from "node:crypto";
 function publisherKeyFingerprint(base64Key) {
   return createHash("sha256").update(Buffer.from(base64Key, "base64")).digest("hex").slice(0, 32);
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/agents/guard-factory.js
 function createBriefGuard(kind, extra, opts) {
   const requireQuery = opts?.requireQuery ?? false;
   return (x) => {
@@ -4974,7 +4994,7 @@ function createBriefGuard(kind, extra, opts) {
   };
 }
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/agents/brief-guards.js
 var STRICT = { requireQuery: true };
 var isExpertBrief = createBriefGuard("expert", (b) => Array.isArray(b["ranked"]), STRICT);
 var isImpactBrief = createBriefGuard("impact", (b) => Array.isArray(b["affected"]), STRICT);
@@ -4988,10 +5008,10 @@ var isWhyBrief = createBriefGuard("why", (b) => Array.isArray(b["findings"]), ST
 var isGlossaryBrief = createBriefGuard("glossary", (b) => Array.isArray(b["entries"]) && Array.isArray(b["suggestions"]), STRICT);
 var isDecisionsBrief = createBriefGuard("decisions", (b) => Array.isArray(b["entries"]), STRICT);
 var isOwnershipBrief = createBriefGuard("ownership", (b) => typeof b["coverage"] === "object" && b["coverage"] !== null, STRICT);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/contract-version.js
 var CONTRACT_VERSION_PATTERN = /^[1-9][0-9]*$/;
 
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/contract-tests.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/contract-tests.js
 var PERMS = new Set(["read", "write", "delete"]);
 var HITL = new Set(["write", "delete"]);
 var ALL_BLANK = /^[\p{White_Space}\uFEFF]*$/u;
@@ -5202,7 +5222,7 @@ var ROW_DATA_TOOL_SEGMENTS = new Set([
   "export",
   "download"
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/crypto/canonical-json.js
 class NonIntegerNumberInManifest extends Error {
   name = "NonIntegerNumberInManifest";
 }
@@ -5253,7 +5273,7 @@ function canonicalizeManifest(manifest) {
   delete clone["signature"];
   return new TextEncoder().encode(canonicalize(clone));
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/crypto/verify-signature.js
 class PublisherKeyMismatch extends Error {
   name = "PublisherKeyMismatch";
 }
@@ -5298,7 +5318,7 @@ async function verifyManifestSignature(manifest, resolvedPubkey) {
   if (!ok)
     throw new SignatureInvalid;
 }
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/internal/whitespace.js
 var NORMATIVE_WHITESPACE = new Set([
   9,
   10,
@@ -5326,7 +5346,7 @@ var NORMATIVE_WHITESPACE = new Set([
   12288,
   65279
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/distribution-channel.js
 var KNOWN_CHANNELS = new Set([
   "homebrew",
   "scoop",
@@ -5334,9 +5354,11 @@ var KNOWN_CHANNELS = new Set([
   "apt",
   "yum",
   "msi",
-  "pkg"
+  "pkg",
+  "desktop"
 ]);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
+var BOM = String.fromCharCode(65279);
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/item-types.js
 var KNOWN_ITEM_TYPES = [
   "account",
   "api_endpoint",
@@ -5408,9 +5430,9 @@ var KNOWN_ITEM_TYPES = [
   "worker"
 ];
 var KNOWN = new Set(KNOWN_ITEM_TYPES);
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/ipc/ndjson-line-reader.js
 var IPC_MAX_LINE_BYTES = 1024 * 1024;
-// ../../../node_modules/.bun/@nimbus-dev+sdk@2.3.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
+// ../../../node_modules/.bun/@nimbus-dev+sdk@3.0.0/node_modules/@nimbus-dev/sdk/dist/testing/sandbox-protocol.js
 var NETWORK_BLOCKED_CODES = new Set([
   "ECONNREFUSED",
   "EPERM",
@@ -5443,6 +5465,62 @@ function decodeJsonFile(bytes, name, maxBytes, invalid) {
 
 // ../../registry-format/src/manifest.ts
 var import_semver = __toESM(require_semver2(), 1);
+
+// ../../registry-format/src/manifest-credentials.ts
+var SYNC_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
+var CREDENTIAL_ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
+var RESERVED_ENV_PREFIXES = ["NIMBUS_", "BUN_", "NODE_", "LD_", "DYLD_"];
+var RESERVED_ENV_NAMES = new Set([
+  "PATH",
+  "HOME",
+  "USERPROFILE",
+  "TEMP",
+  "TMP",
+  "TMPDIR",
+  "SYSTEMROOT",
+  "COMSPEC",
+  "PATHEXT"
+]);
+function asPlainObject(value, what) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error(`extension manifest ${what} must be an object`);
+  }
+  return value;
+}
+function rejectUnknownKeys(o, allowed, what) {
+  for (const k of Object.keys(o)) {
+    if (!allowed.includes(k)) {
+      throw new Error(`extension manifest ${what} has unknown key: ${k}`);
+    }
+  }
+}
+function isReservedEnv(env) {
+  return RESERVED_ENV_NAMES.has(env) || isExtensionBaselineEnvKey(env) || RESERVED_ENV_PREFIXES.some((p) => env.startsWith(p));
+}
+function parseCredentials(value) {
+  if (value === undefined)
+    return;
+  const o = asPlainObject(value, "credentials");
+  const out = {};
+  const seenEnv = new Set;
+  for (const [name, entry] of Object.entries(o)) {
+    if (!SYNC_NAME_RE.test(name)) {
+      throw new Error(`extension manifest credentials name must match [a-z][a-z0-9_]{0,31}: ${name}`);
+    }
+    const e = asPlainObject(entry, `credentials.${name}`);
+    rejectUnknownKeys(e, ["env"], `credentials.${name}`);
+    const env = e["env"];
+    if (typeof env !== "string" || !CREDENTIAL_ENV_RE.test(env) || isReservedEnv(env)) {
+      throw new Error(`extension manifest credentials.${name}.env must match [A-Z][A-Z0-9_]{0,63} and not be a reserved variable`);
+    }
+    if (seenEnv.has(env)) {
+      throw new Error(`extension manifest credentials has duplicate env var: ${env}`);
+    }
+    seenEnv.add(env);
+    out[name] = { env };
+  }
+  return out;
+}
 
 // ../../registry-format/src/permissions-validator.ts
 var HOSTNAME_RE = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/;
@@ -5664,34 +5742,7 @@ function parseDependsOn(value) {
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
-var SYNC_NAME_RE = /^[a-z][a-z0-9_]{0,31}$/;
-var CREDENTIAL_ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/;
-var RESERVED_ENV_PREFIXES = ["NIMBUS_", "BUN_", "NODE_", "LD_", "DYLD_"];
-var RESERVED_ENV_NAMES = new Set([
-  "PATH",
-  "HOME",
-  "USERPROFILE",
-  "TEMP",
-  "TMP",
-  "TMPDIR",
-  "SYSTEMROOT",
-  "COMSPEC",
-  "PATHEXT"
-]);
 var MIN_SYNC_INTERVAL_SECONDS = 60;
-function asPlainObject(value, what) {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`extension manifest ${what} must be an object`);
-  }
-  return value;
-}
-function rejectUnknownKeys(o, allowed, what) {
-  for (const k of Object.keys(o)) {
-    if (!allowed.includes(k)) {
-      throw new Error(`extension manifest ${what} has unknown key: ${k}`);
-    }
-  }
-}
 function parseSync(value) {
   if (value === undefined)
     return;
@@ -5709,33 +5760,6 @@ function parseSync(value) {
     throw new Error("extension manifest sync.itemTypes must be a non-empty array of [a-z][a-z0-9_]{0,31} names");
   }
   return { contract: "1", intervalSeconds: interval, itemTypes: [...types] };
-}
-function isReservedEnv(env) {
-  return RESERVED_ENV_NAMES.has(env) || isExtensionBaselineEnvKey(env) || RESERVED_ENV_PREFIXES.some((p) => env.startsWith(p));
-}
-function parseCredentials(value) {
-  if (value === undefined)
-    return;
-  const o = asPlainObject(value, "credentials");
-  const out = {};
-  const seenEnv = new Set;
-  for (const [name, entry] of Object.entries(o)) {
-    if (!SYNC_NAME_RE.test(name)) {
-      throw new Error(`extension manifest credentials name must match [a-z][a-z0-9_]{0,31}: ${name}`);
-    }
-    const e = asPlainObject(entry, `credentials.${name}`);
-    rejectUnknownKeys(e, ["env"], `credentials.${name}`);
-    const env = e["env"];
-    if (typeof env !== "string" || !CREDENTIAL_ENV_RE.test(env) || isReservedEnv(env)) {
-      throw new Error(`extension manifest credentials.${name}.env must match [A-Z][A-Z0-9_]{0,63} and not be a reserved variable`);
-    }
-    if (seenEnv.has(env)) {
-      throw new Error(`extension manifest credentials has duplicate env var: ${env}`);
-    }
-    seenEnv.add(env);
-    out[name] = { env };
-  }
-  return out;
 }
 function parseKind(value) {
   if (value === undefined)
@@ -5783,7 +5807,7 @@ function assertStarterPackShape(o, blocks) {
   if (grantsAnyPermission(o["permissions"])) {
     throw new Error("extension manifest: a starter pack must not declare permissions");
   }
-  for (const key of ["sync", "credentials"]) {
+  for (const key of ["sync", "credentials", "contractVersions"]) {
     if (o[key] !== undefined) {
       throw new Error(`extension manifest: a starter pack must not declare ${key}`);
     }
@@ -5820,12 +5844,14 @@ function parseOptionalBlocks(o) {
   const sync = parseSync(o["sync"]);
   const credentials = parseCredentials(o["credentials"]);
   const requires = parseRequires(o["requires"]);
+  const contractVersions = parseContractVersions(o["contractVersions"]);
   return {
     ...changelog === undefined ? {} : { changelog },
     ...dependsOn === undefined ? {} : { dependsOn },
     ...sync === undefined ? {} : { sync },
     ...credentials === undefined ? {} : { credentials },
-    ...requires === undefined ? {} : { requires }
+    ...requires === undefined ? {} : { requires },
+    ...contractVersions === undefined ? {} : { contractVersions }
   };
 }
 function parseExtensionManifestForRegistry(text) {

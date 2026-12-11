@@ -142,8 +142,13 @@ export function decisionRowId(sourceItemId: string, normalizedSentence: string):
   return digest.slice(0, 32);
 }
 
-/** A trailing `...` / `…` (a connector's display truncation), with the whitespace before it. */
-const ELLIPSIS_TAIL = /\s*(?:\.{3}|…)\s*$/u;
+/** `title` without a trailing `...` / `…` (a connector's display truncation) and the whitespace around it. */
+function stripEllipsisTail(title: string): string {
+  const end = title.trimEnd();
+  if (end.endsWith("...")) return end.slice(0, -3).trimEnd();
+  if (end.endsWith("…")) return end.slice(0, -1).trimEnd();
+  return title;
+}
 
 function squash(s: string): string {
   return s.replace(/\s+/g, " ").trim();
@@ -160,7 +165,7 @@ function squash(s: string): string {
 export function mineableText(title: string, body: string | null): string {
   const b = body?.trim() ?? "";
   if (b === "") return `${title}. `.trim();
-  const t = squash(title.replace(ELLIPSIS_TAIL, ""));
+  const t = squash(stripEllipsisTail(title));
   if (t !== "" && squash(b).startsWith(t)) return b;
   return `${title}. ${b}`.trim();
 }

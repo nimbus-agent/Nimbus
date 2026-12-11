@@ -62,7 +62,7 @@ export function buildRepoFileSyncCapabilities(
         if (at !== null && nowMs - at < REPO_FILE_REFRESH_MS) continue;
         due.push({ id: urn.slice(prefix.length), at: at ?? Number.NEGATIVE_INFINITY });
       }
-      return due.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((d) => d.id);
+      return due.toSorted((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)).map((d) => d.id);
     },
     recordOwnRepoFiles: (repoUrn, rows) => {
       allowed("recordOwnRepoFiles");

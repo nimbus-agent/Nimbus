@@ -1,0 +1,1 @@
+It is **experimental**. The macOS app is signed and notarized by Apple and opens without a warning. The Windows installer is not yet signed by Microsoft, so SmartScreen warns before the first launch: <https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental>.

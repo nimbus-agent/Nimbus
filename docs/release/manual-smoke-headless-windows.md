@@ -4,7 +4,7 @@ Companion to [`manual-smoke-headless.md`](./manual-smoke-headless.md). The check
 
 Assumes the four connectors `google_drive`, `google_gmail`, `google_photos`, and `github` are authenticated. HITL triggers in §1.3 and §2.8 use Gmail and GitHub. On a different connector mix, swap to whatever HITL-gated write tool you have available — the gating behavior is connector-agnostic.
 
-The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gate the future `desktop-v0.1.0` tag, not the headless tags.
+The Tauri desktop sections (1, 2, 3 of the original checklist) moved to [`manual-smoke-desktop.md`](./manual-smoke-desktop.md) and gate the desktop app's publish for a release, not its headless binaries.
 
 ---
 

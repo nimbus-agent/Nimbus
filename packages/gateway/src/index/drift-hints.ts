@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import { readIndexedUserVersion } from "./migrations/runner.ts";
+import { readIndexedUserVersion } from "./migrations/schema-refusal.ts";
 
 type IacHeartbeatRow = { metadata: string; modified_at: number | null };
 

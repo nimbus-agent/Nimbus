@@ -13,8 +13,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { buildSandboxDiagPayload } from "../../ipc/diagnostics-rpc.ts";
 import { canonicalPath } from "./canonical-path.ts";
-import type { SandboxPolicy } from "./sandbox-policy.ts";
-import { capabilitiesForPolicy, createWin32SandboxRunner, profileNameFor } from "./win32.ts";
+import { type SandboxPolicy, sandboxWrapperOnlyEnv } from "./sandbox-policy.ts";
+import {
+  capabilitiesForPolicy,
+  createWin32SandboxRunner,
+  helperPath,
+  profileNameFor,
+} from "./win32.ts";
 
 // NO `describe.skipIf(process.platform !== "win32")` here — deliberately.
 // `win32.ts` calls only cross-platform Node APIs (`existsSync`, `spawnSync`) to probe for the
@@ -323,4 +328,38 @@ describe("createWin32SandboxRunner — helper probe outcomes", () => {
       ]);
     },
   );
+});
+
+describe("helperPath", () => {
+  const EXE = String.raw`C:\Nimbus\nimbus-gateway.exe`;
+  const SIDE_HELPER = String.raw`D:\side\nimbus-sandbox-helper.exe`;
+  const env = { NIMBUS_SIDECAR_DIR: String.raw`D:\side` };
+
+  it("finds the helper in NIMBUS_SIDECAR_DIR when the override is unset", () => {
+    expect(helperPath(EXE, env, (p) => p === SIDE_HELPER)).toBe(SIDE_HELPER);
+  });
+
+  it("returns a set override verbatim, never the sidecar helper", () => {
+    const e = { ...env, NIMBUS_SANDBOX_HELPER_PATH: String.raw`E:\missing.exe` };
+    expect(helperPath(EXE, e, (p) => p === SIDE_HELPER)).toBe(String.raw`E:\missing.exe`);
+  });
+
+  it("defaults beside the exe when nothing exists", () => {
+    expect(helperPath(EXE, {}, () => false)).toBe(String.raw`C:\Nimbus\nimbus-sandbox-helper.exe`);
+  });
+
+  it("the Windows wrapper, seeing only what the gateway forwards, finds the same helper (I15)", () => {
+    // The wrapper calls helperPath with its own env, which the I1 allowlist builds without
+    // NIMBUS_SIDECAR_DIR; only `sandboxWrapperOnlyEnv` carries it across. The Windows helper confines
+    // every child, so a no-network spawn needs it as much as a networked one.
+    const gatewayEnv = { ...env, PATH: String.raw`C:\Windows`, GITHUB_PAT: "x" };
+    const found = (p: string): boolean => p === SIDE_HELPER;
+    const gw = helperPath(EXE, gatewayEnv, found);
+    expect(gw).toBe(SIDE_HELPER);
+    for (const network of [true, false]) {
+      const wrapperEnv = sandboxWrapperOnlyEnv(gatewayEnv, "win32", network);
+      expect(wrapperEnv).toEqual(env);
+      expect(helperPath(EXE, wrapperEnv, found)).toBe(gw);
+    }
+  });
 });

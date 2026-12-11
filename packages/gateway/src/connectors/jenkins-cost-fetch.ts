@@ -135,11 +135,54 @@ function walkJobs(
   }
 }
 
+type ListOutcome = Exclude<CostMonthOutcome, { kind: "ok" }>;
+
+/** One folder's jobs into `flat`/`queue`; an outcome when the listing must stop, else null. */
+async function listFolder(
+  c: JenkinsConn,
+  host: string,
+  folder: string,
+  flat: string[],
+  queue: string[],
+): Promise<ListOutcome | null> {
+  const url = `${jenkinsJobRootUrl(c.base, folder)}/api/json?tree=${encodeURIComponent(FOLDER_TREE)}`;
+  const f = await request(c, url, host); // NOSONAR S9382: one request at a time through the limiter
+  // A folder that is gone or refused adds no jobs (their stored lines are kept); anything else stops the listing.
+  if (f.kind === "not_found" || f.kind === "denied") return null;
+  if (f.kind === "limited") return { kind: "retry" };
+  if (f.kind !== "body") return f;
+  if (!isRecord(f.body) || !Array.isArray(f.body["jobs"])) return { kind: "retry" };
+  walkJobs(f.body["jobs"] as ListNode[], folder, flat, queue);
+  return null;
+}
+
+/** Expand the queued folders (each once, one request each) into `flat`; an outcome when the listing must stop. */
+async function expandFolders(
+  c: JenkinsConn,
+  host: string,
+  flat: string[],
+  queue: string[],
+): Promise<ListOutcome | null> {
+  const cap = c.maxJobs ?? JENKINS_MAX_JOBS;
+  const seenFolders = new Set<string>();
+  // `queue` grows while it is walked (a folder's children can be folders); a for-of sees the new entries.
+  for (const folder of queue) {
+    if (seenFolders.has(folder)) continue;
+    seenFolders.add(folder);
+    if (flat.length > cap || seenFolders.size > MAX_FOLDER_EXPANSIONS) {
+      return { kind: "month_gap", reason: JENKINS_COST_GAPS.jobCap(host) };
+    }
+    const stop = await listFolder(c, host, folder, flat, queue);
+    if (stop !== null) return stop;
+  }
+  return null;
+}
+
 /** The base's jobs (each full name once), or what to do instead. A folder is expanded with its own request. */
 export async function jenkinsJobList(
   c: JenkinsConn,
   host: string,
-): Promise<{ kind: "jobs"; jobs: JenkinsJob[] } | Exclude<CostMonthOutcome, { kind: "ok" }>> {
+): Promise<{ kind: "jobs"; jobs: JenkinsJob[] } | ListOutcome> {
   const tree = encodeURIComponent(JENKINS_JOBS_API_TREE);
   const r = await request(c, `${c.base}/api/json?tree=${tree}`, host);
   if (r.kind === "limited") return { kind: "retry" };
@@ -150,24 +193,9 @@ export async function jenkinsJobList(
   const flat: string[] = [];
   const queue: string[] = [];
   walkJobs(r.body["jobs"] as ListNode[], "", flat, queue);
+  const stopped = await expandFolders(c, host, flat, queue);
+  if (stopped !== null) return stopped;
   const cap = c.maxJobs ?? JENKINS_MAX_JOBS;
-  const seenFolders = new Set<string>();
-  for (let i = 0; i < queue.length; i++) {
-    const folder = queue[i] ?? "";
-    if (seenFolders.has(folder)) continue;
-    seenFolders.add(folder);
-    if (flat.length > cap || seenFolders.size > MAX_FOLDER_EXPANSIONS) {
-      return { kind: "month_gap", reason: JENKINS_COST_GAPS.jobCap(host) };
-    }
-    const url = `${jenkinsJobRootUrl(c.base, folder)}/api/json?tree=${encodeURIComponent(FOLDER_TREE)}`;
-    const f = await request(c, url, host); // NOSONAR S9382: one request at a time through the limiter
-    // A folder that is gone or refused adds no jobs (their stored lines are kept); anything else stops the listing.
-    if (f.kind === "not_found" || f.kind === "denied") continue;
-    if (f.kind === "limited") return { kind: "retry" };
-    if (f.kind !== "body") return f;
-    if (!isRecord(f.body) || !Array.isArray(f.body["jobs"])) return { kind: "retry" };
-    walkJobs(f.body["jobs"] as ListNode[], folder, flat, queue);
-  }
   const jobs: JenkinsJob[] = [...new Set(flat)].map((fullName) => ({ fullName }));
   if (jobs.length > cap) return { kind: "month_gap", reason: JENKINS_COST_GAPS.jobCap(host) };
   return { kind: "jobs", jobs };
@@ -207,6 +235,84 @@ export type JenkinsJobRead =
   | { kind: "unavailable" }
   | Exclude<CostMonthOutcome, { kind: "ok" }>;
 
+/** Add one page's builds (each number once) to `builds`; returns the oldest start time reached. */
+function absorbBuilds(
+  values: readonly unknown[],
+  seen: Set<string>,
+  builds: unknown[],
+  oldestIn: number | null,
+): number | null {
+  let oldestMs = oldestIn;
+  for (const b of values) {
+    const n = isRecord(b) && typeof b["number"] === "number" ? String(b["number"]) : null;
+    if (n !== null) {
+      if (seen.has(n)) continue;
+      seen.add(n);
+    }
+    builds.push(b);
+    const ts = isRecord(b) ? b["timestamp"] : null;
+    if (usableTimestamp(ts) && (oldestMs === null || ts < oldestMs)) oldestMs = ts;
+  }
+  return oldestMs;
+}
+
+/** One job's failure is that job's gap (its stored lines are kept); only a 429 stops the whole host. */
+const incompleteRead = (
+  job: JenkinsJob,
+  builds: unknown[],
+  oldestMs: number | null,
+): JenkinsJobRead => ({
+  kind: "builds",
+  builds,
+  complete: false,
+  oldestMs,
+  gap: JENKINS_COST_GAPS.jobFailed(job.fullName),
+  permanent: false,
+});
+
+type BuildsPage =
+  | { kind: "values"; values: unknown[] }
+  | { kind: "stop"; read: JenkinsJobRead }
+  | { kind: "incomplete" };
+
+/** One page of a job's builds: its list, a read that ends the job, or an incomplete page. */
+async function readBuildsPage(
+  c: JenkinsConn,
+  host: string,
+  job: JenkinsJob,
+  page: number,
+): Promise<BuildsPage> {
+  const root = jenkinsJobRootUrl(c.base, job.fullName);
+  const tree = encodeURIComponent(buildsTree(page * JENKINS_BUILDS_PAGE));
+  let r: Reply;
+  try {
+    r = await request(c, `${root}/api/json?tree=${tree}`, host); // NOSONAR S9382: one request at a time through the limiter
+  } catch {
+    // A thrown request or body read is this job's transient failure, never the whole host's.
+    return { kind: "incomplete" };
+  }
+  if (r.kind === "limited") return { kind: "stop", read: { kind: "retry" } };
+  if (r.kind === "not_found") return { kind: "stop", read: { kind: "unavailable" } };
+  if (r.kind === "denied") {
+    const gap = JENKINS_COST_GAPS.jobDenied(job.fullName);
+    const read: JenkinsJobRead = {
+      kind: "builds",
+      builds: [],
+      complete: false,
+      oldestMs: null,
+      gap,
+      permanent: true,
+    };
+    return { kind: "stop", read };
+  }
+  if (r.kind !== "body" || !isRecord(r.body)) return { kind: "incomplete" };
+  // Only an explicit list is a read: a missing, null or non-list `builds` is not the documented shape.
+  const values = r.body["builds"];
+  return Array.isArray(values)
+    ? { kind: "values", values: values as unknown[] }
+    : { kind: "incomplete" };
+}
+
 /**
  * A job's builds, newest first, down to those that started before `sinceMs`, each number once; or what to do
  * instead. `unavailable` is a job Jenkins reports as not found (deleted since the listing): its stored lines are kept.
@@ -217,52 +323,16 @@ export async function jenkinsJobBuilds(
   job: JenkinsJob,
   sinceMs: number,
 ): Promise<JenkinsJobRead> {
-  const root = jenkinsJobRootUrl(c.base, job.fullName);
   const builds: unknown[] = [];
   const seen = new Set<string>();
   let oldestMs: number | null = null;
   const pages = c.maxBuildPages ?? JENKINS_MAX_BUILD_PAGES;
-  // One job's failure is that job's gap (its stored lines are kept); only a 429 stops the whole host.
-  const incomplete = (): JenkinsJobRead => ({
-    kind: "builds",
-    builds,
-    complete: false,
-    oldestMs,
-    gap: JENKINS_COST_GAPS.jobFailed(job.fullName),
-    permanent: false,
-  });
   for (let page = 0; page < pages; page++) {
-    const tree = encodeURIComponent(buildsTree(page * JENKINS_BUILDS_PAGE));
-    let r: Reply;
-    try {
-      r = await request(c, `${root}/api/json?tree=${tree}`, host); // NOSONAR S9382: one request at a time through the limiter
-    } catch {
-      // A thrown request or body read is this job's transient failure, never the whole host's.
-      return incomplete();
-    }
-    if (r.kind === "limited") return { kind: "retry" };
-    if (r.kind === "not_found") return { kind: "unavailable" };
-    if (r.kind === "denied") {
-      const gap = JENKINS_COST_GAPS.jobDenied(job.fullName);
-      return { kind: "builds", builds: [], complete: false, oldestMs: null, gap, permanent: true };
-    }
-    if (r.kind !== "body") return incomplete();
-    if (!isRecord(r.body)) return incomplete();
-    // Only an explicit list is a read: a missing, null or non-list `builds` is not the documented shape.
-    const values = r.body["builds"];
-    if (!Array.isArray(values)) return incomplete();
-    for (const b of values as unknown[]) {
-      const n = isRecord(b) && typeof b["number"] === "number" ? String(b["number"]) : null;
-      if (n !== null) {
-        if (seen.has(n)) continue;
-        seen.add(n);
-      }
-      builds.push(b);
-      const ts = isRecord(b) ? b["timestamp"] : null;
-      if (usableTimestamp(ts) && (oldestMs === null || ts < oldestMs)) {
-        oldestMs = ts;
-      }
-    }
+    const got = await readBuildsPage(c, host, job, page);
+    if (got.kind !== "values")
+      return got.kind === "stop" ? got.read : incompleteRead(job, builds, oldestMs);
+    const values = got.values;
+    oldestMs = absorbBuilds(values, seen, builds, oldestMs);
     if (values.length < JENKINS_BUILDS_PAGE || (oldestMs !== null && oldestMs < sinceMs)) {
       return { kind: "builds", builds, complete: true, oldestMs, gap: null, permanent: false };
     }

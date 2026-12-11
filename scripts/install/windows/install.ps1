@@ -12,13 +12,18 @@
 .PARAMETER Local
   Require binaries staged beside this script (or under bin\); never fetch a
   release, even if none are found here.
+.PARAMETER ChecksumsFile
+  With -FromRelease <ver>: check the archive against this SHA256SUMS, already
+  verified by the caller (nimbus update, Phase 9 slice 7b), instead of
+  fetching one.
 #>
 [CmdletBinding()]
 param(
   [switch]$Yes,
   [switch]$DryRun,
   [string]$FromRelease,
-  [switch]$Local
+  [switch]$Local,
+  [string]$ChecksumsFile
 )
 
 $ErrorActionPreference = "Stop"
@@ -325,6 +330,92 @@ function Test-StaleMsiChannel {
   return ($null -ne $Value -and $Value -ieq 'msi')
 }
 
+# The desktop app (Tauri NSIS) registers a per-user ARP entry keyed by its product name. It already
+# ships the nimbus CLI, so a second, headless copy would only create two owners of one install.
+# The test is the MSI's (nimbus.wxs RegistrySearch): the key's UninstallString is set and non-empty.
+function Test-NimbusDesktopInstalled {
+  param(
+    [string]$ArpKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus',
+    [string]$ValueName = 'UninstallString'
+  )
+  if (-not (Test-Path -LiteralPath $ArpKeyPath)) { return $false }
+  return (-not [string]::IsNullOrEmpty([string](Get-Item -LiteralPath $ArpKeyPath).GetValue($ValueName, $null)))
+}
+
+# ---- User PATH -------------------------------------------------------------------------------
+# .NET's Environment.SetEnvironmentVariable with the User target reads the EXPANDED value and writes
+# it back as REG_SZ, expanding every %VAR% entry the user had, for good. So the user PATH is read
+# raw from HKCU\Environment, only our entry is added or removed, and REG_EXPAND_SZ is written only
+# on a change. Test-PathSegmentEqual, Add-PathEntry and Remove-PathEntry are copies of
+# packages/ui/src-tauri/nsis/nimbus-install-helper-lib.ps1's, Get-UserPathRaw of
+# nimbus-install-helper.ps1's: this script is fetched alone (irm | iex) and cannot dot-source
+# them. Set-UserPath and Send-NimbusEnvironmentChange are shared with uninstall.ps1.
+# scripts/install/windows/user-path.test.ts holds every copy identical.
+$UserEnvKey = 'HKCU:\Environment'
+
+# PATH segments are equal case-insensitively, ignoring a trailing backslash, raw or expanded. Both
+# edits keep every other segment byte-for-byte (empty ones included) and report whether they
+# changed anything, so the caller writes only a real change.
+function Test-PathSegmentEqual {
+  param([string]$segment, [string]$entry)
+  $key = $entry.Trim().TrimEnd('\')
+  if ($key -eq '' -or $segment.Trim() -eq '') { return $false }
+  if ($segment.Trim().TrimEnd('\') -ieq $key) { return $true }
+  return ([Environment]::ExpandEnvironmentVariables($segment).Trim().TrimEnd('\') -ieq $key)
+}
+
+function Add-PathEntry {
+  param([AllowNull()][string]$path, [string]$entry)
+  $path = [string]$path
+  $present = @($path -split ';' | Where-Object { Test-PathSegmentEqual $_ $entry })
+  if ($entry.Trim() -eq '' -or $present.Count -gt 0) { return [pscustomobject]@{ Path = $path; Changed = $false } }
+  if ($path -eq '' -or $path.EndsWith(';')) { $new = $path + $entry } else { $new = $path + ';' + $entry }
+  return [pscustomobject]@{ Path = $new; Changed = $true }
+}
+
+function Remove-PathEntry {
+  param([AllowNull()][string]$path, [string]$entry)
+  $path = [string]$path
+  $all = $path -split ';'
+  $kept = @($all | Where-Object { -not (Test-PathSegmentEqual $_ $entry) })
+  if ($kept.Count -eq $all.Count) { return [pscustomobject]@{ Path = $path; Changed = $false } }
+  return [pscustomobject]@{ Path = ($kept -join ';'); Changed = $true }
+}
+
+# The user PATH exactly as stored (%VAR% entries unexpanded), from $KeyPath (HKCU:\Environment).
+function Get-UserPathRaw {
+  param([string]$KeyPath)
+  if (-not (Test-Path -LiteralPath $KeyPath)) { return '' }
+  return [string](Get-Item -LiteralPath $KeyPath).GetValue('Path', $null, 'DoNotExpandEnvironmentNames')
+}
+
+# Broadcasts WM_SETTINGCHANGE so already-open Explorer / shells pick up the new PATH. Add-Type is
+# blocked under Constrained Language Mode (WDAC/AppLocker); the registry value is already written,
+# so only the live-session refresh is lost.
+function Send-NimbusEnvironmentChange {
+  try {
+    $signature = @'
+[DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Auto)]
+public static extern IntPtr SendMessageTimeout(
+  IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam,
+  uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    $type = Add-Type -MemberDefinition $signature -Name 'NimbusEnvBroadcast' -Namespace Win32 -PassThru
+    [UIntPtr]$result = [UIntPtr]::Zero
+    $type::SendMessageTimeout([IntPtr]0xffff, 0x001A, [UIntPtr]::Zero, "Environment", 0x0002, 5000, [ref]$result) | Out-Null
+  } catch {
+    Write-Warning "Could not broadcast environment change (likely Constrained Language Mode). PATH was updated successfully -- open a new shell to pick it up."
+  }
+}
+
+# Applies a Remove/Add-PathEntry result: writes REG_EXPAND_SZ and broadcasts, only on a change.
+function Set-UserPath {
+  param([string]$KeyPath, [object]$Edit)
+  if (-not $Edit.Changed) { return }
+  Set-ItemProperty -LiteralPath $KeyPath -Name Path -Value $Edit.Path -Type ExpandString
+  Send-NimbusEnvironmentChange
+}
+
 # Preflight a cmdlet this script depends on, with an actionable message --
 # mirrors install.sh's require_cmd. Do not let the user see a raw
 # "term not recognized" error.
@@ -340,11 +431,20 @@ function Assert-NimbusCommand {
 # overwritten, so each of these has to be gone before any file is replaced. This script's own
 # process is excluded. A process whose path cannot be read is ignored (it cannot be a Nimbus
 # binary we are able to stop anyway).
+#
+# Phase 9 slice 7b: `nimbus update` runs this script from the installed nimbus.exe, which waits for
+# it. It names itself in NIMBUS_INSTALL_PARENT_PID and is left running (the atomic swap below
+# renames a running image aside). Only when the value is a number AND that process IS this
+# install's nimbus.exe: a stray value can never spare a gateway.
 function Get-NimbusInstallProcesses {
   param([string]$InstallDir)
   $prefix = $InstallDir.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+  $cli = Join-Path $InstallDir "nimbus.exe"
+  $parent = 0
+  if (-not [int]::TryParse("$env:NIMBUS_INSTALL_PARENT_PID", [ref]$parent)) { $parent = 0 }
   return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+      -not ($parent -gt 0 -and $_.Id -eq $parent -and $_.Path -ieq $cli)
   })
 }
 
@@ -555,7 +655,13 @@ function Get-NimbusRelease {
   $ProgressPreference = "SilentlyContinue"
   try {
     Invoke-WebRequest -Uri "$base/$Asset"     -OutFile $zip      -UseBasicParsing
-    Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sumsPath -UseBasicParsing
+    if ($ChecksumsFile) {
+      # nimbus update verified this copy's Ed25519 signature for this tag; a second copy fetched
+      # here would be checked by nothing stronger.
+      Copy-Item -LiteralPath $ChecksumsFile -Destination $sumsPath
+    } else {
+      Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sumsPath -UseBasicParsing
+    }
   } finally {
     $ProgressPreference = $previousProgressPreference
   }
@@ -589,7 +695,9 @@ function Get-NimbusRelease {
   }
   Write-Host "OK: sha256 verified."
 
-  if (-not (Test-NimbusSignature -Dir $WorkDir -Base $base)) {
+  if ($ChecksumsFile) {
+    Write-Host "OK: SHA256SUMS signature checked by the caller (Ed25519, $tag)."
+  } elseif (-not (Test-NimbusSignature -Dir $WorkDir -Base $base)) {
     throw "signature verification failed - refusing to install."
   }
 
@@ -618,6 +726,11 @@ if ($ScriptDir) {
 if ($Local -and $FromRelease) {
   throw "-Local and -FromRelease are mutually exclusive."
 }
+# -ChecksumsFile names the checksums of ONE release, so it needs that release named.
+if ($ChecksumsFile) {
+  if (-not $FromRelease) { throw "-ChecksumsFile needs -FromRelease <ver>." }
+  if (-not (Test-Path -LiteralPath $ChecksumsFile -PathType Leaf)) { throw "-ChecksumsFile $ChecksumsFile is not a file." }
+}
 
 # An explicit -FromRelease always forces remote mode, even when binaries are
 # staged beside the script -- release.yml ships install.ps1 INSIDE
@@ -625,6 +738,12 @@ if ($Local -and $FromRelease) {
 # without this a user who extracts 2.2.0 and runs
 # `.\install.ps1 -FromRelease 2.3.0` would silently install 2.2.0 instead.
 $NeedFetch = $FromRelease -or ((-not $HaveLocal) -and (-not $Local))
+
+# The desktop app already includes the CLI: refuse on every path (dry run, fetch, local) before
+# anything is downloaded, prompted for, stopped or swapped.
+if (Test-NimbusDesktopInstalled) {
+  throw "The Nimbus desktop app is installed and already includes the nimbus CLI. Uninstall the desktop app first if you want a CLI-only install."
+}
 
 # -DryRun must "print planned actions and exit" -- touching nothing,
 # including the network. Handle the remote-fetch case here, before
@@ -749,36 +868,12 @@ try {
   if ($Vec0Src) { $installFiles["vec0.dll"] = $Vec0Src }
   Install-NimbusFilesAtomic -InstallDir $InstallDir -Files $installFiles
 
-  # Update User PATH via .NET API (avoids setx 1024-char truncation bug).
-  $currentPath = [Environment]::GetEnvironmentVariable("PATH", "User")
-  if ($null -eq $currentPath) { $currentPath = "" }
-
-  # Idempotent: only add if not already present (case-insensitive on Windows).
-  $pathSegments = $currentPath -split ";" | Where-Object { $_ -ne "" }
-  $alreadyPresent = $pathSegments | Where-Object { $_ -ieq $InstallDir }
-  if (-not $alreadyPresent) {
-    $newPath = if ($currentPath -eq "") { $InstallDir } else { "$currentPath;$InstallDir" }
-    [Environment]::SetEnvironmentVariable("PATH", $newPath, "User")
-
-    # Broadcast WM_SETTINGCHANGE so already-open Explorer / shells pick up the new value.
-    # Wrapped in try/catch: Add-Type is blocked under Constrained Language Mode (WDAC/AppLocker).
-    # PATH is already written to the registry; only the live-session refresh is missing on failure.
-    try {
-      $signature = @'
-[DllImport("user32.dll", SetLastError=true, CharSet=CharSet.Auto)]
-public static extern IntPtr SendMessageTimeout(
-  IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam,
-  uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
-'@
-      $type = Add-Type -MemberDefinition $signature -Name 'NimbusEnvBroadcast' -Namespace Win32 -PassThru
-      [UIntPtr]$result = [UIntPtr]::Zero
-      $HWND_BROADCAST = [IntPtr]0xffff
-      $WM_SETTINGCHANGE = 0x001A
-      $SMTO_ABORTIFHUNG = 0x0002
-      $type::SendMessageTimeout($HWND_BROADCAST, $WM_SETTINGCHANGE, [UIntPtr]::Zero, "Environment", $SMTO_ABORTIFHUNG, 5000, [ref]$result) | Out-Null
-    } catch {
-      Write-Warning "Could not broadcast environment change (likely Constrained Language Mode). PATH was updated successfully -- open a new shell to pick it up."
-    }
+  # Add the install dir to the User PATH (idempotent; see "User PATH" above). The registry, and so
+  # HKCU\Environment, exists only on Windows: pwsh elsewhere (the Linux CI leg) skips the edit.
+  if (Test-Path -LiteralPath $UserEnvKey) {
+    Set-UserPath -KeyPath $UserEnvKey -Edit (Add-PathEntry (Get-UserPathRaw -KeyPath $UserEnvKey) $InstallDir)
+  } else {
+    Write-Warning "$UserEnvKey was not found, so the User PATH was not changed. Add $InstallDir to your PATH yourself."
   }
 
   # Drop a stale channel marker left by an old MSI install (see Test-StaleMsiChannel), from the

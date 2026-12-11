@@ -9,6 +9,7 @@ import {
   describeWithFetchRestore,
   EMPTY_NIMBUS_VAULT,
   expectServiceItemCount,
+  queryParam,
   silentSyncContextExtras,
   syncTestContext,
   testConnectorSyncNoop,
@@ -407,9 +408,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     await sync.sync(syncTestContext(db, vault, "pagerduty"), null);
     const after = Date.now();
     expect(capturedUrl).toBeDefined();
-    const since = new URL(capturedUrl as string).searchParams.get("since"); // NOSONAR S4325: capturedUrl is string|undefined (narrowed by the toBeDefined above)
-    expect(since).toBeDefined();
-    const sinceMs = Date.parse(since as string);
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const expectedMin = before - EXPECTED_BACKFILL_DAYS * 86_400_000 - 2000;
     const expectedMax = after - EXPECTED_BACKFILL_DAYS * 86_400_000 + 2000;
     expect(sinceMs).toBeGreaterThanOrEqual(expectedMin);
@@ -469,9 +468,9 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const vault = createStubVault({ "pagerduty.api_token": "test-token" });
     const result = await sync.sync(syncTestContext(db, vault, "pagerduty"), null);
     expect(calls).toHaveLength(3);
-    expect(new URL(calls[0] as string).searchParams.get("sort_by")).toBe("updated_at:asc"); // NOSONAR S4325: calls[N] is string|undefined under noUncheckedIndexedAccess
-    expect(new URL(calls[1] as string).searchParams.get("offset")).toBe("100"); // NOSONAR S4325: calls[N] is string|undefined under noUncheckedIndexedAccess
-    expect(new URL(calls[2] as string).searchParams.get("offset")).toBe("200"); // NOSONAR S4325: calls[N] is string|undefined under noUncheckedIndexedAccess
+    expect(queryParam(calls[0], "sort_by")).toBe("updated_at:asc");
+    expect(queryParam(calls[1], "offset")).toBe("100");
+    expect(queryParam(calls[2], "offset")).toBe("200");
     expect(result.itemsUpserted).toBe(3);
     expect(result.hasMore).toBe(false);
     const cursor = result.cursor as string;
@@ -630,7 +629,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     expect(r2.itemsUpserted).toBe(0);
     expect(capturedUrls).toHaveLength(1);
     // The "since" from the second call should be the cursor's lastUpdated (not the 30d floor)
-    const since2 = new URL(capturedUrls[0] as string).searchParams.get("since"); // NOSONAR S4325
+    const since2 = queryParam(capturedUrls[0], "since");
     expect(since2).not.toBeNull();
   });
 
@@ -653,7 +652,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);
@@ -679,7 +678,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);
@@ -708,7 +707,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);
@@ -736,7 +735,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);
@@ -766,7 +765,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);
@@ -794,7 +793,7 @@ describeWithFetchRestore("pagerduty-sync", () => {
     const after = Date.now();
 
     expect(capturedUrl).toBeDefined();
-    const sinceMs = Date.parse(new URL(capturedUrl as string).searchParams.get("since") as string); // NOSONAR S4325
+    const sinceMs = Date.parse(queryParam(capturedUrl, "since") ?? "");
     const BACKFILL_DAYS = 30;
     expect(sinceMs).toBeGreaterThanOrEqual(before - BACKFILL_DAYS * 86_400_000 - 2000);
     expect(sinceMs).toBeLessThanOrEqual(after - BACKFILL_DAYS * 86_400_000 + 2000);

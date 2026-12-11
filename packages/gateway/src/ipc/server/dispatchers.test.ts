@@ -170,9 +170,7 @@ function makeCtx(overrides: Partial<ServerCtx["options"]> = {}): {
     consentImpl,
     startedAtMs: Date.now(),
     streamRegistry: createStreamRegistry(),
-    broadcastNotification(method, params) {
-      notifications.push({ method, params });
-    },
+    broadcastNotification: (method, params) => void notifications.push({ method, params }),
     getAgentInvokeHandler: () => undefined,
     getWorkflowRunHandler: () => undefined,
     getClientKind: () => "unknown",

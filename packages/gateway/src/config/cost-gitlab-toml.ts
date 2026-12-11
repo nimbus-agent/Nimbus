@@ -42,7 +42,7 @@ export const COST_GITLAB_MAX_RATE = 1000;
 export class CostGitlabConfigError extends Error {}
 
 /** One group path segment: GitLab's path characters (letters, digits, `_`, `-`, `.`), not starting with `-`/`.`. */
-const SEGMENT_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}$/;
+const SEGMENT_RE = /^\w[\w.-]{0,254}$/;
 
 function groupPath(v: unknown): string {
   const shown = JSON.stringify(v).slice(0, 64);

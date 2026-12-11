@@ -157,31 +157,58 @@ type Page = {
   readonly job: { readonly project: string; readonly id: string; readonly location: string | null };
 };
 
+function fieldNames(body: Record<string, unknown>): string[] {
+  const schema = isRecord(body["schema"]) ? body["schema"] : {};
+  const fields = Array.isArray(schema["fields"]) ? (schema["fields"] as unknown[]) : [];
+  const names: string[] = [];
+  for (const f of fields) {
+    if (isRecord(f) && typeof f["name"] === "string") names.push(f["name"]);
+  }
+  return names;
+}
+
+/** The job's own project and location: a poll in another project or location would not find it. */
+function jobOf(ref: Record<string, unknown>, id: string, project: string): Page["job"] {
+  return {
+    project: typeof ref["projectId"] === "string" ? ref["projectId"] : project,
+    id,
+    location:
+      typeof ref["location"] === "string" && ref["location"] !== "" ? ref["location"] : null,
+  };
+}
+
 function readPage(body: Record<string, unknown>, project: string): Page | null {
   const ref = isRecord(body["jobReference"]) ? body["jobReference"] : {};
   const id = ref["jobId"];
   if (typeof id !== "string" || id === "") return null;
-  const names: string[] = [];
-  const schema = isRecord(body["schema"]) ? body["schema"] : {};
-  for (const f of Array.isArray(schema["fields"]) ? (schema["fields"] as unknown[]) : []) {
-    if (isRecord(f) && typeof f["name"] === "string") names.push(f["name"]);
-  }
   const token = body["pageToken"];
   const total = body["totalRows"];
   return {
-    names,
+    names: fieldNames(body),
     rows: Array.isArray(body["rows"]) ? (body["rows"] as unknown[]) : [],
     pageToken: typeof token === "string" && token !== "" ? token : null,
     complete: body["jobComplete"] === true,
     totalRows: typeof total === "string" && /^\d+$/.test(total) ? Number(total) : null,
-    // The job's own project and location: a poll in another project or location would not find it.
-    job: {
-      project: typeof ref["projectId"] === "string" ? ref["projectId"] : project,
-      id,
-      location:
-        typeof ref["location"] === "string" && ref["location"] !== "" ? ref["location"] : null,
-    },
+    job: jobOf(ref, id, project),
   };
+}
+
+function decodeRow(
+  row: unknown,
+  columns: readonly string[],
+  index: ReadonlyMap<string, number>,
+  width: number,
+): Record<string, string | null> | null {
+  const cells = isRecord(row) && Array.isArray(row["f"]) ? (row["f"] as unknown[]) : null;
+  if (cells?.length !== width) return null;
+  const r: Record<string, string | null> = {};
+  for (const c of columns) {
+    const cell = cells[index.get(c) as number];
+    const v = isRecord(cell) ? cell["v"] : undefined;
+    if (v !== null && typeof v !== "string") return null;
+    r[c] = v;
+  }
+  return r;
 }
 
 function decodeRows(
@@ -192,15 +219,8 @@ function decodeRows(
   const index = new Map(names.map((n, i) => [n, i] as const));
   const out: Record<string, string | null>[] = [];
   for (const row of rows) {
-    const cells = isRecord(row) && Array.isArray(row["f"]) ? (row["f"] as unknown[]) : null;
-    if (cells === null || cells.length !== names.length) return null;
-    const r: Record<string, string | null> = {};
-    for (const c of columns) {
-      const cell = cells[index.get(c) as number];
-      const v = isRecord(cell) ? cell["v"] : undefined;
-      if (v !== null && typeof v !== "string") return null;
-      r[c] = v;
-    }
+    const r = decodeRow(row, columns, index, names.length);
+    if (r === null) return null;
     out.push(r);
   }
   return out;
@@ -267,40 +287,47 @@ async function cancelJob(
   );
 }
 
-async function finishQuery(
+type Okay = { kind: "ok"; rows: Record<string, string | null>[] };
+
+/** Polls an unfinished job until it completes, or says why it did not. */
+async function awaitJob(
   ctx: SyncContext,
   deps: BqDeps,
   call: BqCall,
   args: BqQueryArgs,
-  firstBody: Record<string, unknown>,
-): Promise<{ kind: "ok"; rows: Record<string, string | null>[] } | BqFail> {
-  let page = readPage(firstBody, args.project);
-  if (page === null) return { kind: "retry" };
-  const job = page.job;
+  first: Page,
+): Promise<Page | BqFail> {
+  let page = first;
   let polls = 0;
   while (!page.complete) {
     if (++polls > BQ_QUERY_MAX_POLLS) {
-      await cancelJob(ctx, call, deps, job);
+      await cancelJob(ctx, call, deps, page.job);
       return {
         kind: "month_gap",
         reason: `the ${args.label} ${call.noun} query did not finish in time and was cancelled`,
       };
     }
-    const r = await bqRequest(ctx, call, deps, pollUrl(job, null), undefined, false); // NOSONAR S9382: each poll depends on the previous reply
+    const r = await bqRequest(ctx, call, deps, pollUrl(page.job, null), undefined, false); // NOSONAR S9382: each poll depends on the previous reply
     if (r.kind !== "json") return r;
     const next = readPage(r.body, args.project);
     if (next === null) return { kind: "retry" };
     page = next;
   }
-  const names = page.names;
-  if (!args.columns.every((c) => names.includes(c))) {
-    return {
-      kind: "month_gap",
-      reason: `BigQuery returned the ${call.noun} rows without the columns the sync reads; that month was not updated`,
-    };
-  }
-  const collected: unknown[] = [...page.rows];
+  return page;
+}
+
+/** Follows the page tokens of a complete first page; every row, or the outcome that stopped it. */
+async function readPages(
+  ctx: SyncContext,
+  deps: BqDeps,
+  call: BqCall,
+  args: BqQueryArgs,
+  first: Page,
+): Promise<{ rows: unknown[]; total: number | null } | BqFail> {
+  const names = first.names;
+  const collected: unknown[] = [...first.rows];
   const seen = new Set<string>();
+  let page = first;
   let total = page.totalRows;
   let pages = 1;
   while (page.pageToken !== null) {
@@ -315,22 +342,52 @@ async function finishQuery(
         reason: `the ${args.label} ${call.noun} result is longer than ${String(BQ_QUERY_MAX_PAGES * BQ_QUERY_PAGE_SIZE)} rows; that month was not updated`,
       };
     }
-    const r = await bqRequest(ctx, call, deps, pollUrl(job, page.pageToken), undefined, false); // NOSONAR S9382: each page token comes from the previous page
+    const r = await bqRequest(
+      ctx,
+      call,
+      deps,
+      pollUrl(first.job, page.pageToken),
+      undefined,
+      false,
+    ); // NOSONAR S9382: each page token comes from the previous page
     if (r.kind !== "json") return r;
     const next = readPage(r.body, args.project);
-    if (next === null || !next.complete) return { kind: "retry" };
+    if (!next?.complete) return { kind: "retry" };
     if (next.names.length > 0 && next.names.join() !== names.join()) return { kind: "retry" };
     collected.push(...next.rows);
     total = next.totalRows ?? total;
     page = next;
   }
-  if (total !== null && total !== collected.length) {
+  return { rows: collected, total };
+}
+
+async function finishQuery(
+  ctx: SyncContext,
+  deps: BqDeps,
+  call: BqCall,
+  args: BqQueryArgs,
+  firstBody: Record<string, unknown>,
+): Promise<Okay | BqFail> {
+  const start = readPage(firstBody, args.project);
+  if (start === null) return { kind: "retry" };
+  const page = await awaitJob(ctx, deps, call, args, start);
+  if (!("complete" in page)) return page;
+  const names = page.names;
+  if (!args.columns.every((c) => names.includes(c))) {
     return {
       kind: "month_gap",
-      reason: `BigQuery returned ${String(collected.length)} of ${String(total)} ${call.noun} rows`,
+      reason: `BigQuery returned the ${call.noun} rows without the columns the sync reads; that month was not updated`,
     };
   }
-  const rows = decodeRows(args.columns, names, collected);
+  const read = await readPages(ctx, deps, call, args, page);
+  if (!("rows" in read)) return read;
+  if (read.total !== null && read.total !== read.rows.length) {
+    return {
+      kind: "month_gap",
+      reason: `BigQuery returned ${String(read.rows.length)} of ${String(read.total)} ${call.noun} rows`,
+    };
+  }
+  const rows = decodeRows(args.columns, names, read.rows);
   if (rows === null) {
     return {
       kind: "month_gap",

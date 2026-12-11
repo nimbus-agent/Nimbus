@@ -86,6 +86,26 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     }
   });
 
+  test("session.setTitle, session.setPinned and engine.getSessionTranscript are refused over LAN", async () => {
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      for (const m of ["session.setTitle", "session.setPinned", "engine.getSessionTranscript"]) {
+        expect(() => checkLanMethodAllowed(m, { peerId: "peer:x", writeAllowed })).toThrow(
+          /ERR_METHOD_NOT_ALLOWED/,
+        );
+      }
+    }
+  });
+
+  test("audit.consentHistory is refused over LAN", async () => {
+    const { checkLanMethodAllowed } = await import("../ipc/lan-rpc.ts");
+    for (const writeAllowed of [true, false]) {
+      expect(() =>
+        checkLanMethodAllowed("audit.consentHistory", { peerId: "peer:x", writeAllowed }),
+      ).toThrow(/ERR_METHOD_NOT_ALLOWED/);
+    }
+  });
+
   test("I5: the services namespace is refused over LAN by a WHOLE-namespace `services` entry (Phase 8 S1d-1)", async () => {
     const src = await read("packages/gateway/src/ipc/lan-rpc.ts");
     expect(src).toMatch(/^\s*"services",\s*$/m);
@@ -162,7 +182,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
     "incident.timeline",
   ];
 
-  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 141", async () => {
+  test("I7 (IC10a, IC10b): exactly the five incident reads are renderer-callable; the allowlist is 136", async () => {
     const rust = await read("packages/ui/src-tauri/src/gateway_bridge.rs");
     const start = rust.indexOf("pub const ALLOWED_METHODS: &[&str] = &[");
     const end = rust.indexOf("];", start);
@@ -186,7 +206,7 @@ describe("I5 — LAN method allowlist is intrinsic to LanServer", () => {
       expect(negated || positiveRead || denialLine).toBe(true);
     }
     expect(rust).toMatch(/^\s*"incident\.assemble",\s*$/m); // the Rust denial list names it
-    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*141\s*\)/);
+    expect(rust).toMatch(/assert_eq!\s*\(\s*ALLOWED_METHODS\.len\(\),\s*136\s*\)/);
     // the Rust denial list names the methods that must stay off the renderer
     for (const m of ["assemble", "advisory", "advisorySet", "remediate", "undo"]) {
       expect(rust).toMatch(new RegExp(String.raw`^\s*"incident\.${m}",\s*$`, "m"));

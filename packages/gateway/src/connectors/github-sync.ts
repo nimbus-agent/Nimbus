@@ -834,7 +834,7 @@ async function runGithubSnapshots(
   timeoutMs?: number,
 ): Promise<{ snapAt: number | null; openPrs?: GithubOpenPr[] }> {
   const now = Date.now();
-  if (!snapshotDue(prevSnapAt, now, intervalMs)) return { snapAt: prevSnapAt };
+  if (!snapshotDue(prevSnapAt, now, intervalMs, ctx.forced)) return { snapAt: prevSnapAt };
   let limited = false;
   let openPrs: GithubOpenPr[] | undefined;
   for (const { relation, q } of GITHUB_SNAPSHOT_SEARCHES) {

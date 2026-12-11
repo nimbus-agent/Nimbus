@@ -65,8 +65,9 @@
 
 import { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
-import { dirname, join, posix as posixPath, win32 as winPath } from "node:path";
+import { posix as posixPath, win32 as winPath } from "node:path";
 import { getLoadablePath } from "sqlite-vec";
+import { SIDECAR_DIR_ENV, sidecarCandidates } from "./sidecar-dirs.ts";
 
 /**
  * Plain `process.stderr.write`, not pino, and not `console` (which `noConsole` forbids in gateway
@@ -231,7 +232,9 @@ export function fullSqliteCandidates(
   if (platform !== "darwin") return [];
   const override = env(SQLITE_PATH_ENV);
   const overrides = override === undefined || override.trim() === "" ? [] : [override.trim()];
-  return [...overrides, bundledSqlitePath(execPath, platform), ...DARWIN_SQLITE_CANDIDATES];
+  const side = { [SIDECAR_DIR_ENV]: env(SIDECAR_DIR_ENV) };
+  const bundled = sidecarCandidates(BUNDLED_SQLITE_FILENAME, execPath, side, platform, posixPath);
+  return [...overrides, ...bundled, ...DARWIN_SQLITE_CANDIDATES];
 }
 
 /**
@@ -395,26 +398,28 @@ let cached: FullSqliteStatus | undefined;
 /**
  * The extension file the gateway would actually load, or `null` when there is none to try.
  *
- * Both candidates, in the order `index/sqlite-vec-load.ts` tries them: the NPM package first, then
- * the packaged sidecar beside the executable. Covering only the first is what made a healthy
- * compiled macOS install warn on every boot (see the header) — in a compiled binary the NPM branch
- * CANNOT resolve, because the pre-bundler inlines `import.meta.resolve` and it evaluates against
- * Bun's virtual root, so the sidecar is the only real answer there.
+ * Both candidates, in the order `index/sqlite-vec-load.ts` tries them: the NPM package, then the
+ * packaged sidecar. Covering only the first made a healthy compiled macOS install warn on every
+ * boot (see the header): in a compiled binary the NPM branch CANNOT resolve (the pre-bundler inlines
+ * `import.meta.resolve` against Bun's virtual root), so the sidecar is the only real answer.
  *
- * The filename is pinned to darwin rather than read from `process.platform`, because the ONE
- * production caller is the darwin-only rejection branch. A direct call from anywhere else (only the
- * unit test does this) still resolves via the NPM branch on its own platform; if that branch also
- * failed, the darwin filename would not exist and the honest answer is `"unverified"` — "we could
- * not run the probe" — which is what the caller then reports.
+ * The filename is pinned to darwin: the ONE production caller is the darwin-only rejection branch.
+ * No candidate found is `"unverified"` — "we could not run the probe" — which the caller reports.
+ * Searches every sidecar directory (`Contents/Frameworks` in a `.app`); the parameters are for tests.
  */
-function resolveProbeExtension(): string | null {
+export function resolveProbeExtension(
+  execPath: string = process.execPath,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  exists: (p: string) => boolean = existsSync,
+  loadable: () => string = getLoadablePath,
+): string | null {
   try {
-    return getLoadablePath();
+    return loadable();
   } catch {
     // A compiled binary: no node_modules to resolve against, only the sidecar we shipped.
   }
-  const sidecar = join(dirname(process.execPath), sidecarFilename("darwin"));
-  return existsSync(sidecar) ? sidecar : null;
+  const files = sidecarCandidates(sidecarFilename("darwin"), execPath, env, "darwin", posixPath);
+  return files.find(exists) ?? null;
 }
 
 /**

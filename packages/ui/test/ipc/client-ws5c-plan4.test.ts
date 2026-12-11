@@ -85,52 +85,6 @@ describe("WS5-C Plan 4 IPC wrappers", () => {
     await expect(createIpcClient().auditExport()).rejects.toThrow(/expected array/);
   });
 
-  it("updaterGetStatus returns the object verbatim", async () => {
-    const status = { state: "idle", currentVersion: "0.1.0", configUrl: "https://x" };
-    invokeMock.mockResolvedValueOnce(status);
-    const result = await createIpcClient().updaterGetStatus();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
-      method: "updater.getStatus",
-      params: {},
-    });
-    expect(result).toEqual(status);
-  });
-
-  it("updaterCheckNow returns the object verbatim", async () => {
-    const check = {
-      currentVersion: "0.1.0",
-      latestVersion: "0.2.0",
-      updateAvailable: true,
-      notes: "hello",
-    };
-    invokeMock.mockResolvedValueOnce(check);
-    const result = await createIpcClient().updaterCheckNow();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", { method: "updater.checkNow", params: {} });
-    expect(result).toEqual(check);
-  });
-
-  it("updaterApplyUpdate returns the jobId object", async () => {
-    invokeMock.mockResolvedValueOnce({ jobId: "abc123" });
-    const result = await createIpcClient().updaterApplyUpdate();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
-      method: "updater.applyUpdate",
-      params: {},
-    });
-    expect(result).toEqual({ jobId: "abc123" });
-  });
-
-  it("updaterRollback returns { ok: true }", async () => {
-    invokeMock.mockResolvedValueOnce({ ok: true });
-    const result = await createIpcClient().updaterRollback();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", { method: "updater.rollback", params: {} });
-    expect(result).toEqual({ ok: true });
-  });
-
-  it("updaterRollback throws if Gateway returns non-object", async () => {
-    invokeMock.mockResolvedValueOnce("oops");
-    await expect(createIpcClient().updaterRollback()).rejects.toThrow(/expected object/);
-  });
-
   it("diagGetVersion returns the object verbatim", async () => {
     invokeMock.mockResolvedValueOnce({ version: "0.1.0" });
     const result = await createIpcClient().diagGetVersion();

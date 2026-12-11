@@ -170,6 +170,11 @@ export interface InstallFromLocalOptions {
   db: Database;
   extensionsDir: string;
   sourcePath: string;
+  /**
+   * The name the caller gave the source, when `sourcePath` is its resolved real path (Phase 9
+   * slice 5a): a `.tgz` link to a file named otherwise is still an archive. Defaults to `sourcePath`.
+   */
+  sourceName?: string;
   vault?: NimbusVault;
   /** The continuity table requirement status binds legacy connector ids through (default the baked one). */
   continuityTable?: readonly ContinuityEntry[];

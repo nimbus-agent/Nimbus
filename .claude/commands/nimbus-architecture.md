@@ -93,7 +93,7 @@ nimbus/
 | `llm.*` | `listModels`, `pullModel`, `cancelPull`, `loadModel`, `unloadModel`, `setDefault`, `use`, `status`, `getStatus`, `getRouterStatus` |
 | `watcher.*` | `list`, `create`, `delete`, `pause`, `resume`, `listHistory`, `listCandidateRelations`, `validateCondition` (a firing rides `gateway.event` as `watcher.fired`) |
 | `workflow.*` | `list`, `save`, `delete`, `run`, `cancel`, `listRuns` |
-| `index.*` | queries — read-only, available to LAN peers |
+| `index.*` | queries — read-only (admitted by the LAN allowlist, but not reachable from a paired peer: the LAN server dispatches only federation methods) |
 | `status.*` | health, diagnostics — read-only |
 | `vault.*` | sensitive — NOT in the Tauri UI allowlist |
 | `db.*` | internal — NOT in the Tauri UI allowlist |

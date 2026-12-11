@@ -150,7 +150,7 @@ describe("CCF sync (Phase 8 S5a-1)", () => {
 
   test("the {data} wrapper is read", async () => {
     await run(ccf((m) => json({ data: [day(`${m}-02`, [est("AWS")])] })).fetch);
-    expect(stored().length).toBe(2);
+    expect(stored()).toHaveLength(2);
   });
 
   test("a 5xx or a thrown fetch retries; another status is a gap naming it", async () => {
@@ -210,7 +210,7 @@ describe("CCF sync (Phase 8 S5a-1)", () => {
   test("final review: an empty answer never erases a month the store holds", async () => {
     await run(ccf(both).fetch);
     const { cursor } = await run(ccf(() => json([])).fetch, null);
-    expect(stored().length).toBe(4);
+    expect(stored()).toHaveLength(4);
     expect(Object.values(cursor.gaps).join(" ")).toContain("no estimates");
   });
 

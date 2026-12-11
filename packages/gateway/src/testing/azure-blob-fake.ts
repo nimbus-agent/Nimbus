@@ -7,7 +7,7 @@ import { codeUnitCompare } from "../util/code-unit-compare.ts";
 
 export const AZURE_FAKE_PATH = "focus/monthly";
 
-const xmlEscape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+const xmlEscape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
 
 type Obj = { bytes: Uint8Array; lastModified: string };
 export class AzureFakeStorage {
@@ -52,48 +52,33 @@ export class AzureFakeStorage {
       lastModified,
     );
   }
-  fetch: AzureFetch = async (url, init = {}) => {
-    const u = new URL(url);
-    if (u.host === "login.microsoftonline.com") {
-      this.tokenCalls++;
-      return this.tokenStatus === 200
-        ? new Response(JSON.stringify({ access_token: `T${String(this.tokenCalls)}` }))
-        : new Response("no", { status: this.tokenStatus });
-    }
-    const headers = new Headers(init.headers);
-    this.requests.push({
-      url,
-      auth: headers.get("authorization"),
-      version: headers.get("x-ms-version"),
-    });
-    if (u.host !== "acmecost.blob.core.windows.net") return new Response("x", { status: 404 });
-    if (this.listThrows && u.searchParams.get("comp") === "list")
-      throw new TypeError("getaddrinfo ENOTFOUND");
-    if (this.expireOnce) {
-      this.expireOnce = false;
-      return new Response("", { status: 401 });
-    }
-    if (u.searchParams.get("comp") === "list") {
-      if (this.listStatus !== 200) return new Response("", { status: this.listStatus });
-      const prefix = u.searchParams.get("prefix") ?? "";
-      const all = [...this.objects.keys()]
-        .filter((k) => k.startsWith(prefix))
-        .sort(codeUnitCompare);
-      const marker = u.searchParams.get("marker");
-      const start = marker === null ? 0 : Number(marker);
-      const page = all.slice(start, start + this.pageSize);
-      const more = start + this.pageSize < all.length;
-      const next = this.badMarker ? (marker ?? "0") : String(start + this.pageSize);
-      const xml = `<?xml version="1.0"?><EnumerationResults><Blobs>${page
-        .map(
-          (k) =>
-            `<Blob><Name>${xmlEscape(k)}</Name><Properties><Last-Modified>${this.objects.get(k)?.lastModified}</Last-Modified></Properties></Blob>`,
-        )
-        .join(
-          "",
-        )}</Blobs>${more ? `<NextMarker>${next}</NextMarker>` : "<NextMarker />"}</EnumerationResults>`;
-      return new Response(xml);
-    }
+  private tokenResponse(): Response {
+    this.tokenCalls++;
+    return this.tokenStatus === 200
+      ? new Response(JSON.stringify({ access_token: `T${String(this.tokenCalls)}` }))
+      : new Response("no", { status: this.tokenStatus });
+  }
+  private listResponse(u: URL): Response {
+    if (this.listStatus !== 200) return new Response("", { status: this.listStatus });
+    const prefix = u.searchParams.get("prefix") ?? "";
+    const all = [...this.objects.keys()].filter((k) => k.startsWith(prefix)).sort(codeUnitCompare);
+    const marker = u.searchParams.get("marker");
+    const start = marker === null ? 0 : Number(marker);
+    const page = all.slice(start, start + this.pageSize);
+    const more = start + this.pageSize < all.length;
+    const next = this.badMarker ? (marker ?? "0") : String(start + this.pageSize);
+    const nextMarker = more ? `<NextMarker>${next}</NextMarker>` : "<NextMarker />";
+    const blobs = page
+      .map(
+        (k) =>
+          `<Blob><Name>${xmlEscape(k)}</Name><Properties><Last-Modified>${this.objects.get(k)?.lastModified}</Last-Modified></Properties></Blob>`,
+      )
+      .join("");
+    return new Response(
+      `<?xml version="1.0"?><EnumerationResults><Blobs>${blobs}</Blobs>${nextMarker}</EnumerationResults>`,
+    );
+  }
+  private objectResponse(u: URL): Response {
     const key = decodeURIComponent(u.pathname.replace("/exports/", ""));
     const o = this.objects.get(key);
     const forced = this.downloadStatus.get(key);
@@ -113,5 +98,23 @@ export class AzureFakeStorage {
       );
     }
     return new Response(o.bytes);
+  }
+  fetch: AzureFetch = async (url, init = {}) => {
+    const u = new URL(url);
+    if (u.host === "login.microsoftonline.com") return this.tokenResponse();
+    const headers = new Headers(init.headers);
+    this.requests.push({
+      url,
+      auth: headers.get("authorization"),
+      version: headers.get("x-ms-version"),
+    });
+    if (u.host !== "acmecost.blob.core.windows.net") return new Response("x", { status: 404 });
+    const isList = u.searchParams.get("comp") === "list";
+    if (this.listThrows && isList) throw new TypeError("getaddrinfo ENOTFOUND");
+    if (this.expireOnce) {
+      this.expireOnce = false;
+      return new Response("", { status: 401 });
+    }
+    return isList ? this.listResponse(u) : this.objectResponse(u);
   };
 }
