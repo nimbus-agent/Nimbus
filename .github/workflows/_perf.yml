@@ -15,8 +15,9 @@ name: Performance Benchmarks
 # over 24 PR runs on 2026-12-11, while the Linux and Windows legs barely queued. At 04:00 UTC
 # nothing else wants a macOS runner, so the nightly run carries the per-OS baselines instead, every
 # day rather than Sundays only (the old weekday nightly was Ubuntu-only). A macOS/Windows PR
-# baseline is therefore at most a day older than `main`; the median over five nights still damps a
-# single noisy run.
+# baseline is the median over the last FIVE successful nightly runs (`bench-ci.ts` applies no age
+# limit), so it trails `main` by those nights, and by more when a night failed; it no longer
+# includes the merges of the current day.
 on:
   push:
     branches: [main]
