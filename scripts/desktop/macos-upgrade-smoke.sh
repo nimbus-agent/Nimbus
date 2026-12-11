@@ -23,7 +23,7 @@
 #   0. preconditions;  1. from the disk image: no links, no login item, the move dialog;
 #   2. over the .pkg: its gateway stopped, links into /Applications/Nimbus.app, payload and receipt
 #      gone, one PATH block, the CLI, channel and bundled SQLite work;  3. the same app again:
-#      nothing changes;  4. over the install.sh layout: relinked, the extras gone;
+#      nothing changes, and a SIGKILLed gateway is restarted by the supervisor (slice 6);  4. over the install.sh layout: relinked, the extras gone;
 #   5. install.sh and the .pkg refuse to go over the app;  6. a newer headless: the app refuses.
 if [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_OS:-}" != "macOS" ]; then
   echo "macos-upgrade-smoke.sh runs only on a disposable GitHub Actions macOS runner (GITHUB_ACTIONS=true and RUNNER_OS=macOS)" >&2
@@ -276,6 +276,28 @@ wait_for_comm "$BUNDLE_GATEWAY" 120 || fail "the supervisor started no $BUNDLE_G
 [ "$(stat -f %i "$LOCAL_BIN/nimbus-gateway")" = "$ino_gateway" ] || fail "$LOCAL_BIN/nimbus-gateway was replaced"
 [ "$(log_count "Stopped ")" = "$stopped_before" ] || fail "the relaunch stopped a process"
 ok "the links are the same files, and nothing was stopped"
+# Crash restart (Phase 9 slice 6): a hard-killed gateway is started again by the supervisor. The
+# kill waits for a READY gateway, then 12 s more for the app's bridge to reach it (its longest
+# reconnect delay is 10 s, gateway_bridge.rs): a gateway killed while the supervisor is still
+# starting or connecting to it tests the start retry or the connect timeout instead.
+wait_gateway_ready 120 || { gateway_diagnostics; fail "the bundled gateway never became ready"; }
+settled_count_of_comm "$BUNDLE_GATEWAY" >/dev/null || fail "the count of $BUNDLE_GATEWAY processes did not settle"
+sleep 12
+killed="$(pids_of_comm "$BUNDLE_GATEWAY" | paste -sd ' ' -)"
+[ -n "$killed" ] || { show "processes" "$(nimbus_processes)"; fail "no $BUNDLE_GATEWAY runs to kill"; }
+# shellcheck disable=SC2086 # one pid per word
+kill -KILL $killed || fail "kill -KILL $killed failed"
+ok "killed the bundled gateway (pid(s) $killed) with SIGKILL"
+restarted=""
+for _ in $(seq 1 120); do
+  restarted="$(pids_of_comm "$BUNDLE_GATEWAY" | grep -vxF -f <(tr ' ' '\n' <<<"$killed") | paste -sd ' ' - || true)"
+  [ -n "$restarted" ] && break
+  sleep 1
+done
+[ -n "$restarted" ] || { show "processes" "$(nimbus_processes)"; fail "the supervisor started no new $BUNDLE_GATEWAY within 120 s of the kill"; }
+wait_gateway_ready 120 || { gateway_diagnostics; fail "the restarted gateway (pid(s) $restarted) never became ready"; }
+! pid_gone "$APP_PID" || fail "the app (pid $APP_PID) exited after its gateway was killed"
+ok "the supervisor restarted the gateway (pid(s) $restarted) and it answers; the app still runs"
 quit_app
 
 # ---------------------------------------------------------------------------------------------
