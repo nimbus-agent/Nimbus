@@ -240,9 +240,9 @@ describe("phase-4 core group — each namespace is answered by its own handler",
     expect(err.message).toBe("Missing or invalid param: audioPath");
   });
 
-  test("updater.rollback reaches the updater handler through the chain", async () => {
+  test("updater.* reaches the updater handler (its unknown-method error)", async () => {
     const { ctx } = harness({ updater: {} as unknown as Updater });
-    expect(await tryDispatchPhase4Rpc(ctx, "updater.rollback", {}, "c1")).toEqual({ ok: true });
+    await expect(tryDispatchPhase4Rpc(ctx, "updater.x", {}, "c1")).rejects.toThrow("UPDATER");
   });
 
   test("audit.verify reaches the audit handler and verifies an empty chain", async () => {

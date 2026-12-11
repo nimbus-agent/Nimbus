@@ -23,7 +23,7 @@
 #   0. preconditions;  1. from the disk image: no links, no login item, the move dialog;
 #   2. over the .pkg: its gateway stopped, links into /Applications/Nimbus.app, payload and receipt
 #      gone, one PATH block, the CLI, channel and bundled SQLite work;  3. the same app again:
-#      nothing changes;  4. over the install.sh layout: relinked, the extras gone;
+#      nothing changes, and a SIGKILLed gateway is restarted by the supervisor (slice 6);  4. over the install.sh layout: relinked, the extras gone;
 #   5. install.sh and the .pkg refuse to go over the app;  6. a newer headless: the app refuses.
 if [ "${GITHUB_ACTIONS:-}" != "true" ] || [ "${RUNNER_OS:-}" != "macOS" ]; then
   echo "macos-upgrade-smoke.sh runs only on a disposable GitHub Actions macOS runner (GITHUB_ACTIONS=true and RUNNER_OS=macOS)" >&2
@@ -135,8 +135,20 @@ check_doctor() {
   fi
   grep -qF "Nimbus.app/Contents/Frameworks/libsqlite3.dylib" <<<"$out" || fail "nimbus doctor did not use the bundle's libsqlite3.dylib (R-REALPATH)"
   ok "R-REALPATH: the bundled gateway loads the bundle's SQLite and sqlite-vec"
-  # R-VAULT: the app's gateway is a different build, so macOS refuses it the item the headless
-  # build stored (cdhash partition, until Developer ID signing). It must still start (the doctor
+  # R-VAULT: macOS gives a keychain item only to the build that stored it (cdhash partition, until
+  # Developer ID signing). A tag's own .pkg (release-desktop.yml) carries the very gateway the app
+  # bundles, so the item stays readable and doctor must not report it.
+  if [ "$SAME_GATEWAY_BUILD" = yes ]; then
+    grep -qF "[fail] Vault:" <<<"$out" && fail "nimbus doctor reported the secret unreadable, but the app bundles the headless build's own gateway (R-VAULT)"
+    # No Vault line alone would also pass for a key the takeover lost: the boot sweep probes only
+    # the listed keys. So the key must still be listed (names only, never a value).
+    local keys
+    keys="$("$LOCAL_BIN/nimbus" vault list "$SEEDED_KEY" 2>&1 </dev/null)" || true
+    grep -qxF "$SEEDED_KEY" <<<"$keys" || { show "nimbus vault list $SEEDED_KEY" "$keys"; fail "the bundled gateway no longer lists $SEEDED_KEY (R-VAULT)"; }
+    ok "R-VAULT: the app bundles the headless build's gateway (one cdhash); $SEEDED_KEY is still listed and the boot sweep found it readable"
+    return 0
+  fi
+  # A PR's app is a different build: macOS refuses it the item. It must still start (the doctor
   # line above is its answer) and name the key to re-enter, never print or lose it silently.
   grep -qF "[fail] Vault:" <<<"$out" || fail "nimbus doctor did not report the headless build's unreadable secret (R-VAULT)"
   grep -qF "nimbus vault set $SEEDED_KEY" <<<"$out" || fail "nimbus doctor did not name $SEEDED_KEY to re-enter (R-VAULT)"
@@ -203,6 +215,13 @@ echo "macos-upgrade-smoke" >"$SENTINEL"
 ok "wrote the data sentinel"
 ditto "$APP" "$INSTALLED_APP"
 ok "copied the app to $INSTALLED_APP"
+cdhash_of() { codesign -dvvv "$1" 2>&1 | sed -n 's/^CDHash=//p' | head -n 1; }
+headless_cdhash="$(cdhash_of "$HEADLESS_GATEWAY")"
+bundle_cdhash="$(cdhash_of "$BUNDLE_GATEWAY")"
+[ -n "$headless_cdhash" ] && [ -n "$bundle_cdhash" ] || fail "cannot read the gateways' cdhashes (headless '$headless_cdhash', bundle '$bundle_cdhash')"
+SAME_GATEWAY_BUILD=no
+[ "$headless_cdhash" = "$bundle_cdhash" ] && SAME_GATEWAY_BUILD=yes
+echo "::notice::R-VAULT: headless gateway cdhash $headless_cdhash, bundled $bundle_cdhash (same build: $SAME_GATEWAY_BUILD)"
 out="$("$LOCAL_BIN/nimbus" start --no-wizard 2>&1)" || { show "nimbus start" "$out"; fail "the headless nimbus start failed"; }
 wait_for_comm "$HEADLESS_GATEWAY" 60 || { show "nimbus start" "$out"; show "processes" "$(nimbus_processes)"; fail "no process has comm $HEADLESS_GATEWAY after nimbus start"; }
 HEADLESS_N="$(settled_count_of_comm "$HEADLESS_GATEWAY")" || fail "the count of $HEADLESS_GATEWAY processes did not settle"
@@ -257,6 +276,28 @@ wait_for_comm "$BUNDLE_GATEWAY" 120 || fail "the supervisor started no $BUNDLE_G
 [ "$(stat -f %i "$LOCAL_BIN/nimbus-gateway")" = "$ino_gateway" ] || fail "$LOCAL_BIN/nimbus-gateway was replaced"
 [ "$(log_count "Stopped ")" = "$stopped_before" ] || fail "the relaunch stopped a process"
 ok "the links are the same files, and nothing was stopped"
+# Crash restart (Phase 9 slice 6): a hard-killed gateway is started again by the supervisor. The
+# kill waits for a READY gateway, then 12 s more for the app's bridge to reach it (its longest
+# reconnect delay is 10 s, gateway_bridge.rs): a gateway killed while the supervisor is still
+# starting or connecting to it tests the start retry or the connect timeout instead.
+wait_gateway_ready 120 || { gateway_diagnostics; fail "the bundled gateway never became ready"; }
+settled_count_of_comm "$BUNDLE_GATEWAY" >/dev/null || fail "the count of $BUNDLE_GATEWAY processes did not settle"
+sleep 12
+killed="$(pids_of_comm "$BUNDLE_GATEWAY" | paste -sd ' ' -)"
+[ -n "$killed" ] || { show "processes" "$(nimbus_processes)"; fail "no $BUNDLE_GATEWAY runs to kill"; }
+# shellcheck disable=SC2086 # one pid per word
+kill -KILL $killed || fail "kill -KILL $killed failed"
+ok "killed the bundled gateway (pid(s) $killed) with SIGKILL"
+restarted=""
+for _ in $(seq 1 120); do
+  restarted="$(pids_of_comm "$BUNDLE_GATEWAY" | grep -vxF -f <(tr ' ' '\n' <<<"$killed") | paste -sd ' ' - || true)"
+  [ -n "$restarted" ] && break
+  sleep 1
+done
+[ -n "$restarted" ] || { show "processes" "$(nimbus_processes)"; fail "the supervisor started no new $BUNDLE_GATEWAY within 120 s of the kill"; }
+wait_gateway_ready 120 || { gateway_diagnostics; fail "the restarted gateway (pid(s) $restarted) never became ready"; }
+! pid_gone "$APP_PID" || fail "the app (pid $APP_PID) exited after its gateway was killed"
+ok "the supervisor restarted the gateway (pid(s) $restarted) and it answers; the app still runs"
 quit_app
 
 # ---------------------------------------------------------------------------------------------

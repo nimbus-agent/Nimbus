@@ -80,6 +80,39 @@ type PageResult =
   | { kind: "page"; data: unknown[]; next: string | null; bytes: number }
   | CostMonthOutcome;
 
+/** A non-success status as the outcome it stands for, or null when the response is a 2xx. */
+function statusOutcome(vendor: AiCostVendor, res: Response): CostMonthOutcome | null {
+  if (res.status === 401 || res.status === 403) return { kind: "gap", reason: vendor.gaps.access };
+  if (res.status === 404) return { kind: "gap", reason: vendor.gaps.missing };
+  if (res.status === 400) return { kind: "gap", reason: vendor.gaps.refused };
+  if (!res.ok) return { kind: "retry" };
+  return null;
+}
+
+/** One page's body as a page, or a retry when it is not a complete page. */
+function parsePage(text: string): PageResult {
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return { kind: "retry" };
+  }
+  if (!isRecord(body) || !Array.isArray(body["data"])) return { kind: "retry" };
+  // Both vendors define `has_more` as the continuation flag: anything but a boolean is not a page.
+  if (typeof body["has_more"] !== "boolean") return { kind: "retry" };
+  const more = body["has_more"];
+  const cursor = body["next_page"];
+  const next = typeof cursor === "string" && cursor !== "" ? cursor : null;
+  // `has_more` says whether to go on; a page that says there is more but gives no cursor cannot be completed.
+  if (more && next === null) return { kind: "retry" };
+  return {
+    kind: "page",
+    data: body["data"] as unknown[],
+    next: more ? next : null,
+    bytes: text.length,
+  };
+}
+
 async function fetchPage(
   ctx: SyncContext,
   vendor: AiCostVendor,
@@ -105,40 +138,17 @@ async function fetchPage(
     penalise(ctx, vendor.limiter, res);
     return { kind: "retry" };
   }
-  if (res.status === 401 || res.status === 403) return { kind: "gap", reason: vendor.gaps.access };
-  if (res.status === 404) return { kind: "gap", reason: vendor.gaps.missing };
-  if (res.status === 400) return { kind: "gap", reason: vendor.gaps.refused };
-  if (!res.ok) return { kind: "retry" };
-  let body: unknown;
-  try {
-    body = JSON.parse(text);
-  } catch {
-    return { kind: "retry" };
-  }
-  if (!isRecord(body) || !Array.isArray(body["data"])) return { kind: "retry" };
-  // Both vendors define `has_more` as the continuation flag: anything but a boolean is not a page.
-  if (typeof body["has_more"] !== "boolean") return { kind: "retry" };
-  const more = body["has_more"];
-  const cursor = body["next_page"];
-  const next = typeof cursor === "string" && cursor !== "" ? cursor : null;
-  // `has_more` says whether to go on; a page that says there is more but gives no cursor cannot be completed.
-  if (more && next === null) return { kind: "retry" };
-  return {
-    kind: "page",
-    data: body["data"] as unknown[],
-    next: more ? next : null,
-    bytes: text.length,
-  };
+  return statusOutcome(vendor, res) ?? parsePage(text);
 }
 
-async function syncMonth(
+/** Every bucket of one month across its pages, or the outcome that stopped the read. */
+async function readBuckets(
   ctx: SyncContext,
   vendor: AiCostVendor,
   fetchFn: typeof fetchSameOriginOnly,
-  args: { month: string; nowMs: number; headers: Record<string, string> },
-): Promise<CostMonthOutcome> {
-  const { month, nowMs, headers } = args;
-  const endDay = aiCostEndDay(month, nowMs);
+  args: { month: string; endDay: string; headers: Record<string, string> },
+): Promise<{ buckets: unknown[]; bytes: number } | CostMonthOutcome> {
+  const { month, endDay, headers } = args;
   const buckets: unknown[] = [];
   let bytes = 0;
   let page: string | null = null;
@@ -161,6 +171,23 @@ async function syncMonth(
     seen.add(r.next);
     page = r.next;
   }
+  return { buckets, bytes };
+}
+
+async function syncMonth(
+  ctx: SyncContext,
+  vendor: AiCostVendor,
+  fetchFn: typeof fetchSameOriginOnly,
+  args: { month: string; nowMs: number; headers: Record<string, string> },
+): Promise<CostMonthOutcome> {
+  const { month, nowMs, headers } = args;
+  const read = await readBuckets(ctx, vendor, fetchFn, {
+    month,
+    endDay: aiCostEndDay(month, nowMs),
+    headers,
+  });
+  if ("kind" in read) return read;
+  const { buckets, bytes } = read;
   const today = new Date(nowMs).toISOString().slice(0, 10);
   const mapped = vendor.map(buckets, month, today);
   // A month is written whole or not at all: a row that cannot be read would silently lower it.

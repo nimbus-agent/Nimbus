@@ -171,6 +171,16 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha || github.event.inputs.tag_name }}
           persist-credentials: false
 
+      # The winget helper scripts come from the WORKFLOW's commit, not the tag's: a dispatch
+      # re-publishing a tag cut before they existed must still find them.
+      - name: Checkout the winget helper scripts (the workflow's commit)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: scripts/release
+          persist-credentials: false
+
       - name: Setup Bun and install dependencies
         uses: ./.github/actions/setup-nimbus-ci
         with:
@@ -191,42 +201,12 @@ jobs:
             exit 1
           }
 
-      # wingetcreate syncs its fork of winget-pkgs before submitting, and when that sync
-      # fails it reports only "The forked repository could not be synced with the upstream
-      # commits" — naming no cause. The cause is normally scope: GitHub refuses a
-      # token-attributed write that creates or updates files under `.github/workflows/`
-      # unless the PAT carries `workflow`, and winget-pkgs commits workflow files
-      # regularly. A `public_repo`-only PAT therefore publishes fine until the first such
-      # upstream commit, then fails EVERY release — winget sat at 1.19.1 from v1.20.0
-      # through v1.26.0 exactly this way, while brew/scoop in this same workflow stayed
-      # current, so the run was red but the symptom was one stale channel.
-      #
-      # Doing the sync here, explicitly, means the failure names its own cause. Idempotent:
-      # a fork already level with upstream is a no-op, and a not-yet-existing fork is not
-      # an error (wingetcreate creates it on the first-ever submission).
+      # Why the sync runs here, explicitly: scripts/release/winget-sync-fork.ps1.
       - name: Sync the winget-pkgs fork with upstream
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.WINGET_PAT }}
-        run: |
-          $login = gh api user --jq .login
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output "::error::WINGET_PAT was rejected by the GitHub API — it is revoked or expired. Re-issue it (classic PAT, 'public_repo' + 'workflow')."
-            exit 1
-          }
-          $fork = "$login/winget-pkgs"
-          $branch = gh api "repos/$fork" --jq .default_branch 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output "No $fork yet — wingetcreate will create it on submit."
-            exit 0
-          }
-          $out = gh api -X POST "repos/$fork/merge-upstream" -f "branch=$branch" 2>&1 | Out-String
-          if ($LASTEXITCODE -ne 0) {
-            Write-Output $out
-            Write-Output "::error::Could not sync $fork ($branch) with microsoft/winget-pkgs. The usual cause is a WINGET_PAT missing the 'workflow' scope: upstream commits touch .github/workflows/, and GitHub refuses to replay those without it. Re-issue the classic PAT with BOTH 'public_repo' and 'workflow' (https://github.com/settings/tokens), or sync the fork by hand and re-run this workflow."
-            exit 1
-          }
-          Write-Output $out
+        run: ./.workflow-scripts/scripts/release/winget-sync-fork.ps1
 
       - name: Download the released .msi + SHA256SUMS
         shell: pwsh
@@ -263,18 +243,7 @@ jobs:
 
       - name: Bootstrap wingetcreate (pinned + checksum-verified)
         shell: pwsh
-        run: |
-          $wcVersion = "1.12.8.0"
-          $wcSha256 = "8bd738851b524885410112678e3771b341c5c716de60fbbecb88ab0a363ed85d"
-          $wcUrl = "https://github.com/microsoft/winget-create/releases/download/v$wcVersion/wingetcreate.exe"
-          $ProgressPreference = "SilentlyContinue"  # progress bar makes Invoke-WebRequest order-of-magnitude slower
-          Invoke-WebRequest -Uri $wcUrl -OutFile wingetcreate.exe
-          $actual = (Get-FileHash -Algorithm SHA256 wingetcreate.exe).Hash
-          if ($actual.ToLower() -ne $wcSha256.ToLower()) {
-            Write-Output "::error::wingetcreate.exe sha256 mismatch (pinned v$wcVersion): expected=$wcSha256 computed=$($actual.ToLower())"
-            exit 1
-          }
-          Write-Output "wingetcreate v$wcVersion verified"
+        run: ./.workflow-scripts/scripts/release/winget-bootstrap.ps1
 
       - name: Submit winget manifest PR
         shell: pwsh
@@ -292,6 +261,151 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "wingetcreate submit failed. If this is the first release, $id may not yet exist in winget-pkgs — bootstrap it once with 'wingetcreate new' (see docs/install.md)."
           }
+
+  # Phase 9 slice 7c-2: the Nix flake fetches the release named in nix/release.json on main. After
+  # each LATEST stable release, write that file from the GPG-verified SHA256SUMS, prove the flake
+  # builds and runs with it, and open a signed release-bot PR that auto-merges. ci.yml lets that PR
+  # skip the test jobs only when it is a bump of nix/release.json alone (release-only-diff.ts).
+  nix:
+    name: Update the Nix flake's release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # One run at a time across tags: with the publish-time checks below, an older tag's run can
+    # never write over a newer release's nix/release.json.
+    concurrency:
+      group: nix-flake-release
+      cancel-in-progress: false
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      !contains(github.event.workflow_run.head_branch, '-'))
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Only the latest stable release moves the flake
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch || github.event.inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::not a stable tag: $TAG"; exit 1; }
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [ "$latest" = "$TAG" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($latest); nix/release.json stays."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # main, not the tag: the PR merges into main's flake, so that is what must build.
+      - name: Checkout main
+        if: steps.latest.outputs.go == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        if: steps.latest.outputs.go == 'true'
+        uses: ./.github/actions/setup-nimbus-ci
+        with:
+          verify-lock: "false"
+
+      - name: Write nix/release.json from the verified SHA256SUMS
+        id: gen
+        if: steps.latest.outputs.go == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.workflow_run.head_branch || github.event.inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern SHA256SUMS.asc --dir out
+          bash scripts/release/verify-sums-gpg.sh out/SHA256SUMS out/SHA256SUMS.asc
+          bun scripts/release/nix-release-json.ts --version "${TAG#v}" --sha256sums out/SHA256SUMS --out nix/release.json
+          if git diff --quiet -- nix/release.json; then
+            echo "::notice::main's nix/release.json already names ${TAG}."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff -- nix/release.json
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install Nix
+        if: steps.gen.outputs.changed == 'true'
+        # Pinned installer, checked by sha256 (scripts/ci/install-nix.sh): third-party actions
+        # are allowlisted in this org and no Nix action is on the list.
+        run: bash scripts/ci/install-nix.sh
+
+      - name: The flake builds and runs with the new release
+        if: steps.gen.outputs.changed == 'true'
+        env:
+          NIX_GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-nix-flake.sh
+
+      - name: Mint release-bot token (Nimbus only)
+        id: app-token
+        if: steps.gen.outputs.changed == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          owner: nimbus-agent
+          repositories: Nimbus
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open the signed release-bot PR (auto-merge)
+        if: steps.gen.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAG: ${{ github.event.workflow_run.head_branch || github.event.inputs.tag_name }}
+        run: |
+          set -euo pipefail
+          branch="release-bot/nix-${TAG#v}"
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          # Checked again here, not only at the start: a newer release may have published while
+          # this run built. Only the latest release, and only a version newer than main's, moves.
+          latest="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          if [ "$latest" != "$TAG" ]; then
+            echo "::notice::$TAG is no longer the latest release ($latest); nix/release.json stays."
+            exit 0
+          fi
+          on_main="$(gh api "repos/$GITHUB_REPOSITORY/contents/nix/release.json?ref=$main_sha" --jq .content | base64 -d | jq -r .version)"
+          newest="$(printf '%s\n%s\n' "$on_main" "${TAG#v}" | sort -V | tail -n 1)"
+          if [ "$on_main" = "${TAG#v}" ] || [ "$newest" != "${TAG#v}" ]; then
+            echo "::notice::main's nix/release.json names $on_main; ${TAG} does not move it."
+            exit 0
+          fi
+          # An older release's PR still waiting to auto-merge would put its version back.
+          gh pr list --repo "$GITHUB_REPOSITORY" --state open --json number,headRefName \
+            --jq '.[] | select(.headRefName | startswith("release-bot/nix-")) | "\(.number) \(.headRefName)"' |
+            while read -r number head; do
+              [ "$head" = "$branch" ] && continue
+              gh pr close "$number" --repo "$GITHUB_REPOSITORY" --delete-branch --comment "Superseded by ${TAG}."
+            done
+          # Idempotent: a re-run finds the branch (and its PR) already there.
+          if ! gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$branch" >/dev/null 2>&1; then
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$branch" -f sha="$main_sha" >/dev/null
+          fi
+          bun scripts/release/signed-commit.ts \
+            --repo "$GITHUB_REPOSITORY" \
+            --branch "$branch" \
+            --message "chore(nix): nimbus ${TAG#v}" \
+            --add "nix/release.json=nix/release.json"
+          pr="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state open --json url --jq '.[0].url // empty')"
+          if [ -z "$pr" ]; then
+            # gh prints the new PR's URL; a second list call could miss a PR just created.
+            pr="$(gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
+              --title "chore(nix): nimbus ${TAG#v}" \
+              --body "The Nix flake now fetches ${TAG}: nix/release.json from the release's GPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh before this PR opened.")"
+          fi
+          gh pr merge "$pr" --repo "$GITHUB_REPOSITORY" --auto --squash
 
   # A failure here used to alert NOBODY. This workflow runs on `workflow_run`, so
   # nothing blocks on it, no PR turns red, and the only notification goes to the
@@ -312,6 +426,7 @@ jobs:
     needs:
       - generate-and-publish
       - winget
+      - nix
     # failure() fires when a needed job FAILED; a skipped job is neutral, so the
     # by-design skips (sdk-*/client-* tags) never trip this. Not always() — that
     # would fire on success too.
@@ -340,7 +455,7 @@ jobs:
           GITHUB_REPOSITORY: ${{ github.repository }}
           HEALTH_KEY: publish-package-managers
           HEALTH_TITLE: "🚨 Package-manager publish is failing"
-          HEALTH_BODY: "Publishing `${{ github.event.workflow_run.head_branch || github.event.inputs.tag_name }}` to the package managers failed — brew/scoop: `${{ needs.generate-and-publish.result }}`, winget: `${{ needs.winget.result }}`. Users of the failed channel stay on the previous version, and nothing else blocks on this workflow, so this issue is the only signal. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          HEALTH_BODY: "Publishing `${{ github.event.workflow_run.head_branch || github.event.inputs.tag_name }}` to the package managers failed — brew/scoop: `${{ needs.generate-and-publish.result }}`, winget: `${{ needs.winget.result }}`, nix: `${{ needs.nix.result }}`. Users of the failed channel stay on the previous version, and nothing else blocks on this workflow, so this issue is the only signal. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         run: bun scripts/release/open-health-issue.ts
 
   # The other half: an alert that never clears is one people stop reading. A fully
@@ -350,6 +465,7 @@ jobs:
     needs:
       - generate-and-publish
       - winget
+      - nix
     if: ${{ success() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10

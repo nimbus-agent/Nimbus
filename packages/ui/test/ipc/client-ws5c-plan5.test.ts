@@ -113,13 +113,11 @@ describe("WS5-C Plan 5 — data panel IPC wrappers", () => {
   it("dataImport with passphrase sends correct params and returns result", async () => {
     const fixture = { credentialsRestored: 3, oauthEntriesFlagged: 1 };
     invokeMock.mockResolvedValueOnce(fixture);
-    const result = await createIpcClient().dataImport({
-      bundlePath: "/exports/nimbus-import.tar.gz",
+    const result = await createIpcClient().dataImport({ token: "t1", passphrase: "hunter2" });
+    // The shell's command, not rpc_call: data.import is off the renderer's allowlist (S4-F6).
+    expect(invokeMock).toHaveBeenCalledWith("data_import_run", {
+      token: "t1",
       passphrase: "hunter2",
-    });
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
-      method: "data.import",
-      params: { bundlePath: "/exports/nimbus-import.tar.gz", passphrase: "hunter2" },
     });
     expect(result).toEqual(fixture);
   });
@@ -127,21 +125,18 @@ describe("WS5-C Plan 5 — data panel IPC wrappers", () => {
   it("dataImport with recoverySeed sends correct params", async () => {
     const fixture = { credentialsRestored: 0, oauthEntriesFlagged: 0 };
     invokeMock.mockResolvedValueOnce(fixture);
-    await createIpcClient().dataImport({
-      bundlePath: "/exports/nimbus-import.tar.gz",
+    await createIpcClient().dataImport({ token: "t1", recoverySeed: "alpha bravo charlie" });
+    expect(invokeMock).toHaveBeenCalledWith("data_import_run", {
+      token: "t1",
       recoverySeed: "alpha bravo charlie",
-    });
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
-      method: "data.import",
-      params: { bundlePath: "/exports/nimbus-import.tar.gz", recoverySeed: "alpha bravo charlie" },
     });
   });
 
   it("dataImport throws on shape mismatch", async () => {
     invokeMock.mockResolvedValueOnce("ok");
-    await expect(
-      createIpcClient().dataImport({ bundlePath: "/exports/nimbus-x", passphrase: "pw" }),
-    ).rejects.toThrow(/unexpected shape/);
+    await expect(createIpcClient().dataImport({ token: "t1", passphrase: "pw" })).rejects.toThrow(
+      /unexpected shape/,
+    );
   });
 
   it("dataDelete returns the delete result on valid shape", async () => {

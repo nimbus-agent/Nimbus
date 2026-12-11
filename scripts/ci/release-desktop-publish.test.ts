@@ -44,7 +44,7 @@ describe("release-desktop.yml publish-desktop (Phase 9 slice 4b-1)", () => {
     expect(publish?.needs).toEqual(["resolve-tag", "build-desktop"]);
     expect(publish?.if).toBe(`needs.build-desktop.result == 'success' && ${STABLE}`);
     expect(publish?.environment).toBe("release");
-    expect(publish?.permissions).toEqual({ contents: "read" });
+    expect(publish?.permissions).toEqual({ actions: "write", contents: "read" });
     expect(publish?.["timeout-minutes"]).toBe(30);
   });
 
@@ -118,15 +118,30 @@ describe("release-desktop.yml publish-desktop (Phase 9 slice 4b-1)", () => {
     const run = steps[at("nimbus-desktop-experimental")]?.run ?? "";
     expect(run).toContain("grep -qF '<!-- nimbus-desktop-experimental -->' notes.md");
     expect(run).toContain('sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md');
+    // Slice 7a: the signing paragraph names macOS signed only when both macOS legs notarized.
+    // Slice 7c-1: the markers are read once, in the facts step, and the notes use its output.
+    expect(run).toContain('if [ "$NOTARIZED" = yes ]; then');
+    const facts = steps.find((s) => s.name === "Notarized, and the latest release?")?.run ?? "";
+    expect(facts).toContain("[ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]");
+    expect(run).toContain("scripts/desktop/desktop-release-notes-signing-macos.md");
+    expect(run).toContain("scripts/desktop/desktop-release-notes-signing-none.md");
+    expect(run).toContain('$0 == "<signing>"');
     const notes = readFileSync(
       join(REPO_ROOT, "scripts", "desktop", "desktop-release-notes.md"),
       "utf8",
     );
     expect(notes.startsWith("<!-- nimbus-desktop-experimental -->\n")).toBe(true);
-    expect(notes).toContain(
-      "https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental",
-    );
     expect(notes).toContain("nimbus-desktop_<version>_amd64.deb");
+    expect(notes.split("\n").filter((l) => l === "<signing>")).toHaveLength(1);
+    for (const kind of ["none", "macos"]) {
+      const text = readFileSync(
+        join(REPO_ROOT, "scripts", "desktop", `desktop-release-notes-signing-${kind}.md`),
+        "utf8",
+      );
+      expect(text).toContain(
+        "https://nimbus-agent.dev/user-guide/install/#desktop-app-experimental",
+      );
+    }
   });
 
   test("no run body expands an expression; values arrive through env", () => {
@@ -188,5 +203,79 @@ describe("release-desktop.yml checks the macOS Mach-O signatures (Phase 9 slice 
     expect(run).not.toMatch(/file -b[^\n]*\| *grep -q/);
     expect(run).toContain('codesign -dv "$APP" 2>&1 || true');
     expect(run.trimEnd().endsWith('exit "$bad"')).toBe(true);
+  });
+
+  test("the app's own executable passes on its own ad hoc signature, and only it", () => {
+    // v12.5.0: `codesign --verify --strict` on the main executable judges the unsealed bundle.
+    expect(run).toContain(
+      `MAIN="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"`,
+    );
+    const main = run.indexOf('if [ "$rel" = "$MAIN" ]; then');
+    expect(main).toBeGreaterThan(run.indexOf('codesign --verify --strict "$f"'));
+    expect(main).toBeLessThan(run.indexOf('case "$TRIPLE:$rel" in'));
+    expect(run).toContain('sig="$(codesign -dv "$f" 2>&1 || true)"');
+    expect(run).toContain('*"Signature=adhoc"*)');
+    // `codesign -d` only reads the signature: the ad hoc one must also verify, on a copy outside
+    // the bundle, or the executable fails the step.
+    const adhoc = run.indexOf('*"Signature=adhoc"*)');
+    const verify = run.indexOf('codesign --verify --strict "$alone"', adhoc);
+    expect(verify).toBeGreaterThan(adhoc);
+    expect(run.indexOf('cp "$f" "$alone"')).toBeLessThan(verify);
+    expect(run.slice(verify, run.indexOf("esac", verify))).toContain("bad=1");
+  });
+});
+
+describe("publish-desktop asks for the apt/dnf repos again (Phase 9 slice 4b-2)", () => {
+  const i = at("gh workflow run publish-linux-repo.yml");
+  const step = steps[i];
+
+  test("comes after the read-back and the label, in Actions mode only", () => {
+    expect(i).toBeGreaterThan(at("--json assets"));
+    expect(i).toBeGreaterThan(at("nimbus-desktop-experimental"));
+    expect(step?.if).toBe(
+      "steps.facts.outputs.latest == 'true' && vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'",
+    );
+  });
+
+  test("only for the latest release: an older tag's publish would move apt's headless deb back", () => {
+    const facts = steps.find((s) => s.name === "Notarized, and the latest release?")?.run ?? "";
+    expect(facts).toContain(
+      'latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"',
+    );
+    expect(facts).toContain('if [ "$latest" = "$TAG" ]; then');
+    expect(facts).toContain('echo "latest=true" >> "$GITHUB_OUTPUT"');
+  });
+
+  test("dispatches the repo publish for this tag from main, with the job's own token", () => {
+    expect(step?.run).toContain(
+      'gh workflow run publish-linux-repo.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag_name="$TAG"',
+    );
+    expect(step?.env?.["GH_TOKEN"]).toBe("${{ github.token }}");
+  });
+
+  test("the dispatched workflow takes the tag as its one input", () => {
+    const repo = loadYaml(
+      readFileSync(join(REPO_ROOT, ".github", "workflows", "publish-linux-repo.yml"), "utf8"),
+    ) as { on: { workflow_dispatch: { inputs: Record<string, unknown> } } };
+    expect(Object.keys(repo.on.workflow_dispatch.inputs)).toEqual(["tag_name"]);
+  });
+});
+
+describe("publish-desktop dispatches the desktop cask and winget package (Phase 9 slice 7c-1)", () => {
+  const step = steps.find((s) => s.name === "Publish the desktop cask and winget package");
+
+  test("is the last step, gated on the latest release only, never on the Linux repo mode", () => {
+    expect(steps.indexOf(step as never)).toBe(steps.length - 1);
+    expect(step?.if).toBe("steps.facts.outputs.latest == 'true'");
+  });
+
+  test("passes the tag and the notarized fact the release notes used", () => {
+    expect(step?.run).toContain("gh workflow run publish-desktop-channels.yml");
+    expect(step?.run).toContain('-f tag_name="$TAG" -f notarized="$NOTARIZED"');
+    expect(step?.env?.["NOTARIZED"]).toBe("${{ steps.facts.outputs.notarized }}");
+    const notes = steps.find(
+      (s) => s.name === "Label the desktop app experimental in the release notes",
+    );
+    expect(notes?.env?.["NOTARIZED"]).toBe("${{ steps.facts.outputs.notarized }}");
   });
 });

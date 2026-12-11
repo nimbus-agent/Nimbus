@@ -125,6 +125,9 @@ pub struct LastError {
     pub target_version: String,
     pub message: String,
     pub at: u64,
+    /// `"rollback"` for a failed rollback (slice 4c-2b); absent for an update.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -197,6 +200,7 @@ pub fn state_after_failure(
             target_version: target.to_string(),
             message,
             at: now,
+            kind: None,
         }),
         ..prior.unwrap_or_default()
     }

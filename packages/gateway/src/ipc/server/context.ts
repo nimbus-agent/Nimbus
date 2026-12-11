@@ -14,6 +14,11 @@ export interface ServerCtx {
   getAgentInvokeHandler(): AgentInvokeHandler | undefined;
   getWorkflowRunHandler(): WorkflowRunHandler | undefined;
   getClientKind(clientId: string): ClientKind;
+  /**
+   * Sends one notification to every connection that declared `kind`; returns how many got it.
+   * Optional so a test context that never sends one need not fake it.
+   */
+  notifyClientsOfKind?(kind: ClientKind, method: string, params: Record<string, unknown>): number;
 }
 
 export const connectorRpcSkipped: unique symbol = Symbol("connectorRpcSkipped");

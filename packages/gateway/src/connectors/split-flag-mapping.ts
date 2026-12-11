@@ -34,7 +34,7 @@ function tagNames(value: unknown): string[] {
     const name = row === undefined ? undefined : stringField(row, "name");
     if (name !== undefined && name !== "") out.push(name);
   }
-  return out.sort((a, b) => a.localeCompare(b)).slice(0, MAX_TAGS);
+  return out.toSorted((a, b) => a.localeCompare(b)).slice(0, MAX_TAGS);
 }
 
 function nameOf(v: unknown): string | null {

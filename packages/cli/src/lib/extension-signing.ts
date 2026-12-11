@@ -3,10 +3,10 @@
  * `nimbus extension keygen` and `nimbus extension sign`.
  *
  * SDK 1.32.0 deprecated that contract — sign, verify, keygen and the base64 codec — in favour of a
- * detached-JWS envelope under `@nimbus-dev/sdk/signing` that has not shipped; the subpath exports
- * canonicalization and nothing else today. Removal is slated for SDK 2.0.0, so the warnings are
- * real, but there is nothing to migrate to and the gateway still verifies the flat
- * `publisher.key` + `signature` shape at install and at every startup (I16).
+ * detached-JWS envelope under `@nimbus-dev/sdk/signing`. That envelope has shipped, but it is a
+ * different contract (JWK keys, a `{ protected, signature }` envelope over the JWS signing input),
+ * so the warnings are real while the gateway still verifies the flat `publisher.key` +
+ * `signature` shape at install and at every startup (I16).
  *
  * Keygen and base64 are not part of the envelope being replaced, so they are owned outright here —
  * byte-for-byte the SDK's implementations. `signManifest` IS the contract and must stay the SDK's,
@@ -18,7 +18,7 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 
-// NOSONAR S1874: deprecated in SDK 1.32.0 with NO shipped replacement. `signManifest` IS the
+// NOSONAR S1874: deprecated in SDK 1.32.0; the JWS replacement is a different contract. `signManifest` IS the
 // contract — what this CLI signs is what the gateway verifies at install and every startup (I16) —
 // so it must stay the SDK's, unlike the codec and keygen above, which this file owns outright.
 import {

@@ -1,7 +1,8 @@
-import { AllRoutesFailedError, LlmProviderError, NoLlmProviderError } from "./provider-error.ts";
+import type { LlmProviderError } from "./provider-error.ts";
 import { type RouteAvailability, RouteAvailabilityProbe } from "./route-availability.ts";
 import { addSkipped, type SkippedRoute, skippedRoute, watchStreaming } from "./route-failover.ts";
 import { makeRouteId } from "./route-id.ts";
+import { isTransportFailure, throwWalkFailure } from "./route-walk-failure.ts";
 import type {
   LlmGenerateOptions,
   LlmGenerateResult,
@@ -384,28 +385,19 @@ export class LlmRouter {
         return skipped.length === 0 ? out : { ...out, failover: { skipped } };
       } catch (err) {
         lastError = err;
-        if (err instanceof LlmProviderError && err.kind === "transport" && !call.streamed()) {
-          skipped.push(skippedRoute(target, "call_failed", err.message));
-          this.availability.invalidate(target.provider.providerId); // do not trust a stale "up"
-          continue; // Try the next destination.
+        if (!isTransportFailure(err) || call.streamed()) {
+          throw err; // Auth, request, or unclassified: the next vendor cannot do better.
         }
-        throw err; // Auth, request, or unclassified: the next vendor cannot do better.
+        skipped.push(skippedRoute(target, "call_failed", (err as LlmProviderError).message));
+        this.availability.invalidate(target.provider.providerId); // do not trust a stale "up"
+        // Try the next destination.
       }
     }
 
     // `attempted.size`, not a visited flag: a walk whose every candidate was already invoked via
     // a fallback redirect has still tried something, and must report THAT failure rather than the
     // misleading "no provider available".
-    if (attempted.size === 0) {
-      throw new NoLlmProviderError(opts.task, {
-        skipped,
-        airGapBlocked: this.airGapBlockedRoutes(),
-      });
-    }
-    if (lastError instanceof LlmProviderError && lastError.kind === "transport") {
-      throw new AllRoutesFailedError(lastError, skipped);
-    }
-    throw lastError;
+    throwWalkFailure(opts.task, attempted.size, skipped, lastError, this.airGapBlockedRoutes());
   }
 
   private async fitPromptOrFallback(

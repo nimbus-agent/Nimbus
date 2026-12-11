@@ -26,7 +26,10 @@ use crate::window_life::quit_sends_stop;
 
 #[path = "supervisor_update.rs"]
 mod update;
-pub use update::{stop_for_update, UpdateStopError};
+pub use update::{
+    gateway_health, restart_own_gateway, stop_for_rollback, stop_for_update, GatewayHealth,
+    UpdateStopError,
+};
 
 pub const STATE_EVENT: &str = "supervisor://state";
 const START_TIMEOUT: Duration = Duration::from_secs(90);
@@ -49,6 +52,8 @@ pub struct SupervisorHandle {
 struct UpdateStopSignal {
     done: tokio::sync::Notify,
     ok: std::sync::atomic::AtomicBool,
+    /// False when the policy stopped nothing (a newer gateway): set before `done` is notified.
+    ran_stop: std::sync::atomic::AtomicBool,
 }
 
 impl SupervisorHandle {
@@ -249,7 +254,7 @@ fn action_gen(a: &Action) -> Option<u64> {
         | Action::CheckVersion { gen }
         | Action::ArmConnectTimeout { gen, .. }
         | Action::ArmStable { gen, .. } => Some(*gen),
-        Action::Exit | Action::Stopped | Action::None => None,
+        Action::Exit | Action::Stopped { .. } | Action::None => None,
     }
 }
 
@@ -289,6 +294,8 @@ fn publish(app: &AppHandle, latest: &Mutex<StateSnapshot>, snap: StateSnapshot) 
     *current = snap.clone();
     drop(current);
     crate::tray::set_status(app, &snap);
+    crate::desktop_rollback_suggest::on_state(app, &snap);
+    crate::profile_switch::on_supervisor_state(app, &snap);
     let _ = app.emit(STATE_EVENT, snap);
 }
 
@@ -339,7 +346,10 @@ fn dispatch(ctx: &Ctx, action: Action, delays: &mut Vec<AbortHandle>) {
         }
         Action::Exit => ctx.app.exit(0),
         // `notify_one` keeps a permit when no one waits yet, so the report is never lost.
-        Action::Stopped => ctx.update.done.notify_one(),
+        Action::Stopped { ran_stop } => {
+            ctx.update.ran_stop.store(ran_stop, Ordering::SeqCst);
+            ctx.update.done.notify_one();
+        }
         Action::None => {}
     }
 }
@@ -390,13 +400,17 @@ async fn run_stop(ctx: Ctx, gen: u64) {
         return;
     }
     let run = run_cli(&ctx.app, CliVerb::Stop, STOP_TIMEOUT).await;
-    drop(guard);
     if !run.ok {
         log::warn!("supervisor: nimbus stop failed: {:?}", run.detail);
     }
-    // Read by an update's stop once `Stopped` arrives (sent after this event is handled).
-    ctx.update.ok.store(run.ok, Ordering::SeqCst);
-    let _ = ctx.tx.send(Event::StopFinished { gen });
+    // Read by an update's stop once `Stopped` arrives (sent after this event is handled). Only a
+    // stop that is still current may write it, under the lock: a superseded restart's stop must
+    // not overwrite the result of the update's stop that followed it (slice 5b).
+    if still_current(ctx.gen.load(Ordering::SeqCst), gen) {
+        ctx.update.ok.store(run.ok, Ordering::SeqCst);
+    }
+    drop(guard);
+    let _ = ctx.tx.send(Event::StopFinished { gen, ok: run.ok });
 }
 
 /// `diag.getVersion`'s `result.version`, or why it is missing.

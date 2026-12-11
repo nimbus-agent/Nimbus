@@ -4,9 +4,12 @@ name: Release desktop
 # run already built, and uploads each leg's bundles as a WORKFLOW ARTIFACT; when every leg
 # succeeded, `publish-desktop` attaches them to the release under `nimbus-desktop-*` names with
 # SHA256SUMS-desktop, then desktop-latest.json last (Phase 9 slice 4b-1). Linux bundles get
-# release.yml's GPG detached signatures. The Windows and macOS sign steps receive their files but NO
-# certificate env, so they are no-ops: slice 7 adds the env together with signing the inner exes
-# and the inner .app. Until then the release notes label the desktop app experimental.
+# release.yml's GPG detached signatures. macOS (Phase 9 slice 7a): with the Apple Developer ID
+# secrets (release environment) the .app is signed inside-out, the .dmg rebuilt from it, notarized
+# and stapled (scripts/sign/sign-macos-desktop.sh); without them both stay unsigned. The Windows
+# sign step still receives no certificate env (owner, 2026-12-11: Windows signing deferred). The
+# release notes label the desktop app experimental, and name macOS as signed only when both macOS
+# legs notarized.
 #
 # A dispatch works only for tags whose tree has `desktop:stage` (scripts/desktop/
 # stage-desktop-sidecars.ts): the first tag cut after this workflow landed (v12.4.0 onwards).
@@ -80,8 +83,9 @@ jobs:
     needs: resolve-tag
     runs-on: ${{ matrix.target.runner }}
     # 90: the Linux leg also builds the fake-headless rpm (zstd 19), pulls fedora:42 and installs
-    # the WebKit/GTK dependencies twice for the upgrade smoke (Phase 9 slice 3c).
-    timeout-minutes: 90
+    # the WebKit/GTK dependencies twice for the upgrade smoke (Phase 9 slice 3c). 120 since slice 7a:
+    # a macOS leg can wait up to 30 minutes for Apple's notary service.
+    timeout-minutes: 120
     # The updater signing key (Phase 9 slice 4a) is a secret of this environment, whose branch
     # policy admits main (this workflow's workflow_run and dispatch ref) and v* tags.
     environment: release
@@ -256,6 +260,23 @@ jobs:
           esac
           bunx tauri build --target "$TRIPLE" ${config[@]+"${config[@]}"}
 
+      # linuxdeploy patchelfs every ELF in the AppImage's usr/bin, and a patched Bun-compiled binary
+      # segfaults; the repack puts the staged binaries back. The script comes from this workflow's
+      # commit, not the tag, so a dispatch rebuilding an older tag gets it too.
+      - name: Checkout the AppImage repack script (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          path: .workflow-scripts
+          sparse-checkout: scripts/desktop/repack-appimage.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Put the staged binaries back into the AppImage (Linux)
+        if: runner.os == 'Linux'
+        run: bash .workflow-scripts/scripts/desktop/repack-appimage.sh --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" --staged packages/ui/src-tauri/binaries --triple "$TRIPLE"
+
       # A Bun-compiled binary carries its program after the ELF/Mach-O/PE image, so any strip,
       # patchelf or re-sign on the way into a bundle breaks it silently. Each bundled gateway, CLI
       # and sandbox helper must be byte-identical to its staged input (as release.yml checks its
@@ -424,6 +445,7 @@ jobs:
         run: |
           set -euo pipefail
           APP="packages/ui/src-tauri/target/${TRIPLE}/release/bundle/macos/Nimbus.app"
+          MAIN="Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")"
           bad=0
           while IFS= read -r -d '' f; do
             # Captured, not piped into `grep -q`: under pipefail an early grep exit SIGPIPEs `file`.
@@ -433,6 +455,27 @@ jobs:
             if codesign --verify --strict "$f" 2>/dev/null; then
               echo "signed:   $rel"
               continue
+            fi
+            # The app's own executable: `--verify` judges the bundle it is the main executable of,
+            # and the bundle is unsealed until slice 7. Apple silicon needs only the binary's own
+            # signature, the linker's ad hoc one. `codesign -d` only reads that signature, so a copy
+            # taken out of the bundle must also VERIFY: an executable changed after linking keeps
+            # its signature record but fails the check. A binary with none still fails below.
+            if [ "$rel" = "$MAIN" ]; then
+              sig="$(codesign -dv "$f" 2>&1 || true)"
+              alone="$(mktemp -d)/main"
+              cp "$f" "$alone"
+              case "$sig" in
+                *"Signature=adhoc"*)
+                  if codesign --verify --strict "$alone" 2>/dev/null; then
+                    echo "ad hoc:   $rel (its own signature verifies; slice 7 seals the bundle)"
+                    continue
+                  fi
+                  echo "::error::the app's executable has an ad hoc signature that does not verify: $rel"
+                  bad=1
+                  continue
+                  ;;
+              esac
             fi
             case "$TRIPLE:$rel" in
               aarch64-*|*:Contents/MacOS/nimbus|*:Contents/MacOS/nimbus-gateway)
@@ -477,19 +520,37 @@ jobs:
           if ($exes.Count -ne 1) { throw "expected one NSIS *-setup.exe under $bundle, found $($exes.Count)" }
           ./scripts/sign/sign-windows.ps1 -Target $exes[0].FullName
 
-      # No certificate env in slice 1 (see the header): sign-macos.sh skips. Codesigning the .dmg
-      # alone would leave the .app inside it unsigned; slice 7 adds the env and signs the .app.
-      - name: Sign the macOS disk image (seam — no-op until slice 7)
-        if: runner.os == 'macOS'
+      # Phase 9 slice 7a: sign the .app inside-out, rebuild the .dmg from it, notarize and staple
+      # both, then record the notarization in a marker artifact (publish-desktop reads it for the
+      # release notes). Without the Developer ID secrets: nothing changes. With the certificate but
+      # no notary secrets: the leg fails rather than publish a signed, un-notarized app. Before the
+      # updater step, so the .app.tar.gz holds the stapled app. A tag cut before slice 7a has no
+      # script, so its rebuild keeps the unsigned app.
+      - name: Sign and notarize the macOS app
+        if: runner.os == 'macOS' && hashFiles('scripts/sign/sign-macos-desktop.sh') != ''
+        timeout-minutes: 45
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
+          APPLE_NOTARY_ID: ${{ secrets.APPLE_NOTARY_ID }}
+          APPLE_NOTARY_PASSWORD: ${{ secrets.APPLE_NOTARY_PASSWORD }}
+          ARTIFACT_TARGET: ${{ matrix.target.artifact_target }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          dmgs=("packages/ui/src-tauri/target/${TRIPLE}/release/bundle/dmg/"*.dmg)
-          if [ "${#dmgs[@]}" -ne 1 ]; then
-            echo "::error::expected one .dmg, found ${#dmgs[@]}"
-            exit 1
-          fi
-          bash scripts/sign/sign-macos.sh "${dmgs[0]}"
+          bash scripts/sign/sign-macos-desktop.sh \
+            --bundle "packages/ui/src-tauri/target/${TRIPLE}/release/bundle" \
+            --marker "dist/notarized/${ARTIFACT_TARGET}"
+
+      - name: Upload the notarization marker (macOS)
+        if: runner.os == 'macOS' && hashFiles('dist/notarized/*') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-notarized-${{ matrix.target.artifact_target }}
+          path: dist/notarized/
+          if-no-files-found: error
+          retention-days: 30
 
       # Phase 9 slice 4a: the file the installed app's updater downloads, signed with the updater key
       # (minisign, `tauri signer sign`) and bound to the release's version (the app pins the public
@@ -583,7 +644,9 @@ jobs:
     # environment's repository; the environment's branch policy admits main and v* tags.
     environment: release
     # Same-run artifacts need no `actions` permission; the release writes use the bot token.
+    # `actions: write` is for the last step's dispatch of publish-linux-repo.yml.
     permissions:
+      actions: write
       contents: read
     env:
       TAG: ${{ needs.resolve-tag.outputs.tag }}
@@ -618,6 +681,14 @@ jobs:
         with:
           pattern: nimbus-desktop-*
           path: dist/
+
+      # Phase 9 slice 7a: one marker per macOS leg that notarized (none while unsigned).
+      - name: Download the notarization markers
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: desktop-notarized-*
+          path: notarized/
+          merge-multiple: true
 
       # A tag cut before slice 4a has no updater, so its bundles carry no tarball, no .sig and no
       # manifest. A draft is refused: nothing here should publish one. The GPG secrets are checked
@@ -719,9 +790,33 @@ jobs:
           exit "$missing"
 
       # Once per release: the marker keeps a re-run from adding it twice.
+      # Two facts the last steps share, computed once (Phase 9 slice 7c-1):
+      # - notarized: macOS is named signed only when BOTH macOS legs notarized (slice 7a markers);
+      # - latest: this tag is the latest release. A publish for an older tag (a slow desktop build
+      #   overtaken by the next release, or a rebuild) must not move any channel back.
+      - name: Notarized, and the latest release?
+        id: facts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -f notarized/macos-x64 ] && [ -f notarized/macos-arm64 ]; then
+            echo "notarized=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "notarized=no" >> "$GITHUB_OUTPUT"
+          fi
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          if [ "$latest" = "$TAG" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is not the latest release ($latest): no channel moves to it"
+            echo "latest=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Label the desktop app experimental in the release notes
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          NOTARIZED: ${{ steps.facts.outputs.notarized }}
         run: |
           set -euo pipefail
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
@@ -729,9 +824,47 @@ jobs:
             echo "already labelled"
             exit 0
           fi
+          # Phase 9 slice 7a: macOS is named signed only when BOTH macOS legs notarized.
+          if [ "$NOTARIZED" = yes ]; then
+            signing="$(cat scripts/desktop/desktop-release-notes-signing-macos.md)"
+          else
+            signing="$(cat scripts/desktop/desktop-release-notes-signing-none.md)"
+          fi
           # The release body is data: it only ever goes through files, never the shell.
-          { cat notes.md; printf '\n\n'; sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md; } > notes-new.md
+          { cat notes.md; printf '\n\n'; sed "s/<version>/${TAG#v}/g" scripts/desktop/desktop-release-notes.md \
+            | SIGNING="$signing" awk '$0 == "<signing>" { print ENVIRON["SIGNING"]; next } { print }'; } > notes-new.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes-new.md
+
+      # Slice 4b-2: the apt/dnf repos take the desktop deb and rpm from the release, and the run
+      # Release triggered found none for this tag. publish-linux-repo.yml stays their only publisher
+      # (it rebuilds the whole site), so ask it to publish again. Last, once every file is attached.
+      # Not a workflow_run chain: that run's head_branch would be main, which its tag guard skips.
+      # A GITHUB_TOKEN may start a workflow_dispatch run; its concurrency group queues this one
+      # behind a publish already running.
+      #
+      # Only for the latest release: the publish puts the TAG's headless deb in apt, so a dispatch
+      # for an older tag (a slow desktop build overtaken by the next release, or a rebuild) would move
+      # every apt user back. A newer release's own publish takes these desktop packages instead.
+      # Actions mode only, the one mode that stages desktop packages (publish-linux-repo.yml).
+      - name: Publish the apt and dnf repositories again
+        if: steps.facts.outputs.latest == 'true' && vars.NIMBUS_LINUX_REPO_DEPLOY == 'actions'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish-linux-repo.yml --repo "$GITHUB_REPOSITORY" --ref main -f tag_name="$TAG"
+
+      # Phase 9 slice 7c-1: the Homebrew cask and the winget package take the desktop assets now
+      # attached. Same latest-release rule as above, but never gated on the Linux repo's deploy mode.
+      - name: Publish the desktop cask and winget package
+        if: steps.facts.outputs.latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTARIZED: ${{ steps.facts.outputs.notarized }}
+        run: |
+          set -euo pipefail
+          gh workflow run publish-desktop-channels.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f tag_name="$TAG" -f notarized="$NOTARIZED"
 
   # A red desktop publish reaches nobody otherwise: the headless release stays green and apps keep
   # the previous desktop-latest.json. One issue, opened on failure and closed by the next success.

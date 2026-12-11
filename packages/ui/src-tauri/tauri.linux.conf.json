@@ -17,6 +17,7 @@
         }
       },
       "deb": {
+        "section": "utils",
         "depends": ["bubblewrap"],
         "files": {
           "/usr/lib/Nimbus/nimbus-channel": "binaries/linux/nimbus-channel-apt",

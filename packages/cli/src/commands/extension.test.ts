@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { Readable } from "node:stream";
 import {
   parseExtensionManifestForRegistry,
@@ -1535,7 +1535,7 @@ describe("runExtensionInstall --publisher-key (T2 PR 2)", () => {
     clearFixture();
   });
 
-  test("forwards --publisher-key path through to extension.install IPC params", async () => {
+  test("forwards a relative --publisher-key resolved against this directory", async () => {
     Object.defineProperty(process.stdout, "isTTY", {
       configurable: true,
       value: false,
@@ -1545,11 +1545,11 @@ describe("runExtensionInstall --publisher-key (T2 PR 2)", () => {
     ]);
     await runExtensionInstall(
       client,
-      ["install", ".", "--publisher-key", "/tmp/pub.key", "--yes"],
+      ["install", ".", "--publisher-key", "keys/pub.key", "--yes"],
       ["."],
     );
     expect(calls[0]?.method).toBe("extension.install");
-    expect(calls[0]?.params).toMatchObject({ publisherKeyPath: "/tmp/pub.key" });
+    expect(calls[0]?.params).toMatchObject({ publisherKeyPath: resolve("keys/pub.key") });
   });
 
   test("does NOT include publisherKeyPath when flag is absent", async () => {

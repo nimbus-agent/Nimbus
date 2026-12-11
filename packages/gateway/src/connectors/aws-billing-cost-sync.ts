@@ -261,7 +261,7 @@ export function createAwsBillingCostSyncable(options: AwsBillingCostSyncableOpti
       // No usable credentials: nothing is read, and the gaps recorded earlier are kept, not cleared.
       if (extra === null) return idle(keep(prev.gaps));
       const nowMs = (options.now ?? Date.now)();
-      const ceState: CeState = { payer: prev.payer, ceFailed: { ...(prev.ceFailed ?? {}) } };
+      const ceState: CeState = { payer: prev.payer, ceFailed: { ...prev.ceFailed } };
       const fetchMonth =
         exportAt === null
           ? ceMonthFetcher(

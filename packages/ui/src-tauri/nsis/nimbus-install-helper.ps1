@@ -1,7 +1,9 @@
 # Nimbus desktop install helper (Phase 9 slice 3b). Windows PowerShell 5.1: no PowerShell 7 syntax.
 #
 # The desktop NSIS installer runs this at three points (installer-hooks.nsh):
-#   -Phase PreInstall    before any file is copied: refuse a downgrade of a newer headless install,
+#   -Phase PreInstall    before any file is copied: refuse a desktop downgrade that is not the app's
+#                        own rollback (-Rollback, checked against update-state.json; slice 4c-2b)
+#                        and a downgrade of a newer headless install,
 #                        stop Nimbus, uninstall the headless MSI, remove install.ps1's files, clear
 #                        the stale msi channel marker and the headless bin dir's PATH entry.
 #   -Phase PostInstall   after the copy: `nimbus` on the user PATH is the desktop's CLI ($InstDir).
@@ -19,7 +21,8 @@ param(
   [ValidateSet("PreInstall", "PostInstall", "PreUninstall")][string]$Phase,
   [string]$InstallerVersion,
   [string]$InstDir,
-  [switch]$Update
+  [switch]$Update,
+  [switch]$Rollback
 )
 
 # The pure functions (versions, the PreInstall plan, PATH edits, stop decisions) live in the lib
@@ -143,6 +146,13 @@ function Stop-NimbusProcesses {
   Assert-NoNimbusSurvivors -Survivors $left
 }
 
+# The installed desktop app's version, as Tauri's installer recorded it (the key NimbusGuiInit
+# reads), or $null.
+function Get-NimbusDesktopVersion {
+  $key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Nimbus'
+  try { return [string](Get-ItemProperty -LiteralPath $key -Name DisplayVersion -ErrorAction Stop).DisplayVersion } catch { return $null }
+}
+
 # Every headless MSI product registered under the UpgradeCode, through late-bound COM (5.1 has
 # no interop assembly): @{ ProductCode; Version } each, Version as semver or $null.
 function Get-NimbusMsiProducts {
@@ -242,8 +252,20 @@ function Clear-StaleMsiChannel {
 # ---------------------------------------------------------------- phases
 
 function Invoke-NimbusPreInstall {
-  param([string]$InstallerVersion, [string]$InstDir, [hashtable]$Paths)
+  param([string]$InstallerVersion, [string]$InstDir, [hashtable]$Paths, [bool]$Rollback)
   if (-not (Test-NimbusSemver $InstallerVersion)) { throw "InstallerVersion '$InstallerVersion' is not semver." }
+  # The desktop app's own downgrade check (slice 4c-2b), in every mode: Tauri's is off.
+  $desktop = Get-NimbusDesktopVersion
+  $stateText = $null
+  if ($Rollback -and (Test-Path -LiteralPath $Paths.UpdateState -PathType Leaf)) {
+    try { $stateText = [System.IO.File]::ReadAllText($Paths.UpdateState) } catch { Write-NimbusLog "update-state.json unreadable: $_" }
+  }
+  $refusal = Get-NimbusDesktopDowngradeRefusal -Installed $desktop -InstallerVersion $InstallerVersion -Rollback $Rollback -StateJson $stateText
+  Write-NimbusLog "desktop installed=$desktop rollback=$Rollback refused=$($null -ne $refusal)"
+  if ($null -ne $refusal) {
+    $script:NimbusMessage = $refusal
+    return 3
+  }
   $binDir = $Paths.BinDir
   $msis = @(Get-NimbusMsiProducts -UpgradeCode '{7E9F3C2A-1B4D-4E6F-9A8C-2D5E1F0B3C7A}')
   $msiVersion = $null
@@ -291,7 +313,7 @@ function Invoke-NimbusPreInstall {
 }
 
 function Invoke-NimbusInstallHelper {
-  param([string]$Phase, [string]$InstallerVersion, [string]$InstDir, [bool]$IsUpdate)
+  param([string]$Phase, [string]$InstallerVersion, [string]$InstDir, [bool]$IsUpdate, [bool]$IsRollback)
   $ErrorActionPreference = "Stop"
   $script:NimbusLogPath = Join-Path $env:TEMP "nimbus-desktop-install.log"
   $script:NimbusMessage = $null
@@ -305,11 +327,13 @@ function Invoke-NimbusInstallHelper {
       BinDir       = Join-Path $env:LOCALAPPDATA "Programs\Nimbus\bin"
       # The CLI's Windows dataDir (packages/cli/src/paths.ts) + gateway.json (lib/gateway-process.ts).
       GatewayState = Join-Path $env:LOCALAPPDATA "Nimbus\data\gateway.json"
+      # The app's update record (ui/src-tauri desktop_update.rs STATE_FILE), beside gateway.json.
+      UpdateState  = Join-Path $env:LOCALAPPDATA "Nimbus\data\update-state.json"
       MsiLog       = Join-Path $env:TEMP "nimbus-msi-uninstall.log"
       EnvKey       = 'HKCU:\Environment'
     }
     switch ($Phase) {
-      "PreInstall" { $code = Invoke-NimbusPreInstall -InstallerVersion $InstallerVersion -InstDir $InstDir -Paths $paths }
+      "PreInstall" { $code = Invoke-NimbusPreInstall -InstallerVersion $InstallerVersion -InstDir $InstDir -Paths $paths -Rollback $IsRollback }
       "PostInstall" {
         $removed = Remove-PathEntry (Get-UserPathRaw -KeyPath $paths.EnvKey) $paths.BinDir
         $added = Add-PathEntry $removed.Path $InstDir
@@ -333,7 +357,7 @@ function Invoke-NimbusInstallHelper {
 
 if ($MyInvocation.InvocationName -ne '.') {
   # Every pipeline output is collected here, so stdout carries only the message line.
-  $results = @(Invoke-NimbusInstallHelper -Phase $Phase -InstallerVersion $InstallerVersion -InstDir $InstDir -IsUpdate $Update.IsPresent)
+  $results = @(Invoke-NimbusInstallHelper -Phase $Phase -InstallerVersion $InstallerVersion -InstDir $InstDir -IsUpdate $Update.IsPresent -IsRollback $Rollback.IsPresent)
   $exitCode = [int]$results[$results.Count - 1]
   if ($script:NimbusMessage) { [Console]::Out.WriteLine($script:NimbusMessage) }
   exit $exitCode

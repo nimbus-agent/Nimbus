@@ -167,7 +167,7 @@ describe("rpcIndexSearchRanked — the window", () => {
       "notes",
       "retrieval",
     ]);
-    expect(r.items.length).toBe(2);
+    expect(r.items).toHaveLength(2);
     db.close();
   });
 
@@ -175,7 +175,7 @@ describe("rpcIndexSearchRanked — the window", () => {
     const { db, index } = seeded();
     const ctx = makeCtx(index);
     const r = (await rpcIndexSearchRanked(ctx, { name: "ledger", semantic: false })) as unknown[];
-    expect(r.length).toBe(3);
+    expect(r).toHaveLength(3);
     db.close();
   });
 });

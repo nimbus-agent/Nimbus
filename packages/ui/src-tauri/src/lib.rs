@@ -2,20 +2,30 @@ mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
 mod autostart;
+mod bench_marks;
+mod bridge_notifications;
 mod bridge_proof;
 mod cli_link;
 mod cli_link_exec;
+mod data_import;
+mod desktop_rollback;
+mod desktop_rollback_db;
+mod desktop_rollback_run;
+mod desktop_rollback_suggest;
 mod desktop_update;
 mod desktop_update_run;
 mod first_launch;
 mod gateway_bridge;
 mod gateway_endpoint;
+mod hitl_inbox;
 mod hitl_popup;
 mod ipc_proof;
+mod profile_switch;
 mod quick_query;
 mod sidecar;
 mod supervisor;
 mod supervisor_cli;
+mod supervisor_helpers;
 mod supervisor_run;
 mod tray;
 mod window_life;
@@ -51,12 +61,18 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(BridgeState::new())
         .manage(HitlInbox::new())
+        .manage(data_import::ImportPick::default())
+        .manage(profile_switch::ProfileSwitch::default())
+        .manage(bench_marks::BenchMarks::from_process())
         .manage(desktop_update_run::DesktopUpdate::default())
+        .manage(desktop_rollback_run::DesktopRollback::default())
         .invoke_handler(tauri::generate_handler![
+            bench_marks::bench_paint,
             gateway_bridge::rpc_call,
+            bridge_proof::gateway_connection_state,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
-            gateway_bridge::get_pending_hitl,
+            hitl_inbox::get_pending_hitl,
             gateway_bridge::hitl_resolved,
             tray::set_connectors_menu,
             hitl_popup::open_hitl_popup,
@@ -64,8 +80,13 @@ pub fn run() {
             desktop_update_run::desktop_update_status,
             desktop_update_run::desktop_update_check,
             desktop_update_run::desktop_update_install,
+            desktop_rollback_run::desktop_rollback_prepare,
+            desktop_rollback_run::desktop_rollback_confirm,
+            desktop_rollback_run::desktop_rollback_cancel,
             autostart::autostart_get,
             autostart::autostart_set,
+            data_import::data_import_pick,
+            data_import::data_import_run,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -139,6 +160,9 @@ pub fn run() {
                 if login_item {
                     autostart::first_run(&handle);
                 }
+                // Phase 9 slice 4c-2b: finish or undo a rollback before any gateway starts, so the
+                // gateway never opens an index that is about to move.
+                desktop_rollback_run::recover_at_startup(&handle);
                 supervisor_run::boot(&handle);
                 desktop_update_run::spawn_background_check(&handle);
                 connect_and_run(handle, bridge_for_task).await;

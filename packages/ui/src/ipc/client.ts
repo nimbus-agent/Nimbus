@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { listenConnectionState } from "./connection-state";
+import { redactSensitiveSubstrings } from "./redact";
 import {
   type AuditEntry,
   type AuditExportRow,
@@ -14,9 +16,9 @@ import {
   type DeletePreflightResult,
   type DiagVersionResult,
   type ExportPreflightResult,
-  type ExtensionInstallResult,
   type ExtensionListResult,
   GatewayOfflineError,
+  type ImportPick,
   type IndexMetrics,
   JsonRpcError,
   type JsonRpcErrorPayload,
@@ -88,8 +90,11 @@ export interface NimbusIpcClient {
     passphrase: string;
     includeIndex: boolean;
   }): Promise<DataExportResult>;
+  /** The shell's native open dialog (S4-F6): a token for the chosen backup and its name, or null. */
+  pickImportBundle(): Promise<ImportPick | null>;
+  /** Imports the backup a pick's token names, through the shell's `data_import_run`. */
   dataImport(args: {
-    bundlePath: string;
+    token: string;
     passphrase?: string;
     recoverySeed?: string;
   }): Promise<DataImportResult>;
@@ -106,7 +111,6 @@ export interface NimbusIpcClient {
   ): Promise<WatcherValidateConditionResult>;
   watcherListHistory(watcherId: string, limit: number): Promise<WatcherListHistoryResult>;
   extensionList(): Promise<ExtensionListResult>;
-  extensionInstall(sourcePath: string): Promise<ExtensionInstallResult>;
   extensionEnable(id: string): Promise<{ ok: boolean }>;
   extensionDisable(id: string): Promise<{ ok: boolean }>;
   extensionRemove(id: string): Promise<{ ok: boolean; orphanedDependencies?: string[] }>;
@@ -121,43 +125,7 @@ export interface NimbusIpcClient {
   workflowRun(params: WorkflowRunParams): Promise<WorkflowRunResult>;
 }
 
-const FORBIDDEN_VALUE_KEYS: readonly string[] = [
-  "passphrase",
-  "recoverySeed",
-  "mnemonic",
-  "privateKey",
-  "encryptedVaultManifest",
-  "pat",
-];
-
-const SENSITIVE_KEY_PATTERN = /(token|key|secret|password|credential|bearer|auth)/i;
-
-function isSensitiveKeyName(name: string): boolean {
-  return SENSITIVE_KEY_PATTERN.test(name);
-}
-
-export { isSensitiveKeyName };
-
-function redactSensitiveSubstrings(input: string): string {
-  let out = input;
-  for (const key of FORBIDDEN_VALUE_KEYS) {
-    const assignRe = new RegExp(String.raw`${key}\s*[=:]\s*"?([^\s",}]+)"?`, "gi");
-    out = out.replace(assignRe, `${key}=[REDACTED]`);
-    const jsonRe = new RegExp(String.raw`"${key}"\s*:\s*"[^"]*"`, "gi");
-    out = out.replace(jsonRe, `"${key}":"[REDACTED]"`);
-  }
-  out = out.replaceAll(
-    /"(\w*(?:token|key|secret|password|credential|bearer|auth)\w*)"\s*:\s*"[^"]*"/gi,
-    (_match, k: string) => `"${k}":"[REDACTED]"`,
-  );
-  out = out.replaceAll(
-    /(\b\w*(?:token|key|secret|password|credential|bearer|auth)\w*)\s*[=:]\s*"?([^\s",}]+)"?/gi,
-    (_match, k: string) => `${k}=[REDACTED]`,
-  );
-  return out;
-}
-
-export { redactSensitiveSubstrings };
+export { isSensitiveKeyName, redactSensitiveSubstrings } from "./redact";
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v);
@@ -218,7 +186,7 @@ export function createIpcClient(): NimbusIpcClient {
       return listen<JsonRpcNotification>("gateway://notification", (evt) => handler(evt.payload));
     },
     async onConnectionState(handler): Promise<() => void> {
-      return listen<ConnectionState>("gateway://connection-state", (evt) => handler(evt.payload));
+      return listenConnectionState(handler);
     },
     async connectorListStatus(): Promise<ConnectorStatus[]> {
       const res = await this.call<unknown>("connector.listStatus", {});
@@ -227,9 +195,8 @@ export function createIpcClient(): NimbusIpcClient {
     },
     async indexMetrics(): Promise<IndexMetrics> {
       const res = await this.call<unknown>("index.metrics", {});
-      if (typeof res !== "object" || res === null)
-        throw new Error("index.metrics: expected object");
-      return res as IndexMetrics;
+      if (!isRecord(res)) throw new Error("index.metrics: expected object");
+      return res as unknown as IndexMetrics;
     },
     async auditList(limit = 25): Promise<AuditEntry[]> {
       const res = await this.call<unknown>("audit.list", { limit });
@@ -370,11 +337,24 @@ export function createIpcClient(): NimbusIpcClient {
           typeof r.itemsExported === "number",
       );
     },
-    async dataImport(args) {
-      const params: Record<string, unknown> = { bundlePath: args.bundlePath };
-      if (args.passphrase !== undefined) params.passphrase = args.passphrase;
-      if (args.recoverySeed !== undefined) params.recoverySeed = args.recoverySeed;
-      const raw = await this.call<unknown>("data.import", params);
+    async pickImportBundle() {
+      const raw = await invoke<unknown>("data_import_pick").catch((e: unknown) => {
+        throw parseError(e);
+      });
+      const isPick = (r: Record<string, unknown>) =>
+        typeof r.token === "string" && typeof r.name === "string";
+      return raw === null ? null : assertShape<ImportPick>(raw, "data_import_pick", isPick);
+    },
+    async dataImport({ token, passphrase, recoverySeed }) {
+      // Not `rpc_call`: `data.import` is off the renderer's allowlist (I7); the shell resolves the
+      // token to the path the owner chose and calls the gateway itself.
+      const params = { token, ...(passphrase === undefined ? {} : { passphrase }) };
+      const raw = await invoke<unknown>("data_import_run", {
+        ...params,
+        ...(recoverySeed === undefined ? {} : { recoverySeed }),
+      }).catch((e: unknown) => {
+        throw parseError(e);
+      });
       return assertShape<DataImportResult>(
         raw,
         "data.import",
@@ -449,9 +429,6 @@ export function createIpcClient(): NimbusIpcClient {
       if (typeof res !== "object" || res === null)
         throw new Error("extension.list: expected object");
       return res as ExtensionListResult;
-    },
-    async extensionInstall(sourcePath: string): Promise<ExtensionInstallResult> {
-      return await this.call<ExtensionInstallResult>("extension.install", { sourcePath });
     },
     async extensionEnable(id: string): Promise<{ ok: boolean }> {
       return await this.call<{ ok: boolean }>("extension.enable", { id });

@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createIpcClient } from "../../ipc/client";
+import { BENCH_REQUEST_ID, reportPaint } from "../../lib/bench-paint";
 import { useNimbusStore } from "../../store";
 import {
   isConnectorWriteDetails,
@@ -45,7 +46,9 @@ export function HitlPopupPage(): ReactNode {
   const [error, setError] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
 
-  const head = pending[0];
+  // The S5 benchmark's synthetic request is the one shown while present (only under
+  // NIMBUS_BENCH=1), so a real approval that arrived first cannot hide the request being measured.
+  const head = pending.find((p) => p.requestId === BENCH_REQUEST_ID) ?? pending[0];
   const more = pending.length > 1 ? pending.length - 1 : 0;
   const approveRef = useRef<HTMLButtonElement>(null);
   const rejectRef = useRef<HTMLButtonElement>(null);
@@ -99,6 +102,12 @@ export function HitlPopupPage(): ReactNode {
     target?.focus();
   }, [action, head]);
 
+  // Perf surface S5: the shell's synthetic request has been painted (inert outside NIMBUS_BENCH=1).
+  useEffect(() => {
+    if (head?.requestId !== BENCH_REQUEST_ID) return;
+    return reportPaint("hitl-popup");
+  }, [head?.requestId]);
+
   // A queued request replaces `pending[0]` without remounting: never carry typed text across.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset on the request id only
   useEffect(() => {
@@ -116,7 +125,8 @@ export function HitlPopupPage(): ReactNode {
   }, [pending.length]);
 
   async function decide(approved: boolean): Promise<void> {
-    if (!head) return;
+    // The S5 benchmark's synthetic request is the shell's alone: an answer never goes to a gateway.
+    if (!head || head.requestId === BENCH_REQUEST_ID) return;
     setBusy(true);
     setError(null);
     try {

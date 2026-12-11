@@ -253,3 +253,54 @@ test("a failed rollback step is reported as incomplete and keeps the .old backup
   expect(incomplete).toBeGreaterThan(0);
   expect(restored).toBeGreaterThan(incomplete);
 });
+
+// Phase 9 slice 7b: `nimbus update` runs install.ps1 from the installed nimbus.exe and waits for it,
+// naming itself in NIMBUS_INSTALL_PARENT_PID. That process is spared; a gateway with the same pid
+// value, or any other image, is not.
+test.skipIf(skip || !isWin)(
+  "Get-NimbusInstallProcesses spares only the parent nimbus.exe named in NIMBUS_INSTALL_PARENT_PID",
+  async () => {
+    const { root, install } = stageDirs();
+    try {
+      const cmd = join(process.env["SystemRoot"] ?? "C:\\Windows", "System32", "cmd.exe");
+      const cli = join(install, "nimbus.exe");
+      const gw = join(install, "nimbus-gateway.exe");
+      copyFileSync(cmd, cli);
+      copyFileSync(cmd, gw);
+      const { out, code } = await runPs(`${extractFunction("Get-NimbusInstallProcesses")}
+$c = Start-Process -FilePath ${psq(cli)} -ArgumentList '/c','ping -n 60 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+$g = Start-Process -FilePath ${psq(gw)} -ArgumentList '/c','ping -n 60 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+try {
+  Start-Sleep -Milliseconds 800
+  $env:NIMBUS_INSTALL_PARENT_PID = ''
+  $none = @(Get-NimbusInstallProcesses -InstallDir ${psq(install)}).Count
+  $env:NIMBUS_INSTALL_PARENT_PID = "$($c.Id)"
+  $spared = @(Get-NimbusInstallProcesses -InstallDir ${psq(install)})
+  $env:NIMBUS_INSTALL_PARENT_PID = "$($g.Id)"
+  $notGateway = @(Get-NimbusInstallProcesses -InstallDir ${psq(install)}).Count
+  $env:NIMBUS_INSTALL_PARENT_PID = 'junk'
+  $junk = @(Get-NimbusInstallProcesses -InstallDir ${psq(install)}).Count
+  "$none $($spared.Count) $([System.IO.Path]::GetFileName($spared[0].Path)) $notGateway $junk"
+} finally {
+  Stop-Process -Id $c.Id -Force -ErrorAction SilentlyContinue
+  Stop-Process -Id $g.Id -Force -ErrorAction SilentlyContinue
+}
+exit 0`);
+      expect(code).toBe(0);
+      expect(out.split("\n").pop()?.trim()).toBe("2 1 nimbus-gateway.exe 2 2");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+test("install.ps1 takes -ChecksumsFile only with -FromRelease, and then skips the fetch and the .asc", () => {
+  expect(src).toMatch(/\[string\]\$ChecksumsFile/);
+  expect(src).toContain(
+    'if (-not $FromRelease) { throw "-ChecksumsFile needs -FromRelease <ver>." }',
+  );
+  expect(src).toContain("Copy-Item -LiteralPath $ChecksumsFile -Destination $sumsPath");
+  expect(src).toMatch(
+    /if \(\$ChecksumsFile\) \{\s+Write-Host "OK: SHA256SUMS signature checked by the caller/,
+  );
+});

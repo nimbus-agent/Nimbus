@@ -95,21 +95,8 @@ describe("WS5-D — extension IPC wrappers", () => {
     await expect(createIpcClient().extensionList()).rejects.toThrow(/expected object/);
   });
 
-  it("extensionInstall calls extension.install with sourcePath", async () => {
-    const fixture = {
-      id: "ext-1",
-      version: "1.0.0",
-      installPath: "/extensions/ext-1",
-      manifestHash: "abc",
-      entryHash: "def",
-    };
-    invokeMock.mockResolvedValueOnce(fixture);
-    const result = await createIpcClient().extensionInstall("/some/dir");
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
-      method: "extension.install",
-      params: { sourcePath: "/some/dir" },
-    });
-    expect(result).toEqual(fixture);
+  it("offers no extensionInstall: installing is a terminal command (B1 chain C1)", () => {
+    expect("extensionInstall" in createIpcClient()).toBe(false);
   });
 
   it("extensionEnable calls extension.enable with id", async () => {

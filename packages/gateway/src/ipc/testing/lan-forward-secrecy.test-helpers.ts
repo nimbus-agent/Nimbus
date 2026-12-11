@@ -258,16 +258,16 @@ export async function recordSession(knownEphemeral: boolean): Promise<RecordedSe
     await server.stop();
   };
   if (!knownEphemeral) {
-    await sendFederatedOverWire(
-      "127.0.0.1",
-      proxy.port,
-      initiator,
-      responder.publicKey,
-      "federation.ping",
-      { secret: SECRET_REQUEST },
-      3000,
-      { known: 2 },
-    );
+    await sendFederatedOverWire({
+      host: "127.0.0.1",
+      port: proxy.port,
+      selfKp: initiator,
+      peerPubkey: responder.publicKey,
+      method: "federation.ping",
+      params: { secret: SECRET_REQUEST },
+      timeoutMs: 3000,
+      link: { known: 2 },
+    });
     return { conn: proxy.connections[0] as RecordedConnection, initiator, responder, stop };
   }
   const ephemeralSecret = new Uint8Array(32);
@@ -444,16 +444,16 @@ export async function ratchetScenario(): Promise<RatchetOutcome> {
     });
     const row = () => askerIndex.getLanPeerByPubkey(hostKp.publicKey) as LanPeerRow;
     const hostRowBefore = hostIndex.getLanPeerByPubkey(askerKp.publicKey)?.proto_version;
-    await sendFederatedOverWire(
-      "127.0.0.1",
+    await sendFederatedOverWire({
+      host: "127.0.0.1",
       port,
-      askerKp,
-      hostKp.publicKey,
-      "federation.query",
-      { namespace: "none", purpose: "fs" },
-      3000,
-      lanLinkFor(row(), askerIndex),
-    );
+      selfKp: askerKp,
+      peerPubkey: hostKp.publicKey,
+      method: "federation.query",
+      params: { namespace: "none", purpose: "fs" },
+      timeoutMs: 3000,
+      link: lanLinkFor(row(), askerIndex),
+    });
     const hello = await connectRaw(port);
     hello.writeFrame(
       new TextEncoder().encode(

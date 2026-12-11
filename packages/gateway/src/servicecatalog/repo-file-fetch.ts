@@ -130,7 +130,7 @@ async function fetchRepo(
   const rows: Omit<RepoFileRow, "repoUrn">[] = [];
   for (const path of REPO_FILE_PATHS[deps.provider]) {
     if (!(await deps.tryAcquire())) return undefined;
-    rows.push(toRow(path, await deps.fetch(providerId, path), deps.nowMs));
+    rows.push(toRow(path, await deps.fetch(providerId, path), deps.nowMs)); // NOSONAR S9382: one token from the shared budget per path, then its fetch, in order
   }
   return rows;
 }
@@ -153,7 +153,7 @@ export async function runRepoFilePass(
     if (rows === undefined) return { fetchedRepos, skippedForBudget: batch.length - i };
     if (deps.probeRepo !== undefined && rows.every((r) => r.status === "missing")) {
       if (!(await deps.tryAcquire())) return { fetchedRepos, skippedForBudget: batch.length - i };
-      const probe = await deps.probeRepo(providerId);
+      const probe = await deps.probeRepo(providerId); // NOSONAR S9382: one repo at a time against the shared token budget; stops early when it runs out
       // An unknown answer is an error row, never `missing`: recording it advances the repo's fetch
       // time, so a repo whose probe keeps failing cannot hold the front of the queue every tick.
       if (probe === "unknown") {

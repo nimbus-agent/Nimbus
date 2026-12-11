@@ -236,14 +236,14 @@ describe("the refusal's wiring (source)", () => {
     expect(dist).not.toContain("<script");
   });
 
-  test("install.sh checks before NEED_FETCH and again just before the first cp", () => {
+  test("install.sh checks before NEED_FETCH and again just before the first file is installed", () => {
     const call = "if desktop_app_present; then refuse_over_desktop_app; fi";
     const first = installSh.indexOf(call);
     const second = installSh.indexOf(call, first + 1);
     expect(first).toBeGreaterThan(-1);
     expect(first).toBeLessThan(installSh.indexOf("NEED_FETCH=0"));
     expect(second).toBeGreaterThan(installSh.indexOf("Overwrite? [y/N]"));
-    expect(second).toBeLessThan(installSh.indexOf('cp "$NIMBUS_SRC"'));
+    expect(second).toBeLessThan(installSh.indexOf('install_file "$NIMBUS_SRC"'));
     expect(installSh).toContain(`SYSTEM_APPS_DIR="\${NIMBUS_SYSTEM_APPS_DIR:-/Applications}"`);
   });
 });

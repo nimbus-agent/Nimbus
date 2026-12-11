@@ -67,6 +67,8 @@ export interface EvalPackageSource {
   readonly files: readonly string[];
   readonly filesDigest: string;
   readonly suites: readonly EvalSuite[];
+  /** The verified manifest's `contractVersions`; absent when it declares none. */
+  readonly contractVersions?: readonly string[];
 }
 
 const OPEN_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
@@ -215,6 +217,10 @@ export async function loadEvalPackage(
       files,
       filesDigest: digestOfFileHashes(entries.map(([rel, b]) => [rel, sha256Hex(b)])),
       suites,
+      // From the one parse whose bytes the signature check verified; never re-read.
+      ...(manifest.contractVersions === undefined
+        ? {}
+        : { contractVersions: manifest.contractVersions }),
     };
   } catch (e) {
     if (e instanceof EvalRunError) throw e;
@@ -284,7 +290,13 @@ export function stageEvalPackage(src: EvalPackageSource, sandboxDir: string): Ev
     ) {
       throw invalid(`the entry "${entryPath}" lies outside its stage`);
     }
-    return { serviceId: src.serviceId, version: src.version, stagePath, entryPath };
+    return {
+      serviceId: src.serviceId,
+      version: src.version,
+      stagePath,
+      entryPath,
+      ...(src.contractVersions === undefined ? {} : { contractVersions: src.contractVersions }),
+    };
   } catch (e) {
     removeBestEffort(stagePath);
     if (e instanceof EvalRunError) throw e;

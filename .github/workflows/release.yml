@@ -74,6 +74,9 @@ jobs:
     needs: [validate, test]
     runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 45
+    # The Apple Developer ID secrets are release-environment secrets (Phase 9 slice 7a); a tag push
+    # meets its v* policy.
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -135,19 +138,34 @@ jobs:
       # On Intel `bun build --compile` keeps bun's own Developer ID signature, invalid once the
       # payload is embedded, so a later process is refused the binary's own keychain items. An ad
       # hoc re-sign fixes that. It runs BEFORE the Ed25519 sign so the .sig/.sha256 cover these bytes.
-      - name: Ad hoc re-sign (macOS)
+      # Phase 9 slice 7a: with the Developer ID secrets (release environment) the binary is signed
+      # with Developer ID, hardened runtime, a secure timestamp and Bun's JIT entitlements
+      # (scripts/sign/sign-macos-bun.sh), as the .pkg's notarization requires; without them it is
+      # re-signed ad hoc exactly as before.
+      - name: Re-sign (macOS)
         if: startsWith(matrix.target.os, 'macos')
-        timeout-minutes: 5
+        timeout-minutes: 10
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
         run: |
           set -euo pipefail
           BIN="dist/${{ matrix.target.artifact }}"
-          codesign --force -s - --identifier dev.nimbus.gateway "$BIN"
+          bash scripts/sign/sign-macos-bun.sh "$BIN" dev.nimbus.gateway
           codesign --verify --verbose "$BIN"
           # No pipe: under pipefail, `grep -q` exiting on the first match would SIGPIPE codesign
           # (exit 141) and fail the job. Capture, print, then match a here-string.
           sig_info="$(codesign -dvvv "$BIN" 2>&1)"
           echo "$sig_info"
-          grep -q '^Signature=adhoc$' <<< "$sig_info"
+          if [ -n "$APPLE_CERT_P12_BASE64" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            grep -q '^Authority=Developer ID Application' <<< "$sig_info"
+            grep -q 'flags=.*runtime' <<< "$sig_info"
+            grep -q '^Identifier=dev.nimbus.gateway$' <<< "$sig_info"
+          else
+            grep -q '^Signature=adhoc$' <<< "$sig_info"
+          fi
 
       # Windows PE resources (Details tab: Product name / File version / Company)
       # are stamped here so the exe reports Nimbus instead of the embedded Bun
@@ -207,6 +225,22 @@ jobs:
             echo "::error::NIMBUS_SQLITE_PATH unset — setup-nimbus-ci did not build the bundled SQLite"; exit 1; }
           cp "$NIMBUS_SQLITE_PATH" dist/libsqlite3.dylib
           ls -l dist/libsqlite3.dylib
+
+      # Phase 9 slice 7a: the .pkg's notarization needs every Mach-O in it Developer-ID-signed.
+      # Without the secrets the dylibs are left exactly as before.
+      - name: Sign the dylibs (macOS)
+        if: startsWith(matrix.target.os, 'macos')
+        timeout-minutes: 10
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
+        run: |
+          set -euo pipefail
+          for f in dist/vec0.dylib dist/libsqlite3.dylib; do
+            bash scripts/sign/sign-macos-bun.sh --dylib "$f"
+          done
 
       # nimbus-sandbox-helper.exe (I15): the Windows AppContainer helper the sandbox runner
       # spawns through. helperPath() resolves it the same way tryLoadFromSidecar() resolves
@@ -295,6 +329,9 @@ jobs:
     needs: [validate, test]
     runs-on: ${{ matrix.target.runner }}
     timeout-minutes: 45
+    # The Apple Developer ID secrets are release-environment secrets (Phase 9 slice 7a); a tag push
+    # meets its v* policy.
+    environment: release
     permissions:
       contents: read
       id-token: write
@@ -355,19 +392,30 @@ jobs:
           bun build src/index.ts --compile --outfile ../../dist/${{ matrix.target.artifact }}${{ matrix.target.ext }} --target bun
 
       # See the gateway job's step: bun's own signature is invalid once the payload is embedded.
-      - name: Ad hoc re-sign (macOS)
+      - name: Re-sign (macOS)
         if: startsWith(matrix.target.os, 'macos')
-        timeout-minutes: 5
+        timeout-minutes: 10
+        env:
+          APPLE_CERT_P12_BASE64: ${{ secrets.APPLE_CERT_P12_BASE64 }}
+          APPLE_CERT_PASSWORD: ${{ secrets.APPLE_CERT_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_DEVELOPER_ID_APP: ${{ secrets.APPLE_DEVELOPER_ID_APP }}
         run: |
           set -euo pipefail
           BIN="dist/${{ matrix.target.artifact }}"
-          codesign --force -s - --identifier dev.nimbus.cli "$BIN"
+          bash scripts/sign/sign-macos-bun.sh "$BIN" dev.nimbus.cli
           codesign --verify --verbose "$BIN"
           # No pipe: under pipefail, `grep -q` exiting on the first match would SIGPIPE codesign
           # (exit 141) and fail the job. Capture, print, then match a here-string.
           sig_info="$(codesign -dvvv "$BIN" 2>&1)"
           echo "$sig_info"
-          grep -q '^Signature=adhoc$' <<< "$sig_info"
+          if [ -n "$APPLE_CERT_P12_BASE64" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            grep -q '^Authority=Developer ID Application' <<< "$sig_info"
+            grep -q 'flags=.*runtime' <<< "$sig_info"
+            grep -q '^Identifier=dev.nimbus.cli$' <<< "$sig_info"
+          else
+            grep -q '^Signature=adhoc$' <<< "$sig_info"
+          fi
 
       # Stamp Windows PE resources so `nimbus.exe` reports Nimbus metadata in the
       # Details tab rather than the embedded Bun runtime's. See the gateway build
@@ -476,7 +524,9 @@ jobs:
     name: Build .pkg (macOS)
     needs: [build-gateway, build-cli]
     runs-on: macos-15
-    timeout-minutes: 30
+    # Two notarizations in sequence, up to 30 minutes each (scripts/sign/macos-keychain.sh).
+    timeout-minutes: 90
+    environment: release
     permissions:
       contents: read
     steps:
@@ -800,14 +850,22 @@ jobs:
           cat SHA256SUMS
           echo "=================="
 
+      # Two signatures over the same file. SHA256SUMS.asc (GPG) is what people and the install
+      # scripts check. SHA256SUMS.sig (Ed25519, the updater key, over this tag and the file) is what
+      # `nimbus update` checks before it runs this release's install script (Phase 9 slice 7b); it
+      # is required, so a release without the key fails here, before anything is published.
       - name: Sign SHA256SUMS
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_SIGNING_SUBKEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          UPDATER_SIGNING_KEY: ${{ secrets.UPDATER_SIGNING_KEY }}
+          TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -e
           bash scripts/sign-linux-gpg.sh dist/stage/SHA256SUMS
+          bun scripts/release/sign-sha256sums.ts --tag "$TAG" dist/stage/SHA256SUMS
+          test -s dist/stage/SHA256SUMS.sig || { echo "::error::SHA256SUMS.sig was not written"; exit 1; }
           ls -la dist/stage/SHA256SUMS*
 
       - name: Create GitHub Release

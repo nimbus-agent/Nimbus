@@ -12,13 +12,18 @@
 .PARAMETER Local
   Require binaries staged beside this script (or under bin\); never fetch a
   release, even if none are found here.
+.PARAMETER ChecksumsFile
+  With -FromRelease <ver>: check the archive against this SHA256SUMS, already
+  verified by the caller (nimbus update, Phase 9 slice 7b), instead of
+  fetching one.
 #>
 [CmdletBinding()]
 param(
   [switch]$Yes,
   [switch]$DryRun,
   [string]$FromRelease,
-  [switch]$Local
+  [switch]$Local,
+  [string]$ChecksumsFile
 )
 
 $ErrorActionPreference = "Stop"
@@ -426,11 +431,20 @@ function Assert-NimbusCommand {
 # overwritten, so each of these has to be gone before any file is replaced. This script's own
 # process is excluded. A process whose path cannot be read is ignored (it cannot be a Nimbus
 # binary we are able to stop anyway).
+#
+# Phase 9 slice 7b: `nimbus update` runs this script from the installed nimbus.exe, which waits for
+# it. It names itself in NIMBUS_INSTALL_PARENT_PID and is left running (the atomic swap below
+# renames a running image aside). Only when the value is a number AND that process IS this
+# install's nimbus.exe: a stray value can never spare a gateway.
 function Get-NimbusInstallProcesses {
   param([string]$InstallDir)
   $prefix = $InstallDir.TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
+  $cli = Join-Path $InstallDir "nimbus.exe"
+  $parent = 0
+  if (-not [int]::TryParse("$env:NIMBUS_INSTALL_PARENT_PID", [ref]$parent)) { $parent = 0 }
   return @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
-    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
+    $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) -and
+      -not ($parent -gt 0 -and $_.Id -eq $parent -and $_.Path -ieq $cli)
   })
 }
 
@@ -641,7 +655,13 @@ function Get-NimbusRelease {
   $ProgressPreference = "SilentlyContinue"
   try {
     Invoke-WebRequest -Uri "$base/$Asset"     -OutFile $zip      -UseBasicParsing
-    Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sumsPath -UseBasicParsing
+    if ($ChecksumsFile) {
+      # nimbus update verified this copy's Ed25519 signature for this tag; a second copy fetched
+      # here would be checked by nothing stronger.
+      Copy-Item -LiteralPath $ChecksumsFile -Destination $sumsPath
+    } else {
+      Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sumsPath -UseBasicParsing
+    }
   } finally {
     $ProgressPreference = $previousProgressPreference
   }
@@ -675,7 +695,9 @@ function Get-NimbusRelease {
   }
   Write-Host "OK: sha256 verified."
 
-  if (-not (Test-NimbusSignature -Dir $WorkDir -Base $base)) {
+  if ($ChecksumsFile) {
+    Write-Host "OK: SHA256SUMS signature checked by the caller (Ed25519, $tag)."
+  } elseif (-not (Test-NimbusSignature -Dir $WorkDir -Base $base)) {
     throw "signature verification failed - refusing to install."
   }
 
@@ -703,6 +725,11 @@ if ($ScriptDir) {
 
 if ($Local -and $FromRelease) {
   throw "-Local and -FromRelease are mutually exclusive."
+}
+# -ChecksumsFile names the checksums of ONE release, so it needs that release named.
+if ($ChecksumsFile) {
+  if (-not $FromRelease) { throw "-ChecksumsFile needs -FromRelease <ver>." }
+  if (-not (Test-Path -LiteralPath $ChecksumsFile -PathType Leaf)) { throw "-ChecksumsFile $ChecksumsFile is not a file." }
 }
 
 # An explicit -FromRelease always forces remote mode, even when binaries are

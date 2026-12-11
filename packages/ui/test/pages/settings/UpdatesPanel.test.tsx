@@ -18,6 +18,8 @@ import {
   AVAILABLE_EVENT,
   type DesktopUpdateView,
   PROGRESS_EVENT,
+  SUGGESTED_EVENT,
+  SUPERVISOR_EVENT,
   UpdatesPanel,
 } from "../../../src/pages/settings/UpdatesPanel";
 
@@ -29,6 +31,15 @@ function view(over: Partial<DesktopUpdateView> = {}): DesktopUpdateView {
     available: null,
     installing: false,
     lastError: null,
+    rollback: {
+      offer: null,
+      refused: null,
+      ready: null,
+      preparing: false,
+      rollingBack: false,
+      suggested: false,
+      rolledBack: null,
+    },
     ...over,
   };
 }
@@ -141,6 +152,35 @@ describe("UpdatesPanel", () => {
     listeners.get(AVAILABLE_EVENT)?.({ payload: "12.5.0" });
     expect(await screen.findByText("Nimbus 12.5.0 is available")).toBeTruthy();
     expect(invokeMock).toHaveBeenLastCalledWith("desktop_update_status", undefined);
+  });
+
+  it("drops the offer when a later check withdraws it (payload null)", async () => {
+    invokeMock.mockResolvedValueOnce(view({ available: AVAILABLE })).mockResolvedValueOnce(view());
+    render(<UpdatesPanel />);
+    expect(await screen.findByText("Nimbus 12.5.0 is available")).toBeTruthy();
+    await waitFor(() => expect(listeners.has(AVAILABLE_EVENT)).toBe(true));
+    listeners.get(AVAILABLE_EVENT)?.({ payload: null });
+    expect(await screen.findByText(/No update is waiting/)).toBeTruthy();
+  });
+
+  it.each([
+    [SUGGESTED_EVENT, "12.3.0"],
+    [SUPERVISOR_EVENT, { phase: "failed" }],
+  ])("re-reads the status on %s, so a suggested rollback shows", async (event, payload) => {
+    const suggested = view({
+      currentVersion: "12.4.0",
+      rollback: {
+        ...view().rollback,
+        offer: { previousVersion: "12.3.0", index: { kind: "keep" } },
+        suggested: true,
+      },
+    });
+    invokeMock.mockResolvedValueOnce(view()).mockResolvedValueOnce(suggested);
+    render(<UpdatesPanel />);
+    await screen.findByText(/No update is waiting/);
+    await waitFor(() => expect(listeners.has(event)).toBe(true));
+    listeners.get(event)?.({ payload });
+    expect(await screen.findByTestId("rollback-suggested")).toBeTruthy();
   });
 
   it("shows a status error with a retry", async () => {

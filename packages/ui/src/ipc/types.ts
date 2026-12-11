@@ -67,9 +67,9 @@ export type ConnectorStatus = {
 };
 
 export interface IndexMetrics {
-  itemsTotal: number;
-  embeddingCoveragePct: number;
-  queryP95Ms: number;
+  totalItems: number;
+  embeddingCoveragePercent: number;
+  queryLatencyP95Ms: number;
   indexSizeBytes: number;
 }
 
@@ -251,6 +251,12 @@ export interface DataExportResult {
   readonly itemsExported: number;
 }
 
+/** A backup the owner chose in the shell's native dialog: a token for it, and its file name. */
+export interface ImportPick {
+  readonly token: string;
+  readonly name: string;
+}
+
 export interface DataImportResult {
   readonly credentialsRestored: number;
   readonly oauthEntriesFlagged: number;
@@ -364,14 +370,6 @@ export interface ExtensionSummary {
 
 export interface ExtensionListResult {
   readonly extensions: ReadonlyArray<ExtensionSummary>;
-}
-
-export interface ExtensionInstallResult {
-  readonly id: string;
-  readonly version: string;
-  readonly installPath: string;
-  readonly manifestHash: string;
-  readonly entryHash: string;
 }
 
 export interface WorkflowSummary {

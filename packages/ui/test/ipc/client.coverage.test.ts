@@ -184,27 +184,6 @@ describe("subscribe", () => {
   });
 });
 
-describe("onConnectionState", () => {
-  it("listens on gateway://connection-state and forwards the bare payload", async () => {
-    let registered: ((e: { payload: unknown }) => void) | undefined;
-    const unlisten = vi.fn();
-    listenMock.mockImplementationOnce(async (_event, handler) => {
-      registered = handler;
-      return unlisten;
-    });
-    const handler = vi.fn();
-
-    const stop = await createIpcClient().onConnectionState(handler);
-
-    expect(listenMock).toHaveBeenCalledTimes(1);
-    expect(listenMock.mock.calls[0]?.[0]).toBe("gateway://connection-state");
-    registered?.({ payload: "connected" });
-    expect(handler).toHaveBeenCalledWith("connected");
-    stop();
-    expect(unlisten).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("connectorListStatus", () => {
   it("calls connector.listStatus and returns the array verbatim", async () => {
     const rows = [{ name: "github", health: "healthy" }];
@@ -221,26 +200,6 @@ describe("connectorListStatus", () => {
     invokeMock.mockResolvedValueOnce({ connectors: [] });
     await expect(createIpcClient().connectorListStatus()).rejects.toThrow(
       "connector.listStatus: expected array",
-    );
-  });
-});
-
-describe("indexMetrics", () => {
-  it("calls index.metrics and returns the object verbatim", async () => {
-    const metrics = { itemsTotal: 7, embeddingCoveragePct: 50, queryP95Ms: 3, indexSizeBytes: 9 };
-    invokeMock.mockResolvedValueOnce(metrics);
-    const res = await createIpcClient().indexMetrics();
-    expect(invokeMock).toHaveBeenCalledWith("rpc_call", { method: "index.metrics", params: {} });
-    expect(res).toEqual(metrics);
-  });
-
-  it.each([
-    ["a string", "oops"],
-    ["null", null],
-  ])("rejects %s", async (_label, value) => {
-    invokeMock.mockResolvedValueOnce(value);
-    await expect(createIpcClient().indexMetrics()).rejects.toThrow(
-      "index.metrics: expected object",
     );
   });
 });
@@ -476,7 +435,6 @@ const EXPORTED = {
   recoverySeedGenerated: true,
   itemsExported: 5,
 };
-const IMPORTED = { credentialsRestored: 2, oauthEntriesFlagged: 0 };
 const DELETED_PREFLIGHT = { service: "github", itemsToDelete: 4, vaultEntriesToDelete: 1 };
 const DELETED = { deleted: true, preflight: DELETED_PREFLIGHT };
 
@@ -511,15 +469,6 @@ const SHAPE_GUARDS: readonly ShapeGuardCase[] = [
       ["recoverySeed", { ...EXPORTED, recoverySeed: 7 }],
       ["recoverySeedGenerated", { ...EXPORTED, recoverySeedGenerated: "true" }],
       ["itemsExported", { ...EXPORTED, itemsExported: "5" }],
-    ],
-  },
-  {
-    method: "data.import",
-    run: (c) => c.dataImport({ bundlePath: "/mock-input/nimbus.tar.gz", passphrase: "pw" }),
-    valid: IMPORTED,
-    invalid: [
-      ["credentialsRestored", { ...IMPORTED, credentialsRestored: "2" }],
-      ["oauthEntriesFlagged", { credentialsRestored: 2 }],
     ],
   },
   {
@@ -558,19 +507,4 @@ describe("data.* response shape guards", () => {
       );
     });
   }
-});
-
-describe("data.import — auth parameters", () => {
-  it.each([
-    ["a passphrase", { bundlePath: "/mock-input/nimbus.tar.gz", passphrase: "pw" }],
-    ["a recovery seed", { bundlePath: "/mock-input/nimbus.tar.gz", recoverySeed: "one two three" }],
-  ])("sends the bundle path and only %s", async (_label, args) => {
-    invokeMock.mockResolvedValueOnce(IMPORTED);
-    await createIpcClient().dataImport(args);
-    const sent = invokeMock.mock.calls[0]?.[1]?.params as Record<string, unknown>;
-    expect(sent).toEqual(args);
-    expect(Object.keys(sent).sort((a, b) => a.localeCompare(b))).toEqual(
-      Object.keys(args).sort((a, b) => a.localeCompare(b)),
-    );
-  });
 });

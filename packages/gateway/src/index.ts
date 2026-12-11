@@ -2,7 +2,7 @@
 import { ROLE_SENTINELS } from "./platform/runtime-layout.ts";
 
 /**
- * The gateway executable has five roles, selected by argv[2]. A compiled binary ships alone — no
+ * The gateway executable has six roles, selected by argv[2]. A compiled binary ships alone — no
  * bun on PATH, no source tree beside it — so the only program it can spawn is itself.
  *
  * This file stays THIN on purpose. Each role is reached through a dynamic import so that a
@@ -20,6 +20,9 @@ function failRole(message: string): never {
 if (sentinel === ROLE_SENTINELS.sandbox) {
   const { runSandboxWrapper } = await import("./platform/sandbox/sandbox-wrapper.ts");
   await runSandboxWrapper(roleArgs);
+} else if (sentinel === ROLE_SENTINELS.handshake) {
+  const { runHandshakeRole } = await import("./extensions/handshake/handshake-role.ts");
+  await runHandshakeRole(roleArgs);
 } else if (sentinel === ROLE_SENTINELS.connector) {
   const { runBundledConnector } = await import("./connectors/run-bundled-connector.ts");
   try {

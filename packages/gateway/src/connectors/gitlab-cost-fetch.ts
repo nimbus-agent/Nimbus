@@ -154,6 +154,26 @@ export async function gitlabGroupId(
   return typeof id === "string" && id.length > 0 ? { kind: "id", id } : { kind: "retry" };
 }
 
+/** One usage page's nodes and the cursor of the next page (null: the last page), or a retry. */
+function usagePage(
+  conn: unknown,
+  after: string | null,
+): { kind: "page"; nodes: unknown[]; next: string | null } | { kind: "retry" } {
+  if (!isRecord(conn) || !Array.isArray(conn["nodes"]) || !isRecord(conn["pageInfo"]))
+    return { kind: "retry" };
+  const info = conn["pageInfo"];
+  const next = info["endCursor"];
+  const more = info["hasNextPage"];
+  // An unreadable flag is not "no more pages": the unread pages would be dropped from the month.
+  if (typeof more !== "boolean") return { kind: "retry" };
+  const nodes = conn["nodes"] as unknown[];
+  if (!more) return { kind: "page", nodes, next: null };
+  if (typeof next !== "string") return { kind: "retry" };
+  // A cursor that does not advance would read the same page again and count its projects twice.
+  if (next === after) return { kind: "retry" };
+  return { kind: "page", nodes, next };
+}
+
 /** Every usage node of one group and month (raw, for the syncable to read), or what to do instead. */
 export async function gitlabMonthUsage(
   c: GitlabConn,
@@ -168,19 +188,11 @@ export async function gitlabMonthUsage(
     if (r.kind !== "body") return r;
     const conn = (r.body as Record<string, unknown>)["ciMinutesProjectMonthlyUsage"];
     if (conn === null) return { kind: "gap", reason: GITLAB_COST_GAPS.access(group) };
-    if (!isRecord(conn) || !Array.isArray(conn["nodes"]) || !isRecord(conn["pageInfo"]))
-      return { kind: "retry" };
-    nodes.push(...(conn["nodes"] as unknown[]));
-    const info = conn["pageInfo"];
-    const next = info["endCursor"];
-    const more = info["hasNextPage"];
-    // An unreadable flag is not "no more pages": the unread pages would be dropped from the month.
-    if (typeof more !== "boolean") return { kind: "retry" };
-    if (!more) return { kind: "nodes", nodes };
-    if (typeof next !== "string") return { kind: "retry" };
-    // A cursor that does not advance would read the same page again and count its projects twice.
-    if (next === after) return { kind: "retry" };
-    after = next;
+    const pageRead = usagePage(conn, after);
+    if (pageRead.kind === "retry") return pageRead;
+    nodes.push(...pageRead.nodes);
+    if (pageRead.next === null) return { kind: "nodes", nodes };
+    after = pageRead.next;
   }
   c.ctx.logger.warn(
     { group, month, pages: GITLAB_MAX_USAGE_PAGES },
@@ -198,6 +210,28 @@ async function rest(
   const u = new URL(`${c.apiBase}${path}`);
   for (const [k, v] of params) u.searchParams.append(k, v);
   return request(c.ctx, c.fetchFn, u.toString(), { headers: { "PRIVATE-TOKEN": c.pat } }, group);
+}
+
+/** Add one page's projects (each id once); false when a project is not the documented shape. */
+function takeProjects(
+  batch: readonly unknown[],
+  seen: Set<number>,
+  projects: { id: number; fullPath: string }[],
+): boolean {
+  for (const p of batch) {
+    if (
+      !isRecord(p) ||
+      typeof p["id"] !== "number" ||
+      typeof p["path_with_namespace"] !== "string"
+    ) {
+      return false;
+    }
+    // Offset pages can repeat a project when one is created while paging: each id is kept once.
+    if (seen.has(p["id"])) continue;
+    seen.add(p["id"]);
+    projects.push({ id: p["id"], fullPath: p["path_with_namespace"] });
+  }
+  return true;
 }
 
 /** A self-managed group's projects (`{ id, fullPath }`), or what to do instead. */
@@ -221,19 +255,7 @@ export async function gitlabGroupProjects(
     ]);
     if (r.kind !== "body") return r;
     if (!Array.isArray(r.body)) return { kind: "retry" };
-    for (const p of r.body as unknown[]) {
-      if (
-        !isRecord(p) ||
-        typeof p["id"] !== "number" ||
-        typeof p["path_with_namespace"] !== "string"
-      ) {
-        return { kind: "retry" };
-      }
-      // Offset pages can repeat a project when one is created while paging: each id is kept once.
-      if (seen.has(p["id"])) continue;
-      seen.add(p["id"]);
-      projects.push({ id: p["id"], fullPath: p["path_with_namespace"] });
-    }
+    if (!takeProjects(r.body as unknown[], seen, projects)) return { kind: "retry" };
     if ((r.body as unknown[]).length < 100) return { kind: "projects", projects };
   }
   return { kind: "month_gap", reason: GITLAB_COST_GAPS.projectCap(group) };
@@ -245,6 +267,18 @@ const createdDay = (j: unknown): string | null => {
   const t = typeof v === "string" ? Date.parse(v) : Number.NaN;
   return Number.isFinite(t) ? new Date(t).toISOString().slice(0, 10) : null;
 };
+
+/** Add one page's jobs; offset pages can overlap while jobs finish, so a job seen twice is counted once. */
+function takeJobs(batch: readonly unknown[], seen: Set<number>, jobs: unknown[]): void {
+  for (const j of batch) {
+    const id = isRecord(j) && typeof j["id"] === "number" ? j["id"] : null;
+    if (id !== null) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+    }
+    jobs.push(j);
+  }
+}
 
 /**
  * A project's finished jobs, newest first, down to those created before `sinceDay` (a day before the month, so a
@@ -271,16 +305,8 @@ export async function gitlabProjectJobs(
     if (r.kind !== "body") return r;
     if (!Array.isArray(r.body)) return { kind: "retry" };
     const batch = r.body as unknown[];
-    // Offset pages can overlap while jobs finish: a job seen twice is counted once.
-    for (const j of batch) {
-      const id = isRecord(j) && typeof j["id"] === "number" ? j["id"] : null;
-      if (id !== null) {
-        if (seen.has(id)) continue;
-        seen.add(id);
-      }
-      jobs.push(j);
-    }
-    const oldest = createdDay(batch[batch.length - 1]);
+    takeJobs(batch, seen, jobs);
+    const oldest = createdDay(batch.at(-1));
     if (batch.length < 100 || (oldest !== null && oldest < sinceDay)) return { kind: "jobs", jobs };
   }
   return { kind: "month_gap", reason: GITLAB_COST_GAPS.jobCap(project.fullPath, month) };

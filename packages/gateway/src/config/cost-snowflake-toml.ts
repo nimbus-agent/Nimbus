@@ -60,6 +60,6 @@ export function readCostSnowflakeTable(t: Record<string, unknown>): NimbusCostSn
   return Object.freeze({
     warehouse: identifier(t, "warehouse"),
     role: identifier(t, "role"),
-    creditPriceUsd: price === undefined ? null : price,
+    creditPriceUsd: price ?? null,
   });
 }

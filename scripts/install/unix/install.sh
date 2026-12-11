@@ -16,6 +16,7 @@ WANT_VERSION=""
 FETCHED=0
 LOCAL_REQUESTED=0
 REMOTE_REQUESTED=0
+CHECKSUMS_FILE=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -36,13 +37,20 @@ while [ $# -gt 0 ]; do
       WANT_VERSION="${1#*=}"
       shift
       ;;
+    --checksums-file)
+      [ $# -ge 2 ] || { echo "Error: --checksums-file needs a path" >&2; exit 2; }
+      CHECKSUMS_FILE="$2"; shift 2 ;;
+    --checksums-file=*)
+      CHECKSUMS_FILE="${1#*=}"; shift ;;
     -h|--help)
       cat <<EOF
-Usage: $(basename "$0") [-y|--yes] [--dry-run] [--local] [--from-release [<ver>]]
+Usage: $(basename "$0") [-y|--yes] [--dry-run] [--local] [--from-release [<ver>]] [--checksums-file <path>]
   -y, --yes              Skip confirmation prompts
   --dry-run              Print planned actions and exit
   --local                Require binaries staged beside this script (no network)
   --from-release [<ver>] Download a release tarball (latest, or a specific version)
+  --checksums-file <path> With --from-release <ver>: check the tarball against this SHA256SUMS,
+                         already verified by the caller (\`nimbus update\`), instead of fetching one
   --local and --from-release are mutually exclusive.
 EOF
       exit 0
@@ -60,6 +68,14 @@ done
 if [ "$LOCAL_REQUESTED" -eq 1 ] && [ "$REMOTE_REQUESTED" -eq 1 ]; then
   echo "Error: --local and --from-release are mutually exclusive." >&2
   exit 2
+fi
+# --checksums-file names the checksums of ONE release, so it needs that release named.
+if [ -n "$CHECKSUMS_FILE" ]; then
+  if [ "$REMOTE_REQUESTED" -ne 1 ] || [ -z "$WANT_VERSION" ]; then
+    echo "Error: --checksums-file needs --from-release <ver>." >&2
+    exit 2
+  fi
+  [ -f "$CHECKSUMS_FILE" ] || { echo "Error: --checksums-file $CHECKSUMS_FILE is not a file." >&2; exit 2; }
 fi
 [ "$LOCAL_REQUESTED" -eq 1 ] && MODE="local"
 [ "$REMOTE_REQUESTED" -eq 1 ] && MODE="remote"
@@ -285,7 +301,13 @@ fetch_release() {
   DOWNLOAD_DIR="$(mktemp -d)"
   echo "Downloading ${asset} (${tag})…"
   curl -fsSL "${base}/${asset}"     -o "${DOWNLOAD_DIR}/${asset}"   || { echo "Error: download failed" >&2; exit 1; }
-  curl -fsSL "${base}/SHA256SUMS"   -o "${DOWNLOAD_DIR}/SHA256SUMS" || { echo "Error: could not fetch SHA256SUMS" >&2; exit 1; }
+  if [ -n "$CHECKSUMS_FILE" ]; then
+    # Phase 9 slice 7b: `nimbus update` verified this copy's Ed25519 signature for this tag; a
+    # second copy fetched here would be checked by nothing stronger.
+    cp "$CHECKSUMS_FILE" "${DOWNLOAD_DIR}/SHA256SUMS"
+  else
+    curl -fsSL "${base}/SHA256SUMS"   -o "${DOWNLOAD_DIR}/SHA256SUMS" || { echo "Error: could not fetch SHA256SUMS" >&2; exit 1; }
+  fi
 
   # awk, not grep: $asset is interpolated as a literal field match here, never
   # as a regex — the asset name has five literal dots that a BRE would treat
@@ -311,7 +333,11 @@ fetch_release() {
   fi
   echo "✓ sha256 verified."
 
-  verify_signature "${DOWNLOAD_DIR}" "${base}"
+  if [ -n "$CHECKSUMS_FILE" ]; then
+    echo "✓ SHA256SUMS signature checked by the caller (Ed25519, ${tag})."
+  else
+    verify_signature "${DOWNLOAD_DIR}" "${base}"
+  fi
 
   case "$asset" in
     *.tar.gz) tar -xzf "${DOWNLOAD_DIR}/${asset}" -C "${DOWNLOAD_DIR}" ;;
@@ -506,9 +532,21 @@ fi
 refuse_if_gateway_running
 if desktop_app_present; then refuse_over_desktop_app; fi
 
-cp "$NIMBUS_SRC" "${INSTALL_DIR}/nimbus"
-cp "$GATEWAY_SRC" "${INSTALL_DIR}/nimbus-gateway"
-chmod +x "${INSTALL_DIR}/nimbus" "${INSTALL_DIR}/nimbus-gateway"
+# Copy beside the target, then rename over it: a rename replaces a RUNNING executable's directory
+# entry (the `nimbus` that ran `nimbus update` is one), where cp onto it fails with "Text file busy"
+# on Linux. The temporary copy is removed if anything fails.
+install_file() {
+  _tmp="$2.new.$$"
+  if cp "$1" "$_tmp" && chmod "$3" "$_tmp" && mv -f "$_tmp" "$2"; then
+    return 0
+  fi
+  rm -f "$_tmp"
+  echo "Error: could not install $2" >&2
+  exit 1
+}
+
+install_file "$NIMBUS_SRC" "${INSTALL_DIR}/nimbus" 755
+install_file "$GATEWAY_SRC" "${INSTALL_DIR}/nimbus-gateway" 755
 
 # sqlite-vec loadable extension. The gateway looks for it beside its own executable, so it has to
 # be installed into the same directory. Optional: absent on an unsupported platform, which
@@ -516,7 +554,7 @@ chmod +x "${INSTALL_DIR}/nimbus" "${INSTALL_DIR}/nimbus-gateway"
 for cand in "${SCRIPT_DIR}/vec0.so" "${SCRIPT_DIR}/vec0.dylib" \
             "${SCRIPT_DIR}/bin/vec0.so" "${SCRIPT_DIR}/bin/vec0.dylib"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/$(basename "$cand")"
+    install_file "$cand" "${INSTALL_DIR}/$(basename "$cand")" 644
     break
   fi
 done
@@ -526,8 +564,7 @@ done
 # use it, and the loop is then a no-op.
 for cand in "${SCRIPT_DIR}/nimbus-sandbox-helper" "${SCRIPT_DIR}/bin/nimbus-sandbox-helper"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/nimbus-sandbox-helper"
-    chmod 755 "${INSTALL_DIR}/nimbus-sandbox-helper"
+    install_file "$cand" "${INSTALL_DIR}/nimbus-sandbox-helper" 755
     break
   fi
 done
@@ -538,7 +575,7 @@ done
 # which. Present only in the macOS archives; the loop is a no-op elsewhere.
 for cand in "${SCRIPT_DIR}/libsqlite3.dylib" "${SCRIPT_DIR}/bin/libsqlite3.dylib"; do
   if [ -f "$cand" ]; then
-    cp "$cand" "${INSTALL_DIR}/libsqlite3.dylib"
+    install_file "$cand" "${INSTALL_DIR}/libsqlite3.dylib" 644
     break
   fi
 done
@@ -575,8 +612,7 @@ fi
 # exit, so preserve a copy in the install dir. Never run it automatically —
 # a curl | sh installer must not chain into another script, let alone sudo.
 if [ "$FETCHED" -eq 1 ] && [ -f "${SCRIPT_DIR}/linux-postinstall.sh" ]; then
-  cp "${SCRIPT_DIR}/linux-postinstall.sh" "${INSTALL_DIR}/linux-postinstall.sh"
-  chmod +x "${INSTALL_DIR}/linux-postinstall.sh"
+  install_file "${SCRIPT_DIR}/linux-postinstall.sh" "${INSTALL_DIR}/linux-postinstall.sh" 755
   echo
   echo "  Required on Ubuntu 23.10 and later (asks for sudo): ${INSTALL_DIR}/linux-postinstall.sh"
 fi

@@ -20,6 +20,8 @@ user's trust root
 
 The fingerprint is published in **four independent places** so a first-time user can cross-check before trusting anything they downloaded. **If the four sources diverge, do not install. Open a private security issue.**
 
+**A second signature over the same manifest.** Since Phase 9 slice 7b each release also carries `SHA256SUMS.sig`: an Ed25519 signature by the updater key (the key the gateway's update manifest is signed with, pinned in the gateway and the CLI) over `nimbus-sha256sums v1`, the release tag and `SHA256SUMS`. `nimbus update` checks it before it runs a release's install script, so the check needs no `gpg` and works the same on every OS, and binding the tag stops an older release's manifest from being passed off as a newer one's. It does not replace the GPG signature, which is still what people and the install scripts check.
+
 ## Recommended: Use `nimbus-verify`
 
 Every GitHub Release page carries `nimbus-verify.sh` (Linux + macOS) and `nimbus-verify.ps1` (Windows) — small standalone helpers that:

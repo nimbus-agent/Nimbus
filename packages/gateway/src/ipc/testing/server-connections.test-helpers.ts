@@ -67,7 +67,7 @@ export class LineClient {
     for (;;) {
       const hit = this.received.find(pred);
       if (hit !== undefined) return hit;
-      await new Promise<void>((wake) => this.waiters.push(wake));
+      await new Promise<void>((wake) => this.waiters.push(wake)); // NOSONAR S9382: waits for the next message; each wake depends on the previous one
     }
   }
 }
@@ -91,7 +91,7 @@ export /** Yields to the event loop until `check` holds; bounded, so a regressio
 async function eventually(check: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 2_000; i++) {
     if (check()) return;
-    await new Promise<void>((r) => setImmediate(r));
+    await new Promise<void>((r) => setImmediate(r)); // NOSONAR S9382: a poll: each turn yields to the event loop before re-checking
   }
   throw new Error(`timed out waiting for ${what}`);
 }

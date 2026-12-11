@@ -65,7 +65,7 @@ export interface RepreproOptions {
 export function renderRepreproDistributions(opts: RepreproOptions = {}): string {
   const origin = opts.origin ?? "Nimbus";
   const label = opts.label ?? "Nimbus";
-  const description = opts.description ?? "Nimbus headless apt repository";
+  const description = opts.description ?? "Nimbus apt repository";
   return [
     `Origin: ${origin}`,
     `Label: ${label}`,
@@ -98,7 +98,7 @@ export function renderYumRepoFile(opts: YumRepoOptions): string {
   const base = opts.baseUrl.replace(/\/+$/, "");
   return [
     "[nimbus]",
-    "name=Nimbus headless",
+    "name=Nimbus",
     `baseurl=${base}/yum`,
     "enabled=1",
     "gpgcheck=0",
@@ -192,7 +192,7 @@ export interface YumRetentionPlan {
   retain: number;
 }
 
-function normalizeRetain(retain: number | undefined): number {
+export function normalizeRetain(retain: number | undefined): number {
   if (retain === undefined || !Number.isFinite(retain)) return DEFAULT_RETAINED_RELEASES;
   // Never below 1: a 0/negative retention would delete the release we are
   // publishing this very run and leave the channel with no package at all.
@@ -309,7 +309,7 @@ export function stageRetainedRpms(input: StageRetainedRpmsInput): void {
 
 export type GhRunner = (args: readonly string[]) => { status: number; stderr: string };
 
-const runGh: GhRunner = (args) => {
+export const runGh: GhRunner = (args) => {
   const proc = Bun.spawnSync(["gh", ...args], { stderr: "pipe", stdout: "ignore" });
   return { status: proc.exitCode, stderr: proc.stderr.toString() };
 };
@@ -366,33 +366,27 @@ export function downloadVerifiedRpm(
   }
 }
 
-function runYumStage(dir: string, version: string, retain: number | undefined): void {
-  const repo = process.env["GITHUB_REPOSITORY"] ?? "nimbus-agent/Nimbus";
+/** Every published, non-prerelease release tag, in the order gh lists them. */
+export function listReleaseTags(repo: string): string[] {
+  // A long list costs little: staging stops at `retain`, so only abandoned releases, which publish
+  // no assets, make it read far down.
   const list = Bun.spawnSync(
-    // A long list costs little: staging stops at `retain`, so only abandoned releases, which publish
-    // no assets, make it read far down.
     [
-      "gh",
-      "release",
-      "list",
-      "--repo",
-      repo,
-      "--limit",
-      "200",
-      "--exclude-drafts",
-      "--exclude-pre-releases",
-      "--json",
-      "tagName",
-      "--jq",
-      ".[].tagName",
+      ...["gh", "release", "list", "--repo", repo, "--limit", "200"],
+      ...["--exclude-drafts", "--exclude-pre-releases", "--json", "tagName", "--jq", ".[].tagName"],
     ],
     { stderr: "pipe", stdout: "pipe" },
   );
   if (list.exitCode !== 0) {
     throw new Error(`linux-repo-config: gh release list failed: ${list.stderr.toString()}`);
   }
+  return list.stdout.toString().split(/\r?\n/).filter(Boolean);
+}
+
+function runYumStage(dir: string, version: string, retain: number | undefined): void {
+  const repo = process.env["GITHUB_REPOSITORY"] ?? "nimbus-agent/Nimbus";
   stageRetainedRpms({
-    tags: list.stdout.toString().split(/\r?\n/).filter(Boolean),
+    tags: listReleaseTags(repo),
     currentVersion: version,
     retain,
     fetchRpm: (v) => {
@@ -421,7 +415,7 @@ function parseArg(flag: string): string | undefined {
  * RPMs. Out-of-range integers still clamp in {@link normalizeRetain}; this
  * guard is about values that are not numbers at all.
  */
-function parseRetainArg(): number | undefined {
+export function parseRetainArg(): number | undefined {
   const raw = parseArg("--retain") ?? process.env["NIMBUS_LINUX_REPO_RETAIN"];
   const trimmed = raw?.trim();
   if (trimmed === undefined || trimmed === "") return undefined;

@@ -31,10 +31,10 @@ Which secrets could move to environment scope as the workflows stand:
 | `SECRET_AUDITOR_PRIVATE_KEY` | — read only by `secret-health:check`; **safe to move** |
 | `GPG_SIGNING_SUBKEY`, `GPG_PASSPHRASE` | `release:build-gateway`, `publish-linux-repo` (`release-desktop:build-desktop` runs in `release` since Phase 9 slice 4a) |
 | `UPDATER_SIGNING_KEY` | `release:build-gateway` |
-| `WINGET_PAT` | `publish-package-managers:winget` |
+| `WINGET_PAT` | `publish-package-managers:winget`, `publish-desktop-channels:winget` |
 | `WINDOWS_CERT_PFX_BASE64`, `WINDOWS_CERT_PASSWORD` | `release:build-msi` |
-| `APPLE_*` (7) | `release:build-pkg` |
-| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
+| `APPLE_*` (7) | `release:build-gateway`, `release:build-cli`, `release:build-pkg`, `release-desktop:build-desktop`, `desktop-macos-signing-check` (all in `release` since Phase 9 slice 7a) |
+| `RELEASE_BOT_CLIENT_ID`, `RELEASE_BOT_PRIVATE_KEY` | `release-please`, `publish-package-managers`, `publish-desktop-channels:cask`, `publish-linux-repo`, `org-drift-sweep` (see the note below) |
 
 Everything not listed (`SONAR_TOKEN`, `BENCHER_API_KEY`, `NIMBUS_CHECKS_TOKEN`,
 `CLA_BOT_*`, `SCORECARD_TOKEN`) is a CI secret with no release role and belongs
@@ -63,14 +63,14 @@ at repository scope.
 | `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (`release` environment) | Unlocking that key | String | `release-desktop.yml` |
 | `WINDOWS_CERT_PFX_BASE64` | Windows code-signing the `.msi` | base64 of a `.pfx` | `release.yml` |
 | `WINDOWS_CERT_PASSWORD` | `.pfx` password | String | `release.yml` |
-| `APPLE_CERT_P12_BASE64` | macOS signing the `.pkg` | base64 of a `.p12` | `release.yml` |
+| `APPLE_CERT_P12_BASE64` | macOS signing: binaries, `.pkg`, desktop app and `.dmg` | base64 of a `.p12` | `release.yml`, `release-desktop.yml` |
 | `APPLE_CERT_PASSWORD` | `.p12` password | String | `release.yml` |
 | `APPLE_TEAM_ID` | macOS signing identity | Apple Team ID | `release.yml` |
 | `APPLE_DEVELOPER_ID_APP` | macOS app signing identity | Cert common-name | `release.yml` |
 | `APPLE_DEVELOPER_ID_INSTALLER` | macOS installer signing identity | Cert common-name | `release.yml` |
 | `APPLE_NOTARY_ID` | Apple notarization | Apple ID e-mail | `release.yml` |
 | `APPLE_NOTARY_PASSWORD` | Apple notarization | App-specific password | `release.yml` |
-| `WINGET_PAT` | winget submission PR | **Classic** PAT — `public_repo` + `workflow` scopes | `publish-package-managers.yml` |
+| `WINGET_PAT` | winget submission PR | **Classic** PAT — `public_repo` + `workflow` scopes | `publish-package-managers.yml`, `publish-desktop-channels.yml` |
 | `VSCE_PAT` | VS Code Marketplace publish | Azure DevOps PAT — Marketplace (Manage) | `publish-vscode.yml` |
 | `OVSX_PAT` | Open VSX publish | Open VSX token | `publish-vscode.yml` |
 | `SONAR_TOKEN` | SonarCloud quality gate (optional) | SonarCloud token | `ci.yml`, `_test-suite.yml`, `release.yml` |
@@ -221,7 +221,7 @@ export password. Consumed by `scripts/sign/sign-windows.ps1`.
 
 ### macOS code-signing & notarization — `APPLE_*`
 
-Seven secrets feed the per-arch `.pkg` build/sign/notarize step:
+Seven `release`-environment secrets feed every macOS signing step (Phase 9 slice 7a: the headless binaries and dylibs, the `.pkg`, the desktop app and its `.dmg`; setup and what changes for users: [`release/signing-keys.md` § macOS Developer ID](./release/signing-keys.md#macos-developer-id)):
 
 - `APPLE_CERT_P12_BASE64` — Developer ID certs exported as a `.p12`, base64-encoded.
 - `APPLE_CERT_PASSWORD` — the `.p12` export password.
@@ -235,6 +235,15 @@ Seven secrets feed the per-arch `.pkg` build/sign/notarize step:
 ---
 
 ## Package-manager channels (`publish-package-managers.yml`)
+
+### Nix flake release PR — Nimbus Release Bot
+
+`publish-package-managers.yml`'s `nix` job (Phase 9 slice 7c-2) mints a token scoped to the
+`Nimbus` repository only (`Contents` and `Pull requests: write`), creates `release-bot/nix-<ver>`
+from `main`, writes `nix/release.json` there with a signed `createCommitOnBranch` commit, opens a PR
+and sets auto-merge. It runs only for the latest stable release, after `verify-sums-gpg.sh` checked
+`SHA256SUMS.asc` against the committed key and the flake built and ran with the new file. No new
+secret.
 
 ### Homebrew tap + Scoop bucket — Nimbus Release Bot
 
@@ -363,6 +372,14 @@ brew/scoop stayed current. `check-secret-health.ts` now requires **both**
 scopes, so a partial grant reports `insufficient` instead of `ok`.
 
 ---
+
+### Desktop cask + desktop winget (`publish-desktop-channels.yml`)
+
+Phase 9 slice 7c-1. No new secret. The `cask` job mints a Release Bot token scoped to
+`homebrew-tap` alone (`Contents: Read and write`) and commits `Casks/nimbus-desktop.rb`. The
+`winget` job submits `NimbusAgent.NimbusDesktop` with the same `WINGET_PAT` as the headless
+package, after the same fork sync (`scripts/release/winget-sync-fork.ps1`), so a PAT missing the
+`workflow` scope fails both jobs with the same message.
 
 ## VS Code extension (`publish-vscode.yml`, `release` environment)
 
