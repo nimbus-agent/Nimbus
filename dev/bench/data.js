@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797028685495,
+  "lastUpdate": 1797029548606,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e3ae39e6975d6514d3b242d966b305988e110053",
-          "message": "feat(registry-format): role-pack manifest format and registry packs entry (#1762)\n\nRole packs, Project 3 (the pack itself), PR 1 of 3. This adds the format\nonly: nothing in the gateway reads it yet. PR 2 adds install and remove,\nthe `pack.install` approval and the CLI on top of it.\n\n## What it adds (`packages/registry-format`)\n\n- **`role-pack.ts`.** This file parses and validates a role-pack\nmanifest.\n- **Functions:** `parseRolePackManifest(text)`,\n`parseRolePackManifestValue(raw)` (for static JSON imports) and\n`rolePackDigest(m)`.\n- **Fields:** schema 1, plus `id`, `name`, `version`, `description`,\n`roles`, `suggestedConnectors`, `members` and `defaults`. `defaults`\nholds the pack-layer TOML text.\n- **Strict:** unknown fields are refused, as is a non-plain or\ninheriting object. Lists are capped and may not repeat an entry.\n- **Size caps:** `defaults` is limited to 65,536 UTF-8 bytes and the\nwhole document to 128 KiB.\n- **Errors:** every failure is a `RegistryError` with code\n`ERR_REGISTRY_ROLE_PACK_INVALID` and the field path, never a bare\n`SyntaxError`.\n- **The digest** is SHA-256 over the canonical JSON of the parsed\nmanifest. Formatting and key order never change it.\n- **`readRegistryPacks(index)`.** This reads the registry index's\noptional `packs` map and never throws on bad data.\n- `parseRegistryIndex` is deliberately unchanged. It already passes\nunknown top-level keys through untouched, and the signature is checked\nover the object it returns, so parsing `packs` into that object would\nbreak signature checks.\n- A malformed `packs` map is dropped whole and the reason is returned,\nso a bad pack entry can never stop an extension install or update.\n- Pack entries mirror the extension entry shape: canonical\n`packs/<id>/<version>/manifest.json`, sha256, size, channel,\npublishedAt. They have no `publisher` key, because who may sign a pack\nis the trust layer's decision.\n- **`semver.ts`.** `isValidSemver` moved here to avoid an import cycle.\n`index-format.ts` re-exports it unchanged.\n- **A gateway test** pins `ROLE_PACK_ID_RE` equal to the gateway's\n`PACK_ID_RE`.\n\n## Fix found in review\n\n`nimbus registry maintain` (add/remove) and the registry action's `sign`\nmode rebuilt the next index from a fixed list of fields. Any other\ntop-level field, `packs` included, was silently dropped on the next\nre-sign, and the signature still verified. Both now carry the previous\nindex forward, and each has a test that fails without the fix.\n\nThe registry action's `dist/index.js` is rebuilt under the recorded Bun\n1.4.3 (`audit:action-dist`).\n\n## Verification\n\n- `bun run preflight:fast`: passed.\n- Tests: `bun test packages/registry-format\npackages/cli/src/commands/registry-maintain` (392 pass) and the\nregistry-action suite (91 pass).\n- Line coverage is 100% on `role-pack.ts`, `index-format.ts` and\n`semver.ts`.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added support for reading role-pack listings from signed registry\nindexes and validating role-pack manifests, including their metadata,\ncontent size, and defaults.\n* Registry pack entries are checked for valid versions, identifiers,\npaths, and digests.\n\n* **Bug Fixes**\n* Registry updates now retain existing index fields, such as role-pack\nlistings, while updating and re-signing the index.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T16:11:25+03:00",
-          "tree_id": "b3ba74d8e4cb0e94be6e1699f3bd5e01be24e914",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e3ae39e6975d6514d3b242d966b305988e110053"
-        },
-        "date": 1792848045592,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 259.7698904499986,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 263.60498299999637,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 280.8418172500027,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "5dddc07f6cf2ad550d74bd2b7138c03f93ae6fe9",
+          "message": "ci: split the Linux unit + coverage run into four parallel parts and merge their coverage (#2398)\n\n## Why\n\n`PR quality — TS/Bun (ubuntu-24.04) / Unit + Coverage` is one of the PR\ngate's two slowest jobs. #2393 splits the other, macOS. Over 24 PR runs\non 2026-12-11, its test step took 650–850 s, and **629 s of that was\n`packages/gateway`**. Everything else (cli 28 s, registry-format 4 s,\nthe GitHub Actions, `scripts/`, UI vitest ~55 s) was small.\n\n## What changed\n\n**New `unit-shards` job** in `_test-suite.yml`. Linux only, four\nrunners:\n- `gateway-1/2/3` run the gateway suite as `--shard=1/3 … 3/3`. The\ncommand is otherwise exactly the old one: from inside the package,\n`--parallel --no-isolate`, the Istanbul preloads.\n- `rest` runs cli, registry-format, the GitHub Actions, the fenced\n`scripts/` tests and the UI vitest coverage.\n- Bun's `--shard` cuts the path-sorted file list into contiguous blocks.\nBy file count, the three gateway blocks held 764 / 900 / 830 s of\nmeasured per-file time (max/mean 1.08), so no timings table is needed.\n- Each part combines its per-worker Istanbul maps into one JSON with the\nnew `merge-coverage.ts --json <file>`. That carries each source file's\nstatement map once instead of once per worker. It uploads that JSON\n(plus, for `rest`, the UI lcov) as `unit-coverage-part-<id>`.\n- Each part publishes its own JUnit report, so a failing test is\nannotated by the part that ran it.\n\n**`unit-coverage` on Linux runs no tests any more.** It `needs:\nunit-shards` and runs only when all four parts passed. It downloads the\nparts, checks that **all four named maps and the UI lcov are present**\n(a missing part is an error, never a lower number), and runs the plain\n`merge-coverage.ts`. The result is the same `coverage/lcov.info` as\nbefore, followed by the same floor, scopes, exclusion parity, lcov\nartifact, Codecov and Sonar steps. Absolute paths in the maps survive\nthe trip because every Ubuntu runner checks out to the same directory.\n\n**macOS/Windows push runs are unchanged.** `unit-shards` is skipped\nthere, and `unit-coverage` runs the uncovered whole-repo suite as\nbefore. Its condition explicitly allows `skipped` only off Ubuntu.\n\n**Tests**\n- `merge-coverage.test.ts` adds a cross-runner round trip: two runners'\nworker maps → one combined JSON per runner → the final lcov. Hits on a\nfile both runners loaded add up (`DA:1,3`), and a file only one runner\nloaded survives. Also: `--json` writes nothing when there are no shards.\n- `scripts/ci/linux-unit-shards.test.ts` (new) checks that the gateway\nparts are exactly `1/N … N/N` (a gap would silently drop files from the\ncoverage run and the gate), that there is one unsharded `rest` part,\nthat the gateway run passes the matrix shard and keeps `--no-isolate`\nand the instrumentation, that the merge step names exactly the matrix's\nparts, and that the gate job's `needs`/`if` are as above.\n\nExpected effect: the slowest Linux job goes from ~14 min to roughly 6–7\nmin (a ~4.5 min gateway part plus the gate job's merge, floor and\nSonar).\n\n## Process shape, stated\n\nEach part keeps `--no-isolate`, so cross-file `mock.module` leakage is\nstill possible **within** a part, as before. A gateway file can no\nlonger leak into a file in another third. The macOS/Windows legs remain\nthe isolated ones.\n\n## Docs\n\n- `CLAUDE.md` + `GEMINI.md`: the CI-gating sentence about the Linux leg.\n- `docs/CHANGELOG.md`: entries for this PR and for #2395 (the last PR of\nthis CI batch carries the shared docs; #2393 carried its own).\n- `docs/roadmap.md`, `docs/architecture.md`, `docs/README.md`,\n`docs/cli-reference.md`: nothing to change. The artifact\n(`coverage-lcov-merged`), job and check names they cite are unchanged,\nand there is no CLI or status change.\n\n## Checks\n\n- **Measured on this PR's run:** the parts' test steps took 365 / 225 /\n221 s (gateway) and 110 s (rest), and the merge job 124 s, against\n650–850 s for the old single step. `merge-coverage: merged 4 shard(s)`;\n`coverage-floor: ok (2656 source files scanned)` and all 23 scopes\nreport the same figures as #2393's single-job run (e.g. Agents 99.3 % /\n97 files, Engine 99.3 % / 87, Extensions 98.8 % / 152); Sonar gate `OK`.\n\n- `bun run preflight:fast` passes. The coverage, parity and new shard\ntests pass.\n- Local smoke: `packages/registry-format` run as `--shard=1/3 … 3/3`\nwith `--no-isolate` and both preloads ran 13 + 12 + 12 = 37 files, the\n37 CI's unsharded run reports. `--json` combined the 37 per-worker maps\ninto one 540 KB map.\n- This PR's own run is the live check: four `Unit + Coverage (…)` parts,\nthen `Unit + Coverage — ubuntu-24.04` merging them, with the floor,\nscopes and Sonar green.\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-12T00:46:33+02:00",
+          "tree_id": "e55ffe8b0a4fd1d367af4230d2eb1cf088cec104",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/5dddc07f6cf2ad550d74bd2b7138c03f93ae6fe9"
+        },
+        "date": 1797029543492,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 179.4259849000022,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 186.6564122500018,
             "unit": "ms"
           }
         ]
