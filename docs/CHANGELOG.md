@@ -35,6 +35,7 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
     - Test assertions use precise matchers.
     - `nimbus extension keygen|sign` resolve the default key path from an injected home directory, so the default-path test never writes a real profile.
   - A follow-up PR clears six of the seven findings SonarCloud reported on `main` after the batch. Among them, the AWS Cost Explorer page reader takes the reply rather than an `ok` flag (S2301). A test now pins that a later page the CLI cannot run fails only its month.
+  - The desktop app's `BRIDGE_STATES` (from #2384, merged during the batch) is a `Set` checked with `has` (S7776).
   Who must act: nobody.
   Stated bounds: 12 `typescript:S9382` loops that are serial by design (perf benchmark samples, stdin and polling test helpers, the repo-file-fetch token budget, connector-sync-state, the aws-cli retry, the Flagsmith rate limiter) carry an owner-approved `// NOSONAR S9382` marker, each with its reason, recorded in `docs/structure-audit/sonarqube-rule-tuning.md` § Added 2026-12-11.
 
