@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796983498066,
+  "lastUpdate": 1796984474292,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "196e675827f679edb603c033f25cf1b9adee1288",
-          "message": "fix(extensions): registering an extension's sync pauses it when the sandbox cannot confine it (#1737)\n\n## What changes\n\nFollow-up from #1729. That PR made `nimbus connector migrate accept`\npause the legacy service at accept time when the sandbox cannot confine\nthe extension. The same gap remained everywhere else an extension's sync\nis registered: `nimbus extension approve`, enable, rehash, an applied\nauto-update, and boot. The registrar registered the syncable (and lifted\na re-approve or enable pause) without asking its preflight. So status\nread healthy until the first due run's preflight paused it, and a\nservice that was not due yet stayed \"healthy\" with a sync that would\nnever run.\n\n- **The registrar now asks the syncable's preflight in `register()`.**\nEvery path above goes through it. Three cases:\n- **Not paused:** paused at once if the preflight refuses, with the same\nreason the first due run would record. It is never resumed, so there is\nno spurious \"connector resumed\" transition.\n- **Paused by a re-approve or enable pause:** resumed, or paused with\nthe sandbox reason if the preflight refuses.\n- **Paused for any other reason** (the owner's pause, the migration's\nawaiting-approval pause, an earlier preflight pause): left as it is.\nMigrate accept therefore behaves exactly as after #1729.\n- **One implementation.** The decision is two helpers in\n`sync/scheduler.ts`, next to `preflightRefusal`:\n`pauseIfPreflightRefuses` and `resumeOrPauseForConfinement`. The\nmigration engine and the registrar both call them, so the refusal text\nhas one source and is byte-identical to a due run's. A throwing\npreflight pauses with `preflight failed: …` (fail closed).\n\n**Platform effect:**\n- macOS: none (`canConfine` is always null).\n- Windows: pauses only when the AppContainer helper is missing.\n- Linux: pauses when bwrap is missing, or when the policy has network\nhosts and the helper is missing.\n\n**Behaviour change to note:** a registered service that is\nunauthenticated or rate-limited was never reaching preflight, because\nthe health gate skips those runs. It is now paused with the sandbox\nreason at registration. Re-authenticating no longer lifts that by\nitself; `nimbus connector resume <id>`, which the reason names, does.\nThe previous error stays in the health history.\n\n## Verification\n\n- Red-first, `register-extension-sync.test.ts`: 7 of the new tests\nfailed before the change.\n  - **Unconfinable sandbox pauses:**\n    - at approve, before any run, with no spawn and no egress;\n    - on re-approving a stale grant;\n    - on enable after the migration's disabled pause;\n    - at boot.\n  - **Fail closed:** a throwing preflight pauses.\n- **Regression guards:** an owner pause is untouched, and a confinable\nrefresh never resumes.\n- **Byte identity:** several tests compare against the syncable's own\npreflight output.\n- Helper unit tests are in the scheduler tests. There is a\ncross-component migration test: an already-installed extension\nregistered later while unconfinable pauses the legacy service.\n- Four existing registrar tests were re-pinned for the extra\n`canConfine` call at registration. Each still asserts what its name\nclaims.\n- Results:\n- `bun test` across gateway platform, extensions, sync, ipc and\nsecurity-invariants: 5268 pass, 56 skip, 0 fail.\n- e2e `extension-sync`, `migration` and `readwise-cutover`, run with the\nWindows sandbox helper: 20 pass, 3 skip (CI-only).\n  - `typecheck:tests`: 0 new errors.\n  - `bun run preflight:fast`: passed.\n- Review: approved, 0 Critical / 0 Important. Two doc-comment minors are\nfixed in the second commit.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Extension connections are now checked against sandbox restrictions\nbefore syncing begins. Connections that cannot pass the check are paused\nwith a reason, and syncing does not run.\n* Connections paused after reapproval or re-enabling are checked again:\nthey resume if the check passes or remain paused if it fails.\n* Existing pauses set by owners are preserved, and refreshes do not\nresume connections that remain paused.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T12:58:08+03:00",
-          "tree_id": "804311e8da09381f61abfff6fe47d3d6c0e00f13",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/196e675827f679edb603c033f25cf1b9adee1288"
-        },
-        "date": 1792750133447,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.0003933000022,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 280.37318414999464,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.57543525000074,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "913dd4a15e20fcbf2405201a264053c6acdfdccf",
+          "message": "refactor(gateway): clear all S3776 cognitive-complexity findings and their same-file neighbours (#2380)\n\nPart of a SonarCloud cleanup batch (sonar-s3776, sonar-other,\nsonar-nosonar, sonar-coverage). Per the parallel-PR rule, the shared hot\ndocs (CHANGELOG top, CLAUDE.md/GEMINI.md status, docs/README.md) are\nupdated in the LAST PR of the batch.\n\n**What changes**\n- Splits all 48 S3776 functions by phase into named steps, behaviour\nunchanged. Covers IPC dispatch, the LLM router, platform assembly,\ntoolgen and standing-rule gates, incident remediation, the cost and\nwarehouse connectors, CODEOWNERS and the service view, and CLI cost.\n- Security-gate order stays visible at the call sites:\n- The I41 demo gate and the I62 `SECRET_IPC_METHODS`/`isProven` checks\nstay inline in `dispatchMethod`, in their original order.\n  - The I55 steps and the toolgen-gate steps are untouched.\n- `buildRemediationAction` stays in `remediation.ts`, so the D46(c)\nconfinement is unchanged.\n- The source-order pins (I41, I57 x2) now assert the same order over the\nnew step names.\n- Fixes the other 24 findings in the same 38 files. The CODEOWNERS\nsection-header regex no longer backtracks super-linearly (S8786). Its\ndropped `\\s*` only fed `tokens()`, which splits on whitespace. A\n50k-space adversarial test is added.\n- Four new sibling modules (`incident/remediation-guards.ts`,\n`llm/route-walk-failure.ts`, `platform/assemble/boot-tail.ts`,\n`servicecatalog/owner-ref.ts`). The file-size baseline only goes down.\n- No suppressions are added. Existing NOSONAR markers moved with their\nstatements.\n\n**Verified:** `preflight:fast` and `typecheck` pass; `typecheck:tests`\nshows 0 new errors. A wide test run over the touched subsystems gave\n27,284 pass and 1 fail: the I41 pin, since updated, and green when\nre-run on its own.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T10:13:06Z",
+          "tree_id": "cb4433917e9b86fe949657b5ef16e94aa5b3d674",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/913dd4a15e20fcbf2405201a264053c6acdfdccf"
+        },
+        "date": 1796984467717,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 215.85116129999878,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 212.32515455000137,
             "unit": "ms"
           }
         ]
