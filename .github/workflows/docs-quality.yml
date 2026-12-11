@@ -77,6 +77,18 @@ jobs:
           sudo install -m 0755 "lychee-${LYCHEE_TARGET}/lychee" /usr/local/bin/lychee
           lychee --version
 
+      # Pull requests only: start from the newest cache a `main` run saved (see the save step
+      # below). A miss just means a full check, as before.
+      - name: Restore the link cache from main (PR only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-cache-pr-${{ github.run_id }}
+          restore-keys: |
+            lychee-cache-main-
+
       - name: Run lychee
         # Pass the workflow token so lychee resolves github.com links via the GitHub
         # API instead of scraping HTML. Unauthenticated commit-page requests from the
@@ -91,7 +103,20 @@ jobs:
         # errors only; verified by request count against a local server).
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # A pull request trusts a success the last `main` run cached for up to a day; a push to
+          # `main` keeps the script's 1h default and, having restored nothing, checks every link.
+          LYCHEE_MAX_CACHE_AGE: ${{ github.event_name == 'pull_request' && '1d' || '1h' }}
         run: bash scripts/check-links.sh
+
+      # The cache `main` hands to pull requests: lychee's `.lycheecache` (successes only) after a
+      # full, fresh check. A unique key per run, because an actions/cache entry is never overwritten.
+      - name: Save the link cache for pull requests (main only)
+        if: github.event_name == 'push' && !cancelled()
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-cache-main-${{ github.run_id }}
 
   # SEVEN jobs collapsed into one. Each of markdownlint / OG card / SVG audit /
   # README CLI tripwire / package READMEs / cast tripwire / Starlight build was
