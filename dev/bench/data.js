@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796980689167,
+  "lastUpdate": 1796981377197,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "002bc8b94fd2bfc305f29c1cd1309465281d841f",
-          "message": "fix(sync): connector.sync waits for a run that started after it (#1727)\n\n## What changes\n\nFollow-up parked in #1713 (ruling B42).\n\n`connector.sync` could report done before its own sync had run. The\nscheduler kept force-sync waiters per service, so whichever run of that\nservice ended next settled them. That could be a scheduled run already\nin flight, a continuation page, or the run approval just started. A\nfailing scheduled run even settled the request as success. The run\nactually forced for the request then started with nobody waiting on it,\nand that is often the only run that sees a credential set a moment\nearlier.\n\n- **Waiters belong to the forced job, not the service.** Scheduled and\ncontinuation runs cannot settle a `connector.sync` request. A request\nmade while any run is in flight gets one follow-up run, and it resolves\nor rejects with that run's outcome. Requests that arrive before the\nfollow-up starts share it. A running job is never joined.\n- **A forced sync is not stuck behind a backfill.** While a forced run\nis queued, a paginating run's next page is not queued. The forced run\nresumes from the cursor that page saved and queues its own pages.\nWithout this, a request during a first sync waited for the whole\nbackfill.\n- **`--full` during an in-flight sync is really full.** The handler used\nto clear the cursor and then queue. The in-flight run then wrote its own\ncursor back, so the \"full\" run was silently incremental. The cursor is\nnow cleared inside the scheduler, right before the forced run reads it.\nCoalesced requests OR the flag.\n- **Nothing waits forever.** `unregister` still rejects running and\nqueued waiters at once (\"Connector removed\"). `stop()` now rejects\nqueued waiters, and `forceSync` after stop rejects at once (\"Scheduler\nstopped\"); both used to hang.\n- `readwise-cutover.e2e` case (b) keeps its wait for the\napproval-triggered run. Its comment now gives the real reason: that run\nmust finish unconfigured before the credential is set, so the only\nconfigured run is the forced one.\n\nParked, not in this PR: `index.rebody` has the same clear-then-force\npattern as the old `--full` handler.\n\n## Verification\n\n- New `scheduler.coverage.test.ts` cases, red-first:\n- a request during a scheduled run settles only after a run that started\nafter it;\n  - the forced run sees state written after the request;\n- a failing scheduled run doesn't settle the request, and a failing\nfollow-up rejects it;\n  - concurrent requests coalesce into one follow-up run;\n- a full request during an in-flight run starts from no cursor,\nincluding a plain request coalesced with a full one;\n  - a request during a paginating run is served before the next page;\n  - `stop()` rejects queued waiters, and `forceSync` after stop rejects.\n- The `unregister` case is a regression guard (it already passed). The\nexisting ~505 test is tightened.\n- `bun test` across gateway sync, ipc, platform, extensions, connectors,\nsecurity-invariants and unit/sync: 9326 pass, 58 skip, 0 fail. `bun run\npreflight:fast` passed.\n- Review: the first pass found the backfill ordering (Important) plus\ntwo Minors. All are fixed and re-reviewed clean, including the\nconcurrency edges: no lost progress when a page is skipped, no request\nleft unsettled, no double settle.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Full syncs now reset the saved sync position when the sync begins,\nrather than before the scheduler is ready.\n* Force-sync requests made while another sync is running are handled as\nfollow-up runs, so they do not get lost or incorrectly treated as\ncomplete.\n* Waiting requests now receive a result when a sync fails or the\nconnector is removed or the scheduler stops.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-23T08:29:46Z",
-          "tree_id": "b810fd73df79303e0aada169d64833f2f8612bd8",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/002bc8b94fd2bfc305f29c1cd1309465281d841f"
-        },
-        "date": 1792744916090,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 284.9338176500016,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.22655040000393,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 179.32728785000216,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "b2bab51efd7444f16be54e4b6aa475ef18d465d9",
+          "message": "feat(release): the desktop app in the Homebrew cask and winget, published after each latest release (Phase 9 slice 7c-1) (#2379)\n\nPhase 9 slice 7c-1, owner ruling 2026-12-11 (\"Desktop in Homebrew cask,\nDesktop in winget\").\n\n## What ships\n\n- **`release-desktop.yml` `publish-desktop`:** one new `facts` step\ncomputes two values once:\n  - `notarized`: both macOS markers from slice 7a are present;\n  - `latest`: the tag is the latest release.\n\nThe release notes read `notarized`. The existing apt/dnf dispatch keeps\nits gate, now read from `latest`. A new last step dispatches\n`publish-desktop-channels.yml` for the latest release, whatever the\nLinux repo's deploy mode.\n- **`publish-desktop-channels.yml`** (new, dispatch only):\n- `manifests`: refuses a non-stable tag and verifies\n`SHA256SUMS-desktop.asc` against the committed key\n(`scripts/release/verify-sums-gpg.sh`, byte-identical to the copy in\n#2378). Then `scripts/release/desktop-channel-manifests.ts` generates\nthe cask and the winget files once, as an artifact.\n- `cask`: a release-bot token scoped to `homebrew-tap` (contents write\nonly) and a signed commit of `Casks/nimbus-desktop.rb`.\n  - `cask-verify` (macos-15) checks the published cask:\n    - `brew audit --cask --strict` passes;\n    - it installs, with the tag's `CFBundleShortVersionString`;\n- the uninstall removes the app's `~/.local/bin` links and keeps a\nforeign one;\n- it refuses to install over a `nimbus` formula with the preflight\nmessage.\n  - `winget` (windows-2025):\n    - `Require WINGET_PAT`;\n    - skip if an open `winget-pkgs` PR already carries this version;\n    - check the setup exe against the manifest;\n- fork sync and pinned wingetcreate, then `wingetcreate submit` of the\ngenerated directory (works for a new package id, so there is no manual\n`new`).\n- `alert-on-failure` / `resolve-alert` with key\n`publish-desktop-channels`.\n- **Cask:**\n  - `verified:` url;\n  - `auto_updates true`;\n- `depends_on macos: >= :ventura`, pinned by a test to\n`minimumSystemVersion`;\n  - a `Cask::CaskError` preflight when the tap formula is installed;\n- `uninstall_postflight` removes `~/.local/bin/{nimbus,nimbus-gateway}`\nonly when they are links into `Nimbus.app`;\n  - `zap` never touches `Application Support`;\n  - the Gatekeeper caveat only when not notarized.\n- **winget:**\n  - 1.9.0 `version` / `installer` / `defaultLocale` manifests;\n  - `nullsoft`, user scope;\n  - `SilentWithProgress: /P`, confirmed in Tauri's `installer.nsi`;\n- `AppsAndFeaturesEntries` derived as Tauri's template derives them (key\nand DisplayName `productName`; Publisher the identifier's second\nsegment, `nimbus`, with no `bundle.publisher` set), pinned by a test\nagainst `tauri.conf.json`.\n\nThe YAML is checked against the vendored 1.9.0 JSON schemas\n(`scripts/release/fixtures/winget-schema-1.9.0/`, from\n`microsoft/winget-cli` `schemas/JSON/manifests/v1.9.0`). A negative test\nproves the checker catches an unknown key, a missing key and a bad enum\nvalue.\n- **Shared winget scripts:** the wingetcreate pin and the fork sync\nmoved to `scripts/release/winget-bootstrap.ps1` and\n`winget-sync-fork.ps1`, used by the headless winget job too, so the pin\nlives once.\n\n## Bounds (in install.md, roadmap and CHANGELOG)\n\n- `brew upgrade` moves the cask only with `--greedy`, because the app\nupdates itself.\n- The preflight catches the tap formula only.\n- winget versions are installable once Microsoft's moderators merge each\nPR.\n- The setup exe is unsigned (Windows signing deferred, owner\n2026-12-11).\n\n## Docs\n\n- Updated: install (desktop channel table and notes), README, roadmap\n(Homebrew and winget rows ✅ with bounds; Last updated now cites 7a's\n#2375), CHANGELOG, ci-secrets (new consumers, no new secret),\narchitecture (the publish graph).\n- No change needed:\n  - SECURITY-INVARIANTS: no invariant changes.\n  - nimbus-commands: no new bun script.\n\nPlan approved by Antigravity (two revisions).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGrpoFWsh7cb3yDTcE\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T11:17:45+02:00",
+          "tree_id": "813ff2ca645b553f0d750e767e5734f777aef205",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/b2bab51efd7444f16be54e4b6aa475ef18d465d9"
+        },
+        "date": 1796981371178,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 297.9933711499987,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 294.63820930000077,
             "unit": "ms"
           }
         ]
