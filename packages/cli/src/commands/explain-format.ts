@@ -458,9 +458,8 @@ const ESC = String.fromCodePoint(27);
 const BOLD = `${ESC}[1m`;
 const RESET = `${ESC}[0m`;
 
-function fmtTimestamp(ms: number): string {
-  return `${new Date(ms).toISOString().replace("T", " ").slice(0, 19)} UTC`;
-}
+const fmtTimestamp = (ms: number): string =>
+  `${new Date(ms).toISOString().replace("T", " ").slice(0, 19)} UTC`;
 
 function renderModelRoute(m: ModelRoute | undefined): string {
   if (m === undefined) return "no model route was resolved";
