@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797029548606,
+  "lastUpdate": 1797030793862,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a7db19aa4e3b7201946065ff2fdeb4cac5813b81",
-          "message": "feat(packs): install and remove role packs behind the owner's pack.install approval (#1764)\n\nRole packs, project 3, PR 2 of 3.\n\n## What ships\n\n- **`nimbus pack list | show | install | remove`**, backed by the\nCLI-only IPC methods `pack.list`, `pack.show`, `pack.install` and\n`pack.remove`. Each acts on the active profile.\n  - `install` is TTY-only and has no `--yes`.\n- `show --file <path>` previews a local pack without asking for\napproval.\n  - A local-file pack is refused in a production build.\n- **Two bundled packs**, `pm` and `devops`, embedded in the compiled\nbinary. A compiled probe confirmed both load.\n- **One owner approval per install, through the new HITL action type\n`pack.install`.** The prompt shows:\n- every config default with its current value and source layer, and\n`(your file overrides this)` where the owner's own file wins;\n- the visible agents, and the overnight jobs, marking any the owner\nalready replaces;\n- the suggested connectors, each shown as configured or not configured;\n  - the exact `defaults` text that will be written, escaped.\n\n  Re-installing works three ways:\n- a changed pack is an **update** that shows only the diff, then the\nfull new text;\n- an identical pack whose layer file was deleted or edited is a\n**repair**;\n- an identical pack whose layer file is intact is \"already installed\",\nwith no prompt.\n- **Refusals come before the prompt, in a fixed order**, each with its\nown code: `ERR_PACK_NOT_FOUND`, `ERR_PACK_LOCAL_FILE_PRODUCTION`,\n`ERR_PACK_INVALID`, `ERR_PACK_ID_RESERVED`,\n`ERR_PACK_MEMBERS_UNSUPPORTED`, `ERR_PACK_STORE_UNREADABLE` and\n`ERR_PACK_CONFLICT`. A denied approval is\n`ERR_PACK_INSTALL_NOT_APPROVED` and writes nothing.\n- **A record file `<id>.pack.json` sits next to each layer.** The store\nalso gains `checkPackLayer`, a non-writing check that `setPackLayer`\nitself calls, so the dry run and the write cannot disagree. `nimbus pack\nlist` reports skipped (broken) layers.\n\n## Security\n\n- **New invariant I47:** a role-pack layer is written only by\n`packs/pack-install.ts`, and only after the local owner approved\n`pack.install` over a prompt that showed the exact `defaults` bytes.\n- `pack.install` is in the I2 frozen set, and a delegate can never\napprove it (I20).\n- It is refused on a demo gateway (I41), the whole `pack` namespace is\nLAN-forbidden, and it is not on the Tauri allowlist.\n  - It runs gate-only with `NULL_EGRESS_SINK` (I29).\n- The audit row carries the pack id, version, source and digest, never\nthe prompt text.\n- The CLI registers the prompt handler directly, so\n`NIMBUS_SCRIPT_CONSENT_SOURCE` cannot answer the approval.\n- **New static rule D36:** only `packs/pack-layer-store.ts` and\n`packs/pack-install.ts` may name `setPackLayer` or `removePackLayer`.\n- **Ceilings** are now I1–I47 and D10–D36 on every doc surface.\n`pack.install` joins the I28 proposability table as denied, so there are\nnow 143 HITL types: 29 proposable and 114 denied.\n\n## Not in this PR\n\n- **PR 3** makes `[oncall.push] enabled` settable and live from a pack,\nadds that line to the DevOps pack, and adds the `nimbus doctor` `[info]`\nline for an available update.\n- **Deferred:** the spec's `nimbus registry list` note for a dropped\n`packs` map. `registry.list` reads only the database, so the note would\nneed a schema migration, and no registry publishes packs before the\ntrust-layer project.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus pack` commands to list and preview role packs, install\nthem with owner approval, and remove them from the active profile.\nRemoving a pack does not require approval.\n* Added bundled Product and DevOps packs with curated settings. Pack\nsettings layer beneath user and profile settings and do not change\ncredentials, network grants, or approvals.\n* Pack installation requires an interactive terminal and is unavailable\nover LAN or in demo mode. Local-file packs are unavailable in production\nbuilds.\n* **Documentation**\n* Updated CLI and security references with pack management details and\nthe latest invariant coverage.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T17:50:46Z",
-          "tree_id": "c4caad051812cc0fc169adbab517458a05f1735c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a7db19aa4e3b7201946065ff2fdeb4cac5813b81"
-        },
-        "date": 1792864735639,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 212.91737325000105,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 212.99893959999682,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 186.6564122500018,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "aae0568f0bfa72b50bc954500b39ba8ee68187bc",
+          "message": "fix(desktop): the tray icon turns red when the gateway stops and amber when a connector degrades (the four tray icons were one placeholder) (#2403)\n\n## Why\n\nFound in the v12.7.0 Windows smoke pass (owner's machine), smoke row\n§1.5g \"Three crashes\". The gateway was killed three times, and the\nsupervisor gave up as designed:\n- the window showed the crash banner with **Start Gateway**;\n- the tray's status line read \"Gateway stopped — open Nimbus for\ndetails\";\n- but the tray icon did not change.\n\nThe code is right:\n- `window_life.rs` `icon_choice` returns `IconKind::Red` for\n`Phase::Failed`;\n- `tray.rs` `apply_icon` calls `set_icon(icon_bytes(kind))`.\n\nThe assets are wrong: `tray-normal.png`, `tray-amber.png`,\n`tray-red.png` and `tray-template.png` share one md5 (`2d8e6a09…`), the\n32×32 app icon, and have been identical since the tray module was first\ncommitted (c24971f64). So the icon has never shown:\n- a stopped gateway;\n- the renderer's amber/red aggregate health (checklist §2.2);\n- on macOS, a template (monochrome) icon.\n\n## What\n\n- `packages/ui/src-tauri/icons/tray-amber.png` and `tray-red.png`: the\napp icon with an orange (#ff7a00) or red (#e5484d) status dot in the\nlower-right, cut out from the logo by a transparent ring.\n- `tray-template.png`: a black silhouette with the shape carried by\nalpha, as macOS template images expect.\n- All are drawn at 512 px from `icon.png` and box-downsampled to 32×32\nRGBA. `tray-normal.png` is unchanged.\n- `scripts/desktop/tray-icons.test.ts`: the four files are pairwise\ndifferent, and each is a 32×32 8-bit RGBA PNG. On main the first test\nfails.\n- `docs/CHANGELOG.md` entry.\n\nNo code change: the selection logic already had tests\n(`window_life_tests.rs`).\n\n## Test plan\n\n- [x] `bun test scripts/desktop/tray-icons.test.ts`\n- [x] `bun run preflight:fast`\n- [x] Preview checked visually (normal / amber / red / template)\n- [ ] Next release, Windows: three crashes → red icon; Start Gateway →\nnormal icon\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T23:07:09Z",
+          "tree_id": "f3fba754bc3dc5134474ad5f8748c894f29b5638",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/aae0568f0bfa72b50bc954500b39ba8ee68187bc"
+        },
+        "date": 1797030788877,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 198.85963364999805,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.1017289999989,
             "unit": "ms"
           }
         ]
