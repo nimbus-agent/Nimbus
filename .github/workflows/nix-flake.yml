@@ -32,7 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [ubuntu-24.04, macos-15, macos-15-intel]
+        runner: [ubuntu-24.04, macos-15]
     steps:
       - name: Harden Runner
         if: runner.os == 'Linux'

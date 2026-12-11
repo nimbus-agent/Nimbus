@@ -572,7 +572,7 @@ function unconfiguredMarker(configured: boolean): string {
  * backtick renders oddly at worst and cannot forge structure.
  */
 function mdSafe(s: string): string {
-  // BACKSLASH FIRST, then pipe — the order is the whole correctness of this function. Escaping the
+  // The backslash must be escaped along with the pipe — that is the whole correctness of this function. Escaping the
   // pipe alone turns an input of `a\|b` into `a\\|b`, where Markdown reads `\\` as one literal
   // backslash and the pipe after it is LIVE, so the row breaks anyway. Escaping the escape
   // character first makes that input `a\\\|b`: a literal backslash, then an escaped pipe.
@@ -593,21 +593,14 @@ function mdSafe(s: string): string {
   // the design spec puts out of scope is the likely one. Finding keys embed titles from indexed
   // content, so `[click](http://…)` in a PR title becomes a live link the moment something
   // renders it, and that is the point at which this function needs the wider escape set.
-  // Order is load-bearing. Backslash FIRST: escaping the pipe first would put a backslash into
-  // the string that the backslash pass would then double, turning `\|` into `\\|` — an escaped
-  // backslash followed by a LIVE pipe, which is the cell break this function exists to prevent.
-  //
-  // NOSONAR S7780/S7781 below: the two rules have NO common solution for this value. S7780 asks
-  // for `String.raw`, which cannot express a LONE backslash at all — the backslash escapes the
-  // closing backtick, so a one-character raw template does not parse. Rewriting the needle as the
-  // regex `/\\/g` clears S7780 and immediately trips S7781 ("this pattern can be replaced with
-  // a string"), which is how this landed here in the first place. The escaped string form below
-  // is the readable one, and it is pinned by the `a BACKSLASH before a pipe does not smuggle a
-  // live delimiter through the escape` test — behaviour is verified, not assumed.
-  return s
-    .replaceAll(/\r\n|\r|\n/g, " ")
-    .replaceAll("\\", "\\\\") // NOSONAR S7780
-    .replaceAll("|", "\\|"); // NOSONAR S7780
+  // One pass escapes the backslash AND the pipe: each match gains a leading backslash. A single
+  // pass has no order to get wrong (escaping the pipe first would put a backslash into the string
+  // that a later backslash pass would double, turning `\|` into `\\|` — an escaped backslash
+  // followed by a LIVE pipe, the cell break this function exists to prevent). Two chained
+  // `replaceAll` string calls cannot be written without tripping S7780 or S7781, so the class
+  // regex is also the form that satisfies both. Pinned by the `a BACKSLASH before a pipe does not
+  // smuggle a live delimiter through the escape` test.
+  return s.replaceAll(/\r\n|\r|\n/g, " ").replaceAll(/[\\|]/g, String.raw`\$&`);
 }
 
 function metricRow(name: string, d: FleetMetricDelta): string {

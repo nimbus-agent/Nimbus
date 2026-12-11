@@ -106,21 +106,9 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   { kind: "exact", path: "packages/gateway/src/agent-runs/agent-test-server.ts" },
   // `http-api-test-server.ts` is the third harness of this shape — same reason.
   { kind: "exact", path: "packages/gateway/src/ipc/http-api-test-server.ts" },
-  // `poll-until-terminal.ts` is the fourth: test-only, not `.test.ts`-suffixed, imported by the
-  // brief suites rather than redefined in each. Its uncovered branches are exactly the ones a
-  // harness exists to have — the non-200 bail-out and the budget-exhausted throw fire only when
-  // the surface under test is already broken, so exercising them would mean asserting on a
-  // deliberately broken server. Its SIBLING `migrated-db-template.ts` is deliberately NOT
-  // exempted: that one carries a load-bearing claim (a copied template is schema-identical to a
-  // freshly migrated database) and is tested directly, so it earns its coverage rather than an
-  // exemption.
-  { kind: "exact", path: "packages/gateway/src/briefs/poll-until-terminal.ts" },
-  // `test-token-vault.ts` is the in-memory seeded Vault those harnesses share. It was extracted
-  // from `brief-test-server.ts` + `agent-test-server.ts` (both already excluded here) when their
-  // byte-identical copies were deduplicated, so it inherits their exemption rather than earning a
-  // new one — the `delete`/`listKeys` accessors exist to satisfy the `NimbusVault` interface and no
-  // harness calls them, which is exactly why the two parents were exempted in the first place.
-  { kind: "exact", path: "packages/gateway/src/ipc/test-token-vault.ts" },
+  // `poll-until-terminal.ts` and `test-token-vault.ts` LEFT this block 2026-12-11: both are
+  // exercised directly now (`poll-until-terminal.test.ts` drives a loopback server through the
+  // terminal, non-200 and budget-exhausted paths; `test-token-vault.test.ts` the Vault accessors).
 
   // ── Generated SQL ── (retired 2026-08-01)
   // The `index/*-v<N>-sql.ts` migration constants are single exported template literals that the
@@ -144,19 +132,13 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // broader than the two Sonar patterns above and hid 21 modules from the gate. Seven pure
   // analysis modules — baseline-median, bencher-bmf, pr-comment-formatter, process-spawn-bench,
   // slo-thresholds, threshold-comparator, worker-bench — already clear 85/80 and have REJOINED the
-  // floor at zero test-writing cost. The bench drivers, samplers and fixture helpers below still
-  // carry real debt (they spawn gateways/CLIs and sample RSS, so the unit layer reaches only part
-  // of them). They stay exempt ONE FILE AT A TIME rather than behind a directory, so the debt is
-  // visible and each entry is individually retirable: delete the entry the moment its file clears
-  // both floors on the CI-Linux lcov. Trailing comments are the last measured line/branch pct.
-  { kind: "exact", path: "packages/gateway/src/perf/bench-ci-gh.ts" }, // 89.83 / 73.58
-  { kind: "exact", path: "packages/gateway/src/perf/bench-ci.ts" }, // 95.12 / 74.07
-  { kind: "exact", path: "packages/gateway/src/perf/bench-cli.ts" }, // 76.64 / 82.47
-  { kind: "exact", path: "packages/gateway/src/perf/bench-harness.ts" }, // 95.74 / 75.00
-  { kind: "exact", path: "packages/gateway/src/perf/bench-runner.ts" }, // 90.00 / 70.59
-  { kind: "exact", path: "packages/gateway/src/perf/derive-latest-json.ts" }, // 62.50 / 54.17
-  { kind: "exact", path: "packages/gateway/src/perf/gateway-spawn-bench.ts" }, // 98.59 / 78.57
-  { kind: "exact", path: "packages/gateway/src/perf/history-line.ts" }, // 75.00 / 50.00
+  // floor at zero test-writing cost. 2026-12-11: the bench drivers, samplers and fixture helpers
+  // that were still individually exempt here (bench-ci-gh, bench-ci, bench-cli, bench-harness,
+  // bench-runner, derive-latest-json, gateway-spawn-bench, history-line, perf-fixture, rss-sampler,
+  // signal-handler, fixtures/msw-handlers) all clear 85/80 on the unit layer and REJOINED the floor
+  // (gateway-spawn-bench and bench-cli gained tests for their uncovered branches). Only
+  // `fixtures/synthetic-text.ts` stays: its remaining branch is the unreachable `?? "context"` guard
+  // on an in-range array index. Trailing comments are the last measured line/branch pct.
   // `percentiles.ts` RETIRED from this block 2026-09-04. It sat at 94.12 line / 75.00 branch: the
   // shortfall was three guards `computePercentiles` structurally cannot reach, because it filters
   // to finite samples and sorts before calling `pickPercentile`. `pickPercentile` is now exported
@@ -164,10 +146,6 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // between the interpolating arm (where the `?? 0` fallback fires) and the `lo === hi` arm (where
   // an out-of-range index returns `undefined` instead), which is a real behavioural difference
   // nothing had pinned. Delete an entry the moment its file clears both floors, not later.
-  { kind: "exact", path: "packages/gateway/src/perf/perf-fixture.ts" }, // 93.94 / 57.14
-  { kind: "exact", path: "packages/gateway/src/perf/rss-sampler.ts" }, // 85.71 / 72.73
-  { kind: "exact", path: "packages/gateway/src/perf/signal-handler.ts" }, // 66.67 / 100.00
-  { kind: "exact", path: "packages/gateway/src/perf/fixtures/msw-handlers.ts" }, // 80.00 / 35.71
   { kind: "exact", path: "packages/gateway/src/perf/fixtures/synthetic-text.ts" }, // 100.00 / 75.00
   { kind: "dirPrefix", prefix: "packages/gateway/src-native/" },
 
@@ -192,18 +170,6 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // same untestable I/O-shell class as a connector `server.ts`. (`decideStartAction` is also
   // currently dead — inlined by `handleExistingGatewayState`; a surgical fast-follow can remove it.)
   { kind: "exact", path: "packages/cli/src/commands/start.ts" },
-  // `policy.ts` / `admin.ts` (Phase 6 Slice 4): the testable cores (parsePolicyArgs/
-  // parseAdminArgs + runPolicyCommand/runAdminCommand, injected `client`) are covered by
-  // policy.test.ts / admin.test.ts; the residual uncovered lines are the runPolicy/runAdmin
-  // wrappers — CLI IPC shells that construct a real `IPCClient` + `process.exit`, no seam.
-  // Same exemption class as team.ts.
-  { kind: "exact", path: "packages/cli/src/commands/policy.ts" },
-  { kind: "exact", path: "packages/cli/src/commands/admin.ts" },
-  // `chatops.ts` (Phase 6 Slice 5): the testable cores (parseChatopsArgs + runChatopsCommand
-  // with an injected `client`) are covered by chatops.test.ts; the residual uncovered lines are
-  // the runChatops wrapper — a CLI IPC shell that reads gateway state, constructs a real
-  // `IPCClient`, and calls `process.exit`, with no injection seam. Same exemption class as team.ts.
-  { kind: "exact", path: "packages/cli/src/commands/chatops.ts" },
   { kind: "exact", path: "packages/cli/src/commands/repl.ts" },
   { kind: "exact", path: "packages/cli/src/commands/doctor.ts" },
   // `share.ts` was in this block until 2026-08-01. Its stated rationale ("no injection seam") was
@@ -212,14 +178,8 @@ export const EXCLUSIONS: readonly ExclusionPattern[] = Object.freeze([
   // follows that precedent (`ShareIpc` / `parseShareArgs` / `runShareCommand`) and is gated
   // normally. Read that as a warning about the four entries still in this block: "CLI IPC shell"
   // is only a valid exemption when the seam genuinely cannot exist, not when nobody built it.
-  // `tribal.ts`: CLI IPC-shell class. The testable core (`parseTribalArgs` +
-  // `runTribalCommand(client, …)`) is injected-client and covered by `tribal.test.ts`; the residual
-  // uncovered lines are the `runTribal` dispatch wrapper — it reads gateway state, constructs a
-  // real `IPCClient`, and calls `process.exit`, with no injection seam. Excluded at the line floor
-  // (85) raise, same precedent as the siblings. (`telemetry.ts` shared this entry until
-  // 2026-08-01; its uncovered `sub === "disable"` dispatch arm turned out to be reachable through
-  // the platform-paths env seam, so it is gated normally now and this comment covers tribal only.)
-  { kind: "exact", path: "packages/cli/src/commands/tribal.ts" },
+  // 2026-12-11: `policy.ts`, `admin.ts`, `chatops.ts` and `tribal.ts` left this block. Their injected-client
+  // cores plus the `runX` wrappers (through `runGatewayCliCommand`) measure 96-98% line / 96-100% branch.
 
   // ── Env-gated production-imported mock ── (retired 2026-08-01)
   // `chatops/chatops-tool-runner-e2e-sink.ts` was exempted here as a "genuinely-untestable

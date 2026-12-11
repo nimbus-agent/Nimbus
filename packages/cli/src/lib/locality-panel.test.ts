@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COMMAND_NAMES, type CommandName } from "../commands/registry.ts";
+import { COMMAND_NAMES } from "../commands/registry.ts";
 import {
   type ListenerReport,
   type LocalityReport,
@@ -183,8 +183,9 @@ describe("renderLocalityPanel — db, proof and next sections", () => {
 // REGISTERED_COMMANDS name — COMMAND_NAMES is the real export from commands/registry.ts).
 describe("PANEL_COMMANDS", () => {
   test("every command the panel names is a registered CLI command", () => {
+    const registered: ReadonlySet<string> = new Set(COMMAND_NAMES);
     for (const c of PANEL_COMMANDS) {
-      expect(COMMAND_NAMES).toContain(c.split(" ")[1] as CommandName); // NOSONAR S4325: raw string from a split; toContain expects CommandName
+      expect(registered.has(c.split(" ")[1] ?? "")).toBe(true);
     }
   });
 });

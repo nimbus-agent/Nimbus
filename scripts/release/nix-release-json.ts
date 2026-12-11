@@ -18,7 +18,6 @@ export const NIX_REPO = "nimbus-agent/Nimbus";
 /** The Nix systems the flake supports, and the published archive each one fetches. */
 export const NIX_SYSTEMS: ReadonlyArray<readonly [string, InstallTarget]> = [
   ["x86_64-linux", { os: "linux", arch: "x64" }],
-  ["x86_64-darwin", { os: "darwin", arch: "x64" }],
   ["aarch64-darwin", { os: "darwin", arch: "arm64" }],
 ];
 

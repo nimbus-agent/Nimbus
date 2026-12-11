@@ -55,7 +55,7 @@ describe("nix/release.json bump", () => {
   });
 
   test("another asset name, an extra key, or a tag that disagrees with the archive is a full run", () => {
-    const other = NEW.replace("nimbus-headless-macos-x64.tar.gz", "payload.tar.gz");
+    const other = NEW.replace("nimbus-headless-macos-arm64.tar.gz", "payload.tar.gz");
     expect(classifyDiff(diffOf(other), managed, "nix").releaseOnly).toBe(false);
     const extra = NEW.replace(
       '"version": "12.7.0",',
@@ -79,12 +79,21 @@ describe("nix/release.json bump", () => {
     kept[linuxAt + 1] = oldLines[linuxAt + 1] ?? "";
     expect(kept[linuxAt + 1]).toContain('"hash"');
     expect(classifyDiff(diffOf(kept.join("\n")), managed, "nix").releaseOnly).toBe(false);
-    // Swap the two macOS URLs (each stays a valid release URL of the same version).
-    const swapped = NEW.replace("macos-x64.tar.gz", "MACX")
-      .replace("macos-arm64.tar.gz", "macos-x64.tar.gz")
-      .replace("MACX", "macos-arm64.tar.gz");
+    // Swap the two platforms' archives (each stays a valid release URL of the same version).
+    const swapped = NEW.replace("nimbus-headless-linux-amd64-v12.7.0.tar.gz", "LINUX")
+      .replace("nimbus-headless-macos-arm64.tar.gz", "nimbus-headless-linux-amd64-v12.7.0.tar.gz")
+      .replace("LINUX", "nimbus-headless-macos-arm64.tar.gz");
     expect(swapped).not.toBe(NEW);
     expect(classifyDiff(diffOf(swapped), managed, "nix").releaseOnly).toBe(false);
+  });
+
+  test("the Intel macOS archive, which the flake does not use, is a full run", () => {
+    const intel = NEW.replace(
+      "nimbus-headless-macos-arm64.tar.gz",
+      "nimbus-headless-macos-x64.tar.gz",
+    );
+    expect(intel).not.toBe(NEW);
+    expect(classifyDiff(diffOf(intel), managed, "nix").releaseOnly).toBe(false);
   });
 
   test("each branch kind judges only its own file", () => {
@@ -117,8 +126,8 @@ describe("nix/release.json bump", () => {
     const targets: InstallTarget[] = [
       { os: "linux", arch: "x64" },
       { os: "darwin", arch: "arm64" },
-      { os: "darwin", arch: "x64" },
     ];
+    expect(NIX_ASSET_PATTERNS).toHaveLength(targets.length);
     const res = NIX_ASSET_PATTERNS.map((p) => new RegExp(`^${p.replaceAll("<v>", "9\\.8\\.7")}$`));
     for (const [i, t] of targets.entries())
       expect(res[i]?.test(assetNameFor(t, "9.8.7"))).toBe(true);

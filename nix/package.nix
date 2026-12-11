@@ -64,7 +64,6 @@ stdenvNoCC.mkDerivation {
     mainProgram = "nimbus";
     platforms = [
       "x86_64-linux"
-      "x86_64-darwin"
       "aarch64-darwin"
     ];
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];

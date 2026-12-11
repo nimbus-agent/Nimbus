@@ -106,7 +106,7 @@ export function isVersionOnlyChange(removed: readonly string[], added: readonly 
  * The Nix flake's per-release file (Phase 9 slice 7c-2), bumped by the release bot after each
  * release. Accepted only as the SOLE file of a diff, and only when every changed line is one of the
  * three shapes below with 1:1 parity: a version, a release URL on this repository naming one of
- * the three published headless archives, an SRI hash. A URL to any other host, an extra key, or a
+ * the two headless archives the flake uses, an SRI hash. A URL to any other host, an extra key, or a
  * second file is a full run. The archive names are inlined (this file imports nothing relative);
  * `release-only-diff.test.ts` holds them equal to `scripts/install/lib/release-assets.ts`.
  */
@@ -115,7 +115,6 @@ const SEMVER = String.raw`\d+\.\d+\.\d+`;
 export const NIX_ASSET_PATTERNS: readonly string[] = [
   String.raw`nimbus-headless-linux-amd64-v<v>\.tar\.gz`,
   String.raw`nimbus-headless-macos-arm64\.tar\.gz`,
-  String.raw`nimbus-headless-macos-x64\.tar\.gz`,
 ];
 const NIX_LINES: readonly RegExp[] = [
   new RegExp(`^\\s*"version":\\s*"(${SEMVER})",?\\s*$`),

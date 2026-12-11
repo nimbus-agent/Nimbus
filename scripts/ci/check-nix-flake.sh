@@ -28,7 +28,7 @@ for got in "$(./result/bin/nimbus --version)" "$(nix run .#nimbus --no-update-lo
 done
 unset NIX_CONFIG
 
-./result/bin/nimbus start --no-wizard
+./result/bin/nimbus start --no-wizard || true
 ok=no
 for _ in $(seq 1 60); do
   if ./result/bin/nimbus status >/dev/null 2>&1; then ok=yes; break; fi
@@ -38,5 +38,11 @@ done
 ./result/bin/nimbus stop || true
 if [[ "$ok" != yes ]]; then
   echo "::error::the gateway never answered" >&2
+  # The gateway's own log says why it stopped (Linux: XDG data dir; macOS: Application Support).
+  find "$HOME/.local/share/nimbus" "$HOME/Library/Application Support/Nimbus" \
+    -name 'gateway-*.log' 2>/dev/null | while read -r log; do
+    echo "--- $log" >&2
+    tail -n 60 "$log" >&2
+  done
   exit 1
 fi

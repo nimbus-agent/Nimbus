@@ -15,7 +15,7 @@ describe("nix/release.json", () => {
   test("names each system's archive with its SRI hash", () => {
     const r = nixRelease("12.6.0", SUMS);
     expect(r.version).toBe("12.6.0");
-    expect(Object.keys(r.assets)).toEqual(["x86_64-linux", "x86_64-darwin", "aarch64-darwin"]);
+    expect(Object.keys(r.assets)).toEqual(["x86_64-linux", "aarch64-darwin"]);
     expect(r.assets["x86_64-linux"]).toEqual({
       url: "https://github.com/nimbus-agent/Nimbus/releases/download/v12.6.0/nimbus-headless-linux-amd64-v12.6.0.tar.gz",
       hash: `sha256-${createHash("sha256").update("linux").digest("base64")}`,
@@ -40,7 +40,7 @@ describe("nix/release.json", () => {
   test("renders one key per line, ending in a newline", () => {
     const text = renderNixRelease(nixRelease("12.6.0", SUMS));
     expect(text.endsWith("}\n")).toBe(true);
-    expect(text.split("\n").filter((l) => l.includes('"hash"'))).toHaveLength(3);
+    expect(text.split("\n").filter((l) => l.includes('"hash"'))).toHaveLength(2);
     expect(JSON.parse(text)).toEqual(nixRelease("12.6.0", SUMS));
   });
 });

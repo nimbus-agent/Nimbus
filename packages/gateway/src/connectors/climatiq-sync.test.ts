@@ -344,4 +344,92 @@ describe("Climatiq sync (Phase 8 S5a-2)", () => {
       expect(r.cursor.inputHash?.["2026-11"]?.gap).toContain("invalid_input");
     }
   });
+
+  test("a thrown request retries the month and records nothing", async () => {
+    spend("EC2", 30);
+    const boom = (async () => {
+      throw new Error("socket hang up");
+    }) as unknown as typeof globalThis.fetch;
+    const r = await run(boom);
+    expect(r.cursor.pending["climatiq"]).toContain("2026-11");
+    expect(r.cursor.inputHash).toBeUndefined();
+    expect(carbon()).toEqual([]);
+  });
+
+  test("a 200 whose body is not JSON is a recorded unreadable-answer gap, never re-sent", async () => {
+    spend("EC2", 30);
+    const c = climatiq(() => new Response("<html>oops</html>", { status: 200 }));
+    const first = await run(c.fetch);
+    expect(first.cursor.inputHash?.["2026-11"]?.gap).toBe(CLIMATIQ_GAPS.unreadable("2026-11"));
+    await run(c.fetch, first.raw);
+    expect(c.seen).toHaveLength(1);
+  });
+
+  test("a 429 whose body is not JSON still backs off and retries", async () => {
+    spend("EC2", 30);
+    const c = climatiq(
+      () => new Response("slow down", { status: 429, headers: { "retry-after": "soon" } }),
+    );
+    const r = await run(c.fetch);
+    expect(r.cursor.pending["climatiq"]).toContain("2026-11");
+    expect(r.cursor.inputHash).toBeUndefined();
+  });
+
+  test("a results array of the wrong length, or an estimate without a usable co2e, is unreadable", async () => {
+    spend("EC2", 30);
+    spend("S3", 5);
+    const short = climatiq(
+      () => new Response(JSON.stringify({ results: [ok(1)] }), { status: 200 }),
+    );
+    expect((await run(short.fetch)).cursor.inputHash?.["2026-11"]?.gap).toBe(
+      CLIMATIQ_GAPS.unreadable("2026-11"),
+    );
+    for (const bad of [
+      {},
+      { estimate: { co2e: -1, co2e_unit: "kg" } },
+      { estimate: { co2e: "x" } },
+    ]) {
+      const c = climatiq(
+        (items) => new Response(JSON.stringify({ results: items.map(() => bad) }), { status: 200 }),
+      );
+      expect((await run(c.fetch)).cursor.inputHash?.["2026-11"]?.gap).toBe(
+        CLIMATIQ_GAPS.unreadable("2026-11"),
+      );
+    }
+    const noList = climatiq(
+      () => new Response(JSON.stringify({ results: "nope" }), { status: 200 }),
+    );
+    expect((await run(noList.fetch)).cursor.inputHash?.["2026-11"]?.gap).toBe(
+      CLIMATIQ_GAPS.unreadable("2026-11"),
+    );
+  });
+
+  test("an estimate without a method or factor is still written, labelled unknown", async () => {
+    spend("EC2", 30);
+    const c = climatiq(
+      () =>
+        new Response(JSON.stringify({ results: [{ estimate: { co2e: 2, co2e_unit: "kg" } }] }), {
+          status: 200,
+        }),
+    );
+    await run(c.fetch);
+    expect(carbon()).not.toEqual([]);
+    expect(JSON.stringify(carbon())).toContain("unknown");
+  });
+
+  test("an item error with a hostile error code is reported as unknown, not echoed", async () => {
+    spend("EC2", 30);
+    const c = climatiq(
+      () =>
+        new Response(
+          JSON.stringify({ results: [{ error: "x", error_code: "Bad Code!<script>" }] }),
+          {
+            status: 200,
+          },
+        ),
+    );
+    const gap = (await run(c.fetch)).cursor.inputHash?.["2026-11"]?.gap ?? "";
+    expect(gap).toBe(CLIMATIQ_GAPS.refused("unknown"));
+    expect(gap).not.toContain("script");
+  });
 });

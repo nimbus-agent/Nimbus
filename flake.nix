@@ -3,7 +3,8 @@
   # nix/release.json (the release bot updates it after each release).
   #   nix run github:nimbus-agent/Nimbus#nimbus -- --version
   #   nix profile install github:nimbus-agent/Nimbus#nimbus
-  # Supported: x86_64-linux with an FHS loader (not NixOS), x86_64-darwin, aarch64-darwin.
+  # Supported: x86_64-linux with an FHS loader (not NixOS), aarch64-darwin. Not Intel macOS:
+  # Nix publishes no installer for it from 2.36 on; Intel Macs use the .pkg or Homebrew.
   description = "Nimbus: local-first AI agent framework (headless gateway + CLI)";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
@@ -13,7 +14,6 @@
     let
       systems = [
         "x86_64-linux"
-        "x86_64-darwin"
         "aarch64-darwin"
       ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});

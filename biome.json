@@ -17,6 +17,7 @@
       "!packages/docs",
       "!**/__fixtures__/maintained-registry",
       "!**/__fixtures__/sync-v1",
+      "!scripts/release/fixtures/winget-schema-1.9.0",
       "!docs/structure-audit/*.json",
       "!**/src-tauri",
       "!**/*.d.ts",
