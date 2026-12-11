@@ -167,6 +167,15 @@ function hasNextPage(parsed: unknown): boolean {
  * page read and validated, the list ended within the cap, and no environment was skipped (an unnamed
  * or keyless one) — the condition for pruning environments and for writing `env_states`.
  */
+/** Pushes the page's valid environments (within the cap) onto `envs`; returns how many rows it held. */
+function collectEnvironments(rows: readonly unknown[], envs: FlagsmithEnvironment[]): number {
+  for (const e of rows) {
+    const env = environmentOf(e);
+    if (env !== null && envs.length < FLAGSMITH_MAX_ENVIRONMENTS) envs.push(env);
+  }
+  return rows.length;
+}
+
 async function listEnvironments(
   ctx: SyncContext,
   creds: FlagsmithCreds,
@@ -182,11 +191,7 @@ async function listEnvironments(
     bytes += outcome.bytes;
     const rows = outcome.kind === "ok" ? pageRows(outcome.parsed) : null;
     if (rows === null) return { envs, complete: false, bytes };
-    for (const e of rows) {
-      seen += 1;
-      const env = environmentOf(e);
-      if (env !== null && envs.length < FLAGSMITH_MAX_ENVIRONMENTS) envs.push(env);
-    }
+    seen += collectEnvironments(rows, envs);
     if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) {
       return { envs, complete: seen === envs.length, bytes };
     }
@@ -211,6 +216,63 @@ function environmentOf(e: unknown): FlagsmithEnvironment | null {
   };
 }
 
+type StateSink = {
+  readonly changes: Map<number, FlagChange>;
+  readonly enabled: Map<number, Record<string, boolean>>;
+};
+
+/** One environment-default feature state: its flag's change time and enabled bit (overrides skipped). */
+function absorbFeatureState(s: unknown, envName: string, sink: StateSink): void {
+  const row = asRecord(s);
+  if (row === undefined) return;
+  const feature = row["feature"];
+  const override = (row["identity"] ?? null) !== null || (row["feature_segment"] ?? null) !== null;
+  if (typeof feature !== "number" || override) return;
+  if (typeof row["enabled"] === "boolean") {
+    sink.enabled.set(feature, { ...sink.enabled.get(feature), [envName]: row["enabled"] });
+  }
+  const at = row["updated_at"];
+  recordFlagChange(sink.changes, feature, envName, typeof at === "string" ? Date.parse(at) : null);
+}
+
+/** Reads one environment's feature-state pages into `sink`; `complete` only when the last page was reached. */
+async function readEnvironmentStates(
+  ctx: SyncContext,
+  creds: FlagsmithCreds,
+  env: FlagsmithEnvironment,
+  sink: StateSink,
+): Promise<{ complete: boolean; bytes: number }> {
+  let bytes = 0;
+  const base = `/environments/${encodeURIComponent(env.apiKey)}/featurestates/`;
+  for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
+    const query = `?page=${String(page)}`;
+    const logged = `/environments/<key>/featurestates/${query}`;
+    const outcome = await optionalRead(() => fsGet(ctx, creds, `${base}${query}`, logged)); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
+    bytes += outcome.bytes;
+    const rows = outcome.kind === "ok" ? pageRows(outcome.parsed) : null;
+    if (rows === null) break;
+    for (const s of rows) absorbFeatureState(s, env.name, sink);
+    if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) return { complete: true, bytes };
+  }
+  return { complete: false, bytes };
+}
+
+/** A flag's `env_states` only when every environment was read in full and gave it a boolean. */
+function completeEnvStates(
+  envs: readonly FlagsmithEnvironment[],
+  enabled: ReadonlyMap<number, Record<string, boolean>>,
+  statesComplete: boolean,
+): Map<number, Record<string, boolean>> {
+  const envStates = new Map<number, Record<string, boolean>>();
+  // States are keyed by environment name; two environments with one name would collapse into one.
+  const names = new Set(envs.map((e) => e.name));
+  if (!statesComplete || names.size !== envs.length) return envStates;
+  for (const [feature, states] of enabled) {
+    if (envs.every((e) => typeof states[e.name] === "boolean")) envStates.set(feature, states);
+  }
+  return envStates;
+}
+
 /**
  * Per feature id, the latest `updated_at` of its environment-default feature state across the
  * project's environments (`/environments/{api_key}/featurestates/`, which serves the live states
@@ -223,57 +285,23 @@ async function readChanges(
   creds: FlagsmithCreds,
   projectId: number,
 ): Promise<ProjectChanges> {
-  const changes = new Map<number, FlagChange>();
+  const sink: StateSink = { changes: new Map(), enabled: new Map() };
   const listed = await listEnvironments(ctx, creds, projectId);
   let bytes = listed.bytes;
-  const enabled = new Map<number, Record<string, boolean>>();
   let statesComplete = listed.complete && listed.envs.length > 0;
   for (const env of listed.envs) {
-    let envComplete = false;
-    const base = `/environments/${encodeURIComponent(env.apiKey)}/featurestates/`;
-    for (let page = 1; page <= FLAGSMITH_MAX_STATE_PAGES_PER_ENVIRONMENT; page += 1) {
-      const query = `?page=${String(page)}`;
-      const logged = `/environments/<key>/featurestates/${query}`;
-      const outcome = await optionalRead(() => fsGet(ctx, creds, `${base}${query}`, logged)); // NOSONAR S9382: one environment and page at a time through the shared Flagsmith rate limiter; both capped
-      bytes += outcome.bytes;
-      const rows = outcome.kind === "ok" ? pageRows(outcome.parsed) : null;
-      if (rows === null) break;
-      for (const s of rows) {
-        const row = asRecord(s);
-        if (row === undefined) continue;
-        const feature = row["feature"];
-        const override =
-          (row["identity"] ?? null) !== null || (row["feature_segment"] ?? null) !== null;
-        if (typeof feature !== "number" || override) continue;
-        if (typeof row["enabled"] === "boolean") {
-          enabled.set(feature, { ...enabled.get(feature), [env.name]: row["enabled"] });
-        }
-        const at = row["updated_at"];
-        recordFlagChange(
-          changes,
-          feature,
-          env.name,
-          typeof at === "string" ? Date.parse(at) : null,
-        );
-      }
-      if (outcome.kind === "ok" && !hasNextPage(outcome.parsed)) {
-        envComplete = true;
-        break;
-      }
-    }
-    statesComplete &&= envComplete;
+    const read = await readEnvironmentStates(ctx, creds, env, sink); // NOSONAR S9382: one environment at a time through the shared Flagsmith rate limiter; capped
+    bytes += read.bytes;
+    statesComplete &&= read.complete;
   }
-  // A flag's `env_states` only when every environment was read in full and gave it a boolean.
-  const envStates = new Map<number, Record<string, boolean>>();
-  // States are keyed by environment name; two environments with one name would collapse into one.
-  const names = new Set(listed.envs.map((e) => e.name));
-  if (statesComplete && names.size === listed.envs.length) {
-    for (const [feature, states] of enabled) {
-      if (listed.envs.every((e) => typeof states[e.name] === "boolean"))
-        envStates.set(feature, states);
-    }
-  }
-  return { changes, envStates, envs: listed.envs, envsComplete: listed.complete, bytes };
+  const envStates = completeEnvStates(listed.envs, sink.enabled, statesComplete);
+  return {
+    changes: sink.changes,
+    envStates,
+    envs: listed.envs,
+    envsComplete: listed.complete,
+    bytes,
+  };
 }
 
 type ProjectChanges = {
