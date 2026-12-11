@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797032038307,
+  "lastUpdate": 1797033169535,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7a14406ab829636b3d619d97233d45f9899505bb",
-          "message": "feat(ui): the desktop follows your role packs (#1770)\n\nRole packs Project 4: the desktop app follows your role packs.\n\n## What a user sees\n\n- **Sidebar:** a new **Briefs** entry, plus one group per active pack\nlisting that pack's agents. The sidebar now scrolls, and long labels\ntruncate.\n- **Home screen:** one section per active pack, with a card per agent.\n- A card shows the newest stored fleet brief with **Open**, or `No\nstored brief yet.` with **Run** when nothing is stored.\n- The on-call card shows the newest pushed incident and opens the\nOn-call page.\n  - An agent that needs input shows only **Run**.\n  - With no pack active, one quiet line points at `nimbus pack list`.\n- **Brief pages:**\n  - `/briefs` lists every read-only built-in brief, grouped by category.\n- `/briefs/:agent` has a form built from the agent's catalog params. Run\ncalls the brief only on a click. The page shows elapsed time, and past\n10 minutes shows `Still running — check back.` with Run enabled again.\nThe result renders as markdown and can be copied.\n  - `/briefs/stored/:id` shows a stored fleet brief.\n- **Markdown:** briefs render through `marked`'s lexer into React\nelements we build ourselves.\n  - There is no `innerHTML`, no `<a href>` and no `<img>`.\n- Links show as text plus their URL, and raw HTML shows as literal text.\n  - The On-call page uses the same renderer instead of `<pre>`.\n- **Live switching:** a pack installed in the terminal shows up when you\nreturn to the app, through a focus refresh plus a 15 s poll.\n\n## Gateway changes\n\n- `fleet.briefs` gains three optional filters: `agentMethod`, `nonSweep`\n(which matches `subject_key = job_id`) and `withMarkdown`. A wrong type\nreturns `-32602`. There is no index and no migration.\n- `pack.list` installed rows gain `visibleAgents`, read from the\ninstalled record. The CLI ignores it.\n\n## Desktop method list (I7): 111 → 116\n\n- **Added:** `agents.changelog`, `agents.oncall`, `agents.standup`,\n`catalog.list`, `fleet.briefs`, `fleet.show`, `pack.list`. All are\nreads.\n- **Removed:** `agents.preflight`, which raises an owner approval\nprompt, and `agents.premortem`, which writes watcher rows. Both stay\nCLI-only.\n- Rust and TS tests pin both namespace scans by name.\nSECURITY-INVARIANTS.md, CLAUDE.md, GEMINI.md, architecture.md,\ncli-reference.md and the allowlist skill are updated in the same change.\n\n## New dependency\n\n`marked` 18.1.1, pinned exactly in `packages/ui` only.\n- It has zero runtime dependencies, and we use the lexer only.\n- `react-markdown` was rejected because it pulls in the\nunified/micromark tree.\n\n## Not breaking\n\nNo new invariant, no migration, no egress class. The CSP and\n`capabilities/default.json` are unchanged.\n\n## Verification (local, Windows)\n\n- `bun run preflight:fast` passed.\n- `bun run typecheck:tests`: 0 new errors.\n- `bun test` on fleet, packs, ipc and security-invariants: 3988 pass, 0\nfail.\n- UI vitest: 1160 pass.\n- `cargo test` in `packages/ui/src-tauri`: 52 pass.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added role-pack sections to the desktop sidebar and home screen, with\nagent cards linking to stored briefs or brief runs.\n* Added Briefs pages for browsing agents, running briefs with parameter\nforms, and viewing stored results. Brief runs can take up to 10 minutes.\n* Added filters for stored briefs, including agent method and whether\nMarkdown content is available.\n* Added on-call cards that link to on-call briefs and show incident and\nservice details.\n* **Improvements**\n* Briefs now display with Markdown formatting, with links shown as plain\ntext, and can be copied.\n* Role-pack and agent listings refresh when the desktop app regains\nfocus or detects changes.\n  * Preflight and premortem are not available for desktop brief runs.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-25T06:34:25Z",
-          "tree_id": "ae9dbc72bd9e95fdbfde8afa03c82ee8004f872b",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7a14406ab829636b3d619d97233d45f9899505bb"
-        },
-        "date": 1792910696038,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 272.9033460500021,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 277.03040639999455,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 283.723126149999,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "23dfe74571824e27ebe35404bcf3cb66c7b70fc8",
+          "message": "fix(desktop): an update waits for the old gateway to exit; nimbus stop waits for the pid, the installer for its files (#2399)\n\n## Why\n\nFound in the Windows desktop smoke pass on the owner's machine. A second\n12.6.0 → 12.7.0 self-update (after a rollback) stopped on NSIS's\n\n> Error opening file for writing:\nC:\\Users\\…\\AppData\\Local\\Programs\\Nimbus\\nimbus-gateway.exe (Abort /\nRetry / Ignore)\n\n`nimbus-desktop.exe` was already 12.7.0, while `nimbus-gateway.exe`,\n`nimbus.exe`, `uninstall.exe` and the ARP entry were still 12.6.0, and\nno app was running. Clicking **Retry** finished the install.\n\nHow it raced:\n- The app's update stop (`supervisor_update.rs` → `run_stop`) runs\n`nimbus stop` and treats its success as \"the gateway is gone\".\n- `nimbus stop` sent SIGTERM (an asynchronous `TerminateProcess` on\nWindows), **deleted `gateway.json` at once** and returned.\n- The installer helper's PreInstall then logged `skipping 'nimbus stop':\ngateway.json pid '' is not a live Nimbus process`, found no watched\nprocess within 0.3 s and exited 0, and NSIS reached a file still held.\n\nThe first update and the rollback in the same session did not hit it, so\nthis is a timing race.\n\n## What\n\n- **`nimbus stop`** (`packages/cli/src/commands/stop.ts`): after\nsignalling, it polls the pid up to 10 s (100 ms rounds, injectable\n`sleep`/`exitWaitMs`) until it is dead or belongs to another program.\nOnly then does it remove `gateway.json` and print `Gateway stopped`. A\ngateway still running keeps its state file and makes `nimbus stop` exit\n1, so the supervisor reports a failed stop and `desktop_update_install`\ninstalls nothing (\"`Failed` means the gateway may still run: the caller\nmust not install\").\n- **Installer helper** (`nimbus-install-helper.ps1`): after the process\nstop, `Stop-NimbusProcesses -FilesDir $InstDir` waits up to 30 s until\neach of `nimbus-desktop.exe`, `nimbus.exe`, `nimbus-gateway.exe`,\n`nimbus-sandbox-helper.exe` and `vec0.dll` opens for `ReadWrite` with\n`FileShare.None`. It logs how long that took, or which files are still\nheld. This applies on both call sites (PreInstall and PreUninstall).\nNSIS's own Retry prompt is still the fallback.\n- Tests:\n- stop: waits then removes; times out → keeps the state file and exits\n1; a reused pid counts as exited; a failed lookup mid-wait keeps\npolling.\n- Helper: a held file is reported until released; the wait returns early\nonce another process lets go; both call sites pass `-FilesDir $InstDir`,\nafter `Assert-NoNimbusSurvivors`.\n- Docs: `docs/cli-reference.md` (`nimbus stop` exit codes) and\n`docs/CHANGELOG.md`.\n\n## Not covered\n\nWhich process held the exe was not captured; the helper's wait covers\nany holder that lets go within 30 s. The running installer is always the\nnew release's, so the first update these changes protect is 12.7.0 → the\nnext release.\n\n## Test plan\n\n- [x] `bun test packages/cli/src/commands/stop.test.ts\npackages/cli/src/commands/stop-identify.test.ts`: 20 pass\n- [x] `bun test scripts/desktop/nsis-install-helper*.test.ts`: 43 pass\n(Windows PowerShell)\n- [x] `bun run preflight:fast`\n- [ ] `desktop-windows-upgrade-smoke.yml` (runs on this PR's installer\npaths)\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T23:46:48Z",
+          "tree_id": "2c6042723224d637d4fbf66cfba1faadad76c733",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/23dfe74571824e27ebe35404bcf3cb66c7b70fc8"
+        },
+        "date": 1797033164820,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 180.60995805000204,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 178.63819194999704,
             "unit": "ms"
           }
         ]
