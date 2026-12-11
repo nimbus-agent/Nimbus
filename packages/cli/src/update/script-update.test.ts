@@ -5,7 +5,12 @@ import { readFileSync } from "node:fs";
 import type { InstallShape } from "./install-shape.ts";
 import type { FetchLike } from "./release-download.ts";
 import { sha256Hex, sha256sumsSignedDigest } from "./release-signature.ts";
-import { runScriptUpdate, type ScriptUpdateDeps, scriptCommand } from "./script-update.ts";
+import {
+  runInherited,
+  runScriptUpdate,
+  type ScriptUpdateDeps,
+  scriptCommand,
+} from "./script-update.ts";
 
 const BASE = "https://example.test/o/r";
 const TAG = "v12.7.0";
@@ -32,7 +37,9 @@ interface Release {
 function release(over: Release = {}): { fetch: FetchLike; asked: string[] } {
   const sums =
     over.sums ??
-    new TextEncoder().encode(`${sha256Hex(SCRIPT)}  install.sh\n${"0".repeat(64)}  x\n`);
+    new TextEncoder().encode(
+      `${sha256Hex(SCRIPT)}  install.sh\n${sha256Hex(SCRIPT)}  install.ps1\n${"0".repeat(64)}  x\n`,
+    );
   const sig =
     over.sig === undefined
       ? sign(null, sha256sumsSignedDigest(TAG, sums), privateKey).toString("base64")
@@ -41,6 +48,7 @@ function release(over: Release = {}): { fetch: FetchLike; asked: string[] } {
     SHA256SUMS: sums,
     "SHA256SUMS.sig": sig === null ? null : new TextEncoder().encode(sig),
     "install.sh": over.script ?? SCRIPT,
+    "install.ps1": over.script ?? SCRIPT,
   };
   const asked: string[] = [];
   const fetch: FetchLike = async (url) => {
@@ -178,6 +186,43 @@ describe("runScriptUpdate", () => {
     expect(h.lines.at(-1)).toContain("did not start again");
   });
 
+  test("a shape with no install directory refuses before any download", async () => {
+    const h = harness({ shape: { ...linux, home: "" } });
+    expect(await runScriptUpdate(h.deps)).toBe(1);
+    expect(h.lines.at(-1)).toContain("Cannot name the install directory");
+    expect(h.runs).toEqual([]);
+  });
+
+  test("Windows downloads and runs install.ps1 under Windows PowerShell", async () => {
+    const win: InstallShape = {
+      platform: "win32",
+      execPath: String.raw`C:\Users\u\AppData\Local\Programs\Nimbus\bin\nimbus.exe`,
+      appImage: undefined,
+      home: String.raw`C:\Users\u`,
+      localAppData: String.raw`C:\Users\u\AppData\Local`,
+    };
+    const h = harness({ shape: win, env: { SystemRoot: String.raw`C:\Windows` } });
+    expect(await runScriptUpdate(h.deps)).toBe(0);
+    expect(h.lines).toContain("Verified install.ps1 for v12.7.0 (Ed25519-signed SHA256SUMS).");
+    expect(h.runs[0]?.command).toMatch(/powershell\.exe$/);
+  });
+
+  test("with no key given, the release key is used (a test key's signature does not verify)", async () => {
+    const h = harness({ pid: 7 });
+    const { publicKey: _omit, ...deps } = h.deps;
+    expect(await runScriptUpdate(deps)).toBe(1);
+    expect(h.lines.at(-1)).toContain("does not verify");
+    expect(h.events).toEqual([]);
+  });
+
+  test("the default wait polls until the gateway exits", async () => {
+    let checks = 0;
+    const h = harness({ pid: 7, alive: () => ++checks < 3 });
+    const { sleep: _s, stopWaitMs: _w, ...deps } = h.deps;
+    expect(await runScriptUpdate(deps)).toBe(0);
+    expect(checks).toBeGreaterThanOrEqual(3);
+  });
+
   test("NIMBUS_UPDATER_DISABLE=1 refuses before any download", async () => {
     const h = harness({ env: { NIMBUS_UPDATER_DISABLE: "1" } });
     expect(await runScriptUpdate(h.deps)).toBe(1);
@@ -185,7 +230,44 @@ describe("runScriptUpdate", () => {
   });
 });
 
+describe("runInherited", () => {
+  test("returns the child's exit code", async () => {
+    expect(
+      await runInherited(process.execPath, ["-e", "process.exit(3)"], { ...process.env }),
+    ).toBe(3);
+  });
+
+  test("a child killed by a signal is a failure", async () => {
+    const code = await runInherited(
+      process.execPath,
+      ["-e", "process.kill(process.pid, 'SIGKILL')"],
+      { ...process.env },
+    );
+    expect(code).toBe(process.platform === "win32" ? 1 : 128);
+  });
+
+  test("a program that cannot start rejects", async () => {
+    await expect(runInherited("/nonexistent/nimbus-no-such-program", [], {})).rejects.toThrow();
+  });
+});
+
 describe("scriptCommand", () => {
+  const win: InstallShape = {
+    ...linux,
+    platform: "win32",
+    localAppData: String.raw`C:\Users\u\AppData\Local`,
+  };
+  const cmd = (env: Record<string, string | undefined>) =>
+    scriptCommand(win, String.raw`C:\t\install.ps1`, "12.7.0", String.raw`C:\t\SHA256SUMS`, env)
+      .command;
+
+  test("Windows falls back from an empty SystemRoot to windir, then to C:\\Windows", () => {
+    expect(cmd({ SystemRoot: "", windir: String.raw`E:\W` })).toBe(
+      String.raw`E:\W\System32\WindowsPowerShell\v1.0\powershell.exe`,
+    );
+    expect(cmd({})).toBe(String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`);
+  });
+
   test("Windows runs Windows PowerShell 5.1 with its own modules and names the parent", () => {
     const cmd = scriptCommand(
       { ...linux, platform: "win32", localAppData: String.raw`C:\Users\u\AppData\Local` },

@@ -74,3 +74,27 @@ describe("readMsiInstalledMarker", () => {
     ).toBe(false);
   });
 });
+
+describe("installedCliPath and the real registry query", () => {
+  test("no install directory, no CLI path", () => {
+    expect(installedCliPath({ ...linux, home: "" })).toBeUndefined();
+  });
+
+  test("the default query runs reg.exe from SystemRoot, windir or C:\\Windows, and a failure reads as no marker", () => {
+    const saved = { SystemRoot: process.env["SystemRoot"], windir: process.env["windir"] };
+    try {
+      // A root with no reg.exe: the query fails, and that is "no MSI", never an error.
+      process.env["SystemRoot"] = "/nonexistent-nimbus-root";
+      expect(readMsiInstalledMarker("win32")).toBe(false);
+      delete process.env["SystemRoot"];
+      process.env["windir"] = "/nonexistent-nimbus-windir";
+      expect(readMsiInstalledMarker("win32")).toBe(false);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+      }
+    }
+    expect(typeof readMsiInstalledMarker()).toBe("boolean");
+  });
+});
