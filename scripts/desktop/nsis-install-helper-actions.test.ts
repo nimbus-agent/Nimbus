@@ -281,7 +281,9 @@ ConvertTo-Json -Compress -InputObject @(@($while), $after.Count, (Test-NimbusFil
     // A second PowerShell holds the file for about 1.5 s; the wait has 20 s.
     const out = await ps.run(
       ["Test-NimbusFileWritable", "Wait-NimbusFilesWritable"],
-      `$holder = Start-Process -PassThru -WindowStyle Hidden -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', "\`$f = [System.IO.File]::Open('${held.replace(/'/g, "''")}', 'Open', 'Read', 'None'); Start-Sleep -Milliseconds 1500; \`$f.Dispose()")
+      `# -WindowStyle exists only on Windows PowerShell and pwsh on Windows.
+$hide = @{}; if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $hide.WindowStyle = 'Hidden' }
+$holder = Start-Process -PassThru @hide -FilePath (Get-Process -Id $PID).Path -ArgumentList @('-NoProfile', '-Command', "\`$f = [System.IO.File]::Open('${held.replace(/'/g, "''")}', 'Open', 'Read', 'None'); Start-Sleep -Milliseconds 1500; \`$f.Dispose()")
 $deadline = (Get-Date).AddSeconds(10)
 while ((Test-NimbusFileWritable ${q(held)}) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 50 }
 $sawHeld = -not (Test-NimbusFileWritable ${q(held)})
