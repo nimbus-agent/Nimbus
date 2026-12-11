@@ -19,11 +19,11 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 ## Post-Phase-6 deliveries
 
 - **2026-12-11: SonarCloud cleanup batch (#2380 complexity, #2381 suppression review, #2382 coverage, #2383 remaining findings; no schema change, no IPC change).**
-  What changed: the batch clears the open SonarCloud findings with code fixes, not suppressions.
+  What changed: the batch addresses the open SonarCloud findings in code, and 12 loops the owner approved carry a suppression with its reason (see Stated bounds). Whether the board shows them closed depends on SonarCloud's next analysis of `main` after the batch merges.
   - #2380 splits all 48 S3776 functions into named phase steps. Security-gate check order stays visible at each call site, and the I41/I57 source-order pins assert the same order over the new step names.
   - #2381 reviews the 342 inline NOSONAR markers and removes 41 by fixing the code (29 S4325 casts typed away, S6324, S7780, six S9382). The other 301 keep their recorded reasons (`docs/structure-audit/sonarqube-rule-tuning.md` § 2026-12-11 review).
   - #2382 retires 18 coverage-floor exclusions, with new tests for the Azure Blob export client, the Climatiq sync, the Kubernetes manifest pre-scan and the bench helpers.
-  - #2383 clears the rest:
+  - #2383 addresses the rest:
     - Super-linear slash and address regexes become linear scans (`string/strip-trailing-slashes.ts`).
     - `sendFederatedOverWire` takes an options object (S107).
     - Test assertions use precise matchers.
