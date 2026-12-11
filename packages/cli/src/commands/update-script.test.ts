@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -179,8 +179,16 @@ describe("the production wiring, pointed at a temp dir", () => {
     try {
       const stops: string[][] = [];
       const written: string[] = [];
+      // A reader of its own: cli-mocks.ts replaces gateway-process.ts with mock.module, which
+      // leaks into this file when the Linux coverage run shares one process (--no-isolate).
       const w = productionWiring({
         paths: () => paths(dir),
+        readState: async (p) => {
+          const f = join(p.dataDir, "gateway.json");
+          return existsSync(f)
+            ? (JSON.parse(readFileSync(f, "utf8")) as { pid: number })
+            : undefined;
+        },
         stopCli: async (args) => {
           stops.push(args);
         },

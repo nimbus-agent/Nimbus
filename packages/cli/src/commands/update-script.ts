@@ -24,16 +24,22 @@ export interface ScriptUpdateWiring {
 /** Where the production wiring reaches; a test points it at a temp dir and fakes. */
 export interface ProductionReach {
   readonly paths: () => CliPlatformPaths;
+  readonly readState: (paths: CliPlatformPaths) => Promise<{ readonly pid: number } | undefined>;
   readonly stopCli: (args: string[]) => Promise<void>;
   readonly out: { write(text: string): unknown };
 }
 
 /** The production wiring. `paths` stays lazy: resolving it can refuse (a bad demo root). */
 export function productionWiring(
-  reach: ProductionReach = { paths: getCliPlatformPaths, stopCli: runStop, out: process.stdout },
+  reach: ProductionReach = {
+    paths: getCliPlatformPaths,
+    readState: readGatewayState,
+    stopCli: runStop,
+    out: process.stdout,
+  },
 ): ScriptUpdateWiring {
   return {
-    recordedPid: async () => (await readGatewayState(reach.paths()))?.pid,
+    recordedPid: async () => (await reach.readState(reach.paths()))?.pid,
     identify: identifyRecordedGateway,
     stop: async () => {
       await reach.stopCli([]);
