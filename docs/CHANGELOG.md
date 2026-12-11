@@ -18,6 +18,18 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: SonarCloud cleanup batch (#2380 complexity, #2381 suppression review, #2382 coverage, #2383 remaining findings; no schema change, no IPC change).**
+  What changed: the batch clears the open SonarCloud findings with code fixes, not suppressions.
+  - #2380 splits all 48 S3776 functions into named phase steps. Security-gate check order stays visible at each call site, and the I41/I57 source-order pins assert the same order over the new step names.
+  - #2381 reviews the 342 inline NOSONAR markers and removes 41 by fixing the code (29 S4325 casts typed away, S6324, S7780, six S9382). The other 301 keep their recorded reasons (`docs/structure-audit/sonarqube-rule-tuning.md` § 2026-12-11 review).
+  - #2382 retires 18 coverage-floor exclusions, with new tests for the Azure Blob export client, the Climatiq sync, the Kubernetes manifest pre-scan and the bench helpers.
+  - #2383 clears the rest:
+    - Super-linear slash and address regexes become linear scans (`string/strip-trailing-slashes.ts`).
+    - `sendFederatedOverWire` takes an options object (S107).
+    - Test assertions use precise matchers.
+    - `nimbus extension keygen|sign` resolve the default key path from an injected home directory, so the default-path test never writes a real profile.
+  Who must act: nobody.
+  Stated bounds: about 13 S9382 findings stay open. Each is a loop that is serial by design (perf benchmark samples, stdin and polling test helpers, the repo-file-fetch token budget, connector-sync-state, the aws-cli retry, the Split and Flagsmith rate limiters), and the owner has not ruled on suppressing them.
 - **2026-12-11: Phase 9, Desktop Distribution, slice 7c-1: the desktop app in the Homebrew cask and in winget (no schema change, no IPC change, no app change).**
   What changed: `release-desktop.yml`'s `publish-desktop` now computes two facts once: whether both macOS legs notarized, and whether the tag is the latest release. The release notes and both dispatches read them. For the latest release it dispatches the new `publish-desktop-channels.yml`, as well as the apt/dnf republish it already dispatched. That workflow verifies `SHA256SUMS-desktop` against the committed release key (`scripts/release/verify-sums-gpg.sh`: a good signature, a zero exit and the pinned primary fingerprint, so an expired or revoked key fails), then generates `Casks/nimbus-desktop.rb` and the three winget 1.9.0 manifests for `NimbusAgent.NimbusDesktop` (`scripts/release/desktop-channel-manifests.ts`).
   - **Cask:** the signed commit to `homebrew-tap` uses a token scoped to that repository. A macOS job then installs the cask as published and checks four things: the version, that the uninstall removes only links into `Nimbus.app`, and that it refuses to install while the `nimbus` formula is present.
