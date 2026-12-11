@@ -2,6 +2,20 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.1](https://github.com/nimbus-agent/Nimbus/compare/v12.7.0...v12.7.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ci:** the released-install smoke allows Data freshness and the pushed proposal after a brief's ## Gaps ([#2392](https://github.com/nimbus-agent/Nimbus/issues/2392)) ([69846ee](https://github.com/nimbus-agent/Nimbus/commit/69846ee46eedd30e319b1ad53573a95329e251c8))
+* **desktop:** an update waits for the old gateway to exit; nimbus stop waits for the pid, the installer for its files ([#2399](https://github.com/nimbus-agent/Nimbus/issues/2399)) ([23dfe74](https://github.com/nimbus-agent/Nimbus/commit/23dfe74571824e27ebe35404bcf3cb66c7b70fc8))
+* **desktop:** the tray icon turns red when the gateway stops and amber when a connector degrades (the four tray icons were one placeholder) ([#2403](https://github.com/nimbus-agent/Nimbus/issues/2403)) ([aae0568](https://github.com/nimbus-agent/Nimbus/commit/aae0568f0bfa72b50bc954500b39ba8ee68187bc))
+* **release:** the desktop cask raises ::Cask::CaskError, so its refusal over the nimbus formula shows its own message ([#2401](https://github.com/nimbus-agent/Nimbus/issues/2401)) ([406c264](https://github.com/nimbus-agent/Nimbus/commit/406c264e525b742b7dc843dfbe34a901be3ba4b0))
+* **release:** the winget default-locale header says defaultLocale, and the cask check trusts the cask first (Homebrew 6 tap trust) ([#2397](https://github.com/nimbus-agent/Nimbus/issues/2397)) ([6ae1dba](https://github.com/nimbus-agent/Nimbus/commit/6ae1dbaa177c68417484d63f938edf7c2367f2f5))
+* **ui:** the desktop reads the gateway's real reply shapes (audit verify, connectors panel, first run, role-pack card) and the dashboard shows stale ([#2400](https://github.com/nimbus-agent/Nimbus/issues/2400)) ([d16045c](https://github.com/nimbus-agent/Nimbus/commit/d16045c609f969e8f84c5657c6425a67beedaa86))
+* **ui:** the desktop's audit CSV export carries each row's id ([#2404](https://github.com/nimbus-agent/Nimbus/issues/2404)) ([d8b7f94](https://github.com/nimbus-agent/Nimbus/commit/d8b7f94fa0b4ff909fa35d5c7f76edc299a8994b))
+* **ui:** the desktop's dialogs are readable (a &lt;dialog&gt; takes the app's text colour; dark colour scheme; undefined theme colours defined) ([#2402](https://github.com/nimbus-agent/Nimbus/issues/2402)) ([7a946ec](https://github.com/nimbus-agent/Nimbus/commit/7a946ecb87cc3aa030f1a2233e91a56c3ea3cbbf))
+
 ## [12.7.0](https://github.com/nimbus-agent/Nimbus/compare/v12.6.0...v12.7.0) (2026-12-11)
 
 
