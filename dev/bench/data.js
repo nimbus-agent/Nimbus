@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797021590595,
+  "lastUpdate": 1797024040107,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a2b5dda2c1334491aadfa5604eca32bdddb725c6",
-          "message": "fix(deps): clear the 2026-10-24 advisories (zod, body-parser, undici, http-cache-semantics, fast-uri, nodemailer) (#1754)\n\n## Summary\n\nClears the advisories that turned `main`'s nightly Security run red on\n2026-10-24 (#1753). The same commit, `d33a2f1d`, passed the day before,\nso these are newly published advisories, not a regression. Both required\nchecks, `Dependency audit` and `Trivy vulnerability scan`, now fail on\nevery open PR, including #1752.\n\nEverything is fixed with root `overrides` pins inside the dependents'\nexisting semver ranges, per `accepted-advisories.ts`'s order of\npreference. No direct dependency changes.\n\n| Package | Was | Pin | Advisory | Severity | Reached through |\n|---|---|---|---|---|---|\n| zod | 4.6.5 (pinned) | 4.6.7 | GHSA-mrhx-c7xc-m3w5 | high |\n`@modelcontextprotocol/client`, `@mastra/mcp`, astro |\n| body-parser | 2.3.0 | 2.4.0 | GHSA-27r3-jxmh-p828 | high | `express` ←\n`@modelcontextprotocol/sdk`, `@mastra/core` |\n| undici | 8.11.2 | 8.12.3 | GHSA-xjj6-f33q-929c (high),\nGHSA-4qv8-2p9j-2685 and GHSA-f72v-6w45-q472 (moderate) | high | `jsdom`\n(ui dev), astro |\n| http-cache-semantics | 4.2.0 | 4.3.0 | GHSA-ch52-4w7c-c8xp | high |\nastro (docs only) |\n| fast-uri | 3.1.8 | 3.1.9 | GHSA-w74x-v6f9-j3xg, GHSA-wjr9-j795-jxcr\n(moderate); GHSA-xhq7-xmqj-769h, GHSA-333x-w4r6-6crp (low) | moderate |\n`ajv` ← MCP SDK |\n| nodemailer | 10.0.14 | 10.2.1 | GHSA-m943-m63m-w62w,\nGHSA-85x2-q946-cp5h, GHSA-8c8m-p3m8-cjg8 | moderate |\n`@nimbus-dev/connectors` (optional) |\n\n`http-cache-semantics` had an accepted row (accepted 2026-10-03,\nre-check due 2026-11-02). Its unblocking condition is met: 4.3.0 is a\n4.x release that satisfies astro's `^4.2.0`. Per the retire rule, the\nrow is deleted and a line is added to the registry's history comment.\n\n## Verification\n\n- `bun audit --audit-level high` passes.\n- `audit:advisories` reports \"2 live advisories, all accounted for by 2\naccepted row(s)\". These are the existing postcss-selector-parser and\nkatex rows.\n- `audit:override-drift` and `audit:js-licenses` pass.\n- `bun run preflight:fast` passes.\n- `bun test` over `scripts/structure-audit`, `packages/cli/src/mcp`, and\ngateway `ipc`, `connectors` and `engine`, which are the code paths that\nuse zod, the MCP SDK, express and nodemailer: 9296 pass, 0 fail.\n- Every pin is a patch or minor release inside the existing declared\nranges, so it is not breaking.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-24T07:18:00Z",
-          "tree_id": "e6778d05f2cf9221e1d4841940dc9bf4f056ffd9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a2b5dda2c1334491aadfa5604eca32bdddb725c6"
-        },
-        "date": 1792826938882,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 283.58759239999637,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 282.64046849999943,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 194.82185425000063,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ae1dbaa177c68417484d63f938edf7c2367f2f5",
+          "message": "fix(release): the winget default-locale header says defaultLocale, and the cask check trusts the cask first (Homebrew 6 tap trust) (#2397)\n\n## Why\n\nThe first desktop channel publish (v12.7.0, run 48866238244) failed in\ntwo jobs.\n\n**winget** (`Submit the desktop winget manifests`): `wingetcreate\nsubmit` printed `Manifest validation succeeded: False … Unsupported\nManifestType: defaultlocale`. I reproduced it locally with `winget\nvalidate` (winget 1.30). For 1.7+ manifests, winget reads the manifest\ntype from the `# yaml-language-server: $schema=` header,\ncase-sensitively. The generator wrote\n`winget-manifest.defaultlocale.1.9.0.schema.json`. With the header\ncorrected to `defaultLocale`, validation passes; with the header\nremoved, it passes with \"Schema header not found\" warnings. The unit\ntest missed this because it compared the header with the vendored\nschema's `$id`, and upstream's `$id` is lowercase.\n\n**cask-verify** (`Install the published cask on macOS`): `Refusing to\nload cask nimbus-agent/tap/nimbus-desktop from untrusted tap\nnimbus-agent/tap`. Homebrew 6.0.0 (2026-06-11,\nhttps://brew.sh/2026/06/11/homebrew-6.0.0/) added tap trust. Per\nhttps://docs.brew.sh/Tap-Trust, \"Installing a fully qualified formula or\ncask name trusts only that item\", and they prefer item-level `brew trust\n--formula|--cask` to trusting a whole tap. Our step ran `brew audit`\nbefore any install, so the cask was not yet trusted. The user-facing\ncommands in `docs/install.md` and `docs/README.md` are fully qualified,\nso they keep working.\n\nThe cask job itself succeeded: `Casks/nimbus-desktop.rb` 12.7.0 is in\n`nimbus-agent/homebrew-tap`.\n\n## What\n\n- `scripts/release/desktop-channel-manifests.ts`:\n`schema(\"defaultLocale\")`.\n- `desktop-channel-manifests.test.ts`: each header must be\n`winget-manifest.<ManifestType>.1.9.0`, spelled exactly as the file's\n`ManifestType`, and must equal the schema `$id` only case-insensitively.\nAgainst the old generator, the new assertion fails.\n- `publish-desktop-channels.yml`: `brew trust --cask\nnimbus-agent/tap/nimbus-desktop` after `brew tap`, before `brew audit`.\nThe workflow test pins it first in the step order.\n- `docs/CHANGELOG.md` entry. CLAUDE.md/GEMINI.md, roadmap, architecture,\nREADME, cli-reference: no change, because the documented install\ncommands remain correct and no status changes.\n\n## Test plan\n\n- [x] `bun test scripts/release/desktop-channel-manifests.test.ts\nscripts/ci/publish-desktop-channels.test.ts`: 23 pass\n- [x] Manifests rendered by this branch pass `winget validate` (winget\nv1.30.320)\n- [x] `bun run preflight:fast`\n- [ ] After merge: dispatch `publish-desktop-channels.yml` from `main`\nwith `tag_name=v12.7.0`, `notarized=no`\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T21:10:53Z",
+          "tree_id": "c02c7f895047f3a63c4e126850e4af9528e80534",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ae1dbaa177c68417484d63f938edf7c2367f2f5"
+        },
+        "date": 1797024032900,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 258.92660174999764,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 258.669082100004,
             "unit": "ms"
           }
         ]
