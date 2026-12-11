@@ -3,7 +3,7 @@ title: Apache Airflow
 description: Index DAG definitions and the last week of DAG runs from a self-hosted Apache Airflow through its stable REST API, read-only.
 ---
 
-The Apache Airflow connector indexes the DAGs of a self-hosted Airflow instance, and the runs of the last seven days, into the local SQLite index, and exposes three read tools for DAGs to the agent. It talks to the Airflow stable REST API v1 (`/api/v1`) with HTTP Basic auth (username and password). It is read-only: there are no write tools.
+The Apache Airflow connector indexes the DAGs of a self-hosted Airflow instance, along with DAG runs from a seven-day fetch window, into the local SQLite index, and exposes three read tools for DAGs to the agent. Older indexed runs remain in the index until the daily retention pass deletes them and are no longer refreshed once they fall outside the seven-day window, so their status can be stale. It talks to the Airflow stable REST API v1 (`/api/v1`) with HTTP Basic auth (username and password). It is read-only: there are no write tools.
 
 ---
 
@@ -14,7 +14,7 @@ The Apache Airflow connector indexes the DAGs of a self-hosted Airflow instance,
 
 The sync walks `GET /api/v1/dags`, 100 DAGs a page, every 10 minutes, in one forward pass of at most 20 pages (2,000 DAGs). Each DAG keeps its `dag_id`, paused and active flags, owners, description, schedule interval, tags, source file location (`fileloc`), next scheduled run and last-parsed time, with a link to the DAG's grid view.
 
-A second, best-effort pass then reads the DAG runs that started in the last 7 days (`GET /api/v1/dags/~/dagRuns`, newest first, at most 5 pages of 100). A failure there never fails the DAG sync. Each run keeps its state, outcome, start, end, duration and run type (scheduled, manual, …). When a run in that window failed, the sync also lists failed task instances (at most 3 pages of 100) and records the failed task ids on their run. Run rows are metadata only: the run's `conf` (its parameters, which can hold data) is never read. Older runs are deleted by a daily pass after `[orchestration] run_retention_days` (default 30, `7..365`); DAG rows are not pruned by it.
+A second, best-effort pass then reads the DAG runs that started in the last 7 days (`GET /api/v1/dags/~/dagRuns`, newest first, at most 5 pages of 100). A failure there never fails the DAG sync. Each run keeps its state, outcome, start, end, duration and run type (scheduled, manual, …). When a run in that window failed, the sync also lists failed task instances (at most 3 pages of 100) and records the failed task ids on their run. Run rows are metadata only: the API response includes the run's `conf` (its parameters, which can hold data), but the sync never maps or stores it. Older runs are deleted by a daily pass after `[orchestration] run_retention_days` (default 30, `7..365`); DAG rows are not pruned by it.
 
 ## Authenticate
 
@@ -32,7 +32,7 @@ Each `vault set` reads the value from a hidden prompt and asks for your approval
 |---|---|
 | `airflow_list` | List DAGs, 100 per page; optional `offset` selects the page start. |
 | `airflow_get` | One DAG by its `dag_id`. |
-| `airflow_search` | Case-insensitive substring search over `dag_id`, description, owners and tag names, within the first page of 100 DAGs only. |
+| `airflow_search` | Case-insensitive substring search over `dag_id`, description, owners and tag names, within the first page of 100 DAGs only; optional `limit` (1–100) caps the matches. |
 
 There are no write tools; the connector's `hitlRequired` list is empty.
 
