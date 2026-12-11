@@ -61,6 +61,51 @@ export type CostSyncRun = {
   readonly bytes: number;
 };
 
+interface AccountRun {
+  lines: number;
+  bytes: number;
+  gap: string | null;
+  monthGap: string | null;
+  retried: boolean;
+  readonly unfinished: string[];
+}
+
+/** One account's months, newest first, stopping at the first gap or retry. */
+async function fetchAccountMonths(
+  account: string,
+  months: readonly string[],
+  fetchMonth: (account: string, month: string) => Promise<CostMonthOutcome>,
+): Promise<AccountRun> {
+  const run: AccountRun = {
+    lines: 0,
+    bytes: 0,
+    gap: null,
+    monthGap: null,
+    retried: false,
+    unfinished: [],
+  };
+  for (const [i, month] of months.entries()) {
+    const r = await fetchMonth(account, month); // NOSONAR S9382: one request at a time through the vendor's rate limiter
+    if (r.kind === "ok") {
+      run.lines += r.lines;
+      run.bytes += r.bytes;
+      if (r.pending === true) run.unfinished.push(month);
+      if (r.note !== undefined) run.monthGap ??= r.note;
+      continue;
+    }
+    if (r.kind === "month_gap") {
+      run.monthGap ??= r.reason;
+      run.unfinished.push(month);
+      continue;
+    }
+    if (r.kind === "gap") run.gap = r.reason;
+    else run.retried = true;
+    run.unfinished.push(...months.slice(i));
+    break;
+  }
+  return run;
+}
+
 /**
  * Runs every account's months through `fetchMonth`, one request at a time, and builds the next cursor: only the
  * accounts passed are kept (an account removed and added back is a first sync again), a gap replaces the earlier
@@ -88,35 +133,15 @@ export async function runCostAccounts(
       own(synced, account) === undefined,
       own(prev.pending, account) ?? [],
     );
-    let gap: string | null = null;
-    let monthGap: string | null = null;
-    let retried = false;
-    const unfinished: string[] = [];
-    for (const [i, month] of months.entries()) {
-      const r = await fetchMonth(account, month); // NOSONAR S9382: one request at a time through the vendor's rate limiter
-      if (r.kind === "ok") {
-        lines += r.lines;
-        bytes += r.bytes;
-        if (r.pending === true) unfinished.push(month);
-        if (r.note !== undefined) monthGap ??= r.note;
-        continue;
-      }
-      if (r.kind === "month_gap") {
-        monthGap ??= r.reason;
-        unfinished.push(month);
-        continue;
-      }
-      if (r.kind === "gap") gap = r.reason;
-      else retried = true;
-      unfinished.push(...months.slice(i));
-      break;
-    }
-    if (unfinished.length > 0) pending[account] = unfinished;
+    const run = await fetchAccountMonths(account, months, fetchMonth);
+    lines += run.lines;
+    bytes += run.bytes;
+    if (run.unfinished.length > 0) pending[account] = run.unfinished;
     const earlierGap = own(prev.gaps, account);
-    const shown = gap ?? monthGap ?? (retried ? (earlierGap ?? null) : null);
+    const shown = run.gap ?? run.monthGap ?? (run.retried ? (earlierGap ?? null) : null);
     if (shown !== null) gaps[account] = shown;
     // The account was read (an unreadable MONTH does not change that); the months it missed are pending, not lost.
-    if (gap === null) synced[account] = today;
+    if (run.gap === null) synced[account] = today;
   }
   return { cursor: { gaps, synced, pending }, lines, bytes };
 }
