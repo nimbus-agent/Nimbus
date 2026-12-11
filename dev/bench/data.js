@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797024040107,
+  "lastUpdate": 1797024482927,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8a0800f0534594c4a4e305c481a727f63320e724",
-          "message": "chore: release main (#1755)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.3.1</summary>\n\n##\n[10.3.1](https://github.com/nimbus-agent/Nimbus/compare/v10.3.0...v10.3.1)\n(2026-10-24)\n\n\n### Bug Fixes\n\n* **admin-console:** mount views as DOM nodes instead of innerHTML\n(Sonar S5696)\n([#1749](https://github.com/nimbus-agent/Nimbus/issues/1749))\n([d33a2f1](https://github.com/nimbus-agent/Nimbus/commit/d33a2f1db04038404d54d4b6701f1ca47b8b0bee))\n* **deps:** clear main's red Security run (withdrawn braces advisory,\ntokio + clipboard-win)\n([#1748](https://github.com/nimbus-agent/Nimbus/issues/1748))\n([baba9ce](https://github.com/nimbus-agent/Nimbus/commit/baba9cebe4bdab6efc1dbfdba4abe54fa667b669))\n* **deps:** clear the 2026-10-24 advisories (zod, body-parser, undici,\nhttp-cache-semantics, fast-uri, nodemailer)\n([#1754](https://github.com/nimbus-agent/Nimbus/issues/1754))\n([a2b5dda](https://github.com/nimbus-agent/Nimbus/commit/a2b5dda2c1334491aadfa5604eca32bdddb725c6))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-24T11:09:26+03:00",
-          "tree_id": "d3369411d55642fbc0c0129d1fe3405e017580a9",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8a0800f0534594c4a4e305c481a727f63320e724"
-        },
-        "date": 1792829982873,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.1769834999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 275.9150742500022,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 258.669082100004,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "d16045c609f969e8f84c5657c6425a67beedaa86",
+          "message": "fix(ui): the desktop reads the gateway's real reply shapes (audit verify, connectors panel, first run, role-pack card) and the dashboard shows stale (#2400)\n\n## Why\nFound in the v12.7.0 Windows desktop smoke pass: the renderer read\ngateway replies under field names the gateway never sends. The gateway\nshapes are the contract; only the UI changed.\n\n- `audit.verify`: UI `totalChecked/brokenAtId/expectedHash/actualHash`\n(`packages/ui/src/ipc/types.ts`, `AuditPanel.tsx`) vs gateway `{ ok,\nverifiedRows, lastVerifiedId, firstBreakAtId?, reason? }`\n(`packages/gateway/src/db/audit-verify.ts`). Showed \"undefined rows\"; a\nbroken chain threw at `expectedHash.slice` and displayed \"Verify\nfailed\", hiding tamper evidence.\n- `connector.listStatus`: `ConnectorsPanel.tsx` `asPersistedRow` read\n`name/health` vs `serviceId/healthState` (`sync/types.ts`,\n`local-index.ts` `rowToPersistedSyncStatus`). Rows unnamed.\n- `connector.setConfig`: `ipc/client.ts` sent `service`;\n`ipc/connector-rpc-shared.ts` requires `serviceId` (-32602). The Rust\nbridge forwards params unchanged (`gateway_bridge.rs` `rpc_call`).\n- `diag.snapshot`: UI read `indexTotalItems/connectorCount` (Provider,\nSyncing, TryRolePackCard); gateway (`diagnostics-rpc.ts`\n`rpcDiagSnapshot`) sends `index.totalItems` and `connectorHealth[]`.\n- `db.getMeta`: gateway returns `{ value }` (`diagnostics-rpc.ts`\n`rpcDbGetMeta`); UI treated the reply as the value, so first-run\nonboarding never opened and the role-pack card never rendered.\n- Declared-only drift and the missing Dashboard stale chip promised by\n`docs/release/manual-smoke-desktop.md` §1.5g/§2.1.\n\n## What\n- `audit.verify` types/panel: \"Chain verified — N rows through id M\";\nbroken renders \"Chain BROKEN at id N\" plus `reason`.\n- `ipc/connector-status.ts` now holds the serviceId/healthState mapping\nshared by ConnectorGrid, ConnectorsPanel and `connectorListStatus`.\n- `setConfig` sends `serviceId`.\n- `ipc/gateway-replies.ts`: `getMeta`, `diagItemCount`,\n`diagConnectorCount`; `DiagSnapshot` typed to the real reply.\n- `ProfileSummary` is `{ name, active }`; `ExtensionSummary` drops the\nunused `installPath/manifestHash` (gateway sends snake_case, nothing\nread them).\n- Dashboard shows `StaleChip` while `connectionState === \"disconnected\"`\n(same as DataPanel).\n\n## Docs\nCHANGELOG entry. `manual-smoke-desktop.md` already promised the stale\nchip, now true; no other doc changes. File-size baseline lowered.\n\n## Test plan\n- Existing fixtures converted to the gateway's real shapes; new tests\nfor getMeta/diag/listStatus mapping, broken chain with and without\nreason, Dashboard stale chip.\n- `vitest run` (all 128 files / 1426 tests), UI `tsc`,\n`typecheck:tests`, `bun run preflight:fast` pass.\n- Not added: a type-only contract test importing gateway types; it pulls\ngateway sources into the UI test typecheck (new TS2307 errors).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-11T21:13:14Z",
+          "tree_id": "465b23d0374313da0bcaa9550bdec3c5db5e21b7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/d16045c609f969e8f84c5657c6425a67beedaa86"
+        },
+        "date": 1797024478364,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.3094364999999,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 185.67107489999762,
             "unit": "ms"
           }
         ]
