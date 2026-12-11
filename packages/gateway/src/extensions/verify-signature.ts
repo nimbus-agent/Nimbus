@@ -4,10 +4,11 @@
  * `@nimbus-dev/sdk` 1.32.0 deprecated that whole contract — `signManifest`,
  * `verifyManifestSignature`, `errorToHardDisableReason`, `generateEd25519Keypair`, the base64
  * codec and the `SignatureDisableReason` union — in favour of a detached-JWS envelope under
- * `@nimbus-dev/sdk/signing`. That envelope **has not shipped**: the subpath exports
- * canonicalization and nothing else today. So the deprecation is real (removal is slated for SDK
- * 2.0.0) and there is no migration target, while the gateway must keep verifying the flat
- * `publisher.key` + `signature` shape that every already-installed extension carries.
+ * `@nimbus-dev/sdk/signing`. That envelope HAS shipped, but under the same names with a different
+ * contract (JWK keys, a `{ protected, signature }` envelope over the JWS signing input), so the
+ * two signatures are not interchangeable and the deprecated calls cannot be swapped for it. The
+ * deprecation is real, and the gateway must keep verifying the flat `publisher.key` +
+ * `signature` shape that every already-installed extension carries.
  *
  * This module is where that stays true in one place instead of thirty. Three of the deprecated
  * symbols are not part of the envelope being replaced at all and are simply owned here or in
@@ -17,10 +18,10 @@
  * the SDK and the gateway has to verify what they produced. Those are wrapped rather than
  * re-exported, so the deprecation warning stops here and every consumer imports a live symbol.
  *
- * When the JWS envelope ships, this file is the one that changes.
+ * When the gateway moves to the JWS envelope (a re-signing exercise), this file is the one that changes.
  */
-// NOSONAR S1874: deprecated in SDK 1.32.0 with NO shipped replacement — the `@nimbus-dev/sdk/signing`
-// JWS envelope it points at exports canonicalization and nothing else. Deliberately concentrated on
+// NOSONAR S1874: deprecated in SDK 1.32.0; the `@nimbus-dev/sdk/signing` JWS envelope it points at
+// is a different, non-interchangeable signature contract. Deliberately concentrated on
 // these three lines: see this module's docstring for why the gateway cannot migrate yet, and why
 // wrapping (rather than re-exporting) keeps every consumer bound to a live symbol.
 import {
