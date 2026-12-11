@@ -69,6 +69,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             bench_marks::bench_paint,
             gateway_bridge::rpc_call,
+            bridge_proof::gateway_connection_state,
             supervisor_run::supervisor_start,
             supervisor_run::supervisor_state,
             hitl_inbox::get_pending_hitl,

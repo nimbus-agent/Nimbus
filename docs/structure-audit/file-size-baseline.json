@@ -486,7 +486,7 @@
     "packages/ui/test/components/hitl/HitlPopupPage.test.tsx": 612,
     "packages/ui/test/components/hitl/StructuredPreview.test.tsx": 573,
     "packages/ui/test/components/settings/data/ExportWizard.coverage.test.tsx": 505,
-    "packages/ui/test/ipc/client.coverage.test.ts": 551,
+    "packages/ui/test/ipc/client.coverage.test.ts": 510,
     "packages/ui/test/pages/Watchers.coverage.test.tsx": 511,
     "packages/ui/test/pages/settings/AuditPanel.coverage.test.tsx": 510,
     "scripts/ci/flaky-tests-report.test.ts": 1016,

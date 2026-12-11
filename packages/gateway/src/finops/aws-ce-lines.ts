@@ -90,8 +90,7 @@ function groupLine(
     typeof linked !== "string" ||
     linked === "" ||
     billed === null ||
-    effective === null ||
-    billed.unit !== effective.unit ||
+    billed.unit !== effective?.unit ||
     !CURRENCY_RE.test(billed.unit)
   ) {
     return "skip";

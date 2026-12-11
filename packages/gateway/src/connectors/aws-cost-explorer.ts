@@ -154,10 +154,26 @@ function budgetGap(counter: CeRequestCounter, deadlineMs: number): CeMonthRead |
   return null;
 }
 
-function unreadablePage(page: number, ok: boolean, month: string): CeMonthRead {
-  return page === 0 && !ok
-    ? { kind: "gap", reason: AWS_CE_GAPS.read }
-    : monthGap(`the ${month} Cost Explorer reply could not be read; that month was not updated`);
+function unreadableMonth(month: string): CeMonthRead {
+  return monthGap(`the ${month} Cost Explorer reply could not be read; that month was not updated`);
+}
+
+/**
+ * One page's reply: its parsed body, or the result the month read stops with. A first page the CLI
+ * could not run at all is the account-wide read gap; any other unreadable page fails only its month.
+ */
+function pageReply(
+  res: Awaited<ReturnType<typeof cePage>>,
+  page: number,
+  month: string,
+): { readonly parsed: Record<string, unknown> } | { readonly stop: CeMonthRead } {
+  if (!res.ok) {
+    return {
+      stop: page === 0 ? { kind: "gap", reason: AWS_CE_GAPS.read } : unreadableMonth(month),
+    };
+  }
+  const parsed = asRecord(parseJson(res.text));
+  return parsed === undefined ? { stop: unreadableMonth(month) } : { parsed };
 }
 
 function ceMapped(payer: string, month: string, results: unknown[]): CeMonthRead {
@@ -192,11 +208,9 @@ export async function readCeMonth(
     const stop = budgetGap(counter, deadlineMs);
     if (stop !== null) return stop;
     counter.requests++;
-    const res = await cePage(ctx, cli, start, end, token);
-    const parsed = res.ok ? parseJson(res.text) : undefined;
-    if (parsed === undefined || asRecord(parsed) === undefined) {
-      return unreadablePage(page, res.ok, month);
-    }
+    const reply = pageReply(await cePage(ctx, cli, start, end, token), page, month);
+    if ("stop" in reply) return reply.stop;
+    const { parsed } = reply;
     results.push(...extractArray(parsed, "ResultsByTime"));
     const next = awsNextToken(parsed, "NextPageToken");
     if (next === null) return ceMapped(payer, month, results);

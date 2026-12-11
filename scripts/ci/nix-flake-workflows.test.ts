@@ -120,8 +120,10 @@ describe("scripts/ci/check-nix-flake.sh", () => {
       "./result/bin/nimbus --version",
       "nix run .#nimbus --no-update-lock-file -- --version",
       '*"$want"*) ;;',
+      "gnome-keyring-daemon --unlock --components=secrets",
+      '"$st" store --label=nimbus-nix-check',
       "./result/bin/nimbus start --no-wizard",
-      "./result/bin/nimbus status >/dev/null",
+      "./result/bin/nimbus status --json",
       'if [[ "$ok" != yes ]]; then',
     ]);
   });

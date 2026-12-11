@@ -64,7 +64,8 @@ function takeServiceFlag(
 export function parseOncallNowArgs(argv: readonly string[]): OncallNowArgs | undefined {
   let json = false;
   let service: string | undefined;
-  for (let i = 0; i < argv.length; i += 1) {
+  let i = 0;
+  while (i < argv.length) {
     const a = argv[i] as string;
     if (a === "--json") {
       json = true;
@@ -77,6 +78,7 @@ export function parseOncallNowArgs(argv: readonly string[]): OncallNowArgs | und
     } else {
       return undefined;
     }
+    i += 1;
   }
   return { json, ...(service === undefined ? {} : { service }) };
 }
