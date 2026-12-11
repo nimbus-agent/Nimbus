@@ -1,0 +1,41 @@
+---
+title: Metabase
+description: Index Metabase dashboards and saved questions (cards). Read-only.
+---
+
+The Metabase connector indexes dashboard and saved-question (card) metadata into the local SQLite index and exposes read tools for dashboards. Read-only — there are no write tools.
+
+---
+
+## What's indexed
+
+- **Service id:** `metabase`
+- **Item types:** `dashboard`, `card`
+
+The sync reads `GET /api/collection`, `GET /api/dashboard` and `GET /api/card` every 10 minutes. From `/api/card` it indexes saved questions only; models and metrics are skipped.
+
+## Authenticate
+
+```bash
+nimbus vault set metabase.url      # your Metabase server URL, e.g. https://metabase.example.com
+nimbus vault set metabase.api_key  # your Metabase API key
+```
+
+Metabase has no `nimbus connector auth` flow; each `nimbus vault set` prompts for the value (input is hidden) and asks for your approval. Stored in the Vault as `metabase.url` and `metabase.api_key`. The MCP server sends the API key as the `x-api-key` request header (not `Authorization`).
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `metabase_list` | List dashboards (optional `limit`, max 500, default 200). |
+| `metabase_get` | Fetch a single dashboard by integer `id`. |
+| `metabase_search` | Search dashboards by case-insensitive substring match on name and description. |
+
+## Write tools (HITL-gated)
+
+_No write tools — this connector is read-only._
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
