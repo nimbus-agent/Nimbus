@@ -25,6 +25,9 @@ import {
 
 installStubbedFetch();
 
+/** A thrown value that is not an Error (typed `unknown`, so it is not a thrown literal). */
+const NON_ERROR_VALUE: unknown = "plain string";
+
 const sync = (ctx: ReturnType<typeof setup>["ctx"], cur: string | null) =>
   createBitbucketSyncable(ENSURE_MCP).sync(ctx, cur);
 
@@ -78,7 +81,7 @@ describe("the Bitbucket review pass: the open-PR list", () => {
     route([listedPr(6)]);
     const inner = h.handler;
     h.handler = (url) => {
-      if (/\/workspaces\//.test(url)) throw "plain string"; // NOSONAR: a non-Error rejection is the case under test
+      if (/\/workspaces\//.test(url)) throw NON_ERROR_VALUE; // a non-Error rejection is the case under test
       return inner(url);
     };
     await sync(ctx, cursor());

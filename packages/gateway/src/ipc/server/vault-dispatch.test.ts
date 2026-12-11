@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { LocalIndex } from "../../index/local-index.ts";
 import { createMockVault } from "../../vault/mock.ts";
@@ -138,10 +139,9 @@ function buildCtx(opts: { withLocalIndex: boolean; consentImpl?: ConsentCoordina
   const consentImpl = opts.consentImpl ?? new ConsentCoordinatorImpl(() => undefined);
   let localIndex: LocalIndex | undefined;
   if (opts.withLocalIndex) {
-    const { Database } = require("bun:sqlite") as { Database: new (path: string) => unknown };
-    const db = new Database(":memory:") as { close: () => void };
-    LocalIndex.ensureSchema(db as never); // NOSONAR S4325: db is a minimal {close} stub widened to Database for the test
-    localIndex = new LocalIndex(db as never); // NOSONAR S4325: db is a minimal {close} stub widened to Database for the test
+    const db = new Database(":memory:");
+    LocalIndex.ensureSchema(db);
+    localIndex = new LocalIndex(db);
     openDbs.push(db);
   }
   const ctx: ServerCtx = {
