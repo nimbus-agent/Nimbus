@@ -18,6 +18,11 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-11: CI: the macOS PR leg runs as two shards, and a push to `main` benches Ubuntu only (CI only; no product change).**
+  What changed: the PR gate's macOS leg (`pr-quality-cross-platform`) is split into `--shard=1/2` and `--shard=2/2` like the Windows leg, and both macOS shards read one timings snapshot that `filter` uploads. Its test step had grown to 670–930 s over 24 PR runs and was the gate's slowest job. `_perf.yml` benches Ubuntu only on a push to `main` and all three OSes every night (it was all three on every push and Sundays only at night). Those per-merge benches took about 30 macOS-minutes and 23 Windows-minutes. The org can run only five macOS jobs at once, and PR macOS legs waited 245 s on average, at worst 1083 s, for a runner. `bench-ci.ts` now reads the macOS and Windows PR baselines from `schedule` runs alone (`baselineEventFor`), because only those runs carry their artifacts.
+  Who must act: nobody.
+  Stated bounds: a `perf`-labelled PR's macOS and Windows baselines can be up to a day older than `main`. The macOS split adds one macOS job per code PR.
+
 - **2026-12-11: test coverage for refusal and edge branches in ten gateway modules and three CLI commands (tests only; no schema, IPC or behaviour change).**
   What changed: new tests cover these paths.
   - Gateway: the agent-door proof's undecodable and truncated rows, the registry install's missing-publisher and tampered-tree refusals, BigQuery's 429, quota and poll-cap paths, the flags RPC error remap, the incident brief's lanes, the status-page link and size gaps, and `nimbus bench --reference` without confirmation.

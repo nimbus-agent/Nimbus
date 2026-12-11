@@ -1,25 +1,29 @@
 name: Performance Benchmarks
 
-# Triggers (spec §4.3, design D-W/D-AB):
-#   - push to main: writes the per-OS baseline artifact subsequent PRs diff against.
-#   - schedule: '0 4 * * 1-6' (Mon–Sat, Linux only via cost-fallback gate);
-#               '0 4 * * 0'   (Sunday, full three-OS coverage).
-#   - pull_request: run only when labels include `perf` (auto-applied by labeler.yml
+# Triggers, and the OSes each one benches (`detect-trigger` below builds the matrix):
+#   - push to main: UBUNTU ONLY. It feeds the trend dashboard and the Ubuntu baseline.
+#   - schedule (04:00 UTC daily): all three OSes. The only `main` runs that write the macOS and
+#     Windows baselines (`perf-gha-macos-<sha>`, `perf-gha-windows-<sha>`); `bench-ci.ts`
+#     therefore reads those two runners' baselines from `schedule` runs alone
+#     (`baselineEventFor`).
+#   - pull_request: all three OSes, only when labels include `perf` (auto-applied by labeler.yml
 #     on changes under packages/gateway/src/{engine,db,embedding,connectors,llm,voice,perf}/**).
 #
-# Cost-fallback gate (spec §4.3): macOS+Windows skip the heavy bench/upload/
-# compare steps on Mon–Sat nightlies; cheap setup steps (Harden Runner,
-# Checkout, Setup Bun, install) run unconditionally. Net: ~95% per-non-Linux-OS
-# minutes saved on weekday nights. Push-to-main and perf-PRs always run all
-# three OSes, so artifacts on `main` are kept fresh on every merge.
+# Why push is Ubuntu-only (2026-12-11): a push used to bench all three OSes, about 30 min on
+# macos-15 and 23 min on windows-2025 per merge. The org can run only FIVE macOS jobs at once,
+# and the PR gate's macOS legs queued behind those benches: 245 s on average, 1083 s at worst,
+# over 24 PR runs on 2026-12-11, while the Linux and Windows legs barely queued. At 04:00 UTC
+# nothing else wants a macOS runner, so the nightly run carries the per-OS baselines instead, every
+# day rather than Sundays only (the old weekday nightly was Ubuntu-only). A macOS/Windows PR
+# baseline is therefore at most a day older than `main`; the median over five nights still damps a
+# single noisy run.
 on:
   push:
     branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, labeled]
   schedule:
-    - cron: "0 4 * * 1-6"   # Mon–Sat 04:00 UTC — Linux only (cost-fallback gate, D-W/D-AB)
-    - cron: "0 4 * * 0"     # Sunday 04:00 UTC — full three-OS coverage
+    - cron: "0 4 * * *"     # daily 04:00 UTC — all three OSes
 
 # Note: per-job permissions and concurrency are used (not workflow-level)
 # per SonarQube `githubactions:S8264` / `S8233` (least-privilege at the
@@ -42,27 +46,37 @@ jobs:
       contents: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
+      # JSON list for the bench matrix. A push builds ONLY the Ubuntu job, so no macOS or Windows
+      # runner is even provisioned (a step-level skip would still hold a macOS slot for minutes).
+      oses: ${{ steps.gate.outputs.oses }}
     steps:
       - id: gate
+        env:
+          # `contains` on the label array is an exact element match, and the result is only
+          # "true"/"false", so no PR-controlled label text is spliced into the script.
+          HAS_PERF_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'perf') }}
         run: |
           set -euo pipefail
+          all='["ubuntu-24.04","macos-15","windows-2025"]'
+          run=false
+          oses="$all"
           case "${GITHUB_EVENT_NAME}" in
-            push|schedule)
-              echo "run=true" >> "$GITHUB_OUTPUT"
+            push)
+              run=true
+              oses='["ubuntu-24.04"]'
+              ;;
+            schedule|workflow_dispatch)
+              run=true
               ;;
             pull_request)
               # Only run when the `perf` label is on the PR.
-              labels="${{ join(github.event.pull_request.labels.*.name, ' ') }}"
-              if echo "$labels" | tr ' ' '\n' | grep -Fxq "perf"; then
-                echo "run=true" >> "$GITHUB_OUTPUT"
-              else
-                echo "run=false" >> "$GITHUB_OUTPUT"
+              if [ "$HAS_PERF_LABEL" = "true" ]; then
+                run=true
               fi
               ;;
-            *)
-              echo "run=false" >> "$GITHUB_OUTPUT"
-              ;;
           esac
+          echo "run=${run}" >> "$GITHUB_OUTPUT"
+          echo "oses=${oses}" >> "$GITHUB_OUTPUT"
 
   benchmark:
     needs: detect-trigger
@@ -71,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025]
+        os: ${{ fromJSON(needs.detect-trigger.outputs.oses) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     permissions:
@@ -82,9 +96,6 @@ jobs:
     # Spec § 4.3 — do not skew measurements by cancelling a running matrix.
     # Group by (workflow, os, ref) so different branches don't queue behind
     # each other but two pushes on the same branch+OS serialise.
-    # Note: on Mon–Sat nightlies, macOS/Windows provision-then-skip (~2 min)
-    # before releasing their concurrency slot. A same-branch push arriving
-    # during that window queues briefly; accepted trade-off per D-W.
     concurrency:
       group: bench-${{ github.workflow }}-${{ matrix.os }}-${{ github.ref }}
       cancel-in-progress: false
@@ -170,10 +181,6 @@ jobs:
           echo "id=${runner_id}" >> "$GITHUB_OUTPUT"
 
       - name: Run bench (retry once on a crashed run)
-        if: |
-          matrix.os == 'ubuntu-24.04' ||
-          github.event_name != 'schedule' ||
-          github.event.schedule == '0 4 * * 0'
         shell: bash
         env:
           # Points every embedder in the bench at the cached weights above.
@@ -217,10 +224,6 @@ jobs:
           done
 
       - name: Upload run history artifact
-        if: |
-          matrix.os == 'ubuntu-24.04' ||
-          github.event_name != 'schedule' ||
-          github.event.schedule == '0 4 * * 0'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # MUST match the format `perf-${runner_id}-${sha}` that
@@ -234,26 +237,14 @@ jobs:
       # only: the in-code gateClass comparator stays the sole gate. Skips when
       # BENCHER_API_KEY is unset (forks / pre-ops-setup) and on fork PRs.
       - name: Install Bencher CLI
-        # Same secret-presence + leg gate as the emit/publish steps so a
-        # provision-then-skip nightly leg (macOS/Windows Mon–Sat) doesn't install
-        # the CLI for nothing.
-        if: |
-          env.BENCHER_API_KEY != '' && (
-            matrix.os == 'ubuntu-24.04' ||
-            github.event_name != 'schedule' ||
-            github.event.schedule == '0 4 * * 0'
-          )
+        # Same secret-presence gate as the emit step.
+        if: env.BENCHER_API_KEY != ''
         continue-on-error: true # advisory: an install hiccup on any leg must never red the perf job
         uses: bencherdev/bencher@b2484bc6734c8e6da4fad141bd13527a11da3988 # v0.6.17
 
       - name: Emit Bencher BMF
         id: bencher-emit
-        if: |
-          env.BENCHER_API_KEY != '' && (
-            matrix.os == 'ubuntu-24.04' ||
-            github.event_name != 'schedule' ||
-            github.event.schedule == '0 4 * * 0'
-          )
+        if: env.BENCHER_API_KEY != ''
         continue-on-error: true # advisory: a BMF-emit failure must never red the perf job (publish then skips on the empty `surfaces` output)
         shell: bash
         run: |
@@ -340,10 +331,6 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Compare + post PR-comment delta
-        if: |
-          matrix.os == 'ubuntu-24.04' ||
-          github.event_name != 'schedule' ||
-          github.event.schedule == '0 4 * * 0'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
