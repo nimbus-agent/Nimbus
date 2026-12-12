@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.4](https://github.com/nimbus-agent/Nimbus/compare/v12.7.3...v12.7.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **desktop:** the backup wizard's Save starts the export (the capability lacked fs:allow-exists) ([#2419](https://github.com/nimbus-agent/Nimbus/issues/2419)) ([f36366d](https://github.com/nimbus-agent/Nimbus/commit/f36366de78a7fe8901b12ebb4b0956506486c5f2))
+* **desktop:** the v12.7.3 re-check — Delete shows the blame lines it erases, the tray lists a paused connector needing attention, the first crash is logged as one exit ([#2417](https://github.com/nimbus-agent/Nimbus/issues/2417)) ([51176c5](https://github.com/nimbus-agent/Nimbus/commit/51176c53f88c1c19e45f87ed2abe7d97cccd295b))
+
 ## [12.7.3](https://github.com/nimbus-agent/Nimbus/compare/v12.7.2...v12.7.3) (2026-12-12)
 
 
