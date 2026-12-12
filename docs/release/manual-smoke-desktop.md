@@ -174,6 +174,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Force a connector to `degraded` (revoke a credential) → tray icon turns amber within 30 s.
 - [ ] Force a connector to `unauthenticated` → tray icon turns red.
+- [ ] Hover the tray icon: the tooltip names the reason (`Nimbus — N connectors need attention`, `… degraded`, `… approvals pending`, or plain `Nimbus`). With connectors already red, stop the gateway (§1.5g three crashes): the tooltip reads `Nimbus — gateway stopped`.
 - [ ] Tray menu shows a "Connectors ▸" submenu populated from `set_connectors_menu`.
 - [ ] Clicking a connector in the submenu opens Dashboard and flashes the matching tile for 1.5 s.
 

@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop tray's tooltip says why the icon is red or amber.**
+  What changed: found in the v12.7.1 Windows re-check. A red tray icon has two causes, a stopped gateway and a connector in `error` or `unauthenticated`. With three Google connectors left unauthenticated, the icon stayed red for good, so a gateway that then stopped changed nothing on it. The tooltip said only `Nimbus` or `Nimbus (N pending)`. It now names the reason, built in `window_life.rs` `tooltip()` from the supervisor's phase and the renderer's counts (the renderer now sends `red` and `amber` connector counts with `tray://state-changed`): `Nimbus — gateway stopped`, or for example `Nimbus — 3 connectors need attention · 1 connector degraded · 2 approvals pending`. The user guide's tray table, which promised a grey icon for a stopped gateway that never existed, now matches the icons.
+  Who must act: nobody; the tooltip ships with the next release.
 - **2026-12-12: the released desktop app writes its own log.**
   What changed: found in the v12.7.1 Windows re-check. `lib.rs` registered the log plugin only in a debug build, so every warning and error of a released app went nowhere: a failed update or rollback, the supervisor giving up after three crashes, a refused socket folder (an earlier entry below already said the app logs that one). The new `app_log.rs` registers it in every build: `Nimbus.log` in the OS log folder (Windows `%LOCALAPPDATA%\dev.nimbus.desktop\logs`, macOS `~/Library/Logs/dev.nimbus.desktop`, Linux `~/.local/share/dev.nimbus.desktop/logs`), the app's own lines from Info and a dependency's from Warn, rotated at 1 MB with three old files kept. A debug build still writes to stdout too. The Linux `cli-link.log` stays as it was.
   Who must act: nobody; the log starts with the next release.
