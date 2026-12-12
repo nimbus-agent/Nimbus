@@ -1,6 +1,6 @@
 {
   "name": "@nimbus/ui",
-  "version": "12.7.2",
+  "version": "13.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
