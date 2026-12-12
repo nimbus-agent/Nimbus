@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the released desktop app writes its own log.**
+  What changed: found in the v12.7.1 Windows re-check. `lib.rs` registered the log plugin only in a debug build, so every warning and error of a released app went nowhere: a failed update or rollback, the supervisor giving up after three crashes, a refused socket folder (an earlier entry below already said the app logs that one). The new `app_log.rs` registers it in every build: `Nimbus.log` in the OS log folder (Windows `%LOCALAPPDATA%\dev.nimbus.desktop\logs`, macOS `~/Library/Logs/dev.nimbus.desktop`, Linux `~/.local/share/dev.nimbus.desktop/logs`), the app's own lines from Info and a dependency's from Warn, rotated at 1 MB with three old files kept. A debug build still writes to stdout too. The Linux `cli-link.log` stays as it was.
+  Who must act: nobody; the log starts with the next release.
 - **2026-12-12: the desktop tray icon turns red when the gateway stops and amber when a connector degrades.**
   What changed: found in the v12.7.0 Windows smoke pass. After three crashes the tray's status line correctly read "Gateway stopped — open Nimbus for details", but the icon did not change. `tray.rs` picks `tray-normal`, `tray-amber`, `tray-red` or `tray-template.png` correctly, but the four files were byte-identical placeholders, committed with the tray module. So neither a stopped gateway nor a degraded or unauthenticated connector ever showed in the icon, and macOS never had a monochrome template. The amber and red icons now carry an orange or red status dot on the app icon, and the template is a black silhouette. `scripts/desktop/tray-icons.test.ts` fails if any two of the four are the same file.
   Who must act: nobody; the icons ship with the next release.
