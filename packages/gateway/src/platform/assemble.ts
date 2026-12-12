@@ -323,7 +323,7 @@ export async function assemblePlatformServices(
   // reaper right after on this same boot cleans the profile up, not a later restart.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
-  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops);
+  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
   // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
   // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
   // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.

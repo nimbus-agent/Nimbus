@@ -53,6 +53,7 @@ import type { HostActivity } from "../host-activity.ts";
 import { ensureOwnerOnlyFile, tightenToOwnerOnly } from "../owner-only-mode.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { ensureFullSqlite } from "../sqlite-runtime.ts";
+import { applyPendingIndexRestore } from "./index-restore.ts";
 
 function loadOpenapiConfig(configDir: string): OpenapiConfig {
   return loadTomlSectionFromConfig(configDir, "openapi", DEFAULT_OPENAPI_CONFIG, parseOpenapiToml);
@@ -70,8 +71,16 @@ function ownerOnlyIndexFiles(dbPath: string): void {
 export function openGatewaySqlite(
   dataDir: string,
   sidecarStops: Array<() => void>,
+  logger?: Pick<Logger, "info" | "error">,
 ): { db: Database; dbPath: string } {
   const dbPath = join(dataDir, "nimbus.db");
+  // A backup import stages its index for this moment: nothing holds nimbus.db yet.
+  const restore = applyPendingIndexRestore(dataDir);
+  if (restore.kind === "applied") {
+    logger?.info(`index restored from a backup; the previous index is ${restore.previousIndex}`);
+  } else if (restore.kind === "kept-current") {
+    logger?.error(`index restore postponed to the next start: ${restore.reason}`);
+  }
   // Before the first `new Database(...)` in this process: on macOS `Database.setCustomSQLite`
   // only works while no database is open, and without it `loadExtension` — and therefore
   // sqlite-vec — cannot work at all. No-op off darwin. See platform/sqlite-runtime.ts.
