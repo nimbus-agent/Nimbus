@@ -192,8 +192,9 @@ impl LinkSystem for RealSystem {
     }
 }
 
-/// Appends `<UTC timestamp> <line>` to `file` (R-LOG), creating its folder. Best effort: a
-/// release build has no other log. Also the first-launch step's own fallback record (I1).
+/// Appends `<UTC timestamp> <line>` to `file` (R-LOG), creating its folder. Best effort. The
+/// link's own record, kept apart from the app log (`app_log.rs`) so it is never rotated away.
+/// Also the first-launch step's own fallback record (I1).
 pub fn append_log_line(file: &Path, line: &str) {
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
