@@ -75,6 +75,10 @@ fn health_glyph(h: &str) -> &'static str {
     }
 }
 
+/// The Connectors submenu's last item: Settings → Connectors, which lists every connector.
+const ALL_CONNECTORS_ID: &str = "all-connectors";
+const ALL_CONNECTORS_ROUTE: &str = "/settings/connectors";
+
 fn handle_menu_event(app_handle: &AppHandle, id: &str) {
     match id {
         "open-dashboard" => focus_main(app_handle),
@@ -84,6 +88,10 @@ fn handle_menu_event(app_handle: &AppHandle, id: &str) {
         "settings" => {
             focus_main(app_handle);
             let _ = app_handle.emit("tray://navigate", "/settings");
+        }
+        ALL_CONNECTORS_ID => {
+            focus_main(app_handle);
+            let _ = app_handle.emit("tray://navigate", ALL_CONNECTORS_ROUTE);
         }
         "update" => {
             focus_main(app_handle);
@@ -123,6 +131,13 @@ fn build_menu(
         let item = MenuItemBuilder::with_id(id, label).build(app)?;
         connectors_sub = connectors_sub.item(&item);
     }
+    // The renderer sends only the connectors the owner set up, at most 15 (2026-12-12 Windows
+    // smoke pass: the submenu listed all ~120 known ones); the rest are a click away.
+    if !items.is_empty() {
+        connectors_sub = connectors_sub.separator();
+    }
+    let all = MenuItemBuilder::with_id(ALL_CONNECTORS_ID, "All connectors…").build(app)?;
+    connectors_sub = connectors_sub.item(&all);
     let connectors_submenu = connectors_sub.build()?;
 
     let mut menu = MenuBuilder::new(app).item(&status_item);

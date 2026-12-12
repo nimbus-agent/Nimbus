@@ -162,3 +162,19 @@ fn boot_allows_a_replacement() {
     let g = check_gen(p.on(Event::Connected));
     let _ = stop_gen(version(&mut p, g, "1.0.0"));
 }
+
+// 2026-12-12 Windows smoke pass: the app log stayed empty through crashes and the supervisor
+// giving up. Each failure is a warning while it retries, an error once it gives up.
+#[test]
+fn each_failure_is_logged_and_giving_up_is_an_error() {
+    let (level, line) = failure_log_line(1, Some("the gateway exited"));
+    assert_eq!(level, log::Level::Warn);
+    assert!(line.contains("failure 1 of 3"), "{line}");
+    assert!(line.contains("the gateway exited"), "{line}");
+    assert!(line.contains("restarting"), "{line}");
+
+    let (level, line) = failure_log_line(MAX_FAILED_STARTS, None);
+    assert_eq!(level, log::Level::Error);
+    assert!(line.contains("giving up"), "{line}");
+    assert!(line.contains("no detail"), "{line}");
+}

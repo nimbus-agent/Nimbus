@@ -7348,7 +7348,7 @@ The preflight is always printed — even with `--yes` — so the deletion blast 
 
 Run the perf harness against one or all measurement surfaces. Surfaces are pre-defined synthetic workloads (intent classification, sync throughput, query latency, etc.) that produce comparable numbers across runs and machines.
 
-The harness runs the gateway's TypeScript bench runner, so it needs a source checkout: from the repository root, `bun packages/cli/src/index.ts bench <flags>`. The released (compiled) `nimbus` does not carry the runner; there `nimbus bench` says so and exits 1.
+The harness runs the gateway's TypeScript bench runner, so it needs a source checkout: from the repository root, `bun packages/cli/src/index.ts bench <flags>`. The released (compiled) `nimbus` does not carry the runner; there `nimbus bench` says so and exits 1. A run that launches the desktop app (`--surface S3`, `--surface S5` or `--all`) stops the gateway the app started, through `nimbus stop`, when no gateway was running before the bench; a gateway already running is left alone.
 
 ```bash
 nimbus bench --surface S2-a --runs 5 --reference     # Reference run — interactive protocol confirm
