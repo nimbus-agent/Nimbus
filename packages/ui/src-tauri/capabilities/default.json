@@ -10,6 +10,7 @@
     "clipboard-manager:allow-write-text",
     "clipboard-manager:allow-clear",
     "dialog:allow-save",
+    "fs:allow-exists",
     "fs:allow-write-text-file"
   ]
 }

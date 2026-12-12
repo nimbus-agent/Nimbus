@@ -128,14 +128,25 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
     runExportRef.current = runExport;
   }, [runExport]);
 
+  // The 12.7.3 Windows smoke pass: `exists` was refused (the capability lacked `fs:allow-exists`;
+  // the save dialog scopes the fs plugin to the picked file only) and the rejection was dropped,
+  // so Save did nothing. A failure here now shows the error step.
   const onPickDestination = useCallback(async () => {
     const defaultPath = `nimbus-backup-${todayYyyyMmDd()}.tar.gz`;
-    const picked = await saveDialog({
-      defaultPath,
-      filters: [{ name: "Nimbus backup", extensions: ["tar.gz"] }],
-    });
-    if (picked === null) return;
-    const conflict = await exists(picked);
+    let picked: string | null;
+    let conflict: boolean;
+    try {
+      picked = await saveDialog({
+        defaultPath,
+        filters: [{ name: "Nimbus backup", extensions: ["tar.gz"] }],
+      });
+      if (picked === null) return;
+      conflict = await exists(picked);
+    } catch (err) {
+      setErrorMessage(`Could not use the chosen file: ${String((err as Error).message ?? err)}`);
+      setStep("error");
+      return;
+    }
     if (conflict) {
       setOverwriteTarget(picked);
       setStep("overwrite-confirm");

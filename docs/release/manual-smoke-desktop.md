@@ -301,6 +301,7 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 - [ ] Passphrase gate: short / weak passwords keep **Next** disabled; "reasonably-strong-example-phrase!" enables it.
 - [ ] Mismatched confirm keeps **Next** disabled.
 - [ ] Save dialog defaults to `nimbus-backup-YYYY-MM-DD.tar.gz`.
+- [ ] **Save** in that dialog starts the export ("Creating backup…"), and the file appears where you chose. (On 12.7.3 and earlier, Save did nothing: the capability lacked `fs:allow-exists`.)
 - [ ] Choosing an existing file shows the overwrite sub-step; **Cancel** returns to destination; **Overwrite** proceeds; export progress bar animates.
 - [ ] On first export: seed step shows mnemonic + warning; **Done** is gated on the checkbox.
 - [ ] **Copy** copies the seed to clipboard; a 30 s countdown appears; seed is cleared from clipboard after 30 s.

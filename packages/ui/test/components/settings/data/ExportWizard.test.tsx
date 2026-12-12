@@ -168,6 +168,31 @@ describe("ExportWizard — progress bar", () => {
   });
 });
 
+// v12.7.2 smoke pass: with `fs:allow-exists` missing from the capability, `exists()` rejected
+// and the rejection was swallowed, so Save did nothing. A rejection now shows the error step.
+describe("ExportWizard — a destination that cannot be used", () => {
+  it("shows the error step when the file check rejects, and never exports", async () => {
+    saveMock.mockResolvedValue("/mock-output/nimbus.tar.gz");
+    existsMock.mockRejectedValue(new Error("fs.exists not allowed"));
+    render(<ExportWizard onClose={() => {}} />);
+    await advanceToDestination();
+    expect(
+      await screen.findByText(/Could not use the chosen file: fs.exists not allowed/),
+    ).toBeInTheDocument();
+    expect(dataExportMock).not.toHaveBeenCalled();
+  });
+
+  it("shows the error step when the save dialog itself rejects", async () => {
+    saveMock.mockRejectedValue("dialog unavailable");
+    render(<ExportWizard onClose={() => {}} />);
+    await advanceToDestination();
+    expect(
+      await screen.findByText(/Could not use the chosen file: dialog unavailable/),
+    ).toBeInTheDocument();
+    expect(existsMock).not.toHaveBeenCalled();
+  });
+});
+
 describe("ExportWizard — seed branching", () => {
   beforeEach(() => {
     saveMock.mockResolvedValue("/mock-output/nimbus.tar.gz");
