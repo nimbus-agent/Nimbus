@@ -4754,7 +4754,7 @@ nimbus profile list
 
 ### `nimbus profile switch <name>`
 
-Switch the active profile by writing the `.nimbus-profile` marker. Takes effect on the next Gateway restart, unless `NIMBUS_PROFILE` is set, which wins over the marker. The name must match `[a-z0-9_-]{1,32}`, case-insensitively.
+Switch the active profile by writing the `.nimbus-profile` marker; `default` removes it (the base `nimbus.toml`). When a Gateway is running, the command also tells it (`profile.switch`), so the desktop app hears of the switch and restarts its own Gateway with the profile; a Gateway started with `nimbus start` takes it on the next restart (`nimbus stop && nimbus start`). If the running Gateway cannot be told, the switch stays on disk and the command says so. `NIMBUS_PROFILE`, when set, wins over the marker. The name must match `[a-z0-9_-]{1,32}`, case-insensitively.
 
 ```bash
 nimbus profile switch work
@@ -7347,6 +7347,8 @@ The preflight is always printed — even with `--yes` — so the deletion blast 
 ### `nimbus bench`
 
 Run the perf harness against one or all measurement surfaces. Surfaces are pre-defined synthetic workloads (intent classification, sync throughput, query latency, etc.) that produce comparable numbers across runs and machines.
+
+The harness runs the gateway's TypeScript bench runner, so it needs a source checkout: from the repository root, `bun packages/cli/src/index.ts bench <flags>`. The released (compiled) `nimbus` does not carry the runner; there `nimbus bench` says so and exits 1.
 
 ```bash
 nimbus bench --surface S2-a --runs 5 --reference     # Reference run — interactive protocol confirm

@@ -63,11 +63,33 @@ describe("connector.listStatus — SyncStatus rows (sync/types.ts)", () => {
       {
         name: "github",
         health: "degraded",
+        lastSyncAt: new Date(1).toISOString(),
         itemCount: 7,
         intervalMs: 120_000,
         depth: "full",
         enabled: false,
       },
     ]);
+  });
+
+  // The 2026-12-12 Windows smoke pass: every tile said "not synced yet", GitHub included, because
+  // the gateway's `lastSyncAt` (epoch ms) was never copied into the UI row.
+  it("carries lastSyncAt (epoch ms on the wire) as an ISO string, and drops null or junk", () => {
+    const at = Date.UTC(2026, 11, 12, 9, 0, 0);
+    const [synced, never, junk] = toConnectorStatuses([
+      { serviceId: "github", healthState: "healthy", lastSyncAt: at },
+      { serviceId: "slack", healthState: "healthy", lastSyncAt: null },
+      { serviceId: "jira", healthState: "healthy", lastSyncAt: "yesterday" },
+    ]);
+    const [huge, inf] = toConnectorStatuses([
+      { serviceId: "x", healthState: "healthy", lastSyncAt: 1e20 },
+      { serviceId: "y", healthState: "healthy", lastSyncAt: Number.POSITIVE_INFINITY },
+    ]);
+    expect(huge?.name).toBe("x");
+    expect(huge).not.toHaveProperty("lastSyncAt");
+    expect(inf).not.toHaveProperty("lastSyncAt");
+    expect(synced?.lastSyncAt).toBe("2026-12-12T09:00:00.000Z");
+    expect(never).not.toHaveProperty("lastSyncAt");
+    expect(junk).not.toHaveProperty("lastSyncAt");
   });
 });

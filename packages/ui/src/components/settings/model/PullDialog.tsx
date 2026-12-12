@@ -42,21 +42,33 @@ export function PullDialog({ open, onClose }: Props) {
   const [provider, setProvider] = useState<"ollama" | "llamacpp">("ollama");
   const [modelName, setModelName] = useState("");
   const [available, setAvailable] = useState<Record<string, boolean>>({});
+  // Whether this opening's status probe has answered: an empty `available` before then means
+  // "not known yet", never "no runtime".
+  const [statusKnown, setStatusKnown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    // A reply to an earlier opening (closed before it answered) must not decide this one.
+    let current = true;
+    setStatusKnown(false);
     void (async () => {
+      let next: Record<string, boolean>;
       try {
-        const { available: a } = await createIpcClient().llmGetStatus();
-        setAvailable(a);
-        if (a.ollama === false && a.llamacpp === true) setProvider("llamacpp");
+        next = (await createIpcClient().llmGetStatus()).available;
       } catch {
-        setAvailable({ ollama: true, llamacpp: true });
+        next = { ollama: true, llamacpp: true };
       }
+      if (!current) return;
+      setAvailable(next);
+      if (next.ollama === false && next.llamacpp === true) setProvider("llamacpp");
+      setStatusKnown(true);
     })();
+    return () => {
+      current = false;
+    };
   }, [open]);
 
   const onNotification = useCallback(
@@ -132,6 +144,8 @@ export function PullDialog({ open, onClose }: Props) {
     await createIpcClient().llmCancelPull(activePullId);
   }, [activePullId]);
 
+  const noRuntime = statusKnown && available.ollama !== true && available.llamacpp !== true;
+
   if (!open) return null;
 
   const activeRow = activePullId === null ? undefined : pullProgress[activePullId];
@@ -147,7 +161,7 @@ export function PullDialog({ open, onClose }: Props) {
       open
       aria-modal="true"
       aria-label="Pull model"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 border-0 max-w-none max-h-none w-full h-full m-0"
     >
       <div className="bg-[var(--color-bg)] rounded-md p-6 w-[480px] border border-[var(--color-border)]">
         <h3 className="text-lg font-semibold mb-4">Pull a model</h3>
@@ -179,6 +193,11 @@ export function PullDialog({ open, onClose }: Props) {
               />{" "}
               llama.cpp
             </label>
+          )}
+          {noRuntime && (
+            <p className="text-sm text-[var(--color-text-muted)]">
+              No local model runtime is running. Start Ollama or llama.cpp, then open this again.
+            </p>
           )}
         </fieldset>
 
@@ -225,7 +244,7 @@ export function PullDialog({ open, onClose }: Props) {
             <button
               type="button"
               onClick={onSubmit}
-              disabled={submitting || modelName.trim() === ""}
+              disabled={submitting || noRuntime || modelName.trim() === ""}
               aria-label="Pull"
               className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
             >

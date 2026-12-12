@@ -4,16 +4,21 @@ import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
 import { useConfirm } from "../../hooks/useConfirm";
 import { createIpcClient } from "../../ipc/client";
-import type { ProfileListResult, ProfileSummary } from "../../ipc/types";
+import type { ProfileSummary } from "../../ipc/types";
+import { refreshProfileList } from "../../lib/profile-list";
 import { switchNoticeText } from "../../lib/profile-switch";
 import { useNimbusStore } from "../../store";
+
+/** The base `nimbus.toml`, which `profile.list` does not list: no named profile is active. */
+const DEFAULT_PROFILE = "default";
 
 export function ProfilesPanel() {
   const profiles = useNimbusStore((s) => s.profiles);
   const active = useNimbusStore((s) => s.active);
   const actionInFlight = useNimbusStore((s) => s.actionInFlight);
   const connectionState = useNimbusStore((s) => s.connectionState);
-  const setProfileList = useNimbusStore((s) => s.setProfileList);
+  // `active: null` means the default profile only once a list has loaded; before that it is unknown.
+  const listLoaded = useNimbusStore((s) => s.lastFetchAt !== null);
   const setProfileActionInFlight = useNimbusStore((s) => s.setProfileActionInFlight);
   const [fetchError, setFetchError] = useState<string | null>(null);
   // The last switch's outcome lives in the store: RootLayout records the shell's
@@ -30,13 +35,12 @@ export function ProfilesPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const res: ProfileListResult = await createIpcClient().profileList();
-      setProfileList(res);
+      await refreshProfileList();
       setFetchError(null);
     } catch (e) {
       setFetchError((e as Error).message);
     }
-  }, [setProfileList]);
+  }, []);
 
   useEffect(() => {
     refresh().catch(() => undefined);
@@ -65,7 +69,7 @@ export function ProfilesPanel() {
 
   const onSwitch = useCallback(
     async (name: string) => {
-      if (name === active) return;
+      if (!listLoaded || name === (active ?? DEFAULT_PROFILE)) return;
       setProfileActionInFlight(true);
       setSwitchNotice(null);
       setSwitchError(null);
@@ -89,7 +93,7 @@ export function ProfilesPanel() {
         setProfileActionInFlight(false);
       }
     },
-    [active, refresh, setProfileActionInFlight, setSwitchNotice],
+    [active, listLoaded, refresh, setProfileActionInFlight, setSwitchNotice],
   );
 
   const onDelete = useCallback(
@@ -142,6 +146,30 @@ export function ProfilesPanel() {
         </button>
       </div>
       <ul className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">
+        {/* The base `nimbus.toml`: active when no named profile is, and never deletable. The
+            2026-12-12 Windows smoke pass found no way back to it from the app. */}
+        <li data-testid="profile-row" className="flex items-center justify-between px-4 py-3">
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{DEFAULT_PROFILE}</span>
+            <span className="text-xs text-[var(--color-fg-muted)]">nimbus.toml</span>
+            {listLoaded && active === null && (
+              <span className="text-xs rounded-full px-2 py-0.5 bg-[var(--color-accent-bg)] text-[var(--color-accent)]">
+                active
+              </span>
+            )}
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              aria-label={`Switch to ${DEFAULT_PROFILE}`}
+              onClick={() => onSwitch(DEFAULT_PROFILE)}
+              disabled={writeDisabled || !listLoaded || active === null}
+              className="px-2 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
+            >
+              Switch
+            </button>
+          </div>
+        </li>
         {profiles.map((p: ProfileSummary) => (
           <li
             key={p.name}
@@ -184,7 +212,7 @@ export function ProfilesPanel() {
         <dialog
           open
           aria-label="Create profile"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 border-0 max-w-none max-h-none w-full h-full m-0"
         >
           <div className="bg-[var(--color-bg)] rounded-md p-6 w-[420px] border border-[var(--color-border)]">
             <h3 className="text-lg font-semibold mb-2">Create profile</h3>

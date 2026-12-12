@@ -70,7 +70,20 @@ async function runFirstConnect(args: RunFirstConnectArgs): Promise<void> {
   }
 }
 
-export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildren>) {
+interface GatewayConnectionProviderProps extends PropsWithChildren {
+  /**
+   * Whether the first `connected` event routes this window (`/` for a returning user,
+   * `/onboarding/welcome` for a fresh install). Only the main window does; the Quick Query and
+   * HITL popups pass `false`: the 2026-12-12 Windows smoke pass found the routing replacing their
+   * `/quick` and `/hitl-popup` with `/`, so both popups showed the whole app.
+   */
+  readonly routeOnFirstConnect?: boolean;
+}
+
+export function GatewayConnectionProvider({
+  children,
+  routeOnFirstConnect = true,
+}: Readonly<GatewayConnectionProviderProps>) {
   const navigate = useNavigate();
   const setConnectionState = useNimbusStore((s) => s.setConnectionState);
   const firstConnectHandled = useRef(false);
@@ -86,7 +99,7 @@ export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildr
       stopState = await client.onConnectionState((state: ConnectionState) => {
         if (cancelled) return;
         setConnectionState(state);
-        if (state === "connected") {
+        if (state === "connected" && routeOnFirstConnect) {
           void runFirstConnect({ client, navigate, firstConnectHandled, isCancelled });
         }
       });
@@ -106,7 +119,7 @@ export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildr
       stopState?.();
       stopNotif?.();
     };
-  }, [navigate, setConnectionState]);
+  }, [navigate, setConnectionState, routeOnFirstConnect]);
 
   return <>{children}</>;
 }

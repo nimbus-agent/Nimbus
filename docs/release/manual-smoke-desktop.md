@@ -148,7 +148,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 1.6 IPC method allowlist
 
-- [ ] DevTools console: `window.__nimbus.call("admin.reset")` (or any unlisted method) → `MethodNotAllowedError`; no Rust panic.
+- [ ] DevTools console: `window.__TAURI_INTERNALS__.invoke("rpc_call", { method: "admin.reset", params: {} })` (or any unlisted method) → rejected with `ERR_METHOD_NOT_ALLOWED`; no Rust panic. (The renderer has no `window.__nimbus`; the 2026-12-12 Windows pass found the old line unrunnable.)
 
 ### 1.7 macOS window chrome
 
@@ -180,9 +180,9 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 2.3 HITL popup
 
-- [ ] `nimbus ask "create a file called test.md"` (or any consent-gated action) → popup opens within 1 s.
+- [ ] A consent-gated action whose approval reaches the app → popup opens within 1 s. Record the trigger used. `nimbus ask "create a file called test.md"` raises none (`ask` has no file tool: the 2026-12-12 Windows pass), and a CLI command that is gated answers its own prompt in the terminal. To check the popup's page alone, quit the app and start it with `NIMBUS_BENCH=1` and `--bench-hitl-popup`: the shell opens the popup over one synthetic request that never reaches the gateway.
 - [ ] Popup window is frameless, 480×360, always-on-top, **not** in the taskbar.
-- [ ] Popup shows prompt + structured preview + Approve / Reject — its page, never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/hitl-popup`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
+- [ ] Popup shows prompt + structured preview + Approve / Reject — its page alone, never a blank window and never the whole app. Until Phase 9 slice 5c-2 the window, opened at `index.html#/hitl-popup`, matched no route; until the 2026-12-12 fixes the first connect routed it (and Quick Query) to the dashboard, sidebar and all.
 - [ ] Approve → Gateway proceeds; audit row appears in Dashboard feed within 10 s; popup closes.
 - [ ] Trigger two consent requests rapidly → popup shows "+1 more pending"; after the first approve, the second becomes head.
 - [ ] Reject → action aborts; audit row shows `rejected`.
@@ -195,12 +195,12 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 3.1 Profiles panel
 
-- [ ] Lists all profiles; active profile is highlighted.
+- [ ] Lists all profiles, the **default** (`nimbus.toml`) first; active profile is highlighted. From a named profile, **Switch** on the default row goes back to it (no Delete there).
 - [ ] Create a new profile → appears in list immediately.
-- [ ] Switch to new profile → UI reflects the switch; sidebar shows new active profile.
+- [ ] Switch to new profile → UI reflects the switch; the page header's profile pill names the new active profile.
 - [ ] **The switch is applied by the app (Phase 9 slice 5b).** With the app running its own gateway and no approval pending, switching shows "Restarting the gateway with profile …", the gateway stops and starts again (tray and Settings → Gateway show it), and the notice changes to say the profile is in use. Every open window (main, Quick Query) gets the notice once; none reloads.
 - [ ] **Never over a pending approval.** Leave an approval open (for example `nimbus extension install <dir>` without answering), then switch: the notice says the gateway restarts once the pending approvals are answered, and nothing restarts. Answer the approval: the restart follows.
-- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) shows the same notices in the app.
+- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) tells the running gateway, so the app shows the same notices and restarts its own gateway; the CLI says it told the gateway.
 - [ ] Typed-name confirmation required before deleting.
 - [ ] Delete profile → removed from list; active profile unchanged if different.
 
@@ -233,8 +233,8 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Loads summary (counts by outcome and by service).
 - [ ] **Verify chain** runs and reports success on an unmodified audit log.
-- [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
-- [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
+- [ ] **Export CSV** opens a save dialog; resulting file has the 7-column header `id,timestamp,service,actor,action,outcome,rowHash`.
+- [ ] **Export JSON** produces valid JSON: each row has `id`, `tsIso`, `service`, `actor`, `action`, `outcome` and `rowHash` (no `prevHash`; **Verify** checks the chain).
 
 ### 3.5b Installing from the release (Phase 9 slice 4b-1)
 
@@ -343,7 +343,7 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 ## 4. CLI and bench (Phase 9 slices 5c-1, 5c-2)
 
 - [ ] `nimbus desktop` in a new terminal opens the installed app; run again while it is open, it brings the running one forward (no second instance). With no app installed (for example a headless-only machine), it exits 1 with `No Nimbus desktop app is installed. Download it from https://github.com/nimbus-agent/Nimbus/releases (the nimbus-desktop-* assets).` and installs nothing. Through the AppImage's `~/.local/bin/nimbus` wrapper (§1.5f) it opens that AppImage.
-- [ ] On one machine per OS, with no Nimbus app running (**Quit Nimbus** first), set `NIMBUS_BENCH_DESKTOP_APP` to the installed app's executable (Windows `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe`, macOS `/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop`, Linux `/usr/bin/nimbus-desktop`) and run `nimbus bench --surface S3 --runs 1` and `nimbus bench --surface S5 --runs 1`: each reports five samples (no `skipped`; without `--runs 1` the default five runs give 25). Record the numbers inline; they gate nothing (both surfaces are `trend`).
+- [ ] On one machine per OS, with no Nimbus app running (**Quit Nimbus** first), set `NIMBUS_BENCH_DESKTOP_APP` to the installed app's executable (Windows `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe`, macOS `/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop`, Linux `/usr/bin/nimbus-desktop`) and, from the root of a Nimbus source checkout (`bun install` done), run `bun packages/cli/src/index.ts bench --surface S3 --runs 1` and `bun packages/cli/src/index.ts bench --surface S5 --runs 1`: each reports five samples (no `skipped`; without `--runs 1` the default five runs give 25). Record the numbers inline; they gate nothing (both surfaces are `trend`). The released `nimbus bench` carries no bench runner and says so (exit 1). After S3, check for a gateway the bench left running (`nimbus status`) and stop it before the next row; the 2026-12-12 Windows pass found one.
 
 ---
 

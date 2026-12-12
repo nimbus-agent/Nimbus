@@ -101,14 +101,6 @@ describe("PullDialog — opening", () => {
 });
 
 describe("PullDialog — provider selection", () => {
-  it("keeps Ollama as the provider when neither runtime reports itself available", async () => {
-    llmPullModelMock.mockResolvedValueOnce({ pullId: "pull_1" });
-    await openWith({ ollama: false, llamacpp: false });
-    expect(screen.queryByRole("radio")).toBeNull();
-    await startPull("gemma:2b");
-    expect(llmPullModelMock).toHaveBeenCalledWith("ollama", "gemma:2b");
-  });
-
   it("offers both providers when the status probe fails", async () => {
     llmGetStatusMock.mockRejectedValueOnce(new Error("router offline"));
     render(<PullDialog open onClose={() => {}} />);

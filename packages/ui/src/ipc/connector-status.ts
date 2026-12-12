@@ -41,6 +41,14 @@ export function toConnectorStatus(entry: unknown): ConnectorStatus | null {
     name: rec["serviceId"],
     health: toConnectorHealth(rec["healthState"]),
   };
+  // `SyncStatus.lastSyncAt` is epoch ms or null; the tile formats an ISO string.
+  const lastSyncAt = rec["lastSyncAt"];
+  if (typeof lastSyncAt === "number") {
+    // A finite number outside the Date range (e.g. 1e20) is an Invalid Date, whose toISOString
+    // throws and would fail the whole list: drop that one field instead.
+    const at = new Date(lastSyncAt);
+    if (!Number.isNaN(at.getTime())) status.lastSyncAt = at.toISOString();
+  }
   if (typeof rec["lastError"] === "string") status.lastError = rec["lastError"];
   if (typeof rec["itemCount"] === "number") status.itemCount = rec["itemCount"];
   if (typeof rec["intervalMs"] === "number") status.intervalMs = rec["intervalMs"];
