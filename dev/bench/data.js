@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797057631778,
+  "lastUpdate": 1797058847124,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "fd292567daf9089b307b8cb87261d67d19262b71",
-          "message": "feat(glossary): role packs and your config choose which sources glossary terms come from (#1776)\n\nRole packs Project 2, PR 2 of 3, part b. The glossary now follows the\nsource mapping that #1774 built for decisions. A pack's `[sources] map`,\nor your own `map` / `exclude`, changes which terms the glossary mines\nand shows. The change is live and nothing is deleted. A term mined from\na local-only source is embedded on this machine only.\n\n## What changes for a user\n\n- **Catch-up.** A newly mapped source's already-indexed items are mined\nfor terms. A source that comes back after being removed is caught up\nonly for the window it was off. Built-in sources are not re-scanned on\nupgrade. `--rebuild` clears the glossary catch-up cursors.\n- **Hiding, nothing rewritten.**\n- A mined term whose only occurrences are in excluded sources is hidden\nfrom:\n- `nimbus glossary`: list, term lookup, synonym lookup, near-miss\nsuggestions and counts;\n    - the `wow` tour;\n    - fleet `terms` sweeps.\n- Its row keeps its status, statistics and definition, and it comes back\nwith no model call when the source is mapped again. Stored statistics\nare computed over every source ever mapped, so removing a mapping never\ndemotes a term.\n  - Manual and agent-accepted terms are never hidden.\n- A gap note says how many terms are hidden and points to `nimbus config\nexplain sources`. It replaces a false \"min_doc_freq\" diagnosis that\nwould otherwise have appeared.\n- **Displayed statistics.** `docFreq`, `serviceSpread` and top sources\nare recomputed over the current mapping for the terms shown.\n- **Queues.** Terms whose only sources are excluded are not sent to the\nmodel. The queues page past them instead of starving the visible terms.\nConsolidation snippets come only from mapped sources.\n- **Search copies.** A hidden term is unprojected on the next glossary\npass. `nimbus glossary` hides it immediately; `nimbus ask` can still\nretrieve it until that pass. It is re-projected the same way, with no\nmodel call.\n- **Local-only embedding (spec § 7.1).** A term is projected as\n`nimbus:glossary_term_local` (local MiniLM only) instead of\n`nimbus:glossary_term` if either of these holds:\n- any contributing source is not remote-eligible (remote-eligible means\na built-in type or in `PROSE_HEAVY_TYPES`);\n  - its definition was written from a local-only source.\n\nThe second rule holds even after that source item is deleted. A routing\nflip deletes and re-inserts the item, so old remote vectors are dropped.\n- **`pack.install` prompt.** It names the added sources whose glossary\nterms stay local.\n\n## Schema V75 (additive)\n\n`glossary_term.definition_local INTEGER NOT NULL DEFAULT 0 CHECK (0,1)`.\nIt records that a definition was written from a local-only source, and\nonly a definition rewrite clears it. Existing rows default to 0: before\nthis PR every definition came from built-in, remote-eligible sources.\n\n## Default users\n\nWith no `[sources]` config, every known source is mapped. A fast path\nthen skips every per-term check: the list, the counts and the queues\nissue the same queries as before. The projection sweep costs one query\nper gateway boot.\n\n## Rulings and stated bounds\n\n- **Overrides of the plan:**\n- **V75 was added (the plan said \"no migration\").** Routing only by a\nterm's current sources would let a definition written from a\nsince-deleted local-only item return to remote embedding. That\ncontradicts the goal of spec § 7.1.\n- **Queue selection.** The model queues page through all terms instead\nof over-fetching a fixed window, which starved them under a large\nexclusion.\n- **The visibility fingerprint is kept in memory.** The cost is one\nsweep per boot.\n- **Not filtered:**\n- The pending and vetoed counts are whole-table, so the brief's pending\ncount can include terms waiting on an excluded source.\n- List-mode score and first/last-seen still come from stored statistics,\nwhich cover every known source.\n- The search copy's metadata keeps the stored top sources. It is not\nembedded.\n- **The hidden-terms gap uses the existing `missing_connector`\ncategory.** The SDK's category list is closed, and the category is not\nrendered.\n- **Shared catch-up module.** It moved from\n`decisions/decision-catchup.ts` to `sources/source-catchup.ts`, so both\npasses share it.\n\n## Verification\n\n- `bun test packages/gateway/src`: 21,053 pass, 0 fail. `bun test\npackages/cli`: 4,720 pass.\n- `preflight:fast`: PASSED. `typecheck:tests`: 0 new.\n- `bun test scripts` was run once, before the final fix round. Its only\nfailures were the 5 PowerShell installer tests, which could not find\n`pwsh` on the local Bash PATH; that is unrelated to this branch, and CI\nLinux is authoritative.\n- Coverage could not be measured locally (`bunfig` `coverage = false`).\nThe CI Linux leg is authoritative.\n- Every task had its own review. The whole branch had a final review and\nan independent review with the Google Antigravity CLI. Its findings were\nfixed: snippet sources, the prompt wording, docs, and avoiding duplicate\nFTS work.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Glossary source mappings now control which mined terms appear in\nlists, lookups, suggestions, counts, tours, and fleet term sweeps.\nHidden terms are retained and can reappear when mappings change; manual\nand agent-accepted terms remain visible.\n* Newly mapped sources are scanned during catch-up, and glossary\nrebuilds clear catch-up progress.\n* Glossary search content from sources that aren’t eligible for remote\nprocessing is indexed locally. Glossary counts now report hidden terms\nseparately.\n* **Documentation**\n* Updated the CLI, schema, and architecture references to describe\nglossary mappings, visibility, catch-up, and local indexing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-25T19:00:59Z",
-          "tree_id": "7dcdc05eaff3687b75b0dab5a3873a4cc156dea2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/fd292567daf9089b307b8cb87261d67d19262b71"
-        },
-        "date": 1792955516771,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 282.7882031000001,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 284.42062955000256,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 272.1501328500002,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "2c487064b52e72069ecf232abbb7482f0ad368b8",
+          "message": "fix(desktop): the tray tooltip says why the icon is red or amber (a stopped gateway, or which connectors need attention) (#2409)\n\nFound in the v12.7.1 Windows re-check, owner-approved. A red tray icon\nhas two causes: the supervisor's `Failed` phase (a stopped gateway) and\na renderer-reported connector in `error`/`unauthenticated`. On the\nowner's machine three Google connectors are unauthenticated, so the icon\nis red for good, and a gateway that then stops changes nothing on it.\nThe tooltip said only `Nimbus` / `Nimbus (N pending)`.\n\n## Change\n- `window_life.rs`: new pure `tooltip(phase, TrayCounts)`. `Failed` →\n`Nimbus — gateway stopped`; it names nothing else, since the renderer's\ncounts are stale once the gateway stops. Otherwise it joins `N\nconnector(s) need(s) attention`, `N connector(s) degraded` and `N\napproval(s) pending` with ` · `, or shows plain `Nimbus`.\n- `tray.rs`: `TrayStateChange` flattens `TrayCounts` (`badge`, plus the\nnew `red` and `amber`; all `serde(default)`, so an older payload still\nparses). The counts sit under the same lock as the phase and renderer\nicon, and `apply_icon` sets icon and tooltip together. It runs on every\nrenderer event and on every phase change, so leaving or entering\n`Failed` updates the tooltip too.\n- Renderer: the tray slice counts red and amber connectors in\n`recomputeAggregate`. `RootLayout` emits `{ icon, badge, red, amber }`.\n- Docs:\n- The user guide's tray table promised a **grey** icon for a stopped\ngateway, which never existed; it now matches the icons and describes the\ntooltip.\n  - New smoke row in `manual-smoke-desktop.md` §2.2.\n  - CHANGELOG entry.\n- `test/store/tray.extended.test.ts` typed its store as\n`ReturnType<typeof create<TraySlice>>` (the curried creator, not the\nstore), which caused 13 baselined typecheck errors. The type is fixed\nand its entry removed from `typecheck-tests-baseline.json`; hand-edited,\nbecause the update script refuses on win32, and `typecheck:tests`\nreports 0 new.\n\n## Verification\n- `cargo fmt --check`, `cargo clippy --all-targets --all-features -D\nwarnings`, `cargo test --all-features`: 417 passed, including 4 new\n`tooltip`/`TrayCounts` tests.\n- `bunx vitest run test/layouts test/store test/components/chrome\ntest/components/dashboard test/pages/Dashboard.test.tsx`: all pass,\nincluding the emitted payload and the counts.\n- `bun run preflight:fast` passed; `bun run typecheck:tests` ok.\n\nThe status docs move in the Phase 9 close-out PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-12T06:54:40Z",
+          "tree_id": "835c5b62d905bad0fbeb95295ae93793ee7b34f7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/2c487064b52e72069ecf232abbb7482f0ad368b8"
+        },
+        "date": 1797058841920,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 182.1249336500001,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 177.33305345000298,
             "unit": "ms"
           }
         ]
