@@ -134,7 +134,7 @@ async function runDataImportCli(args: string[]): Promise<void> {
       console.log(`[ok] restored ${String(result.credentialsRestored)} credentials`);
       if (result.indexRestorePending === true) {
         console.log(
-          "[ok] the backup's index replaces the current one when the gateway next starts: run `nimbus stop`, then `nimbus start` (in the desktop app: Quit Nimbus from the tray, then open it). The current index is kept under backups/.",
+          "[ok] the backup's index replaces the current one when the gateway next starts: run `nimbus stop`, then `nimbus start` (or Quit Nimbus from the tray and open it again). The current index is kept under backups/.",
         );
       }
       if (result.oauthEntriesFlagged > 0) {

@@ -31,6 +31,10 @@ export interface ImportPick {
 export interface DataImportResult {
   readonly credentialsRestored: number;
   readonly oauthEntriesFlagged: number;
+  /** The backup's index is staged and replaces the current one when the gateway next starts. */
+  readonly indexRestorePending?: boolean;
+  /** Set by the shell with `indexRestorePending`: it restarted its own gateway, or the owner must. */
+  readonly gatewayRestart?: "restarting" | "manual";
 }
 
 export interface DataDeletePreflight {

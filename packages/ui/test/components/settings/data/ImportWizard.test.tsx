@@ -85,6 +85,45 @@ describe("ImportWizard — happy path + reload", () => {
   });
 });
 
+// v12.7.3 smoke pass: a backup now carries the index, which the gateway swaps in at its next start.
+describe("ImportWizard — the backup's index", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetStore();
+    vi.stubGlobal("location", { ...globalThis.location, reload: vi.fn() });
+  });
+
+  async function importWith(result: Record<string, unknown>) {
+    dataImportMock.mockResolvedValue({ credentialsRestored: 1, oauthEntriesFlagged: 0, ...result });
+    pickImportBundleMock.mockResolvedValue({ token: "t".repeat(64), name: "nimbus.tar.gz" });
+    const user = userEvent.setup();
+    render(<ImportWizard onClose={() => {}} />);
+    await user.click(screen.getByRole("button", { name: /Choose file/ }));
+    await user.type(await screen.findByPlaceholderText(/Passphrase/), "demo-passphrase");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.type(await screen.findByPlaceholderText("replace my data"), "replace my data");
+    await user.click(screen.getByRole("button", { name: /Replace my data/ }));
+    await screen.findByText(/Restore complete/i);
+  }
+
+  it("says the gateway is restarting when the shell restarted it", async () => {
+    await importWith({ indexRestorePending: true, gatewayRestart: "restarting" });
+    expect(
+      screen.getByText(/gateway is restarting to load the backup's index/),
+    ).toBeInTheDocument();
+  });
+
+  it("tells the owner to restart when the shell could not", async () => {
+    await importWith({ indexRestorePending: true, gatewayRestart: "manual" });
+    expect(screen.getByText(/Quit Nimbus from the tray and open it again/)).toBeInTheDocument();
+  });
+
+  it("says nothing about the index for a backup without one", async () => {
+    await importWith({});
+    expect(screen.queryByText(/backup's index/)).toBeNull();
+  });
+});
+
 describe("ImportWizard — error paths", () => {
   beforeEach(() => {
     vi.clearAllMocks();
