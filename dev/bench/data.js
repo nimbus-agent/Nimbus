@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797084222819,
+  "lastUpdate": 1797088564670,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "bcff92fcc7981c7fa9384acab8ce3a705b2b84d3",
-          "message": "docs(roadmap): bring S3 up to date and record the Phase 9.5 projects (#1788)\n\nDocs only. This brings the roadmap's S3 status up to date and records\nowner decisions that until now were not written down anywhere in the\nrepo.\n\n## What changes in `docs/roadmap.md`\n\n- **New `### S3 — Open Surface` section under Active.** It has a status\ntable for the four parts (capture sink, extension runtime, role packs,\nmarketplace registry) and states S3's exit condition: the owner ruled on\n2026-10-18 that S3 closes when all seven Phase 9.5 projects have\nshipped. The pre-S3 close-out stays below it as a finished record. Its\nstale \"Active slot\" paragraph, which still said publishing was next, now\npoints to the new section.\n- **S3 row in the Spine table:**\n- Role packs (I47, 5 of 5, 2026-10-22 → 2026-10-26) are now recorded.\nUntil this PR they did not appear anywhere in the roadmap.\n- The undefined phrase \"extension maturity\" is replaced by the\nseven-project exit condition.\n- **Phase 9.5 gains a \"Projects and scope decisions\" block:**\n  - the seven projects and the status of each;\n  - the Readwise pilot, which sits outside the seven;\n- the rows only the owner can complete (hosting, pricing and KYC, the\ngrant program, the acceptance counts);\n- the 2026-10-19 registry architecture decision: a static registry with\na git pull-request write path and no hosted service, so star ratings and\nreviews are deferred;\n- the 2026-10-19 direction to unbundle the first-party connectors, with\nthe known blockers.\n- **Rows that had fallen behind:**\n- The hosted-registry row is marked partly superseded: there will be no\nsigned-POST endpoint.\n  - The ratings row is marked deferred.\n- The publishing row now notes that equal-sequence refusal shipped with\ntrust layer PR 1 (`ERR_REGISTRY_EQUIVOCATION`).\n- Both trust-layer rows now reflect PR 2a: statements are stored and the\nfeed is fetched on a timer, but nothing is enforced yet and no feed is\nbaked.\n- **Banner, contents, build-slot and status lines:**\n  - The \"Last updated\" banner gets a 2026-10-26 entry.\n- The Contents entry and the \"Current build slot\" line now name S3 as\nactive.\n- The Phase 6 status line and the S2 record's \"Not in this slot\" note no\nlonger say S3 is next.\n\n## Not changed\n\n- `CLAUDE.md` / `GEMINI.md`: both still say \"with the trust layer next\".\nThat is slightly stale now that the trust layer is under way, but no\nroadmap row was reprioritised, so I left them alone.\n- § Rejected Directions: the hosted registry service was rejected on\n2026-10-19, but the reopening condition was never recorded, so I didn't\nadd an entry.\n\n## Verification\n\n`bun run preflight:fast` passes, including `audit:status-drift` and the\ndoc-reference checks. I checked that each new in-page anchor\n(`#s3--open-surface`, `#pre-s3-close-out`,\n`#phase-95--marketplace-registry`) matches a heading in the file.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-26T14:17:56+02:00",
-          "tree_id": "76443996eabe4fe9f7adca9876ca30ad9814aeee",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/bcff92fcc7981c7fa9384acab8ce3a705b2b84d3"
-        },
-        "date": 1793018160958,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.3482035999994,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 281.0066445000051,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 218.37645165000396,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f36366de78a7fe8901b12ebb4b0956506486c5f2",
+          "message": "fix(desktop): the backup wizard's Save starts the export (the capability lacked fs:allow-exists) (#2419)\n\nFound by the owner on their first desktop export (v12.7.3 Windows smoke\npass): pressing **Save** in the backup wizard's save dialog did nothing.\nNo file was written, and the gateway never received `data.export`.\n\n## Cause\n\nAfter the save dialog, `ExportWizard` calls the fs plugin's\n`exists(picked)` to offer an overwrite. The capability\n(`src-tauri/capabilities/default.json`) never granted `fs:allow-exists`,\nso the call was refused. `onPickDestination` didn't catch the rejection,\nso the click ended silently. Every component test mocks\n`@tauri-apps/plugin-fs`, so none could see a missing permission.\n\n## Fix\n\n- **The capability grants `fs:allow-exists`.** It reaches only the file\nthe save dialog returned: the dialog plugin adds that one path to the fs\nscope, which is how the audit export's `writeTextFile` already works\n(§3.5 passed on Windows). No fs scope is configured, so no other path is\nreachable.\n- **A failure picking or checking the file now shows the wizard's error\nstep** (\"Could not use the chosen file: …\") instead of nothing.\n- **A new guard test,\n`packages/ui/test/capabilities-cover-plugin-imports.test.ts`,** reads\nevery `import { … } from \"@tauri-apps/plugin-*\"` in `packages/ui/src`\nand the real capability file. It fails on any imported plugin function\nwithout its `<plugin>:allow-<kebab-name>` permission. I checked that it\nfails without this fix, naming `fs:allow-exists\n(src/components/settings/data/ExportWizard.tsx)`.\n\nWorkaround until a release carries this: `nimbus data export --output\n<file> --passphrase <pw>`.\n\n## Docs\n\n- Updated:\n  - `CHANGELOG.md`: a new entry.\n  - `roadmap.md`: Last updated.\n- `manual-smoke-desktop.md` §3.7: a row checking that Save starts the\nexport.\n- No change needed: `architecture.md` and `cli-reference.md` (no design\nor CLI change), and `CLAUDE.md`, `GEMINI.md`, `docs/README.md` and\n`SECURITY-INVARIANTS.md` (the I8 CSP is unchanged; the new permission is\nlimited to the file the dialog returned).\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `bun run typecheck:tests` passes.\n- UI vitest: the guard test and the data component tests pass (87).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Fixed an issue where saving a backup from the desktop wizard could\nfail. Errors are now displayed, while cancelling the save dialog remains\nerror-free.\n* **Documentation**\n* Updated the export smoke-test checklist and release notes with the\nsave behavior and affected older versions.\n* **Tests**\n* Added a check to catch missing permissions needed for desktop plugin\nfeatures.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-12T15:08:23Z",
+          "tree_id": "acb48833aca566a0892fea49b0d8941118828720",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f36366de78a7fe8901b12ebb4b0956506486c5f2"
+        },
+        "date": 1797088557964,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 206.48758055000036,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.91117790000354,
             "unit": "ms"
           }
         ]
