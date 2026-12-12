@@ -134,6 +134,12 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
               <li>
                 Deletes <strong>{preflight.vaultKeyCount}</strong> vault keys
               </li>
+              {(preflight.blameLineCount ?? 0) > 0 && (
+                <li data-testid="preflight-blame-lines">
+                  Deletes <strong>{preflight.blameLineCount}</strong> blame lines (rebuilt on the
+                  next sync)
+                </li>
+              )}
             </ul>
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setStep("pick")}>
@@ -193,7 +199,10 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
             <p className="text-sm">
               {result.deleted ? (
                 <>
-                  Deleted {result.preflight.itemsToDelete} items from <code>{service}</code>.
+                  Deleted {result.preflight.itemsToDelete} items
+                  {(result.preflight.blameLinesToDelete ?? 0) > 0 &&
+                    ` and ${String(result.preflight.blameLinesToDelete)} blame lines`}{" "}
+                  from <code>{service}</code>.
                 </>
               ) : (
                 <>Nothing was deleted (server returned `deleted: false`).</>

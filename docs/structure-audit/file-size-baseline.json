@@ -480,7 +480,7 @@
     "packages/ui/src-tauri/src/gateway_bridge.rs": 1112,
     "packages/ui/src/components/hitl/ConnectorWritePreview.tsx": 588,
     "packages/ui/src/components/hitl/StructuredPreview.tsx": 807,
-    "packages/ui/src/ipc/types.ts": 805,
+    "packages/ui/src/ipc/types.ts": 768,
     "packages/ui/src/pages/Watchers.tsx": 518,
     "packages/ui/test/components/hitl/ConnectorWritePreview.test.tsx": 641,
     "packages/ui/test/components/hitl/HitlPopupPage.test.tsx": 612,
