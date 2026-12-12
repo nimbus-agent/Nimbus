@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from "react";
-import { createIpcClient } from "../ipc/client";
+import { refreshProfileList } from "../lib/profile-list";
 import { useNimbusStore } from "../store";
 import { useIpcSubscription } from "./useIpcSubscription";
 
@@ -10,14 +10,10 @@ import { useIpcSubscription } from "./useIpcSubscription";
  */
 export function useActiveProfileSync(): void {
   const connectionState = useNimbusStore((s) => s.connectionState);
-  const setProfileList = useNimbusStore((s) => s.setProfileList);
 
   const refresh = useCallback(() => {
-    createIpcClient()
-      .profileList()
-      .then(setProfileList)
-      .catch(() => undefined);
-  }, [setProfileList]);
+    refreshProfileList().catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (connectionState === "connected") refresh();

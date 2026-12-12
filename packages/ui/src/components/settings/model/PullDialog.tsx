@@ -42,21 +42,33 @@ export function PullDialog({ open, onClose }: Props) {
   const [provider, setProvider] = useState<"ollama" | "llamacpp">("ollama");
   const [modelName, setModelName] = useState("");
   const [available, setAvailable] = useState<Record<string, boolean>>({});
+  // Whether this opening's status probe has answered: an empty `available` before then means
+  // "not known yet", never "no runtime".
+  const [statusKnown, setStatusKnown] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    // A reply to an earlier opening (closed before it answered) must not decide this one.
+    let current = true;
+    setStatusKnown(false);
     void (async () => {
+      let next: Record<string, boolean>;
       try {
-        const { available: a } = await createIpcClient().llmGetStatus();
-        setAvailable(a);
-        if (a.ollama === false && a.llamacpp === true) setProvider("llamacpp");
+        next = (await createIpcClient().llmGetStatus()).available;
       } catch {
-        setAvailable({ ollama: true, llamacpp: true });
+        next = { ollama: true, llamacpp: true };
       }
+      if (!current) return;
+      setAvailable(next);
+      if (next.ollama === false && next.llamacpp === true) setProvider("llamacpp");
+      setStatusKnown(true);
     })();
+    return () => {
+      current = false;
+    };
   }, [open]);
 
   const onNotification = useCallback(
@@ -132,7 +144,7 @@ export function PullDialog({ open, onClose }: Props) {
     await createIpcClient().llmCancelPull(activePullId);
   }, [activePullId]);
 
-  const noRuntime = available.ollama !== true && available.llamacpp !== true;
+  const noRuntime = statusKnown && available.ollama !== true && available.llamacpp !== true;
 
   if (!open) return null;
 

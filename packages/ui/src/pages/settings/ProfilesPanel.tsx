@@ -4,7 +4,8 @@ import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
 import { useConfirm } from "../../hooks/useConfirm";
 import { createIpcClient } from "../../ipc/client";
-import type { ProfileListResult, ProfileSummary } from "../../ipc/types";
+import type { ProfileSummary } from "../../ipc/types";
+import { refreshProfileList } from "../../lib/profile-list";
 import { switchNoticeText } from "../../lib/profile-switch";
 import { useNimbusStore } from "../../store";
 
@@ -16,7 +17,8 @@ export function ProfilesPanel() {
   const active = useNimbusStore((s) => s.active);
   const actionInFlight = useNimbusStore((s) => s.actionInFlight);
   const connectionState = useNimbusStore((s) => s.connectionState);
-  const setProfileList = useNimbusStore((s) => s.setProfileList);
+  // `active: null` means the default profile only once a list has loaded; before that it is unknown.
+  const listLoaded = useNimbusStore((s) => s.lastFetchAt !== null);
   const setProfileActionInFlight = useNimbusStore((s) => s.setProfileActionInFlight);
   const [fetchError, setFetchError] = useState<string | null>(null);
   // The last switch's outcome lives in the store: RootLayout records the shell's
@@ -33,13 +35,12 @@ export function ProfilesPanel() {
 
   const refresh = useCallback(async () => {
     try {
-      const res: ProfileListResult = await createIpcClient().profileList();
-      setProfileList(res);
+      await refreshProfileList();
       setFetchError(null);
     } catch (e) {
       setFetchError((e as Error).message);
     }
-  }, [setProfileList]);
+  }, []);
 
   useEffect(() => {
     refresh().catch(() => undefined);
@@ -68,7 +69,7 @@ export function ProfilesPanel() {
 
   const onSwitch = useCallback(
     async (name: string) => {
-      if (name === (active ?? DEFAULT_PROFILE)) return;
+      if (!listLoaded || name === (active ?? DEFAULT_PROFILE)) return;
       setProfileActionInFlight(true);
       setSwitchNotice(null);
       setSwitchError(null);
@@ -92,7 +93,7 @@ export function ProfilesPanel() {
         setProfileActionInFlight(false);
       }
     },
-    [active, refresh, setProfileActionInFlight, setSwitchNotice],
+    [active, listLoaded, refresh, setProfileActionInFlight, setSwitchNotice],
   );
 
   const onDelete = useCallback(
@@ -151,7 +152,7 @@ export function ProfilesPanel() {
           <div className="flex items-center gap-2">
             <span className="font-medium">{DEFAULT_PROFILE}</span>
             <span className="text-xs text-[var(--color-fg-muted)]">nimbus.toml</span>
-            {active === null && (
+            {listLoaded && active === null && (
               <span className="text-xs rounded-full px-2 py-0.5 bg-[var(--color-accent-bg)] text-[var(--color-accent)]">
                 active
               </span>
@@ -162,7 +163,7 @@ export function ProfilesPanel() {
               type="button"
               aria-label={`Switch to ${DEFAULT_PROFILE}`}
               onClick={() => onSwitch(DEFAULT_PROFILE)}
-              disabled={writeDisabled || active === null}
+              disabled={writeDisabled || !listLoaded || active === null}
               className="px-2 py-1 text-sm rounded border border-[var(--color-border)] disabled:opacity-50"
             >
               Switch

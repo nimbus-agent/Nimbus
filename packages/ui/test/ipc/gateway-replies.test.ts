@@ -81,6 +81,13 @@ describe("connector.listStatus — SyncStatus rows (sync/types.ts)", () => {
       { serviceId: "slack", healthState: "healthy", lastSyncAt: null },
       { serviceId: "jira", healthState: "healthy", lastSyncAt: "yesterday" },
     ]);
+    const [huge, inf] = toConnectorStatuses([
+      { serviceId: "x", healthState: "healthy", lastSyncAt: 1e20 },
+      { serviceId: "y", healthState: "healthy", lastSyncAt: Number.POSITIVE_INFINITY },
+    ]);
+    expect(huge?.name).toBe("x");
+    expect(huge).not.toHaveProperty("lastSyncAt");
+    expect(inf).not.toHaveProperty("lastSyncAt");
     expect(synced?.lastSyncAt).toBe("2026-12-12T09:00:00.000Z");
     expect(never).not.toHaveProperty("lastSyncAt");
     expect(junk).not.toHaveProperty("lastSyncAt");

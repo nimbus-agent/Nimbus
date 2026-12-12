@@ -107,6 +107,16 @@ describe("ProfilesPanel", () => {
     expect(screen.getByRole("button", { name: "Switch to default" })).toBeDisabled();
   });
 
+  // CodeRabbit on #2412: before the list loads, `active: null` is unknown, not "default".
+  it("does not mark the default row active, or offer its switch, before the list loads", async () => {
+    profileListMock.mockRejectedValue(new Error("ERR_GATEWAY_OFFLINE"));
+    renderPanel();
+    await screen.findByText(/Failed to load profiles/);
+    expect(screen.getByRole("button", { name: "Switch to default" })).toBeDisabled();
+    const row = screen.getAllByTestId("profile-row")[0];
+    expect(row?.textContent).not.toContain("active");
+  });
+
   it("a switch with no word from the shell yet says the profile is set", async () => {
     profileListMock
       .mockResolvedValueOnce({
