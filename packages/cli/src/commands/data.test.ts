@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { clearFixture, FAKE_SOCKET_PATH, setFixture } from "../../test/helpers/cli-mocks.ts";
 import { captureOutput } from "../../test/helpers/cli-output.ts";
@@ -83,6 +83,24 @@ describe("runData export", () => {
       params: { output: EXPORT_OUT, passphrase: "pw", includeIndex: true },
     });
     expect(out.stdout).toContain(`[ok] wrote bundle to ${EXPORT_OUT}`);
+  });
+
+  // v12.7.3 smoke pass: `%USERPROFILE%\Documents\…` from PowerShell is a relative path, and the
+  // gateway wrote it inside its own working folder. The CLI resolves against ITS folder.
+  it("sends absolute paths for a relative export output and import bundle, and says when the index restore is pending", async () => {
+    const ipc = createMockIpcClient([
+      { outputPath: "x", recoverySeed: "", recoverySeedGenerated: false },
+      { credentialsRestored: 1, oauthEntriesFlagged: 0, indexRestorePending: true },
+    ]);
+    setFixture({
+      gatewayState: { socketPath: FAKE_SOCKET_PATH },
+      ipcClient: { call: ipc.client.call, connect: () => {}, disconnect: () => {} },
+    });
+    await runData(["export", "--output", "rel/out.tar.gz", "--passphrase", "pw", "--yes"]);
+    await runData(["import", "rel/in.tar.gz", "--passphrase", "pw", "--yes"]);
+    expect(ipc.calls[0]?.params).toMatchObject({ output: resolve("rel/out.tar.gz") });
+    expect(ipc.calls[1]?.params).toMatchObject({ bundlePath: resolve("rel/in.tar.gz") });
+    expect(out.stdout).toContain("replaces the current one when the gateway next starts");
   });
 
   it("respects --no-index and reveals the recovery seed when one was generated", async () => {

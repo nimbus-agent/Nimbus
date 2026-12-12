@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { assertDestructiveDeleteAllowed, parseScriptConsentSource } from "../lib/data-helpers.ts";
 import { BATCH_RPC_TIMEOUT_MS } from "../lib/rpc-timeouts.ts";
@@ -57,7 +58,11 @@ async function runDataExportCli(args: string[]): Promise<void> {
       "Usage: nimbus data export --output <path.tar.gz> --passphrase <pw> [--no-index] [--yes]",
     );
   }
-  const output = args[outIdx + 1];
+  // Resolved HERE: the gateway runs in its own folder, so a relative path landed there (the
+  // v12.7.3 smoke pass found `%USERPROFILE%\Documents\…` from PowerShell written inside the app's
+  // working folder). The gateway now refuses a relative path.
+  const rawOutput = args[outIdx + 1];
+  const output = rawOutput === undefined ? undefined : resolve(rawOutput);
   const passphrase = args[passIdx + 1];
   await withClient(
     { yes, ...(scriptConsentSource === undefined ? {} : { scriptConsentSource }) },
@@ -103,7 +108,7 @@ export function printDataExportResult(result: DataExportResultLike): void {
 }
 
 async function runDataImportCli(args: string[]): Promise<void> {
-  const bundlePath = args[0];
+  const bundlePath = args[0] === undefined ? undefined : resolve(args[0]);
   if (bundlePath === undefined) {
     throw new Error(
       "Usage: nimbus data import <path.tar.gz> [--passphrase <pw> | --recovery-seed <mnemonic>] [--yes]",
@@ -124,8 +129,14 @@ async function runDataImportCli(args: string[]): Promise<void> {
       const result = await client.call<{
         credentialsRestored: number;
         oauthEntriesFlagged: number;
+        indexRestorePending?: boolean;
       }>("data.import", { bundlePath, passphrase, recoverySeed });
       console.log(`[ok] restored ${String(result.credentialsRestored)} credentials`);
+      if (result.indexRestorePending === true) {
+        console.log(
+          "[ok] the backup's index replaces the current one when the gateway next starts: run `nimbus stop`, then `nimbus start` (or Quit Nimbus from the tray and open it again). The current index is kept under backups/.",
+        );
+      }
       if (result.oauthEntriesFlagged > 0) {
         console.log(
           `[warn] ${String(result.oauthEntriesFlagged)} OAuth entries may require re-auth on next sync`, // NOSONAR — count only, no credential values

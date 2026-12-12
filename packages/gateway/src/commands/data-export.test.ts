@@ -128,6 +128,7 @@ describe("data export", () => {
       nimbusVersion: "1.2.3",
       schemaVersion: 38,
       kdfParams: { t: 1, m: 1024, p: 1 },
+      dataDir: mkdtempSync(join(tmpdir(), "nimbus-export-data-")),
     });
 
     expect(result.itemsExported).toBe(3);
