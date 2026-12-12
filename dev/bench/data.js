@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797076553686,
+  "lastUpdate": 1797078443155,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "efe8b5ee4fa099345aad8ee8939165e20f137240",
-          "message": "chore: release main (#1775)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.5.0</summary>\n\n##\n[10.5.0](https://github.com/nimbus-agent/Nimbus/compare/v10.4.0...v10.5.0)\n(2026-10-25)\n\n\n### Features\n\n* **decisions:** role packs and your config choose which sources\ndecisions are mined from\n([#1774](https://github.com/nimbus-agent/Nimbus/issues/1774))\n([50391fb](https://github.com/nimbus-agent/Nimbus/commit/50391fb5cb51a1a56ada7b3cac8e05e3a457c687))\n* **desktop:** onboarding asks what you do and installs the matching\nrole pack ([#1782](https://github.com/nimbus-agent/Nimbus/issues/1782))\n([2e0dcd8](https://github.com/nimbus-agent/Nimbus/commit/2e0dcd8517d200b9d241b9243eec057c47dc3c9b))\n* **glossary:** role packs and your config choose which sources glossary\nterms come from\n([#1776](https://github.com/nimbus-agent/Nimbus/issues/1776))\n([fd29256](https://github.com/nimbus-agent/Nimbus/commit/fd292567daf9089b307b8cb87261d67d19262b71))\n* **google-drive:** index Google Docs with their text; the Product pack\n(1.1.0) mines them\n([#1780](https://github.com/nimbus-agent/Nimbus/issues/1780))\n([4fbb00a](https://github.com/nimbus-agent/Nimbus/commit/4fbb00af11fd09ded8a934a6c7ee9aa8abc6ee6b))\n* **mcp-sink:** an MCP agent can propose obsidian.note.append\n([#1779](https://github.com/nimbus-agent/Nimbus/issues/1779))\n([71eb151](https://github.com/nimbus-agent/Nimbus/commit/71eb15107912aceb9506a6c56263616c6706e5f2))\n* **onboarding:** nimbus init asks what you do and works outside a git\nrepository ([#1781](https://github.com/nimbus-agent/Nimbus/issues/1781))\n([0c00274](https://github.com/nimbus-agent/Nimbus/commit/0c00274b53e69025d0ba6b226b702d248c238e03))\n\n\n### Bug Fixes\n\n* **install:** Windows uninstaller runs on PowerShell 5.1, stops its own\ngateway and reports what it could not remove\n([#1778](https://github.com/nimbus-agent/Nimbus/issues/1778))\n([a4c99cf](https://github.com/nimbus-agent/Nimbus/commit/a4c99cfd6e5819e5566b90481fd680780d0a3a84))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-26T07:02:42+02:00",
-          "tree_id": "727917ae97807c4ef2c8ebfe234852103f846442",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/efe8b5ee4fa099345aad8ee8939165e20f137240"
-        },
-        "date": 1792991465025,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 209.02161560000204,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 206.42589869999682,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 191.33894195000067,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "1f4a457527b3c78e72dfd8dad2228836562c7ddf",
+          "message": "fix(desktop): the rest of the Windows smoke pass on v12.7.2 (health pill, app log, tray, telemetry, router, bench, Delete's approval timeout, blame erasure, installer stop) (#2413)\n\nFixes the six defects #2412 left open from the owner's Windows smoke\npass on v12.7.2, plus five more (D15–D19) I found while continuing the\npass: the hotkey, deleting one connector through its approval, the\nheadless installers over the desktop app, and a silent reinstall.\n\nThere are two commits; the squash merges both.\n\n## Fixes (the pass's open six)\n\n- **D2: the health pill said \"unavailable\"** whenever a connector needed\nattention, even with the gateway up. A red or amber pill comes from\nconnector health alone (a stopped gateway has its own banner), so\n`ProfileHealthPill` now says `N connectors need attention` or `N\nconnectors degraded`, using the counts the tray slice already keeps.\n- **D4: the app log stayed empty** through crashes and the supervisor\ngiving up. `record_failure` now logs every failure as a warning\n(`gateway failure N of 3 (…); restarting`), and giving up as an error.\nAn unexpected disconnect logs its own warning. The text comes from a\npure function, `supervisor_helpers::failure_log_line`, which has a unit\ntest.\n- **D5: the tray's Connectors submenu listed all ~120 known\nconnectors**, nearly all `not_configured`. The new `trayConnectorsMenu`\nkeeps only connectors that are configured and enabled, puts those\nneeding attention first, sorts the rest by name, and stops at 15. The\nshell then appends **All connectors…**, which opens\n`/settings/connectors`; `isTrayRoute` already accepts that route, and a\ntest now pins it.\n- **D6: telemetry counters were unrounded** (`451.3612000000003 ms`).\nThe cards now show whole milliseconds, with one decimal under 10 ms. The\npayload sample stays exact, because it is what would be sent.\n- **D7: the Model panel ignored an unreachable Ollama.** The gateway's\n`llm.getRouterStatus` already reports `isAvailable` and the fallback\nroute; the UI type dropped them. `RouterStatus` now strikes through an\nunreachable route and shows \"Not reachable; using <route>\", or says no\nother route is available. `RouterDecision.providerId` is widened to\n`string`, since remote providers have their own ids. The router types\nmoved to `ipc/llm-router-types.ts`, re-exported from `types.ts`, which\nmay not grow.\n- **D14: the S3 bench left its gateway running.** The bench kills the\napp after each sample, so the app never stops the gateway it started.\nFor `--surface S3`, `--surface S5` and `--all`, `nimbus bench` now\nchecks before the run whether a gateway is running, using the same\nrecorded-pid identification as `nimbus stop`. If none was, it stops the\none the app started, through `runStop`. A gateway that was already\nrunning is left alone.\n\n## Fixes (found while continuing the pass)\n\n- **D18: Settings → Data → Delete said `ERR_TIMEOUT`** 30 s after\nsending, while the `data.delete` approval popup was still open. The\nowner then approved it and the gateway ran the delete (the audit shows\n`data.delete approved`). `data.delete` resolves only once the owner\nanswers its approval, like `migration.accept` and `pack.install`, so it\njoins the bridge's `NO_TIMEOUT_METHODS` (6 → 7). The change is pinned in\n`gateway_bridge.rs`, `i07-tauri-allowlist.test.ts` and\n`SECURITY-INVARIANTS.md`; `ALLOWED_METHODS` is unchanged.\n- **D17: the Delete dialog listed every known service.** It now lists\nonly those set up.\n- **D19: deleting `blame` left all its data.** Its sync writes\n`git_blame_line` (commit authors' names and emails), not `item`, so the\npreview said 0 and the delete removed nothing. Those rows carry no\nservice: a repository can be blamed by `blame`, by the filesystem roots,\nand on demand by `why`. So a delete of `blame` or `filesystem` now\nerases the whole cache, which the next sync rebuilds. The preview\nreports `blameLinesToDelete`, and `nimbus data delete` prints it.\n- **D15: the Quick Query window was titled `Tauri App`** in the taskbar\nand Alt+Tab. It is now `Nimbus — Quick Query`.\n- **D20: the desktop installer force-killed the gateway on every run.**\nIts `nimbus stop` failed in 0.4 s with `ENOTCONN: socket is not\nconnected, open`; the CLI log's stack shows clack's spinner `block()` →\n`readline.createInterface(process.stdin)`. Bun refuses that on the stdin\npipe NSIS's `nsExec` hands the helper. The stop signal was never sent,\nand the installer killed the gateway after its 20 s grace. `nimbus\nstart`, `stop` and `serve` now use the spinner only when stdin and\nstdout are terminals (`lib/status-spinner.ts`), and print plain start\nand stop lines otherwise. I could not reproduce the ENOTCONN outside\nNSIS (Python launches with a hidden console, piped stdin and a WOW64\nenvironment all stopped cleanly), so I checked the fix under the real\ninstaller: with this branch's CLI compiled into the install folder and a\ngateway running, the 12.7.2 installer's log shows `nimbus.exe stop (pid\nN) exited 0: Stopping Gateway | Gateway stopped` and no force-stop. The\nchecklist gains a row for it.\n\nAlso checked, and fine: the MSI and `install.ps1` both refuse to install\nover the desktop app and change nothing. The MSI says so in its log and\nexits 1603. `install.ps1` throws its message as a raw PowerShell error\nblock, which works but is unpolished. A silent reinstall keeps exactly\none PATH entry.\n\n## Docs\n\n- Updated:\n  - `CHANGELOG.md`: a new entry, and #2412's entry points to it.\n- `roadmap.md`: Last updated, and the Phase 9 smoke row (what is still\nto run by hand changed).\n- `architecture.md`: the tray submenu, the supervisor log, and Data →\nDelete.\n- `cli-reference.md`: bench cleanup and the blame cache in `data\ndelete`.\n  - `SECURITY-INVARIANTS.md`: the `NO_TIMEOUT_METHODS` change.\n- `manual-smoke-desktop.md`: the rows for §1.4, §1.5c (new: the\ninstaller stops the gateway cleanly), §1.5g, §2.2, §3.2, §3.4, §3.9 and\n§4.\n  - The file-size baseline: lowered.\n- No change needed: `CLAUDE.md`, `GEMINI.md` and `docs/README.md`. Their\nstatus summary still holds.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- UI vitest: the whole suite passed on the first commit (132 files, 1452\ntests); the data tests pass on the second (83).\n- Rust: `cargo fmt --check` passes, clippy `-D warnings` is clean, and\n`cargo test --all-features` passes all 421 tests.\n- Gateway: `data-delete.test.ts` passes 18 tests and\n`i07-tauri-allowlist.test.ts` passes 22.\n- CLI: the `bench`, `stop`, `start`, `serve` and `data` tests and the\nnew `status-spinner` test pass.\n- One test fails when `stop`, `start`, `serve` and `status-spinner` run\nin a single process: a `process.exitCode` leak between files. It fails\nthe same way without this change, and `stop.test.ts` passes alone.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-12T12:19:26Z",
+          "tree_id": "f5204156e8f012f25a7ed0ded6c6d19875efa258",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/1f4a457527b3c78e72dfd8dad2228836562c7ddf"
+        },
+        "date": 1797078437738,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 210.45436819999705,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 210.1874061500035,
             "unit": "ms"
           }
         ]
