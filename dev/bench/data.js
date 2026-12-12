@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797036103949,
+  "lastUpdate": 1797057631778,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "50391fb5cb51a1a56ada7b3cac8e05e3a457c687",
-          "message": "feat(decisions): role packs and your config choose which sources decisions are mined from (#1774)\n\nRole packs Project 2, PR 2 of 3, part a. A role pack and your own config\nnow choose which sources `nimbus decisions` mines and shows. Changes\ntake effect live, already-indexed items are caught up, and rows from\nsources you turn off are hidden but never deleted. **The glossary is\nunchanged until PR 2b.**\n\n## What changes for a user\n- **Packs** can add a source with `[sources] map =\n[\"service:type=kind\"]` (`message`/`doc`/`ticket`/`commit`/`note`). Packs\ncan only add. A pack is refused before its approval prompt if it does\nany of these:\n  - names a built-in source\n  - names a personal email or calendar type\n  - names `nimbus:*`\n  - lists one source twice\n  - maps a source to a different kind than another installed pack does\n\nThe install prompt shows a new `Sources added:` section, and `pack.list`\nrows carry `sourceMappings`.\n- **Your config** (`nimbus.toml`, base or profile) can `map` (add or\nre-kind any source) and `exclude` (remove any source):\n  - The profile beats the base.\n  - Within one layer, `exclude` beats `map`.\n  - Your settings win over packs without a prompt.\n\n  Malformed values and unknown keys are ignored, each with a note.\n- **`nimbus config explain sources`** shows each effective source and\nwhere it came from, each exclusion, and a note whenever your config\noverrides or excludes a pack's entry.\n- **The decisions pass** reads the mapping at the start of every run:\n- A newly mapped source's already-indexed items are caught up before the\nnormal scan.\n- A source that comes back after being removed is caught up only for the\nwindow it was off.\n  - Built-in sources are not re-scanned on upgrade.\n- Queued and snippet-upgrade rows from excluded sources are not sent to\nthe model.\n  - `--rebuild` clears the catch-up cursors.\n- The supporting-records (ADR) lookup uses the mapping's doc sources,\nand is skipped when there are none.\n- **Reads** cover `nimbus decisions`, the counts, the candidate totals,\n`negotiate`'s decisions lane and the tour:\n  - Rows from sources that are not currently mapped are hidden.\n  - Orphaned decisions and owner-accepted agent decisions always show.\n  - `--service` ticket matching follows the mapping.\n- The stale-score note uses the kind each row was scored under, so a\nre-kind does not flag old scores.\n\n## Schema V74 (additive)\n- `source_catchup_state`: one catch-up cursor per pass and source type.\n- `decision_record.scored_kind`: backfilled once from the built-in table\nas it stands today, written as a fixed list.\n- `idx_item_service_type_modified ON item(service, type, modified_at,\nid)`: serves the catch-up seek, pinned by an EXPLAIN test. **Cost:** a\none-time index build on `item` at migration, plus a small write cost on\nevery item write after that.\n\n## Invariants\nI28: `nimbus:*` can never become a source. The entry parser refuses it\nat every layer and the resolver drops it again. The I28 test was\nextended to cover this, and the `SECURITY-INVARIANTS.md` sentence was\nupdated to match.\n\n## Rulings\n- Installing or removing a pack does not trigger a pass. Reads change\nimmediately, and the next pass after a sync (or `nimbus decisions\n--refresh`) mines new sources.\n- `nimbus demo` seeds with the built-in mapping.\n- A built-in source that is excluded on the first run under V74 is\nrecorded at the main cursor, so including it again later catches up the\nwindow it was off.\n- `--service` on an excluded source gets no new gap line. Only the owner\ncan exclude a source, and `config explain sources` lists every\nexclusion.\n\n## Verification\n- **Static checks:** `preflight:fast` passed, and `typecheck:tests`\nreports 0 new errors.\n- **Tests:** `bun test packages/gateway/src` gave 20,986 pass and 0 fail\nbefore the final fix wave; the touched suites were re-run after it. `bun\ntest packages/cli` gave 4,720 pass, and the UI vitest suite gave 1,162\npass.\n- **Coverage:** the new files are at 100% line and branch coverage in a\nlocal lcov. The local `audit:coverage-floor` reported 6 violations, all\nin files this PR does not touch. The CI Linux leg is authoritative.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-25T15:44:40Z",
-          "tree_id": "7cb6adbd349c16149e77b4b685c0b1324f23de0f",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/50391fb5cb51a1a56ada7b3cac8e05e3a457c687"
-        },
-        "date": 1792943593218,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.96495680000044,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 177.15891730000513,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.82311510000181,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ba184ebcc1a280d9f6cc1355ae202b914385e5f",
+          "message": "fix(desktop): the released app writes its own log (the log plugin was registered only in a debug build) (#2406)\n\nFound in the v12.7.1 Windows re-check:\n`%LOCALAPPDATA%\\dev.nimbus.desktop\\logs\\Nimbus.log` stayed empty through\nan update, three gateway kills and the supervisor giving up. `lib.rs`\nregistered `tauri_plugin_log` only under `cfg!(debug_assertions)`, so\nevery `log::warn!`/`log::error!` of a released app went nowhere: failed\nupdates and rollbacks (`desktop_update_run.rs`,\n`desktop_rollback_run.rs`), the supervisor's warnings, socket-folder\nrefusals (`gateway_endpoint.rs`; an earlier CHANGELOG entry already\nclaimed the app logs those).\n\n## Change\n- New `packages/ui/src-tauri/src/app_log.rs`: the plugin in every build.\nTarget: the OS log folder (`Nimbus.log`; Windows\n`%LOCALAPPDATA%\\dev.nimbus.desktop\\logs`, macOS\n`~/Library/Logs/dev.nimbus.desktop`, Linux\n`~/.local/share/dev.nimbus.desktop/logs`). The app's own lines\n(`app_lib::*`) from Info, a dependency's from Warn. Rotates at 1 MB,\nkeeps 3 old files. A debug build also writes stdout, as before.\n- `lib.rs` registers it unconditionally in `setup` (before\n`first_launch::run`, so that step's fallback line now reaches it too).\n- Comments in `first_launch.rs` and `cli_link_real.rs` no longer say \"a\nrelease build has no other log\". `cli-link.log` is unchanged.\n- Docs: `troubleshooting.mdx` § Log locations gains the desktop log\ntable; CHANGELOG entry.\n\nNo secret can reach the file: the app holds none (the Vault is the\ngateway's, I62), and its messages name versions, paths and errors.\n\n## Verification\n- `cargo fmt --check`, `cargo clippy --all-targets --all-features -D\nwarnings`, `cargo test --all-features` (415 passed, incl. the two new\n`app_log` level tests).\n- `bun run preflight:fast` passed.\n- The released-build behaviour is checked on the next release's Windows\npass (`Nimbus.log` gains lines on a gateway kill).\n\nDocs: status docs (CLAUDE.md/GEMINI.md, roadmap, README, architecture)\nmove in the Phase 9 close-out PR, as for #2402–#2404; cli-reference has\nno CLI surface here.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-12T06:30:00Z",
+          "tree_id": "138a489aaaaf225411b2fc2e10b54faf1e079561",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ba184ebcc1a280d9f6cc1355ae202b914385e5f"
+        },
+        "date": 1797057625877,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 277.13695199999785,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 272.1501328500002,
             "unit": "ms"
           }
         ]
