@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.3](https://github.com/nimbus-agent/Nimbus/compare/v12.7.2...v12.7.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **desktop:** fixes from the Windows smoke pass on v12.7.2 (popups, sync times, profiles, Pull dialog, bench) ([#2412](https://github.com/nimbus-agent/Nimbus/issues/2412)) ([372bf3f](https://github.com/nimbus-agent/Nimbus/commit/372bf3f12c31b82ad955427a9c407d68855d9c3b))
+* **desktop:** the rest of the Windows smoke pass on v12.7.2 (health pill, app log, tray, telemetry, router, bench, Delete's approval timeout, blame erasure, installer stop) ([#2413](https://github.com/nimbus-agent/Nimbus/issues/2413)) ([1f4a457](https://github.com/nimbus-agent/Nimbus/commit/1f4a457527b3c78e72dfd8dad2228836562c7ddf))
+
 ## [12.7.2](https://github.com/nimbus-agent/Nimbus/compare/v12.7.1...v12.7.2) (2026-12-12)
 
 
