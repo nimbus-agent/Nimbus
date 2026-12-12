@@ -21,7 +21,11 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
   const connectors = useNimbusStore((s) => s.connectorsList) ?? [];
   const setDeleteFlow = useNimbusStore((s) => s.setDeleteFlow);
 
-  const configuredServices = connectors.map((c) => c.service);
+  // Only services the owner set up: `connector.listStatus` has a row for every known connector,
+  // and the 2026-12-12 Windows smoke pass found all ~120 listed, `not_configured` ones included.
+  const configuredServices = connectors
+    .filter((c) => c.health !== "not_configured")
+    .map((c) => c.service);
 
   useEffect(() => {
     if (configuredServices.length > 0 && service === "") {

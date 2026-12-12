@@ -151,6 +151,7 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
           itemHistoryRowsToDelete?: number;
           incidentRecordsToDelete?: number;
           pushedBriefsToDelete?: number;
+          blameLinesToDelete?: number;
           vaultEntriesToDelete: number;
         };
         deleted: boolean;
@@ -171,6 +172,13 @@ async function runDataDeleteCli(args: string[]): Promise<void> {
       }
       if (typeof pre.preflight.pushedBriefsToDelete === "number") {
         console.log(`  Pushed briefs to delete: ${String(pre.preflight.pushedBriefsToDelete)}`);
+      }
+      // The blame cache goes with the blame and filesystem connectors (older gateways omit it).
+      if (
+        typeof pre.preflight.blameLinesToDelete === "number" &&
+        pre.preflight.blameLinesToDelete > 0
+      ) {
+        console.log(`  Blame lines to delete: ${String(pre.preflight.blameLinesToDelete)}`);
       }
       console.log(`  Vault entries to delete: ${String(pre.preflight.vaultEntriesToDelete)}`);
       if (dryRun) return;

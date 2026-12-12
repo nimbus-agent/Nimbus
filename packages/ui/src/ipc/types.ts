@@ -130,17 +130,7 @@ export interface TelemetryStatusEnabled extends TelemetryPreviewPayload {
 
 export type TelemetryStatus = TelemetryStatusDisabled | TelemetryStatusEnabled;
 
-export interface RouterDecision {
-  readonly providerId: "ollama" | "llamacpp" | "remote";
-  readonly modelName: string;
-  readonly reason: string;
-}
-
-export type LlmTaskType = "classification" | "reasoning" | "summarisation" | "agent_step";
-
-export interface RouterStatusResult {
-  readonly decisions: Readonly<Partial<Record<LlmTaskType, RouterDecision | undefined>>>;
-}
+export type { LlmTaskType, RouterDecision, RouterStatusResult } from "./llm-router-types";
 
 export interface LlmModelInfo {
   readonly provider: "ollama" | "llamacpp" | "remote";

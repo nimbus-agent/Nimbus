@@ -5,6 +5,7 @@ import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { useIpcSubscription } from "../../hooks/useIpcSubscription";
 import { toConnectorStatuses } from "../../ipc/connector-status";
 import type { ConnectorStatus } from "../../ipc/types";
+import { trayConnectorsMenu } from "../../lib/tray-connectors-menu";
 import { useNimbusStore } from "../../store";
 import { ConnectorTile } from "./ConnectorTile";
 
@@ -29,7 +30,7 @@ export function ConnectorGrid(): ReactNode {
 
   useEffect(() => {
     recomputeAggregate(connectors);
-    const items = connectors.map((c) => ({ name: c.name, health: c.health }));
+    const items = trayConnectorsMenu(connectors);
     setConnectorsMenu(items);
     invoke("set_connectors_menu", { items }).catch(() => undefined);
   }, [connectors, recomputeAggregate, setConnectorsMenu]);

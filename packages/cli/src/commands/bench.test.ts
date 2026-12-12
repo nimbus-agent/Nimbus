@@ -1,5 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
-import { runBench } from "./bench.ts";
+import { benchLaunchesDesktopApp, runBench } from "./bench.ts";
 
 describe("runBench (CLI command)", () => {
   test("--help is handled in-process and does not spawn a subprocess", async () => {
@@ -130,5 +130,71 @@ describe("runBench (CLI command)", () => {
     } finally {
       process.stdout.write = originalWrite;
     }
+  });
+
+  // 2026-12-12 Windows smoke pass: S3 killed the app after each sample, and the gateway the app
+  // had started stayed running.
+  describe("a desktop surface's gateway", () => {
+    const exited = (code: number) =>
+      mock(
+        () =>
+          ({ exited: Promise.resolve(code), kill: () => {} }) as unknown as ReturnType<
+            typeof Bun.spawn
+          >,
+      ) as unknown as typeof Bun.spawn;
+
+    test("is stopped when the run started it", async () => {
+      const running = [false, true];
+      const stops: number[] = [];
+      const out: string[] = [];
+      const exit = await runBench(["--surface", "S3", "--runs", "1"], {
+        spawn: exited(0),
+        stdout: (s) => out.push(s),
+        gatewayRunning: async () => running.shift() ?? true,
+        stopGateway: async () => {
+          stops.push(1);
+        },
+      });
+      expect(exit).toBe(0);
+      expect(stops).toHaveLength(1);
+      expect(out.join("")).toContain("Stopping the gateway the desktop app started");
+    });
+
+    test("is left alone when it was running before the bench, even after a failed run", async () => {
+      const stops: number[] = [];
+      const exit = await runBench(["--surface", "s5"], {
+        spawn: exited(2),
+        gatewayRunning: async () => true,
+        stopGateway: async () => {
+          stops.push(1);
+        },
+      });
+      expect(exit).toBe(2);
+      expect(stops).toHaveLength(0);
+    });
+
+    test("is never looked for on a surface that does not launch the app", async () => {
+      let looked = false;
+      await runBench(["--surface", "S2-a"], {
+        spawn: exited(0),
+        gatewayRunning: async () => {
+          looked = true;
+          return false;
+        },
+        stopGateway: async () => {
+          throw new Error("must not stop");
+        },
+      });
+      expect(looked).toBe(false);
+    });
+  });
+
+  test("benchLaunchesDesktopApp names S3, S5 and --all only", () => {
+    expect(benchLaunchesDesktopApp(["--surface", "S3"])).toBe(true);
+    expect(benchLaunchesDesktopApp(["--surface", "s5"])).toBe(true);
+    expect(benchLaunchesDesktopApp(["--all", "--gha"])).toBe(true);
+    expect(benchLaunchesDesktopApp(["--surface", "S4"])).toBe(false);
+    expect(benchLaunchesDesktopApp(["--surface"])).toBe(false);
+    expect(benchLaunchesDesktopApp([])).toBe(false);
   });
 });

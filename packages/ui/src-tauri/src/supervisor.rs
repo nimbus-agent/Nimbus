@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 pub use crate::supervisor_helpers::{
-    compare_versions, log_path_from_output, should_run_start, still_current,
+    compare_versions, failure_log_line, log_path_from_output, should_run_start, still_current,
     CONNECT_TIMEOUT_DETAIL, CRASH_LOOP_DETAIL, NEWER_GATEWAY_STOPPED_DETAIL,
     RESTART_STOP_FAILED_DETAIL,
 };
@@ -322,6 +322,8 @@ impl Policy {
         if log_path.is_some() {
             self.log_path = log_path;
         }
+        let (level, line) = failure_log_line(self.failures, detail.as_deref());
+        log::log!(level, "{line}");
         self.detail = detail;
         if self.failures < MAX_FAILED_STARTS {
             let idx = (self.failures - 1) as usize;
@@ -424,6 +426,7 @@ impl Policy {
                 Action::None
             }
             Phase::Running | Phase::Checking => {
+                log::warn!("supervisor: the gateway disconnected unexpectedly");
                 self.gen += 1;
                 self.phase = Phase::Starting;
                 self.record_failure(None, Some(CRASH_LOOP_DETAIL.to_string()))

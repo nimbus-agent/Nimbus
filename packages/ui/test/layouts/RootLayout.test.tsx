@@ -236,6 +236,8 @@ describe("RootLayout", () => {
   it("isTrayRoute accepts only the settings pages", () => {
     expect(isTrayRoute("/settings")).toBe(true);
     expect(isTrayRoute("/settings/updates")).toBe(true);
+    // The tray Connectors submenu's "All connectors…" (src-tauri/src/tray.rs ALL_CONNECTORS_ROUTE).
+    expect(isTrayRoute("/settings/connectors")).toBe(true);
     for (const bad of [
       "/",
       "/settings/../x",

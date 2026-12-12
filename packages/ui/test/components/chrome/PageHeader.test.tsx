@@ -5,6 +5,8 @@ const { storeState } = vi.hoisted(() => ({
   storeState: {
     aggregateHealth: "normal" as "normal" | "amber" | "red",
     active: null as string | null,
+    redConnectors: 0,
+    amberConnectors: 0,
   },
 }));
 

@@ -12,12 +12,22 @@ interface CounterCardProps {
   readonly unit?: string;
 }
 
+/**
+ * A latency for the card: whole milliseconds, one decimal under 10 ms. The gateway's counters are
+ * unrounded (the 2026-12-12 Windows smoke pass read `451.3612000000003 ms`); the payload sample
+ * below stays exact, since it is what would be sent.
+ */
+export function formatCounter(value: string | number): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
+  return Math.abs(value) < 10 ? String(Math.round(value * 10) / 10) : String(Math.round(value));
+}
+
 function CounterCard({ label, value, unit }: CounterCardProps) {
   return (
     <div className="p-3 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)]">
       <div className="text-xs uppercase tracking-wide text-[var(--color-text-muted)]">{label}</div>
       <div className="text-xl font-semibold mt-1">
-        {value}
+        {formatCounter(value)}
         {unit !== undefined && <span className="ml-1 text-sm font-normal">{unit}</span>}
       </div>
     </div>

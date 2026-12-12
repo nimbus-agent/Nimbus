@@ -10,6 +10,7 @@ import { listChatReadMarkers, setChatReadMarkerRows } from "../index/chat-read-m
 import { INCIDENT_RECORD_V100_SQL } from "../index/incident-record-v100-sql.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { ONCALL_PUSH_V64_SQL } from "../index/oncall-push-v64-sql.ts";
+import { upsertBlameLines } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import { runDataDelete } from "./data-delete.ts";
 
@@ -69,6 +70,32 @@ describe("data delete", () => {
     expect(idx.rawDb.query("SELECT COUNT(*) AS n FROM cost_line").get()).toEqual({ n: 2 });
     await runDataDelete({ service: "github_actions", dryRun: false, vault, index: idx });
     expect(idx.rawDb.query("SELECT source FROM cost_line").all()).toEqual([{ source: "focus" }]);
+  });
+
+  // 2026-12-12 Windows smoke pass: `nimbus data delete --service blame` reported 0 and left every
+  // `git_blame_line` row (commit authors' names and emails).
+  test("deleting blame or filesystem erases the blame cache; other services leave it", async () => {
+    const blameRows = () =>
+      (idx.rawDb.query("SELECT COUNT(*) AS n FROM git_blame_line").get() as { n: number }).n;
+    const seedBlame = () =>
+      upsertBlameLines(idx.rawDb, "/repo", "a.ts", [
+        { lineNo: 1, commitSha: "c1", authorName: "A", authorEmail: "a@x", authorTimeMs: 1 },
+        { lineNo: 2, commitSha: "c2", authorName: "B", authorEmail: "b@x", authorTimeMs: 2 },
+      ]);
+    seedBlame();
+    const other = await runDataDelete({ service: "github", dryRun: false, vault, index: idx });
+    expect(other.preflight.blameLinesToDelete).toBe(0);
+    expect(blameRows()).toBe(2);
+
+    const dry = await runDataDelete({ service: "blame", dryRun: true, vault, index: idx });
+    expect(dry.preflight.blameLinesToDelete).toBe(2);
+    expect(blameRows()).toBe(2);
+    await runDataDelete({ service: "blame", dryRun: false, vault, index: idx });
+    expect(blameRows()).toBe(0);
+
+    seedBlame();
+    await runDataDelete({ service: "filesystem", dryRun: false, vault, index: idx });
+    expect(blameRows()).toBe(0);
   });
 
   test("--dry-run reports counts and does not delete", async () => {

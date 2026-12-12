@@ -53,3 +53,24 @@ pub fn log_path_from_output(out: &str) -> Option<String> {
         .rfind(|p| !p.is_empty())
         .map(str::to_string)
 }
+
+/// The app log's line for a failed start or an unexpected exit: a warning while the supervisor
+/// still retries, an error once it gives up (`MAX_FAILED_STARTS`). The 2026-12-12 Windows smoke
+/// pass found the log empty through crashes and the supervisor giving up.
+pub fn failure_log_line(failures: u32, detail: Option<&str>) -> (log::Level, String) {
+    let why = detail.unwrap_or("no detail");
+    let max = crate::supervisor::MAX_FAILED_STARTS;
+    if failures < max {
+        (
+            log::Level::Warn,
+            format!("supervisor: gateway failure {failures} of {max} ({why}); restarting"),
+        )
+    } else {
+        (
+            log::Level::Error,
+            format!(
+                "supervisor: gateway failed {failures} times ({why}); giving up until Start Gateway"
+            ),
+        )
+    }
+}

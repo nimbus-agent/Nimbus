@@ -86,6 +86,21 @@ describe("DeleteServiceDialog — picking", () => {
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
   });
 
+  // 2026-12-12 Windows smoke pass: the list held all ~120 known connectors.
+  it("lists only the services that are set up, never a not_configured one", () => {
+    useNimbusStore.setState({
+      connectorsList: [
+        { ...row("airflow"), health: "not_configured" },
+        row("github"),
+        { ...row("gmail"), health: "unauthenticated" },
+      ],
+    });
+    render(<DeleteServiceDialog onClose={() => {}} />);
+    const names = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(names).toEqual(["github", "gmail"]);
+    expect(screen.getByRole("combobox", { name: "Service" })).toHaveValue("github");
+  });
+
   it("previews whichever service was picked", async () => {
     dataGetDeletePreflightMock.mockResolvedValue(preflightFor("filesystem"));
     render(<DeleteServiceDialog onClose={() => {}} />);

@@ -8,6 +8,7 @@ import { deleteChatReadMarkersForService } from "../index/chat-read-marker-store
 import { deleteItemHistoryForService } from "../index/item-history.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { deleteSchemaHistoryForService } from "../index/schema-history.ts";
+import { countBlameLinesForService, deleteBlameLinesForService } from "../security/blame-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
@@ -21,6 +22,8 @@ export type DataDeletePreflight = {
   /** Pushed briefs built from those records, or keyed by the service itself. */
   pushedBriefsToDelete: number;
   vecRowsToDelete: number;
+  /** `git_blame_line` rows: the whole blame cache, for the blame and filesystem connectors only. */
+  blameLinesToDelete: number;
   syncTokensToDelete: number;
   vaultEntriesToDelete: number;
   vaultKeys: string[];
@@ -82,6 +85,7 @@ async function buildPreflight(input: RunDataDeleteInput): Promise<DataDeletePref
     incidentRecordsToDelete: incidents.recordsDeleted,
     pushedBriefsToDelete: incidents.pushedBriefsDeleted,
     vecRowsToDelete: vecRows,
+    blameLinesToDelete: countBlameLinesForService(input.index.rawDb, input.service),
     syncTokensToDelete: syncTokens,
     vaultEntriesToDelete: vaultKeys.length,
     vaultKeys,
@@ -115,6 +119,7 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
     deleteChatReadMarkersForService(input.index.rawDb, input.service);
     deleteCostLinesBySource(input.index.rawDb, input.service);
     deleteRepoFilesForProvider(input.index.rawDb, input.service);
+    deleteBlameLinesForService(input.index.rawDb, input.service);
     eraseIncidentDataForService(input.index.rawDb, input.service);
     dbRun(
       input.index.rawDb,
