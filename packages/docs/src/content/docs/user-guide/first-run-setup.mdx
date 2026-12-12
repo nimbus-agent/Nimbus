@@ -149,14 +149,15 @@ connectors later:
 Desktop app only — the desktop app has not been released yet. From a terminal, `nimbus status` and
 `nimbus connector list` report the same health.
 
-The Nimbus system tray icon reflects aggregate connector health:
+The Nimbus system tray icon reflects the gateway and aggregate connector health:
 
-| Colour | Meaning |
+| Icon | Meaning |
 |---|---|
-| Green | All configured connectors healthy |
-| Amber | One or more connectors degraded (stale data, rate-limited) |
-| Red | One or more connectors failed or unauthorised |
-| Grey | Gateway not running |
+| Plain Nimbus icon | The gateway is running and no connector needs you |
+| Amber dot | One or more connectors degraded or rate-limited |
+| Red dot | The gateway stopped, **or** one or more connectors failed or need signing in again |
+
+Hover over the icon to see why it looks as it does, for example `Nimbus — gateway stopped` or `Nimbus — 3 connectors need attention · 1 approval pending`. A stopped gateway is named even when connectors were already red. The menu's status line also says whether the gateway is running.
 
 **Right-click** the tray icon for the context menu:
 

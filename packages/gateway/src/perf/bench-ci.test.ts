@@ -217,6 +217,37 @@ describe("runBenchCiMain", () => {
     }
   });
 
+  test("the baseline list is narrowed to nightly runs for macOS and Windows only", async () => {
+    // A push to `main` benches Ubuntu alone, so for macOS/Windows only `schedule` runs carry an
+    // artifact; listing every event would fill the five slots with runs that have none.
+    const dir = mkdtempSync(join(tmpdir(), "bench-ci-"));
+    try {
+      const listArgsFor = async (runner: string): Promise<readonly string[]> => {
+        const currentPath = writeHistory(dir, `current-${runner}.jsonl`, {
+          ...passingLine,
+          runner: runner as HistoryLine["runner"],
+        });
+        const { spawn, calls } = spawnSequence([{ exitCode: 0, stdout: "[]\n", stderr: "" }]);
+        await runBenchCiMain(["--current", currentPath, "--runner", runner], {
+          gh: new GhCli({ spawn, sleep: async () => {} }),
+          env: { GITHUB_EVENT_NAME: "push" },
+        });
+        const list = calls.find((c) => c.args[0] === "run" && c.args[1] === "list");
+        expect(list).toBeDefined();
+        return list?.args ?? [];
+      };
+      const eventOf = (args: readonly string[]): string | undefined => {
+        const i = args.indexOf("--event");
+        return i < 0 ? undefined : args[i + 1];
+      };
+      expect(eventOf(await listArgsFor("gha-macos"))).toBe("schedule");
+      expect(eventOf(await listArgsFor("gha-windows"))).toBe("schedule");
+      expect(eventOf(await listArgsFor("gha-ubuntu"))).toBeUndefined();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test("gh run list failure → treated as first-run (null baseline), exits 0", async () => {
     const dir = mkdtempSync(join(tmpdir(), "bench-ci-"));
     try {

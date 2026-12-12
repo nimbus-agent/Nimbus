@@ -35,6 +35,8 @@ interface ConsentResolvedPayload {
 export function RootLayout() {
   const connectionState = useNimbusStore((s) => s.connectionState);
   const aggregateHealth = useNimbusStore((s) => s.aggregateHealth);
+  const redConnectors = useNimbusStore((s) => s.redConnectors);
+  const amberConnectors = useNimbusStore((s) => s.amberConnectors);
   const pendingHitl = useNimbusStore((s) => s.pendingHitl);
   const setPendingHitl = useNimbusStore((s) => s.setPendingHitl);
   const pending = useNimbusStore((s) => s.pending);
@@ -46,10 +48,13 @@ export function RootLayout() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    emit("tray://state-changed", { icon: aggregateHealth, badge: pendingHitl }).catch(
-      () => undefined,
-    );
-  }, [aggregateHealth, pendingHitl]);
+    emit("tray://state-changed", {
+      icon: aggregateHealth,
+      badge: pendingHitl,
+      red: redConnectors,
+      amber: amberConnectors,
+    }).catch(() => undefined);
+  }, [aggregateHealth, pendingHitl, redConnectors, amberConnectors]);
 
   useEffect(() => {
     setPendingHitl(pending.length);

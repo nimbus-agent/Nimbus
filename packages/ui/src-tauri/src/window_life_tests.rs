@@ -270,3 +270,51 @@ fn icon_choice_macos_normal_is_the_template() {
         );
     }
 }
+
+fn counts(red: u32, amber: u32, pending: u32) -> TrayCounts {
+    TrayCounts {
+        red,
+        amber,
+        pending,
+    }
+}
+
+#[test]
+fn tooltip_is_plain_when_nothing_needs_the_owner() {
+    assert_eq!(tooltip(Phase::Running, TrayCounts::default()), "Nimbus");
+    assert_eq!(tooltip(Phase::Starting, TrayCounts::default()), "Nimbus");
+}
+
+#[test]
+fn tooltip_names_a_stopped_gateway_even_when_connectors_are_already_red() {
+    assert_eq!(
+        tooltip(Phase::Failed, counts(3, 1, 2)),
+        "Nimbus — gateway stopped"
+    );
+}
+
+#[test]
+fn tooltip_counts_connectors_and_approvals_with_plurals() {
+    assert_eq!(
+        tooltip(Phase::Running, counts(3, 0, 0)),
+        "Nimbus — 3 connectors need attention"
+    );
+    assert_eq!(
+        tooltip(Phase::Running, counts(1, 1, 1)),
+        "Nimbus — 1 connector needs attention · 1 connector degraded · 1 approval pending"
+    );
+    assert_eq!(
+        tooltip(Phase::Running, counts(0, 2, 4)),
+        "Nimbus — 2 connectors degraded · 4 approvals pending"
+    );
+}
+
+#[test]
+fn tray_counts_parse_the_renderer_payload_and_default_missing_fields() {
+    let full: TrayCounts = serde_json::from_str(r#"{"icon":"red","badge":2,"red":3,"amber":1}"#)
+        .expect("a full payload parses");
+    assert_eq!(full, counts(3, 1, 2));
+    let old: TrayCounts =
+        serde_json::from_str(r#"{"icon":"normal","badge":0}"#).expect("an older payload parses");
+    assert_eq!(old, TrayCounts::default());
+}
