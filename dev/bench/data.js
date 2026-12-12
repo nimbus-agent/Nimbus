@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797078443155,
+  "lastUpdate": 1797079017697,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "4c0beb97f98c322377476be99f561b79d955a1bb",
-          "message": "feat(registry): trust-layer formats and storage; refuse an equivocating registry index (#1783)\n\nPhase 9.5 project 3, the marketplace trust layer, PR 1 of 5. It adds the\nformats and storage that the next PRs build on, plus one behaviour\nchange that is live now.\n\n## Live now: an equivocating registry index is refused\n\nA registry index re-served at a sequence the gateway already accepted,\nwith **different content**, is now refused with\n`ERR_REGISTRY_EQUIVOCATION`. This is what a force-pushed `gh-pages`\nproduces. Before this PR it was accepted, the bound project 2 left open.\n\n- Both registry floors store the SHA-256 of the index's signing bytes\nalongside `last_sequence` (`extension_registry.last_index_sha256`,\n`builtin_registry_state.last_index_sha256`).\n- The check happens twice: once before the write, and again in the\nconditional write's `WHERE` clause, so a racing fetch cannot swap the\ndocument either.\n- An unchanged refresh (same sequence, same document) still succeeds.\n- A row added before V76 has no stored hash; it adopts the first\ndocument it accepts.\n- `registry add` records the document it showed the owner.\n- A registry that hits this recovers by signing again at a higher\nsequence.\n\n## Formats (`@nimbus-dev/registry-format`, not read by the gateway yet)\n\n- **Trust statements:**\n- `key.revoke`: signed by the revoked key itself, the Nimbus trust root,\nor a registry root.\n  - `extension.takedown`: signed by a root only.\n  - `key.rotate`: signed by its `fromKey`.\n- `publisher.verified`: signed by the Nimbus root **only**; a registry\nroot cannot vouch for a publisher.\n- `verifyTrustStatement` returns the signer's role (`publisher` /\n`nimbus` / `registry`) or `null`.\n  - A statement's id is the SHA-256 of its signed bytes.\n- **Trust feed (`trust.json`):** parse, sign, pinned verify and digest.\nA feed with two `publisher.verified` entries for one publisher is\nrefused. A bad entry is dropped and counted, and an unknown statement\nkind is skipped and counted.\n- **Registry index:** two optional fields, `statements` and `reportUrl`,\nwhich older clients ignore.\n- **Refactor:** the Ed25519 seed helper moved to a leaf module\n(`ed25519-seed.ts`) so the three signers share it without an import\ncycle.\n\n## Schema V76 (inert in this PR except the hash floors)\n\n`trust_feed_state`, `trust_statement`,\n`extension.publisher_key_fingerprint` and\n`extension_run_grant.trust_ack_json`. The `trust_statement` CHECK\nrequires a registry scope on registry-signed rows and forbids it on all\nother rows.\n\n## Not in this PR\n\nFeed fetching, blocking revoked or taken-down code, re-approval,\nrotation, the verified badge, `extension report`, provenance. Those are\nPRs 2–4. PR 5 bakes in the feed after the owner creates the trust\nrepository and its key.\n\nNo new invariant, no new egress class, no new IPC method, no CLI change.\n\n## Verification\n\n- **New tests:**\n  - Golden vectors for statement and feed signatures.\n- The authority table, including the Nimbus-only rule for\n`publisher.verified`.\n  - The V76 CHECK, including half-filled scopes.\n- Equivocation for owner and built-in registries, the race through the\nfailed-write branch, and the no-change refresh. These were red-proved by\nreverting the guard.\n- **Test fixtures:** those that re-publish a registry now bump its\nsequence, as a real maintainer does.\n- **Runs:**\n  - `bun run preflight:fast` passes.\n- Whole `packages/gateway/src` + `scripts` + `registry-format`: 23,887\npass. The 5 failures are the `pwsh` install-script tests, which fail\nidentically on `main` on this machine because `pwsh` isn't on PATH.\n- Registry / migration / readwise / publish e2e pass with the sandbox\nhelper built.\n- **Action bundle:** the registry action's bundle was rebuilt with Bun\n1.4.3, since it bundles `registry-format`.\n- **Review:** spec, plan and branch were reviewed by the Antigravity CLI\nand a builder-check subagent; the review records are on\n`dev/asaf/trust-layer`, not in this PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Registries now reject changed content served under a sequence number\nalready accepted by the client. Identical content at that sequence\nremains valid, and a higher sequence can update the registry.\n* **Documentation**\n* Updated registry hosting guidance to explain how clients handle\nchanged indexes and the limits of detecting changes they have not\npreviously seen.\n* Documented the initial signed trust-feed and registry trust-statement\nformats. Trust-feed consumption and related user-facing trust indicators\nare not included in this release.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-26T09:37:51Z",
-          "tree_id": "3170c70ebd5d9b94061272e09b821cf6a80f9e64",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/4c0beb97f98c322377476be99f561b79d955a1bb"
-        },
-        "date": 1793008569373,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 169.9142224500014,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 165.76624719999927,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 210.1874061500035,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "141256bdc31356dd7e0f81f2d15ae3b65ab37f6f",
+          "message": "chore: release main (#2414)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.7.3</summary>\n\n##\n[12.7.3](https://github.com/nimbus-agent/Nimbus/compare/v12.7.2...v12.7.3)\n(2026-12-12)\n\n\n### Bug Fixes\n\n* **desktop:** fixes from the Windows smoke pass on v12.7.2 (popups,\nsync times, profiles, Pull dialog, bench)\n([#2412](https://github.com/nimbus-agent/Nimbus/issues/2412))\n([372bf3f](https://github.com/nimbus-agent/Nimbus/commit/372bf3f12c31b82ad955427a9c407d68855d9c3b))\n* **desktop:** the rest of the Windows smoke pass on v12.7.2 (health\npill, app log, tray, telemetry, router, bench, Delete's approval\ntimeout, blame erasure, installer stop)\n([#2413](https://github.com/nimbus-agent/Nimbus/issues/2413))\n([1f4a457](https://github.com/nimbus-agent/Nimbus/commit/1f4a457527b3c78e72dfd8dad2228836562c7ddf))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-12T12:29:21Z",
+          "tree_id": "2a51f94079968d9a9e155e9093d82edd33803a80",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/141256bdc31356dd7e0f81f2d15ae3b65ab37f6f"
+        },
+        "date": 1797079013142,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 189.4636458999994,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 187.17981205000106,
             "unit": "ms"
           }
         ]
