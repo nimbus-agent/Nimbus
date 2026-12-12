@@ -1,7 +1,5 @@
 import { unlink } from "node:fs/promises";
 
-import { spinner } from "@clack/prompts";
-
 import { envGet } from "../env.ts";
 import { gatewayStatePath, readGatewayState } from "../lib/gateway-process.ts";
 import {
@@ -10,6 +8,7 @@ import {
   lookupProcessImage,
   type ProcessImageLookup,
 } from "../lib/process-identity.ts";
+import { statusSpinner } from "../lib/status-spinner.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export type StopDecision =
@@ -146,7 +145,7 @@ export async function runStop(_args: string[], partialDeps?: Partial<StopDeps>):
     return;
   }
 
-  const s = spinner();
+  const s = statusSpinner();
   s.start("Stopping Gateway");
 
   try {

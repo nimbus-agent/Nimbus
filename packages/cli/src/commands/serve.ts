@@ -1,7 +1,6 @@
-import { spinner } from "@clack/prompts";
-
 import { ensureGatewayDirs, isProcessAlive, readGatewayState } from "../lib/gateway-process.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
+import { statusSpinner } from "../lib/status-spinner.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 export function takeFlag(args: string[], flag: string): string | undefined {
@@ -57,7 +56,7 @@ The HTTP server binds 127.0.0.1 only. Set a different port with --port or NIMBUS
     );
   }
 
-  const s = spinner();
+  const s = statusSpinner();
   s.start("Starting Gateway with HTTP sidecar");
   try {
     const { pid, logPath } = await spawnGateway(paths, {

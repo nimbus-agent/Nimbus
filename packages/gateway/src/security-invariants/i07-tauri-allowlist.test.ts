@@ -123,9 +123,10 @@ describe("I7 — Tauri ALLOWED_METHODS surface for T2 PR 3", () => {
     ]);
     // pack.install resolves only once the owner answers, so the bridge must not time it out. 7 since
     // Phase 9 slice 4a removed updater.applyUpdate (the renderer reaches no updater.* method), 6 since
-    // slice 5a removed data.import.
-    expect(rust).toMatch(/assert_eq!\s*\(\s*NO_TIMEOUT_METHODS\.len\(\),\s*6\s*\)/);
+    // slice 5a removed data.import, 7 since data.delete joined (2026-12-12: it waits on its approval).
+    expect(rust).toMatch(/assert_eq!\s*\(\s*NO_TIMEOUT_METHODS\.len\(\),\s*7\s*\)/);
     expect(rust).toContain('assert!(is_no_timeout_method("pack.install"));');
+    expect(rust).toContain('assert!(is_no_timeout_method("data.delete"));');
     for (const m of ["catalog.list", "agents.oncall", "agents.standup", "agents.changelog"]) {
       expect(list).toContain(`"${m}"`);
     }

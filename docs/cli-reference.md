@@ -7335,10 +7335,12 @@ nimbus data delete --service slack --yes         # Execute — required for non-
 | Flag | Description |
 |---|---|
 | `--service <name>` | Connector to purge (`github`, `slack`, `google_drive`, …) |
-| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, vault entry count) and exit |
+| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, for `blame` and `filesystem` the blame lines, vault entry count) and exit |
 | `--yes` | Required to execute the deletion (the CLI is non-interactive) |
 
 The preflight is always printed — even with `--yes` — so the deletion blast radius is recorded in the audit log before the destructive write.
+
+`git_blame_line` rows carry no service (a repository can be blamed by the `blame` connector, the filesystem roots and `nimbus why`), so deleting `blame` or `filesystem` erases the whole blame cache; the next sync rebuilds it.
 
 ---
 

@@ -65,7 +65,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 ### 1.4 Quick Query (global hotkey)
 
 - [ ] `Ctrl+Shift+N` (Windows/Linux) or `Cmd+Shift+N` (macOS) opens the popup.
-- [ ] Popup is frameless, ≈ 560×220, floats above other windows.
+- [ ] Popup is frameless, ≈ 560×220, floats above other windows; its taskbar/Alt+Tab title is "Nimbus — Quick Query" (it was "Tauri App" until the 2026-12-12 fixes).
 - [ ] Input auto-focused on open.
 - [ ] Typing a prompt + Enter streams tokens into the response area.
 - [ ] Model label appears bottom-right after stream completes.
@@ -99,6 +99,7 @@ CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-s
 - [ ] **`install.ps1` to desktop.** The same with an `install.ps1` install (no MSI): its four files are deleted from `bin\` (and `bin\` too if that left it empty), and the rest as above.
 - [ ] **A newer headless install is refused.** With a headless install newer than the desktop installer, run the installer interactively: it shows "A newer Nimbus (x) is installed. This installer is y; install Nimbus x or newer instead." and stops. Run it with `/S`: it exits non-zero (3) with no window. Either way nothing is removed (Tauri's WebView2 check has already run and `%LOCALAPPDATA%\Programs\Nimbus` may have been created; `%TEMP%\nimbus-desktop-install.log` records the refusal as `plan: Refuse:<x>`).
 - [ ] **The headless installers refuse to go over the desktop app.** With the desktop app installed, the MSI and `install.ps1` both refuse with "The Nimbus desktop app is installed and already includes the nimbus CLI. ..." and change nothing.
+- [ ] **The installer stops the gateway cleanly.** With the gateway running, run the desktop installer (with `/S` too): `%TEMP%\nimbus-desktop-install.log` shows `nimbus.exe stop (pid N) exited 0` and no `force-stopping nimbus-gateway`. (Until the 2026-12-12 fixes `nimbus stop` failed there with `ENOTCONN: socket is not connected, open` and the gateway was force-killed after 20 s.)
 - [ ] **Reinstall and uninstall.** Run the same desktop installer again: the user PATH still holds exactly one `%LOCALAPPDATA%\Programs\Nimbus` entry. Uninstall from Add/Remove Programs: the app and the gateway are stopped, that PATH entry is gone, and `%LOCALAPPDATA%\Nimbus` and `%APPDATA%\Nimbus` are untouched.
 
 ### 1.5d Linux: installing over a headless package (Phase 9 slice 3c)
@@ -325,12 +326,14 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 ### 3.9 Data panel — Delete service data
 
 - [ ] **Delete service…** opens the DeleteServiceDialog.
-- [ ] Service dropdown lists all configured connectors.
+- [ ] Service dropdown lists only the connectors set up (not the ~120 known ones; fixed 2026-12-12).
 - [ ] Selecting a service fetches preflight counts (items, embeddings, vault keys).
 - [ ] Typed service-name confirmation gates **Delete** (case-sensitive).
 - [ ] Wrong name keeps **Delete** disabled.
-- [ ] **Delete** sends `data.delete` with `dryRun: false`.
+- [ ] **Delete** sends `data.delete` with `dryRun: false`, which raises a `data.delete` approval popup.
+- [ ] Take longer than 30 s to approve: the dialog keeps waiting, and after **Approve** shows the success step (until the 2026-12-12 fixes it said `ERR_TIMEOUT` at 30 s while the delete still ran).
 - [ ] Success step shows the deleted item count and **Close**.
+- [ ] For `blame` (or `filesystem`), `nimbus data delete --service blame --dry-run` prints `Blame lines to delete: N`, and after the delete `SELECT COUNT(*) FROM git_blame_line` is 0 until the next sync.
 - [ ] After closing, the preflight data on the Export card refreshes.
 
 ### 3.10 Concurrency guard
