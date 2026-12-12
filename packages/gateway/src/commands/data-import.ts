@@ -6,12 +6,13 @@ import {
   type LegacyBackupManifestV1,
   verifyManifest,
 } from "../db/backup-manifest.ts";
-import { decryptVaultManifest, type VaultManifestBlob } from "../db/data-vault-crypto.ts";
+import { decryptVaultManifestWithKey, type VaultManifestBlob } from "../db/data-vault-crypto.ts";
 import { unpackBundle } from "../db/tar-bundle.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { isWellFormedVaultKey } from "../vault/key-format.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
+import { commitIndexRestore, discardIndexRestore, stageIndexRestore } from "./data-import-index.ts";
 
 export class DataImportVersionError extends Error {
   readonly archiveSchemaVersion: number;
@@ -52,11 +53,15 @@ export type RunDataImportInput = {
   vault: NimbusVault;
   index: LocalIndex;
   injectFailureAfterVault?: boolean;
+  /** The gateway's data folder, where a backup's index is staged for the next start. */
+  dataDir?: string;
 };
 
 export type RunDataImportResult = {
   credentialsRestored: number;
   oauthEntriesFlagged: number;
+  /** True when the backup's index is staged and replaces the live one at the gateway's next start. */
+  indexRestorePending: boolean;
 };
 
 type VaultEntry = { key: string; value: string };
@@ -95,6 +100,16 @@ export function parseVaultEntries(plaintext: string): VaultEntry[] {
   });
 }
 
+/** Writes one restored entry, returning the value it replaced (null when the key was unset). */
+async function replaceVaultEntry(
+  vault: NimbusVault,
+  e: VaultEntry,
+): Promise<{ key: string; value: string | null }> {
+  const value = await vault.get(e.key);
+  await vault.set(e.key, e.value);
+  return { key: e.key, value };
+}
+
 export async function runDataImport(input: RunDataImportInput): Promise<RunDataImportResult> {
   const stage = mkdtempSync(join(tmpdir(), "nimbus-import-stage-"));
   try {
@@ -127,31 +142,54 @@ async function importFromStage(
   const encrypted = JSON.parse(
     readFileSync(join(stage, "vault-manifest.json.enc"), "utf8"),
   ) as VaultManifestBlob;
-  const plaintext = decryptVaultManifest(encrypted, {
+  const { plaintext, dek } = decryptVaultManifestWithKey(encrypted, {
     ...(input.passphrase === undefined ? {} : { passphrase: input.passphrase }),
     ...(input.recoverySeed === undefined ? {} : { seed: input.recoverySeed }),
   });
   const entries = parseVaultEntries(plaintext);
 
-  const writtenKeys: string[] = [];
+  // The index payload is decrypted and checked BEFORE any vault entry is written, so a bad
+  // payload changes nothing. A bundle written before 2026-12-12 has no payload (its manifest's
+  // `index_included` was never true in fact), and restores credentials only.
+  let staged: string | null = null;
+  if (files["index.db.enc"] !== undefined) {
+    if (input.dataDir === undefined)
+      throw new Error("data import: no data folder to restore the index into");
+    staged = await stageIndexRestore({
+      payloadPath: files["index.db.enc"],
+      dataDir: input.dataDir,
+      dek,
+      schemaVersion: CURRENT_SCHEMA_VERSION,
+    });
+  }
+
+  // Each key's value before the import, so a failure restores it rather than deleting a
+  // credential the owner had (until 2026-12-12 the rollback deleted every key it had written).
+  const previous: Array<{ key: string; value: string | null }> = [];
   let oauthFlagged = 0;
   try {
     for (const e of entries) {
-      await input.vault.set(e.key, e.value); // NOSONAR S9382: fail-fast restore - writtenKeys must hold exactly the keys written before a failure, for the rollback below
-      writtenKeys.push(e.key);
+      previous.push(await replaceVaultEntry(input.vault, e)); // NOSONAR S9382: fail-fast restore - `previous` must hold exactly the keys written before a failure, for the rollback below
       // audit-ignore-next-line D11-vault-key (shape-check on already-restored entry, not vault-key construction)
       if (e.key.endsWith(".oauth") || e.key.includes(".oauth.")) oauthFlagged += 1;
     }
     if (input.injectFailureAfterVault === true) {
       throw new Error("injected failure");
     }
-    // Index/watcher/workflow/extension/profile payloads are restored in future integration work.
+    if (staged !== null && input.dataDir !== undefined) commitIndexRestore(staged, input.dataDir);
+    // Watchers, workflows, extensions and profiles are not in a backup (their files are `[]`).
   } catch (err) {
-    for (const key of writtenKeys) {
-      await input.vault.delete(key).catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates
+    discardIndexRestore(staged);
+    for (const { key, value } of previous.reverse()) {
+      const undo = value === null ? input.vault.delete(key) : input.vault.set(key, value);
+      await undo.catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates
     }
     throw err;
   }
 
-  return { credentialsRestored: writtenKeys.length, oauthEntriesFlagged: oauthFlagged };
+  return {
+    credentialsRestored: previous.length,
+    oauthEntriesFlagged: oauthFlagged,
+    indexRestorePending: staged !== null,
+  };
 }

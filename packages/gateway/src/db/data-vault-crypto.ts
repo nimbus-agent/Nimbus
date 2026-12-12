@@ -63,6 +63,20 @@ export function encryptVaultManifest(input: {
   seed: string;
   kdfParams?: KdfParams;
 }): VaultManifestBlob {
+  return encryptVaultManifestWithKey(input).blob;
+}
+
+/**
+ * {@link encryptVaultManifest}, also returning the backup's data key, so the index payload
+ * (`index-stream-crypto.ts`) is encrypted under a subkey of the same key: either the passphrase or
+ * the recovery seed then opens both.
+ */
+export function encryptVaultManifestWithKey(input: {
+  plaintext: string;
+  passphrase: string;
+  seed: string;
+  kdfParams?: KdfParams;
+}): { blob: VaultManifestBlob; dek: Uint8Array } {
   const p = input.kdfParams ?? DEFAULT_KDF;
   const dek = new Uint8Array(randomBytes(DEK_LEN));
   const iv = new Uint8Array(randomBytes(IV_LEN));
@@ -78,7 +92,7 @@ export function encryptVaultManifest(input: {
   const seedIv = new Uint8Array(randomBytes(IV_LEN));
   const seedWrapped = aesGcmEncrypt(seedKek, seedIv, dek);
 
-  return {
+  const blob: VaultManifestBlob = {
     version: 1,
     iv: toB64(iv),
     ciphertext: toB64(ct),
@@ -88,6 +102,7 @@ export function encryptVaultManifest(input: {
     },
     kdf: p,
   };
+  return { blob, dek };
 }
 
 const ACCEPTED_KDF_PROFILES_BACKING: KdfParams[] = [{ t: 3, m: 64 * 1024, p: 1 }];
@@ -113,6 +128,14 @@ export function decryptVaultManifest(
   blob: VaultManifestBlob,
   key: { passphrase?: string; seed?: string },
 ): string {
+  return decryptVaultManifestWithKey(blob, key).plaintext;
+}
+
+/** {@link decryptVaultManifest}, also returning the data key that opens the index payload. */
+export function decryptVaultManifestWithKey(
+  blob: VaultManifestBlob,
+  key: { passphrase?: string; seed?: string },
+): { plaintext: string; dek: Uint8Array } {
   if (!isAcceptedKdf(blob.kdf)) {
     throw new Error(
       `decryptVaultManifest: kdf params not in allowlist (got t=${String(blob.kdf.t)} m=${String(blob.kdf.m)} p=${String(blob.kdf.p)})`,
@@ -135,5 +158,5 @@ export function decryptVaultManifest(
     );
   }
   const plaintext = aesGcmDecrypt(dek, fromB64(blob.iv), fromB64(blob.ciphertext));
-  return new TextDecoder().decode(plaintext);
+  return { plaintext: new TextDecoder().decode(plaintext), dek };
 }
