@@ -177,4 +177,11 @@ fn each_failure_is_logged_and_giving_up_is_an_error() {
     assert_eq!(level, log::Level::Error);
     assert!(line.contains("giving up"), "{line}");
     assert!(line.contains("no detail"), "{line}");
+
+    // An exit before the last retry is one exit, not "stopped repeatedly"; giving up says it.
+    let (_, line) = failure_log_line(1, Some(CRASH_LOOP_DETAIL));
+    assert!(line.contains("it exited unexpectedly"), "{line}");
+    assert!(!line.contains(CRASH_LOOP_DETAIL), "{line}");
+    let (_, line) = failure_log_line(MAX_FAILED_STARTS, Some(CRASH_LOOP_DETAIL));
+    assert!(line.contains(CRASH_LOOP_DETAIL), "{line}");
 }

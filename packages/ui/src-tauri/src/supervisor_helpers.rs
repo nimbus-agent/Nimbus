@@ -57,9 +57,16 @@ pub fn log_path_from_output(out: &str) -> Option<String> {
 /// The app log's line for a failed start or an unexpected exit: a warning while the supervisor
 /// still retries, an error once it gives up (`MAX_FAILED_STARTS`). The 2026-12-12 Windows smoke
 /// pass found the log empty through crashes and the supervisor giving up.
+///
+/// `CRASH_LOOP_DETAIL` is the owner-facing text for the supervisor that gave up; while it still
+/// retries, an exit is logged as one exit (12.7.3 logged "stopped repeatedly" on failure 1).
 pub fn failure_log_line(failures: u32, detail: Option<&str>) -> (log::Level, String) {
-    let why = detail.unwrap_or("no detail");
     let max = crate::supervisor::MAX_FAILED_STARTS;
+    let why = match detail {
+        Some(d) if d == CRASH_LOOP_DETAIL && failures < max => "it exited unexpectedly",
+        Some(d) => d,
+        None => "no detail",
+    };
     if failures < max {
         (
             log::Level::Warn,

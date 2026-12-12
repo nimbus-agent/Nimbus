@@ -14,6 +14,21 @@ describe("trayConnectorsMenu", () => {
     expect(trayConnectorsMenu(rows)).toEqual([{ name: "github", health: "healthy" }]);
   });
 
+  // 12.7.3: a paused connector with a broken token counted in the tooltip but was not listed.
+  it("keeps a disabled connector while it needs attention, as the tooltip counts it", () => {
+    const rows: ConnectorStatus[] = [
+      { name: "github", health: "healthy" },
+      { name: "google_photos", health: "error", enabled: false },
+      { name: "drive", health: "degraded", enabled: false },
+      { name: "blame", health: "healthy", enabled: false },
+    ];
+    expect(trayConnectorsMenu(rows).map((c) => c.name)).toEqual([
+      "google_photos",
+      "drive",
+      "github",
+    ]);
+  });
+
   it("puts connectors needing attention first, then degraded, then by name", () => {
     const rows: ConnectorStatus[] = [
       { name: "slack", health: "healthy" },

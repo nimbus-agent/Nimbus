@@ -8,6 +8,7 @@ import { collectIndexMetrics } from "../db/metrics.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { countBlameLinesForService } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
@@ -164,6 +165,8 @@ export type DeletePreflightResult = {
   itemCount: number;
   embeddingCount: number;
   vaultKeyCount: number;
+  /** `git_blame_line` rows a delete erases (only `blame` and `filesystem`; absent without an index). */
+  blameLineCount?: number;
 };
 
 function handleGetExportPreflight(ctx: DataRpcContext): ExportPreflightResult {
@@ -213,7 +216,9 @@ function handleGetDeletePreflight(params: unknown, ctx: DataRpcContext): DeleteP
   const embeddingCount = embRow?.c ?? 0;
   const serviceId = normalizeConnectorServiceId(service);
   const vaultKeyCount = serviceId === null ? 0 : CONNECTOR_VAULT_SECRET_KEYS[serviceId].length;
-  return { service, itemCount, embeddingCount, vaultKeyCount };
+  // The blame cache goes with `blame` and `filesystem` (the 12.7.3 dialog said "0 items" for 73k lines).
+  const blameLineCount = countBlameLinesForService(db, service);
+  return { service, itemCount, embeddingCount, vaultKeyCount, blameLineCount };
 }
 
 export async function dispatchDataRpc(
