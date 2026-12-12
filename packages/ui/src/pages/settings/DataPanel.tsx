@@ -108,7 +108,7 @@ export function DataPanel() {
           disabled={writeDisabled}
           onClick={() => setOpen("export")}
           title={disabledReason ?? undefined}
-          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Export backup…
         </button>
@@ -129,7 +129,7 @@ export function DataPanel() {
           disabled={writeDisabled}
           onClick={() => setOpen("import")}
           title={disabledReason ?? undefined}
-          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Restore backup…
         </button>

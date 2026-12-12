@@ -213,7 +213,7 @@ export function ProfilesPanel() {
                 type="button"
                 onClick={onCreate}
                 disabled={newName.trim() === "" || actionInFlight}
-                className="px-3 py-1 rounded bg-[var(--color-accent)] text-white disabled:opacity-50"
+                className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
               >
                 Create
               </button>

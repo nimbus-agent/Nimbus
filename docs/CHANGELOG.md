@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop's primary and destructive buttons are readable, and the backup passphrase step says what it requires.**
+  What changed: found in the v12.7.1 Windows re-check. Every primary button drew white text on the accent `#7890ff` (2.9:1, under WCAG AA's 4.5:1), and the four destructive buttons white on `#e5484d` (3.9:1). Primary buttons now use dark ink, the new `--color-accent-fg` (6.5:1), and destructive buttons the darker `--color-danger-fill` `#c62a30` (5.6:1). The backup wizard said "Strength must be Fair or higher" while it requires zxcvbn score 3, which it labels Good, so a Fair passphrase left Next disabled with no reason given; it now says "Good or higher", and says "The passphrases do not match." while the confirmation differs.
+  Who must act: nobody; the change ships with the next release.
 - **2026-12-12: the desktop tray's tooltip says why the icon is red or amber.**
   What changed: found in the v12.7.1 Windows re-check. A red tray icon has two causes, a stopped gateway and a connector in `error` or `unauthenticated`. With three Google connectors left unauthenticated, the icon stayed red for good, so a gateway that then stopped changed nothing on it. The tooltip said only `Nimbus` or `Nimbus (N pending)`. It now names the reason, built in `window_life.rs` `tooltip()` from the supervisor's phase and the renderer's counts (the renderer now sends `red` and `amber` connector counts with `tray://state-changed`): `Nimbus — gateway stopped`, or for example `Nimbus — 3 connectors need attention · 1 connector degraded · 2 approvals pending`. The user guide's tray table, which promised a grey icon for a stopped gateway that never existed, now matches the icons.
   Who must act: nobody; the tooltip ships with the next release.

@@ -86,6 +86,27 @@ describe("ExportWizard — passphrase gate", () => {
     const next = nextBtns[nextBtns.length - 1] as HTMLButtonElement;
     expect(next).not.toBeDisabled();
   });
+
+  it("names the strength label the gate requires (score 3 is Good, not Fair)", async () => {
+    render(<ExportWizard onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(screen.getByText(/Strength must be Good or higher/)).toBeInTheDocument();
+    expect(screen.queryByText(/Fair or higher/)).toBeNull();
+  });
+
+  it("says when the two passphrases differ, and stops saying it once they match", async () => {
+    render(<ExportWizard onClose={() => {}} />);
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    const input = screen.getAllByPlaceholderText(/assphrase/)[0] as HTMLInputElement;
+    const confirm = screen.getAllByPlaceholderText(/Confirm/)[0] as HTMLInputElement;
+    await userEvent.type(input, "reasonably-strong-example-phrase!");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await userEvent.type(confirm, "reasonably-strong-example-phrase?");
+    expect(screen.getByRole("alert")).toHaveTextContent("The passphrases do not match.");
+    await userEvent.clear(confirm);
+    await userEvent.type(confirm, "reasonably-strong-example-phrase!");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("ExportWizard — destination + overwrite", () => {
