@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797033169535,
+  "lastUpdate": 1797033619432,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a943cd509c29f22e876644497e4777706b001c73",
-          "message": "chore: release main (#1769)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.4.0</summary>\n\n##\n[10.4.0](https://github.com/nimbus-agent/Nimbus/compare/v10.3.1...v10.4.0)\n(2026-10-25)\n\n\n### Features\n\n* **catalog:** agent visibility and a catalog of agents and connectors\n([#1757](https://github.com/nimbus-agent/Nimbus/issues/1757))\n([81ff8ec](https://github.com/nimbus-agent/Nimbus/commit/81ff8ec0a5538bbd420171ff4e05569a36f52117))\n* **fleet:** a bad fleet job drops only itself, and enabled = false\ndisables one\n([#1752](https://github.com/nimbus-agent/Nimbus/issues/1752))\n([0d932de](https://github.com/nimbus-agent/Nimbus/commit/0d932de0b276a987aadec861b347d69c6889bbe3))\n* **oncall-push:** a role pack can turn the pushed brief on, live\n([#1767](https://github.com/nimbus-agent/Nimbus/issues/1767))\n([232fa19](https://github.com/nimbus-agent/Nimbus/commit/232fa19136d896c6173b85f972fd2f312de8c0e4))\n* **packs:** install and remove role packs behind the owner's\npack.install approval\n([#1764](https://github.com/nimbus-agent/Nimbus/issues/1764))\n([a7db19a](https://github.com/nimbus-agent/Nimbus/commit/a7db19aa4e3b7201946065ff2fdeb4cac5813b81))\n* **registry-format:** role-pack manifest format and registry packs\nentry ([#1762](https://github.com/nimbus-agent/Nimbus/issues/1762))\n([e3ae39e](https://github.com/nimbus-agent/Nimbus/commit/e3ae39e6975d6514d3b242d966b305988e110053))\n* **ui:** the desktop follows your role packs\n([#1770](https://github.com/nimbus-agent/Nimbus/issues/1770))\n([7a14406](https://github.com/nimbus-agent/Nimbus/commit/7a14406ab829636b3d619d97233d45f9899505bb))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-25T12:48:33+02:00",
-          "tree_id": "6b36fbd2505852732d5f0b5a9515af9d04eef5e6",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a943cd509c29f22e876644497e4777706b001c73"
-        },
-        "date": 1792925957342,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 280.69411420000415,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 283.44140205000076,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 178.63819194999704,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "060f5986d16ed2e9f679c60bd3382f9d97c02ce6",
+          "message": "chore: release main (#2396)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.7.1</summary>\n\n##\n[12.7.1](https://github.com/nimbus-agent/Nimbus/compare/v12.7.0...v12.7.1)\n(2026-12-11)\n\n\n### Bug Fixes\n\n* **ci:** the released-install smoke allows Data freshness and the\npushed proposal after a brief's ## Gaps\n([#2392](https://github.com/nimbus-agent/Nimbus/issues/2392))\n([69846ee](https://github.com/nimbus-agent/Nimbus/commit/69846ee46eedd30e319b1ad53573a95329e251c8))\n* **desktop:** an update waits for the old gateway to exit; nimbus stop\nwaits for the pid, the installer for its files\n([#2399](https://github.com/nimbus-agent/Nimbus/issues/2399))\n([23dfe74](https://github.com/nimbus-agent/Nimbus/commit/23dfe74571824e27ebe35404bcf3cb66c7b70fc8))\n* **desktop:** the tray icon turns red when the gateway stops and amber\nwhen a connector degrades (the four tray icons were one placeholder)\n([#2403](https://github.com/nimbus-agent/Nimbus/issues/2403))\n([aae0568](https://github.com/nimbus-agent/Nimbus/commit/aae0568f0bfa72b50bc954500b39ba8ee68187bc))\n* **release:** the desktop cask raises ::Cask::CaskError, so its refusal\nover the nimbus formula shows its own message\n([#2401](https://github.com/nimbus-agent/Nimbus/issues/2401))\n([406c264](https://github.com/nimbus-agent/Nimbus/commit/406c264e525b742b7dc843dfbe34a901be3ba4b0))\n* **release:** the winget default-locale header says defaultLocale, and\nthe cask check trusts the cask first (Homebrew 6 tap trust)\n([#2397](https://github.com/nimbus-agent/Nimbus/issues/2397))\n([6ae1dba](https://github.com/nimbus-agent/Nimbus/commit/6ae1dbaa177c68417484d63f938edf7c2367f2f5))\n* **ui:** the desktop reads the gateway's real reply shapes (audit\nverify, connectors panel, first run, role-pack card) and the dashboard\nshows stale\n([#2400](https://github.com/nimbus-agent/Nimbus/issues/2400))\n([d16045c](https://github.com/nimbus-agent/Nimbus/commit/d16045c609f969e8f84c5657c6425a67beedaa86))\n* **ui:** the desktop's audit CSV export carries each row's id\n([#2404](https://github.com/nimbus-agent/Nimbus/issues/2404))\n([d8b7f94](https://github.com/nimbus-agent/Nimbus/commit/d8b7f94fa0b4ff909fa35d5c7f76edc299a8994b))\n* **ui:** the desktop's dialogs are readable (a &lt;dialog&gt; takes the\napp's text colour; dark colour scheme; undefined theme colours defined)\n([#2402](https://github.com/nimbus-agent/Nimbus/issues/2402))\n([7a946ec](https://github.com/nimbus-agent/Nimbus/commit/7a946ecb87cc3aa030f1a2233e91a56c3ea3cbbf))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-11T23:54:15Z",
+          "tree_id": "7fdf4fb62ef0294e325dfa7592b1ab2306803db3",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/060f5986d16ed2e9f679c60bd3382f9d97c02ce6"
+        },
+        "date": 1797033614404,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 192.12804764999927,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.02502490000515,
             "unit": "ms"
           }
         ]
