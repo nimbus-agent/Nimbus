@@ -400,10 +400,6 @@
     },
     "packages/ui/test/store/slices/connectors-plan3.test.ts": {
       "TS18048": 2
-    },
-    "packages/ui/test/store/tray.extended.test.ts": {
-      "TS2322": 1,
-      "TS2339": 12
     }
   }
 }

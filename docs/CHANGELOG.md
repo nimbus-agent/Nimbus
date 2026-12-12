@@ -18,6 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1–4) lives in [`docs/roadmap.md` �
 
 ## Post-Phase-6 deliveries
 
+- **2026-12-12: the desktop tray's tooltip says why the icon is red or amber.**
+  What changed: found in the v12.7.1 Windows re-check. A red tray icon has two causes, a stopped gateway and a connector in `error` or `unauthenticated`. With three Google connectors left unauthenticated, the icon stayed red for good, so a gateway that then stopped changed nothing on it. The tooltip said only `Nimbus` or `Nimbus (N pending)`. It now names the reason, built in `window_life.rs` `tooltip()` from the supervisor's phase and the renderer's counts (the renderer now sends `red` and `amber` connector counts with `tray://state-changed`): `Nimbus — gateway stopped`, or for example `Nimbus — 3 connectors need attention · 1 connector degraded · 2 approvals pending`. The user guide's tray table, which promised a grey icon for a stopped gateway that never existed, now matches the icons.
+  Who must act: nobody; the tooltip ships with the next release.
 - **2026-12-12: the desktop tray icon turns red when the gateway stops and amber when a connector degrades.**
   What changed: found in the v12.7.0 Windows smoke pass. After three crashes the tray's status line correctly read "Gateway stopped — open Nimbus for details", but the icon did not change. `tray.rs` picks `tray-normal`, `tray-amber`, `tray-red` or `tray-template.png` correctly, but the four files were byte-identical placeholders, committed with the tray module. So neither a stopped gateway nor a degraded or unauthenticated connector ever showed in the icon, and macOS never had a monochrome template. The amber and red icons now carry an orange or red status dot on the app icon, and the template is a black silhouette. `scripts/desktop/tray-icons.test.ts` fails if any two of the four are the same file.
   Who must act: nobody; the icons ship with the next release.
