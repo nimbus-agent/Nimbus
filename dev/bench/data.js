@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797033619432,
+  "lastUpdate": 1797036103949,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ebd2a18f582bc3ff73ecff88a2b4b228eb1779b0",
-          "message": "refactor(decisions): resolve decision and glossary sources through one kind table (#1772)\n\nGroundwork for role-pack source mappings (Project 2, PR 1 of 3). **No\nbehaviour change.**\n\n## What moved\n- New `packages/gateway/src/sources/source-kinds.ts`: one table mapping\neach decisions/glossary source `service:type` to a kind (`message`,\n`doc`, `ticket`, `commit`, `note`), plus which kinds each pass reads\n(decisions: message, doc, ticket, note; glossary adds commit).\n- `DECISION_SOURCE_TYPES` and `GLOSSARY_SOURCE_TYPES` keep their names\nand type, and are now derived from the table. The passes and the I28\ntest (`capture items are never extraction input`) import them unchanged.\n- Three decision helpers read the kind instead of naming services:\n  - `sourceAuthority`: doc 1, ticket 0.6, other kinds 0.3.\n- The ADR lookup: doc-kind types, bound params, same title filter, order\nand limit.\n- Ticket-key matching: ticket-kind types, through `metadata.key` /\n`metadata.identifier` only.\n\n## Why it is the same\n- Both source sets, and both filters' bound params, are pinned **in\norder** to their previous literal values.\n- No existing test assertion was edited. The whole gateway suite passes.\n- **Unmapped types keep the old authority rule** (`*:issue` → 0.6, else\n0.3). Owner-accepted agent decisions can point at any item type, and the\n`decisions` brief's explain and stale-score paths score them through\n`sourceAuthority`. Without the fallback, a decision on a\n`bitbucket:issue` would start reading as \"scored on the previous scale\".\n- GitHub and GitLab issues are now ticket-kind but still never\nticket-key-match: neither connector writes `key` or `identifier`\n(`connectors/github-sync.ts`, `connectors/_lib/gitlab/events.ts`). This\nis stated as a bound in the code.\n- Each new pin was red-proven: breaking its target line made it fail.\n\n## Checks\n- `bun run preflight:fast`: PASSED.\n- `bun test packages/gateway/src`: 20905 pass, 0 fail.\n- `typecheck:tests`: 0 new.\n- A whole-branch review found no Critical or Important issues. Two doc\nwordings it raised were fixed.\n\n## Docs\n- CHANGELOG entry.\n- `docs/architecture.md` § Source kinds.\n- The `nimbus-implicit-knowledge-extraction` skill now points at the\ntable.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-25T10:48:47Z",
-          "tree_id": "488d88a1b053a93a33702cbc61f008f91a6ec7c4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ebd2a18f582bc3ff73ecff88a2b4b228eb1779b0"
-        },
-        "date": 1792926518871,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 247.7938854000002,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 247.1271772500004,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.02502490000515,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f819ddea0001f12a72fa769f2ff7428ce6eb8798",
+          "message": "chore(nix): nimbus 12.7.1 (#2405)\n\nThe Nix flake now fetches v12.7.1: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-12T00:34:36Z",
+          "tree_id": "024cdc3953fd8d9b89a5d27815979ee45cffdbf5",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f819ddea0001f12a72fa769f2ff7428ce6eb8798"
+        },
+        "date": 1797036099094,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.82292215000197,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.82311510000181,
             "unit": "ms"
           }
         ]
