@@ -227,7 +227,7 @@ export function PullDialog({ open, onClose }: Props) {
               onClick={onSubmit}
               disabled={submitting || modelName.trim() === ""}
               aria-label="Pull"
-              className="px-3 py-1 rounded bg-[var(--color-accent)] text-white disabled:opacity-50"
+              className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
             >
               Pull
             </button>

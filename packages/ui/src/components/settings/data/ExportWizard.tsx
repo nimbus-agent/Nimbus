@@ -197,7 +197,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
               <button
                 type="button"
                 onClick={() => setStep("passphrase")}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Next
               </button>
@@ -209,7 +209,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
           <>
             <h2 className="text-xl font-semibold">Choose a passphrase</h2>
             <p className="text-sm text-[var(--color-text-muted)]">
-              Encrypts the vault inside your backup. Minimum 12 characters. Strength must be Fair or
+              Encrypts the vault inside your backup. Minimum 12 characters. Strength must be Good or
               higher.
             </p>
             <input
@@ -231,6 +231,11 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
             <div data-testid="zxcvbn-score" className="text-xs">
               Strength: {["Very weak", "Weak", "Fair", "Good", "Strong"][zxcvbnScore]}
             </div>
+            {confirmPassphrase !== "" && confirmPassphrase !== passphrase && (
+              <p role="alert" className="text-xs text-[var(--color-danger-text)]">
+                The passphrases do not match.
+              </p>
+            )}
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setStep("scope")}>
                 Back
@@ -239,7 +244,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
                 type="button"
                 disabled={!passphraseValid}
                 onClick={() => setStep("destination")}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
               >
                 Next
               </button>
@@ -261,7 +266,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
               <button
                 type="button"
                 onClick={onPickDestination}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Choose file…
               </button>
@@ -282,7 +287,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
               <button
                 type="button"
                 onClick={onOverwriteConfirm}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-danger)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white"
               >
                 Overwrite
               </button>
@@ -353,7 +358,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
                 type="button"
                 disabled={!seedChecked}
                 onClick={onClose}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
               >
                 Done
               </button>
@@ -371,7 +376,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Done
               </button>

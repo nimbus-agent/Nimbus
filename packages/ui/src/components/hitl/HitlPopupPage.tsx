@@ -214,7 +214,7 @@ export function HitlPopupPage(): ReactNode {
         <button
           ref={approveRef}
           type="button"
-          className="px-3 py-1 bg-[var(--color-accent)] text-white rounded"
+          className="px-3 py-1 bg-[var(--color-accent)] text-[var(--color-accent-fg)] rounded"
           disabled={busy || !typedMatches}
           onClick={() => decide(true)}
         >

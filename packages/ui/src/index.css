@@ -7,6 +7,8 @@
   --color-fg: #e4e7ee;
   --color-fg-muted: #8a93a6;
   --color-accent: #7890ff;
+  /* Text on an accent fill: dark ink, 6.5:1 on the accent (white was 2.9:1, under WCAG AA). */
+  --color-accent-fg: #0f1115;
   --color-amber: #d4a657;
   --color-error: #e5484d;
   --color-ok: #52c41a;
@@ -17,6 +19,8 @@
   --color-bg-subtle: #1c2029;
   --color-accent-bg: rgb(120 144 255 / 0.15);
   --color-danger: #e5484d;
+  /* A destructive button's fill under white text: 5.6:1 (#e5484d was 3.9:1, under WCAG AA). */
+  --color-danger-fill: #c62a30;
   --color-danger-text: #ff8a8e;
   --color-danger-bg: rgb(229 72 77 / 0.12);
   --color-danger-border: rgb(229 72 77 / 0.5);

@@ -36,3 +36,44 @@ describe("theme colours (found in the v12.7.0 Windows smoke: the Backup dialog w
     expect(css).toMatch(/:root\s*\{[^}]*color-scheme:\s*dark/);
   });
 });
+
+/** The hex value of `--color-<name>` in index.css. */
+function token(name: string): string {
+  const m = new RegExp(`^\\s*--color-${name}:\\s*(#[0-9a-f]{6})\\s*;`, "im").exec(css);
+  if (!m) throw new Error(`--color-${name} is not a #rrggbb value in index.css`);
+  return m[1] as string;
+}
+
+/** WCAG 2 contrast ratio of two #rrggbb colours. */
+function contrast(a: string, b: string): number {
+  const lum = (hex: string): number => {
+    const [r, g, bl] = [1, 3, 5].map((i) => {
+      const v = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+      return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+describe("button text contrast (found in the v12.7.1 Windows re-check: white on the accent was 2.9:1)", () => {
+  test("text on the accent and on the destructive fill meets WCAG AA (4.5:1)", () => {
+    expect(contrast(token("accent-fg"), token("accent"))).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", token("danger-fill"))).toBeGreaterThanOrEqual(4.5);
+  });
+
+  test("no element draws white text on the accent or on the light danger colour", () => {
+    const bad: string[] = [];
+    for (const file of sourceFiles(SRC)) {
+      for (const m of readFileSync(file, "utf8").matchAll(/className="([^"]*)"/g)) {
+        const cls = m[1] as string;
+        const white = /\btext-white\b/.test(cls);
+        if (white && /bg-\[var\(--color-(accent|danger)\)\]/.test(cls)) {
+          bad.push(`${file.slice(SRC.length + 1)}: ${cls}`);
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+});
