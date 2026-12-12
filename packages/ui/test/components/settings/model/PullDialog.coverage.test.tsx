@@ -101,12 +101,15 @@ describe("PullDialog — opening", () => {
 });
 
 describe("PullDialog — provider selection", () => {
-  it("keeps Ollama as the provider when neither runtime reports itself available", async () => {
-    llmPullModelMock.mockResolvedValueOnce({ pullId: "pull_1" });
+  // 2026-12-12 Windows smoke pass: with Ollama stopped the Provider box was empty, with no word of
+  // why, and Pull still sent a request that could only fail.
+  it("says no runtime is running and keeps Pull disabled when neither is available", async () => {
     await openWith({ ollama: false, llamacpp: false });
     expect(screen.queryByRole("radio")).toBeNull();
-    await startPull("gemma:2b");
-    expect(llmPullModelMock).toHaveBeenCalledWith("ollama", "gemma:2b");
+    expect(screen.getByText(/No local model runtime is running/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Model name"), { target: { value: "gemma:2b" } });
+    expect(screen.getByRole("button", { name: "Pull" })).toBeDisabled();
+    expect(llmPullModelMock).not.toHaveBeenCalled();
   });
 
   it("offers both providers when the status probe fails", async () => {

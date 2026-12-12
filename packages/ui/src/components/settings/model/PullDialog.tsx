@@ -132,6 +132,8 @@ export function PullDialog({ open, onClose }: Props) {
     await createIpcClient().llmCancelPull(activePullId);
   }, [activePullId]);
 
+  const noRuntime = available.ollama !== true && available.llamacpp !== true;
+
   if (!open) return null;
 
   const activeRow = activePullId === null ? undefined : pullProgress[activePullId];
@@ -147,7 +149,7 @@ export function PullDialog({ open, onClose }: Props) {
       open
       aria-modal="true"
       aria-label="Pull model"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 border-0 max-w-none max-h-none w-full h-full m-0"
     >
       <div className="bg-[var(--color-bg)] rounded-md p-6 w-[480px] border border-[var(--color-border)]">
         <h3 className="text-lg font-semibold mb-4">Pull a model</h3>
@@ -179,6 +181,11 @@ export function PullDialog({ open, onClose }: Props) {
               />{" "}
               llama.cpp
             </label>
+          )}
+          {noRuntime && (
+            <p className="text-sm text-[var(--color-text-muted)]">
+              No local model runtime is running. Start Ollama or llama.cpp, then open this again.
+            </p>
           )}
         </fieldset>
 
@@ -225,7 +232,7 @@ export function PullDialog({ open, onClose }: Props) {
             <button
               type="button"
               onClick={onSubmit}
-              disabled={submitting || modelName.trim() === ""}
+              disabled={submitting || noRuntime || modelName.trim() === ""}
               aria-label="Pull"
               className="px-3 py-1 rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
             >

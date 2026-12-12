@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
 function hasFlag(args: string[], flag: string): boolean {
@@ -34,7 +35,21 @@ function resolveBenchRunnerPath(): string {
 export interface RunBenchDeps {
   spawn?: typeof Bun.spawn;
   stdout?: (s: string) => void;
+  stderr?: (s: string) => void;
+  /** Whether the bench runner's source is on disk; it is not inside a compiled `nimbus`. */
+  runnerExists?: (path: string) => boolean;
 }
+
+/**
+ * The bench runs the gateway's TypeScript runner, which exists only in a source checkout. The
+ * released `nimbus` is a compiled binary: its `import.meta.dir` is a virtual path, and spawning
+ * `process.execPath` with the runner path made the binary itself answer "Unknown command: …"
+ * (the 2026-12-12 Windows smoke pass). Say what to run instead.
+ */
+const NO_RUNNER = `nimbus bench needs a Nimbus source checkout: the released binary does not carry the bench runner.
+From the repository root, run:
+  bun packages/cli/src/index.ts bench <flags>
+`;
 
 export async function runBench(args: string[], deps: RunBenchDeps = {}): Promise<number> {
   const stdout = deps.stdout ?? ((s: string) => process.stdout.write(s));
@@ -45,6 +60,10 @@ export async function runBench(args: string[], deps: RunBenchDeps = {}): Promise
 
   const spawn = deps.spawn ?? Bun.spawn;
   const runner = resolveBenchRunnerPath();
+  if (!(deps.runnerExists ?? existsSync)(runner)) {
+    (deps.stderr ?? ((s: string) => process.stderr.write(s)))(NO_RUNNER);
+    return 1;
+  }
 
   const proc = spawn([process.execPath, runner, ...args], {
     stdin: "inherit",

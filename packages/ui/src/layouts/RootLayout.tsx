@@ -5,8 +5,9 @@ import { Outlet, useNavigate } from "react-router";
 import { Sidebar } from "../components/chrome/Sidebar";
 import { GatewayStatusBanner } from "../components/GatewayOfflineBanner";
 import { HotkeyFailedBanner } from "../components/HotkeyFailedBanner";
+import { useActiveProfileSync } from "../hooks/useActiveProfileSync";
+import { useHitlFeed } from "../hooks/useHitlFeed";
 import { useIpcSubscription } from "../hooks/useIpcSubscription";
-import type { HitlRequest } from "../ipc/types";
 import { switchNoticeFrom } from "../lib/profile-switch";
 import { BriefRunsProvider } from "../providers/BriefRunsProvider";
 import { OncallBriefsProvider } from "../providers/OncallBriefsProvider";
@@ -18,20 +19,6 @@ export function isTrayRoute(path: unknown): path is string {
   return typeof path === "string" && /^\/settings(\/[a-z-]+)?$/.test(path);
 }
 
-interface ConsentRequestPayload {
-  request_id: string;
-  prompt: string;
-  details?: Record<string, unknown>;
-  action_type?: string | null;
-  confirm_text?: string | null;
-  received_at_ms: number;
-}
-
-interface ConsentResolvedPayload {
-  request_id: string;
-  approved: boolean;
-}
-
 export function RootLayout() {
   const connectionState = useNimbusStore((s) => s.connectionState);
   const aggregateHealth = useNimbusStore((s) => s.aggregateHealth);
@@ -40,8 +27,6 @@ export function RootLayout() {
   const pendingHitl = useNimbusStore((s) => s.pendingHitl);
   const setPendingHitl = useNimbusStore((s) => s.setPendingHitl);
   const pending = useNimbusStore((s) => s.pending);
-  const enqueue = useNimbusStore((s) => s.enqueue);
-  const resolveHitl = useNimbusStore((s) => s.resolve);
   const requestHighlight = useNimbusStore((s) => s.requestHighlight);
   const clearHighlight = useNimbusStore((s) => s.clearHighlight);
   const offline = connectionState === "disconnected";
@@ -91,30 +76,8 @@ export function RootLayout() {
       .catch(() => undefined);
   }, [navigate]);
 
-  const onConsentRequest = useCallback(
-    (p: ConsentRequestPayload) => {
-      const request: HitlRequest = {
-        requestId: p.request_id,
-        prompt: p.prompt,
-        receivedAtMs: p.received_at_ms,
-      };
-      if (p.details !== undefined) request.details = p.details;
-      if (typeof p.action_type === "string") request.actionType = p.action_type;
-      if (typeof p.confirm_text === "string" && p.confirm_text !== "")
-        request.confirmText = p.confirm_text;
-      enqueue(request);
-    },
-    [enqueue],
-  );
-  useIpcSubscription<ConsentRequestPayload>("consent://request", onConsentRequest);
-
-  const onConsentResolved = useCallback(
-    (p: ConsentResolvedPayload) => {
-      resolveHitl(p.request_id, p.approved);
-    },
-    [resolveHitl],
-  );
-  useIpcSubscription<ConsentResolvedPayload>("consent://resolved", onConsentResolved);
+  useHitlFeed();
+  useActiveProfileSync();
 
   // Phase 9 slice 5b (B1 S4-F8): the shell applies a profile switch itself (restarting its own
   // gateway, never over a pending approval); every window only records what it was told.
@@ -142,26 +105,6 @@ export function RootLayout() {
       setSwitchNotice({ name: switchNotice.name, restart: "applied" });
     }
   }, [connectionState, switchNotice, setSwitchNotice]);
-
-  useEffect(() => {
-    invoke<ConsentRequestPayload[]>("get_pending_hitl")
-      .then((list) => {
-        for (const p of list ?? []) {
-          const request: HitlRequest = {
-            requestId: p.request_id,
-            prompt: p.prompt,
-            receivedAtMs: p.received_at_ms,
-          };
-          if (p.details !== undefined) request.details = p.details;
-          if (typeof p.action_type === "string") request.actionType = p.action_type;
-          if (typeof p.confirm_text === "string" && p.confirm_text !== "")
-            request.confirmText = p.confirm_text;
-          enqueue(request);
-        }
-      })
-      .catch(() => undefined);
-    // Run once on mount only; enqueue is stable from zustand.
-  }, [enqueue]);
 
   return (
     <div className="h-screen flex flex-col">

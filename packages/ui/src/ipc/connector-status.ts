@@ -41,6 +41,11 @@ export function toConnectorStatus(entry: unknown): ConnectorStatus | null {
     name: rec["serviceId"],
     health: toConnectorHealth(rec["healthState"]),
   };
+  // `SyncStatus.lastSyncAt` is epoch ms or null; the tile formats an ISO string.
+  const lastSyncAt = rec["lastSyncAt"];
+  if (typeof lastSyncAt === "number" && Number.isFinite(lastSyncAt)) {
+    status.lastSyncAt = new Date(lastSyncAt).toISOString();
+  }
   if (typeof rec["lastError"] === "string") status.lastError = rec["lastError"];
   if (typeof rec["itemCount"] === "number") status.itemCount = rec["itemCount"];
   if (typeof rec["intervalMs"] === "number") status.intervalMs = rec["intervalMs"];

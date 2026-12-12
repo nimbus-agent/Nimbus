@@ -1,9 +1,15 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
+const { storeState } = vi.hoisted(() => ({
+  storeState: {
+    aggregateHealth: "normal" as "normal" | "amber" | "red",
+    active: null as string | null,
+  },
+}));
+
 vi.mock("../../../src/store", () => ({
-  useNimbusStore: (sel: (s: { aggregateHealth: "normal" | "amber" | "red" }) => unknown) =>
-    sel({ aggregateHealth: "normal" }),
+  useNimbusStore: (sel: (s: typeof storeState) => unknown) => sel(storeState),
 }));
 
 import { PageHeader } from "../../../src/components/chrome/PageHeader";
@@ -20,8 +26,18 @@ describe("PageHeader", () => {
     expect(screen.getByText(/all healthy/i)).toBeInTheDocument();
   });
 
-  it("falls back to 'default' profile when prop is absent", () => {
+  it("falls back to 'default' profile when prop is absent and no named profile is active", () => {
+    storeState.active = null;
     render(<PageHeader title="Dashboard" />);
     expect(screen.getByText(/default/)).toBeInTheDocument();
+  });
+
+  // 2026-12-12 Windows smoke pass: after a switch to "smoketest" the pill still said "default".
+  it("shows the gateway's active profile when no prop names one", () => {
+    storeState.active = "smoketest";
+    render(<PageHeader title="Dashboard" />);
+    expect(screen.getByText(/smoketest/)).toBeInTheDocument();
+    expect(screen.queryByText(/default/)).toBeNull();
+    storeState.active = null;
   });
 });

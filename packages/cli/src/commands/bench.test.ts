@@ -30,6 +30,28 @@ describe("runBench (CLI command)", () => {
     expect(stdoutChunks.join("")).toMatch(/nimbus bench/);
   });
 
+  // 2026-12-12 Windows smoke pass: the released (compiled) `nimbus bench` spawned itself with the
+  // runner's virtual path and printed "Unknown command: B:\\gateway\\src\\perf\\bench-runner.ts".
+  test("without the runner's source (a compiled binary) it says what to run, and spawns nothing", async () => {
+    const errChunks: string[] = [];
+    const spawnMock = mock(() => {
+      throw new Error("Bun.spawn should not be called without a runner");
+    });
+    const seen: string[] = [];
+    const exit = await runBench(["--surface", "S3", "--runs", "1"], {
+      spawn: spawnMock as unknown as typeof Bun.spawn,
+      stderr: (s) => errChunks.push(s),
+      runnerExists: (path) => {
+        seen.push(path);
+        return false;
+      },
+    });
+    expect(exit).toBe(1);
+    expect(spawnMock).not.toHaveBeenCalled();
+    expect(seen[0]).toMatch(/bench-runner\.ts$/);
+    expect(errChunks.join("")).toContain("bun packages/cli/src/index.ts bench");
+  });
+
   test("non-help args spawn the bench-runner subprocess and forward exit code", async () => {
     const calls: Array<{ cmd: string[]; opts?: unknown }> = [];
     const spawnMock = mock((cmd: string[], opts?: unknown) => {
