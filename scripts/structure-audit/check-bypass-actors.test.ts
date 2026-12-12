@@ -94,14 +94,20 @@ describe("loadDeclaredBypass", () => {
     // create-nimbus-connector was the sixth — it publishes to npm and had been
     // outside every drift gate. nimbus-mcp is the seventh, added when
     // packages/mcp-launcher was extracted to its own repo and began publishing
-    // @nimbus-dev/mcp; it is declared with an EMPTY bypass list, matching
-    // nimbus-sdk and nimbus-client rather than nimbus-vscode's OrganizationAdmin
-    // entry, because nothing about it needs a manual-publish escape hatch.
+    // @nimbus-dev/mcp.
     expect(file.repos.length).toBe(7);
     expect(file.repos).toContain("create-nimbus-connector");
     expect(file.repos).toContain("nimbus-mcp");
-    expect(file.bypass.by_repo["nimbus-mcp"]).toEqual([]);
     expect(Object.keys(file.bypass.by_repo).sort()).toEqual([...file.repos].sort());
+    // Owner ruling 2026-12-12: one bypass rule on every managed repo — the org
+    // owners (OrganizationAdmin) and nobody else. Before it, four repos had none
+    // and three had this entry; a repo drifting back to either shape is a change
+    // to review, not one to ride along.
+    for (const repo of file.repos) {
+      expect(file.bypass.by_repo[repo]).toEqual([
+        { actor_type: "OrganizationAdmin", bypass_mode: "always" },
+      ]);
+    }
   });
 });
 

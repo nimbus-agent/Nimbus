@@ -36,6 +36,7 @@ Report privately through **GitHub private vulnerability reporting** on the affec
 | `nimbus-vscode` — VS Code / Open VSX extension | [Report](https://github.com/nimbus-agent/nimbus-vscode/security/advisories/new) |
 | `nimbus-web-clipper` — Chrome / Firefox MV3 extension | [Report](https://github.com/nimbus-agent/nimbus-web-clipper/security/advisories/new) |
 | `create-nimbus-connector` — connector scaffolder | [Report](https://github.com/nimbus-agent/create-nimbus-connector/security/advisories/new) |
+| `nimbus-trust` — the signed trust feed (revocations, takedowns, verified publishers) | [Report](https://github.com/nimbus-agent/nimbus-trust/security/advisories/new) |
 | Packaging: `homebrew-tap`, `scoop-bucket`, `linux-repo` | [tap](https://github.com/nimbus-agent/homebrew-tap/security/advisories/new) · [scoop](https://github.com/nimbus-agent/scoop-bucket/security/advisories/new) · [linux](https://github.com/nimbus-agent/linux-repo/security/advisories/new) |
 
 If you are unsure which repository is affected, report against [`Nimbus`](https://github.com/nimbus-agent/Nimbus/security/advisories/new) and we will move it. Please do not open a public issue, discussion or pull request for a suspected vulnerability.
