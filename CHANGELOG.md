@@ -2,6 +2,15 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.7.2](https://github.com/nimbus-agent/Nimbus/compare/v12.7.1...v12.7.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **desktop:** the released app writes its own log (the log plugin was registered only in a debug build) ([#2406](https://github.com/nimbus-agent/Nimbus/issues/2406)) ([6ba184e](https://github.com/nimbus-agent/Nimbus/commit/6ba184ebcc1a280d9f6cc1355ae202b914385e5f))
+* **desktop:** the tray tooltip says why the icon is red or amber (a stopped gateway, or which connectors need attention) ([#2409](https://github.com/nimbus-agent/Nimbus/issues/2409)) ([2c48706](https://github.com/nimbus-agent/Nimbus/commit/2c487064b52e72069ecf232abbb7482f0ad368b8))
+* **ui:** the desktop's primary and destructive buttons meet WCAG AA, and the backup passphrase step says what it requires ([#2407](https://github.com/nimbus-agent/Nimbus/issues/2407)) ([19a5e09](https://github.com/nimbus-agent/Nimbus/commit/19a5e098c55595e7af72e8b71561201c53c19eef))
+
 ## [12.7.1](https://github.com/nimbus-agent/Nimbus/compare/v12.7.0...v12.7.1) (2026-12-11)
 
 
