@@ -7310,7 +7310,7 @@ On first export, the Gateway generates a 12-word BIP39 recovery seed and prints 
 
 ### `nimbus data import <bundle>`
 
-Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start` (the desktop app does not yet restart its gateway after an import). If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
+Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start`; the desktop app's import restarts its own gateway itself when no approval is pending. If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
 
 ```bash
 nimbus data import ./nimbus-2026-04-30.tar.gz --passphrase "..."
