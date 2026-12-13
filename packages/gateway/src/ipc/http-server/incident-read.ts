@@ -1,9 +1,8 @@
 // GET /v1/incidents?url=<alert page URL> (Phase 8 S3): the assembled incident record behind an alert
 // page, for the browser extension.
 //
-// A bearer-authed READ under the existing `data` clip scope: an incident record is a summary of index
-// rows that `data` already reaches (`GET /v1/items/<id>`). The IPC `incident.get` owner-kind gate is
-// not loosened. The URL goes through the shared resolver ladder `/v1/items/resolve` uses, so an
+// A bearer-authed READ under the narrow `incidents` clip scope — not `data`, which would also reach
+// every item body, people and the audit log. The IPC `incident.get` owner-kind gate is not loosened. The URL goes through the shared resolver ladder `/v1/items/resolve` uses, so an
 // ambiguous URL is answered as ambiguous, never guessed. No write, no egress row; I57(a) unchanged.
 
 import type { Database } from "bun:sqlite";
@@ -15,7 +14,7 @@ import { ROUTE_KEY_INCIDENTS_GET } from "../http-route-auth.ts";
 import { json, requireScopedSurface } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
-const DATA_DISABLED = (): Response => json({ error: "data_disabled" }, 404);
+const CLIP_SURFACE_DISABLED = (): Response => json({ error: "data_disabled" }, 404);
 
 export async function handleIncidentRead(
   req: Request,
@@ -26,7 +25,12 @@ export async function handleIncidentRead(
   if (req.method !== "GET") {
     return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET" } });
   }
-  const gate = await requireScopedSurface(req, opts, ROUTE_KEY_INCIDENTS_GET, DATA_DISABLED);
+  const gate = await requireScopedSurface(
+    req,
+    opts,
+    ROUTE_KEY_INCIDENTS_GET,
+    CLIP_SURFACE_DISABLED,
+  );
   if (!gate.ok) return gate.response;
   const target = url.searchParams.get("url");
   if (target === null || target === "") {

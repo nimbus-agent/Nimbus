@@ -10,6 +10,7 @@ import { handleIncidentRead } from "./incident-read.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 const DATA = "data-token-0123456789abcdef0123456789abcdef0123";
+const INCIDENTS = "incidents-token-0123456789abcdef0123456789abcdef";
 const PRE = "prereview-token-0123456789abcdef0123456789abcdef";
 const ALERT = "https://acme.pagerduty.com/incidents/PD1";
 const NOW = 1_800_000_000_000;
@@ -18,6 +19,7 @@ const OPTS: ReadOnlyHttpServerOptions = {
   clipsVault: createSeededTokenVault(
     JSON.stringify({
       data: { token: DATA, scopes: ["data"] },
+      incidents: { token: INCIDENTS, scopes: ["incidents"] },
       pre: { token: PRE, scopes: ["prereview"] },
     }),
   ),
@@ -56,7 +58,7 @@ function seeded(): Database {
   return d;
 }
 
-function get(query: string, token = DATA, method = "GET"): [Request, URL] {
+function get(query: string, token = INCIDENTS, method = "GET"): [Request, URL] {
   const url = new URL(`http://127.0.0.1/v1/incidents${query}`);
   return [new Request(url.href, { method, headers: { authorization: `Bearer ${token}` } }), url];
 }
@@ -67,7 +69,7 @@ async function call(d: Database, query: string, token?: string, method?: string)
 }
 
 describe("GET /v1/incidents?url=", () => {
-  test("serves the record to a data-scoped token", async () => {
+  test("serves the record to an incidents-scoped token", async () => {
     const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as {
@@ -82,9 +84,12 @@ describe("GET /v1/incidents?url=", () => {
     expect(body.markdown).toBe("md");
   });
 
-  test("refuses a token without data", async () => {
-    const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, PRE);
+  test("refuses a token without incidents — data alone no longer reaches it", async () => {
+    const pre = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, PRE);
+    expect(pre.status).toBe(403);
+    const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, DATA);
     expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ required: "incidents", granted: ["data"] });
   });
 
   test("missing url is 400", async () => {

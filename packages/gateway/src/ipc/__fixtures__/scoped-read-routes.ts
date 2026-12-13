@@ -184,7 +184,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     routeKey: ROUTE_KEY_INCIDENTS_GET,
     method: "GET",
     path: "/v1/incidents",
-    scope: "data",
+    scope: "incidents",
     disabled: DATA_DISABLED,
     admitted: { status: 400 },
   },

@@ -95,6 +95,20 @@ describe("clip.pair", () => {
 });
 
 describe("clip.scopes", () => {
+  test("incidents is a grantable scope", async () => {
+    const { deps: d } = deps();
+    await d.vault.set(
+      "http_api.web_clipper_tokens",
+      JSON.stringify({ chrome: { token: "t".repeat(40), scopes: ["clip"] } }),
+    );
+    const out = await dispatchClipRpc(
+      "clip.scopes",
+      { label: "chrome", scopes: ["clip", "incidents"] },
+      d,
+    );
+    expect(out).toEqual({ kind: "hit", value: { updated: true, scopes: ["clip", "incidents"] } });
+  });
+
   test("with no usable label it updates nothing and touches no Vault key", async () => {
     for (const params of [{ scopes: ["clip"] }, { label: 7, scopes: ["clip"] }, { label: "" }]) {
       const { deps: d, reads, writes } = deps();
