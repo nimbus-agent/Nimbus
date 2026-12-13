@@ -714,3 +714,20 @@ They override earlier sections where they differ.
      symlinks.
 7. **`triage` is a reserved subcommand** beside `scan` and `help`. A repo literally named `triage` is
    reached with `--repo`.
+
+## 12. Final fixes (Antigravity third pass: APPROVED WITH FIXES, 2026-12-13)
+
+1. **Bot-PR detail fetch.**
+   - The bot-PR pass fetches PR detail (`pullDetailUrl`) **directly** for each open bot PR whenever
+     `head_sha` is missing or the PR's `updated_at` has advanced. That happens when a bot rebases.
+   - It does not go through `selectPrEnrichCandidates`, which never re-selects an enriched PR and is
+     capped at 10 per tick across all states.
+   - Closed and merged history PRs are not detail-fetched.
+2. **Executor consent wording.**
+   - `buildSecurityTriageExecutor` is built with `delegation: undefined` (no I20 delegation) **and**
+     `humanOnlyConsent`, so only a human answer counts. It has no standing-rule dependency (I55).
+   - Section 11.3's example is corrected: `agents.depsUpdate` matches `incident.investigateSynthesize`
+     (`requireOwnerKind`, `cli`/`ui`), not `incident.investigateLive` (`cli` only).
+
+**Approval:** Antigravity, the spec approval gate per the owner's 2026-11-05 ruling, approved this
+design on its third pass, with the two fixes above applied.
