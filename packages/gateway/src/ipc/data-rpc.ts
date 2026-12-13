@@ -27,6 +27,11 @@ export type DataRpcContext = {
   vaultLedger?: UnreadableVaultLedger;
   /** The gateway's data folder: a backup's index is snapshotted and restored there. */
   dataDir?: string;
+  /**
+   * Approvals waiting across every session. A staged index loads only at the next start, and a
+   * restart rejects a waiting approval, so `data.import` reports this for the caller to decide.
+   */
+  pendingApprovals?: () => number;
 };
 
 export class DataRpcError extends Error {
@@ -127,7 +132,8 @@ async function handleDataImport(
       credentialsRestored: result.credentialsRestored,
       indexRestorePending: result.indexRestorePending,
     });
-    return result;
+    if (!result.indexRestorePending || ctx.pendingApprovals === undefined) return result;
+    return { ...result, pendingApprovals: ctx.pendingApprovals() };
   } catch (err) {
     if (err instanceof DataImportVersionError) {
       throw new DataRpcError(-32010, err.message, {

@@ -110,7 +110,28 @@ async function replaceVaultEntry(
   return { key: e.key, value };
 }
 
+/**
+ * The import running per data folder. Two approved imports into one folder share the staged
+ * index's path, so the second could replace the first's checked index before the first commits it
+ * beside its own credentials. Each import waits for the one before it, staging through commit or
+ * rollback.
+ */
+const importChains = new Map<string, Promise<unknown>>();
+
 export async function runDataImport(input: RunDataImportInput): Promise<RunDataImportResult> {
+  const lockKey = input.dataDir ?? "";
+  const before = importChains.get(lockKey) ?? Promise.resolve();
+  const run = before.catch(() => undefined).then(() => runDataImportNow(input));
+  const tail = run.catch(() => undefined);
+  importChains.set(lockKey, tail);
+  try {
+    return await run;
+  } finally {
+    if (importChains.get(lockKey) === tail) importChains.delete(lockKey);
+  }
+}
+
+async function runDataImportNow(input: RunDataImportInput): Promise<RunDataImportResult> {
   const stage = mkdtempSync(join(tmpdir(), "nimbus-import-stage-"));
   try {
     return await importFromStage(input, stage);
@@ -179,7 +200,12 @@ async function importFromStage(
     if (staged !== null && input.dataDir !== undefined) commitIndexRestore(staged, input.dataDir);
     // Watchers, workflows, extensions and profiles are not in a backup (their files are `[]`).
   } catch (err) {
-    discardIndexRestore(staged);
+    // A cleanup failure must neither skip the credential rollback nor replace the import's error.
+    try {
+      discardIndexRestore(staged);
+    } catch {
+      /* the gateway's next start finds a `.partial` file, which it never swaps in */
+    }
     for (const { key, value } of previous.reverse()) {
       const undo = value === null ? input.vault.delete(key) : input.vault.set(key, value);
       await undo.catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates

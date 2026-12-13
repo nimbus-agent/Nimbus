@@ -75,15 +75,31 @@ const itemsIn = (path: string): number => {
   }
 };
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/** The bundle's manifest, narrowed from `unknown` to the two objects these tests read. */
+function readManifest(path: string): {
+  contents: Record<string, unknown>;
+  hashes: Record<string, unknown>;
+} {
+  const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (!isRecord(raw) || !isRecord(raw["contents"]) || !isRecord(raw["hashes"])) {
+    throw new Error("manifest.json lacks its contents or hashes object");
+  }
+  return { contents: raw["contents"], hashes: raw["hashes"] };
+}
+
 describe("backup index round trip", () => {
   test("export writes an encrypted index payload, counts its rows and leaves no plaintext copy", async () => {
     const { bundle, exportDataDir } = await exportWithIndex(7);
     const unpacked = scratch("unpacked");
     await unpackBundle(bundle, unpacked);
     expect(existsSync(join(unpacked, "index.db.enc"))).toBe(true);
-    const manifest = JSON.parse(readFileSync(join(unpacked, "manifest.json"), "utf8"));
-    expect(manifest.contents.index_included).toBe(true);
-    expect(manifest.contents.index_rows).toBe(7);
+    const manifest = readManifest(join(unpacked, "manifest.json"));
+    expect(manifest.contents["index_included"]).toBe(true);
+    expect(manifest.contents["index_rows"]).toBe(7);
     expect(manifest.hashes["index.db.enc"]).toBeString();
     // Encrypted: neither SQLite's header nor a seeded title is readable in the payload.
     const payload = readFileSync(join(unpacked, "index.db.enc"));
@@ -139,6 +155,50 @@ describe("backup index round trip", () => {
     ).rejects.toThrow("injected failure");
     expect(await vault.get("github.pat")).toBe("the owner's current token");
     expect(readdirSync(dataDir)).toEqual([]);
+  });
+
+  test("two imports into one data folder run one after the other, so each commits its own index", async () => {
+    const a = await exportWithIndex(3);
+    const b = await exportWithIndex(5);
+    const dataDir = scratch("import-concurrent");
+    let releaseA: () => void = () => undefined;
+    const aBlocked = new Promise<void>((r) => {
+      releaseA = r;
+    });
+    const vaultA = memVault();
+    const setA = vaultA.set;
+    vaultA.set = async (k, v) => {
+      await aBlocked; // A holds its staged index here, before committing it
+      await setA(k, v);
+    };
+    const vaultB = memVault();
+    let bTouchedVault = false;
+    const getB = vaultB.get;
+    vaultB.get = async (k) => {
+      bTouchedVault = true;
+      return getB(k);
+    };
+    const run = (bundle: string, vault: typeof vaultA) =>
+      runDataImport({
+        bundlePath: bundle,
+        passphrase: "correct horse battery staple",
+        vault,
+        index: newIndex(),
+        dataDir,
+      });
+
+    const first = run(a.bundle, vaultA);
+    const second = run(b.bundle, vaultB);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(bTouchedVault).toBe(false);
+    expect(existsSync(join(dataDir, PENDING_RESTORE_NAME))).toBe(false);
+
+    releaseA();
+    await first;
+    expect(itemsIn(join(dataDir, PENDING_RESTORE_NAME))).toBe(3);
+    await second;
+    expect(bTouchedVault).toBe(true);
+    expect(itemsIn(join(dataDir, PENDING_RESTORE_NAME))).toBe(5);
   });
 
   test("a bundle without an index restores credentials only", async () => {

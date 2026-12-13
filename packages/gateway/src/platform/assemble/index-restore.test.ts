@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -12,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PENDING_RESTORE_NAME } from "../../commands/data-import-index.ts";
 import { openGatewaySqlite } from "./index-boot.ts";
-import { applyPendingIndexRestore } from "./index-restore.ts";
+import { applyPendingIndexRestore, IndexRestoreUnrecoveredError } from "./index-restore.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -87,6 +88,43 @@ describe("the pending index restore at boot", () => {
     expect(out.kind).toBe("kept-current");
     expect(readFileSync(join(dir, "nimbus.db"), "utf8")).toBe("live");
     expect(readFileSync(join(dir, "nimbus.db-wal"), "utf8")).toBe("wal");
+    expect(existsSync(join(dir, PENDING_RESTORE_NAME))).toBe(true);
+  });
+
+  it("moves a hot rollback journal aside with the index it belongs to", () => {
+    const dir = dataDir();
+    writeFileSync(join(dir, "nimbus.db"), "live");
+    writeFileSync(join(dir, "nimbus.db-journal"), "journal");
+    writeFileSync(join(dir, PENDING_RESTORE_NAME), "restored");
+
+    expect(applyPendingIndexRestore(dir, NOW).kind).toBe("applied");
+    expect(existsSync(join(dir, "nimbus.db-journal"))).toBe(false);
+    expect(readFileSync(join(dir, "backups", `${asideName}-journal`), "utf8")).toBe("journal");
+  });
+
+  it("refuses to start when the current index cannot be put back, naming where it is", () => {
+    const dir = dataDir();
+    writeFileSync(join(dir, "nimbus.db"), "live");
+    writeFileSync(join(dir, PENDING_RESTORE_NAME), "restored");
+    const aside = join(dir, "backups", asideName);
+    // The index moves aside, the swap fails, and so does moving the index back.
+    const rename = (from: string, to: string): void => {
+      if (from === join(dir, "nimbus.db") && to === aside) {
+        renameSync(from, to);
+        return;
+      }
+      throw new Error(`EBUSY ${from}`);
+    };
+
+    let thrown: unknown;
+    try {
+      applyPendingIndexRestore(dir, NOW, rename);
+    } catch (err) {
+      thrown = err;
+    }
+    expect(thrown).toBeInstanceOf(IndexRestoreUnrecoveredError);
+    expect(String(thrown)).toContain(`${aside} -> ${join(dir, "nimbus.db")}`);
+    expect(readFileSync(aside, "utf8")).toBe("live");
     expect(existsSync(join(dir, PENDING_RESTORE_NAME))).toBe(true);
   });
 });
