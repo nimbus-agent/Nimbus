@@ -480,3 +480,188 @@ are settled here as Claude's calls, and they override the earlier sections where
      re-evaluated only when the PR's `to` version changes, as when Renovate rebases.
    - On the first run, alerts are capped at 10. The rest appear as one summary line ("14 more open bump
      PRs scored above the threshold") in the briefing.
+
+## 10. Fixes from the Antigravity review (2026-12-13)
+
+Antigravity returned CHANGES REQUIRED with 18 findings. The load-bearing code claims were checked
+before applying:
+- `carryForwardPrKeys` preserves only the PR stat keys (`github-sync.ts:250,288`).
+- Snyk keeps the first CVE only (`snyk-issue-mapping.ts:77`).
+- A `reversible` row needs a registered `inverse` tool (`connector-writes/types.ts:104-112`).
+- Reserved sections live in `agents/_lib/reserved-sections.ts`.
+- `resolveServicesByRepoUrn` returns `candidateServiceIds`.
+- Per-run profiles need D43(d) registration.
+
+All 18 are adopted. They override sections 5 and 9 where they differ.
+
+**Trivy (findings 1, 18)**
+
+- **Both Trivy children run with `write: []`,** as `iac-cost-runner.ts` does.
+  1. The DB-download child gets `network: [DB registry hosts]` and writes into its own empty per-run
+     cwd (`TRIVY_CACHE_DIR`, `HOME` and `XDG_CACHE_HOME` all point there).
+  2. The gateway then atomically moves the DB into a gateway-owned cache directory.
+  3. The scan child gets `network: []`, read-only access to the cache directory and the repo root, and
+     `write: []`.
+- **Env and output:** env comes from `extensionProcessEnv(...)` (I1), so no ambient `TRIVY_*`, token or
+  `HOME` leaks in. stderr is drained and discarded.
+- **Registration:** the runner is registered under D43(d) and tested under the Linux default seccomp
+  filter.
+- **Egress rows:**
+  - `trivy` joins `LOCAL_ONLY_SYNC_SERVICES`, so the scheduler never writes a `sync.run` row for an
+    offline scan.
+  - A dedicated fail-closed appender (`egress/trivy-egress.ts`, patterned on
+    `egress/iac-cost-egress.ts`) runs only before the DB download.
+- **OS bound, stated in the spec and the user docs:**
+  - Only Linux, with the sandbox helper, enforces the per-host network filter during the DB download.
+  - macOS filters by port.
+  - Windows is all-or-nothing.
+  - The scan step itself has no network on all three.
+
+**Upstream-issues call (finding 2)**
+
+- **It does not use `*.before.read`.** That action type is statically confined (D40(a)) to the write
+  executor's before-state reader.
+- **A new action type, `github.deps.read`,** follows the I57(c) runbook-read precedent:
+  - it is a non-HITL read action, statically confined to the deps agent
+  - it is dispatched through a read-only `ToolExecutor` built with `makeEgressSink`, so I29 appends
+    before dispatch
+  - a guard in `connectors/registry.ts` lets it reach only the issue list/search tool
+- **`source_repo_url` comes from an untrusted PR body, so it is validated:**
+  - `github.com` only
+  - refused when the GitHub connector points at a GHES `api_base`
+  - refused when the repo is one of the user's watched or indexed repos
+
+**GitGuardian secrets (finding 3)**
+
+- Matched values, partial matches and secret hashes are stripped **inside the GitGuardian MCP server**,
+  in every read tool and before-state read. They are stripped again at the `gitguardian-sync.ts`
+  mapping boundary.
+- A self-hosted base URL is HTTPS-only (or loopback HTTP), and redirects are same-origin only
+  (`fetchSameOriginOnly`, as `github-sync.ts` does).
+- Raw HTTP error bodies are never logged.
+- The secret-drop test runs at both layers.
+
+**I31 reserved sections (finding 4)**
+
+- **`security` brief:**
+  - Reserved, re-attached verbatim: `## Top findings`, `## Unattributed`, `## Coverage`, `## Gaps`.
+  - Synthesizable: a `## Summary` prose section, so `hasRewritableProse` holds.
+- **`deps_update` brief:**
+  - Reserved: `## Gaps`, plus the verdict's score and facts.
+  - Synthesizable: the one-paragraph verdict prose.
+  - Interleaved gap disclosures are registered in `brief-disclosures.ts`.
+- Both kinds get a `SynthInput` kind, a deterministic renderer and `RESERVED_HEADINGS_BY_KIND` entries.
+- The intent line in section 2 is narrowed: the model cannot drop a finding *because the ranked list is
+  a reserved section*, not because of I31 in general.
+
+**Approval and surface classification (finding 5)**
+
+- The three triage action types join `HITL_REQUIRED_BACKING` (I2), and the write manifest is
+  regenerated (`gen:connector-write-manifest`).
+- They are model-offerable through the I53 door, for an enabled wave and a named approval. They are
+  **not** agent-door approvable (I58): the agent door lists no security rows in v1.
+- `agents.depsUpdate` is owner-only:
+  - it is in `FORBIDDEN_OVER_LAN`
+  - it is not on the HTTP agent route or the MCP server
+  - it is not in `FLEET_ELIGIBILITY`
+- `agents.security` reads only the local index. The builder classifies it like the excellence agent.
+- **Untrusted text is sanitized and length-capped before rendering or synthesis:**
+  - this covers scanner titles, rule messages and upstream issue titles
+  - control and bidi characters are stripped
+  - Markdown headings and links are escaped
+  - upstream issues are rendered by title only, never body
+
+**Sources must store more (finding 6)**
+
+Slice 1 widens the Snyk, SonarQube and Wiz syncs and mappings:
+- **Snyk:** every CVE and advisory id, `ecosystem`, ignored or status state, and the project's origin
+  and name, carried in `SnykMappingContext`.
+- **SonarQube:** `resolution`, so a false positive or won't-fix maps to `suppressed`, and the project's
+  SCM link.
+- **Wiz:** keeps cloud issues, but projects only what it can map. Wiz issues without a CVE or package
+  become `misconfig` findings with no package. The builder confirms which Wiz fields give an image's
+  source repo.
+
+Backfill is best-effort on rows indexed before the upgrade. The brief's `## Gaps` says how many rows
+lack `ecosystem` or status until the next sync refreshes them.
+
+**Dependency-bot PR state (finding 7)**
+
+- `dependency_bump` is added to `carryForwardPrKeys`, so detail enrichment and event upserts keep it.
+- The watch marker (`evaluated_at`, last evaluated `to` version) lives in its own table keyed by
+  `item_id` (V116 or the slice-8 migration), never in `item.metadata`.
+- Section 5.5's description is corrected: today's snapshot searches cover assigned issues, PRs awaiting
+  review and authored PRs, and the user-events feed adds any PR the user touched. A bot PR the user
+  never touched is still missed, so the watched-repo pass stands.
+
+**Scorecard wording (finding 8)**
+
+`security` is an independent `Lane<...>` beside `change`, `dora`, `flags` and `incidents` in
+`ExcellenceBrief`. The excellence brief has no overall score, so there is nothing for it to change.
+
+**Services and monorepos (findings 9, 15)**
+
+- `resolveServicesByRepoUrn` reads declared services (`[metrics.dora.*]` / `[ci.service.*]`) only.
+  Catalog services (Backstage, `catalog-info.yaml`) come through `buildServiceViews`.
+- Attribution uses `buildServiceViews` repos for both kinds.
+- A finding is attributed to **every** claimant in `candidateServiceIds`. A repo claimed by several
+  services is labelled "shared repo: a, b, c", so no claimant looks clean.
+
+**Triage entry point and reversibility (finding 10)**
+
+- **Entry points:**
+  - the `nimbus ask` model door (I53), after the owner enables the security rows
+  - `nimbus security triage <finding> <suppress|review|resolve> --reason <text>`, which dispatches
+    through the same executor path the owner's own connector-write commands use; the builder finds and
+    reuses that path
+- **Reversibility:** each triage tool takes the target status, so its `inverse` is the same tool id.
+  `before.captures` records the prior status.
+- **Before-state reads:**
+  - existing: `semgrep_get`
+  - new in mcp-servers before slice 5: `sonarqube_hotspot_get`, plus `gitguardian_get` (which comes with
+    the connector)
+- If a vendor API can't restore the prior status, that row ships `reversibility: unknown` rather than
+  claiming `reversible`.
+
+**Deduplication (finding 11)**
+
+- Vulnerability merging runs **at read time**, as connected components over
+  `(advisory_id, normalized package, repo_urn)` with `repo_urn IS NOT NULL`, using
+  `security_finding_advisory`.
+- `dedupe_key` is stored only for `code`, `misconfig` and `secret`. A vulnerability group's display key
+  is computed on the merged group.
+
+**`deps update` data (finding 12)**
+
+- Slice 6 stores `head_sha` on PR metadata, so CI runs can be matched.
+- Acceptance criterion 5 is bounded:
+  - it covers one named `<pkg>`, with synthesis off or local
+  - without `<pkg>`, upstream calls are capped (default 5 per invocation), each with its own egress row
+  - a remote synthesis model writes its own `model` row, which is expected
+- Version comparison is per ecosystem: semver for npm and Cargo, PEP 440 for PyPI, Go module rules for
+  Go. It fails closed: a version that can't be compared is listed in `## Gaps`, never counted as "no
+  fixes".
+
+**`deps-watch` routing (finding 13)**
+
+"Routed to the owning team" means the **local** morning-briefing entry is labelled and grouped by the
+owning team and service from the ownership graph (D45). Nothing is posted outward.
+
+**SonarQube scope (finding 14)**
+
+Only SonarQube `type = VULNERABILITY` issues and the new `security_hotspot` items are projected into
+`security_finding`. Bugs and code smells stay out.
+
+**Imports (finding 16)**
+
+- JS/TS subpath specifiers normalize to the root package (`lodash/fp` → `lodash`,
+  `@s/p/x` → `@s/p`).
+- Python names normalize the top-level module and `-`/`_`.
+- The brief states that distribution-vs-module aliases (`Pillow` → `PIL`) and dynamic imports are not
+  resolved.
+
+**CLI (finding 17)**
+
+`nimbus security scan --service` filters by connector. `nimbus security --service` takes a declared
+service id. The help text says so, and the new command hints when its `--service` value matches a
+connector name instead.
