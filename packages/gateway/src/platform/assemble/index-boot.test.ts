@@ -23,6 +23,7 @@ import {
   maybeAttachSessionMemoryStore,
   openGatewaySqlite,
   registerFilesystemRootSyncables,
+  runSecurityFindingsBackfill,
 } from "./index-boot.ts";
 
 let root: string;
@@ -436,5 +437,32 @@ describe("openGatewaySqlite records a desktop update's migration (Phase 9 slice 
     for (const stop of stops) stop();
     db.close();
     expect(existsSync(join(dataDir, "update-state.json"))).toBe(false);
+  });
+});
+
+describe("runSecurityFindingsBackfill", () => {
+  it("logs a throwing backfill and returns, so the boot goes on", () => {
+    const errors: string[] = [];
+    const db = new Database(":memory:");
+    expect(() =>
+      runSecurityFindingsBackfill(
+        db,
+        { error: (m: unknown) => void errors.push(String(m)) },
+        () => {
+          throw new Error("boom");
+        },
+      ),
+    ).not.toThrow();
+    expect(errors).toEqual(["security findings backfill failed: boom"]);
+    db.close();
+  });
+
+  it("runs the real backfill by default", () => {
+    const db = openMigratedMemoryDb();
+    runSecurityFindingsBackfill(db);
+    expect(
+      db.query("SELECT 1 FROM _meta WHERE key = 'security_findings_backfilled'").get(),
+    ).not.toBeNull();
+    db.close();
   });
 });

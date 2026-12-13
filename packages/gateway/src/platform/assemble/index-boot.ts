@@ -69,6 +69,25 @@ function ownerOnlyIndexFiles(dbPath: string): void {
   tightenToOwnerOnly(`${dbPath}-shm`);
 }
 
+/**
+ * Phase 12: project scanner items indexed before V116 into the findings store. A failure leaves the store
+ * partly filled and never blocks the boot (the marker is unset, so the next start resumes it).
+ * `backfill` is injectable for the wiring test.
+ */
+export function runSecurityFindingsBackfill(
+  db: Database,
+  logger?: Pick<Logger, "error">,
+  backfill: (db: Database) => unknown = backfillSecurityFindings,
+): void {
+  try {
+    backfill(db);
+  } catch (err) {
+    logger?.error(
+      `security findings backfill failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 export function openGatewaySqlite(
   dataDir: string,
   sidecarStops: Array<() => void>,
@@ -129,15 +148,7 @@ export function openGatewaySqlite(
     db.close();
     throw err;
   }
-  // Phase 12: project scanner items indexed before V116 into the findings store. A failure
-  // here leaves the store partly filled, never blocks the boot; the next start resumes it.
-  try {
-    backfillSecurityFindings(db);
-  } catch (err) {
-    logger?.error(
-      `security findings backfill failed: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
+  runSecurityFindingsBackfill(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

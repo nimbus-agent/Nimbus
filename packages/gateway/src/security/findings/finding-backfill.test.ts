@@ -2,7 +2,7 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { CURRENT_SCHEMA_VERSION } from "../../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
-import { backfillSecurityFindings } from "./finding-backfill.ts";
+import { BACKFILL_MARKER_KEY, backfillSecurityFindings } from "./finding-backfill.ts";
 import { countSecurityFindings } from "./finding-store.ts";
 
 function freshDb(): Database {
@@ -105,5 +105,102 @@ test("backfill tolerates a pre-upgrade snyk row without advisory_ids or ecosyste
     package: string;
   };
   expect(f.package).toBe("unknown:lodash");
+  db.close();
+});
+
+const meta = (db: Database, id: string) =>
+  db
+    .query("SELECT first_seen, last_seen, resolved_at FROM security_finding WHERE item_id = ?")
+    .get(id) as {
+    first_seen: number;
+    last_seen: number;
+    resolved_at: number | null;
+  } | null;
+
+test("backfill runs once: a marker skips later runs until it is deleted", () => {
+  const db = freshDb();
+  snyk(db, "a");
+  expect(backfillSecurityFindings(db)).toEqual({ projected: 1 });
+  snyk(db, "late"); // bypasses the hook
+  expect(backfillSecurityFindings(db)).toEqual({ projected: 0 });
+  expect(countSecurityFindings(db)).toBe(1);
+  db.run("DELETE FROM _meta WHERE key = ?", [BACKFILL_MARKER_KEY]);
+  expect(backfillSecurityFindings(db)).toEqual({ projected: 1 });
+  db.close();
+});
+
+test("backfill uses the item's own synced_at, and keeps an existing finding's first_seen", () => {
+  const db = freshDb();
+  rawItem(
+    db,
+    "snyk",
+    "vulnerability",
+    "t",
+    JSON.stringify({
+      severity: "high",
+      advisory_ids: ["CVE-1-1"],
+      affected_package: "p",
+      ecosystem: "npm",
+    }),
+  );
+  db.run("UPDATE item SET synced_at = 777 WHERE id = 'snyk:t'");
+  backfillSecurityFindings(db);
+  expect(meta(db, "snyk:t")?.first_seen).toBe(777);
+  db.run("DELETE FROM _meta WHERE key = ?", [BACKFILL_MARKER_KEY]);
+  db.run("UPDATE item SET synced_at = 999 WHERE id = 'snyk:t'");
+  backfillSecurityFindings(db); // already has a finding row: not revisited
+  expect(meta(db, "snyk:t")?.first_seen).toBe(777);
+  db.close();
+});
+
+test("backfill skips a throwing row, projects the rest and still sets the marker", () => {
+  const db = freshDb();
+  for (const e of ["a", "bad", "c"]) snyk(db, e);
+  db.run(
+    `CREATE TRIGGER poison BEFORE INSERT ON security_finding WHEN NEW.item_id = 'snyk:bad'
+     BEGIN SELECT RAISE(ABORT, 'poison'); END`,
+  );
+  const orig = process.stderr.write.bind(process.stderr);
+  const lines: string[] = [];
+  process.stderr.write = ((c: string) => {
+    lines.push(String(c));
+    return true;
+  }) as typeof process.stderr.write;
+  let res: { projected: number };
+  try {
+    res = backfillSecurityFindings(db);
+  } finally {
+    process.stderr.write = orig;
+  }
+  expect(res).toEqual({ projected: 2 });
+  expect(lines.join("")).toContain("snyk:bad");
+  expect(db.query("SELECT 1 FROM _meta WHERE key = ?").get(BACKFILL_MARKER_KEY)).not.toBeNull();
+  db.close();
+});
+
+test("backfill handles exactly batchSize rows followed by an empty page", () => {
+  const db = freshDb();
+  for (const e of ["a", "b"]) snyk(db, e);
+  expect(backfillSecurityFindings(db, { batchSize: 2 })).toEqual({ projected: 2 });
+  db.close();
+});
+
+test("backfill projects semgrep and wiz rows", () => {
+  const db = freshDb();
+  rawItem(
+    db,
+    "semgrep",
+    "finding",
+    "s1",
+    JSON.stringify({ severity: "high", status: "open", rule_name: "r" }),
+  );
+  rawItem(
+    db,
+    "wiz",
+    "issue",
+    "w1",
+    JSON.stringify({ severity: "HIGH", status: "OPEN", source_rule_id: "r", entity_id: "e" }),
+  );
+  expect(backfillSecurityFindings(db)).toEqual({ projected: 2 });
   db.close();
 });
