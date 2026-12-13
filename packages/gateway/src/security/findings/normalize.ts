@@ -34,7 +34,7 @@ function lower(v: unknown): string {
   return typeof v === "string" ? v.trim().toLowerCase() : "";
 }
 
-const SONAR_SUPPRESSING = new Set(["false-positive", "wontfix", "accepted"]);
+const SONAR_SUPPRESSING = new Set(["false-positive", "false_positive", "wontfix", "accepted"]);
 
 export function normalizeStatus(
   source: FindingSource,
@@ -51,6 +51,8 @@ export function normalizeStatus(
       return "open";
     }
     case "sonarqube": {
+      if (status === "false_positive" || status === "accepted") return "suppressed";
+      if (status === "fixed") return "resolved";
       if (status === "resolved" || status === "closed") {
         return SONAR_SUPPRESSING.has(lower(raw.resolution)) ? "suppressed" : "resolved";
       }
@@ -113,8 +115,11 @@ export function repoUrnFromUrl(url: unknown): string | null {
   let path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "");
   if (path.endsWith(".git")) path = path.slice(0, -4);
   path = path.replace(/\/+$/, "").toLowerCase();
-  if (path.split("/").length < 2 || path.split("/").some((s) => s === "")) return null;
-  return `${provider}:${path}`;
+  let segments = path.split("/");
+  if (segments.length < 2 || segments.some((s) => s === "")) return null;
+  // GitLab allows subgroups; GitHub and Bitbucket are always owner/repo.
+  if (provider !== "gitlab") segments = segments.slice(0, 2);
+  return `${provider}:${segments.join("/")}`;
 }
 
 export function normalizeAdvisoryId(raw: string): string {

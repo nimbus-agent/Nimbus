@@ -18,6 +18,7 @@ describe("normalizeSeverity", () => {
     expect(normalizeSeverity("wiz", "INFORMATIONAL")).toBe("info");
     expect(normalizeSeverity("snyk", "High")).toBe("high");
     expect(normalizeSeverity("semgrep", 7)).toBeNull();
+    expect(normalizeSeverity("snyk", "moderate")).toBe("medium");
   });
 });
 
@@ -40,6 +41,17 @@ describe("normalizeStatus", () => {
       "resolved",
     );
     expect(normalizeStatus("sonarqube", { status: "REOPENED" })).toBe("open");
+    expect(normalizeStatus("sonarqube", { status: "RESOLVED", resolution: "ACCEPTED" })).toBe(
+      "suppressed",
+    );
+    expect(normalizeStatus("sonarqube", { status: "CLOSED", resolution: "FALSE_POSITIVE" })).toBe(
+      "suppressed",
+    );
+    expect(normalizeStatus("sonarqube", { status: "FALSE_POSITIVE" })).toBe("suppressed");
+    expect(normalizeStatus("sonarqube", { status: "ACCEPTED" })).toBe("suppressed");
+    expect(normalizeStatus("sonarqube", { status: "FIXED" })).toBe("resolved");
+    expect(normalizeStatus("sonarqube", { status: "CONFIRMED" })).toBe("open");
+    expect(normalizeStatus("sonarqube", { status: "OPEN" })).toBe("open");
   });
   test("wiz, snyk, gitguardian, trivy", () => {
     expect(normalizeStatus("wiz", { status: "REJECTED" })).toBe("suppressed");
@@ -60,6 +72,7 @@ describe("normalizePackage", () => {
     expect(normalizePackage("pip", "Foo_Bar")).toBe("pypi:foo-bar");
     expect(normalizePackage(null, "lodash")).toBe("unknown:lodash");
     expect(normalizePackage("npm", null)).toBeNull();
+    expect(normalizePackage("", "lodash")).toBe("unknown:lodash");
     expect(normalizePackage("rubygems", "Rails")).toBe("gem:rails");
     expect(normalizePackage("gomod", "Example.com/X")).toBe("go:example.com/x");
   });
@@ -73,6 +86,12 @@ describe("repoUrnFromUrl", () => {
     expect(repoUrnFromUrl("https://bitbucket.org/ws/repo")).toBe("bitbucket:ws/repo");
     expect(repoUrnFromUrl("https://ghe.corp.example/acme/pay")).toBeNull();
     expect(repoUrnFromUrl(42)).toBeNull();
+    expect(repoUrnFromUrl("https://github.com/acme")).toBeNull();
+    expect(repoUrnFromUrl("not a url")).toBeNull();
+    expect(repoUrnFromUrl("https://github.com/acme/pay/")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://github.com/acme/pay/tree/main")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://github.com/acme/pay/issues/5")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://bitbucket.org/ws/repo/src/main/x")).toBe("bitbucket:ws/repo");
   });
 });
 
