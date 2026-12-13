@@ -202,7 +202,8 @@ export function upsertIndexedItem(
   try {
     syncSecurityFindingFromItem(db, { ...row, metadata: row.metadata ?? {} }, row.syncedAt);
   } catch (err) {
-    // A findings failure must not abort the item upsert (and with it the sync batch); the backfill repairs the row.
+    // A findings failure must not abort the item upsert (and with it the sync batch): the failed write rolls
+    // back to the previous finding row, and the item's next sync re-projects it.
     process.stderr.write(
       `nimbus: [security-findings] sync failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
     );

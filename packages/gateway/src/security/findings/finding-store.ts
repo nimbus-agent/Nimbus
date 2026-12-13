@@ -28,9 +28,9 @@ ON CONFLICT(item_id) DO UPDATE SET
                      WHEN excluded.status = 'open' THEN NULL
                      ELSE security_finding.resolved_at END`;
 
+// `db.transaction(fn)()` nests as a SAVEPOINT inside an outer transaction, so a failed write rolls back alone.
 function inTx(db: Database, fn: () => void): void {
-  if (db.inTransaction) fn();
-  else db.transaction(fn)();
+  db.transaction(fn)();
 }
 
 /** Project an item and upsert (true) or, when it projects to nothing, delete its finding (false). */

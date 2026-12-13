@@ -15,6 +15,16 @@ function freshDb(): Database {
   return db;
 }
 
+function putSnykRaw(db: Database, externalId: string, at: number, extra: Record<string, unknown>) {
+  const orig = process.stderr.write.bind(process.stderr);
+  process.stderr.write = (() => true) as typeof process.stderr.write;
+  try {
+    putSnyk(db, externalId, at, extra);
+  } finally {
+    process.stderr.write = orig;
+  }
+}
+
 function putSnyk(db: Database, externalId: string, at: number, extra: Record<string, unknown>) {
   upsertIndexedItem(db, {
     service: "snyk",
@@ -155,14 +165,25 @@ test("a non-projected upsert touches no security table", () => {
   const db = freshDb();
   db.run("DROP TABLE security_finding_advisory");
   db.run("DROP TABLE security_finding");
-  upsertIndexedItem(db, {
-    service: "github",
-    type: "pr",
-    externalId: "2",
-    title: "pr",
-    modifiedAt: 1,
-    syncedAt: 1,
-  });
+  const orig = process.stderr.write.bind(process.stderr);
+  const calls: unknown[] = [];
+  process.stderr.write = ((chunk: unknown) => {
+    calls.push(chunk);
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    upsertIndexedItem(db, {
+      service: "github",
+      type: "pr",
+      externalId: "2",
+      title: "pr",
+      modifiedAt: 1,
+      syncedAt: 1,
+    });
+  } finally {
+    process.stderr.write = orig;
+  }
+  expect(calls).toHaveLength(0);
   expect(db.query("SELECT 1 FROM item WHERE id = 'github:2'").get()).not.toBeNull();
   db.close();
 });
@@ -184,5 +205,23 @@ test("a failing findings write does not abort the item upsert", () => {
   }
   expect(db.query("SELECT 1 FROM item WHERE id = 'snyk:v9'").get()).not.toBeNull();
   expect(calls).toHaveLength(1);
+  db.close();
+});
+
+test("a failed findings write inside an outer transaction rolls back alone", () => {
+  const db = freshDb();
+  putSnyk(db, "v1", 1000, {});
+  db.run(
+    "CREATE TRIGGER boom BEFORE INSERT ON security_finding_advisory WHEN NEW.advisory_id = 'CVE-2024-9' BEGIN SELECT RAISE(ABORT, 'boom'); END",
+  );
+  db.transaction(() => {
+    expect(() =>
+      putSnykRaw(db, "v1", 2000, { advisory_ids: ["CVE-2024-9"], ignored: true }),
+    ).not.toThrow();
+  })();
+  const f = finding(db, "snyk:v1");
+  expect(f?.status).toBe("open");
+  expect(f?.last_seen).toBe(1000);
+  expect(advisories(db, "snyk:v1")).toEqual(["CVE-2024-1", "CVE-2024-2"]);
   db.close();
 });
