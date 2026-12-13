@@ -665,3 +665,52 @@ Only SonarQube `type = VULNERABILITY` issues and the new `security_hotspot` item
 `nimbus security scan --service` filters by connector. `nimbus security --service` takes a declared
 service id. The help text says so, and the new command hints when its `--service` value matches a
 connector name instead.
+
+## 11. Fixes from the Antigravity re-review (2026-12-13)
+
+11 of the 18 earlier findings were resolved. The seven points below remained, and each is adopted.
+They override earlier sections where they differ.
+
+1. **`nimbus security triage` has its own executor and a full surface classification.** The owner's
+   direct write executor (`buildOwnerPushExecutor`) has no before-state runner, and D40(b) confines
+   `createBeforeStateRunner` to three executors.
+   - Slice 5 adds `buildSecurityTriageExecutor` in `engine/run-ask.ts`, wired with
+     `createBeforeStateRunner({ readsEveryOrigin: true })`. **D39(e) and D40(b) are updated in the same
+     commit**, following the triple rule.
+   - So acceptance criterion 4's before-state preview holds on both entry points.
+   - The new IPC method `security.triage`:
+     - is in `FORBIDDEN_OVER_LAN` (I5)
+     - is owner-kind only (`requireOwnerKind`: `cli`/`ui`; I63)
+     - is off Tauri (I7), HTTP and MCP
+     - is refused on a demo gateway (I41)
+     - allows no delegation (`humanOnlyConsent`; I20)
+     - looks rows up with `connectorWriteByActionType`, never by spelling a tool id (D20)
+2. **The agent door excludes the triage tools explicitly.** The I58 allowlist was retired (AD3b), so
+   any model-offerable row is agent-door approvable by default. Slice 5 adds the three triage tool ids
+   to the exclusion in `connectors/connector-writes/agent-door.ts`, beside `slack_message_post_dm`. It
+   updates I58 and pins the exclusion in `i58-agent-door.test.ts`.
+3. **`agents.depsUpdate` is confined on the local socket too.**
+   - It is `cli`/`ui` only (`requireOwnerKind`, matching `incident.investigateLive`).
+   - It forces `--offline` on a demo gateway (I41).
+   - Its `github.deps.read` executor uses a fail-closed consent channel (`NEVER_ASKED_CONSENT`), so a
+     policy that demands approval on the read fails closed instead of hanging.
+4. **`head_sha` is carried and fetched.**
+   - `head_sha` joins `dependency_bump` in `carryForwardPrKeys`.
+   - The bot-PR pass detail-fetches each open bot PR through the existing PR detail enrichment, because
+     search hits carry no `head.sha`.
+5. **Trivy's egress rows reuse `sourceType: "sync"`.** `egress/trivy-egress.ts` calls
+   `appendEgressEntry` directly, fail-closed, with destination `trivy` and a payload naming the DB
+   registry. This bypasses the `LOCAL_ONLY_SYNC_SERVICES` filter on purpose, only for the DB download.
+   There is no new `CoverageClass` and no change to `prove.ts` or the schema's `source_type`.
+6. **Trivy runner placement.**
+   - The policy prefix is `com.nimbus.trivy.`. It gets a D43(d) registration only if Trivy's Go runtime
+     turns out to need the `pidfd_send_signal` seccomp exception. Otherwise there is no D43(d) change,
+     and section 10's line is corrected.
+   - The per-run env sets `HOME`, `XDG_CACHE_HOME`, `XDG_CONFIG_HOME`, `USERPROFILE`, `APPDATA`,
+     `LOCALAPPDATA` and `TRIVY_CACHE_DIR` to the per-run directory.
+   - The run and cache directories sit **beside `sandboxDir`, never under `dataDir`** (the filesystem
+     connector can write `dataDir`). This replaces section 5.3's cache location.
+   - Before the DB is moved into place, the download child is reaped and the files are checked for
+     symlinks.
+7. **`triage` is a reserved subcommand** beside `scan` and `help`. A repo literally named `triage` is
+   reached with `--repo`.
