@@ -470,6 +470,16 @@ describe("runSecurityFindingsBackfill", () => {
     db.close();
   });
 
+  it("logs a thrown non-Error value by its string form", () => {
+    const errors: string[] = [];
+    const db = new Database(":memory:");
+    runSecurityFindingsBackfill(db, { error: (m: unknown) => void errors.push(String(m)) }, () => {
+      throw "disk full";
+    });
+    expect(errors).toEqual(["security findings backfill failed: disk full"]);
+    db.close();
+  });
+
   it("runs the real backfill by default", () => {
     const db = openMigratedMemoryDb();
     runSecurityFindingsBackfill(db);
