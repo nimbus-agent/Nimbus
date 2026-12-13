@@ -272,12 +272,16 @@ describe("projectSecurityFinding", () => {
       affected_versions: [null],
       severity: "high",
     };
+    let projected = 0;
     for (const t of PROJECTED_ITEM_TYPES) {
       const p = projectSecurityFinding(item(t.service, t.type, meta));
       if (p === null) continue;
+      projected += 1;
       expect(p.advisoryIds).toEqual([]);
       expect(p.packageVersion).toBeNull();
       expect(p.projectRef).toBeNull();
     }
+    // snyk, semgrep and wiz project; sonarqube needs type VULNERABILITY.
+    expect(projected).toBe(3);
   });
 });
