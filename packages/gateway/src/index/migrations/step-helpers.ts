@@ -30,7 +30,7 @@ export type IndexedSchemaStep = {
  * a runtime branch on `tryLoadSqliteVec`, or a custom data backfill alongside
  * the schema change). Otherwise, prefer `simpleStep` in `INDEXED_SCHEMA_STEPS`.
  */
-export function applySchemaStep(
+function applySchemaStep(
   db: Database,
   version: number,
   description: string,
