@@ -160,7 +160,8 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   const parent = rows.map((_, i) => i);
   // Bucket by (package, repo): an edge needs both equal, so the pairwise union runs only inside a bucket.
   // Package keys come lower-cased from normalizePackage (and pypi separators canonicalised); the repo is
-  // lower-cased in toRow, so plain string equality is the comparison.
+  // lower-cased in toRow, so plain string equality is the comparison. The union inside a bucket is still
+  // O(n^2), but a bucket is one package in one repo, so it is small in practice.
   const buckets = new Map<string, number[]>();
   rows.forEach((r, i) => {
     const key = `${r.packageKey ?? ""}\u0000${r.effectiveRepoUrn ?? ""}`;
@@ -171,8 +172,9 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   for (const idx of buckets.values()) {
     for (let x = 0; x < idx.length; x++) {
       for (let y = x + 1; y < idx.length; y++) {
-        const i = idx[x] ?? 0;
-        const j = idx[y] ?? 0;
+        const i = idx[x];
+        const j = idx[y];
+        if (i === undefined || j === undefined) continue;
         const a = rows[i];
         const b = rows[j];
         if (a !== undefined && b !== undefined && sameFinding(a, b)) {

@@ -193,11 +193,13 @@ test("repoUrns filters on the effective repo", () => {
 
 test("transitive merge is order independent: C before A and B", () => {
   const db = freshDb();
-  seed(db, { id: "C", advisories: ["CVE-1"] });
-  seed(db, { id: "A", advisories: ["CVE-1", "CVE-2"] });
-  seed(db, { id: "B", advisories: ["CVE-2"] });
+  // Rows are read ORDER BY item_id, so C="a" is read first, then B="b", then A="c" (the bridge).
+  seed(db, { id: "a", advisories: ["CVE-1"] });
+  seed(db, { id: "b", advisories: ["CVE-2"] });
+  seed(db, { id: "c", advisories: ["CVE-1", "CVE-2"] });
   const g = listFindingGroups(db, { projectRepos: none });
   expect(g).toHaveLength(1);
+  expect(g[0]?.members.map((m) => m.itemId)).toEqual(["a", "b", "c"]);
   expect(g[0]?.groupKey).toBe("CVE-1|pip:django|github.com/o/r");
   db.close();
 });
@@ -251,6 +253,19 @@ test("20,000 mergeable rows in distinct packages group quickly", () => {
   const g = listFindingGroups(db, { projectRepos: none });
   const ms = performance.now() - t0;
   expect(g).toHaveLength(20000);
+  expect(ms).toBeLessThan(5000);
+  db.close();
+});
+
+test("2,000 rows in one package and repo with distinct CVEs stay separate and quick", () => {
+  const db = freshDb();
+  db.run("BEGIN");
+  for (let i = 0; i < 2000; i++) seed(db, { id: `q${i}`, advisories: [`CVE-${i}`] });
+  db.run("COMMIT");
+  const t0 = performance.now();
+  const g = listFindingGroups(db, { projectRepos: none });
+  const ms = performance.now() - t0;
+  expect(g).toHaveLength(2000);
   expect(ms).toBeLessThan(5000);
   db.close();
 });
