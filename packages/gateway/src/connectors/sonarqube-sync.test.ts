@@ -100,9 +100,6 @@ testConnectorSyncNoop(
   }),
 );
 
-// ──────────────────────────────────────────────────────────
-// ──────────────────────────────────────────────────────────
-
 describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
   // ─── happy path: single project, single issue ────────────────────────────
   test("indexes a valid issue and advances cursor", async () => {

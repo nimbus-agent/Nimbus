@@ -197,7 +197,7 @@
     "packages/gateway/src/connectors/registry.test.ts": 1102,
     "packages/gateway/src/connectors/semgrep-sync.test.ts": 556,
     "packages/gateway/src/connectors/snyk-sync.test.ts": 584,
-    "packages/gateway/src/connectors/sonarqube-sync.test.ts": 781,
+    "packages/gateway/src/connectors/sonarqube-sync.test.ts": 778,
     "packages/gateway/src/connectors/testing/connector-write-registrations.test.ts": 1035,
     "packages/gateway/src/connectors/testing/remote-content-fixtures.ts": 665,
     "packages/gateway/src/connectors/vantage-sync.test.ts": 500,
