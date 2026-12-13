@@ -7291,7 +7291,7 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 
 | Flag | Description |
 |---|---|
-| `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. |
+| `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. A relative path is resolved against the current folder. |
 | `--passphrase <pw>` | Argon2id-derived key. Choose a long passphrase — there is no recovery if you lose both this and the recovery seed. |
 
 **Optional flags:**
@@ -7299,6 +7299,8 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 | Flag | Description |
 |---|---|
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
+
+The index travels as `index.db.enc`: a consistent copy, compressed and encrypted under the same key as the credentials, so the passphrase or the recovery seed opens it. A plaintext copy exists only during the export, in a private folder under the data folder, and is removed when it ends. A bundle written before 2026-12-12 holds no index, whatever its manifest says.
 
 A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr; sign in again (see `nimbus doctor`) and export again to include them. A gateway that does not report the field prints nothing, and the desktop app's export does not show this warning yet.
 
@@ -7308,7 +7310,7 @@ On first export, the Gateway generates a 12-word BIP39 recovery seed and prints 
 
 ### `nimbus data import <bundle>`
 
-Restore a previously exported bundle. The Gateway must be stopped before running this command; the index is replaced atomically.
+Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start`; the desktop app's import restarts its own gateway itself when no approval is pending. If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
 
 ```bash
 nimbus data import ./nimbus-2026-04-30.tar.gz --passphrase "..."

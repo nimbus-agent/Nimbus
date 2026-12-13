@@ -27,3 +27,21 @@ describe("data.getDeletePreflight blame lines", () => {
     expect(await count("github")).toBe(0);
   });
 });
+
+// v12.7.3 smoke pass: a relative `output` was written inside the gateway's working folder.
+describe("data.export and data.import refuse relative paths", () => {
+  test("before any approval is asked or file is read", async () => {
+    const ctx: Parameters<typeof dispatchDataRpc>[2] = {
+      index: newIndex(),
+      vault: memVault(),
+      platform: "linux",
+      nimbusVersion: "0.0.0-test",
+    };
+    await expect(
+      dispatchDataRpc("data.export", { output: "rel/out.tar.gz", passphrase: "pw" }, ctx),
+    ).rejects.toThrow("output must be an absolute path");
+    await expect(
+      dispatchDataRpc("data.import", { bundlePath: "rel/in.tar.gz", passphrase: "pw" }, ctx),
+    ).rejects.toThrow("bundlePath must be an absolute path");
+  });
+});

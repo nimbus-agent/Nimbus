@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
 import { blake3 } from "@noble/hashes/blake3.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 
@@ -24,9 +24,13 @@ export type LegacyBackupManifestV1 = Omit<BackupManifest, "version" | "schema_ve
   version: 1;
 };
 
+/** Streamed: a backup's index payload can be hundreds of MB, and is hashed at export and import. */
 export async function blake3HashFile(path: string): Promise<string> {
-  const buf = await readFile(path);
-  return bytesToHex(blake3(new Uint8Array(buf)));
+  const h = blake3.create();
+  for await (const chunk of createReadStream(path) as AsyncIterable<Buffer>) {
+    h.update(new Uint8Array(chunk));
+  }
+  return bytesToHex(h.digest());
 }
 
 export async function buildManifest(input: {
