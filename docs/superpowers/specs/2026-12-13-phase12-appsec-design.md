@@ -1,0 +1,482 @@
+# Phase 12, first project: application security — design
+
+**Date:** 2026-12-13 · **Branch:** `dev/asaf/phase12-appsec` · **Status:** design, pre-plan.
+This file never lands on `main`: what outlives the work moves to `docs/architecture.md`,
+`docs/roadmap.md`, `docs/cli-reference.md` and `docs/CHANGELOG.md` before the last PR.
+
+## 1. Intent
+
+Phase 12 gives people who do security work tools for their own jobs (owner, 2026-12-13). It is not
+about proving Nimbus itself is safe; that was Phase 11, which is deferred until users ask for it. Of
+the three SecOps jobs (application security, incident response, cloud posture), the owner picked
+**application security first**.
+
+Who it serves: an AppSec engineer with Nimbus on their workstation. Their day is triage. Findings come
+in from several scanners, each with its own website, severity scale and duplicates, and Dependabot
+opens upgrade PRs that look safe until one breaks production. Nimbus already holds their scanners'
+findings, their code, their services and owners, and their incident history in one local index. This
+project turns that into two things:
+
+- one ranked, deduplicated view of what to fix first, attributed to the owning service and team;
+- a verdict on each dependency-bot PR that uses the user's own code and history, which a cloud bot
+  cannot see.
+
+Success: a security engineer keeps Nimbus open while triaging. They read `nimbus security` instead of
+four vendor dashboards, and they read the `nimbus deps update` brief before merging a bump.
+
+## 2. Goals, non-goals, anti-goals
+
+**Goals**
+
+1. A normalized, deduplicated findings store that every security consumer reads.
+2. `nimbus security <repo|service>`: a deterministic ranking from the local index, with no live API
+   call.
+3. Two new sources: **Trivy** (local, offline-capable) and **GitGuardian** (secret incidents).
+4. Dependency-bot PRs indexed on the repos the user cares about.
+5. `nimbus deps update`, the `deps-watch` alert and `nimbus deps audit-history`.
+6. Approval-gated triage actions: suppressing a Semgrep finding, reviewing a SonarQube hotspot,
+   resolving a GitGuardian incident.
+7. An open-vulnerability lane in the Phase 8 excellence scorecard. The roadmap already says scorecards
+   consume this phase's counts.
+
+**Non-goals (later projects or phases)**
+
+- Wave 5 (blocking commits of tainted data, approval escalation, short-lived credentials,
+  `nimbus panic`). It is a separate project, designed after this one.
+- `nimbus supply-chain`, SBOM generation and Sigstore/Rekor verification.
+- Posture (`nimbus posture`, Prisma, Checkov, Sysdig) and incident response (`nimbus incident`,
+  FireHydrant, Rootly, Splunk, Sentinel, VirusTotal).
+- TruffleHog, and the long-tail vendors as community extensions.
+- `--remediate` fix PRs. Auto-merge of anything, ever.
+- The signing rows carried in from Phase 9. They wait on the owner.
+- A desktop panel. The CLI and IPC come first; the panel is a follow-up.
+- GitLab and Bitbucket bot PRs. GitHub only in v1.
+
+**Anti-goals: failures even if it technically works**
+
+- **A secret value enters the index.** GitGuardian's API can return the matched secret. Trivy's secret
+  scanner prints it. Neither may ever be stored, logged, sent to a model or shown.
+- **A ranking that differs run to run, or that the model decides.** The order is deterministic, and
+  each finding carries the reason for its rank. The model writes prose around the ranking and cannot
+  drop a finding (I31).
+- **Findings silently vanish because they can't be attributed to a repo or service.** Unattributed
+  findings are counted and shown.
+- **A brief that claims more than the data supports.** For example, "no known issues with the target
+  version" when nothing was scanned at that version. Each gap is stated.
+- A triage action that bypasses approval, or a deps agent that merges.
+
+## 3. Constraints
+
+- The non-negotiables in `CLAUDE.md`:
+  - local-first
+  - approval (HITL) in the executor
+  - Vault-only credentials
+  - MCP for every cloud call (the engine never calls a vendor API directly)
+  - platform equality
+  - no `any`
+- Invariants that apply: I1 (scoped child env), I11 (tool-output envelope), I15 (sandbox; see the
+  Trivy run), I26/I53 (connector writes behind the local owner), I29 (egress row before every
+  outbound request), I31 (a synthesized brief never says less than the deterministic render).
+- The 500-line cap on new files. The coverage floor of 85% line and 80% branch per file.
+- `nimbus security scan` (the indexed-content secret scan, `packages/cli/src/commands/security.ts`,
+  IPC `security.scan*`) already exists. The new command lives beside it.
+- Write rows need their MCP tools published in `nimbus-agent/nimbus-mcp-servers` first. The gateway pin
+  moves only in a gateway PR.
+- Schema is at V115; this project adds V116 onward.
+
+## 4. Approaches considered
+
+How findings from six sources become one ranked list:
+
+| | Approach | Trade-off | Verdict |
+|---|---|---|---|
+| A | Rank at read time from raw `item` rows | No migration. But `security`, `deps update`, `deps-watch` and the scorecard lane would each re-map four or six metadata shapes, and each would deduplicate a CVE reported by two scanners on its own. | Rejected |
+| **B** | **Normalized `security_finding` table, written at sync time** | One migration and a small projection per source. Every consumer, including posture and supply-chain later, reads one place. | **Chosen** (Claude's call; the owner left the how to Claude) |
+| C | The model ranks raw findings | The order changes between runs, and a security brief must be reproducible. | Rejected |
+
+Split: Wave 5 shares nothing with application security, so it is a separate project, designed next.
+
+## 5. The design
+
+### 5.1 The findings store (schema V116)
+
+One row per source finding, **not** per merged finding. Triage actions address a source finding, so
+the row must stay one-to-one with its `item`.
+
+`security_finding`:
+
+- `item_id`: the primary key, and a foreign key to the `item` row the sync wrote.
+- `source`: `snyk | semgrep | sonarqube | wiz | trivy | gitguardian`.
+- `kind`: `vuln | code | secret | misconfig | license`.
+- `severity`: normalized to `critical | high | medium | low | info`. `raw_severity` keeps the source's
+  value.
+- Mapping:
+  - SonarQube: `BLOCKER` → critical, `CRITICAL` → high, `MAJOR` → medium, `MINOR` → low,
+    `INFO` → info.
+  - Wiz: `INFORMATIONAL` → info.
+  - Others: lower-cased.
+- `status`: normalized to `open | resolved | suppressed`. Each source's status and triage values map
+  in a per-source table. `raw_status` keeps the original.
+- `cve` (nullable), `package`, `package_version`, `fixed_version` (nullable).
+- `repo_urn` (nullable, e.g. `github:acme/pay`), `file_path`, `line` (nullable).
+- `rule` (nullable), `confidence` (nullable: `high | medium | low`).
+- `exploit_signal` (nullable). Set only when the source states one: a known-exploited or
+  exploit-maturity field in the source's payload. The builder confirms which sources expose one.
+  Nothing is fetched to fill it.
+- `dedupe_key`:
+  - for `vuln`/`license`: `cve or advisory id | package | repo_urn`
+  - for `code`/`misconfig`: `repo_urn | file_path | rule | line`
+  - for `secret`: the source's own incident id. Secrets never merge across sources.
+- `first_seen`, `last_seen`, `resolved_at`.
+
+**Written in the same `writeBatch` as the item.** Each source's mapping module gains a pure
+`toSecurityFinding(row)` projection beside its existing item mapping. `upsertMapped` (or a sibling)
+writes both rows. A finding whose item is deleted is deleted with it (FK cascade or the delete path).
+
+**Backfill:** findings already in the index are projected once on first start after the migration,
+in batches, from the existing `item` rows. No new sync is needed.
+
+**Repo attribution: the hard part.** Only Trivy and Semgrep give a repo directly:
+
+| Source | How `repo_urn` is found |
+|---|---|
+| Trivy | the scanned root's git remote |
+| Semgrep | `repository_url`, parsed to a URN |
+| GitGuardian | the incident's source URL |
+| Snyk | the project's import origin and name (`owner/repo(:manifest)`), when the API gives them; the builder confirms the field |
+| SonarQube | the project's SCM link, when present |
+| Wiz | only when the entity is a repository or a container image built from one |
+
+Anything left uses an explicit map in `nimbus.toml`:
+
+```toml
+[security.project_repos]
+"snyk:<project-id>" = "github:acme/pay"
+"sonarqube:<project-key>" = "github:acme/pay"
+```
+
+What still has no repo stays `repo_urn = NULL` and appears in the brief's **Unattributed** section with
+a count and the top items. It is never dropped.
+
+Service attribution happens **at read time**, through `resolveServicesByRepoUrn`
+(`metrics/service-identity.ts`), so a service config change needs no re-sync.
+
+### 5.2 `nimbus security <repo|service>`
+
+- **CLI:**
+  - `nimbus security <target>`, plus `--repo <urn|owner/name>`, `--service <id>`, `--team <name>`,
+    `--severity <min>`, `--limit <n>` (default 20), `--include-suppressed` and `--json`.
+  - `scan` and `help` stay reserved subcommands. A repo literally named `scan` is reached with
+    `--repo`.
+  - A bare target resolves as a declared service id first, then as a repo.
+  - The help text lists both the new form and `scan`.
+- **IPC:** a new `agents.security` method, following the excellence agent's shape:
+  - a handler under `ipc/agents-rpc/`
+  - a run function in `agents/security.ts`
+  - `emitBriefWithSynthesis`
+  - a `briefReady`/`briefError` pair
+  - a new brief `kind` with its deterministic renderer and its reserved sections, which the I31
+    disclosure test requires
+
+  The roadmap's `agents.security.briefReady` name is illustrative; the builder follows whatever
+  pattern the existing agents use.
+- **Ranking is deterministic.** For each merged finding (grouped by `dedupe_key`, open only):
+
+  ```
+  score = severity_weight × exploit_factor × age_factor × corroboration
+  severity_weight: critical 10, high 6, medium 3, low 1, info 0
+  exploit_factor:  1.5 if exploit_signal; 0.6 if confidence = low; else 1.0
+  age_factor:      1 + min(days_open / 90, 1)
+  corroboration:   1.25 if two or more sources report the same dedupe_key
+  ```
+
+  Ties break by severity, then oldest `first_seen`, then `item_id`. The weights are named constants,
+  and the builder may tune them with a test that pins the order. Each ranked line prints its reason,
+  for example "high · reported by Snyk + Trivy · open 64 days · fix in 4.17.21".
+- **Brief sections:**
+  - **Top N**: the ranked list, each line with its owner team from the service catalog and file
+    ownership.
+  - **By service**: open counts by severity.
+  - **Fixable now**: findings that have a `fixed_version`.
+  - **Unattributed**: count and top items.
+  - **Coverage**: which sources are connected, when each last synced, and which repos of the target
+    have no scanner at all.
+
+  Every number comes from the index; the command makes no live API call.
+
+### 5.3 New sources
+
+**Trivy.** A user-installed binary: found on `PATH` or at `[trivy] binary`. It is not bundled.
+
+- **Gateway side:** a sync-time one-shot runner on the **`lazy-mesh/iac-cost-runner.ts` pattern**:
+  1. resolve the binary
+  2. build a `SandboxPolicy`
+  3. check `canConfine`
+  4. write the I29 egress row (only when a vulnerability-DB update will go out)
+  5. spawn with bounded time and output
+  6. parse the JSON
+  7. clean up
+
+  It is **never** the unsandboxed `kubectl` pattern.
+- **What it scans:** `trivy fs --scanners vuln,misconfig --format json` over each configured
+  filesystem root that is a git repo. The **secret scanner is off**: secrets come from GitGuardian and
+  the existing `nimbus security scan`, and Trivy's secret output contains the value.
+- **Sandbox policy:**
+  - read-only access to the scanned root
+  - one writable directory, Trivy's cache under the Nimbus data dir
+  - network only to the DB registry host(s), and only when updating
+- **Offline use:** `[trivy] offline = true` passes `--skip-db-update` and needs a DB already in the
+  cache. The connector reports clearly when the DB is missing.
+- **Indexing:** the default sync interval is daily. Items are type `finding` under service `trivy`.
+
+**GitGuardian.** A new MCP connector in `nimbus-mcp-servers`, with the three read tools and later the
+resolve tool. It has a gateway-side sync (`gitguardian-sync.ts`) over the secret-incidents API.
+
+- **Credentials and host:** Vault key `gitguardian.api_key`. Host `api.gitguardian.com`, or a
+  self-hosted base URL.
+- **Item:** type `incident`. Metadata: detector, validity, status, severity, occurrences count, source
+  repo/URL, file path, commit, first and last seen.
+- **The matched secret value, any partial match and any hash of the secret are dropped at the mapping
+  boundary.** A test feeds a response containing them and asserts they appear nowhere: item, metadata,
+  `security_finding`, logs, or the model envelope.
+
+**SonarQube security hotspots.** These aren't indexed today. The SonarQube sync gains a hotspot pass
+(`/api/hotspots/search`) writing type `security_hotspot`. The review action needs it.
+
+### 5.4 Triage actions
+
+Three new connector write rows go in a new family file, `connector-writes/security.ts`, spread into
+`CONNECTOR_WRITE_ROWS`:
+
+| Action | Tool (published in mcp-servers first) | Reversible by |
+|---|---|---|
+| Suppress a Semgrep finding, with a reason | `semgrep` triage → ignored | reopening |
+| Review a SonarQube hotspot (safe / fixed / acknowledged), with a comment | `sonarqube` hotspot change-status | re-review |
+| Resolve a GitGuardian incident, with a resolution reason (including "secret revoked") | `gitguardian` resolve | reopening |
+
+- **Approval:** each row goes through the existing Phase 9.7 machinery:
+  - an owner turn and named approval (I53/I26)
+  - a preview showing the finding and the before-state
+  - the reversibility recorded
+
+  Wave assignment and whether a typed confirm applies are the builder's call under `types.ts`. None of
+  these is irreversible, so no typed confirm is expected.
+- **Status refresh:** after a successful action, the next sync refreshes the finding's status. There
+  is no optimistic local rewrite.
+
+### 5.5 Dependency-bot PRs
+
+The GitHub sync today indexes only PRs assigned to the user, awaiting their review, or authored by
+them. A bot's PR is none of these.
+
+- **Watched repos:**
+  - the GitHub repo URNs of declared services (`[ci.service.*]` / `[metrics.dora.*]` repos and
+    catalog services)
+  - plus an optional `[github] watch_repos = [...]`
+
+  There is no implicit "every repo I can see".
+- **New pass:** per watched repo and per bot, one search: `is:pr author:app/dependabot` and
+  `author:app/renovate`.
+  - It covers open PRs, plus PRs merged or closed in the last 365 days on the first run, and since the
+    last pass afterwards.
+  - It is capped per repo and paged.
+  - Its rate-limit handling is the existing sync's.
+- **Item:** these are ordinary `pr` items, plus `metadata.dependency_bump`:
+
+  ```
+  { bot, ecosystem, package, from, to, manifest_path, source_repo_url }
+  ```
+
+  The fields are parsed from the PR title and body: Dependabot's "Bump X from A to B" and Renovate's
+  "Update dependency X to vB" and their tables. `source_repo_url` is the package's own repository,
+  taken from the release-notes links the bots put in the body. A PR whose text doesn't parse is
+  indexed without `dependency_bump` and counted in the brief.
+
+### 5.6 `nimbus deps update [<pkg>] [--service <id>] [--json]`
+
+For each open bump PR in scope (all watched repos, filtered by package or service), the agent
+assembles these sections:
+
+1. **Your code that uses it.**
+   - Filesystem v2 records only definitions today, so this project adds **import extraction**. A new
+     `code_import` record `{ repoRoot, file, module }` comes from JS/TS `import`/`require` and Python
+     `import`/`from`.
+   - Files importing the package are listed with their owners.
+   - Other languages fall back to "declared in `<manifest>`" from the existing `package.json`
+     dependency items. The gap is stated for the rest.
+2. **What this bump fixes.** Open `security_finding` rows on the current version whose
+   `fixed_version` ≤ `to`.
+3. **What is known about the target version.** Findings indexed at the `to` version, which is usually
+   none. The brief says so plainly rather than implying the version is clean.
+4. **Your history with this package:**
+   - past bumps of it (merged bot PRs)
+   - whether any was reverted
+   - whether an incident on the owning service opened within 7 days of a bump's merge (incident
+     engine, `item_history`)
+
+   PR file lists aren't indexed, so the incident link is at service level, and the brief says so.
+5. **CI.** This PR's check state, and whether past bumps of the same package passed CI (indexed
+   GitHub Actions runs).
+6. **Open upstream issues against the target version.**
+   - This is **one user-initiated live call** through the GitHub MCP connector's issue search, to
+     `source_repo_url` only, never the user's repos.
+   - It carries an I29 egress row.
+   - It is skipped with `--offline`, or when `source_repo_url` is unknown. The brief states the skip.
+   - `deps-watch` never makes this call.
+7. **Verdict.** A deterministic risk score from 0 to 1, built from:
+   - the semver jump
+   - the import count
+   - the past-incident correlation
+   - past reverts
+   - CI state
+   - upstream issue count (when fetched)
+   - what the bump fixes, which lowers risk
+
+   The model writes a one-paragraph verdict on top of the score and the sections. I31 holds.
+
+The agent never merges, approves or comments on a PR. The deliverable is the brief.
+
+### 5.7 `deps-watch` and `nimbus deps audit-history`
+
+- **`deps-watch`:**
+  - When the GitHub pass indexes a new bump PR, the gateway computes its risk score from the index only
+    (section 5.6 without step 6).
+  - Above 0.6, it adds an entry to the morning briefing, with the brief inline, routed to the owning
+    service's team through the Phase 8 ownership graph. The builder locates the existing watcher and
+    briefing hook.
+  - The threshold is a named constant, configurable under `[deps] watch_threshold`.
+- **`nimbus deps audit-history <pkg>`:** per repo, every version of the package seen. The data comes
+  from merged bump PRs (from → to, merge dates) and the dependency items' `item_history`. Each version
+  shows how long it was deployed and any incident correlated to it, by the same rule as step 4.
+
+### 5.8 Scorecard lane
+
+The Phase 8 excellence brief gains a `security` lane: open critical and high counts per service, and
+the oldest open critical. It reads `security_finding`. This is the composition the roadmap promises.
+
+## 6. Acceptance criteria (this project)
+
+Gating:
+
+1. A connected Snyk org with 100+ open vulns indexes, findings rows included, in under 60 s.
+   `nimbus security my-service` returns the top N from the local index with no live call. The test
+   asserts no egress row is written during the command.
+2. A CVE reported by Snyk and by Trivy for the same package and repo appears once in the ranking,
+   with both sources named.
+3. A GitGuardian response containing a secret value leaves no trace of it in the item, its metadata,
+   `security_finding`, logs, or the model envelope.
+4. Each triage action requires named approval with a before-state preview. A rejection records
+   `hitl_status = 'rejected'` and nothing reaches the vendor.
+5. `nimbus deps update` on a seeded open Dependabot PR names the importing source files, what the bump
+   fixes, the historical incident correlation and the CI state. With the upstream call, it also names
+   the open issues against the target version. It finishes in under 15 s, from the local index plus
+   that one call, which writes one egress row.
+6. `deps-watch` fires on a seeded bump of a package with a recorded past incident, routes to the owning
+   team, and never merges or makes a live call.
+7. Trivy runs only sandboxed: on a machine where the sandbox can't confine, the connector refuses and
+   says why.
+
+The roadmap's other Phase 12 criteria (posture, FireHydrant, `nimbus incident`, supply-chain, Rekor,
+identity) belong to later projects and stay open. The Wave 5 criteria belong to the Wave 5 project.
+
+## 7. Proposed slices (one PR each, in order)
+
+1. V116 `security_finding`:
+   - the projections for Snyk, Semgrep, SonarQube and Wiz
+   - severity and status maps
+   - repo attribution and `[security.project_repos]`
+   - backfill
+2. `nimbus security <target>`: the agent, IPC, CLI, renderer and I31 sections.
+3. Trivy: the sandboxed runner, its sync and its projection.
+4. GitGuardian:
+   - the mcp-servers connector (that repo's PR)
+   - the gateway sync, mapping and projection
+   - the secret-drop test
+5. SonarQube hotspots read pass, then the three write rows. The mcp-servers tools come first, then the
+   gateway pin moves, then the rows.
+6. Bot-PR indexing (watched repos and the `dependency_bump` parse) and `code_import` extraction.
+7. `nimbus deps update`.
+8. `deps-watch` and `nimbus deps audit-history`.
+9. The scorecard lane, the docs move (architecture, cli-reference, roadmap rows ticked, CHANGELOG) and
+   the deletion of this spec from the branch.
+
+## 8. Left to the builder
+
+- Exact weights and the risk-score formula, within the shapes above, pinned by tests.
+- Which Snyk, SonarQube and Wiz API fields give repo origin and exploit signals. Verify against the
+  vendor docs or live responses, not memory.
+- Trivy's DB registry host list and cache layout. The per-source status maps.
+- Wave and preview wording for the write rows. The watcher hook location.
+- Whether `code_import` is its own item type or metadata on files.
+- Each new IPC method's routing, LAN classification and Tauri exposure. Desktop isn't in scope, so it
+  stays unexposed.
+
+## 9. Decisions after the builder check (Claude's calls, 2026-12-13)
+
+A fresh reviewer read this as the engineer who would build it and raised eight questions. All eight
+are settled here as Claude's calls, and they override the earlier sections where the two differ.
+
+1. **Deduplication of vulnerabilities.**
+   - A side table `security_finding_advisory(item_id, advisory_id)` holds every CVE and advisory id a
+     finding carries. Snyk can have several CVEs, or only a `SNYK-…` id.
+   - Two vulnerability findings merge when all three hold:
+     - they share any CVE (an advisory id only when neither has a CVE)
+     - they have the same normalized package: `ecosystem:name`, with the name lower-cased and the npm
+       scope kept
+     - they have the same `repo_urn`
+   - `dedupe_key` stays as the display grouping key, computed from the lowest shared CVE.
+   - **A NULL `repo_urn` never merges with an attributed finding.** Guessing the repo could merge
+     findings across repos, which is worse than showing a duplicate. Acceptance criterion 2 is
+     therefore tested with both findings attributed. When Snyk can't be attributed, fix it through
+     `[security.project_repos]`.
+2. **Trivy is a registered connector with no credential.**
+   - It is service id `trivy` in the connector registry, so `nimbus connector` commands and the
+     scheduler apply.
+   - Its auth state is "binary found and sandbox can confine", or a reason why not.
+   - It has no Vault key, the same as the filesystem connector.
+   - Its sync is a gateway-side syncable that calls the sandboxed one-shot runner.
+   - Running a local tool is not a cloud API call. The binary's own DB download is covered in point 6.
+3. **Trivy's scan roots.**
+   - It scans every git repo top level at or under a configured `[[filesystem.roots]]` entry,
+     discovered the way filesystem v2 finds repo roots and capped the same way.
+   - The remote is `origin`, else the first remote.
+   - URNs use whatever forges `parseDoraRepoUrn` already supports.
+   - A repo with no remote, or with an unparseable one, gets `repo_urn = NULL` and is shown by local
+     path in **Unattributed**.
+   - A monorepo is one repo. Subfolders are file paths inside it.
+4. **The upstream-issues call in `deps update`.**
+   - It goes through the GitHub MCP connector. The existing `github_issue_list` is used when it can
+     filter by repo, state and text or label. Otherwise slice 7 begins with a new read tool
+     (`github_issue_search`) published in `nimbus-mcp-servers`, then a gateway pin move.
+   - The call dispatches through the same connector read path the write rows use for before-state reads
+     (`*.before.read`). That path writes the I29 row and needs no approval prompt, because the user
+     started the command. The builder verifies that path.
+   - Everything else in the agent stays read-only, and I31 still holds.
+5. **The scorecard lane is display-only.**
+   - It doesn't change the excellence score or grade.
+   - A service with no scanner covering any of its repos shows **"no scanner data"**, never a clean
+     zero.
+6. **Trivy's vulnerability DB updates are their own step.**
+   - Every scan runs with `--skip-db-update`.
+   - Before a scan, when the cached DB is missing or past the `NextUpdate` in its metadata, and
+     `[trivy] offline` is not set:
+     1. the runner writes the I29 egress row
+     2. it runs Trivy's DB-download-only mode under a policy that allows only the DB registry host(s)
+   - So a row is written exactly when the network is used: never under-written, never written for a
+     run that stays offline.
+   - A failed append aborts the download, and the scan then runs on the old DB with the brief saying so.
+7. **Vendor write tools don't exist yet.**
+   - `semgrep`, `sonarqube` and `github` have only read tools today. GitGuardian has no connector at
+     all.
+   - This project writes and releases them in `nimbus-mcp-servers` as separate, earlier PRs:
+     - the GitGuardian connector before slice 4
+     - the three triage tools before slice 5
+     - `github_issue_search`, if needed, before slice 7
+   - Each gateway slice then moves the pin.
+8. **`deps-watch` on first run.**
+   - It evaluates only PRs that are **open when first indexed**. Merged and closed history feeds
+     `audit-history` and the risk inputs, never alerts.
+   - A per-PR marker (`dependency_bump.watch_evaluated_at`) makes each PR evaluated once. It is
+     re-evaluated only when the PR's `to` version changes, as when Renovate rebases.
+   - On the first run, alerts are capped at 10. The rest appear as one summary line ("14 more open bump
+     PRs scored above the threshold") in the briefing.
