@@ -36,6 +36,7 @@ export interface SecurityFindingProjection {
 type Meta = Record<string, unknown>;
 type Projector = (meta: Meta) => SecurityFindingProjection | null;
 
+// Index access via a helper: tsc TS4111 forbids `meta.x` on an index signature while Biome useLiteralKeys forbids `meta["x"]`.
 function raw(meta: Meta, key: string): unknown {
   return meta[key];
 }

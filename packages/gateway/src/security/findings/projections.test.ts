@@ -220,4 +220,64 @@ describe("projectSecurityFinding", () => {
       projectSecurityFinding(item("wiz", "issue", { project_ids: [] }))?.projectRef,
     ).toBeNull();
   });
+
+  test("sonarqube without scm_url has a null dedupeKey", () => {
+    const p = projectSecurityFinding(
+      item("sonarqube", "code_issue", {
+        type: "VULNERABILITY",
+        rule: "r",
+        file_path: "a",
+        line: 1,
+      }),
+    );
+    expect(p?.dedupeKey).toBeNull();
+  });
+
+  test("sonarqube and wiz status mapping", () => {
+    const sonar = (m: Record<string, unknown>) =>
+      projectSecurityFinding(item("sonarqube", "code_issue", { type: "VULNERABILITY", ...m }))
+        ?.status;
+    expect(sonar({ status: "FALSE_POSITIVE" })).toBe("suppressed");
+    expect(sonar({ status: "RESOLVED" })).toBe("resolved");
+    expect(projectSecurityFinding(item("wiz", "issue", { status: "REJECTED" }))?.status).toBe(
+      "suppressed",
+    );
+  });
+
+  test("non-URL repo fields give a null repoUrn", () => {
+    expect(
+      projectSecurityFinding(item("semgrep", "finding", { repository_url: "not a url" }))?.repoUrn,
+    ).toBeNull();
+    expect(
+      projectSecurityFinding(item("snyk", "vulnerability", { remote_repo_url: "nope" }))?.repoUrn,
+    ).toBeNull();
+  });
+
+  test("semgrep line must be an integer", () => {
+    const line = (v: unknown) =>
+      projectSecurityFinding(item("semgrep", "finding", { line: v }))?.line;
+    expect(line(1.5)).toBeNull();
+    expect(line("12")).toBeNull();
+  });
+
+  test("pre-1.5 snyk row without ecosystem keys the package as unknown", () => {
+    const p = projectSecurityFinding(item("snyk", "vulnerability", { affected_package: "Lodash" }));
+    expect(p?.packageKey).toBe("unknown:lodash");
+  });
+
+  test("wrong types inside arrays do not throw", () => {
+    const meta = {
+      project_ids: [1],
+      advisory_ids: [5],
+      affected_versions: [null],
+      severity: "high",
+    };
+    for (const t of PROJECTED_ITEM_TYPES) {
+      const p = projectSecurityFinding(item(t.service, t.type, meta));
+      if (p === null) continue;
+      expect(p.advisoryIds).toEqual([]);
+      expect(p.packageVersion).toBeNull();
+      expect(p.projectRef).toBeNull();
+    }
+  });
 });
