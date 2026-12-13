@@ -9,10 +9,6 @@ import {
   CONNECTOR_WRITE_DOOR_APPROVAL_V97_SQL,
 } from "../agent-door-v97-sql.ts";
 import { API_ENDPOINT_V25_SCHEMA_SQL } from "../api-endpoint-v25-sql.ts";
-import {
-  AUDIT_DECISION_V114_DESCRIPTION,
-  AUDIT_DECISION_V114_SQL,
-} from "../audit-decision-v114-sql.ts";
 import { AUDIT_SESSION_V24_SCHEMA_SQL } from "../audit-session-v24-sql.ts";
 import { BODY_STORE_V48_SQL, ITEM_FTS_UPDATE_TRIGGER_SQL } from "../body-store-v48-sql.ts";
 import { BRIEFING_V93_SQL } from "../briefing-v93-sql.ts";
@@ -110,7 +106,6 @@ import {
   SCHEMA_HISTORY_V108_SQL,
 } from "../schema-history-v108-sql.ts";
 import { INITIAL_SCHEMA_SQL } from "../schema-sql.ts";
-import { SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL } from "../session-meta-v115-sql.ts";
 import { SHARE_INBOX_V43_SQL } from "../share-inbox-v43-sql.ts";
 import { SHARE_RECORDS_V41_SQL } from "../share-records-v41-sql.ts";
 import { SOURCE_CATCHUP_V74_SQL } from "../source-catchup-v74-sql.ts";
@@ -166,6 +161,8 @@ import {
   readIndexedUserVersion,
   refuseNewerIndexSchema,
 } from "./schema-refusal.ts";
+import { type IndexedSchemaStep, recordMigration, simpleStep } from "./step-helpers.ts";
+import { STEPS_V114_PLUS } from "./steps-v114-plus.ts";
 
 const MIGRATIONS_LEDGER_SQL = `
 CREATE TABLE IF NOT EXISTS _schema_migrations (
@@ -174,72 +171,6 @@ CREATE TABLE IF NOT EXISTS _schema_migrations (
   applied_at INTEGER NOT NULL
 );
 `;
-
-function recordMigration(db: Database, version: number, description: string, now: number): void {
-  dbRun(
-    db,
-    `INSERT OR IGNORE INTO _schema_migrations (version, description, applied_at) VALUES (?, ?, ?)`,
-    [version, description, now],
-  );
-}
-
-type IndexedSchemaStep = {
-  readonly fromVersion: number;
-  readonly toVersion: number;
-  readonly apply: (db: Database, now: number) => void;
-};
-
-/**
- * Runs one SQL constant (or a sequence), bumps `PRAGMA user_version` to the
- * target version, and records the step in `_schema_migrations`. All three
- * operations execute in a single `db.transaction` so the migration is atomic.
- *
- * Use this from a `migrateIndexedV*` function when the step's logic doesn't
- * fit the declarative `simpleStep` shape (e.g., needs a conditional probe,
- * a runtime branch on `tryLoadSqliteVec`, or a custom data backfill alongside
- * the schema change). Otherwise, prefer `simpleStep` in `INDEXED_SCHEMA_STEPS`.
- */
-function applySchemaStep(
-  db: Database,
-  version: number,
-  description: string,
-  sql: string | readonly string[],
-  now: number,
-): void {
-  db.transaction(() => {
-    if (typeof sql === "string") {
-      dbExec(db, sql);
-    } else {
-      for (const s of sql) {
-        dbExec(db, s);
-      }
-    }
-    dbExec(db, `PRAGMA user_version = ${String(version)}`);
-    recordMigration(db, version, description, now);
-  })();
-}
-
-/**
- * Build a declarative `IndexedSchemaStep` for the common "exec one (or a
- * sequence of) SQL constants" shape. Pass `sql` as `string` for single-statement
- * migrations or `readonly string[]` for two-statement ones (e.g., schema + seed).
- *
- * For migrations that need conditional probes, vec-table branching, or custom
- * data backfills, write a bespoke `migrateIndexedV*ToV*` function and reference
- * it directly in `INDEXED_SCHEMA_STEPS`.
- */
-function simpleStep(
-  fromVersion: number,
-  toVersion: number,
-  description: string,
-  sql: string | readonly string[],
-): IndexedSchemaStep {
-  return {
-    fromVersion,
-    toVersion,
-    apply: (db, now) => applySchemaStep(db, toVersion, description, sql, now),
-  };
-}
 
 /**
  * V96→V97: the per-door approval table, then the `capture` rebuild (a `legacy` flag and a CHECK that
@@ -748,8 +679,7 @@ const INDEXED_SCHEMA_STEPS: readonly IndexedSchemaStep[] = [
   simpleStep(110, 111, "repository files (Phase 8 S1b)", REPO_FILE_V111_SQL),
   simpleStep(111, 112, "item ref lookup indexes (Phase 8.5)", RESOLVE_REF_V112_SQL),
   { fromVersion: 112, toVersion: 113, apply: migrateIndexedV112ToV113 },
-  simpleStep(113, 114, AUDIT_DECISION_V114_DESCRIPTION, AUDIT_DECISION_V114_SQL),
-  simpleStep(114, 115, SESSION_META_V115_DESCRIPTION, SESSION_META_V115_SQL),
+  ...STEPS_V114_PLUS,
 ];
 
 export { RESOLVE_KEY_BACKFILL_CHUNK } from "./resolve-key-backfill.ts";
