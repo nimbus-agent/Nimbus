@@ -2761,6 +2761,19 @@ makes the command exit `1` when any non-muted finding remains (for CI gates).
 (`[security].extended_patterns`) — combine it with `--fail-on-finding` only with a
 well-maintained `[[security.allowlist]]`, or CI will flag false positives.
 
+**Project to repo mapping.** `[security.project_repos]` maps a scanner project to the repo
+it belongs to, for findings whose scanner does not report one, so the same vulnerability from two
+scanners merges into one group:
+
+```toml
+[security.project_repos]
+"snyk:6f1c0b52-example-project-id" = "github:acme/payments"
+"sonarqube:acme_payments" = "github:acme/payments"
+```
+
+The key is `<source>:<project id>`; the value is a `github`, `gitlab` or `bitbucket` repo URN. A
+bad entry is reported on stderr and skipped, and the rest of `[security]` still loads.
+
 **Muting false positives.** Each finding prints a `fingerprint`; add it under
 `[[security.allowlist]]` in `nimbus.toml` to mute it on future scans.
 
