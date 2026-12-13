@@ -2,8 +2,9 @@
 // page, for the browser extension.
 //
 // A bearer-authed READ under the narrow `incidents` clip scope — not `data`, which would also reach
-// every item body, people and the audit log. The IPC `incident.get` owner-kind gate is not loosened. The URL goes through the shared resolver ladder `/v1/items/resolve` uses, so an
-// ambiguous URL is answered as ambiguous, never guessed. No write, no egress row; I57(a) unchanged.
+// every item body, people and the audit log. The IPC `incident.get` owner-kind gate is not loosened.
+// The URL goes through the shared resolver ladder `/v1/items/resolve` uses, so an ambiguous URL is
+// answered as ambiguous, never guessed. No write, no egress row; I57(a) unchanged.
 
 import type { Database } from "bun:sqlite";
 
