@@ -114,8 +114,14 @@ export function repoUrnFromUrl(url: unknown): string | null {
   if (provider === undefined) return null;
   const path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
   let segments = path.split("/");
-  // GitLab allows subgroups; GitHub and Bitbucket are always owner/repo.
-  if (provider !== "gitlab") segments = segments.slice(0, 2);
+  // GitLab allows subgroups and ends the project path at its `/-/` separator; GitHub and Bitbucket are
+  // always owner/repo.
+  if (provider === "gitlab") {
+    const dash = segments.indexOf("-");
+    if (dash >= 0) segments = segments.slice(0, dash);
+  } else {
+    segments = segments.slice(0, 2);
+  }
   const last = segments.length - 1;
   if (last >= 0 && segments[last]?.endsWith(".git")) {
     segments[last] = segments[last].slice(0, -4);
