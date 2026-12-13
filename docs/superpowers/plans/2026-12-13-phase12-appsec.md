@@ -133,8 +133,8 @@ CREATE INDEX IF NOT EXISTS idx_security_finding_advisory_id ON security_finding_
 - [ ] **Step 2: Run** `bun test packages/gateway/src/index/migrations/security-finding-v116.test.ts`.
   Expected: FAIL (the table doesn't exist; the version is 115).
 - [ ] **Step 3: Implement** the SQL file (with a header comment in the V115 file's style), `step-helpers.ts`, the steps file with **all three** steps (`simpleStep(113,114,…)`,
-  `simpleStep(114,115,…)`, `simpleStep(115,116,…)`) and the version bump. Add a test assertion that
-  `INDEXED_SCHEMA_STEPS` has no gap: each step's `fromVersion` equals the previous step's `toVersion`,
+  `simpleStep(114,115,…)`, `simpleStep(115,116,…)`) and the version bump. Add a test assertion that the exported
+  `STEPS_V114_PLUS` has no gap (`INDEXED_SCHEMA_STEPS` stays module-private): each step's `fromVersion` equals the previous step's `toVersion`,
   from 113 to 116.
 - [ ] **Step 4: Run** the new test, `bun test packages/gateway/src/index`, and
   `bun run audit:file-size`. Expected: PASS. `runner.ts` is at or under 982 lines.
@@ -263,7 +263,7 @@ tolerate rows indexed before Task 1.5, where those fields are absent.
 | `wiz:issue` | `misconfig` | `severity`, `status`, `source_rule_id` → `rule`, `project_ref` = `wiz:<project_ids[0]>`, `repo_urn` from `repo_url` when present |
 
 `dedupeKey` for `code` is `${repoUrn}|${filePath}|${rule}|${line ?? ""}`, and **`null` whenever
-`repoUrn` or `filePath` is null**. For Wiz `misconfig` it is
+`repoUrn`, `filePath` or `rule` is null**. For Wiz `misconfig` it is
 `wiz|${entity_id}|${source_rule_id}`, or `null` when either is missing, so two cloud resources never
 collapse. For a `null` key, Task 1.6 groups the row alone.
 
@@ -307,7 +307,8 @@ or empty.
 **Interfaces:**
 - Consumes: Task 1.3, and `itemPrimaryKey` (`index/item-key.ts`).
 - Produces:
-  - `syncSecurityFindingFromItem(db: Database, row: { service: string; type: string; externalId: string; metadata: Record<string, unknown> }, nowMs: number): void`.
+  - `syncSecurityFindingFromItem(db: Database, row: { service: string; type: string; externalId: string; metadata: Record<string, unknown> }, nowMs: number): boolean`.
+    It returns `true` when a finding row was upserted, and `false` when the projection was `null`.
     It projects, then upserts or deletes. When the projection is `null`, it deletes any existing
     finding for that item: a SonarQube issue whose type changed must leave.
   - `deleteSecurityFindingsForItems(db: Database, itemIds: readonly string[]): void`
@@ -484,7 +485,8 @@ export function listFindingGroups(db: Database, opts: {
 - [ ] **Step 2: Run** `bun test packages/gateway/src/security/findings/finding-query.test.ts`. Expected:
   FAIL.
 - [ ] **Step 3: Implement.** Use two queries: findings and advisories for the candidate rows. Merge in
-  memory. The `groupKey`'s advisory part is the lexically lowest advisory id in the merged group.
+  memory. The `groupKey`'s advisory part is the lexically lowest `CVE-*` id in the merged group when any
+  exists, else the lexically lowest advisory id.
 - [ ] **Step 4: Run.** Expected: PASS.
 - [ ] **Step 5: Commit** `feat(security): grouped findings with read-time attribution`.
 
@@ -646,3 +648,6 @@ status, so the inverse is the same tool.
   - AC5: 7.4.
   - AC6: 8.2.
   - AC7: 3.4.
+
+**Approval:** Antigravity approved this plan on its second pass (APPROVED WITH FIXES, 2026-12-13).
+Its three minor fixes are applied inline above.
