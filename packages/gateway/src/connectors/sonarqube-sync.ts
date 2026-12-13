@@ -122,25 +122,33 @@ function extractScmUrl(parsed: unknown): string | null {
   return null;
 }
 
-/** One `api/project_links/search` call per project per sync pass; a failed call leaves the project without a URL. */
+/**
+ * One `api/project_links/search` call per project per sync pass. The batch is capped at 50 keys and
+ * every call goes through the shared SonarQube rate limiter; results are folded in key order, so the
+ * outcome does not depend on completion order. A failed call leaves the project without a URL.
+ */
 async function fetchScmUrls(
   ctx: SyncContext,
   creds: SonarCreds,
   projectKeys: readonly string[],
 ): Promise<{ readonly urls: Map<string, string>; readonly bytes: number }> {
+  const outcomes = await Promise.all(
+    projectKeys.map((projectKey) =>
+      sonarGet(
+        ctx,
+        creds.token,
+        creds.base,
+        `/api/project_links/search?${new URLSearchParams({ projectKey }).toString()}`,
+      ),
+    ),
+  );
   const urls = new Map<string, string>();
   let bytes = 0;
-  for (const projectKey of projectKeys) {
-    const params = new URLSearchParams({ projectKey });
-    const outcome = await sonarGet(
-      ctx,
-      creds.token,
-      creds.base,
-      `/api/project_links/search?${params.toString()}`,
-    ); // NOSONAR S9382: one project at a time through the shared SonarQube rate limiter
+  for (const [i, outcome] of outcomes.entries()) {
     bytes += outcome.bytes;
     const scm = outcome.kind === "ok" ? extractScmUrl(outcome.parsed) : null;
-    if (scm !== null) {
+    const projectKey = projectKeys[i];
+    if (scm !== null && projectKey !== undefined) {
       urls.set(projectKey, scm);
     }
   }
