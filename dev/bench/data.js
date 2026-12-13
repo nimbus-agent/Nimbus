@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797172843404,
+  "lastUpdate": 1797176047335,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "e57561067bf9edb3ac47728ee19b605782857a92",
-          "message": "feat(trust): publishers rotate and revoke keys through a registry (extension key rotate|revoke, publish --statement) (#1793)\n\nTrust layer PR 3b of 5 (Phase 9.5 project 3). PR 3a taught the gateway\nto follow a publisher's key rotations. This PR gives a real registry a\nway to deliver them: a publisher signs a rotation or revocation, it\nrides a publish into the signed index, and the registry accepts versions\nsigned by the rotated key.\n\nThe spec's PR 3 was \"rotation + badge\". It is split: 3a shipped the\ngateway side, this PR covers publisher statements through a registry,\nand the verified-publisher badge (R6) is PR 3c.\n\n## What changes\n\n- **`nimbus extension key rotate|revoke`** (new, offline). Writes a\n`key.rotate` signed by the old key, or a `key.revoke` signed by the key\nit revokes, to `<statement id>.json`. Seeds are never printed and are\nzeroed after use. For a revocation, the command points at a\nstatement-only pull request, because a revoked current key can no longer\npublish.\n- **One admission rule, `admitPublisherStatements`**\n(`@nimbus-dev/registry-format`). It is called by CLI `publish`,\n`registry maintain add`, and the registry action's `check` and `sign`,\nso they cannot disagree. A statement is admitted only if it is:\n  - self-signed;\n  - for a publisher that already has an extension in the index;\n- signed by a key the index binds to that publisher, directly or through\nADMITTED rotations.\n\nAdmission runs to a joint fixed point. In each round, revocations are\nadmitted before rotations, so a rotation from a key revoked in the same\nbatch is refused (R3). A refused rotation never lets its target's\nrevocation in. A rotation is refused if it forks, if it loops back to a\nkey already reached, or if its source is revoked or tainted (R4). Caps:\n20 rotations and 50 statements per publisher, 1,000 statements per\nindex. A statement, once signed into the index, is never removed.\n- **`validatePublish`** now accepts the publisher's CURRENT key: the one\nkey that every bound key leads to through admitted rotations, provided\nit is not revoked.\n- A key that rotated away stays superseded, even if its successor is\nlater revoked.\n- Refusals name the case: superseded, fork, or unrelated (with a hint to\npass `--statement`). A revoked key gets the new\n`ERR_REGISTRY_PUBLISHER_KEY_REVOKED`.\n- The first version under a new key of an existing extension must be\nstable.\n- **Registry action.**\n- `sign` admits `statements/*.json` before validating versions, and\nmoves an extension's entry to the rotated key. A statement-only run\nstill re-signs, so a revocation reaches clients.\n- `check` accepts statement files in the path rule and allows a\nstatement-only pull request. It admits the base branch's not-yet-signed\nstatements first, as `sign` will, and fails on any statement of this\npull request that `sign` would skip.\n- **`extension publish --statement <file>`** (repeatable) commits\n`statements/<id>.json` in the same pull request. It also names the\npublisher's other extensions still bound to the old key. **`registry\nmaintain add --statement`** does the same for local-folder registries.\n- **Gateway, one change.** A registry's listed publisher keys are now\nclosed in both directions over its rotations. Without that, once the\nregistry moved an entry to K2, every machine not still on K1 dropped a\nlater revocation of K1, and R4 never applied there.\n- The pure rotation-graph walk moved from the gateway into\n`registry-format`, so the gateway and the validator share it.\n\n## Stated bounds\n\nThese are documented in `architecture.md` and the I44 bound 6 in\n`SECURITY-INVARIANTS.md`:\n\n- Versions signed by an earlier key can no longer be installed from that\nregistry by explicit version. Installed copies keep running, and\n`extension downgrade` restores from the local version store.\n- A sibling extension still bound to the old key is a key conflict for a\nclient that trusts only the new key, because R5 follows rotations\nforward only. `publish` names those siblings.\n\n## Review\n\n- **Plan:** reviewed by the Antigravity CLI, which raised 11 findings. 9\nwere applied and 2 declined with reasons.\n- **Final whole-branch review:** a fresh reviewer found 0 Critical, 4\nImportant and 5 Minor. All nine are fixed, each with a test that failed\nfirst: I1 client closure, I2 superseded key revived, I3 beta under new\nkey, I4 refused rotations widening reach, M1 check vs sign, M2 tainted\nsource, M3 loops, M4 revoke hint, M5 seed zeroing. M5 has no such test,\nbecause internal buffers are not observable.\n\n**One follow-up, outside this diff, in PR 3a's gateway code.** A hostile\nthird-party registry can list a victim's publisher id under its own key\nS, then publish `rotate S to K_victim` plus `revoke S`, both self-signed\nby S. The gateway stores both, and R4 taint then blocks K_victim on\nmachines that have that registry configured, including the victim's\nextensions from other registries. This needs a design decision before it\nis fixed: taint only keys this machine accepted through that rotation,\nor scope publisher-signed statements from third-party registries.\n\nAlso fixed: stale trust-layer status lines in `architecture.md` and\n`cli-reference.md`, and I44 bound 6, which still said rotation was a\nlater project.\n\n## Verification\n\n- `bun run preflight:fast`: all gates green.\n- Full serial run: `registry-format` 408, the registry action 104,\n`cli/src` 4714, `gateway/src` 21309 plus the one test later fixed,\n`gateway/test` 3135, `scripts` 2393. The 5 local `scripts` failures are\nthe `ps1` tests, which need `pwsh` on PATH; that is an environment issue\nthat also fails on main.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **New Features**\n- Added offline commands for creating signed publisher-key rotation and\nrevocation statements.\n- Publishing workflows can now submit statements with extensions or on\ntheir own. Verified rotations allow publishing under a new key, while\nrevocations and superseded or otherwise invalid keys are rejected.\n- Registry checks and signing now admit valid statements and update\npublisher records when a rotated key is used.\n\n- **Documentation**\n- Updated CLI, registry, security, and roadmap documentation with the\nnew key-management and statement-submission workflows and their limits.\n\n- **Tests**\n- Added coverage for statement admission, key rotation and revocation,\npublishing, and registry checks.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T06:06:54Z",
-          "tree_id": "957d34fbf07737a66f4970627f24d8a3987d0d22",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/e57561067bf9edb3ac47728ee19b605782857a92"
-        },
-        "date": 1793081701121,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 213.71229225000243,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 210.40004060000211,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 220.19906044999917,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0cd11962fbb7633150d967f57c159610b75f9454",
+          "message": "fix(desktop): the rollback offered after a failed update runs when the gateway binary is missing (#2422)\n\n## What\n\nFound in the v12.7.4 Windows smoke pass, §3.6b (\"The rollback offered\nwhen the update fails\"), which breaks the update by renaming the bundled\n`nimbus-gateway`.\n\nWhat worked on v12.7.4: launched hidden (as at login), the app opened\nthe window on Settings → Updates after the second failed gateway start,\nwith **Roll back to 12.7.3…**, and only once in that run (Start Gateway\nand three more failures did not reopen it). After the gateway was\nrepaired and had run for 60 s, `update-state.json` held `verified` for\n12.7.4. Breaking it again and relaunching opened nothing, and the panel\nsaid the rollback is not possible because the gateway is not running.\n\nWhat failed: confirming the rollback. The app log said:\n\n```\nsupervisor: nimbus stop failed: Some(\"bundled gateway not found at …\\Nimbus\\nimbus-gateway.exe\")\ndesktop rollback: nothing was rolled back: nimbus stop failed, so the gateway may still be running\n```\n\n`run_cli` ran `check_present` before every CLI verb, and `check_present`\nrequired the gateway binary as well as the CLI. `nimbus stop` never runs\nthe gateway binary. It stops the process `gateway.json` names, or finds\nnone and exits 0, and it uses `NIMBUS_GATEWAY_EXECUTABLE` only for the\nbase name it matches against the process. So a gateway binary missing\nafter an update (an antivirus quarantine, an interrupted install)\nblocked the one rollback that exists to repair it.\n\n## Change\n\n- `check_present(p, verb)`: `Stop` needs only the CLI; `Start` needs\nboth, as before.\n- `run_cli` passes its verb. `stop_on_exit_blocking` (the stop when the\nOS ends the app) passes `Stop`, so it now stops a running gateway even\nwhen the gateway binary is gone.\n- Tests: a stop with only the CLI present passes the check; a missing\nCLI still fails both verbs.\n\n## Verification\n\n- `cargo test --lib` (424 passed), `cargo clippy --all-targets -D\nwarnings` and `cargo fmt` are clean on Windows.\n- `bun run preflight:fast` passes.\n- The §3.6b confirm row has to be re-run on the release that carries\nthis fix: the roadmap smoke row records that.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Bug Fixes**\n* Stopping Nimbus can now proceed when the bundled gateway is missing,\nallowing rollback to continue in that situation.\n* The same stop behavior applies when the operating system ends the app.\n* **Documentation**\n* Updated the changelog and roadmap with details about the fix and the\nrelated Windows smoke-test status.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-13T15:28:24Z",
+          "tree_id": "6eeeaa17364fc010cc3281b488a91affef3ddbe6",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0cd11962fbb7633150d967f57c159610b75f9454"
+        },
+        "date": 1797176042926,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 181.60018614999913,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 169.86315375000086,
             "unit": "ms"
           }
         ]
