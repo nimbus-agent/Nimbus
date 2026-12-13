@@ -21,6 +21,8 @@ export interface SonarMappingContext {
   readonly baseUrl: string;
   readonly organization: string;
   readonly syncedAt: number;
+  /** The `scm` project link per project key (`api/project_links/search`); a batch spans many projects. */
+  readonly scmUrlByProjectKey?: ReadonlyMap<string, string>;
 }
 
 export type SonarMappedRow = MappedRow<"sonarqube", "code_issue", string>;
@@ -103,6 +105,8 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
     update_date: updateDate,
     canonical_url: canonicalUrl,
     organization: ctx.organization === "" ? null : ctx.organization,
+    resolution: stringField(row, "resolution") ?? null,
+    scm_url: ctx.scmUrlByProjectKey?.get(projectKey) ?? null,
   };
 
   return {

@@ -1,3 +1,4 @@
+import { parseDoraRepoUrn } from "../../metrics/dora-config.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -62,12 +63,43 @@ export function loadNimbusAuditFromConfigDir(configDir: string): NimbusAuditToml
 export type NimbusSecurityToml = {
   extendedPatterns: boolean;
   allowlistFingerprints: string[];
+  /** `"<source>:<id>"` -> normalized repo URN (`github:owner/repo`), from `[security.project_repos]`. */
+  securityProjectRepos: Readonly<Record<string, string>>;
 };
 
 export const DEFAULT_NIMBUS_SECURITY_TOML: NimbusSecurityToml = {
   extendedPatterns: false,
   allowlistFingerprints: [],
+  securityProjectRepos: {},
 };
+
+const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket"]);
+
+function normalizeProjectRepoUrn(key: string, value: string): string {
+  let parsed: ReturnType<typeof parseDoraRepoUrn>;
+  try {
+    parsed = parseDoraRepoUrn(value);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new TypeError(`[security.project_repos] "${key}": ${why}`);
+  }
+  if (!REPO_FORGES.has(parsed.provider)) {
+    throw new TypeError(
+      `[security.project_repos] "${key}": '${value}' is not a repo forge (github, gitlab or bitbucket)`,
+    );
+  }
+  return `${parsed.provider}:${parsed.providerId.toLowerCase()}`;
+}
+
+function parseSecurityProjectRepos(source: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  forEachSectionEntry(source, "[security.project_repos]", (keyRaw, valRaw) => {
+    // forEachSectionEntry does not unquote keys.
+    const key = parseString(keyRaw);
+    out[key] = normalizeProjectRepoUrn(key, parseString(valRaw));
+  });
+  return out;
+}
 
 function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityToml> {
   const out: Partial<NimbusSecurityToml> = {};
@@ -99,6 +131,8 @@ function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityT
     }
   }
   if (fps.length > 0) out.allowlistFingerprints = fps;
+  const repos = parseSecurityProjectRepos(source);
+  if (Object.keys(repos).length > 0) out.securityProjectRepos = repos;
   return out;
 }
 

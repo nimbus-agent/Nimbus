@@ -1,0 +1,93 @@
+import { expect, test } from "bun:test";
+import {
+  createMemoryIndexDb,
+  createStubVault,
+  describeWithFetchRestore,
+  type SyncTestFetchParams,
+  syncTestContext,
+  urlFromFetchInput,
+} from "./connector-sync-test-helpers.ts";
+import { mapSonarIssueToItem } from "./sonarqube-issue-mapping.ts";
+import { createSonarqubeSyncable } from "./sonarqube-sync.ts";
+
+const BASE = { baseUrl: "https://sonarcloud.io", organization: "", syncedAt: 1 };
+
+test("sonarqube carries resolution and scm_url", () => {
+  const row = mapSonarIssueToItem(
+    { key: "K", project: "pa", status: "RESOLVED", resolution: "FALSE-POSITIVE" },
+    { ...BASE, scmUrlByProjectKey: new Map([["pa", "https://github.com/acme/a"]]) },
+  );
+  expect(row?.metadata["resolution"]).toBe("FALSE-POSITIVE");
+  expect(row?.metadata["scm_url"]).toBe("https://github.com/acme/a");
+});
+
+test("sonarqube without a link or resolution gives nulls", () => {
+  const row = mapSonarIssueToItem({ key: "K", project: "pa" }, BASE);
+  expect(row?.metadata["resolution"]).toBeNull();
+  expect(row?.metadata["scm_url"]).toBeNull();
+});
+
+test("sonarqube maps scm_url per issue project across a 2-project batch", () => {
+  const ctx = {
+    ...BASE,
+    scmUrlByProjectKey: new Map([
+      ["pa", "https://github.com/acme/a"],
+      ["pb", "https://github.com/acme/b"],
+    ]),
+  };
+  expect(mapSonarIssueToItem({ key: "1", project: "pa" }, ctx)?.metadata["scm_url"]).toBe(
+    "https://github.com/acme/a",
+  );
+  expect(mapSonarIssueToItem({ key: "2", project: "pb" }, ctx)?.metadata["scm_url"]).toBe(
+    "https://github.com/acme/b",
+  );
+});
+
+describeWithFetchRestore("sonarqube sync widening", () => {
+  test("sonarqube sync requests resolved issues and one scm link per project", async () => {
+    const db = createMemoryIndexDb();
+    let statuses: string | null = null;
+    const linkCalls: string[] = [];
+    globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
+      const url = new URL(urlFromFetchInput(input));
+      if (url.pathname === "/api/components/search") {
+        return Promise.resolve(Response.json({ components: [{ key: "pa" }, { key: "pb" }] }));
+      }
+      if (url.pathname === "/api/project_links/search") {
+        const k = url.searchParams.get("projectKey") ?? "";
+        linkCalls.push(k);
+        return Promise.resolve(
+          Response.json({
+            links: [
+              { type: "homepage", url: "https://example.com" },
+              { type: "scm", url: `https://github.com/acme/${k}` },
+            ],
+          }),
+        );
+      }
+      statuses = url.searchParams.get("statuses");
+      return Promise.resolve(
+        Response.json({
+          issues: [
+            { key: "1", project: "pa", status: "RESOLVED", resolution: "FIXED" },
+            { key: "2", project: "pb" },
+          ],
+          paging: { total: 2 },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
+      syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+      null,
+    );
+    expect(statuses ?? "").toContain("RESOLVED");
+    expect(linkCalls).toEqual(["pa", "pb"]);
+    const rows = db
+      .query("SELECT external_id AS id, metadata FROM item WHERE service = 'sonarqube' ORDER BY 1")
+      .all() as { id: string; metadata: string }[];
+    expect(rows.map((r) => JSON.parse(r.metadata).scm_url)).toEqual([
+      "https://github.com/acme/pa",
+      "https://github.com/acme/pb",
+    ]);
+  });
+});
