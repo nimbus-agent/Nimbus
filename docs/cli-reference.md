@@ -2761,19 +2761,6 @@ makes the command exit `1` when any non-muted finding remains (for CI gates).
 (`[security].extended_patterns`) — combine it with `--fail-on-finding` only with a
 well-maintained `[[security.allowlist]]`, or CI will flag false positives.
 
-**Project to repo mapping.** `[security.project_repos]` maps a scanner project to the repo
-it belongs to, for findings whose scanner does not report one, so the same vulnerability from two
-scanners merges into one group:
-
-```toml
-[security.project_repos]
-"snyk:6f1c0b52-example-project-id" = "github:acme/payments"
-"sonarqube:acme_payments" = "github:acme/payments"
-```
-
-The key is `<source>:<project id>`; the value is a `github`, `gitlab` or `bitbucket` repo URN. A
-bad entry is reported on stderr and skipped, and the rest of `[security]` still loads.
-
 **Muting false positives.** Each finding prints a `fingerprint`; add it under
 `[[security.allowlist]]` in `nimbus.toml` to mute it on future scans.
 
@@ -2804,6 +2791,30 @@ exfiltration-class), not on the HTTP API.
 **Exit codes.** `0` on completion (with or without findings); `1` on
 usage error or gateway-not-running; `2` on IPC failure / malformed
 response.
+
+### `nimbus.toml` `[security]` keys
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `extended_patterns` | `false` | Run the low-confidence pattern tier in `nimbus security scan`. |
+| `[[security.allowlist]]` | none | Each entry's `fingerprint` mutes one scan finding. |
+| `[security.project_repos]` | none | Maps a scanner project to its repo. |
+
+`[security.project_repos]` is read by the upcoming `nimbus security` brief (Phase 12) and has no effect
+yet: no command reads it today. It attributes a scanner project to a repo for findings whose scanner
+reports none, so findings can later be grouped by repo:
+
+```toml
+[security.project_repos]
+"snyk:6f1c0b52-0000-4000-8000-000000000000" = "github:acme/payments"
+"semgrep:acme/payments" = "github:acme/payments"
+```
+
+The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
+`sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
+value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`, with no `.git`
+suffix, trailing slash or empty segment. A bad entry is reported on stderr and skipped, and the rest of
+`[security]` still loads.
 
 ---
 

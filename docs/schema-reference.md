@@ -1447,9 +1447,35 @@ CREATE TABLE IF NOT EXISTS incident_record_version (
 
 Why the shape: there is NO foreign key to `item` (an upstream deletion must not erase the record that says the incident existed, as for `item_history`); every list query orders `opened_at_ms DESC, id` and each index ends in `id`, so SQLite sorts NULL last with no temporary B-tree (the migration test asserts the plans); the retention predicate is written as two arms (`opened_at_ms IS NOT NULL AND opened_at_ms < ?` OR `opened_at_ms IS NULL AND assembled_at_ms < ?`), never a `COALESCE`, which defeats the index; the engine's refresh selection reads `incident_record_checked` once per status, since an `IN (...)` of two statuses needs a sort; version N's `record_json` is immutable once written, the version table keeps no Markdown (re-rendered by the same pure renderer), and the store deletes versions itself before the record because `PRAGMA foreign_keys` is set per connection and the cascade is only a backstop. A pushed brief is tied to a record by `pushed_brief.incident_id = incident_record.trigger_item_id` (the V64 primary key), so the push needs no schema change.
 
+## V116 — normalized security findings (Phase 12 Wave 1, 2026-12-13)
+
+Authoritative source: `packages/gateway/src/index/security-finding-v116-sql.ts` (`simpleStep(115, 116, …)` in `index/migrations/steps-v114-plus.ts`).
+
+```sql
+CREATE TABLE IF NOT EXISTS security_finding (
+  item_id TEXT PRIMARY KEY, source TEXT NOT NULL, kind TEXT NOT NULL,
+  severity TEXT NOT NULL, raw_severity TEXT, status TEXT NOT NULL, raw_status TEXT,
+  package TEXT, package_version TEXT, fixed_version TEXT, repo_urn TEXT, project_ref TEXT,
+  file_path TEXT, line INTEGER, rule TEXT, confidence TEXT, exploit_signal TEXT, dedupe_key TEXT,
+  first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL, resolved_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_security_finding_repo ON security_finding(repo_urn, status);
+CREATE INDEX IF NOT EXISTS idx_security_finding_project ON security_finding(project_ref, status);
+CREATE INDEX IF NOT EXISTS idx_security_finding_package ON security_finding(package);
+CREATE TABLE IF NOT EXISTS security_finding_advisory (
+  item_id TEXT NOT NULL, advisory_id TEXT NOT NULL, PRIMARY KEY (item_id, advisory_id)
+);
+CREATE INDEX IF NOT EXISTS idx_security_finding_advisory_id ON security_finding_advisory(advisory_id);
+```
+
+- **A derived projection.** One row per Snyk, Semgrep, SonarQube or Wiz scanner item, keyed by the item's `id`, written only by `security/findings/finding-store.ts` from the item upsert and delete hook. The item index stays the source of truth.
+- **Normalized next to raw.** `severity` and `status` hold the normalized values; `raw_severity` and `raw_status` keep the source's own words. `package` is `ecosystem:name`, NULL for a finding that is not about a package. `dedupe_key` is set for code, misconfiguration and secret findings only.
+- **No foreign key.** A finding row is deleted by the store when its item is deleted (the item hook, `nimbus data delete`, connector removal).
+- **Backfill at boot.** The migration creates the tables empty; `backfillSecurityFindings` fills them once (the `_meta` marker `security_findings_backfilled`), stamping each row with its item's own `synced_at`.
+
 ## V115 — session titles and pins (Phase 8.5, 2026-12-06)
 
-Authoritative source: `packages/gateway/src/index/session-meta-v115-sql.ts` (`simpleStep(114, 115, …)` in `index/migrations/runner.ts`).
+Authoritative source: `packages/gateway/src/index/session-meta-v115-sql.ts` (`simpleStep(114, 115, …)` in `index/migrations/steps-v114-plus.ts`).
 
 ```sql
 CREATE TABLE IF NOT EXISTS session_meta (
@@ -1467,7 +1493,7 @@ CREATE TABLE IF NOT EXISTS session_meta (
 
 ## V114 — the audit decision index (Phase 8.5, consent history, 2026-12-04)
 
-Authoritative source: `packages/gateway/src/index/audit-decision-v114-sql.ts` (`simpleStep(113, 114, …)` in `index/migrations/runner.ts`).
+Authoritative source: `packages/gateway/src/index/audit-decision-v114-sql.ts` (`simpleStep(113, 114, …)` in `index/migrations/steps-v114-plus.ts`).
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_audit_log_decision ON audit_log(id)
