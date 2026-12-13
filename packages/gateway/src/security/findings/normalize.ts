@@ -112,13 +112,15 @@ export function repoUrnFromUrl(url: unknown): string | null {
   if (parts === null) return null;
   const provider = HOST_PROVIDERS[parts.host.toLowerCase()];
   if (provider === undefined) return null;
-  let path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "");
-  if (path.endsWith(".git")) path = path.slice(0, -4);
-  path = path.replace(/\/+$/, "").toLowerCase();
+  const path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
   let segments = path.split("/");
-  if (segments.length < 2 || segments.some((s) => s === "")) return null;
   // GitLab allows subgroups; GitHub and Bitbucket are always owner/repo.
   if (provider !== "gitlab") segments = segments.slice(0, 2);
+  const last = segments.length - 1;
+  if (last >= 0 && segments[last]?.endsWith(".git")) {
+    segments[last] = segments[last].slice(0, -4);
+  }
+  if (segments.length < 2 || segments.some((s) => s === "")) return null;
   return `${provider}:${segments.join("/")}`;
 }
 

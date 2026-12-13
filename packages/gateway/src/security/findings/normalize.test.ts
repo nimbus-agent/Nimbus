@@ -90,6 +90,9 @@ describe("repoUrnFromUrl", () => {
     expect(repoUrnFromUrl("not a url")).toBeNull();
     expect(repoUrnFromUrl("https://github.com/acme/pay/")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("https://github.com/acme/pay/tree/main")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://github.com/acme/pay.git/tree/main")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://github.com/acme/pay//tree")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("https://gitlab.com/g/sub/proj.git")).toBe("gitlab:g/sub/proj");
     expect(repoUrnFromUrl("https://github.com/acme/pay/issues/5")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("https://bitbucket.org/ws/repo/src/main/x")).toBe("bitbucket:ws/repo");
   });
