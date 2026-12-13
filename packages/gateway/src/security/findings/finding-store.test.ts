@@ -150,3 +150,39 @@ test("a non-security item upsert writes nothing", () => {
   expect(countSecurityFindings(db)).toBe(0);
   db.close();
 });
+
+test("a non-projected upsert touches no security table", () => {
+  const db = freshDb();
+  db.run("DROP TABLE security_finding_advisory");
+  db.run("DROP TABLE security_finding");
+  upsertIndexedItem(db, {
+    service: "github",
+    type: "pr",
+    externalId: "2",
+    title: "pr",
+    modifiedAt: 1,
+    syncedAt: 1,
+  });
+  expect(db.query("SELECT 1 FROM item WHERE id = 'github:2'").get()).not.toBeNull();
+  db.close();
+});
+
+test("a failing findings write does not abort the item upsert", () => {
+  const db = freshDb();
+  db.run("DROP TABLE security_finding_advisory");
+  db.run("DROP TABLE security_finding");
+  const orig = process.stderr.write.bind(process.stderr);
+  const calls: unknown[] = [];
+  process.stderr.write = ((chunk: unknown) => {
+    calls.push(chunk);
+    return true;
+  }) as typeof process.stderr.write;
+  try {
+    putSnyk(db, "v9", 1000, {});
+  } finally {
+    process.stderr.write = orig;
+  }
+  expect(db.query("SELECT 1 FROM item WHERE id = 'snyk:v9'").get()).not.toBeNull();
+  expect(calls).toHaveLength(1);
+  db.close();
+});

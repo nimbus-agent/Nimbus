@@ -199,7 +199,14 @@ export function upsertIndexedItem(
     },
     resolveServiceId,
   );
-  syncSecurityFindingFromItem(db, { ...row, metadata: row.metadata ?? {} }, row.syncedAt);
+  try {
+    syncSecurityFindingFromItem(db, { ...row, metadata: row.metadata ?? {} }, row.syncedAt);
+  } catch (err) {
+    // A findings failure must not abort the item upsert (and with it the sync batch); the backfill repairs the row.
+    process.stderr.write(
+      `nimbus: [security-findings] sync failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+  }
 }
 
 export type BodyRow = Parameters<typeof upsertIndexedItem>[1];

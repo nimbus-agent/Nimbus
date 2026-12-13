@@ -3,9 +3,12 @@
 import type { Database } from "bun:sqlite";
 import { dbRun } from "../../db/write.ts";
 import { itemPrimaryKey } from "../../index/item-key.ts";
-import { projectSecurityFinding } from "./projections.ts";
+import { PROJECTED_ITEM_TYPES, projectSecurityFinding } from "./projections.ts";
 
 const CHUNK = 500;
+const PROJECTED_KEYS: ReadonlySet<string> = new Set(
+  PROJECTED_ITEM_TYPES.map((t) => `${t.service}:${t.type}`),
+);
 
 const UPSERT_SQL = `INSERT INTO security_finding (
   item_id, source, kind, severity, raw_severity, status, raw_status, package, package_version,
@@ -41,6 +44,8 @@ export function syncSecurityFindingFromItem(
   },
   nowMs: number,
 ): boolean {
+  // Most items belong to no scanner: skip the database entirely for them (hot path of every sync).
+  if (!PROJECTED_KEYS.has(`${row.service}:${row.type}`)) return false;
   const id = itemPrimaryKey(row.service, row.externalId);
   const p = projectSecurityFinding(row);
   if (p === null) {
