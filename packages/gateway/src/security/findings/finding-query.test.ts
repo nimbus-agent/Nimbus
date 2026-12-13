@@ -148,6 +148,7 @@ test("two wiz issues with the same rule on different entities stay two groups", 
   seed(db, { id: "w3", source: "wiz", kind: "misconfig", pkg: null, dedupe: "wiz:rule:ent2" });
   const groups = listFindingGroups(db, { projectRepos: none });
   expect(groups.map((g) => g.groupKey)).toEqual(["wiz:rule:ent1", "wiz:rule:ent2"]);
+  expect(groups[1]?.members).toHaveLength(2);
   db.close();
 });
 
@@ -187,5 +188,69 @@ test("repoUrns filters on the effective repo", () => {
     repoUrns: ["GitHub.com/o/b", "github.com/o/a"],
   });
   expect(g.map((x) => x.groupKey)).toEqual(["item:a", "item:b"]);
+  db.close();
+});
+
+test("transitive merge is order independent: C before A and B", () => {
+  const db = freshDb();
+  seed(db, { id: "C", advisories: ["CVE-1"] });
+  seed(db, { id: "A", advisories: ["CVE-1", "CVE-2"] });
+  seed(db, { id: "B", advisories: ["CVE-2"] });
+  const g = listFindingGroups(db, { projectRepos: none });
+  expect(g).toHaveLength(1);
+  expect(g[0]?.groupKey).toBe("CVE-1|pip:django|github.com/o/r");
+  db.close();
+});
+
+test("a mixed-case repo_urn merges with a lower-cased one", () => {
+  const db = freshDb();
+  seed(db, { id: "A", repo: "GitHub.com/O/R", advisories: ["CVE-1"] });
+  seed(db, { id: "B", repo: "github.com/o/r", advisories: ["CVE-1"] });
+  expect(listFindingGroups(db, { projectRepos: none })).toHaveLength(1);
+  db.close();
+});
+
+test("license rows merge as one group", () => {
+  const db = freshDb();
+  seed(db, { id: "L1", kind: "license", advisories: ["GHSA-l"] });
+  seed(db, { id: "L2", kind: "license", source: "trivy", advisories: ["GHSA-l"] });
+  const g = listFindingGroups(db, { projectRepos: none });
+  expect(g).toHaveLength(1);
+  expect(g[0]?.members).toHaveLength(2);
+  db.close();
+});
+
+test("a singleton vuln row keys as CVE|pkg|repo", () => {
+  const db = freshDb();
+  seed(db, { id: "A", advisories: ["CVE-9", "CVE-3"] });
+  expect(listFindingGroups(db, { projectRepos: none })[0]?.groupKey).toBe(
+    "CVE-3|pip:django|github.com/o/r",
+  );
+  db.close();
+});
+
+test("a dedupe-keyed group takes the lowest non-null repo of its members", () => {
+  const db = freshDb();
+  seed(db, { id: "a", kind: "code", pkg: null, repo: "github.com/o/z", dedupe: "k" });
+  seed(db, { id: "b", kind: "code", pkg: null, repo: "github.com/o/b", dedupe: "k" });
+  seed(db, { id: "c", kind: "code", pkg: null, repo: null, dedupe: "k" });
+  const g = listFindingGroups(db, { projectRepos: none });
+  expect(g).toHaveLength(1);
+  expect(g[0]?.effectiveRepoUrn).toBe("github.com/o/b");
+  db.close();
+});
+
+test("20,000 mergeable rows in distinct packages group quickly", () => {
+  const db = freshDb();
+  db.run("BEGIN");
+  for (let i = 0; i < 20000; i++) {
+    seed(db, { id: `p${i}`, pkg: `npm:pkg-${i}`, advisories: [`CVE-${i}`] });
+  }
+  db.run("COMMIT");
+  const t0 = performance.now();
+  const g = listFindingGroups(db, { projectRepos: none });
+  const ms = performance.now() - t0;
+  expect(g).toHaveLength(20000);
+  expect(ms).toBeLessThan(5000);
   db.close();
 });

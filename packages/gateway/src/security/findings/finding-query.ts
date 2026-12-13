@@ -136,9 +136,8 @@ function isMergeable(r: FindingRow): boolean {
 
 const cves = (r: FindingRow): string[] => r.advisoryIds.filter((a) => a.startsWith("CVE-"));
 
-/** Two mergeable rows are one finding: same package and repo, a shared CVE, or (neither has a CVE) a shared id. */
+/** Two mergeable rows of one (package, repo) bucket are one finding: a shared CVE, or (neither has a CVE) a shared id. */
 function sameFinding(a: FindingRow, b: FindingRow): boolean {
-  if (a.packageKey !== b.packageKey || a.effectiveRepoUrn !== b.effectiveRepoUrn) return false;
   const ca = cves(a);
   const cb = cves(b);
   if (ca.length > 0 || cb.length > 0) return ca.some((c) => cb.includes(c));
@@ -159,17 +158,26 @@ function find(parent: number[], i: number): number {
 
 function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   const parent = rows.map((_, i) => i);
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      const a = rows[i];
-      const b = rows[j];
-      if (a === undefined || b === undefined) continue;
-      if (
-        a.packageKey === b.packageKey &&
-        a.effectiveRepoUrn === b.effectiveRepoUrn &&
-        sameFinding(a, b)
-      ) {
-        parent[find(parent, i)] = find(parent, j);
+  // Bucket by (package, repo): an edge needs both equal, so the pairwise union runs only inside a bucket.
+  // Package keys come lower-cased from normalizePackage (and pypi separators canonicalised); the repo is
+  // lower-cased in toRow, so plain string equality is the comparison.
+  const buckets = new Map<string, number[]>();
+  rows.forEach((r, i) => {
+    const key = `${r.packageKey ?? ""}\u0000${r.effectiveRepoUrn ?? ""}`;
+    const list = buckets.get(key) ?? [];
+    list.push(i);
+    buckets.set(key, list);
+  });
+  for (const idx of buckets.values()) {
+    for (let x = 0; x < idx.length; x++) {
+      for (let y = x + 1; y < idx.length; y++) {
+        const i = idx[x] ?? 0;
+        const j = idx[y] ?? 0;
+        const a = rows[i];
+        const b = rows[j];
+        if (a !== undefined && b !== undefined && sameFinding(a, b)) {
+          parent[find(parent, i)] = find(parent, j);
+        }
       }
     }
   }
@@ -198,10 +206,17 @@ function buildGroup(groupKey: string, rows: readonly FindingRow[]): FindingGroup
     sources: [...new Set(members.map((m) => m.source))].sort(),
     severity,
     firstSeen: Math.min(...members.map((m) => m.firstSeen)),
-    effectiveRepoUrn: members[0]?.effectiveRepoUrn ?? null,
+    // Members of a dedupe-keyed group may differ in repo: the lowest non-null one, independent of row order.
+    effectiveRepoUrn:
+      members
+        .map((m) => m.effectiveRepoUrn)
+        .filter((u): u is string => u !== null)
+        .sort(cmp)[0] ?? null,
   };
 }
 
+// The key is stable only while the open member set is: a resolved lowest-CVE member, or a new lower CVE,
+// changes it.
 function vulnKey(cluster: readonly FindingRow[]): string {
   const all = [...new Set(cluster.flatMap((r) => r.advisoryIds))].sort();
   const lowest = all.find((a) => a.startsWith("CVE-")) ?? all[0] ?? "";
