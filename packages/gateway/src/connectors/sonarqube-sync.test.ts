@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import {
   createMemoryIndexDb,
   createStubVault,
-  describeWithFetchRestore,
+  describeSonarSyncWithFetchRestore,
   expectServiceItemCount,
   type SyncTestFetchParams,
   syncTestContext,
@@ -101,10 +101,9 @@ testConnectorSyncNoop(
 );
 
 // ──────────────────────────────────────────────────────────
-// All remaining tests use describeWithFetchRestore
 // ──────────────────────────────────────────────────────────
 
-describeWithFetchRestore("sonarqube-sync", () => {
+describeSonarSyncWithFetchRestore("sonarqube-sync", () => {
   // ─── happy path: single project, single issue ────────────────────────────
   test("indexes a valid issue and advances cursor", async () => {
     const db = createMemoryIndexDb();
@@ -113,16 +112,17 @@ describeWithFetchRestore("sonarqube-sync", () => {
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       callCount += 1;
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["my-project"]), { status: 200 });
       }
+      expect(u).toContain("/api/issues/search");
       return new Response(makeIssuesResponse([FULL_ISSUE]), { status: 200 });
     }) as typeof fetch;
 
     const sync = makeSyncable();
     const r = await sync.sync(syncTestContext(db, VAULT_WITH_TOKEN, "sonarqube"), null);
 
-    expect(callCount).toBe(3);
+    expect(callCount).toBe(2);
     expect(r.itemsUpserted).toBe(1);
     expect(r.cursor).toContain("nimbus-sonarqube1:");
     expectServiceItemCount(db, "sonarqube", 1);
@@ -388,7 +388,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         // Mix: primitive (skipped) + valid object + object with empty key (skipped)
         return new Response(
           JSON.stringify({
@@ -454,7 +454,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
@@ -490,7 +490,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
@@ -517,7 +517,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
@@ -549,7 +549,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;
@@ -584,7 +584,7 @@ describeWithFetchRestore("sonarqube-sync", () => {
 
     globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
       const u = urlFromFetchInput(input);
-      if (!u.includes("/api/issues/search")) {
+      if (u.includes("/api/components/search")) {
         return new Response(makeComponentsResponse(["proj-a"]), { status: 200 });
       }
       callCount += 1;

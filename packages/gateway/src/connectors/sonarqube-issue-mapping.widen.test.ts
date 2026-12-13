@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
 import {
   createMemoryIndexDb,
   createStubVault,
@@ -89,5 +90,84 @@ describeWithFetchRestore("sonarqube sync widening", () => {
       "https://github.com/acme/pa",
       "https://github.com/acme/pb",
     ]);
+  });
+
+  test("a failed project_links call (403 and 500) leaves the issue sync intact with scm_url null", async () => {
+    const db = createMemoryIndexDb();
+    globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
+      const url = new URL(urlFromFetchInput(input));
+      if (url.pathname === "/api/components/search") {
+        return Promise.resolve(Response.json({ components: [{ key: "pa" }, { key: "pb" }] }));
+      }
+      if (url.pathname === "/api/project_links/search") {
+        const status = url.searchParams.get("projectKey") === "pa" ? 403 : 500;
+        return Promise.resolve(new Response("nope", { status }));
+      }
+      return Promise.resolve(
+        Response.json({
+          issues: [
+            { key: "1", project: "pa" },
+            { key: "2", project: "pb" },
+          ],
+          paging: { total: 2 },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const r = await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
+      syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(2);
+    const rows = db.query("SELECT metadata FROM item WHERE service = 'sonarqube'").all() as {
+      metadata: string;
+    }[];
+    expect(rows.map((x) => JSON.parse(x.metadata).scm_url)).toEqual([null, null]);
+  });
+
+  test("51 projects across two batches make exactly one link call per project", async () => {
+    const db = createMemoryIndexDb();
+    const keys = Array.from({ length: 51 }, (_, i) => `p${i}`);
+    const linkCalls: string[] = [];
+    globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
+      const url = new URL(urlFromFetchInput(input));
+      if (url.pathname === "/api/components/search") {
+        return Promise.resolve(Response.json({ components: keys.map((key) => ({ key })) }));
+      }
+      if (url.pathname === "/api/project_links/search") {
+        const k = url.searchParams.get("projectKey") ?? "";
+        linkCalls.push(k);
+        return Promise.resolve(
+          Response.json({ links: [{ type: "scm", url: `https://github.com/acme/${k}` }] }),
+        );
+      }
+      const batch = (url.searchParams.get("componentKeys") ?? "").split(",");
+      return Promise.resolve(
+        Response.json({
+          issues: batch.map((k) => ({ key: `i-${k}`, project: k })),
+          paging: { total: batch.length },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
+      {
+        ...syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+        // ~54 requests; the default 60/min limiter would pace them over most of a minute.
+        rateLimiter: new ProviderRateLimiter({
+          sonarqube: { requestsPerMinute: 60_000, burstSize: 100 },
+        }),
+      },
+      null,
+    );
+    expect([...linkCalls].sort()).toEqual([...keys].sort());
+    const rows = db
+      .query("SELECT external_id AS id, metadata FROM item WHERE service = 'sonarqube'")
+      .all() as {
+      id: string;
+      metadata: string;
+    }[];
+    expect(rows).toHaveLength(51);
+    for (const r of rows) {
+      expect(JSON.parse(r.metadata).scm_url).toBe(`https://github.com/acme/${r.id.slice(2)}`);
+    }
   });
 });

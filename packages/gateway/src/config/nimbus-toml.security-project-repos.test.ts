@@ -16,16 +16,44 @@ describe("[security.project_repos]", () => {
     ).toEqual({ "snyk:abc": "github:acme/pay" });
   });
 
-  test("rejects an invalid URN value", () => {
-    expect(() => parseNimbusSecurityToml(table('"snyk:abc" = "nope"'))).toThrow(
-      /security\.project_repos.*snyk:abc/,
-    );
+  async function withStderr<T>(fn: () => T): Promise<{ result: T; written: string }> {
+    const orig = process.stderr.write.bind(process.stderr);
+    let written = "";
+    process.stderr.write = ((chunk: string | Uint8Array) => {
+      written += String(chunk);
+      return true;
+    }) as typeof process.stderr.write;
+    try {
+      return { result: fn(), written };
+    } finally {
+      process.stderr.write = orig;
+    }
+  }
+
+  test("an invalid URN value is skipped and reported; the rest of [security] survives", async () => {
+    const raw = [
+      "[security]",
+      "extended_patterns = true",
+      "[[security.allowlist]]",
+      'fingerprint = "aaaa1111"',
+      "[security.project_repos]",
+      '"snyk:abc" = "nope"',
+      '"snyk:ok" = "github:acme/pay"',
+    ].join("\n");
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(raw));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    expect(result.extendedPatterns).toBe(true);
+    expect(result.allowlistFingerprints).toEqual(["aaaa1111"]);
+    expect(written).toContain("security.project_repos");
+    expect(written).toContain("snyk:abc");
   });
 
-  test("rejects a non-forge provider", () => {
-    expect(() => parseNimbusSecurityToml(table('"sonarqube:x" = "jenkins:x"'))).toThrow(
-      /security\.project_repos.*sonarqube:x/,
+  test("a non-forge provider is skipped and reported", async () => {
+    const { result, written } = await withStderr(() =>
+      parseNimbusSecurityToml(table('"sonarqube:x" = "jenkins:x"')),
     );
+    expect(result.securityProjectRepos).toEqual({});
+    expect(written).toMatch(/security\.project_repos.*sonarqube:x/);
   });
 
   test("absent table leaves the default empty", () => {

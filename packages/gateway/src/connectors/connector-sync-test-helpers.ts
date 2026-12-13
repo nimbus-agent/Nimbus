@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import os from "node:os";
 import pino from "pino";
 
@@ -213,14 +213,54 @@ export function urlFromFetchInput(input: Parameters<typeof fetch>[0]): string {
   return input.url;
 }
 
-export function describeWithFetchRestore(name: string, fn: () => void): void {
+/** Answers matching requests itself and passes the rest to whatever fetch the test assigns. */
+export type FetchIntercept = { readonly match: string; readonly respond: () => Response };
+
+/** SonarQube sync asks `api/project_links/search` once per project; most tests do not care. */
+export const EMPTY_SONAR_LINKS: FetchIntercept = {
+  match: "/api/project_links/search",
+  respond: () => Response.json({ links: [] }),
+};
+
+function interceptFetch(intercept: FetchIntercept): void {
+  let inner = globalThis.fetch;
+  const wrapped = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+    urlFromFetchInput(input).includes(intercept.match)
+      ? Promise.resolve(intercept.respond())
+      : inner(input, init)) as typeof fetch;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    get: () => wrapped,
+    set: (f: typeof fetch) => {
+      inner = f;
+    },
+  });
+}
+
+export function describeWithFetchRestore(
+  name: string,
+  fn: () => void,
+  intercept?: FetchIntercept,
+): void {
   describe(name, () => {
     const origFetch = globalThis.fetch;
+    if (intercept !== undefined) {
+      beforeEach(() => interceptFetch(intercept));
+    }
     afterEach(() => {
-      globalThis.fetch = origFetch;
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: origFetch,
+      });
     });
     fn();
   });
+}
+
+/** `describeWithFetchRestore` for SonarQube sync tests: `project_links` requests are answered empty. */
+export function describeSonarSyncWithFetchRestore(name: string, fn: () => void): void {
+  describeWithFetchRestore(name, fn, EMPTY_SONAR_LINKS);
 }
 
 /** One query parameter of a captured request URL; throws when no request was captured. */

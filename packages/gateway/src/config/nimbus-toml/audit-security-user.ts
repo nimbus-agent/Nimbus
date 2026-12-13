@@ -91,12 +91,23 @@ function normalizeProjectRepoUrn(key: string, value: string): string {
   return `${parsed.provider}:${parsed.providerId.toLowerCase()}`;
 }
 
+/**
+ * A bad entry is reported on stderr (the channel the loader's other per-entry config problems use)
+ * and skipped. It must not throw: `loadTomlSection`'s catch would revert the whole `[security]`
+ * section (allowlist, extended_patterns) to defaults.
+ */
 function parseSecurityProjectRepos(source: string): Record<string, string> {
   const out: Record<string, string> = {};
   forEachSectionEntry(source, "[security.project_repos]", (keyRaw, valRaw) => {
     // forEachSectionEntry does not unquote keys.
     const key = parseString(keyRaw);
-    out[key] = normalizeProjectRepoUrn(key, parseString(valRaw));
+    try {
+      out[key] = normalizeProjectRepoUrn(key, parseString(valRaw));
+    } catch (e) {
+      process.stderr.write(
+        `nimbus: ${e instanceof Error ? e.message : String(e)}; entry ignored.\n`,
+      );
+    }
   });
   return out;
 }
