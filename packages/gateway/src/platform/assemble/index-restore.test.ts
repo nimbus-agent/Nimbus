@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PENDING_RESTORE_NAME } from "../../commands/data-import-index.ts";
@@ -44,5 +52,41 @@ describe("the pending index restore at boot", () => {
 
   it("does nothing when no restore is staged", () => {
     expect(applyPendingIndexRestore(dataDir()).kind).toBe("none");
+  });
+
+  const NOW = new Date("2026-12-12T10:00:00.000Z");
+  const asideName = "nimbus-pre-restore-2026-12-12T10-00-00.000Z.db";
+
+  it("moves the current index and its WAL and SHM aside before swapping", () => {
+    const dir = dataDir();
+    writeFileSync(join(dir, "nimbus.db"), "live");
+    writeFileSync(join(dir, "nimbus.db-wal"), "wal");
+    writeFileSync(join(dir, "nimbus.db-shm"), "shm");
+    writeFileSync(join(dir, PENDING_RESTORE_NAME), "restored");
+
+    const out = applyPendingIndexRestore(dir, NOW);
+    expect(out).toEqual({ kind: "applied", previousIndex: join(dir, "backups", asideName) });
+    expect(readFileSync(join(dir, "nimbus.db"), "utf8")).toBe("restored");
+    expect(existsSync(join(dir, "nimbus.db-wal"))).toBe(false);
+    expect(existsSync(join(dir, "nimbus.db-shm"))).toBe(false);
+    expect(readFileSync(join(dir, "backups", `${asideName}-wal`), "utf8")).toBe("wal");
+    expect(existsSync(join(dir, PENDING_RESTORE_NAME))).toBe(false);
+  });
+
+  it("puts the current index back and keeps the staged file when a rename fails", () => {
+    const dir = dataDir();
+    writeFileSync(join(dir, "nimbus.db"), "live");
+    writeFileSync(join(dir, "nimbus.db-wal"), "wal");
+    writeFileSync(join(dir, PENDING_RESTORE_NAME), "restored");
+    // A non-empty directory where the WAL must go makes the second rename fail, after the
+    // index itself has already moved aside.
+    mkdirSync(join(dir, "backups", `${asideName}-wal`), { recursive: true });
+    writeFileSync(join(dir, "backups", `${asideName}-wal`, "blocker"), "x");
+
+    const out = applyPendingIndexRestore(dir, NOW);
+    expect(out.kind).toBe("kept-current");
+    expect(readFileSync(join(dir, "nimbus.db"), "utf8")).toBe("live");
+    expect(readFileSync(join(dir, "nimbus.db-wal"), "utf8")).toBe("wal");
+    expect(existsSync(join(dir, PENDING_RESTORE_NAME))).toBe(true);
   });
 });

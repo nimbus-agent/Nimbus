@@ -86,6 +86,36 @@ describe("index payload encryption", () => {
     await rejects(d, dek, swapped);
   });
 
+  test("refuses an unknown format version, a zero or oversized chunk size and an oversized chunk", async () => {
+    const { d, dek, bytes } = await encrypted();
+    const version = Buffer.from(bytes);
+    version.writeUInt8(2, 10);
+    await rejects(d, dek, version);
+    const zero = Buffer.from(bytes);
+    zero.writeUInt32BE(0, 11);
+    await rejects(d, dek, zero);
+    const huge = Buffer.from(bytes);
+    huge.writeUInt32BE(16 * 1024 * 1024 + 1, 11);
+    await rejects(d, dek, huge);
+    const longChunk = Buffer.from(bytes);
+    longChunk.writeUInt32BE(CHUNK + 1, 42); // the first record's length field
+    await rejects(d, dek, longChunk);
+  });
+
+  test("readIndexPayloadSchema refuses a file shorter than the header", () => {
+    const d = scratch();
+    writeFileSync(join(d, "short"), Buffer.from("NIMBUSIDX1"));
+    expect(() => readIndexPayloadSchema(join(d, "short"))).toThrow("truncated");
+  });
+
+  test("encrypt removes its output when the source cannot be read", async () => {
+    const d = scratch();
+    await expect(
+      encryptIndexFile(join(d, "missing"), join(d, "enc"), randomBytes(32), 115, CHUNK),
+    ).rejects.toThrow();
+    expect(existsSync(join(d, "enc"))).toBe(false);
+  });
+
   test("refuses a file that is not a payload", async () => {
     const d = scratch();
     await rejects(d, randomBytes(32), Buffer.from("SQLite format 3\u0000 and more"));
