@@ -47,7 +47,10 @@ function startFakeSonar(): FakeSonar {
       }
       if (req.method === "GET" && u.pathname === "/api/issues/search") {
         const componentKeysParam = u.searchParams.get("componentKeys") ?? "";
-        const projectKeys = componentKeysParam.split(",");
+        // The fake holds only OPEN issues: the resolved-vulnerabilities query finds none.
+        const projectKeys = (u.searchParams.get("statuses") ?? "").split(",").includes("OPEN")
+          ? componentKeysParam.split(",")
+          : [];
 
         const issues = projectKeys.map((projectKey) => {
           const issueKey = projectKey === "myorg_web" ? "AYxr-web-1" : "AYxr-api-1";
