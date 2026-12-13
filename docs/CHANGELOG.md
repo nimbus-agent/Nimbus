@@ -18,8 +18,9 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 
 ## Post-Phase-6 deliveries
 
-- **2026-12-13: Phase 9, Desktop Distribution, closed.**
+- **2026-12-13: Phase 9, Desktop Distribution, closed; Phase 11 deferred.**
   What changed: the owner closed Phase 9 unsigned and labelled experimental. OS code signing was ruled out of the phase on 2026-12-11; the macOS notarization row (its pipeline shipped in slice 7a and stays inert until the `APPLE_*` secrets exist), the Windows Authenticode row and the "no Gatekeeper or SmartScreen block on a first launch" criterion moved to Phase 12. The Windows smoke pass on v12.7.4 is recorded: the update from v12.7.3; the rollback offered after a failed update (its confirm found the defect fixed in #2422); an MSI and an `install.ps1` install each upgraded by the desktop installer, with the gateway stopped cleanly, the headless files and PATH entry removed and the data kept; SmartScreen's "Windows protected your PC" for the downloaded installer; a silent reinstall and an uninstall; and a full export of 112 MB holding the index. Four rows were not run by hand: onboarding on a clean user, the import, sign-out, and the rollback confirm on the release carrying #2422. The macOS and Ubuntu rows count as covered by the CI smokes (owner ruling 2026-12-11). The Data panel's Back up card said a backup holds "your index, vault, and settings"; it holds no settings (watchers, workflows, extensions and profiles are written as empty lists, and the config is not in it), so it now says "your index and your Vault's credentials".
+  Phase 11, Compliance Receipts, is deferred until users ask for it (owner ruling 2026-12-13), so Phase 12, Security Engineering, is next.
   Who must act: nobody.
 
 - **2026-12-13: the rollback offered after a failed update runs when the gateway binary is missing.**
