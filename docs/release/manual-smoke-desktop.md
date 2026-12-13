@@ -365,6 +365,8 @@ Fill this in as each platform completes. Legend: ✅ passed · 🚧 blocked (lin
 | Ubuntu 24.04 | | 1.5d deb: · 1.5f: | | | | | |
 | Fedora | N/A | 1.5d rpm: | N/A | N/A | rpm rows: | N/A | N/A |
 
+*Phase 9 close (2026-12-13):* Windows 11 was run by hand on v12.6.0, v12.7.2 and v12.7.4 (results in [`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution), the smoke-pass row); not run there: §1.1 on a clean user, §3.8, the §1.5b sign-out, and §3.6b's confirm on the release carrying the 2026-12-13 rollback fix. macOS and Ubuntu count as covered by the CI smokes (owner ruling 2026-12-11). The matrix stays for the next pass.
+
 §1.7 is macOS only. A platform is **done** when every cell in its row is ✅, ⚠ (with the caveat documented) or N/A. A 🚧 is a desktop defect: link the issue, do not flip it.
 
 ## Release gate

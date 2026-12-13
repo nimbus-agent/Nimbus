@@ -92,8 +92,8 @@ export function DataPanel() {
           {offline && lastExportPreflight ? <StaleChip /> : null}
         </div>
         <p className="text-sm text-[var(--color-text-muted)]">
-          Exports an encrypted <code>.tar.gz</code> containing your index, vault, and settings.
-          Requires a passphrase; also produces a recovery seed.
+          Exports an encrypted <code>.tar.gz</code> containing your index and your Vault's
+          credentials. Requires a passphrase; also produces a recovery seed.
         </p>
         <dl className="text-xs grid grid-cols-2 gap-1 max-w-md">
           <dt className="text-[var(--color-text-muted)]">Last export</dt>
