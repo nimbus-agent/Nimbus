@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797088564670,
+  "lastUpdate": 1797169301959,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1e0c204e90505e1b72ff21f7a04acce32e7a6727",
-          "message": "docs: bring S3 status up to date in CLAUDE.md, GEMINI.md, README and architecture (#1789)\n\nDocs only. A follow-up to #1788: it brings S3 status up to date in the\nAI context files, the README and the architecture doc.\n\n## CLAUDE.md / GEMINI.md\n\n- **The owner's local condensation of both files.** It shortens the\nStatus paragraph and the invariant bullets.\n- **Three changes from `main` that the condensation predated, re-applied\non top of it:**\n  - schema **V76**;\n  - I44's \"refusing different content at an equal one\";\n- **D37** among the static rules tied to no invariant. The `D10–D36`\nrange is now `D10–D37`, which `audit:status-drift` requires.\n- **Status paragraph.** The trust layer is no longer \"next\": PR 1 and PR\n2a of 5 have shipped (statements are stored and the feed is fetched;\nnothing is enforced yet). The paragraph also states the S3 exit\ncondition: all seven Phase 9.5 projects.\n\n## docs/README.md\n\n- **Status table.** S3 now has its own row, \"In progress (since\n2026-10-11)\", and S4–S5 are Planned. Before, the table said S3 was next.\n- **New S3 paragraph.** It covers the capture sink, the extension\nruntime, role packs, the registry and the trust layer, and the exit\ncondition.\n- **\"Extensible.\"** `--model` access shipped on 2026-10-17, but the\nsection still called it \"a later PR\". It now also covers registries,\npublishing and the Readwise unbundling.\n- **On-call push.** \"Nimbus has no OS notification implementation yet\"\nwas wrong: OS notifications have shipped and a pushed brief raises a\ntoast.\n- **Platform section.** It said PRs gate on Ubuntu only. They also run\nthe whole test suite on macOS and Windows.\n\n## docs/architecture.md\n\n- **The \"Spine S3 Subsystems\" intro** still listed three slices from\n2026-10-16. It now lists everything shipped, with links to each section,\nand states the exit condition.\n- **The Marketplace section** said the registry client \"lands in the\nnext PR\". The client shipped on 2026-10-18, and the section now says the\ndesktop panel does not search or install from registries yet.\n\n## docs/cli-reference.md\n\nI checked it and changed nothing. #1785 and the earlier S3 PRs kept it\ncurrent.\n\n## Verification\n\n`bun run preflight:fast` passes. It failed once on `audit:status-drift`\n(the D36 range), and that is fixed. All ten in-page anchors added to\n`architecture.md` match a heading.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-26T15:04:08+02:00",
-          "tree_id": "131ac1822e252e08f01f304168f0f4ad5efe14d2",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1e0c204e90505e1b72ff21f7a04acce32e7a6727"
-        },
-        "date": 1793020483162,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 276.65708870000054,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 274.3943585500063,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.91117790000354,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "13b2e97d367c03276ef2e4c600481d9c3c53e3b8",
+          "message": "fix(data): a backup holds the index, and import restores it (#2420)\n\nThe v12.7.3 Windows smoke pass made a \"full\" backup of a 154,622-item\nindex and got a 12 KB file: `data.export` only set the manifest's\n`index_included`, and `data.import` restored credentials alone. The\nPhase 4 rows \"SQLite snapshot\" and \"restores index\" were never true of\nthe index.\n\n## What changes\n\n**Export** (`db/index-snapshot.ts`, `db/index-stream-crypto.ts`)\n- With `includeIndex`, a consistent copy is made with `VACUUM INTO` in\nan owner-only scratch folder under the data folder (removed in\n`finally`; the plaintext never goes to the system temp folder). It is\nthen written to the bundle as `index.db.enc`.\n- The format is gzip, then 1 MiB AES-256-GCM chunks under `HKDF(dek,\nsalt, \"nimbus-backup-index-v1\")`. `dek` is the vault manifest's data key\n(newly exposed through `encryptVaultManifestWithKey` /\n`decryptVaultManifestWithKey`), so the passphrase or the seed opens\nboth.\n- Nonce = prefix ‖ counter ‖ last-chunk flag. Each chunk authenticates\nthe header, which carries the schema version, so a reordered, cut,\nextended or re-labelled payload fails.\n- The manifest's `index_rows` is the item count. `blake3HashFile` now\nstreams.\n- `includeIndex` without a data folder throws, rather than claim an\nindex it lacks.\n- Measured on a copy of the real 638 MB index: 3.8 s to encrypt, 1.3 s\nto decrypt, 114 MB payload, 82 MB RSS.\n\n**Import** (`commands/data-import-index.ts`)\n- The payload is decrypted to `nimbus.db.restore.partial` and checked\n(header schema, `PRAGMA quick_check`, `user_version` equal to this\nbuild's) **before any vault write**.\n- After the vault entries are written, it is renamed to\n`nimbus.db.restore`, and the result gains `indexRestorePending`.\n- On failure the staged file is removed and every credential the import\nreplaced is put back. Before this change, the rollback *deleted* any key\nthe import had overwritten, so a failed import lost the owner's existing\ncredential.\n- A bundle without `index.db.enc` (every bundle written before this\nchange) restores credentials only.\n\n**Boot** (`platform/assemble/index-restore.ts`, called first in\n`openGatewaySqlite`)\n- `nimbus.db`, `-wal` and `-shm` move to\n`backups/nimbus-pre-restore-<time>.db*`, then the staged file takes\n`nimbus.db`'s place.\n- A failed rename puts the files back and leaves the staged file for the\nnext start.\n- The logger is passed as a third argument so `assemble.ts` (baselined)\ndoes not grow.\n\n**Paths (smoke defect D25)**\n- From PowerShell, `\"%USERPROFILE%\\Documents\\…\"` is a relative path, so\nthe bundle landed inside the gateway's working folder.\n- The CLI now resolves `--output` and the bundle path itself, and the\ngateway refuses a relative path for either before any approval prompt.\n\n**Desktop** (`packages/ui/src-tauri/src/data_import.rs`,\n`ImportWizard.tsx`)\n- When `data.import` returns `indexRestorePending`, `data_import_run`\nrestarts the app's own gateway at once (`restart_own_gateway`), unless\nan approval is pending (a restart would reject it; the profile switch's\nrule of 2026-12-10) or the gateway is not the app's.\n- It adds `gatewayRestart: \"restarting\" | \"manual\"` to the result, and\nthe wizard says which. The CLI never restarts a gateway; it says to run\n`nimbus stop`, then `nimbus start`.\n\n## Stated bounds\n- Watchers, workflows, extensions and profiles are still not in a backup\n(`[]`).\n\n## Tests\n- `index-stream-crypto.test.ts`: round trip at chunk-boundary sizes;\nrefuses a wrong key, a changed header, a flipped byte, a cut at or\ninside a record, trailing bytes, header only, swapped chunks and a\nnon-payload file.\n- `data-backup-index.test.ts`: export → import → boot swap end to end;\nno plaintext left; a failed import restores the replaced credential and\nstages nothing; an old bundle restores credentials only; the refusal\nwithout a data folder.\n- `index-restore.test.ts`: `openGatewaySqlite` opens the staged index.\n- `data-rpc-checks.test.ts` (renamed from\n`data-rpc-blame-preflight.test.ts`): relative paths refused.\n- CLI `data.test.ts`: resolved paths and the pending-restore line.\n- Rust `data_import.rs`: restarts only this app's gateway, and only with\nno approval pending. `ImportWizard.test.tsx`: the restarting, manual and\nno-index texts. Clippy `-D warnings` is clean.\n- `preflight:fast` passed; 465 tests pass across the touched suites.\n\nDocs: CHANGELOG, roadmap (a correction under the Phase 4 rows plus the\nstatus line), architecture (the backup's index), cli-reference.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Backups can now include an encrypted copy of the data index, which is\nstaged for restoration when the gateway next starts.\n* After importing a backup with an index, the desktop app indicates\nwhether the gateway will restart automatically or needs a manual\nrestart. The CLI also displays a restart instruction when needed.\n* CLI export and import paths can be specified relative to the current\nfolder.\n* **Documentation**\n* Updated backup and import guidance, including notes on older backups\nthat do not contain an index.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-13T13:33:50Z",
+          "tree_id": "baacf785853ec943521eabf4cc56e6b01597f7cd",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/13b2e97d367c03276ef2e4c600481d9c3c53e3b8"
+        },
+        "date": 1797169295387,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 208.2157693500012,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 203.94707855000053,
             "unit": "ms"
           }
         ]
