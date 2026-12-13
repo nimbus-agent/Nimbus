@@ -6,6 +6,7 @@ import { buildRecord } from "../../incident/__fixtures__/record-builder.ts";
 import { upsertIncidentRecord } from "../../incident/incident-store.ts";
 import { itemPrimaryKey, upsertIndexedItem } from "../../index/item-store.ts";
 import { createSeededTokenVault } from "../test-token-vault.ts";
+import { tryItemsDataGet } from "./data-reads.ts";
 import { handleIncidentRead } from "./incident-read.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
@@ -156,5 +157,13 @@ describe("GET /v1/incidents?url=", () => {
     const res = await call(seeded(), `?url=${encodeURIComponent(ALERT)}`, DATA, "POST");
     expect(res.status).toBe(405);
     expect(res.headers.get("allow")).toBe("GET");
+  });
+
+  test("incidents is narrow, not a subset alias — an incidents-only token is refused on a data route", async () => {
+    const url = new URL("http://127.0.0.1/v1/items");
+    const req = new Request(url.href, { headers: { authorization: `Bearer ${INCIDENTS}` } });
+    const res = await tryItemsDataGet(req, url, seeded(), OPTS);
+    expect(res?.status).toBe(403);
+    expect(await res?.json()).toMatchObject({ required: "data", granted: ["incidents"] });
   });
 });

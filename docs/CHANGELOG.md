@@ -19,7 +19,7 @@ Phase-level history before `v0.1.0` (Phases 1â€“4) lives in [`docs/roadmap.md` Â
 ## Post-Phase-6 deliveries
 
 - **2026-12-13: `GET /v1/incidents` moves from the `data` scope to a new, narrow `incidents` clip scope (changed; no schema change, invariant, IPC method, HITL type or Tauri allowlist change).**
-  What changed: the incident record behind an alert page is now read with the `incidents` scope instead of `data`, which also reached every item body, person and audit row. `incidents` is not in the legacy grant, so no existing token gains it. A token that held `data` for this route now gets `403` with `required: "incidents"`; the route had been out for one release line with no known consumer (the browser extension never called it).
+  What changed: the incident record behind an alert page is now read with the `incidents` scope instead of `data`, which also reached every item body, person and audit row. `incidents` is not in the legacy grant, so no existing token gains it. A token that held `data` for this route now gets `403` with `required: "incidents"`; the route has been under `data` since v11.25.0 (2026-11-30), with no known consumer (the browser extension never called it).
   Who must act: only someone who called `GET /v1/incidents` with a `data` token: run `nimbus clip scopes <label> --set <current scopes>,incidents`. Nobody else.
 
 - **2026-12-13: Phase 9, Desktop Distribution, closed; Phase 11 deferred.**

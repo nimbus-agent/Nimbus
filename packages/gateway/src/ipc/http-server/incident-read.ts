@@ -15,6 +15,7 @@ import { ROUTE_KEY_INCIDENTS_GET } from "../http-route-auth.ts";
 import { json, requireScopedSurface } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
+// Deliberately the same body as the data reads' `dataDisabled` (data-reads.ts), kept for wire compatibility.
 const CLIP_SURFACE_DISABLED = (): Response => json({ error: "data_disabled" }, 404);
 
 export async function handleIncidentRead(
