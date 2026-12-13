@@ -124,6 +124,45 @@ describeWithFetchRestore("sonarqube sync widening", () => {
     expect(rows.map((x) => JSON.parse(x.metadata).scm_url)).toEqual([null, null]);
   });
 
+  test("a project_links fetch that rejects leaves the issues synced and only that scm_url null", async () => {
+    const db = createMemoryIndexDb();
+    globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
+      const url = new URL(urlFromFetchInput(input));
+      if (url.pathname === "/api/components/search") {
+        return Promise.resolve(Response.json({ components: [{ key: "pa" }, { key: "pb" }] }));
+      }
+      if (url.pathname === "/api/project_links/search") {
+        const k = url.searchParams.get("projectKey");
+        return k === "pa"
+          ? Promise.reject(new Error("socket hang up"))
+          : Promise.resolve(
+              Response.json({ links: [{ type: "scm", url: "https://github.com/acme/pb" }] }),
+            );
+      }
+      return Promise.resolve(
+        Response.json({
+          issues: [
+            { key: "1", project: "pa" },
+            { key: "2", project: "pb" },
+          ],
+          paging: { total: 2 },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const r = await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
+      syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(2);
+    const rows = db
+      .query("SELECT external_id AS id, metadata FROM item WHERE service = 'sonarqube' ORDER BY 1")
+      .all() as { id: string; metadata: string }[];
+    expect(rows.map((x) => JSON.parse(x.metadata).scm_url)).toEqual([
+      null,
+      "https://github.com/acme/pb",
+    ]);
+  });
+
   test("51 projects across two batches make exactly one link call per project", async () => {
     const db = createMemoryIndexDb();
     const keys = Array.from({ length: 51 }, (_, i) => `p${i}`);

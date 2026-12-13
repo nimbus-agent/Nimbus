@@ -125,14 +125,14 @@ function extractScmUrl(parsed: unknown): string | null {
 /**
  * One `api/project_links/search` call per project per sync pass. The batch is capped at 50 keys and
  * every call goes through the shared SonarQube rate limiter; results are folded in key order, so the
- * outcome does not depend on completion order. A failed call leaves the project without a URL.
+ * outcome does not depend on completion order. A failed or rejected call leaves the project without a URL.
  */
 async function fetchScmUrls(
   ctx: SyncContext,
   creds: SonarCreds,
   projectKeys: readonly string[],
 ): Promise<{ readonly urls: Map<string, string>; readonly bytes: number }> {
-  const outcomes = await Promise.all(
+  const outcomes = await Promise.allSettled(
     projectKeys.map((projectKey) =>
       sonarGet(
         ctx,
@@ -144,7 +144,12 @@ async function fetchScmUrls(
   );
   const urls = new Map<string, string>();
   let bytes = 0;
-  for (const [i, outcome] of outcomes.entries()) {
+  for (const [i, settled] of outcomes.entries()) {
+    // A rejected lookup (network error) means no URL for that project and no bytes; it never fails the sync.
+    if (settled.status === "rejected") {
+      continue;
+    }
+    const outcome = settled.value;
     bytes += outcome.bytes;
     const scm = outcome.kind === "ok" ? extractScmUrl(outcome.parsed) : null;
     const projectKey = projectKeys[i];
