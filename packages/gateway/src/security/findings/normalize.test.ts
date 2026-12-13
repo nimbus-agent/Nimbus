@@ -107,3 +107,20 @@ describe("normalizeAdvisoryId", () => {
     expect(normalizeAdvisoryId("SNYK-JS-LODASH-1018905")).toBe("SNYK-JS-LODASH-1018905");
   });
 });
+
+describe("ecosystem aliases and scm urls", () => {
+  test("package-manager names map to the registry ecosystem", () => {
+    expect(normalizePackage("gomodules", "x/y")).toBe("go:x/y");
+    expect(normalizePackage("golangdep", "x/y")).toBe("go:x/y");
+    expect(normalizePackage("poetry", "My_Pkg")).toBe("pypi:my-pkg");
+    expect(normalizePackage("pipenv", "My.Pkg")).toBe("pypi:my-pkg");
+    expect(normalizePackage("gradle", "a:b")).toBe("maven:a:b");
+    expect(normalizePackage("sbt", "a:b")).toBe("maven:a:b");
+    expect(normalizePackage("bundler", "rails")).toBe("gem:rails");
+    expect(normalizePackage("rubygems", "rails")).toBe("gem:rails");
+  });
+  test("scm:<vcs>: prefixes are stripped", () => {
+    expect(repoUrnFromUrl("scm:git:git@github.com:acme/pay.git")).toBe("github:acme/pay");
+    expect(repoUrnFromUrl("scm:git:https://github.com/acme/pay.git")).toBe("github:acme/pay");
+  });
+});

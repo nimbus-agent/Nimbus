@@ -70,8 +70,9 @@ function ownerOnlyIndexFiles(dbPath: string): void {
 }
 
 /**
- * Phase 12: project scanner items indexed before V116 into the findings store. A failure leaves the store
- * partly filled and never blocks the boot (the marker is unset, so the next start resumes it).
+ * Phase 12: project scanner items indexed before V116 into the findings store. A whole-pass failure never
+ * blocks the boot and leaves the marker unset, so the next start resumes it; a row that fails is skipped
+ * and the pass still completes and sets the marker.
  * `backfill` is injectable for the wiring test.
  */
 export function runSecurityFindingsBackfill(

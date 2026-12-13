@@ -174,10 +174,15 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
       for (let y = x + 1; y < idx.length; y++) {
         const i = idx[x];
         const j = idx[y];
-        if (i === undefined || j === undefined) continue;
-        const a = rows[i];
-        const b = rows[j];
-        if (a !== undefined && b !== undefined && sameFinding(a, b)) {
+        const a = i === undefined ? undefined : rows[i];
+        const b = j === undefined ? undefined : rows[j];
+        if (
+          i !== undefined &&
+          j !== undefined &&
+          a !== undefined &&
+          b !== undefined &&
+          sameFinding(a, b)
+        ) {
           parent[find(parent, i)] = find(parent, j);
         }
       }

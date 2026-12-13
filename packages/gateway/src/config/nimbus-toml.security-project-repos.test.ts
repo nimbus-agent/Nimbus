@@ -56,6 +56,18 @@ describe("[security.project_repos]", () => {
     expect(written).toMatch(/security\.project_repos.*sonarqube:x/);
   });
 
+  test("a .git suffix, trailing slash or empty segment is skipped and reported", async () => {
+    const body = [
+      '"snyk:a" = "github:acme/pay.git"',
+      '"snyk:b" = "github:acme/pay/"',
+      '"snyk:c" = "github:acme//pay"',
+      '"snyk:ok" = "github:acme/pay"',
+    ].join("\n");
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(table(body)));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    for (const k of ["snyk:a", "snyk:b", "snyk:c"]) expect(written).toContain(k);
+  });
+
   test("absent table leaves the default empty", () => {
     expect(
       parseNimbusSecurityToml("[security]\nextended_patterns = true\n").securityProjectRepos,

@@ -47,7 +47,7 @@ test("sonarqube maps scm_url per issue project across a 2-project batch", () => 
 describeWithFetchRestore("sonarqube sync widening", () => {
   test("sonarqube sync requests resolved issues and one scm link per project", async () => {
     const db = createMemoryIndexDb();
-    let statuses: string | null = null;
+    const queries: string[] = [];
     const linkCalls: string[] = [];
     globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
       const url = new URL(urlFromFetchInput(input));
@@ -66,14 +66,23 @@ describeWithFetchRestore("sonarqube sync widening", () => {
           }),
         );
       }
-      statuses = url.searchParams.get("statuses");
+      const statuses = url.searchParams.get("statuses") ?? "";
+      queries.push(`${url.searchParams.get("types")}|${statuses}`);
+      const resolved = statuses.includes("RESOLVED");
       return Promise.resolve(
         Response.json({
-          issues: [
-            { key: "1", project: "pa", status: "RESOLVED", resolution: "FIXED" },
-            { key: "2", project: "pb" },
-          ],
-          paging: { total: 2 },
+          issues: resolved
+            ? [
+                {
+                  key: "1",
+                  project: "pa",
+                  type: "VULNERABILITY",
+                  status: "RESOLVED",
+                  resolution: "FIXED",
+                },
+              ]
+            : [{ key: "2", project: "pb" }],
+          paging: { total: 1 },
         }),
       );
     }) as unknown as typeof fetch;
@@ -81,7 +90,11 @@ describeWithFetchRestore("sonarqube sync widening", () => {
       syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
       null,
     );
-    expect(statuses ?? "").toContain("RESOLVED");
+    // Open issues of every type exactly as before; resolved/closed only for VULNERABILITY (own page cap).
+    expect(queries).toEqual([
+      "BUG,VULNERABILITY,CODE_SMELL|OPEN,CONFIRMED,REOPENED",
+      "VULNERABILITY|RESOLVED,CLOSED",
+    ]);
     expect(linkCalls).toEqual(["pa", "pb"]);
     const rows = db
       .query("SELECT external_id AS id, metadata FROM item WHERE service = 'sonarqube' ORDER BY 1")
@@ -90,6 +103,45 @@ describeWithFetchRestore("sonarqube sync widening", () => {
       "https://github.com/acme/pa",
       "https://github.com/acme/pb",
     ]);
+  });
+
+  test("a resolved vulnerability lands as an item with its resolution", async () => {
+    const db = createMemoryIndexDb();
+    globalThis.fetch = ((input: SyncTestFetchParams[0]) => {
+      const url = new URL(urlFromFetchInput(input));
+      if (url.pathname === "/api/components/search") {
+        return Promise.resolve(Response.json({ components: [{ key: "pa" }] }));
+      }
+      if (url.pathname === "/api/project_links/search") {
+        return Promise.resolve(Response.json({ links: [] }));
+      }
+      const resolved = (url.searchParams.get("statuses") ?? "").includes("RESOLVED");
+      return Promise.resolve(
+        Response.json({
+          issues: resolved
+            ? [
+                {
+                  key: "rv",
+                  project: "pa",
+                  type: "VULNERABILITY",
+                  status: "CLOSED",
+                  resolution: "FIXED",
+                },
+              ]
+            : [],
+          paging: { total: resolved ? 1 : 0 },
+        }),
+      );
+    }) as unknown as typeof fetch;
+    const r = await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
+      syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+      null,
+    );
+    expect(r.itemsUpserted).toBe(1);
+    const row = db.query("SELECT metadata FROM item WHERE service = 'sonarqube'").get() as {
+      metadata: string;
+    };
+    expect(JSON.parse(row.metadata).resolution).toBe("FIXED");
   });
 
   test("a failed project_links call (403 and 500) leaves the issue sync intact with scm_url null", async () => {
@@ -103,13 +155,16 @@ describeWithFetchRestore("sonarqube sync widening", () => {
         const status = url.searchParams.get("projectKey") === "pa" ? 403 : 500;
         return Promise.resolve(new Response("nope", { status }));
       }
+      const resolved = (url.searchParams.get("statuses") ?? "").includes("RESOLVED");
       return Promise.resolve(
         Response.json({
-          issues: [
-            { key: "1", project: "pa" },
-            { key: "2", project: "pb" },
-          ],
-          paging: { total: 2 },
+          issues: resolved
+            ? []
+            : [
+                { key: "1", project: "pa" },
+                { key: "2", project: "pb" },
+              ],
+          paging: { total: resolved ? 0 : 2 },
         }),
       );
     }) as unknown as typeof fetch;
@@ -139,20 +194,28 @@ describeWithFetchRestore("sonarqube sync widening", () => {
               Response.json({ links: [{ type: "scm", url: "https://github.com/acme/pb" }] }),
             );
       }
+      const resolved = (url.searchParams.get("statuses") ?? "").includes("RESOLVED");
       return Promise.resolve(
         Response.json({
-          issues: [
-            { key: "1", project: "pa" },
-            { key: "2", project: "pb" },
-          ],
-          paging: { total: 2 },
+          issues: resolved
+            ? []
+            : [
+                { key: "1", project: "pa" },
+                { key: "2", project: "pb" },
+              ],
+          paging: { total: resolved ? 0 : 2 },
         }),
       );
     }) as unknown as typeof fetch;
+    const warns: unknown[] = [];
+    const base = syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube");
+    const ctx = { ...base, logger: { ...base.logger, warn: (o: unknown) => warns.push(o) } };
     const r = await createSonarqubeSyncable({ ensureSonarqubeMcpRunning: async () => {} }).sync(
-      syncTestContext(db, createStubVault({ "sonarqube.token": "t" }), "sonarqube"),
+      ctx as unknown as typeof base,
       null,
     );
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toMatchObject({ serviceId: "sonarqube", projectKey: "pa" });
     expect(r.itemsUpserted).toBe(2);
     const rows = db
       .query("SELECT external_id AS id, metadata FROM item WHERE service = 'sonarqube' ORDER BY 1")

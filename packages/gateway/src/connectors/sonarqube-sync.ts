@@ -15,9 +15,15 @@ const CURSOR_PREFIX = "nimbus-sonarqube1:";
 const DEFAULT_API = "https://sonarcloud.io";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_PROJECT = 20;
-const ISSUE_TYPES = "BUG,VULNERABILITY,CODE_SMELL";
-// Resolved issues are fetched too: their `resolution` (false-positive, wontfix, fixed) is what security findings read.
-const SYNC_STATUSES = "OPEN,CONFIRMED,REOPENED,RESOLVED,CLOSED";
+/**
+ * Two queries per batch, each with its own page cap so resolved volume can never push an open issue off
+ * the end: every open issue as before, plus the resolved/closed VULNERABILITY issues, whose `resolution`
+ * (false-positive, wontfix, fixed) is what the security findings store reads.
+ */
+const ISSUE_QUERIES: readonly { readonly types: string; readonly statuses: string }[] = [
+  { types: "BUG,VULNERABILITY,CODE_SMELL", statuses: "OPEN,CONFIRMED,REOPENED" },
+  { types: "VULNERABILITY", statuses: "RESOLVED,CLOSED" },
+];
 
 type SonarCursorV1 = { pass: number };
 
@@ -147,6 +153,10 @@ async function fetchScmUrls(
   for (const [i, settled] of outcomes.entries()) {
     // A rejected lookup (network error) means no URL for that project and no bytes; it never fails the sync.
     if (settled.status === "rejected") {
+      ctx.logger.warn(
+        { serviceId: SERVICE_ID, projectKey: projectKeys[i], reason: String(settled.reason) },
+        "sonarqube project link lookup rejected",
+      );
       continue;
     }
     const outcome = settled.value;
@@ -166,14 +176,32 @@ async function syncProjects(
   projectKeys: string[],
   now: number,
 ): Promise<ProjectSyncOutcome> {
-  let upserted = 0;
   const scm = await fetchScmUrls(ctx, creds, projectKeys);
+  let upserted = 0;
   let bytes = scm.bytes;
+  for (const query of ISSUE_QUERIES) {
+    const done = await syncIssueQuery(ctx, creds, projectKeys, query, now, scm.urls);
+    upserted += done.upserted;
+    bytes += done.bytes;
+  }
+  return { upserted, bytes };
+}
+
+async function syncIssueQuery(
+  ctx: SyncContext,
+  creds: SonarCreds,
+  projectKeys: string[],
+  query: { readonly types: string; readonly statuses: string },
+  now: number,
+  scmUrls: ReadonlyMap<string, string>,
+): Promise<ProjectSyncOutcome> {
+  let upserted = 0;
+  let bytes = 0;
   for (let page = 1; page <= MAX_PAGES_PER_PROJECT; page += 1) {
     const issuesParams = new URLSearchParams({
       componentKeys: projectKeys.join(","),
-      types: ISSUE_TYPES,
-      statuses: SYNC_STATUSES,
+      types: query.types,
+      statuses: query.statuses,
       ps: String(PAGE_SIZE),
       p: String(page),
     });
@@ -188,7 +216,7 @@ async function syncProjects(
       break;
     }
     const issues = extractIssues(outcome.parsed);
-    upserted += upsertSonarIssues(ctx, creds, issues, now, scm.urls);
+    upserted += upsertSonarIssues(ctx, creds, issues, now, scmUrls);
     const total = extractTotal(outcome.parsed);
     if (issues.length < PAGE_SIZE || page * PAGE_SIZE >= total) {
       break;

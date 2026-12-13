@@ -88,7 +88,14 @@ function normalizeProjectRepoUrn(key: string, value: string): string {
       `[security.project_repos] "${key}": '${value}' is not a repo forge (github, gitlab or bitbucket)`,
     );
   }
-  return `${parsed.provider}:${parsed.providerId.toLowerCase()}`;
+  // Findings carry the repo URN `repoUrnFromUrl` builds: no `.git` suffix, no trailing slash, no empty segment.
+  const id = parsed.providerId.toLowerCase();
+  if (id.endsWith(".git") || id.endsWith("/") || id.split("/").some((seg) => seg === "")) {
+    throw new TypeError(
+      `[security.project_repos] "${key}": '${value}' must be <forge>:<owner>/<repo> without a .git suffix, a trailing slash or an empty segment`,
+    );
+  }
+  return `${parsed.provider}:${id}`;
 }
 
 /**

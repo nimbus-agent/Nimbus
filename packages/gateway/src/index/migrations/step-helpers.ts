@@ -25,10 +25,10 @@ export type IndexedSchemaStep = {
  * target version, and records the step in `_schema_migrations`. All three
  * operations execute in a single `db.transaction` so the migration is atomic.
  *
- * Use this from a `migrateIndexedV*` function when the step's logic doesn't
- * fit the declarative `simpleStep` shape (e.g., needs a conditional probe,
- * a runtime branch on `tryLoadSqliteVec`, or a custom data backfill alongside
- * the schema change). Otherwise, prefer `simpleStep` in `INDEXED_SCHEMA_STEPS`.
+ * Module-private: `simpleStep` is the way to declare a step in
+ * `INDEXED_SCHEMA_STEPS`. A step that needs a conditional probe, a runtime
+ * branch on `tryLoadSqliteVec`, or a custom data backfill writes its own
+ * transaction with `recordMigration`.
  */
 function applySchemaStep(
   db: Database,

@@ -174,6 +174,11 @@ test("backfill skips a throwing row, projects the rest and still sets the marker
   }
   expect(res).toEqual({ projected: 2 });
   expect(lines.join("")).toContain("snyk:bad");
+  const has = (id: string) =>
+    db.query("SELECT 1 FROM security_finding WHERE item_id = ?").get(id) !== null;
+  expect(has("snyk:bad")).toBe(false);
+  expect(has("snyk:a")).toBe(true);
+  expect(has("snyk:c")).toBe(true);
   expect(db.query("SELECT 1 FROM _meta WHERE key = ?").get(BACKFILL_MARKER_KEY)).not.toBeNull();
   db.close();
 });

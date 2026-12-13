@@ -111,6 +111,20 @@ function severityOf(source: FindingSource, meta: Meta) {
   };
 }
 
+/**
+ * Snyk's legacy exploit maturity is `Mature` / `Proof of concept` / `No known exploit` / `No data` as UI
+ * labels (https://docs.snyk.io/manage-issues/issue-management/view-exploits); the v1 API sends them
+ * hyphenated and lower-cased (`no-known-exploit`, `no-data`), and CVSS v4 adds `Not Defined`. Only a real
+ * signal survives.
+ */
+function exploitSignalOf(exploit: string | null): string | null {
+  if (exploit === null) return null;
+  const key = exploit.toLowerCase().replaceAll(/[^a-z]/g, "");
+  return key === "" || key === "noknownexploit" || key === "nodata" || key === "notdefined"
+    ? null
+    : exploit;
+}
+
 const projectSnyk: Projector = (meta) => {
   const exploit = str(meta, "exploit_maturity");
   return {
@@ -125,8 +139,7 @@ const projectSnyk: Projector = (meta) => {
     fixedVersion: str(meta, "fix_version"),
     repoUrn: repoUrnFromUrl(raw(meta, "remote_repo_url")),
     projectRef: ref("snyk", str(meta, "project_id")),
-    exploitSignal:
-      exploit !== null && exploit.toLowerCase() !== "no known exploit" ? exploit : null,
+    exploitSignal: exploitSignalOf(exploit),
     advisoryIds: advisoryIdsOf(meta),
   };
 };

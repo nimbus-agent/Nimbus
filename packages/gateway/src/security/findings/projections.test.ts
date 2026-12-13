@@ -179,6 +179,25 @@ describe("projectSecurityFinding", () => {
     expect(p?.exploitSignal).toBeNull();
   });
 
+  test("snyk exploit_maturity absence values (API and UI spellings) give null; real signals stay", () => {
+    for (const v of [
+      "no-known-exploit",
+      "No known exploit",
+      "no-data",
+      "No data",
+      "Not Defined",
+      "",
+      "  ",
+    ]) {
+      const p = projectSecurityFinding(item("snyk", "vulnerability", { exploit_maturity: v }));
+      expect(p?.exploitSignal).toBeNull();
+    }
+    for (const v of ["mature", "proof-of-concept", "Proof of concept"]) {
+      const p = projectSecurityFinding(item("snyk", "vulnerability", { exploit_maturity: v }));
+      expect(p?.exploitSignal).toBe(v);
+    }
+  });
+
   test("projections never throw on malformed metadata", () => {
     const meta = { severity: 5, advisory_ids: "x", line: "ten", affected_versions: {} };
     for (const t of PROJECTED_ITEM_TYPES) {

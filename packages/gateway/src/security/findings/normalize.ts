@@ -76,8 +76,15 @@ const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
   yarn: "npm",
   pnpm: "npm",
   rubygems: "gem",
+  bundler: "gem",
   golang: "go",
   gomod: "go",
+  gomodules: "go",
+  golangdep: "go",
+  poetry: "pypi",
+  pipenv: "pypi",
+  gradle: "maven",
+  sbt: "maven",
 };
 
 export function normalizePackage(ecosystem: string | null, name: string | null): string | null {
@@ -108,7 +115,8 @@ function hostAndPath(url: string): { host: string; path: string } | null {
 
 export function repoUrnFromUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
-  const parts = hostAndPath(url.trim());
+  // Maven SCM URLs wrap the real one: `scm:git:git@github.com:acme/pay.git`.
+  const parts = hostAndPath(url.trim().replace(/^scm:[a-z]+:/i, ""));
   if (parts === null) return null;
   const provider = HOST_PROVIDERS[parts.host.toLowerCase()];
   if (provider === undefined) return null;

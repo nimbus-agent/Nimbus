@@ -6,7 +6,7 @@
  * normalized values and `raw_severity` / `raw_status` the source's own words. `package` is a normalized
  * "ecosystem:name" and is NULL for a finding that is not about a package. `dedupe_key` is set for code,
  * misconfiguration and secret findings only. `security_finding_advisory` maps a finding to each of its
- * advisory ids (a CVE upper-cased, or the source's own id). No backfill here: a later slice fills the table.
+ * advisory ids (a CVE upper-cased, or the source's own id). The migration creates the table empty; the gateway's boot backfill (`finding-backfill.ts`) fills it from the items already indexed.
  */
 export const SECURITY_FINDING_V116_SQL = `CREATE TABLE IF NOT EXISTS security_finding (
   item_id         TEXT PRIMARY KEY,

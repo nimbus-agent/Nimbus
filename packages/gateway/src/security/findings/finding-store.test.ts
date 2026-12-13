@@ -15,14 +15,24 @@ function freshDb(): Database {
   return db;
 }
 
-function putSnykRaw(db: Database, externalId: string, at: number, extra: Record<string, unknown>) {
+/** Runs `fn` with stderr captured (nothing reaches the terminal) and returns each chunk written. */
+function withSilencedStderr(fn: () => void): unknown[] {
   const orig = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (() => true) as typeof process.stderr.write;
+  const calls: unknown[] = [];
+  process.stderr.write = ((chunk: unknown) => {
+    calls.push(chunk);
+    return true;
+  }) as typeof process.stderr.write;
   try {
-    putSnyk(db, externalId, at, extra);
+    fn();
   } finally {
     process.stderr.write = orig;
   }
+  return calls;
+}
+
+function putSnykRaw(db: Database, externalId: string, at: number, extra: Record<string, unknown>) {
+  withSilencedStderr(() => putSnyk(db, externalId, at, extra));
 }
 
 function putSnyk(db: Database, externalId: string, at: number, extra: Record<string, unknown>) {
@@ -165,13 +175,7 @@ test("a non-projected upsert touches no security table", () => {
   const db = freshDb();
   db.run("DROP TABLE security_finding_advisory");
   db.run("DROP TABLE security_finding");
-  const orig = process.stderr.write.bind(process.stderr);
-  const calls: unknown[] = [];
-  process.stderr.write = ((chunk: unknown) => {
-    calls.push(chunk);
-    return true;
-  }) as typeof process.stderr.write;
-  try {
+  const calls = withSilencedStderr(() =>
     upsertIndexedItem(db, {
       service: "github",
       type: "pr",
@@ -179,10 +183,8 @@ test("a non-projected upsert touches no security table", () => {
       title: "pr",
       modifiedAt: 1,
       syncedAt: 1,
-    });
-  } finally {
-    process.stderr.write = orig;
-  }
+    }),
+  );
   expect(calls).toHaveLength(0);
   expect(db.query("SELECT 1 FROM item WHERE id = 'github:2'").get()).not.toBeNull();
   db.close();
@@ -192,17 +194,7 @@ test("a failing findings write does not abort the item upsert", () => {
   const db = freshDb();
   db.run("DROP TABLE security_finding_advisory");
   db.run("DROP TABLE security_finding");
-  const orig = process.stderr.write.bind(process.stderr);
-  const calls: unknown[] = [];
-  process.stderr.write = ((chunk: unknown) => {
-    calls.push(chunk);
-    return true;
-  }) as typeof process.stderr.write;
-  try {
-    putSnyk(db, "v9", 1000, {});
-  } finally {
-    process.stderr.write = orig;
-  }
+  const calls = withSilencedStderr(() => putSnyk(db, "v9", 1000, {}));
   expect(db.query("SELECT 1 FROM item WHERE id = 'snyk:v9'").get()).not.toBeNull();
   expect(calls).toHaveLength(1);
   db.close();
