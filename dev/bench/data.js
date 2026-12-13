@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797176047335,
+  "lastUpdate": 1797180224676,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "712f3f100557437ea6bcd4e607d02f8d31c07c52",
-          "message": "chore: release main (#1787)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.6.0</summary>\n\n##\n[10.6.0](https://github.com/nimbus-agent/Nimbus/compare/v10.5.0...v10.6.0)\n(2026-10-27)\n\n\n### Features\n\n* **registry:** trust-layer formats and storage; refuse an equivocating\nregistry index\n([#1783](https://github.com/nimbus-agent/Nimbus/issues/1783))\n([4c0beb9](https://github.com/nimbus-agent/Nimbus/commit/4c0beb97f98c322377476be99f561b79d955a1bb))\n* **trust:** publishers can rotate keys; a revoked key taints the keys\nit rotated to (rotation, R3–R5, R8)\n([#1792](https://github.com/nimbus-agent/Nimbus/issues/1792))\n([88fe6de](https://github.com/nimbus-agent/Nimbus/commit/88fe6de0c9d60208be4c4b77645cf5a3c8c465bc))\n* **trust:** publishers rotate and revoke keys through a registry\n(extension key rotate|revoke, publish --statement)\n([#1793](https://github.com/nimbus-agent/Nimbus/issues/1793))\n([e575610](https://github.com/nimbus-agent/Nimbus/commit/e57561067bf9edb3ac47728ee19b605782857a92))\n* **trust:** refuse revoked or taken-down extensions at install, update\nand spawn until the owner re-approves (I48)\n([#1790](https://github.com/nimbus-agent/Nimbus/issues/1790))\n([e0321d8](https://github.com/nimbus-agent/Nimbus/commit/e0321d86c03c9f6b6cf78718ddf29641b86e3c69))\n* **trust:** store trust statements, fetch the trust feed on a timer,\nnimbus trust status|refresh\n([#1785](https://github.com/nimbus-agent/Nimbus/issues/1785))\n([ad7cb3c](https://github.com/nimbus-agent/Nimbus/commit/ad7cb3c885fe81d597f3cd644ad8e79eb61f4cda))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-27T09:37:10+02:00",
-          "tree_id": "b8d0d6fb0fbb0161d8627159a6e9acaeda1f2006",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/712f3f100557437ea6bcd4e607d02f8d31c07c52"
-        },
-        "date": 1793087192655,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 268.91963624999664,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.625872300001,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 169.86315375000086,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "34e8023691c2a190f815c950c234962c5072bbc6",
+          "message": "docs: close Phase 9 (unsigned; signing moves to Phase 12) and defer Phase 11 until users ask (#2424)\n\n## What\n\nThe owner closed Phase 9 on 2026-12-13, unsigned and labelled\nexperimental.\n\n- **Signing moves to Phase 12.** It was ruled out of Phase 9 on\n2026-12-11. The macOS Gatekeeper notarization row (its pipeline shipped\nin slice 7a and stays inert until the `APPLE_*` secrets exist), the\nWindows Authenticode row and the acceptance criterion \"no Gatekeeper or\nSmartScreen block on a first launch\" now sit under a new **Phase 12 §\nCarried in from Phase 9 (signing)**. Phase 9 keeps a pointer row for\neach.\n- **The smoke pass is ticked** with the v12.7.4 Windows results:\n- §1.5c over an MSI and an `install.ps1` install: gateway stopped\ncleanly, headless files and the `bin` PATH entry removed, one `nimbus`\nof the desktop's version, data intact.\n- SmartScreen's \"Windows protected your PC\" for the downloaded installer\nopened from Explorer.\n- A silent reinstall keeps one PATH entry; an uninstall keeps the data.\n  - The owner's full export: 112 MB, holding the index.\n- Four rows were not run by hand, and the phase text names them: §1.1\nclean-user onboarding, §3.8 import, §1.5b sign-out, and §3.6b's confirm\non the release carrying #2422. The macOS and Ubuntu rows count as\ncovered by the CI smokes (owner ruling 2026-12-11).\n- **Status updated** in the status table, build order, the status blurb,\nthe acceptance note, `CLAUDE.md`, `GEMINI.md`, `CHANGELOG.md` and the\nsmoke checklist's matrix note. The next phase in build order is 11,\nCompliance Receipts; Phase 10 was already complete.\n- **Phase 11 deferred (owner ruling 2026-12-13):** Compliance Receipts\nwaits until users ask for it; it is groundwork for adoption, and nobody\nneeds it yet. Phase 12, Security Engineering, is next. The phase now\nrecords two findings for whoever opens it:\n- The bundle can't be signed with the release key, which exists only in\nthe release pipeline. Only a key held on the user's machine can sign it,\nso a reviewer could check that it is unaltered and which install made\nit, not that Nimbus vouches for it.\n- The DSR's deletion plan relies on `nimbus data delete --subject`,\nwhich doesn't exist yet.\nAlso fixed: the stale \"Current build position\" line, which still said\nPhase 9 was in progress.\n- **UI copy fix:** the Data panel's Back up card said a backup holds\n\"your index, vault, and settings\". It holds no settings: watchers,\nworkflows, extensions and profiles are written as empty lists, and the\nconfig is not in it. It now says \"your index and your Vault's\ncredentials\".\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- UI settings vitest suite: 206 passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated desktop release information to reflect that the app remains\nunsigned and experimental, with Windows smoke tests completed and some\nchecks still pending.\n* Revised the roadmap and release notes to clarify upcoming work and\ndeferred plans.\n* **Bug Fixes**\n* Corrected the Data panel’s backup description to state that the\nencrypted archive contains the index and Vault credentials.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-13T16:36:46Z",
+          "tree_id": "c089536504ac56b3e0d6e57949e3ca025e572660",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/34e8023691c2a190f815c950c234962c5072bbc6"
+        },
+        "date": 1797180220579,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.72177109999646,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 192.5639776,
             "unit": "ms"
           }
         ]
