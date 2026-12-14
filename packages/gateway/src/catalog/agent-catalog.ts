@@ -145,6 +145,22 @@ export const AGENT_CATALOG = Object.freeze({
       opt("windowDays", "number", "Window (days)"),
     ],
   }),
+  "agents.security": entry({
+    displayName: "Security",
+    description:
+      "The open scanner findings of a service, repository, team or the whole index, ranked, with owners and fixes.",
+    category: "code",
+    roles: ["engineer", "manager"],
+    params: [
+      opt("target", "string", "Service or repository"),
+      opt("service", "string", "Service"),
+      opt("repo", "string", "Repository"),
+      opt("team", "string", "Team (owner)"),
+      opt("minSeverity", "string", "Minimum severity"),
+      opt("limit", "number", "Limit"),
+      opt("includeSuppressed", "boolean", "Include suppressed"),
+    ],
+  }),
   "agents.oncall": entry({
     displayName: "On-call",
     description:

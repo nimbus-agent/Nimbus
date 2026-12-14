@@ -33,6 +33,7 @@ import {
   handleJanitor,
   handlePreflight,
 } from "./agents-rpc/handlers-federated.ts";
+import { handleSecurity } from "./agents-rpc/handlers-security.ts";
 
 // The error class and the context type live in `agents-rpc/_shared.ts` (the validator and handler
 // modules beside it import them from there); every importer of this path keeps its names.
@@ -57,6 +58,7 @@ const AGENTS_RPC_HANDLERS = {
   "agents.standup": handleStandup,
   "agents.oncall": handleOncall,
   "agents.excellence": handleExcellence,
+  "agents.security": handleSecurity,
   "agents.ghost": handleGhost,
   "agents.conflicts": handleConflicts,
   "agents.huddle": handleHuddle,
@@ -152,6 +154,10 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.changelog",
   // Owner-scoped by construction, which is the reason — see the doc comment above.
   "agents.standup",
+  // Phase 12 slice 2 (R2.1): a ranked map of the owner's exploitable weaknesses (and, from a later
+  // slice, secret locations) is exfiltration-class; every reason above is stronger in a shared
+  // channel. Local socket only: not HTTP, ChatOps or MCP, and refused over LAN (`FORBIDDEN_OVER_LAN`).
+  "agents.security",
 ]);
 
 /**
@@ -198,6 +204,9 @@ export const FLEET_ELIGIBILITY = Object.freeze({
   // Phase 8 S6: a pure read, but a fleet digest needs an extractor and `fleet-digest-extractors.ts`
   // is at its file-size cap; deferred until that file is split.
   "agents.excellence": "deferred",
+  // Phase 12 slice 2: a pure read, but a fleet digest needs an extractor and
+  // `fleet-digest-extractors.ts` is at its file-size cap; deferred until that file is split.
+  "agents.security": "deferred",
   "agents.catchup": "eligible",
   // Eligible, and the identity question is what makes that a real decision rather than a
   // default. A fleet run is unattended, so `resolveSelfPerson`'s git leg spawns `git config

@@ -129,6 +129,9 @@ const FORBIDDEN_OVER_LAN = new Set([
   "audit", // exfiltration-class namespace
   "data", // exfiltration-class namespace
   "security", // exfiltration-class — credential locations must not leak to LAN peers
+  // Phase 12 slice 2: a full-method entry (the `agents` namespace stays admitted). A ranked map of
+  // exploitable weaknesses is exfiltration-class, for the reason the `security` namespace is.
+  "agents.security",
   "connector.addMcp", // full method — arbitrary command execution over network
   // CLI-only: lists/calls an owner-registered user MCP (I42)
   "connector.userMcpTools",
