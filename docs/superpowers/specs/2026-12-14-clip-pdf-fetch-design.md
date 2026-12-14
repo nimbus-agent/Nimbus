@@ -42,7 +42,8 @@ cookies. The owner accepted that. Such a URL fails clearly and the client falls 
 
 ## Non-goals
 
-- **Login-protected PDFs.** These return HTML (`not_pdf`) or a 401/403 (`fetch_failed`).
+- **Login-protected PDFs.** A sign-in page served as HTML fails as `not_pdf`; a 401 or 403 from
+  the server fails as `auth_required`, so the client can say the PDF needs a sign-in.
 - OCR of scanned PDFs. The answer is `no_text`.
 - Fetching any other content type. This route accepts a PDF response and nothing else.
 - Images, figures or layout. The body is plain text, as for every clip.
@@ -162,8 +163,11 @@ documented in those types. Refusing is the only behaviour this design can show t
    `User-Agent: Nimbus/<version> (clip-pdf)`. Every hop gets these headers and nothing else.
 8. **On a 3xx with `Location`:** cancel the response body (`res.body?.cancel()`), resolve
    `Location` against the current URL, and loop. A 6th redirect fails as `fetch_failed`.
-9. **On anything but 200:** cancel the body and fail as `fetch_failed`. **No upstream status or
-   detail is returned.** For a listed host a status would be an oracle into the owner's network.
+9. **On anything but 200:** cancel the body. A 401 or 403 on the response that ends the chain
+   fails as `auth_required`; every other status fails as `fetch_failed`. **No upstream status or
+   detail is returned in any body.** For a listed host a status would be an oracle into the
+   owner's network. `auth_required` is the one deliberate exception to that, and it reveals only
+   "this server wants a sign-in" (see [Owner decisions](#owner-decisions-2026-12-14)).
 10. **On 200: content-type gate.** Parse the media type: the part before `;`, trimmed and
     lower-cased. The following fail as `not_pdf` **before the body is read**: `text/*`, `image/*`,
     `audio/*`, `video/*`, `font/*`, `multipart/*`, `application/json`, `application/xml`,
@@ -365,7 +369,8 @@ the validated payload: `ingestClip(db, validated, scheduleEmbedding, { pdf: { pa
 | bad request body | 400 | `{ error: "invalid_request", field }` |
 | unreadable body stream | 400 | `{ error: "invalid_body" }` (shared `parseBody`) |
 | scheme, userinfo, port, list or address refused on any hop | 403 | `{ error: "host_not_allowed", host }` |
-| DNS failure, TLS failure, timeout, non-200, more than 5 redirects | 502 | `{ error: "fetch_failed" }`, with no upstream status |
+| the server answered 401 or 403 | 502 | `{ error: "auth_required" }`, with no upstream status |
+| DNS failure, TLS failure, timeout, any other non-200, more than 5 redirects | 502 | `{ error: "fetch_failed" }`, with no upstream status |
 | not a PDF (content type or magic) | 422 | `{ error: "not_pdf" }` |
 | over 10 MiB | 413 | `{ error: "too_large" }` |
 | no text layer | 422 | `{ error: "no_text" }` |
@@ -376,9 +381,23 @@ the validated payload: `ingestClip(db, validated, scheduleEmbedding, { pdf: { pa
 | sandbox cannot confine the extractor | 503 | `{ error: "extract_unavailable" }` |
 | ledger append failed | 500 | `{ error: "internal_error" }` |
 
-Auth and scope errors are the shared ones: 401, and 403 with the scope gap naming `pdf`. For the
-client, the route's **presence is the capability signal**: a plain 404 means an older gateway.
-There is no version floor.
+Auth and scope errors are the shared ones: 401, and 403 with the scope gap naming `pdf`.
+
+**Why `auth_required` is 502 and not 401 or 403.** The gateway's own 401 and 403 already mean
+"your token is bad" and "your token lacks a scope". The client must never mistake a PDF host's
+sign-in wall for its own pairing failing. Every failure of the upstream server is a 502 on this
+route (`fetch_failed` too), and the `error` code is what tells them apart.
+
+**Capability notes for the client:**
+
+- The route's **presence is the capability signal**: a plain 404 means an older gateway. There is
+  no version floor.
+- Branch on `error`, never on the status alone: 502 carries both `auth_required` and
+  `fetch_failed`, 422 carries `not_pdf`, `no_text` and `extract_failed`, 429 carries
+  `rate_limited` and `busy`, and 503 carries `proxy_configured` and `extract_unavailable`.
+- `auth_required` and `not_pdf` are the two answers a login-protected PDF produces. The client
+  explains `auth_required` as "this PDF needs a sign-in", explains `not_pdf` as "the server sent a
+  page, not a PDF (often a sign-in page)", and offers a bookmark for both.
 
 ### The host list
 
@@ -427,6 +446,25 @@ A CLI (`nimbus clip pdf-hosts …`) is deferred. If one lands, it needs:
 - a LAN refusal (I5), Tauri allowlist absence (I7) and a demo refusal (I41);
 - an audit row, which `clip.*` RPCs do not write today;
 - `toml-section-writer.ts`, which respects D35 and profiles.
+
+## Owner decisions (2026-12-14)
+
+1. **Proxy environment:** refuse with `503 proxy_configured`. A gateway behind a proxy cannot clip
+   PDFs.
+2. **No sandbox for the extractor:** refuse with `503 extract_unavailable`. There is no unconfined
+   fallback.
+3. **Login-protected PDFs:** a 401 or 403 from the server answers `502 auth_required`, distinct
+   from `fetch_failed`. No upstream status appears in any body.
+
+Confirmed with them, as the controller's calls:
+
+- The `local` address class (loopback, unspecified, link-local, multicast, zone-scoped) is refused
+  even for a listed host, and a `local` IP literal is rejected from the list.
+- A refused hop appends a `blocked` ledger row, following I39.
+- The new error codes are `busy`, `proxy_configured`, `extract_unavailable` and `auth_required`.
+- The new invariant is I65.
+- The shared `isPrivateAddress` hardening ships in this PR and gets its own CHANGELOG line,
+  because it also changes the share sink, share verification and cloud media downloads.
 
 ## Security notes (for SECURITY-INVARIANTS)
 
@@ -498,7 +536,8 @@ Other invariants to update:
   - 3xx bodies are cancelled.
 - Proxy: with `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY` set (each case), the route returns
   `proxy_configured` and makes no lookup and no request.
-- Errors: a 401, 403 and 500 reply each return `fetch_failed` with no status field.
+- Errors: a 401 and a 403 each return `auth_required`, including after a redirect, and a 500
+  returns `fetch_failed`. None of the bodies has a status field.
 - Timeout: the 60 s clock applies across hops.
 - Content type and magic:
   - `application/pdf; charset=binary` is accepted;
