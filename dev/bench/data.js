@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797237683869,
+  "lastUpdate": 1797254765139,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "ae231c70b2e3938ace3b944de69ffab948800f3a",
-          "message": "fix(deps): qs 6.16.1 (GHSA-6pq8-jhm2-2vcw) (#1802)\n\nDependency audit went red repo-wide on a newly published advisory,\nGHSA-6pq8-jhm2-2vcw (moderate): `qs` >= 6.7.0, <= 6.16.0 throws an\nuncaught TypeError in `qs.stringify` with `arrayFormat: 'comma'` on\narray elements carrying a non-callable own `toString`, a DoS. The repo\npins `qs` through the root `overrides` at 6.16.0, reached via\nexpress/body-parser and typed-rest-client.\n\nThis moves the override to 6.16.1, the first patched version. No other\nchange.\n\n## Verification\n\n- `bun install --force`, as overrides need, resolves `qs@6.16.1` in\n`bun.lock`.\n- `audit:advisories` OK, `audit:override-drift` OK, `audit:js-licenses`\nOK, `bun run preflight:fast` green.\n\nIt unblocks the required `Dependency audit` check on every open PR,\nincluding #1801.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T17:57:45Z",
-          "tree_id": "d2e807b53411a5f072479a00e2a9c1b8088b3294",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/ae231c70b2e3938ace3b944de69ffab948800f3a"
-        },
-        "date": 1793124810110,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 262.5761215500021,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 261.80057035000425,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 188.14386294999386,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "230b75f52660806a1233386397054ce98641f92b",
+          "message": "chore(scripts): the brief fixture generator covers all 18 agents (#2429)\n\n## Summary\n\n`@nimbus-dev/client`'s conformance gate reads `agent-briefs.json`, which\n`scripts/gen-agent-brief-fixtures.ts` writes, and the client may not\nhand-edit it. The SDK now types 18 agents (nimbus-sdk#315), but the\ngenerator drove only 9. It now also drives `ownership`, `decisions`,\n`glossary`, `changelog`, `premortem`, `oncall`, `standup`, `negotiate`\nand `excellence`. Each runs through the real `dispatchAgentsRpc` path\nagainst a fresh in-memory index, with no runner, so synthesis is never\nattempted and nothing reaches a model or the network.\n\n- **No seed needed:** `ownership`, `decisions`, `glossary`, `changelog`\nand `excellence` emit on an empty index, with gaps that say why.\n`negotiate` gets only a synthetic person.\n- **Minimum synthetic seed:** these three refuse on an empty index, so\neach gets the smallest seed that lets it run.\n  - `oncall` gets one triggered PagerDuty incident.\n- `premortem` gets one childless Jira epic, `PAY-100`, mirroring the\npremortem rpc test.\n- `standup` gets a person row plus a temporary `nimbus.toml` whose\n`[user] me_person_id` names that person. The owner is therefore never\nread from the runner's git config.\n- **Shape snapshot:** it gains the nine new signatures, rebuilt with\n`briefShapeSignature` over the generator's output. The original nine\nentries are byte-identical.\n\n`scripts/` only; nothing under `packages/` changes.\n\n## Related Issue\n\nRelates to #2428 (the same Part 2 client-width work; this PR does not\naddress it).\n\n## Type of Change\n\n- [x] Test improvement\n- [x] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`). Exception: in `bun test\nscripts`, the 9 `scripts/install/install-remote-windows.test.ts` tests\nfail locally because the Nimbus desktop app is installed on this machine\n(`install.ps1` refuses). That is environmental, and this diff doesn't\ntouch install code.\n- [x] New behaviour is covered by tests\n(`scripts/agent-brief-shape.test.ts`, 10/10)\n- [x] No `any` types introduced\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures. All data is synthetic (`acme`,\n`dev@acme.example`), and two runs were grepped for the runner's\nusername, email and paths.\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (n/a)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n\n## Coverage (if you added or changed source files)\n\n- [x] Scripts only; no gateway source changed\n\n## Testing\n\n- `bun run scripts/gen-agent-brief-fixtures.ts`: all 18 agents emit\n`briefReady`.\n- `bun test scripts/agent-brief-shape.test.ts`: 10 pass.\n- Two runs compared: outputs are identical after normalising\n`sessionId`, `generatedAt`, `latencyMs` and wall-clock text.\n\n## Notes for Reviewers\n\nThe `brief` text for `changelog`, `oncall`, `standup` and `negotiate`\ncontains run-time timestamps, the same kind of churn the existing nine\nalready have in `generatedAt` and `sessionId`. The seeds are\ndeliberately relative to now, so each one falls inside its agent's time\nwindow. `negotiate` still runs a local `git config user.email` lookup,\nas `catchup` does; the result is only compared against the synthetic\nperson and never reaches the output.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrGz7bPEqMt7cKiXcCc\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Tests**\n* Expanded coverage for additional assistant workflows, including\non-call guidance, pre-mortems, standups, and negotiation.\n* Added representative scenarios and expected response shapes across\nthese workflows.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T15:18:55+02:00",
+          "tree_id": "402465ecf4fd700c4a59e6c4f13a2bfe927dd65d",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/230b75f52660806a1233386397054ce98641f92b"
+        },
+        "date": 1797254760333,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.9792164500037,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 189.93364049999946,
             "unit": "ms"
           }
         ]
