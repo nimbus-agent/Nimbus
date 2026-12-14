@@ -177,13 +177,18 @@ describe("sonarqube-sync against Bun.serve fake API", () => {
     await syncable.sync(h.ctx, null);
 
     const issueCalls = h.fake.requests.filter((r) => r.path === "/api/issues/search");
-    expect(issueCalls.length).toBeGreaterThan(0);
-    const call = issueCalls[0];
-    if (call === undefined) throw new Error("expected issue call");
-    expect(call.search.get("statuses")).toBe("OPEN,CONFIRMED,REOPENED");
-    expect(call.search.get("types")).toBe("BUG,VULNERABILITY,CODE_SMELL");
-    expect(call.search.get("ps")).toBe("100");
-    expect(call.search.get("p")).toBe("1");
+    // The two issue queries run concurrently, so their arrival order is not fixed: match by filter.
+    const filters = issueCalls
+      .map((c) => `${c.search.get("types")}|${c.search.get("statuses")}`)
+      .sort((a, b) => a.localeCompare(b));
+    expect(filters).toEqual([
+      "BUG,VULNERABILITY,CODE_SMELL|OPEN,CONFIRMED,REOPENED",
+      "VULNERABILITY|RESOLVED,CLOSED",
+    ]);
+    for (const call of issueCalls) {
+      expect(call.search.get("ps")).toBe("100");
+      expect(call.search.get("p")).toBe("1");
+    }
   });
 
   test("noop when sonarqube.token is unset", async () => {
