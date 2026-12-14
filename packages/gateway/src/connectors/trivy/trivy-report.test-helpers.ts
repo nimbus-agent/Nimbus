@@ -5,6 +5,8 @@ export interface FixtureOptions {
   /** Replaces the lodash vulnerability's fixed version (the "fix" a rescan sees). */
   readonly lodashFixed?: boolean;
   readonly extraPkgPath?: string;
+  /** Leaves out the six malformed entries (a report Trivy itself would write). */
+  readonly wellFormed?: boolean;
 }
 
 const PLANT_CODE = {
@@ -53,6 +55,7 @@ export function lodashVuln(pkgPath?: string): Record<string, unknown> {
 export function trivyFixtureReport(opts: FixtureOptions = {}): Record<string, unknown> {
   const npmVulns: unknown[] = opts.lodashFixed === true ? [] : [lodashVuln()];
   if (opts.extraPkgPath !== undefined) npmVulns.push(lodashVuln(opts.extraPkgPath));
+  const bad = (xs: unknown[]): unknown[] => (opts.wellFormed === true ? [] : xs);
   return {
     SchemaVersion: 2,
     Trivy: { Version: "0.77.0" },
@@ -79,9 +82,11 @@ export function trivyFixtureReport(opts: FixtureOptions = {}): Record<string, un
             Description: "PLANT-DESCRIPTION-2",
           },
           // malformed: no package name, a numeric id
-          { VulnerabilityID: "CVE-1", InstalledVersion: "1" },
-          { VulnerabilityID: 5, PkgName: "p", InstalledVersion: "1" },
-          "not an object",
+          ...bad([
+            { VulnerabilityID: "CVE-1", InstalledVersion: "1" },
+            { VulnerabilityID: 5, PkgName: "p", InstalledVersion: "1" },
+            "not an object",
+          ]),
         ],
       },
       { Target: "package-lock.json", Class: "lang-pkgs", Type: "npm", Vulnerabilities: npmVulns },
@@ -141,7 +146,7 @@ export function trivyFixtureReport(opts: FixtureOptions = {}): Record<string, un
             CauseMetadata: { Code: PLANT_CODE },
           },
           { ID: "AWS-0002", Status: "EXCEPTION", Message: "PLANT-EXCEPTION" },
-          { Status: "FAIL", Message: "PLANT-NO-ID" },
+          ...bad([{ Status: "FAIL", Message: "PLANT-NO-ID" }]),
         ],
       },
       {
@@ -161,8 +166,8 @@ export function trivyFixtureReport(opts: FixtureOptions = {}): Record<string, un
         Class: "license-file",
         Licenses: [{ Name: "PLANT-LICENSE", Text: "PLANT-LICENSE-TEXT" }],
       },
-      { Class: "lang-pkgs", Type: "npm", Vulnerabilities: [lodashVuln()] },
-      "PLANT-RESULT-STRING",
+      ...bad([{ Class: "lang-pkgs", Type: "npm", Vulnerabilities: [lodashVuln()] }]),
+      ...bad(["PLANT-RESULT-STRING"]),
     ],
   };
 }

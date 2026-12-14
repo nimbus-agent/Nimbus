@@ -66,7 +66,10 @@ describe("createTrivySyncable", () => {
     expect(r.hasMore).toBe(false);
   });
 
-  test("by default the remote comes from git (a directory git cannot read as a repository: no URN)", async () => {
+  // remoteUrlOf runs git under GIT_CEILING_DIRECTORIES = the repo's parent, so a checkout that happens to
+  // enclose the temp dir cannot answer for this empty .git (repo-remote.test.ts proves it against an
+  // outer repository with an origin).
+  test("by default the remote comes from git (an empty .git: no URN, whatever encloses the temp dir)", async () => {
     const w = workspace();
     try {
       const repo = w.repo("plain");

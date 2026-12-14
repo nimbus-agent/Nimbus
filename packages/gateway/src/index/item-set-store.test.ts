@@ -275,6 +275,36 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
+  test("a row with malformed metadata JSON is never a metadataNotIn candidate (kept, no throw)", () => {
+    withDb((db) => {
+      seed(db, "trivy", "finding", "a1", { repo_path: "/r/a" });
+      seed(db, "trivy", "finding", "b1", { repo_path: "/r/b" });
+      db.run("UPDATE item SET metadata = '{bad' WHERE external_id = 'a1'");
+      const opts = { metadataNotIn: { key: "repo_path", values: ["/r/keep"] } };
+      expect(replaceItemSetRows(db, "trivy", "finding", [], opts)).toBe(1);
+      expect(ids(db, "trivy", "finding")).toEqual(["a1"]);
+    });
+  });
+
+  test("the metadata options never reach another service's rows with the same metadata", () => {
+    withDb((db) => {
+      seed(db, "trivy", "finding", "t1", { repo_path: "/r/a" });
+      seed(db, "snyk", "finding", "s1", { repo_path: "/r/a" });
+      seed(db, "snyk", "finding", "s2", { repo_path: "/r/b" });
+      expect(
+        replaceItemSetRows(db, "trivy", "finding", [], {
+          metadataIn: { key: "repo_path", values: ["/r/a"] },
+        }),
+      ).toBe(1);
+      expect(
+        replaceItemSetRows(db, "trivy", "finding", [], {
+          metadataNotIn: { key: "repo_path", values: [] },
+        }),
+      ).toBe(0);
+      expect(ids(db, "snyk", "finding")).toEqual(["s1", "s2"]);
+    });
+  });
+
   test("an empty metadata key or an oversized value list throws", () => {
     withDb((db) => {
       const huge = Array.from({ length: REPLACE_ITEM_SET_MAX_KEEP + 1 }, (_, i) => String(i));

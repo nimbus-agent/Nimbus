@@ -38,13 +38,16 @@ beforeEach(() => {
   runner = fakeRunner();
   pay = w.repo("pay");
   web = w.repo("web");
-  runner.scripts.set(pay, { ok: true, report: trivyFixtureReport() });
-  runner.scripts.set(web, { ok: true, report: trivyFixtureReport() });
+  runner.scripts.set(pay, { ok: true, report: clean() });
+  runner.scripts.set(web, { ok: true, report: clean() });
 });
 afterEach(() => {
   db.close();
   w.cleanup();
 });
+
+/** A report as Trivy writes it (no malformed entries), so a read report is a whole set. */
+const clean = (o: { lodashFixed?: boolean } = {}) => trivyFixtureReport({ wellFormed: true, ...o });
 
 const REMOTES: Record<string, string> = {};
 
@@ -91,12 +94,15 @@ describe("a full pass", () => {
     expect(r.itemsDeleted).toBe(0);
     expect(r.hasMore).toBe(false);
     expect(r.truncated).toBeUndefined();
-    expect(r.dropped?.malformed).toBe(12);
+    expect(r.dropped?.malformed).toBe(0);
   });
 
   test("a remote URL carrying a token: repo_urn only, and no PLANT- value anywhere in the database", async () => {
     REMOTES[pay] = "https://user:PLANT-TOKEN@github.com/acme/pay.git";
     REMOTES[web] = "git@gitlab.com:grp/sub/web.git";
+    // The full fixture: PLANT- values in every unread field, malformed entries included.
+    runner.scripts.set(pay, { ok: true, report: trivyFixtureReport() });
+    runner.scripts.set(web, { ok: true, report: trivyFixtureReport() });
     try {
       await run();
     } finally {
@@ -136,7 +142,7 @@ describe("the per-repository replace", () => {
   test("a rescan after a fix removes that finding and keeps the rest", async () => {
     await run();
     const before = itemRows(db).length;
-    runner.scripts.set(pay, { ok: true, report: trivyFixtureReport({ lodashFixed: true }) });
+    runner.scripts.set(pay, { ok: true, report: clean({ lodashFixed: true }) });
     const r = await run();
     expect(r.itemsDeleted).toBe(1);
     expect(itemRows(db)).toHaveLength(before - 1);
@@ -176,7 +182,7 @@ describe("the per-repository replace", () => {
 
   test("a report cut by the per-repository finding cap upserts what it holds but deletes nothing there", async () => {
     await run();
-    runner.scripts.set(pay, { ok: true, report: trivyFixtureReport({ lodashFixed: true }) });
+    runner.scripts.set(pay, { ok: true, report: clean({ lodashFixed: true }) });
     const r = await run(syncable({ maxFindingsPerRepo: 1 }));
     expect(r.itemsDeleted).toBe(0);
     expect(r.truncated).toBe("finding cap");
@@ -229,9 +235,9 @@ describe("a repository no longer discovered", () => {
     await run();
     rmSync(join(web, ".git"), { recursive: true, force: true });
     const third = w.repo("zeta");
-    runner.scripts.set(third, { ok: true, report: trivyFixtureReport() });
+    runner.scripts.set(third, { ok: true, report: clean() });
     runner.afterScan = (_repo, stop) => stop();
-    runner.scripts.set(pay, { ok: true, report: trivyFixtureReport({ lodashFixed: true }) });
+    runner.scripts.set(pay, { ok: true, report: clean({ lodashFixed: true }) });
     const r = await run();
     // pay was re-scanned before the stop: its own replace still applies.
     expect(runner.scanned.slice(-1)).toEqual([pay]);
@@ -273,17 +279,24 @@ describe("the database and failures", () => {
     expect(runner.scanned).toEqual([pay, web]);
   });
 
-  test("every repository failing: the pass throws the first reason after writing nothing", async () => {
+  test("every repository failing: the pass throws the first reason and changes nothing", async () => {
+    await run();
+    const before = itemRows(db).map((x) => x.external_id);
+    expect(before).toHaveLength(8);
     runner.scripts.set(pay, { ok: false, reason: "Trivy exited with code 2" });
     runner.scripts.set(web, { ok: true, report: [] });
     await expect(run()).rejects.toThrow("no repository could be scanned");
-    expect(itemRows(db)).toHaveLength(0);
+    expect(itemRows(db).map((x) => x.external_id)).toEqual(before);
   });
 
-  test("no repository at all: an empty, successful pass", async () => {
+  test("no root resolved at all: an empty pass that deletes nothing", async () => {
+    await run();
+    const before = itemRows(db).length;
+    expect(before).toBe(8);
     const r = await run(syncable({ roots: [] }));
     expect(r.itemsUpserted).toBe(0);
-    expect(runner.scanned).toEqual([]);
+    expect(r.itemsDeleted).toBe(0);
+    expect(itemRows(db)).toHaveLength(before);
   });
 });
 

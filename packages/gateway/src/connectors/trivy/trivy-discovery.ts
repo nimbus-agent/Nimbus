@@ -4,12 +4,21 @@
 // following a link, skipping dependency/build directories and the root's own `exclude`, and never
 // descending into a repository (Trivy scans a repository's whole tree, so a nested one would be
 // reported twice). The paths are sorted by code unit BEFORE the caps, so the same tree always yields
-// the same capped set. The facts the pass needs before it may delete a vanished repository's findings
-// (a cap hit, a missing root, an unreadable directory) are counted here.
+// the same capped set. One repository reached under two spellings (a symlinked root, a different case
+// on Windows) is scanned once. The facts the pass needs before it may delete a vanished repository's
+// findings (a config read error, a cap hit, a missing root, a root that resolved to nothing or found
+// no repository, an unreadable directory) are counted here.
 import { type Dirent, existsSync, lstatSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
-import { mergeRoots } from "../../index/registered-roots-store.ts";
+import {
+  loadNimbusFilesystemRootsChecked,
+  type NimbusFilesystemRootToml,
+} from "../../config/filesystem-toml.ts";
+import {
+  canonicalizeRootPath,
+  loadRegisteredRootsChecked,
+  mergeRoots,
+} from "../../index/registered-roots-store.ts";
 import {
   compareCodeUnits,
   parseForgeRepoUrn,
@@ -33,6 +42,23 @@ const ALWAYS_SKIPPED: ReadonlySet<string> = new Set([
 export interface TrivyRootInputs {
   readonly toml: readonly NimbusFilesystemRootToml[];
   readonly registered: readonly NimbusFilesystemRootToml[];
+  /**
+   * Set when either root source could not be read (an unreadable config layer, a corrupt
+   * `registered-roots.json`): its roots then read as none, which must not look like an emptied list.
+   */
+  readonly readError?: string;
+}
+
+/** The roots as the pass reads them: both sources, with a read error kept apart from "none". */
+export function loadTrivyRootInputs(configDir: string): TrivyRootInputs {
+  const toml = loadNimbusFilesystemRootsChecked(configDir);
+  const registered = loadRegisteredRootsChecked(configDir);
+  const readError = toml.error ?? registered.error;
+  return {
+    toml: toml.roots,
+    registered: registered.roots,
+    ...(readError === undefined ? {} : { readError }),
+  };
 }
 
 export interface TrivyDiscovery {
@@ -44,6 +70,10 @@ export interface TrivyDiscovery {
   readonly missingRoots: number;
   /** Directories the walk could not list. */
   readonly readErrors: number;
+  /** Roots `mergeRoots` resolved (existing folders, deduplicated). */
+  readonly resolvedRoots: number;
+  /** Resolved roots in which no repository was found (an empty mount point, say). */
+  readonly emptyRoots: readonly string[];
 }
 
 export interface TrivyDiscoveryOptions {
@@ -134,25 +164,49 @@ export function discoverTrivyRepos(
 ): TrivyDiscovery {
   const readDir = options.readDir ?? ((dir: string) => readdirSync(dir, { withFileTypes: true }));
   const maxWalkedDirs = options.maxWalkedDirs ?? TRIVY_MAX_WALKED_DIRS;
-  const all = new Set<string>();
+  const all: string[] = [];
+  const emptyRoots: string[] = [];
   let readErrors = 0;
   let truncated: string | undefined;
-  for (const root of mergeRoots(inputs.toml, inputs.registered)) {
+  const roots = mergeRoots(inputs.toml, inputs.registered);
+  for (const root of roots) {
     const walk = walkRoot(root, readDir, maxWalkedDirs);
     readErrors += walk.readErrors;
     if (walk.walkCapHit) truncated ??= WALK_CAP;
+    if (walk.found.length === 0) emptyRoots.push(root.path);
     const perRoot = sortAndCap(walk.found, TRIVY_MAX_REPOS_PER_ROOT);
     if (perRoot.cut) truncated ??= REPO_CAP;
-    for (const repo of perRoot.kept) all.add(repo);
+    all.push(...perRoot.kept);
   }
-  const overall = sortAndCap(all, TRIVY_MAX_REPOS);
+  const overall = sortAndCap(uniqueRepos(all), TRIVY_MAX_REPOS);
   if (overall.cut) truncated ??= REPO_CAP;
   return {
     repos: overall.kept,
     truncated,
     missingRoots: countMissing(inputs),
     readErrors,
+    resolvedRoots: roots.length,
+    emptyRoots,
   };
+}
+
+/** The identity of a repository directory: its real path, case-folded on Windows. */
+function repoIdentity(path: string): string {
+  const real = canonicalizeRootPath(path) ?? path;
+  return process.platform === "win32" ? real.toLowerCase() : real;
+}
+
+/** One spelling per repository: the first in code-unit order. */
+function uniqueRepos(paths: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const p of [...paths].sort(compareCodeUnits)) {
+    const id = repoIdentity(p);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(p);
+  }
+  return out;
 }
 
 /**

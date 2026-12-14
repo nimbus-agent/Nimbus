@@ -9,6 +9,7 @@ import {
   canonicalizeRootPath,
   gitAwareRootPaths,
   loadRegisteredRoots,
+  loadRegisteredRootsChecked,
   mergeRoots,
 } from "./registered-roots-store.ts";
 
@@ -72,6 +73,33 @@ describe("loadRegisteredRoots — malformed file handling", () => {
     const cfg = mkdtempSync(join(tmpdir(), "rr-"));
     writeFileSync(join(cfg, "registered-roots.json"), JSON.stringify([1, "/ok", null]), "utf8");
     expect(loadRegisteredRoots(cfg).map((r) => r.path)).toEqual(["/ok"]);
+  });
+});
+
+describe("loadRegisteredRootsChecked — absent is not corrupt", () => {
+  const withFile = (text: string | undefined) => {
+    const cfg = mkdtempSync(join(tmpdir(), "rr-"));
+    if (text !== undefined) writeFileSync(join(cfg, "registered-roots.json"), text, "utf8");
+    return loadRegisteredRootsChecked(cfg);
+  };
+
+  test("no file: no roots, no error", () => {
+    expect(withFile(undefined)).toEqual({ roots: [] });
+  });
+
+  test("a valid file: its roots, no error", () => {
+    const r = withFile(JSON.stringify(["/a"]));
+    expect(r.error).toBeUndefined();
+    expect(r.roots.map((x) => x.path)).toEqual(["/a"]);
+    expect(r.roots[0]?.exclude).toContain("node_modules");
+  });
+
+  test("truncated JSON, a non-array and a non-string entry each report an error and no roots", () => {
+    for (const text of ['["/a", "/b', '{"a":1}', '["/a", 2]', ""]) {
+      const r = withFile(text);
+      expect(r.roots).toEqual([]);
+      expect(r.error).toContain("registered-roots.json");
+    }
   });
 });
 

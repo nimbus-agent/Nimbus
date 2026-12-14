@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import { extensionProcessEnv } from "../extensions/spawn-env.ts";
 import { stripAffixChars } from "../util/strip-affixes.ts";
 
@@ -19,10 +20,11 @@ async function runGit(
   root: string,
   args: readonly string[],
   spawn: RemoteSpawn,
+  extraEnv: Record<string, string> = {},
 ): Promise<{ code: number; out: string }> {
   try {
     const proc = spawn(["git", "-C", root, ...args], {
-      env: extensionProcessEnv({}),
+      env: extensionProcessEnv(extraEnv),
       stdout: "pipe",
       stderr: "pipe",
       // See `connectors/blame-index-sync.ts`: the detached Gateway has no console, so an
@@ -94,16 +96,12 @@ export function selectRemoteName(names: readonly string[]): string | null {
   return names.length === 1 ? (names[0] ?? null) : null;
 }
 
-/**
- * The URL of the remote {@link selectRemoteName} chooses, trimmed, or null (no remote, an ambiguous
- * set, a git failure, an empty URL). The URL can carry a credential (`https://user:token@host/…`):
- * a caller derives what it needs from it and drops it, never logging or storing it.
- */
-export async function remoteUrlOf(
+async function chosenRemoteUrl(
   root: string,
-  spawn: RemoteSpawn = Bun.spawn,
+  spawn: RemoteSpawn,
+  extraEnv: Record<string, string>,
 ): Promise<string | null> {
-  const listed = await runGit(root, ["remote"], spawn);
+  const listed = await runGit(root, ["remote"], spawn, extraEnv);
   if (listed.code !== 0) return null;
   const names = listed.out
     .split(/\r?\n/)
@@ -111,10 +109,22 @@ export async function remoteUrlOf(
     .filter((s) => s !== "");
   const chosen = selectRemoteName(names);
   if (chosen === null) return null;
-  const url = await runGit(root, ["remote", "get-url", chosen], spawn);
+  const url = await runGit(root, ["remote", "get-url", chosen], spawn, extraEnv);
   if (url.code !== 0) return null;
   const trimmed = url.out.trim();
   return trimmed === "" ? null : trimmed;
+}
+
+/**
+ * The URL of the remote {@link selectRemoteName} chooses for the repository AT `root`, trimmed, or
+ * null (no remote, an ambiguous set, a git failure, an empty URL, or `root` not itself a repository).
+ * git runs with `GIT_CEILING_DIRECTORIES` set to `root`'s parent, so a broken or empty `root/.git`
+ * never makes git answer for an enclosing checkout (a `.git` file, as a worktree has, still resolves).
+ * The URL can carry a credential (`https://user:token@host/…`): a caller derives what it needs from
+ * it and drops it, never logging or storing it.
+ */
+export function remoteUrlOf(root: string, spawn: RemoteSpawn = Bun.spawn): Promise<string | null> {
+  return chosenRemoteUrl(root, spawn, { GIT_CEILING_DIRECTORIES: dirname(root) });
 }
 
 export async function resolveRepoRemote(
@@ -122,6 +132,6 @@ export async function resolveRepoRemote(
   spawn: RemoteSpawn = Bun.spawn,
   extraHosts?: ReadonlyMap<string, string>,
 ): Promise<RemoteRef | null> {
-  const url = await remoteUrlOf(root, spawn);
+  const url = await chosenRemoteUrl(root, spawn, {});
   return url === null ? null : parseRemoteUrl(url, extraHosts);
 }

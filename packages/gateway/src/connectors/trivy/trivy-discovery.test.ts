@@ -1,9 +1,18 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Dirent } from "node:fs";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { NimbusFilesystemRootToml } from "../../config/filesystem-toml.ts";
+import { compareCodeUnits } from "../../security/findings/normalize.ts";
 import {
   discoverTrivyRepos,
   TRIVY_MAX_REPOS,
@@ -121,6 +130,38 @@ describe("discoverTrivyRepos", () => {
       inputs([root(join(base, "ws"))], [root(join(base, "ws")), root(b), root(a)]),
     );
     expect(d.repos).toEqual([b, a].sort());
+  });
+
+  test("one repository reached through a linked root and its real path is scanned once", () => {
+    const a = repo("ws/a");
+    symlinkSync(join(base, "ws"), join(base, "ws-link"), "junction");
+    const d = discoverTrivyRepos(
+      inputs([root(join(base, "ws-link"))], [root(join(base, "ws")), root(a)]),
+    );
+    expect(d.repos).toHaveLength(1);
+    expect(d.resolvedRoots).toBe(3);
+  });
+
+  test("on Windows a case-different spelling of the same repository is scanned once", () => {
+    const a = repo("ws/a");
+    const upper = join(base, "WS", "A");
+    // Self-validating: where the file system does not fold case, the upper spelling does not exist and
+    // mergeRoots drops it; where it does, both spellings reach one folder and one is kept.
+    const folds = existsSync(upper);
+    const d = discoverTrivyRepos(inputs([root(join(base, "ws"))], [root(upper)]));
+    expect(d.repos).toEqual(folds ? [[upper, a].sort(compareCodeUnits)[0] as string] : [a]);
+    expect(d.resolvedRoots).toBe(folds ? 2 : 1);
+  });
+
+  test("resolved roots and roots that yielded no repository are reported", () => {
+    const a = repo("ws/a");
+    mkdirSync(join(base, "empty-mount"));
+    const d = discoverTrivyRepos(
+      inputs([root(join(base, "ws")), root(join(base, "empty-mount")), root(join(base, "gone"))]),
+    );
+    expect(d.repos).toEqual([a]);
+    expect(d.resolvedRoots).toBe(2);
+    expect(d.emptyRoots).toEqual([join(base, "empty-mount")]);
   });
 
   test("a missing configured or registered root is counted (mergeRoots alone would drop it silently)", () => {

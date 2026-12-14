@@ -5,7 +5,7 @@
 import type { Database } from "bun:sqlite";
 import { loadNimbusTrivyFromConfigDir, type NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import { createTrivyRunner, type TrivyRunner } from "../../connectors/lazy-mesh/trivy-runner.ts";
-import type { TrivyRootInputs } from "../../connectors/trivy/trivy-discovery.ts";
+import { loadTrivyRootInputs } from "../../connectors/trivy/trivy-discovery.ts";
 import { trivyCachePath } from "../../connectors/trivy/trivy-preflight.ts";
 import {
   createTrivySyncable,
@@ -27,11 +27,9 @@ export function registerTrivySyncable(args: {
   readonly paths: Pick<PlatformPaths, "configDir" | "sandboxDir" | "demo">;
   readonly sandboxRunner: SandboxRunner | undefined;
   readonly db: Database;
-  /** The boot-time `mergeRoots` inputs, as filesystem v2 gets them (a root change needs a restart). */
-  readonly roots: TrivyRootInputs;
   readonly now?: () => number;
 }): TrivyRunner | undefined {
-  const { syncScheduler, localIndex, paths, sandboxRunner, roots } = args;
+  const { syncScheduler, localIndex, paths, sandboxRunner } = args;
   if (paths.demo === true || sandboxRunner === undefined) return undefined;
   const config = (): NimbusTrivyToml => loadNimbusTrivyFromConfigDir(paths.configDir);
   if (!config().enabled) return undefined;
@@ -47,7 +45,9 @@ export function registerTrivySyncable(args: {
       cacheDir: trivyCachePath(paths),
       sandbox: sandboxRunner,
       runner,
-      roots: () => roots,
+      // Read per pass, with a read error kept apart from "no roots" (an unreadable config never
+      // reads as an emptied root list, which would delete every finding).
+      roots: () => loadTrivyRootInputs(paths.configDir),
     }),
   );
   return runner;

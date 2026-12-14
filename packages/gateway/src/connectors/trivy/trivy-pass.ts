@@ -2,11 +2,15 @@
 // then hold the runner for the whole pass (database update, then one scan per repository through
 // the SESSION; the runner's own methods would refuse inside `exclusive`), then write in one batch:
 //  - a repository whose report was read and mapped has its findings upserted and every other
-//    finding of that repository deleted (unless its report hit the finding cap);
+//    finding of that repository deleted, unless its report hit the finding cap or had malformed
+//    entries (then it is not the repository's whole set: upserts only);
 //  - a repository whose scan failed, timed out, was over a cap or was unparseable keeps its items;
 //  - findings of repositories not discovered this pass are deleted only when the pass completed (not
-//    stopped), discovery was not truncated, every configured and registered root exists, and the walk
-//    met no read error. Otherwise an unmounted disk or a crash would erase what it never re-scanned.
+//    stopped), both root sources were read without error, at least one root resolved, discovery was
+//    not truncated, every configured and registered root exists, and the walk met no read error.
+//    Findings under a root that yielded no repository at all (an empty mount point) are spared too.
+//    Otherwise an unreadable config, an unmounted disk or a crash would erase what it never re-scanned.
+import { isAbsolute, relative, sep } from "node:path";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import type { TrivyDbUpdateResult, TrivyRunner, TrivySession } from "../lazy-mesh/trivy-runner.ts";
 import {
@@ -81,8 +85,16 @@ async function scanAll(
 }
 
 /** Why findings of undiscovered repositories must stay this pass, or null when they may go. */
-function orphanRefusal(discovery: TrivyDiscovery, stopped: boolean): string | null {
+function orphanRefusal(
+  inputs: TrivyRootInputs,
+  discovery: TrivyDiscovery,
+  stopped: boolean,
+): string | null {
   if (stopped) return "the pass was stopped";
+  if (inputs.readError !== undefined) return "the filesystem roots could not be read";
+  if (discovery.resolvedRoots === 0) return "no filesystem root resolved";
+  // A repository cut short by the finding cap is still in `discovery.repos`, so the orphan sweep
+  // spares it: the cap gates only that repository's own replace, never this sweep.
   if (discovery.truncated !== undefined) return `discovery was truncated (${discovery.truncated})`;
   if (discovery.missingRoots > 0) return "a configured or registered root is missing";
   if (discovery.readErrors > 0) return "a directory under a root could not be read";
@@ -111,12 +123,15 @@ interface WriteTotals {
   deleted: number;
 }
 
-/** One repository's upserts, then its replace (skipped when its report was cut by the cap). */
+/**
+ * One repository's upserts, then its replace. The replace is skipped when the report was cut by
+ * the cap or had malformed entries: either way it is not the repository's whole finding set.
+ */
 function writeRepo(ctx: SyncContext, scan: RepoScan, now: number, totals: WriteTotals): void {
   if (!scan.result.ok) return;
   for (const f of scan.result.findings) upsertFinding(ctx, f, now);
   totals.upserted += scan.result.findings.length;
-  if (scan.result.capped) return;
+  if (scan.result.capped || scan.result.skipped > 0) return;
   totals.deleted += ctx.replaceItemSet(
     TRIVY_ITEM_TYPE,
     scan.result.findings.map((f) => f.externalId),
@@ -135,12 +150,31 @@ function writeAll(
     const totals: WriteTotals = { upserted: 0, deleted: 0 };
     for (const scan of scans) writeRepo(ctx, scan, now, totals);
     if (refusal === null) {
+      const spared = [...discovery.repos, ...indexedUnderEmptyRoots(ctx, discovery.emptyRoots)];
       totals.deleted += ctx.replaceItemSet(TRIVY_ITEM_TYPE, [], {
-        metadataNotIn: { key: REPO_PATH_KEY, values: [...discovery.repos] },
+        metadataNotIn: { key: REPO_PATH_KEY, values: spared },
       });
     }
     return totals;
   });
+}
+
+/** Whether `path` is `root` or below it (`relative` compares case-insensitively on Windows). */
+function isUnder(path: string, root: string): boolean {
+  const rel = relative(root, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+/**
+ * The indexed repository paths under a root that yielded no repository this pass. Such a root is
+ * suspect (an unmounted disk leaves its mount point behind), so its findings stay until it yields a
+ * repository again or the owner removes the connector.
+ */
+function indexedUnderEmptyRoots(ctx: SyncContext, emptyRoots: readonly string[]): string[] {
+  if (emptyRoots.length === 0) return [];
+  return ctx
+    .listIndexedMetadataValues(TRIVY_PASS_SERVICE_ID, REPO_PATH_KEY)
+    .filter((p) => emptyRoots.some((root) => isUnder(p, root)));
 }
 
 function failuresOf(scans: readonly RepoScan[]): string[] {
@@ -185,14 +219,15 @@ function skippedOf(scans: readonly RepoScan[]): number {
 
 export async function runTrivyPass(ctx: SyncContext, deps: TrivyPassDeps): Promise<SyncResult> {
   const t0 = performance.now();
-  const discovery = discoverTrivyRepos(deps.roots(), deps.discovery ?? {});
+  const inputs = deps.roots();
+  const discovery = discoverTrivyRepos(inputs, deps.discovery ?? {});
   const repos = await attachUrns(discovery.repos, deps.remoteUrl);
   const outcome = await deps.runner.exclusive((s) => scanAll(s, repos, deps));
   if (!outcome.database.databaseReady) {
     throw new Error(outcome.database.reason ?? "Trivy's database is not ready");
   }
   const stopped = deps.runner.isStopping();
-  const refusal = orphanRefusal(discovery, stopped);
+  const refusal = orphanRefusal(inputs, discovery, stopped);
   const totals = writeAll(ctx, discovery, outcome.scans, refusal, (deps.now ?? Date.now)());
   const failures = failuresOf(outcome.scans);
   report(ctx, outcome, refusal, failures);

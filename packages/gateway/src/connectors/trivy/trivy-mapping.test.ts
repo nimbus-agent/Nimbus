@@ -161,7 +161,7 @@ describe("mapTrivyReport: what is not a report", () => {
     });
   });
 
-  test("not an object, a wrong or absent schema version, or a non-array Results is refused", () => {
+  test("not an object, a wrong or absent schema version, or a non-array (or null) Results is refused", () => {
     for (const bad of [
       null,
       "x",
@@ -169,6 +169,7 @@ describe("mapTrivyReport: what is not a report", () => {
       {},
       { SchemaVersion: 3, Results: [] },
       { SchemaVersion: 2, Results: {} },
+      { SchemaVersion: 2, Results: null },
     ]) {
       const r = mapTrivyReport(bad, REPO);
       expect(r.ok).toBe(false);

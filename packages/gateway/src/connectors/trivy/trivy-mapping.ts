@@ -188,8 +188,10 @@ function mapResult(repo: TrivyRepoRef, r: unknown, out: Collector): void {
 
 /**
  * Maps a report to findings. Refused (`ok: false`, the caller deletes nothing for the repository)
- * when it is not a schema-2 report object or `Results` is present but not an array; a report with no
- * `Results` is a clean repository.
+ * when it is not a schema-2 report object or `Results` is present but not an array (`null`
+ * included: Trivy omits an empty `Results`, it never writes `null`); a report with no `Results` is a
+ * clean repository. `skipped > 0` tells the caller some entries were malformed, so the report is not
+ * the repository's whole finding set.
  */
 export function mapTrivyReport(
   report: unknown,
@@ -200,7 +202,7 @@ export function mapTrivyReport(
     return { ok: false, reason: "the report is not a Trivy schema 2 JSON report" };
   }
   const results = field(report, "Results");
-  if (results !== undefined && results !== null && !Array.isArray(results)) {
+  if (results !== undefined && !Array.isArray(results)) {
     return { ok: false, reason: "the report's Results is not a list" };
   }
   const out = new Collector(maxFindings);
