@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797274496784,
+  "lastUpdate": 1797286265275,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "7c6e86dc7fdfac83314f089a8f788306cef64c21",
-          "message": "chore: release main (#1800)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.7.0</summary>\n\n##\n[10.7.0](https://github.com/nimbus-agent/Nimbus/compare/v10.6.0...v10.7.0)\n(2026-10-27)\n\n\n### Features\n\n* **trust:** a registry vouches for a version's build provenance\n([#1801](https://github.com/nimbus-agent/Nimbus/issues/1801))\n([1313e3d](https://github.com/nimbus-agent/Nimbus/commit/1313e3def340cdcac65b6b9fa8cdd0e525bb9edd))\n* **trust:** nimbus trust maintain builds and signs the Nimbus trust\nfeed ([#1799](https://github.com/nimbus-agent/Nimbus/issues/1799))\n([001b8eb](https://github.com/nimbus-agent/Nimbus/commit/001b8eb9c09696605f9060f878a481ca94737009))\n* **trust:** registry maintainers revoke keys and take extensions down;\nnimbus extension report\n([#1796](https://github.com/nimbus-agent/Nimbus/issues/1796))\n([9c67412](https://github.com/nimbus-agent/Nimbus/commit/9c6741245dffb6882e99f20d11cbae3b64de1e0d))\n* **trust:** show a verified-publisher badge everywhere an extension's\npublisher appears (R6)\n([#1794](https://github.com/nimbus-agent/Nimbus/issues/1794))\n([c3360b6](https://github.com/nimbus-agent/Nimbus/commit/c3360b67538f9a18b882d28dbfd234ae8008952c))\n\n\n### Bug Fixes\n\n* **deps:** qs 6.16.1 (GHSA-6pq8-jhm2-2vcw)\n([#1802](https://github.com/nimbus-agent/Nimbus/issues/1802))\n([ae231c7](https://github.com/nimbus-agent/Nimbus/commit/ae231c70b2e3938ace3b944de69ffab948800f3a))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-27T21:08:20+02:00",
-          "tree_id": "6b36c4f035dd0b97e7b996f08db032a8608dfbdc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/7c6e86dc7fdfac83314f089a8f788306cef64c21"
-        },
-        "date": 1793128604003,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 219.55761735000524,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 228.0528264499986,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 209.69558254999828,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7929e7681e44cb397f2463a6695b5d4b3c32b53e",
+          "message": "feat(security): GitGuardian secret incidents, indexed without the secret (connectors 0.24.0) (#2431)\n\nPhase 12 Wave 1, slice 4: GitGuardian secret incidents, indexed by the\ngateway without the secret.\n\n## What it does\n\n- **Connector:** `@nimbus-dev/connectors` moves to `^0.24.0`, which adds\nthe read-only GitGuardian MCP server. The package now exports 101\nconnectors, 100 of them bundled.\n- **Credentials:** `gitguardian.api_key` (scope `incidents:read`) and an\noptional `gitguardian.api_url` for the EU or a self-hosted base. The\nbase must be HTTPS, or HTTP to loopback, with no userinfo, query or\nfragment.\n- **Sync** (`connectors/gitguardian-sync.ts`, `gitguardian-api.ts`):\nwalks `/incidents/secrets` across every status, so a resolve or ignore\nupstream reaches the index.\n  - Up to 10 pages per cycle; the walk resumes next cycle.\n- The `Link` header's cursor is kept as a value: only same-host links\nare accepted, and nothing in the header picks a URL.\n- Each incident's first occurrence (repo, path, commit) is looked up\nwithin 50 calls per cycle. Stored values are reused while\n`occurrences_count` is unchanged, so a repo found once is never lost.\n- Every request is rate-limited and sent with same-origin redirects\nonly.\n  - Error bodies, raw headers, the key and the base are never logged.\n- **Items:** type `secret_incident`, built from named fields only.\nSecret hashes, `matches`, `share_url`, `secret_id` and every unlisted\nfield never enter the index.\n- **Findings:** `secret` findings\n(`PROJECTORS[\"gitguardian:secret_incident\"]`) feed `nimbus security`. A\nsecret GitGuardian marks valid and not revoked counts as an exploit\nsignal.\n- **MCP spawn:** gets the same base. An invalid base fails closed, so no\nserver is registered and a self-hosted key is never sent to the SaaS\nhost.\n- **Acceptance criterion 3:**\n`test/integration/security/gitguardian-secret-drop.test.ts` plants a\nvalue in every documented GitGuardian field.\n- It first proves the incident was indexed, projected, attributed,\nsynthesized and searchable.\n- It then finds no planted value in any item column, the FTS, any table,\nthe logs, the synthesis input, or the search tool's wrapped output.\n  - The MCP-side drop is tested in nimbus-mcp-servers #147.\n\n## Decisions made during the slice (recorded in the plan's ledger)\n\n- **The item type is `secret_incident`, not `incident`.** PagerDuty\nreaders select by type alone: the on-call \"newest incident\" query and\nthe incident graph.\n- **A rejected resume cursor restarts the walk from the top.** This\napplies when a resumed walk's first request gets 400, 404 or 410. Other\nerrors keep the cursor.\n- **A 401 or 403 on an occurrence lookup stops further lookups for that\ncycle, but the walk continues.** A 429 still ends the walk.\n- **An invalid `gitguardian.api_url` warns on every sync cycle.**\n- **Stated bounds:**\n- more than 50 new or changed incidents per cycle are attributed over\nseveral cycles;\n  - a resumed walk delays new incidents until it wraps;\n- an incident deleted upstream stays indexed until the connector is\nremoved.\n\n## Structure\n\n- Semgrep, Wiz and GitGuardian sync registrations move to\n`platform/assemble-sync-registrations-security.ts`, and their\nfirst-party manifests to `lazy-mesh/security-manifests.ts`. Both moves\nkeep baselined files from growing.\n- The four copies of the manifest builder are now one,\n`lazy-mesh/manifest-builder.ts`.\n\n## Verification\n\n- `bun run preflight:fast` passes.\n- `typecheck` and `typecheck:tests` pass.\n- The audits pass: `audit:file-size`, `audit:doc-refs`,\n`audit:status-drift`, `audit:lane-census` (no new exemptions) and\n`audit:connector-hosts`.\n- Suites that pass:\n\n  | Suite | Pass |\n  |---|---|\n  | GitGuardian and AC3 | 160 |\n  | `src/connectors` | 11,314 |\n  | `src/sync`, `src/security` and `src/platform` | 3,208 |\n  | `src/ipc` | 5,378 |\n  | `test/unit` | 2,311 |\n\n- Each task was reviewed, and the whole branch had a final review. All\nfindings, minors included, are fixed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a read-only GitGuardian connector that syncs secret-incident\nmetadata and projects incidents into security findings.\n* Added GitGuardian setup guidance, including API key configuration,\nsupported API regions, and synchronization behavior.\n* Added GitGuardian to the connector catalog and gateway’s available\nsecurity connectors.\n* **Documentation**\n  * Updated connector counts and security connector listings.\n* Documented GitGuardian’s indexed fields, data exclusions, and\nsynchronization limits.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T22:00:36Z",
+          "tree_id": "504b220b21eee39f04100578029ccdae566e1c93",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7929e7681e44cb397f2463a6695b5d4b3c32b53e"
+        },
+        "date": 1797286258580,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 280.15692335000637,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 282.41066735000425,
             "unit": "ms"
           }
         ]
