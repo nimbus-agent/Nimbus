@@ -13,7 +13,12 @@
 // A pass that `connector remove trivy` aborted writes nothing at all (the removal deletes the items).
 import { isAbsolute, relative, sep } from "node:path";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
-import type { TrivyDbUpdateResult, TrivyRunner, TrivySession } from "../lazy-mesh/trivy-runner.ts";
+import {
+  TRIVY_PASS_ABORTED,
+  type TrivyDbUpdateResult,
+  type TrivyRunner,
+  type TrivySession,
+} from "../lazy-mesh/trivy-runner.ts";
 import {
   discoverTrivyRepos,
   type TrivyDiscovery,
@@ -43,6 +48,12 @@ export interface TrivyPassDeps {
   readonly discovery?: TrivyDiscoveryOptions;
   readonly maxFindingsPerRepo?: number;
   readonly now?: () => number;
+  /**
+   * Whether `connector remove trivy` ran since the syncable was registered (set by the syncable,
+   * never cleared). Asked at the lock entry and before the write, so a pass that waited on the rate
+   * limiter or the remote lookup while the removal ran neither scans nor writes.
+   */
+  readonly removed?: () => boolean;
 }
 
 interface RepoScan {
@@ -66,15 +77,24 @@ async function attachUrns(
   return out;
 }
 
+const ABORTED_DATABASE: TrivyDbUpdateResult = {
+  outcome: "failed",
+  databaseReady: false,
+  reason: TRIVY_PASS_ABORTED,
+};
+
 /** Runs inside `exclusive`: the database update, then each repository until the runner stops. */
 async function scanAll(
   s: TrivySession,
   repos: readonly TrivyRepoRef[],
   deps: TrivyPassDeps,
 ): Promise<ScanOutcome> {
-  const database = await s.updateDatabase();
   const scans: RepoScan[] = [];
-  const aborted = (): boolean => s.isAborted();
+  const aborted = (): boolean => s.isAborted() || deps.removed?.() === true;
+  // A pass that entered the lock after a removal (it waited on the limiter or the remote lookup
+  // under an older registration) downloads and scans nothing.
+  if (aborted()) return { database: ABORTED_DATABASE, scans, aborted };
+  const database = await s.updateDatabase();
   if (!database.databaseReady) return { database, scans, aborted };
   const max = deps.maxFindingsPerRepo ?? TRIVY_MAX_FINDINGS_PER_REPO;
   for (const repo of repos) {
@@ -222,7 +242,7 @@ function skippedOf(scans: readonly RepoScan[]): number {
 }
 
 /** A pass that wrote nothing because the connector is being removed (the scheduler discards it). */
-function abortedResult(t0: number): SyncResult {
+export function trivyAbortedResult(t0: number): SyncResult {
   return {
     cursor: null,
     itemsUpserted: 0,
@@ -238,14 +258,15 @@ export async function runTrivyPass(ctx: SyncContext, deps: TrivyPassDeps): Promi
   const discovery = discoverTrivyRepos(inputs, deps.discovery ?? {});
   const repos = await attachUrns(discovery.repos, deps.remoteUrl);
   const outcome = await deps.runner.exclusive((s) => scanAll(s, repos, deps));
+  // `connector remove trivy` aborted this pass (or ran while it waited) and deletes the connector's
+  // items: writing now would bring them back. Asked synchronously before the write, so no removal
+  // can interleave; first, so an aborted download is not reported as a database failure either.
+  if (outcome.aborted()) return trivyAbortedResult(t0);
   if (!outcome.database.databaseReady) {
     throw new Error(outcome.database.reason ?? "Trivy's database is not ready");
   }
   const stopped = deps.runner.isStopping();
   const refusal = orphanRefusal(inputs, discovery, stopped);
-  // `connector remove trivy` aborted this pass and deletes the connector's items: writing now
-  // would bring them back. Asked synchronously before the write, so no removal can interleave.
-  if (outcome.aborted()) return abortedResult(t0);
   const totals = writeAll(ctx, discovery, outcome.scans, refusal, (deps.now ?? Date.now)());
   const failures = failuresOf(outcome.scans);
   report(ctx, outcome, refusal, failures);
