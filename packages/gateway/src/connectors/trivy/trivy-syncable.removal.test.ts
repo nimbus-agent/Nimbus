@@ -60,14 +60,12 @@ function gatedContext(): { ctx: SyncContext; waiting: Promise<void>; release: ()
   const gate = new Promise<void>((res) => {
     release = res;
   });
-  const rateLimiter = {
-    ...base.rateLimiter,
-    acquire: (): Promise<void> => {
-      entered();
-      return gate;
-    },
+  // This context's own limiter instance: its `acquire` waits on the gate.
+  base.rateLimiter.acquire = (): Promise<void> => {
+    entered();
+    return gate;
   };
-  return { ctx: { ...base, rateLimiter }, waiting, release };
+  return { ctx: base, waiting, release };
 }
 
 describe("removal aborts the whole Trivy sync invocation", () => {
