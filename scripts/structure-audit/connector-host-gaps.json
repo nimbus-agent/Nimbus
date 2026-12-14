@@ -385,7 +385,7 @@
       }
     },
     "gitguardian": {
-      "reaches": "GITGUARDIAN_API_URL, default api.gitguardian.com; the EU region api.eu1.gitguardian.com is in the static list.",
+      "reaches": "GITGUARDIAN_API_URL (the server reads it from its env; the spawn sets it from the vault key gitguardian.api_url), default api.gitguardian.com; the EU region api.eu1.gitguardian.com is in the static list.",
       "decision": "phase3AddGitguardianMcp adds a safe stored URL's host, labelled the owner's, and registers no server at all for an unsafe one, so the key never falls back to the SaaS host.",
       "covers": {
         "env": ["GITGUARDIAN_API_URL"],

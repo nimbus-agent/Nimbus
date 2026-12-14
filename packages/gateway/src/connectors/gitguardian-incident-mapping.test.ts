@@ -106,7 +106,7 @@ describe("mapGitguardianIncidentToItem", () => {
     const row = map(incident());
     expect(row).not.toBeNull();
     expect(row?.service).toBe("gitguardian");
-    expect(row?.type).toBe("incident");
+    expect(row?.type).toBe("secret_incident");
     expect(row?.externalId).toBe("4242");
     expect(row?.title).toBe("Generic High Entropy Secret in acme/pay");
     expect(row?.bodyPreview).toBe(row?.title);

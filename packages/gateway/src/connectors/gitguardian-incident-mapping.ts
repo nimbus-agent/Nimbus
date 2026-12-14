@@ -13,7 +13,7 @@ const MAX_DEFAULT = 256;
 const MAX_NAME = 200;
 const MAX_LONG = 1024;
 
-export type GitguardianIncidentRow = MappedRow<"gitguardian", "incident">;
+export type GitguardianIncidentRow = MappedRow<"gitguardian", "secret_incident">;
 
 /** The seven occurrence fields kept per incident (G2/G4), each `string | null`. */
 export interface GitguardianOccurrenceFields {
@@ -174,7 +174,7 @@ export function mapGitguardianIncidentToItem(
 
   return {
     service: "gitguardian",
-    type: "incident",
+    type: "secret_incident",
     externalId: String(id),
     title,
     bodyPreview: title,

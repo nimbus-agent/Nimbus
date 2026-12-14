@@ -11,7 +11,6 @@
 
 import type { LaneExemption } from "./exemption-types.ts";
 import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
-import { INCIDENT_LANE_EXEMPTIONS } from "./exemptions-incident.ts";
 
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
@@ -87,7 +86,6 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── agents/ ──────────────────────────────────────────────────────────────────────────────
   ...AGENTS_LANE_EXEMPTIONS,
-  ...INCIDENT_LANE_EXEMPTIONS,
   // ── connectors/ ──────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/connectors/great-expectations-sync.ts",

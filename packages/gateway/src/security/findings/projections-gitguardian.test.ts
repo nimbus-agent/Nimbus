@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import type { FindingSeverity, FindingStatus } from "./normalize.ts";
 import { PROJECTED_ITEM_TYPES, projectSecurityFinding } from "./projections.ts";
 
 function project(metadata: Record<string, unknown>) {
   return projectSecurityFinding({
     service: "gitguardian",
-    type: "incident",
+    type: "secret_incident",
     externalId: "4242",
     metadata,
   });
@@ -24,8 +25,11 @@ const FULL = {
 };
 
 describe("projectGitguardian", () => {
-  test("is registered for gitguardian:incident", () => {
-    expect(PROJECTED_ITEM_TYPES).toContainEqual({ service: "gitguardian", type: "incident" });
+  test("is registered for gitguardian:secret_incident", () => {
+    expect(PROJECTED_ITEM_TYPES).toContainEqual({
+      service: "gitguardian",
+      type: "secret_incident",
+    });
   });
 
   test("projects a full incident", () => {
@@ -51,16 +55,17 @@ describe("projectGitguardian", () => {
     });
   });
 
-  test.each([
+  const SEVERITY_CASES: readonly (readonly [string, FindingSeverity])[] = [
     ["critical", "critical"],
     ["high", "high"],
     ["medium", "medium"],
     ["low", "low"],
     ["info", "info"],
     ["unknown", "info"],
-  ])("severity %s -> %s", (raw, expected) => {
+  ];
+  test.each(SEVERITY_CASES)("severity %s -> %s", (raw, expected) => {
     const p = project({ ...FULL, severity: raw });
-    expect(String(p?.severity)).toBe(expected);
+    expect(p?.severity).toBe(expected);
     expect(p?.rawSeverity).toBe(raw);
   });
 
@@ -70,14 +75,15 @@ describe("projectGitguardian", () => {
     expect(p?.rawSeverity).toBeNull();
   });
 
-  test.each([
+  const STATUS_CASES: readonly (readonly [string, FindingStatus])[] = [
     ["TRIGGERED", "open"],
     ["ASSIGNED", "open"],
     ["RESOLVED", "resolved"],
     ["IGNORED", "suppressed"],
-  ])("status %s -> %s", (raw, expected) => {
+  ];
+  test.each(STATUS_CASES)("status %s -> %s", (raw, expected) => {
     const p = project({ ...FULL, status: raw });
-    expect(String(p?.status)).toBe(expected);
+    expect(p?.status).toBe(expected);
     expect(p?.rawStatus).toBe(raw);
   });
 

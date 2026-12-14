@@ -334,7 +334,7 @@ const PROJECTORS: Readonly<Record<string, Projector>> = {
   "sonarqube:code_issue": projectSonar,
   "wiz:issue": projectWiz,
   "trivy:finding": projectTrivy,
-  "gitguardian:incident": projectGitguardian,
+  "gitguardian:secret_incident": projectGitguardian,
 };
 
 export const PROJECTED_ITEM_TYPES: readonly { service: string; type: string }[] = Object.keys(
