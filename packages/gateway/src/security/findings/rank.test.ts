@@ -185,7 +185,8 @@ describe("rankGroups", () => {
   });
 
   test("scores equal in exact arithmetic tie on the rounded value", () => {
-    // critical, all low: 10 * 0.6 = 6; medium at 54 days, two sources: 3 * 1.6 * 1.25 = 6 (raw float 6.000000000000001)
+    // Critical, all low: 10 * 0.6 = 6. Medium at 54 days with two sources: 3 * 1.6 * 1.25 = 6,
+    // which is 6.000000000000001 as a raw float.
     const crit = group("crit", "critical", 0, [row({ itemId: "c1", confidence: "low" })]);
     const med = group(
       "med",

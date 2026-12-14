@@ -55,7 +55,8 @@ function rankOne(group: FindingGroup, now: number): RankedGroup {
   const corroborated = group.sources.length >= 2;
   const confidenceFactor = confidenceFactorOf(exploit, lowConfidence);
   const age = 1 + Math.min(daysOpen, AGE_SATURATION_DAYS) / AGE_SATURATION_DAYS;
-  // Rounded once so scores equal in exact arithmetic tie, and the severity / firstSeen breaks decide.
+  // Rounded once: two products that are equal in exact arithmetic can differ in the last float bit,
+  // which would skip the severity and first_seen tie breaks.
   const score =
     Math.round(
       SEVERITY_WEIGHT[group.severity] *
