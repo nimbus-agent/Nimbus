@@ -14,6 +14,7 @@ import {
   EXTERNAL_AGENT_NAMES,
   resolveExternalAgentMethod,
 } from "./agents-rpc.ts";
+import type { ClientKind } from "./server/client-kind.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -33,11 +34,12 @@ function configDir(toml: string): string {
   return dir;
 }
 
-function call(params: unknown, db: Database, dir?: string) {
+function call(params: unknown, db: Database, dir?: string, kind: ClientKind = "cli") {
   const seen: { method: string; params: unknown }[] = [];
   const out = dispatchAgentsRpc("agents.security", params, {
     db,
     notify: (method, p) => seen.push({ method, params: p }),
+    caller: { clientId: "c1", kind },
     ...(dir === undefined ? {} : { configDir: dir }),
   });
   return { seen, out };
@@ -80,6 +82,36 @@ function projectOnlyFinding(db: Database): void {
     },
   });
 }
+
+describe("agents.security serves only the owner's cli and ui connections", () => {
+  for (const kind of ["editor", "mcp", "http", "chatops", "fleet", "push", "unknown"] as const) {
+    test(`a ${kind} caller is refused before any work or notification`, async () => {
+      const db = freshDb();
+      const { seen, out } = call({}, db, undefined, kind);
+      const r = await refusal(out);
+      expect(r.code).toBe(-32000);
+      expect(r.message).toContain("ERR_AGENT_FORBIDDEN_CLIENT");
+      await Bun.sleep(30);
+      expect(seen).toEqual([]);
+      db.close();
+    });
+  }
+
+  test("a call with no caller at all is refused", async () => {
+    const db = freshDb();
+    const out = dispatchAgentsRpc("agents.security", {}, { db, notify: () => {} });
+    expect((await refusal(out)).code).toBe(-32000);
+    db.close();
+  });
+
+  test("ui is served like cli", async () => {
+    const db = freshDb();
+    const { seen, out } = call({}, db, undefined, "ui");
+    await out;
+    expect((await brief(seen)) !== undefined).toBe(true);
+    db.close();
+  });
+});
 
 describe("requireSecurityParams", () => {
   test("every field is optional; no params is the whole index", () => {

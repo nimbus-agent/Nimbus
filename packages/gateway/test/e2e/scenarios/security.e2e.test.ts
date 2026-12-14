@@ -55,7 +55,7 @@ async function run(
 }
 
 async function settled(seen: Seen[]): Promise<void> {
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + 2000;
   while (seen.length === 0 && Date.now() < deadline) await Bun.sleep(10);
 }
 
@@ -85,13 +85,20 @@ describe("nimbus security <target> (e2e, in-process)", () => {
     db.close();
   });
 
-  test("positive control: dispatchAgentsRpc itself serves agents.security to an mcp-kind caller and ledgers it (only the surfaces exclude it)", async () => {
+  test("positive control: dispatchAgentsRpc refuses an mcp-kind caller (-32000, no notification), and the egress row it appends before the handler runs is the one record of the attempt", async () => {
     const db = freshDb();
     snyk(db, { id: "1" });
     const seen: Seen[] = [];
-    const out = await run(db, {}, seen, "mcp");
-    expect(out.kind).toBe("hit");
-    await settled(seen);
+    let err: { rpcCode?: number; message?: string } = {};
+    try {
+      await run(db, {}, seen, "mcp");
+    } catch (e) {
+      err = e as { rpcCode?: number; message?: string };
+    }
+    expect(err.rpcCode).toBe(-32000);
+    expect(err.message).toContain("ERR_AGENT_FORBIDDEN_CLIENT");
+    await Bun.sleep(50);
+    expect(seen).toEqual([]);
     expect(db.query("SELECT source_type, source_id, method FROM egress_ledger").all()).toEqual([
       { source_type: "mcp", source_id: "c1", method: "agents.security" },
     ]);

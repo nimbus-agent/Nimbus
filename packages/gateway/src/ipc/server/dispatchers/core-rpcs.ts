@@ -90,13 +90,13 @@ export async function tryDispatchAgentsRpc(
     const out = await dispatchAgentsRpc(method, params, {
       db,
       notify: (m, p) => {
-        const params = p as Record<string, unknown>;
-        // Falls back to a broadcast only where the context has no per-client send (test contexts).
-        if (UNICAST_AGENT_METHODS.has(method) && ctx.notifyClient !== undefined) {
-          ctx.notifyClient(clientId, m, params);
+        const payload = p as Record<string, unknown>;
+        if (UNICAST_AGENT_METHODS.has(method)) {
+          // Fail closed: a context with no per-client send DROPS the brief, never broadcasts it.
+          ctx.notifyClient?.(clientId, m, payload);
           return;
         }
-        ctx.broadcastNotification(m, params);
+        ctx.broadcastNotification(m, payload);
       },
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
       index: ctx.options.localIndex,
