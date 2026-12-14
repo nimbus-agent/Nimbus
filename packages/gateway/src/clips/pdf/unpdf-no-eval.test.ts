@@ -34,7 +34,7 @@ describe("unpdf no-eval guarantee", () => {
     const installed = JSON.parse(readFileSync(join(unpdfRoot(), "package.json"), "utf8")) as {
       version: string;
     };
-    expect(gatewayPkg.dependencies.unpdf).toBe(installed.version);
+    expect(gatewayPkg.dependencies["unpdf"]).toBe(installed.version);
   });
 
   test("no installed unpdf dist file contains new Function( or isEvalSupported", () => {

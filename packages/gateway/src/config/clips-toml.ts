@@ -87,8 +87,8 @@ function badListReason(valRaw: string): string {
 
 /** Per-entry and whole-list rejects, each as a reason the owner can act on. */
 interface PdfHostsRejectSinks {
-  readonly onReject?: (entry: string, reason: string) => void;
-  readonly onBadList?: (reason: string) => void;
+  readonly onReject: ((entry: string, reason: string) => void) | undefined;
+  readonly onBadList: ((reason: string) => void) | undefined;
 }
 
 function parsePdfHosts(
