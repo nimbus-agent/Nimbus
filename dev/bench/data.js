@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797226929051,
+  "lastUpdate": 1797237683869,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "001b8eb9c09696605f9060f878a481ca94737009",
-          "message": "feat(trust): nimbus trust maintain builds and signs the Nimbus trust feed (#1799)\n\nTrust layer PR 4b, Phase 9.5 project 3. Nimbus can now run the trust\nfeed the gateway already consumes: verify and un-verify publishers,\nrevoke a key or take an extension down everywhere, carry a verified\npublisher's own statements, and sign `trust.json`. That is offline from\na local folder, or from a GitHub repository whose sign job alone holds\nthe Nimbus trust root key. After this PR the owner can do spec § 12\nsteps 1–3.\n\nSplit change: the snapshot refresh script and its audit move from 4b to\n**PR 5** (the bake). Both read the live feed, which does not exist yet,\nand where the baked snapshot lives on disk is PR 5's call.\n\n## What changes\n\n- **The feed's source.** The feed repository's default branch holds\nsource, never a signed document:\n- `publishers/<publisherId>.json`: one per verified publisher, `{\npublisherId, keys, github }`. This is the current verification state;\nremoving the file un-verifies.\n- `requests/<name>.json`: a `key.revoke` or `extension.takedown` to sign\nwith the Nimbus root. A takedown must name its publisher.\n- `statements/<id>.json`: a verified publisher's own signed rotation or\nrevocation.\n- **One builder, `buildTrustFeed`, in `registry-format`.** `nimbus trust\nmaintain sign` and the registry action's new `trust-sign` mode both run\nit, so they cannot disagree; `planTrustFeed` is the keyless dry run\nbehind `trust maintain plan` and `trust-check`. Its rules:\n- **Blocks are a union:** every raw entry of the previous feed that is\nnot `publisher.verified` is carried verbatim, including kinds this\nversion does not know and entries it cannot parse. No deleted file and\nno older tool's re-sign removes a block.\n- **A request is signed once by meaning:** `alreadyCarried` gains a\n`nimbus` role. A renamed copy, a re-run or a request covered by a wider\ntakedown adds nothing.\n- **Stable verified entries:** an unchanged publisher file keeps its\nsigned statement byte for byte, and keys are sorted so file order never\nmatters.\n- **Publisher statements need a Nimbus-verified key:** they go through\nthe registries' own `admitPublisherStatements`, which gains options for\nbound keys, cap and wording, with the publisher's verified keys as bound\nkeys. A feed-carried statement applies everywhere, so a stranger's key\ncannot plant `rotate S→victim` + `revoke S`.\n- **Un-verify removes the entry.** The spec's suggested \"verified with\nno keys\" is refused by the statement format, so every shipped client\nwould drop it as malformed.\n- **`nimbus trust maintain`:** `init [--github]`, `verify-publisher`,\n`unverify-publisher`, `revoke-key`, `takedown` with `--publisher`\nrequired, `add-statement`, `plan`, `sign`. Source commands only write\nsource files, so they work on a local folder and on a clone of the\nGitHub feed alike. The helpers shared with `registry maintain` moved to\n`cli/src/lib/maintain-shared.ts` with no behaviour change.\n- **Registry action, two new modes:**\n- `trust-sign`, behind the `trust-signing` environment: refuses unless\n`gh-pages:trust.json` verifies against its own root, the input key IS\nthat root, and `nimbus-trust.json` is valid. It builds, commits\n`trust.json` to `gh-pages`, pushes, and retries a lost race. The key is\nmasked, dropped from the environment and zeroed.\n- `trust-check`: refuses a pull request touching anything outside the\nthree source folders, workflows included, or adding a file the feed\nwould not sign. It summarises the merged result under a `NIMBUS TRUST\nFEED` banner.\n  - `init --github` writes both workflows, pinned by SHA.\n- **Stated bounds:** whoever can merge into the feed's default branch\nand approve the signing run decides what every install trusts.\n`verify-publisher` records the owner's GitHub identity check; it does\nnot perform one. A publisher file that fails to parse is skipped, so\nthat publisher reads as un-verified on the next sign; this only ever\nremoves a badge, never a block, and `trust-check` fails a pull request\nthat introduces such a file.\n\nNo migration, no new invariant, no gateway change, no IPC or allowlist\nchange. The release still bakes no feed.\n\n## Review\n\n- **Plan:** Antigravity reviewed it and found 11 problems; all 11 were\nchecked against the code and applied, e.g. carry prev's entries raw, a\ndedicated `signFeedRequest`, assemble statements from\n`admission.admitted` so verified entries are never duplicated, and fetch\n`gh-pages` in both modes.\n- **Whole branch:** a fresh reviewer confirmed all six security\nproperties hold, with 0 Critical and 0 Important. Two Minors are fixed\nwith tests: `unverify-publisher` now validates the id before building a\npath, and plan and build now agree on the statement cap.\n\n## Verification\n\n- `bun run preflight:fast`: green.\n- registry-format 443 pass; `trust-maintain` + `trust-cmd` + builder\ntests 34 pass; registry action trust modes 12 + summary 3 + main 14\npass. Two tests were red-proved by mutation (blocks carried raw;\nverified-key admission), and the check path rule likewise.\n- `cli/src`: all green except 10 Yoga/Ink \"unhandled error between\ntests\", identical on the 4a baseline.\n- `gateway/src` + `scripts`: green; parallel-run timeouts re-ran green\nserially, and the 5 `ps1` tests need `pwsh` on PATH, as on main.\n- Istanbul coverage of the new files: builder 93% branch,\n`trust-maintain` 87%, `maintain-shared` 91%; action `trust-*` files at\nor above the floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added offline trust-feed maintenance commands to initialize a feed,\nmanage publisher records and requests, preview changes, and sign\nupdates.\n* Added trust-feed review and signing modes for repository workflows,\nincluding pull-request checks and approved signing on the default\nbranch.\n* Feed updates retain existing blocks and unchanged verified entries;\nrepeated requests are deduplicated, and unchanged feeds are not signed.\n* **Documentation**\n* Expanded CLI, workflow, and architecture guidance for maintaining\ntrust feeds and configuring signing.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T16:23:08Z",
-          "tree_id": "39a2ff959d53b8545f5640aeede0fa6aae5f0170",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/001b8eb9c09696605f9060f878a481ca94737009"
-        },
-        "date": 1793118538133,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 160.2722105999983,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 159.66389374999815,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 178.88451965000348,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "72692b128cd00869fb0273862dab6e2dcaa14497",
+          "message": "feat(security): nimbus security ranks a service's findings (#2427)\n\nPhase 12 Wave 1, slice 2: `nimbus security [<target>]`, a deterministic,\nranked, read-only brief over the V116 findings store from slice 1\n(#2425). No schema change, no new invariant, no new HITL type.\n\n## What it does\n\n- **New agent and command.** Adds a built-in agent, `agents.security`,\nwith the CLI `nimbus security [<target>] [--service|--repo|--team]\n[--severity] [--limit] [--include-suppressed] [--json]`.\n  - A bare target is tried as a service first, then as a repository URN.\n- `scan`, `help` and `triage` stay subcommands. `triage` exits 2 with\n\"arrives in a later release\".\n- **Ranking.** Open finding groups are ranked by severity weight,\nexploit signal, corroboration across scanners and days open.\nLow-confidence findings are down-weighted, and ties break on a stable\nkey, so the same index always gives a byte-identical brief.\n- **Sections.**\n  - `## Summary` is the only section the synthesis step may rewrite.\n- These are reserved and kept verbatim under I31: Top findings, By\nservice, Fixable now, Unattributed, Coverage, Gaps.\n  - Every rendered string is hardened.\n- **Owners.** They come from the service catalog plus file owners.\n- **`[security.project_repos]`.** It is read here for the first time. A\nvalue with no repo part, or with whitespace or invisible format\ncharacters, is reported on stderr and skipped.\n\n## Exposure\n\n`agents.security` is the one agent with these limits:\n- It is in `EXTERNAL_EXCLUDED_AGENT_METHODS`, so it is off HTTP, ChatOps\nand MCP.\n- It is refused over LAN and is not on the Tauri allowlist.\n- Fleet runs are marked `deferred`.\n- On the socket it serves only `cli` and `ui` callers. Any other kind\ngets `-32000 ERR_AGENT_FORBIDDEN_CLIENT` before any work.\n- `security.briefReady` and `security.briefError` are unicast to the\ncalling session through a new optional `ServerCtx.notifyClient`. If that\nis absent, the notification is dropped and never broadcast.\n- Synthesis is clamped to a local model\n(`LOCAL_ONLY_SYNTHESIS_METHODS`): `allow-remote` becomes `local`, and\n`off` stays off.\n- A CLI call writes no egress row (I29).\n\n## Docs\n\nCHANGELOG, cli-reference, architecture, SECURITY-INVARIANTS (I5/I63\nnotes), roadmap, the `nimbus-ipc` and agent skills, and the docs-site\nagents guide. Counts were re-derived from code: 20 agent handlers, 19\ncatalog agents, 13 external.\n\n## Review\n\n- Each of the 4 tasks was reviewed and its fixes re-reviewed.\n- A whole-branch review (APPROVED WITH FIXES, 2 Important and 10 Minor)\nwas followed by one fix wave, and its re-review was clean.\n- The plan was reviewed by Antigravity.\n\n## Verification\n\n- `preflight:fast` (also on pre-push), `typecheck`, `typecheck:tests`\nand the doc, param-kind, OpenAPI, status-drift and file-size audits all\npass.\n- Gateway suites: agents, IPC, catalog, config, security and\nsecurity-invariants, plus the security e2e. CLI security and help\nsuites. All pass.\n- The full local run's remaining failures need a built toolgen sandbox\nhelper, `install.ps1` or a real Chromium. The structure scans pass when\nrun on their own.\n- Coverage on the changed files is at least 85% line and 80% branch\n(`server.ts` is excluded from the floor).\n\nWho must act: nobody.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus security` to show ranked scanner findings for a service,\nrepository, team, or the full index.\n* Filter results by severity, limit, and whether suppressed findings are\nincluded. View output as Markdown or JSON.\n* Briefs include finding details, attribution, fixable items, scanner\ncoverage, and gaps.\n\n* **Documentation**\n* Updated the CLI reference and agent guide with command options and\nreporting details.\n\n* **Security**\n* Security briefs are available through the local CLI and UI; they are\nnot available through external or LAN interfaces.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T08:33:57Z",
+          "tree_id": "4385dcde43808997604cf3a8a0b9fb435f460731",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/72692b128cd00869fb0273862dab6e2dcaa14497"
+        },
+        "date": 1797237679686,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 190.40021180000093,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 188.14386294999386,
             "unit": "ms"
           }
         ]
