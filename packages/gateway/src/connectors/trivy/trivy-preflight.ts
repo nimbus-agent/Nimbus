@@ -72,9 +72,13 @@ export interface TrivyPreflightDeps {
   readonly resolveBinary?: (configured: string | undefined) => string | undefined;
 }
 
-/** A reason Trivy cannot run right now, or `null`. In order: binary, scan policy, download policy, database. */
+/** Why a registered but switched-off Trivy refuses to run (`[trivy] enabled = false` without a restart). */
+export const TRIVY_DISABLED_REASON = "Trivy is disabled ([trivy] enabled = false)";
+
+/** A reason Trivy cannot run right now, or `null`. In order: enabled, binary, scan policy, download policy, database. */
 export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
   const cfg = deps.config();
+  if (!cfg.enabled) return TRIVY_DISABLED_REASON;
   const binary = (deps.resolveBinary ?? ((c) => resolveTrivyBinary(c)))(cfg.binary);
   if (binary === undefined) {
     return cfg.binary === undefined

@@ -7,6 +7,8 @@ import {
   buildSchedulerHarness,
   type SchedulerHarness,
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
+import type { PlatformPaths } from "../paths.ts";
+import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
 import { registerTrivySyncable } from "./trivy-boot.ts";
 
 let h: SchedulerHarness | undefined;
@@ -74,16 +76,42 @@ describe("the scheduler pauses an unready Trivy with the reason (T9)", () => {
 });
 
 describe("registerTrivySyncable", () => {
-  it("returns false and registers nothing when disabled", async () => {
-    h = await buildSchedulerHarness({ withUserMcpCanConfine: true });
+  const runner: SandboxRunner = {
+    platform: "linux",
+    spawn: () => {
+      throw new Error("not spawned");
+    },
+    isFullyActive: () => true,
+    degradedReason: () => null,
+    canConfine: () => null,
+  };
+
+  function attempt(
+    paths: PlatformPaths,
+    sandboxRunner: SandboxRunner | undefined,
+  ): { ok: boolean; registered: string[] } {
     const registered: string[] = [];
     const ok = registerTrivySyncable({
       syncScheduler: { register: (c) => registered.push(c.serviceId) },
       localIndex: { ensureConnectorSchedulerRegistration: (id) => registered.push(`row:${id}`) },
-      paths: h.paths,
-      sandboxRunner: undefined,
+      paths,
+      sandboxRunner,
     });
-    expect(ok).toBe(false);
-    expect(registered).toEqual([]);
+    return { ok, registered };
+  }
+
+  it("with a runner but [trivy] enabled unset: false, nothing registered", async () => {
+    h = await buildSchedulerHarness({});
+    expect(attempt(h.paths, runner)).toEqual({ ok: false, registered: [] });
+  });
+
+  it("enabled with a runner: true, a scheduler row then the syncable", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED });
+    expect(attempt(h.paths, runner)).toEqual({ ok: true, registered: ["row:trivy", "trivy"] });
+  });
+
+  it("enabled but no sandbox runner: false, nothing registered", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED });
+    expect(attempt(h.paths, undefined)).toEqual({ ok: false, registered: [] });
   });
 });

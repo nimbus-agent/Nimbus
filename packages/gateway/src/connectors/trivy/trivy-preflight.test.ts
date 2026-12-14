@@ -6,6 +6,7 @@ import { defaultTrivyConfig, type NimbusTrivyToml } from "../../config/trivy-tom
 import type { SandboxPolicy } from "../../platform/sandbox/sandbox-policy.ts";
 import {
   resolveTrivyBinary,
+  TRIVY_DISABLED_REASON,
   trivyCachePath,
   trivyDatabaseMissing,
   trivyPreflight,
@@ -57,6 +58,18 @@ function putDb(cache: string, nextUpdate: string | null, withDb = true): void {
 }
 
 describe("trivyPreflight (T9)", () => {
+  test("a registered Trivy switched off in config refuses first, before any lookup", () => {
+    const s = setup({ enabled: false });
+    try {
+      expect(s.run()).toBe(TRIVY_DISABLED_REASON);
+      // The cli test (connector-status-trivy.test.ts) mirrors this exact text.
+      expect(TRIVY_DISABLED_REASON).toBe("Trivy is disabled ([trivy] enabled = false)");
+      expect(s.seen).toHaveLength(0);
+    } finally {
+      s.cleanup();
+    }
+  });
+
   test("the binary is missing", () => {
     const s = setup();
     try {

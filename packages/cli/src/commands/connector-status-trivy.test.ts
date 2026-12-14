@@ -21,8 +21,9 @@ describe("runConnector status trivy (Phase 12 slice 3, T9)", () => {
   });
 
   it("prints the preflight reason the scheduler paused the connector with", async () => {
-    const reason =
-      "the sandbox cannot confine Trivy on this machine: nimbus-sandbox-helper is missing";
+    // Mirrors TRIVY_DISABLED_REASON in gateway/src/connectors/trivy/trivy-preflight.ts (the cli never
+    // imports the gateway); the gateway test pins that constant to this same literal.
+    const reason = "Trivy is disabled ([trivy] enabled = false)";
     const row = {
       serviceId: "trivy",
       status: "paused",
