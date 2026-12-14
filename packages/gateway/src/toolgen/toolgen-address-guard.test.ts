@@ -52,6 +52,21 @@ describe("isForbiddenAddress", () => {
   });
 });
 
+describe("isForbiddenAddress is unchanged by the shared parser (util/ip-address.ts)", () => {
+  // toolgen keeps its own narrower policy: a zone is unparseable here (so not judged), and
+  // multicast, CGNAT and garbage stay allowed — unlike safe-fetch's isPrivateAddress.
+  test.each(["fe80::1%eth0", "224.0.0.1", "100.64.0.1", "garbage"])("%s stays allowed", (ip) => {
+    expect(isForbiddenAddress(ip)).toBe(false);
+  });
+
+  test.each(["::ffff:127.0.0.1", "64:ff9b::a9fe:a9fe", "::1", "172.16.0.1"])(
+    "%s stays refused",
+    (ip) => {
+      expect(isForbiddenAddress(ip)).toBe(true);
+    },
+  );
+});
+
 describe("assertAllowedScheme", () => {
   test("https is allowed", () => {
     expect(() => assertAllowedScheme(new URL("https://api.example.com/x"))).not.toThrow();

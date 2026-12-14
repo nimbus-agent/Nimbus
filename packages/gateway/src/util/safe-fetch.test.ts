@@ -25,7 +25,8 @@ describe("isPrivateAddress", () => {
     ["fe90::1", true],
     ["fea0::1", true],
     ["febf::1", true],
-    ["not-an-ip", false],
+    // Unparseable fails closed (spec § Address classification) — it was `false` before.
+    ["not-an-ip", true],
     // 100.64.0.0/10 (CGNAT, RFC 6598): the /10 mask covers second-octet values 64–127, so the
     // near-miss just below the range (100.63.x) must stay public and the first address IN the
     // range (100.64.0.0) must be blocked.
@@ -45,6 +46,24 @@ describe("isPrivateAddress", () => {
     ["64:ff9c::7f00:1", false],
   ])("%s -> private=%p", (addr, expected) => {
     expect(isPrivateAddress(addr as string)).toBe(expected);
+  });
+
+  // Gaps the shared classifier closes: IPv4-compatible and zoned loopback, multicast, the
+  // reserved IPv4 ranges, 6to4-embedded loopback, IPv6 multicast, RFC 8215 local-use NAT64, and
+  // an unparseable string (fails closed).
+  test.each([
+    "::7f00:1",
+    "::1%lo",
+    "224.0.0.1",
+    "240.0.0.1",
+    "198.18.0.1",
+    "192.0.0.1",
+    "2002:7f00:1::",
+    "ff02::1",
+    "64:ff9b:1::1",
+    "garbage",
+  ])("%s is private (hardened)", (addr) => {
+    expect(isPrivateAddress(addr)).toBe(true);
   });
 });
 
@@ -71,6 +90,20 @@ describe("safeFetch (injected DNS + fetch seam)", () => {
     await expect(
       safeFetch("https://sneaky.example/x", undefined, {
         lookupFn: (async () => [{ address: "10.0.0.5", family: 4 }]) as never,
+        fetchFn: (async () => {
+          fetchCalled = true;
+          return new Response("should not happen");
+        }) as never,
+      }),
+    ).rejects.toThrow(/resolves to private/i);
+    expect(fetchCalled).toBe(false);
+  });
+
+  test("rejects a name resolving to IPv4-compatible loopback ::7f00:1 (no fetch)", async () => {
+    let fetchCalled = false;
+    await expect(
+      safeFetch("https://sneaky.example/x", undefined, {
+        lookupFn: (async () => [{ address: "::7f00:1", family: 6 }]) as never,
         fetchFn: (async () => {
           fetchCalled = true;
           return new Response("should not happen");
