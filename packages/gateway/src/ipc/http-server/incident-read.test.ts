@@ -145,12 +145,37 @@ describe("GET /v1/incidents?url=", () => {
 
   test("an ambiguous url is 409 with candidates", async () => {
     const d = seeded();
-    item(d, "PD1-dup", ALERT, "alert");
+    item(d, "PD1-dup", ALERT, "incident");
     const res = await call(d, `?url=${encodeURIComponent(ALERT)}`);
     expect(res.status).toBe(409);
     const body = (await res.json()) as { error: string; candidates: unknown[] };
     expect(body.error).toBe("ambiguous");
     expect(body.candidates).toHaveLength(2);
+  });
+
+  test("an ambiguous url lists only trigger candidates, never a non-trigger item", async () => {
+    const d = seeded();
+    item(d, "PD1-doc", ALERT, "alert");
+    const res = await call(d, `?url=${encodeURIComponent(ALERT)}`);
+    expect(res.status).toBe(409);
+    const text = await res.text();
+    const body = JSON.parse(text) as { candidates: { title: string }[] };
+    expect(body.candidates).toHaveLength(1);
+    expect(body.candidates[0]?.title).toBe("Item PD1");
+    expect(text).not.toContain("Item PD1-doc");
+  });
+
+  test("an ambiguous url whose candidates are all non-trigger is 404 not_a_trigger, disclosing nothing", async () => {
+    const d = createMemoryIndexDb();
+    dbs.push(d);
+    item(d, "DOC-a", ALERT, "alert");
+    item(d, "DOC-b", ALERT, "alert");
+    const res = await call(d, `?url=${encodeURIComponent(ALERT)}`);
+    expect(res.status).toBe(404);
+    const text = await res.text();
+    expect(JSON.parse(text)).toMatchObject({ error: "not_found", reason: "not_a_trigger" });
+    expect(text).not.toContain("DOC-");
+    expect(text).not.toContain(ALERT);
   });
 
   test("POST is 405 and never reaches the write dispatcher", async () => {

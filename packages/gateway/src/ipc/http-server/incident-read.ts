@@ -4,7 +4,7 @@
 // A bearer-authed READ under the narrow `incidents` clip scope — not `data`, which would also reach
 // every item body, people and the audit log. The IPC `incident.get` owner-kind gate is not loosened.
 // The URL goes through the shared resolver ladder `/v1/items/resolve` uses, so an ambiguous URL is
-// answered as ambiguous, never guessed. No write, no egress row; I57(a) unchanged.
+// answered as ambiguous, never guessed; the 409 lists only trigger candidates, never a non-trigger item. No write, no egress row; I57(a) unchanged.
 
 import type { Database } from "bun:sqlite";
 
@@ -17,6 +17,17 @@ import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
 // Deliberately the same body as the data reads' `dataDisabled` (data-reads.ts), kept for wire compatibility.
 const CLIP_SURFACE_DISABLED = (): Response => json({ error: "data_disabled" }, 404);
+
+function notATrigger(): Response {
+  return json(
+    {
+      error: "not_found",
+      reason: "not_a_trigger",
+      detail: "this item is not a PagerDuty incident, JSM alert, Sentry issue or data-quality item",
+    },
+    404,
+  );
+}
 
 export async function handleIncidentRead(
   req: Request,
@@ -41,10 +52,12 @@ export async function handleIncidentRead(
   const resolved = resolveItemByUrl(db, target);
   if (!resolved.found) {
     if (resolved.reason === "ambiguous") {
+      const triggers = resolved.candidates.filter((c) => isTriggerPair(c.service, c.type));
+      if (triggers.length === 0) return notATrigger();
       return json(
         {
           error: "ambiguous",
-          candidates: resolved.candidates.map((c) => ({ id: c.id, title: c.title, url: c.url })),
+          candidates: triggers.map((c) => ({ id: c.id, title: c.title, url: c.url })),
           truncated: resolved.truncated,
         },
         409,
@@ -53,15 +66,7 @@ export async function handleIncidentRead(
     return json({ error: "not_found", reason: resolved.reason }, 404);
   }
   if (!isTriggerPair(resolved.item.service, resolved.item.type)) {
-    return json(
-      {
-        error: "not_found",
-        reason: "not_a_trigger",
-        detail:
-          "this item is not a PagerDuty incident, JSM alert, Sentry issue or data-quality item",
-      },
-      404,
-    );
+    return notATrigger();
   }
   const row = getByTriggerItem(db, resolved.item.id);
   if (row === null) {
