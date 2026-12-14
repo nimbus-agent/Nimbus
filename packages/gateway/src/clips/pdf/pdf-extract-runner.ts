@@ -58,7 +58,8 @@ function removeRunDir(dir: string): void {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   } catch {
-    // a Windows grant-release race can hold it; it is empty and named per run
+    // a Windows grant-release race can hold it; what is left is one empty directory, no data
+    // (the child writes nothing), so it is not swept
   }
 }
 

@@ -41,11 +41,41 @@ function pageText(items: readonly unknown[]): string {
   return out;
 }
 
+const TITLE_MAX = 300;
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to strip control characters (the parent's class).
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
+
+/** `/Title`, stripped and clamped here too: an unbounded title would overflow the stdout cap. */
 function titleOf(info: unknown): string | undefined {
   if (typeof info !== "object" || info === null || !("Title" in info)) return undefined;
   const t = info.Title;
-  return typeof t === "string" && t.trim() !== "" ? t.trim() : undefined;
+  if (typeof t !== "string") return undefined;
+  const clean = clampBody(t.replace(CONTROL, "").trim(), TITLE_MAX).trim();
+  return clean === "" ? undefined : clean;
 }
+
+/** A metadata failure costs only the title, never the text already gathered. */
+async function readTitle(
+  pdf: Awaited<ReturnType<typeof getDocumentProxy>>,
+): Promise<string | undefined> {
+  try {
+    return titleOf((await pdf.getMetadata()).info);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The loader options. No system fonts and no font faces (a non-embedded font is never substituted
+ * from the host), no WebAssembly compiled from PDF bytes (Type 4 functions are interpreted), and
+ * errors only, so no pdf.js warning is printed (console output goes to stderr anyway).
+ */
+const LOAD_OPTIONS = {
+  verbosity: 0,
+  useSystemFonts: false,
+  disableFontFace: true,
+  useWasm: false,
+} as const;
 
 /**
  * Pages `1..min(numPages, maxPages)`, in order. Once the gathered text passes `maxChars` it stops,
@@ -59,8 +89,7 @@ export async function extractPdfText(
 ): Promise<PdfExtractReply | ExtractFailed> {
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>> | undefined;
   try {
-    // Errors only, so no pdf.js warning is ever printed (console output goes to stderr anyway).
-    pdf = await load(bytes, { verbosity: 0 });
+    pdf = await load(bytes, { ...LOAD_OPTIONS });
     const numPages = pdf.numPages;
     const last = Math.min(numPages, opts.maxPages);
     const pages: string[] = [];
@@ -82,7 +111,7 @@ export async function extractPdfText(
         break;
       }
     }
-    const infoTitle = titleOf((await pdf.getMetadata()).info);
+    const infoTitle = await readTitle(pdf);
     return {
       text: clampBody(pages.join("\n\n"), opts.maxChars),
       numPages,

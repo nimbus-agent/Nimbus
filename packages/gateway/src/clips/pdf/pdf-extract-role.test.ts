@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { getDocumentProxy } from "unpdf";
 import {
   corruptPdf,
   encryptedPdf,
@@ -61,6 +62,24 @@ describe("extractPdfText", () => {
 
   test("the /Info title is reported", async () => {
     expect(reply(await extractPdfText(titledPdf("Q3 report"), OPTS)).infoTitle).toBe("Q3 report");
+  });
+
+  test("the loader gets the hardening options and nothing else", async () => {
+    const seen: unknown[] = [];
+    const load: typeof getDocumentProxy = (src, options) => {
+      seen.push(options);
+      return getDocumentProxy(src, options);
+    };
+    await extractPdfText(textPdf(["a"]), OPTS, load);
+    expect(seen).toEqual([
+      { verbosity: 0, useSystemFonts: false, disableFontFace: true, useWasm: false },
+    ]);
+  });
+
+  test("an oversized /Title is clamped to 300 and stripped of control characters; the text survives", async () => {
+    const r = reply(await extractPdfText(titledPdf(`\u0001${"T".repeat(600_000)}`), OPTS));
+    expect(r.text).toBe("body");
+    expect(r.infoTitle).toBe("T".repeat(300));
   });
 
   test("a loader that throws is extract_failed", async () => {

@@ -58,6 +58,17 @@ describe("parseExtractReply", () => {
     expect(r.infoTitle?.length).toBe(300);
   });
 
+  test("a real __proto__ key is an own property and is ignored", () => {
+    const raw = `{"__proto__":{"text":"x"},${JSON.stringify(GOOD).slice(1)}`;
+    expect(parseExtractReply(raw, BUDGET)).toEqual({ ok: true, ...GOOD });
+    expect(
+      parseExtractReply(
+        '{"__proto__":{"text":"x","numPages":0,"pagesRead":0,"stoppedEarly":false}}',
+        BUDGET,
+      ),
+    ).toEqual(FAILED);
+  });
+
   test("extra keys are ignored", () => {
     expect(parse({ ...GOOD, evil: { nested: true }, __proto__x: 1 })).toEqual({
       ok: true,
