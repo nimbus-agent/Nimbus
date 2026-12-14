@@ -12,7 +12,7 @@ The Metabase connector indexes dashboard and saved-question (card) metadata into
 - **Service id:** `metabase`
 - **Item types:** `dashboard`, `card`
 
-The sync reads `GET /api/collection`, `GET /api/dashboard` and `GET /api/card` every 10 minutes. From `/api/card` it indexes saved questions only; models and metrics are skipped.
+The sync reads `GET /api/collection`, `GET /api/dashboard` and `GET /api/card` every 10 minutes. From `/api/card` it indexes saved questions only; models and metrics are skipped. For a native (SQL) question, the card keeps up to 16,384 characters of its saved SQL, so any literal values written into that SQL are stored in the local index too.
 
 ## Authenticate
 
