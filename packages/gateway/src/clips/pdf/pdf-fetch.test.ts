@@ -103,6 +103,17 @@ describe("fetchPdf: hop order and ledger", () => {
     });
     expect(statuses(h)).toEqual(["blocked"]);
   });
+
+  test.each(["file:///etc/passwd", "mailto:a@b.example", "data:application/pdf,x"])(
+    "a host-less hop-1 refusal (%p) carries no host key",
+    async (raw) => {
+      const h = harness({ routes: {} });
+      const res = await fetchPdf(raw, h.deps);
+      expect(res).toEqual({ ok: false, error: "host_not_allowed" });
+      expect("host" in res).toBe(false);
+      expect(statuses(h)).toEqual(["blocked"]);
+    },
+  );
 });
 
 describe("fetchPdf: listed hosts", () => {

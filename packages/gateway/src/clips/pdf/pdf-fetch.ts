@@ -37,7 +37,10 @@ export type PdfFetchError =
   | "proxy_configured"
   | "internal_error";
 
-/** `host` is set only on a `host_not_allowed` for the requested URL's own host (hop 1). */
+/**
+ * `host` is set only on a `host_not_allowed` for the requested URL's own host (hop 1), and only
+ * when that host is non-empty.
+ */
 export type PdfFetchResult =
   | { readonly ok: true; readonly bytes: Uint8Array }
   | { readonly ok: false; readonly error: PdfFetchError; readonly host?: string };
@@ -126,7 +129,10 @@ function appendRow(
   }
 }
 
-/** A refused hop: its `blocked` row, then the error (with the host only on hop 1). */
+/**
+ * A refused hop: its `blocked` row, then the error — with the host only on a hop-1
+ * `host_not_allowed`, and never an empty one (`file:`, `mailto:` and `data:` have no host).
+ */
 function refuse(
   deps: PdfFetchDeps,
   hop: number,
@@ -137,7 +143,7 @@ function refuse(
 ): Failure {
   // A host-less URL (`file:`, `mailto:`) still gets a non-empty destination.
   appendRow(deps, url.host === "" ? url.protocol : url.host, hop, listed, "blocked");
-  if (error === "host_not_allowed" && hop === 1) return { ok: false, error, host };
+  if (error === "host_not_allowed" && hop === 1 && host !== "") return { ok: false, error, host };
   return fail(error);
 }
 
