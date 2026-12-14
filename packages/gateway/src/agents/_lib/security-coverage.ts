@@ -76,7 +76,7 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
     category: g.category,
     detail: "Service `trivy` is not connected (it runs locally and is off by default).",
     remediation:
-      "Set `[trivy] enabled = true` in nimbus.toml, with `trivy` on PATH or `[trivy] binary` set.",
+      "Set `[trivy] enabled = true` in nimbus.toml, with `trivy` on PATH or `[trivy] binary` set, then restart the gateway (`nimbus stop`, then `nimbus start`): Trivy registers only at startup.",
   };
 }
 

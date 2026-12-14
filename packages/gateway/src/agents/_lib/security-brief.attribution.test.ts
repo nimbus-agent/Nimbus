@@ -63,6 +63,8 @@ describe("a scanner that is not connected", () => {
     const trivy = b.gaps.find((g) => g.detail.includes("`trivy` is not connected"));
     expect(trivy?.category).toBe("missing_connector");
     expect(trivy?.remediation).toContain("[trivy] enabled = true");
+    // Registration happens at boot: switching it on takes a gateway restart.
+    expect(trivy?.remediation).toContain("restart the gateway");
     expect(trivy?.remediation).not.toContain("connector auth");
     expect(b.gaps.find((g) => g.detail.includes("`snyk`"))?.remediation).toContain(
       "nimbus connector auth snyk",
