@@ -4,6 +4,7 @@ import type { LazyConnectorMesh } from "../connectors/lazy-mesh/index.ts";
 import type { Syncable, SyncContext } from "../sync/types.ts";
 import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
 import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
+import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
 
 type MeshCalls = { phase3: number; apple: number };
 
@@ -81,6 +82,27 @@ describe("registerLocalDataSyncables", () => {
     const { syncables, calls } = record(registerLocalDataSyncables);
     expect(await hooksPerSync(syncables, calls)).toEqual([
       { phase3: 1, apple: 0 },
+      { phase3: 1, apple: 0 },
+      { phase3: 1, apple: 0 },
+      { phase3: 1, apple: 0 },
+    ]);
+  });
+});
+
+describe("registerSecuritySyncables", () => {
+  test("registers semgrep, wiz and gitguardian, in that order, touching no mesh at registration", () => {
+    const { ids, calls } = record((s, m) =>
+      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning()),
+    );
+    expect(ids).toEqual(["semgrep", "wiz", "gitguardian"]);
+    expect(calls).toEqual({ phase3: 0, apple: 0 });
+  });
+
+  test("every one of them starts the phase-3 bundle on sync", async () => {
+    const { syncables, calls } = record((s, m) =>
+      registerSecuritySyncables(s, () => m.ensurePhase3BundleRunning()),
+    );
+    expect(await hooksPerSync(syncables, calls)).toEqual([
       { phase3: 1, apple: 0 },
       { phase3: 1, apple: 0 },
       { phase3: 1, apple: 0 },
