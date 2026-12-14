@@ -304,8 +304,17 @@ dynamic import (`entry-graph.test.ts`), so the role never evaluates the gateway 
 - **Environment:** `extensionProcessEnv({})`, which carries baseline keys and no credential (I1).
 - **Unconfinable:** if `canConfine(policy)` returns a reason, the route refuses with
   `503 { error: "extract_unavailable" }` and logs the reason. The check runs before the download as
-  well as at the spawn, so a request that cannot be extracted makes no request and appends no row. This matches the Trivy, Infracost
-  and eval runners, which also refuse rather than run unconfined.
+  well as at the spawn, so a request that cannot be extracted makes no request and appends no row.
+  This matches the Trivy, Infracost and eval runners, which also refuse rather than run unconfined.
+- **Compiled binary only:** a gateway running from a dev tree also answers
+  `503 { error: "extract_unavailable" }`, on every platform. There the role would be
+  `bun <repo>/packages/gateway/src/index.ts __nimbus-pdf-extract`, and the confined child cannot
+  load the gateway source or `unpdf` from `node_modules`: the policy grants only the runtime's read
+  paths, and on Windows a file entry point under the AppContainer fails outright
+  (`exec/exec-runtimes.ts`). The extension role's dev-tree workaround, an inline `bun -e`, works
+  only because its code sits in a granted stage; no inline form can carry `unpdf`, and granting the
+  source tree would widen the sandbox. Tests use a fake `SandboxRunner`; the real path is proven
+  against a compiled binary.
 - **Input:** the PDF bytes are written to the child's stdin and then stdin is closed. The gateway
   drops its reference once the write completes. There is no `ArrayBuffer` transfer because there
   is no Worker.
