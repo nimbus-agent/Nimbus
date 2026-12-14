@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797225739134,
+  "lastUpdate": 1797226929051,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "9c6741245dffb6882e99f20d11cbae3b64de1e0d",
-          "message": "feat(trust): registry maintainers revoke keys and take extensions down; nimbus extension report (#1796)\n\nTrust layer PR 4a (Phase 9.5 project 3). Registry maintainers can block,\nusers can report, and local-path installs no longer carry the badge.\n\nThe spec's PR 4 (maintainer tooling, report and provenance) is split\ninto three parts:\n- **4a** (this PR): registry-root blocks, report, and the owner's\nlocal-badge ruling.\n- **4b:** `nimbus trust maintain *` and the snapshot audit.\n- **4c:** provenance.\n\n## What changes\n\n- **`nimbus registry maintain revoke-key | takedown`** signs a block FOR\nTHAT REGISTRY with its root key. The gateway already scopes\nregistry-signed blocks to extensions installed from that registry under\nits root (I48), so nothing reaches beyond it.\n  - **Local-folder registry:** signs at once and re-signs the index.\n- **GitHub registry:** `--github <clone>` writes\n`trust-requests/<name>.json` for a pull request. The registry's sign\njob, the only holder of the root key, signs it on merge behind the\n`registry-signing` approval. **The root key never leaves CI.**\n- **Once per block, by meaning:** a request is signed only if no\nstatement in the index, verifying under the index's own root, already\ncarries the same kind and subject with covering versions. A re-run, a\nrenamed copy or a deleted file never adds or removes anything (R1).\n- **One rule for check and sign (`assertRequestSignable`):** a request\nthat passes review can always be signed. A takedown whose publisher the\nindex can't supply is refused, as is a revocation of the root's own key.\n- **Takedowns** bind to the publisher the index binds to the id. For an\nid the index no longer carries, the maintainer names the publisher with\n`--publisher`.\n- **`check`** admits a request-only pull request under a `MAINTAINER\nREQUEST` banner. It fails an invalid or unsignable request, and one\nmixed with anything else. Merging and approving the signing run are the\nauthority, as for publishes.\n- **Request files** are named `<subject>-<hash8>`, so a second block for\nthe same id gets its own file and an identical one reads as \"already\nrequested\".\n- **Report URL.** The sign job sets the index's `reportUrl` to the\nrepository's issue form when it has none. `registry maintain\nset-report-url` and `init --report-url` set it for a local registry.\n`registry.info` returns the resolved registry's URL, normalised; the\nbuilt-in registry's is baked.\n- **`nimbus extension report <id>`** reports on the extension's OWN\nsource registry, so a third-party extension is never reported to Nimbus.\n- **Pre-fill:** a GitHub issue form gets public metadata only, and the\nregistry's local name, never its URL.\n- **Opening:** the URL is printed, and opens only after an explicit yes\non a terminal.\n- **Opener:** a new CLI `open-url.ts` refuses anything that isn't\n`https:` before starting a process, and resolves only once the launcher\nhas started.\n  - **Stated bound:** the query string reaches github.com when opened.\n- **Local-path installs never carry the verified-publisher badge**\n(owner ruling 2026-10-27, R6 amended). Their manifest signature does not\nbind the code; registry installs are bound by the index hashes.\n- **Fixed along the way:** `extension.list` / `extension.info` never\nreturned the manifest's publisher. So the CLI showed every extension as\n`(unsigned)` in production, and PR 3c's installed-copy badge line could\nnever print. Test fixtures had been supplying a field the gateway never\nsends. Both now return the hash-checked manifest's publisher id and\npublic key.\n\nNo migration, no new invariant, no new IPC method, no allowlist change.\n\n## Review\n\n- **Plan:** Antigravity reviewed it. Most findings were applied; the\nrest were declined with reasons, recorded in the plan.\n- **Final whole-branch review:** a fresh reviewer found 0 Critical and 2\nImportant, both fixed with tests that failed first:\n  - the missing publisher, above;\n- a raw report URL that could carry terminal control characters, now\nnormalised.\n\nThree of its six Minors were re-graded by effect and fixed: request file\nnames collided; a request could pass review and then never be signable;\na revocation of the root's own key was re-signed on every run. The other\nthree are deferred: a commit message when only `reportUrl` changes,\ncomparing the root fingerprint in `report`, and an idempotent\n`set-report-url`.\n- **Bounds stated:**\n- `report` needs the extension to still be listed by its source\nregistry.\n  - A sign retry re-reads the default branch (pre-existing).\n\n## Verification\n\n- `bun run preflight:fast`: all gates green.\n- registry-format 422, registry action 113, `cli/src` 4748,\n`gateway/src` all green on re-run, `gateway/test` 3134 plus the\ncapture-sink e2e green on re-run (5/5).\n- The 5 local `scripts` failures are the `ps1` tests, which need `pwsh`\non PATH (environment; also on main).\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus extension report <id>` to display a registry’s reporting\ndestination and, after confirmation, open it. Supported GitHub issue\nforms include public extension details.\n* Registry maintainers can request publisher-key revocations and\nextension takedowns. Signing workflows can approve these requests;\nblocks apply to copies installed from that registry.\n  * Registries can provide a report destination for extensions.\n* **Bug Fixes**\n  * Local-path installs no longer display a verified-publisher badge.\n  * Report destinations are normalized and restricted to HTTPS.\n* **Documentation**\n* Updated CLI, registry-hosting, and trust-layer documentation with\nreporting and blocking details.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T14:42:30Z",
-          "tree_id": "b5211bbcc507821d4c8af24633ba2c9192a1e338",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/9c6741245dffb6882e99f20d11cbae3b64de1e0d"
-        },
-        "date": 1793112812419,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 275.17037954999904,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 267.95103624999757,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 205.97693744999668,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "e5e1a4577b9822ad63efe089492d1897d25733f5",
+          "message": "feat(security): a normalized findings store (V116) (#2425)\n\nPhase 12 (Security Engineering), Wave 1, slice 1: a local, normalized\nstore of security findings. Snyk, SonarQube, Semgrep and Wiz items are\nprojected into it. This slice ships the store only. The `nimbus\nsecurity` brief and triage that read it come in later slices.\n\n## What changes\n\n- **Schema V116.** Adds the `security_finding` and\n`security_finding_advisory` tables. The runner's V114+ steps move to\n`index/migrations/steps-v114-plus.ts`, with shared helpers in\n`step-helpers.ts`. This brings `runner.ts` from 982 to 912 lines and\nlowers its baseline.\n- **Projection on every item write.** `upsertIndexedItem` projects\nscanner items into findings.\n- Item types that no scanner produces exit before any DB access, so the\nother ~90 connectors pay nothing.\n- A findings failure is logged and never aborts the item upsert. Its\nwrite is a savepoint, so it rolls back alone.\n- Item deletes, connector removal and `nimbus data delete` all delete\nthe matching findings first.\n- **Normalization.** Severities, statuses, packages (with ecosystem\naliases), advisory ids and repo URNs are normalized. Repo URLs cover\nGitHub, GitLab, Bitbucket and Maven `scm:` forms.\n- **Wider scanner syncs:**\n- Snyk now syncs ignored issues and keeps advisory ids, ecosystem,\nexploit maturity and the project's repo.\n- SonarQube runs a second query for RESOLVED and CLOSED vulnerabilities.\nThe open-issues query is unchanged. SonarQube also looks up each\nproject's SCM link once per batch, and a failed lookup never fails the\nsync.\n  - Wiz syncs OPEN, IN_PROGRESS, RESOLVED and REJECTED issues.\n- **`[security.project_repos]`** maps a scanner project to a repo. A bad\nentry is reported and skipped; the rest of `[security]` keeps loading.\n- **Read-time grouping (`listFindingGroups`).** Findings are attributed\nto a repo and merged across scanners. The merge is CVE-first, bucketed\nby package and repo, uses union-find and gives each group a\ndeterministic key. Nothing in production calls it yet; the `nimbus\nsecurity` brief will.\n- **One-time backfill at boot.** It projects items indexed before the\nupgrade, using each item's own sync time. It is keyset-paginated, skips\na row that throws, and records a `_meta` marker so it runs once.\n\n## Stated bounds (in `docs/architecture.md`)\n\n- A Snyk vulnerability that is fixed upstream stays `open`. Snyk drops\nfixed issues from aggregated-issues, and the sync never reconciles. This\nwill be fixed together with the move to the Snyk REST API.\n- Snyk's v1 project list returns 410 for newly created Snyk orgs, so\nthose orgs index nothing. This gap predates this PR; the follow-up is\nthe same REST migration.\n- Wiz repo attribution is inert. Wiz's public schema shows no repo field\non the entity.\n- A group's key is stable only while its set of open members is.\n\n## Pre-release checklist\n\n- [ ] Wiz: confirm against a real tenant that the issues filter accepts\n`IN_PROGRESS`, `RESOLVED` and `REJECTED`. The status names come from\nsecondary sources. If a tenant rejects one, that tenant's Wiz pass\nbecomes a parse error.\n\n## Verification\n\n- Scoped suites pass: security, index, platform/assemble, config,\ndata-delete, and the Snyk/SonarQube/Wiz/Semgrep sync and mapping tests,\n4,074 tests in all.\n- `tsc`, `typecheck:tests`, biome, `audit:file-size` and\n`preflight:fast` pass.\n- Scoped Istanbul coverage puts every new `security/findings` file at\n100% line and at least 88% branch. `wiz-issue-mapping.ts` and\n`index-boot.ts` were already under the floor. The lines this branch\nadded to them are covered.\n\nWho must act: nobody. The first start after upgrading runs the backfill\nonce.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added a normalized security findings view that combines findings from\nSnyk, Semgrep, SonarQube, and Wiz, with grouping by shared advisories\nand repository or package details.\n* Existing indexed findings are populated during startup, and new or\ndeleted items are reflected in the view.\n* Added `[security.project_repos]` configuration for mapping projects to\nrepositories; invalid entries are reported and skipped.\n* Expanded scanner synchronization to include additional resolved,\nclosed, and ignored findings where available.\n* **Documentation**\n* Updated schema and migration guidance, CLI configuration references,\narchitecture documentation, changelog, and roadmap for schema version\n116.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T05:34:46Z",
+          "tree_id": "e4de0f542ad4381b544e2ea0d2ca69caf0f8401e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/e5e1a4577b9822ad63efe089492d1897d25733f5"
+        },
+        "date": 1797226924184,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 181.07977105000518,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 178.88451965000348,
             "unit": "ms"
           }
         ]
