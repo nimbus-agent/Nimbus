@@ -14,6 +14,7 @@ import {
   gitguardianGet,
   incidentsUrl,
   occurrencesUrl,
+  pathOf,
 } from "./gitguardian-api.ts";
 import {
   type GitguardianIncidentRow,
@@ -23,11 +24,14 @@ import {
 } from "./gitguardian-incident-mapping.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import { safeBase } from "./safe-base-url.ts";
+import { asRecord } from "./unknown-record.ts";
 
 const CURSOR_PREFIX = "nimbus-gitguardian1:";
 export const MAX_INCIDENT_PAGES = 10;
 export const MAX_OCCURRENCE_CALLS = 50;
 const CLOSED_STATUSES: ReadonlySet<string> = new Set(["RESOLVED", "IGNORED"]);
+/** A status on a RESUMED first page that means the stored cursor itself was refused (G3 ruling). */
+const RESUME_REJECTED_STATUSES: ReadonlySet<number> = new Set([400, 404, 410]);
 /** An occurrence-call status that stops occurrence calls for the rest of the cycle (G4). */
 const STOPPING_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
 
@@ -69,10 +73,10 @@ function readStored(ctx: SyncContext, id: number): Stored {
   } catch {
     return NOTHING_STORED;
   }
-  if (meta === null || typeof meta !== "object" || Array.isArray(meta)) {
+  const m = asRecord(meta);
+  if (m === undefined) {
     return NOTHING_STORED;
   }
-  const m = meta as Record<string, unknown>;
   const count = m["occurrence_synced_count"];
   return {
     occurrence: shapeOccurrence({
@@ -221,12 +225,30 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
   let pageCursor = decodeGitguardianResume(incoming);
   let upserted = 0;
   for (let page = 0; page < MAX_INCIDENT_PAGES; page += 1) {
-    // A failed page: page 1 keeps the incoming cursor unchanged; a later page resumes from itself.
+    // A failed page: page 1 keeps the incoming cursor verbatim; a later page resumes from itself.
     const failed = (): SyncResult =>
       result(t0, state, page === 0 ? incoming : encodeGitguardianCursor(pageCursor), upserted);
     const url = incidentsUrl(state.root, pageCursor);
     const out = await gitguardianGet(state.ctx, state.key, url, state.fetchImpl);
     state.bytes += out.bytes;
+    const resumeRejected =
+      out.kind === "http_error" &&
+      page === 0 &&
+      pageCursor !== null &&
+      RESUME_REJECTED_STATUSES.has(out.status);
+    if (resumeRejected) {
+      // An expired or invalid stored cursor would otherwise be retried forever: restart from the top.
+      state.ctx.logger.warn(
+        {
+          serviceId: GITGUARDIAN_SERVICE_ID,
+          status: out.status,
+          reason: "resume cursor rejected",
+          path: pathOf(url),
+        },
+        "gitguardian: the stored resume cursor was refused; the walk restarts from the top next cycle",
+      );
+      return result(t0, state, encodeGitguardianCursor(null), upserted);
+    }
     if (out.kind !== "ok") {
       return failed();
     }
@@ -236,8 +258,8 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
     }
     upserted += upsertRows(state.ctx, rows);
     if (state.occurrenceCallsStopped) {
-      // The skipped incidents are retried next cycle from this same page.
-      return result(t0, state, encodeGitguardianCursor(pageCursor), upserted);
+      // The skipped incidents are retried next cycle from this same page (page 1: the incoming cursor).
+      return failed();
     }
     const next = cursorFromLink(out.link, url, state.root);
     if (next.kind === "end") {

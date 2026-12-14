@@ -1,6 +1,7 @@
 // The test harness shared by the GitGuardian sync tests: a recording fake API, a context whose rate
 // limiter counts acquires without waiting, and a logger that keeps every line it was given.
 import type { Database } from "bun:sqlite";
+import { expect } from "bun:test";
 import pino from "pino";
 
 import { ProviderRateLimiter } from "../sync/rate-limiter.ts";
@@ -43,6 +44,8 @@ export interface Harness {
   readonly db: Database;
   readonly ctx: SyncContext;
   readonly logs: string[];
+  /** `acquire` and `fetch`, in the order they happened (see `ordered`). */
+  readonly events: string[];
   acquires(): number;
 }
 
@@ -53,16 +56,33 @@ export function harness(
   const logs: string[] = [];
   const logger = pino({ level: "debug" }, { write: (line: string) => void logs.push(line) });
   let acquired = 0;
+  const events: string[] = [];
   const limiter = new ProviderRateLimiter();
   limiter.acquire = (provider) => {
     if (provider === "gitguardian") {
       acquired += 1;
+      events.push("acquire");
     }
     return Promise.resolve();
   };
   const base = syncTestContext(db, createStubVault(vaultEntries), "gitguardian");
   const ctx: SyncContext = { ...base, logger, rateLimiter: limiter };
-  return { db, ctx, logs, acquires: () => acquired };
+  return { db, ctx, logs, events, acquires: () => acquired };
+}
+
+/** `fetch` that also records each call into the harness's shared event log. */
+export function ordered(h: Harness, fetch: GitguardianFetch): GitguardianFetch {
+  return (url, init) => {
+    h.events.push("fetch");
+    return fetch(url, init);
+  };
+}
+
+/** Every fetch is immediately preceded by its own acquire, and there is no other acquire. */
+export function expectAcquireBeforeEachFetch(events: readonly string[]): void {
+  const fetches = events.filter((e) => e === "fetch").length;
+  expect(fetches).toBeGreaterThan(0);
+  expect(events).toEqual(Array.from({ length: fetches }, () => ["acquire", "fetch"]).flat());
 }
 
 export async function runSync(

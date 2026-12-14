@@ -8,6 +8,7 @@ import {
 } from "./gitguardian-sync.ts";
 import {
   cursorFor,
+  expectAcquireBeforeEachFetch,
   harness,
   inc,
   isIncidentList,
@@ -15,6 +16,7 @@ import {
   KEY,
   nextLink,
   occurrence,
+  ordered,
   page,
   ROOT,
   recordingFetch,
@@ -287,6 +289,80 @@ describe("gitguardian sync: request errors (G3/G6)", () => {
   });
 });
 
+describe("gitguardian sync: a rejected resume cursor (G3 ruling)", () => {
+  const PINO_KEYS = ["hostname", "level", "msg", "pid", "time"];
+
+  test.each([400, 404, 410])(
+    "a %d on a RESUMED first page resets resume to null with one fixed warning",
+    async (status) => {
+      const h = harness(KEYED);
+      const f = recordingFetch(() => new Response("PLANT-ERR", { status }));
+      const r = await runSync(h, f.fetch, cursorFor("PLANT-STALE"));
+      expect(f.calls).toHaveLength(1);
+      expect(r.cursor).toBe(cursorFor(null));
+      expect(r.hasMore).toBe(false);
+      const lines = h.logs.map((l) => JSON.parse(l) as Record<string, unknown>);
+      const rejected = lines.filter((l) => l["reason"] === "resume cursor rejected");
+      expect(rejected).toHaveLength(1);
+      const line = rejected[0] ?? {};
+      expect(
+        Object.keys(line)
+          .filter((k) => !PINO_KEYS.includes(k))
+          .sort(),
+      ).toEqual(["path", "reason", "serviceId", "status"]);
+      expect(line["serviceId"]).toBe("gitguardian");
+      expect(line["status"]).toBe(status);
+      expect(line["path"]).toBe("/v1/incidents/secrets");
+      expect(h.logs.join("\n")).not.toContain("PLANT-");
+    },
+  );
+
+  test.each([
+    ["a 401", () => new Response("x", { status: 401 })],
+    ["a 403", () => new Response("x", { status: 403 })],
+    ["a 429", () => new Response("x", { status: 429 })],
+    ["a 500", () => new Response("x", { status: 500 })],
+    ["a 503", () => new Response("x", { status: 503 })],
+    ["a parse error", () => new Response("[1]", { status: 200 })],
+    [
+      "a refused redirect",
+      () => new Response(null, { status: 302, headers: { Location: "https://evil.example/x" } }),
+    ],
+  ])("%s on a resumed first page keeps the incoming cursor", async (_n, respond) => {
+    const h = harness(KEYED);
+    const incoming = cursorFor("S");
+    const r = await runSync(h, recordingFetch(respond).fetch, incoming);
+    expect(r.cursor).toBe(incoming);
+    expect(h.logs.join("\n")).not.toContain("resume cursor rejected");
+  });
+
+  test.each([
+    [400, null],
+    [404, null],
+    [410, "junk"],
+    [404, "nimbus-semgrep1:eyJwYXNzIjoxfQ"],
+  ])("a %d on a first page that did not resume keeps the incoming %p", async (status, incoming) => {
+    const h = harness(KEYED);
+    const f = recordingFetch(() => new Response("x", { status }));
+    const r = await runSync(h, f.fetch, incoming);
+    expect(r.cursor).toBe(incoming);
+    expect(h.logs.join("\n")).not.toContain("resume cursor rejected");
+  });
+
+  test("a 404 on page 2 resumes from page 2 (the ruling is for a resumed first page only)", async () => {
+    const h = harness(KEYED);
+    const f = recordingFetch((u) => {
+      if (isOccurrenceList(u)) return occurrence();
+      return u.searchParams.get("cursor") === null
+        ? page([inc(1)], nextLink(`${ROOT}/incidents/secrets?cursor=p2`))
+        : new Response("x", { status: 404 });
+    });
+    const r = await runSync(h, f.fetch);
+    expect(decodeGitguardianResume(r.cursor)).toBe("p2");
+    expect(r.itemsUpserted).toBe(1);
+  });
+});
+
 describe("gitguardian sync: rate limit (G5/G8)", () => {
   test("acquire is called exactly once per outbound request", async () => {
     const h = harness(KEYED);
@@ -296,10 +372,11 @@ describe("gitguardian sync: rate limit (G5/G8)", () => {
         ? page([inc(1), inc(2)], nextLink(`${ROOT}/incidents/secrets?cursor=p2`))
         : page([inc(3)]);
     });
-    await runSync(h, f.fetch);
-    // 2 incident pages + 3 occurrence calls.
+    await runSync(h, ordered(h, f.fetch));
+    // 2 incident pages + 3 occurrence calls, each preceded by its own acquire.
     expect(f.calls).toHaveLength(5);
     expect(h.acquires()).toBe(f.calls.length);
+    expectAcquireBeforeEachFetch(h.events);
   });
 
   test("the syncable's shape: 10-minute interval, 30-day depth", () => {

@@ -206,6 +206,57 @@ describe("gitguardian sync: occurrences (G4)", () => {
     expect(f.calls.every((c) => new URL(c.url).host === "api.gitguardian.com")).toBe(true);
   });
 
+  test.each([null, "junk"])(
+    "a stop on page 1 with incoming %p returns it verbatim",
+    async (incoming) => {
+      const h = harness(KEYED);
+      const f = recordingFetch(api([inc(1)], () => new Response("no", { status: 429 })));
+      const r = await runSync(h, f.fetch, incoming);
+      expect(r.cursor).toBe(incoming);
+      expect(r.itemsUpserted).toBe(1);
+    },
+  );
+
+  /** Page 1 holds incident 1 (next: p2); page 2 holds incident 2 (next: p3); occurrence calls for 2 answer `bad`. */
+  function twoPages(bad: () => Response): Handler {
+    return (u) => {
+      if (isOccurrenceList(u)) {
+        return u.searchParams.get("incident_id") === "2" ? bad() : occurrence();
+      }
+      const c = u.searchParams.get("cursor");
+      if (c === null) return page([inc(1)], nextLink(`${ROOT}/incidents/secrets?cursor=p2`));
+      if (c === "p2") return page([inc(2)], nextLink(`${ROOT}/incidents/secrets?cursor=p3`));
+      return page([inc(3)]);
+    };
+  }
+
+  test("a cross-origin 302 on a page-2 occurrence call: http error resuming from page 2, page 1 kept", async () => {
+    const h = harness(KEYED);
+    const f = recordingFetch(
+      twoPages(
+        () => new Response(null, { status: 302, headers: { Location: "https://evil.example/o" } }),
+      ),
+    );
+    const r = await runSync(h, f.fetch, cursorFor(null));
+    expect(r.cursor).toBe(cursorFor("p2"));
+    expect(r.itemsUpserted).toBe(1);
+    expect(storedMeta(h.db, 1)).not.toBeNull();
+    expect(storedMeta(h.db, 2)).toBeNull();
+    expect(f.calls.every((c) => new URL(c.url).host === "api.gitguardian.com")).toBe(true);
+  });
+
+  test("a 403 on a page-2 occurrence call: the walk ends with page 2's cursor, pages 1-2 kept", async () => {
+    const h = harness(KEYED);
+    const f = recordingFetch(twoPages(() => new Response("PLANT-ERR", { status: 403 })));
+    const r = await runSync(h, f.fetch);
+    expect(r.cursor).toBe(cursorFor("p2"));
+    expect(r.itemsUpserted).toBe(2);
+    expect(storedMeta(h.db, 1)?.["source_full_name"]).toBe("acme/pay");
+    expect(storedMeta(h.db, 2)?.["occurrence_synced_count"]).toBeNull();
+    expect(f.calls.filter((c) => isIncidentList(new URL(c.url)))).toHaveLength(2);
+    expect(h.logs.join("\n")).not.toContain("PLANT-");
+  });
+
   test("an incident with occurrences_count null whose call failed is fetched again next cycle", async () => {
     const h = harness(KEYED);
     const fail = recordingFetch(

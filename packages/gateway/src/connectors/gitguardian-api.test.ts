@@ -7,7 +7,14 @@ import {
   occurrencesUrl,
   pathOf,
 } from "./gitguardian-api.ts";
-import { harness, KEY, ROOT, recordingFetch } from "./gitguardian-sync-test-helpers.ts";
+import {
+  expectAcquireBeforeEachFetch,
+  harness,
+  KEY,
+  ordered,
+  ROOT,
+  recordingFetch,
+} from "./gitguardian-sync-test-helpers.ts";
 
 const KEYED = { "gitguardian.api_key": KEY };
 
@@ -117,8 +124,9 @@ describe("gitguardianGet (G5/G6)", () => {
   test("sends Token auth with manual redirects, one acquire per request", async () => {
     const h = harness(KEYED);
     const f = recordingFetch(() => Response.json([{ id: 1 }]));
-    const out = await gitguardianGet(h.ctx, KEY, incidentsUrl(ROOT, null), f.fetch);
+    const out = await gitguardianGet(h.ctx, KEY, incidentsUrl(ROOT, null), ordered(h, f.fetch));
     expect(out.kind).toBe("ok");
+    expectAcquireBeforeEachFetch(h.events);
     expect(f.calls).toHaveLength(1);
     expect(f.calls[0]?.auth).toBe(`Token ${KEY}`);
     expect(f.calls[0]?.redirect).toBe("manual");
@@ -137,10 +145,11 @@ describe("gitguardianGet (G5/G6)", () => {
           })
         : Response.json([]);
     });
-    const out = await gitguardianGet(h.ctx, KEY, incidentsUrl(ROOT, null), f.fetch);
+    const out = await gitguardianGet(h.ctx, KEY, incidentsUrl(ROOT, null), ordered(h, f.fetch));
     expect(out.kind).toBe("ok");
     expect(f.calls).toHaveLength(2);
     expect(h.acquires()).toBe(2);
+    expectAcquireBeforeEachFetch(h.events);
   });
 
   test.each([401, 429, 500])(
