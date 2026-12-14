@@ -120,8 +120,10 @@ cookies. The owner accepted that. Such a URL fails clearly and the client falls 
     route with the same `HttpWriteRateLimiter`, keyed `pdf-dl:<token fingerprint>`, and runs
     before any address check or ledger row. A request over the limit gets `429 rate_limited`.
     This bounds download volume at 6 × 10 MiB = 60 MiB/min per token.
-- **Concurrency:** one extraction at a time across the gateway. A request that arrives while the
-  extractor is busy gets `429 { error: "busy" }` before anything is downloaded.
+- **Concurrency:** one PDF clip at a time across the gateway. The slot is taken before the
+  download and held through extraction, and it is released on every exit, failures included. A
+  request that arrives while the slot is held gets `429 { error: "busy" }` before anything is
+  downloaded.
 
 ### The download
 
@@ -140,7 +142,8 @@ documented in those types. Refusing is the only behaviour this design can show t
 **Every hop, in order:**
 
 1. **Parse.** Use `new URL()`. Refuse userinfo (`username` or `password`). Refuse a hostname that
-   ends in `.` (one trailing dot is stripped for comparison only).
+   ends in `.` as `host_not_allowed`. (Only the host list's entries have a trailing dot stripped,
+   at load time; a request hop's hostname is never rewritten.)
 2. **Classify the host.** The host is *listed* if `[clips] pdf_hosts` has an entry for this host
    and port (see [The host list](#the-host-list)). **A hop may be listed only if the original URL
    was listed.** If the request started at an unlisted host, every hop must reach public addresses,
@@ -300,7 +303,8 @@ dynamic import (`entry-graph.test.ts`), so the role never evaluates the gateway 
   removed on every path.
 - **Environment:** `extensionProcessEnv({})`, which carries baseline keys and no credential (I1).
 - **Unconfinable:** if `canConfine(policy)` returns a reason, the route refuses with
-  `503 { error: "extract_unavailable" }` and logs the reason. This matches the Trivy, Infracost
+  `503 { error: "extract_unavailable" }` and logs the reason. The check runs before the download as
+  well as at the spawn, so a request that cannot be extracted makes no request and appends no row. This matches the Trivy, Infracost
   and eval runners, which also refuse rather than run unconfined.
 - **Input:** the PDF bytes are written to the child's stdin and then stdin is closed. The gateway
   drops its reference once the write completes. There is no `ArrayBuffer` transfer because there
@@ -333,7 +337,9 @@ dynamic import (`entry-graph.test.ts`), so the role never evaluates the gateway 
 **After the child:**
 
 - Empty text means `no_text` (a scanned PDF).
-- **Title:** the PDF's `Info.Title` if it is non-empty and not a file name. Otherwise the request's
+- **Title:** the PDF's `Info.Title` if it is non-empty and not a file name (a title that contains
+  `/` or `\`, or ends in `.pdf`, `.doc`, `.docx`, `.odt`, `.rtf`, `.txt`, `.ppt`, `.pptx`, `.xls`,
+  `.xlsx`, `.tex`, `.ps` or `.indd`, case-insensitive). Otherwise the request's
   `title`. Otherwise the URL's last path segment, percent-decoded and cut to 300 characters.
 
 ### Storage
@@ -365,10 +371,11 @@ the validated payload: `ingestClip(db, validated, scheduleEmbedding, { pdf: { pa
 
 | Case | Status | Body |
 |---|---|---|
-| stored | 200 | `{ id, status: "created" \| "updated", pages, truncated }` |
+| stored | 200 | `{ id, status: "created" \| "updated", pages, truncated }`; `pages` is the PDF's page count (`numPages`), not the pages read |
 | bad request body | 400 | `{ error: "invalid_request", field }` |
 | unreadable body stream | 400 | `{ error: "invalid_body" }` (shared `parseBody`) |
-| scheme, userinfo, port, list or address refused on any hop | 403 | `{ error: "host_not_allowed", host }` |
+| scheme, userinfo, port, list or address refused on the requested URL's own host | 403 | `{ error: "host_not_allowed", host }` (the caller already knows this host) |
+| the same refusal on a redirect hop | 403 | `{ error: "host_not_allowed" }`, with no `host`: a redirect target is upstream detail (the `blocked` ledger row still records the hop's destination) |
 | the server answered 401 or 403 | 502 | `{ error: "auth_required" }`, with no upstream status |
 | DNS failure, TLS failure, timeout, any other non-200, more than 5 redirects | 502 | `{ error: "fetch_failed" }`, with no upstream status |
 | not a PDF (content type or magic) | 422 | `{ error: "not_pdf" }` |
@@ -412,14 +419,18 @@ pdf_hosts = ["docs.intranet.example", "wiki.corp.example:8443", "10.20.0.5", "[f
 - **Reader:** a new `config/clips-toml.ts`, in the `config/iac-toml.ts` pattern, registered in
   `config/config-explain.ts`. It is read on each request through `layeredConfigText`, whose
   snapshot re-reads the files, so an edit takes effect on the next request without a restart.
-- **List limit:** at most 64 entries, the shared bound in `config/strict-string-list.ts`.
+- **List limit:** at most 64 entries, the shared bound in `config/strict-string-list.ts`. A list
+  over the bound, or one that does not parse as a list of quoted strings, is ignored whole (the
+  section falls back to no listed hosts and says so through `nimbus config explain`). `pdf_hosts = []`
+  is an empty list, not an error.
 - **Normalisation of each entry, at load time:**
   - Parse with `new URL("https://" + entry)`. That applies punycode to IDN names, lower-cases the
     host, and turns decimal, octal, hex and short IPv4 forms into dotted form (checked:
     `2130706433`, `0177.0.0.1`, `0x7f000001` and `127.1` all become `127.0.0.1`).
   - Strip one trailing dot from the host.
   - Unwrap IPv6 brackets for classification with `unbracketHost`.
-  - Keep an explicit port as written.
+  - Keep an explicit port as written. The port is read from the entry's own text, not from
+    `URL.port`, which drops a default port: `host:443` lists port 443 only, never port 80.
 - **Rejection of an entry:** the entry is dropped and the rest are kept. An entry is rejected if it
   has any of these:
   - a path, query or fragment;
@@ -529,6 +540,8 @@ Other invariants to update:
 - Redirects:
   - an `https` → `http` downgrade is refused unlisted;
   - a public start → listed private host is refused, with a `blocked` row;
+  - a refusal on a redirect hop answers `host_not_allowed` with no `host` field, and one on the
+    requested URL's own host carries that host;
   - a listed start → listed host is allowed;
   - a name that resolves private is refused unlisted;
   - a listed name that resolves to loopback is refused;
