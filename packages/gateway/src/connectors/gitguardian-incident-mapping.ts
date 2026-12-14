@@ -70,6 +70,11 @@ function dashboardHost(apiHost: string): string {
   return apiHost;
 }
 
+/** The string only when it fits the cap whole: a truncated link is never kept. */
+function untruncatedUrl(v: unknown): string | null {
+  return typeof v === "string" && v.length <= MAX_LONG ? v : null;
+}
+
 /** `value` when it is an https URL without userinfo on the API base's dashboard host, else null. */
 function dashboardUrl(value: string | null, apiBase: string): string | null {
   if (value === null) {
@@ -141,7 +146,7 @@ export function mapGitguardianIncidentToItem(
     nonEmptyText(detector["display_name"], MAX_NAME) ??
     `GitGuardian incident ${id}`;
   const severity = typeof row["severity"] === "string" ? row["severity"].toLowerCase() : null;
-  const url = dashboardUrl(text(row["gitguardian_url"], MAX_LONG), ctx.apiBase);
+  const url = dashboardUrl(untruncatedUrl(row["gitguardian_url"]), ctx.apiBase);
   // Re-narrowed: a carried-forward value comes from the stored item, not from this response.
   const occurrence = shapeOccurrence(
     ctx.occurrence === null ? null : occurrenceAsRaw(ctx.occurrence),

@@ -5,6 +5,7 @@ import pino from "pino";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { FINOPS_FIRST_PARTY_MANIFESTS } from "./finops-manifests.ts";
 import { FLAG_FIRST_PARTY_MANIFESTS } from "./flag-manifests.ts";
+import { baseManifest } from "./manifest-builder.ts";
 import { SECURITY_FIRST_PARTY_MANIFESTS } from "./security-manifests.ts";
 
 // To stderr: a stdout line in a process with an MCP stdio channel corrupts it. See sandbox/linux.ts.
@@ -27,18 +28,6 @@ const DEFAULT_DENY: ExtensionManifest["permissions"] = {
   network: [],
   filesystem: { read: [], write: [] },
 };
-
-function baseManifest(
-  id: string,
-  permissions: ExtensionManifest["permissions"],
-): ExtensionManifest {
-  return {
-    id,
-    version: "1.0.0",
-    permissions,
-    updateChannel: "stable",
-  };
-}
 
 export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
   filesystem: baseManifest("com.nimbus.filesystem", DEFAULT_DENY),

@@ -178,7 +178,7 @@
     "packages/gateway/src/connectors/launchdarkly-sync.test.ts": 546,
     "packages/gateway/src/connectors/lazy-mesh/connector-spawns.ts": 1440,
     "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.test.ts": 684,
-    "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts": 850,
+    "packages/gateway/src/connectors/lazy-mesh/first-party-manifests.ts": 839,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.kube.test.ts": 576,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.test.ts": 1340,
     "packages/gateway/src/connectors/lazy-mesh/iac-runner.ts": 1094,

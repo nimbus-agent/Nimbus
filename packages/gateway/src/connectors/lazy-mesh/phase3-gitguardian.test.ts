@@ -90,6 +90,27 @@ describe("phase3AddGitguardianMcp", () => {
     expect(p.ownerConfiguredNetwork).toContain("gg.acme.example");
   });
 
+  test("the base is passed normalized: trailing slashes stripped, host reaches the sandbox", async () => {
+    const spec = await spawnWith({
+      "gitguardian.api_key": "gg-key",
+      "gitguardian.api_url": "https://gg.acme.example/exposed/v1///",
+    });
+    expect(spec?.env?.["GITGUARDIAN_API_URL"]).toBe("https://gg.acme.example/exposed/v1");
+    expect(spec === undefined ? [] : policyOf(spec).permissions.network).toContain(
+      "gg.acme.example",
+    );
+  });
+
+  test("a loopback http base is accepted: server registered, env set, host added", async () => {
+    const spec = await spawnWith({
+      "gitguardian.api_key": "gg-key",
+      "gitguardian.api_url": "http://localhost:8080/exposed/v1",
+    });
+    if (spec === undefined) throw new Error("expected a spec");
+    expect(spec.env?.["GITGUARDIAN_API_URL"]).toBe("http://localhost:8080/exposed/v1");
+    expect(policyOf(spec).permissions.network.some((h) => h.startsWith("localhost"))).toBe(true);
+  });
+
   test("the EU URL is passed", async () => {
     const spec = await spawnWith({
       "gitguardian.api_key": "gg-key",

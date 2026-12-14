@@ -1,105 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import {
+  BASE_INCIDENT_FIELDS,
+  ctx,
+  G2_KEYS,
+  incident,
+  map,
+  OCC,
+  OCC_RAW,
+  OCCURRENCE_FIELDS,
+  SYNCED,
+} from "./gitguardian-incident-fixtures.ts";
+import {
   type GitguardianOccurrenceFields,
-  mapGitguardianIncidentToItem,
   shapeOccurrence,
 } from "./gitguardian-incident-mapping.ts";
-
-const US = "https://api.gitguardian.com/v1";
-const EU = "https://api.eu1.gitguardian.com/v1";
-const SYNCED = 1_700_000_000_000;
-
-const G2_KEYS = [
-  "incident_id",
-  "severity",
-  "status",
-  "validity",
-  "secret_revoked",
-  "occurrences_count",
-  "regression",
-  "detector",
-  "detector_display_name",
-  "detector_family",
-  "date",
-  "resolved_at",
-  "ignored_at",
-  "ignore_reason",
-  "source_type",
-  "source_full_name",
-  "source_url",
-  "file_path",
-  "commit_sha",
-  "occurrence_url",
-  "occurrence_date",
-  "occurrence_synced_count",
-].sort();
-
-function incident(over: Record<string, unknown> = {}): Record<string, unknown> {
-  return {
-    id: 4242,
-    date: "2026-12-01T10:00:00Z",
-    status: "TRIGGERED",
-    severity: "High",
-    validity: "valid",
-    secret_revoked: false,
-    occurrences_count: 3,
-    regression: false,
-    incident_name: "Generic High Entropy Secret in acme/pay",
-    risk_score: 77,
-    triggered_at: "2026-12-01T10:00:00Z",
-    resolved_at: null,
-    ignored_at: null,
-    ignore_reason: null,
-    assignee_email: "PLANT-assignee@example.com",
-    gitguardian_url: "https://dashboard.gitguardian.com/workspace/1/incidents/4242",
-    secret_hash: "PLANT-HASH-1",
-    hmsl_hash: "PLANT-HMSL-2",
-    secret_id: "PLANT-ID-3",
-    share_url: "https://dashboard.gitguardian.com/share/PLANT-SHARE-4",
-    matches: [{ name: "PLANT-MATCH-5" }],
-    feedback_list: [{ comment: "PLANT-6" }],
-    secret_value: "PLANT-7",
-    author_info: { name: "PLANT-8" },
-    secret_presence: "PLANT-presence",
-    custom_tags: ["PLANT-custom"],
-    tags: ["PLANT-tag"],
-    destination_tickets: [{ id: "PLANT-ticket" }],
-    public_exposure: "PLANT-exposure",
-    occurrences: [{ matches: [{ name: "PLANT-11" }] }],
-    detector: {
-      name: "generic_high_entropy_secret",
-      display_name: "Generic High Entropy Secret",
-      nature: "specific",
-      family: "generic",
-      revocation_credentials: { token: "PLANT-9" },
-    },
-    ...over,
-  };
-}
-
-const OCC: GitguardianOccurrenceFields = {
-  source_type: "github",
-  source_full_name: "acme/pay",
-  source_url: "https://github.com/acme/pay",
-  file_path: "src/config.ts",
-  commit_sha: "abc123",
-  occurrence_url: "https://github.com/acme/pay/blob/abc123/src/config.ts",
-  occurrence_date: "2026-11-30T09:00:00Z",
-};
-
-function ctx(over: Partial<Parameters<typeof mapGitguardianIncidentToItem>[1]> = {}) {
-  return {
-    syncedAt: SYNCED,
-    apiBase: US,
-    occurrence: OCC,
-    occurrenceSyncedCount: 3,
-    ...over,
-  };
-}
-
-function map(raw: unknown, c = ctx()) {
-  return mapGitguardianIncidentToItem(raw, c);
-}
 
 describe("mapGitguardianIncidentToItem", () => {
   test("builds the row and exactly the G2 metadata keys", () => {
@@ -133,24 +47,7 @@ describe("mapGitguardianIncidentToItem", () => {
   });
 
   test("no PLANT- string from any dropped field reaches the row, with or without occurrence data", () => {
-    const occRaw = {
-      id: 9,
-      sha: "abc123",
-      filepath: "src/config.ts",
-      url: "https://github.com/acme/pay/blob/abc123/src/config.ts",
-      date: "2026-11-30T09:00:00Z",
-      matches: [{ name: "PLANT-OCC-MATCH" }],
-      author_name: "PLANT-AUTHOR",
-      author_info: { name: "PLANT-AUTHOR-INFO" },
-      presence: "PLANT-PRESENCE",
-      source: {
-        type: "github",
-        full_name: "acme/pay",
-        url: "https://github.com/acme/pay",
-        provider_metadata: { token: "PLANT-PROVIDER" },
-      },
-    };
-    const shaped = shapeOccurrence(occRaw);
+    const shaped = shapeOccurrence(OCC_RAW);
     expect(JSON.stringify(shaped)).not.toContain("PLANT-");
     expect(Object.keys(shaped).sort()).toEqual(
       [
@@ -169,10 +66,27 @@ describe("mapGitguardianIncidentToItem", () => {
     }
   });
 
+  test("the fixtures carry every base incident and occurrence field", () => {
+    expect(Object.keys(incident())).toEqual(expect.arrayContaining(BASE_INCIDENT_FIELDS));
+    expect(Object.keys(OCC_RAW).sort()).toEqual([...OCCURRENCE_FIELDS].sort());
+  });
+
   test("the dropped fields are absent from the metadata by name", () => {
     const meta = map(incident())?.metadata ?? {};
     for (const key of [
       "secret_hash",
+      "assignee_id",
+      "ignorer_id",
+      "ignorer_api_token_id",
+      "resolver_id",
+      "resolver_api_token_id",
+      "severity_rule_id",
+      "due_at",
+      "is_vaulted",
+      "triggered_at",
+      "kind",
+      "change_type",
+      "incident_name",
       "hmsl_hash",
       "secret_id",
       "matches",
@@ -303,83 +217,6 @@ describe("mapGitguardianIncidentToItem", () => {
     expect(map(incident({ incident_name: "", detector: null }))?.title).toBe(
       "GitGuardian incident 4242",
     );
-  });
-
-  describe("gitguardian_url", () => {
-    const urlFor = (apiBase: string, gitguardianUrl: unknown) => {
-      const row = map(incident({ gitguardian_url: gitguardianUrl }), ctx({ apiBase }));
-      return { url: row?.url, canonicalUrl: row?.canonicalUrl };
-    };
-
-    test("kept: the US dashboard for the US API", () => {
-      const u = "https://dashboard.gitguardian.com/workspace/1/incidents/4242";
-      expect(urlFor(US, u)).toEqual({ url: u, canonicalUrl: u });
-    });
-
-    test("kept: the EU dashboard for the EU API", () => {
-      const u = "https://dashboard.eu1.gitguardian.com/workspace/1/incidents/4242";
-      expect(urlFor(EU, u)).toEqual({ url: u, canonicalUrl: u });
-    });
-
-    test("kept: the API's own host for a self-hosted base", () => {
-      const u = "https://gg.acme.example:8443/workspace/1/incidents/4242";
-      expect(urlFor("https://gg.acme.example:8443/exposed/v1", u)).toEqual({
-        url: u,
-        canonicalUrl: u,
-      });
-    });
-
-    test.each([
-      ["another host", US, "https://evil.example/workspace/1/incidents/4242"],
-      ["the EU dashboard for the US API", US, "https://dashboard.eu1.gitguardian.com/x"],
-      ["the API host itself on SaaS", US, "https://api.gitguardian.com/x"],
-      ["http", US, "http://dashboard.gitguardian.com/x"],
-      ["userinfo", US, "https://user:pw@dashboard.gitguardian.com/x"],
-      ["a username only", US, "https://user@dashboard.gitguardian.com/x"],
-      ["an unparseable value", US, "not a url"],
-      ["a wrong-typed value", US, 42],
-      ["a missing value", US, undefined],
-    ])("dropped: %s", (_name, apiBase, value) => {
-      expect(urlFor(apiBase, value)).toEqual({ url: null, canonicalUrl: null });
-    });
-
-    test("an unparseable API base keeps no URL", () => {
-      expect(urlFor("not a url", "https://dashboard.gitguardian.com/x")).toEqual({
-        url: null,
-        canonicalUrl: null,
-      });
-    });
-
-    test("share_url is never used as the link", () => {
-      const row = map(incident({ gitguardian_url: null }));
-      expect(row?.url).toBeNull();
-      expect(JSON.stringify(row)).not.toContain("share");
-    });
-  });
-
-  describe("modifiedAt", () => {
-    test("is the latest parseable of date, resolved_at, ignored_at", () => {
-      const row = map(
-        incident({
-          date: "2026-12-01T00:00:00Z",
-          resolved_at: "2026-12-05T00:00:00Z",
-          ignored_at: "2026-12-03T00:00:00Z",
-        }),
-      );
-      expect(row?.modifiedAt).toBe(Date.parse("2026-12-05T00:00:00Z"));
-    });
-
-    test("skips unparseable and wrong-typed values", () => {
-      const row = map(
-        incident({ date: "2026-12-01T00:00:00Z", resolved_at: "garbage", ignored_at: 5 }),
-      );
-      expect(row?.modifiedAt).toBe(Date.parse("2026-12-01T00:00:00Z"));
-    });
-
-    test("falls back to syncedAt when none parses", () => {
-      const row = map(incident({ date: null, resolved_at: "", ignored_at: undefined }));
-      expect(row?.modifiedAt).toBe(SYNCED);
-    });
   });
 
   test("severity is lower-cased and the status stays upper-case", () => {

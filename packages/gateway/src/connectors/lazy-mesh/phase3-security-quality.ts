@@ -94,7 +94,8 @@ export async function phase3AddGitguardianMcp(
     return;
   }
   const apiUrl = (await readConnectorSecret(vault, "gitguardian", "api_url"))?.trim() ?? "";
-  if (apiUrl !== "" && safeBase(apiUrl) === null) {
+  const base = apiUrl === "" ? null : safeBase(apiUrl);
+  if (apiUrl !== "" && base === null) {
     return;
   }
   servers["gitguardian"] = wrapServerSpec(
@@ -102,12 +103,12 @@ export async function phase3AddGitguardianMcp(
       ...connectorSpawn("gitguardian"),
       env: extensionProcessEnv({
         GITGUARDIAN_API_KEY: key,
-        ...(apiUrl === "" ? {} : { GITGUARDIAN_API_URL: apiUrl }),
+        ...(base === null ? {} : { GITGUARDIAN_API_URL: base.root }),
       }),
     },
-    apiUrl === ""
+    base === null
       ? manifestForFirstParty("gitguardian")
-      : manifestWithStoredUrls("gitguardian", [apiUrl]),
+      : manifestWithStoredUrls("gitguardian", [base.root]),
     sandboxCwd,
   );
 }
