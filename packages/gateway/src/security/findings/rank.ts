@@ -41,19 +41,29 @@ export function sourceLabel(s: FindingSource): string {
   return SOURCE_LABELS[s];
 }
 
+// The exploit factor wins over the low-confidence factor (R2.5).
+function confidenceFactorOf(exploit: boolean, lowConfidence: boolean): number {
+  if (exploit) return EXPLOIT_FACTOR;
+  return lowConfidence ? LOW_CONFIDENCE_FACTOR : 1;
+}
+
 function rankOne(group: FindingGroup, now: number): RankedGroup {
   const daysOpen = Math.max(0, Math.floor((now - group.firstSeen) / DAY_MS));
   const exploit = group.members.some((m) => m.exploitSignal !== null);
   const lowConfidence =
     group.members.length > 0 && group.members.every((m) => m.confidence === "low");
   const corroborated = group.sources.length >= 2;
-  const confidenceFactor = exploit ? EXPLOIT_FACTOR : lowConfidence ? LOW_CONFIDENCE_FACTOR : 1;
+  const confidenceFactor = confidenceFactorOf(exploit, lowConfidence);
   const age = 1 + Math.min(daysOpen, AGE_SATURATION_DAYS) / AGE_SATURATION_DAYS;
+  // Rounded once so scores equal in exact arithmetic tie, and the severity / firstSeen breaks decide.
   const score =
-    SEVERITY_WEIGHT[group.severity] *
-    confidenceFactor *
-    age *
-    (corroborated ? CORROBORATION_FACTOR : 1);
+    Math.round(
+      SEVERITY_WEIGHT[group.severity] *
+        confidenceFactor *
+        age *
+        (corroborated ? CORROBORATION_FACTOR : 1) *
+        1e6,
+    ) / 1e6;
   return {
     group,
     score,
@@ -62,7 +72,10 @@ function rankOne(group: FindingGroup, now: number): RankedGroup {
     lowConfidence,
     corroborated,
     fixedVersion: group.members.find((m) => m.fixedVersion !== null)?.fixedVersion ?? null,
-    status: group.members.every((m) => m.status === "suppressed") ? "suppressed" : "open",
+    status:
+      group.members.length > 0 && group.members.every((m) => m.status === "suppressed")
+        ? "suppressed"
+        : "open",
   };
 }
 

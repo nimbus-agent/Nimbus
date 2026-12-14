@@ -180,6 +180,23 @@ describe("rankGroups", () => {
     const out = rankGroups([all, some], NOW);
     expect(out.find((r) => r.group.groupKey === "s1")?.status).toBe("suppressed");
     expect(out.find((r) => r.group.groupKey === "s2")?.status).toBe("open");
+    const empty: FindingGroup = { ...group("s3", "low", 0, []), members: [] };
+    expect(rankGroups([empty], NOW)[0]?.status).toBe("open");
+  });
+
+  test("scores equal in exact arithmetic tie on the rounded value", () => {
+    // critical, all low: 10 * 0.6 = 6; medium at 54 days, two sources: 3 * 1.6 * 1.25 = 6 (raw float 6.000000000000001)
+    const crit = group("crit", "critical", 0, [row({ itemId: "c1", confidence: "low" })]);
+    const med = group(
+      "med",
+      "medium",
+      54,
+      [row({ itemId: "m1" }), row({ itemId: "m2", source: "trivy" })],
+      ["snyk", "trivy"],
+    );
+    const out = rankGroups([med, crit], NOW);
+    expect(out[0]?.score).toBe(out[1]?.score);
+    expect(out.map((r) => r.group.groupKey)).toEqual(["crit", "med"]);
   });
 });
 
