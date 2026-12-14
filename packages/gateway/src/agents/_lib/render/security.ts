@@ -22,7 +22,7 @@ const SEVERITIES: readonly FindingSeverity[] = ["critical", "high", "medium", "l
 function scopeLabel(scope: SecurityScope): string {
   switch (scope.kind) {
     case "all":
-      return "all services";
+      return "the whole index";
     case "service":
       return `service ${scope.serviceId}`;
     case "team":
@@ -54,20 +54,33 @@ function findingLines(findings: readonly SecurityFindingLine[]): string[] {
   });
 }
 
-function summaryBlock(b: SecurityBrief): string {
-  const unattributed = b.unattributed.count;
-  const attributed = `${String(b.totalOpen)} open ${plural(b.totalOpen, "finding")}`;
+/** How the open findings split over repos and services; services appear only when the scope has some. */
+function attributionClause(b: SecurityBrief): string {
+  const { unclaimed } = b.attribution;
   const inScope = b.byService.filter((s) => s.inScope).length;
-  const services = `${String(inScope)} ${plural(inScope, "service")}`;
-  const rest =
-    unattributed === 0
-      ? "none are unattributed (index-wide)."
-      : `${String(unattributed)} more ${unattributed === 1 ? "is" : "are"} not attributed to any repo, index-wide (may include this target's).`;
+  const open = `${String(b.totalOpen)} open ${plural(b.totalOpen, "finding")}`;
+  const repos = `on ${String(b.attribution.openRepos)} ${plural(b.attribution.openRepos, "repo")}`;
+  const unclaimedPart =
+    unclaimed.findings === 0
+      ? ""
+      : ` (${String(unclaimed.findings)} on ${String(unclaimed.repos)} ${plural(unclaimed.repos, "repo")} not claimed by any service)`;
+  const servicePart =
+    inScope === 0 ? "" : `, across ${String(inScope)} ${plural(inScope, "service")}`;
+  return `${open} ${repos}${unclaimedPart}${servicePart}`;
+}
+
+function unattributedClause(count: number): string {
+  if (count === 0) return "none are unattributed (index-wide).";
+  const verb = count === 1 ? "is" : "are";
+  return `${String(count)} more ${verb} not attributed to any repo, index-wide (may include this target's).`;
+}
+
+function summaryBlock(b: SecurityBrief): string {
   const lead = `Scope: ${scopeLabel(b.query.scope)}.`;
   return [
     "## Summary",
     "",
-    `${lead} ${attributed} across ${services} (attributed to a repo); ${rest}`,
+    `${lead} ${attributionClause(b)}; ${unattributedClause(b.unattributed.count)}`,
   ].join("\n");
 }
 
@@ -97,19 +110,15 @@ function byServiceBlock(b: SecurityBrief): string {
 }
 
 function fixableBlock(b: SecurityBrief): string {
-  const body =
-    b.fixableNow.count === 0
-      ? ["No open finding has a fixed version."]
-      : [
-          ...(b.fixableNow.count > b.fixableNow.top.length
-            ? [
-                `_Showing ${String(b.fixableNow.top.length)} of ${String(b.fixableNow.count)} fixable findings._`,
-                "",
-              ]
-            : []),
-          ...findingLines(b.fixableNow.top),
-        ];
-  return [SECURITY_FIXABLE_HEADING, "", ...body].join("\n");
+  const { count, top } = b.fixableNow;
+  if (count === 0) {
+    return [SECURITY_FIXABLE_HEADING, "", "No open finding has a fixed version."].join("\n");
+  }
+  const cut =
+    count > top.length
+      ? [`_Showing ${String(top.length)} of ${String(count)} fixable findings._`, ""]
+      : [];
+  return [SECURITY_FIXABLE_HEADING, "", ...cut, ...findingLines(top)].join("\n");
 }
 
 function unattributedBlock(b: SecurityBrief): string {

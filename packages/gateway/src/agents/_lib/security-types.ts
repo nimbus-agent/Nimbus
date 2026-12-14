@@ -26,6 +26,7 @@ export type SecurityScope =
 
 /** One ranked finding group. Every string from the index or the caller is already hardened. */
 export type SecurityFindingLine = {
+  /** An opaque key for the later triage command, not display text; control and format characters are stripped. */
   groupKey: string;
   title: string;
   severity: FindingSeverity;
@@ -60,6 +61,8 @@ export type SecurityBrief = {
   /** Every ranked group in scope (open and, with `includeSuppressed`, suppressed) before the limit. */
   topTotal: number;
   totalOpen: number;
+  /** The open groups in scope by repo: how many repos they sit on, and those no service claims. */
+  attribution: { openRepos: number; unclaimed: { findings: number; repos: number } };
   byService: readonly {
     serviceId: string;
     /** False for a claimant of a shared repo that is outside the target's scope. */

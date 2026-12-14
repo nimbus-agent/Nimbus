@@ -12,6 +12,7 @@ import {
 } from "../../security/findings/normalize.ts";
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
+import { stripLineStructureChars } from "./render/text.ts";
 import { hardenedPlain } from "./render.ts";
 import {
   coverageGaps,
@@ -192,7 +193,8 @@ function toLine(r: RankedGroup, ctx: LineContext): SecurityFindingLine {
   const title = first === undefined ? undefined : ctx.titles.get(first.itemId);
   const packageKey = r.group.members.find((m) => m.packageKey !== null)?.packageKey ?? null;
   return {
-    groupKey: r.group.groupKey,
+    // An opaque key for the later triage command, not display text; stripped so `--json` never prints a control or format character.
+    groupKey: stripLineStructureChars(r.group.groupKey),
     title: hardenedPlain(title ?? packageKey ?? first?.rule ?? "untitled finding", TITLE_MAX),
     severity: r.group.severity,
     kind: first?.kind ?? "vuln",
@@ -220,6 +222,28 @@ function claimantsByRepo(views: readonly ServiceView[]): Map<string, ServiceView
     }
   }
   return out;
+}
+
+/** Open groups by repo, and the ones on a repo no service claims. */
+function attributionOf(
+  open: readonly RankedGroup[],
+  claimants: ReadonlyMap<string, readonly ServiceView[]>,
+): SecurityBrief["attribution"] {
+  const repos = new Set<string>();
+  const unclaimedRepos = new Set<string>();
+  let unclaimedFindings = 0;
+  for (const r of open) {
+    const repo = r.group.effectiveRepoUrn;
+    if (repo === null) continue;
+    repos.add(repo);
+    if ((claimants.get(repo) ?? []).length > 0) continue;
+    unclaimedRepos.add(repo);
+    unclaimedFindings += 1;
+  }
+  return {
+    openRepos: repos.size,
+    unclaimed: { findings: unclaimedFindings, repos: unclaimedRepos.size },
+  };
 }
 
 function emptyCounts(): Record<FindingSeverity, number> {
@@ -271,8 +295,8 @@ export function buildSecurityBrief(
     projectRepos: deps.projectRepos,
     includeSuppressed,
   });
-  // A NULL repo never merges with an attributed finding (spec 9.1) and is listed on its own, so the
-  // scoped set below is attributed findings only.
+  // A NULL repo never merges with an attributed finding and is listed on its own, so the scoped set
+  // below is attributed findings only.
   const wanted = resolved.scope.kind === "all" ? null : new Set(resolved.repos);
   const ranked = rankGroups(all, deps.now).filter(atLeast);
   const scoped = ranked.filter((r) => {
@@ -350,6 +374,7 @@ export function buildSecurityBrief(
     top: topRanked.map(line),
     topTotal: scoped.length,
     totalOpen: openScoped.length,
+    attribution: attributionOf(openScoped, ctx.claimants),
     byService: byServiceCounts(openScoped, ctx.claimants, inScope),
     fixableNow: { count: fixableAll.length, top: fixableRanked.map(line) },
     // Same rule as the main list: `count` is open groups only (like `totalOpen`); `top` holds suppressed

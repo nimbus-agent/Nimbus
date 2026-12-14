@@ -93,7 +93,7 @@ describe("renderSecurity review fixes", () => {
     const { md } = renderScope({ service: "pay" }, views);
     expect(md).toContain("- other (shared repo): high 1");
     expect(md).toContain("- pay: high 1");
-    expect(md).toContain("1 open finding across 1 service (attributed to a repo)");
+    expect(md).toContain("1 open finding on 1 repo, across 1 service");
   });
 
   test("the unattributed count is labelled index-wide on a service target", () => {

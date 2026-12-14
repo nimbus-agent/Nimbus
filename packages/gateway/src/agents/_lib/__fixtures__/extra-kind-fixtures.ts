@@ -54,6 +54,7 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
     },
     top: [SECURITY_LINE],
     totalOpen: 1,
+    attribution: { openRepos: 1, unclaimed: { findings: 0, repos: 0 } },
     topTotal: 1,
     byService: [
       {

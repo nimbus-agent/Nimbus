@@ -23,7 +23,7 @@ const headingsOf = (md: string): string[] => md.split("\n").filter((l) => l.star
 describe("renderSecurity", () => {
   test("sections come in the reserved order, then the latency footer", () => {
     const md = renderSecurity(buildSecurityFixture({ latencyMs: 1500 }));
-    expect(headingsOf(md)).toEqual(["# Security · all services", "## Summary", ...RESERVED]);
+    expect(headingsOf(md)).toEqual(["# Security · the whole index", "## Summary", ...RESERVED]);
     expect(md.trimEnd().split("\n").at(-1)).toBe("_generated in 1.5 s_");
   });
 
@@ -58,9 +58,11 @@ describe("renderSecurity", () => {
       buildSecurityFixture({ totalOpen: 12, unattributed: { count: 4, top: [] } }),
     );
     expect(md).toContain(
-      "12 open findings across 1 service (attributed to a repo); 4 more are not attributed to any repo, index-wide (may include this target's).",
+      "12 open findings on 1 repo, across 1 service; 4 more are not attributed to any repo, index-wide (may include this target's).",
     );
-    expect(renderSecurity(buildSecurityFixture())).toContain("1 open finding across 1 service");
+    expect(renderSecurity(buildSecurityFixture())).toContain(
+      "1 open finding on 1 repo, across 1 service",
+    );
     expect(renderSecurity(buildSecurityFixture())).toContain("none are unattributed (index-wide).");
   });
 
@@ -83,7 +85,7 @@ describe("renderSecurity", () => {
       gaps: [{ category: "missing_relation_emit", detail: "a gap" }],
     });
     const md = renderSecurity(empty);
-    expect(headingsOf(md)).toEqual(["# Security · all services", "## Summary", ...RESERVED]);
+    expect(headingsOf(md)).toEqual(["# Security · the whole index", "## Summary", ...RESERVED]);
     expect(md).toContain("No open findings for this target.");
     expect(md).toContain("No open findings are attributed to a service.");
     expect(md).toContain("No open finding has a fixed version.");
@@ -154,7 +156,7 @@ describe("security synthesis", () => {
     const brief = buildSecurityFixture();
     const out = await synthesize(brief, {
       runner: runnerReturning(
-        "# Security · all services\n\n_Semgrep is not connected: its findings are absent._\n\n## Summary\n\nAll quiet.",
+        "# Security · the whole index\n\n_Semgrep is not connected: its findings are absent._\n\n## Summary\n\nAll quiet.",
       ),
     });
     expect(out.provenance).toMatchObject({ attempted: true, used: true });
@@ -166,12 +168,12 @@ describe("security synthesis", () => {
   test("a rewrite that drops a disconnected-source line is rejected by the contract", async () => {
     const brief = buildSecurityFixture();
     const rewritten = reservedBlocksFor(brief).map((b) => b.markdown);
-    const dropped = ["# Security · all services", "## Summary", "All quiet.", ...rewritten].join(
+    const dropped = ["# Security · the whole index", "## Summary", "All quiet.", ...rewritten].join(
       "\n\n",
     );
     expect(contractViolations(brief, dropped).length).toBeGreaterThan(0);
     const kept = [
-      "# Security · all services",
+      "# Security · the whole index",
       "_Semgrep is not connected: its findings are absent._",
       "## Summary",
       "All quiet.",

@@ -86,6 +86,16 @@ describe("[security.project_repos]", () => {
     );
   });
 
+  test("a value with a bidi or C1 character is refused, the message names that class, and the value is printed escaped", async () => {
+    const bad = `github:acme/pa${String.fromCodePoint(0x202e)}y${String.fromCodePoint(0x85)}`;
+    const body = [`"snyk:b" = "${bad}"`, '"snyk:ok" = "github:acme/pay"'].join("\n");
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(table(body)));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    expect(written).toContain("control or invisible format characters");
+    expect(written).toContain("pa\\u{202e}y\\u{85}");
+    expect(/[\p{Cc}\p{Cf}]/u.test(written.replaceAll("\n", ""))).toBe(false);
+  });
+
   test("absent table leaves the default empty", () => {
     expect(
       parseNimbusSecurityToml("[security]\nextended_patterns = true\n").securityProjectRepos,

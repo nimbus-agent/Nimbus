@@ -51,7 +51,7 @@ describe("agents/security", () => {
     expect(seen.map((s) => s.method)).toEqual(["security.briefReady"]);
     const p = seen[0]?.params as { sessionId: string; brief: string; findings: { kind: string } };
     expect(p.sessionId).toBe("s1");
-    expect(p.brief).toContain("# Security · all services");
+    expect(p.brief).toContain("# Security · the whole index");
     expect(p.findings.kind).toBe("security");
     db.close();
   });

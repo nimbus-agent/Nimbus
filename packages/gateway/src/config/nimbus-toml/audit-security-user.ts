@@ -76,24 +76,32 @@ export const DEFAULT_NIMBUS_SECURITY_TOML: NimbusSecurityToml = {
 
 const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket"]);
 
+/** A refused value printed back to the terminal: control and format characters shown as \\u{XXXX}, never raw. */
+function shown(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+}
+
 function normalizeProjectRepoUrn(key: string, value: string): string {
   let parsed: ReturnType<typeof parseDoraRepoUrn>;
   try {
     parsed = parseDoraRepoUrn(value);
   } catch (e) {
     const why = e instanceof Error ? e.message : String(e);
-    throw new TypeError(`[security.project_repos] "${key}": ${why}`);
+    throw new TypeError(`[security.project_repos] "${shown(key)}": ${shown(why)}`);
   }
   if (!REPO_FORGES.has(parsed.provider)) {
     throw new TypeError(
-      `[security.project_repos] "${key}": '${value}' is not a repo forge (github, gitlab or bitbucket)`,
+      `[security.project_repos] "${shown(key)}": '${shown(value)}' is not a repo forge (github, gitlab or bitbucket)`,
     );
   }
   // Findings carry the repo URN `repoUrnFromUrl` builds: no `.git` suffix, no trailing slash, no empty segment.
   const urn = parseForgeRepoUrn(value);
   if (urn === null) {
     throw new TypeError(
-      `[security.project_repos] "${key}": '${value}' must be <forge>:<owner>/<repo>: an owner and a repo, with no .git suffix, trailing slash, empty segment or whitespace`,
+      `[security.project_repos] "${shown(key)}": '${shown(value)}' must be <forge>:<owner>/<repo>: an owner and a repo, with no .git suffix, trailing slash, empty segment, whitespace, or control or invisible format characters`,
     );
   }
   return urn;
