@@ -264,7 +264,13 @@ function streamScan(
   });
 }
 
-export async function runSecurity(args: string[]): Promise<void> {
+/** Testability seam (no `mock.module`): the brief arm's runner. */
+export type RunSecurityDeps = { runBrief: typeof runSecurityBrief };
+
+export async function runSecurity(
+  args: string[],
+  deps: RunSecurityDeps = { runBrief: runSecurityBrief },
+): Promise<void> {
   let parsed: SecurityArgs;
   try {
     parsed = parseSecurityArgs(args);
@@ -282,7 +288,7 @@ export async function runSecurity(args: string[]): Promise<void> {
     process.exit(2);
   }
   if (parsed.subcommand === "brief") {
-    if (parsed.brief !== undefined) await runSecurityBrief(parsed.brief);
+    if (parsed.brief !== undefined) await deps.runBrief(parsed.brief);
     return;
   }
 

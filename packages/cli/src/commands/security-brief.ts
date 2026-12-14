@@ -40,7 +40,6 @@ export type SecurityBriefArgs = {
 
 const SEVERITIES = ["critical", "high", "medium", "low", "info"];
 const MAX_LIMIT = 100;
-const VALUE_FLAGS = new Set(["--service", "--repo", "--team", "--severity", "--limit"]);
 
 function flagValue(args: readonly string[], i: number): string {
   const v = args[i + 1];
@@ -58,30 +57,59 @@ function parseLimit(raw: string): number {
   return n;
 }
 
+type ValueFlagSetter = (out: SecurityBriefArgs, value: string) => void;
+
+function parseSeverity(raw: string): string {
+  if (!SEVERITIES.includes(raw)) {
+    throw new Error(`--severity must be one of ${SEVERITIES.join(", ")} (got ${raw})`);
+  }
+  return raw;
+}
+
+/** One setter per value flag; the table is also the set of flags that take a value. */
+const VALUE_FLAG_SETTERS: Readonly<Record<string, ValueFlagSetter>> = {
+  "--service": (out, v) => {
+    out.service = v;
+  },
+  "--repo": (out, v) => {
+    out.repo = v;
+  },
+  "--team": (out, v) => {
+    out.team = v;
+  },
+  "--limit": (out, v) => {
+    out.limit = parseLimit(v);
+  },
+  "--severity": (out, v) => {
+    out.minSeverity = parseSeverity(v);
+  },
+};
+
+function applyPositional(out: SecurityBriefArgs, a: string): void {
+  if (a.startsWith("-")) throw new Error(`Unknown flag: ${a}\n${SECURITY_BRIEF_USAGE}`);
+  if (out.target !== undefined) {
+    throw new Error(`Unexpected argument: ${a}\n${SECURITY_BRIEF_USAGE}`);
+  }
+  out.target = a;
+}
+
+/** Applies the argument at `i` to `out`; returns how many arguments it consumed. */
+function applyArg(out: SecurityBriefArgs, args: readonly string[], i: number): number {
+  const a = args[i] ?? "";
+  if (a === "--json") out.json = true;
+  else if (a === "--include-suppressed") out.includeSuppressed = true;
+  else if (a === "--help" || a === "-h") throw new Error(SECURITY_BRIEF_USAGE);
+  else if (Object.hasOwn(VALUE_FLAG_SETTERS, a)) {
+    VALUE_FLAG_SETTERS[a]?.(out, flagValue(args, i));
+    return 2;
+  } else applyPositional(out, a);
+  return 1;
+}
+
 /** Strict: an unknown flag or a second positional is refused with the usage text. */
 export function parseSecurityBriefArgs(args: readonly string[]): SecurityBriefArgs {
   const out: SecurityBriefArgs = { includeSuppressed: false, json: false };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i] ?? "";
-    if (a === "--json") out.json = true;
-    else if (a === "--include-suppressed") out.includeSuppressed = true;
-    else if (a === "--help" || a === "-h") throw new Error(SECURITY_BRIEF_USAGE);
-    else if (VALUE_FLAGS.has(a)) {
-      const v = flagValue(args, i);
-      i += 1;
-      if (a === "--service") out.service = v;
-      else if (a === "--repo") out.repo = v;
-      else if (a === "--team") out.team = v;
-      else if (a === "--limit") out.limit = parseLimit(v);
-      else if (!SEVERITIES.includes(v)) {
-        throw new Error(`--severity must be one of ${SEVERITIES.join(", ")} (got ${v})`);
-      } else out.minSeverity = v;
-    } else if (a.startsWith("-")) {
-      throw new Error(`Unknown flag: ${a}\n${SECURITY_BRIEF_USAGE}`);
-    } else if (out.target !== undefined) {
-      throw new Error(`Unexpected argument: ${a}\n${SECURITY_BRIEF_USAGE}`);
-    } else out.target = a;
-  }
+  for (let i = 0; i < args.length; ) i += applyArg(out, args, i);
   return out;
 }
 

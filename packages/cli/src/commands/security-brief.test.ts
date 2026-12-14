@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { helpText, parseSecurityArgs } from "./security.ts";
+import { helpText, parseSecurityArgs, runSecurity } from "./security.ts";
 import {
   isSecurityBriefLike,
   parseSecurityBriefArgs,
@@ -106,5 +106,31 @@ describe("nimbus security <target> parsing", () => {
     }
     expect(seen).toEqual([{ target: "pay", limit: 3 }]);
     expect(out.join("")).toContain("# Security · pay");
+  });
+});
+
+describe("runSecurity dispatch", () => {
+  test("a target reaches the brief arm with the parsed args, never the scan path", async () => {
+    const seen: unknown[] = [];
+    await runSecurity(["acme/pay", "--severity", "high", "--json"], {
+      runBrief: (parsed) => {
+        seen.push(parsed);
+        return Promise.resolve();
+      },
+    });
+    expect(seen).toEqual([
+      { target: "acme/pay", minSeverity: "high", includeSuppressed: false, json: true },
+    ]);
+  });
+
+  test("no arguments at all is the whole-index brief arm", async () => {
+    const seen: unknown[] = [];
+    await runSecurity([], {
+      runBrief: (parsed) => {
+        seen.push(parsed);
+        return Promise.resolve();
+      },
+    });
+    expect(seen).toEqual([{ includeSuppressed: false, json: false }]);
   });
 });
