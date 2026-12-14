@@ -136,6 +136,7 @@ describe("buildSecurityBrief", () => {
       { source: "sonarqube", connected: false, lastSyncMs: null },
       { source: "wiz", connected: false, lastSyncMs: null },
       { source: "trivy", connected: false, lastSyncMs: null },
+      { source: "gitguardian", connected: false, lastSyncMs: null },
     ]);
     expect(b.coverage.reposWithoutFindings).toEqual(["github:acme/quiet"]);
     const all = buildSecurityBrief(db, {}, deps(views));
