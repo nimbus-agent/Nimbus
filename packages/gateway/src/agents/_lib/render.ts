@@ -36,5 +36,5 @@ export {
   securityReservedBlocks,
 } from "./render/security.ts";
 export { renderStandup } from "./render/standup.ts";
-export { hardenedPlain, hardenedTitleLink } from "./render/text.ts";
+export { hardenedPlain, hardenedTitleLink, stripLineStructureChars } from "./render/text.ts";
 export { renderWhy } from "./render/why.ts";

@@ -12,8 +12,7 @@ import {
 } from "../../security/findings/normalize.ts";
 import { type RankedGroup, rankGroups, sourceLabel } from "../../security/findings/rank.ts";
 import { filterServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
-import { stripLineStructureChars } from "./render/text.ts";
-import { hardenedPlain } from "./render.ts";
+import { hardenedPlain, stripLineStructureChars } from "./render.ts";
 import {
   coverageGaps,
   invalidRepoGaps,
