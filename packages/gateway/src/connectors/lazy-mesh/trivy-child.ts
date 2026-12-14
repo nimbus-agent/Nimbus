@@ -141,24 +141,37 @@ export type TrivyScanResult =
   | { readonly ok: true; readonly report: unknown }
   | { readonly ok: false; readonly reason: string };
 
+/**
+ * BigInt stats: a Windows file id (and some POSIX inodes) is past 2^53, where two numbers could
+ * round to the same value and two files would compare as one.
+ */
 interface FileFacts {
   isFile(): boolean;
-  readonly nlink: number;
-  readonly size: number;
+  readonly nlink: bigint;
+  readonly size: bigint;
+  readonly dev: bigint;
+  readonly ino: bigint;
 }
 
-/** Test seam for the fd's facts; production: `fstatSync`. */
+const BIGINT = { bigint: true } as const;
+
+/** Test seam for the fd's facts; production: `fstatSync(fd, { bigint: true })`. */
 export interface ReportIo {
   readonly fstat?: (fd: number) => FileFacts;
 }
 
-/** `O_NOFOLLOW` where the platform has it (POSIX); Windows relies on the `lstat` before the open. */
-const OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+/**
+ * `O_NOFOLLOW` and `O_NONBLOCK` where the platform has them (POSIX): the open never follows a link,
+ * and a FIFO swapped in after the `lstat` cannot block the gateway. Windows has neither and no
+ * FIFO in the file system; it relies on the `lstat` before the open and the identity check after.
+ */
+const OPEN_FLAGS =
+  fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
 
 function factsRefusal(st: FileFacts, maxBytes: number): string | null {
   if (!st.isFile()) return "Trivy's report is not a regular file";
-  if (st.nlink !== 1) return "Trivy's report is a hard link";
-  if (st.size > maxBytes) return "Trivy's report is too large";
+  if (st.nlink !== 1n) return "Trivy's report is a hard link";
+  if (st.size > BigInt(maxBytes)) return "Trivy's report is too large";
   return null;
 }
 
@@ -178,36 +191,61 @@ function readBounded(fd: number, limit: number): Buffer | undefined {
   return buf.subarray(0, total);
 }
 
-function parseFromFd(fd: number, maxBytes: number, io: ReportIo): TrivyScanResult {
-  const st = (io.fstat ?? fstatSync)(fd);
+/**
+ * The fd is the only thing read, and it is trusted only once it is the very file the `lstat` saw
+ * (same dev and inode), so a swap between the `lstat` and the open is refused here.
+ */
+function parseFromFd(fd: number, seen: FileFacts, maxBytes: number, io: ReportIo): TrivyScanResult {
+  const st = io.fstat === undefined ? fstatSync(fd, BIGINT) : io.fstat(fd);
+  if (st.dev !== seen.dev || st.ino !== seen.ino) {
+    return { ok: false, reason: "Trivy's report changed while it was opened" };
+  }
   const refusal = factsRefusal(st, maxBytes);
   if (refusal !== null) return { ok: false, reason: refusal };
-  const bytes = readBounded(fd, st.size);
+  const bytes = readBounded(fd, Number(st.size));
   if (bytes === undefined) return { ok: false, reason: "Trivy's report is too large" };
   const report: unknown = JSON.parse(bytes.toString("utf8"));
   return { ok: true, report };
 }
 
+/** The `lstat` of the report path: missing, or refused unless a regular, singly-linked file in the cap. */
+function lstatReport(
+  path: string,
+  maxBytes: number,
+): { ok: true; facts: FileFacts } | { ok: false; reason: string } {
+  let facts: FileFacts;
+  try {
+    facts = lstatSync(path, BIGINT);
+  } catch {
+    return { ok: false, reason: "Trivy wrote no report" };
+  }
+  const refusal = factsRefusal(facts, maxBytes);
+  return refusal === null ? { ok: true, facts } : { ok: false, reason: refusal };
+}
+
 /**
- * Reads the `--output` report from the child's (now dead) home: `lstat` first (no link), then ONE
- * open (`O_NOFOLLOW` where available) whose fd is checked (a regular file, one link, at most
- * `maxBytes`) and read, bounded, from that same fd; parsed into `unknown`.
+ * Reads the `--output` report from the child's (now dead) home. The `lstat` refuses anything but a
+ * regular file with one link within `maxBytes` BEFORE the open: a FIFO there would block the
+ * gateway's synchronous open, and a link is never followed. The path is then opened ONCE
+ * (`O_NOFOLLOW | O_NONBLOCK` where available) and everything after reads that fd: its `fstat` must
+ * be the same dev and inode as the `lstat`, a regular file, one link, within the cap, and the read
+ * is bounded. The window between the `lstat` and the open is closed by that re-check on the fd.
  */
 export function readTrivyReport(
   path: string,
   maxBytes: number,
   io: ReportIo = {},
 ): TrivyScanResult {
+  const seen = lstatReport(path, maxBytes);
+  if (!seen.ok) return seen;
   let fd: number;
   try {
-    const pre = lstatSync(path);
-    if (pre.isSymbolicLink()) return { ok: false, reason: "Trivy's report is not a regular file" };
     fd = openSync(path, OPEN_FLAGS);
   } catch {
     return { ok: false, reason: "Trivy wrote no report" };
   }
   try {
-    return parseFromFd(fd, maxBytes, io);
+    return parseFromFd(fd, seen.facts, maxBytes, io);
   } catch {
     return { ok: false, reason: "Trivy's report could not be read" };
   } finally {

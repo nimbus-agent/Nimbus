@@ -2,7 +2,7 @@
 // carry stderr, the seccomp reason, killAll, and the stale-run sweep. Fake sandbox, no process.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, fstatSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type ChildBounds,
@@ -150,11 +150,25 @@ describe("the download retry runs only after a child that exited non-zero", () =
 });
 
 describe("the report read is bounded at the read, from one fd", () => {
+  /** The fd's real facts (its dev and inode match the `lstat`), with `over` replacing some. */
+  const facts =
+    (over: { isFile?: () => boolean; nlink?: bigint; size?: bigint }) => (fd: number) => {
+      const s = fstatSync(fd, { bigint: true });
+      return {
+        isFile: () => s.isFile(),
+        nlink: s.nlink,
+        size: s.size,
+        dev: s.dev,
+        ino: s.ino,
+        ...over,
+      };
+    };
+
   test("a file holding more than its fstat said is refused as too large", () => {
     const path = join(h.root, "report.json");
     writeFileSync(path, `{"x":"${"a".repeat(100)}"}`);
-    const io = { fstat: () => ({ isFile: () => true, nlink: 1, size: 10 }) };
-    expect(readTrivyReport(path, 64, io)).toEqual({
+    const io = { fstat: facts({ size: 10n }) };
+    expect(readTrivyReport(path, 1024, io)).toEqual({
       ok: false,
       reason: "Trivy's report is too large",
     });
@@ -164,9 +178,9 @@ describe("the report read is bounded at the read, from one fd", () => {
   test("the fd's own facts are checked (a non-file, a second link)", () => {
     const path = join(h.root, "report.json");
     writeFileSync(path, "{}");
-    const dir = { fstat: () => ({ isFile: () => false, nlink: 1, size: 2 }) };
+    const dir = { fstat: facts({ isFile: () => false }) };
     expect(readTrivyReport(path, 64, dir).ok).toBe(false);
-    const linked = { fstat: () => ({ isFile: () => true, nlink: 2, size: 2 }) };
+    const linked = { fstat: facts({ nlink: 2n }) };
     expect(readTrivyReport(path, 64, linked)).toEqual({
       ok: false,
       reason: "Trivy's report is a hard link",
