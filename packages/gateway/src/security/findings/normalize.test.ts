@@ -88,6 +88,13 @@ describe("repoUrnFromUrl", () => {
     expect(repoUrnFromUrl(42)).toBeNull();
     expect(repoUrnFromUrl("https://github.com/acme")).toBeNull();
     expect(repoUrnFromUrl("not a url")).toBeNull();
+    // The scp-like form needs a user, a host without a slash, and a path.
+    expect(repoUrnFromUrl("@github.com:acme/pay")).toBeNull();
+    expect(repoUrnFromUrl("git@github.com")).toBeNull();
+    expect(repoUrnFromUrl("git@:acme/pay")).toBeNull();
+    expect(repoUrnFromUrl("git@github.com:")).toBeNull();
+    expect(repoUrnFromUrl("git@github.com/x:acme/pay")).toBeNull();
+    expect(repoUrnFromUrl("https://git@github.com/acme/pay")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("https://github.com/acme/pay/")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("https://github.com/acme/pay/tree/main")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("https://github.com/acme/pay.git/tree/main")).toBe("github:acme/pay");

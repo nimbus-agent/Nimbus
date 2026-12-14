@@ -1,6 +1,7 @@
 /** Per-source projections of indexed scanner items into normalized security findings (Phase 12). */
 
 import {
+  compareCodeUnits,
   type FindingKind,
   type FindingSeverity,
   type FindingSource,
@@ -73,7 +74,7 @@ function advisoryIdsOf(meta: Meta): readonly string[] {
     const cve = str(meta, "cve_id");
     if (cve !== null) ids.push(cve);
   }
-  return [...new Set(ids.map(normalizeAdvisoryId))].sort();
+  return [...new Set(ids.map(normalizeAdvisoryId))].sort(compareCodeUnits);
 }
 
 const BASE: SecurityFindingProjection = {

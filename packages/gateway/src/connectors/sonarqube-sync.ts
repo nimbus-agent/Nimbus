@@ -177,14 +177,14 @@ async function syncProjects(
   now: number,
 ): Promise<ProjectSyncOutcome> {
   const scm = await fetchScmUrls(ctx, creds, projectKeys);
-  let upserted = 0;
-  let bytes = scm.bytes;
-  for (const query of ISSUE_QUERIES) {
-    const done = await syncIssueQuery(ctx, creds, projectKeys, query, now, scm.urls);
-    upserted += done.upserted;
-    bytes += done.bytes;
-  }
-  return { upserted, bytes };
+  // The queries are independent: one's pages never depend on another's.
+  const done = await Promise.all(
+    ISSUE_QUERIES.map((query) => syncIssueQuery(ctx, creds, projectKeys, query, now, scm.urls)),
+  );
+  return {
+    upserted: done.reduce((n, d) => n + d.upserted, 0),
+    bytes: done.reduce((n, d) => n + d.bytes, scm.bytes),
+  };
 }
 
 async function syncIssueQuery(

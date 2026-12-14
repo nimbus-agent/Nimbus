@@ -44,29 +44,44 @@ export function normalizeStatus(
   switch (source) {
     case "snyk":
       return raw.ignored === true ? "suppressed" : "open";
-    case "semgrep": {
-      if (status === "fixed" || status === "removed") return "resolved";
-      const triage = lower(raw.triage);
-      if (status === "ignored" || triage === "ignored" || triage === "muted") return "suppressed";
-      return "open";
-    }
-    case "sonarqube": {
-      if (status === "false_positive" || status === "accepted") return "suppressed";
-      if (status === "fixed") return "resolved";
-      if (status === "resolved" || status === "closed") {
-        return SONAR_SUPPRESSING.has(lower(raw.resolution)) ? "suppressed" : "resolved";
-      }
-      return "open";
-    }
+    case "semgrep":
+      return semgrepStatus(status, lower(raw.triage));
+    case "sonarqube":
+      return sonarStatus(status, lower(raw.resolution));
     case "wiz":
-      if (status === "resolved") return "resolved";
-      return status === "rejected" ? "suppressed" : "open";
+      return resolvedOrSuppressed(status, "rejected");
     case "gitguardian":
-      if (status === "resolved") return "resolved";
-      return status === "ignored" ? "suppressed" : "open";
+      return resolvedOrSuppressed(status, "ignored");
     case "trivy":
       return "open";
   }
+}
+
+function semgrepStatus(status: string, triage: string): FindingStatus {
+  if (status === "fixed" || status === "removed") return "resolved";
+  if (status === "ignored" || triage === "ignored" || triage === "muted") return "suppressed";
+  return "open";
+}
+
+function sonarStatus(status: string, resolution: string): FindingStatus {
+  if (status === "false_positive" || status === "accepted") return "suppressed";
+  if (status === "fixed") return "resolved";
+  if (status === "resolved" || status === "closed") {
+    return SONAR_SUPPRESSING.has(resolution) ? "suppressed" : "resolved";
+  }
+  return "open";
+}
+
+// Wiz and GitGuardian: `resolved` resolves, one source-specific status suppresses, anything else is open.
+function resolvedOrSuppressed(status: string, suppressing: string): FindingStatus {
+  if (status === "resolved") return "resolved";
+  return status === suppressing ? "suppressed" : "open";
+}
+
+/** Code-unit order: the same on every machine and locale, unlike `localeCompare`. */
+export function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }
 
 const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
@@ -102,9 +117,23 @@ const HOST_PROVIDERS: Readonly<Record<string, string>> = {
   "bitbucket.org": "bitbucket",
 };
 
+const SCP_USER = /^[\w.-]+$/;
+
+// The scp-like form `user@host:path`, split by index rather than one backtracking regex.
+function scpHostAndPath(url: string): { host: string; path: string } | null {
+  const at = url.indexOf("@");
+  if (at <= 0 || !SCP_USER.test(url.slice(0, at))) return null;
+  const colon = url.indexOf(":", at + 1);
+  if (colon < 0) return null;
+  const host = url.slice(at + 1, colon);
+  const path = url.slice(colon + 1);
+  if (host === "" || host.includes("/") || path === "") return null;
+  return { host, path };
+}
+
 function hostAndPath(url: string): { host: string; path: string } | null {
-  const scp = /^[\w.-]+@([^:/]+):(.+)$/.exec(url);
-  if (scp?.[1] !== undefined && scp[2] !== undefined) return { host: scp[1], path: scp[2] };
+  const scp = scpHostAndPath(url);
+  if (scp !== null) return scp;
   try {
     const u = new URL(url);
     return { host: u.hostname, path: u.pathname };
@@ -134,7 +163,7 @@ export function repoUrnFromUrl(url: unknown): string | null {
   if (last >= 0 && segments[last]?.endsWith(".git")) {
     segments[last] = segments[last].slice(0, -4);
   }
-  if (segments.length < 2 || segments.some((s) => s === "")) return null;
+  if (segments.length < 2 || segments.includes("")) return null;
   return `${provider}:${segments.join("/")}`;
 }
 

@@ -81,7 +81,7 @@ export function backfillSecurityFindings(
           }
         }
       })();
-      after = rows[rows.length - 1]?.id ?? after;
+      after = rows.at(-1)?.id ?? after;
       if (rows.length < batchSize) break;
     }
   } finally {

@@ -66,7 +66,7 @@ describe("V116 security_finding (Phase 12, normalized security findings)", () =>
   });
 
   test("STEPS_V114_PLUS has no gap from 113 to 116", () => {
-    expect(STEPS_V114_PLUS.length).toBe(3);
+    expect(STEPS_V114_PLUS).toHaveLength(3);
     expect(STEPS_V114_PLUS[0]?.fromVersion).toBe(113);
     for (let i = 1; i < STEPS_V114_PLUS.length; i++) {
       expect(STEPS_V114_PLUS[i]?.fromVersion).toBe(STEPS_V114_PLUS[i - 1]?.toVersion);

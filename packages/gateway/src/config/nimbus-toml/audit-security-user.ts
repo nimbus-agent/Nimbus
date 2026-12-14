@@ -90,7 +90,7 @@ function normalizeProjectRepoUrn(key: string, value: string): string {
   }
   // Findings carry the repo URN `repoUrnFromUrl` builds: no `.git` suffix, no trailing slash, no empty segment.
   const id = parsed.providerId.toLowerCase();
-  if (id.endsWith(".git") || id.endsWith("/") || id.split("/").some((seg) => seg === "")) {
+  if (id.endsWith(".git") || id.endsWith("/") || id.split("/").includes("")) {
     throw new TypeError(
       `[security.project_repos] "${key}": '${value}' must be <forge>:<owner>/<repo> without a .git suffix, a trailing slash or an empty segment`,
     );
@@ -127,7 +127,15 @@ function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityT
       if (b !== undefined) out.extendedPatterns = b;
     }
   });
-  // [[security.allowlist]] is an array-of-tables; collect each entry's fingerprint.
+  const fps = parseAllowlistFingerprints(source);
+  if (fps.length > 0) out.allowlistFingerprints = fps;
+  const repos = parseSecurityProjectRepos(source);
+  if (Object.keys(repos).length > 0) out.securityProjectRepos = repos;
+  return out;
+}
+
+// [[security.allowlist]] is an array-of-tables; collect each entry's fingerprint.
+function parseAllowlistFingerprints(source: string): string[] {
   const fps: string[] = [];
   let inAllow = false;
   for (const line of source.split(/\r?\n/)) {
@@ -148,10 +156,7 @@ function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityT
       if (v.length > 0) fps.push(v);
     }
   }
-  if (fps.length > 0) out.allowlistFingerprints = fps;
-  const repos = parseSecurityProjectRepos(source);
-  if (Object.keys(repos).length > 0) out.securityProjectRepos = repos;
-  return out;
+  return fps;
 }
 
 export function parseNimbusSecurityToml(

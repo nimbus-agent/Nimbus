@@ -1,7 +1,13 @@
 /** Read side of the normalized findings store: read-time repo attribution and cross-scanner merging (Phase 12). */
 
 import type { Database } from "bun:sqlite";
-import type { FindingKind, FindingSeverity, FindingSource, FindingStatus } from "./normalize.ts";
+import {
+  compareCodeUnits,
+  type FindingKind,
+  type FindingSeverity,
+  type FindingSource,
+  type FindingStatus,
+} from "./normalize.ts";
 
 export interface FindingRow {
   readonly itemId: string;
@@ -156,6 +162,22 @@ function find(parent: number[], i: number): number {
   return root;
 }
 
+// Unions every pair of rows in one (package, repo) bucket that are the same finding.
+function unionBucket(rows: readonly FindingRow[], parent: number[], idx: readonly number[]): void {
+  for (let x = 0; x < idx.length; x++) {
+    const i = idx[x];
+    const a = i === undefined ? undefined : rows[i];
+    if (i === undefined || a === undefined) continue;
+    for (let y = x + 1; y < idx.length; y++) {
+      const j = idx[y];
+      const b = j === undefined ? undefined : rows[j];
+      if (j !== undefined && b !== undefined && sameFinding(a, b)) {
+        parent[find(parent, i)] = find(parent, j);
+      }
+    }
+  }
+}
+
 function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   const parent = rows.map((_, i) => i);
   // Bucket by (package, repo): an edge needs both equal, so the pairwise union runs only inside a bucket.
@@ -169,25 +191,7 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
     list.push(i);
     buckets.set(key, list);
   });
-  for (const idx of buckets.values()) {
-    for (let x = 0; x < idx.length; x++) {
-      for (let y = x + 1; y < idx.length; y++) {
-        const i = idx[x];
-        const j = idx[y];
-        const a = i === undefined ? undefined : rows[i];
-        const b = j === undefined ? undefined : rows[j];
-        if (
-          i !== undefined &&
-          j !== undefined &&
-          a !== undefined &&
-          b !== undefined &&
-          sameFinding(a, b)
-        ) {
-          parent[find(parent, i)] = find(parent, j);
-        }
-      }
-    }
-  }
+  for (const idx of buckets.values()) unionBucket(rows, parent, idx);
   const clusters = new Map<number, FindingRow[]>();
   rows.forEach((r, i) => {
     const root = find(parent, i);
@@ -198,9 +202,7 @@ function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   return [...clusters.values()];
 }
 
-function cmp(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
+const cmp = compareCodeUnits;
 
 function buildGroup(groupKey: string, rows: readonly FindingRow[]): FindingGroup {
   const members = [...rows].sort((a, b) => cmp(a.source, b.source) || cmp(a.itemId, b.itemId));
@@ -210,7 +212,7 @@ function buildGroup(groupKey: string, rows: readonly FindingRow[]): FindingGroup
   return {
     groupKey,
     members,
-    sources: [...new Set(members.map((m) => m.source))].sort(),
+    sources: [...new Set(members.map((m) => m.source))].sort(cmp),
     severity,
     firstSeen: Math.min(...members.map((m) => m.firstSeen)),
     // Members of a dedupe-keyed group may differ in repo: the lowest non-null one, independent of row order.
@@ -225,7 +227,7 @@ function buildGroup(groupKey: string, rows: readonly FindingRow[]): FindingGroup
 // The key is stable only while the open member set is: a resolved lowest-CVE member, or a new lower CVE,
 // changes it.
 function vulnKey(cluster: readonly FindingRow[]): string {
-  const all = [...new Set(cluster.flatMap((r) => r.advisoryIds))].sort();
+  const all = [...new Set(cluster.flatMap((r) => r.advisoryIds))].sort(cmp);
   const lowest = all.find((a) => a.startsWith("CVE-")) ?? all[0] ?? "";
   const first = cluster[0];
   return `${lowest}|${first?.packageKey ?? ""}|${first?.effectiveRepoUrn ?? ""}`;
