@@ -75,15 +75,32 @@ export function normalisePdfHostEntry(raw: string): PdfHostEntry | { readonly re
   return port === undefined ? { host } : { host, port };
 }
 
+/** Why `parseStrictStringList` refused the whole list, in the owner's terms. */
+function badListReason(valRaw: string): string {
+  const t = valRaw.trim();
+  if (!t.startsWith("[")) return "it is not a [ ... ] list";
+  if (!t.endsWith("]"))
+    return "the list is not closed on the same line (multi-line arrays are not read)";
+  if (t.slice(1, -1).split(",").length > 64) return "it has more than 64 entries";
+  return "every entry must be a double-quoted host name, with no trailing comma";
+}
+
+/** Per-entry and whole-list rejects, each as a reason the owner can act on. */
+interface PdfHostsRejectSinks {
+  readonly onReject?: (entry: string, reason: string) => void;
+  readonly onBadList?: (reason: string) => void;
+}
+
 function parsePdfHosts(
   valRaw: string,
   onFallback: SectionFallbackSink | undefined,
-  onReject: ((entry: string, reason: string) => void) | undefined,
+  sinks: PdfHostsRejectSinks,
 ): readonly PdfHostEntry[] {
   if (/^\[\s*\]$/.test(valRaw.trim())) return [];
   const list = parseStrictStringList(valRaw, () => true);
   if (list === undefined) {
     onFallback?.(BAD_LIST);
+    sinks.onBadList?.(badListReason(valRaw));
     return [];
   }
   const hosts: PdfHostEntry[] = [];
@@ -91,7 +108,7 @@ function parsePdfHosts(
   for (const entry of list) {
     const r = normalisePdfHostEntry(entry);
     if ("reject" in r) {
-      onReject?.(entry, r.reject);
+      sinks.onReject?.(entry, r.reject);
       rejects.push(`"${entry}" (${r.reject})`);
     } else {
       hosts.push(Object.freeze(r));
@@ -107,6 +124,7 @@ export function parseNimbusTomlClips(
   source: string,
   onFallback?: SectionFallbackSink,
   onReject?: (entry: string, reason: string) => void,
+  onBadList?: (reason: string) => void,
 ): NimbusClipsToml {
   let pdfHosts: readonly PdfHostEntry[] = [];
   let inSection = false;
@@ -119,7 +137,7 @@ export function parseNimbusTomlClips(
     if (!inSection || trimmed === "") continue;
     const kv = splitKeyValue(trimmed);
     if (kv?.key !== "pdf_hosts") continue;
-    pdfHosts = parsePdfHosts(kv.valRaw, onFallback, onReject);
+    pdfHosts = parsePdfHosts(kv.valRaw, onFallback, { onReject, onBadList });
   }
   return Object.freeze({ pdfHosts: Object.freeze([...pdfHosts]) });
 }
@@ -128,9 +146,10 @@ export function parseNimbusTomlClips(
 const warnedVersion = new Map<string, number>();
 
 /**
- * `[clips]` over the layered snapshot (packs, base, active profile). Rejects are recorded as the
- * section's fallback on every load (so `nimbus config explain` shows them) and passed to `warn`
- * only when the snapshot version changed since the last warning for this dir.
+ * `[clips]` over the layered snapshot (packs, base, active profile). Rejects — per entry, or the
+ * whole list when it is malformed — are recorded as the section's fallback on every load (so
+ * `nimbus config explain` shows them) and passed to `warn` only when the snapshot version changed
+ * since the last warning for this dir.
  */
 export function loadNimbusClipsFromConfigDir(
   configDir: string,
@@ -139,8 +158,12 @@ export function loadNimbusClipsFromConfigDir(
   const raw = layeredConfigText(configDir);
   if (raw === null) return Object.freeze({ pdfHosts: Object.freeze([]) });
   const rejects: string[] = [];
-  const cfg = parseNimbusTomlClips(raw, sectionFallbackSink(configDir, "clips"), (e, r) =>
-    rejects.push(`[clips].pdf_hosts entry "${e}" ignored: ${r}`),
+  const cfg = parseNimbusTomlClips(
+    raw,
+    sectionFallbackSink(configDir, "clips"),
+    (e, r) => rejects.push(`[clips].pdf_hosts entry "${e}" ignored: ${r}`),
+    (why) =>
+      rejects.push(`[clips].pdf_hosts whole list ignored, so no private host is listed: ${why}`),
   );
   if (warn !== undefined && rejects.length > 0) {
     const key = resolve(configDir);

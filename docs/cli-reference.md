@@ -7270,8 +7270,9 @@ pdf_hosts = ["docs.intranet.example", "wiki.corp.example:8443", "10.20.0.5", "[f
   empty host is dropped, and so is an IPv4 literal not written in dotted-decimal form, a public IP
   literal (it needs no listing) and a local IP literal (it can never be listed). The rest of the list
   is kept, and `nimbus config explain clips` says what was dropped.
-- **Limit.** At most 64 entries. A longer list, or one that is not a list of quoted strings, is ignored
-  whole. `pdf_hosts = []` is an empty list.
+- **Limit.** At most 64 entries, on one line. A longer list, a multi-line array, or one that is not a
+  list of double-quoted strings is ignored whole, and the gateway log says why once per edit.
+  `pdf_hosts = []` is an empty list.
 - **When edits apply.** The list is read on every request, so an edit to `nimbus.toml` applies to the
   next clip with no restart.
 - **Proxies.** A gateway started with `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` (or the lower-case
@@ -7285,7 +7286,7 @@ Failures carry a stable `{ "error": … }` code. The gateway never returns an up
 | 200 | none | Stored: `{ id, status, pages, truncated }` |
 | 400 | `invalid_request` (with `field`) / `invalid_body` | A field is missing or malformed / the body could not be read |
 | 401 / 403 | (shared) | Unrecognised token / a token without the `pdf` scope (the gap names `pdf`) |
-| 403 | `host_not_allowed` | The scheme, userinfo, port, host list or resolved address refused the URL; `host` is named for the requested URL, not for a redirect hop |
+| 403 | `host_not_allowed` | The scheme, userinfo, port, host list or resolved address refused the URL; `host` is named for the requested URL (when it has one, unlike `file:` or `mailto:`), not for a redirect hop |
 | 413 | `too_large` | The PDF is over 10 MiB |
 | 422 | `not_pdf` | The response is not a PDF (content type or `%PDF-` header), for example a sign-in page |
 | 422 | `no_text` | The PDF has no text layer (a scan) |

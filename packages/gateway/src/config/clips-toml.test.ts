@@ -178,6 +178,26 @@ describe("loadNimbusClipsFromConfigDir", () => {
     expect(warns[2]).toContain("local IP literal can never be listed");
   });
 
+  test.each([
+    ['pdf_hosts = [\n  "wiki.corp.example",\n]', "not closed on the same line"],
+    ["pdf_hosts = ['wiki.corp.example']", "double-quoted"],
+    [
+      `pdf_hosts = [${Array.from({ length: 65 }, (_, i) => `"h${i}.example"`).join(", ")}]`,
+      "more than 64",
+    ],
+  ])("a whole-list rejection warns once per snapshot, saying why (%#)", (line, why) => {
+    write(`[clips]\n${line}\n`);
+    const warns: string[] = [];
+    const warn = (m: string): void => {
+      warns.push(m);
+    };
+    expect(loadNimbusClipsFromConfigDir(dir, warn).pdfHosts).toEqual([]);
+    loadNimbusClipsFromConfigDir(dir, warn);
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toContain("whole list ignored");
+    expect(warns[0]).toContain(why);
+  });
+
   test("rejects are recorded as the section's fallback for config explain", () => {
     write('[clips]\npdf_hosts = ["8.8.8.8", "u@h"]\n');
     loadNimbusClipsFromConfigDir(dir);
