@@ -6,8 +6,6 @@ import type { Dirent } from "node:fs";
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
-import { dbRun } from "../../db/write.ts";
-import { itemPrimaryKey } from "../../index/item-key.ts";
 import { LocalIndex } from "../../index/local-index.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
 import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connector-sync-test-helpers.ts";
@@ -116,8 +114,19 @@ describe("a full pass", () => {
     const dump = dumpDatabase(db);
     expect(dump).toContain("CVE-2020-8203");
     expect(dump).not.toContain("PLANT-");
-    // Task 3.4 adds the trivy projector; until then no security_finding row exists to leak into.
     expect(dump).not.toContain("PLANT-TOKEN");
+    // The trivy projector is registered, so the findings store holds rows the dump above covered.
+    const findings = db
+      .query("SELECT * FROM security_finding WHERE source = 'trivy'")
+      .all() as Record<string, unknown>[];
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.length).toBe(itemRows(db).length);
+    const advisories = db.query("SELECT * FROM security_finding_advisory").all();
+    expect(advisories.length).toBeGreaterThan(0);
+    expect(JSON.stringify([findings, advisories])).not.toContain("PLANT-");
+    expect(new Set(findings.map((f) => f["repo_urn"]))).toEqual(
+      new Set(["github:acme/pay", "gitlab:grp/sub/web"]),
+    );
   });
 
   test("a repository with no forge remote stores repo_urn null", async () => {
@@ -303,18 +312,10 @@ describe("the database and failures", () => {
 describe("connector remove trivy", () => {
   test("deletes the items and their findings", async () => {
     await run();
-    const first = itemRows(db)[0]?.external_id as string;
-    const itemId = itemPrimaryKey("trivy", first);
-    dbRun(
-      db,
-      "INSERT INTO security_finding (item_id, source, kind, severity, status, first_seen, last_seen) VALUES (?, 'trivy', 'vuln', 'high', 'open', 1, 1)",
-      [itemId],
-    );
-    dbRun(
-      db,
-      "INSERT INTO security_finding_advisory (item_id, advisory_id) VALUES (?, 'CVE-2020-8203')",
-      [itemId],
-    );
+    // The projector wrote one finding per item, with its advisories.
+    const count = (sql: string) => (db.query(sql).get() as { n: number }).n;
+    expect(count("SELECT COUNT(*) AS n FROM security_finding")).toBe(itemRows(db).length);
+    expect(count("SELECT COUNT(*) AS n FROM security_finding_advisory")).toBeGreaterThan(0);
     new LocalIndex(db).removeConnectorIndexData("trivy");
     expect(itemRows(db)).toHaveLength(0);
     expect((db.query("SELECT COUNT(*) AS n FROM security_finding").get() as { n: number }).n).toBe(

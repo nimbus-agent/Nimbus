@@ -56,6 +56,21 @@ describe("security summary attribution", () => {
   });
 });
 
+describe("a scanner that is not connected", () => {
+  test("Trivy's gap names the config switch, never `connector auth`; the others keep theirs", () => {
+    const db = freshDb();
+    const b = buildSecurityBrief(db, {}, deps([]));
+    const trivy = b.gaps.find((g) => g.detail.includes("`trivy` is not connected"));
+    expect(trivy?.category).toBe("missing_connector");
+    expect(trivy?.remediation).toContain("[trivy] enabled = true");
+    expect(trivy?.remediation).not.toContain("connector auth");
+    expect(b.gaps.find((g) => g.detail.includes("`snyk`"))?.remediation).toContain(
+      "nimbus connector auth snyk",
+    );
+    db.close();
+  });
+});
+
 describe("security brief data layer", () => {
   test("groupKey carries no control or format character, so --json never prints one raw", () => {
     const db = freshDb();
