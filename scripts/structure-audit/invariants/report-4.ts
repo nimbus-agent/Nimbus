@@ -12,6 +12,7 @@ import {
   checkBrokeredFetchLiteralConfinement,
   checkGeneratedManifestConfinement,
 } from "./migration-capture-toolgen.ts";
+import { checkPdfExtractRoleConfinement } from "./pdf-extract-role.ts";
 import { checkRepoFileConfinement } from "./repo-file.ts";
 import { checkSchemaHistoryConfinement } from "./schema-history.ts";
 import {
@@ -140,6 +141,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D22 (clip-fetch) recordClipFetchEgress outside egress/clip-fetch-egress.ts + clips/pdf/pdf-fetch.ts - an unrecorded or forged PDF download; I29 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkPdfExtractRoleConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D33(e) the __nimbus-pdf-extract role named outside platform/runtime-layout.ts, or selfSpawn("pdf") outside clips/pdf/pdf-extract-runner.ts - the PDF extractor could run outside its sandboxed one-shot child (I65): ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

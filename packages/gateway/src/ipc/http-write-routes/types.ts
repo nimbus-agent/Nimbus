@@ -3,6 +3,7 @@ import type { AgentHttpInvoker } from "../../agent-runs/agent-http-invoke.ts";
 import type { BriefRunController } from "../../briefs/brief-run-store.ts";
 import type { ApiScope } from "../../clips/api-scopes.ts";
 import type { PairingWindowController } from "../../clips/pairing-window.ts";
+import type { ClipPdfError, PdfClipRequest } from "../../clips/pdf/clip-pdf-service.ts";
 import type { NamespaceStore } from "../../federation/namespace-store.ts";
 import type { IdentityStore } from "../../identity/identity-store.ts";
 import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
@@ -101,6 +102,30 @@ export interface FetchWriteSurface {
   readonly fetchItem: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
 }
 
+/** What `POST /v1/clips/pdf` answers: the stored clip, or the one error code that stopped it. */
+export type ClipPdfRouteOutcome =
+  | {
+      readonly ok: true;
+      readonly id: string;
+      readonly status: "created" | "updated";
+      readonly pages: number;
+      readonly truncated: boolean;
+    }
+  | { readonly ok: false; readonly error: ClipPdfError; readonly host?: string };
+
+/**
+ * PDF clip seam — present only when the clipper token map AND the gateway's one `ClipPdfService`
+ * are wired. `verifyToken` is the same labeled clipper token map as `FetchWriteSurface`. `clip`
+ * downloads, extracts, validates (I32) and ingests; the label it receives is the VERIFIED one,
+ * which becomes the `clip_fetch` ledger rows' `source_id` (I65).
+ */
+export interface ClipPdfWriteSurface {
+  readonly verifyToken: (
+    presented: string,
+  ) => Promise<{ label: string; scopes: readonly ApiScope[] } | null>;
+  readonly clip: (req: PdfClipRequest, label: string) => Promise<ClipPdfRouteOutcome>;
+}
+
 export interface WriteRouteContext {
   readonly writeDb: Database;
   readonly expectedToken: string;
@@ -117,6 +142,7 @@ export interface WriteRouteContext {
   readonly briefs?: BriefsWriteSurface;
   readonly agents?: AgentsWriteSurface;
   readonly fetch?: FetchWriteSurface;
+  readonly clipPdf?: ClipPdfWriteSurface;
 }
 
 export type RouteKind =
@@ -131,7 +157,8 @@ export type RouteKind =
   | "briefRun"
   | "briefSave"
   | "agentInvoke"
-  | "itemsFetch";
+  | "itemsFetch"
+  | "clipPdf";
 
 export interface ResolvedRoute {
   readonly key: string;

@@ -79,6 +79,7 @@ export function createClipPdfService(deps: ClipPdfServiceDeps): ClipPdfService {
   const userAgent = `Nimbus/${GATEWAY_VERSION} (clip-pdf)`;
   // One PDF clip at a time across the gateway: the route builds one service per gateway.
   let busy = false;
+  const warnedReasons = new Set<string>();
 
   /** Download and extract. The bytes stay local, so nothing holds them once this returns. */
   const fetchAndExtract = async (
@@ -103,7 +104,12 @@ export function createClipPdfService(deps: ClipPdfServiceDeps): ClipPdfService {
     // Before the download: a PDF that cannot be extracted is never fetched (no egress, no row).
     const reason = deps.extractor.canConfine();
     if (reason !== null) {
-      deps.warn(`PDF clip refused: the extractor cannot be confined (${reason})`);
+      // Once per distinct reason: a client retrying against an unconfinable gateway must not
+      // flood the log, while a reason that changes (say, after an upgrade) is still reported.
+      if (!warnedReasons.has(reason)) {
+        warnedReasons.add(reason);
+        deps.warn(`PDF clip refused: the extractor cannot be confined (${reason})`);
+      }
       return refuse("extract_unavailable");
     }
     const out = await fetchAndExtract(req, label);

@@ -84,6 +84,7 @@ export {
   checkConfirmComparison,
   checkModelWriteDoor,
 } from "./invariants/model-write-door-bound-writes.ts";
+export { checkPdfExtractRoleConfinement } from "./invariants/pdf-extract-role.ts";
 export {
   checkChatopsReplySurfaceInvariant,
   checkChatopsUnwrappedPost,

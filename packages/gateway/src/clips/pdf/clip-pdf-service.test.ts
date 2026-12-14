@@ -236,6 +236,19 @@ describe("createClipPdfService — refusals", () => {
     expect(f.rows()).toEqual([]);
   });
 
+  test("the canConfine warning is logged once per distinct reason, not per request", async () => {
+    let reason = "no sandbox runner";
+    const runner: PdfExtractRunner = { ...extractor({}), canConfine: () => reason };
+    const f = fixture({ runner });
+    for (let i = 0; i < 3; i++) await f.service.prepare(req(), "laptop");
+    expect(f.warns).toHaveLength(1);
+    reason = "PDF extraction runs only in the compiled gateway binary";
+    await f.service.prepare(req(), "laptop");
+    await f.service.prepare(req(), "laptop");
+    expect(f.warns).toHaveLength(2);
+    expect(f.warns[1]).toContain("compiled gateway binary");
+  });
+
   test("a proxy in the environment: proxy_configured before any lookup", async () => {
     const f = fixture({ env: { HTTP_PROXY: "http://proxy:3128" } });
     expect(await f.service.prepare(req(), "laptop")).toEqual({

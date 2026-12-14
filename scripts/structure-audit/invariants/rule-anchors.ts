@@ -40,6 +40,7 @@ export const RULE_ANCHORS: readonly string[] = [
   "packages/gateway/src/connectors/lazy-mesh/iac-cost-runner.ts", // D22 (iac-cost) - the one caller of the iac_cost appender
   "packages/gateway/src/connectors/lazy-mesh/trivy-runner.ts", // D22 (trivy) - the one caller of the Trivy download appender
   "packages/gateway/src/clips/pdf/pdf-fetch.ts", // D22 (clip-fetch) - the one caller of the clip_fetch appender
+  "packages/gateway/src/clips/pdf/pdf-extract-runner.ts", // D33(e) - the one spawner of the PDF extraction role
   "packages/gateway/src/memory/episodic-store.ts", // D52 - the only reader and writer of the episodic memory tables
   "packages/gateway/src/toolgen/toolgen-model-door.ts", // D51 - the model's only door to a saved generated tool
   "packages/gateway/src/ipc/lan-session.ts", // D47 — the only record sealer of the LAN wire (Noise); no v1 path exists

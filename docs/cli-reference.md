@@ -2437,7 +2437,7 @@ nimbus deploy annotate \
 | `--job-id <id>` | CI job identifier within the run |
 | `--json` | Machine-readable JSON output |
 
-**HTTP write surface:** internally this routes through `POST /v1/deployments` on the local HTTP API — one of the fourteen routes on the compile-time `WRITE_ROUTE_ALLOWLIST` (invariant `I13`: allowlist + bearer auth + per-token rate limit + audit-on-rejection). Any write to a non-allowlisted route is rejected. For this route an 8 KiB body cap applies, and every rejection is recorded as a `deployment.annotation_rejected` audit row.
+**HTTP write surface:** internally this routes through `POST /v1/deployments` on the local HTTP API — one of the fifteen routes on the compile-time `WRITE_ROUTE_ALLOWLIST` (invariant `I13`: allowlist + bearer auth + per-token rate limit + audit-on-rejection). Any write to a non-allowlisted route is rejected. For this route an 8 KiB body cap applies, and every rejection is recorded as a `deployment.annotation_rejected` audit row.
 
 **Required vault key:**
 
@@ -5897,6 +5897,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `POST /v1/briefs`, `POST /v1/briefs/{id}/sources`, `POST /v1/briefs/{id}/run`, `POST /v1/briefs/{id}/save` | Research-brief create / feed source / synthesize / save (labeled clipper token) |
 | `POST /v1/agents/{agent}` | Run a built-in agent and return its brief (labeled clipper token, `agents` scope) |
 | `POST /v1/items/fetch` | Targeted single-item fetch from a configured connector (labeled clipper token, `fetch` scope) |
+| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 downloads/min per token; invariant `I65`) |
 
 All read endpoints are `localhost`-only and use `SQLITE_OPEN_READONLY`. Every write route carries bearer (or in-route) authentication, a per-route body cap, per-token rate limiting (60 req/min by default; `POST /v1/clips` tightens to 20), and audit-on-rejection. There is no authentication required for read endpoints because the socket is owner-only at the OS level.
 
