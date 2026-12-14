@@ -54,6 +54,7 @@ The MCP server, which the model's tools use, keeps its own allow-list: none of i
 
 - More than 50 new or changed incidents in one cycle get their repository over several cycles: each cycle makes at most 50 occurrence calls, and an incident past that keeps the repository it had.
 - A cycle reads at most 10 pages of 100 incidents; the walk continues from there in the next cycle.
+- If an occurrence lookup is refused with 401 or 403 (for example a key without access to occurrences), the cycle makes no more occurrence lookups and the remaining incidents keep the repository they had, but the walk through the incident list goes on. A 429 on an occurrence lookup also ends the walk after the current page, and the next cycle continues from that page.
 - If a resumed walk's first request is refused with 400, 404 or 410, the saved position is dropped and the next cycle starts from the top. Other errors keep it.
 - An incident deleted in GitGuardian stays indexed until the connector is removed (`nimbus connector remove gitguardian` deletes its items and their findings). GitGuardian resolves or ignores incidents rather than deleting them, and the sync sees every status.
 

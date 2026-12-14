@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MAX_OCCURRENCE_CALLS } from "./gitguardian-sync.ts";
+import { MAX_INCIDENT_PAGES, MAX_OCCURRENCE_CALLS } from "./gitguardian-sync.ts";
 import {
   cursorFor,
   type Handler,
@@ -156,7 +156,7 @@ describe("gitguardian sync: occurrences (G4)", () => {
     expect(h.logs.join("\n")).not.toContain("PLANT-");
   });
 
-  test.each([401, 429])(
+  test.each([429])(
     "a %d stops occurrence calls and ends the walk after the page with that page's cursor",
     async (status) => {
       const h = harness(KEYED);
@@ -180,10 +180,10 @@ describe("gitguardian sync: occurrences (G4)", () => {
     },
   );
 
-  test("a stop on page 1 returns the incoming cursor", async () => {
+  test("a 429 stop on page 1 returns the incoming cursor", async () => {
     const h = harness(KEYED);
     const incoming = cursorFor("S");
-    const f = recordingFetch(api([inc(1)], () => new Response("no", { status: 403 })));
+    const f = recordingFetch(api([inc(1)], () => new Response("no", { status: 429 })));
     const r = await runSync(h, f.fetch, incoming);
     expect(r.cursor).toBe(incoming);
     expect(r.itemsUpserted).toBe(1);
@@ -245,9 +245,9 @@ describe("gitguardian sync: occurrences (G4)", () => {
     expect(f.calls.every((c) => new URL(c.url).host === "api.gitguardian.com")).toBe(true);
   });
 
-  test("a 403 on a page-2 occurrence call: the walk ends with page 2's cursor, pages 1-2 kept", async () => {
+  test("a 429 on a page-2 occurrence call: the walk ends with page 2's cursor, pages 1-2 kept", async () => {
     const h = harness(KEYED);
-    const f = recordingFetch(twoPages(() => new Response("PLANT-ERR", { status: 403 })));
+    const f = recordingFetch(twoPages(() => new Response("PLANT-ERR", { status: 429 })));
     const r = await runSync(h, f.fetch);
     expect(r.cursor).toBe(cursorFor("p2"));
     expect(r.itemsUpserted).toBe(2);
@@ -256,6 +256,54 @@ describe("gitguardian sync: occurrences (G4)", () => {
     expect(f.calls.filter((c) => isIncidentList(new URL(c.url)))).toHaveLength(2);
     expect(h.logs.join("\n")).not.toContain("PLANT-");
   });
+
+  /** Three pages (incidents 1, 2, 3); every occurrence call answers `status`. */
+  function threePages(status: number): Handler {
+    return (u) => {
+      if (isOccurrenceList(u)) return new Response("PLANT-ERR", { status });
+      const c = u.searchParams.get("cursor");
+      if (c === null) return page([inc(1)], nextLink(`${ROOT}/incidents/secrets?cursor=p2`));
+      if (c === "p2") return page([inc(2)], nextLink(`${ROOT}/incidents/secrets?cursor=p3`));
+      return page([inc(3)]);
+    };
+  }
+
+  test.each([401, 403])(
+    "a %d on page 1's occurrence call stops occurrence calls but the walk goes on to the end",
+    async (status) => {
+      const h = harness(KEYED);
+      const f = recordingFetch(threePages(status));
+      const r = await runSync(h, f.fetch);
+      expect(occCalls(f.calls)).toEqual(["1"]);
+      expect(f.calls.filter((c) => isIncidentList(new URL(c.url)))).toHaveLength(3);
+      expect(r.itemsUpserted).toBe(3);
+      for (const id of [1, 2, 3]) {
+        expect(storedMeta(h.db, id)?.["occurrence_synced_count"]).toBeNull();
+      }
+      // A finished walk resets resume, exactly as when no occurrence call failed.
+      expect(r.cursor).toBe(cursorFor(null));
+      expect(h.logs.join("\n")).not.toContain("PLANT-");
+    },
+  );
+
+  test.each([401, 403])(
+    "a %d on page 1's occurrence call: the page budget still stops at 10 and saves the next cursor",
+    async (status) => {
+      const h = harness(KEYED);
+      const f = recordingFetch((u) => {
+        if (isOccurrenceList(u)) return new Response("x", { status });
+        const n = Number(u.searchParams.get("cursor") ?? "0");
+        return page([inc(n + 1)], nextLink(`${ROOT}/incidents/secrets?cursor=${n + 1}`));
+      });
+      const r = await runSync(h, f.fetch);
+      expect(occCalls(f.calls)).toEqual(["1"]);
+      expect(f.calls.filter((c) => isIncidentList(new URL(c.url)))).toHaveLength(
+        MAX_INCIDENT_PAGES,
+      );
+      expect(r.itemsUpserted).toBe(MAX_INCIDENT_PAGES);
+      expect(r.cursor).toBe(cursorFor(String(MAX_INCIDENT_PAGES)));
+    },
+  );
 
   test("an incident with occurrences_count null whose call failed is fetched again next cycle", async () => {
     const h = harness(KEYED);

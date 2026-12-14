@@ -34,6 +34,12 @@ const CLOSED_STATUSES: ReadonlySet<string> = new Set(["RESOLVED", "IGNORED"]);
 const RESUME_REJECTED_STATUSES: ReadonlySet<number> = new Set([400, 404, 410]);
 /** An occurrence-call status that stops occurrence calls for the rest of the cycle (G4). */
 const STOPPING_STATUSES: ReadonlySet<number> = new Set([401, 403, 429]);
+/**
+ * Of those, the one that also ends the incident walk after the current page: the same rate limit covers
+ * the incident list. A 401 or 403 does not (controller ruling): the list still answers, and ending the
+ * walk on page 1 every cycle would leave every incident past the newest page unindexed.
+ */
+const WALK_ENDING_STATUS = 429;
 
 export type GitguardianSyncableOptions = {
   readonly ensureGitguardianMcpRunning: () => Promise<void>;
@@ -109,6 +115,8 @@ interface CycleState {
   readonly syncedAt: number;
   occurrenceCallsLeft: number;
   occurrenceCallsStopped: boolean;
+  /** Set by an occurrence 429: the walk ends after the current page. */
+  walkEndsAfterPage: boolean;
   bytes: number;
 }
 
@@ -133,6 +141,7 @@ async function fetchFirstOccurrence(state: CycleState, id: number): Promise<Occu
   }
   if (out.kind === "http_error" && STOPPING_STATUSES.has(out.status)) {
     state.occurrenceCallsStopped = true;
+    state.walkEndsAfterPage ||= out.status === WALK_ENDING_STATUS;
   }
   return { kind: "carry" };
 }
@@ -257,7 +266,7 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
       return failed();
     }
     upserted += upsertRows(state.ctx, rows);
-    if (state.occurrenceCallsStopped) {
+    if (state.walkEndsAfterPage) {
       // The skipped incidents are retried next cycle from this same page (page 1: the incoming cursor).
       return failed();
     }
@@ -311,6 +320,7 @@ export function createGitguardianSyncable(options: GitguardianSyncableOptions): 
         syncedAt: (options.now ?? Date.now)(),
         occurrenceCallsLeft: MAX_OCCURRENCE_CALLS,
         occurrenceCallsStopped: false,
+        walkEndsAfterPage: false,
         bytes: 0,
       };
       return walk(state, cursor, t0);
