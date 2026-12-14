@@ -39,7 +39,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;clip_fetch=none;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;clip_fetch=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -90,7 +90,8 @@ describe("coverage vector", () => {
       tool: "per-call",
       // "per-run", raised with the Infracost runner's wiring into the approval (Phase 8 S5c).
       iac_cost: "per-run",
-      clip_fetch: "none",
+      // "per-call", raised with `clips/pdf/pdf-fetch.ts`, the one caller of its appender.
+      clip_fetch: "per-call",
     });
   });
 
@@ -216,7 +217,7 @@ describe("coverage vector", () => {
       registry: "per-call",
       tool: "per-call", // both per-call
       iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
-      clip_fetch: "none", // this binary has no appender caller yet
+      clip_fetch: "per-call", // both per-call
     });
   });
 
@@ -321,9 +322,9 @@ describe("registry coverage class", () => {
 });
 
 describe("clip_fetch coverage class", () => {
-  test("sits right after chatops and claims none until its caller lands", () => {
+  test("sits right after chatops and claims per-call now that pdf-fetch.ts calls its appender", () => {
     expect(COVERAGE_CLASSES.indexOf("clip_fetch")).toBe(COVERAGE_CLASSES.indexOf("chatops") + 1);
-    expect(THIS_BINARY_COVERAGE.clip_fetch).toBe("none");
+    expect(THIS_BINARY_COVERAGE.clip_fetch).toBe("per-call");
     expect(ALL_NONE_COVERAGE.clip_fetch).toBe("none");
     expect(serializeCoverage(ALL_NONE_COVERAGE)).toContain(
       "chatops=none;clip_fetch=none;http=none",
