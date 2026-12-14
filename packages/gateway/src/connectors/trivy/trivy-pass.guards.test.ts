@@ -8,6 +8,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { resetLayeredConfigsForTests } from "../../config/layered-config.ts";
 import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
+import { upsertIndexedItem } from "../../index/item-store.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
 import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connector-sync-test-helpers.ts";
 import { loadTrivyRootInputs, type TrivyRootInputs } from "./trivy-discovery.ts";
@@ -86,6 +87,24 @@ describe("the roots could not be read", () => {
     expect(repoPathsOf(db)).toEqual([pay, web]);
   });
 
+  test("an unreadable config layer keeps a dropped repo's findings even while a registered root still resolves", async () => {
+    // The registered root keeps `resolvedRoots` above zero, so only the read-error guard can refuse.
+    const [pay = "", web = ""] = scanned("pay", "web");
+    writeToml([w.ws]);
+    writeFileSync(join(configDir, "registered-roots.json"), JSON.stringify([w.ws]));
+    await pass(fromConfig);
+    expect(repoPathsOf(db)).toEqual([pay, web]);
+    writeFileSync(join(configDir, ".nimbus-profile"), "work");
+    mkdirSync(join(configDir, "nimbus.work.toml"));
+    rmSync(join(web, ".git"), { recursive: true, force: true });
+    const inputs = fromConfig();
+    expect(inputs.readError).toContain("nimbus.work.toml");
+    expect(inputs.registered.length).toBe(1);
+    const r = await pass(fromConfig);
+    expect(r.itemsDeleted).toBe(0);
+    expect(repoPathsOf(db)).toEqual([pay, web]);
+  });
+
   test("a corrupt registered-roots.json keeps the findings of its repositories", async () => {
     const [pay = "", web = ""] = scanned("pay", "web");
     const other = join(w.base, "other");
@@ -138,6 +157,33 @@ describe("a root that yields no repository", () => {
     rmSync(join(web, ".git"), { recursive: true, force: true });
     const r = await pass(roots);
     expect(r.itemsDeleted).toBe(4);
+    expect(repoPathsOf(db)).toEqual([data, pay].sort());
+  });
+
+  test("a trivy row whose metadata is not JSON is skipped by the empty-root lookup, and the pass proceeds", async () => {
+    const [pay = ""] = scanned("pay");
+    const mount = join(w.base, "mnt");
+    const data = join(mount, "data");
+    mkdirSync(join(data, ".git"), { recursive: true });
+    runner.scripts.set(data, { ok: true, report: trivyFixtureReport({ wellFormed: true }) });
+    const roots = () => ({ toml: [w.root(w.ws), w.root(mount)], registered: [] });
+    await pass(roots);
+    // A damaged row of the same service (another type, so the item helpers never parse it).
+    upsertIndexedItem(db, {
+      service: "trivy",
+      type: "damaged",
+      externalId: "damaged",
+      title: "damaged",
+      modifiedAt: 1,
+      syncedAt: 1,
+      metadata: { repo_path: data },
+    });
+    db.run("UPDATE item SET metadata = ? WHERE service = 'trivy' AND type = 'damaged'", [
+      "{not json",
+    ]);
+    rmSync(data, { recursive: true, force: true });
+    const r = await pass(roots);
+    expect(r.itemsDeleted).toBe(0);
     expect(repoPathsOf(db)).toEqual([data, pay].sort());
   });
 });
