@@ -99,6 +99,7 @@ describe("registerTrivySyncable", () => {
       paths,
       sandboxRunner,
       db,
+      roots: { toml: [], registered: [] },
     });
     return { ok: runner !== undefined, registered };
   }

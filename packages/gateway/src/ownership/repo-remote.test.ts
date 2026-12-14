@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import {
   parseRemoteUrl,
   type RemoteSpawn,
+  remoteUrlOf,
   resolveRepoRemote,
   selectRemoteName,
 } from "./repo-remote.ts";
@@ -207,6 +208,52 @@ describe("resolveRepoRemote", () => {
 
   test("spawn throws (git absent from PATH): null, no exception escapes", async () => {
     await expect(resolveRepoRemote("/r", throwingSpawn)).resolves.toBeNull();
+  });
+});
+
+describe("remoteUrlOf", () => {
+  test("origin present: origin's URL, trimmed, as given (a credential in it is the caller's to drop)", async () => {
+    const { spawn, calls } = recordingSpawn([
+      { out: "upstream\norigin\n", code: 0 },
+      { out: "https://user:PLANT-TOKEN@github.com/acme/pay.git\n", code: 0 },
+    ]);
+    expect(await remoteUrlOf("/r", spawn)).toBe("https://user:PLANT-TOKEN@github.com/acme/pay.git");
+    expect(calls[1]).toEqual(["git", "-C", "/r", "remote", "get-url", "origin"]);
+  });
+
+  test("the sole remote when there is no origin", async () => {
+    const { spawn, calls } = recordingSpawn([
+      { out: "upstream\n", code: 0 },
+      { out: "git@gitlab.com:g/sub/p.git\n", code: 0 },
+    ]);
+    expect(await remoteUrlOf("/r", spawn)).toBe("git@gitlab.com:g/sub/p.git");
+    expect(calls[1]).toEqual(["git", "-C", "/r", "remote", "get-url", "upstream"]);
+  });
+
+  test("two remotes without origin, no remote, a failing get-url, an empty URL or a throwing spawn: null", async () => {
+    const two = recordingSpawn([{ out: "a\nb\n", code: 0 }]);
+    expect(await remoteUrlOf("/r", two.spawn)).toBeNull();
+    expect(two.calls).toHaveLength(1);
+    expect(await remoteUrlOf("/r", recordingSpawn([{ out: "", code: 0 }]).spawn)).toBeNull();
+    expect(
+      await remoteUrlOf(
+        "/r",
+        recordingSpawn([
+          { out: "origin\n", code: 0 },
+          { out: "", code: 2 },
+        ]).spawn,
+      ),
+    ).toBeNull();
+    expect(
+      await remoteUrlOf(
+        "/r",
+        recordingSpawn([
+          { out: "origin\n", code: 0 },
+          { out: "  \n", code: 0 },
+        ]).spawn,
+      ),
+    ).toBeNull();
+    expect(await remoteUrlOf("/r", throwingSpawn)).toBeNull();
   });
 });
 

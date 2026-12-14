@@ -105,6 +105,8 @@ export interface TrivyRunner extends TrivySession {
   exclusive<T>(fn: (session: TrivySession) => Promise<T>): Promise<T>;
   /** Kills the live child, refuses every later step, and waits for the current holder to finish. */
   killAll(): Promise<void>;
+  /** Whether `killAll` was called: a pass that ran under it is not a completed pass. */
+  isStopping(): boolean;
 }
 
 /** Free bytes for an unprivileged writer at `dir`, or `undefined` when it cannot be measured. */
@@ -370,5 +372,6 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     scan: (repoPath) => exclusive((s) => s.scan(repoPath)),
     exclusive,
     killAll,
+    isStopping: () => stopping,
   };
 }

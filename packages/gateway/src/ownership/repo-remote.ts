@@ -94,11 +94,15 @@ export function selectRemoteName(names: readonly string[]): string | null {
   return names.length === 1 ? (names[0] ?? null) : null;
 }
 
-export async function resolveRepoRemote(
+/**
+ * The URL of the remote {@link selectRemoteName} chooses, trimmed, or null (no remote, an ambiguous
+ * set, a git failure, an empty URL). The URL can carry a credential (`https://user:token@host/…`):
+ * a caller derives what it needs from it and drops it, never logging or storing it.
+ */
+export async function remoteUrlOf(
   root: string,
   spawn: RemoteSpawn = Bun.spawn,
-  extraHosts?: ReadonlyMap<string, string>,
-): Promise<RemoteRef | null> {
+): Promise<string | null> {
   const listed = await runGit(root, ["remote"], spawn);
   if (listed.code !== 0) return null;
   const names = listed.out
@@ -109,5 +113,15 @@ export async function resolveRepoRemote(
   if (chosen === null) return null;
   const url = await runGit(root, ["remote", "get-url", chosen], spawn);
   if (url.code !== 0) return null;
-  return parseRemoteUrl(url.out.trim(), extraHosts);
+  const trimmed = url.out.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+export async function resolveRepoRemote(
+  root: string,
+  spawn: RemoteSpawn = Bun.spawn,
+  extraHosts?: ReadonlyMap<string, string>,
+): Promise<RemoteRef | null> {
+  const url = await remoteUrlOf(root, spawn);
+  return url === null ? null : parseRemoteUrl(url, extraHosts);
 }

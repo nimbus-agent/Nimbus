@@ -5,6 +5,7 @@
 import type { Database } from "bun:sqlite";
 import { loadNimbusTrivyFromConfigDir, type NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import { createTrivyRunner, type TrivyRunner } from "../../connectors/lazy-mesh/trivy-runner.ts";
+import type { TrivyRootInputs } from "../../connectors/trivy/trivy-discovery.ts";
 import { trivyCachePath } from "../../connectors/trivy/trivy-preflight.ts";
 import {
   createTrivySyncable,
@@ -26,9 +27,11 @@ export function registerTrivySyncable(args: {
   readonly paths: Pick<PlatformPaths, "configDir" | "sandboxDir" | "demo">;
   readonly sandboxRunner: SandboxRunner | undefined;
   readonly db: Database;
+  /** The boot-time `mergeRoots` inputs, as filesystem v2 gets them (a root change needs a restart). */
+  readonly roots: TrivyRootInputs;
   readonly now?: () => number;
 }): TrivyRunner | undefined {
-  const { syncScheduler, localIndex, paths, sandboxRunner } = args;
+  const { syncScheduler, localIndex, paths, sandboxRunner, roots } = args;
   if (paths.demo === true || sandboxRunner === undefined) return undefined;
   const config = (): NimbusTrivyToml => loadNimbusTrivyFromConfigDir(paths.configDir);
   if (!config().enabled) return undefined;
@@ -37,14 +40,17 @@ export function registerTrivySyncable(args: {
     TRIVY_DEFAULT_INTERVAL_MS,
     (args.now ?? Date.now)(),
   );
+  const runner = createTrivyRunner({ db: args.db, sandbox: sandboxRunner, paths, config });
   syncScheduler.register(
     createTrivySyncable({
       config,
       cacheDir: trivyCachePath(paths),
       sandbox: sandboxRunner,
+      runner,
+      roots: () => roots,
     }),
   );
-  return createTrivyRunner({ db: args.db, sandbox: sandboxRunner, paths, config });
+  return runner;
 }
 
 /** What gateway shutdown stops (a sidecar stop, run BEFORE the scheduler drains its running jobs). */

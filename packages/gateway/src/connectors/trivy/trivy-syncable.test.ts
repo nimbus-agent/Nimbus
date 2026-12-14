@@ -1,15 +1,22 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
 import { preflightRefusal } from "../../sync/scheduler.ts";
 import type { SyncContext } from "../../sync/types.ts";
+import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
+import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connector-sync-test-helpers.ts";
+import { fakeRunner, itemRows, workspace } from "./trivy-pass.test-helpers.ts";
+import { trivyFixtureReport } from "./trivy-report.test-helpers.ts";
 import { createTrivySyncable, TRIVY_DEFAULT_INTERVAL_MS } from "./trivy-syncable.ts";
 
-function build(binary: string | undefined, confine: string | null = null) {
+function build(binary: string | undefined, confine: string | null = null, runner = fakeRunner()) {
   return createTrivySyncable({
     config: () => ({ ...defaultTrivyConfig(), enabled: true }),
     cacheDir: "/nowhere/trivy-cache",
     sandbox: { canConfine: () => confine },
     resolveBinary: () => binary,
+    runner,
+    roots: () => ({ toml: [], registered: [] }),
   });
 }
 
@@ -29,8 +36,16 @@ describe("createTrivySyncable", () => {
     expect(preflightRefusal(build("/opt/trivy"))).toBeNull();
   });
 
-  test("sync() is the no-op result until Task 3.3, through the rate limiter", async () => {
+  test("sync() takes the rate limiter, then runs a pass (no roots: an empty pass, the database still updated)", async () => {
     const acquired: string[] = [];
+    const runner = fakeRunner();
+    let updated = 0;
+    const real = runner.exclusive;
+    runner.exclusive = (fn) =>
+      real((s) => {
+        updated += 1;
+        return fn(s);
+      });
     const ctx = {
       rateLimiter: {
         acquire: (id: string) => {
@@ -38,12 +53,40 @@ describe("createTrivySyncable", () => {
           return Promise.resolve();
         },
       },
+      writeBatch: <T>(fn: () => T): T => fn(),
+      replaceItemSet: () => 0,
+      logger: { warn: () => undefined },
     } as unknown as SyncContext;
-    const r = await build("/opt/trivy").sync(ctx, "c0");
+    const r = await build("/opt/trivy", null, runner).sync(ctx, "c0");
     expect(acquired).toEqual(["trivy"]);
-    expect(r.cursor).toBe("c0");
+    expect(updated).toBe(1);
+    expect(r.cursor).toBeNull();
     expect(r.itemsUpserted).toBe(0);
     expect(r.itemsDeleted).toBe(0);
     expect(r.hasMore).toBe(false);
+  });
+
+  test("by default the remote comes from git (a directory git cannot read as a repository: no URN)", async () => {
+    const w = workspace();
+    try {
+      const repo = w.repo("plain");
+      const runner = fakeRunner();
+      runner.scripts.set(repo, { ok: true, report: trivyFixtureReport() });
+      const db = openMemoryIndexDatabase();
+      const s = createTrivySyncable({
+        config: () => ({ ...defaultTrivyConfig(), enabled: true }),
+        cacheDir: join(w.base, "cache"),
+        sandbox: { canConfine: () => null },
+        runner,
+        roots: () => ({ toml: [w.root(w.ws)], registered: [] }),
+      });
+      await s.sync(syncTestContext(db, EMPTY_NIMBUS_VAULT, "trivy"), null);
+      const metas = itemRows(db).map((x) => JSON.parse(x.metadata) as { repo_urn: unknown });
+      expect(metas.length).toBeGreaterThan(0);
+      expect(metas.every((m) => m.repo_urn === null)).toBe(true);
+      db.close();
+    } finally {
+      w.cleanup();
+    }
   });
 });

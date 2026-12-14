@@ -6,6 +6,7 @@ import { createBlameIndexSyncable } from "../connectors/blame-index-sync.ts";
 import { createFilesystemV2Syncable } from "../connectors/filesystem-v2-sync.ts";
 import { createObsidianSyncable } from "../connectors/obsidian-sync.ts";
 import { createOpenapiIndexerSyncable } from "../connectors/openapi-indexer-sync.ts";
+import { fakeRunner } from "../connectors/trivy/trivy-pass.test-helpers.ts";
 import { createTrivySyncable } from "../connectors/trivy/trivy-syncable.ts";
 import { insertUserMcpConnector } from "../connectors/user-mcp-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
@@ -145,6 +146,8 @@ describe("LOCAL_ONLY_SYNC_SERVICES", () => {
       config: defaultTrivyConfig,
       cacheDir: "unused",
       sandbox: { canConfine: () => null },
+      runner: fakeRunner(),
+      roots: () => ({ toml: [], registered: [] }),
     });
     expect(LOCAL_ONLY_SYNC_SERVICES.has(trivy.serviceId)).toBe(true);
   });

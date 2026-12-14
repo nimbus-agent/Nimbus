@@ -362,6 +362,7 @@ export async function createSchedulerWithMesh(
       paths,
       sandboxRunner: opts.sandboxRunner,
       db,
+      roots: { toml: tomlRoots, registered: registeredRoots },
     });
   }
   // The ONE extension slot source (extension runtime PR 3). Its grant env comes from the SAME

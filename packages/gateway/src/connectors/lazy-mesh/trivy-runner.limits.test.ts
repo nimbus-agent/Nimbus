@@ -187,7 +187,11 @@ describe("shutdown and leftovers", () => {
     const runner = createTrivyRunner(h.deps(sb));
     const pending = runner.scan(h.repo);
     await isLive;
-    await runner.killAll();
+    expect(runner.isStopping()).toBe(false);
+    const killed = runner.killAll();
+    // Set at once, before the killed child is reaped: a pass reading it after its last scan knows.
+    expect(runner.isStopping()).toBe(true);
+    await killed;
     expect(await pending).toEqual({ ok: false, reason: "Trivy was stopped" });
     expect((sb.calls[0] as SpawnCall).child.signals).toEqual(["SIGKILL"]);
     expect(await runner.scan(h.repo)).toEqual({ ok: false, reason: "the gateway is stopping" });
