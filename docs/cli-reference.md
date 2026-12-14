@@ -2745,7 +2745,7 @@ never clamped. An org policy can switch the capability off with
 
 ### `nimbus security <target>`
 
-The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube, Wiz and, from later slices, Trivy and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube, Wiz, Trivy when it is switched on ([below](#trivy-trivy)) and, from a later slice, GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
 
 ```bash
 nimbus security                        # the whole index
@@ -2843,12 +2843,93 @@ scoped under that repo instead of landing in `## Unattributed`:
 ```
 
 The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
-`sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
+`sonarqube:<project key>`, `semgrep:<repository name>`, `wiz:<first project id of the issue>` and
+`trivy:<repository path>` (the absolute path as discovered, for a checkout with no forge remote). The
 value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`. An entry is refused,
 reported on stderr (the refused value printed with any control or invisible character escaped) and
 skipped, when its value has a provider other than those three, an owner but no repo, more than owner/repo on `github` or `bitbucket`, a `-` segment on `gitlab` (the `/-/` separator), a `.git` suffix, a
 trailing slash, an empty segment, whitespace, or a control or invisible format character; the rest of
 `[security]` still loads.
+
+### Trivy (`[trivy]`)
+
+A local, sandboxed [Trivy](https://trivy.dev) scan of the git repositories under your filesystem roots:
+dependency vulnerabilities (lockfiles and manifests) and IaC misconfigurations (Terraform and the other
+types Trivy's embedded checks cover). Its findings are indexed as `trivy` / `finding` items and appear in
+`nimbus security <target>` beside the cloud scanners'; a Trivy and a Snyk report of the same CVE in the
+same package and repository are one finding naming both. It needs no credential and no Vault key.
+
+**Off by default.** It runs a binary you installed, on a schedule, so nothing registers until you
+switch it on:
+
+```toml
+[trivy]
+enabled = true                 # default false
+# binary = "/opt/trivy/trivy"  # absolute path; default: `trivy` on PATH
+# offline = false              # true: never download the vulnerability database
+# timeout_seconds = 600        # one repository's scan, 30 to 3600
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Register the `trivy` connector (never in a demo root). |
+| `binary` | `trivy` on `PATH` | An absolute path to the Trivy binary. |
+| `offline` | `false` | Never download the vulnerability database; scan with the one in the cache. |
+| `timeout_seconds` | `600` | The bound on one repository's scan, a whole number from 30 to 3600. |
+
+A bad value (a relative `binary`, a timeout out of range, a non-boolean) falls back to the default and
+the reason is reported. The connector syncs every 24 hours (`nimbus connector set-interval trivy …`
+changes that) and `nimbus connector sync trivy` runs it now. `nimbus connector status trivy` shows why it
+cannot run: Trivy is disabled, the binary is not found, the sandbox cannot confine the scan, the sandbox
+cannot confine the download while `offline = false`, or (offline) the database is missing.
+
+**What is scanned.** The roots are your `[[filesystem.roots]]` plus the registered roots, read again at
+every pass. A root that holds `.git` is one repository and nothing below it is walked; otherwise the
+walk goes three levels down, never follows a symlink or junction, skips `node_modules`, `.git`,
+`vendor`, `dist`, `build` and the root's `exclude` names, does not descend into a repository, and lists
+at most 5,000 directories per root. The repositories found are sorted and capped at 50 per root and 200
+in all; a cap that cuts the list is reported as the pass's truncation. Each repository's forge comes
+from its `origin` remote, else its only remote (two remotes and no `origin` give none); git is confined
+to the repository. Only the derived `<forge>:<owner>/<repo>` (GitHub, GitLab, Bitbucket) is stored: the
+remote URL, which can carry a token, never is. A repository with no forge remote is listed under
+`## Unattributed`, or mapped with `[security.project_repos]` as `trivy:<path>`.
+
+**The database.** Trivy needs its vulnerability database (about 2 GB). The gateway keeps it in a cache
+beside the sandbox directory, never under the data directory: `%LOCALAPPDATA%\Nimbus\trivy-cache`
+(Windows), `~/Library/Caches/Nimbus/trivy-cache` (macOS), `${XDG_CACHE_HOME:-~/.cache}/nimbus/trivy-cache`
+(Linux), holding `db/metadata.json` and `db/trivy.db`. With `offline = false` it is downloaded only when
+due (missing, unreadable, or past its `NextUpdate`), from `mirror.gcr.io`, and when that download exits with an error,
+once more from `ghcr.io/aquasecurity/trivy-db:2`. Each attempt writes one egress row before it starts
+(`sync`, destination `trivy`, method `trivy.db.download`), so a retry is two rows; a database that is not
+due writes none, and the scan never touches the network. A download needs about 4 GB free on the cache's
+disk, and is refused with the reason (no row) when there is less. A failed download keeps the old
+database and the pass scans with it, logging that it is stale.
+
+**Offline.** Set `offline = true` and place a database: run Trivy once on a connected machine
+(`trivy fs --download-db-only --cache-dir <dir>`) and copy `<dir>/db` to the cache's `db/`, or run the
+connector once with `offline = false`. With no database the pass stops with "Trivy's vulnerability
+database is missing; set [trivy] offline = false once, or place one in <path>" and nothing runs. A
+database that contains a link or a hard-linked file is refused.
+
+**Sandbox, per OS.** Both children run with no write access but their own empty working directory. The
+scan has no network on every OS. The download's network is limited to the four registry hosts by host
+on Linux with the sandbox helper; macOS limits it by port only; Windows grants all or nothing. Where the
+sandbox cannot confine the download, set `offline = true` and place a database.
+
+**When findings are removed.** A repository's findings are replaced by its next clean report, so a fixed
+vulnerability disappears. A scan that fails, times out, writes a report over 64 MiB, a report that does
+not parse, one with malformed entries, or one over 5,000 findings removes nothing for that repository.
+Findings of a repository that is no longer found are removed only when the pass finished, the config
+and registered roots were read without error, at least one root resolved, no cap cut the list, every
+configured and registered root exists (an unmounted disk keeps its findings), and no directory failed
+to list; a root that exists but yields no repository (an empty mount point) keeps the findings under
+it. `nimbus connector remove trivy` removes every Trivy item and finding.
+
+**Stated bounds.** Built `.jar` files are not scanned; `pom.xml` and lockfiles are. OS
+packages have no package ecosystem, so they never merge with another scanner's report. Secrets,
+licenses, and Trivy's messages, descriptions and code excerpts are never read. A finding is open while
+the last scan reports it; Trivy has no suppressed state here. Trivy's container image, SBOM and license
+scans are not run.
 
 ---
 

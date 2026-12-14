@@ -256,7 +256,8 @@ is listed with its owners.
 ## `nimbus security [<target>]`
 
 Answers *what is open and exploitable, and who owns it?* — ranks the open
-findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz) by severity,
+findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz, and Trivy when
+you switch it on with `[trivy] enabled = true`) by severity,
 known exploit, how many scanners agree, and age. The target is a service id,
 else a repository (`github:owner/name` or `owner/name`); `--service`,
 `--repo` and `--team` force one form, and with none of them the whole index
