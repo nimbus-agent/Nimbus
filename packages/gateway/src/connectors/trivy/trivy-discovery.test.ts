@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Dirent } from "node:fs";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -185,6 +186,25 @@ describe("discoverTrivyRepos", () => {
     const d = discoverTrivyRepos(inputs([root(join(base, "ws"))]), { readDir });
     expect(d.repos).toEqual([a]);
     expect(d.readErrors).toBe(1);
+  });
+
+  test("a `.git` probe that fails other than ENOENT/ENOTDIR is a read error, never 'not a repository'", () => {
+    const a = repo("ws/a");
+    repo("ws/b");
+    const blocked = join(base, "ws", "b", ".git");
+    const lstat = (path: string) => {
+      if (path === blocked) throw Object.assign(new Error("EACCES"), { code: "EACCES" });
+      return lstatSync(path);
+    };
+    const d = discoverTrivyRepos(inputs([root(join(base, "ws"))]), { lstat });
+    expect(d.repos).toEqual([a]);
+    expect(d.readErrors).toBe(1);
+    const enotdir = (path: string) => {
+      if (path === blocked) throw Object.assign(new Error("ENOTDIR"), { code: "ENOTDIR" });
+      return lstatSync(path);
+    };
+    const clean = discoverTrivyRepos(inputs([root(join(base, "ws"))]), { lstat: enotdir });
+    expect(clean.readErrors).toBe(0);
   });
 
   test("a root that is a file contributes nothing and is not an error", () => {

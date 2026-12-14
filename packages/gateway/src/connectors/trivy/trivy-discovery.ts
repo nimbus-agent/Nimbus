@@ -75,18 +75,37 @@ export interface TrivyDiscovery {
 export interface TrivyDiscoveryOptions {
   /** Test seam; production lists with `readdirSync(dir, { withFileTypes: true })`. */
   readonly readDir?: (dir: string) => Dirent[];
+  /** Test seam for the `.git` probe; production: `lstatSync`. */
+  readonly lstat?: (path: string) => GitProbeFacts;
   readonly maxWalkedDirs?: number;
+}
+
+interface GitProbeFacts {
+  isDirectory(): boolean;
+  isFile(): boolean;
 }
 
 const REPO_CAP = "repository cap";
 const WALK_CAP = "directory walk cap";
 
-function isRepository(dir: string): boolean {
+/** Only these mean "no `.git` here"; any other probe failure is a read error. */
+const ABSENT_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
+
+/**
+ * Whether `dir` holds `.git`. A probe that fails for another reason (EACCES, EIO, ...) is `"error"`:
+ * an unreadable repository must not read as "no repository", which would let the orphan sweep
+ * delete its findings.
+ */
+function probeRepository(
+  dir: string,
+  lstat: (path: string) => GitProbeFacts,
+): "repo" | "none" | "error" {
   try {
-    const s = lstatSync(join(dir, ".git"));
-    return s.isDirectory() || s.isFile();
-  } catch {
-    return false;
+    const s = lstat(join(dir, ".git"));
+    return s.isDirectory() || s.isFile() ? "repo" : "none";
+  } catch (err) {
+    const code = (err as { code?: unknown } | null)?.code;
+    return typeof code === "string" && ABSENT_CODES.has(code) ? "none" : "error";
   }
 }
 
@@ -105,15 +124,23 @@ interface RootWalk {
   walkCapHit: boolean;
 }
 
-function walkRoot(
-  root: NimbusFilesystemRootToml,
-  readDir: (dir: string) => Dirent[],
-  maxWalkedDirs: number,
-): RootWalk {
+interface WalkIo {
+  readonly readDir: (dir: string) => Dirent[];
+  readonly lstat: (path: string) => GitProbeFacts;
+  readonly maxWalkedDirs: number;
+}
+
+function walkRoot(root: NimbusFilesystemRootToml, io: WalkIo): RootWalk {
+  const { readDir, maxWalkedDirs } = io;
   const state: RootWalk = { found: [], readErrors: 0, listed: 0, walkCapHit: false };
   const skipped = new Set([...ALWAYS_SKIPPED, ...root.exclude]);
   const visit = (dir: string, depth: number): void => {
-    if (isRepository(dir)) {
+    const probe = probeRepository(dir, io.lstat);
+    if (probe === "error") {
+      state.readErrors += 1;
+      return;
+    }
+    if (probe === "repo") {
       state.found.push(dir);
       return;
     }
@@ -159,14 +186,18 @@ export function discoverTrivyRepos(
   options: TrivyDiscoveryOptions = {},
 ): TrivyDiscovery {
   const readDir = options.readDir ?? ((dir: string) => readdirSync(dir, { withFileTypes: true }));
-  const maxWalkedDirs = options.maxWalkedDirs ?? TRIVY_MAX_WALKED_DIRS;
+  const io: WalkIo = {
+    readDir,
+    lstat: options.lstat ?? lstatSync,
+    maxWalkedDirs: options.maxWalkedDirs ?? TRIVY_MAX_WALKED_DIRS,
+  };
   const all: string[] = [];
   const emptyRoots: string[] = [];
   let readErrors = 0;
   let truncated: string | undefined;
   const roots = mergeRoots(inputs.toml, inputs.registered);
   for (const root of roots) {
-    const walk = walkRoot(root, readDir, maxWalkedDirs);
+    const walk = walkRoot(root, io);
     readErrors += walk.readErrors;
     if (walk.walkCapHit) truncated ??= WALK_CAP;
     if (walk.found.length === 0) emptyRoots.push(root.path);
