@@ -114,6 +114,7 @@ describe("boot lifts a pause Trivy's own preflight recorded (I3)", () => {
         canConfine: () => null,
       },
       db: h.db,
+      isConnectorAllowed: () => true,
     });
     expect(statusOf(h)?.status).not.toBe("paused");
   });
@@ -162,6 +163,7 @@ describe("registerTrivySyncable", () => {
       paths,
       sandboxRunner,
       db,
+      isConnectorAllowed: () => true,
     });
     return { ok: runner !== undefined, registered };
   }

@@ -1,7 +1,8 @@
 // Phase 12 slice 3: boot registration of the Trivy connector, out of the near-ceiling
 // `scheduler-mesh.ts`. It registers only when `[trivy] enabled = true` (T1: the connector runs a
 // user binary on a schedule, so it is opt-in), never in a demo-rooted gateway (I41), and only with
-// a sandbox runner (without one nothing could confine the child). Enabling needs a restart. At
+// a sandbox runner (without one nothing could confine the child), and only while the org connector
+// allowlist admits `trivy` (I22, read at boot as for every syncable). Enabling needs a restart. At
 // registration a pause the connector's own preflight recorded is lifted, so the first run re-checks.
 import type { Database } from "bun:sqlite";
 import { loadNimbusTrivyFromConfigDir, type NimbusTrivyToml } from "../../config/trivy-toml.ts";
@@ -30,10 +31,17 @@ export function registerTrivySyncable(args: {
   readonly paths: Pick<PlatformPaths, "configDir" | "sandboxDir" | "demo">;
   readonly sandboxRunner: SandboxRunner | undefined;
   readonly db: Database;
+  /**
+   * The org connector allowlist (I22). Trivy downloads from its registries, so a policy `allow`
+   * that omits `trivy` blocks it as it blocks a catalog connector: no row, no runner, no syncable.
+   * The caller also hands the policy-filtered registrar as `syncScheduler`.
+   */
+  readonly isConnectorAllowed: (serviceId: string) => boolean;
   readonly now?: () => number;
 }): TrivyRunner | undefined {
   const { syncScheduler, localIndex, paths, sandboxRunner } = args;
   if (paths.demo === true || sandboxRunner === undefined) return undefined;
+  if (!args.isConnectorAllowed(TRIVY_SERVICE_ID)) return undefined;
   const config = (): NimbusTrivyToml => loadNimbusTrivyFromConfigDir(paths.configDir);
   if (!config().enabled) return undefined;
   const now = (args.now ?? Date.now)();

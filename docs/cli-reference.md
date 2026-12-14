@@ -2873,12 +2873,14 @@ enabled = true                 # default false
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `enabled` | `false` | Register the `trivy` connector (never in a demo root). |
-| `binary` | `trivy` on `PATH` | An absolute path to the Trivy binary. |
+| `binary` | `trivy` on `PATH` | An absolute path to the Trivy binary, as a `"..."` or a `'...'` (literal) TOML string. |
 | `offline` | `false` | Never download the vulnerability database; scan with the one in the cache. |
 | `timeout_seconds` | `600` | The bound on one repository's scan, a whole number from 30 to 3600. |
 
-A bad value (a relative `binary`, a timeout out of range, a non-boolean) falls back to the default and
-the reason is reported. The connector syncs every 24 hours (`nimbus connector set-interval trivy …`
+A bad value (a relative or malformed `binary`, a timeout out of range, a non-boolean) falls back to the
+default and the reason is reported. **Org policy.** A signed `[policy.connectors] allow` list governs
+Trivy like any connector (it downloads from its registries): a list that does not name `trivy` keeps it
+unregistered, read at gateway start. The connector syncs every 24 hours (`nimbus connector set-interval trivy …`
 changes that) and `nimbus connector sync trivy` runs it now. `nimbus connector status trivy` shows why it
 cannot run: Trivy is disabled, the binary is not found, the sandbox cannot confine the scan, the sandbox
 cannot confine the download while `offline = false`, or (offline) the database is missing.
