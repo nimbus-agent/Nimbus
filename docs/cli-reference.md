@@ -2773,7 +2773,7 @@ nimbus security --team @acme/payments --json
 
 **Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version and the owners of every service claiming the repository), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
 
-**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI or desktop call writes no egress row.
+**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
 
 ### `nimbus security scan`
 
@@ -2832,9 +2832,9 @@ response.
 | `[[security.allowlist]]` | none | Each entry's `fingerprint` mutes one scan finding. |
 | `[security.project_repos]` | none | Maps a scanner project to its repo. |
 
-`[security.project_repos]` is read by the upcoming `nimbus security` brief (Phase 12) and has no effect
-yet: no command reads it today. It attributes a scanner project to a repo for findings whose scanner
-reports none, so findings can later be grouped by repo:
+`[security.project_repos]` is read by `nimbus security <target>` on every call. It attributes a scanner
+project to a repo for findings whose scanner reports none, so those findings are ranked, counted and
+scoped under that repo instead of landing in `## Unattributed`:
 
 ```toml
 [security.project_repos]
@@ -2844,8 +2844,10 @@ reports none, so findings can later be grouped by repo:
 
 The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
 `sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
-value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`, with no `.git`
-suffix, trailing slash or empty segment. A bad entry is reported on stderr and skipped, and the rest of
+value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`. An entry is refused,
+reported on stderr (the refused value printed with any control or invisible character escaped) and
+skipped, when its value has a provider other than those three, an owner but no repo, a `.git` suffix, a
+trailing slash, an empty segment, whitespace, or a control or invisible format character; the rest of
 `[security]` still loads.
 
 ---
