@@ -139,6 +139,10 @@ describe("GitGuardian AC3: the secret never reaches the index, a log or the mode
     expect(item["title"]).toBe(TITLE);
     const meta = JSON.parse(String(item["metadata"])) as Record<string, unknown>;
     expect(meta["source_url"]).toBe("https://github.com/acme/pay");
+    expect(meta["file_path"]).toBe(OCC_RAW["filepath"]);
+    expect(meta["commit_sha"]).toBe(OCC_RAW["sha"]);
+    expect(meta["file_path"]).toBe("src/config.ts");
+    expect(meta["commit_sha"]).toBe("abc123");
     expect(meta["occurrences_count"]).toBe(4);
 
     const findings = db.query("SELECT * FROM security_finding").all() as Record<string, unknown>[];

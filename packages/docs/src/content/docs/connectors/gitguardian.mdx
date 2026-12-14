@@ -37,7 +37,7 @@ nimbus vault set gitguardian.api_url
 - EU: `https://api.eu1.gitguardian.com/v1`
 - Self-hosted: `https://<your host>/exposed/v1`
 
-The base must be `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` or `[::1]`. A user name, password, `?` or `#` in it is refused. When the value is refused, the sync does nothing and logs one warning naming `gitguardian.api_url` (never its value), and the MCP server is not started, so a self-hosted key is never sent to the SaaS host. A self-hosted host is added to the MCP server's sandbox when it starts; the US and EU API hosts are allowed by default.
+The base must be `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` or `[::1]`. A user name, password, `?` or `#` in it is refused. When the value is refused, every sync cycle does nothing and logs a warning naming `gitguardian.api_url` (never its value), and the MCP server is not started, so a self-hosted key is never sent to the SaaS host. A self-hosted host is added to the MCP server's sandbox when it starts; the US and EU API hosts are allowed by default.
 
 ## Read tools (no HITL)
 
