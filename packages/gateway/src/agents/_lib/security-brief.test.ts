@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { dbRun } from "../../db/write.ts";
 import { upsertIndexedItem } from "../../index/item-store.ts";
 import {
+  cp,
   DAY,
   deps,
   freshDb,
@@ -243,7 +244,9 @@ describe("buildSecurityBrief", () => {
       });
     }
     const views = [
-      view(bad("svc"), ["github:acme/pay"], {
+      // A bidi character passes `parseForgeRepoUrn` (it refuses control characters and whitespace, not
+      // format characters), so hardening query.repos and reposWithoutFindings is defence in depth.
+      view(bad("svc"), ["github:acme/pay", `github:acme/qu${cp(0x202e)}iet`], {
         declared: false,
         owners: [{ value: bad("owner"), source: "backstage" }],
       }),
@@ -270,6 +273,8 @@ describe("buildSecurityBrief", () => {
       strings.push(l.title, l.fixedVersion, l.packageKey, l.reason, l.fileOwner, l.repoUrn);
       strings.push(...l.services, ...l.owners);
     }
+    expect(b.query.repos).toEqual(["github:acme/pay", "github:acme/quiet"]);
+    expect(b.coverage.reposWithoutFindings).toEqual(["github:acme/quiet"]);
     expect(b.top.every((l) => l.owners.length === 2 && l.services.length === 2)).toBe(true);
     expect(b.top.every((l) => l.fileOwner?.startsWith("file owner"))).toBe(true);
     for (const s of strings) {
@@ -304,6 +309,7 @@ describe("buildSecurityBrief", () => {
     expect(label).toContain("team");
     for (const ch of HOSTILE_CHARS) expect(label).not.toContain(ch);
     expect(b.coverage.reposWithoutFindings).toEqual(["github:o/a"]);
+    expect(b.unattributed.top).toHaveLength(1);
     const t = b.unattributed.top[0]?.title ?? "";
     for (const ch of HOSTILE_CHARS) expect(t).not.toContain(ch);
     expect(t).not.toMatch(UNESCAPED_LINK);
@@ -387,16 +393,44 @@ describe("buildSecurityBrief", () => {
     db.close();
   });
 
-  test("a service repo that is not a forge URN is skipped and named in a gap", () => {
+  test("catalog repos that are not forge URNs: per-entry gap in scope, one collapsed gap index-wide", () => {
     const db = freshDb();
     snyk(db, { id: "1" });
-    const views = [view(`svc${HOSTILE}`, ["github:acme/pay", `jenkins:x/y${HOSTILE}`])];
-    const b = buildSecurityBrief(db, { target: "github:acme/pay" }, deps(views));
-    expect(b.top[0]?.services).toHaveLength(1);
-    const gap = b.gaps.find((g) => g.detail.includes("not a <forge>:<owner>/<repo>"));
-    expect(gap?.detail).toContain("jenkins:x/y");
-    expect(gap?.detail).toContain("svc");
-    for (const ch of HOSTILE_CHARS) expect(gap?.detail).not.toContain(ch);
+    const views = [
+      view(`svc${HOSTILE}`, ["github:acme/pay", `jenkins:x/y${HOSTILE}`]),
+      view("unrelated", ["github:acme/pay\n## Injected", "nope"]),
+    ];
+    const isGap = (g: { detail: string }) => g.detail.includes("<forge>:<owner>/<repo>");
+    const svc = buildSecurityBrief(db, { target: `svc${HOSTILE}` }, deps(views));
+    expect(svc.top[0]?.services).toHaveLength(1);
+    const gaps = svc.gaps.filter(isGap);
+    expect(gaps).toHaveLength(1);
+    expect(gaps[0]?.detail).toContain("jenkins:x/y");
+    expect(gaps[0]?.detail).toContain("svc");
+    expect(gaps[0]?.detail).not.toContain("unrelated");
+    for (const ch of HOSTILE_CHARS) expect(gaps[0]?.detail).not.toContain(ch);
+    // A repo target and an unrelated service's bad entries add nothing.
+    expect(
+      buildSecurityBrief(db, { target: "github:acme/pay" }, deps(views)).gaps.filter(isGap),
+    ).toEqual([]);
+    // Whole index: one gap whatever the number of bad entries, with the first one named.
+    const all = buildSecurityBrief(db, {}, deps(views)).gaps.filter(isGap);
+    expect(all).toHaveLength(1);
+    expect(all[0]?.detail).toMatch(/^3 catalog repos could not be parsed/);
+    expect(all[0]?.detail).toContain("(first: svc");
+    for (const ch of HOSTILE_CHARS) expect(all[0]?.detail).not.toContain(ch);
+    const one = buildSecurityBrief(db, {}, deps([view("solo", ["nope"])])).gaps.filter(isGap);
+    expect(one[0]?.detail).toMatch(
+      /^1 catalog repo could not be parsed .* is skipped \(first: solo: nope\)/,
+    );
+    // A team scope names only the team's own services.
+    const owned = [
+      view("mine", ["bad"], { owners: [{ value: "t", source: "nimbus.toml" }] }),
+      view("theirs", ["worse"]),
+    ];
+    const team = buildSecurityBrief(db, { team: " t " }, deps(owned)).gaps.filter(isGap);
+    expect(team).toHaveLength(1);
+    expect(team[0]?.detail).toContain("mine");
     db.close();
   });
 

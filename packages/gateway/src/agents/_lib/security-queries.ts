@@ -292,7 +292,25 @@ export function buildSecurityBrief(
 
   const coverage = sourceCoverage(db);
   const gaps: GapNote[] = coverageGaps(db, coverage);
-  gaps.push(...invalidRepoGaps(deps.views, plain));
+  const scope = resolved.scope;
+  if (scope.kind === "all") gaps.push(...invalidRepoGaps(deps.views, plain, true));
+  else if (scope.kind === "service") {
+    gaps.push(
+      ...invalidRepoGaps(
+        deps.views.filter((v) => plain(v.id) === scope.serviceId),
+        plain,
+        false,
+      ),
+    );
+  } else if (scope.kind === "team") {
+    gaps.push(
+      ...invalidRepoGaps(
+        filterServiceViews(deps.views, { ownedBy: (input.team ?? "").trim() }),
+        plain,
+        false,
+      ),
+    );
+  }
   if (resolved.scope.kind === "service" && resolved.repos.length === 0) {
     gaps.push({
       category: "missing_relation_emit",

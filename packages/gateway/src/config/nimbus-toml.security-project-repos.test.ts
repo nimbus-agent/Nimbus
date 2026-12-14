@@ -81,7 +81,9 @@ describe("[security.project_repos]", () => {
     expect(written).toContain(
       "\"snyk:a\": 'github:acme' must be <forge>:<owner>/<repo>: an owner and a repo",
     );
-    expect(written).toContain("snyk:w");
+    expect(written).toMatch(
+      /"snyk:w": .github:acme\/my repo. must be <forge>:<owner>\/<repo>: an owner and a repo/,
+    );
   });
 
   test("absent table leaves the default empty", () => {

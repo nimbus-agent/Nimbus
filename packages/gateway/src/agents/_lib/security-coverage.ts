@@ -107,20 +107,31 @@ export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]):
   return gaps;
 }
 
-/** One gap per service whose catalog lists a repo that is not a `<forge>:<owner>/<repo>`; it is skipped. */
+/**
+ * Catalog repos that are not a `<forge>:<owner>/<repo>` are skipped. For a service or team scope each one
+ * in scope gets its own gap; for the whole index they collapse into ONE gap, so a bad entry in an
+ * unrelated service cannot grow every brief without bound.
+ */
 export function invalidRepoGaps(
   views: readonly ServiceView[],
   harden: (s: string) => string,
+  collapse: boolean,
 ): GapNote[] {
-  const gaps: GapNote[] = [];
-  for (const v of views) {
-    for (const r of v.repos) {
-      if (parseForgeRepoUrn(r) !== null) continue;
-      gaps.push({
+  const bad = views.flatMap((v) =>
+    v.repos.filter((r) => parseForgeRepoUrn(r) === null).map((r) => ({ id: v.id, repo: r })),
+  );
+  const first = bad[0];
+  if (first === undefined) return [];
+  if (collapse) {
+    return [
+      {
         category: "missing_relation_emit",
-        detail: `Service \`${harden(v.id)}\` lists the repository \`${harden(r)}\`, which is not a <forge>:<owner>/<repo>; its findings cannot be attributed to the service.`,
-      });
-    }
+        detail: `${String(bad.length)} catalog repo${bad.length === 1 ? "" : "s"} could not be parsed as <forge>:<owner>/<repo> and ${bad.length === 1 ? "is" : "are"} skipped (first: ${harden(first.id)}: ${harden(first.repo)}).`,
+      },
+    ];
   }
-  return gaps;
+  return bad.map((b) => ({
+    category: "missing_relation_emit",
+    detail: `Service \`${harden(b.id)}\` lists the repository \`${harden(b.repo)}\`, which is not a <forge>:<owner>/<repo>; its findings cannot be attributed to the service.`,
+  }));
 }

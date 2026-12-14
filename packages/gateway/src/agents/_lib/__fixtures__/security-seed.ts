@@ -12,7 +12,6 @@ import type { ServiceView } from "../../../servicecatalog/service-view.ts";
 
 export const NOW = Date.parse("2026-12-01T00:00:00Z");
 export const DAY = 86_400_000;
-export const NASTY = "\n## Injected ‮](javascript:alert(1))";
 // A link opener the escaping left live: `](` not preceded by a backslash.
 export const UNESCAPED_LINK = /(?<!\\)\]\(/;
 
@@ -141,6 +140,21 @@ export function seedCheckout(
   upsertGraphRelation(db, person, file, "owns", 0, 0.8);
 }
 
-/** Bidi isolates and marks, a zero-width joiner and a zero-width space, which a hardened string must lose. */
-export const HOSTILE_CHARS = ["‮", "⁦", "⁧", "⁨", "⁩", "‏", "‍", "​", "\n"];
-export const HOSTILE = `${NASTY}⁦⁧⁨⁩‏‍​`;
+// Built from code points, never typed as literal characters (a source file must not hide a bidi control).
+export const cp = (...codes: number[]): string => String.fromCodePoint(...codes);
+
+export const NASTY = `\n## Injected ${cp(0x202e)}](javascript:alert(1))`;
+
+/** Bidi override, isolates and mark, a zero-width joiner and space, and a newline: a hardened string loses all. */
+export const HOSTILE_CHARS = [
+  cp(0x202e),
+  cp(0x2066),
+  cp(0x2067),
+  cp(0x2068),
+  cp(0x2069),
+  cp(0x200f),
+  cp(0x200d),
+  cp(0x200b),
+  "\n",
+];
+export const HOSTILE = `${NASTY}${cp(0x2066, 0x2067, 0x2068, 0x2069, 0x200f, 0x200d, 0x200b)}`;
