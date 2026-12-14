@@ -179,21 +179,16 @@ export function normalizeAdvisoryId(raw: string): string {
 
 const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket"]);
 
-function hasControlCharacter(s: string): boolean {
-  for (let i = 0; i < s.length; i++) {
-    const c = s.charCodeAt(i);
-    if (c < 0x20 || c === 0x7f) return true;
-  }
-  return false;
-}
+// The class `stripLineStructureChars` removes: controls, format (bidi, zero-width) and line/paragraph separators.
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /**
  * Validates a caller-supplied `<forge>:<owner>/<repo>` and returns it lower-cased, or null. The forge is
  * `github`, `gitlab` or `bitbucket` (any case); the path has at least two segments and no empty one, no
- * `.git` suffix, no trailing slash and no control character or whitespace. The shape `repoUrnFromUrl` builds for findings.
+ * `.git` suffix, no trailing slash and no control, format (bidi, zero-width) or separator character and no whitespace. The shape `repoUrnFromUrl` builds for findings.
  */
 export function parseForgeRepoUrn(raw: string): string | null {
-  if (hasControlCharacter(raw) || /\s/.test(raw)) return null;
+  if (INVISIBLE.test(raw) || /\s/.test(raw)) return null;
   const colon = raw.indexOf(":");
   if (colon <= 0) return null;
   const provider = raw.slice(0, colon).toLowerCase();

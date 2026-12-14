@@ -144,6 +144,15 @@ describe("ecosystem aliases and scm urls", () => {
 });
 
 describe("parseForgeRepoUrn", () => {
+  test("refuses a control, format or separator character, built from code points", () => {
+    // U+202E bidi override, U+2066 bidi isolate, U+200B zero-width space, U+2028 line separator.
+    for (const code of [0x202e, 0x2066, 0x200b, 0x2028]) {
+      const ch = String.fromCodePoint(code);
+      expect(parseForgeRepoUrn(`github:acme/pa${ch}y`)).toBeNull();
+      expect(parseForgeRepoUrn(`${ch}github:acme/pay`)).toBeNull();
+    }
+    expect(parseForgeRepoUrn("github:acme/pay")).toBe("github:acme/pay");
+  });
   test("accepts a forge URN and lower-cases it", () => {
     expect(parseForgeRepoUrn("github:acme/pay")).toBe("github:acme/pay");
     expect(parseForgeRepoUrn("GitHub:Acme/Pay")).toBe("github:acme/pay");

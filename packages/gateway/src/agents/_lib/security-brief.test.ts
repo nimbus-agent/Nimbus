@@ -244,8 +244,8 @@ describe("buildSecurityBrief", () => {
       });
     }
     const views = [
-      // A bidi character passes `parseForgeRepoUrn` (it refuses control characters and whitespace, not
-      // format characters), so hardening query.repos and reposWithoutFindings is defence in depth.
+      // `parseForgeRepoUrn` refuses a repo carrying a bidi character: it is skipped and named in a gap,
+      // so query.repos and reposWithoutFindings never hold it (their hardening is defence in depth).
       view(bad("svc"), ["github:acme/pay", `github:acme/qu${cp(0x202e)}iet`], {
         declared: false,
         owners: [{ value: bad("owner"), source: "backstage" }],
@@ -273,8 +273,12 @@ describe("buildSecurityBrief", () => {
       strings.push(l.title, l.fixedVersion, l.packageKey, l.reason, l.fileOwner, l.repoUrn);
       strings.push(...l.services, ...l.owners);
     }
-    expect(b.query.repos).toEqual(["github:acme/pay", "github:acme/quiet"]);
-    expect(b.coverage.reposWithoutFindings).toEqual(["github:acme/quiet"]);
+    expect(b.query.repos).toEqual(["github:acme/pay"]);
+    expect(b.coverage.reposWithoutFindings).toEqual([]);
+    const repoGaps = b.gaps.filter((g) => g.detail.includes("<forge>:<owner>/<repo>"));
+    expect(repoGaps).toHaveLength(1);
+    expect(repoGaps[0]?.detail).toContain("github:acme/quiet");
+    strings.push(repoGaps[0]?.detail);
     expect(b.top.every((l) => l.owners.length === 2 && l.services.length === 2)).toBe(true);
     expect(b.top.every((l) => l.fileOwner?.startsWith("file owner"))).toBe(true);
     for (const s of strings) {
