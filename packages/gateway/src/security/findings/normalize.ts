@@ -176,3 +176,30 @@ export function repoUrnFromUrl(url: unknown): string | null {
 export function normalizeAdvisoryId(raw: string): string {
   return raw.trim().toUpperCase();
 }
+
+const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket"]);
+
+function hasControlCharacter(s: string): boolean {
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
+  }
+  return false;
+}
+
+/**
+ * Validates a caller-supplied `<forge>:<owner>/<repo>` and returns it lower-cased, or null. The forge is
+ * `github`, `gitlab` or `bitbucket` (any case); the path has at least two segments and no empty one, no
+ * `.git` suffix, no trailing slash and no control character. The shape `repoUrnFromUrl` builds for findings.
+ */
+export function parseForgeRepoUrn(raw: string): string | null {
+  if (hasControlCharacter(raw)) return null;
+  const colon = raw.indexOf(":");
+  if (colon <= 0) return null;
+  const provider = raw.slice(0, colon).toLowerCase();
+  if (!REPO_FORGES.has(provider)) return null;
+  const id = raw.slice(colon + 1).toLowerCase();
+  const segments = id.split("/");
+  if (segments.length < 2 || segments.includes("") || id.endsWith(".git")) return null;
+  return `${provider}:${id}`;
+}

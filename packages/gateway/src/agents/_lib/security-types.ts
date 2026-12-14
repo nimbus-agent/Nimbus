@@ -1,0 +1,71 @@
+import type { GapNote } from "@nimbus-dev/sdk";
+
+import type {
+  FindingKind,
+  FindingSeverity,
+  FindingSource,
+  FindingStatus,
+} from "../../security/findings/normalize.ts";
+
+/** What `agents.security` accepts; at most one of `target`, `service`, `repo`, `team`. */
+export type SecurityInput = {
+  target?: string;
+  service?: string;
+  repo?: string;
+  team?: string;
+  minSeverity?: FindingSeverity;
+  limit?: number;
+  includeSuppressed?: boolean;
+};
+
+export type SecurityScope =
+  | { kind: "all" }
+  | { kind: "service"; serviceId: string }
+  | { kind: "team"; team: string }
+  | { kind: "repo"; repoUrn: string };
+
+/** One ranked finding group. Every string from the index or the caller is already hardened. */
+export type SecurityFindingLine = {
+  groupKey: string;
+  title: string;
+  severity: FindingSeverity;
+  kind: FindingKind;
+  sources: readonly FindingSource[];
+  score: number;
+  reason: string;
+  repoUrn: string | null;
+  services: readonly string[];
+  sharedRepo: boolean;
+  owners: readonly string[];
+  fileOwner: string | null;
+  packageKey: string | null;
+  fixedVersion: string | null;
+  status: FindingStatus;
+};
+
+export type SecurityBrief = {
+  kind: "security";
+  agentVersion: 1;
+  generatedAt: number;
+  latencyMs: number;
+  gaps: GapNote[];
+  query: {
+    scope: SecurityScope;
+    repos: readonly string[];
+    minSeverity: FindingSeverity;
+    limit: number;
+    includeSuppressed: boolean;
+  };
+  top: readonly SecurityFindingLine[];
+  totalOpen: number;
+  byService: readonly {
+    serviceId: string;
+    counts: Readonly<Record<FindingSeverity, number>>;
+  }[];
+  fixableNow: readonly SecurityFindingLine[];
+  unattributed: { count: number; top: readonly SecurityFindingLine[] };
+  coverage: {
+    sources: readonly { source: FindingSource; connected: boolean; lastSyncMs: number | null }[];
+    reposWithoutFindings: readonly string[];
+  };
+};
