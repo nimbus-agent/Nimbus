@@ -32,6 +32,7 @@ import {
   createLazyConnectorMesh,
   userMcpProtectedRootsFor,
 } from "../../connectors/lazy-mesh/index.ts";
+import type { TrivyRunner } from "../../connectors/lazy-mesh/trivy-runner.ts";
 import { listUserMcpConnectors } from "../../connectors/user-mcp-store.ts";
 import { rebuildDecisions, runDecisionPass } from "../../decisions/decision-extract.ts";
 import { createDecisionRefresher } from "../../decisions/decision-refresh.ts";
@@ -63,7 +64,7 @@ import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
-import { registerTrivySyncable } from "./trivy-boot.ts";
+import { registerTrivySyncable, trivyShutdownOf } from "./trivy-boot.ts";
 
 /**
  * Decisions (S1 Local Brain). Construction itself is gated on `[decisions].enabled` — unlike
@@ -345,6 +346,7 @@ export async function createSchedulerWithMesh(
   });
   const tomlRoots = loadNimbusFilesystemRootsFromConfigDir(paths.configDir);
   const registeredRoots = loadRegisteredRoots(paths.configDir);
+  let trivyRunner: TrivyRunner | undefined;
   if (syncEnabled) {
     registerFilesystemRootSyncables(
       syncScheduler,
@@ -354,11 +356,12 @@ export async function createSchedulerWithMesh(
       registeredRoots,
     );
     // Phase 12 slice 3: opt-in (`[trivy] enabled`), never in a demo root.
-    registerTrivySyncable({
+    trivyRunner = registerTrivySyncable({
       syncScheduler,
       localIndex,
       paths,
       sandboxRunner: opts.sandboxRunner,
+      db,
     });
   }
   // The ONE extension slot source (extension runtime PR 3). Its grant env comes from the SAME
@@ -458,5 +461,6 @@ export async function createSchedulerWithMesh(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
+    trivyShutdown: trivyShutdownOf(trivyRunner),
   };
 }

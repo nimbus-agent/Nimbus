@@ -2,11 +2,12 @@
 // asks this before the scheduler records anything, and a non-null reason pauses the service with
 // it, so `nimbus connector status trivy` names what to fix. Every dependency is injected (the
 // binary lookup, the sandbox, the clock), so the tests run no process and need no sandbox.
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { realpathSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
+import { recoverTrivyCache, trivyDatabaseValid } from "../lazy-mesh/trivy-cache.ts";
 import {
   trivyDownloadPolicyForPreflight,
   trivyScanPolicyForPreflight,
@@ -35,32 +36,13 @@ export function resolveTrivyBinary(
   }
 }
 
-function nextUpdateOf(metadataPath: string): number | undefined {
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(metadataPath, "utf8"));
-    if (typeof parsed !== "object" || parsed === null) return undefined;
-    const next = (parsed as Record<string, unknown>)["NextUpdate"];
-    if (typeof next !== "string") return undefined;
-    const ms = Date.parse(next);
-    return Number.isFinite(ms) ? ms : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /**
  * True when `<cacheDir>/db` is not a usable database: no `metadata.json` that parses with a valid
- * `NextUpdate`, or no `trivy.db`. A database past its `NextUpdate` is still usable (stale), so an
- * offline connector keeps scanning on it.
+ * `NextUpdate`, no `trivy.db`, or an entry the cache walk refuses. A database past its `NextUpdate`
+ * is still usable (stale), so an offline connector keeps scanning on it.
  */
 export function trivyDatabaseMissing(cacheDir: string): boolean {
-  const dir = join(cacheDir, "db");
-  if (nextUpdateOf(join(dir, "metadata.json")) === undefined) return true;
-  try {
-    return !statSync(join(dir, "trivy.db")).isFile();
-  } catch {
-    return true;
-  }
+  return !trivyDatabaseValid(cacheDir);
 }
 
 export interface TrivyPreflightDeps {
@@ -75,16 +57,24 @@ export interface TrivyPreflightDeps {
 /** Why a registered but switched-off Trivy refuses to run (`[trivy] enabled = false` without a restart). */
 export const TRIVY_DISABLED_REASON = "Trivy is disabled ([trivy] enabled = false)";
 
+/** Why the binary could not be found (shared with the runner). */
+export function trivyNotInstalledReason(configured: string | undefined): string {
+  return configured === undefined
+    ? 'Trivy is not installed: no "trivy" on PATH; install it or set [trivy] binary to its absolute path'
+    : `Trivy is not installed: [trivy] binary (${configured}) is not an executable file`;
+}
+
+/** Offline with no usable database (shared with the runner). */
+export function trivyDatabaseMissingReason(cacheDir: string): string {
+  return `Trivy's vulnerability database is missing; set [trivy] offline = false once, or place one in ${join(cacheDir, "db")}`;
+}
+
 /** A reason Trivy cannot run right now, or `null`. In order: enabled, binary, scan policy, download policy, database. */
 export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
   const cfg = deps.config();
   if (!cfg.enabled) return TRIVY_DISABLED_REASON;
   const binary = (deps.resolveBinary ?? ((c) => resolveTrivyBinary(c)))(cfg.binary);
-  if (binary === undefined) {
-    return cfg.binary === undefined
-      ? 'Trivy is not installed: no "trivy" on PATH; install it or set [trivy] binary to its absolute path'
-      : `Trivy is not installed: [trivy] binary (${cfg.binary}) is not an executable file`;
-  }
+  if (binary === undefined) return trivyNotInstalledReason(cfg.binary);
   const scan = deps.sandbox.canConfine(trivyScanPolicyForPreflight(binary, deps.cacheDir));
   if (scan !== null) return `the sandbox cannot confine Trivy on this machine: ${scan}`;
   if (!cfg.offline) {
@@ -94,8 +84,10 @@ export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
     }
     return null;
   }
+  // T3: finish or undo a swap a crash interrupted before deciding the database is missing.
+  recoverTrivyCache(deps.cacheDir);
   if (trivyDatabaseMissing(deps.cacheDir)) {
-    return `Trivy's vulnerability database is missing; set [trivy] offline = false once, or place one in ${join(deps.cacheDir, "db")}`;
+    return trivyDatabaseMissingReason(deps.cacheDir);
   }
   return null;
 }

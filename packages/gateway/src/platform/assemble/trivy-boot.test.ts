@@ -1,5 +1,6 @@
 // Phase 12 slice 3 (T1): the real `createSchedulerWithMesh` registers the Trivy syncable only with
 // `[trivy] enabled = true`, a sandbox runner and a non-demo root.
+import type { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -89,29 +90,54 @@ describe("registerTrivySyncable", () => {
   function attempt(
     paths: PlatformPaths,
     sandboxRunner: SandboxRunner | undefined,
+    db: Database,
   ): { ok: boolean; registered: string[] } {
     const registered: string[] = [];
-    const ok = registerTrivySyncable({
+    const runner = registerTrivySyncable({
       syncScheduler: { register: (c) => registered.push(c.serviceId) },
       localIndex: { ensureConnectorSchedulerRegistration: (id) => registered.push(`row:${id}`) },
       paths,
       sandboxRunner,
+      db,
     });
-    return { ok, registered };
+    return { ok: runner !== undefined, registered };
   }
 
   it("with a runner but [trivy] enabled unset: false, nothing registered", async () => {
     h = await buildSchedulerHarness({});
-    expect(attempt(h.paths, runner)).toEqual({ ok: false, registered: [] });
+    expect(attempt(h.paths, runner, h.db)).toEqual({ ok: false, registered: [] });
   });
 
   it("enabled with a runner: true, a scheduler row then the syncable", async () => {
     h = await buildSchedulerHarness({ toml: ENABLED });
-    expect(attempt(h.paths, runner)).toEqual({ ok: true, registered: ["row:trivy", "trivy"] });
+    expect(attempt(h.paths, runner, h.db)).toEqual({
+      ok: true,
+      registered: ["row:trivy", "trivy"],
+    });
   });
 
   it("enabled but no sandbox runner: false, nothing registered", async () => {
     h = await buildSchedulerHarness({ toml: ENABLED });
-    expect(attempt(h.paths, undefined)).toEqual({ ok: false, registered: [] });
+    expect(attempt(h.paths, undefined, h.db)).toEqual({ ok: false, registered: [] });
+  });
+});
+
+describe("gateway shutdown stops the Trivy runner (T9)", () => {
+  it("enabled: the returned trivyShutdown kills the runner, so a later scan refuses", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED, withUserMcpCanConfine: true });
+    const shutdown = h.out.trivyShutdown;
+    expect(shutdown).toBeDefined();
+    shutdown?.stop();
+    const syncable = h.out.syncScheduler.syncableFor("trivy");
+    expect(syncable).toBeDefined();
+    expect(await shutdown?.runner.scan(h.root)).toEqual({
+      ok: false,
+      reason: "the gateway is stopping",
+    });
+  });
+
+  it("not enabled: there is nothing to stop", async () => {
+    h = await buildSchedulerHarness({ withUserMcpCanConfine: true });
+    expect(h.out.trivyShutdown).toBeUndefined();
   });
 });

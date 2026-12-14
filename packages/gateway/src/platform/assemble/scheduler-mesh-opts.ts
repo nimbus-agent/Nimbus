@@ -26,6 +26,7 @@ import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
 import type { NotificationService } from "../types.ts";
+import type { TrivyShutdown } from "./trivy-boot.ts";
 
 export interface SchedulerWithMeshOpts {
   paths: PlatformPaths;
@@ -94,4 +95,6 @@ export interface SchedulerWithMesh {
   watcherPinnedChannel: string | undefined;
   /** The I22 policy-filtered `register`, for the extension sync host built after the boot gate. */
   policyFilteredRegistrar: Pick<SyncScheduler, "register">;
+  /** Phase 12 slice 3: the Trivy runner's shutdown stop, or `undefined` when Trivy did not register. */
+  trivyShutdown: TrivyShutdown | undefined;
 }

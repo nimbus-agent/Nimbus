@@ -692,6 +692,7 @@ export async function assemblePlatformServices(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
+    trivyShutdown,
   } = await createSchedulerWithMesh({
     paths,
     vault,
@@ -711,11 +712,7 @@ export async function assemblePlatformServices(
     continuityTable: migration.continuityTable,
     extensionObservationDir,
   });
-  // One `stop` per refresher that actually started. Three of the four are
-  // optional (their passes are config-gated), and the repeated
-  // `if (x !== undefined) push(...)` was a third of this function's
-  // cognitive-complexity score (Sonar S3776, 17 against a limit of 15) for no
-  // structural benefit.
+  // One `stop` per refresher that started (most are config-gated; a list, not one `if` each, for S3776).
   agentDoorMesh.current = connectorMesh;
   pushStops(sidecarStops, [
     glossaryRefresher,
@@ -724,6 +721,8 @@ export async function assemblePlatformServices(
     premortemRefresher,
     // The live `[oncall.push] enabled` reader's timer must not outlive shutdown.
     oncallPush,
+    // Trivy: killed BEFORE the scheduler drains, so a running pass does not wait out its child.
+    trivyShutdown,
   ]);
 
   // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and

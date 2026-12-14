@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultTrivyConfig, type NimbusTrivyToml } from "../../config/trivy-toml.ts";
@@ -128,6 +136,31 @@ describe("trivyPreflight (T9)", () => {
     try {
       putDb(s.cache, "2020-01-01T00:00:00Z");
       expect(s.run()).toBeNull();
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("offline: a leftover db.old-* is restored BEFORE the database check sees no db (T3)", () => {
+    const s = setup({ offline: true });
+    try {
+      putDb(s.cache, "2020-01-01T00:00:00Z");
+      renameSync(join(s.cache, "db"), join(s.cache, "db.old-0123abcd"));
+      expect(s.run()).toBeNull();
+      expect(existsSync(join(s.cache, "db", "trivy.db"))).toBe(true);
+      expect(existsSync(join(s.cache, "db.old-0123abcd"))).toBe(false);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("offline: a leftover db.old-* beside a valid db is swept", () => {
+    const s = setup({ offline: true });
+    try {
+      putDb(s.cache, "2030-01-01T00:00:00Z");
+      mkdirSync(join(s.cache, "db.old-0123abcd"));
+      expect(s.run()).toBeNull();
+      expect(existsSync(join(s.cache, "db.old-0123abcd"))).toBe(false);
     } finally {
       s.cleanup();
     }
