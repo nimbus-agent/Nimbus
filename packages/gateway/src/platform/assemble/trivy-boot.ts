@@ -36,11 +36,8 @@ export function registerTrivySyncable(args: {
   if (paths.demo === true || sandboxRunner === undefined) return undefined;
   const config = (): NimbusTrivyToml => loadNimbusTrivyFromConfigDir(paths.configDir);
   if (!config().enabled) return undefined;
-  localIndex.ensureConnectorSchedulerRegistration(
-    TRIVY_SERVICE_ID,
-    TRIVY_DEFAULT_INTERVAL_MS,
-    (args.now ?? Date.now)(),
-  );
+  const now = (args.now ?? Date.now)();
+  localIndex.ensureConnectorSchedulerRegistration("trivy", TRIVY_DEFAULT_INTERVAL_MS, now);
   clearTrivyPreflightPause(args.db);
   const runner = createTrivyRunner({ db: args.db, sandbox: sandboxRunner, paths, config });
   syncScheduler.register(

@@ -8,6 +8,13 @@ import {
   isGatewaySyncableServiceId,
 } from "./gateway-syncable-ids.ts";
 
+/** The boot files that register gateway syncables (Trivy registers in its own boot file). */
+function registrationSites(): string {
+  return ["index-boot.ts", "trivy-boot.ts"]
+    .map((f) => readFileSync(join(import.meta.dir, "..", "platform", "assemble", f), "utf8"))
+    .join("\n");
+}
+
 describe("gateway syncable service ids", () => {
   test("recognises each listed id", () => {
     for (const id of GATEWAY_SYNCABLE_SERVICE_IDS) {
@@ -36,21 +43,15 @@ describe("gateway syncable service ids", () => {
     // means either an unreachable id in the validator, or a registered
     // syncable that `connector.sync` still rejects — which is the bug this
     // module was added to fix.
-    // The registrations are made in `platform/assemble/index-boot.ts`.
-    const assemble = readFileSync(
-      join(import.meta.dir, "..", "platform", "assemble", "index-boot.ts"),
-      "utf8",
-    );
+    // The registrations are made in `platform/assemble/index-boot.ts` and `trivy-boot.ts`.
+    const assemble = registrationSites();
     for (const id of GATEWAY_SYNCABLE_SERVICE_IDS) {
       expect(assemble).toContain(`ensureConnectorSchedulerRegistration("${id}"`);
     }
   });
 
   test("assemble.ts registers no non-catalog id that is missing from this list", () => {
-    const assemble = readFileSync(
-      join(import.meta.dir, "..", "platform", "assemble", "index-boot.ts"),
-      "utf8",
-    );
+    const assemble = registrationSites();
     const registered = [
       ...assemble.matchAll(/ensureConnectorSchedulerRegistration\("([a-z_]+)"/g),
     ].map((m) => m[1] ?? "");
