@@ -254,6 +254,20 @@ describe("recovery of a crash mid-swap", () => {
     expect(existsSync(join(cache(), "db.old-zzz"))).toBe(false);
   });
 
+  test("a failed restore of the newest copy keeps every copy and restores no older one", () => {
+    writeDb(join(cache(), "db.old-aaa"), NOW - DAY, "older");
+    writeDb(join(cache(), "db.old-zzz"), NOW + DAY, "newer");
+    recoverTrivyCache(cache(), {
+      rename: (from) => {
+        if (from.endsWith("db.old-zzz")) throw Object.assign(new Error("nope"), { code: "EIO" });
+        throw new Error(`unexpected rename of ${from}`);
+      },
+    });
+    expect(existsSync(join(cache(), "db"))).toBe(false);
+    expect(tagOf(join(cache(), "db.old-zzz"))).toBe("newer");
+    expect(tagOf(join(cache(), "db.old-aaa"))).toBe("older");
+  });
+
   test("an invalid old copy never outranks a valid one", () => {
     mkdirSync(join(cache(), "db.old-aaa"), { recursive: true });
     writeFileSync(join(cache(), "db.old-aaa", "metadata.json"), "{");

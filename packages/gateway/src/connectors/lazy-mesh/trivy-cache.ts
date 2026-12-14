@@ -262,11 +262,13 @@ function removeLink(path: string): void {
   }
 }
 
-function restoreQuietly(rename: Rename, from: string, to: string): void {
+/** Whether the restore landed; on failure the copy stays as `db.old-<runId>` for the next recovery. */
+function restoreQuietly(rename: Rename, from: string, to: string): boolean {
   try {
     renameWithRetry(rename, from, to);
+    return true;
   } catch {
-    // left as `db.old-<runId>`: the next recovery restores it
+    return false;
   }
 }
 
@@ -292,7 +294,8 @@ function oldCopiesNewestFirst(cacheRoot: string, names: readonly string[]): stri
 /**
  * Finishes or undoes a swap a crash interrupted: each `db.old-<runId>` is removed when the live
  * `db/` is valid, and the newest valid one (by `NextUpdate`) is restored (after the same walk) when
- * the live one is missing or invalid; the rest are then removed. An old copy that is itself invalid
+ * the live one is missing or invalid; the rest are then removed. If that restore fails, recovery
+ * stops and keeps every copy for the next try. An old copy that is itself invalid
  * is removed. Never throws.
  */
 export function recoverTrivyCache(
@@ -314,6 +317,8 @@ export function recoverTrivyCache(
       continue;
     }
     if (exists(live)) removeQuietly(live);
-    restoreQuietly(rename, old, live);
+    // A failed restore of the newest copy stops here, so an older copy never takes its place and
+    // every copy stays for the next recovery.
+    if (!restoreQuietly(rename, old, live)) return;
   }
 }
