@@ -1,0 +1,178 @@
+/** Pure normalization helpers for security findings (Phase 12). */
+
+export type FindingSeverity = "critical" | "high" | "medium" | "low" | "info";
+export type FindingStatus = "open" | "resolved" | "suppressed";
+export type FindingKind = "vuln" | "code" | "secret" | "misconfig" | "license";
+export type FindingSource = "snyk" | "semgrep" | "sonarqube" | "wiz" | "trivy" | "gitguardian";
+
+const GENERIC_SEVERITY: Readonly<Record<string, FindingSeverity>> = {
+  critical: "critical",
+  high: "high",
+  medium: "medium",
+  moderate: "medium",
+  low: "low",
+  info: "info",
+  informational: "info",
+};
+
+const SONAR_SEVERITY: Readonly<Record<string, FindingSeverity>> = {
+  blocker: "critical",
+  critical: "high",
+  major: "medium",
+  minor: "low",
+  info: "info",
+};
+
+export function normalizeSeverity(source: FindingSource, raw: unknown): FindingSeverity | null {
+  if (typeof raw !== "string") return null;
+  const key = raw.trim().toLowerCase();
+  const table = source === "sonarqube" ? SONAR_SEVERITY : GENERIC_SEVERITY;
+  return ownValue(table, key) ?? null;
+}
+
+// A lookup that ignores inherited keys: `constructor` or `__proto__` must miss, not return Object members.
+function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
+}
+
+function lower(v: unknown): string {
+  return typeof v === "string" ? v.trim().toLowerCase() : "";
+}
+
+const SONAR_SUPPRESSING = new Set(["false-positive", "false_positive", "wontfix", "accepted"]);
+
+export function normalizeStatus(
+  source: FindingSource,
+  raw: { status?: unknown; triage?: unknown; resolution?: unknown; ignored?: unknown },
+): FindingStatus {
+  const status = lower(raw.status);
+  switch (source) {
+    case "snyk":
+      return raw.ignored === true ? "suppressed" : "open";
+    case "semgrep":
+      return semgrepStatus(status, lower(raw.triage));
+    case "sonarqube":
+      return sonarStatus(status, lower(raw.resolution));
+    case "wiz":
+      return resolvedOrSuppressed(status, "rejected");
+    case "gitguardian":
+      return resolvedOrSuppressed(status, "ignored");
+    case "trivy":
+      return "open";
+  }
+}
+
+function semgrepStatus(status: string, triage: string): FindingStatus {
+  if (status === "fixed" || status === "removed") return "resolved";
+  if (status === "ignored" || triage === "ignored" || triage === "muted") return "suppressed";
+  return "open";
+}
+
+function sonarStatus(status: string, resolution: string): FindingStatus {
+  if (status === "false_positive" || status === "accepted") return "suppressed";
+  if (status === "fixed") return "resolved";
+  if (status === "resolved" || status === "closed") {
+    return SONAR_SUPPRESSING.has(resolution) ? "suppressed" : "resolved";
+  }
+  return "open";
+}
+
+// Wiz and GitGuardian: `resolved` resolves, one source-specific status suppresses, anything else is open.
+function resolvedOrSuppressed(status: string, suppressing: string): FindingStatus {
+  if (status === "resolved") return "resolved";
+  return status === suppressing ? "suppressed" : "open";
+}
+
+/** Code-unit order: the same on every machine and locale, unlike `localeCompare`. */
+export function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
+const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
+  pip: "pypi",
+  pypi: "pypi",
+  npm: "npm",
+  yarn: "npm",
+  pnpm: "npm",
+  rubygems: "gem",
+  bundler: "gem",
+  golang: "go",
+  gomod: "go",
+  gomodules: "go",
+  golangdep: "go",
+  poetry: "pypi",
+  pipenv: "pypi",
+  gradle: "maven",
+  sbt: "maven",
+};
+
+export function normalizePackage(ecosystem: string | null, name: string | null): string | null {
+  if (name === null || name.trim() === "") return null;
+  const eco = ecosystem === null || ecosystem.trim() === "" ? null : ecosystem.trim().toLowerCase();
+  const canonicalEco = eco === null ? "unknown" : (ownValue(ECOSYSTEM_ALIASES, eco) ?? eco);
+  // Go module paths are case-sensitive (`example.com/M` and `example.com/m` are different modules).
+  let pkg = canonicalEco === "go" ? name.trim() : name.trim().toLowerCase();
+  if (canonicalEco === "pypi") pkg = pkg.replaceAll(/[-_.]+/g, "-");
+  return `${canonicalEco}:${pkg}`;
+}
+
+const HOST_PROVIDERS: Readonly<Record<string, string>> = {
+  "github.com": "github",
+  "gitlab.com": "gitlab",
+  "bitbucket.org": "bitbucket",
+};
+
+const SCP_USER = /^[\w.-]+$/;
+
+// The scp-like form `user@host:path`, split by index rather than one backtracking regex.
+function scpHostAndPath(url: string): { host: string; path: string } | null {
+  const at = url.indexOf("@");
+  if (at <= 0 || !SCP_USER.test(url.slice(0, at))) return null;
+  const colon = url.indexOf(":", at + 1);
+  if (colon < 0) return null;
+  const host = url.slice(at + 1, colon);
+  const path = url.slice(colon + 1);
+  if (host === "" || host.includes("/") || path === "") return null;
+  return { host, path };
+}
+
+function hostAndPath(url: string): { host: string; path: string } | null {
+  const scp = scpHostAndPath(url);
+  if (scp !== null) return scp;
+  try {
+    const u = new URL(url);
+    return { host: u.hostname, path: u.pathname };
+  } catch {
+    return null;
+  }
+}
+
+export function repoUrnFromUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  // Maven SCM URLs wrap the real one: `scm:git:git@github.com:acme/pay.git`.
+  const parts = hostAndPath(url.trim().replace(/^scm:[a-z]+:/i, ""));
+  if (parts === null) return null;
+  const provider = ownValue(HOST_PROVIDERS, parts.host.toLowerCase());
+  if (provider === undefined) return null;
+  const path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
+  let segments = path.split("/");
+  // GitLab allows subgroups and ends the project path at its `/-/` separator; GitHub and Bitbucket are
+  // always owner/repo.
+  if (provider === "gitlab") {
+    const dash = segments.indexOf("-");
+    if (dash >= 0) segments = segments.slice(0, dash);
+  } else {
+    segments = segments.slice(0, 2);
+  }
+  const last = segments.length - 1;
+  if (last >= 0 && segments[last]?.endsWith(".git")) {
+    segments[last] = segments[last].slice(0, -4);
+  }
+  if (segments.length < 2 || segments.includes("")) return null;
+  return `${provider}:${segments.join("/")}`;
+}
+
+export function normalizeAdvisoryId(raw: string): string {
+  return raw.trim().toUpperCase();
+}

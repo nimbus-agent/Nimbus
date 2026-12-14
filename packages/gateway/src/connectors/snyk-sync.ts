@@ -7,7 +7,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
-import { mapSnykAggregatedIssueToItem } from "./snyk-issue-mapping.ts";
+import { mapSnykAggregatedIssueToItem, type SnykMappingContext } from "./snyk-issue-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "snyk";
@@ -17,7 +17,6 @@ const DEFAULT_AGG_ISSUES_BODY = {
   filters: {
     severities: ["critical", "high", "medium", "low"],
     types: ["vuln", "license"],
-    ignored: false,
     patched: false,
   },
 };
@@ -74,13 +73,15 @@ function extractOrgIds(parsed: unknown): string[] {
   return ids;
 }
 
-function extractProjectIds(parsed: unknown): string[] {
+type SnykProjectRef = Omit<SnykMappingContext, "orgId" | "syncedAt">;
+
+function extractProjects(parsed: unknown): SnykProjectRef[] {
   const root = asRecord(parsed) ?? {};
   const projects = root["projects"];
   if (!Array.isArray(projects)) {
     return [];
   }
-  const ids: string[] = [];
+  const out: SnykProjectRef[] = [];
   for (const p of projects) {
     const row = asRecord(p);
     if (row === undefined) {
@@ -88,10 +89,16 @@ function extractProjectIds(parsed: unknown): string[] {
     }
     const id = stringField(row, "id");
     if (id !== undefined && id !== "") {
-      ids.push(id);
+      out.push({
+        projectId: id,
+        projectName: stringField(row, "name") ?? null,
+        projectOrigin: stringField(row, "origin") ?? null,
+        remoteRepoUrl: stringField(row, "remoteRepoUrl") ?? null,
+        ecosystem: stringField(row, "type") ?? null,
+      });
     }
   }
-  return ids;
+  return out;
 }
 
 function extractIssues(parsed: unknown): unknown[] {
@@ -106,9 +113,10 @@ async function ingestProjectIssues(
   ctx: SyncContext,
   token: string,
   orgId: string,
-  projectId: string,
+  project: SnykProjectRef,
   now: number,
 ): Promise<IngestTally> {
+  const { projectId } = project;
   const issuesOutcome = await snykPost(
     ctx,
     token,
@@ -119,7 +127,7 @@ async function ingestProjectIssues(
     return { upserted: 0, bytes: issuesOutcome.bytes };
   }
   const upserted = upsertMapped(ctx, extractIssues(issuesOutcome.parsed), (issue) =>
-    mapSnykAggregatedIssueToItem(issue, { orgId, projectId, syncedAt: now }),
+    mapSnykAggregatedIssueToItem(issue, { ...project, orgId, syncedAt: now }),
   );
   return { upserted, bytes: issuesOutcome.bytes };
 }
@@ -140,8 +148,8 @@ async function ingestOrgProjects(
   }
   let upserted = 0;
   let bytes = projectsOutcome.bytes;
-  for (const projectId of extractProjectIds(projectsOutcome.parsed)) {
-    const tally = await ingestProjectIssues(ctx, token, orgId, projectId, now); // NOSONAR S9382: one project at a time through the shared Snyk rate limiter - an org's project list is uncapped, so Promise.all would be an unbounded burst
+  for (const project of extractProjects(projectsOutcome.parsed)) {
+    const tally = await ingestProjectIssues(ctx, token, orgId, project, now); // NOSONAR S9382: one project at a time through the shared Snyk rate limiter - an org's project list is uncapped, so Promise.all would be an unbounded burst
     upserted += tally.upserted;
     bytes += tally.bytes;
   }

@@ -2792,6 +2792,30 @@ exfiltration-class), not on the HTTP API.
 usage error or gateway-not-running; `2` on IPC failure / malformed
 response.
 
+### `nimbus.toml` `[security]` keys
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `extended_patterns` | `false` | Run the low-confidence pattern tier in `nimbus security scan`. |
+| `[[security.allowlist]]` | none | Each entry's `fingerprint` mutes one scan finding. |
+| `[security.project_repos]` | none | Maps a scanner project to its repo. |
+
+`[security.project_repos]` is read by the upcoming `nimbus security` brief (Phase 12) and has no effect
+yet: no command reads it today. It attributes a scanner project to a repo for findings whose scanner
+reports none, so findings can later be grouped by repo:
+
+```toml
+[security.project_repos]
+"snyk:6f1c0b52-0000-4000-8000-000000000000" = "github:acme/payments"
+"semgrep:acme/payments" = "github:acme/payments"
+```
+
+The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
+`sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
+value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`, with no `.git`
+suffix, trailing slash or empty segment. A bad entry is reported on stderr and skipped, and the rest of
+`[security]` still loads.
+
 ---
 
 ## Sandboxed Code Execution

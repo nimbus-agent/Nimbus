@@ -44,6 +44,7 @@ import {
 } from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
+import { backfillSecurityFindings } from "../../security/findings/finding-backfill.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
@@ -66,6 +67,26 @@ function ownerOnlyIndexFiles(dbPath: string): void {
   ensureOwnerOnlyFile(dbPath);
   tightenToOwnerOnly(`${dbPath}-wal`);
   tightenToOwnerOnly(`${dbPath}-shm`);
+}
+
+/**
+ * Phase 12: project scanner items indexed before V116 into the findings store. A whole-pass failure never
+ * blocks the boot and leaves the marker unset, so the next start resumes it; a row that fails is skipped
+ * and the pass still completes and sets the marker.
+ * `backfill` is injectable for the wiring test.
+ */
+export function runSecurityFindingsBackfill(
+  db: Database,
+  logger?: Pick<Logger, "error">,
+  backfill: (db: Database) => unknown = backfillSecurityFindings,
+): void {
+  try {
+    backfill(db);
+  } catch (err) {
+    logger?.error(
+      `security findings backfill failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
 }
 
 export function openGatewaySqlite(
@@ -128,6 +149,7 @@ export function openGatewaySqlite(
     db.close();
     throw err;
   }
+  runSecurityFindingsBackfill(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

@@ -9,6 +9,7 @@ import { deleteItemHistoryForService } from "../index/item-history.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { deleteSchemaHistoryForService } from "../index/schema-history.ts";
 import { countBlameLinesForService, deleteBlameLinesForService } from "../security/blame-store.ts";
+import { deleteSecurityFindingsForService } from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 
@@ -112,6 +113,8 @@ export async function runDataDelete(input: RunDataDeleteInput): Promise<RunDataD
   if (input.dryRun) return { preflight, deleted: false };
 
   input.index.rawDb.transaction(() => {
+    // Before the item delete: the findings are found through the service's item rows.
+    deleteSecurityFindingsForService(input.index.rawDb, input.service);
     dbRun(input.index.rawDb, `DELETE FROM item WHERE service = ?`, [input.service]);
     // An owner erasure: the service's item-history change log goes with it (Phase 10 IC1).
     deleteItemHistoryForService(input.index.rawDb, input.service);

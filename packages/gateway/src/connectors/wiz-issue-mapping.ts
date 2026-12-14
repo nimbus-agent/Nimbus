@@ -82,6 +82,10 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
   const entityName = stringField(entity, "name") ?? null;
   const entityType = stringField(entity, "type") ?? null;
 
+  // `repoUrl` is not in the sync query yet (the Wiz schema is not public, so no repo field is confirmed);
+  // it is mapped only when a node carries it.
+  const repoUrl = stringField(entity, "repoUrl") ?? null;
+
   const projects = extractProjects(row["projects"]);
 
   const severity = pickEnum<Severity>(row["severity"], SEVERITIES);
@@ -107,6 +111,7 @@ export function mapWizIssueToItem(raw: unknown, ctx: WizMappingContext): WizMapp
     entity_id: entityId,
     entity_name: entityName,
     entity_type: entityType,
+    ...(repoUrl === null ? {} : { repo_url: repoUrl }),
     project_ids: projects.map((p) => p.id),
     project_names: projects.map((p) => p.name),
     description,

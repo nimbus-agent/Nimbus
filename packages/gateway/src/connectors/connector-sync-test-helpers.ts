@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import os from "node:os";
 import pino from "pino";
 
@@ -213,14 +213,65 @@ export function urlFromFetchInput(input: Parameters<typeof fetch>[0]): string {
   return input.url;
 }
 
-export function describeWithFetchRestore(name: string, fn: () => void): void {
+/**
+ * Answers matching requests itself and passes the rest to whatever fetch the test assigns. Caveat: the
+ * installed `fetch` is an accessor, so a test's `globalThis.fetch = ...` assignment replaces the inner
+ * fetch rather than the interceptor, and the restore in `describeWithFetchRestore` re-defines it as data.
+ */
+export type FetchIntercept = { readonly match: string; readonly respond: () => Response };
+
+/** SonarQube sync asks `api/project_links/search` once per project; most tests do not care. */
+export const EMPTY_SONAR_LINKS: FetchIntercept = {
+  match: "/api/project_links/search",
+  respond: () => Response.json({ links: [] }),
+};
+
+/** SonarQube sync also asks for resolved/closed vulnerabilities; most tests have none. */
+export const EMPTY_SONAR_RESOLVED: FetchIntercept = {
+  match: "statuses=RESOLVED",
+  respond: () => Response.json({ issues: [], paging: { total: 0, pageIndex: 1, pageSize: 100 } }),
+};
+
+function interceptFetch(intercepts: readonly FetchIntercept[]): void {
+  let inner = globalThis.fetch;
+  const wrapped = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = urlFromFetchInput(input);
+    const hit = intercepts.find((i) => url.includes(i.match));
+    return hit === undefined ? inner(input, init) : Promise.resolve(hit.respond());
+  }) as typeof fetch;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    get: () => wrapped,
+    set: (f: typeof fetch) => {
+      inner = f;
+    },
+  });
+}
+
+export function describeWithFetchRestore(
+  name: string,
+  fn: () => void,
+  intercepts?: readonly FetchIntercept[],
+): void {
   describe(name, () => {
     const origFetch = globalThis.fetch;
+    if (intercepts !== undefined) {
+      beforeEach(() => interceptFetch(intercepts));
+    }
     afterEach(() => {
-      globalThis.fetch = origFetch;
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: origFetch,
+      });
     });
     fn();
   });
+}
+
+/** `describeWithFetchRestore` for SonarQube sync tests: `project_links` and resolved-vulnerability requests are answered empty. */
+export function describeSonarSyncWithFetchRestore(name: string, fn: () => void): void {
+  describeWithFetchRestore(name, fn, [EMPTY_SONAR_LINKS, EMPTY_SONAR_RESOLVED]);
 }
 
 /** One query parameter of a captured request URL; throws when no request was captured. */

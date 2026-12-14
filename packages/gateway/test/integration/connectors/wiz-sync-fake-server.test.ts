@@ -191,7 +191,9 @@ describe("wiz-sync against Bun.serve fake API", () => {
     }
     const firstGql = gqlCalls[0];
     if (firstGql === undefined) throw new Error("expected a graphql call");
-    expect(firstGql.variables?.["filterBy"]).toEqual({ status: ["OPEN"] });
+    expect(firstGql.variables?.["filterBy"]).toEqual({
+      status: ["OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED"],
+    });
 
     const rows = h.db
       .query<{ external_id: string; title: string; metadata: string }, []>(
