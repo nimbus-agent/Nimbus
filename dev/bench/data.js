@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797180224676,
+  "lastUpdate": 1797225739134,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "c3360b67538f9a18b882d28dbfd234ae8008952c",
-          "message": "feat(trust): show a verified-publisher badge everywhere an extension's publisher appears (R6) (#1794)\n\nTrust layer PR 3c of 5 (Phase 9.5 project 3): the verified-publisher\nbadge, spec R6.\n\nWherever Nimbus shows an extension with publisher data, it now says\n**`Verified publisher: @handle (verified <date>)`** or **`Unverified\npublisher`**. The badge appears exactly when both hold:\n- the CURRENT Nimbus `publisher.verified` entry lists the key that\nverified (or, for a registry entry, would verify) the code;\n- that key is not revoked here, scoped exactly as I48's blocks are.\n\nNothing is refused on the badge.\n\n## Surfaces\n\n| Where | What |\n|---|---|\n| `registry.search` / `nimbus extension search` | `verifiedPublisher`; a\n**Verified** column (`✓ @handle`) |\n| `registry.info` / `extension info --registry/--remote` |\n`verifiedPublisher`; a `Verified publisher: …` line |\n| `extension.list` / `extension.info` | `verifiedPublisher`; a `✓\n@handle` marker after the publisher id; an info line |\n| install prompt (`extension.install`) | `verifiedPublisher` +\n`publisherBadge`. The CLI shows it through the consent Details. The\ndesktop gets a new install preview: badge and notes first, then every\nother field |\n| update listing and `extension.autoUpdate` prompt | `verifiedPublisher`\n(+ `publisherBadge` in the prompt). CLI `✓ @handle`; desktop\nPendingUpdates and the update preview |\n\n## Design\n\n- **One decider:** `extensions/trust/verified-publisher.ts`\n`verifiedPublisherFor`. Every surface asks it with the subject it\nalready passes to `blocksFor`, so the badge and the blocks never\ndisagree about which key and which registry are meant.\n- **Never cached (R7):** the update badge is computed when the list is\nserved and when the prompt is built. Only `publisherId` (identity) is\nstored on the cached update. A withdrawn verification or a later\nrevocation removes the badge at once.\n- **Signature first:** there is never a badge for code whose signature\ndid not verify.\n  - **Updates:** none unless `verificationStatus === \"verified\"`.\n- **Installed copies:** none unless the copy still matches its installed\nhashes.\n- **Install prompt:** shown only after the SOURCE manifest's signature\nverifies with the key it declares. The copy's I16 check runs after\napproval, so without this a forged manifest claiming a verified\npublisher's key would show a badge. A test proves it, and fails when the\ncheck is removed.\n- **Misleading labels removed.**\n- `publisherStatus` means \"the signature verified\" but was rendered as\n**\"publisher: verified\"** (green) on the desktop and as a bare token in\nthe CLI. The field stays for clients. Everything now labels the\nsignature from `verificationStatus`: `signature verified`, `signature\nfailed`, or no chip on a key conflict.\n- The CLI's `(unverified)`, meaning \"declares no publisher\", is now\n`(unsigned)`.\n  - \"verified\"/\"unverified publisher\" now only ever means the badge.\n- **Found along the way:** the desktop update preview rendered a fixed\nset of fields, so PR 3a's `publisherChangeNote` (and the run-grant note)\nnever reached the desktop prompt. Both are shown now. The update prompt\npayload also carries `verificationStatus`.\n- **No migration, no new IPC method, no allowlist change, no new\ninvariant.** R6 is a display rule; its anti-goal (\"a badge that lies\")\nis pinned by tests.\n\n**This release bakes no trust feed (PR 5), so production shows every\npublisher as unverified** until a feed is configured.\n\n## Review\n\n- **Plan:** Antigravity reviewed it. 8 findings were applied and 4\ndeclined with reasons. The record is in the plan on the plan branch.\n- **Final whole-branch review:** a fresh reviewer found 0 Critical, 1\nImportant and 5 Minor.\n- The Important one is fixed, with a test that failed first: the\ninstalled-copy badge relied on the per-boot signature registry, which a\nrestart clears and which a hash-only boot failure never marks. It now\nalso requires `verifyOneExtensionStrict`.\n  - The Minors are deferred (wording and consistency).\n- **For the owner, pre-existing (I16 design), made louder by the\nbadge:** for a LOCAL-path install the manifest signature does not bind\nthe entry file (registry installs are bound by the index hashes). A\ngenuine signed manifest copied beside different code shows that\npublisher's badge. Decide whether local-path installs should carry the\nbadge at all.\n\n## Verification\n\n- `bun run preflight:fast`: all gates green.\n- registry-format 410 pass, `cli/src` 4734 pass, `gateway/src` 21338\npass, UI vitest 1205 pass. `packages/gateway/test` was still running\nwhen this was opened.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T10:00:17+02:00",
-          "tree_id": "e3ee5d83339835d58991fe8c0754b5194bdb7a1c",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/c3360b67538f9a18b882d28dbfd234ae8008952c"
-        },
-        "date": 1793088401806,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 193.11752520000044,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 183.50741934999823,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 192.5639776,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "0103ec4cf77d62bed9015b3c013702bc305fcb38",
+          "message": "feat(gateway): a narrow incidents clip scope for GET /v1/incidents (#2426)\n\n## Summary\n\nMoves `GET /v1/incidents?url=` from the broad `data` clip scope to a new\nnarrow **`incidents`** scope.\n\nPhase 8 S3 (#2260) put the incident read under `data`. But `data`\nreaches every item body, `/v1/people` and `/v1/audit`, and the browser\nextension (Nimbus Companion) has declined it since 2026-11-30 — it will\nnot take all of that to show one incident record. The same PR made the\nopposite call for `POST /v1/prereview`, which also reads index rows and\ngot its own narrow `prereview` scope. This gives the incident read the\nsame treatment.\n\n- `incidents` is appended to `API_SCOPES` after `prereview`; it is\n**not** in `LEGACY_SCOPES`, so no existing token gains it.\n- `HTTP_ROUTE_AUTH[GET /v1/incidents]` → `{ kind: \"clip\", scope:\n\"incidents\" }`. No other route changes scope.\n- The disabled-surface 404 body stays `{ \"error\": \"data_disabled\" }`\n(wire shape unchanged); only the TS constant is renamed\n(`CLIP_SURFACE_DISABLED`), with a note that it is deliberately the data\nreads' body.\n- `CLIP_USAGE`, cli-reference (route table, raw-reads paragraph, \"nine\nnames\", scope table, the scopes sentence), architecture, roadmap Wave 7\nrow and CHANGELOG updated.\n\n## Related Issue\n\nRelates to #2260 (the incident read it re-scopes). Consumer: the Nimbus\nCompanion browser extension's N8.2 incident-record section\n(nimbus-web-clipper, branch `feat/n8-2-incident-records`).\n\n## Type of Change\n\n- [x] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [x] Test improvement\n- [x] Documentation only\n\n**On \"breaking\":** a token holding only `data` now gets `403 { required:\n\"incidents\", granted: [...] }` on this route. Titled as a minor `feat`,\nnot `feat!`: no known client calls the route (the extension never has),\nand recovery is one command without re-pairing — `nimbus clip scopes\n<label> --set <current scopes>,incidents` — which the CHANGELOG entry\ngives. If you'd rather treat it like #1702 (`feat(security)!:`), retitle\nwith `!` before merging; release-please reads the squash title.\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors\n- [x] `bun run lint` passes (Biome — format + lint)\n- [x] All existing tests pass (`bun test`) — see Testing for the\nWindows-only toolgen failures, which reproduce on `main`\n- [x] New behaviour is covered by tests\n- [x] No `any` types introduced — `unknown` is used for external data\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction (no OS checks in business logic)\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable\n- [x] This PR does not touch `docs/README.md`\n\n## Coverage (if you added or changed source files)\n\n- [x] New or changed source files are covered by tests\n\n## Testing\n\n- `api-scopes.test.ts`: `incidents` in `API_SCOPES`,\n`isApiScope(\"incidents\")`, absent from `LEGACY_SCOPES`.\n- `incident-read.test.ts`: an `incidents`-only token gets the 200 path\n(now the helper's default); a `data`-only token gets `403 { required:\n\"incidents\", granted: [\"data\"] }`; a `prereview`-only token is refused;\nand an `incidents`-only token is refused on `GET /v1/items` with\n`required: \"data\"` (narrow, not a subset alias).\n- `scoped-read-routes.ts` fixture row → `incidents`, so the generic gate\nsuite (401, out-of-scope 403, in-scope pass, every route key has a row)\ncovers it; `http-read-gates.test.ts` now derives its full-scope token\nfrom `[...API_SCOPES]` (no line growth — the file is at its size\nbaseline).\n- `clip-rpc.edges.test.ts`: `clip.scopes` accepts\n`[\"clip\",\"incidents\"]`.\n- Local (Windows): `typecheck`, `lint`, `preflight:fast`,\n`lint:markdown` green. Full `packages/gateway` `bun test`: 42183 pass /\n615 skip / 10 fail — 9 are toolgen OS-sandbox tests that fail\nidentically on `main` (34e802369) on this machine; 1\n(`eval-role-listing` `withServerListing`) passes alone on both branches\n(order-dependent in the full run). None touch scopes. Linux CI is\nauthoritative.\n\n## Notes for Reviewers\n\n- IPC `incident.get` and its owner gate are untouched; I13 / the write\nallowlist are untouched (non-GET still 405).\n- `docs/SECURITY-INVARIANTS.md` names no scope for this route, so no\ninvariant moves.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Changes**\n* `GET /v1/incidents` now requires the dedicated `incidents` token\nscope; the `data` scope no longer grants access to this endpoint.\n* Existing tokens do not receive the new scope automatically. Requests\nwithout it are rejected with `403`; add `incidents` to the token’s\nscopes to access incidents.\n* **Documentation**\n* Updated the CLI reference and API documentation to clarify scope\nrequirements.\n* Clarified that resolving item IDs accepts up to 100 raw `id`\nparameters and returns an error when that limit is exceeded.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T07:14:06+02:00",
+          "tree_id": "6287c2bfde73d97a8d0afb526af639adc7f7c23c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/0103ec4cf77d62bed9015b3c013702bc305fcb38"
+        },
+        "date": 1797225733189,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 205.70302595000356,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 205.97693744999668,
             "unit": "ms"
           }
         ]
