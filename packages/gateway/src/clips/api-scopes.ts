@@ -23,6 +23,11 @@
  * from LEGACY_SCOPES, rather than `agents`: the brief quotes the owner's own past review text, which
  * the IPC `prreview.run` serves only to the owner's CLI and desktop. A token reaches it only when the
  * owner grants it, in place, with `nimbus clip scopes <label> --set …,prereview`.
+ *
+ * `incidents` is the incident record behind an alert page, `GET /v1/incidents?url=` (Phase 8 S3). Its
+ * own scope rather than `data`: `data` would hand a caller every item body, `/v1/people` and the
+ * audit log to read one record. Absent from LEGACY_SCOPES like every scope after `briefs`; the owner
+ * grants it, in place, with `nimbus clip scopes <label> --set …,incidents`.
  */
 export const API_SCOPES = [
   "clip",
@@ -33,6 +38,7 @@ export const API_SCOPES = [
   "egress",
   "data",
   "prereview",
+  "incidents",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];
