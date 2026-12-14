@@ -13,7 +13,7 @@ import {
 } from "./connector-sync-test-helpers.ts";
 import type { GitguardianFetch } from "./gitguardian-api.ts";
 import { incident } from "./gitguardian-incident-fixtures.ts";
-import { createGitguardianSyncable, encodeGitguardianCursor } from "./gitguardian-sync.ts";
+import { createGitguardianSyncable } from "./gitguardian-sync.ts";
 
 export const KEY = "gg-test-key";
 export const ROOT = "https://api.gitguardian.com/v1";
@@ -54,7 +54,14 @@ export function harness(
   db: Database = createMemoryIndexDb(),
 ): Harness {
   const logs: string[] = [];
-  const logger = pino({ level: "debug" }, { write: (line: string) => void logs.push(line) });
+  const logger = pino(
+    { level: "debug" },
+    {
+      write: (line: string) => {
+        logs.push(line);
+      },
+    },
+  );
   let acquired = 0;
   const events: string[] = [];
   const limiter = new ProviderRateLimiter();
@@ -136,7 +143,7 @@ export function storedMeta(db: Database, id: number): Record<string, unknown> | 
   return row === null ? null : (JSON.parse(row.metadata) as Record<string, unknown>);
 }
 
-export const cursorFor = encodeGitguardianCursor;
+export { encodeGitguardianCursor as cursorFor } from "./gitguardian-sync.ts";
 
 export function isIncidentList(url: URL): boolean {
   return url.pathname.endsWith("/incidents/secrets");

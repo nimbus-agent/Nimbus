@@ -11,6 +11,7 @@ import {
   GITGUARDIAN_DEFAULT_API_URL,
   GITGUARDIAN_SERVICE_ID,
   type GitguardianFetch,
+  type GitguardianGetOutcome,
   gitguardianGet,
   incidentsUrl,
   occurrencesUrl,
@@ -229,6 +230,46 @@ function result(
   };
 }
 
+/**
+ * Whether a resumed walk's first request was refused for its stored cursor (400, 404 or 410), logged.
+ * An expired or invalid stored cursor would otherwise be retried forever: the walk restarts from the top.
+ */
+function resumeRejected(state: CycleState, out: GitguardianGetOutcome, url: string): boolean {
+  if (out.kind !== "http_error" || !RESUME_REJECTED_STATUSES.has(out.status)) {
+    return false;
+  }
+  state.ctx.logger.warn(
+    {
+      serviceId: GITGUARDIAN_SERVICE_ID,
+      status: out.status,
+      reason: "resume cursor rejected",
+      path: pathOf(url),
+    },
+    "gitguardian: the stored resume cursor was refused; the walk restarts from the top next cycle",
+  );
+  return true;
+}
+
+/** The next page's cursor from a committed page's `Link`, or null when the walk ends (a refusal is logged). */
+function nextCursor(state: CycleState, link: string | null, url: string): string | null {
+  const next = cursorFromLink(link, url, state.root);
+  if (next.kind === "end") {
+    return null;
+  }
+  if (next.kind === "rejected") {
+    state.ctx.logger.warn(
+      {
+        serviceId: GITGUARDIAN_SERVICE_ID,
+        reason: next.reason,
+        ...(next.origin === null ? {} : { origin: next.origin }),
+      },
+      "gitguardian: next page link refused; the walk restarts from the top next cycle",
+    );
+    return null;
+  }
+  return next.cursor;
+}
+
 /** The walk (G3): up to `MAX_INCIDENT_PAGES` pages from the stored `resume`. */
 async function walk(state: CycleState, incoming: string | null, t0: number): Promise<SyncResult> {
   let pageCursor = decodeGitguardianResume(incoming);
@@ -240,22 +281,7 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
     const url = incidentsUrl(state.root, pageCursor);
     const out = await gitguardianGet(state.ctx, state.key, url, state.fetchImpl);
     state.bytes += out.bytes;
-    const resumeRejected =
-      out.kind === "http_error" &&
-      page === 0 &&
-      pageCursor !== null &&
-      RESUME_REJECTED_STATUSES.has(out.status);
-    if (resumeRejected) {
-      // An expired or invalid stored cursor would otherwise be retried forever: restart from the top.
-      state.ctx.logger.warn(
-        {
-          serviceId: GITGUARDIAN_SERVICE_ID,
-          status: out.status,
-          reason: "resume cursor rejected",
-          path: pathOf(url),
-        },
-        "gitguardian: the stored resume cursor was refused; the walk restarts from the top next cycle",
-      );
+    if (page === 0 && pageCursor !== null && resumeRejected(state, out, url)) {
       return result(t0, state, encodeGitguardianCursor(null), upserted);
     }
     if (out.kind !== "ok") {
@@ -270,22 +296,11 @@ async function walk(state: CycleState, incoming: string | null, t0: number): Pro
       // The skipped incidents are retried next cycle from this same page (page 1: the incoming cursor).
       return failed();
     }
-    const next = cursorFromLink(out.link, url, state.root);
-    if (next.kind === "end") {
+    const next = nextCursor(state, out.link, url);
+    if (next === null) {
       return result(t0, state, encodeGitguardianCursor(null), upserted);
     }
-    if (next.kind === "rejected") {
-      state.ctx.logger.warn(
-        {
-          serviceId: GITGUARDIAN_SERVICE_ID,
-          reason: next.reason,
-          ...(next.origin === null ? {} : { origin: next.origin }),
-        },
-        "gitguardian: next page link refused; the walk restarts from the top next cycle",
-      );
-      return result(t0, state, encodeGitguardianCursor(null), upserted);
-    }
-    pageCursor = next.cursor;
+    pageCursor = next;
   }
   // The page budget is spent with a valid next cursor: the next cycle continues from it.
   return result(t0, state, encodeGitguardianCursor(pageCursor), upserted);
