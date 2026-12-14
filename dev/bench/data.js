@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797254765139,
+  "lastUpdate": 1797274496784,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "1313e3def340cdcac65b6b9fa8cdd0e525bb9edd",
-          "message": "feat(trust): a registry vouches for a version's build provenance (#1801)\n\nTrust layer PR 4c, Phase 9.5 project 3: registry-verified build\nprovenance (spec G8, § 6.12). Optional throughout; it never blocks a\nsign or an install.\n\n## What changes\n\n- **Publisher side.** The signed manifest may declare `repository`\n(`owner/repo`). The publisher attests the exact `package.tgz` they\npublish with `actions/attest-build-provenance`; the author walkthrough\nsays how, using `publish --clone <path> --no-pr` and attesting that\nfile. A malformed `repository` (a URL, `git@…`) is ignored, never a\nmanifest error.\n- **Registry sign job.** For each version it ADDS whose manifest\ndeclares `repository`, it runs `gh attestation verify <the bytes it\nhashes into the entry> --repo <repository> --format json` and records\n`provenance` (`sourceRepository`, `commit`, `workflow`, `runner`,\n`verifiedAt`) in the signed version entry.\n- **How gh is run:** argv only, a 60 s deadline, and `GH_TOKEN` only in\ngh's own environment, from a new optional `github-token` input that is\nmasked and dropped from the environment.\n- **Retries:** one retry for any non-definitive failure. `no\nattestations found` and a missing `gh` are final.\n- **Never blocks:** a verifier that throws is a reason too. Any failure\nis one warning, and the version is signed without provenance.\n- **Once per run:** results are memoised by package digest, so a\npush-race retry never asks `gh` twice, and the result is re-stamped with\nthat attempt's commit time.\n- **The rule, `provenanceFromGhVerify`.** It was written and tested\nagainst real `gh` 2.96.0 output from `cli/cli`'s own release. It walks\nevery attestation entry, so an SBOM before the SLSA one is fine, and\ntakes the first SLSA v1 entry whose certificate meets all of these:\n- `sourceRepositoryURI` path is exactly `/<owner>/<repo>`, comparing the\ntwo segments case-insensitively, so `owner/repo-malicious` never matches\n`owner/repo`.\n  - The commit is 40 or 64 hex.\n- `buildConfigURI`, the top-level workflow, is in that repository. A\nreusable workflow signs from elsewhere, so `buildSignerURI` is not used.\n- **Check job.** It shows the reviewer what sign would record —\nverified, none with the reason, or `repository` ignored — and never\nfails on it.\n- **Clients.**\n- **`registry.info`** returns `provenance` for the NEWEST version only,\nthe one whose manifest it fetches and hash-checks, and only when that\npublisher-signed manifest names the same repository.\n- **The registry install prompt** carries `provenance` +\n`provenanceNote` under the same rule.\n- **`nimbus extension info --registry`** prints `Provenance verified by\n<registry>: built from … at … by …` or `Provenance: none`.\n- **The desktop install preview** shows the note; the raw field still\nrenders too, so nothing the gateway sends is hidden.\n- **Workflows.** The ones `registry maintain init --github` writes pass\n`github-token: ${{ github.token }}`. An existing registry adds that line\nto both workflows to record provenance, as documented in\nregistry-hosting.\n- **Stated bounds:**\n- Provenance is what the registry's CI checked against GitHub's\nattestation service at sign time, vouched for by the registry root.\nClients do not re-verify it, and there is no Sigstore in the gateway, so\nthe roadmap row is marked shipped narrower than written.\n- A version signed while that service was unreachable carries none for\ngood.\n  - Installed copies do not carry it.\n\nNo migration, no new invariant, no new IPC method, no allowlist change.\nOld index readers ignore the new field, because version entries already\ncarry unknown keys.\n\n## Review\n\n- **Plan:** Antigravity reviewed it, with a real `gh` sample in the\nbundle. 13 of 14 findings were applied, e.g. compare path segments not\nprefixes, walk every attestation, handle reusable workflows, show the\nnewest version only, ignore rather than refuse a malformed `repository`,\nand catch ENOENT. One was declined with evidence: version entries\nalready spread unknown keys.\n- **Whole branch:** a fresh reviewer confirmed all five properties (no\nwrong-repository attribution; added versions only, exact bytes, never\nblocks; the token never reaches argv or logs; clients show only matching\nprovenance; no network in the gateway). It found 0 Critical and 0\nImportant. Five Minors were fixed with tests:\n  - any non-definitive gh failure is now retried, as documented;\n  - a throwing verifier is a reason;\n  - a memoised result is re-stamped;\n  - check says when a `repository` was ignored;\n  - stale doc comments.\n\nThe sixth, the desktop showing the raw object beside the note, is\nintentional.\n\n## Verification\n\n- `bun run preflight:fast`: green.\n- registry-format 455 pass; registry action 150 pass; gateway extensions\n+ ipc + security-invariants 4558 pass; CLI registry commands 17 +\ntemplates 43 pass; the desktop `StructuredPreview` 21 pass (vitest).\n- Red-proved by mutation: dropping the entry's `provenance` field fails\ntwo sign tests.\n- `gateway/src` + `cli/src` + `scripts` in parallel: green except the 5\n`ps1` tests, which need `pwsh` as on main, plus two parallel-load\nfailures that pass serially.\n- Istanbul coverage of the new files: registry-format `provenance.ts`\n96% branch; action `provenance.ts` 100% branch / 87.5% line; `sign.ts`\nand `check.ts` above the floor.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Registry checks and signing can verify package build provenance and\nrecord the source repository, commit, workflow, and runner for a\nversion.\n* Verified provenance appears in extension information and installation\nprompts when it matches the repository listed in the package manifest.\n* **Improvements**\n* Missing or unsuccessful provenance verification displays as\nunavailable and does not prevent publishing or signing.\n* Updated publishing and registry-hosting guides explain provenance\nsetup and display behavior.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T18:12:10Z",
-          "tree_id": "9b0491f7c2113574cb1ff07cc00e3bfd3ee23adc",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/1313e3def340cdcac65b6b9fa8cdd0e525bb9edd"
-        },
-        "date": 1793125481669,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 276.0025185000046,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 275.96972889999995,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.93364049999946,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c5aa13bb7ff7e228addc52437fbaae2355d6ced6",
+          "message": "feat(security): sandboxed Trivy scans of local repositories (#2430)\n\nPhase 12, slice 3: an opt-in Trivy connector. It scans the git\nrepositories under the owner's `[[filesystem.roots]]` and registered\nroots for vulnerable dependencies and IaC misconfigurations, inside the\nsandbox, and feeds the results into the security findings store, so\n`nimbus security <service>` ranks them beside Snyk and the other\nscanners.\n\n**Who must act:** nobody. Trivy is off unless the owner sets `[trivy]\nenabled = true` and installs a Trivy binary.\n\n## How it works\n- **Two sandboxed children, both `write: []`** (I15/I1):\n- **Download:** network only to `mirror.gcr.io`, `ghcr.io`,\n`pkg-containers.githubusercontent.com`,\n`googlecode.l.googleusercontent.com`. Runs when the database's\n`NextUpdate` has passed. Retries ghcr.io once.\n- **Scan:** `network: []`, the shared database cache read-only, the\nreport read from a file through one bounded fd.\n- **Egress (I29/D22):** one `trivy.db.download` row before every\ndownload attempt that is spawned, fail-closed. A new static rule\nconfines the appender. An offline scan writes no row (`trivy` is\nlocal-only).\n- **Database swap:**\n- The download tree is walked before it is moved in: links, hard links,\na `policy/` dir, linked roots and a missing `trivy.db` are all refused.\n- The swap is two renames with a restore. Recovery runs before the\nreadiness check and before the due check.\n- Downloads check ~4 GB free space on the cache's own volume, and refuse\na cache on a different volume. Both checks run before the egress row.\n- **Findings:**\n- **Allow-listed fields only.** Trivy's `Secrets`, `Licenses`,\n`Message`, `Description`, `CauseMetadata.Code` and `Traces` are never\nread.\n- **No remote URL stored.** A git remote URL may carry a token, so it is\nnever stored. Only the derived forge URN is kept, and git is confined to\nthe repo (`GIT_CEILING_DIRECTORIES`).\n- **When findings are deleted.** A repo's report replaces its findings\nonly when it parsed cleanly. Findings of vanished repos are deleted only\nafter a complete, untruncated pass where:\n    - both root sources were read cleanly,\n    - at least one root resolved,\n    - no root is missing or empty,\n    - and the walk had no read errors.\n- **Lifecycle:**\n- Readiness reasons are shown by `nimbus connector status`. A pause that\nthe readiness check itself set is lifted at startup.\n- `connector remove trivy` aborts a running pass before it deletes\nanything.\n  - Shutdown kills any running child.\n\n## Stated bounds (in the docs)\n- Built `.jar` files are not scanned (`trivy fs` never reads them; owner\nruling 2026-12-14). pom.xml and lockfiles are.\n- Download filtering differs by OS: by host only on Linux with the\nhelper, by port on macOS, all-or-nothing on Windows. The scan has no\nnetwork on all three.\n- A real Trivy (0.77.0) has been run through the sandbox only on Linux\n(WSL). Windows and macOS are covered by unit tests only.\n\n## Verification\n- **Plan and reviews:**\n- Antigravity approved the plan: CHANGES REQUIRED (9 findings), then\nAPPROVED WITH FIXES (6), all applied.\n- Every task had a spec and quality review plus fix rounds, then a\nwhole-branch review and one fix wave.\n- **Real-binary probe** (Task 3.0, Trivy 0.77.0, the real Linux\nsandbox): it fixed the download/scan flags and showed the read-only\ncache works. It found no seccomp kill, so no D43(d) change.\n- **Tests:**\n  - Touched suites pass on Windows and on Linux (WSL).\n  - The invariant suites pass, as does `preflight:fast`.\n  - The `NIMBUS_TRIVY_BIN`-gated real-binary test passes.\n- **AC2:** a Snyk and a Trivy finding for the same CVE, package and repo\nshow once in `nimbus security`, reported by both.\n- **AC7:** a sandbox that cannot confine Trivy spawns nothing and writes\nno row or item.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added optional Trivy scanning for local repositories. Enable it in\nconfiguration to include vulnerability and misconfiguration findings in\nsecurity results.\n* Trivy scans run in a sandbox, with restricted database downloads and\noffline scanning when a usable database is available.\n* Trivy findings appear in security reporting and respect connector\nallowlist settings.\n* **Bug Fixes**\n* Connector removal now stops an active sync before clearing its\nfindings.\n  * Metadata searches skip rows with invalid JSON instead of failing.\n* **Documentation**\n  * Added Trivy setup, scanning, and security guidance.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-14T18:46:37Z",
+          "tree_id": "168094955dd174d9803f10b6f61a7300f68b91d7",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c5aa13bb7ff7e228addc52437fbaae2355d6ced6"
+        },
+        "date": 1797274490652,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 212.71822149999753,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 209.69558254999828,
             "unit": "ms"
           }
         ]
