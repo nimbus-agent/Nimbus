@@ -203,6 +203,17 @@ describe("buildSecurityBrief", () => {
     db.close();
   });
 
+  test("a team whose services bind no repository says so", () => {
+    const db = freshDb();
+    const owned = { owners: [{ value: "team-a", source: "nimbus.toml" as const }] };
+    const b = buildSecurityBrief(db, { team: "team-a" }, deps([view("web", [], owned)]));
+    expect(b.gaps.some((g) => g.detail.includes("team `team-a` owns bind no repository"))).toBe(
+      true,
+    );
+    expect(b.top).toEqual([]);
+    db.close();
+  });
+
   test("an unresolved target throws its message", () => {
     const db = freshDb();
     expect(() => buildSecurityBrief(db, { target: "nope" }, deps([]))).toThrow("unknown");

@@ -169,6 +169,9 @@ describe("parseForgeRepoUrn", () => {
       "github:acme/pay.git",
       "github:acme/pay/",
       "github:acme//pay",
+      "github:acme/pay/extra",
+      "bitbucket:ws/repo/x",
+      "gitlab:g/-/x",
       "github:acme/pay\n## x",
       "github:acme/pay\u007f",
     ]) {

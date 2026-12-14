@@ -184,7 +184,8 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 
 /**
  * Validates a caller-supplied `<forge>:<owner>/<repo>` and returns it lower-cased, or null. The forge is
- * `github`, `gitlab` or `bitbucket` (any case); the path has at least two segments and no empty one, no
+ * `github`, `gitlab` or `bitbucket` (any case); the path is exactly owner/repo on GitHub and Bitbucket, and
+ * on GitLab has at least two segments and no `-` segment; no empty segment, no
  * `.git` suffix, no trailing slash and no control, format (bidi, zero-width) or separator character and no whitespace. The shape `repoUrnFromUrl` builds for findings.
  */
 export function parseForgeRepoUrn(raw: string): string | null {
@@ -196,5 +197,9 @@ export function parseForgeRepoUrn(raw: string): string | null {
   const id = raw.slice(colon + 1).toLowerCase();
   const segments = id.split("/");
   if (segments.length < 2 || segments.includes("") || id.endsWith(".git")) return null;
+  // Only shapes `repoUrnFromUrl` can build, or a finding could never match: GitHub and Bitbucket are
+  // exactly owner/repo, and a GitLab project path ends before its `/-/` separator.
+  if (provider !== "gitlab" && segments.length !== 2) return null;
+  if (provider === "gitlab" && segments.includes("-")) return null;
   return `${provider}:${id}`;
 }

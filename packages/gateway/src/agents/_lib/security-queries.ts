@@ -352,10 +352,15 @@ export function buildSecurityBrief(
       ),
     );
   }
-  if (resolved.scope.kind === "service" && resolved.repos.length === 0) {
+  if (scope.kind === "service" && resolved.repos.length === 0) {
     gaps.push({
       category: "missing_relation_emit",
-      detail: `Service \`${resolved.scope.serviceId}\` binds no repository, so no finding can be attributed to it.`,
+      detail: `Service \`${scope.serviceId}\` binds no repository, so no finding can be attributed to it.`,
+    });
+  } else if (scope.kind === "team" && resolved.repos.length === 0) {
+    gaps.push({
+      category: "missing_relation_emit",
+      detail: `The services team \`${scope.team}\` owns bind no repository, so no finding can be attributed to them.`,
     });
   }
   return {

@@ -2769,7 +2769,7 @@ nimbus security --team @acme/payments --json
 | `--include-suppressed` | Also rank suppressed findings. |
 | `--json` | Print the typed findings instead of the brief. |
 
-**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` as the first word are subcommands. `nimbus security triage` prints "arrives in a later release" and exits 2.
+**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` as the first word are subcommands. `nimbus security triage` prints "arrives in a later release" and exits 2. Help goes first: `nimbus security help` or `nimbus security --help`; after a target (`nimbus security pay --help`) it is refused, printing the usage on stderr and exiting 1.
 
 **Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version and the owners of every service claiming the repository), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
 
@@ -2846,7 +2846,7 @@ The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project i
 `sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
 value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`. An entry is refused,
 reported on stderr (the refused value printed with any control or invisible character escaped) and
-skipped, when its value has a provider other than those three, an owner but no repo, a `.git` suffix, a
+skipped, when its value has a provider other than those three, an owner but no repo, more than owner/repo on `github` or `bitbucket`, a `-` segment on `gitlab` (the `/-/` separator), a `.git` suffix, a
 trailing slash, an empty segment, whitespace, or a control or invisible format character; the rest of
 `[security]` still loads.
 
