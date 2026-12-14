@@ -76,7 +76,7 @@ export function parseSecurityBriefArgs(args: readonly string[]): SecurityBriefAr
       else if (!SEVERITIES.includes(v)) {
         throw new Error(`--severity must be one of ${SEVERITIES.join(", ")} (got ${v})`);
       } else out.minSeverity = v;
-    } else if (a.startsWith("--")) {
+    } else if (a.startsWith("-")) {
       throw new Error(`Unknown flag: ${a}\n${SECURITY_BRIEF_USAGE}`);
     } else if (out.target !== undefined) {
       throw new Error(`Unexpected argument: ${a}\n${SECURITY_BRIEF_USAGE}`);
@@ -105,10 +105,9 @@ export function fetchSecurityBrief(params: Record<string, unknown>) {
 export type SecurityBriefDeps = { fetchBrief: typeof fetchSecurityBrief };
 
 export async function runSecurityBrief(
-  args: readonly string[],
+  parsed: SecurityBriefArgs,
   deps: SecurityBriefDeps = { fetchBrief: fetchSecurityBrief },
 ): Promise<void> {
-  const parsed = parseSecurityBriefArgs(args);
   const { brief, findings } = await deps.fetchBrief(securityBriefParams(parsed));
   writeBriefOutput(brief, findings, { json: parsed.json, format: "markdown" });
 }

@@ -60,6 +60,13 @@ export async function tryDispatchLlmRpc(
   throw new RpcMethodError(-32601, `Method not found: ${method}`);
 }
 
+/**
+ * Agent briefs delivered to the calling session only, never broadcast: every socket session (the
+ * desktop renderer relay and the editor included) would otherwise receive a ranked map of the
+ * owner's exploitable weaknesses that only the caller asked for.
+ */
+const UNICAST_AGENT_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+
 export async function tryDispatchAgentsRpc(
   ctx: ServerCtx,
   method: string,
@@ -82,7 +89,15 @@ export async function tryDispatchAgentsRpc(
     });
     const out = await dispatchAgentsRpc(method, params, {
       db,
-      notify: (m, p) => ctx.broadcastNotification(m, p as Record<string, unknown>),
+      notify: (m, p) => {
+        const params = p as Record<string, unknown>;
+        // Falls back to a broadcast only where the context has no per-client send (test contexts).
+        if (UNICAST_AGENT_METHODS.has(method) && ctx.notifyClient !== undefined) {
+          ctx.notifyClient(clientId, m, params);
+          return;
+        }
+        ctx.broadcastNotification(m, params);
+      },
       ...(ctx.options.configDir === undefined ? {} : { configDir: ctx.options.configDir }),
       index: ctx.options.localIndex,
       ...(ctx.options.federationIdentity === undefined

@@ -179,7 +179,7 @@ export function formatScanPretty(result: SecurityScanResult, options: RenderOpti
   return lines.join("\n");
 }
 
-function helpText(): string {
+export function helpText(): string {
   return [
     "nimbus security — ranked scanner findings, and a local credential-hygiene scan",
     "",
@@ -188,14 +188,19 @@ function helpText(): string {
     "  nimbus security scan [options]         Scan already-indexed content for likely secrets",
     "  nimbus security triage                 Arrives in a later release",
     "",
-    "<target> is a service id, else a repository (github:owner/name or owner/name). Brief options:",
-    "  --service <id> (a declared service id; unlike scan --service, which takes a connector id),",
-    "  --repo <repo>, --team <owner>, --severity <level>, --limit <n>, --include-suppressed, --json.",
-    "  A repository named scan, help or triage is reached with --repo.",
+    "<target> is a service id, else a repository (github:owner/name or owner/name).",
+    "A repository named scan, help or triage is reached with --repo.",
     "",
-    "Scan options:",
+    "Brief options (nimbus security [<target>]):",
+    "  --service <id>        A declared service id (scan --service takes a connector id instead)",
+    "  --repo <repo>         A repository",
+    "  --team <owner>        The repositories of the services an owner owns",
+    "  --severity <level>    critical | high | medium | low | info (default: info)",
+    "  --limit <n>           Findings per section, 1..100 (default: 20)",
+    "  --include-suppressed  Also rank suppressed findings",
+    "  --json                Print the structured findings",
     "",
-    "Options:",
+    "Scan options (nimbus security scan):",
     "  --json                Emit the raw JSON result",
     "  --service <name>      Scan only the named connector's items",
     "  --fail-on-finding     Exit 1 if a non-muted finding remains (for CI)",
@@ -277,7 +282,7 @@ export async function runSecurity(args: string[]): Promise<void> {
     process.exit(2);
   }
   if (parsed.subcommand === "brief") {
-    await runSecurityBrief(args);
+    if (parsed.brief !== undefined) await runSecurityBrief(parsed.brief);
     return;
   }
 

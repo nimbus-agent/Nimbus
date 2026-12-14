@@ -85,6 +85,19 @@ describe("nimbus security <target> (e2e, in-process)", () => {
     db.close();
   });
 
+  test("positive control: dispatchAgentsRpc itself serves agents.security to an mcp-kind caller and ledgers it (only the surfaces exclude it)", async () => {
+    const db = freshDb();
+    snyk(db, { id: "1" });
+    const seen: Seen[] = [];
+    const out = await run(db, {}, seen, "mcp");
+    expect(out.kind).toBe("hit");
+    await settled(seen);
+    expect(db.query("SELECT source_type, source_id, method FROM egress_ledger").all()).toEqual([
+      { source_type: "mcp", source_id: "c1", method: "agents.security" },
+    ]);
+    db.close();
+  });
+
   test("it is not an external agent", () => {
     expect(resolveExternalAgentMethod("security")).toBeNull();
     expect(EXTERNAL_AGENT_NAMES).not.toContain("security");
@@ -101,13 +114,14 @@ describe("nimbus security <target> (e2e, in-process)", () => {
     expect(first.findings.top).toHaveLength(1);
 
     const bad: Seen[] = [];
-    let code: unknown;
+    let err: { rpcCode?: number; message?: string } = {};
     try {
       await run(db, { service: "pay" }, bad);
     } catch (e) {
-      code = (e as { rpcCode?: number }).rpcCode;
+      err = e as { rpcCode?: number; message?: string };
     }
-    expect(code).toBe(-32602);
+    expect(err.rpcCode).toBe(-32602);
+    expect(err.message).toContain("unknown service 'pay'");
     expect(bad).toEqual([]);
     db.close();
   });

@@ -252,6 +252,35 @@ be measured, the brief says why instead of printing 0. The metrics read only
 the services you declare in `nimbus.toml`; a service known only from a catalog
 is listed with its owners.
 
+## `nimbus security [<target>]`
+
+Answers *what is open and exploitable, and who owns it?* — ranks the open
+findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz) by severity,
+known exploit, how many scanners agree, and age. The target is a service id,
+else a repository (`github:owner/name` or `owner/name`); `--service`,
+`--repo` and `--team` force one form, and with none of them the whole index
+is ranked. Each finding names the owners of the services that claim its
+repository and the fixed version when there is one. `scan`, `help` and
+`triage` are subcommands; reach a repository named like one with `--repo`.
+Note that `--service` takes a declared service id here, while
+`nimbus security scan --service` filters by connector.
+
+```bash
+nimbus security
+nimbus security payments --severity high --limit 10
+nimbus security --repo acme/payments --include-suppressed
+```
+
+A repository with no scanner finding in any state is listed as such: a scanner
+that found nothing looks the same as one that never ran, and the index cannot
+tell them apart. Findings with no known repository are counted for the whole
+index, never against a service; `[security.project_repos]` maps a scanner's
+project to a repository. The brief is available on the local socket only: it
+is not served over HTTP, ChatOps, MCP or LAN, goes to the session that asked,
+and is rewritten (when synthesis is on) by a local model only.
+
+**Notification:** `security.briefReady { sessionId, brief, findings }`.
+
 ## `nimbus owners [<path>]`
 
 Answers *who wrote this code, and how much?* — ranks people against a file,

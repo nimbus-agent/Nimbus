@@ -1,4 +1,4 @@
-/** Deterministic ranking of finding groups for the `nimbus security` brief (Phase 12, R2.5 / R2.5b). */
+/** Deterministic ranking of finding groups for the `nimbus security` brief (Phase 12). */
 
 import type { FindingGroup } from "./finding-query.ts";
 import { SEVERITY_RANK } from "./finding-query.ts";
@@ -41,7 +41,7 @@ export function sourceLabel(s: FindingSource): string {
   return SOURCE_LABELS[s];
 }
 
-// The exploit factor wins over the low-confidence factor (R2.5).
+// The exploit factor wins over the low-confidence factor.
 function confidenceFactorOf(exploit: boolean, lowConfidence: boolean): number {
   if (exploit) return EXPLOIT_FACTOR;
   return lowConfidence ? LOW_CONFIDENCE_FACTOR : 1;

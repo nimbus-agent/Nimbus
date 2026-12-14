@@ -18,6 +18,11 @@ export interface ServerCtx {
    * Sends one notification to every connection that declared `kind`; returns how many got it.
    * Optional so a test context that never sends one need not fake it.
    */
+  /**
+   * Sends one notification to the one connection `clientId`; false when it is gone. Optional so a
+   * test context that never sends one need not fake it.
+   */
+  notifyClient?(clientId: string, method: string, params: Record<string, unknown>): boolean;
   notifyClientsOfKind?(kind: ClientKind, method: string, params: Record<string, unknown>): number;
 }
 

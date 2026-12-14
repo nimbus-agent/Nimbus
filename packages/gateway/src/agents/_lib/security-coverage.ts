@@ -30,7 +30,7 @@ export function sourceCoverage(db: Database): SourceCoverage[] {
 
 /**
  * Repos of the target that no `security_finding` row (any status) is attributed to. A scanner that found
- * nothing looks the same as no scanner (R2.6); the index cannot tell the two apart.
+ * nothing looks the same as no scanner; the index cannot tell the two apart.
  */
 export function reposWithoutFindings(
   db: Database,

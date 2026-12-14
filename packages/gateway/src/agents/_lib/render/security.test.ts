@@ -21,7 +21,7 @@ const RESERVED = [
 const headingsOf = (md: string): string[] => md.split("\n").filter((l) => l.startsWith("#"));
 
 describe("renderSecurity", () => {
-  test("sections come in the R2.8 order, then the latency footer", () => {
+  test("sections come in the reserved order, then the latency footer", () => {
     const md = renderSecurity(buildSecurityFixture({ latencyMs: 1500 }));
     expect(headingsOf(md)).toEqual(["# Security · all services", "## Summary", ...RESERVED]);
     expect(md.trimEnd().split("\n").at(-1)).toBe("_generated in 1.5 s_");

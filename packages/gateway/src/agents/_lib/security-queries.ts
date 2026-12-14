@@ -100,7 +100,7 @@ function teamScope(views: readonly ServiceView[], team: string): Resolved {
 }
 
 /**
- * R2.3. A bare target is a service id first (exact, then the one case-insensitive match), else a repo.
+ * A bare target is a service id first (exact, then the one case-insensitive match), else a repo.
  * At most one of target, service, repo and team; none = the whole index.
  */
 export function resolveSecurityScope(
@@ -154,7 +154,7 @@ function titlesFor(db: Database, itemIds: readonly string[]): Map<string, string
   return out;
 }
 
-/** The top file owner from the ownership graph, through a local checkout of the repo (R2.7); else null. */
+/** The top file owner from the ownership graph, through a local checkout of the repo; else null. */
 function fileOwnerOf(
   db: Database,
   rootsByRepo: Map<string, string[]>,

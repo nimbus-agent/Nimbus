@@ -76,7 +76,7 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
     standup: [GAPS_HEADING],
     oncall: [GAPS_HEADING],
     excellence: [GAPS_HEADING],
-    // R2.8: everything but `## Summary` is built from the brief's data and re-attached verbatim.
+    // Everything but `## Summary` is built from the brief's data and re-attached verbatim.
     security: [
       SECURITY_TOP_HEADING,
       SECURITY_BY_SERVICE_HEADING,

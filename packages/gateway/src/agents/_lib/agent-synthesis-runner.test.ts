@@ -111,3 +111,42 @@ describe("buildAgentSynthesisRunner over a REAL nimbus.toml (loadNimbusAgentsFro
     }
   });
 });
+
+describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
+  const remote = { providerId: "remote", modelName: "gpt-4o", isLocal: false } as const;
+  const calls: string[] = [];
+  const remoteRouter: SynthesisRouter = {
+    resolveForSynthesis: async () => remote,
+    generateMarkdown: async (_prompt, _provider, method = "") => {
+      calls.push(method);
+      return "rewritten";
+    },
+  };
+
+  test("under allow-remote, agents.security never reaches a remote provider; agents.excellence may", async () => {
+    const configDir = writeAgentsConfigDir("allow-remote");
+    const make = (method: string) =>
+      buildAgentSynthesisRunner({
+        configDir,
+        db: new Database(":memory:"),
+        router: remoteRouter,
+        method,
+      });
+    const security = await make("agents.security")?.run("p");
+    expect(security).toEqual({ ok: false, reason: "no_eligible_provider" });
+    expect(calls).toEqual([]);
+    const excellence = await make("agents.excellence")?.run("p");
+    expect(excellence).toMatchObject({ ok: true, remote: true });
+    expect(calls).toEqual(["agents.excellence.synthesis"]);
+  });
+
+  test("off stays off for agents.security", () => {
+    const runner = buildAgentSynthesisRunner({
+      configDir: writeAgentsConfigDir("off"),
+      db: new Database(":memory:"),
+      router: remoteRouter,
+      method: "agents.security",
+    });
+    expect(runner).toBeUndefined();
+  });
+});

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseSecurityArgs } from "./security.ts";
+import { helpText, parseSecurityArgs } from "./security.ts";
 import {
   isSecurityBriefLike,
   parseSecurityBriefArgs,
@@ -54,6 +54,7 @@ describe("nimbus security <target> parsing", () => {
   });
 
   test("unknown flags, a second target, bad values and --help are refused with usage", () => {
+    expect(() => parseSecurityBriefArgs(["-j"])).toThrow(/Unknown flag: -j/);
     expect(() => parseSecurityBriefArgs(["--bogus"])).toThrow(/Unknown flag: --bogus[\s\S]*Usage:/);
     expect(() => parseSecurityBriefArgs(["a", "b"])).toThrow(/Unexpected argument: b/);
     expect(() => parseSecurityBriefArgs(["--severity", "urgent"])).toThrow(/--severity/);
@@ -63,6 +64,16 @@ describe("nimbus security <target> parsing", () => {
     expect(() => parseSecurityBriefArgs(["--service"])).toThrow(/needs a value/);
     expect(() => parseSecurityBriefArgs(["--service", "--json"])).toThrow(/needs a value/);
     expect(() => parseSecurityBriefArgs(["-h"])).toThrow(/Usage:/);
+  });
+
+  test("the command help lists <target>, scan and triage, and the --service distinction", () => {
+    const help = helpText();
+    expect(help).toContain("nimbus security [<target>]");
+    expect(help).toContain("nimbus security scan");
+    expect(help).toContain("nimbus security triage");
+    expect(help).toContain("scan --service takes a connector id instead");
+    expect(help).not.toContain("\n\n\n");
+    expect(help.match(/^Options:/gm)).toBeNull();
   });
 
   test("the brief guard checks kind, top and gaps", () => {
@@ -81,7 +92,7 @@ describe("nimbus security <target> parsing", () => {
       return true;
     }) as typeof process.stdout.write;
     try {
-      await runSecurityBrief(["pay", "--limit", "3"], {
+      await runSecurityBrief(parseSecurityBriefArgs(["pay", "--limit", "3"]), {
         fetchBrief: (p) => {
           seen.push(p);
           return Promise.resolve({

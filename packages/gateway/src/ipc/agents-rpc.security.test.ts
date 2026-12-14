@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { snyk } from "../agents/_lib/__fixtures__/security-seed.ts";
+import { DAY, NOW, snyk } from "../agents/_lib/__fixtures__/security-seed.ts";
+import { upsertIndexedItem } from "../index/item-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
 import { requireSecurityParams } from "./agents-rpc/params-security.ts";
@@ -42,13 +43,42 @@ function call(params: unknown, db: Database, dir?: string) {
   return { seen, out };
 }
 
-async function code(p: Promise<unknown>): Promise<unknown> {
+async function refusal(
+  p: Promise<unknown>,
+): Promise<{ code?: number | undefined; message?: string | undefined }> {
   try {
     await p;
   } catch (e) {
-    return (e as { rpcCode?: number }).rpcCode;
+    const err = e as { rpcCode?: number; message?: string };
+    return { code: err.rpcCode, message: err.message };
   }
-  return undefined;
+  return {};
+}
+
+async function brief(seen: { method: string; params: unknown }[]) {
+  for (let i = 0; i < 200 && seen.length === 0; i++) await Bun.sleep(10);
+  return seen[0]?.params as {
+    findings: { top: { repoUrn: string | null }[]; unattributed: { count: number } };
+  };
+}
+
+/** A Snyk finding that names only its project (`snyk:p1`): no repository URL anywhere. */
+function projectOnlyFinding(db: Database): void {
+  upsertIndexedItem(db, {
+    service: "snyk",
+    type: "vulnerability",
+    externalId: "p1-1",
+    title: "vuln in p1",
+    modifiedAt: NOW - DAY,
+    syncedAt: NOW - DAY,
+    metadata: {
+      severity: "High",
+      advisory_ids: ["CVE-2024-9"],
+      affected_package: "lodash",
+      ecosystem: "npm",
+      project_id: "p1",
+    },
+  });
 }
 
 describe("requireSecurityParams", () => {
@@ -105,26 +135,41 @@ describe("dispatchAgentsRpc agents.security", () => {
   test("an unknown service is -32602 before any notification, and names the connector hint", async () => {
     const db = freshDb();
     const { seen, out } = call({ service: "snyk" }, db);
-    expect(await code(out)).toBe(-32602);
+    const r = await refusal(out);
+    expect(r.code).toBe(-32602);
+    expect(r.message).toContain("unknown service 'snyk'");
+    expect(r.message).toContain("`snyk` is a connector");
+    expect(r.message).toContain("nimbus security scan --service snyk");
     expect(seen).toEqual([]);
     db.close();
   });
 
   test("a bad param and an unparseable repo are -32602", async () => {
     const db = freshDb();
-    expect(await code(call({ limit: 0 }, db).out)).toBe(-32602);
-    expect(await code(call({ repo: "nope" }, db).out)).toBe(-32602);
-    expect(await code(call({ target: "a", team: "b" }, db).out)).toBe(-32602);
+    expect((await refusal(call({ limit: 0 }, db).out)).code).toBe(-32602);
+    expect((await refusal(call({ repo: "nope" }, db).out)).code).toBe(-32602);
+    const both = await refusal(call({ target: "a", team: "b" }, db).out);
+    expect(both.code).toBe(-32602);
+    expect(both.message).toContain("at most one of");
     db.close();
   });
 
-  test("[security.project_repos] from nimbus.toml attributes a project-keyed finding", async () => {
+  test("[security.project_repos] from nimbus.toml attributes a project-keyed finding to the mapped repo", async () => {
     const db = freshDb();
+    projectOnlyFinding(db);
     const dir = configDir('[security.project_repos]\n"snyk:p1" = "github:acme/pay"\n');
-    const { seen, out } = call({ repo: "github:acme/pay" }, db, dir);
-    expect((await out) as { kind: string }).toMatchObject({ kind: "hit" });
-    for (let i = 0; i < 200 && seen.length === 0; i++) await Bun.sleep(10);
-    expect(seen[0]?.method).toBe("security.briefReady");
+    const mapped = call({ repo: "github:acme/pay" }, db, dir);
+    expect(((await mapped.out) as { kind: string }).kind).toBe("hit");
+    const b = await brief(mapped.seen);
+    expect(b.findings.top.map((t) => t.repoUrn)).toEqual(["github:acme/pay"]);
+    expect(b.findings.unattributed.count).toBe(0);
+
+    // Without the config the same finding has no repository: not in the repo's list, but counted.
+    const bare = call({ repo: "github:acme/pay" }, db);
+    await bare.out;
+    const u = await brief(bare.seen);
+    expect(u.findings.top).toEqual([]);
+    expect(u.findings.unattributed.count).toBe(1);
     db.close();
   });
 });

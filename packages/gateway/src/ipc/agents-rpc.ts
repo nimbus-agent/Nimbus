@@ -154,7 +154,7 @@ const EXTERNAL_EXCLUDED_AGENT_METHODS: ReadonlySet<string> = new Set([
   "agents.changelog",
   // Owner-scoped by construction, which is the reason — see the doc comment above.
   "agents.standup",
-  // Phase 12 slice 2 (R2.1): a ranked map of the owner's exploitable weaknesses (and, from a later
+  // Phase 12 slice 2: a ranked map of the owner's exploitable weaknesses (and, from a later
   // slice, secret locations) is exfiltration-class; every reason above is stronger in a shared
   // channel. Local socket only: not HTTP, ChatOps or MCP, and refused over LAN (`FORBIDDEN_OVER_LAN`).
   "agents.security",

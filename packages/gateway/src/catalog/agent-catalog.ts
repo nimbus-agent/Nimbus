@@ -152,10 +152,14 @@ export const AGENT_CATALOG = Object.freeze({
     category: "code",
     roles: ["engineer", "manager"],
     params: [
-      opt("target", "string", "Service or repository"),
-      opt("service", "string", "Service"),
-      opt("repo", "string", "Repository"),
-      opt("team", "string", "Team (owner)"),
+      arm("target", "string", "Service or repository", {
+        group: "scope",
+        arm: "target",
+        required: false,
+      }),
+      arm("service", "string", "Service", { group: "scope", arm: "service", required: false }),
+      arm("repo", "string", "Repository", { group: "scope", arm: "repo", required: false }),
+      arm("team", "string", "Team (owner)", { group: "scope", arm: "team", required: false }),
       opt("minSeverity", "string", "Minimum severity"),
       opt("limit", "number", "Limit"),
       opt("includeSuppressed", "boolean", "Include suppressed"),
