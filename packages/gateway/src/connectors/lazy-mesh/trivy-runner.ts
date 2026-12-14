@@ -9,12 +9,14 @@
 //    the repository; the report is read from `--output` in the home, never from stdout.
 // Every call holds an in-process lock (one at a time; a second caller waits; a call nested in a holder throws), starts by
 // recovering an interrupted swap and sweeping stale run dirs, and removes its run dirs after.
-// `killAll()` (gateway shutdown) kills the live child and refuses every later step.
+// `killAll()` (gateway shutdown) kills the live child and refuses every later step. `abortPass()`
+// (`connector remove trivy`) kills the live child and refuses the rest of every pass already
+// running or waiting, but not a later one.
 import type { Database } from "bun:sqlite";
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import { recordTrivyDbEgress } from "../../egress/trivy-egress.ts";
@@ -27,6 +29,7 @@ import {
   trivyCachePath,
   trivyDatabaseReason,
   trivyNotInstalledReason,
+  trivyScanUnconfinableReason,
 } from "../trivy/trivy-preflight.ts";
 import {
   installTrivyDatabase,
@@ -48,18 +51,18 @@ import {
   trivyEnvExtras,
   trivyScanArgs,
 } from "./trivy-child.ts";
+import { deviceOf, downloadSpaceRefusal, freeBytesOf } from "./trivy-disk.ts";
 import { trivyDownloadPolicy, trivyScanPolicy } from "./trivy-policy.ts";
 
 export type { TrivyScanResult } from "./trivy-child.ts";
 
-/** A download needs room for the archive and the extracted ~2 GB `trivy.db` (Task 3.0). */
-export const TRIVY_DOWNLOAD_FREE_BYTES = 4 * 1024 * 1024 * 1024;
 const DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 /** Past Trivy's own `--timeout`, so its clean exit comes first. */
 const SCAN_KILL_SLACK_MS = 15_000;
 const DEFAULT_KILL_GRACE_MS = 3_000;
 const STALE_RUN_MS = 10 * 60_000;
 const STOPPING = "the gateway is stopping";
+export const TRIVY_PASS_ABORTED = "the Trivy pass was aborted (the connector is being removed)";
 export const TRIVY_NESTED_CALL_ERROR =
   "Trivy runner: a runner call inside exclusive() would wait for itself; use the session exclusive() passes";
 
@@ -77,8 +80,10 @@ export interface TrivyRunnerDeps {
   readonly timeoutMs?: number;
   readonly killGraceMs?: number;
   readonly maxReportBytes?: number;
-  /** Test seam; production: {@link freeBytesOf}. */
+  /** Test seam; production: {@link freeBytesOf}. Asked about the cache root's real volume. */
   readonly freeBytes?: (dir: string) => number | undefined;
+  /** Test seam; production: {@link deviceOf}. */
+  readonly device?: (path: string) => number | undefined;
   /** Test seam for the cache swap's renames. */
   readonly rename?: Rename;
   /** Test seam (the real-binary test); production: `trivyCachePath(paths)`. */
@@ -98,25 +103,23 @@ export interface TrivyDbUpdateResult {
 export interface TrivySession {
   updateDatabase(): Promise<TrivyDbUpdateResult>;
   scan(repoPath: string): Promise<TrivyScanResult>;
+  /** Whether `abortPass()` was called after this session's pass was queued: it must write nothing. */
+  isAborted(): boolean;
 }
 
-export interface TrivyRunner extends TrivySession {
+export interface TrivyRunner extends Omit<TrivySession, "isAborted"> {
   /** Runs `fn` holding the lock, so a whole pass (update, then scans) is one serialized unit. */
   exclusive<T>(fn: (session: TrivySession) => Promise<T>): Promise<T>;
   /** Kills the live child, refuses every later step, and waits for the current holder to finish. */
   killAll(): Promise<void>;
+  /**
+   * Kills the live child and refuses the rest of every pass running or queued now (its session's
+   * `isAborted()` turns true), then waits for the holder to finish. A later pass runs normally:
+   * unlike `killAll`, this is not a shutdown.
+   */
+  abortPass(): Promise<void>;
   /** Whether `killAll` was called: a pass that ran under it is not a completed pass. */
   isStopping(): boolean;
-}
-
-/** Free bytes for an unprivileged writer at `dir`, or `undefined` when it cannot be measured. */
-export function freeBytesOf(dir: string): number | undefined {
-  try {
-    const s = statfsSync(dir);
-    return Number(s.bavail) * Number(s.bsize);
-  } catch {
-    return undefined;
-  }
 }
 
 function removeRunDir(dir: string): void {
@@ -157,19 +160,22 @@ type Attempt =
   | { readonly installed: true }
   | { readonly installed: false; readonly reason: string; readonly retry: boolean };
 
+/** Why a step of a pass must not run: the gateway stops, or this pass was aborted. */
+type Halt = () => string | null;
+
 const newRunId = (): string => randomBytes(8).toString("hex");
 
 export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
   const platform = deps.platform ?? process.platform;
   const now = deps.now ?? Date.now;
   const resolveBinary = deps.resolveBinary ?? ((c: string | undefined) => resolveTrivyBinary(c));
-  const freeBytes = deps.freeBytes ?? freeBytesOf;
   const killGraceMs = deps.killGraceMs ?? DEFAULT_KILL_GRACE_MS;
   const cacheRoot = deps.cacheRoot ?? trivyCachePath(deps.paths);
   const runRoot = join(dirname(deps.paths.sandboxDir), "trivy-runs");
   const renameDeps = deps.rename === undefined ? {} : { rename: deps.rename };
   const live = new Set<ChildProcess>();
   let stopping = false;
+  let abortEpoch = 0;
   let tail: Promise<unknown> = Promise.resolve();
 
   const runChild = async (
@@ -213,42 +219,43 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     reason,
   });
 
-  const freeSpaceRefusal = (): string | null => {
-    const free = freeBytes(runRoot);
-    if (free === undefined || free >= TRIVY_DOWNLOAD_FREE_BYTES) return null;
-    return `not enough free disk space for Trivy's database download (about 4 GB is needed in ${runRoot})`;
-  };
+  const spaceRefusal = (): string | null =>
+    downloadSpaceRefusal({
+      cacheRoot,
+      runRoot,
+      freeBytes: deps.freeBytes ?? freeBytesOf,
+      device: deps.device ?? deviceOf,
+    });
 
-  /** One spawned attempt, in its own fresh home: stopping, free space, row, spawn, move. */
+  /** One spawned attempt, in its own fresh home: halt, volume and free space, row, spawn, move. */
   const downloadAttempt = async (
     binary: string,
     runId: string,
     fallback: boolean,
+    halt: Halt,
   ): Promise<Attempt> => {
-    if (stopping) return { installed: false, reason: STOPPING, retry: false };
+    const halted = halt();
+    if (halted !== null) return { installed: false, reason: halted, retry: false };
     const runDir = join(runRoot, runId);
     const home = join(runDir, "home");
     const cacheDir = join(home, "cache");
     try {
       mkdirSync(cacheDir, { recursive: true });
-      const space = freeSpaceRefusal();
+      const space = spaceRefusal();
       if (space !== null) return { installed: false, reason: space, retry: false };
       try {
         recordTrivyDbEgress(deps.db, { runId, now: now() });
       } catch {
         return { installed: false, reason: "egress ledger unavailable", retry: false };
       }
-      const policy = trivyDownloadPolicy({ runId, binary });
+      const policy = trivyDownloadPolicy({ runId, binary, platform });
       const args = trivyDownloadArgs(cacheDir, fallback);
       const timeout = deps.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
       const outcome = await runChild(binary, args, policy, home, cacheDir, timeout);
       const reason = outcomeReason(outcome, platform);
       if (reason !== null) {
-        return {
-          installed: false,
-          reason,
-          retry: !stopping && downloadRetryable(outcome, platform),
-        };
+        const retry = halt() === null && downloadRetryable(outcome, platform);
+        return { installed: false, reason, retry };
       }
       const refused = installTrivyDatabase({
         cacheRoot,
@@ -267,17 +274,22 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
   };
 
   /** The default registry, then (only if that child ran and exited non-zero) ghcr.io once. */
-  const download = async (binary: string, firstRunId: string): Promise<TrivyDbUpdateResult> => {
-    const first = await downloadAttempt(binary, firstRunId, false);
+  const download = async (
+    binary: string,
+    firstRunId: string,
+    halt: Halt,
+  ): Promise<TrivyDbUpdateResult> => {
+    const first = await downloadAttempt(binary, firstRunId, false, halt);
     if (first.installed) return { outcome: "updated", databaseReady: true };
     if (!first.retry) return failed(first.reason);
-    const second = await downloadAttempt(binary, newRunId(), true);
+    const second = await downloadAttempt(binary, newRunId(), true, halt);
     if (second.installed) return { outcome: "updated", databaseReady: true };
     return failed(`Trivy's database download failed: ${second.reason}`);
   };
 
-  const updateDatabase = async (): Promise<TrivyDbUpdateResult> => {
-    if (stopping) return failed(STOPPING);
+  const updateDatabase = async (halt: Halt): Promise<TrivyDbUpdateResult> => {
+    const halted = halt();
+    if (halted !== null) return failed(halted);
     prepare();
     const cfg = deps.config();
     if (cfg.offline) {
@@ -288,12 +300,12 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     const binary = resolveBinary(cfg.binary);
     if (binary === undefined) return failed(trivyNotInstalledReason(cfg.binary));
     const runId = newRunId();
-    const refusal = deps.sandbox.canConfine(trivyDownloadPolicy({ runId, binary }));
+    const refusal = deps.sandbox.canConfine(trivyDownloadPolicy({ runId, binary, platform }));
     if (refusal !== null) {
       return failed(`the sandbox cannot confine Trivy's database download: ${refusal}`);
     }
     mkdirSync(runRoot, { recursive: true });
-    return download(binary, runId);
+    return download(binary, runId, halt);
   };
 
   /** Scan refusals before any spawn, or the binary and policy to run with. */
@@ -307,16 +319,21 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     const dbReason = trivyDatabaseReason(cacheRoot);
     if (dbReason !== null) return { reason: dbReason };
     if (!isDirectory(repoPath)) return { reason: "the repository is not a directory" };
-    const policy = trivyScanPolicy({ runId, binary, cacheDir: cacheRoot, repo: repoPath });
+    const policy = trivyScanPolicy({
+      runId,
+      binary,
+      cacheDir: cacheRoot,
+      repo: repoPath,
+      platform,
+    });
     const refusal = deps.sandbox.canConfine(policy);
-    if (refusal !== null) {
-      return { reason: `the sandbox cannot confine Trivy on this machine: ${refusal}` };
-    }
+    if (refusal !== null) return { reason: trivyScanUnconfinableReason(refusal) };
     return { binary, policy };
   };
 
-  const scan = async (repoPath: string): Promise<TrivyScanResult> => {
-    if (stopping) return { ok: false, reason: STOPPING };
+  const scan = async (repoPath: string, halt: Halt): Promise<TrivyScanResult> => {
+    const halted = halt();
+    if (halted !== null) return { ok: false, reason: halted };
     prepare();
     const runId = newRunId();
     const prep = scanPreparation(repoPath, runId);
@@ -345,7 +362,19 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     }
   };
 
-  const session: TrivySession = { updateDatabase, scan };
+  /** A session whose steps halt on shutdown, or once `abortPass()` runs after `epoch`. */
+  const sessionFor = (epoch: number): TrivySession => {
+    const isAborted = (): boolean => abortEpoch !== epoch;
+    const halt: Halt = () => {
+      if (stopping) return STOPPING;
+      return isAborted() ? TRIVY_PASS_ABORTED : null;
+    };
+    return {
+      updateDatabase: () => updateDatabase(halt),
+      scan: (repoPath) => scan(repoPath, halt),
+      isAborted,
+    };
+  };
 
   // Marks the async context of a lock holder, so a nested runner call fails fast instead of queueing
   // behind the very pass that awaits it (which would hang the pass, killAll and shutdown).
@@ -353,6 +382,8 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
 
   const exclusive = <T>(fn: (s: TrivySession) => Promise<T>): Promise<T> => {
     if (holding.getStore() === true) return Promise.reject(new Error(TRIVY_NESTED_CALL_ERROR));
+    // The epoch is taken when the pass is QUEUED: an abort while it waits for the lock aborts it too.
+    const session = sessionFor(abortEpoch);
     const run = tail.then(() => holding.run(true, () => fn(session)));
     tail = run.then(
       () => undefined,
@@ -361,9 +392,19 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     return run;
   };
 
+  const killLive = (): void => {
+    for (const child of live) child.kill("SIGKILL");
+  };
+
   const killAll = async (): Promise<void> => {
     stopping = true;
-    for (const child of live) child.kill("SIGKILL");
+    killLive();
+    await tail;
+  };
+
+  const abortPass = async (): Promise<void> => {
+    abortEpoch += 1;
+    killLive();
     await tail;
   };
 
@@ -372,6 +413,7 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     scan: (repoPath) => exclusive((s) => s.scan(repoPath)),
     exclusive,
     killAll,
+    abortPass,
     isStopping: () => stopping,
   };
 }

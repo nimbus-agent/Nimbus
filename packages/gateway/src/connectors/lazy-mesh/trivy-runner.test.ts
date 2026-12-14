@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { freeBytesOf } from "./trivy-disk.ts";
 import {
   argAfter,
   DAY,
@@ -24,7 +25,7 @@ import {
   trivyHarness,
   writeDb,
 } from "./trivy-runner.test-helpers.ts";
-import { createTrivyRunner, freeBytesOf } from "./trivy-runner.ts";
+import { createTrivyRunner } from "./trivy-runner.ts";
 
 let h: TrivyHarness;
 beforeEach(() => {
@@ -98,7 +99,7 @@ describe("download refusals: no row, no spawn", () => {
     const sb = fakeSandbox(downloadWrites());
     const r = await createTrivyRunner(h.deps(sb, { freeBytes: () => 1024 })).updateDatabase();
     expect(r.reason).toBe(
-      `not enough free disk space for Trivy's database download (about 4 GB is needed in ${h.runRoot})`,
+      `not enough free disk space for Trivy's database download (about 4 GB is needed on the volume of ${h.cacheRoot})`,
     );
     expect(sb.calls).toHaveLength(0);
     expect(h.rows()).toHaveLength(0);

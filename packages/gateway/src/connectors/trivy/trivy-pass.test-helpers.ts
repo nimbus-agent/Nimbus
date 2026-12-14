@@ -15,7 +15,7 @@ import {
   type TrivySession,
 } from "../lazy-mesh/trivy-runner.ts";
 
-export interface FakeRunner extends Pick<TrivyRunner, "exclusive" | "isStopping"> {
+export interface FakeRunner extends Pick<TrivyRunner, "exclusive" | "isStopping" | "abortPass"> {
   readonly scanned: string[];
   database: TrivyDbUpdateResult;
   scripts: Map<string, TrivyScanResult>;
@@ -25,13 +25,21 @@ export interface FakeRunner extends Pick<TrivyRunner, "exclusive" | "isStopping"
 
 export function fakeRunner(): FakeRunner {
   let stopping = false;
+  // As the real runner: an abort marks every pass already running or queued, never a later one.
+  let abortEpoch = 0;
   const runner: FakeRunner = {
     scanned: [],
     database: { outcome: "not_due", databaseReady: true },
     scripts: new Map(),
     isStopping: () => stopping,
+    abortPass: () => {
+      abortEpoch += 1;
+      return Promise.resolve();
+    },
     exclusive: async <T>(fn: (s: TrivySession) => Promise<T>): Promise<T> => {
+      const epoch = abortEpoch;
       const session: TrivySession = {
+        isAborted: () => abortEpoch !== epoch,
         updateDatabase: () => Promise.resolve(runner.database),
         scan: (repo) => {
           runner.scanned.push(repo);
@@ -55,6 +63,7 @@ export function nestedCallRefusingRunner(inner: FakeRunner): TrivyRunner {
     updateDatabase: () => Promise.reject(new Error(TRIVY_NESTED_CALL_ERROR)),
     scan: () => Promise.reject(new Error(TRIVY_NESTED_CALL_ERROR)),
     killAll: () => Promise.resolve(),
+    abortPass: () => inner.abortPass(),
   };
 }
 

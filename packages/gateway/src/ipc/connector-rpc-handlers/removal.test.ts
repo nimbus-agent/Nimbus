@@ -49,9 +49,8 @@ type SyncSchedulerStub = ConnectorRpcHandlerContext["syncScheduler"];
 function makeSchedulerStub(): { stub: SyncSchedulerStub; calls: { unregistered: string[] } } {
   const calls = { unregistered: [] as string[] };
   const stub = {
-    unregister(id: string): void {
-      calls.unregistered.push(id);
-    },
+    unregister: (id: string): void => void calls.unregistered.push(id),
+    syncableFor: (): undefined => undefined,
   } as unknown as SyncSchedulerStub;
   return { stub, calls };
 }

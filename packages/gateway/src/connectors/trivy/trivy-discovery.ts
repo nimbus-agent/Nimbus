@@ -5,20 +5,16 @@
 // descending into a repository (Trivy scans a repository's whole tree, so a nested one would be
 // reported twice). The paths are sorted by code unit BEFORE the caps, so the same tree always yields
 // the same capped set. One repository reached under two spellings (a symlinked root, a different case
-// on Windows) is scanned once. The facts the pass needs before it may delete a vanished repository's
+// on Windows or macOS) is scanned once. The facts the pass needs before it may delete a vanished repository's
 // findings (a config read error, a cap hit, a missing root, a root that resolved to nothing or found
 // no repository, an unreadable directory) are counted here.
-import { type Dirent, existsSync, lstatSync, readdirSync, statSync } from "node:fs";
+import { type Dirent, existsSync, lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import {
   loadNimbusFilesystemRootsChecked,
   type NimbusFilesystemRootToml,
 } from "../../config/filesystem-toml.ts";
-import {
-  canonicalizeRootPath,
-  loadRegisteredRootsChecked,
-  mergeRoots,
-} from "../../index/registered-roots-store.ts";
+import { loadRegisteredRootsChecked, mergeRoots } from "../../index/registered-roots-store.ts";
 import {
   compareCodeUnits,
   parseForgeRepoUrn,
@@ -190,11 +186,22 @@ export function discoverTrivyRepos(
   };
 }
 
-/** The identity of a repository directory: its real path, case-folded on Windows. */
+/**
+ * The identity of a repository directory: its NATIVE real path (the on-disk case; the JS
+ * `realpathSync` keeps the caller's spelling on a case-insensitive volume), case-folded on Windows
+ * and macOS, whose default volumes (NTFS, APFS) fold case.
+ */
 function repoIdentity(path: string): string {
-  const real = canonicalizeRootPath(path) ?? path;
-  return process.platform === "win32" ? real.toLowerCase() : real;
+  let real = path;
+  try {
+    real = realpathSync.native(path);
+  } catch {
+    // An unresolvable path keeps its own spelling.
+  }
+  return CASE_FOLDING_PLATFORMS.has(process.platform) ? real.toLowerCase() : real;
 }
+
+const CASE_FOLDING_PLATFORMS: ReadonlySet<NodeJS.Platform> = new Set(["win32", "darwin"]);
 
 /** One spelling per repository: the first in code-unit order. */
 function uniqueRepos(paths: readonly string[]): string[] {

@@ -142,11 +142,12 @@ describe("discoverTrivyRepos", () => {
     expect(d.resolvedRoots).toBe(3);
   });
 
-  test("on Windows a case-different spelling of the same repository is scanned once", () => {
+  test("on a case-folding volume (NTFS, default APFS) a case-different spelling of the same repository is scanned once", () => {
     const a = repo("ws/a");
     const upper = join(base, "WS", "A");
-    // Self-validating: where the file system does not fold case, the upper spelling does not exist and
-    // mergeRoots drops it; where it does, both spellings reach one folder and one is kept.
+    // Self-validating on all three OSes: where the file system does not fold case (Linux ext4, a
+    // case-sensitive APFS), the upper spelling does not exist and mergeRoots drops it; where it does
+    // (Windows, macOS), both spellings reach one folder and one is kept.
     const folds = existsSync(upper);
     const d = discoverTrivyRepos(inputs([root(join(base, "ws"))], [root(upper)]));
     expect(d.repos).toEqual(folds ? [[upper, a].sort(compareCodeUnits)[0] as string] : [a]);

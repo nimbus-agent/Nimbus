@@ -1,12 +1,14 @@
 // Phase 12 slice 3: boot registration of the Trivy connector, out of the near-ceiling
 // `scheduler-mesh.ts`. It registers only when `[trivy] enabled = true` (T1: the connector runs a
 // user binary on a schedule, so it is opt-in), never in a demo-rooted gateway (I41), and only with
-// a sandbox runner (without one nothing could confine the child). Enabling needs a restart.
+// a sandbox runner (without one nothing could confine the child). Enabling needs a restart. At
+// registration a pause the connector's own preflight recorded is lifted, so the first run re-checks.
 import type { Database } from "bun:sqlite";
 import { loadNimbusTrivyFromConfigDir, type NimbusTrivyToml } from "../../config/trivy-toml.ts";
+import { getConnectorHealth, transitionHealth } from "../../connectors/health.ts";
 import { createTrivyRunner, type TrivyRunner } from "../../connectors/lazy-mesh/trivy-runner.ts";
 import { loadTrivyRootInputs } from "../../connectors/trivy/trivy-discovery.ts";
-import { trivyCachePath } from "../../connectors/trivy/trivy-preflight.ts";
+import { isTrivyPreflightReason, trivyCachePath } from "../../connectors/trivy/trivy-preflight.ts";
 import {
   createTrivySyncable,
   TRIVY_DEFAULT_INTERVAL_MS,
@@ -14,6 +16,7 @@ import {
 } from "../../connectors/trivy/trivy-syncable.ts";
 import type { LocalIndex } from "../../index/local-index.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
+import { loadSchedulerState, setPaused } from "../../sync/scheduler-store.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
 
@@ -38,6 +41,7 @@ export function registerTrivySyncable(args: {
     TRIVY_DEFAULT_INTERVAL_MS,
     (args.now ?? Date.now)(),
   );
+  clearTrivyPreflightPause(args.db);
   const runner = createTrivyRunner({ db: args.db, sandbox: sandboxRunner, paths, config });
   syncScheduler.register(
     createTrivySyncable({
@@ -51,6 +55,23 @@ export function registerTrivySyncable(args: {
     }),
   );
   return runner;
+}
+
+/**
+ * Lifts a Trivy pause that the connector's own readiness check recorded (not installed, no
+ * database, a sandbox that cannot confine it, switched off), so the first run after a restart
+ * re-evaluates: the owner who installed Trivy or placed a database since then needs no `connector
+ * resume`, and a still-unready Trivy is paused again by that run's preflight. A pause is lifted only
+ * when its recorded reason is, in full, one of the preflight reasons; an owner's `nimbus connector
+ * pause` records none and stays. Returns whether a pause was lifted.
+ */
+export function clearTrivyPreflightPause(db: Database): boolean {
+  const row = loadSchedulerState(db, TRIVY_SERVICE_ID);
+  if (row?.paused !== 1) return false;
+  if (!isTrivyPreflightReason(getConnectorHealth(db, TRIVY_SERVICE_ID).lastError)) return false;
+  setPaused(db, TRIVY_SERVICE_ID, false);
+  transitionHealth(db, TRIVY_SERVICE_ID, { type: "resumed" });
+  return true;
 }
 
 /** What gateway shutdown stops (a sidecar stop, run BEFORE the scheduler drains its running jobs). */

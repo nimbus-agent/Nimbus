@@ -56,6 +56,8 @@ export interface TrivyPreflightDeps {
   readonly sandbox: Pick<SandboxRunner, "canConfine">;
   /** Test seam; production: {@link resolveTrivyBinary}. */
   readonly resolveBinary?: (configured: string | undefined) => string | undefined;
+  /** Test seam (the per-OS binary read grant); production: `process.platform`. */
+  readonly platform?: NodeJS.Platform;
 }
 
 /** Why a registered but switched-off Trivy refuses to run (`[trivy] enabled = false` without a restart). */
@@ -87,20 +89,57 @@ export function trivyDatabaseReason(cacheDir: string): string | null {
     : trivyDatabaseRefusedReason(cacheDir, s.why);
 }
 
+/** The scan shape cannot be confined (shared with the runner). */
+export function trivyScanUnconfinableReason(why: string): string {
+  return `the sandbox cannot confine Trivy on this machine: ${why}`;
+}
+
+/** The download shape cannot be confined while online. */
+export function trivyDownloadUnconfinableReason(why: string): string {
+  return `the sandbox cannot confine Trivy's database download (${why}); updates need a sandbox that can filter the network; set [trivy] offline = true and place a database`;
+}
+
+const HOLE = "\u0000";
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A whole-string matcher for one reason builder, its parameters standing for any non-empty text. */
+const reasonTemplate = (built: string): RegExp =>
+  new RegExp(`^${built.split(HOLE).map(escapeRegExp).join("[\\s\\S]+")}$`);
+
+/**
+ * Every reason {@link trivyPreflight} can return, as whole-string matchers built FROM the reason
+ * builders themselves (so they cannot drift). Boot clears a Trivy pause only when its recorded reason
+ * matches one exactly; an owner's `nimbus connector pause` records no reason and is never cleared.
+ */
+export const TRIVY_PREFLIGHT_REASONS: readonly RegExp[] = Object.freeze([
+  reasonTemplate(TRIVY_DISABLED_REASON),
+  reasonTemplate(trivyNotInstalledReason(undefined)),
+  reasonTemplate(trivyNotInstalledReason(HOLE)),
+  reasonTemplate(trivyScanUnconfinableReason(HOLE)),
+  reasonTemplate(trivyDownloadUnconfinableReason(HOLE)),
+  reasonTemplate(trivyDatabaseMissingReason(HOLE)),
+  reasonTemplate(trivyDatabaseRefusedReason(HOLE, HOLE)),
+]);
+
+/** Whether `reason` is, in full, one {@link trivyPreflight} records when it pauses the connector. */
+export function isTrivyPreflightReason(reason: string | null | undefined): boolean {
+  if (reason === null || reason === undefined) return false;
+  return TRIVY_PREFLIGHT_REASONS.some((r) => r.test(reason));
+}
+
 /** A reason Trivy cannot run right now, or `null`. In order: enabled, binary, scan policy, download policy, database. */
 export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
   const cfg = deps.config();
   if (!cfg.enabled) return TRIVY_DISABLED_REASON;
+  const platform = deps.platform ?? process.platform;
   const binary = (deps.resolveBinary ?? ((c) => resolveTrivyBinary(c)))(cfg.binary);
   if (binary === undefined) return trivyNotInstalledReason(cfg.binary);
-  const scan = deps.sandbox.canConfine(trivyScanPolicyForPreflight(binary, deps.cacheDir));
-  if (scan !== null) return `the sandbox cannot confine Trivy on this machine: ${scan}`;
+  const scan = deps.sandbox.canConfine(
+    trivyScanPolicyForPreflight(binary, deps.cacheDir, platform),
+  );
+  if (scan !== null) return trivyScanUnconfinableReason(scan);
   if (!cfg.offline) {
-    const download = deps.sandbox.canConfine(trivyDownloadPolicyForPreflight(binary));
-    if (download !== null) {
-      return `the sandbox cannot confine Trivy's database download (${download}); updates need a sandbox that can filter the network; set [trivy] offline = true and place a database`;
-    }
-    return null;
+    const download = deps.sandbox.canConfine(trivyDownloadPolicyForPreflight(binary, platform));
+    return download === null ? null : trivyDownloadUnconfinableReason(download);
   }
   // T3: finish or undo a swap a crash interrupted before deciding the database is missing.
   recoverTrivyCache(deps.cacheDir);

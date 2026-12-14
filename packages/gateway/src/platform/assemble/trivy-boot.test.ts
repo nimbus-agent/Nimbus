@@ -10,7 +10,7 @@ import {
 } from "../../../test/helpers/scheduler-mesh-harness.ts";
 import type { PlatformPaths } from "../paths.ts";
 import type { SandboxRunner } from "../sandbox/sandbox-runner.ts";
-import { registerTrivySyncable } from "./trivy-boot.ts";
+import { clearTrivyPreflightPause, registerTrivySyncable } from "./trivy-boot.ts";
 
 let h: SchedulerHarness | undefined;
 afterEach(async () => {
@@ -73,6 +73,69 @@ describe("the scheduler pauses an unready Trivy with the reason (T9)", () => {
     const row = h.localIndex.persistedConnectorStatuses("trivy")[0];
     expect(row?.status).toBe("paused");
     expect(row?.lastError).toContain("Trivy is not installed");
+  });
+});
+
+describe("boot lifts a pause Trivy's own preflight recorded (I3)", () => {
+  const NO_BIN = `[trivy]\nenabled = true\nbinary = ${JSON.stringify(join(tmpdir(), "no-such-trivy"))}\n`;
+  const statusOf = (s: SchedulerHarness) => s.localIndex.persistedConnectorStatuses("trivy")[0];
+
+  it("installed after the pause: the next registration lifts it, and the first run re-checks", async () => {
+    h = await buildSchedulerHarness({ toml: NO_BIN, withUserMcpCanConfine: true });
+    await h.out.syncScheduler.forceSync("trivy").catch(() => undefined);
+    expect(statusOf(h)?.status).toBe("paused");
+    // A restart registers again (here: the same registration on the same database).
+    expect(clearTrivyPreflightPause(h.db)).toBe(true);
+    expect(statusOf(h)?.status).not.toBe("paused");
+    expect(statusOf(h)?.lastError).toBeNull();
+    // Nothing paused any more: a second call lifts nothing.
+    expect(clearTrivyPreflightPause(h.db)).toBe(false);
+    // Still not installed: the next run's preflight pauses it again, with the reason.
+    await h.out.syncScheduler.forceSync("trivy").catch(() => undefined);
+    expect(statusOf(h)?.status).toBe("paused");
+    expect(statusOf(h)?.lastError).toContain("Trivy is not installed");
+  });
+
+  it("registerTrivySyncable itself lifts it", async () => {
+    h = await buildSchedulerHarness({ toml: NO_BIN, withUserMcpCanConfine: true });
+    await h.out.syncScheduler.forceSync("trivy").catch(() => undefined);
+    expect(statusOf(h)?.status).toBe("paused");
+    registerTrivySyncable({
+      syncScheduler: { register: () => undefined },
+      localIndex: h.localIndex,
+      paths: h.paths,
+      sandboxRunner: {
+        platform: "linux",
+        spawn: () => {
+          throw new Error("not spawned");
+        },
+        isFullyActive: () => true,
+        degradedReason: () => null,
+        canConfine: () => null,
+      },
+      db: h.db,
+    });
+    expect(statusOf(h)?.status).not.toBe("paused");
+  });
+
+  it("an owner's `connector pause` (no reason) stays paused", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED, withUserMcpCanConfine: true });
+    h.out.syncScheduler.pause("trivy");
+    expect(clearTrivyPreflightPause(h.db)).toBe(false);
+    expect(statusOf(h)?.status).toBe("paused");
+  });
+
+  it("a pause with any other reason stays, and a missing row is left alone", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED, withUserMcpCanConfine: true });
+    h.out.syncScheduler.pause("trivy", "preflight failed: boom");
+    expect(clearTrivyPreflightPause(h.db)).toBe(false);
+    expect(statusOf(h)?.status).toBe("paused");
+    const bare = await buildSchedulerHarness({});
+    try {
+      expect(clearTrivyPreflightPause(bare.db)).toBe(false);
+    } finally {
+      await bare.cleanup();
+    }
   });
 });
 

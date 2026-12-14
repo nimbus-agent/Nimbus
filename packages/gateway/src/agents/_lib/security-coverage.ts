@@ -68,10 +68,6 @@ function count(db: Database, sql: string): number {
   return (db.query(sql).get() as { n: number }).n;
 }
 
-/**
- * Gaps the brief cannot close by itself: rows the backfill could not complete (index-wide), and every
- * scanner that is not connected.
- */
 /** Trivy runs locally with no credential: it is switched on in config, never through `connector auth`. */
 function missingScannerGap(db: Database, source: FindingSource): GapNote | null {
   const g = detectMissingConnector(db, source);
@@ -84,6 +80,10 @@ function missingScannerGap(db: Database, source: FindingSource): GapNote | null 
   };
 }
 
+/**
+ * Gaps the brief cannot close by itself: rows the backfill could not complete (index-wide), and every
+ * scanner that is not connected.
+ */
 export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]): GapNote[] {
   const gaps: GapNote[] = [];
   for (const c of coverage) {

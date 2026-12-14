@@ -10,6 +10,7 @@
 //    not truncated, every configured and registered root exists, and the walk met no read error.
 //    Findings under a root that yielded no repository at all (an empty mount point) are spared too.
 //    Otherwise an unreadable config, an unmounted disk or a crash would erase what it never re-scanned.
+// A pass that `connector remove trivy` aborted writes nothing at all (the removal deletes the items).
 import { isAbsolute, relative, sep } from "node:path";
 import type { SyncContext, SyncResult } from "../../sync/types.ts";
 import type { TrivyDbUpdateResult, TrivyRunner, TrivySession } from "../lazy-mesh/trivy-runner.ts";
@@ -52,6 +53,8 @@ interface RepoScan {
 interface ScanOutcome {
   readonly database: TrivyDbUpdateResult;
   readonly scans: readonly RepoScan[];
+  /** The session's abort flag (`connector remove trivy`), asked again right before the write. */
+  readonly aborted: () => boolean;
 }
 
 async function attachUrns(
@@ -71,17 +74,18 @@ async function scanAll(
 ): Promise<ScanOutcome> {
   const database = await s.updateDatabase();
   const scans: RepoScan[] = [];
-  if (!database.databaseReady) return { database, scans };
+  const aborted = (): boolean => s.isAborted();
+  if (!database.databaseReady) return { database, scans, aborted };
   const max = deps.maxFindingsPerRepo ?? TRIVY_MAX_FINDINGS_PER_REPO;
   for (const repo of repos) {
-    if (deps.runner.isStopping()) break;
+    if (deps.runner.isStopping() || aborted()) break;
     const scanned = await s.scan(repo.path);
     const result: TrivyMapResult = scanned.ok
       ? mapTrivyReport(scanned.report, repo, max)
       : { ok: false, reason: scanned.reason };
     scans.push({ repo, result });
   }
-  return { database, scans };
+  return { database, scans, aborted };
 }
 
 /** Why findings of undiscovered repositories must stay this pass, or null when they may go. */
@@ -217,6 +221,17 @@ function skippedOf(scans: readonly RepoScan[]): number {
   return n;
 }
 
+/** A pass that wrote nothing because the connector is being removed (the scheduler discards it). */
+function abortedResult(t0: number): SyncResult {
+  return {
+    cursor: null,
+    itemsUpserted: 0,
+    itemsDeleted: 0,
+    hasMore: false,
+    durationMs: Math.round(performance.now() - t0),
+  };
+}
+
 export async function runTrivyPass(ctx: SyncContext, deps: TrivyPassDeps): Promise<SyncResult> {
   const t0 = performance.now();
   const inputs = deps.roots();
@@ -228,6 +243,9 @@ export async function runTrivyPass(ctx: SyncContext, deps: TrivyPassDeps): Promi
   }
   const stopped = deps.runner.isStopping();
   const refusal = orphanRefusal(inputs, discovery, stopped);
+  // `connector remove trivy` aborted this pass and deletes the connector's items: writing now
+  // would bring them back. Asked synchronously before the write, so no removal can interleave.
+  if (outcome.aborted()) return abortedResult(t0);
   const totals = writeAll(ctx, discovery, outcome.scans, refusal, (deps.now ?? Date.now)());
   const failures = failuresOf(outcome.scans);
   report(ctx, outcome, refusal, failures);
