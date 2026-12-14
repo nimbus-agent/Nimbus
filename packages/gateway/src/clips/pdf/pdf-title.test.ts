@@ -63,4 +63,12 @@ describe("pickPdfTitle", () => {
   test("a segment that decodes to whitespace falls back to the hostname", () => {
     expect(pickPdfTitle(undefined, undefined, "https://h/%20")).toBe("h");
   });
+
+  test("control characters decoded from the segment are stripped", () => {
+    expect(pickPdfTitle(undefined, undefined, "https://h/x/a%00b%1Bc%0Bd%7F.pdf")).toBe("abcd.pdf");
+  });
+
+  test("a segment that decodes to only control characters falls back to the hostname", () => {
+    expect(pickPdfTitle(undefined, undefined, "https://h/%00%1B")).toBe("h");
+  });
 });

@@ -2,6 +2,9 @@
 import { clampBody } from "../../index/body-caps.ts";
 
 const TITLE_MAX = 300;
+/** Control characters a stored title must not carry; tab, LF and CR stay */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to strip control characters (tab, LF and CR stay).
+export const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 const DOCUMENT_EXTENSION = /\.(pdf|doc|docx|odt|rtf|txt|ppt|pptx|xls|xlsx|tex|ps|indd)$/i;
 
 /**
@@ -21,7 +24,10 @@ function decodeSegment(segment: string): string {
   }
 }
 
-/** The URL's last non-empty path segment, percent-decoded and cut to 300; else its hostname. */
+/**
+ * The URL's last non-empty path segment, percent-decoded, stripped of control characters and cut
+ * to 300; else its hostname.
+ */
 function titleFromUrl(url: string): string {
   let parsed: URL;
   try {
@@ -33,7 +39,10 @@ function titleFromUrl(url: string): string {
     .split("/")
     .filter((s) => s !== "")
     .at(-1);
-  const decoded = segment === undefined ? "" : clampBody(decodeSegment(segment).trim(), TITLE_MAX);
+  const decoded =
+    segment === undefined
+      ? ""
+      : clampBody(decodeSegment(segment).replace(CONTROL, "").trim(), TITLE_MAX);
   if (decoded !== "") return decoded;
   return parsed.hostname === "" ? clampBody(url, TITLE_MAX) : parsed.hostname;
 }

@@ -3,6 +3,7 @@
 // non-negative safe integers, control characters stripped, text cut to the budget and the title to
 // 300. Anything else is `extract_failed`. Pure.
 import { clampBody } from "../../index/body-caps.ts";
+import { CONTROL } from "./pdf-title.ts";
 
 export type PdfExtractOutcome =
   | {
@@ -17,9 +18,6 @@ export type PdfExtractOutcome =
 
 const TITLE_MAX = 300;
 const FAILED: PdfExtractOutcome = { ok: false, error: "extract_failed" };
-
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the point is to strip control characters (tab, LF and CR stay).
-const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
 
 function count(v: unknown): v is number {
   return typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
