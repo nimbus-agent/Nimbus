@@ -275,9 +275,25 @@ function dirValid(dir: string): boolean {
 }
 
 /**
+ * The `db.old-<runId>` copies, newest valid first: by `NextUpdate`, latest first (the run id is
+ * random, so its name says nothing about age), then by name. An invalid copy sorts last and is never
+ * read past the tree walk.
+ */
+function oldCopiesNewestFirst(cacheRoot: string, names: readonly string[]): string[] {
+  const ranked = names.map((name) => {
+    const dir = join(cacheRoot, name);
+    const next = dirValid(dir) ? readNextUpdate(join(dir, "metadata.json")) : undefined;
+    return { name, next: next ?? Number.NEGATIVE_INFINITY };
+  });
+  ranked.sort((a, b) => b.next - a.next || Number(a.name > b.name) - Number(a.name < b.name));
+  return ranked.map((r) => r.name);
+}
+
+/**
  * Finishes or undoes a swap a crash interrupted: each `db.old-<runId>` is removed when the live
- * `db/` is valid, and restored (after the same walk) when the live one is missing or invalid. An
- * old copy that is itself invalid is removed. Never throws.
+ * `db/` is valid, and the newest valid one (by `NextUpdate`) is restored (after the same walk) when
+ * the live one is missing or invalid; the rest are then removed. An old copy that is itself invalid
+ * is removed. Never throws.
  */
 export function recoverTrivyCache(
   cacheRoot: string,
@@ -291,7 +307,7 @@ export function recoverTrivyCache(
   }
   const rename = deps.rename ?? renameSync;
   const live = join(cacheRoot, DB);
-  for (const name of names.toSorted((a, b) => Number(a > b) - Number(a < b))) {
+  for (const name of oldCopiesNewestFirst(cacheRoot, names)) {
     const old = join(cacheRoot, name);
     if (trivyDatabaseValid(cacheRoot) || !dirValid(old)) {
       removeQuietly(old);

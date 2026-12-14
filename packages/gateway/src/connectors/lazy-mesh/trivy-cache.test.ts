@@ -244,6 +244,25 @@ describe("recovery of a crash mid-swap", () => {
     expect(existsSync(join(cache(), "db"))).toBe(false);
   });
 
+  test("of two valid old copies, the one with the later NextUpdate is restored", () => {
+    // "db.old-aaa" sorts first by name but is the older database.
+    writeDb(join(cache(), "db.old-aaa"), NOW - DAY, "older");
+    writeDb(join(cache(), "db.old-zzz"), NOW + DAY, "newer");
+    recoverTrivyCache(cache());
+    expect(tagOf(join(cache(), "db"))).toBe("newer");
+    expect(existsSync(join(cache(), "db.old-aaa"))).toBe(false);
+    expect(existsSync(join(cache(), "db.old-zzz"))).toBe(false);
+  });
+
+  test("an invalid old copy never outranks a valid one", () => {
+    mkdirSync(join(cache(), "db.old-aaa"), { recursive: true });
+    writeFileSync(join(cache(), "db.old-aaa", "metadata.json"), "{");
+    writeDb(join(cache(), "db.old-zzz"), NOW - DAY, "valid");
+    recoverTrivyCache(cache());
+    expect(tagOf(join(cache(), "db"))).toBe("valid");
+    expect(existsSync(join(cache(), "db.old-aaa"))).toBe(false);
+  });
+
   test("a restore whose rename fails leaves the old copy for the next try", () => {
     writeDb(join(cache(), "db.old-abc"), NOW - DAY, "old");
     recoverTrivyCache(cache(), {
