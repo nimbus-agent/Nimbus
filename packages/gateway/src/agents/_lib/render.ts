@@ -26,6 +26,15 @@ export {
 export { renderOncall } from "./render/oncall.ts";
 export { renderOwnership } from "./render/ownership.ts";
 export { renderPremortem } from "./render/premortem.ts";
+export {
+  renderSecurity,
+  SECURITY_BY_SERVICE_HEADING,
+  SECURITY_COVERAGE_HEADING,
+  SECURITY_FIXABLE_HEADING,
+  SECURITY_TOP_HEADING,
+  SECURITY_UNATTRIBUTED_HEADING,
+  securityReservedBlocks,
+} from "./render/security.ts";
 export { renderStandup } from "./render/standup.ts";
 export { hardenedPlain, hardenedTitleLink } from "./render/text.ts";
 export { renderWhy } from "./render/why.ts";

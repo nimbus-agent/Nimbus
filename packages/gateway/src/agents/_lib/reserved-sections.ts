@@ -20,6 +20,12 @@ import {
   renderGlossaryTermsSection,
   renderNegotiateEvidenceSection,
   renderNegotiateSources,
+  SECURITY_BY_SERVICE_HEADING,
+  SECURITY_COVERAGE_HEADING,
+  SECURITY_FIXABLE_HEADING,
+  SECURITY_TOP_HEADING,
+  SECURITY_UNATTRIBUTED_HEADING,
+  securityReservedBlocks,
 } from "./render.ts";
 
 /** A disclosure-only section held back from the model and re-attached verbatim (I31). */
@@ -70,6 +76,15 @@ export const RESERVED_HEADINGS_BY_KIND: Readonly<Record<SynthInput["kind"], read
     standup: [GAPS_HEADING],
     oncall: [GAPS_HEADING],
     excellence: [GAPS_HEADING],
+    // R2.8: everything but `## Summary` is built from the brief's data and re-attached verbatim.
+    security: [
+      SECURITY_TOP_HEADING,
+      SECURITY_BY_SERVICE_HEADING,
+      SECURITY_FIXABLE_HEADING,
+      SECURITY_UNATTRIBUTED_HEADING,
+      SECURITY_COVERAGE_HEADING,
+      GAPS_HEADING,
+    ],
     briefing: [GAPS_HEADING, BRIEFING_FRESHNESS_HEADING],
     incident: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
     incident_data: [GAPS_HEADING, INCIDENT_FRESHNESS_HEADING],
@@ -178,6 +193,7 @@ function kindReservedBlocks(brief: SynthInput): ReservedBlock[] {
       },
     );
   }
+  if (brief.kind === "security") blocks.push(...securityReservedBlocks(brief));
   if (brief.kind === "glossary" && brief.mode === "list") {
     // Only in list mode. `term` mode renders one entry as prose the model is meant to improve,
     // and `miss` has no entries at all — reserving a heading neither of them emits would leave
