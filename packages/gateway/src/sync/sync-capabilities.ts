@@ -421,7 +421,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
  */
 export function buildLocalOnlySyncCapabilities(
   deps: SyncCapabilityDeps,
-  serviceId: "blame" | "filesystem" | "obsidian" | "openapi",
+  serviceId: "blame" | "filesystem" | "obsidian" | "openapi" | "trivy",
 ): SyncCapabilities {
   const noCredentials = (what: string): never => {
     throw new Error(

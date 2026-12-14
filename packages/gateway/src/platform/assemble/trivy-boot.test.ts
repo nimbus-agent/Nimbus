@@ -1,0 +1,89 @@
+// Phase 12 slice 3 (T1): the real `createSchedulerWithMesh` registers the Trivy syncable only with
+// `[trivy] enabled = true`, a sandbox runner and a non-demo root.
+import { afterEach, describe, expect, it } from "bun:test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  buildSchedulerHarness,
+  type SchedulerHarness,
+} from "../../../test/helpers/scheduler-mesh-harness.ts";
+import { registerTrivySyncable } from "./trivy-boot.ts";
+
+let h: SchedulerHarness | undefined;
+afterEach(async () => {
+  await h?.cleanup();
+  h = undefined;
+});
+
+const ENABLED = "[trivy]\nenabled = true\n";
+
+describe("createSchedulerWithMesh: the Trivy syncable (T1)", () => {
+  it("enabled with a sandbox runner: registered, 24 h, with a scheduler row", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED, withUserMcpCanConfine: true });
+    const s = h.out.syncScheduler.syncableFor("trivy");
+    expect(s?.serviceId).toBe("trivy");
+    expect(s?.defaultIntervalMs).toBe(24 * 60 * 60 * 1000);
+    expect(h.localIndex.persistedConnectorStatuses("trivy")).toHaveLength(1);
+  });
+
+  it("not enabled (the default): nothing registers", async () => {
+    h = await buildSchedulerHarness({ withUserMcpCanConfine: true });
+    expect(h.out.syncScheduler.syncableFor("trivy")).toBeUndefined();
+    expect(h.localIndex.persistedConnectorStatuses("trivy")).toHaveLength(0);
+  });
+
+  it("enabled = false registers nothing", async () => {
+    h = await buildSchedulerHarness({
+      toml: "[trivy]\nenabled = false\n",
+      withUserMcpCanConfine: true,
+    });
+    expect(h.out.syncScheduler.syncableFor("trivy")).toBeUndefined();
+  });
+
+  it("a demo-rooted gateway registers nothing even when enabled (I41)", async () => {
+    h = await buildSchedulerHarness({ demo: true, toml: ENABLED, withUserMcpCanConfine: true });
+    expect(h.out.syncScheduler.syncableFor("trivy")).toBeUndefined();
+  });
+
+  it("no sandbox runner: nothing registers", async () => {
+    h = await buildSchedulerHarness({ toml: ENABLED });
+    expect(h.out.syncScheduler.syncableFor("trivy")).toBeUndefined();
+  });
+
+  it("the registered syncable's readiness uses the gateway cache beside the sandbox dir", async () => {
+    h = await buildSchedulerHarness({
+      toml: '[trivy]\nenabled = true\noffline = true\nbinary = "/definitely/not/here"\n',
+      withUserMcpCanConfine: true,
+    });
+    const s = h.out.syncScheduler.syncableFor("trivy");
+    expect(s?.preflight?.()).toContain("is not an executable file");
+  });
+});
+
+describe("the scheduler pauses an unready Trivy with the reason (T9)", () => {
+  it("a forced run with no binary pauses the service and names why, spawning nothing", async () => {
+    h = await buildSchedulerHarness({
+      toml: `[trivy]\nenabled = true\nbinary = ${JSON.stringify(join(tmpdir(), "no-such-trivy"))}\n`,
+      withUserMcpCanConfine: true,
+    });
+    await h.out.syncScheduler.forceSync("trivy").catch(() => undefined);
+    const row = h.localIndex.persistedConnectorStatuses("trivy")[0];
+    expect(row?.status).toBe("paused");
+    expect(row?.lastError).toContain("Trivy is not installed");
+  });
+});
+
+describe("registerTrivySyncable", () => {
+  it("returns false and registers nothing when disabled", async () => {
+    h = await buildSchedulerHarness({ withUserMcpCanConfine: true });
+    const registered: string[] = [];
+    const ok = registerTrivySyncable({
+      syncScheduler: { register: (c) => registered.push(c.serviceId) },
+      localIndex: { ensureConnectorSchedulerRegistration: (id) => registered.push(`row:${id}`) },
+      paths: h.paths,
+      sandboxRunner: undefined,
+    });
+    expect(ok).toBe(false);
+    expect(registered).toEqual([]);
+  });
+});

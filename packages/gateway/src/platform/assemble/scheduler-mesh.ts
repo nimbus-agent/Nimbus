@@ -63,6 +63,7 @@ import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
+import { registerTrivySyncable } from "./trivy-boot.ts";
 
 /**
  * Decisions (S1 Local Brain). Construction itself is gated on `[decisions].enabled` — unlike
@@ -352,6 +353,13 @@ export async function createSchedulerWithMesh(
       tomlRoots,
       registeredRoots,
     );
+    // Phase 12 slice 3: opt-in (`[trivy] enabled`), never in a demo root.
+    registerTrivySyncable({
+      syncScheduler,
+      localIndex,
+      paths,
+      sandboxRunner: opts.sandboxRunner,
+    });
   }
   // The ONE extension slot source (extension runtime PR 3). Its grant env comes from the SAME
   // builder `extension.approveRun` uses, over the mesh's protected roots computed from the paths

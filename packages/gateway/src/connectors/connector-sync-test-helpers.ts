@@ -17,7 +17,7 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 
-export type LocalOnlySyncServiceId = "blame" | "filesystem" | "obsidian" | "openapi";
+export type LocalOnlySyncServiceId = "blame" | "filesystem" | "obsidian" | "openapi" | "trivy";
 // A Set, so membership is `has` rather than `includes` — which also removes the
 // `as LocalOnlySyncServiceId` the array form needed at the call site to narrow a
 // wider ConnectorServiceId, i.e. a cast that asserted the very thing being tested.
@@ -26,6 +26,7 @@ const LOCAL_ONLY_SYNC_SERVICE_IDS: ReadonlySet<string> = new Set<LocalOnlySyncSe
   "filesystem",
   "obsidian",
   "openapi",
+  "trivy",
 ]);
 
 export const EMPTY_NIMBUS_VAULT: NimbusVault = {

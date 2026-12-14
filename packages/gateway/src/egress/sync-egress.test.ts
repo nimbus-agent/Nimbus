@@ -1,10 +1,12 @@
 // packages/gateway/src/egress/sync-egress.test.ts
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { defaultTrivyConfig } from "../config/trivy-toml.ts";
 import { createBlameIndexSyncable } from "../connectors/blame-index-sync.ts";
 import { createFilesystemV2Syncable } from "../connectors/filesystem-v2-sync.ts";
 import { createObsidianSyncable } from "../connectors/obsidian-sync.ts";
 import { createOpenapiIndexerSyncable } from "../connectors/openapi-indexer-sync.ts";
+import { createTrivySyncable } from "../connectors/trivy/trivy-syncable.ts";
 import { insertUserMcpConnector } from "../connectors/user-mcp-store.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
 import { runIndexedSchemaMigrations } from "../index/migrations/runner.ts";
@@ -114,11 +116,11 @@ describe("recordSyncEgress", () => {
 });
 
 describe("LOCAL_ONLY_SYNC_SERVICES", () => {
-  test("is exactly the four local-only indexers — no more, no fewer", () => {
+  test("is exactly the five local-only syncables (four indexers + trivy) — no more, no fewer", () => {
     // Pinned so a rename or a fifth local-only indexer is a deliberate edit here, not a silent
     // resumption of the over-count this set exists to prevent (see the doc comment).
     expect(new Set(LOCAL_ONLY_SYNC_SERVICES)).toEqual(
-      new Set(["filesystem", "blame", "openapi", "obsidian"]),
+      new Set(["filesystem", "blame", "openapi", "obsidian", "trivy"]),
     );
   });
 
@@ -139,6 +141,12 @@ describe("LOCAL_ONLY_SYNC_SERVICES", () => {
     expect(LOCAL_ONLY_SYNC_SERVICES.has(createObsidianSyncable({ roots: [] }).serviceId)).toBe(
       true,
     );
+    const trivy = createTrivySyncable({
+      config: defaultTrivyConfig,
+      cacheDir: "unused",
+      sandbox: { canConfine: () => null },
+    });
+    expect(LOCAL_ONLY_SYNC_SERVICES.has(trivy.serviceId)).toBe(true);
   });
 
   test("recordSyncEgress is a no-op for every local-only destination — no row, not even a blocked one", () => {
