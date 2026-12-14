@@ -2883,6 +2883,14 @@ changes that) and `nimbus connector sync trivy` runs it now. `nimbus connector s
 cannot run: Trivy is disabled, the binary is not found, the sandbox cannot confine the scan, the sandbox
 cannot confine the download while `offline = false`, or (offline) the database is missing.
 
+**After fixing what status names.** A run that finds one of those reasons pauses the connector with it.
+Once you have fixed it (installed Trivy, placed a database), run `nimbus connector resume trivy`, and the
+next run checks again (it pauses again, with the new reason, if something is still missing). A gateway
+restart also lifts such a pause; a pause you made with `nimbus connector pause trivy` stays until you
+resume it. **Changing `enabled` needs a gateway restart:** the connector is registered at start, so
+`enabled = true` takes effect at the next start, and `enabled = false` while the gateway runs only pauses
+it ("Trivy is disabled") until then.
+
 **What is scanned.** The roots are your `[[filesystem.roots]]` plus the registered roots, read again at
 every pass. A root that holds `.git` is one repository and nothing below it is walked; otherwise the
 walk goes three levels down, never follows a symlink or junction, skips `node_modules`, `.git`,
@@ -2902,8 +2910,11 @@ due (missing, unreadable, or past its `NextUpdate`), from `mirror.gcr.io`, and w
 once more from `ghcr.io/aquasecurity/trivy-db:2`. Each attempt writes one egress row before it starts
 (`sync`, destination `trivy`, method `trivy.db.download`), so a retry is two rows; a database that is not
 due writes none, and the scan never touches the network. A download needs about 4 GB free on the cache's
-disk, and is refused with the reason (no row) when there is less. A failed download keeps the old
-database and the pass scans with it, logging that it is stale.
+disk (measured where the cache really is, through a link), and is refused with the reason (no row) when
+there is less. The download is written beside the cache (in `trivy-runs`) and then moved into it, so the
+two must be on one volume: a `trivy-cache` linked to another disk is refused before the download, with the
+reason and no row. A failed download keeps the old database and the pass scans with it, logging that it
+is stale.
 
 **Offline.** Set `offline = true` and place a database: run Trivy once on a connected machine
 (`trivy fs --download-db-only --cache-dir <dir>`) and copy `<dir>/db` to the cache's `db/`, or run the
@@ -2914,7 +2925,15 @@ database that contains a link or a hard-linked file is refused.
 **Sandbox, per OS.** Both children run with no write access but their own empty working directory. The
 scan has no network on every OS. The download's network is limited to the four registry hosts by host
 on Linux with the sandbox helper; macOS limits it by port only; Windows grants all or nothing. Where the
-sandbox cannot confine the download, set `offline = true` and place a database.
+sandbox cannot confine the download, set `offline = true` and place a database. The scan and the download
+read the Trivy binary through a grant on Linux and macOS; on Windows the binary gets no grant (as for the
+`iac` connector's CLIs: a grant under `C:\Program Files` fails in the sandbox helper, and the program
+starts without one). On Windows each scan grants read on the repository's whole tree (dependency folders
+such as `node_modules` included) and releases it when the scan ends, which can be slow on a large tree;
+a crash in between leaves that one run's grant behind (see [`sandbox.md`](./sandbox.md)).
+
+**Tested so far.** The connector has been run against a real Trivy (0.77.0) on Linux only. On Windows
+and macOS it is covered by tests with a stand-in for Trivy; the real binary has not yet been run there.
 
 **When findings are removed.** A repository's findings are replaced by its next clean report, so a fixed
 vulnerability disappears. A scan that fails, times out, writes a report over 64 MiB, a report that does
@@ -2923,7 +2942,14 @@ Findings of a repository that is no longer found are removed only when the pass 
 and registered roots were read without error, at least one root resolved, no cap cut the list, every
 configured and registered root exists (an unmounted disk keeps its findings), and no directory failed
 to list; a root that exists but yields no repository (an empty mount point) keeps the findings under
-it. `nimbus connector remove trivy` removes every Trivy item and finding.
+it.
+
+**Removing.** `nimbus connector remove trivy` first stops a pass that is running (its Trivy child is
+killed and the pass writes nothing), then removes every Trivy item and finding. It keeps the database
+cache (about 2 GB, in `trivy-cache`, above); delete that folder yourself if you do not want it. The
+connector is unregistered until the gateway restarts; at the next start it registers again while
+`enabled = true`, so set `enabled = false` to keep it off. Until then `nimbus connector status trivy` and
+`nimbus connector remove trivy` answer `Unknown connector: trivy`, because nothing is registered.
 
 **Stated bounds.** Built `.jar` files are not scanned; `pom.xml` and lockfiles are. OS
 packages have no package ecosystem, so they never merge with another scanner's report. Secrets,
