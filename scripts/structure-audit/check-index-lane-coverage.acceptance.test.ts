@@ -127,7 +127,13 @@ describe("lane census over the real tree", () => {
     const doraUnmatched = census.unmatchedItemReads.filter(
       (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),
     );
-    expect(doraUnmatched).toHaveLength(0);
+    // GitGuardian (Phase 12 slice 4) also writes type `incident`, so dora's PagerDuty-filtered reads are
+    // "partial" now: the census scopes by type and does not read `i.service = 'pagerduty'`. They are
+    // exempted in lane-census/exemptions-incident.ts; what must hold is that PagerDuty still emits the key.
+    for (const r of doraUnmatched) {
+      expect(r.matchState).toBe("partial");
+      expect(r.partialCoverage).toContain("pagerduty");
+    }
 
     const doraReads = census.reads.filter(
       (r) => r.value === "opened_at_ms" && r.file.endsWith("metrics/dora.ts"),

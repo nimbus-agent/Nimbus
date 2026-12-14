@@ -298,12 +298,43 @@ const projectTrivy: Projector = (meta) => {
   return { ...code, dedupeKey: codeDedupeKey(code) };
 };
 
+function positiveInt(v: unknown): number | null {
+  return typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v : null;
+}
+
+/**
+ * A secret incident. GitGuardian's own validity check is the exploit signal: a secret that is still
+ * valid and not revoked. Nothing is fetched for it. The key carries the incident id only, so a secret
+ * never merges across sources (spec 5.1); no id means no key, never `gitguardian:null`.
+ */
+const projectGitguardian: Projector = (meta) => {
+  const id = positiveInt(raw(meta, "incident_id"));
+  return {
+    ...BASE,
+    source: "gitguardian",
+    kind: "secret",
+    ...severityOf("gitguardian", meta),
+    status: normalizeStatus("gitguardian", { status: raw(meta, "status") }),
+    rawStatus: str(meta, "status"),
+    repoUrn: repoUrnFromUrl(raw(meta, "source_url")),
+    projectRef: ref("gitguardian", str(meta, "source_full_name")),
+    filePath: str(meta, "file_path"),
+    rule: str(meta, "detector"),
+    exploitSignal:
+      raw(meta, "validity") === "valid" && raw(meta, "secret_revoked") !== true
+        ? "valid secret"
+        : null,
+    dedupeKey: id === null ? null : `gitguardian:${id}`,
+  };
+};
+
 const PROJECTORS: Readonly<Record<string, Projector>> = {
   "snyk:vulnerability": projectSnyk,
   "semgrep:finding": projectSemgrep,
   "sonarqube:code_issue": projectSonar,
   "wiz:issue": projectWiz,
   "trivy:finding": projectTrivy,
+  "gitguardian:incident": projectGitguardian,
 };
 
 export const PROJECTED_ITEM_TYPES: readonly { service: string; type: string }[] = Object.keys(

@@ -201,6 +201,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   sonarqube: m("SonarQube", "security", "A code quality and security analysis tool"),
   semgrep: m("Semgrep", "security", "A static analysis tool that finds bugs and security issues"),
   wiz: m("Wiz", "security", "A cloud security platform that finds risks across cloud accounts"),
+  gitguardian: m("GitGuardian", "security", "A service that finds secrets leaked in source code"),
   launchdarkly: m("LaunchDarkly", "feature-flags", "A feature flag and rollout management service"),
   flagsmith: m(
     "Flagsmith",

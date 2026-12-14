@@ -300,7 +300,7 @@ describe("projectSecurityFinding", () => {
       expect(p.packageVersion).toBeNull();
       expect(p.projectRef).toBeNull();
     }
-    // snyk, semgrep and wiz project; sonarqube needs type VULNERABILITY.
-    expect(projected).toBe(3);
+    // snyk, semgrep, wiz and gitguardian project; sonarqube needs type VULNERABILITY and trivy a kind.
+    expect(projected).toBe(4);
   });
 });

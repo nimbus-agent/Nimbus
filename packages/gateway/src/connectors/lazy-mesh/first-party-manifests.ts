@@ -5,6 +5,7 @@ import pino from "pino";
 import type { ExtensionManifest } from "../../extensions/manifest.ts";
 import { FINOPS_FIRST_PARTY_MANIFESTS } from "./finops-manifests.ts";
 import { FLAG_FIRST_PARTY_MANIFESTS } from "./flag-manifests.ts";
+import { SECURITY_FIRST_PARTY_MANIFESTS } from "./security-manifests.ts";
 
 // To stderr: a stdout line in a process with an MCP stdio channel corrupts it. See sandbox/linux.ts.
 const log = pino(
@@ -270,16 +271,7 @@ export const FIRST_PARTY_MANIFESTS: Record<string, ExtensionManifest> = {
     filesystem: { read: [], write: [] },
   }),
 
-  semgrep: baseManifest("com.nimbus.semgrep", {
-    network: ["semgrep.dev"],
-    filesystem: { read: [], write: [] },
-  }),
-
-  wiz: baseManifest("com.nimbus.wiz", {
-    network: ["api.app.wiz.io", "auth.app.wiz.io"],
-    filesystem: { read: [], write: [] },
-  }),
-
+  ...SECURITY_FIRST_PARTY_MANIFESTS,
   ...FLAG_FIRST_PARTY_MANIFESTS,
 
   argocd: baseManifest("com.nimbus.argocd", {
