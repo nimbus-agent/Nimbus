@@ -51,6 +51,26 @@ describe("[trivy] config (Phase 12 slice 3, T1)", () => {
     expect(empty.notes).toHaveLength(1);
   });
 
+  test("binary accepts a single-quoted literal string (no escapes) and a double-quoted one", () => {
+    const bin = join(process.cwd(), "trivy-bin");
+    const literal = parse(`[trivy]\nbinary = '${bin}' # literal\n`);
+    expect(literal.cfg.binary).toBe(bin);
+    expect(literal.notes).toEqual([]);
+    const basic = parse(`[trivy]\nbinary = "${bin.replaceAll("\\", "/")}"\n`);
+    expect(basic.cfg.binary).toBe(bin.replaceAll("\\", "/"));
+    expect(basic.notes).toEqual([]);
+  });
+
+  test("a malformed or relative quoted binary falls back to PATH lookup with a reason", () => {
+    const bin = join(process.cwd(), "trivy-bin");
+    for (const bad of [`'${bin}`, `${bin}'`, `'${bin}"`, "''", "'bin/trivy'", `'a'b'`]) {
+      const { cfg, notes } = parse(`[trivy]\nbinary = ${bad}\n`);
+      expect(cfg.binary).toBeUndefined();
+      expect(notes).toHaveLength(1);
+      expect(notes[0]).toContain("[trivy].binary");
+    }
+  });
+
   test("timeout_seconds is 30..3600; anything else falls back to 600", () => {
     expect(parse("[trivy]\ntimeout_seconds = 30\n").cfg.timeoutSeconds).toBe(30);
     expect(parse("[trivy]\ntimeout_seconds = 3600\n").cfg.timeoutSeconds).toBe(3600);

@@ -43,6 +43,20 @@ export function defaultTrivyConfig(): NimbusTrivyToml {
 
 type Draft = { -readonly [K in keyof NimbusTrivyToml]: NimbusTrivyToml[K] };
 
+/**
+ * `binary`'s path: a TOML literal string (`'/opt/trivy'`, no escapes, so no `'` inside) or a basic
+ * string through `parseString`. A stray quote left at either end is malformed: `undefined`.
+ */
+function parseBinaryPath(raw: string): string | undefined {
+  const t = raw.trim();
+  if (t.length >= 2 && t.startsWith("'") && t.endsWith("'")) {
+    const inner = t.slice(1, -1);
+    return inner.includes("'") ? undefined : inner;
+  }
+  const p = parseString(t);
+  return /^['"]|['"]$/.test(p) ? undefined : p;
+}
+
 function applyKey(
   draft: Draft,
   key: string,
@@ -56,8 +70,8 @@ function applyKey(
     if (b === undefined) bad("true or false", "false");
     else draft[key] = b;
   } else if (key === "binary") {
-    const p = parseString(valRaw);
-    if (p !== "" && isAbsolute(p)) draft.binary = p;
+    const p = parseBinaryPath(valRaw);
+    if (p !== undefined && p !== "" && isAbsolute(p)) draft.binary = p;
     else bad("an absolute path", "trivy on PATH");
   } else if (key === "timeout_seconds") {
     const n = parseIntDec(valRaw);
