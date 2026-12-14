@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-
+import { upsertIndexedItem } from "../../../index/item-store.ts";
 import { buildSecurityFixture, SECURITY_LINE } from "../__fixtures__/extra-kind-fixtures.ts";
 import {
   cp,
   deps,
   freshDb,
-  semgrep,
+  NOW,
   snyk,
   UNESCAPED_LINK,
   view,
@@ -98,17 +98,42 @@ describe("renderSecurity review fixes", () => {
 
   test("the unattributed count is labelled index-wide on a service target", () => {
     const db = freshDb();
+    upsertIndexedItem(db, {
+      service: "snyk",
+      type: "vulnerability",
+      externalId: "norepo",
+      title: "no repo",
+      modifiedAt: NOW,
+      syncedAt: NOW,
+      metadata: {
+        severity: "High",
+        advisory_ids: ["CVE-1"],
+        ecosystem: "npm",
+        affected_package: "x",
+      },
+    });
     snyk(db, { id: "1" });
-    semgrep(db, "s1", "none");
     const views = [view("pay", ["github:acme/pay"])];
     const b = { ...buildSecurityBrief(db, { service: "pay" }, deps(views)), latencyMs: 0 };
     db.close();
-    const md = renderSecurity(b);
+    expect(b.unattributed.count).toBeGreaterThan(0);
     const wording = "not attributed to any repo, index-wide (may include this target's)";
-    if (b.unattributed.count === 0) {
-      expect(md).toContain("none are unattributed (index-wide).");
-    } else {
-      expect(md.split(wording).length - 1).toBe(2);
+    expect(renderSecurity(b).split(wording)).toHaveLength(3);
+  });
+
+  test("with nothing unattributed the wording says so, index-wide", () => {
+    const md = renderSecurity(buildSecurityFixture());
+    expect(md).toContain("none are unattributed (index-wide).");
+    expect(md).toContain("No open findings are unattributed (index-wide).");
+  });
+
+  test("a repo scope and the whole index mark no claimant as outside the scope", () => {
+    const views = [view("pay", ["github:acme/pay"]), view("other", ["github:acme/pay"])];
+    for (const input of [{ repo: "acme/pay" }, {}]) {
+      const { b, md } = renderScope(input, views);
+      expect(b.byService.map((r) => r.serviceId)).toEqual(["other", "pay"]);
+      expect(b.byService.every((r) => r.inScope)).toBe(true);
+      expect(md).not.toContain("(shared repo)");
     }
   });
 
