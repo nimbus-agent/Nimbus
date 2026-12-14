@@ -337,6 +337,7 @@ An approved extension runs as a lazy, sandboxed MCP stdio server (`mesh:ext:<ser
 | `agents.negotiate` | request | S1 — cited contribution brief for one person over a window; externally excluded, since `--person` makes it a dossier-builder |
 | `agents.changelog` | request | v0.1.1 — Markdown changelog assembled from the local index over a window |
 | `agents.standup` | request | v0.1.1 — the owner's own activity over a window (default `24h`); owner-scoped, so externally excluded |
+| `agents.security` | request | Phase 12 — ranked open scanner findings of a service, repo, team or the index; local socket only (externally excluded, refused over LAN); emits `security.briefReady` |
 | `agents.oncall` | request | v0.1.1 — one incident and the change around it; an external caller must name `--incident` or `--service` |
 
 **The read agent is not the whole surface.** `glossary` and `decisions` each own a *second*, write-class namespace that drives their extraction pass — see below. Do not add a pass-driving method to `agents.*`; that namespace is renderer-exposed and read-only by construction.

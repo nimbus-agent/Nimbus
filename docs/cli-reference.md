@@ -2743,6 +2743,38 @@ never clamped. An org policy can switch the capability off with
 
 ## Security
 
+### `nimbus security <target>`
+
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube, Wiz and, from later slices, Trivy and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+
+```bash
+nimbus security                        # the whole index
+nimbus security pay                    # a service id, else a repository
+nimbus security acme/pay --severity high --limit 10
+nimbus security --repo scan            # a repository named like a subcommand
+nimbus security --team @acme/payments --json
+```
+
+**Target.** A bare `<target>` is a declared or catalog service id first (exact, then a unique case-insensitive match), else a repository: `<forge>:<owner>/<repo>` (`github`, `gitlab` or `bitbucket`) or `owner/name`, which means `github:owner/name`. `--service`, `--repo` and `--team` force one form; give at most one of the target and those three. An unknown service or an unparseable repository is refused before the brief starts, and a name that is a connector (`snyk`) says so.
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--service <id>` | A declared service id. Unlike `nimbus security scan --service`, which filters the scan by **connector** id. |
+| `--repo <repo>` | A repository. The way to reach one named `scan`, `help` or `triage`. |
+| `--team <owner>` | The repositories of the services an owner owns. |
+| `--severity <level>` | The lowest severity listed: `critical`, `high`, `medium`, `low` or `info` (default). |
+| `--limit <n>` | Findings per section, 1 to 100 (default 20). |
+| `--include-suppressed` | Also rank suppressed findings. |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` as the first word are subcommands. `nimbus security triage` prints "arrives in a later release" and exits 2.
+
+**Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version and the owners of every service claiming the repository), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
+
+**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class.
+
 ### `nimbus security scan`
 
 Local credential-hygiene scan over already-indexed content.
