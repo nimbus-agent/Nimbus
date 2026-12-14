@@ -135,6 +135,7 @@ describe("buildSecurityBrief", () => {
       { source: "semgrep", connected: false, lastSyncMs: null },
       { source: "sonarqube", connected: false, lastSyncMs: null },
       { source: "wiz", connected: false, lastSyncMs: null },
+      { source: "trivy", connected: false, lastSyncMs: null },
     ]);
     expect(b.coverage.reposWithoutFindings).toEqual(["github:acme/quiet"]);
     const all = buildSecurityBrief(db, {}, deps(views));
@@ -183,7 +184,7 @@ describe("buildSecurityBrief", () => {
       ),
     ).toBe(true);
     expect(details.some((d) => d.startsWith("2 Snyk findings were indexed before"))).toBe(true);
-    for (const s of ["snyk", "semgrep", "sonarqube", "wiz"]) {
+    for (const s of ["snyk", "semgrep", "sonarqube", "wiz", "trivy"]) {
       expect(details.some((d) => d.includes(`\`${s}\` is not connected`))).toBe(true);
     }
     db.close();

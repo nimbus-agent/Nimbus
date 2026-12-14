@@ -132,6 +132,7 @@ export {
   checkToolgenVaultKeyConfinement,
 } from "./invariants/sqlite-listeners-egress-graph.ts";
 export { checkPackLayerWriters, checkStandingApprovals } from "./invariants/standing-and-packs.ts";
+export { checkTrivyAppenderConfinement } from "./invariants/trivy-egress.ts";
 export {
   checkCaptureTableConfinement,
   checkDoorApprovalConfinement,

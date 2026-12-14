@@ -125,8 +125,9 @@ describe("bootPolicyGateWithConnectorAllowlist (I22)", () => {
     expect(boot.isConnectorAllowed("slack")).toBe(false);
     expect(boot.policyGate.enforced().retentionDays).toBe(365);
 
+    // Every catalog connector but github, plus the gateway's own Trivy connector (I22).
     expect(auditCount("policy.connector.blocked")).toBe(
-      CONNECTOR_SERVICE_IDS.filter((id) => id !== "github").length,
+      CONNECTOR_SERVICE_IDS.filter((id) => id !== "github").length + 1,
     );
     const rows = db
       .query("SELECT action_json FROM audit_log WHERE action_type = 'policy.connector.blocked'")
@@ -134,6 +135,38 @@ describe("bootPolicyGateWithConnectorAllowlist (I22)", () => {
     const blocked = rows.map((r) => (JSON.parse(r.action_json) as { connector: string }).connector);
     expect(blocked).toContain("slack");
     expect(blocked).not.toContain("github");
+  });
+
+  test("Trivy is audited like a catalog connector: one row when the allowlist omits it, none otherwise", () => {
+    const trivyRows = (): string[] =>
+      (
+        db
+          .query("SELECT action_json FROM audit_log WHERE action_type = 'policy.connector.blocked'")
+          .all() as Array<{ action_json: string }>
+      )
+        .map((r) => (JSON.parse(r.action_json) as { connector: string }).connector)
+        .filter((c) => c === "trivy");
+    // No policy: nothing is audited.
+    bootPolicyGateWithConnectorAllowlist(db, root, loadNimbusAuditFromConfigDir(root));
+    expect(trivyRows()).toEqual([]);
+    // A policy that names trivy: still none for it.
+    storeAnchorPolicy(ALLOW_GITHUB_ONLY.replace('["github"]', '["github", "trivy"]'));
+    const allowed = bootPolicyGateWithConnectorAllowlist(
+      db,
+      root,
+      loadNimbusAuditFromConfigDir(root),
+    );
+    expect(allowed.isConnectorAllowed("trivy")).toBe(true);
+    expect(trivyRows()).toEqual([]);
+    // A policy that omits it: exactly one row naming trivy.
+    storeAnchorPolicy(ALLOW_GITHUB_ONLY);
+    const blocked = bootPolicyGateWithConnectorAllowlist(
+      db,
+      root,
+      loadNimbusAuditFromConfigDir(root),
+    );
+    expect(blocked.isConnectorAllowed("trivy")).toBe(false);
+    expect(trivyRows()).toEqual(["trivy"]);
   });
 
   test("the predicate reads the live policy, not the boot-time allowlist", () => {

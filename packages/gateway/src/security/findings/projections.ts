@@ -10,6 +10,7 @@ import {
   normalizePackage,
   normalizeSeverity,
   normalizeStatus,
+  parseForgeRepoUrn,
   repoUrnFromUrl,
 } from "./normalize.ts";
 
@@ -204,11 +205,105 @@ const projectWiz: Projector = (meta) => {
   };
 };
 
+/**
+ * Trivy's `Result.Type` for a language package, mapped to the ecosystem `normalizePackage` expects, so
+ * a Trivy and a Snyk report of one package get one key. Anything else (OS packages such as `alpine` or
+ * `debian`, config types) has no package ecosystem.
+ */
+const TRIVY_ECOSYSTEMS: Readonly<Record<string, string>> = {
+  npm: "npm",
+  yarn: "npm",
+  pnpm: "npm",
+  bun: "npm",
+  pip: "pypi",
+  pipenv: "pypi",
+  poetry: "pypi",
+  uv: "pypi",
+  gomod: "go",
+  gobinary: "go",
+  cargo: "cargo",
+  rustbinary: "cargo",
+  bundler: "gem",
+  gemspec: "gem",
+  composer: "composer",
+  jar: "maven",
+  pom: "maven",
+  gradle: "maven",
+  sbt: "maven",
+  nuget: "nuget",
+  "dotnet-core": "nuget",
+  conan: "conan",
+  cocoapods: "cocoapods",
+  swift: "swift",
+  pub: "pub",
+  hex: "hex",
+};
+
+function trivyEcosystem(resultType: string | null): string | null {
+  return resultType !== null && Object.hasOwn(TRIVY_ECOSYSTEMS, resultType)
+    ? (TRIVY_ECOSYSTEMS[resultType] ?? null)
+    : null;
+}
+
+// `vulnerability_id` plus `vendor_ids` (Trivy's GHSA, DLA and the like), read here rather than through
+// `advisoryIdsOf`, whose keys are Snyk's.
+function trivyAdvisoryIds(meta: Meta): readonly string[] {
+  const vendor = raw(meta, "vendor_ids");
+  const ids = [str(meta, "vulnerability_id"), ...(Array.isArray(vendor) ? vendor : [])].filter(
+    (x): x is string => typeof x === "string" && x.trim() !== "",
+  );
+  return [...new Set(ids.map(normalizeAdvisoryId))].sort(compareCodeUnits);
+}
+
+function trivyRepoUrn(meta: Meta): string | null {
+  const urn = str(meta, "repo_urn");
+  return urn === null ? null : parseForgeRepoUrn(urn);
+}
+
+/**
+ * Trivy's own `status` (`fixed`, `affected`, `will_not_fix`) describes the advisory, not this finding: a
+ * finding is in the index only while the last scan reported it, so it is always open, and the raw status
+ * is not carried (a `fixed` there means "a fix exists", which would read as resolved).
+ */
+const projectTrivy: Projector = (meta) => {
+  const kind = raw(meta, "kind");
+  const base = {
+    ...BASE,
+    source: "trivy" as const,
+    ...severityOf("trivy", meta),
+    status: normalizeStatus("trivy", {}),
+    repoUrn: trivyRepoUrn(meta),
+    projectRef: ref("trivy", str(meta, "repo_path")),
+  };
+  if (kind === "vuln") {
+    const ecosystem = trivyEcosystem(str(meta, "result_type"));
+    return {
+      ...base,
+      kind: "vuln",
+      // `normalizePackage(null, name)` answers `unknown:<name>`; no ecosystem must mean no key.
+      packageKey: ecosystem === null ? null : normalizePackage(ecosystem, str(meta, "pkg_name")),
+      packageVersion: str(meta, "installed_version"),
+      fixedVersion: str(meta, "fixed_version"),
+      advisoryIds: trivyAdvisoryIds(meta),
+    };
+  }
+  if (kind !== "misconfig") return null;
+  const code = {
+    ...base,
+    kind: "misconfig" as const,
+    rule: str(meta, "misconfig_id"),
+    filePath: str(meta, "target"),
+    line: intOrNull(raw(meta, "start_line")),
+  };
+  return { ...code, dedupeKey: codeDedupeKey(code) };
+};
+
 const PROJECTORS: Readonly<Record<string, Projector>> = {
   "snyk:vulnerability": projectSnyk,
   "semgrep:finding": projectSemgrep,
   "sonarqube:code_issue": projectSonar,
   "wiz:issue": projectWiz,
+  "trivy:finding": projectTrivy,
 };
 
 export const PROJECTED_ITEM_TYPES: readonly { service: string; type: string }[] = Object.keys(

@@ -2,7 +2,15 @@ import type { Database } from "bun:sqlite";
 
 import { webOriginUrlLikePattern } from "./like-pattern.ts";
 
-// Moved out of `item-store.ts` (V113, size cap), unchanged.
+// Moved out of `item-store.ts` (V113, size cap).
+
+/**
+ * The value at the bound JSON path, or NULL when the row's `metadata` is not JSON. `json_extract`
+ * raises on malformed JSON, and a WHERE `json_valid(...) AND json_extract(...)` does not fix that:
+ * SQLite does not promise to evaluate the terms in order. A CASE does: its THEN arm runs only when
+ * the WHEN holds. One damaged row therefore drops out instead of failing every caller's query.
+ */
+const VALID_EXTRACT = "CASE WHEN json_valid(metadata) THEN json_extract(metadata, ?) END";
 
 /**
  * Distinct non-empty values of one `metadata` key across a service's indexed items.
@@ -28,14 +36,15 @@ export function listDistinctMetadataValues(
   }
   const path = `$.${metadataKey}`;
   const rows = db
-    .query<{ v: string | null }, [string, string, string, string]>(
-      `SELECT DISTINCT json_extract(metadata, ?) AS v
-       FROM item
-       WHERE service = ?
-         AND json_extract(metadata, ?) IS NOT NULL
-         AND length(trim(json_extract(metadata, ?))) > 0`,
+    .query<{ v: string | null }, [string, string]>(
+      `SELECT DISTINCT v FROM (
+         SELECT ${VALID_EXTRACT} AS v
+         FROM item
+         WHERE service = ?
+       )
+       WHERE v IS NOT NULL AND length(trim(v)) > 0`,
     )
-    .all(path, service, path, path);
+    .all(path, service);
   const out: string[] = [];
   for (const r of rows) {
     const v = r.v?.trim() ?? "";
@@ -62,15 +71,16 @@ export function listDistinctMetadataValuesForOrigin(
   }
   const path = `$.${metadataKey}`;
   const rows = db
-    .query<{ v: string | null }, [string, string, string, string, string]>(
-      String.raw`SELECT DISTINCT json_extract(metadata, ?) AS v
-       FROM item
-       WHERE service = ?
-         AND url LIKE ? ESCAPE '\'
-         AND json_extract(metadata, ?) IS NOT NULL
-         AND length(trim(json_extract(metadata, ?))) > 0`,
+    .query<{ v: string | null }, [string, string, string]>(
+      String.raw`SELECT DISTINCT v FROM (
+         SELECT ${VALID_EXTRACT} AS v
+         FROM item
+         WHERE service = ?
+           AND url LIKE ? ESCAPE '\'
+       )
+       WHERE v IS NOT NULL AND length(trim(v)) > 0`,
     )
-    .all(path, service, webOriginUrlLikePattern(webOrigin), path, path);
+    .all(path, service, webOriginUrlLikePattern(webOrigin));
   const out: string[] = [];
   for (const r of rows) {
     const v = r.v?.trim() ?? "";

@@ -79,6 +79,7 @@ import { loadNimbusSessionFromConfigDir } from "./session-toml.ts";
 import { loadNimbusStandingFromConfigDir } from "./standing-toml.ts";
 import { loadNimbusTelemetryFromConfigDir } from "./telemetry-toml.ts";
 import { parseString } from "./toml-primitives.ts";
+import { loadNimbusTrivyFromConfigDir } from "./trivy-toml.ts";
 import { loadNimbusWatcherChatopsFromConfigDir } from "./watcher-chatops-toml.ts";
 
 /** Each section id (as `sectionFallback` keys it) mapped to its loader; every id a fallback sink uses is here. */
@@ -137,6 +138,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   telemetry: loadNimbusTelemetryFromConfigDir,
   tool_generation: loadNimbusToolGenerationFromConfigDir,
   tribal: loadNimbusTribalFromConfigDir,
+  trivy: loadNimbusTrivyFromConfigDir,
   updater: loadNimbusUpdaterFromConfigDir,
   user: loadNimbusUserFromConfigDir,
   voice: loadNimbusVoiceFromConfigDir,
@@ -162,16 +164,12 @@ export function probeSection(reader: LayeredConfig, sectionId: string): string |
   return reader.sectionFallback(sectionId);
 }
 
-/**
- * Sections read by another section's loader, mapped to the id that loader records under:
- * `[glossary.synonyms]` is parsed by the manual glossary loader, which records `glossary.terms`.
- */
+/** Sections another section's loader reads, mapped to the id it records under (`[glossary.synonyms]`). */
 export const SECTION_ALIASES: Readonly<Record<string, string>> = {
   "glossary.synonyms": "glossary.terms",
 };
 
-/** The `SECTION_LOADERS` id owning `path`: the longest loader id or alias equal to, or a dotted
- * prefix of, it (an alias resolves to its target). */
+/** The `SECTION_LOADERS` id owning `path`: the longest id or alias equal to or a dotted prefix of it. */
 export function sectionIdForPath(path: string): string | undefined {
   const wanted = unquote(path);
   let best: string | undefined;

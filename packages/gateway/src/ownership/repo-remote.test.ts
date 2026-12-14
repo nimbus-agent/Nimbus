@@ -1,8 +1,12 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 import {
   parseRemoteUrl,
   type RemoteSpawn,
+  remoteUrlOf,
   resolveRepoRemote,
   selectRemoteName,
 } from "./repo-remote.ts";
@@ -207,6 +211,117 @@ describe("resolveRepoRemote", () => {
 
   test("spawn throws (git absent from PATH): null, no exception escapes", async () => {
     await expect(resolveRepoRemote("/r", throwingSpawn)).resolves.toBeNull();
+  });
+});
+
+describe("remoteUrlOf", () => {
+  test("origin present: origin's URL, trimmed, as given (a credential in it is the caller's to drop)", async () => {
+    const { spawn, calls } = recordingSpawn([
+      { out: "upstream\norigin\n", code: 0 },
+      { out: "https://user:PLANT-TOKEN@github.com/acme/pay.git\n", code: 0 },
+    ]);
+    expect(await remoteUrlOf("/r", spawn)).toBe("https://user:PLANT-TOKEN@github.com/acme/pay.git");
+    expect(calls[1]).toEqual(["git", "-C", "/r", "remote", "get-url", "origin"]);
+  });
+
+  test("the sole remote when there is no origin", async () => {
+    const { spawn, calls } = recordingSpawn([
+      { out: "upstream\n", code: 0 },
+      { out: "git@gitlab.com:g/sub/p.git\n", code: 0 },
+    ]);
+    expect(await remoteUrlOf("/r", spawn)).toBe("git@gitlab.com:g/sub/p.git");
+    expect(calls[1]).toEqual(["git", "-C", "/r", "remote", "get-url", "upstream"]);
+  });
+
+  test("two remotes without origin, no remote, a failing get-url, an empty URL or a throwing spawn: null", async () => {
+    const two = recordingSpawn([{ out: "a\nb\n", code: 0 }]);
+    expect(await remoteUrlOf("/r", two.spawn)).toBeNull();
+    expect(two.calls).toHaveLength(1);
+    expect(await remoteUrlOf("/r", recordingSpawn([{ out: "", code: 0 }]).spawn)).toBeNull();
+    expect(
+      await remoteUrlOf(
+        "/r",
+        recordingSpawn([
+          { out: "origin\n", code: 0 },
+          { out: "", code: 2 },
+        ]).spawn,
+      ),
+    ).toBeNull();
+    expect(
+      await remoteUrlOf(
+        "/r",
+        recordingSpawn([
+          { out: "origin\n", code: 0 },
+          { out: "  \n", code: 0 },
+        ]).spawn,
+      ),
+    ).toBeNull();
+    expect(await remoteUrlOf("/r", throwingSpawn)).toBeNull();
+  });
+});
+
+describe("remoteUrlOf never answers for an enclosing checkout", () => {
+  const envOf = async (fn: (spawn: RemoteSpawn) => Promise<unknown>) => {
+    const envs: Record<string, string>[] = [];
+    const spawn = ((_cmd: string[], opts: { env: Record<string, string> }) => {
+      envs.push(opts.env);
+      return { exited: Promise.resolve(0), stdout: new Response("origin\n").body };
+    }) as unknown as RemoteSpawn;
+    await fn(spawn);
+    return envs;
+  };
+
+  test("remoteUrlOf sets GIT_CEILING_DIRECTORIES to the root's parent on every git call", async () => {
+    const root = join(tmpdir(), "outer", "inner");
+    const envs = await envOf((s) => remoteUrlOf(root, s));
+    expect(envs).toHaveLength(2);
+    for (const env of envs) expect(env["GIT_CEILING_DIRECTORIES"]).toBe(dirname(root));
+  });
+
+  test("resolveRepoRemote (the ownership pass) keeps git's own discovery", async () => {
+    const envs = await envOf((s) => resolveRepoRemote("/r", s));
+    for (const env of envs) expect(env["GIT_CEILING_DIRECTORIES"]).toBeUndefined();
+  });
+
+  describe("against real git", () => {
+    let base = "";
+    const git = (cwd: string, ...args: string[]) => {
+      const r = Bun.spawnSync(["git", ...args], { cwd, windowsHide: true, stderr: "pipe" });
+      if (r.exitCode !== 0) throw new Error(`git ${args.join(" ")} failed`);
+    };
+    beforeEach(() => {
+      base = mkdtempSync(join(tmpdir(), "nimbus-remote-"));
+    });
+    afterEach(() => {
+      rmSync(base, { recursive: true, force: true });
+    });
+
+    test("an empty .git inside an outer repository with an origin: null, not the outer origin", async () => {
+      const outer = join(base, "outer");
+      mkdirSync(outer);
+      git(outer, "init", "-q");
+      git(outer, "remote", "add", "origin", "https://github.com/acme/outer.git");
+      const inner = join(outer, "pkg", "inner");
+      mkdirSync(join(inner, ".git"), { recursive: true });
+      // Without the ceiling, git walks up and answers for the outer checkout: the hazard is real here.
+      expect(await resolveRepoRemote(inner)).toEqual({
+        service: "github",
+        ownerName: "acme/outer",
+      });
+      expect(await remoteUrlOf(inner)).toBeNull();
+      expect(await remoteUrlOf(outer)).toBe("https://github.com/acme/outer.git");
+    });
+
+    test("a worktree-style .git file still resolves to its own repository", async () => {
+      const main = join(base, "main");
+      mkdirSync(main);
+      git(main, "init", "-q");
+      git(main, "remote", "add", "origin", "https://github.com/acme/main.git");
+      const linked = join(base, "linked");
+      mkdirSync(linked);
+      writeFileSync(join(linked, ".git"), `gitdir: ${join(main, ".git")}\n`);
+      expect(await remoteUrlOf(linked)).toBe("https://github.com/acme/main.git");
+    });
   });
 });
 

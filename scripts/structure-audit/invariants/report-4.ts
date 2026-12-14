@@ -20,6 +20,7 @@ import {
   checkSqliteRuntimeInit,
   checkToolgenVaultKeyConfinement,
 } from "./sqlite-listeners-egress-graph.ts";
+import { checkTrivyAppenderConfinement } from "./trivy-egress.ts";
 
 export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): number {
   let exit = 0;
@@ -129,6 +130,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D22 (iac-cost) recordIacCostEgress outside egress/iac-cost-egress.ts + connectors/lazy-mesh/iac-cost-runner.ts - an unrecorded or forged Infracost run; I29 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkTrivyAppenderConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D22 (trivy) recordTrivyDbEgress outside egress/trivy-egress.ts + connectors/lazy-mesh/trivy-runner.ts - an unrecorded or forged Trivy database download; I29 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

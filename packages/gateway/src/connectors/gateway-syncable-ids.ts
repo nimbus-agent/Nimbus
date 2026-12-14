@@ -18,7 +18,13 @@
  * clear the `persistedConnectorStatuses` check, so an id that was never
  * registered on this machine is still rejected.
  */
-export const GATEWAY_SYNCABLE_SERVICE_IDS = ["blame", "filesystem", "obsidian", "openapi"] as const;
+export const GATEWAY_SYNCABLE_SERVICE_IDS = [
+  "blame",
+  "filesystem",
+  "obsidian",
+  "openapi",
+  "trivy",
+] as const;
 
 export type GatewaySyncableServiceId = (typeof GATEWAY_SYNCABLE_SERVICE_IDS)[number];
 

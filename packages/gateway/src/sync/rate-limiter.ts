@@ -15,6 +15,7 @@ export type Provider =
   | "pagerduty"
   | "filesystem"
   | "blame"
+  | "trivy"
   | "kubernetes"
   | "aws"
   | "azure"
@@ -124,6 +125,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   pagerduty: { requestsPerMinute: 60, burstSize: 10 },
   filesystem: { requestsPerMinute: 120, burstSize: 20 },
   blame: { requestsPerMinute: 120, burstSize: 20 },
+  trivy: { requestsPerMinute: 120, burstSize: 20 },
   kubernetes: { requestsPerMinute: 60, burstSize: 10 },
   aws: { requestsPerMinute: 40, burstSize: 8 },
   azure: { requestsPerMinute: 40, burstSize: 8 },

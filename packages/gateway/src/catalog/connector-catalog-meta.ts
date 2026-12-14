@@ -282,4 +282,9 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   filesystem: m("Local Files", "local", "Folders and files on this machine"),
   obsidian: m("Obsidian", "local", "A local Obsidian note vault on this machine"),
   openapi: m("OpenAPI Specs", "local", "OpenAPI specification files on this machine"),
+  trivy: m(
+    "Trivy",
+    "security",
+    "Vulnerability and misconfiguration findings from sandboxed Trivy scans of local repositories",
+  ),
 }) satisfies Readonly<Record<BuiltinConnectorId, ConnectorMeta>>;

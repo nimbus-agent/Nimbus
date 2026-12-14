@@ -196,7 +196,7 @@ import {
   bootCaptureStore,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
-  pushStops,
+  pushSchedulerMeshStops,
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
@@ -692,6 +692,7 @@ export async function assemblePlatformServices(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
+    trivyShutdown,
   } = await createSchedulerWithMesh({
     paths,
     vault,
@@ -711,20 +712,15 @@ export async function assemblePlatformServices(
     continuityTable: migration.continuityTable,
     extensionObservationDir,
   });
-  // One `stop` per refresher that actually started. Three of the four are
-  // optional (their passes are config-gated), and the repeated
-  // `if (x !== undefined) push(...)` was a third of this function's
-  // cognitive-complexity score (Sonar S3776, 17 against a limit of 15) for no
-  // structural benefit.
   agentDoorMesh.current = connectorMesh;
-  pushStops(sidecarStops, [
+  pushSchedulerMeshStops(sidecarStops, {
     glossaryRefresher,
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
-    // The live `[oncall.push] enabled` reader's timer must not outlive shutdown.
     oncallPush,
-  ]);
+    trivyShutdown,
+  });
 
   // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and
   // notify the owner once. Every recording path reaches this hook: the boot snapshot below, and the

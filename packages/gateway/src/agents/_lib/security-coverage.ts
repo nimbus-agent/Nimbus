@@ -68,6 +68,18 @@ function count(db: Database, sql: string): number {
   return (db.query(sql).get() as { n: number }).n;
 }
 
+/** Trivy runs locally with no credential: it is switched on in config, never through `connector auth`. */
+function missingScannerGap(db: Database, source: FindingSource): GapNote | null {
+  const g = detectMissingConnector(db, source);
+  if (g === null || source !== "trivy") return g;
+  return {
+    category: g.category,
+    detail: "Service `trivy` is not connected (it runs locally and is off by default).",
+    remediation:
+      "Set `[trivy] enabled = true` in nimbus.toml, with `trivy` on PATH or `[trivy] binary` set, then restart the gateway (`nimbus stop`, then `nimbus start`): Trivy registers only at startup.",
+  };
+}
+
 /**
  * Gaps the brief cannot close by itself: rows the backfill could not complete (index-wide), and every
  * scanner that is not connected.
@@ -75,7 +87,7 @@ function count(db: Database, sql: string): number {
 export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]): GapNote[] {
   const gaps: GapNote[] = [];
   for (const c of coverage) {
-    const g = c.connected ? null : detectMissingConnector(db, c.source);
+    const g = c.connected ? null : missingScannerGap(db, c.source);
     if (g !== null) gaps.push(g);
   }
   const noEcosystem = count(

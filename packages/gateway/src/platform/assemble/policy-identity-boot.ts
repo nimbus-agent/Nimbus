@@ -7,6 +7,7 @@ import {
   loadNimbusScimFromConfigDir,
 } from "../../config/nimbus-toml.ts";
 import { CONNECTOR_SERVICE_IDS } from "../../connectors/connector-catalog.ts";
+import type { GatewaySyncableServiceId } from "../../connectors/gateway-syncable-ids.ts";
 import { appendAuditEntry } from "../../db/audit-chain.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { buildIdentityBoot } from "../../identity/identity-boot.ts";
@@ -25,6 +26,13 @@ import { PolicyStore } from "../../policy/policy-store.ts";
 import { trustAnchorPubkey } from "../../policy/policy-trust.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { HttpSidecarOpts } from "./http-sidecar.ts";
+
+/**
+ * Gateway syncables outside the catalog that the connector allowlist governs like a catalog
+ * connector (I22), so a blocked one is audited too: Trivy downloads from its registries. The local
+ * index syncables (filesystem, blame, ...) are not policy connectors and are not listed.
+ */
+const POLICY_GOVERNED_GATEWAY_IDS: readonly GatewaySyncableServiceId[] = ["trivy"];
 
 /** How long the chatops local-owner fallback waits for a `nimbus team approve` answer. */
 export const CHATOPS_LOCAL_CONSENT_TIMEOUT_MS = 10 * 60 * 1000;
@@ -56,7 +64,7 @@ export function bootPolicyGateWithConnectorAllowlist(
   });
   const enforcedConnectorAllow = policyGate.enforced().connectorAllow;
   const { blocked: blockedConnectors } = partitionByAllowlist(
-    [...CONNECTOR_SERVICE_IDS],
+    [...CONNECTOR_SERVICE_IDS, ...POLICY_GOVERNED_GATEWAY_IDS],
     enforcedConnectorAllow,
   );
   const blockedAt = Date.now();
