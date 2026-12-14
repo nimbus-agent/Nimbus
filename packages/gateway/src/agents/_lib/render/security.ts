@@ -9,7 +9,6 @@ import { securityDisclosures } from "../security-disclosures.ts";
 import type { SecurityBrief, SecurityFindingLine, SecurityScope } from "../security-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
-import { hardenedPlain } from "./text.ts";
 
 export const SECURITY_TOP_HEADING = "## Top findings";
 export const SECURITY_BY_SERVICE_HEADING = "## By service";
@@ -17,21 +16,19 @@ export const SECURITY_FIXABLE_HEADING = "## Fixable now";
 export const SECURITY_UNATTRIBUTED_HEADING = "## Unattributed";
 export const SECURITY_COVERAGE_HEADING = "## Coverage";
 
-const ID_MAX = 256;
 const SEVERITIES: readonly FindingSeverity[] = ["critical", "high", "medium", "low", "info"];
 
-const plain = (s: string): string => hardenedPlain(s, ID_MAX);
-
+/** The scope's ids are hardened once, where the brief is built (`resolveSecurityScope`); not again here. */
 function scopeLabel(scope: SecurityScope): string {
   switch (scope.kind) {
     case "all":
       return "all services";
     case "service":
-      return `service ${plain(scope.serviceId)}`;
+      return `service ${scope.serviceId}`;
     case "team":
-      return `team ${plain(scope.team)}`;
+      return `team ${scope.team}`;
     case "repo":
-      return `repo ${plain(scope.repoUrn)}`;
+      return `repo ${scope.repoUrn}`;
   }
 }
 
@@ -60,11 +57,12 @@ function findingLines(findings: readonly SecurityFindingLine[]): string[] {
 function summaryBlock(b: SecurityBrief): string {
   const unattributed = b.unattributed.count;
   const attributed = `${String(b.totalOpen)} open ${plural(b.totalOpen, "finding")}`;
-  const services = `${String(b.byService.length)} ${plural(b.byService.length, "service")}`;
+  const inScope = b.byService.filter((s) => s.inScope).length;
+  const services = `${String(inScope)} ${plural(inScope, "service")}`;
   const rest =
     unattributed === 0
-      ? "none are unattributed."
-      : `${String(unattributed)} more ${unattributed === 1 ? "is" : "are"} not attributed to any repo.`;
+      ? "none are unattributed (index-wide)."
+      : `${String(unattributed)} more ${unattributed === 1 ? "is" : "are"} not attributed to any repo, index-wide (may include this target's).`;
   const lead = `Scope: ${scopeLabel(b.query.scope)}.`;
   return [
     "## Summary",
@@ -77,8 +75,11 @@ function topBlock(b: SecurityBrief): string {
   if (b.top.length === 0)
     return [SECURITY_TOP_HEADING, "", "No open findings for this target."].join("\n");
   const shown =
-    b.totalOpen > b.top.length
-      ? [`_Showing the top ${String(b.top.length)} of ${String(b.totalOpen)} open findings._`, ""]
+    b.topTotal > b.top.length
+      ? [
+          `_Showing the top ${String(b.top.length)} of ${String(b.topTotal)} ranked findings (${String(b.totalOpen)} open)._`,
+          "",
+        ]
       : [];
   return [SECURITY_TOP_HEADING, "", ...shown, ...findingLines(b.top)].join("\n");
 }
@@ -88,7 +89,8 @@ function byServiceBlock(b: SecurityBrief): string {
     const counts = SEVERITIES.filter((sev) => s.counts[sev] > 0).map(
       (sev) => `${sev} ${String(s.counts[sev])}`,
     );
-    return `- ${s.serviceId}: ${counts.join(", ")}`;
+    const shared = s.inScope ? "" : " (shared repo)";
+    return `- ${s.serviceId}${shared}: ${counts.join(", ")}`;
   });
   const body = rows.length === 0 ? ["No open findings are attributed to a service."] : rows;
   return [SECURITY_BY_SERVICE_HEADING, "", ...body].join("\n");
@@ -96,9 +98,17 @@ function byServiceBlock(b: SecurityBrief): string {
 
 function fixableBlock(b: SecurityBrief): string {
   const body =
-    b.fixableNow.length === 0
+    b.fixableNow.count === 0
       ? ["No open finding has a fixed version."]
-      : findingLines(b.fixableNow);
+      : [
+          ...(b.fixableNow.count > b.fixableNow.top.length
+            ? [
+                `_Showing ${String(b.fixableNow.top.length)} of ${String(b.fixableNow.count)} fixable findings._`,
+                "",
+              ]
+            : []),
+          ...findingLines(b.fixableNow.top),
+        ];
   return [SECURITY_FIXABLE_HEADING, "", ...body].join("\n");
 }
 
@@ -106,8 +116,8 @@ function unattributedBlock(b: SecurityBrief): string {
   const n = b.unattributed.count;
   const head =
     n === 0
-      ? "No open findings are unattributed."
-      : `${String(n)} open ${plural(n, "finding")} not attributed to any repo.`;
+      ? "No open findings are unattributed (index-wide)."
+      : `${String(n)} open ${plural(n, "finding")} not attributed to any repo, index-wide (may include this target's).`;
   return [SECURITY_UNATTRIBUTED_HEADING, "", head, ...findingLines(b.unattributed.top)].join("\n");
 }
 

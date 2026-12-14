@@ -229,7 +229,9 @@ function emptyCounts(): Record<FindingSeverity, number> {
 function byServiceCounts(
   open: readonly RankedGroup[],
   claimants: ReadonlyMap<string, readonly ServiceView[]>,
+  inScope: (v: ServiceView) => boolean,
 ): SecurityBrief["byService"] {
+  const scoped = new Map<string, boolean>();
   const by = new Map<string, Record<FindingSeverity, number>>();
   for (const r of open) {
     const repo = r.group.effectiveRepoUrn;
@@ -237,11 +239,16 @@ function byServiceCounts(
       const counts = by.get(v.id) ?? emptyCounts();
       counts[r.group.severity] += 1;
       by.set(v.id, counts);
+      scoped.set(v.id, inScope(v));
     }
   }
   return [...by.entries()]
     .sort(([a], [b]) => compareCodeUnits(a, b))
-    .map(([serviceId, counts]) => ({ serviceId: plain(serviceId), counts }));
+    .map(([serviceId, counts]) => ({
+      serviceId: plain(serviceId),
+      inScope: scoped.get(serviceId) === true,
+      counts,
+    }));
 }
 
 export function buildSecurityBrief(
@@ -277,7 +284,8 @@ export function buildSecurityBrief(
   const unattributedOpen = unattributed.filter((r) => r.status === "open");
 
   const topRanked = scoped.slice(0, limit);
-  const fixableRanked = openScoped.filter((r) => r.fixedVersion !== null).slice(0, limit);
+  const fixableAll = openScoped.filter((r) => r.fixedVersion !== null);
+  const fixableRanked = fixableAll.slice(0, limit);
   const unattributedTop = unattributed.slice(0, limit);
   const shown = [...topRanked, ...fixableRanked, ...unattributedTop];
   const ctx: LineContext = {
@@ -289,6 +297,16 @@ export function buildSecurityBrief(
     rootsByRepo: new Map(),
   };
   const line = (r: RankedGroup) => toLine(r, ctx);
+  const teamIds =
+    resolved.scope.kind === "team"
+      ? new Set(
+          filterServiceViews(deps.views, { ownedBy: (input.team ?? "").trim() }).map((v) => v.id),
+        )
+      : null;
+  const inScope = (v: ServiceView): boolean => {
+    if (resolved.scope.kind === "service") return plain(v.id) === resolved.scope.serviceId;
+    return teamIds === null || teamIds.has(v.id);
+  };
 
   const coverage = sourceCoverage(db);
   const gaps: GapNote[] = coverageGaps(db, coverage);
@@ -330,9 +348,10 @@ export function buildSecurityBrief(
       includeSuppressed,
     },
     top: topRanked.map(line),
+    topTotal: scoped.length,
     totalOpen: openScoped.length,
-    byService: byServiceCounts(openScoped, ctx.claimants),
-    fixableNow: fixableRanked.map(line),
+    byService: byServiceCounts(openScoped, ctx.claimants, inScope),
+    fixableNow: { count: fixableAll.length, top: fixableRanked.map(line) },
     // Same rule as the main list: `count` is open groups only (like `totalOpen`); `top` holds suppressed
     // groups only with `includeSuppressed`, because `listFindingGroups` returns none otherwise.
     unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line) },

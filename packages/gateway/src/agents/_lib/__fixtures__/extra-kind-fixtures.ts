@@ -1,5 +1,5 @@
 // Fixtures for the brief kinds the reserved-sections coverage test does not build inline: the
-// incident record kinds, and the excellence brief (Phase 8 S6).
+// incident record kinds, the excellence brief (Phase 8 S6) and the security brief (Phase 12).
 
 import { buildRecordKindFixtures } from "../../../incident/__fixtures__/data-brief.ts";
 import type { ExcellenceBrief } from "../excellence-types.ts";
@@ -54,8 +54,15 @@ export function buildSecurityFixture(over: Partial<SecurityBrief> = {}): Securit
     },
     top: [SECURITY_LINE],
     totalOpen: 1,
-    byService: [{ serviceId: "pay", counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 } }],
-    fixableNow: [SECURITY_LINE],
+    topTotal: 1,
+    byService: [
+      {
+        serviceId: "pay",
+        inScope: true,
+        counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+      },
+    ],
+    fixableNow: { count: 1, top: [SECURITY_LINE] },
     unattributed: { count: 0, top: [] },
     coverage: {
       sources: [

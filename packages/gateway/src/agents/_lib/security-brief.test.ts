@@ -42,8 +42,16 @@ describe("buildSecurityBrief", () => {
     expect(other?.services).toEqual([]);
     expect(other?.sharedRepo).toBe(false);
     expect(b.byService).toEqual([
-      { serviceId: "catalog-only", counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 } },
-      { serviceId: "pay", counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 } },
+      {
+        serviceId: "catalog-only",
+        inScope: true,
+        counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+      },
+      {
+        serviceId: "pay",
+        inScope: true,
+        counts: { critical: 0, high: 1, medium: 0, low: 0, info: 0 },
+      },
     ]);
     expect(b.totalOpen).toBe(2);
     db.close();
@@ -79,7 +87,7 @@ describe("buildSecurityBrief", () => {
     snyk(db, { id: "2", pkg: "b" });
     snyk(db, { id: "3", pkg: "c", fix: "1.0.0", ignored: true });
     const b = buildSecurityBrief(db, { includeSuppressed: true }, deps([]));
-    expect(b.fixableNow.map((l) => l.fixedVersion)).toEqual(["4.17.21"]);
+    expect(b.fixableNow.top.map((l) => l.fixedVersion)).toEqual(["4.17.21"]);
     expect(b.top).toHaveLength(3);
     db.close();
   });
@@ -269,7 +277,7 @@ describe("buildSecurityBrief", () => {
       ...b.coverage.reposWithoutFindings,
       ...b.byService.map((s) => s.serviceId),
     ];
-    for (const l of [...b.top, ...b.fixableNow, ...b.unattributed.top]) {
+    for (const l of [...b.top, ...b.fixableNow.top, ...b.unattributed.top]) {
       strings.push(l.title, l.fixedVersion, l.packageKey, l.reason, l.fileOwner, l.repoUrn);
       strings.push(...l.services, ...l.owners);
     }

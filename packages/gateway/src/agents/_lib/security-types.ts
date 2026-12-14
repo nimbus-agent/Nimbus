@@ -57,12 +57,17 @@ export type SecurityBrief = {
     includeSuppressed: boolean;
   };
   top: readonly SecurityFindingLine[];
+  /** Every ranked group in scope (open and, with `includeSuppressed`, suppressed) before the limit. */
+  topTotal: number;
   totalOpen: number;
   byService: readonly {
     serviceId: string;
+    /** False for a claimant of a shared repo that is outside the target's scope. */
+    inScope: boolean;
     counts: Readonly<Record<FindingSeverity, number>>;
   }[];
-  fixableNow: readonly SecurityFindingLine[];
+  /** `count` = every open fixable group in scope; `top` is cut at the limit. */
+  fixableNow: { count: number; top: readonly SecurityFindingLine[] };
   unattributed: { count: number; top: readonly SecurityFindingLine[] };
   coverage: {
     sources: readonly { source: FindingSource; connected: boolean; lastSyncMs: number | null }[];

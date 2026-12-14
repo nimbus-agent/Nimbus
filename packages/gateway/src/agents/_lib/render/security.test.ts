@@ -4,6 +4,7 @@ import { buildSecurityFixture, SECURITY_LINE } from "../__fixtures__/extra-kind-
 import { contractViolations } from "../brief-contract.ts";
 import { RESERVED_HEADINGS_BY_KIND, reservedBlocksFor } from "../reserved-sections.ts";
 import { securityDisclosures } from "../security-disclosures.ts";
+import type { SecurityScope } from "../security-types.ts";
 import { hasRewritableProse } from "../synthesis-guards.ts";
 import { synthesize } from "../synthesize.ts";
 import { renderSecurity } from "./security.ts";
@@ -57,21 +58,18 @@ describe("renderSecurity", () => {
       buildSecurityFixture({ totalOpen: 12, unattributed: { count: 4, top: [] } }),
     );
     expect(md).toContain(
-      "12 open findings across 1 service (attributed to a repo); 4 more are not attributed to any repo.",
+      "12 open findings across 1 service (attributed to a repo); 4 more are not attributed to any repo, index-wide (may include this target's).",
     );
     expect(renderSecurity(buildSecurityFixture())).toContain("1 open finding across 1 service");
-    expect(renderSecurity(buildSecurityFixture())).toContain("none are unattributed.");
+    expect(renderSecurity(buildSecurityFixture())).toContain("none are unattributed (index-wide).");
   });
 
-  test("scope labels cover service, team and repo, hardened", () => {
-    const q = (scope: never) =>
+  test("scope labels cover service, team and repo", () => {
+    const q = (scope: SecurityScope) =>
       renderSecurity(buildSecurityFixture({ query: { ...buildSecurityFixture().query, scope } }));
-    expect(q({ kind: "service", serviceId: "pay" } as never)).toStartWith(
-      "# Security · service pay",
-    );
-    const forged = q({ kind: "team", team: "a\n## Gaps" } as never);
-    expect(forged.split("\n").filter((l) => l === "## Gaps")).toHaveLength(1);
-    expect(q({ kind: "repo", repoUrn: "github:acme/pay" } as never)).toStartWith(
+    expect(q({ kind: "service", serviceId: "pay" })).toStartWith("# Security · service pay");
+    expect(q({ kind: "team", team: "ops" })).toStartWith("# Security · team ops");
+    expect(q({ kind: "repo", repoUrn: "github:acme/pay" })).toStartWith(
       "# Security · repo github:acme/pay",
     );
   });
@@ -81,7 +79,7 @@ describe("renderSecurity", () => {
       top: [],
       totalOpen: 0,
       byService: [],
-      fixableNow: [],
+      fixableNow: { count: 0, top: [] },
       gaps: [{ category: "missing_relation_emit", detail: "a gap" }],
     });
     const md = renderSecurity(empty);
@@ -89,7 +87,7 @@ describe("renderSecurity", () => {
     expect(md).toContain("No open findings for this target.");
     expect(md).toContain("No open findings are attributed to a service.");
     expect(md).toContain("No open finding has a fixed version.");
-    expect(md).toContain("No open findings are unattributed.");
+    expect(md).toContain("No open findings are unattributed (index-wide).");
     expect(md).toContain("- Snyk: connected, last synced 1970-01-02");
     expect(md).toContain("- Semgrep: not connected");
     expect(hasRewritableProse(renderSecurity(empty, { omitReserved: true }))).toBe(true);
@@ -111,9 +109,9 @@ describe("renderSecurity", () => {
     expect(md).toContain("- Suppressed findings are included.");
   });
 
-  test("a capped list says how many of the open findings it shows", () => {
-    expect(renderSecurity(buildSecurityFixture({ totalOpen: 30 }))).toContain(
-      "_Showing the top 1 of 30 open findings._",
+  test("a capped list says how many of the ranked findings it shows", () => {
+    expect(renderSecurity(buildSecurityFixture({ totalOpen: 30, topTotal: 31 }))).toContain(
+      "_Showing the top 1 of 31 ranked findings (30 open)._",
     );
   });
 });
