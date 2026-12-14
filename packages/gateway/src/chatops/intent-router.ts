@@ -46,7 +46,7 @@ export class IntentRouter {
 
     if (idr.kind === "unmapped") {
       // `public-read` admits an unmapped user to `read` only. An `agent` command falls through to
-      // the refusal below with no extra code — four of the eleven agents (`ghost`, `conflicts`,
+      // the refusal below with no extra code — four of the thirteen agents (`ghost`, `conflicts`,
       // `huddle`, `janitor` — `federatedAgentBase`'s callers reachable from chat) fan out to paired
       // peers, and widening a shipped permission by inheritance rather than by decision is exactly
       // the shape this fail-closed default exists to prevent. See the mapped-identity rule at the

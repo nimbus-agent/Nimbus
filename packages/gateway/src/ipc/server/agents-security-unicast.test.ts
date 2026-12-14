@@ -29,7 +29,7 @@ afterEach(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function boot(): Promise<string> {
+async function boot(): Promise<{ path: string; db: Database }> {
   let path: string;
   if (platform() === "win32") path = String.raw`\\.\pipe\nimbus-sec-unicast-` + randomUUID();
   else {
@@ -49,7 +49,7 @@ async function boot(): Promise<string> {
   });
   servers.push(server);
   await server.start();
-  return path;
+  return { path, db };
 }
 
 async function rpc(client: LineClient, method: string, params: unknown) {
@@ -59,10 +59,11 @@ async function rpc(client: LineClient, method: string, params: unknown) {
 }
 
 const isReady = (m: Record<string, unknown>) => m["method"] === "security.briefReady";
+const isError = (m: Record<string, unknown>) => m["method"] === "security.briefError";
 
 describe("agents.security notifications are unicast", () => {
   test("only the calling session receives security.briefReady, with its sessionId", async () => {
-    const path = await boot();
+    const { path } = await boot();
     const caller = await LineClient.connect(path);
     const other = await LineClient.connect(path);
     await rpc(caller, "session.declareKind", { kind: "cli" });
@@ -75,6 +76,26 @@ describe("agents.security notifications are unicast", () => {
 
     // A round trip on the other session after the brief: anything sent to it would have arrived first.
     await rpc(other, "session.declareKind", { kind: "ui" });
+    expect(other.seen(isReady)).toEqual([]);
+  });
+
+  test("a brief that fails while it is built reports security.briefError to the calling session only", async () => {
+    const { path, db } = await boot();
+    const caller = await LineClient.connect(path);
+    const other = await LineClient.connect(path);
+    await rpc(caller, "session.declareKind", { kind: "cli" });
+    await rpc(other, "session.declareKind", { kind: "ui" });
+    // The scope resolves (the whole index), so the call is accepted; reading the findings then fails.
+    db.run("DROP TABLE security_finding_advisory");
+    db.run("DROP TABLE security_finding");
+
+    const reply = await rpc(caller, "agents.security", {});
+    const sessionId = (reply["result"] as { sessionId: string }).sessionId;
+    const err = await caller.next(isError);
+    expect((err["params"] as { sessionId: string }).sessionId).toBe(sessionId);
+
+    await rpc(other, "session.declareKind", { kind: "ui" });
+    expect(other.seen(isError)).toEqual([]);
     expect(other.seen(isReady)).toEqual([]);
   });
 });

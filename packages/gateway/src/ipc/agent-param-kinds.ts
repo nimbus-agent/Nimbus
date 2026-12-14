@@ -14,8 +14,8 @@
  * can see must have a matching entry here — so a new validator param one line away is also a
  * build failure one line away if it never lands in this map.
  *
- * Only the TWELVE externally-permitted agents appear. `preflight`, `premortem`, `whyPeek`,
- * `negotiate`, `changelog` and `standup` are excluded from every external surface, so declaring
+ * Only the THIRTEEN externally-permitted agents appear. `preflight`, `premortem`, `whyPeek`,
+ * `negotiate`, `changelog`, `standup` and `security` are excluded from every external surface, so declaring
  * their params here would advertise a grammar nothing serves.
  *
  * TWO boolean fields are in scope — `janitor.allowGaps` and `decisions.explain`. Note their
