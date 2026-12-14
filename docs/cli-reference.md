@@ -7292,7 +7292,7 @@ Failures carry a stable `{ "error": … }` code. The gateway never returns an up
 | 422 | `no_text` | The PDF has no text layer (a scan) |
 | 422 | `extract_failed` | Encrypted, corrupt, timed out, or the extractor's output was refused |
 | 429 | `rate_limited` | More than 6 downloads a minute on this token |
-| 429 | `busy` | Another PDF clip is running (one at a time across the gateway) |
+| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 downloads |
 | 500 | `internal_error` | The ledger row could not be appended, so nothing was requested |
 | 502 | `auth_required` | The server answered 401 or 403 |
 | 502 | `fetch_failed` | DNS or TLS failure, a timeout, any other non-200 answer, or more than 5 redirects |

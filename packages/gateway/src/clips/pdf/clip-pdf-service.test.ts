@@ -283,10 +283,12 @@ describe("createClipPdfService — the one busy slot", () => {
     const first = f.service.acquire(req(), "laptop");
     // let the first call reach the fetch
     while (f.fetches.length === 0) await Bun.sleep(1);
+    expect(f.service.isBusy()).toBe(true);
     expect(await f.service.acquire(req(), "laptop")).toEqual({ ok: false, error: "busy" });
     expect(f.fetches).toHaveLength(1);
     gate.resolve(new Response(body("<html>"), { headers: { "content-type": "text/html" } }));
     expect(await first).toEqual({ ok: false, error: "not_pdf" });
+    expect(f.service.isBusy()).toBe(false);
     expect(await f.service.acquire(req(), "laptop")).toMatchObject({ ok: true });
   });
 

@@ -6,6 +6,7 @@ import type { ClipPdfError, PdfClipRequest } from "../../clips/pdf/clip-pdf-serv
 import { HttpWriteRateLimiter } from "../http-rate-limit.ts";
 import { dispatchWriteRoute } from "../http-write-routes.ts";
 import { PDF_ERROR_STATUS, parsePdfClipRequest } from "./clip-pdf.ts";
+import { PDF_BUSY_RETRY_AFTER_SECONDS } from "./constants.ts";
 import type { ClipPdfRouteOutcome, WriteRouteContext } from "./types.ts";
 
 const TOKEN_A = "pdf-token-a";
@@ -22,6 +23,8 @@ const STORED: ClipPdfRouteOutcome = {
 
 interface Fixture {
   readonly ctx: WriteRouteContext;
+  /** What the surface's `busy()` answers; flip it to occupy the gateway-wide slot. */
+  readonly slot: { busy: boolean };
   readonly calls: Array<{ req: PdfClipRequest; label: string }>;
   readonly rejections: () => Array<{ reason: string; result_code: number }>;
 }
@@ -31,6 +34,7 @@ function fixture(
 ): Fixture {
   const db = openSeededInMemoryDb(28);
   const calls: Array<{ req: PdfClipRequest; label: string }> = [];
+  const slot = { busy: false };
   const tokens: Record<string, { label: string; scopes: readonly ApiScope[] }> = {
     [TOKEN_A]: { label: "chrome-work", scopes: ["clip", "pdf"] },
     [TOKEN_B]: { label: "firefox-home", scopes: ["pdf"] },
@@ -44,6 +48,7 @@ function fixture(
     knownServices: () => [],
     clipPdf: {
       verifyToken: async (presented) => tokens[presented] ?? null,
+      busy: () => slot.busy,
       clip: async (req, label) => {
         calls.push({ req, label });
         return typeof outcome === "function" ? outcome() : outcome;
@@ -57,7 +62,7 @@ function fixture(
       )
       .all()
       .map((r) => JSON.parse((r as { action_json: string }).action_json));
-  return { ctx, calls, rejections };
+  return { ctx, slot, calls, rejections };
 }
 
 function pdfReq(body: unknown, token: string | null = TOKEN_A): Request {
@@ -199,6 +204,28 @@ describe("POST /v1/clips/pdf", () => {
     const other = await dispatchWriteRoute(pdfReq(GOOD, TOKEN_B), f.ctx);
     expect(other.status).toBe(200);
     expect(f.rejections().map((r) => [r.reason, r.result_code])).toEqual([["rate_limited", 429]]);
+  });
+
+  test("a busy refusal spends no download and carries Retry-After", async () => {
+    const f = fixture();
+    f.slot.busy = true;
+    for (let i = 0; i < 10; i++) {
+      const res = await dispatchWriteRoute(pdfReq(GOOD), f.ctx);
+      expect(res.status).toBe(429);
+      expect(await res.json()).toEqual({ error: "busy" });
+      expect(res.headers.get("Retry-After")).toBe(String(PDF_BUSY_RETRY_AFTER_SECONDS));
+    }
+    expect(f.calls).toHaveLength(0);
+    f.slot.busy = false;
+    for (let i = 0; i < 6; i++) {
+      expect((await dispatchWriteRoute(pdfReq(GOOD), f.ctx)).status).toBe(200);
+    }
+  });
+
+  test("a busy outcome from the seam itself also carries Retry-After", async () => {
+    const res = await dispatchWriteRoute(pdfReq(GOOD), fixture({ ok: false, error: "busy" }).ctx);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("Retry-After")).toBe(String(PDF_BUSY_RETRY_AFTER_SECONDS));
   });
 
   test("an invalid body does not spend a download", async () => {

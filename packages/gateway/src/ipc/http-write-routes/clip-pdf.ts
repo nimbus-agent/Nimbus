@@ -6,7 +6,7 @@ import type { ClipPdfError, PdfClipRequest } from "../../clips/pdf/clip-pdf-serv
 import { bearerToken, tokenFingerprint } from "../http-auth.ts";
 import type { RateLimitCheck } from "../http-rate-limit.ts";
 import { requireBearerAuth } from "./bearer-auth.ts";
-import { MAX_PDF_DOWNLOADS_PER_WINDOW } from "./constants.ts";
+import { MAX_PDF_DOWNLOADS_PER_WINDOW, PDF_BUSY_RETRY_AFTER_SECONDS } from "./constants.ts";
 import { jsonResponse, rateLimitHeaders, recordRejection } from "./responses.ts";
 import type { ClipPdfWriteSurface, ResolvedRoute, WriteRouteContext } from "./types.ts";
 
@@ -88,6 +88,26 @@ function reject(
   return jsonResponse(body, status, headers);
 }
 
+/** `429 busy`, with a small fixed `Retry-After`: the slot frees when the running clip ends. */
+function refuseBusy(
+  ctx: WriteRouteContext,
+  route: ResolvedRoute,
+  fingerprint: string,
+  headers: Record<string, string>,
+): Response {
+  return reject(
+    ctx,
+    route,
+    fingerprint,
+    429,
+    { error: "busy" },
+    {
+      ...headers,
+      "Retry-After": String(PDF_BUSY_RETRY_AFTER_SECONDS),
+    },
+  );
+}
+
 export async function runClipPdfRoute(
   ctx: WriteRouteContext,
   route: ResolvedRoute,
@@ -111,6 +131,10 @@ export async function runClipPdfRoute(
     const body = { error: "invalid_request", ...(field === undefined ? {} : { field }) };
     return reject(ctx, route, fingerprint, 400, body, rateLimitHeaders(limit));
   }
+
+  // The slot first: a `busy` refusal costs no download budget, so a client retrying on `busy`
+  // never turns it into `rate_limited`. A race into a taken slot is still refused by the seam.
+  if (surface.busy()) return refuseBusy(ctx, route, fingerprint, rateLimitHeaders(limit));
 
   // Per verified token, before any address check or ledger row: what one token can download.
   const dl = ctx.rateLimiter.check(
@@ -140,6 +164,7 @@ export async function runClipPdfRoute(
       const { id, status, pages, truncated } = out;
       return jsonResponse({ id, status, pages, truncated }, 200, headers);
     }
+    if (out.error === "busy") return refuseBusy(ctx, route, fingerprint, headers);
     // `host` is present only when the requested URL's own host was refused (the caller named it).
     const body = { error: out.error, ...(out.host === undefined ? {} : { host: out.host }) };
     return reject(ctx, route, fingerprint, PDF_ERROR_STATUS[out.error], body, headers);

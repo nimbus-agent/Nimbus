@@ -123,6 +123,8 @@ export interface ClipPdfWriteSurface {
   readonly verifyToken: (
     presented: string,
   ) => Promise<{ label: string; scopes: readonly ApiScope[] } | null>;
+  /** Whether the gateway-wide PDF slot is taken; checked before the per-token download budget. */
+  readonly busy: () => boolean;
   readonly clip: (req: PdfClipRequest, label: string) => Promise<ClipPdfRouteOutcome>;
 }
 

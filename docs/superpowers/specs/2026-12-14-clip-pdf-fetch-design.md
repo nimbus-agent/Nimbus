@@ -122,8 +122,9 @@ cookies. The owner accepted that. Such a URL fails clearly and the client falls 
     This bounds download volume at 6 × 10 MiB = 60 MiB/min per token.
 - **Concurrency:** one PDF clip at a time across the gateway. The slot is taken before the
   download and held through extraction, and it is released on every exit, failures included. A
-  request that arrives while the slot is held gets `429 { error: "busy" }` before anything is
-  downloaded.
+  request that arrives while the slot is held gets `429 { error: "busy" }` with `Retry-After: 5`
+  before anything is downloaded. The route checks the slot before the per-token download limit,
+  so a `busy` refusal spends none of the token's 6 downloads.
 
 ### The download
 
@@ -394,7 +395,7 @@ the validated payload: `ingestClip(db, validated, scheduleEmbedding, { pdf: { pa
 | no text layer | 422 | `{ error: "no_text" }` |
 | encrypted, corrupt, timed out, child output over cap or malformed | 422 | `{ error: "extract_failed" }` |
 | download limit (6/min per token) | 429 | `{ error: "rate_limited" }` |
-| extractor busy | 429 | `{ error: "busy" }` |
+| extractor busy | 429 | `{ error: "busy" }`, `Retry-After: 5`; checked before the download limit, so it spends none of it |
 | proxy environment set | 503 | `{ error: "proxy_configured" }` |
 | sandbox cannot confine the extractor | 503 | `{ error: "extract_unavailable" }` |
 | ledger append failed | 500 | `{ error: "internal_error" }` |

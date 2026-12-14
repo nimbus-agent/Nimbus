@@ -36,6 +36,8 @@ export type ClipPdfPrepared =
 
 export interface ClipPdfService {
   acquire(req: PdfClipRequest, label: string): Promise<ClipPdfPrepared>;
+  /** Whether the one slot is taken now, so the route can refuse `busy` before spending anything. */
+  isBusy(): boolean;
 }
 
 export interface ClipPdfServiceDeps {
@@ -133,6 +135,7 @@ export function createClipPdfService(deps: ClipPdfServiceDeps): ClipPdfService {
   };
 
   return {
+    isBusy: () => busy,
     acquire: async (req, label) => {
       if (busy) return refuse("busy");
       busy = true;
