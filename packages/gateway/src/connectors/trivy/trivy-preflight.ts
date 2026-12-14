@@ -7,7 +7,11 @@ import { dirname, join } from "node:path";
 import type { NimbusTrivyToml } from "../../config/trivy-toml.ts";
 import type { PlatformPaths } from "../../platform/paths.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
-import { recoverTrivyCache, trivyDatabaseValid } from "../lazy-mesh/trivy-cache.ts";
+import {
+  recoverTrivyCache,
+  trivyDatabaseState,
+  trivyDatabaseValid,
+} from "../lazy-mesh/trivy-cache.ts";
 import {
   trivyDownloadPolicyForPreflight,
   trivyScanPolicyForPreflight,
@@ -69,6 +73,20 @@ export function trivyDatabaseMissingReason(cacheDir: string): string {
   return `Trivy's vulnerability database is missing; set [trivy] offline = false once, or place one in ${join(cacheDir, "db")}`;
 }
 
+/** A database the cache walk refuses (a link, a hard-linked or special file): never called missing. */
+export function trivyDatabaseRefusedReason(cacheDir: string, why: string): string {
+  return `Trivy's database at ${join(cacheDir, "db")} is refused: it ${why}`;
+}
+
+/** Why `<cacheDir>/db` cannot be scanned with (missing, or refused), or `null` when it is usable. */
+export function trivyDatabaseReason(cacheDir: string): string | null {
+  const s = trivyDatabaseState(cacheDir);
+  if (s.state === "valid") return null;
+  return s.state === "missing"
+    ? trivyDatabaseMissingReason(cacheDir)
+    : trivyDatabaseRefusedReason(cacheDir, s.why);
+}
+
 /** A reason Trivy cannot run right now, or `null`. In order: enabled, binary, scan policy, download policy, database. */
 export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
   const cfg = deps.config();
@@ -86,8 +104,5 @@ export function trivyPreflight(deps: TrivyPreflightDeps): string | null {
   }
   // T3: finish or undo a swap a crash interrupted before deciding the database is missing.
   recoverTrivyCache(deps.cacheDir);
-  if (trivyDatabaseMissing(deps.cacheDir)) {
-    return trivyDatabaseMissingReason(deps.cacheDir);
-  }
-  return null;
+  return trivyDatabaseReason(deps.cacheDir);
 }

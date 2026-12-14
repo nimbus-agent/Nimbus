@@ -130,6 +130,36 @@ export function assignIfPresent<T extends object, K extends keyof T>(
   if (value !== undefined) target[key] = value;
 }
 
+type Stoppable = { stop: () => void } | undefined;
+
+/**
+ * Registers the stops of the scheduler-mesh results gateway shutdown runs (`disposeSidecars`,
+ * before the scheduler drains), in order. Every key is REQUIRED, so leaving one out at the assemble
+ * call site is a compile error, not a shutdown that silently never stops it. `trivyShutdown` kills
+ * the live Trivy child so a running pass does not wait it out (Phase 12 slice 3).
+ */
+export function pushSchedulerMeshStops(
+  sidecarStops: Array<() => void>,
+  s: {
+    readonly glossaryRefresher: Stoppable;
+    readonly decisionsRefresher: Stoppable;
+    readonly ownershipRefresher: Stoppable;
+    readonly premortemRefresher: Stoppable;
+    /** The live `[oncall.push] enabled` reader's timer must not outlive shutdown. */
+    readonly oncallPush: Stoppable;
+    readonly trivyShutdown: Stoppable;
+  },
+): void {
+  pushStops(sidecarStops, [
+    s.glossaryRefresher,
+    s.decisionsRefresher,
+    s.ownershipRefresher,
+    s.premortemRefresher,
+    s.oncallPush,
+    s.trivyShutdown,
+  ]);
+}
+
 /**
  * Register `stop()` for each refresher that is present.
  *

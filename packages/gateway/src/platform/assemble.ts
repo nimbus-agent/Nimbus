@@ -196,7 +196,7 @@ import {
   bootCaptureStore,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
-  pushStops,
+  pushSchedulerMeshStops,
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
@@ -712,18 +712,15 @@ export async function assemblePlatformServices(
     continuityTable: migration.continuityTable,
     extensionObservationDir,
   });
-  // One `stop` per refresher that started (most are config-gated; a list, not one `if` each, for S3776).
   agentDoorMesh.current = connectorMesh;
-  pushStops(sidecarStops, [
+  pushSchedulerMeshStops(sidecarStops, {
     glossaryRefresher,
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
-    // The live `[oncall.push] enabled` reader's timer must not outlive shutdown.
     oncallPush,
-    // Trivy: killed BEFORE the scheduler drains, so a running pass does not wait out its child.
     trivyShutdown,
-  ]);
+  });
 
   // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and
   // notify the owner once. Every recording path reaches this hook: the boot snapshot below, and the

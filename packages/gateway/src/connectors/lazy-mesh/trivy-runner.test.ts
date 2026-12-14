@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -231,18 +232,56 @@ describe("the download child", () => {
     expect(rowsAtSpawn).toEqual([1, 2]);
   });
 
-  test("a spawn that throws is a reason, and the retry still gets its own row", async () => {
+  test("a spawn that throws is a reason and is NOT retried: one row, one spawn attempt", async () => {
     const sb = fakeSandbox(downloadWrites());
-    const spawn = sb.spawn;
     let n = 0;
-    sb.spawn = (cmd, args, opts) => {
+    sb.spawn = () => {
       n++;
-      if (n === 1) throw new Error("EACCES");
-      return spawn(cmd, args, opts);
+      throw new Error("EACCES");
     };
     const r = await createTrivyRunner(h.deps(sb)).updateDatabase();
-    expect(r.outcome).toBe("updated");
-    expect(h.rows()).toHaveLength(2);
+    expect(r).toEqual({
+      outcome: "failed",
+      databaseReady: false,
+      reason: "Trivy could not be started",
+    });
+    expect(n).toBe(1);
+    expect(h.rows()).toHaveLength(1);
+  });
+
+  test("a --cache-dir the child replaced with a link: refused, old cache kept, target untouched", async () => {
+    writeDb(live(), NOW - DAY, "old");
+    const target = join(h.root, "user-trivy-cache");
+    writeDb(join(target, "db"), NOW + DAY, "user");
+    const sb = fakeSandbox((call) => {
+      const cacheDir = argAfter(call, "--cache-dir");
+      rmSync(cacheDir, { recursive: true, force: true });
+      symlinkSync(target, cacheDir, "junction");
+      call.child.finish(0);
+    });
+    const r = await createTrivyRunner(h.deps(sb)).updateDatabase();
+    expect(r).toEqual({
+      outcome: "failed",
+      databaseReady: true,
+      reason: "the download was refused: the download is a link, not a directory",
+    });
+    expect(sb.calls).toHaveLength(1);
+    expect(tag()).toBe("old");
+    expect(readFileSync(join(target, "db", "trivy.db"), "utf8")).toBe("user");
+  });
+
+  test("a refused (hard-linked) database gets its own reason offline and for a scan", async () => {
+    writeDb(live(), NOW + DAY);
+    linkSync(join(live(), "trivy.db"), join(h.root, "second-name"));
+    const refused = `Trivy's database at ${live()} is refused: it contains a hard-linked file`;
+    h.config = { ...h.config, offline: true };
+    const sb = fakeSandbox(downloadWrites());
+    expect((await createTrivyRunner(h.deps(sb)).updateDatabase()).reason).toBe(refused);
+    expect(await createTrivyRunner(h.deps(sb)).scan(h.repo)).toEqual({
+      ok: false,
+      reason: refused,
+    });
+    expect(sb.calls).toHaveLength(0);
   });
 
   test("a first download with no live database moves in; no policy/ is ever created", async () => {

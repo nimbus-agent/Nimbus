@@ -20,6 +20,7 @@ import {
   installTrivyDatabase,
   recoverTrivyCache,
   trivyDatabaseDue,
+  trivyDatabaseState,
   trivyDatabaseValid,
 } from "./trivy-cache.ts";
 import { DAY, NOW, writeDb } from "./trivy-runner.test-helpers.ts";
@@ -255,5 +256,99 @@ describe("recovery of a crash mid-swap", () => {
 
   test("no cache directory: nothing happens", () => {
     expect(() => recoverTrivyCache(join(root, "absent"))).not.toThrow();
+  });
+});
+
+describe("roots that are links (a symlink, or a junction on Windows) are refused", () => {
+  const cache = (): string => join(root, "trivy-cache");
+  /** A real directory holding a valid db, standing for the user's own ~/.cache/trivy. */
+  const userCache = (): string => {
+    const target = join(root, "user-trivy-cache");
+    writeDb(join(target, "db"), NOW + DAY, "user");
+    return target;
+  };
+  const link = (target: string, path: string): void => {
+    mkdirSync(join(path, ".."), { recursive: true });
+    symlinkSync(target, path, "junction");
+  };
+
+  test("a download --cache-dir replaced by a link: refused, old cache intact, target untouched", () => {
+    writeDb(join(cache(), "db"), NOW - DAY, "old");
+    const target = userCache();
+    const dl = join(root, "home", "cache");
+    link(target, dl);
+    expect(checkDownloadTree(dl)).toBe("the download is a link, not a directory");
+    expect(installTrivyDatabase({ cacheRoot: cache(), downloadDir: dl, runId: "r7" })).toBe(
+      "the download is a link, not a directory",
+    );
+    expect(tagOf(join(cache(), "db"))).toBe("old");
+    expect(tagOf(join(target, "db"))).toBe("user");
+  });
+
+  test("a home replaced by a link is refused too", () => {
+    const target = join(root, "elsewhere-home");
+    writeDb(join(target, "cache", "db"), NOW + DAY, "user");
+    const home = join(root, "run", "home");
+    link(target, home);
+    expect(checkDownloadTree(join(home, "cache"), home)).toBe(
+      "the download is a link, not a directory",
+    );
+    expect(tagOf(join(target, "cache", "db"))).toBe("user");
+  });
+
+  test("a download whose db/ is a link is refused by the walk", () => {
+    const target = userCache();
+    const dl = join(root, "home", "cache");
+    mkdirSync(dl, { recursive: true });
+    symlinkSync(join(target, "db"), join(dl, "db"), "junction");
+    expect(checkDownloadTree(dl)).toBe("the download contains a symbolic link");
+  });
+
+  test("a live db that is a link is refused, not valid", () => {
+    const target = userCache();
+    link(join(target, "db"), join(cache(), "db"));
+    expect(trivyDatabaseState(cache())).toEqual({
+      state: "refused",
+      why: "is a link, not a directory",
+    });
+    expect(trivyDatabaseValid(cache())).toBe(false);
+  });
+
+  test("a hand-placed hard-linked trivy.db is refused, not missing", () => {
+    writeDb(join(cache(), "db"), NOW + DAY);
+    linkSync(join(cache(), "db", "trivy.db"), join(root, "second-name"));
+    expect(trivyDatabaseState(cache())).toEqual({
+      state: "refused",
+      why: "contains a hard-linked file",
+    });
+    expect(trivyDatabaseState(join(root, "absent"))).toEqual({ state: "missing" });
+  });
+
+  test("recovery never restores a db.old-* link; it removes the link and leaves the target", () => {
+    const target = userCache();
+    link(join(target, "db"), join(cache(), "db.old-abc"));
+    recoverTrivyCache(cache());
+    expect(existsSync(join(cache(), "db"))).toBe(false);
+    expect(existsSync(join(cache(), "db.old-abc"))).toBe(false);
+    expect(tagOf(join(target, "db"))).toBe("user");
+  });
+
+  test("recovery replaces a live db link with a valid old copy, leaving the link's target", () => {
+    const target = userCache();
+    link(join(target, "db"), join(cache(), "db"));
+    writeDb(join(cache(), "db.old-abc"), NOW - DAY, "old");
+    recoverTrivyCache(cache());
+    expect(tagOf(join(cache(), "db"))).toBe("old");
+    expect(tagOf(join(target, "db"))).toBe("user");
+  });
+
+  test("the swap moves a live db link aside and removes only the link", () => {
+    const target = userCache();
+    link(join(target, "db"), join(cache(), "db"));
+    const dl = join(root, "home", "cache");
+    writeDb(join(dl, "db"), NOW + DAY, "new");
+    expect(installTrivyDatabase({ cacheRoot: cache(), downloadDir: dl, runId: "r8" })).toBeNull();
+    expect(tagOf(join(cache(), "db"))).toBe("new");
+    expect(tagOf(join(target, "db"))).toBe("user");
   });
 });

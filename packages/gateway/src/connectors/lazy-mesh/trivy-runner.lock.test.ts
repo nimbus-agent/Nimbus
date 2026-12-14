@@ -12,7 +12,7 @@ import {
   trivyHarness,
   writeDb,
 } from "./trivy-runner.test-helpers.ts";
-import { createTrivyRunner } from "./trivy-runner.ts";
+import { createTrivyRunner, TRIVY_NESTED_CALL_ERROR } from "./trivy-runner.ts";
 
 let h: TrivyHarness;
 beforeEach(() => {
@@ -64,6 +64,27 @@ describe("the lock", () => {
     const other = runner.scan(h.repo).then(() => order.push("other"));
     await Promise.all([pass, other]);
     expect(order).toEqual(["updated", "scanned", "other"]);
+  });
+
+  test("a runner call nested inside exclusive fails fast instead of deadlocking", async () => {
+    writeDb(live(), NOW + DAY);
+    const runner = createTrivyRunner(h.deps(fakeSandbox(scanWrites("{}"))));
+    await expect(runner.exclusive(() => runner.scan(h.repo))).rejects.toThrow(
+      TRIVY_NESTED_CALL_ERROR,
+    );
+    await expect(runner.exclusive(() => runner.updateDatabase())).rejects.toThrow(
+      TRIVY_NESTED_CALL_ERROR,
+    );
+    await expect(runner.exclusive(() => runner.exclusive(async () => 1))).rejects.toThrow(
+      TRIVY_NESTED_CALL_ERROR,
+    );
+    // The lock is free again, and a caller outside any pass is never mistaken for a nested one.
+    const [a, b] = await Promise.all([
+      runner.scan(h.repo),
+      runner.exclusive((s) => s.scan(h.repo)),
+    ]);
+    expect(a.ok && b.ok).toBe(true);
+    await runner.killAll();
   });
 
   test("a throwing pass releases the lock", async () => {

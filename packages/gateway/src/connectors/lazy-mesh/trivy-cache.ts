@@ -9,8 +9,18 @@
 //    (`db` -> `db.old-<runId>`, new -> `db`; the old is renamed back if the second rename fails);
 //  - recovery of a crash between the two renames, run before readiness and before the due check.
 // Being synchronous, a swap can never interleave with a recovery in the same process.
-import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  unlinkSync,
+} from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 const DB = "db";
 const OLD_RE = /^db\.old-[A-Za-z0-9]+$/;
@@ -66,20 +76,40 @@ export function classifyEntry(st: {
   return Number(st.nlink) === 1 ? "file" : "hardlink";
 }
 
-const KIND_REASON: Record<Exclude<EntryKind, "dir" | "file">, string> = {
-  symlink: "the download contains a symbolic link",
-  hardlink: "the download contains a hard-linked file",
-  special: "the download contains a special file",
+const KIND_PHRASE: Record<Exclude<EntryKind, "dir" | "file">, string> = {
+  symlink: "contains a symbolic link",
+  hardlink: "contains a hard-linked file",
+  special: "contains a special file",
 };
 
-/** A reason the tree under `dir` is not plain directories and single-link files, or `null`. */
+/**
+ * Why `dir` itself is not a real directory, or `null`. `readdirSync` and `rename` follow a link
+ * at the root, so every root walked or moved is checked: `lstat` (a symlink, and a Windows
+ * junction, report as a link), then its realpath must be its own name under its parent's realpath
+ * (any other reparse point that `lstat` does not report).
+ */
+function rootRefusal(dir: string): string | null {
+  try {
+    const st = lstatSync(dir);
+    if (st.isSymbolicLink()) return "is a link, not a directory";
+    if (!st.isDirectory()) return "is not a directory";
+    if (realpathSync(dir) !== join(realpathSync(dirname(dir)), basename(dir))) {
+      return "is a link, not a directory";
+    }
+    return null;
+  } catch {
+    return "could not be read";
+  }
+}
+
+/** Why the tree under `dir` is not plain directories and single-link files, or `null`. */
 function walkRefusal(dir: string, depth: number): string | null {
-  if (depth > MAX_DEPTH) return "the download is nested too deeply";
+  if (depth > MAX_DEPTH) return "is nested too deeply";
   let names: string[];
   try {
     names = readdirSync(dir);
   } catch {
-    return "the download could not be read";
+    return "could not be read";
   }
   for (const name of names) {
     const path = join(dir, name);
@@ -87,16 +117,21 @@ function walkRefusal(dir: string, depth: number): string | null {
     try {
       kind = classifyEntry(lstatSync(path));
     } catch {
-      return "the download could not be read";
+      return "could not be read";
     }
     if (kind === "dir") {
       const inner = walkRefusal(path, depth + 1);
       if (inner !== null) return inner;
     } else if (kind !== "file") {
-      return KIND_REASON[kind];
+      return KIND_PHRASE[kind];
     }
   }
   return null;
+}
+
+/** The root check, then the walk below it. */
+function treeRefusal(dir: string): string | null {
+  return rootRefusal(dir) ?? walkRefusal(dir, 0);
 }
 
 function exists(path: string): boolean {
@@ -108,10 +143,27 @@ function exists(path: string): boolean {
   }
 }
 
-/** `<cacheRoot>/db` walks clean and holds both files: a database a scan can use. */
-export function trivyDatabaseValid(cacheRoot: string): boolean {
+export type TrivyDatabaseState =
+  | { readonly state: "valid" }
+  | { readonly state: "missing" }
+  | { readonly state: "refused"; readonly why: string };
+
+/**
+ * What `<cacheRoot>/db` is: `valid` (a real directory that walks clean and holds both files),
+ * `missing` (absent, or a file is absent or unreadable), or `refused` (a link, a hard-linked
+ * file, a special file: placed there by something other than the runner's move).
+ */
+export function trivyDatabaseState(cacheRoot: string): TrivyDatabaseState {
   const dbDir = join(cacheRoot, DB);
-  return exists(dbDir) && walkRefusal(dbDir, 0) === null && dbFilesPresent(dbDir);
+  if (!exists(dbDir)) return { state: "missing" };
+  const why = treeRefusal(dbDir);
+  if (why !== null) return { state: "refused", why };
+  return dbFilesPresent(dbDir) ? { state: "valid" } : { state: "missing" };
+}
+
+/** A database a scan can use. */
+export function trivyDatabaseValid(cacheRoot: string): boolean {
+  return trivyDatabaseState(cacheRoot).state === "valid";
 }
 
 /** Is a download due (online mode only)? Missing, unusable, or past its `NextUpdate`. */
@@ -121,11 +173,19 @@ export function trivyDatabaseDue(cacheRoot: string, nowMs: number): boolean {
   return next === undefined || next <= nowMs;
 }
 
-/** A reason a download child's `--cache-dir` must not become the shared database, or `null`. */
-export function checkDownloadTree(downloadDir: string): string | null {
+/**
+ * A reason a download child's `--cache-dir` must not become the shared database, or `null`. The
+ * child can write its home, so `homeDir` (when given) and the cache dir must be real directories:
+ * a link there would make the walk and the move act on a directory the child never wrote.
+ */
+export function checkDownloadTree(downloadDir: string, homeDir?: string): string | null {
+  for (const root of homeDir === undefined ? [downloadDir] : [homeDir, downloadDir]) {
+    const why = rootRefusal(root);
+    if (why !== null) return `the download ${why}`;
+  }
   if (exists(join(downloadDir, "policy"))) return "the download contains a policy directory";
   const refusal = walkRefusal(downloadDir, 0);
-  if (refusal !== null) return refusal;
+  if (refusal !== null) return `the download ${refusal}`;
   return dbFilesPresent(join(downloadDir, DB)) ? null : "the download has no valid database";
 }
 
@@ -145,8 +205,13 @@ function renameWithRetry(rename: Rename, from: string, to: string): void {
   }
 }
 
+/** Removes `path`; a link (or junction) is removed itself, never followed into its target. */
 function removeQuietly(path: string): void {
   try {
+    if (lstatSync(path).isSymbolicLink()) {
+      removeLink(path);
+      return;
+    }
     rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   } catch {
     // a held handle on Windows; recovery removes it next time
@@ -161,9 +226,11 @@ export function installTrivyDatabase(args: {
   readonly cacheRoot: string;
   readonly downloadDir: string;
   readonly runId: string;
+  /** The child's home (its write area), checked as a real directory too. */
+  readonly homeDir?: string;
   readonly rename?: Rename;
 }): string | null {
-  const refusal = checkDownloadTree(args.downloadDir);
+  const refusal = checkDownloadTree(args.downloadDir, args.homeDir);
   if (refusal !== null) return refusal;
   const rename = args.rename ?? renameSync;
   const live = join(args.cacheRoot, DB);
@@ -187,6 +254,14 @@ export function installTrivyDatabase(args: {
   return null;
 }
 
+function removeLink(path: string): void {
+  try {
+    unlinkSync(path);
+  } catch {
+    rmdirSync(path); // a Windows directory symlink or junction
+  }
+}
+
 function restoreQuietly(rename: Rename, from: string, to: string): void {
   try {
     renameWithRetry(rename, from, to);
@@ -196,7 +271,7 @@ function restoreQuietly(rename: Rename, from: string, to: string): void {
 }
 
 function dirValid(dir: string): boolean {
-  return walkRefusal(dir, 0) === null && dbFilesPresent(dir);
+  return treeRefusal(dir) === null && dbFilesPresent(dir);
 }
 
 /**

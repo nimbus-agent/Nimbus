@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
@@ -149,6 +150,19 @@ describe("trivyPreflight (T9)", () => {
       expect(s.run()).toBeNull();
       expect(existsSync(join(s.cache, "db", "trivy.db"))).toBe(true);
       expect(existsSync(join(s.cache, "db.old-0123abcd"))).toBe(false);
+    } finally {
+      s.cleanup();
+    }
+  });
+
+  test("offline: a hand-placed hard-linked trivy.db is refused with its own reason, not 'missing'", () => {
+    const s = setup({ offline: true });
+    try {
+      putDb(s.cache, "2030-01-01T00:00:00Z");
+      linkSync(join(s.cache, "db", "trivy.db"), join(s.cache, "second-name"));
+      expect(s.run()).toBe(
+        `Trivy's database at ${join(s.cache, "db")} is refused: it contains a hard-linked file`,
+      );
     } finally {
       s.cleanup();
     }

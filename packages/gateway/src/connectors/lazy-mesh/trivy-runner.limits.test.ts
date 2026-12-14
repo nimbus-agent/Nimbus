@@ -1,10 +1,18 @@
 // The Trivy runner's child limits and leftovers (Task 3.2): the time bound, exit codes that never
 // carry stderr, the seccomp reason, killAll, and the stale-run sweep. Fake sandbox, no process.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, utimesSync } from "node:fs";
+import type { ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  type ChildBounds,
+  type ChildOutcome,
+  collectChild,
+  readTrivyReport,
+} from "./trivy-child.ts";
+import {
   DAY,
+  downloadWrites,
   fakeSandbox,
   NOW,
   type SpawnCall,
@@ -12,7 +20,7 @@ import {
   trivyHarness,
   writeDb,
 } from "./trivy-runner.test-helpers.ts";
-import { createTrivyRunner } from "./trivy-runner.ts";
+import { createTrivyRunner, type TrivyRunnerDeps } from "./trivy-runner.ts";
 
 let h: TrivyHarness;
 beforeEach(() => {
@@ -81,11 +89,88 @@ describe("child limits (scan)", () => {
     });
   });
 
-  test("the scan timeout defaults to [trivy] timeout_seconds plus slack", async () => {
+  test("the scan is killed at [trivy] timeout_seconds + 15 s; the download at 30 min", async () => {
     h.config = { ...h.config, timeoutSeconds: 45 };
-    const sb = fakeSandbox((call) => call.child.finish(0));
-    await createTrivyRunner(h.deps(sb)).scan(h.repo);
-    expect((sb.calls[0] as SpawnCall).args.slice(-2)).toEqual(["--timeout", "45s"]);
+    writeDb(join(h.cacheRoot, "db"), NOW - DAY);
+    const bounds: ChildBounds[] = [];
+    const collect = (child: ChildProcess, b: ChildBounds): Promise<ChildOutcome> => {
+      bounds.push(b);
+      return collectChild(child, b);
+    };
+    const sb = fakeSandbox((call) =>
+      call.args.includes("--download-db-only") ? downloadWrites()(call) : call.child.finish(0),
+    );
+    const runner = createTrivyRunner(h.deps(sb, { collect }));
+    await runner.updateDatabase();
+    await runner.scan(h.repo);
+    expect((sb.calls[1] as SpawnCall).args.slice(-2)).toEqual(["--timeout", "45s"]);
+    expect(bounds).toEqual([
+      { timeoutMs: 30 * 60_000, killGraceMs: 3_000 },
+      { timeoutMs: 45_000 + 15_000, killGraceMs: 3_000 },
+    ]);
+  });
+});
+
+describe("the download retry runs only after a child that exited non-zero", () => {
+  const noRetry: Array<[string, (call: SpawnCall) => void, string, Partial<TrivyRunnerDeps>]> = [
+    [
+      "exit 159 (seccomp)",
+      (c) => c.child.finish(159),
+      "Trivy was stopped by the Linux sandbox (seccomp)",
+      {},
+    ],
+    [
+      "a timeout",
+      (c) => {
+        c.child.onKill = (sig) => {
+          if (sig === "SIGKILL") c.child.finish(null);
+        };
+      },
+      "Trivy did not finish in time",
+      { timeoutMs: 20, killGraceMs: 20 },
+    ],
+    ["a kill", (c) => c.child.finish(null), "Trivy was stopped", {}],
+    [
+      "a spawn error",
+      (c) => c.child.emit("error", new Error("ENOENT")),
+      "Trivy could not be started",
+      {},
+    ],
+  ];
+  for (const [name, behave, reason, over] of noRetry) {
+    test(`${name}: one row, one spawn`, async () => {
+      writeDb(join(h.cacheRoot, "db"), NOW - DAY);
+      const sb = fakeSandbox(behave);
+      const r = await createTrivyRunner(h.deps(sb, over)).updateDatabase();
+      expect(r).toEqual({ outcome: "failed", databaseReady: true, reason });
+      expect(sb.calls).toHaveLength(1);
+      expect(h.rows()).toHaveLength(1);
+    });
+  }
+});
+
+describe("the report read is bounded at the read, from one fd", () => {
+  test("a file holding more than its fstat said is refused as too large", () => {
+    const path = join(h.root, "report.json");
+    writeFileSync(path, `{"x":"${"a".repeat(100)}"}`);
+    const io = { fstat: () => ({ isFile: () => true, nlink: 1, size: 10 }) };
+    expect(readTrivyReport(path, 64, io)).toEqual({
+      ok: false,
+      reason: "Trivy's report is too large",
+    });
+    expect(readTrivyReport(path, 1024)).toEqual({ ok: true, report: { x: "a".repeat(100) } });
+  });
+
+  test("the fd's own facts are checked (a non-file, a second link)", () => {
+    const path = join(h.root, "report.json");
+    writeFileSync(path, "{}");
+    const dir = { fstat: () => ({ isFile: () => false, nlink: 1, size: 2 }) };
+    expect(readTrivyReport(path, 64, dir).ok).toBe(false);
+    const linked = { fstat: () => ({ isFile: () => true, nlink: 2, size: 2 }) };
+    expect(readTrivyReport(path, 64, linked)).toEqual({
+      ok: false,
+      reason: "Trivy's report is a hard link",
+    });
   });
 });
 

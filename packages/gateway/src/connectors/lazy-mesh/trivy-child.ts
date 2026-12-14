@@ -2,7 +2,14 @@
 // arguments, their environment additions, the time bound with stderr discarded, the exit-to-reason
 // mapping, and the report read. The spawning itself stays in `trivy-runner.ts`.
 import type { ChildProcess } from "node:child_process";
-import { lstatSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  constants as fsConstants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readSync,
+} from "node:fs";
 
 /** Trivy does not fall back from mirror.gcr.io by itself (Task 3.0): the runner's one retry. */
 export const TRIVY_FALLBACK_DB_REPOSITORY = "ghcr.io/aquasecurity/trivy-db:2";
@@ -121,28 +128,89 @@ export function outcomeReason(o: ChildOutcome, platform: NodeJS.Platform): strin
   return null;
 }
 
+/**
+ * Retry the download (against ghcr.io) only after a child that RAN and exited non-zero: not after a
+ * spawn failure (the binary would not start again), a timeout or a kill, or the seccomp exit.
+ */
+export function downloadRetryable(o: ChildOutcome, platform: NodeJS.Platform): boolean {
+  if (o.failure !== undefined || o.code === null || o.code === 0) return false;
+  return !(o.code === SECCOMP_EXIT && platform === "linux");
+}
+
 export type TrivyScanResult =
   | { readonly ok: true; readonly report: unknown }
   | { readonly ok: false; readonly reason: string };
 
+interface FileFacts {
+  isFile(): boolean;
+  readonly nlink: number;
+  readonly size: number;
+}
+
+/** Test seam for the fd's facts; production: `fstatSync`. */
+export interface ReportIo {
+  readonly fstat?: (fd: number) => FileFacts;
+}
+
+/** `O_NOFOLLOW` where the platform has it (POSIX); Windows relies on the `lstat` before the open. */
+const OPEN_FLAGS = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0);
+
+function factsRefusal(st: FileFacts, maxBytes: number): string | null {
+  if (!st.isFile()) return "Trivy's report is not a regular file";
+  if (st.nlink !== 1) return "Trivy's report is a hard link";
+  if (st.size > maxBytes) return "Trivy's report is too large";
+  return null;
+}
+
 /**
- * Reads the `--output` report from the child's (now dead) home: a regular file, one link, at most
- * `maxBytes`, parsed into `unknown`. Never follows a link the child could have planted.
+ * Reads at most `limit + 1` bytes from `fd` (`limit` = the fstat size, already within the cap), so
+ * a file holding more than its fstat said is refused rather than read past the bound.
  */
-export function readTrivyReport(path: string, maxBytes: number): TrivyScanResult {
-  let st: ReturnType<typeof lstatSync>;
+function readBounded(fd: number, limit: number): Buffer | undefined {
+  const buf = Buffer.alloc(limit + 1);
+  let total = 0;
+  for (;;) {
+    const n = readSync(fd, buf, total, buf.length - total, null);
+    if (n === 0) break;
+    total += n;
+    if (total > limit) return undefined;
+  }
+  return buf.subarray(0, total);
+}
+
+function parseFromFd(fd: number, maxBytes: number, io: ReportIo): TrivyScanResult {
+  const st = (io.fstat ?? fstatSync)(fd);
+  const refusal = factsRefusal(st, maxBytes);
+  if (refusal !== null) return { ok: false, reason: refusal };
+  const bytes = readBounded(fd, st.size);
+  if (bytes === undefined) return { ok: false, reason: "Trivy's report is too large" };
+  const report: unknown = JSON.parse(bytes.toString("utf8"));
+  return { ok: true, report };
+}
+
+/**
+ * Reads the `--output` report from the child's (now dead) home: `lstat` first (no link), then ONE
+ * open (`O_NOFOLLOW` where available) whose fd is checked (a regular file, one link, at most
+ * `maxBytes`) and read, bounded, from that same fd; parsed into `unknown`.
+ */
+export function readTrivyReport(
+  path: string,
+  maxBytes: number,
+  io: ReportIo = {},
+): TrivyScanResult {
+  let fd: number;
   try {
-    st = lstatSync(path);
+    const pre = lstatSync(path);
+    if (pre.isSymbolicLink()) return { ok: false, reason: "Trivy's report is not a regular file" };
+    fd = openSync(path, OPEN_FLAGS);
   } catch {
     return { ok: false, reason: "Trivy wrote no report" };
   }
-  if (!st.isFile()) return { ok: false, reason: "Trivy's report is not a regular file" };
-  if (st.nlink !== 1) return { ok: false, reason: "Trivy's report is a hard link" };
-  if (st.size > maxBytes) return { ok: false, reason: "Trivy's report is too large" };
   try {
-    const report: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return { ok: true, report };
+    return parseFromFd(fd, maxBytes, io);
   } catch {
     return { ok: false, reason: "Trivy's report could not be read" };
+  } finally {
+    closeSync(fd);
   }
 }

@@ -3,14 +3,15 @@
 // `write: []` with an empty per-run home as `cwd` (their only write area), both with the I1 environment:
 //  - the database download (`trivy fs --download-db-only`), only when `db/` is due and `[trivy]
 //    offline` is false; network = Trivy's four OCI hosts; one egress row (I29, `trivy.db.download`)
-//    appended immediately before EACH spawned attempt; on a failed first attempt ONE retry against
+//    appended immediately before EACH spawned attempt; after a first child that exited non-zero ONE retry against
 //    ghcr.io in a fresh home; the finished download is walked and swapped in (`trivy-cache.ts`);
 //  - the scan (`trivy fs <repo>`), no network, reading the binary, the shared cache (read-only) and
 //    the repository; the report is read from `--output` in the home, never from stdout.
-// Every call holds an in-process lock (one at a time; a second caller waits), starts by
+// Every call holds an in-process lock (one at a time; a second caller waits; a call nested in a holder throws), starts by
 // recovering an interrupted swap and sweeping stale run dirs, and removes its run dirs after.
 // `killAll()` (gateway shutdown) kills the live child and refuses every later step.
 import type { Database } from "bun:sqlite";
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, rmSync, statfsSync, statSync } from "node:fs";
@@ -24,7 +25,7 @@ import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
 import {
   resolveTrivyBinary,
   trivyCachePath,
-  trivyDatabaseMissingReason,
+  trivyDatabaseReason,
   trivyNotInstalledReason,
 } from "../trivy/trivy-preflight.ts";
 import {
@@ -35,8 +36,10 @@ import {
   trivyDatabaseValid,
 } from "./trivy-cache.ts";
 import {
+  type ChildBounds,
   type ChildOutcome,
   collectChild,
+  downloadRetryable,
   outcomeReason,
   readTrivyReport,
   TRIVY_MAX_REPORT_BYTES,
@@ -57,6 +60,8 @@ const SCAN_KILL_SLACK_MS = 15_000;
 const DEFAULT_KILL_GRACE_MS = 3_000;
 const STALE_RUN_MS = 10 * 60_000;
 const STOPPING = "the gateway is stopping";
+export const TRIVY_NESTED_CALL_ERROR =
+  "Trivy runner: a runner call inside exclusive() would wait for itself; use the session exclusive() passes";
 
 export interface TrivyRunnerDeps {
   readonly db: Database;
@@ -78,6 +83,8 @@ export interface TrivyRunnerDeps {
   readonly rename?: Rename;
   /** Test seam (the real-binary test); production: `trivyCachePath(paths)`. */
   readonly cacheRoot?: string;
+  /** Test seam (observes each child's time bound); production: {@link collectChild}. */
+  readonly collect?: (child: ChildProcess, bounds: ChildBounds) => Promise<ChildOutcome>;
 }
 
 export interface TrivyDbUpdateResult {
@@ -186,7 +193,7 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     }
     live.add(child);
     try {
-      return await collectChild(child, { timeoutMs, killGraceMs });
+      return await (deps.collect ?? collectChild)(child, { timeoutMs, killGraceMs });
     } finally {
       live.delete(child);
     }
@@ -232,14 +239,19 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
       const policy = trivyDownloadPolicy({ runId, binary });
       const args = trivyDownloadArgs(cacheDir, fallback);
       const timeout = deps.timeoutMs ?? DOWNLOAD_TIMEOUT_MS;
-      const reason = outcomeReason(
-        await runChild(binary, args, policy, home, cacheDir, timeout),
-        platform,
-      );
-      if (reason !== null) return { installed: false, reason, retry: !stopping };
+      const outcome = await runChild(binary, args, policy, home, cacheDir, timeout);
+      const reason = outcomeReason(outcome, platform);
+      if (reason !== null) {
+        return {
+          installed: false,
+          reason,
+          retry: !stopping && downloadRetryable(outcome, platform),
+        };
+      }
       const refused = installTrivyDatabase({
         cacheRoot,
         downloadDir: cacheDir,
+        homeDir: home,
         runId,
         ...renameDeps,
       });
@@ -252,7 +264,7 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     }
   };
 
-  /** The default registry, then (only if that child failed) ghcr.io once. */
+  /** The default registry, then (only if that child ran and exited non-zero) ghcr.io once. */
   const download = async (binary: string, firstRunId: string): Promise<TrivyDbUpdateResult> => {
     const first = await downloadAttempt(binary, firstRunId, false);
     if (first.installed) return { outcome: "updated", databaseReady: true };
@@ -267,9 +279,8 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     prepare();
     const cfg = deps.config();
     if (cfg.offline) {
-      return trivyDatabaseValid(cacheRoot)
-        ? { outcome: "not_due", databaseReady: true }
-        : failed(trivyDatabaseMissingReason(cacheRoot));
+      const why = trivyDatabaseReason(cacheRoot);
+      return why === null ? { outcome: "not_due", databaseReady: true } : failed(why);
     }
     if (!trivyDatabaseDue(cacheRoot, now())) return { outcome: "not_due", databaseReady: true };
     const binary = resolveBinary(cfg.binary);
@@ -291,7 +302,8 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
     const cfg = deps.config();
     const binary = resolveBinary(cfg.binary);
     if (binary === undefined) return { reason: trivyNotInstalledReason(cfg.binary) };
-    if (!trivyDatabaseValid(cacheRoot)) return { reason: trivyDatabaseMissingReason(cacheRoot) };
+    const dbReason = trivyDatabaseReason(cacheRoot);
+    if (dbReason !== null) return { reason: dbReason };
     if (!isDirectory(repoPath)) return { reason: "the repository is not a directory" };
     const policy = trivyScanPolicy({ runId, binary, cacheDir: cacheRoot, repo: repoPath });
     const refusal = deps.sandbox.canConfine(policy);
@@ -333,8 +345,13 @@ export function createTrivyRunner(deps: TrivyRunnerDeps): TrivyRunner {
 
   const session: TrivySession = { updateDatabase, scan };
 
+  // Marks the async context of a lock holder, so a nested runner call fails fast instead of queueing
+  // behind the very pass that awaits it (which would hang the pass, killAll and shutdown).
+  const holding = new AsyncLocalStorage<true>();
+
   const exclusive = <T>(fn: (s: TrivySession) => Promise<T>): Promise<T> => {
-    const run = tail.then(() => fn(session));
+    if (holding.getStore() === true) return Promise.reject(new Error(TRIVY_NESTED_CALL_ERROR));
+    const run = tail.then(() => holding.run(true, () => fn(session)));
     tail = run.then(
       () => undefined,
       () => undefined,
