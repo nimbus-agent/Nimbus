@@ -5,9 +5,9 @@
 import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
 import { deps as briefDeps, snyk, view } from "../../agents/_lib/__fixtures__/security-seed.ts";
 import { emitSecurityBrief, runSecurity } from "../../agents/security.ts";
+import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
 import { openMemoryIndexDatabase } from "../../testing/bun-test-support.ts";
 import { EMPTY_NIMBUS_VAULT, syncTestContext } from "../connector-sync-test-helpers.ts";
 import {
