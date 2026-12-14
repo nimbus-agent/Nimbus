@@ -65,7 +65,6 @@ import { createRaindropSyncable } from "../connectors/raindrop-sync.ts";
 import { createRampSyncable } from "../connectors/ramp-sync.ts";
 import { createSagemakerSyncable } from "../connectors/sagemaker-sync.ts";
 import { createSalesforceSyncable } from "../connectors/salesforce-sync.ts";
-import { createSemgrepSyncable } from "../connectors/semgrep-sync.ts";
 import { createSentrySyncable } from "../connectors/sentry-sync.ts";
 import { createSlackSyncable } from "../connectors/slack-sync.ts";
 import { createSnowflakeSyncable } from "../connectors/snowflake-sync.ts";
@@ -79,7 +78,6 @@ import { createTeamsSyncable } from "../connectors/teams-sync.ts";
 import { createTestflightSyncable } from "../connectors/testflight-sync.ts";
 import { createVercelSyncable } from "../connectors/vercel-sync.ts";
 import { createVertexAiSyncable } from "../connectors/vertex-ai-sync.ts";
-import { createWizSyncable } from "../connectors/wiz-sync.ts";
 import { createWorkdaySyncable } from "../connectors/workday-sync.ts";
 import { createZendeskSyncable } from "../connectors/zendesk-sync.ts";
 import { createZoomSyncable } from "../connectors/zoom-sync.ts";
@@ -87,6 +85,7 @@ import { createZoteroSyncable } from "../connectors/zotero-sync.ts";
 import type { SyncScheduler } from "../sync/scheduler.ts";
 import { registerLocalDataSyncables } from "./assemble-sync-registrations-local-data.ts";
 import { registerMailSyncables } from "./assemble-sync-registrations-mail.ts";
+import { registerSecuritySyncables } from "./assemble-sync-registrations-security.ts";
 
 export type ConnectorMeshSyncableOptions = {
   pagerdutyMaxPagesPerSync: number;
@@ -334,8 +333,7 @@ export function registerConnectorMeshSyncables(
       ensureSonarqubeMcpRunning: () => connectorMesh.ensurePhase3BundleRunning(),
     }),
   );
-  syncScheduler.register(createSemgrepSyncable({ ensureSemgrepMcpRunning: phase3 }));
-  syncScheduler.register(createWizSyncable({ ensureWizMcpRunning: phase3 }));
+  registerSecuritySyncables(syncScheduler, phase3);
   registerFlagSyncables(syncScheduler, phase3, options.flagBindings);
   syncScheduler.register(
     createArgocdSyncable({

@@ -33,6 +33,7 @@ export type Provider =
   | "sonarqube"
   | "semgrep"
   | "wiz"
+  | "gitguardian"
   | "launchdarkly"
   | "flagsmith"
   | "unleash"
@@ -143,6 +144,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   sonarqube: { requestsPerMinute: 60, burstSize: 10 },
   semgrep: { requestsPerMinute: 60, burstSize: 10 },
   wiz: { requestsPerMinute: 60, burstSize: 10 },
+  gitguardian: { requestsPerMinute: 60, burstSize: 10 },
   launchdarkly: { requestsPerMinute: 60, burstSize: 10 },
   flagsmith: { requestsPerMinute: 60, burstSize: 10 },
   unleash: { requestsPerMinute: 60, burstSize: 10 },
