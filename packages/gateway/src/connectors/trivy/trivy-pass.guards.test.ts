@@ -99,7 +99,7 @@ describe("the roots could not be read", () => {
     rmSync(join(web, ".git"), { recursive: true, force: true });
     const inputs = fromConfig();
     expect(inputs.readError).toContain("nimbus.work.toml");
-    expect(inputs.registered.length).toBe(1);
+    expect(inputs.registered).toHaveLength(1);
     const r = await pass(fromConfig);
     expect(r.itemsDeleted).toBe(0);
     expect(repoPathsOf(db)).toEqual([pay, web]);

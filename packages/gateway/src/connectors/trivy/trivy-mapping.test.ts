@@ -52,7 +52,7 @@ describe("mapTrivyReport: the allow-list", () => {
     expect(log4j?.metadata["result_type"]).toBe("pom");
     expect(log4j?.metadata["vendor_ids"]).toEqual([]);
     expect(log4j?.metadata["primary_url"]).toBeNull();
-    expect(String(log4j?.metadata["vuln_title"]).length).toBe(200);
+    expect(String(log4j?.metadata["vuln_title"])).toHaveLength(200);
   });
 
   test("a misconfiguration's metadata: AVDID || ID, the cause lines, the resolution capped at 512", () => {
@@ -74,7 +74,7 @@ describe("mapTrivyReport: the allow-list", () => {
       primary_url: "https://avd.aquasec.com/misconfig/aws-0086",
     });
     expect(typeof resolution).toBe("string");
-    expect((resolution as string).length).toBe(512);
+    expect(resolution as string).toHaveLength(512);
     const avd = misconfigs.find((f) => f.metadata["misconfig_id"] === "AVD-AWS-0087");
     // A fractional or negative line is not a line.
     expect(avd?.metadata["start_line"]).toBeNull();

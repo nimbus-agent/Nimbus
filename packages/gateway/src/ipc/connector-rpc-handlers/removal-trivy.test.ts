@@ -150,5 +150,5 @@ test("without a removal the same held pass writes its findings (the race above i
   open();
   const result = await pass;
   expect(result.itemsUpserted).toBeGreaterThan(0);
-  expect(itemRows(db).length).toBe(result.itemsUpserted);
+  expect(itemRows(db)).toHaveLength(result.itemsUpserted);
 });

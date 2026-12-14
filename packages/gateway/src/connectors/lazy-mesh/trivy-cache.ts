@@ -291,7 +291,7 @@ export function recoverTrivyCache(
   }
   const rename = deps.rename ?? renameSync;
   const live = join(cacheRoot, DB);
-  for (const name of names.sort()) {
+  for (const name of names.toSorted((a, b) => Number(a > b) - Number(a < b))) {
     const old = join(cacheRoot, name);
     if (trivyDatabaseValid(cacheRoot) || !dirValid(old)) {
       removeQuietly(old);

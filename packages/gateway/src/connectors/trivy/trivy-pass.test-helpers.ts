@@ -145,5 +145,5 @@ export function repoPathsOf(db: Database): string[] {
     ...new Set(
       itemRows(db).map((r) => (JSON.parse(r.metadata) as { repo_path: string }).repo_path),
     ),
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
 }

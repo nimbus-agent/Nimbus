@@ -120,7 +120,7 @@ describe("a full pass", () => {
       .query("SELECT * FROM security_finding WHERE source = 'trivy'")
       .all() as Record<string, unknown>[];
     expect(findings.length).toBeGreaterThan(0);
-    expect(findings.length).toBe(itemRows(db).length);
+    expect(findings).toHaveLength(itemRows(db).length);
     const advisories = db.query("SELECT * FROM security_finding_advisory").all();
     expect(advisories.length).toBeGreaterThan(0);
     expect(JSON.stringify([findings, advisories])).not.toContain("PLANT-");
@@ -267,7 +267,7 @@ describe("the database and failures", () => {
     rmSync(join(web, ".git"), { recursive: true, force: true });
     const scansBefore = runner.scanned.length;
     await expect(run()).rejects.toThrow("Trivy's database is missing");
-    expect(runner.scanned.length).toBe(scansBefore);
+    expect(runner.scanned).toHaveLength(scansBefore);
     expect(itemRows(db)).toHaveLength(before);
   });
 
