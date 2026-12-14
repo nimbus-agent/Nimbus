@@ -3,6 +3,7 @@
 
 import { CO_OWNED_ENTITY_TYPES } from "../../../packages/gateway/src/graph/relationship-graph.ts";
 import type { FileEntry, Mode } from "./_shared.ts";
+import { checkClipFetchAppenderConfinement } from "./clip-fetch-egress.ts";
 import { checkCostLineConfinement } from "./cost-line.ts";
 import { checkEpisodicMemoryConfinement } from "./episodic-memory.ts";
 import { checkFreeBusyConfinement } from "./free-busy.ts";
@@ -130,6 +131,15 @@ export function reportRulesPart4(files: readonly FileEntry[], mode: Mode): numbe
     for (const e of v) {
       console.error(
         `::error file=${e.file},line=${e.line}::D22 (iac-cost) recordIacCostEgress outside egress/iac-cost-egress.ts + connectors/lazy-mesh/iac-cost-runner.ts - an unrecorded or forged Infracost run; I29 regression: ${e.snippet}`,
+      );
+    }
+    if (v.length > 0) exit = 1;
+  }
+  if (mode === "binary-only" || mode === "all") {
+    const v = checkClipFetchAppenderConfinement(files);
+    for (const e of v) {
+      console.error(
+        `::error file=${e.file},line=${e.line}::D22 (clip-fetch) recordClipFetchEgress outside egress/clip-fetch-egress.ts + clips/pdf/pdf-fetch.ts - an unrecorded or forged PDF download; I29 regression: ${e.snippet}`,
       );
     }
     if (v.length > 0) exit = 1;

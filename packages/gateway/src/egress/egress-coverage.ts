@@ -29,6 +29,7 @@ export type Granularity = (typeof GRANULARITIES)[number];
 export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
+  "clip_fetch",
   "http",
   "iac_cost",
   "mcp",
@@ -242,6 +243,9 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // `connectors/lazy-mesh/iac-cost-runner.ts`, into the Terraform approval. `per-run`: one row stands
   // for every pricing request (and the one run event) a single `infracost breakdown` makes.
   iac_cost: "per-run",
+  // Lands at "none": `recordClipFetchEgress` has no production caller yet. Raised in the SAME
+  // commit that gives `clips/pdf/pdf-fetch.ts` its call, per this file's own rule.
+  clip_fetch: "none",
 };
 
 /**
@@ -262,6 +266,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   registry: "none",
   tool: "none",
   iac_cost: "none",
+  clip_fetch: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

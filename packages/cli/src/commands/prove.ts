@@ -73,6 +73,7 @@ export const COVERAGE_CLASS_LABELS: Readonly<Record<string, string>> = {
   // suggestions and agent briefs — because the appender decorates the single post closure they all
   // share. A zero here means the bot said nothing.
   chatops: "Slack/Teams posts",
+  clip_fetch: "PDF downloads for web clips",
   task: "gated connector actions",
   mcp: "agents.* briefs served to MCP clients",
   // NOT "the HTTP API" — the class covers agent briefs only. The other HTTP reads append nothing:

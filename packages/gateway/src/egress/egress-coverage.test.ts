@@ -23,6 +23,7 @@ const NONE: CoverageVector = {
   registry: "none",
   tool: "none",
   iac_cost: "none",
+  clip_fetch: "none",
 };
 
 /**
@@ -38,7 +39,7 @@ const NONE: CoverageVector = {
  * trails it for the same reason (`"task" < "tool"`).
  */
 const CANONICAL =
-  "browser=per-run;chatops=per-call;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
+  "browser=per-run;chatops=per-call;clip_fetch=none;http=per-call;iac_cost=per-run;mcp=per-call;model=per-call;peer=none;registry=per-call;session=none;sync=per-run;task=per-call;tool=per-call";
 
 /** The six-class string every binary before the `http` class wrote. See the blackout test below. */
 const PRE_HTTP_MARKER = "mcp=per-call;model=none;peer=none;session=none;sync=none;task=per-call";
@@ -89,6 +90,7 @@ describe("coverage vector", () => {
       tool: "per-call",
       // "per-run", raised with the Infracost runner's wiring into the approval (Phase 8 S5c).
       iac_cost: "per-run",
+      clip_fetch: "none",
     });
   });
 
@@ -100,6 +102,7 @@ describe("coverage vector", () => {
     expect([...COVERAGE_CLASSES]).toEqual([
       "browser",
       "chatops",
+      "clip_fetch",
       "http",
       "iac_cost",
       "mcp",
@@ -135,7 +138,7 @@ describe("coverage vector", () => {
     // `tool` too) restored parses fine.
     expect(
       parseCoverage(
-        `browser=none;chatops=none;http=none;iac_cost=none;${PRE_HTTP_MARKER};registry=none;tool=none`,
+        `browser=none;chatops=none;clip_fetch=none;http=none;iac_cost=none;${PRE_HTTP_MARKER};registry=none;tool=none`,
       ),
     ).not.toBeNull();
   });
@@ -198,6 +201,7 @@ describe("coverage vector", () => {
       registry: "per-call",
       tool: "per-call",
       iac_cost: "per-call",
+      clip_fetch: "per-call",
     };
     expect(weakestCoverage([rich, THIS_BINARY_COVERAGE])).toEqual({
       browser: "per-run", // this binary's per-run is weaker than rich's per-call
@@ -212,6 +216,7 @@ describe("coverage vector", () => {
       registry: "per-call",
       tool: "per-call", // both per-call
       iac_cost: "per-run", // this binary's per-run is weaker than rich's per-call
+      clip_fetch: "none", // this binary has no appender caller yet
     });
   });
 
@@ -311,6 +316,17 @@ describe("registry coverage class", () => {
     expect(ALL_NONE_COVERAGE.registry).toBe("none");
     expect(serializeCoverage(THIS_BINARY_COVERAGE)).toContain(
       "peer=none;registry=per-call;session=",
+    );
+  });
+});
+
+describe("clip_fetch coverage class", () => {
+  test("sits right after chatops and claims none until its caller lands", () => {
+    expect(COVERAGE_CLASSES.indexOf("clip_fetch")).toBe(COVERAGE_CLASSES.indexOf("chatops") + 1);
+    expect(THIS_BINARY_COVERAGE.clip_fetch).toBe("none");
+    expect(ALL_NONE_COVERAGE.clip_fetch).toBe("none");
+    expect(serializeCoverage(ALL_NONE_COVERAGE)).toContain(
+      "chatops=none;clip_fetch=none;http=none",
     );
   });
 });
