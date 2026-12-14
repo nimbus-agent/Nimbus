@@ -82,8 +82,26 @@ describe("readPdfBody", () => {
   });
 
   test("one byte over the cap with no Content-Length is too_large", async () => {
-    const res = new Response(chunkedStream(PDF_MAX_BYTES + 1, MAGIC));
-    expect(await readPdfBody(res, live())).toEqual({ ok: false, error: "too_large" });
+    // Observed at the reader: the source has already closed (its last chunk queued) by the time
+    // the count passes the cap, so a source-level cancel hook would never fire.
+    const body = chunkedStream(PDF_MAX_BYTES + 1, MAGIC);
+    let cancelled = false;
+    const realGetReader = body.getReader.bind(body);
+    const getReader = (): ReturnType<typeof realGetReader> => {
+      const reader = realGetReader();
+      const realCancel = reader.cancel.bind(reader);
+      reader.cancel = (reason?: unknown) => {
+        cancelled = true;
+        return realCancel(reason);
+      };
+      return reader;
+    };
+    spyOn(body, "getReader").mockImplementation(getReader as typeof body.getReader);
+    expect(await readPdfBody(new Response(body), live())).toEqual({
+      ok: false,
+      error: "too_large",
+    });
+    expect(cancelled).toBe(true);
   });
 
   test("the cap is injectable", async () => {

@@ -231,6 +231,19 @@ describe("fetchPdf: redirect targets", () => {
     expect(statuses(h)).toEqual(["authorized"]);
   });
 
+  test.each(["", "   "])(
+    "an empty Location %p is fetch_failed, not a re-request of the same URL",
+    async (loc) => {
+      const h = harness({ routes: { "https://pub.example/a.pdf": redirect(loc) } });
+      expect(await fetchPdf("https://pub.example/a.pdf", h.deps)).toEqual({
+        ok: false,
+        error: "fetch_failed",
+      });
+      expect(statuses(h)).toEqual(["authorized"]);
+      expect(h.inits).toHaveLength(1);
+    },
+  );
+
   test("a 3xx without Location is fetch_failed", async () => {
     const h = harness({ routes: { "https://pub.example/a.pdf": { status: 302, body: "x" } } });
     expect(await fetchPdf("https://pub.example/a.pdf", h.deps)).toEqual({

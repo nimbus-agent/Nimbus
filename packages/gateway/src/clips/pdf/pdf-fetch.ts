@@ -13,6 +13,12 @@
  * `fetch` resolves the name again, so a rebinding host can aim one request at a different address
  * between the two. For an unlisted host that request is a bodiless credential-free `GET` on 443,
  * whose answer must be a `%PDF-` body of at most 10 MiB that lands only in the owner's own index.
+ * An unlisted hop is always `https:`, so what it reaches also rests on TLS certificate validation:
+ * a rebound address must still present a valid certificate for the name. That protection is void
+ * when the gateway runs with `NODE_TLS_REJECT_UNAUTHORIZED=0`. For a LISTED host the per-hop check
+ * refuses `local` addresses at lookup, but a rebinding answer at `fetch` time can still reach a
+ * `local`-class address (loopback included), over plain `http:` if the entry allows it; the owner's
+ * listing of that name is what this bound rests on.
  */
 import type { Database } from "bun:sqlite";
 import { isIP } from "node:net";
@@ -184,6 +190,8 @@ async function runHops(
     const location = res.headers.get("location");
     if (res.status >= 300 && res.status < 400 && location !== null) {
       cancelBody(res);
+      // An empty Location resolves to the current URL; following it would only re-request it.
+      if (location.trim() === "") return fail("fetch_failed");
       try {
         url = new URL(location, url);
       } catch {
