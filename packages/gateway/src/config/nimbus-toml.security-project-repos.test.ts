@@ -68,6 +68,22 @@ describe("[security.project_repos]", () => {
     for (const k of ["snyk:a", "snyk:b", "snyk:c"]) expect(written).toContain(k);
   });
 
+  test("an owner-less repo is skipped per entry, named in the message, and the rest survives", async () => {
+    const body = [
+      '"snyk:a" = "github:acme"',
+      '"snyk:w" = "github:acme/my repo"',
+      '"snyk:ok" = "github:acme/pay"',
+    ].join("\n");
+    const raw = `[security]\nextended_patterns = true\n[security.project_repos]\n${body}\n`;
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(raw));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    expect(result.extendedPatterns).toBe(true);
+    expect(written).toContain(
+      "\"snyk:a\": 'github:acme' must be <forge>:<owner>/<repo>: an owner and a repo",
+    );
+    expect(written).toContain("snyk:w");
+  });
+
   test("absent table leaves the default empty", () => {
     expect(
       parseNimbusSecurityToml("[security]\nextended_patterns = true\n").securityProjectRepos,

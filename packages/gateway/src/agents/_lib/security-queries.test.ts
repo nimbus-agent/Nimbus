@@ -97,6 +97,22 @@ describe("resolveSecurityScope", () => {
     expect(mixed.ok === false && mixed.message).toContain("more than one");
   });
 
+  test("surrounding whitespace is trimmed; inner whitespace is refused", () => {
+    for (const input of [{ target: "  Acme/Pay\t" }, { repo: " acme/pay " }]) {
+      expect(resolveSecurityScope(views, input)).toMatchObject({
+        ok: true,
+        scope: { kind: "repo", repoUrn: "github:acme/pay" },
+      });
+    }
+    expect(resolveSecurityScope(views, { target: " pay " })).toMatchObject({
+      scope: { kind: "service", serviceId: "pay" },
+    });
+    for (const bad of ["acme/ pay", "acme /pay", "acme/p ay", "github:acme/p ay"]) {
+      expect(resolveSecurityScope(views, { target: bad }).ok).toBe(false);
+      expect(resolveSecurityScope(views, { repo: bad }).ok).toBe(false);
+    }
+  });
+
   test("repo targets are validated", () => {
     for (const bad of [
       "jenkins:x/y",

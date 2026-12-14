@@ -6,7 +6,8 @@ import {
   DAY,
   deps,
   freshDb,
-  NASTY,
+  HOSTILE,
+  HOSTILE_CHARS,
   NOW,
   seedCheckout,
   semgrep,
@@ -232,16 +233,22 @@ describe("buildSecurityBrief", () => {
 
   test("untrusted text is hardened everywhere", () => {
     const db = freshDb();
-    snyk(db, {
-      id: "1",
-      title: `${NASTY} ${"x".repeat(300)}`,
-      fix: `1.0${NASTY}`,
-      pkg: `pkg${NASTY}`,
-    });
+    const bad = (label: string) => `${label}${HOSTILE}`;
+    for (const id of ["1", "2"]) {
+      snyk(db, {
+        id,
+        title: `${bad("title")} ${"x".repeat(300)}`,
+        fix: bad("1.0"),
+        pkg: bad(`pkg${id}`),
+      });
+    }
     const views = [
-      view(`svc${NASTY}`, ["github:acme/pay"], {
+      view(bad("svc"), ["github:acme/pay"], {
         declared: false,
-        owners: [{ value: `owner${NASTY}`, source: "backstage" }],
+        owners: [{ value: bad("owner"), source: "backstage" }],
+      }),
+      view(bad("other"), ["github:acme/pay"], {
+        owners: [{ value: bad("owner2"), source: "nimbus.toml" }],
       }),
     ];
     dbRun(db, "UPDATE security_finding SET file_path = 'src/a.ts'");
@@ -249,32 +256,161 @@ describe("buildSecurityBrief", () => {
       root: "/w/pay",
       repoUrn: "github:acme/pay",
       relPath: "src/a.ts",
-      owner: `file owner${NASTY}`,
+      owner: bad("file owner"),
     });
-    const b = buildSecurityBrief(db, { target: `svc${NASTY}` }, deps(views));
-    const line = b.top[0];
-    expect(line).toBeDefined();
-    const strings = [
-      line?.title,
-      line?.fixedVersion,
-      line?.packageKey,
-      line?.reason,
-      ...(line?.services ?? []),
-      ...(line?.owners ?? []),
-      line?.fileOwner,
-      b.byService[0]?.serviceId,
+    const b = buildSecurityBrief(db, { target: bad("svc") }, deps(views));
+    expect(b.top).toHaveLength(2);
+    const strings: (string | null | undefined)[] = [
       b.query.scope.kind === "service" ? b.query.scope.serviceId : "",
+      ...b.query.repos,
+      ...b.coverage.reposWithoutFindings,
+      ...b.byService.map((s) => s.serviceId),
     ];
+    for (const l of [...b.top, ...b.fixableNow, ...b.unattributed.top]) {
+      strings.push(l.title, l.fixedVersion, l.packageKey, l.reason, l.fileOwner, l.repoUrn);
+      strings.push(...l.services, ...l.owners);
+    }
+    expect(b.top.every((l) => l.owners.length === 2 && l.services.length === 2)).toBe(true);
+    expect(b.top.every((l) => l.fileOwner?.startsWith("file owner"))).toBe(true);
     for (const s of strings) {
       expect(s).toBeDefined();
-      expect(s).not.toContain("\n");
-      expect(s).not.toContain("‮");
+      for (const ch of HOSTILE_CHARS) expect(s).not.toContain(ch);
       expect(s).not.toMatch(UNESCAPED_LINK);
     }
-    // Capped at 120 characters before escaping, which may add a backslash or two.
-    expect(line?.title).toContain("…");
-    expect(line?.title.length).toBeLessThan(130);
-    expect(line?.fileOwner).toContain("file owner");
+    db.close();
+  });
+
+  test("the team scope label and an unattributed line are hardened", () => {
+    const db = freshDb();
+    upsertIndexedItem(db, {
+      service: "snyk",
+      type: "vulnerability",
+      externalId: "norepo",
+      title: `no repo${HOSTILE}`,
+      modifiedAt: NOW,
+      syncedAt: NOW,
+      metadata: {
+        severity: "High",
+        advisory_ids: ["CVE-1"],
+        ecosystem: "npm",
+        affected_package: "x",
+      },
+    });
+    const views = [
+      view("a", ["github:o/a"], { owners: [{ value: `team${HOSTILE}`, source: "nimbus.toml" }] }),
+    ];
+    const b = buildSecurityBrief(db, { team: `team${HOSTILE}` }, deps(views));
+    const label = b.query.scope.kind === "team" ? b.query.scope.team : "";
+    expect(label).toContain("team");
+    for (const ch of HOSTILE_CHARS) expect(label).not.toContain(ch);
+    expect(b.coverage.reposWithoutFindings).toEqual(["github:o/a"]);
+    const t = b.unattributed.top[0]?.title ?? "";
+    for (const ch of HOSTILE_CHARS) expect(t).not.toContain(ch);
+    expect(t).not.toMatch(UNESCAPED_LINK);
+    db.close();
+  });
+
+  test("the title is capped at 120 characters and a shorter one is kept whole", () => {
+    const db = freshDb();
+    snyk(db, { id: "1", title: "a".repeat(121) });
+    snyk(db, { id: "2", pkg: "b", title: "b".repeat(100) });
+    snyk(db, { id: "3", pkg: "c", title: "c".repeat(120) });
+    const b = buildSecurityBrief(db, {}, deps([]));
+    const by = (ch: string) => b.top.find((l) => l.title.startsWith(ch))?.title;
+    expect(by("a")).toBe(`${"a".repeat(120)}…`);
+    expect(by("b")).toBe("b".repeat(100));
+    expect(by("c")).toBe("c".repeat(120));
+    db.close();
+  });
+
+  test("two long service ids sharing their first 100 characters stay distinct", () => {
+    const db = freshDb();
+    snyk(db, { id: "1" });
+    const prefix = "s".repeat(100);
+    const views = [
+      view(`${prefix}-one`, ["github:acme/pay"]),
+      view(`${prefix}-two`, ["github:acme/pay"]),
+    ];
+    const b = buildSecurityBrief(db, {}, deps(views));
+    expect(b.byService.map((s) => s.serviceId)).toEqual([`${prefix}-one`, `${prefix}-two`]);
+    expect(b.top[0]?.services).toEqual([`${prefix}-one`, `${prefix}-two`]);
+    db.close();
+  });
+
+  test("a shared repo under a service scope still names every claimant", () => {
+    const db = freshDb();
+    snyk(db, { id: "1" });
+    const views = [view("pay", ["github:acme/pay"]), view("ledger", ["github:acme/pay"])];
+    const b = buildSecurityBrief(db, { target: "pay" }, deps(views));
+    expect(b.top).toHaveLength(1);
+    expect(b.top[0]?.services).toEqual(["pay", "ledger"]);
+    expect(b.top[0]?.sharedRepo).toBe(true);
+    db.close();
+  });
+
+  test("the default limit is 20", () => {
+    const db = freshDb();
+    for (let i = 0; i < 25; i++) snyk(db, { id: String(i), pkg: `p${String(i)}` });
+    const b = buildSecurityBrief(db, {}, deps([]));
+    expect(b.query.limit).toBe(20);
+    expect(b.top).toHaveLength(20);
+    expect(b.totalOpen).toBe(25);
+    db.close();
+  });
+
+  test("unattributed: count is open only, top shows suppressed only with includeSuppressed", () => {
+    const db = freshDb();
+    const norepo = (id: string, ignored: boolean) =>
+      upsertIndexedItem(db, {
+        service: "snyk",
+        type: "vulnerability",
+        externalId: id,
+        title: id,
+        modifiedAt: NOW,
+        syncedAt: NOW,
+        metadata: {
+          severity: "High",
+          advisory_ids: [`CVE-${id}`],
+          ecosystem: "npm",
+          affected_package: id,
+          ignored,
+        },
+      });
+    norepo("open1", false);
+    norepo("sup1", true);
+    const off = buildSecurityBrief(db, {}, deps([]));
+    expect(off.unattributed.count).toBe(1);
+    expect(off.unattributed.top.map((l) => l.status)).toEqual(["open"]);
+    const on = buildSecurityBrief(db, { includeSuppressed: true }, deps([]));
+    expect(on.unattributed.count).toBe(1);
+    expect(on.unattributed.top.map((l) => l.status).sort()).toEqual(["open", "suppressed"]);
+    db.close();
+  });
+
+  test("a service repo that is not a forge URN is skipped and named in a gap", () => {
+    const db = freshDb();
+    snyk(db, { id: "1" });
+    const views = [view(`svc${HOSTILE}`, ["github:acme/pay", `jenkins:x/y${HOSTILE}`])];
+    const b = buildSecurityBrief(db, { target: "github:acme/pay" }, deps(views));
+    expect(b.top[0]?.services).toHaveLength(1);
+    const gap = b.gaps.find((g) => g.detail.includes("not a <forge>:<owner>/<repo>"));
+    expect(gap?.detail).toContain("jenkins:x/y");
+    expect(gap?.detail).toContain("svc");
+    for (const ch of HOSTILE_CHARS) expect(gap?.detail).not.toContain(ch);
+    db.close();
+  });
+
+  test("repos without findings reads only the target's repos, in chunks", () => {
+    const db = freshDb();
+    snyk(db, { id: "1", repo: "acme/r599" });
+    const repos = Array.from({ length: 600 }, (_, i) => `github:acme/r${String(i)}`);
+    const b = buildSecurityBrief(
+      db,
+      { team: "t" },
+      deps([view("big", repos, { owners: [{ value: "t", source: "nimbus.toml" }] })]),
+    );
+    expect(b.coverage.reposWithoutFindings).toHaveLength(599);
+    expect(b.coverage.reposWithoutFindings).not.toContain("github:acme/r599");
     db.close();
   });
 

@@ -140,3 +140,7 @@ export function seedCheckout(
   });
   upsertGraphRelation(db, person, file, "owns", 0, 0.8);
 }
+
+/** Bidi isolates and marks, a zero-width joiner and a zero-width space, which a hardened string must lose. */
+export const HOSTILE_CHARS = ["‮", "⁦", "⁧", "⁨", "⁩", "‏", "‍", "​", "\n"];
+export const HOSTILE = `${NASTY}⁦⁧⁨⁩‏‍​`;

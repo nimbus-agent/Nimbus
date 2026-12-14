@@ -15,6 +15,7 @@ import { filterServiceViews, type ServiceView } from "../../servicecatalog/servi
 import { hardenedPlain } from "./render.ts";
 import {
   coverageGaps,
+  invalidRepoGaps,
   projectedSources,
   reposWithoutFindings,
   sourceCoverage,
@@ -26,8 +27,11 @@ import type {
   SecurityScope,
 } from "./security-types.ts";
 
-export const DEFAULT_SECURITY_LIMIT = 10;
+export const DEFAULT_SECURITY_LIMIT = 20;
 const TITLE_MAX = 120;
+// Identifiers are capped at the IPC param limit so two long ids never collapse to one label.
+const ID_MAX = 256;
+const plain = (s: string): string => hardenedPlain(s, ID_MAX);
 const TITLE_CHUNK = 500;
 
 type Resolved =
@@ -43,7 +47,7 @@ function connectorIds(): ReadonlySet<string> {
 
 function connectorHint(value: string): string {
   if (!connectorIds().has(value.toLowerCase())) return "";
-  const id = hardenedPlain(value);
+  const id = plain(value);
   return `; \`${id}\` is a connector; to filter a scan by connector use \`nimbus security scan --service ${id}\``;
 }
 
@@ -63,37 +67,36 @@ function repoUrnOf(raw: string): string | null {
   return BARE_OWNER_NAME.test(raw) ? parseForgeRepoUrn(`github:${raw}`) : null;
 }
 
+/** A view's valid repo URNs, lower-cased; an invalid one is skipped (see `invalidRepoGaps`). */
 function repoUrnsOf(view: ServiceView): string[] {
-  return view.repos.map((r) => r.toLowerCase());
+  return view.repos.flatMap((r) => parseForgeRepoUrn(r) ?? []);
 }
 
 function serviceScope(views: readonly ServiceView[], id: string): Resolved | null {
   const found = findService(views, id);
   if (found === "ambiguous") {
-    return fail(
-      `service '${hardenedPlain(id)}' matches more than one service by case; use the exact id`,
-    );
+    return fail(`service '${plain(id)}' matches more than one service by case; use the exact id`);
   }
   if (found === null) return null;
   const repos = [...new Set(repoUrnsOf(found))].sort(compareCodeUnits);
-  return { ok: true, scope: { kind: "service", serviceId: hardenedPlain(found.id) }, repos };
+  return { ok: true, scope: { kind: "service", serviceId: plain(found.id) }, repos };
 }
 
 function repoScope(raw: string): Resolved {
   const urn = repoUrnOf(raw);
   if (urn === null) {
     return fail(
-      `'${hardenedPlain(raw)}' is not a repository; use <forge>:<owner>/<repo> (github, gitlab or bitbucket) or owner/name`,
+      `'${plain(raw)}' is not a repository; use <forge>:<owner>/<repo> (github, gitlab or bitbucket) or owner/name`,
     );
   }
-  return { ok: true, scope: { kind: "repo", repoUrn: hardenedPlain(urn, 200) }, repos: [urn] };
+  return { ok: true, scope: { kind: "repo", repoUrn: plain(urn) }, repos: [urn] };
 }
 
 function teamScope(views: readonly ServiceView[], team: string): Resolved {
   const owned = filterServiceViews(views, { ownedBy: team });
-  if (owned.length === 0) return fail(`no service is owned by team '${hardenedPlain(team)}'`);
+  if (owned.length === 0) return fail(`no service is owned by team '${plain(team)}'`);
   const repos = [...new Set(owned.flatMap(repoUrnsOf))].sort(compareCodeUnits);
-  return { ok: true, scope: { kind: "team", team: hardenedPlain(team) }, repos };
+  return { ok: true, scope: { kind: "team", team: plain(team) }, repos };
 }
 
 /**
@@ -110,9 +113,10 @@ export function resolveSecurityScope(
   if (given.length > 1) {
     return fail("give at most one of <target>, --service, --repo and --team");
   }
-  const value = given[0];
-  if (value === undefined) return { ok: true, scope: { kind: "all" }, repos: [] };
-  if (value.trim() === "") return fail("the target is empty");
+  const raw = given[0];
+  if (raw === undefined) return { ok: true, scope: { kind: "all" }, repos: [] };
+  const value = raw.trim();
+  if (value === "") return fail("the target is empty");
   if (input.team !== undefined) return teamScope(views, value);
   if (input.repo !== undefined) return repoScope(value);
   const asService = serviceScope(views, value);
@@ -121,7 +125,7 @@ export function resolveSecurityScope(
     return repoScope(value);
   }
   const what = input.service === undefined ? "service or repository" : "service";
-  return fail(`unknown ${what} '${hardenedPlain(value)}'${connectorHint(value)}`);
+  return fail(`unknown ${what} '${plain(value)}'${connectorHint(value)}`);
 }
 
 function plural(n: number, unit: string): string {
@@ -134,7 +138,7 @@ export function reasonLine(r: RankedGroup): string {
   parts.push(`reported by ${r.group.sources.map(sourceLabel).join(" + ")}`);
   parts.push(`open ${plural(r.daysOpen, "day")}`);
   if (r.exploit) parts.push("known exploit");
-  if (r.fixedVersion !== null) parts.push(`fix in ${hardenedPlain(r.fixedVersion)}`);
+  if (r.fixedVersion !== null) parts.push(`fix in ${plain(r.fixedVersion)}`);
   return parts.join(" · ");
 }
 
@@ -167,7 +171,7 @@ function fileOwnerOf(
   for (const root of roots) {
     const entity = findFileEntity(db, root, rel);
     const top = entity === null ? undefined : ownersOf(db, entity.id)[0];
-    if (top !== undefined) return hardenedPlain(top.label);
+    if (top !== undefined) return plain(top.label);
   }
   return null;
 }
@@ -183,7 +187,7 @@ function toLine(r: RankedGroup, ctx: LineContext): SecurityFindingLine {
   const first = r.group.members[0];
   const repo = r.group.effectiveRepoUrn;
   const claim = repo === null ? [] : (ctx.claimants.get(repo) ?? []);
-  const owners = [...new Set(claim.flatMap((v) => v.owners.map((o) => hardenedPlain(o.value))))];
+  const owners = [...new Set(claim.flatMap((v) => v.owners.map((o) => plain(o.value))))];
   const file = r.group.members.find((m) => m.filePath !== null);
   const title = first === undefined ? undefined : ctx.titles.get(first.itemId);
   const packageKey = r.group.members.find((m) => m.packageKey !== null)?.packageKey ?? null;
@@ -195,13 +199,13 @@ function toLine(r: RankedGroup, ctx: LineContext): SecurityFindingLine {
     sources: r.group.sources,
     score: r.score,
     reason: reasonLine(r),
-    repoUrn: repo === null ? null : hardenedPlain(repo, 200),
-    services: claim.map((v) => hardenedPlain(v.id)),
+    repoUrn: repo === null ? null : plain(repo),
+    services: claim.map((v) => plain(v.id)),
     sharedRepo: claim.length > 1,
     owners,
     fileOwner: fileOwnerOf(ctx.db, ctx.rootsByRepo, repo, file?.filePath ?? null),
-    packageKey: packageKey === null ? null : hardenedPlain(packageKey),
-    fixedVersion: r.fixedVersion === null ? null : hardenedPlain(r.fixedVersion),
+    packageKey: packageKey === null ? null : plain(packageKey),
+    fixedVersion: r.fixedVersion === null ? null : plain(r.fixedVersion),
     status: r.status,
   };
 }
@@ -237,7 +241,7 @@ function byServiceCounts(
   }
   return [...by.entries()]
     .sort(([a], [b]) => compareCodeUnits(a, b))
-    .map(([serviceId, counts]) => ({ serviceId: hardenedPlain(serviceId), counts }));
+    .map(([serviceId, counts]) => ({ serviceId: plain(serviceId), counts }));
 }
 
 export function buildSecurityBrief(
@@ -288,6 +292,7 @@ export function buildSecurityBrief(
 
   const coverage = sourceCoverage(db);
   const gaps: GapNote[] = coverageGaps(db, coverage);
+  gaps.push(...invalidRepoGaps(deps.views, plain));
   if (resolved.scope.kind === "service" && resolved.repos.length === 0) {
     gaps.push({
       category: "missing_relation_emit",
@@ -301,7 +306,7 @@ export function buildSecurityBrief(
     gaps,
     query: {
       scope: resolved.scope,
-      repos: resolved.repos.map((r) => hardenedPlain(r, 200)),
+      repos: resolved.repos.map((r) => plain(r)),
       minSeverity,
       limit,
       includeSuppressed,
@@ -310,11 +315,13 @@ export function buildSecurityBrief(
     totalOpen: openScoped.length,
     byService: byServiceCounts(openScoped, ctx.claimants),
     fixableNow: fixableRanked.map(line),
+    // Same rule as the main list: `count` is open groups only (like `totalOpen`); `top` holds suppressed
+    // groups only with `includeSuppressed`, because `listFindingGroups` returns none otherwise.
     unattributed: { count: unattributedOpen.length, top: unattributedTop.map(line) },
     coverage: {
       sources: coverage,
       reposWithoutFindings: reposWithoutFindings(db, resolved.repos, deps.projectRepos).map((r) =>
-        hardenedPlain(r, 200),
+        plain(r),
       ),
     },
   };

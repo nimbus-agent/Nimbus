@@ -93,7 +93,7 @@ function normalizeProjectRepoUrn(key: string, value: string): string {
   const urn = parseForgeRepoUrn(value);
   if (urn === null) {
     throw new TypeError(
-      `[security.project_repos] "${key}": '${value}' must be <forge>:<owner>/<repo> without a .git suffix, a trailing slash or an empty segment`,
+      `[security.project_repos] "${key}": '${value}' must be <forge>:<owner>/<repo>: an owner and a repo, with no .git suffix, trailing slash, empty segment or whitespace`,
     );
   }
   return urn;

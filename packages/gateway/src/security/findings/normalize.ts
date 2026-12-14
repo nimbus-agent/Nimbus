@@ -190,10 +190,10 @@ function hasControlCharacter(s: string): boolean {
 /**
  * Validates a caller-supplied `<forge>:<owner>/<repo>` and returns it lower-cased, or null. The forge is
  * `github`, `gitlab` or `bitbucket` (any case); the path has at least two segments and no empty one, no
- * `.git` suffix, no trailing slash and no control character. The shape `repoUrnFromUrl` builds for findings.
+ * `.git` suffix, no trailing slash and no control character or whitespace. The shape `repoUrnFromUrl` builds for findings.
  */
 export function parseForgeRepoUrn(raw: string): string | null {
-  if (hasControlCharacter(raw)) return null;
+  if (hasControlCharacter(raw) || /\s/.test(raw)) return null;
   const colon = raw.indexOf(":");
   if (colon <= 0) return null;
   const provider = raw.slice(0, colon).toLowerCase();

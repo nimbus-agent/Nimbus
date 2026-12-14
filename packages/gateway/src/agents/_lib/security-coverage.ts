@@ -1,9 +1,12 @@
 import type { Database } from "bun:sqlite";
 import type { GapNote } from "@nimbus-dev/sdk";
-import type { FindingSource } from "../../security/findings/normalize.ts";
+import { type FindingSource, parseForgeRepoUrn } from "../../security/findings/normalize.ts";
 import { PROJECTED_ITEM_TYPES } from "../../security/findings/projections.ts";
+import type { ServiceView } from "../../servicecatalog/service-view.ts";
 import { serviceFreshness } from "./briefing-sources.ts";
 import { detectMissingConnector } from "./gap-notes.ts";
+
+const CHUNK = 500;
 
 export type SourceCoverage = {
   source: FindingSource;
@@ -35,16 +38,29 @@ export function reposWithoutFindings(
   projectRepos: Readonly<Record<string, string>>,
 ): string[] {
   if (repos.length === 0) return [];
-  const rows = db.query("SELECT repo_urn, project_ref FROM security_finding").all() as {
-    repo_urn: string | null;
-    project_ref: string | null;
-  }[];
+  const wanted = new Set(repos);
+  // Only the target's repos are read: rows filed under them, and rows whose project maps to one.
+  const refs = Object.entries(projectRepos)
+    .filter(([, urn]) => wanted.has(urn.toLowerCase()))
+    .map(([ref]) => ref);
   const seen = new Set<string>();
-  for (const r of rows) {
-    const mapped = r.project_ref === null ? undefined : projectRepos[r.project_ref];
-    const effective = r.repo_urn ?? mapped;
-    if (effective !== undefined) seen.add(effective.toLowerCase());
-  }
+  const collect = (column: "repo_urn" | "project_ref", values: readonly string[]): void => {
+    for (let i = 0; i < values.length; i += CHUNK) {
+      const chunk = values.slice(i, i + CHUNK);
+      const rows = db
+        .query(
+          `SELECT repo_urn, project_ref FROM security_finding WHERE ${column} IN (${chunk.map(() => "?").join(",")})`,
+        )
+        .all(...chunk) as { repo_urn: string | null; project_ref: string | null }[];
+      for (const r of rows) {
+        const mapped = r.project_ref === null ? undefined : projectRepos[r.project_ref];
+        const effective = r.repo_urn ?? mapped;
+        if (effective !== undefined) seen.add(effective.toLowerCase());
+      }
+    }
+  };
+  collect("repo_urn", repos);
+  collect("project_ref", refs);
   return repos.filter((r) => !seen.has(r));
 }
 
@@ -87,6 +103,24 @@ export function coverageGaps(db: Database, coverage: readonly SourceCoverage[]):
       detail: `${String(staleSnyk)} Snyk finding${staleSnyk === 1 ? "" : "s"} were indexed before the sync read the ignored flag, so their open or suppressed status may be stale.`,
       remediation: "Run `nimbus connector sync snyk --full`.",
     });
+  }
+  return gaps;
+}
+
+/** One gap per service whose catalog lists a repo that is not a `<forge>:<owner>/<repo>`; it is skipped. */
+export function invalidRepoGaps(
+  views: readonly ServiceView[],
+  harden: (s: string) => string,
+): GapNote[] {
+  const gaps: GapNote[] = [];
+  for (const v of views) {
+    for (const r of v.repos) {
+      if (parseForgeRepoUrn(r) !== null) continue;
+      gaps.push({
+        category: "missing_relation_emit",
+        detail: `Service \`${harden(v.id)}\` lists the repository \`${harden(r)}\`, which is not a <forge>:<owner>/<repo>; its findings cannot be attributed to the service.`,
+      });
+    }
   }
   return gaps;
 }
