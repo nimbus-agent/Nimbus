@@ -10,6 +10,9 @@
  * An unparseable string classifies as `local` (fail closed). That is a behaviour change from the
  * old `util/safe-fetch.ts` `isPrivateAddress`, which returned `false` for one.
  *
+ * Stated bound: RFC 6145's IPv4-translated form `::ffff:0:0:0/96` (e.g. `::ffff:0:7f00:1`) is not
+ * in the spec table and is not treated as embedding an IPv4 — it classifies by its IPv6 prefix.
+ *
  * `toolgen/toolgen-address-guard.ts` uses the parsers here under its own, narrower policy.
  */
 
@@ -53,8 +56,11 @@ function parseCompressed(addr: string): number[] | null {
   const [before, after] = addr.split("::");
   const beforeGroups = before ? before.split(":") : [];
   const afterGroups = after ? after.split(":") : [];
+  // Every group must be a hextet. An empty group (`1::2:`, `:1::2`, `1:::2`) is malformed, not a
+  // zero: letting it through made `Number.parseInt("", 16)` a NaN hextet that matched no prefix
+  // and classified `public`.
   for (const g of [...beforeGroups, ...afterGroups]) {
-    if (g && !isHextetGroup(g)) return null;
+    if (!isHextetGroup(g)) return null;
   }
   const beforeHex = beforeGroups.map((g) => Number.parseInt(g, 16));
   const afterHex = afterGroups.map((g) => Number.parseInt(g, 16));

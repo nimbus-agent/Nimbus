@@ -28,6 +28,12 @@ const LOCAL = [
   "",
   "1.2.3",
   "::ffff:1.2.3",
+  // A stray empty group is malformed, not a zero hextet.
+  "1::2:",
+  ":1::2",
+  "1:::2",
+  "::ffff:7f00:1:",
+  "239.255.255.255",
 ];
 const PRIVATE = [
   "10.0.0.1",
@@ -53,6 +59,9 @@ const PRIVATE = [
   "2001::1",
   "::ffff:10.0.0.1",
   "2002:0a00:0001::",
+  "240.0.0.0",
+  "fec0::",
+  "feff::1",
 ];
 const PUBLIC = [
   "8.8.8.8",
@@ -68,6 +77,9 @@ const PUBLIC = [
   "64:ff9b::808:808",
   "2002:0808:0808::",
   "2001:4860::8888",
+  "fbff::1",
+  "fe00::1",
+  "100:0:0:1::",
 ];
 test.each(LOCAL)("%s is local", (a) => expect(classifyAddress(a)).toBe("local"));
 test.each(PRIVATE)("%s is private", (a) => expect(classifyAddress(a)).toBe("private"));
