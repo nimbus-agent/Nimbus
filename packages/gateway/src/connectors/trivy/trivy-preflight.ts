@@ -100,7 +100,7 @@ export function trivyDownloadUnconfinableReason(why: string): string {
 }
 
 const HOLE = "\u0000";
-const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const escapeRegExp = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A whole-string matcher for one reason builder, its parameters standing for any non-empty text. */
 const reasonTemplate = (built: string): RegExp =>
   new RegExp(`^${built.split(HOLE).map(escapeRegExp).join("[\\s\\S]+")}$`);
