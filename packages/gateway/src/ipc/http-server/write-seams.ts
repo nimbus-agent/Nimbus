@@ -97,7 +97,7 @@ function buildClipPdfSeam(writeDb: Database, opts: ReadOnlyHttpServerOptions) {
   return {
     verifyToken: (t: string) => verifyApiToken(clipsVault, t),
     clip: async (req: PdfClipRequest, label: string): Promise<ClipPdfRouteOutcome> => {
-      const prepared = await service.prepare(req, label);
+      const prepared = await service.acquire(req, label);
       if (!prepared.ok) return prepared;
       const input = validateClipInput(prepared.payload);
       const { pdf } = prepared;

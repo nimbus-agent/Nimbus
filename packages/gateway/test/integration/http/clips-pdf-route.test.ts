@@ -23,7 +23,7 @@ import { startServerWithClipToken } from "../../../src/ipc/http-api-test-server.
 const URL_A = "https://pub.example/papers/report.pdf";
 
 const STORED: ClipPdfService = {
-  prepare: async (req) => ({
+  acquire: async (req) => ({
     ok: true,
     payload: {
       url: req.url,
@@ -78,8 +78,8 @@ describe("POST /v1/clips/pdf (integration)", () => {
 
   test("a payload that fails validateClipInput (I32) is 500, and nothing is stored", async () => {
     const empty: ClipPdfService = {
-      prepare: async (req, label) => {
-        const ok = await STORED.prepare(req, label);
+      acquire: async (req, label) => {
+        const ok = await STORED.acquire(req, label);
         return ok.ok ? { ...ok, payload: { ...ok.payload, title: "" } } : ok;
       },
     };

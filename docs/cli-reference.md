@@ -7179,7 +7179,7 @@ nimbus people link person:abc123 person:def456
 Open a browser-extension pairing session and print the one-time code **plus the gateway URL** to enter in the extension's Options page. The code expires after 2 minutes. `--label` gives the paired device a human-readable name; if omitted the gateway assigns one.
 
 `--scopes` sets what the minted token is allowed to reach. It takes a comma-separated list drawn
-from nine names:
+from ten names:
 
 | Scope | Unlocks |
 |---|---|
@@ -7191,6 +7191,7 @@ from nine names:
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
 | `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, and `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
 | `prereview` | `POST /v1/prereview`: the PR pre-review, which quotes your own past review text (Phase 8 S3; never granted to an older token automatically) |
+| `pdf` | `POST /v1/clips/pdf`: clip a PDF by URL. The gateway downloads the PDF itself (public `https` hosts, plus any private host you list under `[clips] pdf_hosts`), so it is a separate scope from `clip`; never granted to an older token automatically |
 | `incidents` | `GET /v1/incidents?url=`: the assembled incident record behind an alert page. A narrow scope of its own, so a client that reads alerts does not also reach every item body, person and audit row (it left `data` on 2026-12-13; never granted to an older token automatically) |
 
 If `--scopes` is omitted, the minted token is granted `clip,briefs` — the two surfaces that shipped
@@ -7227,8 +7228,8 @@ as `pair --scopes` above and replaces the label's scope set entirely (it is not 
 
 This is how a client paired before scopes existed picks up `agents`/`resolve`/`fetch` once a route
 consumes them, or how you narrow an over-broad grant without disrupting the device's existing token.
-The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data`, `prereview` and `incidents`
-(`POST /v1/prereview` and `GET /v1/incidents`; neither is granted to a legacy token).
+The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data`, `prereview`, `incidents` and `pdf`
+(`POST /v1/prereview`, `GET /v1/incidents` and `POST /v1/clips/pdf`; none is granted to a legacy token).
 
 ```bash
 nimbus clip scopes work-chrome --set clip,briefs,agents
@@ -7237,6 +7238,65 @@ nimbus clip scopes work-chrome --set clip,briefs,agents
 ```text
 Scopes for "work-chrome" are now: clip,briefs,agents
 ```
+
+To let a paired browser clip PDFs, add `pdf` to the set: `nimbus clip scopes work-chrome --set clip,briefs,pdf`.
+
+---
+
+### PDF clips (`POST /v1/clips/pdf`, `[clips] pdf_hosts`)
+
+A browser cannot hand the gateway the bytes of the PDF it is showing, so the extension sends the PDF's
+URL and the **gateway downloads it**, extracts its text in a sandboxed one-shot child (no network, no
+writes, 20 s, 500 pages, 512 KiB of output) and stores it as a web clip, the same item a page clip of
+that URL would be. The client needs the `pdf` scope (above). Every hop of the download appends one
+`clip_fetch` row to the egress ledger before the request is made (`nimbus egress`; invariant `I65`). The
+download sends no cookies or credentials, so a PDF behind a sign-in fails as `auth_required`.
+
+By default only public `https` hosts are reachable. To clip a PDF on a private-network host, list it:
+
+```toml
+[clips]
+pdf_hosts = ["docs.intranet.example", "wiki.corp.example:8443", "10.20.0.5", "[fd00::12]"]
+```
+
+- **Matching.** A listed host may be reached over `http` or `https` and may resolve to private
+  addresses, but never to loopback, unspecified, link-local, multicast or zone-scoped ones. An entry with
+  no port allows the scheme's default port; `host:8443` allows port 8443 only. A host you did not list
+  may only be reached on port 443 and must resolve to public addresses only. A redirect from a public
+  URL into a listed private host is refused.
+- **Normalisation.** Each entry is lower-cased, punycoded and stripped of one trailing dot; IPv6
+  brackets are removed for matching; an explicit port is kept as written.
+- **Rejected entries.** An entry with a path, query or fragment, userinfo, a wildcard, a bad port or an
+  empty host is dropped, and so is an IPv4 literal not written in dotted-decimal form, a public IP
+  literal (it needs no listing) and a local IP literal (it can never be listed). The rest of the list
+  is kept, and `nimbus config explain clips` says what was dropped.
+- **Limit.** At most 64 entries. A longer list, or one that is not a list of quoted strings, is ignored
+  whole. `pdf_hosts = []` is an empty list.
+- **When edits apply.** The list is read on every request, so an edit to `nimbus.toml` applies to the
+  next clip with no restart.
+- **Proxies.** A gateway started with `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` (or the lower-case
+  forms) set cannot clip PDFs (`503 proxy_configured`): a proxy resolves the name itself, so the
+  address check would prove nothing.
+
+Failures carry a stable `{ "error": … }` code. The gateway never returns an upstream status or detail.
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 200 | none | Stored: `{ id, status, pages, truncated }` |
+| 400 | `invalid_request` (with `field`) / `invalid_body` | A field is missing or malformed / the body could not be read |
+| 401 / 403 | (shared) | Unrecognised token / a token without the `pdf` scope (the gap names `pdf`) |
+| 403 | `host_not_allowed` | The scheme, userinfo, port, host list or resolved address refused the URL; `host` is named for the requested URL, not for a redirect hop |
+| 413 | `too_large` | The PDF is over 10 MiB |
+| 422 | `not_pdf` | The response is not a PDF (content type or `%PDF-` header), for example a sign-in page |
+| 422 | `no_text` | The PDF has no text layer (a scan) |
+| 422 | `extract_failed` | Encrypted, corrupt, timed out, or the extractor's output was refused |
+| 429 | `rate_limited` | More than 6 downloads a minute on this token |
+| 429 | `busy` | Another PDF clip is running (one at a time across the gateway) |
+| 500 | `internal_error` | The ledger row could not be appended, so nothing was requested |
+| 502 | `auth_required` | The server answered 401 or 403 |
+| 502 | `fetch_failed` | DNS or TLS failure, a timeout, any other non-200 answer, or more than 5 redirects |
+| 503 | `proxy_configured` | A proxy variable is set in the gateway's environment |
+| 503 | `extract_unavailable` | The sandbox cannot confine the extractor on this machine |
 
 ---
 

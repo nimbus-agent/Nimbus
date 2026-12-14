@@ -157,7 +157,7 @@ describe("collectSidecarsFromEnv", () => {
     process.env["NIMBUS_HTTP_PORT"] = String(wired);
     collectSidecarsFromEnv(db, paths, stops, {
       clipsVault: createMemoryVault(),
-      clipPdf: { prepare: async () => ({ ok: false, error: "busy" }) },
+      clipPdf: { acquire: async () => ({ ok: false, error: "busy" }) },
     });
     // Mounted: an unauthenticated request is refused rather than not found.
     expect((await post(wired)).status).toBe(401);

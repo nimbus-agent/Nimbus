@@ -35,7 +35,7 @@ export type ClipPdfPrepared =
   | { readonly ok: false; readonly error: ClipPdfError; readonly host?: string };
 
 export interface ClipPdfService {
-  prepare(req: PdfClipRequest, label: string): Promise<ClipPdfPrepared>;
+  acquire(req: PdfClipRequest, label: string): Promise<ClipPdfPrepared>;
 }
 
 export interface ClipPdfServiceDeps {
@@ -133,7 +133,7 @@ export function createClipPdfService(deps: ClipPdfServiceDeps): ClipPdfService {
   };
 
   return {
-    prepare: async (req, label) => {
+    acquire: async (req, label) => {
       if (busy) return refuse("busy");
       busy = true;
       try {

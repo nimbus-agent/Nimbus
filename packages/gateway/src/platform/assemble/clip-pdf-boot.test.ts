@@ -74,7 +74,7 @@ describe("bootClipPdf", () => {
     process.env["HTTPS_PROXY"] = "http://proxy.invalid:3128";
     try {
       const service = boot(false).httpSidecarOpts.clipPdf;
-      expect(await service?.prepare(REQ, "laptop")).toEqual({
+      expect(await service?.acquire(REQ, "laptop")).toEqual({
         ok: false,
         error: "proxy_configured",
       });
@@ -98,7 +98,7 @@ describe("bootClipPdf", () => {
     try {
       const b = boot(false);
       for (let i = 0; i < 2; i++) {
-        expect(await b.httpSidecarOpts.clipPdf?.prepare(REQ, "laptop")).toEqual({
+        expect(await b.httpSidecarOpts.clipPdf?.acquire(REQ, "laptop")).toEqual({
           ok: false,
           error: "extract_unavailable",
         });

@@ -150,7 +150,7 @@ function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void } {
 describe("createClipPdfService — happy path", () => {
   test("downloads, extracts and builds the clip payload and the pdf facts", async () => {
     const f = fixture({});
-    const r = await f.service.prepare(req({ tags: ["papers"], title: "Tab" }), "laptop");
+    const r = await f.service.acquire(req({ tags: ["papers"], title: "Tab" }), "laptop");
     expect(r).toEqual({
       ok: true,
       payload: {
@@ -170,7 +170,7 @@ describe("createClipPdfService — happy path", () => {
 
   test("no tags: the payload carries none; no title: the URL segment names it", async () => {
     const f = fixture({});
-    const r = await f.service.prepare(req(), "laptop");
+    const r = await f.service.acquire(req(), "laptop");
     if (!r.ok) throw new Error(r.error);
     expect("tags" in r.payload).toBe(false);
     expect(r.payload["title"]).toBe("Annual Report.pdf");
@@ -187,7 +187,7 @@ describe("createClipPdfService — happy path", () => {
         infoTitle: "Q3 Board Pack",
       },
     });
-    const r = await fixture({ runner }).service.prepare(req({ title: "Tab" }), "laptop");
+    const r = await fixture({ runner }).service.acquire(req({ title: "Tab" }), "laptop");
     if (!r.ok) throw new Error(r.error);
     expect(r.payload["title"]).toBe("Q3 Board Pack");
   });
@@ -199,7 +199,7 @@ describe("createClipPdfService — happy path", () => {
     ["over the clip cap", { numPages: 2, pagesRead: 2, stoppedEarly: false }, "x".repeat(16_385)],
   ])("truncated when %s; pages is the document's count", async (_n, counts, text) => {
     const runner = extractor({ outcome: { ok: true, text, ...counts } });
-    const r = await fixture({ runner }).service.prepare(req(), "laptop");
+    const r = await fixture({ runner }).service.acquire(req(), "laptop");
     expect(r).toMatchObject({ ok: true, pdf: { pages: counts.numPages, truncated: true } });
   });
 });
@@ -209,7 +209,7 @@ describe("createClipPdfService — refusals", () => {
     const runner = extractor({
       outcome: { ok: true, text: " \n\t ", numPages: 2, pagesRead: 2, stoppedEarly: false },
     });
-    expect(await fixture({ runner }).service.prepare(req(), "laptop")).toEqual({
+    expect(await fixture({ runner }).service.acquire(req(), "laptop")).toEqual({
       ok: false,
       error: "no_text",
     });
@@ -217,7 +217,7 @@ describe("createClipPdfService — refusals", () => {
 
   test("extract_failed passes through", async () => {
     const runner = extractor({ outcome: { ok: false, error: "extract_failed" } });
-    expect(await fixture({ runner }).service.prepare(req(), "laptop")).toEqual({
+    expect(await fixture({ runner }).service.acquire(req(), "laptop")).toEqual({
       ok: false,
       error: "extract_failed",
     });
@@ -225,7 +225,7 @@ describe("createClipPdfService — refusals", () => {
 
   test("canConfine refusal: extract_unavailable, warned, and no lookup, fetch or ledger row", async () => {
     const f = fixture({ runner: extractor({ canConfine: "no sandbox runner" }) });
-    expect(await f.service.prepare(req(), "laptop")).toEqual({
+    expect(await f.service.acquire(req(), "laptop")).toEqual({
       ok: false,
       error: "extract_unavailable",
     });
@@ -240,18 +240,18 @@ describe("createClipPdfService — refusals", () => {
     let reason = "no sandbox runner";
     const runner: PdfExtractRunner = { ...extractor({}), canConfine: () => reason };
     const f = fixture({ runner });
-    for (let i = 0; i < 3; i++) await f.service.prepare(req(), "laptop");
+    for (let i = 0; i < 3; i++) await f.service.acquire(req(), "laptop");
     expect(f.warns).toHaveLength(1);
     reason = "PDF extraction runs only in the compiled gateway binary";
-    await f.service.prepare(req(), "laptop");
-    await f.service.prepare(req(), "laptop");
+    await f.service.acquire(req(), "laptop");
+    await f.service.acquire(req(), "laptop");
     expect(f.warns).toHaveLength(2);
     expect(f.warns[1]).toContain("compiled gateway binary");
   });
 
   test("a proxy in the environment: proxy_configured before any lookup", async () => {
     const f = fixture({ env: { HTTP_PROXY: "http://proxy:3128" } });
-    expect(await f.service.prepare(req(), "laptop")).toEqual({
+    expect(await f.service.acquire(req(), "laptop")).toEqual({
       ok: false,
       error: "proxy_configured",
     });
@@ -261,7 +261,7 @@ describe("createClipPdfService — refusals", () => {
 
   test("host_not_allowed carries the host", async () => {
     const f = fixture({ dns: { "docs.example": "10.0.0.5" } });
-    expect(await f.service.prepare(req(), "laptop")).toEqual({
+    expect(await f.service.acquire(req(), "laptop")).toEqual({
       ok: false,
       error: "host_not_allowed",
       host: "docs.example",
@@ -270,9 +270,9 @@ describe("createClipPdfService — refusals", () => {
 
   test("pdf_hosts edits take effect on the next call, no restart", async () => {
     const f = fixture({ dns: { "docs.example": "10.0.0.5" } });
-    expect(await f.service.prepare(req(), "laptop")).toMatchObject({ error: "host_not_allowed" });
+    expect(await f.service.acquire(req(), "laptop")).toMatchObject({ error: "host_not_allowed" });
     writeFileSync(join(dir, "nimbus.toml"), '[clips]\npdf_hosts = ["docs.example"]\n');
-    expect(await f.service.prepare(req(), "laptop")).toMatchObject({ ok: true });
+    expect(await f.service.acquire(req(), "laptop")).toMatchObject({ ok: true });
   });
 });
 
@@ -280,14 +280,14 @@ describe("createClipPdfService — the one busy slot", () => {
   test("a call during the download is busy; after not_pdf a third call proceeds", async () => {
     const gate = deferred<Response>();
     const f = fixture({ replies: [() => gate.promise, "pdf"] });
-    const first = f.service.prepare(req(), "laptop");
+    const first = f.service.acquire(req(), "laptop");
     // let the first call reach the fetch
     while (f.fetches.length === 0) await Bun.sleep(1);
-    expect(await f.service.prepare(req(), "laptop")).toEqual({ ok: false, error: "busy" });
+    expect(await f.service.acquire(req(), "laptop")).toEqual({ ok: false, error: "busy" });
     expect(f.fetches).toHaveLength(1);
     gate.resolve(new Response(body("<html>"), { headers: { "content-type": "text/html" } }));
     expect(await first).toEqual({ ok: false, error: "not_pdf" });
-    expect(await f.service.prepare(req(), "laptop")).toMatchObject({ ok: true });
+    expect(await f.service.acquire(req(), "laptop")).toMatchObject({ ok: true });
   });
 
   test("a call during extraction is busy", async () => {
@@ -300,17 +300,17 @@ describe("createClipPdfService — the one busy slot", () => {
       },
     });
     const f = fixture({ runner });
-    const first = f.service.prepare(req(), "laptop");
+    const first = f.service.acquire(req(), "laptop");
     while (!started) await Bun.sleep(1);
-    expect(await f.service.prepare(req(), "laptop")).toEqual({ ok: false, error: "busy" });
+    expect(await f.service.acquire(req(), "laptop")).toEqual({ ok: false, error: "busy" });
     gate.resolve({ ok: false, error: "extract_failed" });
     expect(await first).toEqual({ ok: false, error: "extract_failed" });
-    expect(await f.service.prepare(req(), "laptop")).not.toMatchObject({ error: "busy" });
+    expect(await f.service.acquire(req(), "laptop")).not.toMatchObject({ error: "busy" });
   });
 
   const released = async (f: Fixture, expected: string): Promise<void> => {
-    expect(await f.service.prepare(req(), "laptop")).toMatchObject({ ok: false, error: expected });
-    expect(await f.service.prepare(req(), "laptop")).not.toMatchObject({ error: "busy" });
+    expect(await f.service.acquire(req(), "laptop")).toMatchObject({ ok: false, error: expected });
+    expect(await f.service.acquire(req(), "laptop")).not.toMatchObject({ error: "busy" });
   };
 
   test("released after fetch_failed", async () => {
@@ -344,9 +344,9 @@ describe("createClipPdfService — the one busy slot", () => {
       outcome: () => Promise.reject(new Error("boom")),
     });
     const f = fixture({ runner });
-    await expect(f.service.prepare(req(), "laptop")).rejects.toThrow("boom");
+    await expect(f.service.acquire(req(), "laptop")).rejects.toThrow("boom");
     // the same service reaches the download again, so the slot was released
-    await expect(f.service.prepare(req(), "laptop")).rejects.toThrow("boom");
+    await expect(f.service.acquire(req(), "laptop")).rejects.toThrow("boom");
     expect(f.fetches).toHaveLength(2);
   });
 });
@@ -376,7 +376,7 @@ describe("production I/O injection", () => {
         extractor: extractor({}),
         warn: () => {},
       });
-      expect(await service.prepare(req(), "laptop")).toEqual({
+      expect(await service.acquire(req(), "laptop")).toEqual({
         ok: false,
         error: "proxy_configured",
       });
@@ -395,7 +395,7 @@ describe("production I/O injection", () => {
       warn: () => {},
       env: {},
     });
-    expect(await service.prepare(req({ url: "https://localhost/a.pdf" }), "laptop")).toEqual({
+    expect(await service.acquire(req({ url: "https://localhost/a.pdf" }), "laptop")).toEqual({
       ok: false,
       error: "host_not_allowed",
       host: "localhost",

@@ -332,8 +332,10 @@ dynamic import (`entry-graph.test.ts`), so the role never evaluates the gateway 
 
 **Inside the child:**
 
-- Open the bytes with `getDocumentProxy(bytes, { isEvalSupported: false, useSystemFonts: false,
-  disableFontFace: true })`. No `cMapUrl` or `standardFontDataUrl` is set, so nothing is fetched,
+- Open the bytes with `getDocumentProxy(bytes, { useWasm: false, useSystemFonts: false,
+  disableFontFace: true })`. (An earlier draft named `isEvalSupported`; the pdf.js bundled in unpdf 3.1 has
+  no such option and contains no `eval` or `new Function`, so there is nothing to switch off. `useWasm: false`
+  is set too, so no WebAssembly decoder is loaded.) No `cMapUrl` or `standardFontDataUrl` is set, so nothing is fetched,
   and the sandbox has no network anyway.
 - An encrypted or corrupt document fails as `extract_failed`.
 - Loop over pages `1..min(numPages, 500)`. For each page, call `getTextContent()`, join its items,
