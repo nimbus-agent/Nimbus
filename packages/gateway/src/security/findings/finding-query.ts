@@ -44,7 +44,7 @@ export interface FindingGroup {
   readonly effectiveRepoUrn: string | null;
 }
 
-const SEVERITY_RANK: Readonly<Record<FindingSeverity, number>> = {
+export const SEVERITY_RANK: Readonly<Record<FindingSeverity, number>> = {
   info: 0,
   low: 1,
   medium: 2,
