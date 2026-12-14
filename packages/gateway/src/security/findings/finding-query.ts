@@ -181,7 +181,7 @@ function unionBucket(rows: readonly FindingRow[], parent: number[], idx: readonl
 function mergeClusters(rows: readonly FindingRow[]): FindingRow[][] {
   const parent = rows.map((_, i) => i);
   // Bucket by (package, repo): an edge needs both equal, so the pairwise union runs only inside a bucket.
-  // Package keys come lower-cased from normalizePackage (and pypi separators canonicalised); the repo is
+  // Package keys come canonical from normalizePackage (lower-cased except Go module paths); the repo is
   // lower-cased in toRow, so plain string equality is the comparison. The union inside a bucket is still
   // O(n^2), but a bucket is one package in one repo, so it is small in practice.
   const buckets = new Map<string, number[]>();

@@ -38,7 +38,7 @@ describeWithFetchRestore("wiz sync widening", () => {
     let variables: { filterBy?: { status?: string[] } } = {};
     globalThis.fetch = ((input: SyncTestFetchParams[0], init?: SyncTestFetchParams[1]) => {
       const url = urlFromFetchInput(input);
-      if (url.includes("auth.app.wiz.io")) {
+      if (new URL(url).hostname === "auth.app.wiz.io") {
         return Promise.resolve(Response.json({ access_token: "at" }));
       }
       variables = (JSON.parse(String(init?.body)) as { variables: typeof variables }).variables;

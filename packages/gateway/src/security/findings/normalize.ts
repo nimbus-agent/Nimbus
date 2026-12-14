@@ -27,7 +27,12 @@ export function normalizeSeverity(source: FindingSource, raw: unknown): FindingS
   if (typeof raw !== "string") return null;
   const key = raw.trim().toLowerCase();
   const table = source === "sonarqube" ? SONAR_SEVERITY : GENERIC_SEVERITY;
-  return table[key] ?? null;
+  return ownValue(table, key) ?? null;
+}
+
+// A lookup that ignores inherited keys: `constructor` or `__proto__` must miss, not return Object members.
+function ownValue<T>(table: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.hasOwn(table, key) ? table[key] : undefined;
 }
 
 function lower(v: unknown): string {
@@ -105,8 +110,9 @@ const ECOSYSTEM_ALIASES: Readonly<Record<string, string>> = {
 export function normalizePackage(ecosystem: string | null, name: string | null): string | null {
   if (name === null || name.trim() === "") return null;
   const eco = ecosystem === null || ecosystem.trim() === "" ? null : ecosystem.trim().toLowerCase();
-  const canonicalEco = eco === null ? "unknown" : (ECOSYSTEM_ALIASES[eco] ?? eco);
-  let pkg = name.trim().toLowerCase();
+  const canonicalEco = eco === null ? "unknown" : (ownValue(ECOSYSTEM_ALIASES, eco) ?? eco);
+  // Go module paths are case-sensitive (`example.com/M` and `example.com/m` are different modules).
+  let pkg = canonicalEco === "go" ? name.trim() : name.trim().toLowerCase();
   if (canonicalEco === "pypi") pkg = pkg.replaceAll(/[-_.]+/g, "-");
   return `${canonicalEco}:${pkg}`;
 }
@@ -147,7 +153,7 @@ export function repoUrnFromUrl(url: unknown): string | null {
   // Maven SCM URLs wrap the real one: `scm:git:git@github.com:acme/pay.git`.
   const parts = hostAndPath(url.trim().replace(/^scm:[a-z]+:/i, ""));
   if (parts === null) return null;
-  const provider = HOST_PROVIDERS[parts.host.toLowerCase()];
+  const provider = ownValue(HOST_PROVIDERS, parts.host.toLowerCase());
   if (provider === undefined) return null;
   const path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
   let segments = path.split("/");

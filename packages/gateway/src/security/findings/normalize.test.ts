@@ -19,6 +19,8 @@ describe("normalizeSeverity", () => {
     expect(normalizeSeverity("snyk", "High")).toBe("high");
     expect(normalizeSeverity("semgrep", 7)).toBeNull();
     expect(normalizeSeverity("snyk", "moderate")).toBe("medium");
+    expect(normalizeSeverity("snyk", "__proto__")).toBeNull();
+    expect(normalizeSeverity("sonarqube", "constructor")).toBeNull();
   });
 });
 
@@ -74,7 +76,13 @@ describe("normalizePackage", () => {
     expect(normalizePackage("npm", null)).toBeNull();
     expect(normalizePackage("", "lodash")).toBe("unknown:lodash");
     expect(normalizePackage("rubygems", "Rails")).toBe("gem:rails");
-    expect(normalizePackage("gomod", "Example.com/X")).toBe("go:example.com/x");
+    // Go module paths are case-sensitive: the case is kept.
+    expect(normalizePackage("gomod", "Example.com/X")).toBe("go:Example.com/X");
+    expect(normalizePackage("go", "example.com/M")).not.toBe(
+      normalizePackage("go", "example.com/m"),
+    );
+    // An inherited object key is not an alias.
+    expect(normalizePackage("constructor", "Pkg")).toBe("constructor:pkg");
   });
 });
 
@@ -88,6 +96,8 @@ describe("repoUrnFromUrl", () => {
     expect(repoUrnFromUrl(42)).toBeNull();
     expect(repoUrnFromUrl("https://github.com/acme")).toBeNull();
     expect(repoUrnFromUrl("not a url")).toBeNull();
+    // Inherited object keys are not providers.
+    expect(repoUrnFromUrl("https://constructor/acme/pay")).toBeNull();
     // The scp-like form needs a user, a host without a slash, and a path.
     expect(repoUrnFromUrl("@github.com:acme/pay")).toBeNull();
     expect(repoUrnFromUrl("git@github.com")).toBeNull();

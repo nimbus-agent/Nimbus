@@ -73,12 +73,14 @@ describe("openGatewaySqlite", () => {
   it("runs the findings backfill at boot (the _meta marker is set)", () => {
     const dataDir = join(root, "data");
     mkdirSync(dataDir, { recursive: true });
-    const { db } = openGatewaySqlite(dataDir, []);
+    const stops: Array<() => void> = [];
+    const { db } = openGatewaySqlite(dataDir, stops);
     try {
       expect(
         db.query("SELECT 1 FROM _meta WHERE key = 'security_findings_backfilled'").get(),
       ).not.toBeNull();
     } finally {
+      for (const stop of stops) stop();
       db.close();
     }
   });
