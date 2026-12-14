@@ -27,6 +27,16 @@ export function briefKindForMethod(method: string): string {
     : method;
 }
 
+/**
+ * Briefs whose synthesis step never reaches a remote model, whatever `[agents].synthesis` says.
+ * `agents.security` is a ranked map of the owner's exploitable weaknesses, and the synthesis prompt
+ * carries the whole brief (every finding, package, repository and owner). That is exfiltration-class
+ * data, the reason the method is also kept off every external surface and refused over LAN, so an
+ * `allow-remote` setting made for other briefs must not send it off the machine. The mode is only
+ * ever narrowed here: `"off"` stays off.
+ */
+export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+
 export type AgentSynthesisRunnerDeps = {
   /** `nimbus.toml`'s directory. `undefined` falls back to `DEFAULT_NIMBUS_AGENTS_TOML` (synthesis: "local"). */
   readonly configDir: string | undefined;
@@ -63,10 +73,14 @@ export function buildAgentSynthesisRunner(
   // profile file). A key set only in the base file applies, and the profile file overrides it key
   // by key — so `[agents] synthesis` set in a profile is honoured, and a profile that sets other
   // keys leaves the base file's `[agents]` values in force. See design § 5.1.
-  const config =
+  const loaded =
     deps.configDir === undefined
       ? DEFAULT_NIMBUS_AGENTS_TOML
       : loadNimbusAgentsFromConfigDir(deps.configDir);
+  const config =
+    loaded.synthesis === "allow-remote" && LOCAL_ONLY_SYNTHESIS_METHODS.has(deps.method)
+      ? { ...loaded, synthesis: "local" as const }
+      : loaded;
   // No logger: this runs per brief, and warning on every brief would be noise. The single
   // warning site is the boot-time resolution in `platform/assemble.ts`.
   const persona = deps.configDir === undefined ? undefined : resolvePersona(deps.configDir);

@@ -129,6 +129,17 @@ export function createIpcServer(
     }
   }
 
+  function notifyClient(
+    clientId: string,
+    method: string,
+    params: Record<string, unknown>,
+  ): boolean {
+    const session = sessions.get(clientId);
+    if (session === undefined) return false;
+    session.writeNotification({ jsonrpc: "2.0", method, params });
+    return true;
+  }
+
   function notifyClientsOfKind(
     kind: ClientKind,
     method: string,
@@ -155,6 +166,7 @@ export function createIpcServer(
     startedAtMs,
     streamRegistry,
     broadcastNotification,
+    notifyClient,
     notifyClientsOfKind,
     getAgentInvokeHandler: () => agentInvokeHandler,
     getWorkflowRunHandler: () => workflowRunHandler,

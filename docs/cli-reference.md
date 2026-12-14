@@ -2743,6 +2743,38 @@ never clamped. An org policy can switch the capability off with
 
 ## Security
 
+### `nimbus security <target>`
+
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube, Wiz and, from later slices, Trivy and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+
+```bash
+nimbus security                        # the whole index
+nimbus security pay                    # a service id, else a repository
+nimbus security acme/pay --severity high --limit 10
+nimbus security --repo scan            # a repository named like a subcommand
+nimbus security --team @acme/payments --json
+```
+
+**Target.** A bare `<target>` is a declared or catalog service id first (exact, then a unique case-insensitive match), else a repository: `<forge>:<owner>/<repo>` (`github`, `gitlab` or `bitbucket`) or `owner/name`, which means `github:owner/name`. `--service`, `--repo` and `--team` force one form; give at most one of the target and those three. An unknown service or an unparseable repository is refused before the brief starts, and a name that is a connector (`snyk`) says so.
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--service <id>` | A declared service id. Unlike `nimbus security scan --service`, which filters the scan by **connector** id. |
+| `--repo <repo>` | A repository. The way to reach one named `scan`, `help` or `triage`. |
+| `--team <owner>` | The repositories of the services an owner owns. |
+| `--severity <level>` | The lowest severity listed: `critical`, `high`, `medium`, `low` or `info` (default). |
+| `--limit <n>` | Findings per section, 1 to 100 (default 20). |
+| `--include-suppressed` | Also rank suppressed findings. |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` as the first word are subcommands. `nimbus security triage` prints "arrives in a later release" and exits 2. Help goes first: `nimbus security help` or `nimbus security --help`; after a target (`nimbus security pay --help`) it is refused, printing the usage on stderr and exiting 1.
+
+**Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version and the owners of every service claiming the repository), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
+
+**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
+
 ### `nimbus security scan`
 
 Local credential-hygiene scan over already-indexed content.
@@ -2800,9 +2832,9 @@ response.
 | `[[security.allowlist]]` | none | Each entry's `fingerprint` mutes one scan finding. |
 | `[security.project_repos]` | none | Maps a scanner project to its repo. |
 
-`[security.project_repos]` is read by the upcoming `nimbus security` brief (Phase 12) and has no effect
-yet: no command reads it today. It attributes a scanner project to a repo for findings whose scanner
-reports none, so findings can later be grouped by repo:
+`[security.project_repos]` is read by `nimbus security <target>` on every call. It attributes a scanner
+project to a repo for findings whose scanner reports none, so those findings are ranked, counted and
+scoped under that repo instead of landing in `## Unattributed`:
 
 ```toml
 [security.project_repos]
@@ -2812,8 +2844,10 @@ reports none, so findings can later be grouped by repo:
 
 The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
 `sonarqube:<project key>`, `semgrep:<repository name>` and `wiz:<first project id of the issue>`. The
-value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`, with no `.git`
-suffix, trailing slash or empty segment. A bad entry is reported on stderr and skipped, and the rest of
+value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`. An entry is refused,
+reported on stderr (the refused value printed with any control or invisible character escaped) and
+skipped, when its value has a provider other than those three, an owner but no repo, more than owner/repo on `github` or `bitbucket`, a `-` segment on `gitlab` (the `/-/` separator), a `.git` suffix, a
+trailing slash, an empty segment, whitespace, or a control or invisible format character; the rest of
 `[security]` still loads.
 
 ---

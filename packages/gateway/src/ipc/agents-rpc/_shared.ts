@@ -51,6 +51,7 @@ export function newSessionId(
     | "standup"
     | "oncall"
     | "excellence"
+    | "security"
     | "ghost"
     | "glossary"
     | "conflicts"

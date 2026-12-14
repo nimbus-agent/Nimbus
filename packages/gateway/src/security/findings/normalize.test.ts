@@ -5,6 +5,7 @@ import {
   normalizePackage,
   normalizeSeverity,
   normalizeStatus,
+  parseForgeRepoUrn,
   repoUrnFromUrl,
 } from "./normalize.ts";
 
@@ -139,5 +140,42 @@ describe("ecosystem aliases and scm urls", () => {
   test("scm:<vcs>: prefixes are stripped", () => {
     expect(repoUrnFromUrl("scm:git:git@github.com:acme/pay.git")).toBe("github:acme/pay");
     expect(repoUrnFromUrl("scm:git:https://github.com/acme/pay.git")).toBe("github:acme/pay");
+  });
+});
+
+describe("parseForgeRepoUrn", () => {
+  test("refuses a control, format or separator character, built from code points", () => {
+    // U+202E bidi override, U+2066 bidi isolate, U+200B zero-width space, U+2028 line separator.
+    for (const code of [0x202e, 0x2066, 0x200b, 0x2028]) {
+      const ch = String.fromCodePoint(code);
+      expect(parseForgeRepoUrn(`github:acme/pa${ch}y`)).toBeNull();
+      expect(parseForgeRepoUrn(`${ch}github:acme/pay`)).toBeNull();
+    }
+    expect(parseForgeRepoUrn("github:acme/pay")).toBe("github:acme/pay");
+  });
+  test("accepts a forge URN and lower-cases it", () => {
+    expect(parseForgeRepoUrn("github:acme/pay")).toBe("github:acme/pay");
+    expect(parseForgeRepoUrn("GitHub:Acme/Pay")).toBe("github:acme/pay");
+    expect(parseForgeRepoUrn("gitlab:g/sub/proj")).toBe("gitlab:g/sub/proj");
+    expect(parseForgeRepoUrn("bitbucket:ws/repo")).toBe("bitbucket:ws/repo");
+  });
+  test("refuses a non-forge provider and a malformed id", () => {
+    for (const bad of [
+      "jenkins:x/y",
+      "nope",
+      ":a/b",
+      "github:",
+      "github:nope",
+      "github:acme/pay.git",
+      "github:acme/pay/",
+      "github:acme//pay",
+      "github:acme/pay/extra",
+      "bitbucket:ws/repo/x",
+      "gitlab:g/-/x",
+      "github:acme/pay\n## x",
+      "github:acme/pay\u007f",
+    ]) {
+      expect(parseForgeRepoUrn(bad)).toBeNull();
+    }
   });
 });

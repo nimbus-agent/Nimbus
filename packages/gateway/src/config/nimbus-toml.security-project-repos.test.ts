@@ -68,6 +68,34 @@ describe("[security.project_repos]", () => {
     for (const k of ["snyk:a", "snyk:b", "snyk:c"]) expect(written).toContain(k);
   });
 
+  test("an owner-less repo is skipped per entry, named in the message, and the rest survives", async () => {
+    const body = [
+      '"snyk:a" = "github:acme"',
+      '"snyk:w" = "github:acme/my repo"',
+      '"snyk:ok" = "github:acme/pay"',
+    ].join("\n");
+    const raw = `[security]\nextended_patterns = true\n[security.project_repos]\n${body}\n`;
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(raw));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    expect(result.extendedPatterns).toBe(true);
+    expect(written).toContain(
+      "\"snyk:a\": 'github:acme' must be <forge>:<owner>/<repo>: an owner and a repo",
+    );
+    expect(written).toMatch(
+      /"snyk:w": .github:acme\/my repo. must be <forge>:<owner>\/<repo>: an owner and a repo/,
+    );
+  });
+
+  test("a value with a bidi or C1 character is refused, the message names that class, and the value is printed escaped", async () => {
+    const bad = `github:acme/pa${String.fromCodePoint(0x202e)}y${String.fromCodePoint(0x85)}`;
+    const body = [`"snyk:b" = "${bad}"`, '"snyk:ok" = "github:acme/pay"'].join("\n");
+    const { result, written } = await withStderr(() => parseNimbusSecurityToml(table(body)));
+    expect(result.securityProjectRepos).toEqual({ "snyk:ok": "github:acme/pay" });
+    expect(written).toContain("control or invisible format characters");
+    expect(written).toContain("pa\\u{202e}y\\u{85}");
+    expect(/[\p{Cc}\p{Cf}]/u.test(written.replaceAll("\n", ""))).toBe(false);
+  });
+
   test("absent table leaves the default empty", () => {
     expect(
       parseNimbusSecurityToml("[security]\nextended_patterns = true\n").securityProjectRepos,

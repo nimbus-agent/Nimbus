@@ -51,7 +51,7 @@
     "packages/cli/src/commands/scaffold-openapi/model.ts": 810,
     "packages/cli/src/commands/scaffold-openapi/templates.test.ts": 592,
     "packages/cli/src/commands/scaffold.test.ts": 631,
-    "packages/cli/src/commands/security.test.ts": 581,
+    "packages/cli/src/commands/security.test.ts": 578,
     "packages/cli/src/commands/share.dispatcher.test.ts": 505,
     "packages/cli/src/commands/stats.test.ts": 593,
     "packages/cli/src/commands/status.test.ts": 860,

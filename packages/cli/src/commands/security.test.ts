@@ -88,14 +88,6 @@ describe("parseSecurityArgs", () => {
     expect(parseSecurityArgs(["--help"]).subcommand).toBe("help");
     expect(parseSecurityArgs(["-h"]).subcommand).toBe("help");
   });
-
-  test("unknown subcommand throws", () => {
-    expect(() => parseSecurityArgs(["bogus"])).toThrow();
-  });
-
-  test("missing subcommand throws", () => {
-    expect(() => parseSecurityArgs([])).toThrow();
-  });
 });
 
 describe("decideExitCode", () => {
@@ -321,9 +313,14 @@ describe("runSecurity", () => {
     restoreStreams();
   });
 
-  it("exits 1 on missing subcommand", async () => {
-    await expect(runSecurity([])).rejects.toThrow("process.exit(1)");
+  it("exits 1 and prints usage on an unknown brief flag", async () => {
+    await expect(runSecurity(["--bogus"])).rejects.toThrow("process.exit(1)");
     expect(stderrChunks.join("")).toContain("Usage:");
+  });
+
+  it("triage says it arrives in a later release and exits 2", async () => {
+    await expect(runSecurity(["triage"])).rejects.toThrow("process.exit(2)");
+    expect(stderrChunks.join("")).toContain("nimbus security triage arrives in a later release");
   });
 
   it("prints help text when subcommand is 'help'", async () => {

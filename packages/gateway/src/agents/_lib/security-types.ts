@@ -1,0 +1,79 @@
+import type { GapNote } from "@nimbus-dev/sdk";
+
+import type {
+  FindingKind,
+  FindingSeverity,
+  FindingSource,
+  FindingStatus,
+} from "../../security/findings/normalize.ts";
+
+/** What `agents.security` accepts; at most one of `target`, `service`, `repo`, `team`. */
+export type SecurityInput = {
+  target?: string;
+  service?: string;
+  repo?: string;
+  team?: string;
+  minSeverity?: FindingSeverity;
+  limit?: number;
+  includeSuppressed?: boolean;
+};
+
+export type SecurityScope =
+  | { kind: "all" }
+  | { kind: "service"; serviceId: string }
+  | { kind: "team"; team: string }
+  | { kind: "repo"; repoUrn: string };
+
+/** One ranked finding group. Every string from the index or the caller is already hardened. */
+export type SecurityFindingLine = {
+  /** An opaque key for the later triage command, not display text; control and format characters are stripped. */
+  groupKey: string;
+  title: string;
+  severity: FindingSeverity;
+  kind: FindingKind;
+  sources: readonly FindingSource[];
+  score: number;
+  reason: string;
+  repoUrn: string | null;
+  services: readonly string[];
+  sharedRepo: boolean;
+  owners: readonly string[];
+  fileOwner: string | null;
+  packageKey: string | null;
+  fixedVersion: string | null;
+  status: FindingStatus;
+};
+
+export type SecurityBrief = {
+  kind: "security";
+  agentVersion: 1;
+  generatedAt: number;
+  latencyMs: number;
+  gaps: GapNote[];
+  query: {
+    scope: SecurityScope;
+    repos: readonly string[];
+    minSeverity: FindingSeverity;
+    limit: number;
+    includeSuppressed: boolean;
+  };
+  top: readonly SecurityFindingLine[];
+  /** Every ranked group in scope (open and, with `includeSuppressed`, suppressed) before the limit. */
+  topTotal: number;
+  totalOpen: number;
+  /** The open groups in scope by repo: how many repos they sit on, and those no service claims. */
+  attribution: { openRepos: number; unclaimed: { findings: number; repos: number } };
+  byService: readonly {
+    serviceId: string;
+    /** False for a claimant of a shared repo that is outside the target's scope. */
+    inScope: boolean;
+    counts: Readonly<Record<FindingSeverity, number>>;
+  }[];
+  /** `count` = every open fixable group in scope; `top` is cut at the limit. */
+  fixableNow: { count: number; top: readonly SecurityFindingLine[] };
+  unattributed: { count: number; top: readonly SecurityFindingLine[] };
+  coverage: {
+    sources: readonly { source: FindingSource; connected: boolean; lastSyncMs: number | null }[];
+    reposWithoutFindings: readonly string[];
+  };
+};
