@@ -29,6 +29,8 @@ describe("JS/TS imports", () => {
       `export { z } from '@scope/eta';`,
       `const t = require("theta/x");`,
       `const i = await import("iota");`,
+      `const j = await import("lambda/data.json", { with: { type: "json" } });`,
+      `const k = require("mu", opts);`,
       `import {\n  multi,\n  line,\n} from "kappa";`,
     ].join("\n");
     expect(extractJsImports(src)).toEqual([
@@ -40,6 +42,8 @@ describe("JS/TS imports", () => {
       "epsilon",
       "iota",
       "kappa",
+      "lambda",
+      "mu",
       "theta",
       "zeta",
     ]);
@@ -93,6 +97,8 @@ describe("JS/TS imports", () => {
       `const b = require(name);`,
       `import c from "@scope";`,
       `const d = obj.require("not-a-require");`,
+      `const e = await import(name, { with: { type: "json" } });`,
+      `const f = require("a" + suffix);`,
     ].join("\n");
     expect(extractJsImports(src)).toEqual([]);
   });

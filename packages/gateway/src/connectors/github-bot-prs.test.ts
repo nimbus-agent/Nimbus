@@ -313,8 +313,10 @@ describe("bot-PR pass: items and the detail fetch", () => {
 
   test("at most 5 detail fetches per repo; the run completes at the oldest left-over, which the next run re-finds", async () => {
     const { run } = harness(["o/r"]);
+    // A tick whose detail rotation over 7 needs is zero, so the first five in search order go.
+    const t0 = rotationZero(7);
     const open = Array.from({ length: 7 }, (_, i) =>
-      botHit("o/r", i + 1, { updated_at: new Date(NOW - (7 - i) * 3_600_000).toISOString() }),
+      botHit("o/r", i + 1, { updated_at: new Date(t0 - (7 - i) * 3_600_000).toISOString() }),
     );
     route(
       (_r, bot, query) =>
@@ -325,18 +327,20 @@ describe("bot-PR pass: items and the detail fetch", () => {
         return new Response(JSON.stringify({ ...hit, head: { ref: "x", sha: `s${String(num)}` } }));
       },
     );
-    const first = await run(null);
+    const first = await run(null, t0);
     expect(details()).toHaveLength(5);
-    const oldestLeft = NOW - 2 * 3_600_000; // PR 6; PR 7 is newer
-    expect(first).toEqual([["o/r", oldestLeft, NOW]]);
+    const oldestLeft = t0 - 2 * 3_600_000; // PR 6; PR 7 is newer
+    expect(first).toEqual([["o/r", oldestLeft, t0]]);
     gh.seen = [];
-    const second = await run(first, NOW + 61 * MIN);
+    const second = await run(first, t0 + 61 * MIN);
     expect(searches().map(q)[0]).toContain(`updated:>=${iso(oldestLeft - 10 * MIN)}`);
-    expect(details()).toEqual([
-      "https://api.github.com/repos/o/r/pulls/6",
-      "https://api.github.com/repos/o/r/pulls/7",
-    ]);
-    expect(second).toEqual([["o/r", NOW + 61 * MIN, NOW + 61 * MIN]]);
+    expect(new Set(details())).toEqual(
+      new Set([
+        "https://api.github.com/repos/o/r/pulls/6",
+        "https://api.github.com/repos/o/r/pulls/7",
+      ]),
+    );
+    expect(second).toEqual([["o/r", t0 + 61 * MIN, t0 + 61 * MIN]]);
   });
 
   test("10 detail fetches per tick in all; a repo past the cap completes at its oldest left-over, never past a year", async () => {

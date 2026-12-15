@@ -1,6 +1,5 @@
 /** Renovate PR parsing: the update table in the body, and the title as a single-package fallback. */
 import {
-  firstToken,
   MAX_RAW_BUMPS,
   normalizeEcosystem,
   type RawBump,
@@ -176,7 +175,28 @@ function titleBump(pkg: string, to: string, ecosystem: string | null): RawBump[]
   return [{ package: pkg, from: null, to, manifestPath: null, ecosystem, sourceUrl: null }];
 }
 
-/** "update dependency|module|docker image X to [v]B [[security]]", or "update X docker tag to B". */
+/** Suffixes Renovate appends to a PR title after the target (lower-case; matched case-insensitively). */
+const TITLE_SUFFIXES = ["[security]", "- autoclosed", "- abandoned"] as const;
+
+/**
+ * The title's target: everything after " to ", so a range such as `^1.2.0 || ^2.0.0` stays whole, less
+ * the trailing `TITLE_SUFFIXES` (string ends, not a regex: linear on any title).
+ */
+function titleTarget(text: string): string {
+  let t = text.trim();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const suffix of TITLE_SUFFIXES) {
+      if (t.length >= suffix.length && t.slice(-suffix.length).toLowerCase() === suffix) {
+        t = t.slice(0, t.length - suffix.length).trimEnd();
+        changed = true;
+      }
+    }
+  }
+  return t;
+}
+
+/** "update dependency|module|docker image X to <target> [[security]]", or "update X docker tag to B". */
 function parseTitle(title: string): RawBump[] {
   const kinds: [RegExp, string | null][] = [
     [TITLE_UPDATE, null],
@@ -191,7 +211,7 @@ function parseTitle(title: string): RawBump[] {
     if (at < 0) return [];
     return titleBump(
       stripTicks(rest.slice(0, at)),
-      stripTicks(firstToken(rest.slice(at + 4))),
+      stripTicks(titleTarget(rest.slice(at + 4))),
       ecosystem,
     );
   }
@@ -200,7 +220,7 @@ function parseTitle(title: string): RawBump[] {
   const rest = title.slice(u.index + u[0].length);
   const tag = findDockerTagTo(rest);
   if (tag === null) return [];
-  const to = firstToken(rest.slice(tag.end));
+  const to = titleTarget(rest.slice(tag.end));
   return titleBump(stripTicks(rest.slice(0, tag.start)), stripTicks(to), "docker");
 }
 

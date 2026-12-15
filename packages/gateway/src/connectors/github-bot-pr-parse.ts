@@ -170,6 +170,8 @@ function readDependabotBody(body: string, pr: DependabotPr): DependabotBody {
 
 function readDependabotLine(line: string, read: DependabotBody, pr: DependabotPr): void {
   if (line.startsWith("Bumps the ")) {
+    // As in `readBumpsLine`: once a single bump is read, a later "Bumps the" is release-note text.
+    if (read.single !== null) return;
     read.links = groupSummaryLinks(line);
     read.inGroup = true;
   } else if (line.startsWith("Bumps ")) {

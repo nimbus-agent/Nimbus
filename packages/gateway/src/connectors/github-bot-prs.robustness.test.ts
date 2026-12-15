@@ -5,11 +5,15 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import type { BotPrRun } from "./github-bot-prs.ts";
 import {
   botHit,
   details,
+  gh,
+  HOUR,
   harness,
   installFakeGithub,
+  iso,
   MIN,
   meta,
   NOW,
@@ -137,4 +141,52 @@ test("a detail whose updated_at does not parse stores its head SHA without the p
   const m = meta(db, "github:o/r#4");
   expect(m["head_sha"]).toBe("sha-undefined");
   expect("head_sha_updated_at_ms" in m).toBe(false);
+});
+
+describe("bot-PR pass: failed detail fetches are retried", () => {
+  /** Six stale open PRs, newest first (PR 1 newest), each updated an hour apart before `t`. */
+  const sixOpen = (t: number) =>
+    Array.from({ length: 6 }, (_, i) =>
+      botHit("o/r", i + 1, { updated_at: iso(t - (i + 1) * HOUR) }),
+    );
+
+  test("a failed detail keeps lastRunMs at or before that PR's updated_at", async () => {
+    const { run } = harness(["o/r"]);
+    const open = [botHit("o/r", 1, { updated_at: iso(NOW - 3 * HOUR) })];
+    route(
+      (_r, bot, query) =>
+        bot === "dependabot" && !query.includes("is:closed") ? search(open) : search([]),
+      () => new Response("{}", { status: 502 }),
+    );
+    const out = await run(null);
+    expect(details()).toEqual(["https://api.github.com/repos/o/r/pulls/1"]);
+    expect(out[0]?.[1]).toBeLessThanOrEqual(Date.parse(iso(NOW - 3 * HOUR)));
+    // The next run's search window reaches back to it, so it is detail-fetched again.
+    gh.seen = [];
+    await run(out, NOW + 61 * MIN);
+    expect(details()).toEqual(["https://api.github.com/repos/o/r/pulls/1"]);
+  });
+
+  test("five newest PRs that always fail cannot keep the sixth from its detail fetch", async () => {
+    const { db, run } = harness(["o/r"]);
+    let open = sixOpen(NOW);
+    route(
+      (_r, bot, query) =>
+        bot === "dependabot" && !query.includes("is:closed") ? search(open) : search([]),
+      (url) =>
+        url.endsWith("/pulls/6")
+          ? new Response(JSON.stringify({ ...open[5], head: { ref: "x", sha: "s6" } }))
+          : new Response("{}", { status: 502 }),
+    );
+    let state: BotPrRun[] | null = null;
+    let fetched = false;
+    // Hourly runs over one rotation window (6 needs: 6 hours).
+    for (let h = 0; h < 6 && !fetched; h++) {
+      const t = NOW + h * (HOUR + MIN);
+      open = sixOpen(NOW);
+      state = await run(state, t);
+      fetched = meta(db, "github:o/r#6")["head_sha"] === "s6";
+    }
+    expect(fetched).toBe(true);
+  });
 });

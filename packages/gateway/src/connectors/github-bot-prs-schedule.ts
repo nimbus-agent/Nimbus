@@ -73,3 +73,10 @@ export function queriesFor(
     return [{ bot, q: `repo:${repo} is:pr ${author} updated:>=${since}` }];
   });
 }
+
+/** `items` rotated left by the hour (`floor(now / 1 h) mod length`), as the due order rotates repos. */
+export function rotatedByHour<T>(items: readonly T[], nowMs: number): T[] {
+  if (items.length === 0) return [];
+  const shift = Math.floor(nowMs / BOT_PR_RUN_INTERVAL_MS) % items.length;
+  return [...items.slice(shift), ...items.slice(0, shift)];
+}

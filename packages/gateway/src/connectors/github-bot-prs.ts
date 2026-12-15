@@ -35,6 +35,7 @@ import {
   dueRepos,
   FIRST_RUN_HISTORY_MS,
   queriesFor,
+  rotatedByHour,
 } from "./github-bot-prs-schedule.ts";
 import { repoFullFromRepositoryUrl } from "./github-issue-meta.ts";
 import {
@@ -399,27 +400,34 @@ function writeHit(
 }
 
 /**
- * The detail fetch of this run's open bot PRs (U8): `head_sha` from `head.sha`. A failed fetch skips
- * that PR. When the per-tick cap or the limiter leaves some unfetched, the run still completes, but
- * its `lastRunMs` is the oldest left-over PR's `updated_at`, so the next run's `updated:>=` search
- * returns them again (fetched ones are skipped by the stored head SHA). It does not hold the repo:
+ * The detail fetch of this run's open bot PRs (U8): `head_sha` from `head.sha`, in the order
+ * `rotatedByHour` gives, so PRs that fail every time cannot hold the 5 slots on every run. When a fetch
+ * fails (non-ok, another PR's number) or the cap or the limiter leaves some unfetched, the run still
+ * completes, but its `lastRunMs` is the oldest failed or left-over PR's `updated_at`, so the next
+ * run's `updated:>=` search returns them again (fetched ones are skipped by the stored head SHA). It does not hold the repo:
  * the run counts as complete (the next is an hour later, like any other), it re-searches only the
  * later-run window, never the first-run year, and every detail fetched leaves the set for good unless
  * the PR changes again. A limiter miss also ends the pass. At most 5 per repo per tick, so one repo
  * with many open PRs cannot take the whole tick's 10.
  */
-async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Outcome> {
+async function fetchDetails(run: Run, all: readonly DetailNeed[]): Promise<Outcome> {
+  const needs = rotatedByHour(all, run.nowMs);
+  const failed: DetailNeed[] = [];
   for (const [i, n] of needs.entries()) {
     if (i >= MAX_BOT_PR_DETAILS_PER_REPO) {
-      return { lastRunMs: oldestUpdated(run.nowMs, needs.slice(i)), stop: false };
+      return { lastRunMs: oldestUpdated(run.nowMs, [...failed, ...needs.slice(i)]), stop: false };
     }
     if (!(await acquire(run, "details"))) {
       const limiterMiss = run.used.details < MAX_BOT_PR_DETAILS_PER_TICK;
-      return { lastRunMs: oldestUpdated(run.nowMs, needs.slice(i)), stop: limiterMiss };
+      const left = [...failed, ...needs.slice(i)];
+      return { lastRunMs: oldestUpdated(run.nowMs, left), stop: limiterMiss };
     }
     const url = pullDetailUrl(run.input.base.restRoot, n.repoFull, n.num);
     const { rec: pr } = await getJsonRecord(run, url, "bot-PR detail");
-    if (pr === undefined || numberField(pr, "number") !== n.num) continue;
+    if (pr === undefined || numberField(pr, "number") !== n.num) {
+      failed.push(n);
+      continue;
+    }
     const head = asRecord(pr["head"]);
     const sha = head === undefined ? undefined : stringField(head, "sha");
     const extra = {
@@ -431,7 +439,7 @@ async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Out
     };
     run.input.upsertPr(run.ctx, n.repoFull, pr, run.nowMs, undefined, extra);
   }
-  return { lastRunMs: run.nowMs, stop: false };
+  return { lastRunMs: oldestUpdated(run.nowMs, failed), stop: false };
 }
 
 /** Of two needs for one PR, the one from the newer hit (an unknown time is older). */

@@ -57,10 +57,11 @@ export const NODE_IMPORT_FS_READERS: ImportFsReaders = {
 
 // Each pattern starts at a fixed keyword, has no nested quantifier, and bounds the specifier at 300
 // characters, so a match attempt costs at most a few hundred steps and a file is linear in its size.
-// The lookbehind keeps `Array.from("x")` and `obj.require("x")` out.
+// The lookbehind keeps `Array.from("x")` and `obj.require("x")` out. A call's literal may be followed
+// by `)` or by `,` (`import("x", { with: … })`); a non-literal first argument never matches.
 const JS_FROM = /(?<![\w$.])from\s*(["'])([^"'\r\n]{1,300})\1/g;
 const JS_BARE_IMPORT = /(?<![\w$.])import\s*(["'])([^"'\r\n]{1,300})\1/g;
-const JS_CALL = /(?<![\w$.])(?:require|import)\s*\(\s*(["'])([^"'\r\n]{1,300})\1\s*\)/g;
+const JS_CALL = /(?<![\w$.])(?:require|import)\s*\(\s*(["'])([^"'\r\n]{1,300})\1\s*[,)]/g;
 // Applied to one line at a time, anchored at its start.
 const PY_IMPORT = /^[ \t]*import[ \t]+([^#;\r\n]+)/;
 const PY_FROM = /^[ \t]*from[ \t]+([\w.]+)[ \t]+import\b/;

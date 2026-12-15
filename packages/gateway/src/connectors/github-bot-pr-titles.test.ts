@@ -112,6 +112,17 @@ describe("parseBotPr: requirement, module and docker-tag titles", () => {
     expect(ren({ title: "update dependency vite to 8.4.3" }).bumps[0]?.to).toBe("8.4.3");
   });
 
+  test("a Renovate title target keeps a whole range and drops only the known suffixes", () => {
+    const to = (title: string) => ren({ title }).bumps[0]?.to;
+    expect(to("Update dependency foo to ^1.2.0 || ^2.0.0")).toBe("^1.2.0 || ^2.0.0");
+    expect(to("fix(deps): update dependency foo to >=1.2.0 <3 [SECURITY]")).toBe(">=1.2.0 <3");
+    expect(to("Update dependency foo to v2 [security] - autoclosed")).toBe("v2");
+    expect(to("Update dependency foo to v2 - abandoned")).toBe("v2");
+    expect(to("update ghcr.io/o/app docker tag to 1.2 [SECURITY]")).toBe("1.2");
+    // Still capped by cleanText (128 characters for a version).
+    expect(to(`Update dependency foo to ${"1 ".repeat(200)}`)?.length).toBeLessThanOrEqual(128);
+  });
+
   test("a Renovate uses-with row keeps ecosystem null", () => {
     const r = ren({ title: "Update dependencies", body: RENOVATE_ORDER_A });
     expect(r.bumps.filter((b) => b.package === "go").map((b) => b.ecosystem)).toEqual([
@@ -146,6 +157,15 @@ describe("review round 2: multi-package Bumps lines and backticked versions", ()
   test("a single-package PR is still not hijacked by a release-note line", () => {
     const body = "Bumps `x` from 1 to 2.\n<p>Bumps a and b\nUpdates `evil` from 0 to 9</p>";
     expect(dep({ title: "x", body }).bumps.map((b) => b.package)).toEqual(["x"]);
+  });
+
+  test("a plain-text 'Bumps the … group' in the release notes does not open the grouped reading", () => {
+    const body =
+      "Bumps `x` from 1 to 2.\n<details>\nBumps the deps group with 1 update: y\nUpdates `y` from 1 to 2\n</details>";
+    expect(dep({ title: "x", body }).bumps.map((b) => [b.package, b.to])).toEqual([["x", "2"]]);
+    const grouped =
+      "Bumps the deps group with 2 updates: a and b.\nUpdates `a` from 1 to 2\nUpdates `b` from 3 to 4";
+    expect(dep({ title: "x", body: grouped }).bumps.map((b) => b.package)).toEqual(["a", "b"]);
   });
 
   test("a backticked version is its whole content; an unbackticked one stops at markup", () => {
