@@ -13,7 +13,11 @@ import { asRecord, stringField } from "./unknown-record.ts";
 const SERVICE_ID = "semgrep";
 const CURSOR_PREFIX = "nimbus-semgrep1:";
 const SEMGREP_API = "https://semgrep.dev/api/v1";
-const PAGE_SIZE = 100;
+/**
+ * `GET /deployments/{slug}/findings` pages with `page` (from 0) and `page_size` (100..3000); its reply
+ * carries no cursor. 20 pages of 1000 is 20 000 findings per cycle, a stated bound.
+ */
+const PAGE_SIZE = 1000;
 const MAX_PAGES_PER_CYCLE = 20;
 type SemgrepCursorV1 = { pass: number };
 
@@ -60,12 +64,6 @@ function extractFindings(parsed: unknown): unknown[] {
   return Array.isArray(findings) ? findings : [];
 }
 
-function extractCursor(parsed: unknown): string | null {
-  const root = asRecord(parsed) ?? {};
-  const cursor = root["cursor"];
-  return typeof cursor === "string" && cursor !== "" ? cursor : null;
-}
-
 interface SemgrepCreds {
   readonly token: string;
   readonly deploymentSlug: string | null;
@@ -92,14 +90,16 @@ async function resolveDeploymentSlug(
   return { slug: firstDeploymentSlug(outcome.parsed), bytes: outcome.bytes, kind: "ok" };
 }
 
-function buildFindingsPath(slug: string, cursor: string | null): string {
+/**
+ * SAST findings in every status: no status filter, so a finding triaged anywhere (ignored, fixed,
+ * reopened) reaches the index on the next sync. SCA findings are not read (a stated bound).
+ */
+function buildFindingsPath(slug: string, page: number): string {
   const params = new URLSearchParams({
-    statuses: "open",
+    issue_type: "sast",
+    page: String(page),
     page_size: String(PAGE_SIZE),
   });
-  if (cursor !== null) {
-    params.set("cursor", cursor);
-  }
   return `/deployments/${encodeURIComponent(slug)}/findings?${params.toString()}`;
 }
 
@@ -149,20 +149,17 @@ export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable
 
       const now = Date.now();
       let totalUpserted = 0;
-      let pageCursor: string | null = null;
       for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
-        const outcome = await semgrepGet(ctx, creds.token, buildFindingsPath(slug, pageCursor));
+        const outcome = await semgrepGet(ctx, creds.token, buildFindingsPath(slug, page));
         totalBytes += outcome.bytes;
         if (outcome.kind !== "ok") {
           break;
         }
         const findings = extractFindings(outcome.parsed);
         totalUpserted += upsertSemgrepFindings(ctx, slug, findings, now);
-        const next = extractCursor(outcome.parsed);
-        if (next === null || findings.length < PAGE_SIZE) {
+        if (findings.length < PAGE_SIZE) {
           break;
         }
-        pageCursor = next;
       }
 
       return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);

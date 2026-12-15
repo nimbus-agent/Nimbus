@@ -33,6 +33,15 @@ describe("normalizeStatus", () => {
     expect(normalizeStatus("semgrep", { status: "ignored" })).toBe("suppressed");
     expect(normalizeStatus("semgrep", { status: "open", triage: "muted" })).toBe("suppressed");
   });
+  test("semgrep: the API's reviewing, fixing and provisionally_ignored values", () => {
+    expect(normalizeStatus("semgrep", { status: "reviewing", triage: "reviewing" })).toBe("open");
+    expect(normalizeStatus("semgrep", { status: "fixing", triage: "fixing" })).toBe("open");
+    expect(normalizeStatus("semgrep", { status: "provisionally_ignored" })).toBe("suppressed");
+    expect(normalizeStatus("semgrep", { status: "open", triage: "provisionally_ignored" })).toBe(
+      "suppressed",
+    );
+    expect(normalizeStatus("semgrep", { status: "open", triage: "reopened" })).toBe("open");
+  });
   test("sonarqube", () => {
     expect(normalizeStatus("sonarqube", { status: "RESOLVED", resolution: "FALSE-POSITIVE" })).toBe(
       "suppressed",

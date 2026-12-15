@@ -8,11 +8,51 @@ const SEVERITIES: ReadonlySet<string> = new Set(["critical", "high", "medium", "
 type Confidence = "high" | "medium" | "low";
 const CONFIDENCES: ReadonlySet<string> = new Set(["high", "medium", "low"]);
 
-type TriageState = "untriaged" | "triaged" | "ignored" | "muted";
-const TRIAGE_STATES: ReadonlySet<string> = new Set(["untriaged", "triaged", "ignored", "muted"]);
+/**
+ * The findings API's documented `triage_state` values, plus the older `triaged` and `muted`, kept so an
+ * item synced before them still maps. A value outside the set maps to null.
+ */
+type TriageState =
+  | "untriaged"
+  | "ignored"
+  | "reopened"
+  | "reviewing"
+  | "fixing"
+  | "provisionally_ignored"
+  | "triaged"
+  | "muted";
+const TRIAGE_STATES: ReadonlySet<string> = new Set([
+  "untriaged",
+  "ignored",
+  "reopened",
+  "reviewing",
+  "fixing",
+  "provisionally_ignored",
+  "triaged",
+  "muted",
+]);
 
-type FindingStatus = "open" | "fixed" | "removed" | "ignored";
-const STATUSES: ReadonlySet<string> = new Set(["open", "fixed", "removed", "ignored"]);
+/** The findings API's documented `status` values, plus the older `removed`. */
+type FindingStatus =
+  | "open"
+  | "fixed"
+  | "ignored"
+  | "reviewing"
+  | "fixing"
+  | "provisionally_ignored"
+  | "removed";
+const STATUSES: ReadonlySet<string> = new Set([
+  "open",
+  "fixed",
+  "ignored",
+  "reviewing",
+  "fixing",
+  "provisionally_ignored",
+  "removed",
+]);
+
+/** The sync reads SAST findings only (`issue_type=sast`); SCA findings are a stated bound. */
+const ISSUE_TYPE = "sast";
 
 export interface SemgrepMappingContext {
   readonly deploymentSlug: string;
@@ -41,8 +81,27 @@ function parseIsoMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function findingIdFrom(row: Record<string, unknown>): string | undefined {
-  return stringField(row, "id") ?? stringField(row, "syntactic_id");
+/**
+ * Semgrep's finding `id` (an int64, sent as a JSON number) as a safe positive integer, from a number or
+ * a digit string; anything else is null. This is the id a triage call takes.
+ */
+function semgrepFindingId(value: unknown): number | null {
+  let n: number | null = null;
+  if (typeof value === "number") n = value;
+  else if (typeof value === "string" && /^\d+$/.test(value)) n = Number(value);
+  return n !== null && Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * The item's external id. A string `id`, else `syntactic_id`, as before the numeric id was read, so no
+ * indexed item is orphaned; a finding with neither is keyed by its numeric id as a decimal string.
+ */
+function findingIdFrom(row: Record<string, unknown>, findingId: number | null): string | undefined {
+  return (
+    stringField(row, "id") ??
+    stringField(row, "syntactic_id") ??
+    (findingId === null ? undefined : String(findingId))
+  );
 }
 
 export function mapSemgrepFindingToItem(
@@ -53,7 +112,8 @@ export function mapSemgrepFindingToItem(
   if (row === undefined) {
     return null;
   }
-  const id = findingIdFrom(row);
+  const findingId = semgrepFindingId(row["id"]);
+  const id = findingIdFrom(row, findingId);
   if (id === undefined || id === "") {
     return null;
   }
@@ -85,6 +145,8 @@ export function mapSemgrepFindingToItem(
   const canonicalUrl = findingUrl(ctx.deploymentSlug, id);
 
   const metadata: Record<string, unknown> = {
+    finding_id: findingId,
+    issue_type: ISSUE_TYPE,
     severity,
     confidence,
     rule_name: ruleName,
