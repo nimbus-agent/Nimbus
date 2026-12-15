@@ -8,38 +8,87 @@ import { Aside } from "@astrojs/starlight/components";
 Privacy policy for the [Nimbus Companion](/user-guide/web-clipper/) browser
 extension (Chrome + Firefox), formerly "Nimbus Web Clipper".
 
-_Last updated: 2026-07-19_
+_Last updated: 2026-12-15_
 
 <Aside type="tip" title="The short version">
-The extension collects, transmits, sells, and shares **no** personal data, and
-contains **no** analytics or telemetry. Everything it stores stays on your
-device.
+Nimbus Companion is a local-first browser extension. It does not collect,
+transmit, sell, or share any personal data, and it contains no analytics or
+telemetry.
 </Aside>
 
 ---
 
 ## What the extension does
 
-When you clip a page or open the related-items panel, the extension sends the
-page content (or your selection) to a Nimbus Gateway running on your own machine
-at `127.0.0.1` (loopback). That is the **only** network destination the extension
-ever contacts — it declares host access to `http://127.0.0.1` and
-`http://localhost` only, and cannot reach any remote server.
+When you clip a page, open the toolbar popup, open the related-items panel, run
+one of the panel's agent lanes, check whether a change is safe to deploy, or ask
+a research brief, the extension sends what you asked about — the page content,
+your selection, the page's address (the popup asks whether Nimbus already has
+this page, so it can say "You clipped this …"), or the address, title and
+readable text of each tab you picked for a brief — to a Nimbus gateway running
+on your own machine at `127.0.0.1` (loopback). **That is the only network
+destination the extension ever contacts.** Every request it makes goes there; it
+has no code path that sends anything anywhere else.
+
+When you clip a PDF, the extension sends the PDF's address, the tab's title, your
+tags and the time to your gateway, and **your gateway** downloads the PDF from its
+site and saves the text. When the gateway can't get the PDF's text — for example,
+the PDF needs a sign-in, is a scan or is too large, or your gateway isn't set up
+to download it — the extension sends your gateway an ordinary bookmark clip of
+that address, title and your tags instead. The download is the gateway's
+request, made from your machine under your gateway's own settings; the extension
+itself still contacts only your gateway.
+
+The extension declares host access to `http://127.0.0.1` and `http://localhost`
+only. It separately declares _optional_ page-access patterns (`http://*/*`,
+`https://*/*`), which let it recognise the site you are on — a GitHub pull
+request, a self-hosted Jira issue — without you clicking first. Nothing is
+granted at install: you grant a specific site from the Options page and can
+revoke it there. Granting a site does not make the extension send anything to
+it.
 
 ---
 
 ## What is stored, and where
 
+Everything below lives in the browser's local extension storage
+(`chrome.storage.local`, plus the browser storage of the extension's own pages)
+on your device only. None of it is synced, uploaded, or shared.
+
 - **Pairing token and gateway origin.** After you pair with your local gateway,
-  the extension stores a bearer token and the gateway's loopback origin in the
-  browser's local extension storage (`chrome.storage.local`) on your device. The
+  the extension stores a bearer token and the gateway's loopback origin. The
   token is used only as the `Authorization` header on requests to your local
   gateway. It is never logged, never placed in a web page, and never sent
-  anywhere else. Revoke it at any time on the gateway with `nimbus clip revoke`.
+  anywhere else. You can revoke it at any time on the gateway with
+  `nimbus clip revoke`.
 - **Offline clip queue.** Clips made while the gateway is unreachable are stored
-  locally and retried automatically. The bearer token is not stored in the queue.
+  locally and retried automatically, together with the time the next retry is
+  due — your gateway asks the extension to wait after a burst, and that deadline
+  has to survive the browser suspending the extension. The bearer token is not
+  stored in the queue.
+- **Passages you collect.** Text you explicitly add from a page, kept until you
+  use it in a brief or clear it.
+- **Answers the gateway sent back.** Agent-lane briefs and research-brief
+  reports are cached so reopening the panel does not re-ask; they expire, and
+  unpairing clears them. The gateway's latest report of which of its connectors
+  are working (each one's state and when it last synced) is cached too, and
+  reused for one minute; it stays stored until the next report replaces it, and
+  unpairing does not remove it.
+- **Tags you recently used.** The last 50 tags you sent from the popup, so it
+  can suggest them. Kept until you click _Forget tag history_ in Options;
+  unpairing keeps them. A tag is remembered once its clip was saved to your
+  gateway or queued to retry (a queued clip that is later dropped keeps its tags
+  here); the list itself never leaves the browser.
+- **A local disclosure log.** One row per research brief you ran — when, the
+  question, how many sources, and which model answered — so you can see what
+  was asked on your behalf. You can clear it from the Options page.
+- **Your settings.** The sites you configured for recognition, which of them may
+  show the ambient cue, your preview / index-search preferences, your remembered
+  capture shape (Readable or Full page), the repositories you have bound to a
+  Nimbus service for the deploy-readiness check, and your last-chosen range on
+  the delivery metrics page.
 
-All of this data stays on your device. Uninstalling the extension removes it.
+Uninstalling the extension removes all of it.
 
 ---
 
@@ -48,9 +97,16 @@ All of this data stays on your device. Uninstalling the extension removes it.
 The extension makes no cloud calls, includes no third-party analytics or
 advertising code, and does not track you across sites.
 
+One thing worth stating plainly, because it is about _your_ gateway rather than
+this extension: if you ask for a research brief and you have configured your
+Nimbus gateway to answer with a remote model, the gateway is the thing that
+contacts that model — not this extension, which still only ever talks to
+`127.0.0.1`. When that happens the gateway says so, the report shows it, and the
+extension records it in the local disclosure log described above.
+
 ---
 
 ## Contact
 
-Questions or reports: the
+Questions: the
 [nimbus-web-clipper issue tracker](https://github.com/nimbus-agent/nimbus-web-clipper/issues).
