@@ -1,0 +1,121 @@
+import { describe, expect, test } from "bun:test";
+import { type BotPrInput, parseBotPr } from "./github-bot-pr-parse.ts";
+import {
+  RENOVATE_BADGES_NPM,
+  RENOVATE_ORDER_A,
+  renovateTable,
+} from "./testing/github-bot-pr-fixtures.ts";
+
+function dep(over: Partial<BotPrInput> & { title: string }) {
+  return parseBotPr({ bot: "dependabot", body: "", labels: [], ...over });
+}
+function ren(over: Partial<BotPrInput> & { title: string }) {
+  return parseBotPr({ bot: "renovate", body: "", labels: [], ...over });
+}
+
+describe("parseBotPr: requirement, module and docker-tag titles", () => {
+  const REQ_BODY =
+    "Updates the requirements on [rack](https://github.com/rack/rack) to permit the latest version.\n<details>\n<summary>Changelog</summary>\n</details>";
+
+  test("Dependabot requirement update: link from the body, dir from the title", () => {
+    const r = dep({
+      title: "Update rack requirement from ~> 3.0 to ~> 3.1 in /app",
+      body: REQ_BODY,
+      headRef: "dependabot/bundler/app/rack-3.1",
+    });
+    expect(r.bumps).toEqual([
+      {
+        bot: "dependabot",
+        ecosystem: "bundler",
+        package: "rack",
+        from: "~> 3.0",
+        to: "~> 3.1",
+        manifest_path: "/app",
+        source_repo_url: "https://github.com/rack/rack",
+      },
+    ]);
+  });
+
+  test("Dependabot requirement update with simple versions, prefix and case", () => {
+    const r = dep({
+      title: "build(deps): UPDATE sinatra requirement from >= 2.0 to >= 3.0",
+      body: "Updates the requirements on [sinatra](https://github.com/sinatra/sinatra) to permit the latest version.",
+    });
+    expect(r.bumps).toHaveLength(1);
+    expect(r.bumps[0]).toMatchObject({
+      package: "sinatra",
+      source_repo_url: "https://github.com/sinatra/sinatra",
+    });
+    const plain = dep({ title: "Update requests requirement from 2.31 to 2.32" });
+    expect(plain.bumps[0]).toMatchObject({
+      package: "requests",
+      from: "2.31",
+      to: "2.32",
+      source_repo_url: null,
+    });
+  });
+
+  test("a requirement link for a different package is not used", () => {
+    const r = dep({ title: "Update other requirement from 1 to 2", body: REQ_BODY });
+    expect(r.bumps[0]?.source_repo_url).toBeNull();
+  });
+
+  test("Renovate update module: gomod", () => {
+    expect(
+      ren({ title: "fix(deps): update module github.com/spf13/cobra to v1.9.0" }).bumps,
+    ).toEqual([
+      {
+        bot: "renovate",
+        ecosystem: "gomod",
+        package: "github.com/spf13/cobra",
+        from: null,
+        to: "v1.9.0",
+        manifest_path: null,
+        source_repo_url: null,
+      },
+    ]);
+  });
+
+  test("Renovate docker tag and docker image: docker", () => {
+    const tag = ren({ title: "chore(deps): Update golang Docker tag to v1.27.5" });
+    expect(tag.bumps[0]).toMatchObject({
+      package: "golang",
+      to: "v1.27.5",
+      ecosystem: "docker",
+      from: null,
+    });
+    const image = ren({ title: "Update docker image postgres to v16.4" });
+    expect(image.bumps[0]).toMatchObject({ package: "postgres", to: "v16.4", ecosystem: "docker" });
+    expect(ren({ title: "chore: update ghcr.io/o/app docker tag to 1.2" }).bumps[0]).toMatchObject({
+      package: "ghcr.io/o/app",
+      to: "1.2",
+    });
+  });
+
+  test("a table's badge still wins over a title fallback (table parsed first)", () => {
+    const r = ren({ title: "Update module x to v2", body: RENOVATE_BADGES_NPM });
+    expect(r.bumps[0]?.package).toBe("@fontsource/quicksand");
+  });
+
+  test("an escaped pipe in a Package cell does not split the row; an unescaped one fails", () => {
+    const esc = renovateTable("| Package | Change |", "|---|---|", ["| a\\|b | `1` → `2` |"]);
+    expect(
+      ren({ title: "Update dependencies", body: esc }).bumps.map((b) => [b.package, b.from, b.to]),
+    ).toEqual([["a|b", "1", "2"]]);
+    const raw = renovateTable("| Package | Change |", "|---|---|", ["| a|b | `1` → `2` |"]);
+    expect(ren({ title: "Update dependencies", body: raw }).bumps).toEqual([]);
+  });
+
+  test("the v in a Renovate title `to` is kept as written", () => {
+    expect(ren({ title: "update dependency vite to v8.4.3" }).bumps[0]?.to).toBe("v8.4.3");
+    expect(ren({ title: "update dependency vite to 8.4.3" }).bumps[0]?.to).toBe("8.4.3");
+  });
+
+  test("a Renovate uses-with row keeps ecosystem null", () => {
+    const r = ren({ title: "Update dependencies", body: RENOVATE_ORDER_A });
+    expect(r.bumps.filter((b) => b.package === "go").map((b) => b.ecosystem)).toEqual([
+      "github-actions",
+      null,
+    ]);
+  });
+});

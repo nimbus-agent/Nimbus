@@ -37,6 +37,8 @@ export interface BotPrInput {
 }
 
 const TITLE_BUMP = /\bbump\s/i;
+const TITLE_REQUIREMENT = /\bupdate\s+(\S+)\s+requirement\s+from\s/i;
+const REQUIREMENTS_LINE = "Updates the requirements on ";
 
 interface Head {
   name: string;
@@ -115,6 +117,7 @@ function parseDependabot(
 ): RawBump[] {
   let single: RawBump | null = null;
   let links = new Map<string, string>();
+  let requirementLink: { name: string; url: string } | null = null;
   const grouped: RawBump[] = [];
   for (const raw of body.split("\n")) {
     if (grouped.length >= MAX_RAW_BUMPS) break;
@@ -127,6 +130,11 @@ function parseDependabot(
       if (single === null && head !== null && ft !== null) {
         single = { package: head.name, ...ft, manifestPath: dir, ecosystem, sourceUrl: head.url };
       }
+    } else if (line.startsWith(REQUIREMENTS_LINE)) {
+      const link = readLink(line.slice(REQUIREMENTS_LINE.length));
+      if (requirementLink === null && link !== null) {
+        requirementLink = { name: stripTicks(link.text), url: link.url };
+      }
     } else if (line.startsWith("Updates ")) {
       const head = readPackageHead(line.slice(8));
       const ft = head === null ? null : readFromTo(head.rest);
@@ -138,6 +146,20 @@ function parseDependabot(
   }
   if (grouped.length > 0) return grouped;
   if (single !== null) return [single];
+  const req = TITLE_REQUIREMENT.exec(title);
+  if (req !== null) {
+    const name = stripTicks(req[1] ?? "");
+    // Requirements are ranges ("~> 3.0"), so `to` runs to " in /dir" or the end, not one token.
+    const tail = title.slice(req.index + req[0].length);
+    const sep = tail.indexOf(" to ");
+    if (name === "" || sep < 0) return [];
+    let toText = tail.slice(sep + 4);
+    const inDir = toText.indexOf(" in /");
+    if (inDir >= 0) toText = toText.slice(0, inDir);
+    const ft = { from: stripTicks(tail.slice(0, sep)), to: stripTicks(toText) };
+    const url = requirementLink?.name === name ? requirementLink.url : null;
+    return [{ package: name, ...ft, manifestPath: dir, ecosystem, sourceUrl: url }];
+  }
   const m = TITLE_BUMP.exec(title);
   if (m === null) return [];
   const head = readPackageHead(title.slice(m.index + m[0].length));

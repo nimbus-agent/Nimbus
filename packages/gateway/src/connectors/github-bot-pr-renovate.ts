@@ -17,8 +17,24 @@ export function isRenovateMaintenanceTitle(title: string): boolean {
   return MAINTENANCE_TITLE.test(title);
 }
 
+/** Split a table row on unescaped pipes; an escaped pipe (backslash-pipe) stays in its cell as `|`. */
 function splitRow(line: string): string[] {
-  const cells = line.trim().split("|");
+  const t = line.trim();
+  const cells: string[] = [];
+  let cur = "";
+  for (let i = 0; i < t.length; i++) {
+    const ch = t.charAt(i);
+    if (ch === "\\" && t.charAt(i + 1) === "|") {
+      cur += "|";
+      i++;
+    } else if (ch === "|") {
+      cells.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  cells.push(cur);
   // A row starts and ends with a pipe: drop the empty edge cells.
   if (cells.length > 0 && cells[0]?.trim() === "") cells.shift();
   if (cells.length > 0 && cells[cells.length - 1]?.trim() === "") cells.pop();
@@ -130,17 +146,42 @@ function parseTable(body: string): RawBump[] {
   return out;
 }
 
-/** "update dependency X to [v]B [[security]]" (no `from` in a Renovate title). */
-function parseTitle(title: string): RawBump[] {
-  const m = TITLE_UPDATE.exec(title);
-  if (m === null) return [];
-  const rest = title.slice(m.index + m[0].length);
-  const at = rest.indexOf(" to ");
-  if (at < 0) return [];
-  const pkg = stripTicks(rest.slice(0, at));
-  const to = stripTicks(firstToken(rest.slice(at + 4)));
+const TITLE_MODULE = /\bupdate module\s/i;
+const TITLE_DOCKER_IMAGE = /\bupdate docker image\s/i;
+const TITLE_UPDATE_ANY = /\bupdate\s/i;
+const DOCKER_TAG_TO = /\s+docker tag to\s/i;
+
+function titleBump(pkg: string, to: string, ecosystem: string | null): RawBump[] {
   if (pkg === "" || to === "") return [];
-  return [{ package: pkg, from: null, to, manifestPath: null, ecosystem: null, sourceUrl: null }];
+  return [{ package: pkg, from: null, to, manifestPath: null, ecosystem, sourceUrl: null }];
+}
+
+/** "update dependency|module|docker image X to [v]B [[security]]", or "update X docker tag to B". */
+function parseTitle(title: string): RawBump[] {
+  const kinds: [RegExp, string | null][] = [
+    [TITLE_UPDATE, null],
+    [TITLE_MODULE, "gomod"],
+    [TITLE_DOCKER_IMAGE, "docker"],
+  ];
+  for (const [re, ecosystem] of kinds) {
+    const m = re.exec(title);
+    if (m === null) continue;
+    const rest = title.slice(m.index + m[0].length);
+    const at = rest.indexOf(" to ");
+    if (at < 0) return [];
+    return titleBump(
+      stripTicks(rest.slice(0, at)),
+      stripTicks(firstToken(rest.slice(at + 4))),
+      ecosystem,
+    );
+  }
+  const u = TITLE_UPDATE_ANY.exec(title);
+  if (u === null) return [];
+  const rest = title.slice(u.index + u[0].length);
+  const tag = DOCKER_TAG_TO.exec(rest);
+  if (tag === null) return [];
+  const to = firstToken(rest.slice(tag.index + tag[0].length));
+  return titleBump(stripTicks(rest.slice(0, tag.index)), stripTicks(to), "docker");
 }
 
 export function parseRenovate(title: string, body: string): RawBump[] {
