@@ -1401,8 +1401,7 @@ export async function assemblePlatformServices(
   ipcOpts.briefingRpcCtx = { runtime: briefing };
   // Incident records (Phase 10 IC3): incident.list / get / assemble. cli/ui connections only (checked per
   // call from the connection's declared kind); LAN-forbidden (I5), not Tauri-exposed (I7).
-  // IC5a: the remediation service. The executor factory is bound by `gateway-main.ts` (it owns the connector
-  // dispatcher and the egress sink); until then, and on a demo gateway (I41), remediate and undo refuse.
+  // IC5a: the remediation service. Its executor factory is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;
   const incidentExecutor: MakeExecutor = (o) => {
     if (incidentExecutorFactory === undefined) throw new Error("no remediation executor");
@@ -1410,6 +1409,7 @@ export async function assemblePlatformServices(
   };
   // Phase 12 slice 5: the security triage executor, late-bound the same way by `gateway-main.ts` (never in a demo).
   const securityTriage = createSecurityTriageExecutorSlot();
+  ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
   const remediation = createRemediation({
     db,
     makeExecutor: incidentExecutor,

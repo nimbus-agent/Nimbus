@@ -24,7 +24,7 @@ export const SECURITY_BRIEF_USAGE = [
   "  --limit <n>          findings per section, 1..100 (default: 20)",
   "  --include-suppressed also rank suppressed findings",
   "  --json               print structured findings instead of the brief",
-  "  Subcommands: scan (local secrets scan), triage (a later release), help",
+  "  Subcommands: scan (local secrets scan), triage (one finding, after your approval), help",
 ].join("\n");
 
 export type SecurityBriefArgs = {

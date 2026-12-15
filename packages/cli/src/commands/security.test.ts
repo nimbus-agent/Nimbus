@@ -318,9 +318,9 @@ describe("runSecurity", () => {
     expect(stderrChunks.join("")).toContain("Usage:");
   });
 
-  it("triage says it arrives in a later release and exits 2", async () => {
+  it("triage with no finding prints its usage and exits 2 (no gateway call)", async () => {
     await expect(runSecurity(["triage"])).rejects.toThrow("process.exit(2)");
-    expect(stderrChunks.join("")).toContain("nimbus security triage arrives in a later release");
+    expect(stderrChunks.join("")).toContain("Usage: nimbus security triage <finding>");
   });
 
   it("prints help text when subcommand is 'help'", async () => {

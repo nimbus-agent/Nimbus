@@ -1,6 +1,10 @@
 import { buildAgentSynthesisRunner } from "../../../agents/_lib/agent-synthesis-runner.ts";
 import { getLayeredConfig } from "../../../config/layered-config.ts";
-import { loadNimbusPreflightFromConfigDir } from "../../../config/nimbus-toml.ts";
+import {
+  loadNimbusPreflightFromConfigDir,
+  loadNimbusSecurityFromConfigDir,
+} from "../../../config/nimbus-toml.ts";
+import { readConnectorSecret } from "../../../connectors/connector-vault.ts";
 import { asRecord } from "../../../connectors/unknown-record.ts";
 import { NULL_EGRESS_SINK } from "../../../egress/egress-ledger.ts";
 import { bindConsentChannel, NO_POLICY_OVERLAY, ToolExecutor } from "../../../engine/executor.ts";
@@ -21,6 +25,11 @@ import {
 } from "../../identity-rpc.ts";
 import { dispatchLlmRpc, LlmRpcError } from "../../llm-rpc.ts";
 import { dispatchSecurityRpc, SecurityRpcError } from "../../security-rpc.ts";
+import {
+  dispatchSecurityTriageRpc,
+  SECURITY_TRIAGE_METHOD,
+  SecurityTriageRpcError,
+} from "../../security-triage-rpc.ts";
 import { dispatchTeamVaultRpc, TeamVaultRpcError } from "../../teamvault-rpc.ts";
 import {
   DESKTOP_CHECK_REQUESTED_NOTIFICATION,
@@ -217,6 +226,48 @@ export async function tryDispatchSecurityRpc(
     if (out.kind === "hit") return out.value;
   } catch (e) {
     if (e instanceof SecurityRpcError) throw new RpcMethodError(e.rpcCode, e.message);
+    throw e;
+  }
+  return phase4RpcSkipped;
+}
+
+/**
+ * `security.triage` (Phase 12 slice 5): routed with the connection's id and declared kind, which the
+ * handler needs (it asks the owner on THIS connection, and serves `cli`/`ui` only, I63). Skips when the
+ * gateway has no index or no triage slot; the slot's executor is bound only off the demo root (I41).
+ */
+export async function tryDispatchSecurityTriageRpc(
+  ctx: ServerCtx,
+  method: string,
+  params: unknown,
+  clientId: string,
+): Promise<unknown> {
+  const slot = ctx.options.securityTriage;
+  const localIndex = ctx.options.localIndex;
+  if (method !== SECURITY_TRIAGE_METHOD || slot === undefined || localIndex === undefined) {
+    return phase4RpcSkipped;
+  }
+  const configDir = ctx.options.configDir;
+  try {
+    const out = await dispatchSecurityTriageRpc(
+      method,
+      params,
+      {
+        db: localIndex.getDatabase(),
+        makeExecutor: slot.make,
+        ready: () => slot.ready(),
+        projectRepos: () =>
+          configDir === undefined
+            ? {}
+            : loadNimbusSecurityFromConfigDir(configDir).securityProjectRepos,
+        // Only to tell SonarQube Cloud from a Server (ACKNOWLEDGED); the value never leaves the gateway.
+        sonarqubeBase: () => readConnectorSecret(ctx.options.vault, "sonarqube", "url"),
+      },
+      { kind: ctx.getClientKind(clientId), clientId },
+    );
+    if (out.kind === "hit") return out.value;
+  } catch (e) {
+    if (e instanceof SecurityTriageRpcError) throw new RpcMethodError(e.rpcCode, e.message);
     throw e;
   }
   return phase4RpcSkipped;

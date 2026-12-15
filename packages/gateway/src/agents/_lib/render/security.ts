@@ -9,6 +9,7 @@ import { securityDisclosures } from "../security-disclosures.ts";
 import type { SecurityBrief, SecurityFindingLine, SecurityScope } from "../security-types.ts";
 import type { RenderOpts } from "./_shared.ts";
 import { isoDay, plural, renderGaps, renderLatency, reserved } from "./_shared.ts";
+import { hardenedPlain } from "./text.ts";
 
 export const SECURITY_TOP_HEADING = "## Top findings";
 export const SECURITY_BY_SERVICE_HEADING = "## By service";
@@ -16,6 +17,8 @@ export const SECURITY_FIXABLE_HEADING = "## Fixable now";
 export const SECURITY_UNATTRIBUTED_HEADING = "## Unattributed";
 export const SECURITY_COVERAGE_HEADING = "## Coverage";
 
+// Item ids are capped at the IPC param limit (as the brief's other identifiers), so two never read alike.
+const ITEM_ID_MAX = 256;
 const SEVERITIES: readonly FindingSeverity[] = ["critical", "high", "medium", "low", "info"];
 
 /** The scope's ids are hardened once, where the brief is built (`resolveSecurityScope`); not again here. */
@@ -42,13 +45,19 @@ function ownership(f: SecurityFindingLine): string {
   return f.fileOwner === null ? owners : `${owners} · file owner ${f.fileOwner}`;
 }
 
-/** `<n>. **<severity>** <title> — <repo> · <services> · owners <…>`, then the reason line beneath it. */
+/** The first member's item id, hardened like every index string here (`itemIds` keeps the JSON form usable). */
+function itemIdPart(f: SecurityFindingLine): string {
+  const first = f.itemIds[0];
+  return first === undefined ? "" : ` · ${hardenedPlain(first, ITEM_ID_MAX)}`;
+}
+
+/** `<n>. **<severity>** <title> — <repo> · <services> · owners <…> · <item id>`, then the reason line beneath it. */
 function findingLines(findings: readonly SecurityFindingLine[]): string[] {
   return findings.flatMap((f, i) => {
     const suppressed = f.status === "suppressed" ? " (suppressed)" : "";
     const repo = f.repoUrn ?? "no repo";
     return [
-      `${String(i + 1)}. **${f.severity}** ${f.title}${suppressed} — ${repo} · ${placement(f)} · ${ownership(f)}`,
+      `${String(i + 1)}. **${f.severity}** ${f.title}${suppressed} — ${repo} · ${placement(f)} · ${ownership(f)}${itemIdPart(f)}`,
       `   ${f.reason}`,
     ];
   });

@@ -5,15 +5,18 @@ import { dbRun } from "../../db/write.ts";
 import { listFindingGroups } from "../../security/findings/finding-query.ts";
 import { rankGroups } from "../../security/findings/rank.ts";
 import {
+  cp,
   DAY,
+  deps,
   freshDb,
   NASTY,
   NOW,
+  semgrep,
   snyk,
   UNESCAPED_LINK,
   view,
 } from "./__fixtures__/security-seed.ts";
-import { reasonLine, resolveSecurityScope } from "./security-queries.ts";
+import { buildSecurityBrief, reasonLine, resolveSecurityScope } from "./security-queries.ts";
 
 describe("resolveSecurityScope", () => {
   const views = [view("pay", ["github:Acme/Pay", "github:acme/pay-docs"]), view("web", [])];
@@ -194,5 +197,23 @@ describe("reasonLine", () => {
     const line = reasonLine(r);
     expect(line).not.toContain("\n");
     expect(line).not.toMatch(UNESCAPED_LINK);
+  });
+});
+
+describe("itemIds (Phase 12 slice 5): what a line names for `nimbus security triage`", () => {
+  test("every member's item id, in member order, stripped of control and format characters", () => {
+    const db = freshDb();
+    // Two Semgrep findings at one repo, file, rule and line are one dedupe group of two members.
+    semgrep(db, "b", "acme/pay");
+    semgrep(db, `a${cp(0x202e)}\u0007`, "acme/pay");
+    const b = buildSecurityBrief(db, {}, deps([]));
+    expect(b.unattributed.top.concat(b.top).map((l) => l.itemIds)).toContainEqual([
+      `semgrep:a${cp(0x202e)}\u0007`.replace(/[\p{Cc}\p{Cf}]/gu, ""),
+      "semgrep:b",
+    ]);
+    for (const l of b.top) {
+      for (const id of l.itemIds) expect(id).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    }
+    db.close();
   });
 });
