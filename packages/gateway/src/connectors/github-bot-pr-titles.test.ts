@@ -119,3 +119,38 @@ describe("parseBotPr: requirement, module and docker-tag titles", () => {
     ]);
   });
 });
+
+describe("review round 2: multi-package Bumps lines and backticked versions", () => {
+  const UPDATES = "\nUpdates `a` from 1 to 2\nUpdates `b` from 3 to 4";
+
+  test("two packages with links: Updates lines read, links matched", () => {
+    const body = `Bumps [a](https://github.com/o/a) and [b](https://github.com/o/b).${UPDATES}`;
+    const r = dep({ title: "Bump a and b", body });
+    expect(r.bumps.map((b) => [b.package, b.from, b.to, b.source_repo_url])).toEqual([
+      ["a", "1", "2", "https://github.com/o/a"],
+      ["b", "3", "4", "https://github.com/o/b"],
+    ]);
+  });
+
+  test("two packages without links, and three packages", () => {
+    const two = dep({ title: "Bump a and b", body: `Bumps \`a\` and \`b\`.${UPDATES}` });
+    expect(two.bumps.map((b) => b.package)).toEqual(["a", "b"]);
+    const three = dep({
+      title: "x",
+      body: `Bumps [a](u), [b](u) and [c](u).${UPDATES}\nUpdates \`c\` from 5 to 6`,
+    });
+    expect(three.bumps.map((b) => b.package)).toEqual(["a", "b", "c"]);
+  });
+
+  test("a single-package PR is still not hijacked by a release-note line", () => {
+    const body = "Bumps `x` from 1 to 2.\n<p>Bumps a and b\nUpdates `evil` from 0 to 9</p>";
+    expect(dep({ title: "x", body }).bumps.map((b) => b.package)).toEqual(["x"]);
+  });
+
+  test("a backticked version is its whole content; an unbackticked one stops at markup", () => {
+    const r = dep({ title: "x", body: "Bumps a from `>= 2, < 3` to `~> 3.1`." });
+    expect(r.bumps[0]).toMatchObject({ from: ">= 2, < 3", to: "~> 3.1" });
+    const u = dep({ title: "x", body: "Bumps a from 1.0 to 2.0</p>." });
+    expect(u.bumps[0]).toMatchObject({ from: "1.0", to: "2.0" });
+  });
+});

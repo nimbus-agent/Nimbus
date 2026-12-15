@@ -60,9 +60,16 @@ function readPackageHead(s: string): Head | null {
   return { name: stripTicks(s.slice(0, at)), url: null, rest: s.slice(at) };
 }
 
-/** A version: ends at whitespace, `<`, a backtick, `)`, `]` or end of line (no HTML or Markdown). */
+/**
+ * A version. In backticks it is the whole backtick content (`>= 2, < 3`, `~> 3.1`); unbackticked it
+ * ends at whitespace, `<`, a backtick, `)`, `]` or end of line, so no HTML or Markdown lands in it.
+ */
 function versionToken(s: string): string {
-  const t = s.trim().replace(/^`+/, "");
+  const t = s.trim();
+  if (t.startsWith("`")) {
+    const end = t.indexOf("`", 1);
+    return (end < 0 ? t.slice(1) : t.slice(1, end)).trim();
+  }
   let i = 0;
   while (i < t.length && !"`<)] \t\r\n\f\v".includes(t.charAt(i))) i++;
   return t.slice(0, i);
@@ -98,10 +105,10 @@ function titleDirectory(title: string): string | null {
 }
 
 /** Name to link, from "Bumps the <g> group with N updates: [a](url), [b](url)". */
-function groupSummaryLinks(line: string): Map<string, string> {
+function groupSummaryLinks(line: string, start?: number): Map<string, string> {
   const out = new Map<string, string>();
   const colon = line.indexOf(": ");
-  let pos = colon < 0 ? line.length : colon + 2;
+  let pos = start ?? (colon < 0 ? line.length : colon + 2);
   while (pos < line.length && out.size < MAX_RAW_BUMPS) {
     const open = line.indexOf("[", pos);
     if (open < 0) break;
@@ -139,6 +146,13 @@ function parseDependabot(
       const ft = head === null ? null : readFromTo(head.rest);
       if (single === null && head !== null && ft !== null) {
         single = { package: head.name, ...ft, manifestPath: dir, ecosystem, sourceUrl: head.url };
+      } else if (single === null && !inGroup && (head === null || ft === null)) {
+        // "Bumps a and b." / "Bumps a, b and c.": a multi-package PR opens the Updates reading too.
+        const list = line.slice(6);
+        if (list.includes(" and ") || list.includes(", ")) {
+          links = groupSummaryLinks(line, 6);
+          inGroup = true;
+        }
       }
     } else if (line.startsWith(REQUIREMENTS_LINE)) {
       const link = readLink(line.slice(REQUIREMENTS_LINE.length));
