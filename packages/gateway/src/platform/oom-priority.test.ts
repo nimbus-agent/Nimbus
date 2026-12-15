@@ -15,6 +15,17 @@ describe("preferAsOomVictim", () => {
     expect(seen).toEqual([]);
   });
 
+  test("with no platform given it asks this process's own", () => {
+    const seen: string[] = [];
+    preferAsOomVictim(undefined, (p) => seen.push(p));
+    expect(seen.length).toBe(process.platform === "linux" ? 1 : 0);
+  });
+
+  test("with no writer given a non-linux platform still writes nothing", () => {
+    // Off linux it returns before the default writer could touch the disk.
+    expect(() => preferAsOomVictim("win32")).not.toThrow();
+  });
+
   test("a refused write is ignored", () => {
     expect(() =>
       preferAsOomVictim("linux", () => {
