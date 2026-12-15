@@ -10,6 +10,7 @@ import type { AgentHttpInvoker } from "../../agent-runs/agent-http-invoke.ts";
 import type { AgentRunController } from "../../agent-runs/agent-run-store.ts";
 import type { BriefRunController } from "../../briefs/brief-run-store.ts";
 import type { PairingWindowController } from "../../clips/pairing-window.ts";
+import type { ClipPdfService } from "../../clips/pdf/clip-pdf-service.ts";
 import type { TargetedFetchOutcome } from "../../sync/targeted-fetch.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import type { StatusReaders } from "../admin-status-rpc.ts";
@@ -68,6 +69,10 @@ export type ReadOnlyHttpServerOptions = {
   // layer never reaches into the Vault itself; assemble time builds this the same way it builds
   // `fetchItem`'s host map.
   readonly resolveFetchable?: () => Promise<(host: string) => boolean>;
+  // PDF clip by URL (I65). Absent => POST /v1/clips/pdf is a plain 404, the client's sign of an
+  // older gateway. The gateway's ONE service, built at assemble time (its busy slot is
+  // gateway-wide); reuses clipsVault for bearer auth under its own `pdf` scope.
+  readonly clipPdf?: ClipPdfService;
 };
 
 export type ReadOnlyHttpServerHandle = {

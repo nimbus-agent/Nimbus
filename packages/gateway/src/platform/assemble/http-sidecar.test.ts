@@ -146,6 +146,23 @@ describe("collectSidecarsFromEnv", () => {
     expect(res.status).toBe(401);
   });
 
+  test("a wired PDF clip service mounts POST /v1/clips/pdf; without one it is a plain 404", async () => {
+    const post = (port: number) =>
+      fetch(`http://127.0.0.1:${port}/v1/clips/pdf`, { method: "POST", body: "{}" });
+    const bare = freePort();
+    process.env["NIMBUS_HTTP_PORT"] = String(bare);
+    collectSidecarsFromEnv(db, paths, stops, { clipsVault: createMemoryVault() });
+    expect((await post(bare)).status).toBe(404);
+    const wired = freePort();
+    process.env["NIMBUS_HTTP_PORT"] = String(wired);
+    collectSidecarsFromEnv(db, paths, stops, {
+      clipsVault: createMemoryVault(),
+      clipPdf: { isBusy: () => false, acquire: async () => ({ ok: false, error: "busy" }) },
+    });
+    // Mounted: an unauthenticated request is refused rather than not found.
+    expect((await post(wired)).status).toBe(401);
+  });
+
   test("every optional seam is accepted without disturbing startup", async () => {
     const port = freePort();
     process.env["NIMBUS_HTTP_PORT"] = String(port);

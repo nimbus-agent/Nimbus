@@ -28,6 +28,10 @@
  * own scope rather than `data`: `data` would hand a caller every item body, `/v1/people` and the
  * audit log to read one record. Absent from LEGACY_SCOPES like every scope after `briefs`; the owner
  * grants it, in place, with `nimbus clip scopes <label> --set …,incidents`.
+ *
+ * `pdf` is the PDF clip route, `POST /v1/clips/pdf` (I65) — the only clip route that makes the
+ * gateway reach the internet: it downloads the file the caller names. Absent from LEGACY_SCOPES; the
+ * owner grants it deliberately, in place, with `nimbus clip scopes <label> --set …,pdf`.
  */
 export const API_SCOPES = [
   "clip",
@@ -39,6 +43,7 @@ export const API_SCOPES = [
   "data",
   "prereview",
   "incidents",
+  "pdf",
 ] as const;
 
 export type ApiScope = (typeof API_SCOPES)[number];

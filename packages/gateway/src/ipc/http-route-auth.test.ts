@@ -243,6 +243,16 @@ describe("http-route-auth", () => {
     expect(enforceClipScope("POST /v1/items/fetch", ["fetch"])).toEqual({ ok: true });
   });
 
+  test("the PDF clip route requires its OWN pdf scope, which no legacy token holds", () => {
+    expect(HTTP_ROUTE_AUTH["POST /v1/clips/pdf"]).toEqual({ kind: "clip", scope: "pdf" });
+    expect(enforceClipScope("POST /v1/clips/pdf", LEGACY_SCOPES)).toEqual({
+      ok: false,
+      status: 403,
+      body: { error: "insufficient_scope", required: "pdf", granted: ["clip", "briefs"] },
+    });
+    expect(enforceClipScope("POST /v1/clips/pdf", ["pdf"])).toEqual({ ok: true });
+  });
+
   test("a legacy token is refused the resolve route with a distinguishable body", () => {
     const verdict = enforceClipScope(ROUTE_KEY_ITEMS_RESOLVE, LEGACY_SCOPES);
     expect(verdict).toEqual({

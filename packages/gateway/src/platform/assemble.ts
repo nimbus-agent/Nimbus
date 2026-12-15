@@ -208,6 +208,7 @@ import {
   settleOncallPushChatops,
   settleWatcherChatops,
 } from "./assemble/chatops-boot.ts";
+import { bootClipPdf } from "./assemble/clip-pdf-boot.ts";
 import { attachEpisodicMemory } from "./assemble/episodic-boot.ts";
 import { startExtensionObservation } from "./assemble/extension-observation.ts";
 import {
@@ -977,11 +978,8 @@ export async function assemblePlatformServices(
     agentLatencyRecorder,
   });
 
-  // Targeted fetch-on-miss (Task 11). Unconditional, like agents: reaching it requires the
-  // `fetch` scope, which no legacy token carries and `nimbus clip pair --scopes` must name.
-  // Also wires the `fetchable` predicate for `GET /v1/items/resolve` (the route still needs the
-  // `resolve` scope) and hands the SAME two closures to the IPC server's `items.*` methods.
   wireTargetedFetch({ db, vault, syncScheduler, logger: syncLogger, httpSidecarOpts, ipcOpts });
+  bootClipPdf({ db, paths, sandboxRunner, httpSidecarOpts, sidecarStops, syncLogger });
 
   const identityBoot = bootIdentityIntoIpcOpts({
     configDir: paths.configDir,

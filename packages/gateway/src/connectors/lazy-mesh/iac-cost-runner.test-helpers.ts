@@ -14,6 +14,8 @@ import { ensureFullSqlite } from "../../platform/sqlite-runtime.ts";
 import type { IacCostRunnerDeps } from "./iac-cost-runner.ts";
 
 export class FakeChild extends EventEmitter {
+  /** What the runner wrote to the child; a test reads it back once the stream has ended. */
+  readonly stdin = new PassThrough();
   readonly stdout = new PassThrough();
   readonly stderr = new PassThrough();
   readonly signals: string[] = [];
