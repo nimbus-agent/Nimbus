@@ -34,7 +34,7 @@ const SEMGREP_CAPTURES: BeforeCaptures = {
 };
 
 /** The 0.25.0 tool's `reason` enum: a captured reason outside it has no inverse the tool accepts. */
-const SEMGREP_REASONS: ReadonlySet<string> = new Set([
+export const SEMGREP_REASONS: ReadonlySet<string> = new Set([
   "acceptable_risk",
   "false_positive",
   "no_time",
@@ -150,7 +150,7 @@ const GITGUARDIAN_CAPTURES: BeforeCaptures = {
 };
 
 /** The 0.25.0 tool's `ignore_reason` enum: a captured reason outside it has no inverse. */
-const GITGUARDIAN_IGNORE_REASONS: ReadonlySet<string> = new Set([
+export const GITGUARDIAN_IGNORE_REASONS: ReadonlySet<string> = new Set([
   "test_credential",
   "false_positive",
   "low_risk",
