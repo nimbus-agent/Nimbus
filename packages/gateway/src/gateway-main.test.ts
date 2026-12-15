@@ -7,7 +7,8 @@ import {
   recordNegationDisclosure,
 } from "./engine/negation-disclosure.ts";
 import type { RunAskParams } from "./engine/run-ask.ts";
-import { createChatOpsAskEngine, drainToolgenOnShutdown } from "./gateway-main.ts";
+import { createChatOpsAskEngine } from "./gateway-main.ts";
+import { drainToolgenOnShutdown } from "./toolgen/toolgen-shutdown-drain.ts";
 
 // IMPORTANT 1: the ChatOps read path is the only `runAsk` caller not already inside
 // `agentRequestContext.run` (the other three sites are `ipc/server/inline-handlers.ts` at
