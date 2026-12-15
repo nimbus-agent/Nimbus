@@ -49,7 +49,8 @@ function titleFromUrl(url: string): string {
 
 /**
  * The PDF's `Info.Title` when it is non-empty and not a file name; else the request's (tab)
- * title when non-empty; else a title made from the URL. Each title is trimmed first.
+ * title when non-empty once its control characters are stripped; else a title made from the URL.
+ * Each title is trimmed first.
  */
 export function pickPdfTitle(
   infoTitle: string | undefined,
@@ -58,7 +59,7 @@ export function pickPdfTitle(
 ): string {
   const info = infoTitle?.trim() ?? "";
   if (info !== "" && !looksLikeFileName(info)) return info;
-  const requested = requestTitle?.trim() ?? "";
+  const requested = requestTitle?.replace(CONTROL, "").trim() ?? "";
   if (requested !== "") return requested;
   return titleFromUrl(url);
 }

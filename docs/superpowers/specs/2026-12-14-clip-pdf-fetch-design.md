@@ -497,7 +497,8 @@ Confirmed with them, as the controller's calls:
 - ledgers one `clip_fetch` row per hop before that hop, and aborts if the append fails;
 - reaches non-public addresses only for an owner-listed host, and only when the original URL was
   listed;
-- never reaches `local` addresses;
+- refuses a host that resolves to a `local` address (checked at lookup; DNS rebinding between
+  the check and the fetch is a stated bound);
 - sends no credentials and uses no proxy;
 - accepts only a 200 `%PDF-` body of at most 10 MiB, within 60 s.
 

@@ -108,7 +108,7 @@ Each live invariant (I1–I65) has a production wiring site + an enforcement tes
 | I62 | a secret-carrying IPC method runs only on a local connection that completed the key-file proof; LAN refuses all of them | `ipc/server/server.ts` |
 | I63 | a declared `editor` connection is served owner reads and refused every owner-only write and approval (`OWNER_READ_BY_KIND` / `OWNER_WRITE_BY_KIND` / `APPROVER_BY_KIND` / `CAPTURE_DECIDER_BY_KIND`) | `ipc/_lib/owner-kinds.ts`, `ipc/server/client-kind.ts` |
 | I64 | a Vault item is deleted only after an attributes-only lookup finds the item's keychain and the default keychain unlocked (point-in-time checks; a lock right after them is a stated bound) | `vault/darwin-keychain-ops.ts`, `vault/darwin.ts` |
-| I65 | web-clip PDF download: verified `pdf` token, one `clip_fetch` row per hop, non-public only for a listed start, never `local`, no proxy; extraction only in the sandboxed child | `clips/pdf/pdf-fetch.ts` |
+| I65 | web-clip PDF download: verified `pdf` token, one `clip_fetch` row per hop, non-public only for a listed start, a `local` resolution refused (residual: DNS rebinding between check and fetch), no proxy; extraction only in the sandboxed child | `clips/pdf/pdf-fetch.ts` |
 
 Paths are relative to `packages/gateway/src/` unless they start with `ui/`.
 

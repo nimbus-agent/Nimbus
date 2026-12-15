@@ -37,6 +37,8 @@ export function closeHarnessDbs(): void {
   }
 }
 
+const NULL_BODY_STATUSES: ReadonlySet<number> = new Set([101, 204, 205, 304]);
+
 export function body(text: string): ReadableStream<Uint8Array> {
   const bytes = new TextEncoder().encode(text);
   return new ReadableStream<Uint8Array>({
@@ -62,6 +64,8 @@ export interface Harness {
   readonly lookups: string[];
   readonly inits: RequestInit[];
   readonly bodies: ReadableStream<Uint8Array>[];
+  /** Every Response the fake fetch built, in order (a reply it failed to build is absent). */
+  readonly responses: Response[];
   rows(): Row[];
 }
 
@@ -80,6 +84,7 @@ export function harness(opts: {
   const lookups: string[] = [];
   const inits: RequestInit[] = [];
   const bodies: ReadableStream<Uint8Array>[] = [];
+  const responses: Response[] = [];
   const rows = (): Row[] => db.query("SELECT * FROM egress_ledger ORDER BY id").all() as Row[];
   let seen = 0;
   let fetches = 0;
@@ -112,14 +117,16 @@ export function harness(opts: {
       if (reply === undefined) throw new Error(`unexpected fetch ${url.href}`);
       if (reply === "hang") return new Promise<Response>(() => {});
       if (reply === "throw") return Promise.reject(new Error("ECONNRESET"));
-      const b = body(reply.body ?? "");
-      bodies.push(b);
-      return Promise.resolve(
-        new Response(b, { status: reply.status, headers: reply.headers ?? {} }),
-      );
+      // A real fetch gives a null-body status (101, 204, 205, 304) a null body, and the WHATWG
+      // constructor refuses any other (Bun does not enforce it; the fixture stays faithful anyway).
+      const b = NULL_BODY_STATUSES.has(reply.status) ? null : body(reply.body ?? "");
+      if (b !== null) bodies.push(b);
+      const res = new Response(b, { status: reply.status, headers: reply.headers ?? {} });
+      responses.push(res);
+      return Promise.resolve(res);
     },
   };
-  return { deps, db, events, lookups, inits, bodies, rows };
+  return { deps, db, events, lookups, inits, bodies, responses, rows };
 }
 
 export function statuses(h: Harness): string[] {

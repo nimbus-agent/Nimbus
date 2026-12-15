@@ -33,6 +33,14 @@ describe("pickPdfTitle", () => {
     expect(pickPdfTitle("   ", "  ", u)).toBe("doc.pdf");
   });
 
+  test("control characters in the request title are stripped", () => {
+    expect(pickPdfTitle(undefined, " A\u0000B\u001B ", u)).toBe("AB");
+  });
+
+  test("a request title of only control characters falls to the URL segment", () => {
+    expect(pickPdfTitle(undefined, "\u0000\u007F", u)).toBe("doc.pdf");
+  });
+
   test("the request title is trimmed", () => {
     expect(pickPdfTitle(undefined, "  Tab  ", u)).toBe("Tab");
   });

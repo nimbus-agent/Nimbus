@@ -8,7 +8,12 @@ import {
   titledPdf,
 } from "./__fixtures__/pdf-fixtures.ts";
 import { PDF_MAX_BYTES } from "./pdf-body.ts";
-import { extractPdfText, type PdfExtractReply, runPdfExtractRole } from "./pdf-extract-role.ts";
+import {
+  extractPdfText,
+  type PdfExtractReply,
+  type PdfExtractRoleIo,
+  runPdfExtractRole,
+} from "./pdf-extract-role.ts";
 
 const OPTS = { maxPages: 500, maxChars: 32_768 } as const;
 
@@ -92,9 +97,8 @@ describe("extractPdfText", () => {
 
 function fakeIo(
   input: Uint8Array,
-  platform: NodeJS.Platform,
-  oom: (v: string) => void = () => {},
-): { io: Parameters<typeof runPdfExtractRole>[1]; out: string[] } {
+  oom: () => void = () => {},
+): { io: PdfExtractRoleIo; out: string[] } {
   const out: string[] = [];
   async function* stdin(): AsyncIterable<Uint8Array> {
     // two chunks, so the reader really concatenates
@@ -102,14 +106,14 @@ function fakeIo(
     yield input.subarray(0, mid);
     yield input.subarray(mid);
   }
-  return { io: { stdin: stdin(), write: (s) => out.push(s), platform, writeOomScore: oom }, out };
+  return { io: { stdin: stdin(), write: (s) => out.push(s), preferAsOomVictim: oom }, out };
 }
 
 const ARGS = ["--max-pages", "500", "--max-chars", "32768"];
 
 describe("runPdfExtractRole", () => {
   test("writes exactly one JSON document for a text PDF", async () => {
-    const { io, out } = fakeIo(textPdf(["hello"]), "win32");
+    const { io, out } = fakeIo(textPdf(["hello"]));
     await runPdfExtractRole(ARGS, io);
     expect(out).toHaveLength(1);
     expect(JSON.parse(out[0] as string)).toEqual({
@@ -120,42 +124,33 @@ describe("runPdfExtractRole", () => {
     });
   });
 
-  test("on linux it raises its own OOM score to 1000", async () => {
-    const seen: string[] = [];
-    const { io } = fakeIo(textPdf(["a"]), "linux", (v) => seen.push(v));
-    await runPdfExtractRole(ARGS, io);
-    expect(seen).toEqual(["1000"]);
-  });
-
-  test("a throwing OOM-score write is ignored", async () => {
-    const { io, out } = fakeIo(textPdf(["a"]), "linux", () => {
-      throw new Error("EACCES");
-    });
-    await runPdfExtractRole(ARGS, io);
-    expect(JSON.parse(out[0] as string).text).toBe("a");
-  });
-
-  test("off linux the OOM score is never written", async () => {
-    const seen: string[] = [];
-    const { io } = fakeIo(textPdf(["a"]), "win32", (v) => seen.push(v));
-    await runPdfExtractRole(ARGS, io);
-    expect(seen).toEqual([]);
+  test("it asks the PAL to make it the OOM victim once, before it replies", async () => {
+    const events: string[] = [];
+    const { io } = fakeIo(textPdf(["a"]), () => events.push("oom"));
+    const wrapped = {
+      ...io,
+      write: (t: string) => {
+        events.push(`write:${t.length > 0}`);
+      },
+    };
+    await runPdfExtractRole(ARGS, wrapped);
+    expect(events).toEqual(["oom", "write:true"]);
   });
 
   test("stdin over PDF_MAX_BYTES is extract_failed", async () => {
-    const { io, out } = fakeIo(new Uint8Array(PDF_MAX_BYTES + 1), "win32");
+    const { io, out } = fakeIo(new Uint8Array(PDF_MAX_BYTES + 1));
     await runPdfExtractRole(ARGS, io);
     expect(out).toEqual([JSON.stringify({ error: "extract_failed" })]);
   });
 
   test("the limits come from the arguments", async () => {
-    const { io, out } = fakeIo(textPdf(["a", "b"]), "win32");
+    const { io, out } = fakeIo(textPdf(["a", "b"]));
     await runPdfExtractRole(["--max-pages", "1", "--max-chars", "32768"], io);
     expect(JSON.parse(out[0] as string)).toMatchObject({ numPages: 2, pagesRead: 1 });
   });
 
   test("bad arguments are extract_failed", async () => {
-    const { io, out } = fakeIo(textPdf(["a"]), "win32");
+    const { io, out } = fakeIo(textPdf(["a"]));
     await runPdfExtractRole(["--max-pages", "x"], io);
     expect(out).toEqual([JSON.stringify({ error: "extract_failed" })]);
   });

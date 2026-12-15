@@ -4,10 +4,10 @@
 // the child, never the gateway (spec § Extraction). Nothing here reads the Vault, the DB or IPC;
 // `entry-graph.test.ts` holds it to that. The parent trusts none of the output
 // (`pdf-extract-reply.ts`).
-import { writeFileSync } from "node:fs";
 import { format } from "node:util";
 import { getDocumentProxy } from "unpdf";
 import { clampBody } from "../../index/body-caps.ts";
+import { preferAsOomVictim } from "../../platform/oom-priority.ts";
 import { PDF_MAX_BYTES } from "./pdf-body.ts";
 
 export interface PdfExtractReply {
@@ -129,8 +129,8 @@ export async function extractPdfText(
 export interface PdfExtractRoleIo {
   readonly stdin: AsyncIterable<Uint8Array>;
   readonly write: (s: string) => void;
-  readonly platform: NodeJS.Platform;
-  readonly writeOomScore: (v: string) => void;
+  /** Best effort: make this child the OOM killer's preferred victim (PAL, no-op off Linux). */
+  readonly preferAsOomVictim: () => void;
 }
 
 /** The real streams. Console output goes to stderr so a library log can never corrupt the reply. */
@@ -145,8 +145,7 @@ function processIo(): PdfExtractRoleIo {
   return {
     stdin: process.stdin,
     write: (s) => process.stdout.write(s),
-    platform: process.platform,
-    writeOomScore: (v) => writeFileSync("/proc/self/oom_score_adj", v),
+    preferAsOomVictim: () => preferAsOomVictim(),
   };
 }
 
@@ -185,14 +184,8 @@ export async function runPdfExtractRole(
   args: readonly string[],
   io: PdfExtractRoleIo = processIo(),
 ): Promise<void> {
-  if (io.platform === "linux") {
-    // Best effort: the kernel's OOM killer should pick this child before the gateway.
-    try {
-      io.writeOomScore("1000");
-    } catch {
-      // not permitted here; the child is still the isolation that matters
-    }
-  }
+  // Best effort: the kernel's OOM killer should pick this child before the gateway.
+  io.preferAsOomVictim();
   const opts = parseArgs(args);
   const bytes = opts === undefined ? undefined : await readCapped(io.stdin);
   const result =

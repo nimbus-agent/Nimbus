@@ -94,6 +94,8 @@ describe("fetchPdf: upstream answers", () => {
     const res = await fetchPdf("https://pub.example/a.pdf", h.deps);
     expect(res).toEqual({ ok: false, error } as never);
     expect(Object.keys(res)).not.toContain("status");
+    // the upstream answer itself reached fetchPdf, not a fixture that failed to build it
+    expect(h.responses.map((r) => r.status)).toEqual([status]);
   });
 
   test("a 403 after one redirect is auth_required", async () => {

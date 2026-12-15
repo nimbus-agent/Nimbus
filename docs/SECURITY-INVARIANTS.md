@@ -2396,7 +2396,7 @@ Test 9 (Phase 17) pins the dry run: advisory refuses it before `requireReady`; i
 - is made only on a verified token holding the `pdf` scope (not in `LEGACY_SCOPES`; the owner grants it with `nimbus clip scopes <label> --set …,pdf`);
 - ledgers one `clip_fetch` row per hop BEFORE that hop (`blocked` for a refused hop, `authorized` otherwise), and aborts with `internal_error` when the append fails: no row, no request;
 - reaches non-public addresses only for a host the owner listed in `[clips] pdf_hosts`, and only when the ORIGINAL URL was listed — a public start that redirects to a listed private host is refused;
-- never reaches `local` addresses (loopback, unspecified, link-local, multicast, zone-scoped), even for a listed host;
+- refuses a hop whose host resolves to a `local` address (loopback, unspecified, link-local, multicast, zone-scoped), even for a listed host. The check reads the addresses at `lookup` and `fetch` resolves the name again, so a host that answers DNS differently between the two can still aim one request elsewhere; what that request can carry and return is under *Stated bounds*, DNS rebinding;
 - sends no credentials (no cookies, no `Authorization`) and uses no proxy — a proxy variable in the environment refuses the route with `503 proxy_configured`, because a proxy resolves the name itself and the address check would prove nothing;
 - accepts only a 200 `%PDF-` body of at most 10 MiB, within 60 s across every hop, at most 5 redirects.
 
