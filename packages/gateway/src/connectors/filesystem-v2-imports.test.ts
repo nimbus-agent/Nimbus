@@ -1,7 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { rmDirWithRetry } from "../../test/helpers/rm-dir-with-retry.ts";
 
 import {
   createMemoryIndexDb,
@@ -56,6 +58,33 @@ describe("JS/TS imports", () => {
       `import kept from "kept-pkg";`,
     ].join("\n");
     expect(extractJsImports(src)).toEqual(["kept-pkg"]);
+  });
+
+  test("built-ins come from Node's fixed list: ws, undici and bun-named packages are kept", () => {
+    const src = [
+      `import WebSocket from "ws";`,
+      `import { fetch } from "undici";`,
+      `import x from "bun-types";`,
+      `import y from "bun";`,
+      `import { test } from "bun:test";`,
+      `import fs from "fs";`,
+      `import fs2 from "node:fs";`,
+      `import fsp from "fs/promises";`,
+    ].join("\n");
+    expect(extractJsImports(src)).toEqual(["bun", "bun-types", "undici", "ws"]);
+  });
+
+  test("subpath imports, path aliases and schemed specifiers are not packages", () => {
+    const src = [
+      `import a from "#internal/x";`,
+      `import b from "~/lib/x";`,
+      `import c from "@/components/x";`,
+      `import d from "npm:left-pad";`,
+      `import e from "jsr:@std/path";`,
+      `import f from "https://deno.land/x/y.ts";`,
+      `import g from "@ok/pkg/sub";`,
+    ].join("\n");
+    expect(extractJsImports(src)).toEqual(["@ok/pkg"]);
   });
 
   test("a property named from, a non-literal require and a bare scope are not modules", () => {
@@ -126,6 +155,18 @@ describe("Python imports", () => {
   });
 });
 
+const made: string[] = [];
+
+afterEach(() => {
+  for (const dir of made.splice(0)) rmDirWithRetry(dir);
+});
+
+function tempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-imp-"));
+  made.push(dir);
+  return dir;
+}
+
 function root(dir: string, codeIndex = true) {
   return {
     path: dir,
@@ -139,7 +180,7 @@ function root(dir: string, codeIndex = true) {
 
 describe("code_import items", () => {
   test("one item per file with modules: id, title, preview and the metadata keys slice 7 reads", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-imp-"));
+    const dir = tempDir();
     writeFileSync(
       join(dir, "a.ts"),
       `import x from "zod";\nimport "./side";\nexport const A = 1;\n`,
@@ -167,7 +208,7 @@ describe("code_import items", () => {
   });
 
   test("a nested file's id and file use / on every OS", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-imp-"));
+    const dir = tempDir();
     mkdirSync(join(dir, "src", "lib"), { recursive: true });
     writeFileSync(join(dir, "src", "lib", "m.js"), `const r = require("react");\n`);
     const db = createMemoryIndexDb();
@@ -184,7 +225,7 @@ describe("code_import items", () => {
   });
 
   test("at most 200 files per root are indexed", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-imp-"));
+    const dir = tempDir();
     for (let i = 0; i < 210; i += 1) {
       writeFileSync(join(dir, `f${String(i)}.ts`), `import x from "dep-${String(i)}";\n`);
     }
@@ -201,7 +242,7 @@ describe("code_import items", () => {
   });
 
   test("code_symbol items are the same with the import pass running", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-imp-"));
+    const dir = tempDir();
     writeFileSync(
       join(dir, "a.ts"),
       `import x from "zod";\nexport function alpha() {}\nexport const B = 1;\n`,

@@ -160,7 +160,7 @@
     "packages/gateway/src/connectors/extension-sync/extension-syncable.test.ts": 514,
     "packages/gateway/src/connectors/fastmail-sync.test.ts": 809,
     "packages/gateway/src/connectors/filesystem-v2-sync.test.ts": 1728,
-    "packages/gateway/src/connectors/filesystem-v2-sync.ts": 913,
+    "packages/gateway/src/connectors/filesystem-v2-sync.ts": 911,
     "packages/gateway/src/connectors/flagsmith-sync.test.ts": 554,
     "packages/gateway/src/connectors/github-sync.test.ts": 918,
     "packages/gateway/src/connectors/github-sync.ts": 1114,

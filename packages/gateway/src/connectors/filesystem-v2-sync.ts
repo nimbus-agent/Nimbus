@@ -21,7 +21,6 @@ import {
   finishImportRun,
   type ImportFsReaders,
   type ImportRun,
-  markImportRootUnavailable,
   syncFilesystemImportsForRoot,
 } from "./filesystem-v2-imports.ts";
 import { buildGitCommitMetadata } from "./git-commit-meta.ts";
@@ -797,7 +796,7 @@ interface FilesystemRunState {
 /**
  * One configured root's share of a run, in a fixed order: git commits, package deps, code
  * symbols, imports, then media. A root that is missing or not a directory contributes nothing,
- * and when it has `codeIndex` on it marks the import run incomplete so no import is pruned.
+ * and is never walked, so its `code_import` items are never pruned (the prune is per walked root).
  */
 async function syncFilesystemRoot(
   ctx: SyncContext,
@@ -806,7 +805,6 @@ async function syncFilesystemRoot(
 ): Promise<{ upserted: number; bytes: number }> {
   const root = rootCfg.path;
   if (!existsSync(root) || !statSync(root).isDirectory()) {
-    if (rootCfg.codeIndex) markImportRootUnavailable(run.imports);
     return { upserted: 0, bytes: 0 };
   }
   const { prev, now } = run;

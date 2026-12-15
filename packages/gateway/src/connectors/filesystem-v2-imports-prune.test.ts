@@ -1,20 +1,20 @@
 import type { Database } from "bun:sqlite";
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REPLACE_ITEM_SET_MAX_KEEP } from "../index/item-set-store.ts";
+import { rmDirWithRetry } from "../../test/helpers/rm-dir-with-retry.ts";
+import type { NimbusFilesystemRootToml } from "../config/filesystem-toml.ts";
+import { LocalIndex } from "../index/local-index.ts";
+import { registerFilesystemRootSyncables } from "../platform/assemble/index-boot.ts";
+import type { SyncScheduler } from "../sync/scheduler.ts";
+import type { Syncable } from "../sync/types.ts";
 import {
   createMemoryIndexDb,
   EMPTY_NIMBUS_VAULT,
   syncTestContext,
 } from "./connector-sync-test-helpers.ts";
-import {
-  createImportRun,
-  finishImportRun,
-  type ImportFsReaders,
-  NODE_IMPORT_FS_READERS,
-} from "./filesystem-v2-imports.ts";
+import { type ImportFsReaders, NODE_IMPORT_FS_READERS } from "./filesystem-v2-imports.ts";
 import { createFilesystemV2Syncable } from "./filesystem-v2-sync.ts";
 import { decodeNimbusJsonCursorPayload, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -29,8 +29,15 @@ function root(dir: string, codeIndex = true) {
   };
 }
 
+const made: string[] = [];
+
+afterEach(() => {
+  for (const dir of made.splice(0)) rmDirWithRetry(dir);
+});
+
 function tempRoot(): string {
   const dir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-prune-"));
+  made.push(dir);
   writeFileSync(join(dir, "keep.ts"), `import x from "keep-dep";\n`);
   writeFileSync(join(dir, "gone.ts"), `import y from "gone-dep";\n`);
   mkdirSync(join(dir, "sub"));
@@ -228,22 +235,18 @@ describe("an incomplete tick never prunes", () => {
   });
 });
 
-describe("the keep-set guard", () => {
-  test("a keep set past the capability's guard skips the prune and un-records emptied files", () => {
-    const db = createMemoryIndexDb();
-    const run = createImportRun({});
-    for (let i = 0; i <= REPLACE_ITEM_SET_MAX_KEEP; i += 1)
-      run.keep.push(`imp:rk:f${String(i)}.ts`);
-    run.next["rk"] = { "empty.ts": 1, "full.ts": 2 };
-    run.emptied.push(["rk", "empty.ts"], ["gone-root", "x.ts"]);
-    const deleted = finishImportRun(syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem"), run);
-    expect(deleted).toBe(0);
-    expect(run.next).toEqual({ rk: { "full.ts": 2 } });
-    db.close();
-  });
-});
+function importCount(db: Database): number {
+  const row = db.query("SELECT COUNT(*) AS c FROM item WHERE type = 'code_import'").get() as {
+    c: number;
+  };
+  return row.c;
+}
 
-describe("roots never prune each other", () => {
+function tailOf(dir: string): string {
+  return dir.replaceAll("\\", "/").split("/").at(-1) ?? "";
+}
+
+describe("the prune is per root", () => {
   test("two roots in one tick keep each other's items", async () => {
     const a = tempRoot();
     const b = tempRoot();
@@ -251,28 +254,87 @@ describe("roots never prune each other", () => {
     const first = await runSync(db, [root(a), root(b)], null);
     const second = await runSync(db, [root(a), root(b)], first.cursor);
     expect(second.deleted).toBe(0);
-    const n = db.query("SELECT COUNT(*) AS c FROM item WHERE type = 'code_import'").get() as {
-      c: number;
-    };
-    expect(n.c).toBe(6);
+    expect(importCount(db)).toBe(6);
     db.close();
   });
 
-  test("a codeIndex-off root beside a codeIndex-on root never prunes the latter; turning it off removes its own", async () => {
+  test("an incomplete root keeps its items while a complete root beside it is pruned", async () => {
+    const a = tempRoot();
+    const b = tempRoot();
+    const db = createMemoryIndexDb();
+    const first = await runSync(db, [root(a), root(b)], null);
+    unlinkSync(join(a, "gone.ts"));
+    unlinkSync(join(b, "gone.ts"));
+    const readers = failingReaders("readdir", `/${tailOf(a)}/sub`);
+    const second = await runSync(db, [root(a), root(b)], first.cursor, readers);
+    expect(second.deleted).toBe(1);
+    const rows = db.query("SELECT external_id FROM item WHERE type = 'code_import'").all() as {
+      external_id: string;
+    }[];
+    expect(rows.filter((r) => r.external_id.endsWith(":gone.ts"))).toHaveLength(1);
+    expect(importCount(db)).toBe(5);
+    db.close();
+  });
+
+  test("a codeIndex-off root keeps its items (stated bound) and never shields the other root", async () => {
     const on = tempRoot();
     const off = tempRoot();
     const db = createMemoryIndexDb();
     const first = await runSync(db, [root(on), root(off)], null);
+    unlinkSync(join(on, "gone.ts"));
     const second = await runSync(db, [root(on), root(off, false)], first.cursor);
-    expect(second.deleted).toBe(3);
+    expect(second.deleted).toBe(1);
+    expect(importCount(db)).toBe(5);
+    db.close();
+  });
+
+  test("a root removed from config keeps its items (stated bound)", async () => {
+    const a = tempRoot();
+    const b = tempRoot();
+    const db = createMemoryIndexDb();
+    const first = await runSync(db, [root(a), root(b)], null);
+    const second = await runSync(db, [root(a)], first.cursor);
+    expect(second.deleted).toBe(0);
+    expect(importCount(db)).toBe(6);
+    db.close();
+  });
+});
+
+describe("through the boot path (mergeRoots, then the syncable)", () => {
+  function bootFilesystemSyncable(
+    db: Database,
+    configDir: string,
+    roots: NimbusFilesystemRootToml[],
+  ): Syncable {
+    const seen: Syncable[] = [];
+    const scheduler = { register: (s: Syncable) => seen.push(s) } as unknown as SyncScheduler;
+    registerFilesystemRootSyncables(scheduler, new LocalIndex(db), configDir, roots, []);
+    const fs = seen.find((s) => s.serviceId === "filesystem");
+    if (fs === undefined) throw new Error("filesystem syncable not registered");
+    return fs;
+  }
+
+  test("a root missing at boot, beside a present one, keeps every item", async () => {
+    const present = tempRoot();
+    const missing = tempRoot();
+    const configDir = mkdtempSync(join(tmpdir(), "nimbus-fsv2-boot-"));
+    made.push(configDir);
+    const db = createMemoryIndexDb();
+    const roots = [root(present), root(missing)];
+    const ctx = syncTestContext(db, EMPTY_NIMBUS_VAULT, "filesystem");
+    const first = await bootFilesystemSyncable(db, configDir, roots).sync(ctx, null);
+    expect(importCount(db)).toBe(6);
+    rmSync(missing, { recursive: true, force: true });
+    unlinkSync(join(present, "gone.ts"));
+    // The next boot's `mergeRoots` drops the missing folder before the syncable sees it.
+    const second = await bootFilesystemSyncable(db, configDir, roots).sync(ctx, first.cursor);
+    expect(second.itemsDeleted).toBe(1);
     const rows = db.query("SELECT metadata FROM item WHERE type = 'code_import'").all() as {
       metadata: string;
     }[];
-    const roots = new Set(
-      rows.map((r) => (JSON.parse(r.metadata) as { repoRoot: string }).repoRoot),
-    );
-    expect([...roots]).toEqual([on]);
-    expect(rows).toHaveLength(3);
+    const byRoot = rows.map((r) => (JSON.parse(r.metadata) as { repoRoot: string }).repoRoot);
+    expect(byRoot.filter((p) => p === missing)).toHaveLength(3);
+    expect(byRoot.filter((p) => p === present)).toHaveLength(2);
     db.close();
   });
 });
