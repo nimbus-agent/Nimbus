@@ -73,4 +73,22 @@ describe("mapBigeyeIssueToItem", () => {
     expect(item?.modifiedAt).toBe(CTX.syncedAt);
     expect(item?.syncedAt).toBe(CTX.syncedAt);
   });
+
+  test("the title and preview fall back to the connector's status when slaStatus is absent", () => {
+    const item = mapBigeyeIssueToItem({ issueId: "5", status: "ISSUE_STATUS_NEW" }, CTX);
+    expect(item?.title).toBe("Bigeye issue 5 [ISSUE_STATUS_NEW]");
+    expect(item?.bodyPreview).toBe("Issue 5 · status=ISSUE_STATUS_NEW");
+  });
+
+  test("slaStatus wins over status when both are present", () => {
+    const item = mapBigeyeIssueToItem({ issueId: "5", slaStatus: "breached", status: "NEW" }, CTX);
+    expect(item?.title).toBe("Bigeye issue 5 [breached]");
+    expect(item?.bodyPreview).toBe("Issue 5 · slaStatus=breached");
+  });
+
+  test("an issue with neither status carries no suffix", () => {
+    const item = mapBigeyeIssueToItem({ issueId: "5" }, CTX);
+    expect(item?.title).toBe("Bigeye issue 5");
+    expect(item?.bodyPreview).toBe("Issue 5");
+  });
 });
