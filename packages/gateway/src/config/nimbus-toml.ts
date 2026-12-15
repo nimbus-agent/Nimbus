@@ -95,6 +95,13 @@ export {
   parseNimbusFederationToml,
 } from "./nimbus-toml/federation-automation.ts";
 export {
+  DEFAULT_NIMBUS_GITHUB_TOML,
+  loadNimbusGithubFromConfigDir,
+  loadNimbusGithubFromPath,
+  type NimbusGithubToml,
+  parseNimbusGithubToml,
+} from "./nimbus-toml/github.ts";
+export {
   DEFAULT_NIMBUS_LAN_TOML,
   loadNimbusLanFromConfigDir,
   loadNimbusLanFromPath,

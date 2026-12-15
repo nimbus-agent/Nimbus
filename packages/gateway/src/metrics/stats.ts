@@ -170,6 +170,7 @@ function prMerges(
       `SELECT COUNT(*) AS c FROM item
        WHERE type = 'pr'
          AND json_valid(metadata)
+         AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END
          AND (${forgeClauses.join(" OR ")})
          AND json_extract(metadata, '$.merged_at') IS NOT NULL
          AND json_extract(metadata, '$.merged_at') >= ?

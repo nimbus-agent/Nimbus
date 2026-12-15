@@ -2990,6 +2990,50 @@ licenses, and Trivy's messages, descriptions and code excerpts are never read. A
 the last scan reports it; Trivy has no suppressed state here. Trivy's container image, SBOM and license
 scans are not run.
 
+### GitHub watched repositories (`[github]`)
+
+The GitHub sync also looks for pull requests opened by Dependabot and Renovate on a set of watched
+repositories and stores what each one bumps (`bot_pr`, `dependency_bumps` and the other keys on the
+`github` / `pr` item). The set is the GitHub repositories of your declared services (`[ci.service.*]`
+and `[metrics.dora.*]`), the repositories of Backstage `Component` entities, and this list:
+
+```toml
+[github]
+watch_repos = [
+  "acme/api",             # owner/repo
+  "github:acme/web",      # or github:owner/repo
+]
+```
+
+A single-line or a multi-line array both work. An entry that is not a GitHub `owner/repo` is skipped
+with one warning on stderr per distinct config text; an unknown key under `[github]` is warned the
+same way. Entries are de-duplicated without regard to case, and at most 50 repositories are watched
+(the first 50 by name; the rest are skipped, with a warning on each sync). The list only names repositories: the
+requests go to the one GitHub host your Vault names (github.com, or the Enterprise Server set with
+`nimbus connector auth github --api-base`), never to another host. With no `[github]` section, only
+declared services and Backstage components are watched.
+
+**Stated bounds.** Each repository is searched at most once an hour, and one that fails backs off an
+hour. The first run reads open PRs and PRs closed in the last 365 days; later runs read PRs updated
+since the last run. At most 3 pages of 100 per search: the first run searches open and closed PRs separately, so up to 600 PRs per bot per repository, and later runs up to 300. A capped run still advances, so hits past the newest 300 of a search are not read again unless the PR changes; at most 17 searches
+and 10 detail fetches per sync tick, all through the shared GitHub rate limiter. Closed and merged PRs
+are not detail-fetched. A PR that lists more than 100 bumps keeps the first 100; `ecosystem` is `null`
+when the bot does not name one that Nimbus maps. A Renovate table cell with an unescaped `|` breaks
+that row. Nothing reads these keys yet.
+
+### Code imports (`code_index`)
+
+A `[[filesystem.roots]]` block with `code_index = true` (the default `nimbus init` writes) also indexes,
+beside the exported symbols, the modules each JS/TS and Python file imports: one `filesystem` /
+`code_import` item per file, with the package names it imports. **Stated bounds.** At most 200 files per
+root (in walk order; a file past the 200th is not indexed and leaves the index at the next complete prune), directories 10 levels deep, the first 256,000 characters of a file, and 200 modules per file. Relative imports, Node core modules, and schemed specifiers (`node:`,
+`bun:`, `npm:`, `jsr:`, `https:`) are dropped, as is any name that is not npm package syntax. Python
+import names are not distribution names (`import yaml` is stored as `yaml`, not `PyYAML`). Comments and
+strings are not parsed, so an import inside a comment can be counted. Only a root read completely in
+one sync tick is pruned: a root that is missing, unreadable, removed from config or switched to
+`code_index = false` keeps its `code_import` items until it is read again, and removing every root
+prunes nothing. The `code_symbol` items are still never pruned. Nothing reads these items yet.
+
 ---
 
 ## Sandboxed Code Execution

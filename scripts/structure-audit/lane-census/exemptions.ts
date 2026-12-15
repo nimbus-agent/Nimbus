@@ -11,6 +11,7 @@
 
 import type { LaneExemption } from "./exemption-types.ts";
 import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
+import { BOT_PR_LANE_EXEMPTIONS } from "./exemptions-bot-pr.ts";
 
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
@@ -86,6 +87,8 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── agents/ ──────────────────────────────────────────────────────────────────────────────
   ...AGENTS_LANE_EXEMPTIONS,
+  // ── dependency-bot PRs (Phase 12 slice 6): every reader that skips them ──────────────────
+  ...BOT_PR_LANE_EXEMPTIONS,
   // ── connectors/ ──────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/connectors/great-expectations-sync.ts",
