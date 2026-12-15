@@ -88,6 +88,22 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   ...AGENTS_LANE_EXEMPTIONS,
   // ── connectors/ ──────────────────────────────────────────────────────────────────────────
   {
+    file: "packages/gateway/src/connectors/connector-writes/security.ts",
+    key: "finding_id",
+    category: "by-design",
+    reads: 1,
+    reason:
+      "semgrepTargetInput reads the Semgrep finding id a triage call needs; until the Semgrep mapping writes `finding_id` no item carries it, and the triage is refused with 're-sync this Semgrep deployment first'. The mapping that writes it makes this entry stale.",
+  },
+  {
+    file: "packages/gateway/src/connectors/connector-writes/security.ts",
+    key: "issue_type",
+    category: "by-design",
+    reads: 1,
+    reason:
+      "semgrepTargetInput passes `issue_type` to the triage tool only when it is sast or sca; absent, the tool's own default (sast) applies. The mapping that writes it makes this entry stale.",
+  },
+  {
     file: "packages/gateway/src/connectors/great-expectations-sync.ts",
     key: "run_id",
     category: "not-item",

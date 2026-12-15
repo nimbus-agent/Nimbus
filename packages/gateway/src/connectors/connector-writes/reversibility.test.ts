@@ -262,7 +262,7 @@ describe("reversibility: the irreversible rows and the default", () => {
     expect(d?.class === "irreversible" && d.reason.length > 0).toBe(true);
   });
 
-  test("the table holds exactly the nine reversible and these irreversible rows (a census)", () => {
+  test("the table holds exactly the thirteen reversible and these irreversible rows (a census; the four 0.25.0 triage rows in security-reversibility.test.ts)", () => {
     const reversible = Object.entries(REVERSIBILITY_TABLE)
       .filter(([, e]) => e.decl.class === "reversible")
       .map(([id]) => id)
@@ -273,7 +273,11 @@ describe("reversibility: the irreversible rows and the default", () => {
       "aws_ec2_instance_stop",
       "aws_ecs_service_update",
       "flagsmith_feature_state_set",
+      "gitguardian_incident_set_status",
       "launchdarkly_flag_toggle",
+      "semgrep_finding_triage",
+      "sonarqube_hotspot_review",
+      "sonarqube_issue_transition",
       "split_kill",
       "split_restore",
       "unleash_feature_toggle",

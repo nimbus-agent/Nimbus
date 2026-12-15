@@ -464,40 +464,12 @@ describe("B3r and B3w completeness tripwire", () => {
   // An outside agent reaches every row the model is offered, so one set covers both.
   const doorRows = CONNECTOR_WRITE_ROWS.filter((r) => isModelOfferableRow(r));
 
-  test("the scanned rows are exactly the twenty-eight, with exactly the field column", () => {
-    expect([...remoteContentScannedRows()].sort((a, b) => a.localeCompare(b))).toEqual([
-      "bitbucket_pr_comment_create",
-      "confluence_comment_add",
-      "confluence_page_append",
-      "confluence_page_create",
-      "confluence_page_update",
-      "gdrive_file_create",
-      "github_issue_comment_create",
-      "github_issue_create",
-      "github_issue_update",
-      "github_pr_create",
-      "github_pr_review_create",
-      "github_pr_update",
-      "gitlab_issue_create",
-      "gitlab_issue_note_create",
-      "gitlab_issue_update",
-      "gitlab_mr_create",
-      "gitlab_mr_note_create",
-      "gitlab_mr_update",
-      "linear_comment_create",
-      "linear_issue_create",
-      "linear_issue_update",
-      "notion_block_append",
-      "notion_page_update",
-      "obsidian_append_to_daily_note",
-      "outlook_draft_create",
-      "outlook_mail_send",
-      "teams_message_post",
-      "teams_message_post_chat",
-    ]);
+  test("the scanned rows are exactly the thirty-two, with exactly the field column", () => {
     const fields = Object.fromEntries(
       remoteContentScannedRows().map((id) => [id, remoteContentScannedKeys(id)]),
     );
+    // `toEqual` on the object compares its key set too: it pins the row list as well as the fields.
+    expect(remoteContentScannedRows()).toHaveLength(32);
     expect(fields).toEqual({
       outlook_draft_create: ["body"],
       confluence_page_create: ["storageHtml"],
@@ -528,6 +500,11 @@ describe("B3r and B3w completeness tripwire", () => {
       linear_comment_create: ["body"],
       linear_issue_create: ["description"],
       linear_issue_update: ["description"],
+      // 0.25.0: the security triage note or comment (optional; each scanner renders Markdown).
+      semgrep_finding_triage: ["note"],
+      sonarqube_issue_transition: ["comment"],
+      sonarqube_hotspot_review: ["comment"],
+      gitguardian_incident_set_status: ["note"],
     });
     expect(remoteContentScannedKeys("gmail_draft_create")).toEqual([]);
   });
@@ -603,9 +580,12 @@ describe("B3r and B3w completeness tripwire", () => {
     expect(withKeys).toBeGreaterThan(15);
     expect(schemaTextKeys("outlook_mail_send")).toContain("body");
     // Not vacuous per key either: the reader finds every scanned plain-text key (the markup keys
-    // `storageHtml`, `childrenJson` and `propertiesJson` are outside its key list).
+    // `storageHtml`, `childrenJson` and `propertiesJson` are outside its key list, and so are the
+    // 0.25.0 triage `note` and `comment`, checked against their imported schema in security.test.ts).
+    const outsideReader = (k: string): boolean =>
+      MARKUP_KEYS.has(k) || k === "note" || k === "comment";
     for (const id of remoteContentScannedRows()) {
-      const plain = remoteContentScannedKeys(id).filter((k) => !MARKUP_KEYS.has(k));
+      const plain = remoteContentScannedKeys(id).filter((k) => !outsideReader(k));
       expect(schemaTextKeys(id), id).toEqual(plain);
     }
   });
