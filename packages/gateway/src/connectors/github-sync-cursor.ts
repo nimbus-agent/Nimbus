@@ -51,9 +51,11 @@ const finiteOrNull = (v: unknown): number | null =>
 
 /**
  * `[repo, run, attempt]` triples (`run` a finite number or `null`, `attempt` finite) and older
- * `[repo, run]` pairs (attempt = run); any other entry is dropped, and a non-array is `null`.
+ * `[repo, run]` pairs (attempt = run); any other entry is dropped, and a non-array is `null`. Each time
+ * is clamped to `[0, nowMs]`: a time in the future would keep a repo from ever being due.
  */
-function decodeBotPrRuns(v: unknown): BotPrRun[] | null {
+function decodeBotPrRuns(v: unknown, nowMs: number): BotPrRun[] | null {
+  const clamp = (ms: number): number => Math.min(Math.max(ms, 0), nowMs);
   if (!Array.isArray(v)) return null;
   const out: BotPrRun[] = [];
   for (const e of v) {
@@ -63,12 +65,16 @@ function decodeBotPrRuns(v: unknown): BotPrRun[] | null {
     const runMs = finiteOrNull(run);
     const attempt = e.length === 2 ? runMs : finiteOrNull(attemptRaw);
     if (attempt === null || (runMs === null && run !== null)) continue;
-    out.push([repo, runMs, attempt]);
+    out.push([repo, runMs === null ? null : clamp(runMs), clamp(attempt)]);
   }
   return out;
 }
 
-export function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
+/** `nowMs` bounds the bot-PR pass's times (absent is `Date.now()`). */
+export function decodeCursor(
+  raw: string | null,
+  nowMs: number = Date.now(),
+): GithubSyncCursorV1 | null {
   const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
   if (rec === null) {
     return null;
@@ -81,6 +87,6 @@ export function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
     snapAt: finiteOrNull(rec["snapAt"]),
     reviewsAt: finiteOrNull(rec["reviewsAt"]),
     openPrs: decodeGithubOpenPrs(rec["openPrs"]),
-    botPrs: decodeBotPrRuns(rec["botPrs"]),
+    botPrs: decodeBotPrRuns(rec["botPrs"], nowMs),
   };
 }

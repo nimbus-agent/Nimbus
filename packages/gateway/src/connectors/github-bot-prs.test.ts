@@ -12,6 +12,7 @@ import {
   details,
   fullPage,
   gh,
+  HOUR,
   harness,
   installFakeGithub,
   iso,
@@ -21,6 +22,7 @@ import {
   q,
   repoOf,
   restoreFetch,
+  rotationZero,
   route,
   search,
   searches,
@@ -71,13 +73,26 @@ describe("bot-PR pass: queries and cadence", () => {
 
   test("a new repo starts only while fewer than 6 searches were used: two first runs, the third waits", async () => {
     const { run } = harness(["a/one", "b/two", "c/three"]);
-    const out = await run(null);
+    const out = await run(null, rotationZero(3));
     expect(searches()).toHaveLength(8);
     expect([...new Set(searches().map(repoOf))]).toEqual(["a/one", "b/two"]);
     expect(out).toEqual([
-      ["a/one", NOW, NOW],
-      ["b/two", NOW, NOW],
+      ["a/one", rotationZero(3), rotationZero(3)],
+      ["b/two", rotationZero(3), rotationZero(3)],
     ]);
+  });
+
+  test("never-tried repos go by name rotated by the hour, so no repo is first every hour", async () => {
+    const { run } = harness(["a/one", "b/two", "c/three"]);
+    const firstAt = async (t: number): Promise<string | undefined> => {
+      installFakeGithub();
+      await run(null, t);
+      return repoOf(searches()[0] ?? "");
+    };
+    const t0 = rotationZero(3);
+    expect(await firstAt(t0)).toBe("a/one");
+    expect(await firstAt(t0 + HOUR)).toBe("b/two");
+    expect(await firstAt(t0 + 2 * HOUR)).toBe("c/three");
   });
 
   test("the three oldest later-run repos complete and the newest waits", async () => {
@@ -144,11 +159,26 @@ describe("bot-PR pass: paging, failures and limits", () => {
     expect(logs.filter((l) => l.level === "warn").map((l) => l.obj["status"])).toEqual([200, 502]);
   });
 
-  test("a tryAcquire miss ends the pass and records nothing", async () => {
-    const { run } = harness(["o/r"], { tokens: 1 });
-    const out = await run(null);
-    expect(searches()).toHaveLength(1);
-    expect(out).toEqual([]);
+  test("a tryAcquire miss before a repo's first search ends the pass and records nothing", async () => {
+    const { run } = harness(["o/r"], { tokens: 0 });
+    expect(await run(null)).toEqual([]);
+    expect(searches()).toHaveLength(0);
+  });
+
+  test("a limiter miss after a run spent searches records its attempt; the next repo gets its turn", async () => {
+    const t0 = rotationZero(2);
+    route((repo, _bot, _q, page) => fullPage(repo, page, 300));
+    const first = await harness(["a/a", "b/b"], { tokens: 3 }).run(null, t0);
+    expect(searches().map(repoOf)).toEqual(["a/a", "a/a", "a/a"]);
+    expect(first).toEqual([["a/a", null, t0]]);
+    installFakeGithub();
+    route((repo, _bot, _q, page) => fullPage(repo, page, 300));
+    const second = await harness(["a/a", "b/b"]).run(first, t0 + 10 * MIN);
+    expect([...new Set(searches().map(repoOf))]).toEqual(["b/b"]);
+    expect(second).toEqual([
+      ["a/a", null, t0],
+      ["b/b", t0 + 10 * MIN, t0 + 10 * MIN],
+    ]);
   });
 
   test("a 403 rate limit aborts the loop, keeps repos completed before it, and changes neither time", async () => {
@@ -281,10 +311,10 @@ describe("bot-PR pass: items and the detail fetch", () => {
     expect(meta(db, "github:o/r#4")["head_sha"]).toBe("sha-2026-12-16T00:00:00Z");
   });
 
-  test("at most 10 detail fetches per tick; the run completes at the oldest left-over, which the next run re-finds", async () => {
+  test("at most 5 detail fetches per repo; the run completes at the oldest left-over, which the next run re-finds", async () => {
     const { run } = harness(["o/r"]);
-    const open = Array.from({ length: 12 }, (_, i) =>
-      botHit("o/r", i + 1, { updated_at: new Date(NOW - (12 - i) * 3_600_000).toISOString() }),
+    const open = Array.from({ length: 7 }, (_, i) =>
+      botHit("o/r", i + 1, { updated_at: new Date(NOW - (7 - i) * 3_600_000).toISOString() }),
     );
     route(
       (_r, bot, query) =>
@@ -296,17 +326,43 @@ describe("bot-PR pass: items and the detail fetch", () => {
       },
     );
     const first = await run(null);
-    expect(details()).toHaveLength(10);
-    const oldestLeft = NOW - 2 * 3_600_000; // PR 11; PR 12 is newer
+    expect(details()).toHaveLength(5);
+    const oldestLeft = NOW - 2 * 3_600_000; // PR 6; PR 7 is newer
     expect(first).toEqual([["o/r", oldestLeft, NOW]]);
     gh.seen = [];
     const second = await run(first, NOW + 61 * MIN);
     expect(searches().map(q)[0]).toContain(`updated:>=${iso(oldestLeft - 10 * MIN)}`);
     expect(details()).toEqual([
-      "https://api.github.com/repos/o/r/pulls/11",
-      "https://api.github.com/repos/o/r/pulls/12",
+      "https://api.github.com/repos/o/r/pulls/6",
+      "https://api.github.com/repos/o/r/pulls/7",
     ]);
     expect(second).toEqual([["o/r", NOW + 61 * MIN, NOW + 61 * MIN]]);
+  });
+
+  test("10 detail fetches per tick in all; a repo past the cap completes at its oldest left-over, never past a year", async () => {
+    const { run } = harness(["a/a", "b/b", "c/c"]);
+    const twoYears = new Date(NOW - 2 * 365 * 24 * HOUR).toISOString();
+    route(
+      (repo, bot) =>
+        bot === "dependabot"
+          ? search(
+              Array.from({ length: 6 }, (_, i) => botHit(repo, i + 1, { updated_at: twoYears })),
+            )
+          : search([]),
+      (url) => {
+        const num = Number(url.slice(url.lastIndexOf("/") + 1));
+        return new Response(JSON.stringify({ number: num, head: { ref: "x", sha: "s" } }));
+      },
+    );
+    const at = (repo: string, m: number): BotPrRun => [repo, NOW - m * MIN, NOW - m * MIN];
+    const out = await run([at("a/a", 300), at("b/b", 200), at("c/c", 100)]);
+    expect(details()).toHaveLength(10);
+    const yearAgo = NOW - 365 * 24 * HOUR;
+    expect(out).toEqual([
+      ["a/a", yearAgo, NOW],
+      ["b/b", yearAgo, NOW],
+      ["c/c", yearAgo, NOW],
+    ]);
   });
 
   test("a hit from another repository is not written", async () => {

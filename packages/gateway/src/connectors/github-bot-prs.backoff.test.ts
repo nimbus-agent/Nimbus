@@ -10,6 +10,7 @@ import { decodeCursor, encodeCursor } from "./github-sync-cursor.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 import {
   botHit,
+  HOUR,
   harness,
   installFakeGithub,
   MIN,
@@ -17,6 +18,7 @@ import {
   NOW,
   repoOf,
   restoreFetch,
+  rotationZero,
   route,
   search,
   searches,
@@ -24,8 +26,6 @@ import {
 
 beforeEach(installFakeGithub);
 afterEach(restoreFetch);
-
-const HOUR = 60 * MIN;
 
 describe("bot-PR pass: a failing repo backs off", () => {
   test("three 422 repos ahead of a good never-run repo: the good one completes within two ticks", async () => {
@@ -35,16 +35,18 @@ describe("bot-PR pass: a failing repo backs off", () => {
         ? new Response('{"message":"Validation Failed"}', { status: 422 })
         : search([]),
     );
+    // The worst rotation for zzz/good: it sorts after all three failing repos.
+    const t0 = rotationZero(4);
     let state: BotPrRun[] | null = null;
     let tick = 0;
     while (tick < 2 && !(state ?? []).some(([r, last]) => r === "zzz/good" && last !== null)) {
-      state = await run(state, NOW + tick * 2 * HOUR);
+      state = await run(state, t0 + tick * 2 * HOUR);
       tick += 1;
     }
     expect(state?.find(([r]) => r === "zzz/good")?.[1]).not.toBeNull();
     // Each failing repo cost one request and recorded its attempt; none completed.
     expect(
-      state?.filter(([r, last, at]) => r.startsWith("aaa/") && last === null && at === NOW),
+      state?.filter(([r, last, at]) => r.startsWith("aaa/") && last === null && at === t0),
     ).toHaveLength(3);
     const warns = logs.filter((l) => l.level === "warn");
     expect(warns.map((l) => [l.obj["repo"], l.obj["status"]])).toEqual([
@@ -59,17 +61,18 @@ describe("bot-PR pass: a failing repo backs off", () => {
     const bad = ["a1/r", "a2/r", "a3/r", "a4/r", "a5/r", "a6/r", "a7/r"];
     const { run } = harness([...bad, "zzz/good"]);
     route((repo) => (repo === "zzz/good" ? search([]) : new Response("{}", { status: 404 })));
-    const first = await run(null);
+    const t0 = rotationZero(8); // zzz/good sorts last among the never-tried
+    const first = await run(null, t0);
     expect(searches()).toHaveLength(6);
     expect(first.find(([r]) => r === "zzz/good")).toBeUndefined();
     installFakeGithub();
     route((repo) => (repo === "zzz/good" ? search([]) : new Response("{}", { status: 404 })));
-    const second = await run(first, NOW + 30 * MIN);
+    const second = await run(first, t0 + 30 * MIN);
     expect([...new Set(searches().map(repoOf))]).toEqual(["a7/r", "zzz/good"]);
     expect(second.find(([r]) => r === "zzz/good")).toEqual([
       "zzz/good",
-      NOW + 30 * MIN,
-      NOW + 30 * MIN,
+      t0 + 30 * MIN,
+      t0 + 30 * MIN,
     ]);
   });
 
@@ -106,7 +109,7 @@ describe("bot-PR pass: the cursor state", () => {
     ]);
     expect(out).toEqual([["o/r", NOW - 5 * MIN, NOW - 5 * MIN]]);
     const states: BotPrRun[] = [...(out ?? []), ["n/r", null, NOW]];
-    expect(decodeCursor(encodeCursor({ ...base, botPrs: states }))?.botPrs).toEqual(states);
+    expect(decodeCursor(encodeCursor({ ...base, botPrs: states }), NOW)?.botPrs).toEqual(states);
     // An older cursor without the field decodes, and an empty state is not written.
     expect(decodeCursor(encodeCursor({ ...base, botPrs: null }))?.botPrs).toBeNull();
     expect(encodeCursor({ ...base, botPrs: [] })).toBe(encodeCursor({ ...base, botPrs: null }));
@@ -118,9 +121,26 @@ describe("bot-PR pass: the cursor state", () => {
       login: "octo",
       botPrs: [["o/r", 1000], ["x/y", "nope"], ["", 5], ["n/r", null, 7], ["p/q", null], 4],
     });
-    expect(decodeCursor(raw)?.botPrs).toEqual([
+    expect(decodeCursor(raw, NOW)?.botPrs).toEqual([
       ["o/r", 1000, 1000],
       ["n/r", null, 7],
+    ]);
+  });
+
+  test("each decoded time is clamped to [0, now]: a far-future time cannot keep a repo from being due", () => {
+    const raw = encodeNimbusJsonCursor("nimbus-ghub1:", {
+      etag: null,
+      login: "octo",
+      botPrs: [
+        ["o/r", 1e300, 1e300],
+        ["p/q", -5, 1e300],
+        ["n/r", null, -1],
+      ],
+    });
+    expect(decodeCursor(raw, NOW)?.botPrs).toEqual([
+      ["o/r", NOW, NOW],
+      ["p/q", 0, NOW],
+      ["n/r", null, 0],
     ]);
   });
 });

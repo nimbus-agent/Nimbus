@@ -16,7 +16,8 @@
  *
  * Bounds: a repo is due 60 minutes after its last attempt; a new repo starts only while fewer than 6
  * search requests were used this tick, and a started run finishes its own pages (at most 4 queries x
- * 3 pages of 100; more is `capped`); at most 10 detail requests per tick.
+ * 3 pages of 100; more is `capped`); at most 5 detail requests per repo and 10 per tick. Worst case
+ * per tick: 17 searches (a 12-request run started at 5) and 10 details, every one through the limiter.
  */
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
@@ -41,6 +42,7 @@ const MIN_MS = 60_000;
 export const BOT_PR_RUN_INTERVAL_MS = 60 * MIN_MS;
 export const MAX_BOT_PR_SEARCHES_PER_TICK = 6;
 export const MAX_BOT_PR_DETAILS_PER_TICK = 10;
+export const MAX_BOT_PR_DETAILS_PER_REPO = 5;
 export const MAX_BOT_PR_SEARCH_PAGES = 3;
 const SEARCH_PAGE_SIZE = 100;
 const FIRST_RUN_HISTORY_MS = 365 * 24 * 60 * MIN_MS;
@@ -116,10 +118,15 @@ interface DetailNeed {
 }
 
 /**
- * `failed`: the repo's own failure (attempt recorded); `stop`: a limiter miss (nothing recorded, the pass
- * ends); otherwise the run completed with this `lastRunMs`, and `stop` says the pass ends after it.
+ * `failed`: the repo's own failure (attempt recorded); `stop`: a limiter miss before the run's first
+ * search (nothing recorded, the pass ends); `failed-stop`: a limiter miss after it (attempt recorded, the
+ * pass ends); otherwise the run completed with this `lastRunMs`, and `stop` says the pass ends after it.
  */
-type Outcome = "failed" | "stop" | { readonly lastRunMs: number; readonly stop: boolean };
+type Outcome =
+  | "failed"
+  | "stop"
+  | "failed-stop"
+  | { readonly lastRunMs: number; readonly stop: boolean };
 
 /** Never throws a rate limit: see the module comment. Returns the new state, pruned to the watched set. */
 export async function runGithubBotPrPass(
@@ -154,8 +161,9 @@ export async function runGithubBotPrPass(
       const lastRunMs = state.get(repo)?.[1] ?? null;
       const outcome = await runRepoRecordingFailure(run, repo, lastRunMs, state);
       if (outcome === "stop") break;
-      if (outcome === "failed") {
+      if (outcome === "failed" || outcome === "failed-stop") {
         state.set(repo, [repo, lastRunMs, nowMs]);
+        if (outcome === "failed-stop") break;
         continue;
       }
       state.set(repo, [repo, outcome.lastRunMs, nowMs]);
@@ -190,12 +198,19 @@ async function runRepoRecordingFailure(
   }
 }
 
-/** Never tried first, then the oldest last attempt (ties by name); one tried within 60 minutes is not due. */
+/**
+ * Never tried first, then the oldest last attempt; one tried within 60 minutes is not due. Equal times
+ * (several never tried, say) go by name rotated by the hour, so no repo is first every hour.
+ */
 function dueRepos(
   watched: readonly string[],
   state: ReadonlyMap<string, BotPrRun>,
   nowMs: number,
 ): string[] {
+  const names = watched.toSorted();
+  const shift = Math.floor(nowMs / BOT_PR_RUN_INTERVAL_MS) % Math.max(1, names.length);
+  const rank = (repo: string): number =>
+    (names.indexOf(repo) - shift + names.length) % Math.max(1, names.length);
   const due: { repo: string; at: number }[] = [];
   for (const repo of watched) {
     const s = state.get(repo);
@@ -203,7 +218,7 @@ function dueRepos(
     if (at !== undefined && nowMs - at < BOT_PR_RUN_INTERVAL_MS) continue;
     due.push({ repo, at: at ?? Number.NEGATIVE_INFINITY });
   }
-  return due.toSorted((a, b) => a.at - b.at || (a.repo < b.repo ? -1 : 1)).map((d) => d.repo);
+  return due.toSorted((a, b) => a.at - b.at || rank(a.repo) - rank(b.repo)).map((d) => d.repo);
 }
 
 /** GitHub search dates without milliseconds. */
@@ -230,8 +245,11 @@ function queriesFor(
 /** One repo's run: every search and its pages (a started run finishes them), then the details. */
 async function runRepo(run: Run, repo: string, lastRun: number | null): Promise<Outcome> {
   const needs: DetailNeed[] = [];
+  const usedBefore = run.used.searches;
   for (const { bot, q } of queriesFor(repo, lastRun, run.nowMs)) {
     const outcome = await searchAllPages(run, repo, bot, q, needs);
+    // A limiter miss once this run has spent a search is the run's attempt: it backs off an hour.
+    if (outcome === "stop" && run.used.searches > usedBefore) return "failed-stop";
     if (outcome !== "ok") return outcome;
   }
   return fetchDetails(run, needs);
@@ -383,10 +401,14 @@ function writeHit(
  * returns them again (fetched ones are skipped by the stored head SHA). It does not hold the repo:
  * the run counts as complete (the next is an hour later, like any other), it re-searches only the
  * later-run window, never the first-run year, and every detail fetched leaves the set for good unless
- * the PR changes again. A limiter miss also ends the pass.
+ * the PR changes again. A limiter miss also ends the pass. At most 5 per repo per tick, so one repo
+ * with many open PRs cannot take the whole tick's 10.
  */
 async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Outcome> {
   for (const [i, n] of needs.entries()) {
+    if (i >= MAX_BOT_PR_DETAILS_PER_REPO) {
+      return { lastRunMs: oldestUpdated(run.nowMs, needs.slice(i)), stop: false };
+    }
     if (!(await acquire(run, "details"))) {
       const limiterMiss = run.used.details < MAX_BOT_PR_DETAILS_PER_TICK;
       return { lastRunMs: oldestUpdated(run.nowMs, needs.slice(i)), stop: limiterMiss };
@@ -407,9 +429,12 @@ async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Out
   return { lastRunMs: run.nowMs, stop: false };
 }
 
-/** The oldest `updated_at` of the PRs left without a detail fetch, or `nowMs` when none is known. */
+/**
+ * The oldest `updated_at` of the PRs left without a detail fetch, or `nowMs` when none is known; never
+ * earlier than the first run's year (an older left-over waits until it changes).
+ */
 function oldestUpdated(nowMs: number, left: readonly DetailNeed[]): number {
   let at = nowMs;
   for (const n of left) if (n.updatedMs !== undefined && n.updatedMs < at) at = n.updatedMs;
-  return at;
+  return Math.max(at, nowMs - FIRST_RUN_HISTORY_MS);
 }

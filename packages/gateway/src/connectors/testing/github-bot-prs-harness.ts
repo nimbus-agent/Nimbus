@@ -139,3 +139,8 @@ export function route(
 }
 
 export const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
+export const HOUR = 60 * MIN;
+
+/** A time near `NOW` at which the due-order rotation over `n` repos is zero (plain name order). */
+export const rotationZero = (n: number): number => Math.floor(NOW / (n * HOUR)) * n * HOUR;
