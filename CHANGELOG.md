@@ -2,6 +2,23 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.8.0](https://github.com/nimbus-agent/Nimbus/compare/v12.7.4...v12.8.0) (2026-12-15)
+
+
+### Features
+
+* **gateway:** a narrow incidents clip scope for GET /v1/incidents ([#2426](https://github.com/nimbus-agent/Nimbus/issues/2426)) ([0103ec4](https://github.com/nimbus-agent/Nimbus/commit/0103ec4cf77d62bed9015b3c013702bc305fcb38))
+* **gateway:** clip a PDF by URL — POST /v1/clips/pdf (pdf scope, I65) ([#2432](https://github.com/nimbus-agent/Nimbus/issues/2432)) ([7623cfa](https://github.com/nimbus-agent/Nimbus/commit/7623cfa6b360219e3c2de8d32743e11169982b7b))
+* **security:** a normalized findings store (V116) ([#2425](https://github.com/nimbus-agent/Nimbus/issues/2425)) ([e5e1a45](https://github.com/nimbus-agent/Nimbus/commit/e5e1a4577b9822ad63efe089492d1897d25733f5))
+* **security:** GitGuardian secret incidents, indexed without the secret (connectors 0.24.0) ([#2431](https://github.com/nimbus-agent/Nimbus/issues/2431)) ([7929e76](https://github.com/nimbus-agent/Nimbus/commit/7929e7681e44cb397f2463a6695b5d4b3c32b53e))
+* **security:** nimbus security ranks a service's findings ([#2427](https://github.com/nimbus-agent/Nimbus/issues/2427)) ([72692b1](https://github.com/nimbus-agent/Nimbus/commit/72692b128cd00869fb0273862dab6e2dcaa14497))
+* **security:** sandboxed Trivy scans of local repositories ([#2430](https://github.com/nimbus-agent/Nimbus/issues/2430)) ([c5aa13b](https://github.com/nimbus-agent/Nimbus/commit/c5aa13bb7ff7e228addc52437fbaae2355d6ced6))
+
+
+### Bug Fixes
+
+* **desktop:** the rollback offered after a failed update runs when the gateway binary is missing ([#2422](https://github.com/nimbus-agent/Nimbus/issues/2422)) ([0cd1196](https://github.com/nimbus-agent/Nimbus/commit/0cd11962fbb7633150d967f57c159610b75f9454))
+
 ## [12.7.4](https://github.com/nimbus-agent/Nimbus/compare/v12.7.3...v12.7.4) (2026-12-13)
 
 
