@@ -153,4 +153,9 @@ describe("review round 2: multi-package Bumps lines and backticked versions", ()
     const u = dep({ title: "x", body: "Bumps a from 1.0 to 2.0</p>." });
     expect(u.bumps[0]).toMatchObject({ from: "1.0", to: "2.0" });
   });
+
+  test("an unclosed backtick is read as an unbackticked version, so markup never lands in it", () => {
+    const r = dep({ title: "x", body: "Bumps a from 1.0 to `2.0</p> and more" });
+    expect(r.bumps[0]).toMatchObject({ from: "1.0", to: "2.0" });
+  });
 });

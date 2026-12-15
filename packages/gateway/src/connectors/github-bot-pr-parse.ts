@@ -65,10 +65,11 @@ function readPackageHead(s: string): Head | null {
  * ends at whitespace, `<`, a backtick, `)`, `]` or end of line, so no HTML or Markdown lands in it.
  */
 function versionToken(s: string): string {
-  const t = s.trim();
+  let t = s.trim();
   if (t.startsWith("`")) {
     const end = t.indexOf("`", 1);
-    return (end < 0 ? t.slice(1) : t.slice(1, end)).trim();
+    if (end > 0) return t.slice(1, end).trim();
+    t = t.slice(1); // an unclosed backtick: read it as an unbackticked version
   }
   let i = 0;
   while (i < t.length && !"`<)] \t\r\n\f\v".includes(t.charAt(i))) i++;
