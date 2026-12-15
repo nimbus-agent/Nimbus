@@ -1,0 +1,128 @@
+/**
+ * Phase 12 slice 6, final review: a 403 is a rate limit only with `x-ratelimit-remaining: 0` or
+ * `retry-after` (else the repo's own failure), every request is bounded by a deadline, a PR seen on two
+ * pages is detail-fetched once, and a new head SHA is never stored beside the previous SHA's time.
+ */
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import {
+  botHit,
+  details,
+  harness,
+  installFakeGithub,
+  MIN,
+  meta,
+  NOW,
+  restoreFetch,
+  route,
+  search,
+  searches,
+} from "./testing/github-bot-prs-harness.ts";
+
+beforeEach(installFakeGithub);
+afterEach(restoreFetch);
+
+const PREV: [string, number, number][] = [
+  ["a/a", NOW - 300 * MIN, NOW - 300 * MIN],
+  ["b/b", NOW - 200 * MIN, NOW - 200 * MIN],
+];
+
+describe("bot-PR pass: a 403", () => {
+  test("without rate-limit headers is the repo's failure: attempt recorded, one warning, the next repo runs", async () => {
+    const { run, logs, penalised } = harness(["a/a", "b/b"]);
+    route((repo) =>
+      repo === "a/a" ? new Response('{"message":"SAML"}', { status: 403 }) : search([]),
+    );
+    const out = await run(PREV);
+    expect(out).toEqual([
+      ["a/a", NOW - 300 * MIN, NOW],
+      ["b/b", NOW, NOW],
+    ]);
+    expect(penalised).toEqual([]);
+    const warns = logs.filter((l) => l.level === "warn");
+    expect(warns.map((l) => [l.obj["repo"], l.obj["status"]])).toEqual([["a/a", 403]]);
+    // One search for a/a, both bots' searches for b/b.
+    expect(searches()).toHaveLength(3);
+  });
+
+  for (const [name, res] of [
+    [
+      "403 with retry-after",
+      () => new Response("{}", { status: 403, headers: { "retry-after": "60" } }),
+    ],
+    [
+      "403 with x-ratelimit-remaining: 0",
+      () => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
+    ],
+    ["429", () => new Response("{}", { status: 429 })],
+  ] as const) {
+    test(`${name} is a rate limit: the limiter is penalised, neither time changes, the pass ends`, async () => {
+      const { run, penalised } = harness(["a/a", "b/b"]);
+      route((repo) => (repo === "a/a" ? res() : search([])));
+      expect(await run(PREV)).toEqual(PREV);
+      expect(penalised).toHaveLength(1);
+      expect(searches()).toHaveLength(1);
+    });
+  }
+});
+
+test("a request that never answers times out as the repo's failure: attempt recorded, the pass ends", async () => {
+  const { run, logs } = harness(["a/a", "b/b"]);
+  // A fetch that ignores its signal: the deadline's race still ends it.
+  route((repo) => (repo === "a/a" ? new Promise<Response>(() => {}) : search([])));
+  const out = await run(PREV, NOW, 20);
+  expect(out).toEqual([
+    ["a/a", NOW - 300 * MIN, NOW],
+    ["b/b", NOW - 200 * MIN, NOW - 200 * MIN],
+  ]);
+  expect(logs.some((l) => l.level === "warn" && String(l.obj["err"]).includes("timed out"))).toBe(
+    true,
+  );
+});
+
+test("a PR that moves to a later page mid-run is detail-fetched once", async () => {
+  const { run } = harness(["o/r"]);
+  const closed = Array.from({ length: 99 }, (_, i) => botHit("o/r", 100 + i, { state: "closed" }));
+  route(
+    (_r, bot, query, page) => {
+      if (bot !== "dependabot" || query.includes("is:closed")) return search([]);
+      if (page === 1) return search([botHit("o/r", 4), ...closed], { total_count: 101 });
+      return search([botHit("o/r", 4, { updated_at: "2026-12-03T00:00:00Z" })]);
+    },
+    (url) =>
+      url.endsWith("/pulls/4")
+        ? new Response(JSON.stringify({ ...botHit("o/r", 4), head: { sha: "s", ref: "x" } }))
+        : new Response("{}", { status: 404 }),
+  );
+  await run(null);
+  expect(details()).toEqual(["https://api.github.com/repos/o/r/pulls/4"]);
+});
+
+test("a detail whose updated_at does not parse stores its head SHA without the previous SHA's time", async () => {
+  const { db, run } = harness(["o/r"]);
+  let detailUpdated: string | undefined = "2026-12-02T00:00:00Z";
+  let hitUpdated = "2026-12-02T00:00:00Z";
+  route(
+    (_r, bot, query) =>
+      bot === "dependabot" && !query.includes("is:closed")
+        ? search([botHit("o/r", 4, { updated_at: hitUpdated })])
+        : search([]),
+    () =>
+      new Response(
+        JSON.stringify({
+          ...botHit("o/r", 4, { updated_at: detailUpdated }),
+          head: { sha: `sha-${String(detailUpdated)}`, ref: "x" },
+        }),
+      ),
+  );
+  await run(null);
+  expect(meta(db, "github:o/r#4")["head_sha_updated_at_ms"]).toBe(
+    Date.parse("2026-12-02T00:00:00Z"),
+  );
+  hitUpdated = "2026-12-16T00:00:00Z";
+  detailUpdated = undefined;
+  await run([["o/r", NOW, NOW]], NOW + 61 * MIN);
+  const m = meta(db, "github:o/r#4");
+  expect(m["head_sha"]).toBe("sha-undefined");
+  expect("head_sha_updated_at_ms" in m).toBe(false);
+});

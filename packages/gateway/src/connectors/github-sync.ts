@@ -168,9 +168,9 @@ export function extractPrMetadataForIndex(
       out[key] = v;
     }
   }
-  if (merged) {
-    applyMergeCommitSha(out, pr);
-  }
+  if (merged) applyMergeCommitSha(out, pr);
+  // A merge known only from a Search hit carries no merge commit; DORA lead time skips such a row.
+  if (searchMergedAt !== undefined) out["merged_from_search"] = true;
   return buildPrMetadata(out, {
     state: normalizeGithubPrState({ state: rawState, merged }),
     stateRaw: rawState,

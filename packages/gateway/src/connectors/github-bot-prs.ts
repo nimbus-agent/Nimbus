@@ -7,7 +7,10 @@
  * `throwGithubRateLimitErrorIfApplicable`, which penalises the shared limiter) and aborts the loop; the
  * entry point catches it and returns the state with every repo completed earlier in the tick already
  * advanced, so the tick's events etag and snapshot results are kept. A 401 is rethrown; anything else
- * is warned. Requests go only to the configured host's `restRoot`, through `fetchSameOriginOnly`.
+ * is warned. Requests go only to the configured host's `restRoot`, through `fetchSameOriginOnly`, each
+ * with its body read bounded by the snapshot searches' deadline (`SNAPSHOT_FETCH_TIMEOUT_MS`); a timeout
+ * is the repo's failure. A 403 is a rate limit only with `x-ratelimit-remaining: 0` or `retry-after`
+ * (a GHES host with rate limiting off sends neither): without them it is the repo's own failure.
  *
  * State per repo: `[repo, lastRunMs, lastAttemptMs]`. A completed run sets both; a run that cannot
  * complete (a non-ok page, `incomplete_results`, any other failure of the repo) sets only the attempt,
@@ -22,6 +25,7 @@
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
 import { githubPrExternalId } from "./_lib/github/ids.ts";
+import { SNAPSHOT_FETCH_TIMEOUT_MS } from "./_lib/work-snapshot-run.ts";
 import type { ValidGithubBase } from "./github-api-base.ts";
 import { type BotName, parseBotPr } from "./github-bot-pr-parse.ts";
 import { repoFullFromRepositoryUrl } from "./github-issue-meta.ts";
@@ -100,6 +104,8 @@ export interface BotPrPassInput {
   readonly upsertPr: UpsertPrFn;
   /** Absent is `Date.now()`. */
   readonly nowMs?: number;
+  /** One request's deadline, body read included; absent is `SNAPSHOT_FETCH_TIMEOUT_MS` (tests shorten it). */
+  readonly requestTimeoutMs?: number;
 }
 
 interface Run {
@@ -244,7 +250,7 @@ function queriesFor(
 
 /** One repo's run: every search and its pages (a started run finishes them), then the details. */
 async function runRepo(run: Run, repo: string, lastRun: number | null): Promise<Outcome> {
-  const needs: DetailNeed[] = [];
+  const needs = new Map<number, DetailNeed>();
   const usedBefore = run.used.searches;
   for (const { bot, q } of queriesFor(repo, lastRun, run.nowMs)) {
     const outcome = await searchAllPages(run, repo, bot, q, needs);
@@ -252,7 +258,7 @@ async function runRepo(run: Run, repo: string, lastRun: number | null): Promise<
     if (outcome === "stop" && run.used.searches > usedBefore) return "failed-stop";
     if (outcome !== "ok") return outcome;
   }
-  return fetchDetails(run, needs);
+  return fetchDetails(run, [...needs.values()]);
 }
 
 /** Takes one limiter token (the detail cap checked first), or reports that the pass must end. */
@@ -265,18 +271,56 @@ async function acquire(run: Run, kind: "searches" | "details"): Promise<boolean>
 
 type JsonResult = { readonly rec: Record<string, unknown> | undefined; readonly status: number };
 
-/** GET on the configured host; a 401 and a rate limit throw. `rec` is undefined for a non-ok or bad body. */
+/**
+ * GET on the configured host; a 401, a rate limit and a timeout throw. `rec` is undefined for a non-ok
+ * or bad body. A 403 without `x-ratelimit-remaining: 0` or `retry-after` is a non-ok, not a rate limit.
+ */
 async function getJsonRecord(run: Run, url: string, label: string): Promise<JsonResult> {
-  const res = await fetchSameOriginOnly(url, {
-    headers: buildGithubEventHeaders(run.input.pat, null),
-  });
+  const { res, text } = await fetchText(run, url);
   if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
+  if (res.status === 403 && !isRateLimit403(res)) return { rec: undefined, status: res.status };
   throwGithubRateLimitErrorIfApplicable(run.ctx, res, label);
   if (!res.ok) return { rec: undefined, status: res.status };
   try {
-    return { rec: asRecord(JSON.parse(await res.text()) as unknown), status: res.status };
+    return { rec: asRecord(JSON.parse(text) as unknown), status: res.status };
   } catch {
     return { rec: undefined, status: res.status };
+  }
+}
+
+function isRateLimit403(res: Response): boolean {
+  return (
+    res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null
+  );
+}
+
+/**
+ * The request and its body read under one deadline, with the snapshot searches' ref'd timer
+ * (`AbortSignal.timeout`'s timer does not keep the loop alive) and their race, so a fetch that
+ * ignores the signal is bounded too. The timeout throws: the repo's failure.
+ */
+async function fetchText(run: Run, url: string): Promise<{ res: Response; text: string }> {
+  const controller = new AbortController();
+  const ms = run.input.requestTimeoutMs ?? SNAPSHOT_FETCH_TIMEOUT_MS;
+  const timer = setTimeout(() => controller.abort(), ms);
+  const timedOut = new Promise<never>((_, reject) => {
+    controller.signal.addEventListener(
+      "abort",
+      () => reject(new Error("bot-PR request timed out")),
+      {
+        once: true,
+      },
+    );
+  });
+  const request = async (): Promise<{ res: Response; text: string }> => {
+    const headers = buildGithubEventHeaders(run.input.pat, null);
+    const res = await fetchSameOriginOnly(url, { headers, signal: controller.signal });
+    return { res, text: await res.text() };
+  };
+  try {
+    return await Promise.race([request(), timedOut]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -285,7 +329,7 @@ async function searchAllPages(
   repo: string,
   bot: BotName,
   q: string,
-  needs: DetailNeed[],
+  needs: Map<number, DetailNeed>,
 ): Promise<"ok" | "failed" | "stop"> {
   for (let page = 1; page <= MAX_BOT_PR_SEARCH_PAGES; page++) {
     if (!(await acquire(run, "searches"))) return "stop";
@@ -302,8 +346,9 @@ async function searchAllPages(
     }
     run.ctx.writeBatch(() => {
       for (const raw of items) {
+        // A PR that updates mid-run can move to a later page: one need per PR, its newest hit.
         const need = writeHit(run, repo, bot, asRecord(raw));
-        if (need !== undefined) needs.push(need);
+        if (need !== undefined) needs.set(need.num, newer(needs.get(need.num), need));
       }
     });
     if (items.length < SEARCH_PAGE_SIZE) return "ok";
@@ -420,13 +465,22 @@ async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Out
     const sha = head === undefined ? undefined : stringField(head, "sha");
     const extra = {
       ...botPrExtra(n.bot, pr, head === undefined ? undefined : stringField(head, "ref")),
+      // Written together: an unparsed time is `null` (cleared), never a stored time beside a new SHA.
       ...(sha === undefined || sha === ""
         ? {}
-        : { head_sha: sha, head_sha_updated_at_ms: canonicalEpochMs(pr["updated_at"]) }),
+        : { head_sha: sha, head_sha_updated_at_ms: canonicalEpochMs(pr["updated_at"]) ?? null }),
     };
     run.input.upsertPr(run.ctx, n.repoFull, pr, run.nowMs, undefined, extra);
   }
   return { lastRunMs: run.nowMs, stop: false };
+}
+
+/** Of two needs for one PR, the one from the newer hit (an unknown time is older). */
+function newer(a: DetailNeed | undefined, b: DetailNeed): DetailNeed {
+  if (a === undefined) return b;
+  return (a.updatedMs ?? Number.NEGATIVE_INFINITY) > (b.updatedMs ?? Number.NEGATIVE_INFINITY)
+    ? a
+    : b;
 }
 
 /**

@@ -26,7 +26,7 @@ export const gh = {
   handler: ((url: string) =>
     url.startsWith(SEARCH) ? search([]) : new Response("{}", { status: 404 })) as (
     url: string,
-  ) => Response,
+  ) => Response | Promise<Response>,
 };
 
 const realFetch = globalThis.fetch;
@@ -72,8 +72,15 @@ export function harness(repos: string[], opts: { dropped?: number; tokens?: numb
     },
     logger: { info: log("info"), warn: log("warn"), error: log("error"), debug: log("debug") },
   } as unknown as SyncContext;
-  const run = (prev: BotPrRun[] | null, nowMs = NOW) =>
-    runGithubBotPrPass(ctx, { pat: "pat", base: GITHUB_DOTCOM_BASE, prev, nowMs, upsertPr });
+  const run = (prev: BotPrRun[] | null, nowMs = NOW, requestTimeoutMs?: number) =>
+    runGithubBotPrPass(ctx, {
+      pat: "pat",
+      base: GITHUB_DOTCOM_BASE,
+      prev,
+      nowMs,
+      upsertPr,
+      ...(requestTimeoutMs === undefined ? {} : { requestTimeoutMs }),
+    });
   return { db, ctx, logs, penalised, run };
 }
 
@@ -127,7 +134,7 @@ export type Bot = "dependabot" | "renovate";
 
 /** Routes a search by its repo and bot; everything else (detail) to `detail`. */
 export function route(
-  bySearch: (repo: string, bot: Bot, query: string, page: number) => Response,
+  bySearch: (repo: string, bot: Bot, query: string, page: number) => Response | Promise<Response>,
   detail: (url: string) => Response = () => new Response("{}", { status: 404 }),
 ): void {
   gh.handler = (url) => {
