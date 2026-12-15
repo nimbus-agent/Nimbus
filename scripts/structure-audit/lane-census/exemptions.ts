@@ -33,9 +33,9 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reason:
       "judgeStatsig reads the `statsig`/`feature_flag` items; their writer is createStatsigSyncable in connectors/statsig-sync.ts, which builds the metadata in flagRow and passes the item type as a variable (`type: r.type`), a shape the writer scan does not resolve.",
   },
-  // ── sync/repo-file-capabilities.ts (Phase 8 S1b) ─────────────────────────────────────────
+  // ── servicecatalog/github-watched-repos.ts (Phase 8 S1b; moved out of sync/repo-file-capabilities.ts in Phase 12 S7) ──
   {
-    file: "packages/gateway/src/sync/repo-file-capabilities.ts",
+    file: "packages/gateway/src/servicecatalog/github-watched-repos.ts",
     key: "service",
     category: "census-blind",
     reads: 1,

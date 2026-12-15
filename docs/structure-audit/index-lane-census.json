@@ -49,20 +49,6 @@
     {
       "table": "item",
       "kind": "type",
-      "value": "service",
-      "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
-      "line": 41
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "catalog_entity",
-      "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
-      "line": 59
-    },
-    {
-      "table": "item",
-      "kind": "type",
       "value": "alert",
       "file": "packages/gateway/src/statuspage/statuspage-model.ts",
       "line": 227
@@ -108,6 +94,20 @@
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
       "line": 48
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "service",
+      "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
+      "line": 14
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "catalog_entity",
+      "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
+      "line": 32
     },
     {
       "table": "item",
@@ -4667,7 +4667,7 @@
         "anomaly"
       ],
       "file": "packages/gateway/src/connectors/bigeye-dq-mapping.ts",
-      "line": 45
+      "line": 51
     },
     {
       "service": "bigquery",
@@ -5017,7 +5017,7 @@
         "modules"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-imports.ts",
-      "line": 227
+      "line": 236
     },
     {
       "service": "filesystem",
@@ -5810,7 +5810,7 @@
         "firstSeenAt"
       ],
       "file": "packages/gateway/src/connectors/monte-carlo-dq-mapping.ts",
-      "line": 49
+      "line": 97
     },
     {
       "service": "netlify",
@@ -6984,16 +6984,16 @@
       "table": "item",
       "kind": "type",
       "value": "service",
-      "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
-      "line": 41,
+      "file": "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
+      "line": 48,
       "matchState": "unmatched"
     },
     {
       "table": "item",
       "kind": "type",
       "value": "service",
-      "file": "packages/gateway/src/servicecatalog/file-owner-lookup.ts",
-      "line": 48,
+      "file": "packages/gateway/src/servicecatalog/github-watched-repos.ts",
+      "line": 14,
       "matchState": "unmatched"
     },
     {
