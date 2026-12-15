@@ -123,6 +123,16 @@ describe("sonarqube hotspot mapping", () => {
     expect(mapSonarHotspotToItem("nope", CTX)).toBeNull();
   });
 
+  test("a hotspot without `project` has project_key null, not an empty string", () => {
+    const { project: _drop, ...noProject } = HOTSPOT;
+    const row = mapped(noProject);
+    expect(row.metadata["project_key"]).toBeNull();
+    expect(row.metadata["scm_url"]).toBeNull();
+    expect(row.canonicalUrl).toBe(
+      "https://sonarcloud.io/project/security_hotspots?hotspots=AYx-hot-1",
+    );
+  });
+
   test("a project without an scm link has scm_url null", () => {
     expect(mapped({ ...HOTSPOT, project: "other" }).metadata["scm_url"]).toBeNull();
   });

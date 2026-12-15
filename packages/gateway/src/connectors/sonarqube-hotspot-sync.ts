@@ -56,13 +56,27 @@ function extractTotal(parsed: unknown): number {
   return typeof total === "number" && Number.isFinite(total) ? Math.trunc(total) : 0;
 }
 
-type ProjectWalk = HotspotPassOutcome & { readonly refused: number | null };
+/** `ended`: why the pass stops for the rest of the cycle (a 403 or 400, or a thrown request), else null. */
+type ProjectWalk = HotspotPassOutcome & { readonly ended: string | null };
+
+/** The GET, with a thrown network error (or timeout) as a value rather than an exception. */
+async function getOrThrown(
+  get: HotspotPassOptions["get"],
+  path: string,
+): Promise<FetchOutcome | { kind: "thrown"; bytes: 0; message: string }> {
+  try {
+    return await get(path);
+  } catch (err) {
+    return { kind: "thrown", bytes: 0, message: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 /**
  * The hotspot read pass of one sync cycle. Per project, `GET api/hotspots/search` with no status
  * filter (so a hotspot reviewed anywhere reaches the index), 100 per page, at most 10 pages. A 403 or
  * 400 (SonarQube Cloud refuses a scoped organization token there; an old Server refuses `project`)
- * ends the pass for the rest of the cycle with one log line; any other failure ends that project's walk.
+ * ends the pass for the rest of the cycle with one log line, as does a request that throws (a network
+ * error or timeout), so it never fails the sync; any other failure ends that project's walk.
  * Neither touches the issue walk's result.
  */
 export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
@@ -81,10 +95,13 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
         ps: String(PAGE_SIZE),
         p: String(page),
       });
-      const outcome = await options.get(`/api/hotspots/search?${params.toString()}`);
+      const outcome = await getOrThrown(options.get, `/api/hotspots/search?${params.toString()}`);
       bytes += outcome.bytes;
+      if (outcome.kind === "thrown") {
+        return { upserted, bytes, ended: `the request failed: ${outcome.message}` };
+      }
       if (outcome.kind === "http_error" && (outcome.status === 403 || outcome.status === 400)) {
-        return { upserted, bytes, refused: outcome.status };
+        return { upserted, bytes, ended: `api/hotspots/search answered ${outcome.status}` };
       }
       if (outcome.kind !== "ok") {
         break;
@@ -102,7 +119,7 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
         break;
       }
     }
-    return { upserted, bytes, refused: null };
+    return { upserted, bytes, ended: null };
   }
 
   return {
@@ -115,11 +132,11 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
         const walk = await walkProject(projectKey, scmUrlByProjectKey);
         upserted += walk.upserted;
         bytes += walk.bytes;
-        if (walk.refused !== null) {
+        if (walk.ended !== null) {
           ended = true;
           options.ctx.logger.warn(
-            { serviceId: "sonarqube", status: walk.refused },
-            `sonarqube hotspot pass ended for this cycle: api/hotspots/search answered ${walk.refused}`,
+            { serviceId: "sonarqube", reason: walk.ended },
+            `sonarqube hotspot pass ended for this cycle: ${walk.ended}`,
           );
         }
       }

@@ -131,6 +131,21 @@ describe("sonarqube hotspot pass", () => {
     });
   }
 
+  test("a thrown network error ends the hotspot pass for the cycle, with one log line", async () => {
+    const h = harness((project) => {
+      if (project === "b") throw new Error("ECONNRESET");
+      return okPage(project, 0, 1, 1);
+    });
+    const first = await h.pass.run(["a", "b", "c"], NO_SCM);
+    expect(h.requested.map((u) => u.searchParams.get("projectKey"))).toEqual(["a", "b"]);
+    expect(first.upserted).toBe(1);
+    expect(await h.pass.run(["d"], NO_SCM)).toEqual({ upserted: 0, bytes: 0 });
+    expect(h.requested).toHaveLength(2);
+    const ended = h.logLines.filter((l) => l.includes("hotspot pass ended"));
+    expect(ended).toHaveLength(1);
+    expect(ended[0]).toContain("ECONNRESET");
+  });
+
   test("another failure ends only that project's walk", async () => {
     const h = harness((project) =>
       project === "a" ? { kind: "http_error", bytes: 0, status: 500 } : okPage(project, 0, 1, 1),

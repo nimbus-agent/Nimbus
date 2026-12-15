@@ -83,6 +83,10 @@ describe("projectSonarHotspot", () => {
     }
   });
 
+  test("a null project_key means no project ref", () => {
+    expect(project({ ...FULL, project_key: null })?.projectRef).toBeNull();
+  });
+
   test("no scm link means no repo and no dedupe key", () => {
     const p = project({ ...FULL, scm_url: null });
     expect(p?.repoUrn).toBeNull();

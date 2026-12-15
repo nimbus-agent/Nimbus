@@ -22,9 +22,14 @@ const TITLE_MAX = 200;
 
 export type SonarHotspotMappedRow = MappedRow<"sonarqube", "security_hotspot", string>;
 
-/** The hotspot's page in the SonarQube UI (the same path on SonarQube Cloud and Server). */
-export function hotspotUrl(baseUrl: string, projectKey: string, hotspotKey: string): string {
-  const params = new URLSearchParams({ id: projectKey, hotspots: hotspotKey });
+/**
+ * The hotspot's page in the SonarQube UI (the same path on SonarQube Cloud and Server); without a
+ * project key the link carries the hotspot alone.
+ */
+export function hotspotUrl(baseUrl: string, projectKey: string | null, hotspotKey: string): string {
+  const params = new URLSearchParams(
+    projectKey === null ? { hotspots: hotspotKey } : { id: projectKey, hotspots: hotspotKey },
+  );
   return `${stripTrailingSlashes(baseUrl)}/project/security_hotspots?${params.toString()}`;
 }
 
@@ -46,7 +51,8 @@ export function mapSonarHotspotToItem(
   }
 
   const component = stringField(row, "component") ?? "";
-  const projectKey = stringField(row, "project") ?? "";
+  const project = stringField(row, "project");
+  const projectKey = project === undefined || project === "" ? null : project;
   const title = (stringField(row, "message") ?? key).slice(0, TITLE_MAX);
   const creationDate = stringField(row, "creationDate") ?? null;
   const updateDate = stringField(row, "updateDate") ?? null;
@@ -69,7 +75,7 @@ export function mapSonarHotspotToItem(
     creation_date: creationDate,
     update_date: updateDate,
     canonical_url: canonicalUrl,
-    scm_url: ctx.scmUrlByProjectKey?.get(projectKey) ?? null,
+    scm_url: projectKey === null ? null : (ctx.scmUrlByProjectKey?.get(projectKey) ?? null),
   };
 
   return {

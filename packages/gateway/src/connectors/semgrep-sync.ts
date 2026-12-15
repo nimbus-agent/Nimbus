@@ -103,18 +103,81 @@ function buildFindingsPath(slug: string, page: number): string {
   return `/deployments/${encodeURIComponent(slug)}/findings?${params.toString()}`;
 }
 
+/**
+ * How open a finding is, lowest first: open, then in triage (reviewing, fixing, provisionally
+ * ignored), then ignored, then fixed or removed. An unknown or missing status sits with the in-triage
+ * states.
+ */
+const OPENNESS: Readonly<Record<string, number>> = {
+  open: 0,
+  reviewing: 1,
+  fixing: 1,
+  provisionally_ignored: 1,
+  ignored: 2,
+  fixed: 3,
+  removed: 3,
+};
+
+function opennessOf(status: unknown): number {
+  return typeof status === "string" && Object.hasOwn(OPENNESS, status)
+    ? (OPENNESS[status] ?? 1)
+    : 1;
+}
+
+/**
+ * Upserts one page, keeping per external id the most open finding seen this cycle. Real findings are
+ * keyed by `syntactic_id`, which a finding open on one ref and its fixed twin on another share; with
+ * no status filter both arrive, in whatever page order, and the fixed one must not overwrite the open
+ * one (nor its `finding_id`). `seen` carries the kept openness across the cycle's pages.
+ */
 function upsertSemgrepFindings(
   ctx: SyncContext,
   slug: string,
   findings: readonly unknown[],
   now: number,
+  seen: Map<string, number>,
 ): number {
-  return upsertMapped(ctx, findings, (f) =>
-    mapSemgrepFindingToItem(f, {
-      deploymentSlug: slug,
-      syncedAt: now,
-    }),
-  );
+  return upsertMapped(ctx, findings, (f) => {
+    const row = mapSemgrepFindingToItem(f, { deploymentSlug: slug, syncedAt: now });
+    if (row === null) return null;
+    // lane-census: scope=finding service=semgrep
+    const openness = opennessOf(row.metadata["status"]);
+    const kept = seen.get(row.externalId);
+    if (kept !== undefined && kept < openness) return null;
+    seen.set(row.externalId, openness);
+    return row;
+  });
+}
+
+interface FindingsWalk {
+  readonly upserted: number;
+  readonly bytes: number;
+  /** The first page's failure, which fails the cycle; a later page's failure keeps what was read. */
+  readonly firstPage: "http_error" | "parse_error" | null;
+}
+
+async function walkFindings(
+  ctx: SyncContext,
+  token: string,
+  slug: string,
+  now: number,
+): Promise<FindingsWalk> {
+  const seen = new Map<string, number>();
+  let upserted = 0;
+  let bytes = 0;
+  for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
+    const outcome = await semgrepGet(ctx, token, buildFindingsPath(slug, page));
+    bytes += outcome.bytes;
+    if (outcome.kind !== "ok") {
+      return { upserted, bytes, firstPage: page === 0 ? outcome.kind : null };
+    }
+    const findings = extractFindings(outcome.parsed);
+    upserted += upsertSemgrepFindings(ctx, slug, findings, now, seen);
+    if (findings.length < PAGE_SIZE) {
+      break;
+    }
+  }
+  return { upserted, bytes, firstPage: null };
 }
 
 export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable {
@@ -147,22 +210,15 @@ export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable
         slug = resolved.slug;
       }
 
-      const now = Date.now();
-      let totalUpserted = 0;
-      for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
-        const outcome = await semgrepGet(ctx, creds.token, buildFindingsPath(slug, page));
-        totalBytes += outcome.bytes;
-        if (outcome.kind !== "ok") {
-          break;
-        }
-        const findings = extractFindings(outcome.parsed);
-        totalUpserted += upsertSemgrepFindings(ctx, slug, findings, now);
-        if (findings.length < PAGE_SIZE) {
-          break;
-        }
+      const walk = await walkFindings(ctx, creds.token, slug, Date.now());
+      totalBytes += walk.bytes;
+      if (walk.firstPage === "http_error") {
+        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
       }
-
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      if (walk.firstPage === "parse_error") {
+        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      }
+      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), walk.upserted);
     },
   };
 }

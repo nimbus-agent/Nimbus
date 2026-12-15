@@ -117,4 +117,16 @@ describeWithFetchRestore("sonarqube sync: the hotspot pass", () => {
     expect(rows(db).map((x) => x.type)).toEqual(["code_issue"]);
     expect(urls.filter((u) => u.pathname === "/api/hotspots/search")).toHaveLength(1);
   });
+
+  test("a network error on the hotspot endpoint does not fail the sync", async () => {
+    const db = createMemoryIndexDb();
+    const urls = serve(() => {
+      throw new TypeError("fetch failed");
+    });
+    const r = await syncable().sync(syncTestContext(db, VAULT, "sonarqube"), null);
+    expect(r.itemsUpserted).toBe(1);
+    expect(r.cursor).toContain("nimbus-sonarqube1:");
+    expect(rows(db).map((x) => x.type)).toEqual(["code_issue"]);
+    expect(urls.filter((u) => u.pathname === "/api/hotspots/search")).toHaveLength(1);
+  });
 });
