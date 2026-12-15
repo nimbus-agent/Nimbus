@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797337447616,
+  "lastUpdate": 1797338735816,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "47b4f6c93fa048c71d7f6e1d89f618b2a7cf92ca",
-          "message": "feat(trust): the release bakes the Nimbus trust feed and a verified snapshot of it (#1803)\n\nTrust layer PR 5, the last of five: the release now bakes the Nimbus\ntrust feed. This completes the marketplace trust layer (Phase 9.5\nproject 3). No migration and no new invariant.\n\n## What changes\n\n- **`BUILTIN_TRUST_FEED`** now follows\n`https://nimbus-agent.github.io/nimbus-trust/`. That is the\n`nimbus-agent/nimbus-trust` repository, signed in its protected\n`trust-signing` environment. Its root key is\n`4mmB1juQtm6dygsXcKlwlBxwW+urkMWQebUJptd6ppY=` (fingerprint\n`2a4f4e3d803f239da2cdd04fe41e6feb`), separate from the official\nregistry's root.\n- Every gateway fetches the feed a few seconds after boot and then\nhourly, so Nimbus-issued revocations, takedowns and verified publishers\nreach every install.\n- **`BUILTIN_TRUST_SNAPSHOT`** is the live `trust.json` byte for byte\n(sequence 1 today). It lives in the generated\n`packages/gateway/src/extensions/trust/trust-snapshot.ts` and is applied\nat boot as the offline floor.\n- Before baking, the bytes were fetched and verified with\n`parseTrustFeed` + `verifyTrustFeedPinned` against the key above.\n- **`bun run trust:refresh-snapshot`** regenerates the module from the\nlive feed. It verifies the feed against the BAKED root, never the\ndocument's own key, and refuses a rollback or an equivocation.\n- **`bun run audit:trust-snapshot`** checks, offline:\n  - the feed URL is https and ends in `/`;\n- the snapshot verifies against the baked root, with every statement\nreadable;\n  - the module is exactly the generator's output.\n\nIt runs in `preflight:fast` and `_test-suite.yml`. Its `--live` form\nruns daily in a new `trust-snapshot` job in `release-channel-drift.yml`,\nwhich files a health issue (and closes it once green) when the live feed\nis ahead of, behind, or different from the snapshot. The live comparison\nstays off PRs, so a feed that moved never turns an unrelated PR red.\n- **Tests never reach the real feed.** `AssembleCompositionOptions`\ngains `trust: { feed?, snapshot? }`. It follows the same rule as\n`migration.builtin`: composition only, never env, config or IPC. The E2E\nrunner and the direct `assemblePlatformServices` unit tests boot with\n`trust: { feed: null }`, so no test gateway makes a real cloud call or\ngains a stray `registry` ledger row.\n- **`nimbus doctor`**: every install now has a configured feed, so\n\"never fetched\" right after boot would have been a false warning (exit\n1). It is now an `[info]` line until a fetch has been attempted, and a\nwarning once one has failed.\n- The `trust maintain init --github` README no longer tells operators to\n\"hand the key to PR 5\".\n\n## Docs\n\n- SECURITY-INVARIANTS I48: a new paragraph on the baked feed (root,\nfingerprint, audit, the key-holder bound).\n- Bound (3) is restated precisely. The snapshot re-applies at boot only\nabove the stored floor, so after a DB-write deletion it restores\nNimbus's blocks only if the floor row went too; the hourly fetch\nrestores the rest.\n- architecture.md (Trust layer), cli-reference (Trust Feed and the badge\nnotes), roadmap (project 3 ✅ and every status line), CHANGELOG,\nCLAUDE.md and GEMINI.md status lines, and the `nimbus-commands` skill.\n\n## Verification\n\n- `bun run preflight:fast`: passes, including the new gate.\n- `bun run audit:trust-snapshot` and `--live`: OK against the real feed.\n`bun run trust:refresh-snapshot` reports unchanged at sequence 1.\n- `bun test packages/registry-format packages/gateway/src scripts`:\n24230 pass. The 5 failures are the known local pwsh-absent ps1 tests.\n- `bun test packages/cli/src`: 4768 pass, 0 fail.\n`packages/gateway/test` was run as well.\n- Istanbul per-file coverage:\n\n  | File | Line | Branch |\n  |---|---|---|\n  | `trust-feed.ts` | 97.8% | 83.3% |\n  | `trust-feed-boot.ts` | 100% | 100% |\n  | `trust-snapshot.ts` | 100% | 100% |\n  | `migration-boot.ts` | 90.0% | 91.7% |\n\nPlan reviewed by Antigravity: 8 findings, 3 applied (unit tests reaching\nthe feed, the doctor warning, the integrity wording in the issue text),\nthe rest answered in the plan record.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Releases now include a verified snapshot of the Nimbus trust feed,\napplied during gateway startup, with live updates fetched afterward.\n* Publisher verification badges can reflect current trust-feed coverage\nand revoked signing keys.\n* Trust status now distinguishes a feed that has not yet been checked\nfrom one that has been checked without a successful update.\n* **Bug Fixes**\n* The CLI reports an informational status before the first trust-feed\ncheck, while retaining a warning after an unsuccessful attempt.\n* **Chores**\n* Added offline snapshot audits and a daily live-feed drift check that\nreports stale snapshots.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T23:24:04Z",
-          "tree_id": "31ddeeda78e7deb041dca631961fb4dd8a68e335",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/47b4f6c93fa048c71d7f6e1d89f618b2a7cf92ca"
-        },
-        "date": 1793144075555,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 268.0345083499993,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 268.95397060000033,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 273.3919608500011,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "576a75ae994d961bbbaf66efa64e4dcde562acbc",
+          "message": "chore: release main (#2423)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.8.0</summary>\n\n##\n[12.8.0](https://github.com/nimbus-agent/Nimbus/compare/v12.7.4...v12.8.0)\n(2026-12-15)\n\n\n### Features\n\n* **gateway:** a narrow incidents clip scope for GET /v1/incidents\n([#2426](https://github.com/nimbus-agent/Nimbus/issues/2426))\n([0103ec4](https://github.com/nimbus-agent/Nimbus/commit/0103ec4cf77d62bed9015b3c013702bc305fcb38))\n* **gateway:** clip a PDF by URL — POST /v1/clips/pdf (pdf scope, I65)\n([#2432](https://github.com/nimbus-agent/Nimbus/issues/2432))\n([7623cfa](https://github.com/nimbus-agent/Nimbus/commit/7623cfa6b360219e3c2de8d32743e11169982b7b))\n* **security:** a normalized findings store (V116)\n([#2425](https://github.com/nimbus-agent/Nimbus/issues/2425))\n([e5e1a45](https://github.com/nimbus-agent/Nimbus/commit/e5e1a4577b9822ad63efe089492d1897d25733f5))\n* **security:** GitGuardian secret incidents, indexed without the secret\n(connectors 0.24.0)\n([#2431](https://github.com/nimbus-agent/Nimbus/issues/2431))\n([7929e76](https://github.com/nimbus-agent/Nimbus/commit/7929e7681e44cb397f2463a6695b5d4b3c32b53e))\n* **security:** nimbus security ranks a service's findings\n([#2427](https://github.com/nimbus-agent/Nimbus/issues/2427))\n([72692b1](https://github.com/nimbus-agent/Nimbus/commit/72692b128cd00869fb0273862dab6e2dcaa14497))\n* **security:** sandboxed Trivy scans of local repositories\n([#2430](https://github.com/nimbus-agent/Nimbus/issues/2430))\n([c5aa13b](https://github.com/nimbus-agent/Nimbus/commit/c5aa13bb7ff7e228addc52437fbaae2355d6ced6))\n\n\n### Bug Fixes\n\n* **desktop:** the rollback offered after a failed update runs when the\ngateway binary is missing\n([#2422](https://github.com/nimbus-agent/Nimbus/issues/2422))\n([0cd1196](https://github.com/nimbus-agent/Nimbus/commit/0cd11962fbb7633150d967f57c159610b75f9454))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-15T14:37:49+02:00",
+          "tree_id": "46646c2972fb1b9f5f1e9f56b8eeadd0f74f071a",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/576a75ae994d961bbbaf66efa64e4dcde562acbc"
+        },
+        "date": 1797338730716,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 191.01210999999785,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.97431794999503,
             "unit": "ms"
           }
         ]
