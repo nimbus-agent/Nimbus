@@ -119,9 +119,10 @@ describe("GHES source pins", () => {
     expect(text).toContain("listIndexedMetadataValuesForOrigin");
   });
 
-  test("github sync, github_actions sync and the probe never hard-code api.github.com", () => {
+  test("github sync, its bot-PR pass, github_actions sync and the probe never hard-code api.github.com", () => {
     for (const rel of [
       "connectors/github-sync.ts",
+      "connectors/github-bot-prs.ts",
       "connectors/github-actions-sync.ts",
       "connectors/credential-probe.ts",
     ]) {

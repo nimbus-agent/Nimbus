@@ -5,6 +5,10 @@
 import { PR_FILES_PAGE_SIZE } from "../prfiles/pr-file-fetch.ts";
 import { RateLimitError, retryAfterDateFromHeader, type SyncContext } from "../sync/types.ts";
 
+export function pullDetailUrl(restRoot: string, repoFull: string, num: number): string {
+  return `${restRoot}/repos/${repoFull}/pulls/${String(num)}`;
+}
+
 export function pullFilesUrl(
   restRoot: string,
   repoFull: string,

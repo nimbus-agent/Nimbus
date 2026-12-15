@@ -463,4 +463,12 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reason:
       "replaceItemSet's endBeforeMs narrowing (Google Calendar and Outlook event sweeps) reads end_ms, written by normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts: the census writer scan does not follow a spread across files. The read moved out of an unannotated cast in Phase 12 slice 3, which made it visible to the census.",
   },
+  {
+    file: "packages/gateway/src/connectors/github-sync.ts",
+    key: "bot_pr",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "selectPrEnrichCandidates skips every pr row carrying bot_pr (Phase 12 slice 6, U9). bot_pr is written by botPrExtra in connectors/github-bot-prs.ts and reaches upsertPr in github-sync.ts as its `extra` argument: the census writer scan does not follow a parameter across files. Absence is the ordinary state (every PR not written by the bot-PR pass).",
+  },
 ];
