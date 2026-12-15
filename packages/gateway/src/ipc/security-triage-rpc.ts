@@ -79,7 +79,7 @@ export function requireSecurityOwnerKind(kind: ClientKind): void {
   if (isOwnerWriteKind(kind)) return;
   throw new SecurityTriageRpcError(
     -32000,
-    "ERR_SECURITY_FORBIDDEN_CLIENT: security.triage is served only to the owner's own surfaces (the CLI and the desktop), on a connection that declared its kind",
+    "ERR_SECURITY_FORBIDDEN_CLIENT: security.triage is served only to a connection that declared cli or ui (today, nimbus security triage)",
   );
 }
 
