@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797354683532,
+  "lastUpdate": 1797355840923,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8b637ea3cbf2f29717347e11fd485f5fda4530c2",
-          "message": "fix(deps): re2js 2.9.1 (GHSA-gg6h-894w-4m9c); accept @hono/node-server GHSA-rmxm-3fg6-px4f (serveStatic never loaded) (#1812)\n\nTwo advisories appeared on 2026-10-29. Both red the required\n**Dependency audit** check on every PR, for example #1811.\n\n## re2js: high, GHSA-gg6h-894w-4m9c (quadratic-time lookbehind)\n\n- `re2js` 2.8.6 came in through `@mastra/core` 1.74.0, which requires\n`^2.8.6`.\n- The fix, 2.9.1, is inside that range, so this is a `bun.lock`-only\nbump.\n- `bun update re2js` would also have added a root dependency, so the\nlockfile entry was edited directly. `bun install --frozen-lockfile`\npasses.\n\n## @hono/node-server: moderate, GHSA-rmxm-3fg6-px4f (`serveStatic`\ndecodes the path twice)\n\nThis one is accepted with a dated row in\n`scripts/structure-audit/accepted-advisories.ts`.\n\n**Why no upgrade today:**\n- The vulnerable copy is 1.19.17, under `@modelcontextprotocol/node`\n2.1.1, which is pinned by the root `overrides` set from #1804.\n- Its fix needs `@modelcontextprotocol/node` 2.1.2. That needs\n`@modelcontextprotocol/server` `^2.4.0`, which means moving the whole\npinned MCP set (client, core, server and node) to 2.4.0.\n- That release is six days old. Moving the set belongs in a bulk\ndependency update, not a same-day advisory fix.\n\n**Why it isn't reachable:**\n- The flaw is in `serveStatic`.\n- `@modelcontextprotocol/node`'s dist imports only `getRequestListener`\nfrom `@hono/node-server`.\n- Nothing installed imports `@hono/node-server/serve-static`.\n- The gateway and CLI import neither package directly.\n\n**When the row goes:** it is open for 30 days (`recheckBy` 2026-11-28).\nIt is deleted when the MCP set moves to 2.4.0.\n\n## Verification\n\n- All three steps of the Dependency audit job pass locally:\n  - `bun audit --audit-level high` with the accepted ignores;\n  - `audit:advisories`: 3 live advisories, all accounted for;\n  - `audit:js-licenses`.\n- `bun run preflight:fast` passes.\n- The advisory-registry tests pass: 59 of 59.\n- The engine tests pass: 747.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-29T00:36:44Z",
-          "tree_id": "af6802561a5d741ced67b09b102a8bda503f5ed4",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8b637ea3cbf2f29717347e11fd485f5fda4530c2"
-        },
-        "date": 1793234811733,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 286.63101674999854,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 283.2713466000059,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 189.22402770000153,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "6ddfd1955e64caf88c42947738c2982c941d832c",
+          "message": "chore: release main (#2434)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.9.0</summary>\n\n##\n[12.9.0](https://github.com/nimbus-agent/Nimbus/compare/v12.8.0...v12.9.0)\n(2026-12-15)\n\n\n### Features\n\n* **connectors:** Monte Carlo incident page URLs; Monte Carlo and Bigeye\nsync again (connectors 0.25.1)\n([#2436](https://github.com/nimbus-agent/Nimbus/issues/2436))\n([24cb4e8](https://github.com/nimbus-agent/Nimbus/commit/24cb4e8c73206c5b0785b8f58eb9b2f1aad6973e))\n* **security:** triage a finding in its scanner, behind your approval\n(connectors 0.25.0)\n([#2433](https://github.com/nimbus-agent/Nimbus/issues/2433))\n([c7fe295](https://github.com/nimbus-agent/Nimbus/commit/c7fe2958bca6350d712c3c6e3c2bdf5c23521305))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-15T19:22:27+02:00",
+          "tree_id": "060a178bfb56cb1c322f7f84df6d5815cd24cc8f",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/6ddfd1955e64caf88c42947738c2982c941d832c"
+        },
+        "date": 1797355834847,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 215.12035129999896,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 213.06904109999778,
             "unit": "ms"
           }
         ]
