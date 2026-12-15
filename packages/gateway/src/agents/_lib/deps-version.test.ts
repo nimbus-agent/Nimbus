@@ -97,7 +97,14 @@ const PIP_ROWS: readonly Row[] = [
   ["1.01.0", "1.1", 0],
   ["1.10", "1.9", 1],
   ["1.2.3", "1.2.3.1", -1],
-  ["99999999999999999999999999.0", "99999999999999999999999998.9", 1],
+  ["9007199254740991.0", "9007199254740990.9", 1],
+  // A number above Number.MAX_SAFE_INTEGER makes the version unreadable.
+  ["9007199254740993.0", "9007199254740992.0", null],
+  ["99999999999999999999999999.0", "1.0", null],
+  ["1!9007199254740992", "1.0", null],
+  ["1.0a9007199254740993", "1.0a9007199254740992", null],
+  ["1.0.post9007199254740992", "1.0", null],
+  ["1.0.dev9007199254740992", "1.0", null],
   // Epochs.
   ["1!1.0", "2.0", 1],
   ["0!1.0", "1.0", 0],
@@ -259,7 +266,14 @@ describe("isFixedByBump (fixed_version, possibly a comma list)", () => {
     ["npm", "1.2.9,2.0.1", "2.0.0", "2.1.0", true],
     // Some listed versions unreadable, the rest decide.
     ["npm", ">=2.0.0, 1.2.9", "1.2.0", "1.2.9", true],
-    ["npm", ">=2.0.0, 1.2.9", "1.3.0", "1.4.0", false],
+    // ...but a list with an unreadable entry and no readable fix is a Gap:
+    // the unreadable entry could be the fix.
+    ["npm", ">=2.0.0, 1.2.9", "1.3.0", "1.4.0", null],
+    ["npm", "garbage, 1.0.0", "1.2.0", "2.0.0", null],
+    ["npm", "garbage, 1.5.0", "1.2.0", "2.0.0", true],
+    ["npm", ", 1.0.0", "1.2.0", "2.0.0", null],
+    // Every entry readable, none in range → false.
+    ["npm", "1.0.0, 3.0.0", "1.2.0", "2.0.0", false],
     // Every listed version unreadable → null (a Gap).
     ["npm", ">=2.0.0", "1.2.0", "2.0.0", null],
     ["npm", "", "1.2.0", "2.0.0", null],
@@ -313,9 +327,54 @@ describe("linear-time parsing", () => {
     expect(performance.now() - start).toBeLessThan(2000);
   });
 
-  test("a very long valid PEP 440 release compares correctly", () => {
-    const long = `1${".0".repeat(100_000)}`;
-    expect(compareVersions("pip", long, "1")).toBe(0);
-    expect(compareVersions("pip", `${long}.1`, "1")).toBe(1);
+  test("a long valid from/to with a long list is bounded (parsed once, capped)", () => {
+    const longFrom = `1${".1".repeat(20_000)}`;
+    const capFrom = `1${".1".repeat(63)}`; // 127 characters: readable
+    const list50 = Array.from({ length: 50 }, () => capFrom).join(", ");
+    const start = performance.now();
+    expect(isFixedByBump("pip", `${"1, ".repeat(20_000)}1`, longFrom, "2")).toBeNull();
+    expect(isFixedByBump("pip", "1, 1", longFrom, "2")).toBeNull();
+    for (let k = 0; k < 200; k++) {
+      expect(isFixedByBump("pip", list50, capFrom, "2")).toBe(false);
+    }
+    expect(performance.now() - start).toBeLessThan(2000);
+  });
+});
+
+describe("caps", () => {
+  test("a version longer than 128 characters is unreadable in every ecosystem", () => {
+    const pip128 = `1${".0".repeat(63)}1`; // 128 characters
+    const pip129 = `${pip128}0`;
+    expect(pip128.length).toBe(128);
+    expect(compareVersions("pip", pip128, "1")).toBe(1);
+    expect(compareVersions("pip", pip129, "1")).toBeNull();
+    const npm128 = `1.0.0-${"a".repeat(122)}`;
+    expect(npm128.length).toBe(128);
+    expect(compareVersions("npm", npm128, "1.0.0")).toBe(-1);
+    expect(compareVersions("npm", `${npm128}a`, "1.0.0")).toBeNull();
+    expect(compareVersions("cargo", `${npm128}a`, "1.0.0")).toBeNull();
+    const go128 = `v1.0.0-${"a".repeat(121)}`;
+    expect(go128.length).toBe(128);
+    expect(compareVersions("gomod", go128, "v1.0.0")).toBe(-1);
+    expect(compareVersions("gomod", `${go128}a`, "v1.0.0")).toBeNull();
+    expect(bumpJump("pip", "1", pip129)).toBeNull();
+    expect(isFixedByBump("pip", "1.5", "1", pip129)).toBeNull();
+    expect(isFixedByBump("pip", pip129, "1", "2")).toBeNull();
+  });
+
+  test("a fixed_version list with more than 50 entries is unreadable", () => {
+    const list = (n: number): string => Array.from({ length: n }, (_, k) => `1.0.${k}`).join(",");
+    expect(isFixedByBump("npm", list(50), "1.0.10", "1.0.11")).toBe(true);
+    expect(isFixedByBump("npm", list(51), "1.0.10", "1.0.11")).toBeNull();
+  });
+
+  test("semver numeric pre-release identifiers above MAX_SAFE_INTEGER are unreadable", () => {
+    expect(compareVersions("npm", "1.0.0-9007199254740993", "1.0.0-9007199254740992")).toBeNull();
+    expect(compareVersions("npm", "1.0.0-rc.9007199254740992", "1.0.0-rc.1")).toBeNull();
+    expect(compareVersions("gomod", "v1.0.0-9007199254740993", "v1.0.0")).toBeNull();
+    expect(compareVersions("npm", "1.0.0-9007199254740991", "1.0.0-9007199254740990")).toBe(1);
+    expect(compareVersions("npm", "9007199254740992.0.0", "1.0.0")).toBeNull();
+    // An alphanumeric identifier with many digits (a Go pseudo-version) is unaffected.
+    expect(compareVersions("gomod", "v0.0.0-20191109021931999999-daa7c04131f5", "v0.0.1")).toBe(-1);
   });
 });

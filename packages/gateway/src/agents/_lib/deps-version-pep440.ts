@@ -11,7 +11,8 @@
  * before the number, an omitted number meaning 0; post-release
  * `post|rev|r` (same separators, omitted number 0) or the implicit `-N`;
  * dev-release `dev` (same separators, omitted number 0). A local `+…`
- * segment, surrounding whitespace, or anything else → null.
+ * segment, surrounding whitespace, a number above Number.MAX_SAFE_INTEGER,
+ * or anything else → null.
  *
  * Ordering is PEP 440's full sort key `(epoch, release, pre, post, dev)`:
  * a dev-only release sorts before its pre-releases, a missing pre after any
@@ -64,14 +65,22 @@ export function compareDigits(a: string, b: string): -1 | 0 | 1 {
   return a < b ? -1 : 1;
 }
 
+/** Number.MAX_SAFE_INTEGER as a digit string. */
+export const MAX_SAFE_DIGITS = String(Number.MAX_SAFE_INTEGER);
+
 class Scanner {
   i = 0;
+  /** Set when any numeric component exceeds MAX_SAFE_INTEGER: the version is then unreadable. */
+  unsafe = false;
   constructor(readonly s: string) {}
 
   digits(): string | null {
     const start = this.i;
     while (isDigit(this.s[this.i])) this.i++;
-    return this.i === start ? null : normaliseDigits(this.s.slice(start, this.i));
+    if (this.i === start) return null;
+    const d = normaliseDigits(this.s.slice(start, this.i));
+    if (compareDigits(d, MAX_SAFE_DIGITS) > 0) this.unsafe = true;
+    return d;
   }
 
   /** At position `k`, match one of `words`; returns [word, end] or null. */
@@ -138,7 +147,7 @@ export function parsePep440(raw: string): Pep440Version | null {
   const devHit = sc.labelled(["dev"]);
   const dev = devHit === null ? null : devHit[1];
 
-  if (sc.i !== sc.s.length) return null;
+  if (sc.i !== sc.s.length || sc.unsafe) return null;
   return { epoch, release, pre, post, dev };
 }
 
