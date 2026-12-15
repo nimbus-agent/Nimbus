@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797338735816,
+  "lastUpdate": 1797340598216,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "8299b7848ed3d7b8c08570fa66fdeda03776520c",
-          "message": "chore: release main (#1805)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.8.0</summary>\n\n##\n[10.8.0](https://github.com/nimbus-agent/Nimbus/compare/v10.7.0...v10.8.0)\n(2026-10-27)\n\n\n### Features\n\n* **trust:** the release bakes the Nimbus trust feed and a verified\nsnapshot of it\n([#1803](https://github.com/nimbus-agent/Nimbus/issues/1803))\n([47b4f6c](https://github.com/nimbus-agent/Nimbus/commit/47b4f6c93fa048c71d7f6e1d89f618b2a7cf92ca))\n\n\n### Bug Fixes\n\n* **deps:** @modelcontextprotocol/node 2.1.1 (GHSA-f897-62hf-6gxq)\n([#1804](https://github.com/nimbus-agent/Nimbus/issues/1804))\n([19cdfe7](https://github.com/nimbus-agent/Nimbus/commit/19cdfe7a81ad0fce55c0a4e7708f0a47147aa062))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-28T06:27:14+02:00",
-          "tree_id": "c852266dabee76714812276c891e8b6797147cef",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/8299b7848ed3d7b8c08570fa66fdeda03776520c"
-        },
-        "date": 1793162278319,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 285.9873773499996,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 287.0846654000008,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 190.97431794999503,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "c7fe2958bca6350d712c3c6e3c2bdf5c23521305",
+          "message": "feat(security): triage a finding in its scanner, behind your approval (connectors 0.25.0) (#2433)\n\nPhase 12 Wave 1, slice 5: `nimbus security triage` changes a finding's\nstatus in the scanner that reported it (Semgrep, SonarQube,\nGitGuardian), behind the owner's approval of the exact write.\n\n## What changed\n\n- **Connectors 0.25.0** brings four write tools. They become four Wave 3\n`mesh` write rows (148 rows in all; 44 at Wave 3; 130 offerable to the\nmodel door), each with a before-state reader and an inverse:\n  - `semgrep.finding.triage`\n  - `sonarqube.issue.transition`\n  - `sonarqube.hotspot.change_status`\n  - `gitguardian.incident.set_status`\n- **The four action types join `HITL_REQUIRED_BACKING`** (I2).\n- **The agent door never offers them.** A new\n`AGENT_DOOR_NEVER_OFFERED_REASONS` refuses them at listing, approval and\ndispatch (I58). The model door offers them after `nimbus connector\nwrites enable`, as for any write row.\n- **New IPC method `security.triage`.** It is served only to a `cli` or\n`ui` connection, and refused on an editor connection (I63), over LAN\n(the whole `security` namespace, I5), on a demo gateway (I41), and over\nTauri, HTTP and MCP.\n- The finding can be given by item id, `item:<id>`, or a brief group key\nthat resolves to exactly one triageable member.\n  - Verbs are suppress, review, resolve and reopen, mapped per scanner.\n- **A new owner-only executor.** It wraps `humanOnlyConsent` (a\nnon-human answer is a decline), has no delegation (I20) and no standing\nrules, and reads the before-state for every origin. It is bound only off\nthe demo gateway.\n- D39(e) and D40(b) now admit `buildSecurityTriageExecutor` and\n`newSecurityTriageExecutor` in `run-ask.ts` and `gateway-main.ts` only.\n- `observeAsks` lets the RPC report `refused` (nothing was prompted)\napart from `rejected` (the owner said no).\n- **The write-row scan follows a write config imported by name.** The\n0.25.0 pin needs this.\n- **Semgrep sync now pages its findings API as documented**\n(`page`/`page_size`, every status), so a fixed or ignored finding leaves\nthe brief. It keeps the numeric `finding_id`, and of two findings\nsharing a `syntactic_id` it keeps the most open one.\n- **SonarQube security hotspots are indexed** (`security_hotspot` items)\nby a pass that is separate from the issue sync.\n- **Two files lost lines to stay under their baselines:** `run-ask.ts`\n(842 → 830) and `gateway-main.ts` (604 → 565). Code was moved out\nunchanged to `engine/run-ask/turn-guards.ts` and\n`toolgen/toolgen-shutdown-drain.ts`.\n\n## Acceptance criterion 4\n\nA rejected triage records `hitl_status = 'rejected'`, and the write tool\nis never called. This is tested on the CLI's IPC path and on the model\ndoor (`x-security-triage-ac4.test.ts`). The before-state read is the\nonly vendor request made before the yes. The criterion is read as \"no\nwrite reaches the vendor\".\n\n## Stated bounds\n\nThese are in the CLI reference and the CHANGELOG:\n- SonarQube hotspots need a user token. SonarQube Server before 10.2 is\nnot read for hotspots.\n- `--resolution acknowledged` is refused on SonarQube Cloud.\n- A SonarQube Server too old to offer the issue `accept` transition\nrefuses it, and nothing is written.\n- A Semgrep finding open on two branches is one item; triaging one twin\nleaves the item open.\n- Semgrep's 20 000-finding window per sync counts every status.\n- The brief shows the new status after the scanner's next sync.\n- GitGuardian triage needs `incidents:write`. A failed note is reported\nas `partial`.\n\n## Rulings made during the work\n\n1. Acceptance criterion 4 is read as \"no write reaches the vendor\"; the\nbefore-state read still runs.\n2. The write-scan gap was fixed in the gateway, not by a connectors\n0.25.1.\n3. Semgrep keeps `syntactic_id` as `externalId`, with `finding_id` in\nmetadata.\n4. An owner's standing approval rule may approve these writes in an\nowner workflow; only the agent door is closed.\n5. The SonarQube `accept` bound names no server version, because there\nis no primary source for the cutoff.\n\n## Verification\n\n- `preflight:fast` passes, before and after merging `main` (which\nincludes #2432 and I65). So do `audit:status-drift`, `audit:file-size`\nand `audit:doc-refs`.\n- The security-invariants, security, triage RPC, CLI and structure-audit\nsuites pass after the merge: 3120 pass.\n- Full local `bun test packages/gateway packages/cli scripts`: 54 433\npass, 21 fail.\n- 18 of the failures are the 9 `install-remote-windows` and 9 toolgen\nintegration tests. Both suites fail the same way on `main` on this\nmachine.\n- The other 3 (one a load error) ran while files were mid-edit, and\ntheir files pass now.\n- No live call was made to Semgrep, SonarQube or GitGuardian; the tests\nuse fake connectors.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrD1wdKqsptbxskTwN5\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus security triage` for reviewing, suppressing, resolving,\nor reopening supported Semgrep, SonarQube, and GitGuardian findings,\nwith approval required.\n* Added SonarQube security hotspot indexing and displayed finding IDs to\nhelp identify items for triage.\n  * Added paginated Semgrep finding retrieval.\n* **Documentation**\n* Updated the CLI reference, security guidance, and changelog with\ntriage commands, supported actions, and access limitations.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-15T13:09:31Z",
+          "tree_id": "2ce82f1cc0ee493b3231b01538714d45028e7850",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/c7fe2958bca6350d712c3c6e3c2bdf5c23521305"
+        },
+        "date": 1797340593457,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 186.12180030000144,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 184.68772034999856,
             "unit": "ms"
           }
         ]
