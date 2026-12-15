@@ -390,7 +390,11 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       deps.configDir === undefined ? {} : { configDir: deps.configDir },
     ),
     // The repo-file capabilities (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only.
-    ...buildRepoFileSyncCapabilities(deps.db, serviceId),
+    ...buildRepoFileSyncCapabilities(
+      deps.db,
+      serviceId,
+      deps.configDir === undefined ? {} : { configDir: deps.configDir },
+    ),
     replaceItemSet: (type, keepExternalIds, opts) =>
       replaceItemSetRows(deps.db, serviceId, type, keepExternalIds, opts),
     setChatReadMarkers: (markers, opts) => {
