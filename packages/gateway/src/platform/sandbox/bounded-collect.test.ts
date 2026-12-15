@@ -47,6 +47,35 @@ describe("collect", () => {
     expect(c.signals).toEqual(["SIGTERM"]);
   });
 
+  test("after an overflow, later stdout is ignored and the timer does not signal again", async () => {
+    const c = new FakeChild();
+    const p = collect(asChild(c), { ...BOUNDS, timeoutMs: 10 });
+    c.stdout.write("a".repeat(40));
+    c.stdout.write("b");
+    await new Promise((r) => setTimeout(r, 30));
+    c.finish(null);
+    expect(await p).toEqual({ code: null, stdout: "", failure: "overflow" });
+    expect(c.signals).toEqual(["SIGKILL"]);
+  });
+
+  test("an error after a timeout keeps the timeout, and only the first settle counts", async () => {
+    const c = new FakeChild();
+    c.onKill = () => {
+      c.emit("error", new Error("kill failed"));
+      c.emit("close", 1);
+    };
+    const o = await collect(asChild(c), { ...BOUNDS, timeoutMs: 10 });
+    expect(o).toEqual({ code: null, stdout: "", failure: "timeout" });
+  });
+
+  test("a child without stdout or stderr pipes still settles", async () => {
+    const c = new FakeChild();
+    const bare = Object.assign(Object.create(c) as FakeChild, { stdout: null, stderr: null });
+    const p = collect(asChild(bare), BOUNDS);
+    c.emit("close", 0);
+    expect(await p).toEqual({ code: 0, stdout: "" });
+  });
+
   test("a spawn error is a spawn failure", async () => {
     const c = new FakeChild();
     const p = collect(asChild(c), BOUNDS);
