@@ -33,6 +33,15 @@ const SEMGREP_CAPTURES: BeforeCaptures = {
   pick: (reply) => semgrepTriageCaptures(reply),
 };
 
+/** The 0.25.0 tool's `reason` enum: a captured reason outside it has no inverse the tool accepts. */
+const SEMGREP_REASONS: ReadonlySet<string> = new Set([
+  "acceptable_risk",
+  "false_positive",
+  "no_time",
+  "no_triage_reason",
+  "duplicate",
+]);
+
 /** The triage state the inverse sets: the prior one, or `reopened` for a state no call can set. */
 const SEMGREP_INVERSE_STATE: Readonly<Record<string, string>> = Object.freeze({
   ignored: "ignored",
@@ -57,6 +66,7 @@ function semgrepDecl(): ReversibilityDecl {
           : undefined;
       if (state === undefined || findingId === undefined) return undefined;
       const reason = state === "ignored" ? captured(before, "triage_reason") : undefined;
+      if (reason !== undefined && !SEMGREP_REASONS.has(reason)) return undefined;
       // Nothing changed: the call set the state (and reason) the inverse would set back.
       if (state === input["state"] && reason === asText(input["reason"])) return undefined;
       const issueType = asText(input["issue_type"]);
@@ -139,6 +149,14 @@ const GITGUARDIAN_CAPTURES: BeforeCaptures = {
   pick: (reply) => gitguardianCaptures(reply),
 };
 
+/** The 0.25.0 tool's `ignore_reason` enum: a captured reason outside it has no inverse. */
+const GITGUARDIAN_IGNORE_REASONS: ReadonlySet<string> = new Set([
+  "test_credential",
+  "false_positive",
+  "low_risk",
+  "invalid",
+]);
+
 const isOpen = (s: unknown): boolean => s === "TRIGGERED" || s === "ASSIGNED";
 
 /** The inverse's status and its one extra field, or `undefined` when the capture cannot supply it. */
@@ -154,7 +172,9 @@ function gitguardianRestore(
   }
   if (status === "IGNORED") {
     const reason = captured(before, "ignore_reason");
-    return reason === undefined ? undefined : { status, ignore_reason: reason };
+    return reason === undefined || !GITGUARDIAN_IGNORE_REASONS.has(reason)
+      ? undefined
+      : { status, ignore_reason: reason };
   }
   return undefined;
 }

@@ -73,6 +73,23 @@ describe("Semgrep: the prior triage state, or reopened", () => {
     });
   });
 
+  test("prior ignored with a reason outside the tool's enum: no inverse the tool would reject", () => {
+    const c = capture(ID, { id: 42, triage_state: "ignored", triage_reason: "vendor_new_reason" });
+    expect(c["triage_reason"]).toBe("vendor_new_reason");
+    expect(invert(ID, call, c)).toBeUndefined();
+    // Every reason the 0.25.0 tool accepts still inverts.
+    for (const reason of [
+      "acceptable_risk",
+      "false_positive",
+      "no_time",
+      "no_triage_reason",
+      "duplicate",
+    ]) {
+      const ok = capture(ID, { id: 42, triage_state: "ignored", triage_reason: reason });
+      expect(invert(ID, call, ok), reason).toEqual({ findingId: 42, state: "ignored", reason });
+    }
+  });
+
   test("prior ignored with no reason (`none`): ignored, no reason", () => {
     const c = capture(ID, { id: 42, triage_state: "ignored", triage_reason: null });
     expect(c["triage_reason"]).toBe(CAPTURE_NONE);
@@ -238,6 +255,20 @@ describe("GitGuardian: the prior status with its field; reopen as TRIGGERED", ()
       status: "IGNORED",
       ignore_reason: "test_credential",
     });
+  });
+
+  test("prior IGNORED with a reason outside the tool's enum: no inverse the tool would reject", () => {
+    const c = capture(ID, { status: "IGNORED", ignore_reason: "vendor_new_reason" });
+    expect(c["ignore_reason"]).toBe("vendor_new_reason");
+    expect(invert(ID, resolve, c)).toBeUndefined();
+    for (const reason of ["test_credential", "false_positive", "low_risk", "invalid"]) {
+      const ok = capture(ID, { status: "IGNORED", ignore_reason: reason });
+      expect(invert(ID, resolve, ok), reason).toEqual({
+        id: 7,
+        status: "IGNORED",
+        ignore_reason: reason,
+      });
+    }
   });
 
   test.each(["TRIGGERED", "ASSIGNED"])("prior %s: TRIGGERED", (prior) => {

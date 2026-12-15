@@ -34,6 +34,7 @@ import {
   remoteContentScannedRows,
   type TribalKbConfig,
 } from "./model-write-refusals.ts";
+import { SECURITY_ROWS } from "./security.ts";
 
 /** ChatOps readable and binding nothing, so only the remote-content rule can refuse a Teams post. */
 const NO_CHATOPS: ChatopsPolicy = { channels: new Map(), ownership: new Map() };
@@ -459,6 +460,7 @@ const SCAN = scanWriteToolRegistrations(SOURCES);
 
 const BODY_KEYS = new Set(["body", "text", "description", "content"]);
 const MARKUP_KEYS = new Set(["storageHtml", "childrenJson", "propertiesJson"]);
+const TRIAGE = new Set(SECURITY_ROWS.flatMap((r) => [`${r.toolId}.note`, `${r.toolId}.comment`]));
 
 describe("B3r and B3w completeness tripwire", () => {
   // An outside agent reaches every row the model is offered, so one set covers both.
@@ -579,13 +581,11 @@ describe("B3r and B3w completeness tripwire", () => {
     // The reader sees real schemas (a broken reader would see none and pass vacuously).
     expect(withKeys).toBeGreaterThan(15);
     expect(schemaTextKeys("outlook_mail_send")).toContain("body");
-    // Not vacuous per key either: the reader finds every scanned plain-text key (the markup keys
-    // `storageHtml`, `childrenJson` and `propertiesJson` are outside its key list, and so are the
-    // 0.25.0 triage `note` and `comment`, checked against their imported schema in security.test.ts).
-    const outsideReader = (k: string): boolean =>
-      MARKUP_KEYS.has(k) || k === "note" || k === "comment";
+    // Not vacuous per key either: the reader finds every scanned plain-text key but the markup keys
+    // and, on the four triage rows only, `note` / `comment` (checked in security.test.ts).
+    const outside = (id: string, k: string) => MARKUP_KEYS.has(k) || TRIAGE.has(`${id}.${k}`);
     for (const id of remoteContentScannedRows()) {
-      const plain = remoteContentScannedKeys(id).filter((k) => !outsideReader(k));
+      const plain = remoteContentScannedKeys(id).filter((k) => !outside(id, k));
       expect(schemaTextKeys(id), id).toEqual(plain);
     }
   });
