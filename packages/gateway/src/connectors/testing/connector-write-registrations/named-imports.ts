@@ -77,8 +77,8 @@ function cachedFileOf(sources: readonly PackageSource[], src: PackageSource): Fi
 }
 
 /**
- * The offset of the `const` keyword of a `const name = ...` in `code`, read the
- * way the scan reads a declaration: with strings blanked and a type annotation skipped whole
+ * The offset of the `const` keyword of a `const name = ...` in `code`, read the way the scan reads
+ * a declaration: with strings blanked and a type annotation skipped whole
  * (generics and arrow types included). The first UNANNOTATED one wins, as before annotations were
  * read at all, so a file that declares `name` both ways inside different functions keeps the one it
  * always had; the first annotated one only when there is none. undefined when there is neither.
