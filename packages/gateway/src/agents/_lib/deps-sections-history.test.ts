@@ -13,6 +13,7 @@ import {
   service,
 } from "./__fixtures__/deps-seed.ts";
 import { type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
+import { depsRiskFactors } from "./deps-score.ts";
 import { ciSummary, historySection, isRevertTitle, prCiSection } from "./deps-sections-history.ts";
 import type { DepsBump } from "./deps-types.ts";
 
@@ -28,10 +29,21 @@ const lodash: DepsBump = {
   sourceRepoUrl: "https://github.com/lodash/lodash",
 };
 
-const history = (db: Database, b: DepsBump = lodash) => {
-  const r = readers(db);
-  return historySection(r, b, r.mergedBotPrs().rows);
-};
+const history = (db: Database, b: DepsBump = lodash, r: DepsReaders = readers(db)) =>
+  historySection(r, b, r.mergedBotPrs());
+
+/** The `incidents` factor a history yields, with incident records in the index. */
+const incidentsFactor = (h: ReturnType<typeof history>) =>
+  depsRiskFactors({
+    jump: null,
+    imports: { status: "no_import_data" },
+    fixes: { status: "not_matched", why: "ecosystem_unknown" },
+    history: h.section,
+    incidentsKnown: h.incidentsKnown,
+    anyIncidentRecord: true,
+    ci: null,
+    upstream: null,
+  }).find((f) => f.id === "incidents")?.value;
 
 const MERGED = NOW - 30 * DAY;
 
@@ -64,11 +76,20 @@ describe("§4 history: past bumps", () => {
     expect(h.section.total).toBe(12);
     expect(h.section.past.map((p) => p.number)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3]);
     expect(new Set(h.section.past.map((p) => p.repo))).toEqual(new Set(["acme/pay", "acme/web"]));
+    expect(h.section.totalIsLowerBound).toBe(false);
+  });
+
+  test("a truncated merged scan marks the total a lower bound", () => {
+    const db = freshDb();
+    pastBump(db, 1);
+    const r = readers(db);
+    const h = historySection(r, lodash, { ...r.mergedBotPrs(), truncated: true });
+    expect(h.section).toMatchObject({ total: 1, totalIsLowerBound: true });
   });
 
   test("no past bump: empty history, incidents not known", () => {
     const h = history(freshDb());
-    expect(h.section).toEqual({ past: [], total: 0 });
+    expect(h.section).toEqual({ past: [], total: 0, totalIsLowerBound: false });
     expect(h.incidentsKnown).toBe(false);
   });
 });
@@ -112,6 +133,32 @@ describe("§4 history: reverts (exact title rule)", () => {
       { number: 90, title: 'Revert "Bump lodash from 1.0 to 1.1" (#1)' },
     ]);
     expect(byNumber.get(2)?.reverts).toEqual([]);
+    expect(byNumber.get(2)?.revertsComplete).toBe(true);
+  });
+
+  test("a bump title longer than the display cap still matches its revert (compared uncapped)", () => {
+    const db = freshDb();
+    const long = `Bump lodash from 1.0 to 1.1 ${"x".repeat(250)}`;
+    pastBump(db, 1, { title: long });
+    pr(db, { id: "rv", number: 90, bot: null, bumps: null, title: `Revert "${long}" (#1)` });
+    const past = history(db).section.past[0];
+    expect(past?.title.length).toBe(200);
+    expect(past?.reverts.map((r) => [r.number, r.title.length])).toEqual([[90, 200]]);
+  });
+
+  test("a truncated revert-candidate read: reverts not known (+ Gap), the factor unknown", () => {
+    const db = freshDb();
+    pastBump(db, 1);
+    const r: DepsReaders = {
+      ...readers(db),
+      revertCandidates: () => ({ rows: [], truncated: true }),
+    };
+    const h = history(db, lodash, r);
+    expect(h.section.past[0]?.revertsComplete).toBe(false);
+    expect(h.gaps.map((g) => [g.code, g.subject])).toContainEqual([
+      "reverts_truncated",
+      "acme/pay",
+    ]);
   });
 });
 
@@ -164,19 +211,40 @@ describe("§4 history: incidents within 7 days after the merge", () => {
     ]);
   });
 
-  test("reads 501 records per service, keeps 500 and says it truncated", () => {
+  test("a truncated read whose kept records start after the window: incidents unknown, never 0", () => {
     const db = freshDb();
     service(db, "pay", ["github:acme/pay"]);
     pastBump(db, 1, { mergedAt: NOW - DAY });
-    // 501 newer records: the oldest of them (still newer than the window) falls off, the window's one never read.
+    // 501 newer records: the window's own incident is never read.
     for (let i = 0; i < 501; i++) incident(db, "pay", NOW + 30 * DAY + i);
     incident(db, "pay", NOW - DAY + 1);
     const h = history(db);
-    expect(h.gaps.map((g) => [g.code, g.subject])).toContainEqual([
-      "history_incidents_truncated",
-      "pay",
-    ]);
+    const codes = h.gaps.map((g) => [g.code, g.subject]);
+    expect(codes).toContainEqual(["history_incidents_truncated", "pay"]);
+    expect(codes).toContainEqual(["history_incidents_partial", "acme/pay#1"]);
     expect(h.section.past[0]?.incidents.length).toBe(0);
+    expect(h.section.past[0]?.incidentsComplete).toBe(false);
+    expect(h.incidentsKnown).toBe(false);
+    expect(incidentsFactor(h)).toBeNull();
+  });
+
+  test("a truncated read that still covers the window: the bump's incidents count (0 or 1)", () => {
+    const base = NOW - 10 * DAY;
+    for (const [inWindow, value] of [
+      [false, 0],
+      [true, 1],
+    ] as const) {
+      const db = freshDb();
+      service(db, "pay", ["github:acme/pay"]);
+      // Kept records run from base + 1 ms; the merge is after that, so its window was read in full.
+      for (let i = 0; i <= 500; i++) incident(db, "pay", base + i);
+      if (inWindow) incident(db, "pay", NOW - DAY + 5);
+      pastBump(db, 1, { mergedAt: NOW - DAY });
+      const h = history(db);
+      expect(h.section.past[0]?.incidentsComplete).toBe(true);
+      expect(h.incidentsKnown).toBe(true);
+      expect(incidentsFactor(h)).toBe(value);
+    }
   });
 });
 
@@ -187,17 +255,27 @@ describe("§5 CI", () => {
       conclusion,
       modifiedAt,
     });
+    const all = (...rows: ReturnType<typeof run>[]) => ({ rows, truncated: false });
     // newest first, as the reader returns them
     expect(
-      ciSummary([run("a", "success", 3), run("a", "failure", 1), run("b", "success", 2)]),
-    ).toEqual({
-      state: "success",
-      runs: 2,
+      ciSummary(all(run("a", "success", 3), run("a", "failure", 1), run("b", "success", 2))),
+    ).toEqual({ state: "success", runs: 2, complete: true });
+    expect(ciSummary(all(run("a", "failure", 3), run("b", "running", 2))).state).toBe("failure");
+    expect(ciSummary(all(run("a", "success", 3), run("b", "running", 2))).state).toBe("running");
+    expect(ciSummary(all(run("a", "success", 3), run("b", "cancelled", 2))).state).toBe("unknown");
+    expect(ciSummary(all())).toEqual({ state: "unknown", runs: 0, complete: true });
+  });
+
+  test("ciSummary over a truncated read keeps only a failure; success and running become unknown", () => {
+    const run = (workflow: string, conclusion: string) => ({ workflow, conclusion, modifiedAt: 1 });
+    const cut = (...rows: ReturnType<typeof run>[]) => ({ rows, truncated: true });
+    expect(ciSummary(cut(run("a", "success")))).toEqual({
+      state: "unknown",
+      runs: 1,
+      complete: false,
     });
-    expect(ciSummary([run("a", "failure", 3), run("b", "running", 2)]).state).toBe("failure");
-    expect(ciSummary([run("a", "success", 3), run("b", "running", 2)]).state).toBe("running");
-    expect(ciSummary([run("a", "success", 3), run("b", "cancelled", 2)]).state).toBe("unknown");
-    expect(ciSummary([])).toEqual({ state: "unknown", runs: 0 });
+    expect(ciSummary(cut(run("a", "success"), run("b", "running"))).state).toBe("unknown");
+    expect(ciSummary(cut(run("a", "success"), run("b", "failure"))).state).toBe("failure");
   });
 
   test("this PR: runs on its repo and head_sha only; no head_sha → null", () => {
@@ -214,7 +292,7 @@ describe("§5 CI", () => {
     ciRun(db, { id: "4", headSha: "zzz", conclusion: "failure" });
     const r = readers(db);
     const base = { repo: "Acme/Pay", headSha: "abc" };
-    expect(prCiSection(r, base)).toEqual({ state: "failure", runs: 2 });
+    expect(prCiSection(r, base)).toEqual({ state: "failure", runs: 2, complete: true });
     expect(prCiSection(r, { ...base, headSha: null })).toBeNull();
   });
 
@@ -230,7 +308,10 @@ describe("§5 CI", () => {
       repo: "acme/web",
     });
     const h = history(db);
-    expect(h.section.past.map((p) => p.ci)).toEqual([{ state: "success", runs: 1 }, null]);
+    expect(h.section.past.map((p) => p.ci)).toEqual([
+      { state: "success", runs: 1, complete: true },
+      null,
+    ]);
     expect(h.gaps.filter((g) => g.code === "ci_past_unknown").map((g) => g.count)).toEqual([1]);
   });
 });

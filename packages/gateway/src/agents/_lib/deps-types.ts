@@ -26,6 +26,10 @@ export const DEPS_HISTORY_CAP = 10;
 export const DEPS_INCIDENT_WINDOW_MS = 7 * 86_400_000;
 /** Incident records kept per owning service; one more is read to tell "exactly 500" from "more" (U7 §4). */
 export const DEPS_INCIDENTS_PER_SERVICE = 500;
+/** Slice 6 caps a stored PR title here; revert matching compares at this length, never at the display cap. */
+export const DEPS_MATCH_TITLE_MAX = 1000;
+/** filesystem v2 indexes at most this many code files per root (`connectors/filesystem-v2-imports.ts`). */
+export const DEPS_IMPORT_FILES_PER_ROOT_INDEXED = 200;
 
 /** One dependency bump as slice 6 parsed it, re-read and length-capped. */
 export interface DepsBump {
@@ -45,7 +49,10 @@ export interface DepsPrRow {
   /** `owner/name`. */
   readonly repo: string;
   readonly number: number;
+  /** Capped at {@link DEPS_TEXT_CAPS}.title, for display. */
   readonly title: string;
+  /** Capped at {@link DEPS_MATCH_TITLE_MAX}: used only to match revert titles exactly (never displayed). */
+  readonly matchTitle: string;
   readonly url: string | null;
   readonly modifiedAt: number;
   readonly bot: string | null;
@@ -67,10 +74,14 @@ export type DepsImportsSection =
       /** `linked`: roots tracking the PR's repo; `all_roots`: no root is linked, so every root was searched. */
       readonly scope: "linked" | "all_roots";
       readonly files: readonly DepsImportFile[];
-      /** Every importing file found (the list stops at {@link DEPS_IMPORT_FILES_CAP}). */
+      /** Every importing file found (the list stops at {@link DEPS_IMPORT_FILES_CAP}); a lower bound when `partial`. */
       readonly total: number;
+      /** The import read hit its row cap: `total` is "at least N" and a 0 is never scored. */
+      readonly partial: boolean;
       /** npm only, linked roots only, when no import was found: manifests (`package.json`) that declare it. */
       readonly declaredIn: readonly string[];
+      /** The manifest read hit its row cap: `declaredIn` lists only some of them. */
+      readonly declaredInPartial: boolean;
       /** Whether the linked roots have any `code_import` item at all (false makes the `imports` factor unknown). */
       readonly linkedRootsHaveImportData: boolean;
     };
@@ -105,13 +116,22 @@ export type DepsFixesSection =
       readonly notComparable: number;
     };
 
-/** §3 What is known about the target version. `findings` empty = "No finding is indexed at <to>" (not "clean"). */
+/**
+ * §3 What is known about the target version. The sentence "No finding is indexed at <to>. That does not mean it is
+ * clean." may be written ONLY when `findings` is empty AND `complete` is true; otherwise the renderer lists
+ * `notComparable` (and that `to` could not be read, when `toComparable` is false).
+ */
 export type DepsTargetSection =
   | { readonly status: "not_matched"; readonly why: "ecosystem_unknown" }
   | {
       readonly status: "matched";
       readonly findings: readonly DepsFindingRef[];
+      /** Findings of the package whose versions could not be compared with `to`. */
       readonly notComparable: number;
+      /** Whether `to` itself is a readable version for the ecosystem. */
+      readonly toComparable: boolean;
+      /** True only when the read was complete, `to` was comparable and every finding's version was comparable. */
+      readonly complete: boolean;
     };
 
 /** CI state of a set of runs: the latest run per workflow, failure > running > all success; else unknown. */
@@ -121,6 +141,8 @@ export interface DepsCiSummary {
   readonly state: DepsCiState;
   /** Latest run per workflow considered. 0 = no run indexed (state unknown). */
   readonly runs: number;
+  /** False when the run read hit its row cap (then only `failure` is kept; anything else reads `unknown`). */
+  readonly complete: boolean;
 }
 
 /** One past merged bump of the same package. */
@@ -133,12 +155,19 @@ export interface DepsPastBump {
   readonly mergedAt: number | null;
   /** Indexed PRs on the same repo titled exactly `Revert "<title>"` (optionally ` (#N)`). */
   readonly reverts: readonly { readonly number: number; readonly title: string }[];
+  /** False when the revert-candidate read hit its row cap: no revert found is then not "none". */
+  readonly revertsComplete: boolean;
   /** Incidents of an owning service opened within 7 days after the merge; empty when not checked. */
   readonly incidents: readonly {
     readonly service: string;
     readonly title: string;
     readonly openedAtMs: number;
   }[];
+  /**
+   * False when an owning service's incident read was truncated (a 501st record) and this bump's window starts at
+   * or before the oldest record kept: incidents in its window may not have been read.
+   */
+  readonly incidentsComplete: boolean;
   /** Service ids whose `ServiceView.repos` contain this repo. */
   readonly owningServices: readonly string[];
   /** CI on the past bump's branch, or null when not matched ("past CI not known"). Shown, never scored. */
@@ -151,6 +180,8 @@ export interface DepsHistorySection {
   readonly past: readonly DepsPastBump[];
   /** Every past merged bump of the package found (the list stops at the cap). */
   readonly total: number;
+  /** The merged bot-PR scan hit its cap: `total` is a lower bound and older bumps were not read. */
+  readonly totalIsLowerBound: boolean;
 }
 
 /** §5 CI of THIS PR: on its head commit, or null when the head commit is not known (a Gap). */
@@ -197,6 +228,8 @@ export interface DepsPrAssessment {
   readonly bot: string | null;
   /** `maintenance`: a lock-file maintenance PR, listed with no per-bump sections. */
   readonly kind: "bumps" | "maintenance";
+  /** False when the time budget ran out before this PR was read: then `ci` is null because it was not read. */
+  readonly reached: boolean;
   readonly ci: DepsCiSection;
   readonly bumps: readonly DepsBumpAssessment[];
   /** Bumps on the PR (readable ones). */
@@ -224,6 +257,8 @@ export const DEPS_GAP_REASONS = {
     "no local checkout is linked to this repository; imports were searched in all your indexed code and are not scored",
   findings_ecosystem_unknown: "ecosystem unknown; security findings not matched",
   findings_from_unknown: "the bump names no current version; what it fixes is not known",
+  target_not_comparable:
+    "the target version is not one readable version (a range, a commit or an unknown format); findings at it were not matched",
   findings_not_comparable:
     "some findings' versions could not be compared, so they were not counted",
   history_no_merged_at: "a past bump has no merge time; incidents after it are not known",
@@ -232,6 +267,16 @@ export const DEPS_GAP_REASONS = {
     "more merged dependency-bot PRs are indexed than one brief reads; the oldest were not read",
   ci_no_head_sha: "this PR's head commit is not known; its CI is not known",
   ci_past_unknown: "past CI not known (no branch match in the indexed CI runs)",
+  ci_truncated:
+    "more CI runs are indexed for this commit or branch than one brief reads; only a failure is reported",
+  imports_truncated:
+    "the import index is larger than one brief reads; the files listed are at least those importing it, and none found is not scored",
+  declared_truncated:
+    "more manifests declare this package than one brief reads; only some are listed",
+  reverts_truncated:
+    "more revert-titled PRs are indexed on this repository than one brief reads; reverts are not known",
+  history_incidents_partial:
+    "a past bump's 7-day window is older than the incident records read for its service; incidents after it are not known",
   upstream: "upstream issues not read",
 } as const;
 

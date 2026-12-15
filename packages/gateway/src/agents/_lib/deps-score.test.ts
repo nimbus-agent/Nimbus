@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
   DEPS_FIX_RELIEF,
+  DEPS_IMPORTS_ZERO_EVIDENCE,
   DEPS_KNOWN_WEIGHT_FLOOR,
   DEPS_RISK_ALERT,
   DEPS_RISK_FACTORS,
@@ -24,7 +25,9 @@ const past = (over: Partial<DepsPastBump> = {}): DepsPastBump => ({
   to: "4.1.0",
   mergedAt: 1,
   reverts: [],
+  revertsComplete: true,
   incidents: [],
+  incidentsComplete: true,
   owningServices: ["pay"],
   ci: null,
   ...over,
@@ -44,22 +47,31 @@ const blank: DepsScoreInput = {
   jump: null,
   imports: { status: "no_import_data" },
   fixes: { status: "not_matched", why: "ecosystem_unknown" },
-  history: { past: [], total: 0 },
+  history: { past: [], total: 0, totalIsLowerBound: false },
   incidentsKnown: false,
   anyIncidentRecord: false,
   ci: null,
   upstream: null,
 };
 
-const linked = (total: number, linkedRootsHaveImportData = true) =>
+const linked = (total: number, partial = false) =>
   ({
     status: "searched",
     scope: "linked",
     files: [],
     total,
+    partial,
     declaredIn: [],
-    linkedRootsHaveImportData,
+    declaredInPartial: false,
+    linkedRootsHaveImportData: true,
   }) as const;
+
+const hist = (p: DepsPastBump[]) => ({ past: p, total: p.length, totalIsLowerBound: false });
+const ci = (state: "failure" | "running" | "success" | "unknown", runs = 2) => ({
+  state,
+  runs,
+  complete: true,
+});
 
 const factorValue = (i: DepsScoreInput, id: DepsRiskFactorId): number | null =>
   depsRiskFactors(i).find((f) => f.id === id)?.value ?? null;
@@ -100,14 +112,20 @@ describe("deps-score: the table", () => {
     expect(factorValue(blank, "jump")).toBeNull();
   });
 
-  test("imports: 0 → 0, else min(1, 0.3 + files/20); unknown without data, a linked root or import items", () => {
-    expect(importsValue(0)).toBe(0);
+  test("imports: min(1, 0.3 + files/20) from a positive count; a zero, no data or no linked root → unknown", () => {
     expect(importsValue(1)).toBeCloseTo(0.35);
     expect(importsValue(14)).toBe(1);
     expect(importsValue(40)).toBe(1);
     expect(factorValue({ ...blank, imports: linked(2) }, "imports")).toBeCloseTo(0.4);
-    expect(factorValue({ ...blank, imports: linked(0) }, "imports")).toBe(0);
-    expect(factorValue({ ...blank, imports: linked(0, false) }, "imports")).toBeNull();
+    // A partial read's positive count is a lower bound and still scored.
+    expect(factorValue({ ...blank, imports: linked(2, true) }, "imports")).toBeCloseTo(0.4);
+    // Controller ruling I4: zero importing files is ALWAYS unknown (200 files per folder are read, no cap signal).
+    const zero = depsRiskFactors({ ...blank, imports: linked(0) }).find((x) => x.id === "imports");
+    expect(zero).toEqual({ id: "imports", value: null, evidence: DEPS_IMPORTS_ZERO_EVIDENCE });
+    expect(DEPS_IMPORTS_ZERO_EVIDENCE).toBe(
+      "no indexed file imports it; at most 200 files per folder are read",
+    );
+    expect(factorValue({ ...blank, imports: linked(0, true) }, "imports")).toBeNull();
     expect(
       factorValue({ ...blank, imports: { ...linked(5), scope: "all_roots" } }, "imports"),
     ).toBeNull();
@@ -115,7 +133,6 @@ describe("deps-score: the table", () => {
   });
 
   test("incidents: followed → 1; clear → 0 only with complete evidence and a record in the index", () => {
-    const hist = (p: DepsPastBump[]) => ({ past: p, total: p.length });
     const followed = past({ incidents: [{ service: "pay", title: "x", openedAtMs: 2 }] });
     expect(factorValue({ ...blank, history: hist([followed]) }, "incidents")).toBe(1);
     const clear = {
@@ -130,19 +147,26 @@ describe("deps-score: the table", () => {
     expect(factorValue({ ...clear, history: hist([]) }, "incidents")).toBeNull();
   });
 
-  test("reverts: any → 1; past bumps and none → 0; no past bump → unknown", () => {
-    const hist = (p: DepsPastBump[]) => ({ past: p, total: p.length });
+  test("reverts: any → 1; past bumps and none → 0; no past bump or a truncated revert read → unknown", () => {
     const reverted = past({ reverts: [{ number: 9, title: 'Revert "x"' }] });
     expect(factorValue({ ...blank, history: hist([past(), reverted]) }, "reverts")).toBe(1);
     expect(factorValue({ ...blank, history: hist([past()]) }, "reverts")).toBe(0);
+    const partial = past({ revertsComplete: false });
+    expect(factorValue({ ...blank, history: hist([past(), partial]) }, "reverts")).toBeNull();
+    expect(
+      factorValue(
+        { ...blank, history: hist([partial, { ...reverted, revertsComplete: false }]) },
+        "reverts",
+      ),
+    ).toBe(1);
     expect(factorValue(blank, "reverts")).toBeNull();
   });
 
   test("ci: failure 1, running 0.5, success 0; unknown state or no head commit → unknown", () => {
-    expect(factorValue({ ...blank, ci: { state: "failure", runs: 2 } }, "ci")).toBe(1);
-    expect(factorValue({ ...blank, ci: { state: "running", runs: 2 } }, "ci")).toBe(0.5);
-    expect(factorValue({ ...blank, ci: { state: "success", runs: 2 } }, "ci")).toBe(0);
-    expect(factorValue({ ...blank, ci: { state: "unknown", runs: 0 } }, "ci")).toBeNull();
+    expect(factorValue({ ...blank, ci: ci("failure") }, "ci")).toBe(1);
+    expect(factorValue({ ...blank, ci: ci("running") }, "ci")).toBe(0.5);
+    expect(factorValue({ ...blank, ci: ci("success") }, "ci")).toBe(0);
+    expect(factorValue({ ...blank, ci: ci("unknown", 0) }, "ci")).toBeNull();
     expect(factorValue(blank, "ci")).toBeNull();
   });
 
@@ -178,6 +202,11 @@ describe("deps-score: combining", () => {
     const at = scoreFactors([f("jump", 1), f("reverts", 0), f("upstream", 0)], false);
     expect(at.knownWeight).toBe(0.5);
     expect(at.score).toBe(0.5);
+    // 0.15 + 0.15 + 0.15 sums to 0.44999999999999996: the known weight is reported rounded (and is below the floor).
+    const inexact = scoreFactors([f("imports", 1), f("reverts", 0), f("ci", 0)], false);
+    expect(0.15 + 0.15 + 0.15).not.toBe(0.45);
+    expect(inexact.knownWeight).toBe(0.45);
+    expect(inexact.score).toBeNull();
   });
 
   test("weighted mean over KNOWN factors only (unknowns are not zeros)", () => {
@@ -232,8 +261,8 @@ describe("deps-score: combining", () => {
     const input: DepsScoreInput = {
       ...blank,
       jump: "patch",
-      ci: { state: "success", runs: 1 },
-      history: { past: [past()], total: 1 },
+      ci: ci("success", 1),
+      history: hist([past()]),
       fixes: {
         status: "matched",
         fixed: [

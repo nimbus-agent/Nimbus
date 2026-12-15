@@ -15,7 +15,12 @@ import {
   pr,
   service,
 } from "./__fixtures__/deps-seed.ts";
-import { assembleDepsUpdate, type DepsAssembleOptions } from "./deps-assemble.ts";
+import {
+  assembleDepsUpdate,
+  assembleDepsUpdateWith,
+  type DepsAssembleOptions,
+} from "./deps-assemble.ts";
+import { type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
 import type { DepsPrAssessment, DepsUpdateResult } from "./deps-types.ts";
 import type { DepsUpstreamOutcome, DepsUpstreamRequest } from "./deps-upstream.ts";
 
@@ -93,7 +98,7 @@ describe("assembleDepsUpdate", () => {
       repos: ["acme/pay"],
     });
     const p = r.prs[0];
-    expect(p?.ci).toEqual({ state: "failure", runs: 1 });
+    expect(p?.ci).toEqual({ state: "failure", runs: 1, complete: true });
     const a = p?.bumps[0];
     expect(a?.jump).toBe("patch");
     expect(
@@ -253,17 +258,83 @@ describe("assembleDepsUpdate", () => {
     // Three readings of the clock see the budget; every later one is past it.
     const nowMs = () => (calls++ < 3 ? NOW : NOW + 20_000);
     const r = await ok(run(db, { nowMs }));
+    // Reads: PR 1 (ok), bump x (ok), bump y (ok), PR 2 (expired).
     const assessed = r.prs.flatMap((p) => p.bumps.map((b) => b.bump.package));
-    expect(assessed.length).toBeLessThan(3);
-    const budget = r.gaps.filter((g) => g.code === "budget");
-    expect(budget.reduce((n, g) => n + (g.count ?? 0), 0)).toBe(3 - assessed.length);
-    expect(r.prs.map((p) => p.number)).toEqual([1, 2]);
+    expect(assessed).toEqual(["x", "y"]);
+    expect(r.gaps.filter((g) => g.code === "budget").map((g) => [g.subject, g.count])).toEqual([
+      ["acme/pay#2", 1],
+    ]);
+    expect(r.prs.map((p) => [p.number, p.reached, p.bumpsNotAssessed, p.ci])).toEqual([
+      [1, true, 0, null],
+      [2, false, 1, null],
+    ]);
   });
 
-  test("an unknown --service is an error before any work", async () => {
+  test("a budget that expires between two bumps of one PR counts the rest of that PR", async () => {
+    const db = freshDb();
+    pr(db, { id: "a", number: 1, bumps: [bump({ package: "x" }), bump({ package: "y" })] });
+    let calls = 0;
+    const nowMs = () => (calls++ < 2 ? NOW : NOW + 20_000);
+    const r = await ok(run(db, { nowMs }));
+    expect(r.prs[0]?.bumps.map((b) => b.bump.package)).toEqual(["x"]);
+    expect(r.prs[0]?.bumpsNotAssessed).toBe(1);
+    expect(r.gaps.find((g) => g.code === "budget")).toMatchObject({
+      subject: "acme/pay#1",
+      count: 1,
+    });
+  });
+
+  test("an unknown --service is an error before any work (no read but the service views)", async () => {
     const db = freshDb();
     pr(db, { id: "a" });
-    const r = await run(db, { service: "nope" });
+    const calls: string[] = [];
+    const real = sqlDepsReaders(db, { projectRepos: {} });
+    const spied = Object.fromEntries(
+      Object.entries(real).map(([k, fn]) => [
+        k,
+        (...args: unknown[]) => {
+          calls.push(k);
+          return (fn as (...a: unknown[]) => unknown)(...args);
+        },
+      ]),
+    ) as unknown as DepsReaders;
+    let upstreamCalled = false;
+    const r = await assembleDepsUpdateWith(spied, {
+      projectRepos: {},
+      nowMs: () => NOW,
+      deadlineMs: NOW + 15_000,
+      service: "nope",
+      upstream: () => {
+        upstreamCalled = true;
+        return Promise.resolve([]);
+      },
+    });
     expect(r.ok).toBe(false);
+    expect(calls).toEqual(["serviceViews"]);
+    expect(upstreamCalled).toBe(false);
+  });
+
+  test("the incident-record probe is an index read made before the upstream step", async () => {
+    const db = freshDb();
+    seedFull(db);
+    const order: string[] = [];
+    const real = sqlDepsReaders(db, { projectRepos: {} });
+    const readers: DepsReaders = {
+      ...real,
+      hasAnyIncidentRecord: () => {
+        order.push("probe");
+        return real.hasAnyIncidentRecord();
+      },
+    };
+    await assembleDepsUpdateWith(readers, {
+      projectRepos: {},
+      nowMs: () => NOW,
+      deadlineMs: NOW + 15_000,
+      upstream: (reqs) => {
+        order.push("upstream");
+        return Promise.resolve(reqs.map(() => fetched(0)));
+      },
+    });
+    expect(order).toEqual(["probe", "upstream"]);
   });
 });

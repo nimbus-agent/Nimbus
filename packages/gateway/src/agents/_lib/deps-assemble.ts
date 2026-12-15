@@ -9,7 +9,7 @@
  */
 import type { Database } from "bun:sqlite";
 
-import { type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
+import { type DepsPrScan, type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
 import { memoDepsReaders } from "./deps-readers-memo.ts";
 import { prScore, scoreBump } from "./deps-score.ts";
 import {
@@ -71,16 +71,16 @@ interface Run {
   readonly opts: DepsAssembleOptions;
   readonly gaps: DepsGap[];
   readonly incidents: IncidentCache;
-  merged?: readonly DepsPrRow[];
+  merged?: DepsPrScan;
 }
 
 const expired = (o: DepsAssembleOptions): boolean => o.nowMs() >= o.deadlineMs;
 
-function mergedOf(run: Run): readonly DepsPrRow[] {
+function mergedOf(run: Run): DepsPrScan {
   if (run.merged === undefined) {
     const scan = run.readers.mergedBotPrs();
     if (scan.truncated) run.gaps.push(depsGap("history_scan_cap"));
-    run.merged = scan.rows;
+    run.merged = scan;
   }
   return run.merged;
 }
@@ -121,7 +121,7 @@ function draftPr(run: Run, p: DepsPrRow): PrDraft {
   };
   if (expired(run.opts)) {
     if (wanted.length > 0) run.gaps.push(depsGap("budget", prSubject(p), wanted.length));
-    return { ...base, ci: null, drafts: [], bumpsNotAssessed: wanted.length };
+    return { ...base, reached: false, ci: null, drafts: [], bumpsNotAssessed: wanted.length };
   }
   if (p.unreadableBumps > 0) {
     run.gaps.push(depsGap("bumps_unreadable", prSubject(p), p.unreadableBumps));
@@ -138,7 +138,7 @@ function draftPr(run: Run, p: DepsPrRow): PrDraft {
     else drafts.push(draftBump(run, p, b));
   }
   if (late > 0) run.gaps.push(depsGap("budget", prSubject(p), late));
-  return { ...base, ci, drafts, bumpsNotAssessed: wanted.length - drafts.length };
+  return { ...base, reached: true, ci, drafts, bumpsNotAssessed: wanted.length - drafts.length };
 }
 
 const unavailable: DepsUpstreamOutcome = {
@@ -196,8 +196,9 @@ export async function assembleDepsUpdateWith(
   const run: Run = { readers, opts, gaps: [...sel.gaps], incidents: new Map() };
   const prDrafts = sel.prs.map((p) => draftPr(run, p));
   const flat = prDrafts.flatMap((p) => p.drafts);
-  const outcomes = await upstreamFor(opts, flat);
+  // The last index read, before the upstream step (U12: index reads first).
   const anyIncident = flat.length === 0 ? false : readers.hasAnyIncidentRecord();
+  const outcomes = await upstreamFor(opts, flat);
   let i = 0;
   const prs: DepsPrAssessment[] = prDrafts.map(({ drafts, ...p }) => {
     const bumps = drafts.map(({ incidentsKnown, ...d }) => {

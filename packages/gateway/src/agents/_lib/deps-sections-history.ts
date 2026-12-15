@@ -5,16 +5,23 @@
  * Stated bounds: a revert is recognised by its exact title only (`Revert "<bump title>"`, optionally ` (#N)`), among
  * indexed PRs only; an incident is service-level (an `incident_record` of a service whose repos contain the bump's
  * repo, opened within 7 days after the merge), not file-level; past-bump CI is matched by branch only and is shown,
- * never scored.
+ * never scored. Every capped read that overflowed marks its data partial, and partial data never yields a "none".
  */
 import { normalizePackage } from "../../security/findings/normalize.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
-import type { DepsCiRun, DepsIncidentRow, DepsReaders } from "./deps-queries.ts";
+import type {
+  DepsCapped,
+  DepsCiRun,
+  DepsIncidentRow,
+  DepsPrScan,
+  DepsReaders,
+} from "./deps-queries.ts";
 import { depsGap, prSubject } from "./deps-sections.ts";
 import {
   DEPS_HISTORY_CAP,
   DEPS_INCIDENT_WINDOW_MS,
   DEPS_INCIDENTS_PER_SERVICE,
+  DEPS_TEXT_CAPS,
   type DepsBump,
   type DepsCiSection,
   type DepsCiSummary,
@@ -34,18 +41,23 @@ export function isRevertTitle(candidate: string, bumpTitle: string): boolean {
   return rest === "" || REVERT_SUFFIX.test(rest);
 }
 
-/** The latest run per workflow (runs arrive newest first): any failure → failure; else any running → running; else
- * every one succeeded → success; else (cancelled, unknown, or no run) unknown. */
-export function ciSummary(runs: readonly DepsCiRun[]): DepsCiSummary {
+/**
+ * The latest run per workflow (runs arrive newest first): any failure → failure; else any running → running; else
+ * every one succeeded → success; else (cancelled, unknown, or no run) unknown. A truncated read keeps only a
+ * failure: a workflow past the cap could have failed, so "running" and "success" are not known then.
+ */
+export function ciSummary(read: DepsCapped<DepsCiRun>): DepsCiSummary {
   const latest = new Map<string, string>();
-  for (const r of runs) if (!latest.has(r.workflow)) latest.set(r.workflow, r.conclusion);
+  for (const r of read.rows) if (!latest.has(r.workflow)) latest.set(r.workflow, r.conclusion);
   const states = [...latest.values()];
-  if (states.length === 0) return { state: "unknown", runs: 0 };
+  const complete = !read.truncated;
+  if (states.length === 0) return { state: "unknown", runs: 0, complete };
   let state: DepsCiSummary["state"] = "unknown";
   if (states.includes("failure")) state = "failure";
+  else if (!complete) state = "unknown";
   else if (states.includes("running")) state = "running";
   else if (states.every((s) => s === "success")) state = "success";
-  return { state, runs: states.length };
+  return { state, runs: states.length, complete };
 }
 
 /** This PR's CI on its head commit; null when the head commit is not known. */
@@ -57,28 +69,36 @@ export function prCiSection(
   return ciSummary(readers.ciRunsByHeadSha(p.repo, p.headSha));
 }
 
-function samePackage(a: DepsBump, b: DepsBump): boolean {
-  const ka = normalizePackage(a.ecosystem, a.package);
-  return ka !== null && ka === normalizePackage(b.ecosystem, b.package);
-}
-
-/** Incident records per service, read once per brief: newest first, the first 500 kept. */
-export type IncidentCache = Map<string, readonly DepsIncidentRow[]>;
+/** Incident records per service, read once per brief: newest first, the first 500 kept, and whether more exist. */
+export type IncidentCache = Map<string, DepsCapped<DepsIncidentRow>>;
 
 function incidentsOf(
   readers: DepsReaders,
   svc: string,
   cache: IncidentCache,
   gaps: DepsGap[],
-): readonly DepsIncidentRow[] {
+): DepsCapped<DepsIncidentRow> {
   const hit = cache.get(svc);
   if (hit !== undefined) return hit;
   const rows = readers.incidentRecords(svc);
-  if (rows.length > DEPS_INCIDENTS_PER_SERVICE)
-    gaps.push(depsGap("history_incidents_truncated", svc));
-  const kept = rows.slice(0, DEPS_INCIDENTS_PER_SERVICE);
+  const truncated = rows.length > DEPS_INCIDENTS_PER_SERVICE;
+  if (truncated) gaps.push(depsGap("history_incidents_truncated", svc));
+  const kept = { rows: rows.slice(0, DEPS_INCIDENTS_PER_SERVICE), truncated };
   cache.set(svc, kept);
   return kept;
+}
+
+/**
+ * Whether a truncated read still covers a window starting at `start`: every record at or after the oldest kept
+ * open time was read, except ties at that very time (cut by id), so the window must start strictly after it.
+ */
+function coversFrom(read: DepsCapped<DepsIncidentRow>, start: number): boolean {
+  if (!read.truncated) return true;
+  let oldest: number | null = null;
+  for (const r of read.rows) {
+    if (r.openedAtMs !== null && (oldest === null || r.openedAtMs < oldest)) oldest = r.openedAtMs;
+  }
+  return oldest !== null && start > oldest;
 }
 
 function owningServices(views: readonly ServiceView[], repo: string): string[] {
@@ -96,27 +116,42 @@ interface PastContext {
   readonly gaps: DepsGap[];
 }
 
-function pastBumpOf(p: DepsPrRow, b: DepsBump, ctx: PastContext): DepsPastBump {
-  const reverts = ctx.readers
-    .revertCandidates(p.repo)
-    .filter((c) => isRevertTitle(c.title, p.title))
-    .map((c) => ({ number: c.number, title: c.title }));
-  const services = owningServices(ctx.views, p.repo);
-  const incidents: { service: string; title: string; openedAtMs: number }[] = [];
+type PastIncidents = Pick<DepsPastBump, "incidents" | "incidentsComplete">;
+
+function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastContext): PastIncidents {
   if (p.mergedAt === null) {
     ctx.gaps.push(depsGap("history_no_merged_at", prSubject(p)));
-  } else {
-    const end = p.mergedAt + DEPS_INCIDENT_WINDOW_MS;
-    for (const svc of services) {
-      for (const r of incidentsOf(ctx.readers, svc, ctx.incidents, ctx.gaps)) {
-        const at = r.openedAtMs;
-        if (at !== null && at >= p.mergedAt && at <= end) {
-          incidents.push({ service: svc, title: r.title, openedAtMs: at });
-        }
+    return { incidents: [], incidentsComplete: false };
+  }
+  const end = p.mergedAt + DEPS_INCIDENT_WINDOW_MS;
+  const incidents: { service: string; title: string; openedAtMs: number }[] = [];
+  let complete = true;
+  for (const svc of services) {
+    const read = incidentsOf(ctx.readers, svc, ctx.incidents, ctx.gaps);
+    if (!coversFrom(read, p.mergedAt)) complete = false;
+    for (const r of read.rows) {
+      const at = r.openedAtMs;
+      if (at !== null && at >= p.mergedAt && at <= end) {
+        incidents.push({ service: svc, title: r.title, openedAtMs: at });
       }
     }
   }
-  const runs = p.branch === null ? [] : ctx.readers.ciRunsByBranch(p.repo, p.branch);
+  if (!complete) ctx.gaps.push(depsGap("history_incidents_partial", prSubject(p)));
+  return { incidents, incidentsComplete: complete };
+}
+
+function pastBumpOf(p: DepsPrRow, b: DepsBump, ctx: PastContext): DepsPastBump {
+  const candidates = ctx.readers.revertCandidates(p.repo);
+  if (candidates.truncated) ctx.gaps.push(depsGap("reverts_truncated", p.repo));
+  const reverts = candidates.rows
+    .filter((c) => isRevertTitle(c.title, p.matchTitle))
+    .map((c) => ({ number: c.number, title: c.title.slice(0, DEPS_TEXT_CAPS.title) }));
+  const services = owningServices(ctx.views, p.repo);
+  const runs =
+    p.branch === null
+      ? { rows: [], truncated: false }
+      : ctx.readers.ciRunsByBranch(p.repo, p.branch);
+  if (runs.truncated) ctx.gaps.push(depsGap("ci_truncated", prSubject(p)));
   return {
     repo: p.repo,
     number: p.number,
@@ -125,38 +160,64 @@ function pastBumpOf(p: DepsPrRow, b: DepsBump, ctx: PastContext): DepsPastBump {
     to: b.to,
     mergedAt: p.mergedAt,
     reverts,
-    incidents,
+    revertsComplete: !candidates.truncated,
+    ...pastIncidents(p, services, ctx),
     owningServices: services,
-    ci: runs.length === 0 ? null : ciSummary(runs),
+    ci: runs.rows.length === 0 ? null : ciSummary(runs),
   };
+}
+
+type PastMatch = { readonly pr: DepsPrRow; readonly bump: DepsBump };
+/** Per merged scan: package key → matching past bumps, newest first, built once (a brief re-asks per bump). */
+const mergedIndexes = new WeakMap<readonly DepsPrRow[], Map<string, PastMatch[]>>();
+
+function pastMatches(merged: readonly DepsPrRow[], key: string): readonly PastMatch[] {
+  let index = mergedIndexes.get(merged);
+  if (index === undefined) {
+    index = new Map();
+    for (const p of merged) {
+      if (p.repo === "" || p.number === 0) continue;
+      const seen = new Set<string>();
+      for (const b of p.bumps ?? []) {
+        const k = normalizePackage(b.ecosystem, b.package);
+        if (k === null || seen.has(k)) continue;
+        seen.add(k);
+        index.set(k, [...(index.get(k) ?? []), { pr: p, bump: b }]);
+      }
+    }
+    mergedIndexes.set(merged, index);
+  }
+  return index.get(key) ?? [];
 }
 
 /**
  * §4 for one bump, over the merged bot PRs the brief read once (newest merge first). `incidentsKnown` is true only
- * when there is a past bump and every one shown has a merge time and at least one owning service.
+ * when there is a past bump and every one shown has a merge time, at least one owning service, and incident reads
+ * that cover its window.
  */
 export function historySection(
   readers: DepsReaders,
   bump: DepsBump,
-  merged: readonly DepsPrRow[],
+  merged: DepsPrScan,
   incidents: IncidentCache = new Map(),
 ): {
   readonly section: DepsHistorySection;
   readonly incidentsKnown: boolean;
   readonly gaps: DepsGap[];
 } {
-  const matches: { pr: DepsPrRow; bump: DepsBump }[] = [];
-  for (const p of merged) {
-    if (p.repo === "" || p.number === 0) continue;
-    const hit = p.bumps?.find((b) => samePackage(b, bump));
-    if (hit !== undefined) matches.push({ pr: p, bump: hit });
-  }
+  const key = normalizePackage(bump.ecosystem, bump.package);
+  const matches = key === null ? [] : pastMatches(merged.rows, key);
   const gaps: DepsGap[] = [];
   const ctx: PastContext = { readers, views: readers.serviceViews(), incidents, gaps };
   const past = matches.slice(0, DEPS_HISTORY_CAP).map((m) => pastBumpOf(m.pr, m.bump, ctx));
   const unmatchedCi = past.filter((p) => p.ci === null).length;
   if (unmatchedCi > 0) gaps.push(depsGap("ci_past_unknown", bump.package, unmatchedCi));
   const incidentsKnown =
-    past.length > 0 && past.every((p) => p.mergedAt !== null && p.owningServices.length > 0);
-  return { section: { past, total: matches.length }, incidentsKnown, gaps };
+    past.length > 0 &&
+    past.every((p) => p.mergedAt !== null && p.owningServices.length > 0 && p.incidentsComplete);
+  return {
+    section: { past, total: matches.length, totalIsLowerBound: merged.truncated },
+    incidentsKnown,
+    gaps,
+  };
 }

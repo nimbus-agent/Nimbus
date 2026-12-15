@@ -14,7 +14,7 @@ import {
   pr,
   service,
 } from "./__fixtures__/deps-seed.ts";
-import { type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
+import { DEPS_DECLARED_SCAN_CAP, type DepsReaders, sqlDepsReaders } from "./deps-queries.ts";
 import {
   bumpMatchesPkg,
   fixesSection,
@@ -194,6 +194,42 @@ describe("§1 imports (U7)", () => {
     expect(te.section.status === "searched" && te.section.total).toBe(1);
   });
 
+  test("an overflowing import read is partial: a Gap with the count found, files listed as at least", () => {
+    const db = freshDb();
+    linkRoot(db, "/src/pay", "github:acme/pay");
+    const r: DepsReaders = {
+      ...readers(db),
+      codeImports: () => ({
+        rows: [{ repoRoot: "/src/pay", file: "a.ts", modules: ["lodash"] }],
+        truncated: true,
+      }),
+    };
+    const { section, gaps } = importsSection(r, b(), "acme/pay");
+    expect(section.status === "searched" && [section.total, section.partial]).toEqual([1, true]);
+    expect(gaps.map((g) => [g.code, g.count])).toEqual([["imports_truncated", 1]]);
+  });
+
+  test("the real import read detects overflow (cap + 1 rows)", () => {
+    const db = freshDb();
+    codeImport(db, "/a", "x.ts", ["lodash"]);
+    codeImport(db, "/a", "y.ts", ["lodash"]);
+    const all = readers(db).codeImports(null);
+    expect(all).toMatchObject({ truncated: false });
+    expect(all.rows.length).toBe(2);
+  });
+
+  test("an overflowing manifest read is marked partial, with a Gap", () => {
+    const db = freshDb();
+    linkRoot(db, "/src/pay", "github:acme/pay");
+    for (let i = 0; i <= DEPS_DECLARED_SCAN_CAP; i++) {
+      dependencyItem(db, "/src/pay", `p${String(i).padStart(3, "0")}/package.json`, "lodash");
+    }
+    const { section, gaps } = importsSection(readers(db), b(), "acme/pay");
+    expect(section.status === "searched" && section.declaredInPartial).toBe(true);
+    expect(section.status === "searched" && section.declaredIn.length).toBe(DEPS_DECLARED_SCAN_CAP);
+    expect(gaps.map((g) => g.code)).toContain("declared_truncated");
+  });
+
   test("gomod and every other ecosystem: no import data, a Gap", () => {
     const db = freshDb();
     for (const ecosystem of ["gomod", "cargo", "maven", null]) {
@@ -264,7 +300,13 @@ describe("§2 fixes and §3 target (U7)", () => {
       "github:other/repo",
     ]);
     const none = targetSection(groups(db), b({ to: "4.17.22" }));
-    expect(none).toEqual({ status: "matched", findings: [], notComparable: 0 });
+    expect(none).toEqual({
+      status: "matched",
+      findings: [],
+      notComparable: 0,
+      toComparable: true,
+      complete: true,
+    });
   });
 
   test("pip findings match through the normalized package key", () => {

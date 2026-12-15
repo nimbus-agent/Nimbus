@@ -16,6 +16,7 @@ import { type FindingGroup, listFindingGroups } from "../../security/findings/fi
 import { buildServiceViews, type ServiceView } from "../../servicecatalog/service-view.ts";
 import {
   DEPS_INCIDENTS_PER_SERVICE,
+  DEPS_MATCH_TITLE_MAX,
   DEPS_TEXT_CAPS,
   type DepsBump,
   type DepsPrRow,
@@ -23,9 +24,11 @@ import {
 
 /** Bot PR rows read per brief (open, then merged); past it the brief says the oldest were not read. */
 export const DEPS_PR_SCAN_CAP = 2000;
-const CODE_IMPORT_SCAN_CAP = 10_000;
-const REVERT_SCAN_CAP = 500;
-const CI_SCAN_CAP = 200;
+/** Each capped read below reads one row more than its cap, so an overflow is detected, never silent. */
+export const DEPS_CODE_IMPORT_SCAN_CAP = 10_000;
+export const DEPS_DECLARED_SCAN_CAP = 50;
+export const DEPS_REVERT_SCAN_CAP = 500;
+export const DEPS_CI_SCAN_CAP = 200;
 const CHUNK = 400;
 
 export interface DepsCodeImport {
@@ -47,10 +50,18 @@ export interface DepsIncidentRow {
   readonly openedAtMs: number | null;
 }
 
-export interface DepsPrScan {
-  readonly rows: readonly DepsPrRow[];
-  /** More rows matched than {@link DEPS_PR_SCAN_CAP}. */
+/** A capped read: at most the cap's rows, and whether more matched (the data is then partial). */
+export interface DepsCapped<T> {
+  readonly rows: readonly T[];
   readonly truncated: boolean;
+}
+
+export type DepsPrScan = DepsCapped<DepsPrRow>;
+
+export interface DepsRevertCandidate {
+  readonly number: number;
+  /** Capped at {@link DEPS_MATCH_TITLE_MAX} + 32 (room for `Revert "…" (#N)`). */
+  readonly title: string;
 }
 
 /** Every read the sections make. Injected, so a test can fake one. */
@@ -63,18 +74,19 @@ export interface DepsReaders {
   /** Local roots linked to `owner/name` through the ownership graph. */
   readonly rootsForRepo: (repo: string) => readonly string[];
   /** `code_import` items under the given roots, or under every root when `roots` is null. */
-  readonly codeImports: (roots: readonly string[] | null) => readonly DepsCodeImport[];
+  readonly codeImports: (roots: readonly string[] | null) => DepsCapped<DepsCodeImport>;
   /** Manifest paths (`package.json`) under the roots that declare the npm package. */
-  readonly declaredIn: (roots: readonly string[], packageName: string) => readonly string[];
+  readonly declaredIn: (roots: readonly string[], packageName: string) => DepsCapped<string>;
   readonly fileOwner: (repoRoot: string, relPath: string) => string | null;
   readonly findingGroups: () => readonly FindingGroup[];
   /** Indexed PRs on the repo whose title starts `Revert "` (exact matching is the caller's). */
-  readonly revertCandidates: (repo: string) => readonly { number: number; title: string }[];
+  readonly revertCandidates: (repo: string) => DepsCapped<DepsRevertCandidate>;
   /** Newest first, at most {@link DEPS_INCIDENTS_PER_SERVICE} + 1 (one more tells "more than 500"). */
   readonly incidentRecords: (service: string) => readonly DepsIncidentRow[];
   readonly hasAnyIncidentRecord: () => boolean;
-  readonly ciRunsByHeadSha: (repo: string, headSha: string) => readonly DepsCiRun[];
-  readonly ciRunsByBranch: (repo: string, branch: string) => readonly DepsCiRun[];
+  /** Newest first. */
+  readonly ciRunsByHeadSha: (repo: string, headSha: string) => DepsCapped<DepsCiRun>;
+  readonly ciRunsByBranch: (repo: string, branch: string) => DepsCapped<DepsCiRun>;
 }
 
 const cap = (s: string, n: number): string => (s.length > n ? s.slice(0, n) : s);
@@ -145,6 +157,7 @@ function toPrRow(r: PrDbRow): DepsPrRow {
     // lane-census: scope=pr service=github
     number: posInt(meta["number"]) ?? 0,
     title: cap(r.title, DEPS_TEXT_CAPS.title),
+    matchTitle: cap(r.title, DEPS_MATCH_TITLE_MAX),
     url: r.url,
     modifiedAt: r.modified_at,
     // lane-census: scope=pr service=github
@@ -162,10 +175,14 @@ function toPrRow(r: PrDbRow): DepsPrRow {
   };
 }
 
+/** Keep at most `max` rows of a read that asked for `max + 1`. */
+function capped<T>(rows: readonly T[], max: number): DepsCapped<T> {
+  return { rows: rows.slice(0, max), truncated: rows.length > max };
+}
+
 function scan(db: Database, sql: string): DepsPrScan {
-  const rows = db.query(sql).all(DEPS_PR_SCAN_CAP + 1) as PrDbRow[];
-  const truncated = rows.length > DEPS_PR_SCAN_CAP;
-  return { rows: rows.slice(0, DEPS_PR_SCAN_CAP).map(toPrRow), truncated };
+  const read = capped(db.query(sql).all(DEPS_PR_SCAN_CAP + 1) as PrDbRow[], DEPS_PR_SCAN_CAP);
+  return { rows: read.rows.map(toPrRow), truncated: read.truncated };
 }
 
 // lane-census: scope=pr service=github
@@ -181,10 +198,20 @@ const MERGED_BOT_PRS_SQL = `SELECT id, title, url, modified_at, metadata FROM it
   ORDER BY json_extract(metadata, '$.merged_at') IS NULL, json_extract(metadata, '$.merged_at') DESC, id ASC
   LIMIT ?`;
 
-function chunked<T>(items: readonly string[], run: (chunk: readonly string[]) => T[]): T[] {
+/**
+ * Run a query per chunk of `items`, stopping once `max + 1` rows are in hand: each chunk asks only for what is
+ * still needed, so the total read is bounded and an overflow is still detected.
+ */
+function chunkedCapped<T>(
+  items: readonly string[],
+  max: number,
+  run: (chunk: readonly string[], limit: number) => T[],
+): DepsCapped<T> {
   const out: T[] = [];
-  for (let i = 0; i < items.length; i += CHUNK) out.push(...run(items.slice(i, i + CHUNK)));
-  return out;
+  for (let i = 0; i < items.length && out.length <= max; i += CHUNK) {
+    out.push(...run(items.slice(i, i + CHUNK), max + 1 - out.length));
+  }
+  return capped(out, max);
 }
 
 function toImport(row: { readonly metadata: string }): DepsCodeImport | null {
@@ -204,39 +231,53 @@ function toImport(row: { readonly metadata: string }): DepsCodeImport | null {
   };
 }
 
-function codeImports(db: Database, roots: readonly string[] | null): DepsCodeImport[] {
-  const base = `SELECT metadata FROM item WHERE service = 'filesystem' AND type = 'code_import' AND json_valid(metadata)`;
-  const read = (sql: string, params: readonly (string | number)[]): DepsCodeImport[] =>
-    (db.query(sql).all(...params) as { metadata: string }[]).flatMap((r) => toImport(r) ?? []);
-  if (roots === null) return read(`${base} ORDER BY id LIMIT ?`, [CODE_IMPORT_SCAN_CAP]);
-  return chunked(roots, (c) =>
-    read(
-      `${base} AND json_extract(metadata, '$.repoRoot') IN (${c.map(() => "?").join(",")}) ORDER BY id LIMIT ?`,
-      [...c, CODE_IMPORT_SCAN_CAP],
-    ),
-  );
+const CODE_IMPORT_SQL = `SELECT metadata FROM item WHERE service = 'filesystem' AND type = 'code_import' AND json_valid(metadata)`;
+
+function codeImports(db: Database, roots: readonly string[] | null): DepsCapped<DepsCodeImport> {
+  // An unreadable row still counts toward the limit, so the overflow test is on rows read, not rows kept.
+  const read = (sql: string, params: readonly (string | number)[]): (DepsCodeImport | null)[] =>
+    (db.query(sql).all(...params) as { metadata: string }[]).map(toImport);
+  const max = DEPS_CODE_IMPORT_SCAN_CAP;
+  const raw =
+    roots === null
+      ? capped(read(`${CODE_IMPORT_SQL} ORDER BY id LIMIT ?`, [max + 1]), max)
+      : chunkedCapped(roots, max, (c, limit) =>
+          read(
+            `${CODE_IMPORT_SQL} AND json_extract(metadata, '$.repoRoot') IN (${c.map(() => "?").join(",")}) ORDER BY id LIMIT ?`,
+            [...c, limit],
+          ),
+        );
+  return { rows: raw.rows.flatMap((r) => r ?? []), truncated: raw.truncated };
 }
 
-function declaredIn(db: Database, roots: readonly string[], packageName: string): string[] {
-  const paths = chunked(roots, (c) =>
-    (
+// lane-census: scope=dependency service=filesystem
+function declaredIn(
+  db: Database,
+  roots: readonly string[],
+  packageName: string,
+): DepsCapped<string> {
+  const read = chunkedCapped(
+    roots,
+    DEPS_DECLARED_SCAN_CAP,
+    (c, limit) =>
       db
         .query(
           `SELECT json_extract(metadata, '$.manifestPath') AS manifest FROM item
-            WHERE service = 'filesystem' AND type = 'dependency' AND json_valid(metadata)
-              AND json_extract(metadata, '$.packageName') = ?
-              AND json_extract(metadata, '$.repoRoot') IN (${c.map(() => "?").join(",")})
-            ORDER BY id LIMIT 50`,
+          WHERE service = 'filesystem' AND type = 'dependency' AND json_valid(metadata)
+            AND json_extract(metadata, '$.packageName') = ?
+            AND json_extract(metadata, '$.repoRoot') IN (${c.map(() => "?").join(",")})
+          ORDER BY id LIMIT ?`,
         )
-        .all(packageName, ...c) as { manifest: unknown }[]
-    ).flatMap((r) =>
-      typeof r.manifest === "string" ? [cap(r.manifest, DEPS_TEXT_CAPS.path)] : [],
-    ),
+        .all(packageName, ...c, limit) as { manifest: unknown }[],
   );
-  return [...new Set(paths)].sort();
+  const paths = read.rows.flatMap((r) =>
+    typeof r.manifest === "string" ? [cap(r.manifest, DEPS_TEXT_CAPS.path)] : [],
+  );
+  return { rows: [...new Set(paths)].sort(), truncated: read.truncated };
 }
 
-function revertCandidates(db: Database, repo: string): { number: number; title: string }[] {
+// lane-census: scope=pr service=github
+function revertCandidates(db: Database, repo: string): DepsCapped<DepsRevertCandidate> {
   const rows = db
     .query(
       `SELECT title, json_extract(metadata, '$.number') AS number FROM item
@@ -244,8 +285,15 @@ function revertCandidates(db: Database, repo: string): { number: number; title: 
           AND LOWER(json_extract(metadata, '$.repo')) = LOWER(?) AND title LIKE 'Revert "%'
         ORDER BY id LIMIT ?`,
     )
-    .all(repo, REVERT_SCAN_CAP) as { title: string; number: unknown }[];
-  return rows.map((r) => ({ number: posInt(r.number) ?? 0, title: r.title }));
+    .all(repo, DEPS_REVERT_SCAN_CAP + 1) as { title: string; number: unknown }[];
+  const read = capped(rows, DEPS_REVERT_SCAN_CAP);
+  return {
+    rows: read.rows.map((r) => ({
+      number: posInt(r.number) ?? 0,
+      title: cap(r.title, DEPS_MATCH_TITLE_MAX + 32),
+    })),
+    truncated: read.truncated,
+  };
 }
 
 // lane-census: scope=ci_run service=github_actions
@@ -262,17 +310,21 @@ const CI_BY_BRANCH_SQL = `SELECT modified_at, json_extract(metadata, '$.workflow
     AND LOWER(json_extract(metadata, '$.repo')) = LOWER(?) AND json_extract(metadata, '$.branch') = ?
   ORDER BY modified_at DESC, id ASC LIMIT ?`;
 
-function ciRuns(db: Database, sql: string, repo: string, value: string): DepsCiRun[] {
-  const rows = db.query(sql).all(repo, value, CI_SCAN_CAP) as {
+function ciRuns(db: Database, sql: string, repo: string, value: string): DepsCapped<DepsCiRun> {
+  const rows = db.query(sql).all(repo, value, DEPS_CI_SCAN_CAP + 1) as {
     modified_at: number;
     workflow: unknown;
     conclusion: unknown;
   }[];
-  return rows.map((r) => ({
-    workflow: typeof r.workflow === "string" ? r.workflow : "",
-    conclusion: typeof r.conclusion === "string" ? r.conclusion : "unknown",
-    modifiedAt: r.modified_at,
-  }));
+  const read = capped(rows, DEPS_CI_SCAN_CAP);
+  return {
+    rows: read.rows.map((r) => ({
+      workflow: typeof r.workflow === "string" ? r.workflow : "",
+      conclusion: typeof r.conclusion === "string" ? r.conclusion : "unknown",
+      modifiedAt: r.modified_at,
+    })),
+    truncated: read.truncated,
+  };
 }
 
 function fileOwner(db: Database, repoRoot: string, relPath: string): string | null {

@@ -7,7 +7,7 @@
 import type { FindingGroup } from "../../security/findings/finding-query.ts";
 import { normalizePackage } from "../../security/findings/normalize.ts";
 import type { ServiceView } from "../../servicecatalog/service-view.ts";
-import type { DepsReaders } from "./deps-queries.ts";
+import type { DepsCodeImport, DepsReaders } from "./deps-queries.ts";
 import {
   DEPS_GAP_REASONS,
   DEPS_IMPORT_FILES_CAP,
@@ -121,16 +121,48 @@ export function selectDepsScope(
 
 // ---- §1 Your code that uses it --------------------------------------------------------------------------------------
 
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
 const pipName = (s: string): string => s.toLowerCase().replaceAll(/[-_.]+/g, "-");
+
+/** The comparison key of a module or package name in an ecosystem that has import data; null otherwise. */
+function importKey(ecosystem: string, name: string): string | null {
+  if (ecosystem === "npm") return name;
+  if (ecosystem === "pip") return pipName(name);
+  return null;
+}
 
 /**
  * Whether an import names the package. npm: the exact root package name. pip: both sides lower-cased with `[-_.]+`
  * collapsed to `-` (stated bound: an import name is not a distribution name, so `PIL` never matches `pillow`).
  */
 export function importModuleMatches(ecosystem: string, module: string, pkg: string): boolean {
-  if (ecosystem === "npm") return module === pkg;
-  if (ecosystem === "pip") return pipName(module) === pipName(pkg);
-  return false;
+  const k = importKey(ecosystem, pkg);
+  return k !== null && importKey(ecosystem, module) === k;
+}
+
+type ImportIndex = ReadonlyMap<string, readonly DepsCodeImport[]>;
+/** Per read result and ecosystem: module key → importing files, built once (a brief re-asks per bump). */
+const importIndexes = new WeakMap<readonly DepsCodeImport[], Map<string, ImportIndex>>();
+
+function importIndex(rows: readonly DepsCodeImport[], eco: string): ImportIndex {
+  let byEco = importIndexes.get(rows);
+  if (byEco === undefined) {
+    byEco = new Map();
+    importIndexes.set(rows, byEco);
+  }
+  const hit = byEco.get(eco);
+  if (hit !== undefined) return hit;
+  const index = new Map<string, DepsCodeImport[]>();
+  for (const row of rows) {
+    for (const k of new Set(row.modules.flatMap((m) => importKey(eco, m) ?? []))) {
+      const list = index.get(k) ?? [];
+      list.push(row);
+      index.set(k, list);
+    }
+  }
+  byEco.set(eco, index);
+  return index;
 }
 
 const IMPORT_ECOSYSTEMS: ReadonlySet<string> = new Set(["npm", "pip"]);
@@ -141,7 +173,8 @@ export function importsSection(
   prRepo: string,
 ): { readonly section: DepsImportsSection; readonly gaps: readonly DepsGap[] } {
   const eco = bump.ecosystem?.toLowerCase() ?? null;
-  if (eco === null || !IMPORT_ECOSYSTEMS.has(eco)) {
+  const key = eco === null ? null : importKey(eco, bump.package);
+  if (eco === null || key === null || !IMPORT_ECOSYSTEMS.has(eco)) {
     return {
       section: { status: "no_import_data" },
       gaps: [depsGap("imports_no_data", bump.package)],
@@ -150,35 +183,46 @@ export function importsSection(
   const roots = readers.rootsForRepo(prRepo);
   const linked = roots.length > 0;
   const imports = readers.codeImports(linked ? roots : null);
-  const hits = imports
-    .filter((i) => i.modules.some((m) => importModuleMatches(eco, m, bump.package)))
-    .sort((a, b) => cmp(a.repoRoot, b.repoRoot) || cmp(a.file, b.file));
+  const hits = [...(importIndex(imports.rows, eco).get(key) ?? [])].sort(
+    (a, b) => cmp(a.repoRoot, b.repoRoot) || cmp(a.file, b.file),
+  );
   const files = hits.slice(0, DEPS_IMPORT_FILES_CAP).map((h) => ({
     repoRoot: h.repoRoot,
     path: h.file,
     owner: readers.fileOwner(h.repoRoot, h.file),
   }));
-  const declaredIn =
-    eco === "npm" && linked && hits.length === 0 ? readers.declaredIn(roots, bump.package) : [];
+  const declared =
+    eco === "npm" && linked && hits.length === 0
+      ? readers.declaredIn(roots, bump.package)
+      : { rows: [], truncated: false };
+  const gaps: DepsGap[] = [];
+  if (!linked) gaps.push(depsGap("imports_no_linked_root", prRepo));
+  if (imports.truncated) gaps.push(depsGap("imports_truncated", bump.package, hits.length));
+  if (declared.truncated) gaps.push(depsGap("declared_truncated", bump.package));
   return {
     section: {
       status: "searched",
       scope: linked ? "linked" : "all_roots",
       files,
       total: hits.length,
-      declaredIn,
-      linkedRootsHaveImportData: linked && imports.length > 0,
+      partial: imports.truncated,
+      declaredIn: declared.rows,
+      declaredInPartial: declared.truncated,
+      linkedRootsHaveImportData: linked && imports.rows.length > 0,
     },
-    gaps: linked ? [] : [depsGap("imports_no_linked_root", prRepo)],
+    gaps,
   };
 }
 
-const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-
 // ---- §2 What this bump fixes, §3 what is known at the target --------------------------------------------------------
 
-function refOf(g: FindingGroup, key: string): DepsFindingRef {
-  const member = g.members.find((m) => m.packageKey === key);
+type Member = FindingGroup["members"][number];
+
+function refOf(
+  g: FindingGroup,
+  member: Member | undefined,
+  fixedVersion: string | null,
+): DepsFindingRef {
   const ids = [...new Set(g.members.flatMap((m) => m.advisoryIds))]
     .sort(cmp)
     .slice(0, ADVISORY_IDS_PER_FINDING)
@@ -187,17 +231,76 @@ function refOf(g: FindingGroup, key: string): DepsFindingRef {
     advisoryIds: ids,
     severity: g.severity,
     packageVersion: member?.packageVersion ?? null,
-    fixedVersion: g.members.find((m) => m.fixedVersion !== null)?.fixedVersion ?? null,
+    fixedVersion,
     repoUrn: g.effectiveRepoUrn,
   };
 }
 
-const groupsOf = (groups: readonly FindingGroup[], key: string): FindingGroup[] =>
-  groups.filter((g) => g.members.some((m) => m.packageKey === key));
+type Keyed = { readonly group: FindingGroup; readonly members: readonly Member[] };
+const groupIndexes = new WeakMap<readonly FindingGroup[], Map<string, Keyed[]>>();
+
+/** Groups with a member of the package key, and those members; indexed once per finding read. */
+function groupsOf(groups: readonly FindingGroup[], key: string): readonly Keyed[] {
+  let index = groupIndexes.get(groups);
+  if (index === undefined) {
+    index = new Map();
+    for (const g of groups) {
+      const byKey = new Map<string, Member[]>();
+      for (const m of g.members) {
+        if (m.packageKey === null) continue;
+        byKey.set(m.packageKey, [...(byKey.get(m.packageKey) ?? []), m]);
+      }
+      for (const [k, members] of byKey)
+        index.set(k, [...(index.get(k) ?? []), { group: g, members }]);
+    }
+    groupIndexes.set(groups, index);
+  }
+  return index.get(key) ?? [];
+}
+
+/**
+ * Members of one group at `version` (each member judged on its OWN version: scanners can disagree), and whether any
+ * member's version could not be compared.
+ */
+function membersAt(
+  eco: string,
+  members: readonly Member[],
+  version: string,
+): { readonly at: readonly Member[]; readonly unreadable: boolean } {
+  const at: Member[] = [];
+  let unreadable = false;
+  for (const m of members) {
+    const c = m.packageVersion === null ? null : compareVersions(eco, m.packageVersion, version);
+    if (c === null) unreadable = true;
+    else if (c === 0) at.push(m);
+  }
+  return { at, unreadable };
+}
+
+type FixVerdict = {
+  readonly kind: "fixed" | "not_fixed" | "not_comparable";
+  readonly fix: string | null;
+};
+
+/** A group at `from` is fixed when any of its members at `from` lists a fix the bump reaches (U5). */
+function fixVerdict(eco: string, at: readonly Member[], from: string, to: string): FixVerdict {
+  let unreadable: string | null = null;
+  let listed: string | null = null;
+  for (const m of at) {
+    if (m.fixedVersion === null) continue;
+    listed ??= m.fixedVersion;
+    const v = isFixedByBump(eco, m.fixedVersion, from, to);
+    if (v === true) return { kind: "fixed", fix: m.fixedVersion };
+    if (v === null) unreadable ??= m.fixedVersion;
+  }
+  if (unreadable !== null) return { kind: "not_comparable", fix: unreadable };
+  return { kind: "not_fixed", fix: listed };
+}
 
 /**
  * Open findings on the PR's repo at `from`, split by whether the bump reaches a listed fix (U5's comma-list rule).
- * A null ecosystem or `from` is `not_matched`; an unreadable version is counted, never classified.
+ * A null ecosystem or `from` is `not_matched`; an unreadable version is counted, never classified. A group none of
+ * whose members is at `from` but one of which is unreadable is counted as not comparable (it might be at `from`).
  */
 export function fixesSection(
   groups: readonly FindingGroup[],
@@ -212,47 +315,47 @@ export function fixesSection(
   const fixed: DepsFindingRef[] = [];
   const notFixed: DepsFindingRef[] = [];
   let notComparable = 0;
-  for (const g of groupsOf(groups, key)) {
-    if (g.effectiveRepoUrn !== repoUrn) continue;
-    const ref = refOf(g, key);
-    const at =
-      ref.packageVersion === null
-        ? null
-        : compareVersions(bump.ecosystem, ref.packageVersion, bump.from);
-    if (at === null) {
-      notComparable += 1;
+  for (const { group, members } of groupsOf(groups, key)) {
+    if (group.effectiveRepoUrn !== repoUrn) continue;
+    const { at, unreadable } = membersAt(bump.ecosystem, members, bump.from);
+    if (at.length === 0) {
+      if (unreadable) notComparable += 1;
       continue;
     }
-    if (at !== 0) continue;
-    if (ref.fixedVersion === null) {
-      notFixed.push(ref);
-      continue;
-    }
-    const isFixed = isFixedByBump(bump.ecosystem, ref.fixedVersion, bump.from, bump.to);
-    if (isFixed === null) notComparable += 1;
-    else (isFixed ? fixed : notFixed).push(ref);
+    const v = fixVerdict(bump.ecosystem, at, bump.from, bump.to);
+    if (v.kind === "not_comparable") notComparable += 1;
+    else (v.kind === "fixed" ? fixed : notFixed).push(refOf(group, at[0], v.fix));
   }
   return { status: "matched", fixed, notFixed, notComparable };
 }
 
-/** Findings in ANY repo at `to`. None found means "no finding is indexed at <to>", never "clean". */
+/**
+ * Findings in ANY repo at `to`. `complete` is true only when `to` is readable and every finding's version could be
+ * compared; only then may an empty list be written as "No finding is indexed at <to>" (never "clean").
+ */
 export function targetSection(groups: readonly FindingGroup[], bump: DepsBump): DepsTargetSection {
   const key = bump.ecosystem === null ? null : normalizePackage(bump.ecosystem, bump.package);
   if (bump.ecosystem === null || key === null) {
     return { status: "not_matched", why: "ecosystem_unknown" };
   }
+  const toComparable = compareVersions(bump.ecosystem, bump.to, bump.to) !== null;
   const findings: DepsFindingRef[] = [];
   let notComparable = 0;
-  for (const g of groupsOf(groups, key)) {
-    const ref = refOf(g, key);
-    const at =
-      ref.packageVersion === null
-        ? null
-        : compareVersions(bump.ecosystem, ref.packageVersion, bump.to);
-    if (at === null) notComparable += 1;
-    else if (at === 0) findings.push(ref);
+  for (const { group, members } of groupsOf(groups, key)) {
+    const { at, unreadable } = membersAt(bump.ecosystem, members, bump.to);
+    const first = at[0];
+    if (first !== undefined) {
+      findings.push(refOf(group, first, first.fixedVersion));
+    } else if (unreadable) notComparable += 1;
   }
-  return { status: "matched", findings, notComparable };
+  // The finding read itself (`listFindingGroups`) is uncapped, so only comparability can leave it incomplete.
+  return {
+    status: "matched",
+    findings,
+    notComparable,
+    toComparable,
+    complete: toComparable && notComparable === 0,
+  };
 }
 
 /** The Gaps sections 2 and 3 leave, for one bump. */
@@ -270,5 +373,8 @@ export function findingGaps(
     (fixes.status === "matched" ? fixes.notComparable : 0) +
     (target.status === "matched" ? target.notComparable : 0);
   if (n > 0) out.push(depsGap("findings_not_comparable", subject, n));
+  if (target.status === "matched" && !target.toComparable) {
+    out.push(depsGap("target_not_comparable", subject));
+  }
   return out;
 }

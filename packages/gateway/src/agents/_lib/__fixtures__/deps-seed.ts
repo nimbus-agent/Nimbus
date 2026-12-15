@@ -112,7 +112,10 @@ export function finding(
   db: Database,
   s: {
     id: string;
-    repo?: string;
+    /** `null`: no repository URL (a project finding, resolved through `[security.project_repos]`). */
+    repo?: string | null;
+    project?: string;
+    cve?: string;
     eco?: string;
     pkg?: string;
     version: string;
@@ -129,10 +132,11 @@ export function finding(
     syncedAt: NOW - DAY,
     metadata: {
       severity: s.severity ?? "High",
-      advisory_ids: [`CVE-2026-${s.id}`],
+      advisory_ids: [s.cve ?? `CVE-2026-${s.id}`],
       affected_package: s.pkg ?? "lodash",
       affected_versions: [s.version],
-      remote_repo_url: `https://github.com/${s.repo ?? "acme/pay"}`,
+      ...(s.repo === null ? {} : { remote_repo_url: `https://github.com/${s.repo ?? "acme/pay"}` }),
+      ...(s.project === undefined ? {} : { project_id: s.project }),
       ecosystem: s.eco ?? "npm",
       ignored: false,
       ...(s.fix === undefined ? {} : { fix_version: s.fix }),

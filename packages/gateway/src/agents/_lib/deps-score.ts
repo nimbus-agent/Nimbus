@@ -18,12 +18,16 @@ import type {
   DepsRiskFactor,
   DepsRiskFactorId,
 } from "./deps-types.ts";
+import { DEPS_IMPORT_FILES_PER_ROOT_INDEXED } from "./deps-types.ts";
 import type { DepsUpstreamOutcome } from "./deps-upstream.ts";
 import type { BumpJump } from "./deps-version.ts";
 
 // ---- THE reviewable block: factor values, weights, floor, relief, alert ---------------------------------------------
 
-/** Every fixed factor value. `imports` and `upstream` are computed from counts (see {@link importsValue}). */
+/**
+ * Every fixed factor value. `imports` and `upstream` are computed from counts (see {@link importsValue}); `imports.none`
+ * is `importsValue(0)` only: a zero import count is never scored (see {@link DEPS_IMPORTS_ZERO_EVIDENCE}).
+ */
 export const DEPS_RISK_FACTORS = {
   jump: { major: 1, minor: 0.4, patch: 0.1, other: 0.6 },
   imports: { none: 0, base: 0.3, filesPerUnit: 20 },
@@ -92,6 +96,13 @@ export function importsValue(files: number): number {
   return files === 0 ? t.none : Math.min(1, t.base + files / t.filesPerUnit);
 }
 
+/**
+ * Why a zero is never scored (controller ruling I4): filesystem v2 indexes at most
+ * {@link DEPS_IMPORT_FILES_PER_ROOT_INDEXED} code files per root and records no signal that a root hit it, so "no
+ * file imports it" cannot be proven.
+ */
+export const DEPS_IMPORTS_ZERO_EVIDENCE = `no indexed file imports it; at most ${DEPS_IMPORT_FILES_PER_ROOT_INDEXED} files per folder are read`;
+
 function importsFactor(s: DepsImportsSection): DepsRiskFactor {
   if (s.status === "no_import_data") {
     return { id: "imports", value: null, evidence: "no import data for this ecosystem" };
@@ -104,24 +115,20 @@ function importsFactor(s: DepsImportsSection): DepsRiskFactor {
         "no local checkout is linked to the PR's repository (other roots are shown, not scored)",
     };
   }
-  if (!s.linkedRootsHaveImportData) {
-    return {
-      id: "imports",
-      value: null,
-      evidence: "the linked checkout has no import data indexed",
-    };
-  }
   const n = s.total;
+  // Known only from a positive count (a lower bound when the read was partial): a zero is always unknown (I4).
+  if (n === 0) return { id: "imports", value: null, evidence: DEPS_IMPORTS_ZERO_EVIDENCE };
   return {
     id: "imports",
     value: importsValue(n),
-    evidence: `${n} file${n === 1 ? "" : "s"} in the linked checkout import it`,
+    evidence: `${s.partial ? "at least " : ""}${n} file${n === 1 ? "" : "s"} in the linked checkout import it`,
   };
 }
 
 /**
- * Any past bump followed by an incident → 1. 0 only when there are past bumps, every one has a merge time and an
- * owning service, and at least one incident record exists in the index. Otherwise unknown.
+ * Any past bump followed by an incident → 1. 0 only when there are past bumps, every one has a merge time, an owning
+ * service and incident reads that cover its window (no truncation before it), and at least one incident record exists
+ * in the index. Otherwise unknown.
  */
 function incidentsFactor(i: DepsScoreInput): DepsRiskFactor {
   const past = i.history.past;
@@ -139,7 +146,8 @@ function incidentsFactor(i: DepsScoreInput): DepsRiskFactor {
     return {
       id: "incidents",
       value: null,
-      evidence: "a past bump has no merge time or no owning service",
+      evidence:
+        "a past bump has no merge time, no owning service, or a window older than the incident records read",
     };
   }
   if (!i.anyIncidentRecord) {
@@ -162,6 +170,9 @@ function revertsFactor(h: DepsHistorySection): DepsRiskFactor {
   }
   if (h.past.length === 0) {
     return { id: "reverts", value: null, evidence: "no past bump of this package is indexed" };
+  }
+  if (h.past.some((p) => !p.revertsComplete)) {
+    return { id: "reverts", value: null, evidence: "the revert-titled PRs were not all read" };
   }
   return {
     id: "reverts",
