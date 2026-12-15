@@ -10,6 +10,12 @@ import type { MediaModality } from "../multimodal/media-types.ts";
 import { type BlameRow, parseBlamePorcelain } from "../security/blame-store.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import {
+  extractExportedSymbols,
+  isExcluded,
+  listCodeFiles,
+  readDirectoryDirentsOrUndefined,
+} from "./filesystem-v2-code-files.ts";
 import { buildGitCommitMetadata } from "./git-commit-meta.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -67,17 +73,6 @@ function decodeCursor(raw: string | null): FsCursorV1 {
     }
   }
   return { tips, codeMtimes: decodeCodeMtimes(rec["codeMtimes"]) };
-}
-
-function isExcluded(relPath: string, exclude: readonly string[]): boolean {
-  const norm = relPath.replaceAll("\\", "/");
-  const parts = norm.split("/");
-  for (const p of parts) {
-    if (exclude.includes(p)) {
-      return true;
-    }
-  }
-  return false;
 }
 
 function isGitRepo(root: string): boolean {
@@ -488,67 +483,6 @@ async function syncFilesystemCodeSymbolsForRoot(
   return { upserted, bytes, mtimes };
 }
 
-const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-
-function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefined {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return undefined;
-  }
-}
-
-function pushIfCodeExtensionFile(name: string, full: string, found: string[]): void {
-  const lower = name.toLowerCase();
-  const dot = lower.lastIndexOf(".");
-  const ext = dot >= 0 ? lower.slice(dot) : "";
-  if (CODE_EXT.has(ext)) {
-    found.push(full);
-  }
-}
-
-function walkCodeFilesRecursive(
-  root: string,
-  exclude: readonly string[],
-  maxFiles: number,
-  found: string[],
-  dir: string,
-  depth: number,
-): void {
-  if (found.length >= maxFiles || depth > 10) {
-    return;
-  }
-  const entries = readDirectoryDirentsOrUndefined(dir);
-  if (entries === undefined) {
-    return;
-  }
-  for (const ent of entries) {
-    if (found.length >= maxFiles) {
-      return;
-    }
-    const name = String(ent.name);
-    if (exclude.includes(name)) {
-      continue;
-    }
-    const full = join(dir, name);
-    const rel = relative(root, full);
-    if (isExcluded(rel, exclude)) {
-      continue;
-    }
-    if (ent.isDirectory()) {
-      walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1);
-    } else if (ent.isFile()) {
-      pushIfCodeExtensionFile(name, full, found);
-    }
-  }
-}
-
-function listCodeFiles(root: string, exclude: readonly string[], maxFiles: number): string[] {
-  const found: string[] = [];
-  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0);
-  return found;
-}
-
 export interface FoundMediaFile {
   readonly path: string;
   readonly modality: MediaModality;
@@ -835,60 +769,6 @@ export function excerptWithStartLine(
   const text = sliceLines.join("\n").trim();
   const startLine = from + firstContent + 1; // 1-based absolute
   return { text: text.length <= maxChars ? text : text.slice(0, maxChars), startLine };
-}
-
-function extractExportedSymbols(
-  source: string,
-  filePath: string,
-): { name: string; kind: string }[] {
-  const out: { name: string; kind: string }[] = [];
-  const max = Math.min(source.length, 256_000);
-  const slice = source.slice(0, max);
-  const exportFn = /export\s+async\s+function\s+(\w+)/g;
-  const exportFn2 = /export\s+function\s+(\w+)/g;
-  const exportConst = /export\s+const\s+(\w+)/g;
-  const exportClass = /export\s+class\s+(\w+)/g;
-  const exportType = /export\s+type\s+(\w+)/g;
-  // `export default ...` — every regex above requires `export` to be followed DIRECTLY by the
-  // declaration keyword, so the whole `default` family matched none of them and a module whose
-  // entire public surface is a default export indexed ZERO symbols (#1388). That is not an edge
-  // case: it is the ordinary shape of a small npm package, a React component and most config
-  // modules. Found by running the Gate 1 runbook against sindresorhus/is-plain-obj, whose
-  // `index.js` is exactly `export default function isPlainObject(value) {`.
-  //
-  // These cannot double-count against the five above: an intervening `default` (and, for the
-  // async form, an intervening `async`) means only one pattern can match any given site.
-  // An ANONYMOUS default (`export default { … }`, `export default () => …`) still yields
-  // nothing — there is no name to record, and inventing one from the filename is a separate
-  // design question, not a bug fix.
-  const exportDefaultAsyncFn = /export\s+default\s+async\s+function\s+(\w+)/g;
-  const exportDefaultFn = /export\s+default\s+function\s+(\w+)/g;
-  const exportDefaultClass = /export\s+default\s+class\s+(\w+)/g;
-  const add = (re: RegExp, kind: string): void => {
-    re.lastIndex = 0;
-    for (;;) {
-      const m = re.exec(slice);
-      if (m === null) {
-        break;
-      }
-      const n = m[1];
-      if (n !== undefined && n !== "") {
-        out.push({ name: n, kind });
-      }
-    }
-  };
-  add(exportFn, "function");
-  add(exportFn2, "function");
-  add(exportConst, "const");
-  add(exportClass, "class");
-  add(exportType, "type");
-  add(exportDefaultAsyncFn, "function");
-  add(exportDefaultFn, "function");
-  add(exportDefaultClass, "class");
-  if (out.length === 0 && filePath !== "") {
-    return [];
-  }
-  return out;
 }
 
 /** Run-wide state: the decoded cursor every root reads, and the next-cursor maps each root fills. */
