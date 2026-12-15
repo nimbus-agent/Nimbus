@@ -13,13 +13,19 @@ import {
  * The text of `const <name> = ...;` in `code`, ended at the first `;` outside brackets, or
  * `undefined` when `code` declares no such const. The declaration is found the way the write scan
  * finds one ({@link constDeclarationAt}): strings blanked, a type annotation skipped whole.
+ * Precondition: `code` is COMMENT-FREE (`stripComments` output, as every caller passes); the
+ * declaration's offset is read from comment-stripped text and applied to `code` as is.
  */
 export function constStatement(code: string, name: string): string | undefined {
   const at = constDeclarationAt(code, name);
   return at === undefined ? undefined : statementFrom(code, at);
 }
 
-/** The statement starting at `at` in `code`, ended at the first `;` outside brackets. */
+/**
+ * The statement starting at `at` in `code`, ended at the first `;` outside brackets. Precondition:
+ * `code` is the COMMENT-FREE text `at` was read from ({@link constDeclarationAt}, or the host text
+ * {@link importedConstSource} returns with its offset).
+ */
 function statementFrom(code: string, at: number): string {
   let depth = 0;
   for (let i = at; i < code.length; i++) {

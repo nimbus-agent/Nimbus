@@ -124,6 +124,11 @@ registerWriteTool("fx_finding_triage", flag ? triageConfig : other, "d", schema,
 ${REGISTRAR}
 registerWriteTool("fx_finding_triage", { triageConfig: 1, mutates: "fx.k" }, "d", schema, h);`);
     expect(unconsumedIn(key, TRIAGE)).toBe(1);
+    // The `, name:` branch: a key after another property.
+    const laterKey = scan(`import { triageConfig } from "./triage.ts";
+${REGISTRAR}
+registerWriteTool("fx_finding_triage", { mutates: "fx.k", triageConfig: 1 }, "d", schema, h);`);
+    expect(unconsumedIn(laterKey, TRIAGE)).toBe(1);
   });
 
   test("a same-file const named only as an object key is not passed either", () => {
@@ -131,6 +136,11 @@ registerWriteTool("fx_finding_triage", { triageConfig: 1, mutates: "fx.k" }, "d"
 const KEYCFG = { mutates: "fx.key.frobnicate", recoverable: true };
 registerWriteTool("fx_key", { KEYCFG: 1, mutates: "fx.key" }, "d", schema, h);`);
     expect(unconsumedIn(s, TOOLS)).toBe(1);
+    // The `, name:` branch: a key after another property.
+    const later = scan(`${REGISTRAR}
+const KEYCFG = { mutates: "fx.key.frobnicate", recoverable: true };
+registerWriteTool("fx_key", { mutates: "fx.key", KEYCFG: 1 }, "d", schema, h);`);
+    expect(unconsumedIn(later, TOOLS)).toBe(1);
     const passed = scan(`${REGISTRAR}
 const KEYCFG = { mutates: "fx.key.frobnicate", recoverable: true };
 registerWriteTool("fx_key", KEYCFG, "d", schema, h);`);

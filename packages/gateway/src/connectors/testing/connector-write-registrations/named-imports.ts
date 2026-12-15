@@ -53,11 +53,38 @@ function fileOf(src: PackageSource): File {
 }
 
 /**
- * The offset of the `const` keyword of a `const name = ...` in `code` (comment-free text), read the
+ * Indexed files per `sources` array — one scan's or one test file's package — keyed by path. An
+ * entry is reused only for the identical text, so a caller handing the same path different text
+ * (a fixture) gets a fresh index, and results never depend on what ran before. A WeakMap: a
+ * `sources` array no caller holds any more takes its cache with it.
+ */
+const INDEXED = new WeakMap<
+  readonly PackageSource[],
+  Map<string, { readonly text: string; readonly file: File }>
+>();
+
+function cachedFileOf(sources: readonly PackageSource[], src: PackageSource): File {
+  let byPath = INDEXED.get(sources);
+  if (byPath === undefined) {
+    byPath = new Map();
+    INDEXED.set(sources, byPath);
+  }
+  const hit = byPath.get(src.rel);
+  if (hit !== undefined && hit.text === src.text) return hit.file;
+  const file = fileOf(src);
+  byPath.set(src.rel, { text: src.text, file });
+  return file;
+}
+
+/**
+ * The offset of the `const` keyword of a `const name = ...` in `code`, read the
  * way the scan reads a declaration: with strings blanked and a type annotation skipped whole
  * (generics and arrow types included). The first UNANNOTATED one wins, as before annotations were
  * read at all, so a file that declares `name` both ways inside different functions keeps the one it
  * always had; the first annotated one only when there is none. undefined when there is neither.
+ *
+ * Precondition: `code` is COMMENT-FREE (`stripComments` output). The offset is one into the text
+ * `prepare` reads, which strips comments; on raw text with comments it would point elsewhere.
  */
 export function constDeclarationAt(code: string, name: string): number | undefined {
   const { blank } = prepare({ rel: "", text: code });
@@ -80,7 +107,7 @@ export function importedConstSource(
   importerCode: string,
   name: string,
 ): { readonly rel: string; readonly code: string; readonly at: number } | undefined {
-  const importer = fileOf({ rel: importerRel, text: importerCode });
+  const importer = cachedFileOf(sources, { rel: importerRel, text: importerCode });
   const bindings = importer.ix.bindings.filter((b) => b.name === name);
   const only = bindings.length === 1 ? bindings[0] : undefined;
   const imported = importer.ix.namedImports.find((i) => i.at === only?.at);
@@ -88,7 +115,7 @@ export function importedConstSource(
   const byRel = new Map(sources.map((s) => [s.rel, s]));
   const hostSource = resolveSpecifier(importerRel, imported.spec ?? "", byRel);
   if (hostSource === undefined) return undefined;
-  const host = fileOf(hostSource);
+  const host = cachedFileOf(sources, hostSource);
   const d = exportedTopLevelDeclaration(host, name);
   return d?.isConst === true ? { rel: host.p.rel, code: host.p.code, at: d.at } : undefined;
 }
