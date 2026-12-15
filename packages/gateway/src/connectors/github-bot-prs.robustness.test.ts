@@ -1,6 +1,6 @@
 /**
- * Phase 12 slice 6, final review: a 403 is a rate limit only with `x-ratelimit-remaining: 0` or
- * `retry-after` (else the repo's own failure), every request is bounded by a deadline, a PR seen on two
+ * Phase 12 slice 6, final review: a 403 is a rate limit only with `x-ratelimit-remaining: 0`,
+ * `retry-after` or a body saying "rate limit" (else the repo's own failure), every request is bounded by a deadline, a PR seen on two
  * pages is detail-fetched once, and a new head SHA is never stored beside the previous SHA's time.
  */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
@@ -55,6 +55,18 @@ describe("bot-PR pass: a 403", () => {
       () => new Response("{}", { status: 403, headers: { "x-ratelimit-remaining": "0" } }),
     ],
     ["429", () => new Response("{}", { status: 429 })],
+    [
+      "403 whose body names a secondary rate limit, with quota left and no retry-after",
+      () =>
+        new Response('{"message":"You have exceeded a secondary rate limit. Please wait."}', {
+          status: 403,
+          headers: { "x-ratelimit-remaining": "4999" },
+        }),
+    ],
+    [
+      "403 with no headers whose body says API rate limit exceeded",
+      () => new Response('{"message":"API Rate Limit Exceeded for user."}', { status: 403 }),
+    ],
   ] as const) {
     test(`${name} is a rate limit: the limiter is penalised, neither time changes, the pass ends`, async () => {
       const { run, penalised } = harness(["a/a", "b/b"]);

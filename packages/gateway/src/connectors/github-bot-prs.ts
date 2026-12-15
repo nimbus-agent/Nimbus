@@ -9,8 +9,9 @@
  * advanced, so the tick's events etag and snapshot results are kept. A 401 is rethrown; anything else
  * is warned. Requests go only to the configured host's `restRoot`, through `fetchSameOriginOnly`, each
  * with its body read bounded by the snapshot searches' deadline (`SNAPSHOT_FETCH_TIMEOUT_MS`); a timeout
- * is the repo's failure. A 403 is a rate limit only with `x-ratelimit-remaining: 0` or `retry-after`
- * (a GHES host with rate limiting off sends neither): without them it is the repo's own failure.
+ * is the repo's failure. A 403 is a rate limit only with `x-ratelimit-remaining: 0`, `retry-after` or a
+ * body that says "rate limit" (GitHub's secondary limit can carry neither header); any other 403 (a GHES
+ * host with rate limiting off, SAML, an IP allowlist) is the repo's own failure.
  *
  * State per repo: `[repo, lastRunMs, lastAttemptMs]`. A completed run sets both; a run that cannot
  * complete (a non-ok page, `incomplete_results`, any other failure of the repo) sets only the attempt,
@@ -33,6 +34,7 @@ import {
   buildGithubEventHeaders,
   pullDetailUrl,
   throwGithubRateLimitErrorIfApplicable,
+  throwIfGithub403IsRateLimit,
 } from "./github-rest-support.ts";
 import type { BotPrRun } from "./github-sync-cursor.ts";
 import { canonicalEpochMs } from "./pr-meta.ts";
@@ -273,12 +275,15 @@ type JsonResult = { readonly rec: Record<string, unknown> | undefined; readonly 
 
 /**
  * GET on the configured host; a 401, a rate limit and a timeout throw. `rec` is undefined for a non-ok
- * or bad body. A 403 without `x-ratelimit-remaining: 0` or `retry-after` is a non-ok, not a rate limit.
+ * or bad body. A 403 is a rate limit only as `throwIfGithub403IsRateLimit` says; otherwise a non-ok.
  */
 async function getJsonRecord(run: Run, url: string, label: string): Promise<JsonResult> {
   const { res, text } = await fetchText(run, url);
   if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
-  if (res.status === 403 && !isRateLimit403(res)) return { rec: undefined, status: res.status };
+  if (res.status === 403) {
+    throwIfGithub403IsRateLimit(run.ctx, res, text, label);
+    return { rec: undefined, status: res.status };
+  }
   throwGithubRateLimitErrorIfApplicable(run.ctx, res, label);
   if (!res.ok) return { rec: undefined, status: res.status };
   try {
@@ -286,12 +291,6 @@ async function getJsonRecord(run: Run, url: string, label: string): Promise<Json
   } catch {
     return { rec: undefined, status: res.status };
   }
-}
-
-function isRateLimit403(res: Response): boolean {
-  return (
-    res.headers.get("x-ratelimit-remaining") === "0" || res.headers.get("retry-after") !== null
-  );
 }
 
 /**
