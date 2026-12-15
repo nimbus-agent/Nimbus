@@ -255,7 +255,10 @@ export function checkEvalConfinement(files: readonly FileEntry[]): Violation[] {
 //     only by `engine/run-ask.ts` and `gateway-main.ts`, and `buildAgentWriteExecutor` (Phase 28
 //     AD1, the MCP act door's executor, built by the same door maker as the model door's) only by
 //     `engine/run-ask.ts` (its definition) and `ipc/capture-rpc.ts` (`buildActDeps`, the one
-//     place that has the ACCEPTING session's client and consent coordinator);
+//     place that has the ACCEPTING session's client and consent coordinator), and
+//     `buildSecurityTriageExecutor` (Phase 12 slice 5, the owner's security triage: no delegation, the
+//     before-state runner, no standing rules) only by `engine/run-ask.ts` and `gateway-main.ts`, which binds it
+//     with a human-only consent coordinator on a gateway that is not demo-rooted;
 // (d) the door file contains `origin: "model"`, the marker `tryDelegatedApproval` refuses to delegate.
 // Comments and string literals are stripped before identifiers are matched (the import clauses read
 // comment-stripped source, a specifier IS a string). Test files and anything outside
@@ -313,6 +316,12 @@ export const D39_BUILDERS: ReadonlyArray<readonly [RegExp, readonly string[]]> =
   // SA2: the workflow write executor is built by run-ask.ts and handed to the runner by the boot file.
   [
     /\bbuildWorkflowWriteExecutor\b/g,
+    ["packages/gateway/src/engine/run-ask.ts", "packages/gateway/src/gateway-main.ts"],
+  ],
+  // Phase 12 slice 5: the owner's security triage executor is built by run-ask.ts and bound by the boot
+  // file into the platform's late-bound factory; the IPC handler reaches it only through that factory.
+  [
+    /\bbuildSecurityTriageExecutor\b/g,
     ["packages/gateway/src/engine/run-ask.ts", "packages/gateway/src/gateway-main.ts"],
   ],
 ];

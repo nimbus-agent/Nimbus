@@ -14,6 +14,18 @@
   },
   "literalGaps": [
     {
+      "connector": "sonarqube",
+      "host": "sonarqube.us",
+      "kind": "not called",
+      "reason": "One of the SonarQube Cloud region hosts the hotspot triage compares the configured SONARQUBE_URL with (ACKNOWLEDGED is refused on Cloud), never fetched by name; a Cloud URL the owner stores is added at spawn (connectors 0.25.0, triage.ts)."
+    },
+    {
+      "connector": "sonarqube",
+      "host": "sonarqube.au",
+      "kind": "not called",
+      "reason": "One of the SonarQube Cloud region hosts the hotspot triage compares the configured SONARQUBE_URL with (ACKNOWLEDGED is refused on Cloud), never fetched by name; a Cloud URL the owner stores is added at spawn (connectors 0.25.0, triage.ts)."
+    },
+    {
       "connector": "kubernetes",
       "host": "ingress.networking.k8s.io",
       "kind": "not called",

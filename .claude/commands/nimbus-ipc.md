@@ -437,11 +437,12 @@ Team-vault secrets are **consumed** only via `federation/invoke-gate.ts` `answer
 
 ---
 
-### `security.*` — Credential-hygiene scan (Phase 5)
+### `security.*` — Credential-hygiene scan (Phase 5) and triage (Phase 12 slice 5)
 
 | Method | Type | Description |
 |---|---|---|
 | `security.scan` | request | Local secret scan over already-indexed content. CLI-only — `FORBIDDEN_OVER_LAN` (`I5`), NOT in the Tauri allowlist (`I7`), not on the HTTP API |
+| `security.triage` | request | Phase 12 slice 5 (`ipc/security-triage-rpc.ts`, routed by `tryDispatchSecurityTriageRpc` in `ipc/server/dispatchers/core-rpcs.ts` with the connection id). Params `{ finding, verb, reason?, resolution?, revoked?, note? }` (strict; unknown keys -32602) → `{ outcome: executed\|rejected\|refused, finding, actionType, reason?, partial? }`. Resolves the finding from the index, maps the verb to one of the four triage rows' exact input, and runs it through the owner-only security triage executor (before-read in the prompt; a person's yes on THIS connection; no delegate, no standing rule). `cli`/`ui` only (`ERR_SECURITY_FORBIDDEN_CLIENT`, I63); `ERR_SECURITY_TRIAGE_UNAVAILABLE` while the executor is unbound; `ERR_SECURITY_TRIAGE_FAILED` for a tool error. LAN-forbidden (namespace, I5), `DEMO_REFUSED_METHODS` (I41), not Tauri (I7), HTTP or MCP |
 
 ---
 

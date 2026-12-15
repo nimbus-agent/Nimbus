@@ -233,6 +233,12 @@ export const EMPTY_SONAR_RESOLVED: FetchIntercept = {
   respond: () => Response.json({ issues: [], paging: { total: 0, pageIndex: 1, pageSize: 100 } }),
 };
 
+/** SonarQube sync also walks each project's security hotspots; most tests have none. */
+export const EMPTY_SONAR_HOTSPOTS: FetchIntercept = {
+  match: "/api/hotspots/search",
+  respond: () => Response.json({ hotspots: [], paging: { total: 0, pageIndex: 1, pageSize: 100 } }),
+};
+
 function interceptFetch(intercepts: readonly FetchIntercept[]): void {
   let inner = globalThis.fetch;
   const wrapped = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
@@ -270,9 +276,13 @@ export function describeWithFetchRestore(
   });
 }
 
-/** `describeWithFetchRestore` for SonarQube sync tests: `project_links` and resolved-vulnerability requests are answered empty. */
+/** `describeWithFetchRestore` for SonarQube sync tests: `project_links`, resolved-vulnerability and hotspot requests are answered empty. */
 export function describeSonarSyncWithFetchRestore(name: string, fn: () => void): void {
-  describeWithFetchRestore(name, fn, [EMPTY_SONAR_LINKS, EMPTY_SONAR_RESOLVED]);
+  describeWithFetchRestore(name, fn, [
+    EMPTY_SONAR_LINKS,
+    EMPTY_SONAR_RESOLVED,
+    EMPTY_SONAR_HOTSPOTS,
+  ]);
 }
 
 /** One query parameter of a captured request URL; throws when no request was captured. */

@@ -62,9 +62,16 @@ export function normalizeStatus(
   }
 }
 
+const SEMGREP_SUPPRESSING: ReadonlySet<string> = new Set([
+  "ignored",
+  "provisionally_ignored",
+  "muted",
+]);
+
+/** `reviewing` and `fixing` (and `reopened`) are still open: the finding is in the code until fixed. */
 function semgrepStatus(status: string, triage: string): FindingStatus {
   if (status === "fixed" || status === "removed") return "resolved";
-  if (status === "ignored" || triage === "ignored" || triage === "muted") return "suppressed";
+  if (SEMGREP_SUPPRESSING.has(status) || SEMGREP_SUPPRESSING.has(triage)) return "suppressed";
   return "open";
 }
 

@@ -79,7 +79,9 @@ export function checkModelWriteDoor(files: readonly FileEntry[]): Violation[] {
 //     `newWorkflowWriteExecutor` (SA2: the owner's own workflow
 //     write step is the second carrier; it offers nothing to the model; SA4: the private function
 //     both workflow builders call, so the attended and the unattended executor share it) or `newRemediationExecutor`
-//     (Phase 10 IC5a: the incident engine remediation, the owner own action with a capture observer), and it is never imported
+//     (Phase 10 IC5a: the incident engine remediation, the owner own action with a capture observer) or
+//     `newSecurityTriageExecutor` (Phase 12 slice 5: the owner's security triage, reading for every origin with
+//     no capture observer, built only by `buildSecurityTriageExecutor`), and it is never imported
 //     under an `as` alias (an alias would let
 //     run-ask.ts call it outside that body unseen); a runner handed around as a value (an object
 //     literal, a re-export under another name in another module) is outside a text scan;
@@ -103,10 +105,15 @@ const D40_GUARD_SITES: readonly string[] = [
   "packages/gateway/src/connectors/registry.ts",
 ];
 
-/** `[start, end)` of each permitted carrier's body (the door's and the workflow write step's). */
+/** `[start, end)` of each permitted carrier's body (the door's, the workflow write step's, the owner's own). */
 function d40CarrierSpans(code: string): readonly (readonly [number, number])[] {
   const spans: (readonly [number, number])[] = [];
-  for (const name of ["newDoorExecutor", "newWorkflowWriteExecutor", "newRemediationExecutor"]) {
+  for (const name of [
+    "newDoorExecutor",
+    "newWorkflowWriteExecutor",
+    "newRemediationExecutor",
+    "newSecurityTriageExecutor",
+  ]) {
     const at = code.search(new RegExp(`\\bfunction\\s+${name}\\s*\\(`));
     if (at === -1) continue;
     const end = code.indexOf("\n}\n", at);

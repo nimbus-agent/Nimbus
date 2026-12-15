@@ -1114,7 +1114,7 @@ nimbus changelog --json
 | `--since <duration>` | Lookback window (default: `7d`); accepts `<n>d` / `<n>h`, etc. Capped at **90 days** by `agents.changelog` — a longer window parses locally and is then refused by the gateway. |
 | `--service <id>` | Restrict to one `[ci.service.<id>]` service (repos + PagerDuty ids + deploy pattern). Naming a service `nimbus.toml` does not define is not an error — every scoped query correctly matches nothing, and the brief says so in `## Gaps` rather than reading as a quiet week. Omitted: every service, using the shipped default deploy pattern `^[Dd]eploy`. |
 | `--format <markdown\|slack\|plain>` | A text transform over the brief's own Markdown (default `markdown`) — never a re-render from the typed findings, so a synthesized rewrite's prose survives the transform. |
-| `--json` | Print the typed findings instead of the brief. |
+| `--json` | Print the typed findings instead of the brief. Each finding line carries `groupKey` and `itemIds` (every member's item id). |
 
 **Output (Markdown):** `# Changelog`, a preamble stating the window and the scoped service (or "all services"), then `## Merged Pull Requests`, `## Deployments`, `## Incidents Opened`, `## Incidents Resolved` — each rendered even when empty (`_None in this window._`), because a missing heading and an empty one say different things — followed by the reserved `## Gaps` section, which is never empty: it always carries the unconditional dependency-updates/config-changes disclosure, and additionally names any merged pull request on a non-GitHub forge (a merged GitLab MR is listed once it carries `metadata.merged_at`, but one merged before the synced event window has none, and Bitbucket never records a merge time — the same substrate gap `nimbus stats` reports as `incomplete_merge_data`), and any `--service` bound to no repos and no PagerDuty ids.
 
@@ -2745,7 +2745,7 @@ never clamped. An org policy can switch the capability off with
 
 ### `nimbus security <target>`
 
-The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube, Wiz, Trivy when it is switched on ([below](#trivy-trivy)) and, from a later slice, GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube issues and security hotspots, Wiz, Trivy when it is switched on ([below](#trivy-trivy)) and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
 
 ```bash
 nimbus security                        # the whole index
@@ -2769,11 +2769,42 @@ nimbus security --team @acme/payments --json
 | `--include-suppressed` | Also rank suppressed findings. |
 | `--json` | Print the typed findings instead of the brief. |
 
-**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` as the first word are subcommands. `nimbus security triage` prints "arrives in a later release" and exits 2. Help goes first: `nimbus security help` or `nimbus security --help`; after a target (`nimbus security pay --help`) it is refused, printing the usage on stderr and exiting 1.
+**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` ([below](#nimbus-security-triage)) as the first word are subcommands. Help goes first: `nimbus security help` or `nimbus security --help`; after a target (`nimbus security pay --help`) it is refused, printing the usage on stderr and exiting 1.
 
-**Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version and the owners of every service claiming the repository), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
+**Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version, the owners of every service claiming the repository, and the item id of its first finding, which `nimbus security triage` takes), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
 
 **Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
+
+### `nimbus security triage`
+
+Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
+
+```bash
+nimbus security triage semgrep:123 suppress --reason false_positive --note "not reachable from input"
+nimbus security triage sonarqube:AYx-1 suppress --reason accepted
+nimbus security triage sonarqube:AYh-9 review --resolution safe
+nimbus security triage gitguardian:4711 resolve --revoked yes
+nimbus security triage semgrep:123 reopen         # undo: a second triage, approved the same way
+```
+
+**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz or Trivy finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
+
+**Verbs.**
+
+| Scanner | `suppress` | `review` | `resolve` | `reopen` |
+|---|---|---|---|---|
+| Semgrep | `ignored`; `--reason` optional: `acceptable_risk`, `false_positive`, `no_time`, `no_triage_reason`, `duplicate` | `reviewing` | `fixing` | `reopened` |
+| SonarQube issue | `--reason false_positive` (false positive) or `--reason accepted` (accept); required | refused | refused | `reopen` |
+| SonarQube hotspot | reviewed, `SAFE` | reviewed, `--resolution safe\|fixed\|acknowledged` (required) | reviewed, `FIXED` | `TO_REVIEW` |
+| GitGuardian | ignored; `--reason` required: `test_credential`, `false_positive`, `low_risk`, `invalid` | refused | resolved; `--revoked yes\|no` required | `TRIGGERED` |
+
+A flag a verb does not take is refused, not ignored. `--note <text>` is posted to the scanner with the change (Semgrep's note, SonarQube's comment, GitGuardian's note) exactly as written. An empty note, or one longer than the scanner takes (Semgrep 3000, SonarQube 1000, GitGuardian 10000 characters), is refused; it is never cut. Every refusal happens before any request to the scanner. `--json` prints the gateway's reply: `{ outcome, finding, actionType, reason?, partial? }`, where `outcome` is `executed`, `rejected` or `refused`.
+
+**Approval.** The command needs an interactive terminal on stdin and stdout and checks before it connects (exit 2 without one). `--yes`, `-y` and `--script-consent-source` are usage errors (exit 2), and the gateway turns any answer that did not come from a person into a decline. No delegate can approve a triage. An owner's own [standing approval rule](#nimbus-approve) can still approve one of these writes inside an owner workflow, as for every other connector write; only the outside-agent door never offers them. Exit 0 when the change was sent, 1 when it was declined, refused or failed.
+
+**Output.** `Done: <action type> on <item id>.` A GitGuardian status change whose note failed to post prints `The status changed, but the note was not posted (failed: <status>).` (the status change is not undone). The brief shows the new status after the scanner's next sync; nothing in the local index is rewritten.
+
+**Stated bounds.** The before-state read is a request to the scanner before the prompt (with its own egress row); no write is sent before your yes. SonarQube hotspots are read and changed only with a **user token**: SonarQube Cloud refuses scoped organization tokens on `api/hotspots`, which it has deprecated since 16 June 2026, and SonarQube Server before 10.2 is not read for hotspots. `--resolution acknowledged` is refused on SonarQube Cloud (`sonarcloud.io`, `sonarqube.us`, `sonarqube.au`). A SonarQube issue already fixed or closed is refused before the prompt (`outcome: "refused"`, with no prompt shown), because no transition could put it back. A Semgrep finding indexed before this release carries no finding id: re-sync the Semgrep deployment first. A Semgrep finding open on several branches is one item; a triage changes the one finding the prompt names, and the brief shows the item open until every twin is triaged. a SonarQube Server too old to offer the issue `accept` transition refuses it (`suppress --reason accepted`, or the undo of a won't-fix issue); there the call fails with a tool error (`ERR_SECURITY_TRIAGE_FAILED`) and writes nothing. GitGuardian's triage needs an API key with the `incidents:write` scope. The gateway serves `security.triage` only to a connection that declared `cli` or `ui`; it is refused over LAN, on a demo gateway, and is not on the desktop allowlist, HTTP or the MCP server.
 
 ### `nimbus security scan`
 

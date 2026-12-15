@@ -21,6 +21,7 @@ const EXCELLENCE: ExcellenceBrief = {
 
 export const SECURITY_LINE: SecurityFindingLine = {
   groupKey: "cve-2024-1|lodash|github:acme/pay",
+  itemIds: ["snyk:SNYK-JS-1"],
   title: "Prototype pollution in lodash",
   severity: "high",
   kind: "vuln",

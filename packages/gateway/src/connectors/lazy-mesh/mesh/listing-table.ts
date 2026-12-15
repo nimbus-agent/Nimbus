@@ -11,6 +11,7 @@ import {
   phase3AddFlagsmithMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
+  phase3AddGitguardianMcp,
   phase3AddIacMcp,
   phase3AddKubecostMcp,
   phase3AddLaunchdarklyMcp,
@@ -20,7 +21,9 @@ import {
   phase3AddNetlifyMcp,
   phase3AddOpencostMcp,
   phase3AddPowerBiMcp,
+  phase3AddSemgrepMcp,
   phase3AddSnowflakeMcp,
+  phase3AddSonarqubeMcp,
   phase3AddSplitMcp,
   phase3AddTableauMcp,
   phase3AddTestflightMcp,
@@ -74,6 +77,10 @@ const PHASE3_LISTING_ADDERS: Readonly<Record<string, Phase3ServerAdder>> = {
   codemagic: phase3AddCodemagicMcp,
   testflight: phase3AddTestflightMcp,
   firebase: phase3AddFirebaseMcp,
+  // Connectors 0.25.0: the security triage writes (Phase 12 slice 5), each on its own credential.
+  semgrep: phase3AddSemgrepMcp,
+  sonarqube: phase3AddSonarqubeMcp,
+  gitguardian: phase3AddGitguardianMcp,
 };
 
 /**
@@ -123,7 +130,7 @@ export interface FirstPartyListingEntry {
 }
 
 /**
- * The explicit listing map: the 15 phase-3 services on the phase-3 bundle (the 11 of C1 plus aws, azure and gcp, and iac for D2) (today's spawner probe)
+ * The explicit listing map: the phase-3 services on the phase-3 bundle (`PHASE3_LISTING_ADDERS`) (today's spawner probe)
  * and each per-service-slot service (`WAVE2_LISTING`) on its own slot. Each `ensure` calls the mesh's own `ensure*Running`
  * method at call time (a test seam), and names exactly that service's slot.
  */

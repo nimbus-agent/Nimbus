@@ -81,8 +81,7 @@ export const GITLAB_QUICK_ACTION_REFUSAL =
 export const GITLAB_SCOPED_LABEL_REFUSAL =
   "the model cannot add a GitLab scoped label (key::value): it replaces the label with the same key; ask the owner to add it";
 
-// `TribalKbConfig` lives in `./types.ts` (a before-state guard reads it, B3); re-exported here so
-// existing importers are unchanged.
+// `TribalKbConfig` lives in `./types.ts` (a before-state guard reads it, B3); re-exported for importers.
 export type { TribalKbConfig } from "./types.ts";
 
 type Platform = "slack" | "teams";
@@ -609,13 +608,12 @@ export { nullOptionalFieldRefusal, nullRefusedOptionalKeys } from "./null-option
 //    nor, since AD3b, an agent is offered sends, owner ruling OR-B3w-1; the rule guards the owner's own doors);
 //  - (B3w) `teams_message_post` and `teams_message_post_chat` `body`, as Teams HTML unless
 //    `contentType` is absent or exactly `"text"`;
-//  - (B3w) forge Markdown: `github_issue_comment_create` `body`, `github_issue_create` `body`
-//    (optional), `gitlab_issue_note_create` and `gitlab_mr_note_create` `body`, (connectors PR
-//    106) `bitbucket_pr_comment_create` `body`,
-//    `gitlab_issue_create` `description` (optional), (C2) `github_pr_create` and `github_pr_update`
-//    `body` and `gitlab_mr_create` and `gitlab_mr_update` `description` (all optional), and Linear's `linear_comment_create` `body`
-//    and `linear_issue_create` / `linear_issue_update` `description` (optional); (0.19.0) the
-//    issue edits' body or description and the review `body` and each `comments[].body`.
+//  - (B3w) forge Markdown: `github_issue_comment_create` and `github_issue_create` (optional) `body`,
+//    `gitlab_issue_note_create`, `gitlab_mr_note_create` and (PR 106) `bitbucket_pr_comment_create`
+//    `body`, `gitlab_issue_create` `description` (optional), (C2) `github_pr_create`/`_update` `body`
+//    and `gitlab_mr_create`/`_update` `description` (optional), Linear's `linear_comment_create` `body`
+//    and `linear_issue_create`/`_update` `description` (optional); (0.19.0) the issue edits' body or
+//    description, the review `body` and each `comments[].body`; (0.25.0) the triage `note`/`comment`.
 // Not scanned (re-checked against 0.5.0): the Gmail, Fastmail, IMAP, ProtonMail and iCloud sends
 // (text/plain), `gmail_draft_send` (a draft id only), Slack (the connector sends `text` only, no
 // blocks; mrkdwn has no inline image), Discord (`content` only, no embeds), Jira (one plain ADF
@@ -698,6 +696,10 @@ const REMOTE_CONTENT_SCANNED: Readonly<Record<string, RemoteContentScan>> = {
   github_issue_update: { key: OPTIONAL("body"), formats: always("forge-markdown") },
   gitlab_issue_update: { key: OPTIONAL("description"), formats: always("forge-markdown") },
   github_pr_review_create: { key: REQUIRED("body"), formats: always("forge-markdown") },
+  semgrep_finding_triage: { key: OPTIONAL("note"), formats: always("forge-markdown") },
+  sonarqube_issue_transition: { key: OPTIONAL("comment"), formats: always("forge-markdown") },
+  sonarqube_hotspot_review: { key: OPTIONAL("comment"), formats: always("forge-markdown") },
+  gitguardian_incident_set_status: { key: OPTIONAL("note"), formats: always("forge-markdown") },
 };
 
 /** The rows the remote-content rule scans (read-only, for its completeness tripwire). */
@@ -757,15 +759,14 @@ function chatopsRefusal(
 /**
  * The ONE messaging-destination check both doors call (OR1 + OR2, and B2's OR-B2-2): the ChatOps
  * channel first (so a post to a ChatOps channel that also carries a mention reports the ChatOps
- * reason), then the broadcast mention, then a GitLab quick action, then a GitLab scoped label,
- * then (B3r, B3w) remote content in a draft, page, note, markup file, sent Outlook mail, Teams
- * HTML message, or GitHub, GitLab or Linear Markdown body, then (B4a) the null
- * optional-field check of the calendar and Drive creates, then the calendar checks (time before
- * text). It covers message and comment text, (B2) issue titles, bodies and descriptions, (B3r)
- * the bodies of drafts, pages, notes and Drive markup files, (B3w) sent Outlook mail, Teams HTML
- * and forge Markdown, and (B4a) calendar event times,
- * iCloud event text and attendees, and null optional fields. A fixed text that echoes nothing of
- * the input, or `undefined`.
+ * reason), then the broadcast mention, then a GitLab quick action, then a GitLab scoped label, then
+ * (B3r, B3w) remote content in a draft, page, note, markup file, sent Outlook mail, Teams HTML
+ * message, or GitHub, GitLab or Linear Markdown body (and a security triage note), then (B4a) the
+ * null optional-field check of the calendar and Drive creates, then the calendar checks (time
+ * before text). It covers message and comment text, (B2) issue titles, bodies and descriptions,
+ * (B3r) the bodies of drafts, pages, notes and Drive markup files, (B3w) sent Outlook mail, Teams
+ * HTML and forge Markdown, and (B4a) calendar event times, iCloud event text and attendees, and
+ * null optional fields. A fixed text that echoes nothing of the input, or `undefined`.
  */
 export function messagingDestinationRefusal(
   toolId: string,
@@ -783,10 +784,9 @@ export function messagingDestinationRefusal(
 }
 
 /**
- * F4 / I25: the KB-target refusal, the ONE implementation both doors call
- * (`modelWriteRefusal`): {@link KNOWLEDGE_BASE_REFUSAL} when a KB-capable key of
- * `toolId` names (or cannot be proven distinct from) the configured KB destination; `undefined`
- * when no KB is configured.
+ * F4 / I25: the KB-target refusal, the ONE implementation both doors call (`modelWriteRefusal`):
+ * {@link KNOWLEDGE_BASE_REFUSAL} when a KB-capable key of `toolId` names (or cannot be proven
+ * distinct from) the configured KB destination; `undefined` when no KB is configured.
  */
 function knowledgeBaseRefusal(
   toolId: string,

@@ -2,9 +2,8 @@
 // so tests of the destination refusals and the prompts need not stand up the owner's list. The
 // production versions are `createAgentDoor(...).verdict` and `.refusal` (static D49(a)); these
 // reproduce only their routing and refusal rule, over the same write table.
-import { agentDoorRow } from "../connectors/connector-writes/agent-door.ts";
+import { agentDoorRow, isAgentNeverOffered } from "../connectors/connector-writes/agent-door.ts";
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
-import { MODEL_NEVER_OFFERED_TOOL_IDS } from "../connectors/connector-writes/model-offerable.ts";
 import {
   CHATOPS_CHANNEL_REFUSAL,
   isChatopsDestinationRow,
@@ -46,7 +45,7 @@ export const PERMISSIVE_DOOR: AgentDoorActWiring = {
 export function classifyViaApprovedDoor(actionType: string): ActionVerdict {
   const row = agentDoorRow(actionType);
   if (row === undefined) return { kind: "unknown" };
-  if (MODEL_NEVER_OFFERED_TOOL_IDS.has(row.toolId)) {
+  if (isAgentNeverOffered(row.toolId)) {
     return { kind: "denied", class: "agent_never_offered" };
   }
   return row.bound === undefined

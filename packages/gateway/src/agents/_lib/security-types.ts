@@ -28,6 +28,11 @@ export type SecurityScope =
 export type SecurityFindingLine = {
   /** An opaque key for the later triage command, not display text; control and format characters are stripped. */
   groupKey: string;
+  /**
+   * Every member's item id (`<service>:<externalId>`), in member order: what `nimbus security triage` takes.
+   * Opaque keys like `groupKey`: control and format characters are stripped; the human line hardens the first.
+   */
+  itemIds: readonly string[];
   title: string;
   severity: FindingSeverity;
   kind: FindingKind;

@@ -25,6 +25,7 @@ import type { AgentVendor } from "./assemble.ts";
 import type { HostActivity } from "./host-activity.ts";
 import type { PlatformPaths } from "./paths.ts";
 import type { SandboxRunner } from "./sandbox/sandbox-runner.ts";
+import type { SecurityTriageMakeExecutor } from "./security-triage-executor-slot.ts";
 
 export interface AutostartManager {
   isEnabled(): Promise<boolean>;
@@ -148,6 +149,14 @@ export interface PlatformServices {
    * dispatcher and the egress sink). Never called on a demo-rooted gateway (I41), so remediate and undo refuse there.
    */
   bindIncidentExecutor(make: MakeExecutor): void;
+  /**
+   * Phase 12 slice 5 (T8): hands the owner's security triage its executor factory (`gateway-main.ts`, which owns the
+   * connector dispatcher and the egress sink; `buildSecurityTriageExecutor` with a human-only consent coordinator). Never
+   * called on a demo-rooted gateway (I41), so {@link securityTriageExecutor} throws there.
+   */
+  bindSecurityTriageExecutor(make: SecurityTriageMakeExecutor): void;
+  /** The bound triage executor for one call on the asking connection; throws until bound (always, on a demo gateway). */
+  securityTriageExecutor: SecurityTriageMakeExecutor;
   /**
    * IaC drift D2 (OR-DRIFT-1): hands `iac.driftCheck` / `iac.driftLatest` their runner (`gateway-main.ts`, which
    * owns the dispatcher and the egress sink). Never called on a demo-rooted gateway (I41), so both refuse there.

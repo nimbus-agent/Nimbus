@@ -66,6 +66,9 @@ describeWithFetchRestore("sonarqube sync widening", () => {
           }),
         );
       }
+      if (url.pathname === "/api/hotspots/search") {
+        return Promise.resolve(Response.json({ hotspots: [], paging: { total: 0 } }));
+      }
       const statuses = url.searchParams.get("statuses") ?? "";
       queries.push(`${url.searchParams.get("types")}|${statuses}`);
       const resolved = statuses.includes("RESOLVED");

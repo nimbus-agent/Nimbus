@@ -30,7 +30,7 @@ describe("renderSecurity", () => {
   test("a top line names severity, title, repo, services and owners, then the reason", () => {
     const md = renderSecurity(buildSecurityFixture());
     expect(md).toContain(
-      "1. **high** Prototype pollution in lodash — github:acme/pay · pay · owners team-a\n   high · reported by Snyk · open 64 days · fix in 4.17.21",
+      "1. **high** Prototype pollution in lodash — github:acme/pay · pay · owners team-a · snyk:SNYK-JS-1\n   high · reported by Snyk · open 64 days · fix in 4.17.21",
     );
   });
 
@@ -51,6 +51,19 @@ describe("renderSecurity", () => {
     expect(
       renderSecurity(buildSecurityFixture({ unattributed: { count: 1, top: [orphan] } })),
     ).toContain("— no repo · no service ·");
+  });
+
+  test("a line names its first member's item id, hardened, so the owner can triage it", () => {
+    const two = { ...SECURITY_LINE, itemIds: ["semgrep:a", "semgrep:b"] };
+    expect(renderSecurity(buildSecurityFixture({ top: [two] }))).toContain(
+      "· owners team-a · semgrep:a\n",
+    );
+    const hostile = { ...SECURITY_LINE, itemIds: ["semgrep:x](javascript:alert(1))\n## Owned"] };
+    const md = renderSecurity(buildSecurityFixture({ top: [hostile] }));
+    expect(md).not.toMatch(/(?<!\\)\]\(/);
+    expect(md).not.toContain("\n## Owned");
+    const none = { ...SECURITY_LINE, itemIds: [] };
+    expect(renderSecurity(buildSecurityFixture({ top: [none] }))).toContain("· owners team-a\n");
   });
 
   test("the summary says the open count is attributed and names the unattributed count apart", () => {

@@ -194,6 +194,7 @@ function toLine(r: RankedGroup, ctx: LineContext): SecurityFindingLine {
   return {
     // An opaque key for the later triage command, not display text; stripped so `--json` never prints a control or format character.
     groupKey: stripLineStructureChars(r.group.groupKey),
+    itemIds: r.group.members.map((m) => stripLineStructureChars(m.itemId)),
     title: hardenedPlain(title ?? packageKey ?? first?.rule ?? "untitled finding", TITLE_MAX),
     severity: r.group.severity,
     kind: first?.kind ?? "vuln",

@@ -6,7 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { CONNECTOR_WRITE_ROWS } from "../connectors/connector-writes/index.ts";
 
 describe("I53 — the production before-state readers (census)", () => {
-  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0", () => {
+  test("the production rows with a before reader are B1's seven comment rows, B2's nine issue writes, B3's five page writes, B4a's Drive create, B4b's Obsidian append (all wave 2), C1's eight wave-3 file, pull request and incident writes, C2's four wave-3 branch, pull request and merge request writes and C3's five wave-3 flag and alert writes and the three wave-3 Unleash and Split writes of connectors 0.22.0, D1's 28 wave-4 rows (27 offered, plus the never-offered Bitbucket merge) and D3b's seven deploy and mobile-release rows and D3c's two Kubernetes rows and SA2's Gmail thread archive, and the wave-2 Bitbucket pull request comment, and the ten wave-2 writes of connectors 0.19.0, and the Google Calendar update (wave 2) and delete (wave 4) of connectors 0.20.0, and the four wave-3 security triage rows of connectors 0.25.0", () => {
     const withReader = CONNECTOR_WRITE_ROWS.filter((r) => r.before !== undefined);
     const D1_WAVE4 = [
       "apple_calendar_event_delete",
@@ -72,6 +72,7 @@ describe("I53 — the production before-state readers (census)", () => {
       "gdrive_file_move",
       "gdrive_file_rename",
       "gdrive_file_trash",
+      "gitguardian_incident_set_status",
       "github_branch_create",
       "github_issue_assignees_add",
       "github_issue_assignees_remove",
@@ -115,6 +116,9 @@ describe("I53 — the production before-state readers (census)", () => {
       "pd_incident_acknowledge",
       "pd_incident_escalate",
       "pd_incident_resolve",
+      "semgrep_finding_triage",
+      "sonarqube_hotspot_review",
+      "sonarqube_issue_transition",
       "split_kill",
       "split_restore",
       "unleash_feature_toggle",
@@ -129,6 +133,7 @@ describe("I53 — the production before-state readers (census)", () => {
       "gdrive_file_move",
       "gdrive_file_rename",
       "gdrive_file_trash",
+      "gitguardian_incident_set_status",
       "github_branch_create",
       "github_pr_close",
       "github_pr_create",
@@ -142,6 +147,9 @@ describe("I53 — the production before-state readers (census)", () => {
       "pd_incident_acknowledge",
       "pd_incident_escalate",
       "pd_incident_resolve",
+      "semgrep_finding_triage",
+      "sonarqube_hotspot_review",
+      "sonarqube_issue_transition",
       "split_kill",
       "split_restore",
       "unleash_feature_toggle",
