@@ -368,18 +368,18 @@ describe("caps and screening", () => {
 
   test.each([
     ["control", "1\u0007.0"],
-    ["format (zero width)", "1​.0"],
-    ["bidi override", "1‮.0"],
-    ["line separator", "1 .0"],
-    ["paragraph separator", "1 .0"],
+    ["format (zero width)", "1\u200b.0"],
+    ["bidi override", "1\u202e.0"],
+    ["line separator", "1\u2028.0"],
+    ["paragraph separator", "1\u2029.0"],
   ])("a version with a %s character is dropped (from → null)", (_n, v) => {
     const r = dep({ title: "x", body: `Bumps a from ${v} to 2.0.` });
     expect(r.bumps[0]).toMatchObject({ package: "a", from: null, to: "2.0" });
   });
 
   test("an unsafe package or `to` removes the element", () => {
-    expect(dep({ title: "x", body: "Bumps a‮b from 1 to 2." }).bumps).toEqual([]);
-    expect(dep({ title: "x", body: "Bumps a from 1 to 2​." }).bumps).toEqual([]);
+    expect(dep({ title: "x", body: "Bumps a\u202eb from 1 to 2." }).bumps).toEqual([]);
+    expect(dep({ title: "x", body: "Bumps a from 1 to 2\u200b." }).bumps).toEqual([]);
   });
 
   test("150 table rows yield 100 bumps; duplicate rows collapse", () => {
@@ -395,7 +395,7 @@ describe("caps and screening", () => {
   });
 
   test("a 1 MiB body is read only to its first 64 KiB", () => {
-    const early = "Updates `a` from 1 to 2\n";
+    const early = "Bumps the g group with 1 updates: [a](u)\nUpdates `a` from 1 to 2\n";
     const late = "Updates `late` from 1 to 2\n";
     const filler = "x".repeat(70_000);
     const body = `${early}${filler}\n${late}${"y".repeat(1_000_000)}`;
@@ -421,5 +421,68 @@ describe("caps and screening", () => {
       for (const body of bodies) parseBotPr({ bot, title: "bump a from 1 to 2", body, labels: [] });
       expect(performance.now() - start).toBeLessThan(2000);
     }
+  });
+});
+
+describe("review fixes: release-note lines, token ends, surrogates", () => {
+  test("a single-package PR keeps its Bumps bump whatever its release notes say", () => {
+    const body = "Bumps `x` from 1 to 2.\n<p>See:\nUpdates `evil` from 0 to 9</p>";
+    const r = dep({ title: "bump x from 1 to 2", body });
+    expect(r.bumps.map((b) => [b.package, b.from, b.to])).toEqual([["x", "1", "2"]]);
+  });
+
+  test("a grouped PR is still read from its Updates lines", () => {
+    const body =
+      "Bumps the g group with 2 updates: [a](https://github.com/o/a), [b](https://github.com/o/b).\n\nUpdates `a` from 1 to 2\nUpdates `b` from 3 to 4";
+    expect(
+      dep({ title: "Bump the g group with 2 updates", body }).bumps.map((b) => b.package),
+    ).toEqual(["a", "b"]);
+  });
+
+  test("a version token never carries HTML or Markdown", () => {
+    const body =
+      "Updates `a` from 1</p> to 2</p>\nUpdates `b` from `3` to 4)\nUpdates `c` from 5 to 6]";
+    const r = dep({ title: "x", body: `Bumps the g group with 3 updates: [a](u)\n${body}` });
+    expect(r.bumps.map((b) => [b.package, b.from, b.to])).toEqual([
+      ["a", "1", "2"],
+      ["b", "3", "4"],
+      ["c", "5", "6"],
+    ]);
+  });
+
+  test("a cap that falls inside a surrogate pair drops the half pair", () => {
+    const r = dep({ title: `bump ${"a".repeat(213)}\u{1F600} from 1 to 2` });
+    const p = r.bumps[0]?.package ?? "";
+    expect(p).toBe("a".repeat(213));
+    expect(p.isWellFormed()).toBe(true);
+  });
+
+  test("a lone surrogate inside a value drops the value", () => {
+    expect(dep({ title: "x", body: "Bumps a from 1\ud83d to 2." }).bumps[0]?.from).toBeNull();
+    expect(dep({ title: "x", body: "Bumps a\ud83d from 1 to 2." }).bumps).toEqual([]);
+    expect(dep({ title: "x", body: "Bumps a from 1 to 2\u{1F600}." }).bumps[0]?.to).toBe(
+      "2\u{1F600}",
+    );
+  });
+
+  test("a real Renovate row with an empty Type cell parses (golang-version datasource)", () => {
+    const body = renovateTable(
+      "| Package | Change | Age | Confidence | Type | Update |",
+      "|---|---|---|---|---|---|",
+      [
+        "| [go](https://go.dev/) ([source](https://redirect.github.com/golang/go)) | `1.27.4` → `1.27.5` | ![age](https://developer.mend.io/api/mc/badges/age/golang-version/go/1.27.5?slim=true) | ![confidence](x) |  | patch |",
+      ],
+    );
+    expect(ren({ title: "Update dependencies", body }).bumps).toEqual([
+      {
+        bot: "renovate",
+        ecosystem: null,
+        package: "go",
+        from: "1.27.4",
+        to: "1.27.5",
+        manifest_path: null,
+        source_repo_url: "https://github.com/golang/go",
+      },
+    ]);
   });
 });

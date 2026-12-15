@@ -36,12 +36,19 @@ export interface RawBump {
   sourceUrl: string | null;
 }
 
-const UNSAFE_CHARS = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+const UNSAFE_CHARS = /[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/u;
 
 /** Trim, cap, and drop a value carrying control, format (incl. bidi) or line/paragraph separators. */
 export function cleanText(value: string | null | undefined, cap: number): string | null {
   if (value === null || value === undefined) return null;
-  const t = value.trim().slice(0, cap).trim();
+  const trimmed = value.trim();
+  let cut = trimmed.slice(0, cap);
+  // Only a cap can split a pair: drop the lone high surrogate it leaves (an input one is screened below).
+  if (trimmed.length > cap) {
+    const last = cut.charCodeAt(cut.length - 1);
+    if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
+  }
+  const t = cut.trim();
   if (t === "" || UNSAFE_CHARS.test(t)) return null;
   return t;
 }

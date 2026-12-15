@@ -1,4 +1,5 @@
-/** Bot PR titles and bodies recorded from real Dependabot and Renovate PRs (2026-12-15), trimmed. */
+/** Bot PR titles and bodies recorded from real Dependabot and Renovate PRs (2026-12-15), trimmed;
+ * rows and bodies marked SYNTHETIC are hand-built from the documented formats. */
 
 export const DEPENDABOT_SINGLE_BODY = [
   "Bumps [stefanzweifel/git-auto-commit-action](https://github.com/stefanzweifel/git-auto-commit-action) from 7.2.1 to 7.3.0.",
@@ -54,6 +55,7 @@ export const RENOVATE_ORDER_A = renovateTable(
   "|---|---|---|---|---|---|",
   [
     "| [github.com/coder/websocket](https://redirect.github.com/coder/websocket) | `v1.8.15` → `v1.8.16` | ![age](https://developer.mend.io/api/mc/badges/age/go/github.com%2fcoder%2fwebsocket/v1.8.16?slim=true) | ![confidence](https://developer.mend.io/api/mc/badges/confidence/go/github.com%2fcoder%2fwebsocket/v1.8.15/v1.8.16?slim=true) | require | patch |",
+    // SYNTHETIC: the real actions/go-versions row has Type `uses-with` (next row); this one says `action`.
     "| [go](https://redirect.github.com/actions/go-versions) | `1.27.4` → `1.27.5` | ![age](https://developer.mend.io/api/mc/badges/age/github-releases/actions%2fgo-versions/1.27.5?slim=true) | ![confidence](x) | action | patch |",
     "| [go](https://redirect.github.com/actions/go-versions) | `1.27.4` → `1.27.6` | ![age](https://developer.mend.io/api/mc/badges/age/github-releases/actions%2fgo-versions/1.27.5?slim=true) | ![confidence](x) | uses-with | patch |",
     "| [golang](https://hub.docker.com/_/golang) ([source](https://redirect.github.com/docker-library/golang)) | `1.27.4-alpine` → `1.27.5-alpine` | ![age](https://developer.mend.io/api/mc/badges/age/docker/golang/1.27.5?slim=true) | ![confidence](x) | stage | patch |",

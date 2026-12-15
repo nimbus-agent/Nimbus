@@ -60,6 +60,14 @@ function readPackageHead(s: string): Head | null {
   return { name: stripTicks(s.slice(0, at)), url: null, rest: s.slice(at) };
 }
 
+/** A version: ends at whitespace, `<`, a backtick, `)`, `]` or end of line (no HTML or Markdown). */
+function versionToken(s: string): string {
+  const t = s.trim().replace(/^`+/, "");
+  let i = 0;
+  while (i < t.length && !"`<)] \t\r\n\f\v".includes(t.charAt(i))) i++;
+  return t.slice(0, i);
+}
+
 /** ` from A to B` (versions with or without backticks; a trailing full stop dropped). */
 function readFromTo(rest: string): { from: string; to: string } | null {
   const i = rest.indexOf(" from ");
@@ -67,8 +75,8 @@ function readFromTo(rest: string): { from: string; to: string } | null {
   const after = rest.slice(i + 6);
   const j = after.indexOf(" to ");
   if (j < 0) return null;
-  const from = stripTicks(after.slice(0, j));
-  let to = stripTicks(firstToken(after.slice(j + 4)));
+  const from = versionToken(after.slice(0, j));
+  let to = versionToken(after.slice(j + 4));
   if (to.endsWith(".")) to = to.slice(0, -1);
   if (from === "" || to === "") return null;
   return { from, to };
@@ -117,6 +125,7 @@ function parseDependabot(
 ): RawBump[] {
   let single: RawBump | null = null;
   let links = new Map<string, string>();
+  let inGroup = false;
   let requirementLink: { name: string; url: string } | null = null;
   const grouped: RawBump[] = [];
   for (const raw of body.split("\n")) {
@@ -124,6 +133,7 @@ function parseDependabot(
     const line = raw.trim();
     if (line.startsWith("Bumps the ")) {
       links = groupSummaryLinks(line);
+      inGroup = true;
     } else if (line.startsWith("Bumps ")) {
       const head = readPackageHead(line.slice(6));
       const ft = head === null ? null : readFromTo(head.rest);
@@ -135,7 +145,7 @@ function parseDependabot(
       if (requirementLink === null && link !== null) {
         requirementLink = { name: stripTicks(link.text), url: link.url };
       }
-    } else if (line.startsWith("Updates ")) {
+    } else if (inGroup && line.startsWith("Updates ")) {
       const head = readPackageHead(line.slice(8));
       const ft = head === null ? null : readFromTo(head.rest);
       if (head !== null && ft !== null) {
