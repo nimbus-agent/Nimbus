@@ -1,6 +1,6 @@
 {
   "name": "@nimbus/gateway",
-  "version": "12.7.4",
+  "version": "12.8.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -39,6 +39,7 @@
     "tar": "^8.0.5",
     "tsdav": "^2.5.1",
     "tweetnacl": "^1.0.3",
+    "unpdf": "3.1.0",
     "zod": "^4.6.5"
   },
   "devDependencies": {

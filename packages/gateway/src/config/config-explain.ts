@@ -6,8 +6,10 @@ import { sourceMappingFor } from "../sources/source-mapping.ts";
 import type { ProfileSource } from "./active-profile.ts";
 import { loadNimbusAnomalyFromConfigDir } from "./anomaly-toml.ts";
 import { loadNimbusBriefingFromConfigDir } from "./briefing-toml.ts";
+import { loadNimbusClipsFromConfigDir } from "./clips-toml.ts";
 import { CONFIG_ENV_OVERRIDES, isPolicyConstrainedPath } from "./config-env-overrides.ts";
 import { fleetJobNotes } from "./config-explain-fleet.ts";
+import type { ExplainEntry, ExplainResult } from "./config-explain-types.ts";
 import { loadNimbusFilesystemRootsFromConfigDir } from "./filesystem-toml.ts";
 import { loadNimbusCostFromConfigDir, loadNimbusFinopsFromConfigDir } from "./finops-toml.ts";
 import { loadNimbusFlagsFromConfigDir } from "./flags-toml.ts";
@@ -18,12 +20,7 @@ import { loadNimbusIncidentPredictFromConfigDir } from "./incident-predict-toml.
 import { loadNimbusIncidentScribeFromConfigDir } from "./incident-scribe-toml.ts";
 import { loadNimbusIncidentFromConfigDir } from "./incident-toml.ts";
 import { loadNimbusIndexFromConfigDir } from "./index-toml.ts";
-import {
-  type ConfigSnapshot,
-  fallbackMessage,
-  type LayeredConfig,
-  type SnapshotLayer,
-} from "./layered-config.ts";
+import { type ConfigSnapshot, fallbackMessage, type LayeredConfig } from "./layered-config.ts";
 import {
   type EffectiveEntry,
   type EffectiveSection,
@@ -90,6 +87,7 @@ export const SECTION_LOADERS: Readonly<Record<string, (configDir: string) => unk
   briefing: loadNimbusBriefingFromConfigDir,
   briefs: loadNimbusBriefsFromConfigDir,
   chatops: loadNimbusChatopsFromConfigDir,
+  clips: loadNimbusClipsFromConfigDir,
   "ci.service": loadNimbusServiceConfigsFromConfigDir,
   code_execution: loadNimbusCodeExecutionFromConfigDir,
   computer_use: loadNimbusComputerUseFromConfigDir,
@@ -181,33 +179,7 @@ export function sectionIdForPath(path: string): string | undefined {
   return best === undefined ? undefined : (SECTION_ALIASES[best] ?? best);
 }
 
-export type ExplainSource =
-  | { readonly kind: "layer"; readonly layer: LayerRef }
-  | { readonly kind: "env"; readonly envVar: string };
-
-export type ExplainEntry = {
-  readonly path: string;
-  readonly value: string;
-  readonly source: ExplainSource;
-  readonly shadowed: readonly { readonly source: ExplainSource; readonly value: string }[];
-};
-
-export type ExplainResult = {
-  readonly runningProfile: string;
-  /** Where the running name came from; a restart re-resolves only a marker/default profile. */
-  readonly runningProfileSource: ProfileSource;
-  readonly markerProfile: string;
-  readonly layers: readonly SnapshotLayer[];
-  readonly entries: readonly ExplainEntry[];
-  readonly blocks?: readonly {
-    readonly header: string;
-    readonly layer: LayerRef;
-    readonly entries: readonly ExplainEntry[];
-  }[];
-  readonly policyMayRestrict: boolean;
-  readonly sectionFallback?: string;
-  readonly notes: readonly string[];
-};
+export type { ExplainEntry, ExplainResult, ExplainSource } from "./config-explain-types.ts";
 
 type EnvGet = (k: string) => string | undefined;
 

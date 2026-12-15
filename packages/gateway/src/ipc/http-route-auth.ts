@@ -167,6 +167,8 @@ export const HTTP_ROUTE_AUTH: Readonly<Record<string, RouteAuth>> = Object.freez
   // Write. An outbound provider request under its own scope — a `resolve`-scoped token cannot
   // trigger one, which is the point of splitting the two scopes.
   "POST /v1/items/fetch": { kind: "clip", scope: "fetch" },
+  // Write. The gateway downloads the PDF the caller names (I65), so it sits under its own scope.
+  "POST /v1/clips/pdf": { kind: "clip", scope: "pdf" },
 });
 
 /**

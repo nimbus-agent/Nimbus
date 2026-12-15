@@ -7,6 +7,7 @@ import {
   ROUTE_BRIEFS,
   ROUTE_CLIPS,
   ROUTE_CLIPS_PAIR_CONFIRM,
+  ROUTE_CLIPS_PDF,
   ROUTE_DEPLOY,
   ROUTE_ITEMS_FETCH,
   ROUTE_SCIM_CREATE,
@@ -24,6 +25,7 @@ import {
   BRIEF_SOURCE_REJECT_ACTION,
   CLIP_DISABLED_HINT,
   CLIP_PAIR_REJECT_ACTION,
+  CLIP_PDF_REJECT_ACTION,
   CLIP_REJECT_ACTION,
   DEPLOY_DISABLED_HINT,
   DEPLOY_REJECT_ACTION,
@@ -231,6 +233,29 @@ export function resolveItemsFetchRoute(
     hasBody: true,
     // Control-plane sized: the body is a single URL, not an article. Do NOT reuse
     // MAX_BODY_BYTES_ARTICLE — a URL is control-plane data, not extracted page content.
+    maxBodyBytes: MAX_BODY_BYTES_DEFAULT,
+    maxRequestsPerWindow: MAX_REQUESTS_PER_WINDOW_DEFAULT,
+  };
+}
+
+/**
+ * `POST /v1/clips/pdf` — a plain 404 unless the PDF clip seam is wired: the route's presence is
+ * the client's capability signal, so its absence must look like an older gateway.
+ */
+export function resolveClipPdfRoute(
+  method: string,
+  ctx: WriteRouteContext,
+): ResolvedRoute | Response {
+  if (method !== "POST") return methodNotAllowed("POST");
+  if (ctx.clipPdf === undefined) return notFound();
+  return {
+    key: ROUTE_CLIPS_PDF,
+    kind: "clipPdf",
+    expectedToken: "", // verified in-route against the clipper token map (clipIngest precedent)
+    disabledHint: CLIP_DISABLED_HINT,
+    rejectAction: CLIP_PDF_REJECT_ACTION,
+    hasBody: true,
+    // Control-plane sized: the body names a URL; the PDF is downloaded by the gateway, not sent.
     maxBodyBytes: MAX_BODY_BYTES_DEFAULT,
     maxRequestsPerWindow: MAX_REQUESTS_PER_WINDOW_DEFAULT,
   };
