@@ -63,7 +63,8 @@ function metadataOf(raw: string | null): Readonly<Record<string, unknown>> {
 /**
  * The brief prints item ids stripped of control and format characters, so an id that really holds one is
  * printed in a form the exact lookup misses. Match the input against the stripped ids of the service it
- * names (the part before the first `:`); more than one match is refused, never picked.
+ * names (the part before the first `:`); more than one match is refused, never picked. The last resort: it
+ * runs only when no exact item id and no group key matched, so the scan of the service is on the miss path.
  */
 function strippedItem(
   db: Database,
@@ -74,7 +75,7 @@ function strippedItem(
   const rows = db
     .query("SELECT id, service, type, external_id, metadata FROM item WHERE service = ?")
     .all(printed.slice(0, colon)) as ItemRow[];
-  const hits = rows.filter((r) => r.id !== printed && stripLineStructureChars(r.id) === printed);
+  const hits = rows.filter((r) => stripLineStructureChars(r.id) === printed);
   if (hits.length <= 1) return hits[0];
   const ids = hits.map((r) => JSON.stringify(r.id)).join(", ");
   return {
@@ -113,20 +114,18 @@ function resolveItem(row: ItemRow): ResolvedTriageFinding {
   };
 }
 
-/** A brief group key, over the open and suppressed groups, to its one triageable member. */
+/** A brief group key, over the open and suppressed groups, to its one triageable member; undefined: no group. */
 function resolveGroup(
   db: Database,
   key: string,
   projectRepos: Readonly<Record<string, string>>,
-): ResolvedTriageFinding {
+): ResolvedTriageFinding | undefined {
   const groups = listFindingGroups(db, { projectRepos, includeSuppressed: true }).filter(
     // The brief prints the key stripped of control and format characters; either spelling names it.
     (g) => g.groupKey === key || stripLineStructureChars(g.groupKey) === key,
   );
   const group = groups[0];
-  if (group === undefined) {
-    return { ok: false, reason: `no finding or finding group ${key} is in the index` };
-  }
+  if (group === undefined) return undefined;
   if (groups.length > 1) {
     // Two keys that differ only by stripped characters: never pick one silently.
     const keys = groups.map((g) => JSON.stringify(g.groupKey)).join(", ");
@@ -172,7 +171,14 @@ export function resolveTriageFinding(
     if (row === undefined) return { ok: false, reason: `no finding ${id} is in the index` };
     return "reason" in row ? row : resolveItem(row);
   }
-  const row = itemRow(db, finding) ?? strippedItem(db, finding);
-  if (row === undefined) return resolveGroup(db, finding, projectRepos);
-  return "reason" in row ? row : resolveItem(row);
+  // Exact item id, then a group key, then (last) an item id printed without its hidden characters.
+  const exact = itemRow(db, finding);
+  if (exact !== undefined) return resolveItem(exact);
+  const group = resolveGroup(db, finding, projectRepos);
+  if (group !== undefined) return group;
+  const stripped = strippedItem(db, finding);
+  if (stripped === undefined) {
+    return { ok: false, reason: `no finding or finding group ${finding} is in the index` };
+  }
+  return "reason" in stripped ? stripped : resolveItem(stripped);
 }

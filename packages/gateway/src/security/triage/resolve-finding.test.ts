@@ -205,6 +205,16 @@ describe("resolveTriageFinding", () => {
     });
   });
 
+  test("a group key wins over an item id that only strips to the same text", () => {
+    seed("semgrep", "finding", "abc", SEMGREP_META);
+    // An item whose id, stripped of its BEL, spells the group key exactly.
+    seed("github", "pull_request", "acme/pay|src/db.ts|sq\u0007li|4", {});
+    expect(resolveTriageFinding(db, "github:acme/pay|src/db.ts|sqli|4", {})).toMatchObject({
+      ok: true,
+      itemId: "semgrep:abc",
+    });
+  });
+
   test("an exact item id wins over a stripped match", () => {
     seed("semgrep", "finding", "abc", SEMGREP_META);
     seed("semgrep", "finding", "ab\u0007c", { ...SEMGREP_META, finding_id: 43 });
