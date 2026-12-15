@@ -1,8 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import { mapMonteCarloIncidentToItem } from "./monte-carlo-dq-mapping.ts";
+import {
+  MONTE_CARLO_ALERT_PAGE_BASE,
+  mapMonteCarloIncidentToItem,
+  monteCarloIncidentPageUrl,
+} from "./monte-carlo-dq-mapping.ts";
 
 const CTX = { syncedAt: 1_700_000_000_000 };
+const UUID = "f83867b6-8f25-428b-807c-08518f63384c";
 
 describe("mapMonteCarloIncidentToItem", () => {
   test("returns null when incidentId is missing", () => {
@@ -89,5 +94,55 @@ describe("mapMonteCarloIncidentToItem", () => {
     const raw = { incidentId: "11" };
     const item = mapMonteCarloIncidentToItem(raw, CTX);
     expect(item?.syncedAt).toBe(CTX.syncedAt);
+  });
+
+  test("an incident whose id is a UUID carries its Monte Carlo page as url and canonicalUrl", () => {
+    const item = mapMonteCarloIncidentToItem({ incidentId: UUID }, CTX);
+    expect(item?.url).toBe(`https://getmontecarlo.com/alerts/${UUID}`);
+    expect(item?.canonicalUrl).toBe(item?.url ?? "missing");
+  });
+
+  test("an upper-case UUID is lower-cased in the URL, the external id keeps the provider's spelling", () => {
+    const item = mapMonteCarloIncidentToItem({ incidentId: UUID.toUpperCase() }, CTX);
+    expect(item?.url).toBe(`https://getmontecarlo.com/alerts/${UUID}`);
+    expect(item?.canonicalUrl).toBe(`https://getmontecarlo.com/alerts/${UUID}`);
+    expect(item?.externalId).toBe(`montecarlo:${UUID.toUpperCase()}`);
+  });
+
+  test("an incident whose id is not a UUID gets no URL", () => {
+    const item = mapMonteCarloIncidentToItem({ incidentId: "42" }, CTX);
+    expect(item?.url).toBeNull();
+    expect(item?.canonicalUrl).toBeNull();
+  });
+});
+
+describe("monteCarloIncidentPageUrl", () => {
+  test("builds the documented alert page from a UUID", () => {
+    expect(MONTE_CARLO_ALERT_PAGE_BASE).toBe("https://getmontecarlo.com/alerts/");
+    expect(monteCarloIncidentPageUrl(UUID)).toBe(`${MONTE_CARLO_ALERT_PAGE_BASE}${UUID}`);
+  });
+
+  test("lower-cases a mixed-case UUID", () => {
+    expect(monteCarloIncidentPageUrl("F83867B6-8f25-428B-807c-08518F63384C")).toBe(
+      `${MONTE_CARLO_ALERT_PAGE_BASE}${UUID}`,
+    );
+  });
+
+  test.each([
+    ["a number", "42"],
+    ["a traversal", "../etc"],
+    ["a path", "a/b"],
+    ["a UUID with a sub-path", `${UUID}/x`],
+    ["a UUID with a query", `${UUID}?x=1`],
+    ["a UUID with a leading space", ` ${UUID}`],
+    ["a UUID with a trailing newline", `${UUID}\n`],
+    ["a UUID with a trailing space", `${UUID} `],
+    ["a UUID with a fragment", `${UUID}#x`],
+    ["a non-hex character in UUID shape", "g83867b6-8f25-428b-807c-08518f63384c"],
+    ["a UUID without hyphens", "f83867b68f25428b807c08518f63384c"],
+    ["a UUID missing a group", "f83867b6-8f25-428b-807c"],
+    ["the empty string", ""],
+  ])("never builds a URL from %s", (_label, id) => {
+    expect(monteCarloIncidentPageUrl(id)).toBeNull();
   });
 });
