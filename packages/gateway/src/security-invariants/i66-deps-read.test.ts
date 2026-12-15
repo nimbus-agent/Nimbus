@@ -79,7 +79,8 @@ describe("I66 - the deps-update upstream read is one gated, ledgered GitHub issu
   });
 
   test("2: the type is not HITL-required (no frozen-set entry), and the dispatcher pins it to the issue search", async () => {
-    expect(Object.keys(HITL_REQUIRED)).not.toContain(DEPS_READ_ACTION_TYPE);
+    expect(HITL_REQUIRED.has(DEPS_READ_ACTION_TYPE)).toBe(false);
+    expect(HITL_REQUIRED.has("tool.save")).toBe(true); // the membership check can say yes
     const registry = stripComments(await read("packages/gateway/src/connectors/registry.ts"));
     expect(registry).toMatch(/assertDepsReadIsIssueSearch\(action\.type, resolvedKey\);/);
     expect(registry).toMatch(/!isDepsReadActionType\(actionType\)/);

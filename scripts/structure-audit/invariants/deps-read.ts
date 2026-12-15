@@ -15,7 +15,13 @@
 //   `deps-read-forbidden-import` / `deps-read-no-network`: the reader imports nothing from `chatops/`, `egress/`,
 //       `federation/` or `share/` (its read reaches the wire only through the executor's dispatcher, whose I29 row it
 //       cannot skip), imports `connectors/` only for the two pure helpers it needs (`lazy-mesh/tool-map.ts`,
-//       `connector-writes/before-select.ts`), and uses no network primitive.
+//       `connector-writes/before-select.ts`), and uses no network primitive;
+//   `deps-read-entry-confined`: `readUpstreamIssues` (the reader's one export that makes the call) only in the reader,
+//       the other `agents/_lib/deps-*.ts` modules, `agents/deps-update.ts` and `agents/deps-watch.ts` (slice 8), so
+//       no other module can hand the reader an executor of its own;
+//   `run-ask-executor-internals-confined`: `NEVER_ASKED_CONSENT` and `newExecutorOnChannel`, exported from
+//       `engine/run-ask.ts` for the deps-read builder, only in `engine/run-ask.ts` and `engine/deps-read-executor.ts`,
+//       so the next read-only executor is a reviewed addition to this list rather than an ad hoc import.
 // Stated bounds: a text scan, so a dynamically composed name or type evades it, and a second use inside an allowed
 // file is exempt whole-file. The other halves are behavioural and pinned in `security-invariants/i66-deps-read.test.ts`:
 // the dispatcher lets the type reach only `github_issue_search`, the executor asks nobody and has no delegation, and
@@ -40,17 +46,39 @@ const WIRING: readonly string[] = [
   `${SRC}ipc/agents-rpc/handlers-deps.ts`,
 ];
 const SUFFIX_RE = /\.deps\.read\b/g;
-/** Each confined name and the files it may appear in (its definition included). */
-const NAME_ALLOWED: ReadonlyMap<string, readonly string[]> = new Map([
-  ["DEPS_READ_ACTION_TYPE", [TYPE_FILE, DEPS_READER]],
-  ["isDepsReadActionType", [TYPE_FILE, REGISTRY]],
-  ["DEPS_READ_TOOL_ID", [TYPE_FILE, REGISTRY, DEPS_READER]],
-  ["buildDepsReadExecutor", WIRING],
-  ["buildDepsReadHandle", WIRING],
-  ["createDepsReadExecutorSlot", WIRING],
-  ["DepsReadExecutorSlot", WIRING],
-  ["depsRead", WIRING],
+const RUN_ASK = `${SRC}engine/run-ask.ts`;
+const BUILDER = `${SRC}engine/deps-read-executor.ts`;
+const DEPS_AGENT_RE =
+  /^packages\/gateway\/src\/agents\/(?:_lib\/deps-[\w.-]+|deps-update|deps-watch)\.ts$/;
+type Confined = { readonly rule: string; readonly allowed: (relPath: string) => boolean };
+const inList = (rule: string, list: readonly string[]): Confined => ({
+  rule,
+  allowed: (p) => list.includes(p),
+});
+const TYPE_RULE = "deps-read-type-confined";
+const WIRING_RULE = "deps-read-wiring-confined";
+const INTERNALS = inList("run-ask-executor-internals-confined", [RUN_ASK, BUILDER]);
+/** Each confined name, its rule and the files it may appear in (its definition included). */
+const NAME_ALLOWED: ReadonlyMap<string, Confined> = new Map([
+  ["DEPS_READ_ACTION_TYPE", inList(TYPE_RULE, [TYPE_FILE, DEPS_READER])],
+  ["isDepsReadActionType", inList(TYPE_RULE, [TYPE_FILE, REGISTRY])],
+  ["DEPS_READ_TOOL_ID", inList(TYPE_RULE, [TYPE_FILE, REGISTRY, DEPS_READER])],
+  ["buildDepsReadExecutor", inList(WIRING_RULE, WIRING)],
+  ["buildDepsReadHandle", inList(WIRING_RULE, WIRING)],
+  ["createDepsReadExecutorSlot", inList(WIRING_RULE, WIRING)],
+  ["DepsReadExecutorSlot", inList(WIRING_RULE, WIRING)],
+  ["depsRead", inList(WIRING_RULE, WIRING)],
+  [
+    "readUpstreamIssues",
+    { rule: "deps-read-entry-confined", allowed: (p) => DEPS_AGENT_RE.test(p) },
+  ],
+  ["NEVER_ASKED_CONSENT", INTERNALS],
+  ["newExecutorOnChannel", INTERNALS],
 ]);
+const violates = (name: string, relPath: string): Confined | undefined => {
+  const c = NAME_ALLOWED.get(name);
+  return c === undefined || c.allowed(relPath) ? undefined : c;
+};
 const NAMES = [...NAME_ALLOWED.keys()].join("|");
 const NAME_RE = new RegExp(`\\b(${NAMES})\\b`, "g");
 // A literal element access (`ns["depsRead"]`) keeps its name inside a string, which the string-stripped scan blanks,
@@ -59,9 +87,6 @@ const NAME_RE = new RegExp(`\\b(${NAMES})\\b`, "g");
 const BRACKET_RE = new RegExp(`(?<=[\\w$)\\]]\\s*)\\[\\s*["'\`](${NAMES})["'\`]\\s*\\]`, "g");
 const ALLOWED_CONNECTOR_IMPORT_RE =
   /connectors\/(?:connector-writes\/before-select|lazy-mesh\/tool-map)\.ts$/;
-
-const ruleOf = (name: string): string =>
-  WIRING === NAME_ALLOWED.get(name) ? "deps-read-wiring-confined" : "deps-read-type-confined";
 
 export function checkDepsReadConfinement(files: readonly FileEntry[]): Violation[] {
   const out: Violation[] = [];
@@ -84,15 +109,13 @@ export function checkDepsReadConfinement(files: readonly FileEntry[]): Violation
       }
     }
     for (const m of code.matchAll(NAME_RE)) {
-      const name = m[1] ?? "";
-      if (!(NAME_ALLOWED.get(name) ?? []).includes(f.relPath)) add(ruleOf(name), f, code, m.index);
+      const bad = violates(m[1] ?? "", f.relPath);
+      if (bad !== undefined) add(bad.rule, f, code, m.index);
     }
     for (const m of commentFree.matchAll(BRACKET_RE)) {
       if (code[m.index] !== "[") continue;
-      const name = m[1] ?? "";
-      if (!(NAME_ALLOWED.get(name) ?? []).includes(f.relPath)) {
-        add(ruleOf(name), f, commentFree, m.index);
-      }
+      const bad = violates(m[1] ?? "", f.relPath);
+      if (bad !== undefined) add(bad.rule, f, commentFree, m.index);
     }
   }
   out.push(

@@ -132,6 +132,51 @@ describe("D53 - the deps-update upstream read is confined", () => {
     expect(rules([file(DEPS_READER, "const r = Bun.fetch(u);")])).toContain("deps-read-no-network");
   });
 
+  test("FAILS when the reader's entry point is imported outside the deps agents", () => {
+    const imp = 'import { readUpstreamIssues } from "./deps-upstream.ts";';
+    for (const ok of [
+      `${SRC}agents/_lib/deps-sections.ts`,
+      `${SRC}agents/deps-update.ts`,
+      `${SRC}agents/deps-watch.ts`,
+    ]) {
+      expect(rules([...GOOD, file(ok, imp)]), ok).toEqual([]);
+    }
+    for (const bad of [
+      `${SRC}incident/remediation.ts`,
+      `${SRC}agents/security.ts`,
+      `${SRC}agents/_lib/security-queries.ts`,
+      `${SRC}ipc/agents-rpc/handlers-deps.ts`,
+    ]) {
+      expect(rules([...GOOD, file(bad, imp)]), bad).toEqual(["deps-read-entry-confined"]);
+    }
+  });
+
+  test("FAILS when the run-ask executor internals are named outside run-ask.ts and the deps-read builder", () => {
+    const run = file(
+      `${SRC}engine/run-ask.ts`,
+      "export function newExecutorOnChannel() {} export const NEVER_ASKED_CONSENT = {};",
+    );
+    const builder = file(
+      `${SRC}engine/deps-read-executor.ts`,
+      'import { NEVER_ASKED_CONSENT, newExecutorOnChannel } from "./run-ask.ts"; export function buildDepsReadExecutor() {}',
+    );
+    expect(
+      rules([...GOOD.filter((g) => !g.relPath.endsWith("deps-read-executor.ts")), run, builder]),
+    ).toEqual([]);
+    expect(
+      rules([
+        ...GOOD,
+        file(`${SRC}engine/my-executor.ts`, 'import { newExecutorOnChannel } from "./run-ask.ts";'),
+      ]),
+    ).toEqual(["run-ask-executor-internals-confined"]);
+    expect(
+      rules([
+        ...GOOD,
+        file(`${SRC}fleet/x.ts`, 'import { NEVER_ASKED_CONSENT } from "../engine/run-ask.ts";'),
+      ]),
+    ).toEqual(["run-ask-executor-internals-confined"]);
+  });
+
   test("tests and comments are exempt", () => {
     expect(
       rules([

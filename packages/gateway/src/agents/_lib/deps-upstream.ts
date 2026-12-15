@@ -49,7 +49,8 @@ export const DEPS_UPSTREAM_GAPS = {
   policy: "the upstream read needs approval under your org policy; it was not made",
   timeout: "the upstream search did not answer in time; a later reply is ignored",
   rate_limited: "GitHub's search rate limit was reached; not retried",
-  no_connector: "the GitHub connector is not connected; no upstream search was made",
+  no_connector:
+    "the GitHub connector is not connected, or is too old to have issue search; it was not searched",
   failed: "the upstream search failed; not retried",
   not_understood: "upstream answer not understood",
 } as const;
@@ -89,7 +90,7 @@ export interface DepsUpstreamDeps {
   /** The slot's executor: one gated read per call. */
   readonly execute: (action: PlannedAction) => Promise<ActionResult>;
   readonly githubIsDotcom: () => Promise<boolean>;
-  /** Lower-cased `owner/repo` ids of every watched or indexed repository. */
+  /** `owner/repo` ids (or `github:` URNs) of every watched or indexed repository; normalised by {@link ownRepoKey}. */
   readonly ownRepos: () => ReadonlySet<string>;
   readonly nowMs: () => number;
   /** When the invocation's budget ends (absolute, on the {@link nowMs} clock). */
@@ -121,11 +122,27 @@ export function parseGithubSourceRepo(
   const segs = u.pathname.split("/");
   if (segs.length !== 3 || segs[0] !== "") return undefined;
   const owner = segs[1] ?? "";
-  const repo = (segs[2] ?? "").replace(/\.git$/, "");
+  const segment = segs[2] ?? "";
+  const suffix = /\.git$/i.exec(segment)?.[0] ?? "";
+  const repo = segment.slice(0, segment.length - suffix.length);
+  // One `.git` is stripped; a name that still ends in one (`b.git.git`) is refused, not guessed at.
+  if (/\.git$/i.test(repo)) return undefined;
   if (!isValidRepoId("github", `${owner}/${repo}`)) return undefined;
   // The parser normalises (`:443`, `/../`, case in the host); only the exact rebuilt text is accepted.
   const exact = `https://github.com/${owner}/${repo}`;
-  return raw === exact || raw === `${exact}.git` ? { owner, repo } : undefined;
+  return raw === exact || raw === `${exact}${suffix}` ? { owner, repo } : undefined;
+}
+
+/**
+ * The key an owner's repository is compared by (I66): trimmed, lower-cased, one leading `github:` and one trailing
+ * `.git` removed. The reader maps every entry of `ownRepos()` and every candidate through it, so the refusal never
+ * depends on a caller having normalised the set.
+ */
+export function ownRepoKey(id: string): string {
+  let k = id.trim().toLowerCase();
+  if (k.startsWith("github:")) k = k.slice("github:".length);
+  if (k.endsWith(".git")) k = k.slice(0, -".git".length);
+  return k;
 }
 
 type Validated =
@@ -140,7 +157,7 @@ async function validate(
   if (req.sourceRepoUrl === null) return { ok: false, code: "no_source_repo" };
   const parsed = parseGithubSourceRepo(req.sourceRepoUrl);
   if (parsed === undefined) return { ok: false, code: "bad_source_repo" };
-  const id = `${parsed.owner}/${parsed.repo}`.toLowerCase();
+  const id = ownRepoKey(`${parsed.owner}/${parsed.repo}`);
   if (own.has(id)) return { ok: false, code: "own_repo" };
   if (!(await dotcom())) return { ok: false, code: "not_dotcom" };
   if (!VERSION_RE.test(req.to)) return { ok: false, code: "bad_version" };
@@ -157,7 +174,7 @@ export async function readUpstreamIssues(
 ): Promise<DepsUpstreamOutcome[]> {
   if (run.mode !== "live") return requests.map(() => gap(run.mode));
   const { deps } = run;
-  const own = deps.ownRepos();
+  const own = new Set([...deps.ownRepos()].map(ownRepoKey));
   let dotcomAnswer: Promise<boolean> | undefined;
   const dotcom = (): Promise<boolean> => {
     dotcomAnswer ??= deps.githubIsDotcom().catch(() => false);

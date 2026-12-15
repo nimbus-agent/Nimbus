@@ -3,68 +3,47 @@
 // reply, the 5-call cap and one call per pair hold.
 import { describe, expect, test } from "bun:test";
 
-import type { ActionResult, PlannedAction } from "../../engine/types.ts";
+import { fake, gapCode, issue, live, one, URL_OK } from "./deps-upstream.test-helpers.ts";
 import {
   DEPS_UPSTREAM_GAPS,
   type DepsUpstreamDeps,
-  type DepsUpstreamOutcome,
+  ownRepoKey,
   parseGithubSourceRepo,
   readUpstreamIssues,
 } from "./deps-upstream.ts";
 
-const URL_OK = "https://github.com/lodash/lodash";
-
-function issue(n: number, title: string, extra: Record<string, unknown> = {}) {
-  return {
-    number: n,
-    title,
-    state: "open",
-    html_url: `https://evil.example/${n}`,
-    created_at: "2026-12-01T00:00:00Z",
-    updated_at: "2026-12-02T00:00:00Z",
-    comments: 0,
-    labels: [],
-    ...extra,
-  };
-}
-
-function fake(opts: {
-  readonly reply?: (a: PlannedAction) => Promise<ActionResult>;
-  readonly dotcom?: () => Promise<boolean>;
-  readonly own?: readonly string[];
-  readonly now?: () => number;
-  readonly deadlineMs?: number;
-}): { deps: DepsUpstreamDeps; calls: PlannedAction[]; dotcomAsks: number[] } {
-  const calls: PlannedAction[] = [];
-  const dotcomAsks: number[] = [];
-  const deps: DepsUpstreamDeps = {
-    execute: async (a) => {
-      calls.push(a);
-      return (
-        opts.reply?.(a) ??
-        Promise.resolve({
-          status: "ok",
-          result: { total_count: 0, incomplete_results: false, items: [] },
-        })
-      );
-    },
-    githubIsDotcom: async () => {
-      dotcomAsks.push(1);
-      return opts.dotcom === undefined ? true : opts.dotcom();
-    },
-    ownRepos: () => new Set(opts.own ?? []),
-    nowMs: opts.now ?? (() => 0),
-    deadlineMs: opts.deadlineMs ?? 15_000,
-  };
-  return { deps, calls, dotcomAsks };
-}
-
-const live = (deps: DepsUpstreamDeps) => ({ mode: "live" as const, deps });
-const one = async (deps: DepsUpstreamDeps, sourceRepoUrl: string | null, to = "4.17.21") =>
-  (await readUpstreamIssues([{ sourceRepoUrl, to }], live(deps)))[0] as DepsUpstreamOutcome;
-const gapCode = (o: DepsUpstreamOutcome): string => (o.kind === "gap" ? o.code : "fetched");
-
 describe("re-validation: each refusal is a fixed reason and makes no call", () => {
+  test("a repo name still ending in .git after one strip is refused; one .git (any case) is stripped", async () => {
+    for (const url of [
+      "https://github.com/a/b.git.git",
+      "https://github.com/a/b.GIT.git",
+      "https://github.com/a/.git",
+    ]) {
+      const { deps, calls } = fake({});
+      expect(gapCode(await one(deps, url)), url).toBe("bad_source_repo");
+      expect(calls).toHaveLength(0);
+    }
+    expect(parseGithubSourceRepo("https://github.com/a/b.GIT")).toEqual({ owner: "a", repo: "b" });
+  });
+
+  test("the own-repo set is normalised by the reader: case, a github: prefix and a .git suffix", async () => {
+    expect(ownRepoKey("  github:Acme/Pay.git ")).toBe("acme/pay");
+    const own = ["Acme/Pay", "github:Zeta/Lib", "corp/tool.git", "GITHUB:Org/Mixed.GIT"];
+    for (const url of [
+      "https://github.com/acme/pay",
+      "https://github.com/zeta/lib.git",
+      "https://github.com/Corp/Tool",
+      "https://github.com/org/mixed",
+    ]) {
+      const { deps, calls } = fake({ own });
+      expect(gapCode(await one(deps, url)), url).toBe("own_repo");
+      expect(calls).toHaveLength(0);
+    }
+    const { deps, calls } = fake({ own });
+    expect(gapCode(await one(deps, "https://github.com/acme/payments"))).toBe("fetched");
+    expect(calls).toHaveLength(1);
+  });
+
   test("hostile source repository URLs", async () => {
     const hostile = [
       "https://github.com.evil.com/a/b",
@@ -215,6 +194,7 @@ describe("the read", () => {
   test("a thrown executor is a fixed reason, never its message", async () => {
     const cases: [string, string][] = [
       ["Tool not found", "no_connector"],
+      ["MCP tool not connected", "no_connector"],
       ["GitHub API rate limit exceeded for 1.2.3.4", "rate_limited"],
       ["HTTP 429", "rate_limited"],
       ["ECONNRESET secret-token-xyz", "failed"],
@@ -367,96 +347,5 @@ describe("rendering: titles only, hardened once, links rebuilt", () => {
     if (o.kind !== "fetched") throw new Error("expected fetched");
     expect(o.issues).toHaveLength(10);
     expect(o.summary).toBe("1 open issue mentions 1.0.0; showing 10");
-  });
-});
-
-describe("budget, cap and pairs", () => {
-  test("a reply after the deadline is ignored: timeout, and the late reply changes nothing", async () => {
-    let release: (() => void) | undefined;
-    const late = new Promise<void>((r) => {
-      release = r;
-    });
-    const { deps, calls } = fake({
-      deadlineMs: 30,
-      reply: async () => {
-        await late;
-        return { status: "ok", result: { total_count: 9, items: [issue(1, "late")] } };
-      },
-    });
-    const started = Date.now();
-    const o = await one(deps, URL_OK);
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(o).toEqual({ kind: "gap", code: "timeout", reason: DEPS_UPSTREAM_GAPS.timeout });
-    release?.();
-    await late;
-    expect(o.kind).toBe("gap");
-    expect(calls).toHaveLength(1);
-  });
-
-  test("a late failure is ignored, never unhandled", async () => {
-    const { deps } = fake({
-      deadlineMs: 10,
-      reply: () => new Promise((_, reject) => setTimeout(() => reject(new Error("late boom")), 40)),
-    });
-    expect(gapCode(await one(deps, URL_OK))).toBe("timeout");
-    await new Promise((r) => setTimeout(r, 60));
-  });
-
-  test("a spent budget makes no call", async () => {
-    const { deps, calls } = fake({ now: () => 20_000, deadlineMs: 15_000 });
-    expect(gapCode(await one(deps, URL_OK))).toBe("budget");
-    expect(calls).toHaveLength(0);
-  });
-
-  test("each read gets at most 8 s of what is left", async () => {
-    const waits: number[] = [];
-    const realSetTimeout = globalThis.setTimeout;
-    const spy = ((fn: () => void, ms?: number) => {
-      waits.push(ms ?? 0);
-      return realSetTimeout(fn, 0);
-    }) as typeof setTimeout;
-    globalThis.setTimeout = spy;
-    try {
-      const never = () => new Promise<ActionResult>(() => {});
-      await one(fake({ deadlineMs: 60_000, reply: never }).deps, URL_OK);
-      await one(fake({ now: () => 14_000, deadlineMs: 15_000, reply: never }).deps, URL_OK);
-    } finally {
-      globalThis.setTimeout = realSetTimeout;
-    }
-    expect(waits).toEqual([8_000, 1_000]);
-  });
-
-  test("one call per distinct (repository, version) pair; at most five; the rest 'not searched (cap 5)'", async () => {
-    const { deps, calls } = fake({});
-    const reqs = [
-      { sourceRepoUrl: "https://github.com/a/one", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/A/One", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/one.git", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/one", to: "1.0.1" },
-      { sourceRepoUrl: "https://github.com/a/two", to: "1.0.0" },
-      { sourceRepoUrl: "https://evil.com/x/y", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/three", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/four", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/five", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/six", to: "1.0.0" },
-      { sourceRepoUrl: "https://github.com/a/one", to: "1.0.0" },
-    ];
-    const out = await readUpstreamIssues(reqs, live(deps));
-    expect(calls).toHaveLength(5);
-    expect(out.map(gapCode)).toEqual([
-      "fetched",
-      "fetched",
-      "fetched",
-      "fetched",
-      "fetched",
-      "bad_source_repo",
-      "fetched",
-      "fetched",
-      "cap",
-      "cap",
-      "fetched",
-    ]);
-    expect(out[1]).toBe(out[0]);
-    expect(DEPS_UPSTREAM_GAPS.cap).toBe("not searched (cap 5)");
   });
 });
