@@ -37,7 +37,7 @@ function splitRow(line: string): string[] {
   cells.push(cur);
   // A row starts and ends with a pipe: drop the empty edge cells.
   if (cells.length > 0 && cells[0]?.trim() === "") cells.shift();
-  if (cells.length > 0 && cells[cells.length - 1]?.trim() === "") cells.pop();
+  if (cells.length > 0 && cells.at(-1)?.trim() === "") cells.pop();
   return cells.map((c) => c.trim());
 }
 
@@ -149,7 +149,27 @@ function parseTable(body: string): RawBump[] {
 const TITLE_MODULE = /\bupdate module\s/i;
 const TITLE_DOCKER_IMAGE = /\bupdate docker image\s/i;
 const TITLE_UPDATE_ANY = /\bupdate\s/i;
-const DOCKER_TAG_TO = /\s+docker tag to\s/i;
+const DOCKER_TAG = "docker tag to";
+/** Sticky, no quantifier: one fixed-length try at `lastIndex`, with the `/i` the old regex had. */
+const DOCKER_TAG_AT = /docker tag to/iy;
+const isSpace = (ch: string | undefined): boolean => ch !== undefined && /\s/.test(ch);
+
+/**
+ * The first `<whitespace>docker tag to<whitespace>` in `rest` (case-insensitive as `/i`): `start` at the
+ * whitespace run before it, `end` past the one whitespace after it. An index scan, linear in `rest`
+ * (the regex `/\s+docker tag to\s/i` it replaces backtracks quadratically over a long whitespace run).
+ */
+export function findDockerTagTo(rest: string): { start: number; end: number } | null {
+  for (let k = 1; k + DOCKER_TAG.length < rest.length; k++) {
+    if (!isSpace(rest[k - 1]) || !isSpace(rest[k + DOCKER_TAG.length])) continue;
+    DOCKER_TAG_AT.lastIndex = k;
+    if (!DOCKER_TAG_AT.test(rest)) continue;
+    let start = k - 1;
+    while (start > 0 && isSpace(rest[start - 1])) start--;
+    return { start, end: k + DOCKER_TAG.length + 1 };
+  }
+  return null;
+}
 
 function titleBump(pkg: string, to: string, ecosystem: string | null): RawBump[] {
   if (pkg === "" || to === "") return [];
@@ -178,10 +198,10 @@ function parseTitle(title: string): RawBump[] {
   const u = TITLE_UPDATE_ANY.exec(title);
   if (u === null) return [];
   const rest = title.slice(u.index + u[0].length);
-  const tag = DOCKER_TAG_TO.exec(rest);
+  const tag = findDockerTagTo(rest);
   if (tag === null) return [];
-  const to = firstToken(rest.slice(tag.index + tag[0].length));
-  return titleBump(stripTicks(rest.slice(0, tag.index)), stripTicks(to), "docker");
+  const to = firstToken(rest.slice(tag.end));
+  return titleBump(stripTicks(rest.slice(0, tag.start)), stripTicks(to), "docker");
 }
 
 export function parseRenovate(title: string, body: string): RawBump[] {

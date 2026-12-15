@@ -26,7 +26,7 @@ const GITHUB_PREFIX = "github:";
 function shown(text: string): string {
   return text.replaceAll(
     /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
+    (c) => String.raw`\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
   );
 }
 
@@ -109,28 +109,49 @@ function parseNimbusTomlGithubSection(source: string): NimbusGithubToml {
       continue;
     }
     if (!inSection) continue;
-    const kv = splitKeyValue(trimmed);
-    if (kv === undefined) continue;
-    let valRaw = kv.valRaw;
-    if (kv.key === "watch_repos") {
-      while (valRaw.startsWith("[") && !valRaw.endsWith("]") && i + 1 < lines.length) {
-        const next = stripComment(lines[i + 1] ?? "").trim();
-        // An array left open runs into the next key or table header: stop there, leave that line to the scan.
-        if (isTableHeader(next) || KEY_LINE.test(next)) break;
-        i++;
-        valRaw += ` ${next}`;
-      }
-      if (valRaw.startsWith("[") && !valRaw.endsWith("]")) {
-        warn("[github] watch_repos is an unterminated array; ignored.");
-        continue;
-      }
-    }
-    if (kv.key === "watch_repos") applyWatchRepos(valRaw.trim(), out);
-    else if (!KNOWN_KEYS.has(kv.key)) {
-      warn(`[github] has no key '${shown(kv.key)}'; ignored.`);
-    }
+    i = applySectionEntry(lines, i, trimmed, out);
   }
   return out;
+}
+
+/** One `key = value` line of the section; returns the index of the last line it read. */
+function applySectionEntry(
+  lines: readonly string[],
+  i: number,
+  trimmed: string,
+  out: NimbusGithubToml,
+): number {
+  const kv = splitKeyValue(trimmed);
+  if (kv === undefined) return i;
+  if (kv.key !== "watch_repos") {
+    if (!KNOWN_KEYS.has(kv.key)) warn(`[github] has no key '${shown(kv.key)}'; ignored.`);
+    return i;
+  }
+  const joined = joinOpenArray(lines, i, kv.valRaw);
+  if (joined.valRaw.startsWith("[") && !joined.valRaw.endsWith("]")) {
+    warn("[github] watch_repos is an unterminated array; ignored.");
+    return joined.last;
+  }
+  applyWatchRepos(joined.valRaw.trim(), out);
+  return joined.last;
+}
+
+/** A value that opens `[` without closing it, joined with the following lines up to the one ending in `]`. */
+function joinOpenArray(
+  lines: readonly string[],
+  first: number,
+  valRaw: string,
+): { valRaw: string; last: number } {
+  let joined = valRaw;
+  let last = first;
+  while (joined.startsWith("[") && !joined.endsWith("]") && last + 1 < lines.length) {
+    const next = stripComment(lines[last + 1] ?? "").trim();
+    // An array left open runs into the next key or table header: stop there, leave that line to the scan.
+    if (isTableHeader(next) || KEY_LINE.test(next)) break;
+    last++;
+    joined += ` ${next}`;
+  }
+  return { valRaw: joined, last };
 }
 
 export function parseNimbusGithubToml(raw: string): NimbusGithubToml {

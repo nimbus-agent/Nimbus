@@ -45,7 +45,8 @@ export function cleanText(value: string | null | undefined, cap: number): string
   let cut = trimmed.slice(0, cap);
   // Only a cap can split a pair: drop the lone high surrogate it leaves (an input one is screened below).
   if (trimmed.length > cap) {
-    const last = cut.charCodeAt(cut.length - 1);
+    // At the last index `codePointAt` has no next unit to pair with, so it is that code unit.
+    const last = cut.codePointAt(cut.length - 1) ?? 0;
     if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1);
   }
   const t = cut.trim();

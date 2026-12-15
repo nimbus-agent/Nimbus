@@ -62,11 +62,11 @@ export function harness(repos: string[], opts: { dropped?: number; tokens?: numb
     ...boundTestCapabilities(db, createStubVault({}), "github"),
     githubWatchedRepos: () => ({ repos, dropped: opts.dropped ?? 0 }),
     rateLimiter: {
-      acquire: async () => undefined,
-      tryAcquire: async () => {
-        if (tokens <= 0) return false;
+      acquire: () => Promise.resolve(undefined),
+      tryAcquire: () => {
+        if (tokens <= 0) return Promise.resolve(false);
         tokens -= 1;
-        return true;
+        return Promise.resolve(true);
       },
       penalise: (_p: string, ms: number) => penalised.push(ms),
     },

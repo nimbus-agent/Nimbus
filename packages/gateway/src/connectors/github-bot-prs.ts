@@ -29,6 +29,13 @@ import { githubPrExternalId } from "./_lib/github/ids.ts";
 import { SNAPSHOT_FETCH_TIMEOUT_MS } from "./_lib/work-snapshot-run.ts";
 import type { ValidGithubBase } from "./github-api-base.ts";
 import { type BotName, parseBotPr } from "./github-bot-pr-parse.ts";
+import {
+  BOT_PR_RUN_INTERVAL_MS,
+  carriedState,
+  dueRepos,
+  FIRST_RUN_HISTORY_MS,
+  queriesFor,
+} from "./github-bot-prs-schedule.ts";
 import { repoFullFromRepositoryUrl } from "./github-issue-meta.ts";
 import {
   buildGithubEventHeaders,
@@ -42,17 +49,14 @@ import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 export type { BotPrRun } from "./github-sync-cursor.ts";
+export { BOT_PR_RUN_INTERVAL_MS };
 
 const SERVICE_ID = "github";
-const MIN_MS = 60_000;
-export const BOT_PR_RUN_INTERVAL_MS = 60 * MIN_MS;
 export const MAX_BOT_PR_SEARCHES_PER_TICK = 6;
 export const MAX_BOT_PR_DETAILS_PER_TICK = 10;
 export const MAX_BOT_PR_DETAILS_PER_REPO = 5;
 export const MAX_BOT_PR_SEARCH_PAGES = 3;
 const SEARCH_PAGE_SIZE = 100;
-const FIRST_RUN_HISTORY_MS = 365 * 24 * 60 * MIN_MS;
-const LATER_RUN_OVERLAP_MS = 10 * MIN_MS;
 
 /** The pass's metadata keys; `github-sync.ts` carries them through every other PR writer. */
 export const BOT_PR_KEYS = [
@@ -82,11 +86,6 @@ export function carryBotPrKeys(
     Object.entries(carried).filter(([k, v]) => !(v === null && BOT_PR_KEY_SET.has(k))),
   );
 }
-
-const BOTS: readonly { readonly bot: BotName; readonly author: string }[] = [
-  { bot: "dependabot", author: "author:app/dependabot" },
-  { bot: "renovate", author: "author:app/renovate" },
-];
 
 /** `github-sync.ts`'s `upsertPr`, injected (this module must not import the sync: a cycle). */
 export type UpsertPrFn = (
@@ -142,41 +141,12 @@ export async function runGithubBotPrPass(
   input: BotPrPassInput,
 ): Promise<BotPrRun[]> {
   const nowMs = input.nowMs ?? Date.now();
-  let watched: readonly string[];
-  try {
-    const w = ctx.githubWatchedRepos();
-    watched = w.repos;
-    if (w.dropped > 0) {
-      ctx.logger.warn(
-        { service: SERVICE_ID, dropped: w.dropped },
-        "github: more watched repos than the bot-PR pass reads; the rest are skipped",
-      );
-    }
-  } catch (err) {
-    ctx.logger.warn({ service: SERVICE_ID, err: String(err) }, "bot-PR pass failed (non-fatal)");
-    return [...(input.prev ?? [])];
-  }
-  const prevByKey = new Map((input.prev ?? []).map((r) => [r[0].toLowerCase(), r]));
-  const state = new Map<string, BotPrRun>();
-  for (const repo of watched) {
-    const p = prevByKey.get(repo.toLowerCase());
-    if (p !== undefined) state.set(repo, [repo, p[1], p[2]]);
-  }
+  const watched = readWatched(ctx);
+  if (watched === null) return [...(input.prev ?? [])];
+  const state = carriedState(watched, input.prev);
   const run: Run = { ctx, input, nowMs, used: { searches: 0, details: 0 } };
   try {
-    for (const repo of dueRepos(watched, state, nowMs)) {
-      if (run.used.searches >= MAX_BOT_PR_SEARCHES_PER_TICK) break;
-      const lastRunMs = state.get(repo)?.[1] ?? null;
-      const outcome = await runRepoRecordingFailure(run, repo, lastRunMs, state);
-      if (outcome === "stop") break;
-      if (outcome === "failed" || outcome === "failed-stop") {
-        state.set(repo, [repo, lastRunMs, nowMs]);
-        if (outcome === "failed-stop") break;
-        continue;
-      }
-      state.set(repo, [repo, outcome.lastRunMs, nowMs]);
-      if (outcome.stop) break;
-    }
+    await runDueRepos(run, watched, state);
   } catch (err) {
     if (err instanceof UnauthenticatedError) throw err;
     ctx.logger.warn(
@@ -185,6 +155,40 @@ export async function runGithubBotPrPass(
     );
   }
   return [...state.values()];
+}
+
+/** The watched list (warning when some were dropped), or `null` when it cannot be read. */
+function readWatched(ctx: SyncContext): readonly string[] | null {
+  try {
+    const w = ctx.githubWatchedRepos();
+    if (w.dropped > 0) {
+      ctx.logger.warn(
+        { service: SERVICE_ID, dropped: w.dropped },
+        "github: more watched repos than the bot-PR pass reads; the rest are skipped",
+      );
+    }
+    return w.repos;
+  } catch (err) {
+    ctx.logger.warn({ service: SERVICE_ID, err: String(err) }, "bot-PR pass failed (non-fatal)");
+    return null;
+  }
+}
+
+/** Runs the due repos in order until the search budget, a stop or a thrown error ends the pass. */
+async function runDueRepos(
+  run: Run,
+  watched: readonly string[],
+  state: Map<string, BotPrRun>,
+): Promise<void> {
+  for (const repo of dueRepos(watched, state, run.nowMs)) {
+    if (run.used.searches >= MAX_BOT_PR_SEARCHES_PER_TICK) return;
+    const lastRunMs = state.get(repo)?.[1] ?? null;
+    const outcome = await runRepoRecordingFailure(run, repo, lastRunMs, state);
+    if (outcome === "stop") return;
+    const failed = outcome === "failed" || outcome === "failed-stop";
+    state.set(repo, [repo, failed ? lastRunMs : outcome.lastRunMs, run.nowMs]);
+    if (outcome === "failed-stop" || (!failed && outcome.stop)) return;
+  }
 }
 
 /**
@@ -204,50 +208,6 @@ async function runRepoRecordingFailure(
     state.set(repo, [repo, lastRunMs, run.nowMs]);
     throw err;
   }
-}
-
-/**
- * Never tried first, then the oldest last attempt; one tried within 60 minutes is not due. Equal times
- * (several never tried, say) go by name rotated by the hour, so no repo is first every hour.
- */
-function dueRepos(
-  watched: readonly string[],
-  state: ReadonlyMap<string, BotPrRun>,
-  nowMs: number,
-): string[] {
-  const names = watched.toSorted();
-  const shift = Math.floor(nowMs / BOT_PR_RUN_INTERVAL_MS) % Math.max(1, names.length);
-  const rank = (repo: string): number =>
-    (names.indexOf(repo) - shift + names.length) % Math.max(1, names.length);
-  const due: { repo: string; at: number }[] = [];
-  for (const repo of watched) {
-    const s = state.get(repo);
-    const at = s === undefined ? undefined : Math.max(s[1] ?? s[2], s[2]);
-    if (at !== undefined && nowMs - at < BOT_PR_RUN_INTERVAL_MS) continue;
-    due.push({ repo, at: at ?? Number.NEGATIVE_INFINITY });
-  }
-  return due.toSorted((a, b) => a.at - b.at || rank(a.repo) - rank(b.repo)).map((d) => d.repo);
-}
-
-/** GitHub search dates without milliseconds. */
-const isoDateTime = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-
-function queriesFor(
-  repo: string,
-  lastRun: number | null,
-  nowMs: number,
-): { bot: BotName; q: string }[] {
-  return BOTS.flatMap(({ bot, author }) => {
-    if (lastRun === null) {
-      const since = new Date(nowMs - FIRST_RUN_HISTORY_MS).toISOString().slice(0, 10);
-      return [
-        { bot, q: `repo:${repo} is:pr is:open ${author}` },
-        { bot, q: `repo:${repo} is:pr is:closed ${author} closed:>=${since}` },
-      ];
-    }
-    const since = isoDateTime(lastRun - LATER_RUN_OVERLAP_MS);
-    return [{ bot, q: `repo:${repo} is:pr ${author} updated:>=${since}` }];
-  });
 }
 
 /** One repo's run: every search and its pages (a started run finishes them), then the details. */
@@ -419,7 +379,7 @@ function writeHit(
   bot: BotName,
   hit: Record<string, unknown> | undefined,
 ): DetailNeed | undefined {
-  if (hit === undefined || hit["pull_request"] === undefined) return undefined;
+  if (hit?.["pull_request"] === undefined) return undefined;
   const repoUrl = stringField(hit, "repository_url");
   const repoFull = repoUrl === undefined ? undefined : repoFullFromRepositoryUrl(repoUrl);
   const num = numberField(hit, "number");

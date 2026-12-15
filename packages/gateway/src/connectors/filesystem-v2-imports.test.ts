@@ -104,7 +104,7 @@ describe("JS/TS imports", () => {
   });
 
   test("a specifier with a control or bidi character is not stored", () => {
-    expect(extractJsImports(`import a from "evil‮pkg";\nimport b from "ok";`)).toEqual(["ok"]);
+    expect(extractJsImports(`import a from "evil\u202epkg";\nimport b from "ok";`)).toEqual(["ok"]);
   });
 
   test("modules are sorted, unique and capped per file", () => {

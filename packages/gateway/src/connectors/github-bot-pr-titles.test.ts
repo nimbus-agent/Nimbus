@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type BotPrInput, parseBotPr } from "./github-bot-pr-parse.ts";
+import { findDockerTagTo, parseRenovate } from "./github-bot-pr-renovate.ts";
 import {
   RENOVATE_BADGES_NPM,
   RENOVATE_ORDER_A,
@@ -157,5 +158,33 @@ describe("review round 2: multi-package Bumps lines and backticked versions", ()
   test("an unclosed backtick is read as an unbackticked version, so markup never lands in it", () => {
     const r = dep({ title: "x", body: "Bumps a from 1.0 to `2.0</p> and more" });
     expect(r.bumps[0]).toMatchObject({ from: "1.0", to: "2.0" });
+  });
+});
+
+describe("findDockerTagTo: the linear replacement for /\\s+docker tag to\\s/i", () => {
+  const OLD = /\s+docker tag to\s/i;
+  test("matches where the old regex matched, on every shape", () => {
+    for (const rest of [
+      "ghcr.io/o/app docker tag to 1.2",
+      "app   \t DOCKER Tag To\t1.2",
+      "app docker tag to",
+      "docker tag to 1.2",
+      "app docker tag tox 1.2 docker tag to 2",
+      "a dockerx tag to 1 b  docker tag to\n3",
+      "",
+      " ",
+    ]) {
+      const m = OLD.exec(rest);
+      const want = m === null ? null : { start: m.index, end: m.index + m[0].length };
+      expect(findDockerTagTo(rest)).toEqual(want);
+    }
+  });
+
+  test("a long whitespace run without a match ends in linear time", () => {
+    const rest = `x${" ".repeat(200_000)}docker tag t`;
+    const t0 = performance.now();
+    expect(findDockerTagTo(rest)).toBeNull();
+    expect(parseRenovate(`update ${rest}`, "")).toEqual([]);
+    expect(performance.now() - t0).toBeLessThan(2_000);
   });
 });

@@ -125,72 +125,135 @@ function groupSummaryLinks(line: string, start?: number): Map<string, string> {
   return out;
 }
 
+/** What a Dependabot bump inherits from the PR: the ecosystem and the title's directory. */
+interface DependabotPr {
+  readonly ecosystem: string | null;
+  readonly dir: string | null;
+}
+
+/** The body read so far: a single PR's bump, a group's links and bumps, the requirements link. */
+interface DependabotBody {
+  single: RawBump | null;
+  links: Map<string, string>;
+  inGroup: boolean;
+  requirementLink: { name: string; url: string } | null;
+  readonly grouped: RawBump[];
+}
+
 function parseDependabot(
   title: string,
   body: string,
   ecosystem: string | null,
   dir: string | null,
 ): RawBump[] {
-  let single: RawBump | null = null;
-  let links = new Map<string, string>();
-  let inGroup = false;
-  let requirementLink: { name: string; url: string } | null = null;
-  const grouped: RawBump[] = [];
+  const pr: DependabotPr = { ecosystem, dir };
+  const read = readDependabotBody(body, pr);
+  if (read.grouped.length > 0) return read.grouped;
+  if (read.single !== null) return [read.single];
+  return dependabotTitleBump(title, read.requirementLink, pr);
+}
+
+function readDependabotBody(body: string, pr: DependabotPr): DependabotBody {
+  const read: DependabotBody = {
+    single: null,
+    links: new Map(),
+    inGroup: false,
+    requirementLink: null,
+    grouped: [],
+  };
   for (const raw of body.split("\n")) {
-    if (grouped.length >= MAX_RAW_BUMPS) break;
-    const line = raw.trim();
-    if (line.startsWith("Bumps the ")) {
-      links = groupSummaryLinks(line);
-      inGroup = true;
-    } else if (line.startsWith("Bumps ")) {
-      const head = readPackageHead(line.slice(6));
-      const ft = head === null ? null : readFromTo(head.rest);
-      if (single === null && head !== null && ft !== null) {
-        single = { package: head.name, ...ft, manifestPath: dir, ecosystem, sourceUrl: head.url };
-      } else if (single === null && !inGroup && (head === null || ft === null)) {
-        // "Bumps a and b." / "Bumps a, b and c.": a multi-package PR opens the Updates reading too.
-        const list = line.slice(6);
-        if (list.includes(" and ") || list.includes(", ")) {
-          links = groupSummaryLinks(line, 6);
-          inGroup = true;
-        }
-      }
-    } else if (line.startsWith(REQUIREMENTS_LINE)) {
-      const link = readLink(line.slice(REQUIREMENTS_LINE.length));
-      if (requirementLink === null && link !== null) {
-        requirementLink = { name: stripTicks(link.text), url: link.url };
-      }
-    } else if (inGroup && line.startsWith("Updates ")) {
-      const head = readPackageHead(line.slice(8));
-      const ft = head === null ? null : readFromTo(head.rest);
-      if (head !== null && ft !== null) {
-        const sourceUrl = links.get(head.name) ?? null;
-        grouped.push({ package: head.name, ...ft, manifestPath: dir, ecosystem, sourceUrl });
-      }
+    if (read.grouped.length >= MAX_RAW_BUMPS) break;
+    readDependabotLine(raw.trim(), read, pr);
+  }
+  return read;
+}
+
+function readDependabotLine(line: string, read: DependabotBody, pr: DependabotPr): void {
+  if (line.startsWith("Bumps the ")) {
+    read.links = groupSummaryLinks(line);
+    read.inGroup = true;
+  } else if (line.startsWith("Bumps ")) {
+    readBumpsLine(line, read, pr);
+  } else if (line.startsWith(REQUIREMENTS_LINE)) {
+    const link = readLink(line.slice(REQUIREMENTS_LINE.length));
+    if (read.requirementLink === null && link !== null) {
+      read.requirementLink = { name: stripTicks(link.text), url: link.url };
+    }
+  } else if (read.inGroup && line.startsWith("Updates ")) {
+    const head = readPackageHead(line.slice(8));
+    const ft = head === null ? null : readFromTo(head.rest);
+    if (head !== null && ft !== null) {
+      const sourceUrl = read.links.get(head.name) ?? null;
+      read.grouped.push({
+        package: head.name,
+        ...ft,
+        manifestPath: pr.dir,
+        ecosystem: pr.ecosystem,
+        sourceUrl,
+      });
     }
   }
-  if (grouped.length > 0) return grouped;
-  if (single !== null) return [single];
-  const req = TITLE_REQUIREMENT.exec(title);
-  if (req !== null) {
-    const name = stripTicks(req[1] ?? "");
-    // Requirements are ranges ("~> 3.0"), so `to` runs to " in /dir" or the end, not one token.
-    const tail = title.slice(req.index + req[0].length);
-    const sep = tail.indexOf(" to ");
-    if (name === "" || sep < 0) return [];
-    let toText = tail.slice(sep + 4);
-    const inDir = toText.indexOf(" in /");
-    if (inDir >= 0) toText = toText.slice(0, inDir);
-    const ft = { from: stripTicks(tail.slice(0, sep)), to: stripTicks(toText) };
-    const url = requirementLink?.name === name ? requirementLink.url : null;
-    return [{ package: name, ...ft, manifestPath: dir, ecosystem, sourceUrl: url }];
+}
+
+/** "Bumps <pkg> from <a> to <b>." is a single PR's bump; "Bumps a and b." opens the Updates reading. */
+function readBumpsLine(line: string, read: DependabotBody, pr: DependabotPr): void {
+  if (read.single !== null) return;
+  const head = readPackageHead(line.slice(6));
+  const ft = head === null ? null : readFromTo(head.rest);
+  if (head !== null && ft !== null) {
+    read.single = {
+      package: head.name,
+      ...ft,
+      manifestPath: pr.dir,
+      ecosystem: pr.ecosystem,
+      sourceUrl: head.url,
+    };
+    return;
   }
+  if (read.inGroup) return;
+  // "Bumps a and b." / "Bumps a, b and c.": a multi-package PR opens the Updates reading too.
+  const list = line.slice(6);
+  if (list.includes(" and ") || list.includes(", ")) {
+    read.links = groupSummaryLinks(line, 6);
+    read.inGroup = true;
+  }
+}
+
+/** The title's bump, when the body gave none: a requirement update, else "Bump <pkg> from <a> to <b>". */
+function dependabotTitleBump(
+  title: string,
+  requirementLink: { name: string; url: string } | null,
+  pr: DependabotPr,
+): RawBump[] {
+  const req = TITLE_REQUIREMENT.exec(title);
+  if (req !== null) return titleRequirementBump(title, req, requirementLink, pr);
   const m = TITLE_BUMP.exec(title);
   if (m === null) return [];
   const head = readPackageHead(title.slice(m.index + m[0].length));
   const ft = head === null ? null : readFromTo(head.rest);
   if (head === null || ft === null) return [];
-  return [{ package: head.name, ...ft, manifestPath: dir, ecosystem, sourceUrl: null }];
+  return [
+    { package: head.name, ...ft, manifestPath: pr.dir, ecosystem: pr.ecosystem, sourceUrl: null },
+  ];
+}
+
+function titleRequirementBump(
+  title: string,
+  req: RegExpExecArray,
+  requirementLink: { name: string; url: string } | null,
+  pr: DependabotPr,
+): RawBump[] {
+  const name = stripTicks(req[1] ?? "");
+  // Requirements are ranges ("~> 3.0"), so `to` runs to " in /dir" or the end, not one token.
+  const tail = title.slice(req.index + req[0].length);
+  const sep = tail.indexOf(" to ");
+  if (name === "" || sep < 0) return [];
+  let toText = tail.slice(sep + 4);
+  const inDir = toText.indexOf(" in /");
+  if (inDir >= 0) toText = toText.slice(0, inDir);
+  const ft = { from: stripTicks(tail.slice(0, sep)), to: stripTicks(toText) };
+  const url = requirementLink?.name === name ? requirementLink.url : null;
+  return [{ package: name, ...ft, manifestPath: pr.dir, ecosystem: pr.ecosystem, sourceUrl: url }];
 }
 
 export function parseBotPr(input: BotPrInput): ParsedBotPr {

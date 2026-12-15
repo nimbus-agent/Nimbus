@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 
+import { compareCodeUnits } from "../security/findings/normalize.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { CODE_EXT, isExcluded } from "./filesystem-v2-code-files.ts";
 
@@ -99,7 +100,7 @@ function normalizeJsSpecifier(raw: string): string | null {
 }
 
 function finishModules(found: ReadonlySet<string>): string[] {
-  return [...found].sort().slice(0, IMPORT_MAX_MODULES_PER_FILE);
+  return [...found].sort(compareCodeUnits).slice(0, IMPORT_MAX_MODULES_PER_FILE);
 }
 
 /** The third-party packages a JS/TS source imports: sorted, unique, at most 200. */
@@ -124,20 +125,27 @@ function pythonTopLevel(dotted: string): string | null {
 export function extractPythonImports(source: string): string[] {
   const found = new Set<string>();
   for (const line of source.slice(0, IMPORT_READ_CAP_CHARS).split("\n")) {
-    const from = PY_FROM.exec(line);
-    if (from !== null) {
-      const top = (from[1] ?? "").startsWith(".") ? null : pythonTopLevel(from[1] ?? "");
-      if (top !== null) found.add(top);
-      continue;
-    }
-    const imp = PY_IMPORT.exec(line);
-    if (imp === null) continue;
-    for (const clause of (imp[1] ?? "").split(",")) {
-      const top = pythonTopLevel(clause.trim().split(/[ \t]/)[0] ?? "");
-      if (top !== null) found.add(top);
-    }
+    for (const top of pythonLineModules(line)) found.add(top);
   }
   return finishModules(found);
+}
+
+/** One line's modules: a `from X import …` (relative dropped), else an `import a, b as c`. */
+function pythonLineModules(line: string): string[] {
+  const from = PY_FROM.exec(line);
+  if (from !== null) {
+    const dotted = from[1] ?? "";
+    const top = dotted.startsWith(".") ? null : pythonTopLevel(dotted);
+    return top === null ? [] : [top];
+  }
+  const imp = PY_IMPORT.exec(line);
+  if (imp === null) return [];
+  const tops: string[] = [];
+  for (const clause of (imp[1] ?? "").split(",")) {
+    const top = pythonTopLevel(clause.trim().split(/[ \t]/)[0] ?? "");
+    if (top !== null) tops.push(top);
+  }
+  return tops;
 }
 
 function isImportFile(name: string): boolean {

@@ -6,6 +6,7 @@
 
 import type { Database } from "bun:sqlite";
 import { loadNimbusGithubFromConfigDir } from "../config/nimbus-toml.ts";
+import { compareCodeUnits } from "../security/findings/normalize.ts";
 import { isValidRepoId, REPO_FILE_REFRESH_MS } from "../servicecatalog/repo-file-fetch.ts";
 import {
   lastFetchedAt,
@@ -87,7 +88,7 @@ function watchedGithubRepos(
     const key = id.toLowerCase();
     if (!byKey.has(key)) byKey.set(key, id);
   }
-  const sorted = [...byKey.entries()].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  const sorted = [...byKey.entries()].toSorted(([a], [b]) => compareCodeUnits(a, b));
   return {
     repos: sorted.slice(0, GITHUB_WATCHED_REPOS_CAP).map(([, id]) => id),
     dropped: Math.max(0, sorted.length - GITHUB_WATCHED_REPOS_CAP),

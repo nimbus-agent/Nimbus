@@ -56,8 +56,8 @@ describe("[github] watch_repos", () => {
 
   test("a control character in a refused entry is shown escaped, never raw", () => {
     parseNimbusGithubToml('[github]\nwatch_repos = ["a/b\\u202e"]\n');
-    parseNimbusGithubToml('[github]\nwatch_repos = ["bad‮/x"]\n');
-    expect(warnings.join("")).not.toContain("‮");
+    parseNimbusGithubToml('[github]\nwatch_repos = ["bad\u202e/x"]\n');
+    expect(warnings.join("")).not.toContain("\u202e");
   });
 
   test("warns once per unknown key", () => {
