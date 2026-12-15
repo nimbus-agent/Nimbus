@@ -7,10 +7,10 @@ const LIST_TOOL_ID = "bigeye_list";
 
 /**
  * Bigeye sync on the unified Wave-7b spawn transport ({@link createWarehouseListSyncable}): it drains
- * the offset-paginated `bigeye_list`, and the gateway maps each issue directly via
- * {@link mapBigeyeIssueToItem} (which skips non-objects / missing `issueId`). The base-URL safety
- * guard now lives in the spawner (`phase3AddBigeyeMcp`), so the gateway no longer interpolates the
- * URL itself.
+ * `bigeye_list` page by page on the connector's opaque cursor, and the gateway maps each issue
+ * directly via {@link mapBigeyeIssueToItem} (which skips non-objects / missing `issueId`). The
+ * base-URL safety guard now lives in the spawner (`phase3AddBigeyeMcp`), so the gateway no longer
+ * interpolates the URL itself.
  */
 export function createBigeyeSyncable(): Syncable {
   return createWarehouseListSyncable(SERVICE_ID, [
