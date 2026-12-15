@@ -319,7 +319,7 @@ describe("replaceItemSetRows — refusals", () => {
     });
   });
 
-  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b) and Trivy's findings", () => {
+  test("the allowlist names only the calendar services (event), the on-call sources (oncall_shift), the Linear project set, the Backstage catalog, the flag catalogs (S2b), Trivy's findings and filesystem code imports", () => {
     expect(REPLACE_ITEM_SET_TYPES).toEqual({
       google_calendar: ["event"],
       outlook: ["event"],
@@ -332,6 +332,7 @@ describe("replaceItemSetRows — refusals", () => {
       flagsmith: ["environment", "segment"],
       statsig: ["feature_flag", "experiment"],
       trivy: ["finding"],
+      filesystem: ["code_import"],
     });
   });
 });

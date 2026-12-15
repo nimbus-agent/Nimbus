@@ -25,6 +25,8 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   statsig: ["feature_flag", "experiment"],
   // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
   trivy: ["finding"],
+  // Phase 12 slice 6: one run's import walks are the whole code_import set (never on an incomplete run).
+  filesystem: ["code_import"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */

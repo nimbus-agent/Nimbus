@@ -16,6 +16,14 @@ import {
   listCodeFiles,
   readDirectoryDirentsOrUndefined,
 } from "./filesystem-v2-code-files.ts";
+import {
+  createImportRun,
+  finishImportRun,
+  type ImportFsReaders,
+  type ImportRun,
+  markImportRootUnavailable,
+  syncFilesystemImportsForRoot,
+} from "./filesystem-v2-imports.ts";
 import { buildGitCommitMetadata } from "./git-commit-meta.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -33,6 +41,8 @@ type FsCursorV1 = {
    * re-indexes once and is then quiet.
    */
   codeMtimes: Record<string, CodeMtimeMap>;
+  /** The same shape for the `code_import` pass (slice 6, U10); absent in an older cursor. */
+  importMtimes: Record<string, CodeMtimeMap>;
 };
 
 function encodeCursor(c: FsCursorV1): string {
@@ -40,7 +50,7 @@ function encodeCursor(c: FsCursorV1): string {
 }
 
 function emptyCursor(): FsCursorV1 {
-  return { tips: {}, codeMtimes: {} };
+  return { tips: {}, codeMtimes: {}, importMtimes: {} };
 }
 
 /** Numbers only, and finite: a corrupt entry must re-index rather than skip. */
@@ -72,7 +82,11 @@ function decodeCursor(raw: string | null): FsCursorV1 {
       }
     }
   }
-  return { tips, codeMtimes: decodeCodeMtimes(rec["codeMtimes"]) };
+  return {
+    tips,
+    codeMtimes: decodeCodeMtimes(rec["codeMtimes"]),
+    importMtimes: decodeCodeMtimes(rec["importMtimes"]),
+  };
 }
 
 function isGitRepo(root: string): boolean {
@@ -776,12 +790,14 @@ interface FilesystemRunState {
   readonly prev: FsCursorV1;
   readonly nextTips: Record<string, string>;
   readonly nextCodeMtimes: Record<string, CodeMtimeMap>;
+  readonly imports: ImportRun;
   readonly now: number;
 }
 
 /**
  * One configured root's share of a run, in a fixed order: git commits, package deps, code
- * symbols, then media. A root that is missing or not a directory contributes nothing.
+ * symbols, imports, then media. A root that is missing or not a directory contributes nothing,
+ * and when it has `codeIndex` on it marks the import run incomplete so no import is pruned.
  */
 async function syncFilesystemRoot(
   ctx: SyncContext,
@@ -790,6 +806,7 @@ async function syncFilesystemRoot(
 ): Promise<{ upserted: number; bytes: number }> {
   const root = rootCfg.path;
   if (!existsSync(root) || !statSync(root).isDirectory()) {
+    if (rootCfg.codeIndex) markImportRootUnavailable(run.imports);
     return { upserted: 0, bytes: 0 };
   }
   const { prev, now } = run;
@@ -828,6 +845,14 @@ async function syncFilesystemRoot(
     upserted += c.upserted;
     bytes += c.bytes;
     run.nextCodeMtimes[rk] = c.mtimes;
+    const i = syncFilesystemImportsForRoot(
+      ctx,
+      run.imports,
+      { path: root, exclude: rootCfg.exclude, rk },
+      now,
+    );
+    upserted += i.upserted;
+    bytes += i.bytes;
   }
 
   if (rootCfg.mediaIndex) {
@@ -840,6 +865,8 @@ async function syncFilesystemRoot(
 
 export type FilesystemV2SyncableOptions = {
   roots: readonly NimbusFilesystemRootToml[];
+  /** The import pass's filesystem readers; tests inject failing ones. */
+  importReaders?: ImportFsReaders;
 };
 
 export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions): Syncable {
@@ -862,20 +889,25 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       let upserted = 0;
       const now = Date.now();
       let bytes = 0;
-      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, now };
+      const imports = createImportRun(prev.importMtimes, options.importReaders);
+      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, imports, now };
 
       for (const rootCfg of options.roots) {
         const r = await syncFilesystemRoot(ctx, rootCfg, run); // NOSONAR S9382: one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes
         upserted += r.upserted;
         bytes += r.bytes;
       }
+      const itemsDeleted = finishImportRun(ctx, imports);
 
-      return syncPassCursorSuccess(
-        t0,
-        bytes,
-        encodeCursor({ tips: nextTips, codeMtimes: nextCodeMtimes }),
-        upserted,
-      );
+      return {
+        ...syncPassCursorSuccess(
+          t0,
+          bytes,
+          encodeCursor({ tips: nextTips, codeMtimes: nextCodeMtimes, importMtimes: imports.next }),
+          upserted,
+        ),
+        itemsDeleted,
+      };
     },
   };
 }
