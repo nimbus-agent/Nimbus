@@ -10,10 +10,12 @@ export interface MonteCarloMappingContext {
 }
 
 /**
- * Monte Carlo's incident page. The API carries no web link, so it is built from the incident id on the
- * one documented UI host: the webhook payload's `url` is `https://getmontecarlo.com/alerts/<alert_id>`
- * (docs.getmontecarlo.com/docs/webhooks; v0.2 renames `alert_id` to `incident_id`), and the Alerts data
- * export's `ALERT_URL` has the same shape (docs.getmontecarlo.com/docs/data-exports).
+ * Monte Carlo's incident page, `https://getmontecarlo.com/alerts/<alert uuid>`: the webhook payload's
+ * `url` has this shape (docs.getmontecarlo.com/docs/webhooks, with `?utm_source=webhook`), and so does
+ * the Alerts data export's `ALERT_URL` (docs.getmontecarlo.com/docs/data-exports). The connector's
+ * `getAlerts` list passes `Alert.url` through, but the API documents it only as "URL of the alert"
+ * (nullable, no format promise), so it is checked against this shape and the incident id
+ * ({@link checkedMonteCarloAlertUrl}) and the page is otherwise built from the id.
  */
 export const MONTE_CARLO_ALERT_PAGE_BASE = "https://getmontecarlo.com/alerts/";
 
@@ -30,13 +32,34 @@ export function monteCarloIncidentPageUrl(incidentId: string): string | null {
     : null;
 }
 
+const MONTE_CARLO_UI_HOST = "getmontecarlo.com";
+const ALERT_PATH = /^\/alerts\/([^/]+)\/?$/;
+
+/**
+ * The connector's alert `url` reduced to the bare page, or null unless it is exactly
+ * `https://getmontecarlo.com/alerts/<uuid>` (optional trailing slash; query and fragment dropped) and
+ * its UUID names the same incident as `incidentId`. The result is the string
+ * {@link monteCarloIncidentPageUrl} builds, so a page and its resolve key never depend on which
+ * source supplied it; the check is that the provider's own link agrees before anything is stored.
+ */
+export function checkedMonteCarloAlertUrl(url: string | null, incidentId: string): string | null {
+  if (url === null || !URL.canParse(url)) return null;
+  const u = new URL(url);
+  if (u.protocol !== "https:" || u.host !== MONTE_CARLO_UI_HOST) return null;
+  if (u.username !== "" || u.password !== "") return null;
+  const id = ALERT_PATH.exec(u.pathname)?.[1];
+  if (id === undefined || id.toLowerCase() !== incidentId.toLowerCase()) return null;
+  return monteCarloIncidentPageUrl(id);
+}
+
 /**
  * Pure mapper: one Monte Carlo incident raw object → a `data_quality_test`
  * IndexedItem. The `monitoredDataModelKeys` metadata field carries the
  * normalized table key so the graph populator auto-emits a
  * `data_quality_test --monitors--> data_model` edge.
  *
- * Returns null when the required `incidentId` field is missing.
+ * Returns null when the required `incidentId` field is missing. The page URL prefers the connector's
+ * `url` when it passes {@link checkedMonteCarloAlertUrl}, else is built from `incidentId`.
  */
 export function mapMonteCarloIncidentToItem(
   raw: unknown,
@@ -64,7 +87,9 @@ export function mapMonteCarloIncidentToItem(
       (monitoredTable === null ? "" : ` · table=${monitoredTable}`),
   );
 
-  const pageUrl = monteCarloIncidentPageUrl(incidentId);
+  const pageUrl =
+    checkedMonteCarloAlertUrl(stringField(r, "url") ?? null, incidentId) ??
+    monteCarloIncidentPageUrl(incidentId);
 
   const parsedAt = firstSeenAt === null ? Number.NaN : Date.parse(firstSeenAt);
   const modifiedAt = Number.isNaN(parsedAt) ? ctx.syncedAt : parsedAt;

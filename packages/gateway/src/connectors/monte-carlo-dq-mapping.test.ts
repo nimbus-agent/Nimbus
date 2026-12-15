@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  checkedMonteCarloAlertUrl,
   MONTE_CARLO_ALERT_PAGE_BASE,
   mapMonteCarloIncidentToItem,
   monteCarloIncidentPageUrl,
@@ -116,6 +117,57 @@ describe("mapMonteCarloIncidentToItem", () => {
   });
 });
 
+describe("mapMonteCarloIncidentToItem — the connector's alert url", () => {
+  const PAGE = `https://getmontecarlo.com/alerts/${UUID}`;
+  const OTHER = "0b1c2d3e-4f50-4617-8899-aabbccddeeff";
+
+  test("a well-formed alert url whose UUID is the incident id is stored", () => {
+    const item = mapMonteCarloIncidentToItem({ incidentId: UUID, url: PAGE }, CTX);
+    expect(item?.url).toBe(PAGE);
+    expect(item?.canonicalUrl).toBe(PAGE);
+  });
+
+  test("the url's query, fragment and trailing slash are dropped from the stored URL", () => {
+    for (const url of [`${PAGE}?utm_source=webhook`, `${PAGE}/`, `${PAGE}/?event=1#x`]) {
+      expect(mapMonteCarloIncidentToItem({ incidentId: UUID, url }, CTX)?.url).toBe(PAGE);
+    }
+  });
+
+  test("an upper-case UUID in the url is stored lower-cased", () => {
+    const url = `https://getmontecarlo.com/alerts/${UUID.toUpperCase()}`;
+    expect(mapMonteCarloIncidentToItem({ incidentId: UUID, url }, CTX)?.url).toBe(PAGE);
+  });
+
+  test("a url naming another incident's UUID is never stored; the URL is built from incidentId", () => {
+    const url = `https://getmontecarlo.com/alerts/${OTHER}`;
+    expect(mapMonteCarloIncidentToItem({ incidentId: UUID, url }, CTX)?.url).toBe(PAGE);
+    expect(mapMonteCarloIncidentToItem({ incidentId: "42", url }, CTX)?.url).toBeNull();
+  });
+
+  test.each([
+    ["another host", `https://evil.example/alerts/${UUID}`],
+    ["a look-alike subdomain", `https://getmontecarlo.com.evil.example/alerts/${UUID}`],
+    ["a UI subdomain", `https://app.getmontecarlo.com/alerts/${UUID}`],
+    ["http", `http://getmontecarlo.com/alerts/${UUID}`],
+    ["an explicit port", `https://getmontecarlo.com:8443/alerts/${UUID}`],
+    ["credentials", `https://user@getmontecarlo.com/alerts/${UUID}`],
+    ["a non-alerts path", `https://getmontecarlo.com/monitors/${UUID}`],
+    ["a sub-path", `https://getmontecarlo.com/alerts/${UUID}/events`],
+    ["a non-UUID id", "https://getmontecarlo.com/alerts/42"],
+    ["unparseable text", "not a url"],
+    ["the empty string", ""],
+  ])("a url with %s falls back to the URL built from incidentId", (_label, url) => {
+    const item = mapMonteCarloIncidentToItem({ incidentId: UUID, url }, CTX);
+    expect(item?.url).toBe(PAGE);
+    expect(item?.canonicalUrl).toBe(PAGE);
+  });
+
+  test("a null or absent url falls back to the URL built from incidentId", () => {
+    expect(mapMonteCarloIncidentToItem({ incidentId: UUID, url: null }, CTX)?.url).toBe(PAGE);
+    expect(mapMonteCarloIncidentToItem({ incidentId: UUID, url: 7 }, CTX)?.url).toBe(PAGE);
+  });
+});
+
 describe("monteCarloIncidentPageUrl", () => {
   test("builds the documented alert page from a UUID", () => {
     expect(MONTE_CARLO_ALERT_PAGE_BASE).toBe("https://getmontecarlo.com/alerts/");
@@ -144,5 +196,45 @@ describe("monteCarloIncidentPageUrl", () => {
     ["the empty string", ""],
   ])("never builds a URL from %s", (_label, id) => {
     expect(monteCarloIncidentPageUrl(id)).toBeNull();
+  });
+});
+
+describe("checkedMonteCarloAlertUrl", () => {
+  const PAGE = `https://getmontecarlo.com/alerts/${UUID}`;
+
+  test.each([
+    ["the page", PAGE],
+    ["a utm query", `${PAGE}?utm_source=webhook`],
+    ["a trailing slash", `${PAGE}/`],
+    ["a query and fragment", `${PAGE}?event=1#x`],
+    ["an upper-case UUID", `https://getmontecarlo.com/alerts/${UUID.toUpperCase()}`],
+    ["an upper-case host", `https://GetMonteCarlo.com/alerts/${UUID}`],
+  ])("accepts %s and returns the bare page", (_label, url) => {
+    expect(checkedMonteCarloAlertUrl(url, UUID)).toBe(PAGE);
+  });
+
+  test("accepts an upper-case incident id that names the same UUID", () => {
+    expect(checkedMonteCarloAlertUrl(PAGE, UUID.toUpperCase())).toBe(PAGE);
+  });
+
+  test.each([
+    ["null", null],
+    [
+      "another incident's UUID",
+      "https://getmontecarlo.com/alerts/0b1c2d3e-4f50-4617-8899-aabbccddeeff",
+    ],
+    ["another host", `https://evil.example/alerts/${UUID}`],
+    ["a look-alike host", `https://getmontecarlo.com.evil.example/alerts/${UUID}`],
+    ["a subdomain", `https://app.getmontecarlo.com/alerts/${UUID}`],
+    ["http", `http://getmontecarlo.com/alerts/${UUID}`],
+    ["a port", `https://getmontecarlo.com:8443/alerts/${UUID}`],
+    ["credentials", `https://user:pw@getmontecarlo.com/alerts/${UUID}`],
+    ["a password alone", `https://:pw@getmontecarlo.com/alerts/${UUID}`],
+    ["a non-alerts path", `https://getmontecarlo.com/monitors/${UUID}`],
+    ["a sub-path", `https://getmontecarlo.com/alerts/${UUID}/events`],
+    ["a non-UUID id", "https://getmontecarlo.com/alerts/42"],
+    ["unparseable text", "not a url"],
+  ])("rejects %s", (_label, url) => {
+    expect(checkedMonteCarloAlertUrl(url, UUID)).toBeNull();
   });
 });
