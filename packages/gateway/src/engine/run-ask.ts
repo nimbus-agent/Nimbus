@@ -421,10 +421,10 @@ function newExecutorOnChannel(
 /**
  * The connector-write door's executor: {@link buildAskExecutor}'s shape with NO delegation (I20),
  * so a model-requested write is only ever approved by the local owner — the first of two layers;
- * the second is the `origin: "model"` every door action carries. With the MCP act door's
- * ({@link buildAgentWriteExecutor}) and the workflow write executor's it is one of the only
- * executors that carry the before-state runner (spec § 5.4, D40(b)), so only a door's prompt reads
- * a write's current state. It is a one-line call of the shared door maker.
+ * the second is the `origin: "model"` every door action carries. It and the MCP act door's
+ * ({@link buildAgentWriteExecutor}), the workflow write, remediation and security triage executors
+ * are the only ones that carry the before-state runner (D40(b)'s four carriers), so only their
+ * prompts read a write's current state. It is a one-line call of the shared door maker.
  */
 export function buildModelWriteExecutor(p: ModelWriteExecutorParams): ToolExecutor {
   return newDoorExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId), p.localIndex);
