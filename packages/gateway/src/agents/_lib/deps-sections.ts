@@ -326,7 +326,16 @@ export function fixesSection(
     if (v.kind === "not_comparable") notComparable += 1;
     else (v.kind === "fixed" ? fixed : notFixed).push(refOf(group, at[0], v.fix));
   }
-  return { status: "matched", fixed, notFixed, notComparable };
+  const fromComparable = compareVersions(bump.ecosystem, bump.from, bump.from) !== null;
+  // The finding read itself (`listFindingGroups`) is uncapped, so only comparability can leave it incomplete.
+  return {
+    status: "matched",
+    fixed,
+    notFixed,
+    notComparable,
+    fromComparable,
+    complete: fromComparable && notComparable === 0,
+  };
 }
 
 /**
@@ -373,6 +382,9 @@ export function findingGaps(
     (fixes.status === "matched" ? fixes.notComparable : 0) +
     (target.status === "matched" ? target.notComparable : 0);
   if (n > 0) out.push(depsGap("findings_not_comparable", subject, n));
+  if (fixes.status === "matched" && !fixes.fromComparable) {
+    out.push(depsGap("from_not_comparable", subject));
+  }
   if (target.status === "matched" && !target.toComparable) {
     out.push(depsGap("target_not_comparable", subject));
   }

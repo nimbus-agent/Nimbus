@@ -141,10 +141,13 @@ function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastConte
 }
 
 function pastBumpOf(p: DepsPrRow, b: DepsBump, ctx: PastContext): DepsPastBump {
-  const candidates = ctx.readers.revertCandidates(p.repo);
+  const matchTitle = p.matchTitle;
+  const candidates =
+    matchTitle === null ? { rows: [], truncated: false } : ctx.readers.revertCandidates(p.repo);
   if (candidates.truncated) ctx.gaps.push(depsGap("reverts_truncated", p.repo));
+  if (matchTitle === null) ctx.gaps.push(depsGap("reverts_title_too_long", prSubject(p)));
   const reverts = candidates.rows
-    .filter((c) => isRevertTitle(c.title, p.matchTitle))
+    .filter((c) => matchTitle !== null && isRevertTitle(c.title, matchTitle))
     .map((c) => ({ number: c.number, title: c.title.slice(0, DEPS_TEXT_CAPS.title) }));
   const services = owningServices(ctx.views, p.repo);
   const runs =
@@ -160,7 +163,7 @@ function pastBumpOf(p: DepsPrRow, b: DepsBump, ctx: PastContext): DepsPastBump {
     to: b.to,
     mergedAt: p.mergedAt,
     reverts,
-    revertsComplete: !candidates.truncated,
+    revertsComplete: matchTitle !== null && !candidates.truncated,
     ...pastIncidents(p, services, ctx),
     owningServices: services,
     ci: runs.rows.length === 0 ? null : ciSummary(runs),

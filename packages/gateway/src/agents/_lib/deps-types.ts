@@ -26,7 +26,11 @@ export const DEPS_HISTORY_CAP = 10;
 export const DEPS_INCIDENT_WINDOW_MS = 7 * 86_400_000;
 /** Incident records kept per owning service; one more is read to tell "exactly 500" from "more" (U7 §4). */
 export const DEPS_INCIDENTS_PER_SERVICE = 500;
-/** Slice 6 caps a stored PR title here; revert matching compares at this length, never at the display cap. */
+/**
+ * Revert matching compares PR titles up to this length, never at the display cap. Stored PR titles are not capped
+ * at it (slice 6's bot-PR parser only reads this much of a title as parser input), so a longer title cannot be
+ * matched: its `matchTitle` is null and its reverts are "not known", never "none".
+ */
 export const DEPS_MATCH_TITLE_MAX = 1000;
 /** filesystem v2 indexes at most this many code files per root (`connectors/filesystem-v2-imports.ts`). */
 export const DEPS_IMPORT_FILES_PER_ROOT_INDEXED = 200;
@@ -51,8 +55,8 @@ export interface DepsPrRow {
   readonly number: number;
   /** Capped at {@link DEPS_TEXT_CAPS}.title, for display. */
   readonly title: string;
-  /** Capped at {@link DEPS_MATCH_TITLE_MAX}: used only to match revert titles exactly (never displayed). */
-  readonly matchTitle: string;
+  /** The full title when it is at most {@link DEPS_MATCH_TITLE_MAX} long, else null; only for revert matching. */
+  readonly matchTitle: string | null;
   readonly url: string | null;
   readonly modifiedAt: number;
   readonly bot: string | null;
@@ -82,7 +86,11 @@ export type DepsImportsSection =
       readonly declaredIn: readonly string[];
       /** The manifest read hit its row cap: `declaredIn` lists only some of them. */
       readonly declaredInPartial: boolean;
-      /** Whether the linked roots have any `code_import` item at all (false makes the `imports` factor unknown). */
+      /**
+       * Whether the linked roots have any `code_import` item at all: lets the renderer tell "no import data for this
+       * checkout" from "no indexed file imports it". Informational only; the score does not read it (a zero is always
+       * unknown, controller ruling I4).
+       */
       readonly linkedRootsHaveImportData: boolean;
     };
 
@@ -103,7 +111,11 @@ export interface DepsFindingRef {
   readonly repoUrn: string | null;
 }
 
-/** §2 What this bump fixes. `not_matched` = no ecosystem or no `from`: a Gap, never "fixes nothing". */
+/**
+ * §2 What this bump fixes. `not_matched` = no ecosystem or no `from`: a Gap, never "fixes nothing". A "fixes nothing"
+ * reading (no `fixed` finding) may be written ONLY when `complete` is true; otherwise the renderer lists
+ * `notComparable` (and that `from` could not be read, when `fromComparable` is false).
+ */
 export type DepsFixesSection =
   | { readonly status: "not_matched"; readonly why: "ecosystem_unknown" | "from_unknown" }
   | {
@@ -114,6 +126,10 @@ export type DepsFixesSection =
       readonly notFixed: readonly DepsFindingRef[];
       /** Findings whose versions could not be compared (counted in Gaps). */
       readonly notComparable: number;
+      /** Whether `from` itself is a readable version for the ecosystem. */
+      readonly fromComparable: boolean;
+      /** True only when the read was complete, `from` was comparable and every finding compared. */
+      readonly complete: boolean;
     };
 
 /**
@@ -257,6 +273,8 @@ export const DEPS_GAP_REASONS = {
     "no local checkout is linked to this repository; imports were searched in all your indexed code and are not scored",
   findings_ecosystem_unknown: "ecosystem unknown; security findings not matched",
   findings_from_unknown: "the bump names no current version; what it fixes is not known",
+  from_not_comparable:
+    "the current version is not one readable version (a range, a commit or an unknown format); what the bump fixes is not known",
   target_not_comparable:
     "the target version is not one readable version (a range, a commit or an unknown format); findings at it were not matched",
   findings_not_comparable:
@@ -273,6 +291,7 @@ export const DEPS_GAP_REASONS = {
     "the import index is larger than one brief reads; the files listed are at least those importing it, and none found is not scored",
   declared_truncated:
     "more manifests declare this package than one brief reads; only some are listed",
+  reverts_title_too_long: `a past bump's title is longer than ${DEPS_MATCH_TITLE_MAX} characters; its reverts are not known`,
   reverts_truncated:
     "more revert-titled PRs are indexed on this repository than one brief reads; reverts are not known",
   history_incidents_partial:

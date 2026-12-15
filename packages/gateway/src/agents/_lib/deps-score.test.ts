@@ -10,6 +10,7 @@ import {
   type DepsScoreInput,
   depsRiskFactors,
   importsValue,
+  meetsKnownWeightFloor,
   prScore,
   scoreBump,
   scoreFactors,
@@ -195,6 +196,31 @@ describe("deps-score: combining", () => {
     ]);
   });
 
+  test("the floor compares the known weight rounded: just under 0.5 by float noise meets it, 0.4999 does not", () => {
+    const justUnder = 0.5 - Number.EPSILON / 2;
+    expect(justUnder).toBeLessThan(0.5);
+    expect(meetsKnownWeightFloor(justUnder)).toBe(true);
+    expect(meetsKnownWeightFloor(0.5)).toBe(true);
+    expect(meetsKnownWeightFloor(0.4999)).toBe(false);
+    expect(meetsKnownWeightFloor(0.45)).toBe(false);
+  });
+
+  test("no past bump: the evidence says whether the merged read was truncated", () => {
+    const none = depsRiskFactors(blank).filter((x) => x.id === "incidents" || x.id === "reverts");
+    expect(none.map((x) => x.evidence)).toEqual([
+      "no past bump of this package is indexed",
+      "no past bump of this package is indexed",
+    ]);
+    const cut = depsRiskFactors({
+      ...blank,
+      history: { past: [], total: 0, totalIsLowerBound: true },
+    }).filter((x) => x.id === "incidents" || x.id === "reverts");
+    expect(cut.map((x) => [x.value, x.evidence])).toEqual([
+      [null, "no past bump found in the indexed PRs read (the read was truncated)"],
+      [null, "no past bump found in the indexed PRs read (the read was truncated)"],
+    ]);
+  });
+
   test("the floor: known weight 0.45 → unknown; exactly 0.5 → scored", () => {
     // jump 0.25 + incidents 0.2 = 0.45
     expect(scoreFactors([f("jump", 1), f("incidents", 1)], false).score).toBeNull();
@@ -276,13 +302,22 @@ describe("deps-score: combining", () => {
         ],
         notFixed: [],
         notComparable: 0,
+        fromComparable: true,
+        complete: true,
       },
     };
     expect(scoreBump(input).fixRelief).toBe(true);
     expect(
       scoreBump({
         ...input,
-        fixes: { status: "matched", fixed: [], notFixed: [], notComparable: 0 },
+        fixes: {
+          status: "matched",
+          fixed: [],
+          notFixed: [],
+          notComparable: 0,
+          fromComparable: true,
+          complete: true,
+        },
       }).fixRelief,
     ).toBe(false);
   });

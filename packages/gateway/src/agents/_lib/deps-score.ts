@@ -140,7 +140,7 @@ function incidentsFactor(i: DepsScoreInput): DepsRiskFactor {
     };
   }
   if (past.length === 0) {
-    return { id: "incidents", value: null, evidence: "no past bump of this package is indexed" };
+    return { id: "incidents", value: null, evidence: noPastEvidence(i.history) };
   }
   if (!i.incidentsKnown) {
     return {
@@ -160,6 +160,13 @@ function incidentsFactor(i: DepsScoreInput): DepsRiskFactor {
   };
 }
 
+/** Why there is no past bump: none indexed, or none among the merged PRs read when that read was truncated. */
+export function noPastEvidence(h: DepsHistorySection): string {
+  return h.totalIsLowerBound
+    ? "no past bump found in the indexed PRs read (the read was truncated)"
+    : "no past bump of this package is indexed";
+}
+
 function revertsFactor(h: DepsHistorySection): DepsRiskFactor {
   if (h.past.some((p) => p.reverts.length > 0)) {
     return {
@@ -169,7 +176,7 @@ function revertsFactor(h: DepsHistorySection): DepsRiskFactor {
     };
   }
   if (h.past.length === 0) {
-    return { id: "reverts", value: null, evidence: "no past bump of this package is indexed" };
+    return { id: "reverts", value: null, evidence: noPastEvidence(h) };
   }
   if (h.past.some((p) => !p.revertsComplete)) {
     return { id: "reverts", value: null, evidence: "the revert-titled PRs were not all read" };
@@ -217,6 +224,18 @@ export function depsRiskFactors(i: DepsScoreInput): readonly DepsRiskFactor[] {
   return FACTOR_ORDER.map((id) => byId[id]);
 }
 
+/** The known weight rounded to 1e-6, so floating-point noise in a sum of tenths and twentieths does not show. */
+const roundWeight = (w: number): number => Math.round(w * 1e6) / 1e6;
+
+/**
+ * Whether a known weight reaches {@link DEPS_KNOWN_WEIGHT_FLOOR}, compared after rounding to 1e-6: a sum that is 0.5
+ * in decimal but lands a few ULP under it in binary meets the floor. (No sum of today's weights lands under 0.5; the
+ * rounding guards a future weight change.)
+ */
+export function meetsKnownWeightFloor(knownWeight: number): boolean {
+  return roundWeight(knownWeight) >= DEPS_KNOWN_WEIGHT_FLOOR;
+}
+
 /** Score the factors: weighted mean over the known ones, floor, fix relief, clamp, one rounding. */
 export function scoreFactors(
   factors: readonly DepsRiskFactor[],
@@ -229,9 +248,8 @@ export function scoreFactors(
     knownWeight += DEPS_RISK_WEIGHTS[f.id];
     sum += DEPS_RISK_WEIGHTS[f.id] * f.value;
   }
-  // Weights are tenths/twentieths: round the known weight so 0.15 + 0.35 compares as 0.5, not 0.49999.
-  const kw = Math.round(knownWeight * 1e6) / 1e6;
-  if (kw < DEPS_KNOWN_WEIGHT_FLOOR) {
+  const kw = roundWeight(knownWeight);
+  if (!meetsKnownWeightFloor(knownWeight)) {
     return { score: null, factors, knownWeight: kw, fixRelief: false };
   }
   const relieved = sum / knownWeight - (fixesSomething ? DEPS_FIX_RELIEF : 0);

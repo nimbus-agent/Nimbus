@@ -146,6 +146,20 @@ describe("§4 history: reverts (exact title rule)", () => {
     expect(past?.reverts.map((r) => [r.number, r.title.length])).toEqual([[90, 200]]);
   });
 
+  test("a bump title over the match cap: reverts not known (+ Gap), never 'none'", () => {
+    const db = freshDb();
+    const huge = `Bump lodash ${"x".repeat(1100)}`;
+    pastBump(db, 1, { title: huge });
+    pr(db, { id: "rv", number: 90, bot: null, bumps: null, title: `Revert "${huge}"` });
+    const h = history(db);
+    expect(h.section.past[0]?.reverts).toEqual([]);
+    expect(h.section.past[0]?.revertsComplete).toBe(false);
+    expect(h.gaps.map((g) => [g.code, g.subject])).toContainEqual([
+      "reverts_title_too_long",
+      "acme/pay#1",
+    ]);
+  });
+
   test("a truncated revert-candidate read: reverts not known (+ Gap), the factor unknown", () => {
     const db = freshDb();
     pastBump(db, 1);

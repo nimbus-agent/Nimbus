@@ -157,7 +157,7 @@ function toPrRow(r: PrDbRow): DepsPrRow {
     // lane-census: scope=pr service=github
     number: posInt(meta["number"]) ?? 0,
     title: cap(r.title, DEPS_TEXT_CAPS.title),
-    matchTitle: cap(r.title, DEPS_MATCH_TITLE_MAX),
+    matchTitle: r.title.length > DEPS_MATCH_TITLE_MAX ? null : r.title,
     url: r.url,
     modifiedAt: r.modified_at,
     // lane-census: scope=pr service=github
@@ -233,11 +233,14 @@ function toImport(row: { readonly metadata: string }): DepsCodeImport | null {
 
 const CODE_IMPORT_SQL = `SELECT metadata FROM item WHERE service = 'filesystem' AND type = 'code_import' AND json_valid(metadata)`;
 
-function codeImports(db: Database, roots: readonly string[] | null): DepsCapped<DepsCodeImport> {
+function codeImports(
+  db: Database,
+  roots: readonly string[] | null,
+  max: number,
+): DepsCapped<DepsCodeImport> {
   // An unreadable row still counts toward the limit, so the overflow test is on rows read, not rows kept.
   const read = (sql: string, params: readonly (string | number)[]): (DepsCodeImport | null)[] =>
     (db.query(sql).all(...params) as { metadata: string }[]).map(toImport);
-  const max = DEPS_CODE_IMPORT_SCAN_CAP;
   const raw =
     roots === null
       ? capped(read(`${CODE_IMPORT_SQL} ORDER BY id LIMIT ?`, [max + 1]), max)
@@ -343,7 +346,11 @@ export function loadDepsProjectRepos(configDir: string | undefined): Record<stri
 /** The real readers over one database. Views and finding groups are read once and kept. */
 export function sqlDepsReaders(
   db: Database,
-  opts: { readonly projectRepos: Readonly<Record<string, string>> },
+  opts: {
+    readonly projectRepos: Readonly<Record<string, string>>;
+    /** Tests only: a smaller `code_import` cap, to exercise the overflow path. */
+    readonly codeImportCap?: number;
+  },
 ): DepsReaders {
   let views: readonly ServiceView[] | undefined;
   let groups: readonly FindingGroup[] | undefined;
@@ -355,7 +362,7 @@ export function sqlDepsReaders(
       return views;
     },
     rootsForRepo: (repo) => graphRootsForRepo(db, `github:${repo}`),
-    codeImports: (roots) => codeImports(db, roots),
+    codeImports: (roots) => codeImports(db, roots, opts.codeImportCap ?? DEPS_CODE_IMPORT_SCAN_CAP),
     declaredIn: (roots, pkg) => declaredIn(db, roots, pkg),
     fileOwner: (root, rel) => fileOwner(db, root, rel),
     findingGroups: () => {

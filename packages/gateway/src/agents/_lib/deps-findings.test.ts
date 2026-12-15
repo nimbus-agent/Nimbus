@@ -60,6 +60,42 @@ describe("§3 completeness (controller ruling I3)", () => {
   });
 });
 
+describe("§2 completeness (the I3 rule)", () => {
+  test("complete only when `from` and every finding compared", () => {
+    const db = freshDb();
+    finding(db, { id: "1", version: "4.17.20", fix: "5.0.0" });
+    const s = fixesSection(groups(db), b(), "acme/pay");
+    expect(s.status === "matched" && [s.fixed.length, s.complete]).toEqual([0, true]);
+  });
+
+  test("an uncomparable finding leaves §2 incomplete: no 'fixes nothing'", () => {
+    const db = freshDb();
+    finding(db, { id: "1", version: "4.17.20", fix: "not-a-version" });
+    const s = fixesSection(groups(db), b(), "acme/pay");
+    expect(s.status === "matched" && [s.fixed.length, s.notComparable, s.complete]).toEqual([
+      0,
+      1,
+      false,
+    ]);
+  });
+
+  test("a `from` that is a range: not comparable, incomplete, and a Gap, even with no finding", () => {
+    const s = fixesSection(groups(freshDb()), b({ from: "^4.0.0" }), "acme/pay");
+    expect(s).toEqual({
+      status: "matched",
+      fixed: [],
+      notFixed: [],
+      notComparable: 0,
+      fromComparable: false,
+      complete: false,
+    });
+    const t = targetSection(groups(freshDb()), b());
+    expect(findingGaps("acme/pay#1 lodash", s, t).map((g) => g.code)).toEqual([
+      "from_not_comparable",
+    ]);
+  });
+});
+
 describe("§2/§3 per member (scanners can disagree)", () => {
   test("a merged group is judged on the member at `from`, not on the first member", () => {
     const db = freshDb();

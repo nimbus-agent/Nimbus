@@ -209,13 +209,20 @@ describe("§1 imports (U7)", () => {
     expect(gaps.map((g) => [g.code, g.count])).toEqual([["imports_truncated", 1]]);
   });
 
-  test("the real import read detects overflow (cap + 1 rows)", () => {
+  test("the real import read detects overflow past an injected cap (all roots and linked roots)", () => {
     const db = freshDb();
-    codeImport(db, "/a", "x.ts", ["lodash"]);
-    codeImport(db, "/a", "y.ts", ["lodash"]);
-    const all = readers(db).codeImports(null);
-    expect(all).toMatchObject({ truncated: false });
-    expect(all.rows.length).toBe(2);
+    for (const f of ["x.ts", "y.ts", "z.ts"]) codeImport(db, "/a", f, ["lodash"]);
+    const at = (cap: number) => sqlDepsReaders(db, { projectRepos: {}, codeImportCap: cap });
+    expect(at(3).codeImports(null)).toMatchObject({ truncated: false });
+    const over = at(2).codeImports(null);
+    expect([over.rows.length, over.truncated]).toEqual([2, true]);
+    const linked = at(2).codeImports(["/a"]);
+    expect([linked.rows.length, linked.truncated]).toEqual([2, true]);
+    expect(at(3).codeImports(["/a"])).toMatchObject({ truncated: false });
+    linkRoot(db, "/a", "github:acme/pay");
+    const { section, gaps } = importsSection(at(2), b(), "acme/pay");
+    expect(section.status === "searched" && [section.total, section.partial]).toEqual([2, true]);
+    expect(gaps.map((g) => [g.code, g.count])).toEqual([["imports_truncated", 2]]);
   });
 
   test("an overflowing manifest read is marked partial, with a Gap", () => {
@@ -270,7 +277,14 @@ describe("§2 fixes and §3 target (U7)", () => {
     finding(db, { id: "1", version: ">=4.0.0 <4.17.21", fix: "4.17.21" });
     finding(db, { id: "2", version: "4.17.20", fix: "not-a-version" });
     const s = fixesSection(groups(db), b(), "acme/pay");
-    expect(s).toEqual({ status: "matched", fixed: [], notFixed: [], notComparable: 2 });
+    expect(s).toEqual({
+      status: "matched",
+      fixed: [],
+      notFixed: [],
+      notComparable: 2,
+      fromComparable: true,
+      complete: false,
+    });
   });
 
   test("a null ecosystem or a null `from` is not matched (a Gap), never 'fixes nothing'", () => {
