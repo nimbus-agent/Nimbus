@@ -2,6 +2,14 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.9.0](https://github.com/nimbus-agent/Nimbus/compare/v12.8.0...v12.9.0) (2026-12-15)
+
+
+### Features
+
+* **connectors:** Monte Carlo incident page URLs; Monte Carlo and Bigeye sync again (connectors 0.25.1) ([#2436](https://github.com/nimbus-agent/Nimbus/issues/2436)) ([24cb4e8](https://github.com/nimbus-agent/Nimbus/commit/24cb4e8c73206c5b0785b8f58eb9b2f1aad6973e))
+* **security:** triage a finding in its scanner, behind your approval (connectors 0.25.0) ([#2433](https://github.com/nimbus-agent/Nimbus/issues/2433)) ([c7fe295](https://github.com/nimbus-agent/Nimbus/commit/c7fe2958bca6350d712c3c6e3c2bdf5c23521305))
+
 ## [12.8.0](https://github.com/nimbus-agent/Nimbus/compare/v12.7.4...v12.8.0) (2026-12-15)
 
 
