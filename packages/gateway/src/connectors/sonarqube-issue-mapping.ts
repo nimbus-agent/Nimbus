@@ -41,7 +41,7 @@ export function issueUrl(baseUrl: string, organization: string, issueKey: string
   return `${base}/project/issues?issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
 }
 
-function parseIsoMs(value: unknown): number | null {
+export function parseIsoMs(value: unknown): number | null {
   if (typeof value !== "string" || value === "") {
     return null;
   }
@@ -49,7 +49,7 @@ function parseIsoMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function extractFilePath(component: string): string | null {
+export function extractFilePath(component: string): string | null {
   const idx = component.indexOf(":");
   if (idx < 0 || idx === component.length - 1) {
     return null;

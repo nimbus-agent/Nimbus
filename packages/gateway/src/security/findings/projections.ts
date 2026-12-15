@@ -188,6 +188,43 @@ const projectSonar: Projector = (meta) => {
   return { ...base, dedupeKey: codeDedupeKey(base) };
 };
 
+const HOTSPOT_SEVERITY: Readonly<Record<string, FindingSeverity>> = {
+  high: "high",
+  medium: "medium",
+  low: "low",
+};
+
+/**
+ * A hotspot's status: to review is open; reviewed and fixed is resolved, reviewed and safe is
+ * suppressed, and reviewed and acknowledged (SonarQube's meaning: the risk is real and still needs a
+ * fix) is open, as is a reviewed hotspot with no known resolution.
+ */
+function hotspotStatus(status: string | null, resolution: string | null): FindingStatus {
+  if (status !== "REVIEWED") return "open";
+  if (resolution === "FIXED") return "resolved";
+  return resolution === "SAFE" ? "suppressed" : "open";
+}
+
+const projectSonarHotspot: Projector = (meta) => {
+  const probability = str(meta, "vulnerability_probability");
+  const key = probability?.trim().toLowerCase() ?? "";
+  const base = {
+    ...BASE,
+    source: "sonarqube" as const,
+    kind: "code" as const,
+    severity: Object.hasOwn(HOTSPOT_SEVERITY, key) ? (HOTSPOT_SEVERITY[key] ?? "info") : "info",
+    rawSeverity: probability,
+    status: hotspotStatus(str(meta, "status"), str(meta, "resolution")),
+    rawStatus: str(meta, "status"),
+    repoUrn: repoUrnFromUrl(raw(meta, "scm_url")),
+    projectRef: ref("sonarqube", str(meta, "project_key")),
+    filePath: str(meta, "file_path"),
+    line: intOrNull(raw(meta, "line")),
+    rule: str(meta, "rule"),
+  };
+  return { ...base, dedupeKey: codeDedupeKey(base) };
+};
+
 const projectWiz: Projector = (meta) => {
   const rule = str(meta, "source_rule_id");
   const entity = str(meta, "entity_id");
@@ -332,6 +369,7 @@ const PROJECTORS: Readonly<Record<string, Projector>> = {
   "snyk:vulnerability": projectSnyk,
   "semgrep:finding": projectSemgrep,
   "sonarqube:code_issue": projectSonar,
+  "sonarqube:security_hotspot": projectSonarHotspot,
   "wiz:issue": projectWiz,
   "trivy:finding": projectTrivy,
   "gitguardian:secret_incident": projectGitguardian,

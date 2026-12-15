@@ -7,6 +7,7 @@ import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from
 import { connectorFetch } from "./_lib/fetch-outcome.ts";
 import { upsertMapped } from "./_lib/paginated-sync.ts";
 import { encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { createHotspotPass, type HotspotPass } from "./sonarqube-hotspot-sync.ts";
 import { mapSonarIssueToItem, stripTrailingSlashes } from "./sonarqube-issue-mapping.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -175,15 +176,18 @@ async function syncProjects(
   creds: SonarCreds,
   projectKeys: string[],
   now: number,
+  hotspots: HotspotPass,
 ): Promise<ProjectSyncOutcome> {
   const scm = await fetchScmUrls(ctx, creds, projectKeys);
   // The queries are independent: one's pages never depend on another's.
   const done = await Promise.all(
     ISSUE_QUERIES.map((query) => syncIssueQuery(ctx, creds, projectKeys, query, now, scm.urls)),
   );
+  // After the batch's issues, with the same project links (no second `project_links` call).
+  const hot = await hotspots.run(projectKeys, scm.urls);
   return {
-    upserted: done.reduce((n, d) => n + d.upserted, 0),
-    bytes: done.reduce((n, d) => n + d.bytes, scm.bytes),
+    upserted: done.reduce((n, d) => n + d.upserted, hot.upserted),
+    bytes: done.reduce((n, d) => n + d.bytes, scm.bytes + hot.bytes),
   };
 }
 
@@ -281,9 +285,16 @@ export function createSonarqubeSyncable(options: SonarqubeSyncableOptions): Sync
       let totalBytes = projectsOutcome.bytes;
       const allProjectKeys = extractProjectKeys(projectsOutcome.parsed);
       const batches = chunkArray(allProjectKeys, 50);
+      const hotspots = createHotspotPass({
+        ctx,
+        base: creds.base,
+        organization: creds.organization,
+        now,
+        get: (path) => sonarGet(ctx, creds.token, creds.base, path),
+      });
 
       for (const batch of batches) {
-        const projectOutcome = await syncProjects(ctx, creds, batch, now); // NOSONAR S9382: each batch pages through its issues and upserts as it goes - concurrent batches would interleave those index writes nondeterministically through the shared SonarQube rate limiter
+        const projectOutcome = await syncProjects(ctx, creds, batch, now, hotspots); // NOSONAR S9382: each batch pages through its issues and upserts as it goes - concurrent batches would interleave those index writes nondeterministically through the shared SonarQube rate limiter
         totalUpserted += projectOutcome.upserted;
         totalBytes += projectOutcome.bytes;
       }
