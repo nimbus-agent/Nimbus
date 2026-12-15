@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797340598216,
+  "lastUpdate": 1797341627534,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "b3affbb509f097f07224552618ccc054e08d17d8",
-          "message": "feat(registry-format): manifest format for cross-registry dependencies, connector requirements and starter packs (#1806)\n\nPhase 9.5 project 4 (extension dependencies and starter packs), PR 1 of\n5: **the manifest format only.** No migration, no new invariant.\n\n## What changes\n\n`@nimbus-dev/registry-format` accepts three new manifest shapes:\n\n- **`dependsOn` object form**: a value may be `{ \"range\": \"1.x\",\n\"registry\": \"<https URL or nimbus-official>\", \"rootKeyFingerprint\": \"<32\nhex>\" }`, naming another registry. The string form still works and\nparses to `{ range }`. `rootKeyFingerprint` requires `registry`, and\nunknown keys are refused.\n- **`requires.connectors`**: the connector ids a package needs\nconfigured. Each must match `[a-z][a-z0-9_-]{0,63}`; the list is sorted\nand de-duplicated. An unknown but well-formed id parses, because the\nroster changes as connectors are unbundled.\n- **`kind: \"starter-pack\"`** (absent means `\"extension\"`): a package of\ndependencies with no code. It must declare `dependsOn` or `requires`. It\nmust not declare `entry`/`entrypoint`, any permission grant, `sync` or\n`credentials`, and this is checked on the raw object so normalisation\ncannot hide a grant. Publishing refuses a starter pack whose tarball\nholds any `dist/` file.\n\nIts entry is its own manifest file, so its index `entryHash` is the\nmanifest's SHA-256. The spec had said `entryHash` would be `\"\"`; that\nwould make every existing client reject the whole index, because\n`index-format` requires a 64-hex `entryHash`.\n\nThe kind is spelled `\"starter-pack\"`, not `\"pack\"`, because \"pack\"\nalready means role packs in the same index.\n\n## What this gateway refuses for now\n\n`extensions/manifest-support.ts` `assertManifestSupported` refuses a\ncross-registry dependency or a starter pack with\n`ERR_EXTENSION_MANIFEST_UNSUPPORTED`. It runs before anything is\nresolved, copied or approved, at every door:\n\n- `installExtensionFromLocalDirectory`, which local-path, archive,\nregistry and migration installs all go through;\n- `install-from-registry.ts`, right after the manifest signature\nverifies;\n- update detection: the update is not offered, and the refusal goes to a\nnew `refused` list. It does not go to `errors`, because an `errors`\nentry marks the registry as temporarily failing, which keeps its stale\noffers cached;\n- update apply (`reverifyUpdateManifest`). Without this check, an update\ndetected earlier would have installed a starter pack through the swap;\nthe new test proves that.\n\nEvery reader of a parsed `dependsOn` goes through `dependencyRanges`,\nwhich throws the same code on a cross-registry entry. So a reader that\nskipped the guard still cannot treat one as a same-registry range.\n\nThe refusals are removed by PR 2 (cross-registry resolution, V78, the\nI44 amendment) and PR 4 (starter packs in the gateway). `requires` is\nparsed but not acted on until PR 3.\n\n## Compatibility\n\n- **Old-form manifests parse to exactly the ranges they had before.**\nSignature verification (I16) runs over the raw manifest, so existing\nsignatures are unaffected.\n- **Older gateways refuse the new shapes rather than misreading them.**\nAn object-form `dependsOn` fails their string check. A starter pack\npoints them at a `dist/index.js` that doesn't exist, so they refuse it.\nThe index format is unchanged.\n- **`kind` and `requires` are now parsed keys.** A third-party manifest\nthat already used either key with a different shape will now be refused.\nNo first-party manifest or scaffold uses them.\n\nThe registry action's `dist/` is rebuilt (`audit:action-dist`).\n\n## Verification\n\n- `bun run preflight:fast`: passed.\n- `bun test packages/registry-format packages/gateway/src/extensions\npackages/gateway/test/e2e/scenarios/dependency-lifecycle.e2e.test.ts`:\n1502 pass, 0 fail.\n- Full CI paths with `--parallel` (Windows, local Bun 1.3.14): failed in\n18 tests plus 10 TUI files that did not load, none in files this PR\ntouches.\n- Five installer tests need `pwsh`, which isn't installed on this\nmachine.\n- The TUI load errors and three timeouts under parallel load all passed\nwhen re-run serially.\n- Red-proofs, each by disabling the guard:\n- With the local-door guard off, the starter-pack test fails because the\ninstall succeeds.\n- With the apply-door guard off, the apply test fails because the\nstarter pack is swapped in.\n- With the local-door guard off, the cross-registry local test still\npasses, because `dependencyRanges` on the solver root refuses it with\nthe same code before approval.\n- A whole-branch review found one Important issue, now fixed: a\ndetection refusal was being recorded as a registry error. The six Minor\nfindings are deferred.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Registry manifests can now describe cross-registry dependencies,\nrequired connectors, and code-free starter packs.\n* Starter packs can be published without an entry file, provided they\nmeet package-content rules.\n\n* **Bug Fixes**\n* Unsupported starter packs and cross-registry dependencies are refused\nbefore installation approval or update application.\n* Unsupported updates are reported separately from registry errors,\nwhile other eligible updates can still be offered.\n\n* **Documentation**\n* Updated manifest, installation, and roadmap documentation to explain\nsupported formats and current limitations, including that connector\nrequirements are parsed but not acted on.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-28T11:45:07Z",
-          "tree_id": "cf211f718abe6dca9afbbc94d1a1f0a7ce2b844d",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/b3affbb509f097f07224552618ccc054e08d17d8"
-        },
-        "date": 1793188533870,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 266.68376839999837,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 266.5559805500012,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 184.68772034999856,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "fd8e3d15626ad84653445e1fc6894030e594d9f0",
+          "message": "chore(nix): nimbus 12.8.0 (#2435)\n\nThe Nix flake now fetches v12.8.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-15T13:22:53Z",
+          "tree_id": "2cddb5f236f3619e8130764f21a7a0e70aa1caff",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/fd8e3d15626ad84653445e1fc6894030e594d9f0"
+        },
+        "date": 1797341621410,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 278.6064548999999,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 280.11061000000336,
             "unit": "ms"
           }
         ]
