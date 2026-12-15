@@ -30,8 +30,8 @@ address of the bumped project, always `https://github.com/<owner>/<repo>`), `hea
 `head_sha_updated_at_ms`. A PR you are also involved in stays one item. Nothing reads these yet.
 
 - **At most 50 repositories**, all on the one GitHub host you connected (github.com or your Enterprise Server). An entry that is not an `owner/repo` is skipped with a warning.
-- **Hourly, and bounded.** Each repository is searched at most once an hour, and one that fails waits an hour. The first run reads open PRs and PRs closed in the last 365 days; later runs read what was updated since. At most 300 PRs per bot per repository per run, and at most 17 searches and 10 detail fetches per sync, all through the shared GitHub rate limiter. Bot PRs never use the budget your own PRs are enriched with.
-- **Closed and merged bot PRs** are indexed from the search result only (no `head_sha`).
+- **Hourly, and bounded.** Each repository is searched at most once an hour, and one that fails waits an hour. The first run reads open PRs and PRs closed in the last 365 days; later runs read what was updated since. At most 3 pages of 100 per search (the first run searches open and closed PRs separately, so up to 600 per bot per repository; later runs up to 300; a PR past the newest 300 of a search is not read again unless it changes), and at most 17 searches and 10 detail fetches per sync, all through the shared GitHub rate limiter. Bot PRs never use the budget your own PRs are enriched with.
+- **Closed and merged bot PRs** are indexed from the search result only; one never fetched while open has no `head_sha`.
 - **What is read.** At most 100 bumps per PR. Versions are kept as the bot wrote them (a leading `v` stays). `ecosystem` is empty when the bot does not say it or names one Nimbus does not map. A PR whose text does not parse keeps `bot_pr` and has no bumps. An unescaped `|` inside a Renovate table cell breaks that row.
 - **Merged PRs** that GitHub search returns (your own snapshot searches too) are now stored as merged.
 
