@@ -13,10 +13,8 @@ import {
   UnauthenticatedError,
 } from "../sync/types.ts";
 import { resolveGithubActorPersonId } from "./_lib/github/actor.ts";
-import { GITHUB_CURSOR_PREFIX, githubPrExternalId } from "./_lib/github/ids.ts";
+import { githubPrExternalId } from "./_lib/github/ids.ts";
 import {
-  decodeGithubOpenPrs,
-  encodeGithubOpenPrs,
   type GithubOpenPr,
   githubOpenPrsFromHits,
   runGithubReviewPass,
@@ -40,13 +38,12 @@ import {
   throwGithubRateLimitErrorIfApplicable,
 } from "./github-rest-support.ts";
 import { runGithubSidePasses } from "./github-side-passes.ts";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { decodeCursor, encodeCursor, type GithubSyncCursorV1 } from "./github-sync-cursor.ts";
 import { buildPrMetadata, canonicalEpochMs, normalizeGithubPrState } from "./pr-meta.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "github";
-const CURSOR_PREFIX = GITHUB_CURSOR_PREFIX;
 
 /** The resolved, VALID base of one sync/fetchOne call (the `ok: false` arm never reaches a request). */
 type GithubBase = ValidGithubBase;
@@ -183,47 +180,6 @@ export function extractPrMetadataForIndex(
 
 function eventsUrlFor(restRoot: string, login: string): string {
   return `${restRoot}/users/${encodeURIComponent(login)}/events?per_page=${String(GITHUB_EVENTS_PAGE_SIZE)}`;
-}
-
-/**
- * `snapAt`: epoch ms of the last "my open work" snapshot ATTEMPT (success or failure), or null.
- * `reviewsAt`: the review pass's own last attempt; `openPrs`: the newest `authored_open` pull requests
- * it works on (`_lib/github/review-pass.ts`), kept so it can run when the snapshot did not.
- */
-type GithubSyncCursorV1 = {
-  etag: string | null;
-  login: string | null;
-  snapAt: number | null;
-  reviewsAt: number | null;
-  openPrs: GithubOpenPr[] | null;
-};
-
-/** The review pass's fields are written only once they have a value, so an older cursor's shape is kept. */
-function encodeCursor({ reviewsAt, openPrs, ...c }: GithubSyncCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
-    ...c,
-    ...(reviewsAt === null ? {} : { reviewsAt }),
-    ...(openPrs === null ? {} : { openPrs: encodeGithubOpenPrs(openPrs) }),
-  });
-}
-
-const finiteOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-
-function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
-  const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
-  if (rec === null) {
-    return null;
-  }
-  const etag = rec["etag"];
-  const login = rec["login"];
-  return {
-    etag: typeof etag === "string" ? etag : null,
-    login: typeof login === "string" && login !== "" ? login : null,
-    snapAt: finiteOrNull(rec["snapAt"]),
-    reviewsAt: finiteOrNull(rec["reviewsAt"]),
-    openPrs: decodeGithubOpenPrs(rec["openPrs"]),
-  };
 }
 
 function modifiedMsFromGithubTimestamps(
