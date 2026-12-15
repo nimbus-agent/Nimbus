@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import pino from "pino";
 import { isBeforeReadActionType } from "../engine/before-state.ts";
 import type { BoundWriteCapabilities } from "../engine/bound-write-capabilities.ts";
+import { DEPS_READ_TOOL_ID, isDepsReadActionType } from "../engine/deps-read.ts";
 import { nodeSettleFs, settleCfnChangeSet, settleTerraformPlan } from "../engine/iac-settle.ts";
 import { isOwnServiceReadStepType } from "../engine/investigate-read.ts";
 import { settleK8sManifest } from "../engine/k8s-settle.ts";
@@ -294,6 +295,7 @@ export function createConnectorDispatcher(
         : mcpClientToolKey(serviceOf(action.type), toolId);
       assertUserMcpKeyMatchesActionType(action.type, resolvedKey);
       assertBeforeReadIsOwnRead(action.type, resolvedKey);
+      assertDepsReadIsIssueSearch(action.type, resolvedKey);
       assertPrepareIsOwnPrepare(action.type, resolvedKey, prepareToolIds);
       assertWriteKeyMatchesActionType(action.type, resolvedKey);
       assertDiscardIsOwnDiscard(action.type, resolvedKey);
@@ -336,8 +338,15 @@ export function createConnectorDispatcher(
  * dispatcher actually resolved, before the tool is called; any other type is untouched.
  */
 function assertBeforeReadIsOwnRead(actionType: string, resolvedKey: string): void {
-  // IC6 and `--live`: a runbook or investigation read (`<service>.runbook.read`, `.investigate.read`) is held to it too.
-  if (!isBeforeReadActionType(actionType) && !isOwnServiceReadStepType(actionType)) return;
+  // IC6 and `--live`: a runbook or investigation read (`<service>.runbook.read`, `.investigate.read`) is held to it too,
+  // and so is the deps-update upstream read (I66), which is ALSO pinned to one tool below.
+  if (
+    !isBeforeReadActionType(actionType) &&
+    !isOwnServiceReadStepType(actionType) &&
+    !isDepsReadActionType(actionType)
+  ) {
+    return;
+  }
   const shown = `action type ${JSON.stringify(actionType)} may not dispatch tool ${JSON.stringify(resolvedKey)}`;
   if (meshServerForToolKey(resolvedKey) !== serviceOf(actionType)) {
     throw new Error(`ERR_BEFORE_READ_SERVICE_MISMATCH: ${shown}`);
@@ -345,6 +354,26 @@ function assertBeforeReadIsOwnRead(actionType: string, resolvedKey: string): voi
   if (!isReadOnlyToolId(resolvedKey) || isConnectorWriteToolId(resolvedKey)) {
     throw new Error(`ERR_BEFORE_READ_NOT_A_READ: ${shown}`);
   }
+}
+
+/**
+ * I66 at the dispatcher: the deps-update upstream read (`github.deps.read`, built only by
+ * `agents/_lib/deps-upstream.ts`) resolves ONLY to the GitHub connector's issue search, bare or as its
+ * mesh key, so the type's never-asked, non-HITL path can never be spent on another GitHub read, a
+ * write or another connector. Checked on the key the dispatcher actually resolved, before the tool is
+ * called; the own-read check above holds it to a read of the GitHub server as well.
+ */
+function assertDepsReadIsIssueSearch(actionType: string, resolvedKey: string): void {
+  if (!isDepsReadActionType(actionType)) return;
+  if (
+    resolvedKey === DEPS_READ_TOOL_ID ||
+    resolvedKey === mcpClientToolKey("github", DEPS_READ_TOOL_ID)
+  ) {
+    return;
+  }
+  throw new Error(
+    `ERR_DEPS_READ_NOT_ISSUE_SEARCH: action type ${JSON.stringify(actionType)} may not dispatch tool ${JSON.stringify(resolvedKey)}`,
+  );
 }
 
 /**

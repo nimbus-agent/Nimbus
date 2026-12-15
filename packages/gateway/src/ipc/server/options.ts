@@ -26,6 +26,7 @@ import type { LlmRegistry } from "../../llm/registry.ts";
 import type { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import type { PackLayerStore } from "../../packs/pack-layer-store.ts";
+import type { DepsReadExecutorSlot } from "../../platform/deps-read-executor-slot.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
 import type { SecurityTriageExecutorSlot } from "../../platform/security-triage-executor-slot.ts";
 import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
@@ -269,6 +270,9 @@ export type CreateIpcServerOptions = {
   // Phase 12 slice 5: the owner's security triage executor (`security.triage`), late-bound by `gateway-main.ts` and never
   // on a demo gateway (I41), where `ready()` stays false. cli/ui only (checked per call, I63); LAN-forbidden (I5), not Tauri (I7).
   securityTriage?: Pick<SecurityTriageExecutorSlot, "make" | "ready">;
+  // Phase 12 slice 7 (I66): the deps-update upstream read's handle, late-bound by `gateway-main.ts` and never on a demo
+  // gateway (I41), where `current()` stays undefined and the reader makes no call. Read only by `agents.depsUpdate`.
+  depsRead?: Pick<DepsReadExecutorSlot, "current" | "ready">;
   // `nimbus incident investigate --live` (owner ruling 9): the live Sentry reader. Bound by `gateway-main.ts`; unset on a
   // demo gateway (I41). `cli` connections only (checked per call); LAN-forbidden (I5), not Tauri-exposed (I7).
   investigationLive?: LiveInvestigator;

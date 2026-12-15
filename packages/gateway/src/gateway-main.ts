@@ -19,6 +19,7 @@ import { makeEgressSink } from "./egress/egress-ledger.ts";
 import type { EmbeddingReadiness } from "./embedding/embedding-readiness.ts";
 import { createNimbusEngineAgent } from "./engine/agent.ts";
 import { agentRequestContext } from "./engine/agent-request-context.ts";
+import { buildDepsReadHandle } from "./engine/deps-read-executor.ts";
 import { personalizationDeps } from "./engine/personalization.ts";
 import {
   buildIacAcceptExecutor,
@@ -117,9 +118,7 @@ export async function main(): Promise<void> {
       .getStatus()
       .filter((s) => s.status === "syncing")
       .map((s) => s.serviceId);
-  heartbeatExtras = (): Readonly<Record<string, unknown>> => ({
-    embeddings: platform.embeddingReadiness().state,
-  });
+  heartbeatExtras = () => ({ embeddings: platform.embeddingReadiness().state });
   process.stdout.write("[gateway] platform services ready; wiring engine\n");
   const mcp = platform.connectorMesh;
   const dispatcherClient: McpToolListingClient = meshDispatcherClient(mcp);
@@ -368,7 +367,7 @@ export async function main(): Promise<void> {
   // that takes a human answer only (`--yes`, a script and an old client become a decline). Built per call, so the
   // capture observer is that call's own. A demo-rooted gateway never binds it (I41): remediate and undo refuse.
   // Phase 12 slice 5 (T8): the owner's security triage on the same terms, through `buildSecurityTriageExecutor`
-  // (the before-state read, no capture observer); a demo-rooted gateway never binds it either (I41).
+  // (the before-state read, no capture observer). Neither it nor the I66 deps read is bound on a demo gateway (I41).
   const ownerWriteArgs = () => ({
     localIndex: platform.localIndex,
     dispatcher,
@@ -397,6 +396,7 @@ export async function main(): Promise<void> {
         ...ownerWriteArgs(),
       }),
     );
+    platform.depsRead.bind(buildDepsReadHandle({ ...ownerWriteArgs(), vault: platform.vault }));
   }
 
   // Phase 10 IaC drift (OR-DRIFT-1, OR-DRIFT-2): the read-only Terraform drift check (`iac.driftCheck`, and opt-in
