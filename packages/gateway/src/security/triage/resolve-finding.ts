@@ -60,6 +60,29 @@ function metadataOf(raw: string | null): Readonly<Record<string, unknown>> {
   }
 }
 
+/**
+ * The brief prints item ids stripped of control and format characters, so an id that really holds one is
+ * printed in a form the exact lookup misses. Match the input against the stripped ids of the service it
+ * names (the part before the first `:`); more than one match is refused, never picked.
+ */
+function strippedItem(
+  db: Database,
+  printed: string,
+): ItemRow | { readonly ok: false; readonly reason: string } | undefined {
+  const colon = printed.indexOf(":");
+  if (colon <= 0) return undefined;
+  const rows = db
+    .query("SELECT id, service, type, external_id, metadata FROM item WHERE service = ?")
+    .all(printed.slice(0, colon)) as ItemRow[];
+  const hits = rows.filter((r) => r.id !== printed && stripLineStructureChars(r.id) === printed);
+  if (hits.length <= 1) return hits[0];
+  const ids = hits.map((r) => JSON.stringify(r.id)).join(", ");
+  return {
+    ok: false,
+    reason: `${printed} names ${String(hits.length)} findings (${ids}); they differ only by hidden characters`,
+  };
+}
+
 const NOT_TRIAGEABLE =
   "is not a finding Nimbus can triage (only Semgrep findings, SonarQube vulnerabilities and security hotspots, and GitGuardian secret incidents are)";
 
@@ -96,12 +119,21 @@ function resolveGroup(
   key: string,
   projectRepos: Readonly<Record<string, string>>,
 ): ResolvedTriageFinding {
-  const group = listFindingGroups(db, { projectRepos, includeSuppressed: true }).find(
+  const groups = listFindingGroups(db, { projectRepos, includeSuppressed: true }).filter(
     // The brief prints the key stripped of control and format characters; either spelling names it.
     (g) => g.groupKey === key || stripLineStructureChars(g.groupKey) === key,
   );
+  const group = groups[0];
   if (group === undefined) {
     return { ok: false, reason: `no finding or finding group ${key} is in the index` };
+  }
+  if (groups.length > 1) {
+    // Two keys that differ only by stripped characters: never pick one silently.
+    const keys = groups.map((g) => JSON.stringify(g.groupKey)).join(", ");
+    return {
+      ok: false,
+      reason: `${key} names ${String(groups.length)} finding groups (${keys}); triage one by its item id`,
+    };
   }
   const ids = group.members.map((m) => m.itemId);
   const triageable: ResolvedTriageFinding[] = [];
@@ -136,11 +168,11 @@ export function resolveTriageFinding(
 ): ResolvedTriageFinding {
   if (finding.startsWith(ITEM_PREFIX)) {
     const id = finding.slice(ITEM_PREFIX.length);
-    const row = itemRow(db, id);
-    return row === undefined
-      ? { ok: false, reason: `no finding ${id} is in the index` }
-      : resolveItem(row);
+    const row = itemRow(db, id) ?? strippedItem(db, id);
+    if (row === undefined) return { ok: false, reason: `no finding ${id} is in the index` };
+    return "reason" in row ? row : resolveItem(row);
   }
-  const row = itemRow(db, finding);
-  return row === undefined ? resolveGroup(db, finding, projectRepos) : resolveItem(row);
+  const row = itemRow(db, finding) ?? strippedItem(db, finding);
+  if (row === undefined) return resolveGroup(db, finding, projectRepos);
+  return "reason" in row ? row : resolveItem(row);
 }

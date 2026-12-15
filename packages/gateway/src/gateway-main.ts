@@ -32,7 +32,7 @@ import {
 } from "./engine/run-ask.ts";
 import { createIacDriftRunner } from "./iac-drift/drift-runner.ts";
 import { IacDriftScheduler } from "./iac-drift/drift-scheduler.ts";
-import { humanOnlyConsent } from "./ipc/consent.ts";
+import { humanOnlyConsent, observeAsks } from "./ipc/consent.ts";
 import { ownershipRoots } from "./ownership/ownership-target.ts";
 import { armGatewayLifecycleDiagnostics } from "./platform/exit-diagnostics.ts";
 import { removeGatewayStateFile, writeGatewayStateFile } from "./platform/gateway-state-file.ts";
@@ -390,10 +390,10 @@ export async function main(): Promise<void> {
         dryRun: dryRun === true,
       }),
     );
-    platform.bindSecurityTriageExecutor(({ clientId, onNonHuman }) =>
+    platform.bindSecurityTriageExecutor(({ clientId, onNonHuman, onAsk }) =>
       buildSecurityTriageExecutor({
         clientId,
-        consentCoordinator: humanOnlyConsent(platform.ipc.consent, onNonHuman),
+        consentCoordinator: observeAsks(humanOnlyConsent(platform.ipc.consent, onNonHuman), onAsk),
         ...ownerWriteArgs(),
       }),
     );

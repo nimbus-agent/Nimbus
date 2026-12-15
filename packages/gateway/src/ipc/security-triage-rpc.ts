@@ -13,6 +13,7 @@
 // current state in the prompt, only a person's yes on THIS connection approves (the human-only consent wrapper `gateway-main.ts` binds), and
 // no delegate or standing rule is consulted. Undoing a triage is a second, approved triage call.
 import type { Database } from "bun:sqlite";
+import { stripLineStructureChars } from "../agents/_lib/render.ts";
 import { connectorWriteRowByActionType } from "../connectors/connector-write-registry.ts";
 import { beforeReplyJson, stringAt } from "../connectors/connector-writes/before-select.ts";
 import { mcpClientToolKey } from "../connectors/lazy-mesh/tool-map.ts";
@@ -50,6 +51,7 @@ export interface SecurityTriageRpcCtx {
   readonly makeExecutor: (opts: {
     readonly clientId: string;
     readonly onNonHuman: () => void;
+    readonly onAsk: () => void;
   }) => Pick<ToolExecutor, "execute">;
   /** False until `gateway-main.ts` binds the executor, and always on a demo gateway. */
   readonly ready: () => boolean;
@@ -183,7 +185,11 @@ function partialOf(actionType: string, result: unknown): string | undefined {
 }
 
 function failed(message: string): SecurityTriageRpcError {
-  const text = message.replaceAll(/\p{Cc}/gu, " ").slice(0, ERROR_TEXT_MAX);
+  // Control characters become spaces; bidi, format and line-separator characters are dropped (the brief's rule).
+  const text = stripLineStructureChars(message.replaceAll(/\p{Cc}/gu, " ")).slice(
+    0,
+    ERROR_TEXT_MAX,
+  );
   return new SecurityTriageRpcError(-32000, `ERR_SECURITY_TRIAGE_FAILED: ${text}`);
 }
 
@@ -191,16 +197,21 @@ async function runAction(
   ctx: SecurityTriageRpcCtx,
   clientId: string,
   action: PlannedAction,
-): Promise<{ result: ActionResult; nonHuman: boolean }> {
+): Promise<{ result: ActionResult; nonHuman: boolean; asked: boolean }> {
   let nonHuman = false;
+  let asked = false;
   const executor = ctx.makeExecutor({
     clientId,
     onNonHuman: () => {
       nonHuman = true;
     },
+    onAsk: () => {
+      asked = true;
+    },
   });
   try {
-    return { result: await executor.execute(action), nonHuman };
+    const result = await executor.execute(action);
+    return { result, nonHuman, asked };
   } catch (err) {
     throw failed(err instanceof Error ? err.message : String(err));
   }
@@ -234,8 +245,12 @@ async function triage(
       input: built.input,
     },
   };
-  const { result, nonHuman } = await runAction(ctx, clientId, action);
+  const { result, nonHuman, asked } = await runAction(ctx, clientId, action);
   if (result.status === "rejected") {
+    // No prompt was put to the owner: a before-state guard (or another pre-prompt check) refused the write.
+    if (!asked && !nonHuman) {
+      return { outcome: "refused", finding: itemId, actionType, reason: result.reason };
+    }
     return {
       outcome: "rejected",
       finding: itemId,

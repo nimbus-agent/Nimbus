@@ -29,7 +29,7 @@ import { buildModelWriteExecutor, buildSecurityTriageExecutor } from "../engine/
 import type { AnswerSource, ConnectorDispatcher, PlannedAction } from "../engine/types.ts";
 import { upsertIndexedItem } from "../index/item-store.ts";
 import { LocalIndex } from "../index/local-index.ts";
-import { type ConsentCoordinator, humanOnlyConsent } from "../ipc/consent.ts";
+import { type ConsentCoordinator, humanOnlyConsent, observeAsks } from "../ipc/consent.ts";
 import { dispatchSecurityTriageRpc, type SecurityTriageReply } from "../ipc/security-triage-rpc.ts";
 
 let db: Database;
@@ -74,7 +74,11 @@ type World = {
   readonly consent: ConsentCoordinator;
 };
 
-function world(approve: boolean, source: AnswerSource = "human"): World {
+function world(
+  approve: boolean,
+  source: AnswerSource = "human",
+  sonarBefore: Readonly<Record<string, unknown>> = SONAR_BEFORE,
+): World {
   const log: string[] = [];
   const dispatched: PlannedAction[] = [];
   const prompts: string[] = [];
@@ -84,7 +88,7 @@ function world(approve: boolean, source: AnswerSource = "human"): World {
       dispatched.push(a);
       log.push(`dispatch ${a.type}`);
       if (!isBeforeReadActionType(a.type)) return { ok: true };
-      return a.type.startsWith("sonarqube.") ? SONAR_BEFORE : GG_BEFORE;
+      return a.type.startsWith("sonarqube.") ? sonarBefore : GG_BEFORE;
     },
   };
   const consent: ConsentCoordinator = {
@@ -124,10 +128,10 @@ async function ownerTriage(
       ready: () => true,
       projectRepos: () => ({}),
       sonarqubeBase: async () => null,
-      makeExecutor: ({ clientId, onNonHuman }) =>
+      makeExecutor: ({ clientId, onNonHuman, onAsk }) =>
         buildSecurityTriageExecutor({
           clientId,
-          consentCoordinator: humanOnlyConsent(w.consent, onNonHuman),
+          consentCoordinator: observeAsks(humanOnlyConsent(w.consent, onNonHuman), onAsk),
           localIndex,
           dispatcher: w.dispatcher,
           egressSink: egressSink(w),
@@ -188,6 +192,26 @@ describe("AC4 on the owner's door (security.triage, the CLI's path)", () => {
       ["sonarqube.before.read", "not_required", "authorized"],
       ["sonarqube.issue.transition", "rejected", "blocked"],
     ]);
+  });
+
+  test("a before-state guard refusal (an issue already FIXED or CLOSED) is refused: no prompt, zero write calls, the guard's reason", async () => {
+    for (const before of [
+      { key: "AX-1", issueStatus: "FIXED", type: "VULNERABILITY" },
+      { key: "AX-1", status: "CLOSED", resolution: "FIXED", type: "VULNERABILITY" },
+    ]) {
+      const w = world(true, "human", before);
+      const out = await ownerTriage(w, { finding: "sonarqube:AX-1", verb: "reopen" });
+      expect(out, JSON.stringify(before)).toEqual({
+        outcome: "refused",
+        finding: "sonarqube:AX-1",
+        actionType: "sonarqube.issue.transition",
+        reason:
+          "the SonarQube issue is already fixed or closed, or its state could not be read, so a triage could not be undone",
+      });
+      expect(w.prompts).toEqual([]);
+      expect(writes(w)).toEqual([]);
+      expect(w.dispatched.map((a) => a.type)).toEqual(["sonarqube.before.read"]);
+    }
   });
 
   test("a hotspot rejection: `hotspotKey` is redacted in the audit row, shown in full in the prompt", async () => {

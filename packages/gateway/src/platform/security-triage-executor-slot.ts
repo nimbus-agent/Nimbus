@@ -10,6 +10,8 @@ export type SecurityTriageMakeExecutor = (opts: {
   readonly clientId: string;
   /** Told when an approval was refused because it did not come from a person. */
   readonly onNonHuman: () => void;
+  /** Told each time a prompt is put to the owner; a write refused with no prompt never calls it. */
+  readonly onAsk: () => void;
 }) => ToolExecutor;
 
 export interface SecurityTriageExecutorSlot {

@@ -171,6 +171,49 @@ describe("resolveTriageFinding", () => {
     });
   });
 
+  test("two group keys that differ only by hidden characters are refused, listing both, never picked", () => {
+    seed("semgrep", "finding", "a", SEMGREP_META);
+    seed("semgrep", "finding", "b", { ...SEMGREP_META, rule_name: "sq\u200Bli", finding_id: 43 });
+    const out = resolveTriageFinding(db, "github:acme/pay|src/db.ts|sqli|4", {});
+    expect(out).toEqual({
+      ok: false,
+      reason: expect.stringContaining("names 2 finding groups"),
+    });
+    if (out.ok) throw new Error("resolved");
+    expect(out.reason).toContain(JSON.stringify("github:acme/pay|src/db.ts|sq\u200Bli|4"));
+    expect(out.reason).toContain(JSON.stringify("github:acme/pay|src/db.ts|sqli|4"));
+  });
+
+  test("an item id printed stripped of a control or format character still resolves, as itself and as item:<id>", () => {
+    seed("semgrep", "finding", "ab\u0007c\u202E", SEMGREP_META);
+    for (const finding of ["semgrep:abc", "item:semgrep:abc"]) {
+      expect(resolveTriageFinding(db, finding, {}), finding).toMatchObject({
+        ok: true,
+        itemId: "semgrep:ab\u0007c\u202E",
+        input: { findingId: 42 },
+      });
+    }
+  });
+
+  test("a printed item id that two stored ids strip to is refused, listing both", () => {
+    seed("semgrep", "finding", "ab\u0007c", SEMGREP_META);
+    seed("semgrep", "finding", "a\u200Bbc", { ...SEMGREP_META, finding_id: 43 });
+    const out = resolveTriageFinding(db, "semgrep:abc", {});
+    expect(out).toEqual({
+      ok: false,
+      reason: `semgrep:abc names 2 findings (${JSON.stringify("semgrep:ab\u0007c")}, ${JSON.stringify("semgrep:a\u200Bbc")}); they differ only by hidden characters`,
+    });
+  });
+
+  test("an exact item id wins over a stripped match", () => {
+    seed("semgrep", "finding", "abc", SEMGREP_META);
+    seed("semgrep", "finding", "ab\u0007c", { ...SEMGREP_META, finding_id: 43 });
+    expect(resolveTriageFinding(db, "semgrep:abc", {})).toMatchObject({
+      ok: true,
+      itemId: "semgrep:abc",
+    });
+  });
+
   test("metadata that is not an object reads as empty (no throw)", () => {
     seed("semgrep", "finding", "raw", SEMGREP_META);
     dbRun(db, "UPDATE item SET metadata = ? WHERE id = ?", ["[1,2]", "semgrep:raw"]);

@@ -15,7 +15,7 @@ describe("the security triage executor slot", () => {
   test("throws and is not ready until bound; then hands each call its own client and observer", () => {
     const slot = createSecurityTriageExecutorSlot();
     expect(slot.ready()).toBe(false);
-    expect(() => slot.make({ clientId: "c", onNonHuman: () => {} })).toThrow(
+    expect(() => slot.make({ clientId: "c", onNonHuman: () => {}, onAsk: () => {} })).toThrow(
       NO_SECURITY_TRIAGE_EXECUTOR,
     );
     const seen: string[] = [];
@@ -25,7 +25,7 @@ describe("the security triage executor slot", () => {
       return fake;
     });
     expect(slot.ready()).toBe(true);
-    expect(slot.make({ clientId: "c1", onNonHuman: () => {} })).toBe(fake);
+    expect(slot.make({ clientId: "c1", onNonHuman: () => {}, onAsk: () => {} })).toBe(fake);
     expect(seen).toEqual(["c1"]);
   });
 
@@ -48,7 +48,8 @@ describe("the security triage executor slot", () => {
     const call = main.slice(bind, main.indexOf("\n    );", bind));
     expect(call).toContain("buildSecurityTriageExecutor(");
     expect(call).toContain(
-      "consentCoordinator: humanOnlyConsent(platform.ipc.consent, onNonHuman)",
+      // The ask observer wraps the human-only channel; it only reports that a prompt was asked.
+      "consentCoordinator: observeAsks(humanOnlyConsent(platform.ipc.consent, onNonHuman), onAsk)",
     );
     expect(call).not.toContain("delegation");
     expect(call).not.toContain("standing");

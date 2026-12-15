@@ -3,7 +3,7 @@ title: GitGuardian
 description: Index GitGuardian secret incidents (where a secret leaked, its severity and status) without ever storing the secret, and rank them in nimbus security.
 ---
 
-The GitGuardian connector indexes your workspace's secret incidents into the local SQLite index and projects each one into the security findings store, so `nimbus security <target>` ranks a leaked secret next to the other scanners' findings. It never stores, logs or shows a model the secret itself, a partial match of it or a hash of it. Authentication is a GitGuardian API key. Its one write, a status change on one incident, runs only through `nimbus security triage` and only after you approve it ([below](#triage-one-write-behind-your-approval)).
+The GitGuardian connector indexes your workspace's secret incidents into the local SQLite index and projects each one into the security findings store, so `nimbus security <target>` ranks a leaked secret next to the other scanners' findings. It never stores, logs or shows a model the secret itself, a partial match of it or a hash of it. Authentication is a GitGuardian API key. Its one write, a status change on one incident, runs only behind your approval: through `nimbus security triage`, through the model in `nimbus ask` after you enable GitGuardian writes, or inside your own workflow under a standing approval rule you made; an outside agent is never offered it ([below](#triage-one-write-behind-your-approval)).
 
 ---
 

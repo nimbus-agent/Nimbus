@@ -69,6 +69,8 @@ function harness(
     result?: (a: PlannedAction, onNonHuman: () => void) => ActionResult | Promise<ActionResult>;
     ready?: boolean;
     sonarBase?: string | null;
+    /** False: the fake executor ends without putting a prompt to the owner (a guard refused). */
+    asks?: boolean;
   } = {},
 ): Harness {
   const actions: PlannedAction[] = [];
@@ -78,11 +80,12 @@ function harness(
     ready: () => over.ready ?? true,
     projectRepos: () => ({}),
     sonarqubeBase: async () => over.sonarBase ?? null,
-    makeExecutor: ({ clientId, onNonHuman }) => {
+    makeExecutor: ({ clientId, onNonHuman, onAsk }) => {
       made.push({ clientId });
       const exec: Pick<ToolExecutor, "execute"> = {
         execute: async (a) => {
           actions.push(a);
+          if (over.asks !== false) onAsk();
           return over.result === undefined
             ? { status: "ok", result: { ok: true } }
             : over.result(a, onNonHuman);
@@ -320,6 +323,17 @@ describe("the outcome", () => {
     });
   });
 
+  test("a rejection with no prompt put to the owner (a before-state guard) is refused, with the guard's reason", async () => {
+    const guard = "sonarqube: the issue is already FIXED; its triage could not be undone";
+    const h = harness({ asks: false, result: () => ({ status: "rejected", reason: guard }) });
+    expect(await triage(h, { finding: "sonarqube:AX-1", verb: "reopen" })).toEqual({
+      outcome: "refused",
+      finding: "sonarqube:AX-1",
+      actionType: "sonarqube.issue.transition",
+      reason: guard,
+    });
+  });
+
   test("an approval that did not come from a person says so", async () => {
     const h = harness({
       result: (_a, onNonHuman) => {
@@ -378,5 +392,16 @@ describe("the outcome", () => {
     });
     const t = await rpcError(triage(thrown, { finding: "semgrep:abc", verb: "review" }));
     expect(t.message).toBe("ERR_SECURITY_TRIAGE_FAILED: Semgrep 500");
+  });
+
+  test("the error text drops bidi and format characters and turns control characters into spaces", async () => {
+    const hostile = "Semgrep\u202E 500\u200B\nnext\u2028line";
+    const h = harness({
+      result: () => {
+        throw new Error(hostile);
+      },
+    });
+    const e = await rpcError(triage(h, { finding: "semgrep:abc", verb: "review" }));
+    expect(e.message).toBe("ERR_SECURITY_TRIAGE_FAILED: Semgrep 500 nextline");
   });
 });
