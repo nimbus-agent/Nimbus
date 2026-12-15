@@ -1,0 +1,267 @@
+/**
+ * The data `nimbus deps update` assembles (Phase 12 slice 7, rulings U6–U8, U12): per open dependency-bot PR, per
+ * assessed bump, the six evidence sections and the risk score. Task 7.4's `DepsUpdateBrief` and renderer are built on
+ * these types; slice 8's deps-watch reuses them, so they live in `agents/_lib/` (D22(d)).
+ *
+ * Every string that came from the index or a bot PR (package names, versions, titles, paths, owner labels, advisory
+ * ids, repo names) is kept RAW here, only length-capped where it entered ({@link DEPS_TEXT_CAPS}); the renderer
+ * hardens each one (`hardenedPlain` / `hardenedTitleLink`). The one exception is {@link DepsUpstreamOutcome}, whose
+ * issue titles the upstream reader already hardened.
+ */
+import type { DepsUpstreamOutcome } from "./deps-upstream.ts";
+import type { BumpJump } from "./deps-version.ts";
+
+/** Where untrusted text is capped as it enters this data (the renderer caps again for display). */
+export const DEPS_TEXT_CAPS = { package: 214, version: 128, title: 200, path: 300 } as const;
+
+/** Open bot PRs assessed per brief, after the `<pkg>` / `--service` filters (U6). */
+export const DEPS_PR_CAP = 25;
+/** Bumps assessed per PR (U6). */
+export const DEPS_BUMP_CAP = 20;
+/** Importing files listed per bump (U7 §1); the total is still counted. */
+export const DEPS_IMPORT_FILES_CAP = 20;
+/** Past merged bumps of the same package shown per bump (U7 §4). */
+export const DEPS_HISTORY_CAP = 10;
+/** An incident opened within this long after a past bump's merge counts as following it (U7 §4). */
+export const DEPS_INCIDENT_WINDOW_MS = 7 * 86_400_000;
+/** Incident records kept per owning service; one more is read to tell "exactly 500" from "more" (U7 §4). */
+export const DEPS_INCIDENTS_PER_SERVICE = 500;
+
+/** One dependency bump as slice 6 parsed it, re-read and length-capped. */
+export interface DepsBump {
+  readonly bot: string;
+  /** Slice 6's spelling (`npm`, `pip`, `gomod`, ...), or null when the PR did not say. */
+  readonly ecosystem: string | null;
+  readonly package: string;
+  readonly from: string | null;
+  readonly to: string;
+  readonly manifestPath: string | null;
+  readonly sourceRepoUrl: string | null;
+}
+
+/** An indexed GitHub PR row as the deps readers return it. */
+export interface DepsPrRow {
+  readonly itemId: string;
+  /** `owner/name`. */
+  readonly repo: string;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string | null;
+  readonly modifiedAt: number;
+  readonly bot: string | null;
+  readonly kind: "maintenance" | null;
+  readonly branch: string | null;
+  readonly headSha: string | null;
+  readonly mergedAt: number | null;
+  /** Null when the PR carries no readable `dependency_bumps` array; entries that did not read are dropped. */
+  readonly bumps: readonly DepsBump[] | null;
+  /** Entries of `dependency_bumps` that were not a readable bump. */
+  readonly unreadableBumps: number;
+}
+
+/** §1 Your code that uses it. */
+export type DepsImportsSection =
+  | { readonly status: "no_import_data" }
+  | {
+      readonly status: "searched";
+      /** `linked`: roots tracking the PR's repo; `all_roots`: no root is linked, so every root was searched. */
+      readonly scope: "linked" | "all_roots";
+      readonly files: readonly DepsImportFile[];
+      /** Every importing file found (the list stops at {@link DEPS_IMPORT_FILES_CAP}). */
+      readonly total: number;
+      /** npm only, linked roots only, when no import was found: manifests (`package.json`) that declare it. */
+      readonly declaredIn: readonly string[];
+      /** Whether the linked roots have any `code_import` item at all (false makes the `imports` factor unknown). */
+      readonly linkedRootsHaveImportData: boolean;
+    };
+
+export interface DepsImportFile {
+  readonly repoRoot: string;
+  readonly path: string;
+  /** The first owner's label from the ownership graph, or null. */
+  readonly owner: string | null;
+}
+
+/** A finding group named by its advisory ids and severity. */
+export interface DepsFindingRef {
+  readonly advisoryIds: readonly string[];
+  readonly severity: string;
+  readonly packageVersion: string | null;
+  readonly fixedVersion: string | null;
+  /** `github:owner/name` (lower-cased), or null. */
+  readonly repoUrn: string | null;
+}
+
+/** §2 What this bump fixes. `not_matched` = no ecosystem or no `from`: a Gap, never "fixes nothing". */
+export type DepsFixesSection =
+  | { readonly status: "not_matched"; readonly why: "ecosystem_unknown" | "from_unknown" }
+  | {
+      readonly status: "matched";
+      /** Open findings at `from` on this repo that the bump fixes. */
+      readonly fixed: readonly DepsFindingRef[];
+      /** Open findings at `from` on this repo whose listed fix is outside the bump, or that list none. */
+      readonly notFixed: readonly DepsFindingRef[];
+      /** Findings whose versions could not be compared (counted in Gaps). */
+      readonly notComparable: number;
+    };
+
+/** §3 What is known about the target version. `findings` empty = "No finding is indexed at <to>" (not "clean"). */
+export type DepsTargetSection =
+  | { readonly status: "not_matched"; readonly why: "ecosystem_unknown" }
+  | {
+      readonly status: "matched";
+      readonly findings: readonly DepsFindingRef[];
+      readonly notComparable: number;
+    };
+
+/** CI state of a set of runs: the latest run per workflow, failure > running > all success; else unknown. */
+export type DepsCiState = "failure" | "running" | "success" | "unknown";
+
+export interface DepsCiSummary {
+  readonly state: DepsCiState;
+  /** Latest run per workflow considered. 0 = no run indexed (state unknown). */
+  readonly runs: number;
+}
+
+/** One past merged bump of the same package. */
+export interface DepsPastBump {
+  readonly repo: string;
+  readonly number: number;
+  readonly title: string;
+  readonly from: string | null;
+  readonly to: string;
+  readonly mergedAt: number | null;
+  /** Indexed PRs on the same repo titled exactly `Revert "<title>"` (optionally ` (#N)`). */
+  readonly reverts: readonly { readonly number: number; readonly title: string }[];
+  /** Incidents of an owning service opened within 7 days after the merge; empty when not checked. */
+  readonly incidents: readonly {
+    readonly service: string;
+    readonly title: string;
+    readonly openedAtMs: number;
+  }[];
+  /** Service ids whose `ServiceView.repos` contain this repo. */
+  readonly owningServices: readonly string[];
+  /** CI on the past bump's branch, or null when not matched ("past CI not known"). Shown, never scored. */
+  readonly ci: DepsCiSummary | null;
+}
+
+/** §4 Your history with this package. */
+export interface DepsHistorySection {
+  /** Newest first, at most {@link DEPS_HISTORY_CAP}. */
+  readonly past: readonly DepsPastBump[];
+  /** Every past merged bump of the package found (the list stops at the cap). */
+  readonly total: number;
+}
+
+/** §5 CI of THIS PR: on its head commit, or null when the head commit is not known (a Gap). */
+export type DepsCiSection = DepsCiSummary | null;
+
+export type DepsRiskFactorId = "jump" | "imports" | "incidents" | "reverts" | "ci" | "upstream";
+
+/** One scored factor. `value` null = unknown: it renders, and never counts as 0. */
+export interface DepsRiskFactor {
+  readonly id: DepsRiskFactorId;
+  readonly value: number | null;
+  /** Fixed text plus counts and enum values; carries no untrusted string. */
+  readonly evidence: string;
+}
+
+export interface DepsBumpRisk {
+  /** 0..1 rounded to 2 decimals, or null (`unknown`) when the known weight is below the floor. */
+  readonly score: number | null;
+  readonly factors: readonly DepsRiskFactor[];
+  /** Σ weights of the known factors. */
+  readonly knownWeight: number;
+  /** True when §2 found at least one fixed open finding and the relief was subtracted. */
+  readonly fixRelief: boolean;
+}
+
+export interface DepsBumpAssessment {
+  readonly bump: DepsBump;
+  readonly jump: BumpJump | null;
+  readonly imports: DepsImportsSection;
+  readonly fixes: DepsFixesSection;
+  readonly target: DepsTargetSection;
+  readonly history: DepsHistorySection;
+  /** §6. Null only before the upstream step ran. */
+  readonly upstream: DepsUpstreamOutcome | null;
+  readonly risk: DepsBumpRisk;
+}
+
+export interface DepsPrAssessment {
+  readonly itemId: string;
+  readonly repo: string;
+  readonly number: number;
+  readonly title: string;
+  readonly url: string | null;
+  readonly bot: string | null;
+  /** `maintenance`: a lock-file maintenance PR, listed with no per-bump sections. */
+  readonly kind: "bumps" | "maintenance";
+  readonly ci: DepsCiSection;
+  readonly bumps: readonly DepsBumpAssessment[];
+  /** Bumps on the PR (readable ones). */
+  readonly bumpsTotal: number;
+  /** Bumps left out by `<pkg>`. */
+  readonly bumpsFilteredOut: number;
+  /** Bumps not assessed: past the {@link DEPS_BUMP_CAP} or the time budget (each counted in Gaps). */
+  readonly bumpsNotAssessed: number;
+  /** The max over the assessed bumps' known scores; null when every one is unknown (or there are none). */
+  readonly score: number | null;
+}
+
+/** Every fixed reason a part of the brief is missing. The text never carries provider or error text. */
+export const DEPS_GAP_REASONS = {
+  pr_cap: `more open dependency-bot PRs matched than the ${DEPS_PR_CAP}-PR cap; the rest were not assessed`,
+  scan_cap: "more dependency-bot PRs are indexed than one brief reads; the oldest were not read",
+  pr_unparsed: "its text did not parse; no bump was read",
+  pr_unreadable: "an open dependency-bot PR has no readable repository or number; it was skipped",
+  bumps_unreadable: "some bump entries were not readable and were skipped",
+  bump_cap: `more bumps than the ${DEPS_BUMP_CAP}-bump cap; the rest were not assessed`,
+  budget: "the time budget ran out before this was assessed",
+  imports_no_data:
+    "no import data for this ecosystem (imports are indexed for JavaScript/TypeScript and Python only)",
+  imports_no_linked_root:
+    "no local checkout is linked to this repository; imports were searched in all your indexed code and are not scored",
+  findings_ecosystem_unknown: "ecosystem unknown; security findings not matched",
+  findings_from_unknown: "the bump names no current version; what it fixes is not known",
+  findings_not_comparable:
+    "some findings' versions could not be compared, so they were not counted",
+  history_no_merged_at: "a past bump has no merge time; incidents after it are not known",
+  history_incidents_truncated: `a service has more than ${DEPS_INCIDENTS_PER_SERVICE} incident records; older ones were not read`,
+  history_scan_cap:
+    "more merged dependency-bot PRs are indexed than one brief reads; the oldest were not read",
+  ci_no_head_sha: "this PR's head commit is not known; its CI is not known",
+  ci_past_unknown: "past CI not known (no branch match in the indexed CI runs)",
+  upstream: "upstream issues not read",
+} as const;
+
+export type DepsGapCode = keyof typeof DEPS_GAP_REASONS;
+
+/** A data gap: a fixed reason, the raw subject it is about (renderer-hardened), and a count when it counts. */
+export interface DepsGap {
+  readonly code: DepsGapCode;
+  readonly reason: string;
+  /** e.g. `owner/name#12` or `owner/name#12 lodash`; raw. */
+  readonly subject: string | null;
+  readonly count: number | null;
+}
+
+export interface DepsScopeSummary {
+  readonly pkg: string | null;
+  /** The resolved service id, when `--service` was given. */
+  readonly service: string | null;
+  /** Open bot PRs that passed the filters (before the cap). */
+  readonly matched: number;
+  readonly assessed: number;
+  /** Distinct `owner/name` of the assessed PRs, sorted. */
+  readonly repos: readonly string[];
+}
+
+export type DepsUpdateResult =
+  | {
+      readonly ok: true;
+      readonly scope: DepsScopeSummary;
+      readonly prs: readonly DepsPrAssessment[];
+      readonly gaps: readonly DepsGap[];
+    }
+  | { readonly ok: false; readonly message: string };

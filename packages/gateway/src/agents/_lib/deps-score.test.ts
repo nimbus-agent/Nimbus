@@ -1,0 +1,267 @@
+import { describe, expect, test } from "bun:test";
+
+import {
+  DEPS_FIX_RELIEF,
+  DEPS_KNOWN_WEIGHT_FLOOR,
+  DEPS_RISK_ALERT,
+  DEPS_RISK_FACTORS,
+  DEPS_RISK_WEIGHTS,
+  type DepsScoreInput,
+  depsRiskFactors,
+  importsValue,
+  prScore,
+  scoreBump,
+  scoreFactors,
+} from "./deps-score.ts";
+import type { DepsPastBump, DepsRiskFactor, DepsRiskFactorId } from "./deps-types.ts";
+import type { DepsUpstreamOutcome } from "./deps-upstream.ts";
+
+const past = (over: Partial<DepsPastBump> = {}): DepsPastBump => ({
+  repo: "acme/pay",
+  number: 1,
+  title: "Bump lodash from 4.0.0 to 4.1.0",
+  from: "4.0.0",
+  to: "4.1.0",
+  mergedAt: 1,
+  reverts: [],
+  incidents: [],
+  owningServices: ["pay"],
+  ci: null,
+  ...over,
+});
+
+const fetched = (totalCount: number): DepsUpstreamOutcome => ({
+  kind: "fetched",
+  repo: "lodash/lodash",
+  to: "4.2.0",
+  totalCount,
+  issues: [],
+  summary: "",
+});
+
+/** Every factor unknown. */
+const blank: DepsScoreInput = {
+  jump: null,
+  imports: { status: "no_import_data" },
+  fixes: { status: "not_matched", why: "ecosystem_unknown" },
+  history: { past: [], total: 0 },
+  incidentsKnown: false,
+  anyIncidentRecord: false,
+  ci: null,
+  upstream: null,
+};
+
+const linked = (total: number, linkedRootsHaveImportData = true) =>
+  ({
+    status: "searched",
+    scope: "linked",
+    files: [],
+    total,
+    declaredIn: [],
+    linkedRootsHaveImportData,
+  }) as const;
+
+const factorValue = (i: DepsScoreInput, id: DepsRiskFactorId): number | null =>
+  depsRiskFactors(i).find((f) => f.id === id)?.value ?? null;
+
+const f = (id: DepsRiskFactorId, value: number | null): DepsRiskFactor => ({
+  id,
+  value,
+  evidence: "",
+});
+
+describe("deps-score: the table", () => {
+  test("the weights sum to 1 and the constants are the ruling's", () => {
+    const sum = Object.values(DEPS_RISK_WEIGHTS).reduce((a, b) => a + b, 0);
+    expect(Math.round(sum * 1e9) / 1e9).toBe(1);
+    expect(DEPS_RISK_WEIGHTS).toEqual({
+      jump: 0.25,
+      imports: 0.15,
+      incidents: 0.2,
+      reverts: 0.15,
+      ci: 0.15,
+      upstream: 0.1,
+    });
+    expect(DEPS_RISK_FACTORS.jump).toEqual({ major: 1, minor: 0.4, patch: 0.1, other: 0.6 });
+    expect(DEPS_KNOWN_WEIGHT_FLOOR).toBe(0.5);
+    expect(DEPS_FIX_RELIEF).toBe(0.2);
+    expect(DEPS_RISK_ALERT).toBe(0.6);
+  });
+
+  test("jump: each jump's value, null unknown", () => {
+    for (const [jump, v] of [
+      ["major", 1],
+      ["minor", 0.4],
+      ["patch", 0.1],
+      ["other", 0.6],
+    ] as const) {
+      expect(factorValue({ ...blank, jump }, "jump")).toBe(v);
+    }
+    expect(factorValue(blank, "jump")).toBeNull();
+  });
+
+  test("imports: 0 → 0, else min(1, 0.3 + files/20); unknown without data, a linked root or import items", () => {
+    expect(importsValue(0)).toBe(0);
+    expect(importsValue(1)).toBeCloseTo(0.35);
+    expect(importsValue(14)).toBe(1);
+    expect(importsValue(40)).toBe(1);
+    expect(factorValue({ ...blank, imports: linked(2) }, "imports")).toBeCloseTo(0.4);
+    expect(factorValue({ ...blank, imports: linked(0) }, "imports")).toBe(0);
+    expect(factorValue({ ...blank, imports: linked(0, false) }, "imports")).toBeNull();
+    expect(
+      factorValue({ ...blank, imports: { ...linked(5), scope: "all_roots" } }, "imports"),
+    ).toBeNull();
+    expect(factorValue(blank, "imports")).toBeNull();
+  });
+
+  test("incidents: followed → 1; clear → 0 only with complete evidence and a record in the index", () => {
+    const hist = (p: DepsPastBump[]) => ({ past: p, total: p.length });
+    const followed = past({ incidents: [{ service: "pay", title: "x", openedAtMs: 2 }] });
+    expect(factorValue({ ...blank, history: hist([followed]) }, "incidents")).toBe(1);
+    const clear = {
+      ...blank,
+      history: hist([past()]),
+      incidentsKnown: true,
+      anyIncidentRecord: true,
+    };
+    expect(factorValue(clear, "incidents")).toBe(0);
+    expect(factorValue({ ...clear, anyIncidentRecord: false }, "incidents")).toBeNull();
+    expect(factorValue({ ...clear, incidentsKnown: false }, "incidents")).toBeNull();
+    expect(factorValue({ ...clear, history: hist([]) }, "incidents")).toBeNull();
+  });
+
+  test("reverts: any → 1; past bumps and none → 0; no past bump → unknown", () => {
+    const hist = (p: DepsPastBump[]) => ({ past: p, total: p.length });
+    const reverted = past({ reverts: [{ number: 9, title: 'Revert "x"' }] });
+    expect(factorValue({ ...blank, history: hist([past(), reverted]) }, "reverts")).toBe(1);
+    expect(factorValue({ ...blank, history: hist([past()]) }, "reverts")).toBe(0);
+    expect(factorValue(blank, "reverts")).toBeNull();
+  });
+
+  test("ci: failure 1, running 0.5, success 0; unknown state or no head commit → unknown", () => {
+    expect(factorValue({ ...blank, ci: { state: "failure", runs: 2 } }, "ci")).toBe(1);
+    expect(factorValue({ ...blank, ci: { state: "running", runs: 2 } }, "ci")).toBe(0.5);
+    expect(factorValue({ ...blank, ci: { state: "success", runs: 2 } }, "ci")).toBe(0);
+    expect(factorValue({ ...blank, ci: { state: "unknown", runs: 0 } }, "ci")).toBeNull();
+    expect(factorValue(blank, "ci")).toBeNull();
+  });
+
+  test("upstream: min(1, total/5) when fetched; a gap or not run → unknown", () => {
+    expect(factorValue({ ...blank, upstream: fetched(0) }, "upstream")).toBe(0);
+    expect(factorValue({ ...blank, upstream: fetched(2) }, "upstream")).toBeCloseTo(0.4);
+    expect(factorValue({ ...blank, upstream: fetched(50) }, "upstream")).toBe(1);
+    const gap: DepsUpstreamOutcome = { kind: "gap", code: "offline", reason: "x" };
+    expect(factorValue({ ...blank, upstream: gap }, "upstream")).toBeNull();
+    expect(factorValue(blank, "upstream")).toBeNull();
+  });
+});
+
+describe("deps-score: combining", () => {
+  test("no data at all is unknown, not low", () => {
+    const r = scoreBump(blank);
+    expect(r.score).toBeNull();
+    expect(r.knownWeight).toBe(0);
+    expect(r.factors.map((x) => x.id)).toEqual([
+      "jump",
+      "imports",
+      "incidents",
+      "reverts",
+      "ci",
+      "upstream",
+    ]);
+  });
+
+  test("the floor: known weight 0.45 → unknown; exactly 0.5 → scored", () => {
+    // jump 0.25 + incidents 0.2 = 0.45
+    expect(scoreFactors([f("jump", 1), f("incidents", 1)], false).score).toBeNull();
+    // jump 0.25 + reverts 0.15 + upstream 0.1 = 0.5
+    const at = scoreFactors([f("jump", 1), f("reverts", 0), f("upstream", 0)], false);
+    expect(at.knownWeight).toBe(0.5);
+    expect(at.score).toBe(0.5);
+  });
+
+  test("weighted mean over KNOWN factors only (unknowns are not zeros)", () => {
+    // jump major (1 × 0.25) + ci success (0 × 0.15) + reverts none (0 × 0.15) = 0.25 / 0.55
+    const r = scoreFactors([f("jump", 1), f("ci", 0), f("reverts", 0), f("imports", null)], false);
+    expect(r.score).toBe(0.45);
+  });
+
+  test("fix relief subtracts 0.2 and clamps at 0", () => {
+    const low = [f("jump", 0.1), f("ci", 0), f("reverts", 0)];
+    expect(scoreFactors(low, false).score).toBe(0.05);
+    const relieved = scoreFactors(low, true);
+    expect(relieved.score).toBe(0);
+    expect(relieved.fixRelief).toBe(true);
+    const high = [f("jump", 1), f("ci", 1), f("reverts", 1)];
+    expect(scoreFactors(high, false).score).toBe(1);
+    expect(scoreFactors(high, true).score).toBe(0.8);
+  });
+
+  test("the relief never makes an unknown score known", () => {
+    const r = scoreFactors([f("jump", 1)], true);
+    expect(r.score).toBeNull();
+    expect(r.fixRelief).toBe(false);
+  });
+
+  test("rounded once to 2 decimals", () => {
+    // (0.4×0.25 + 0.35×0.15 + 0.5×0.15) / 0.55 = 0.2275 / 0.55 = 0.41363… → 0.41
+    const r = scoreFactors([f("jump", 0.4), f("imports", 0.35), f("ci", 0.5)], false);
+    expect(r.score).toBe(0.41);
+    const s = scoreFactors(
+      [f("jump", 0.1), f("imports", 0.35), f("ci", 0.5), f("reverts", 0)],
+      false,
+    );
+    // (0.025 + 0.0525 + 0.075) / 0.7 = 0.217857… → 0.22
+    expect(s.score).toBe(0.22);
+  });
+
+  test("a half rounds up although floating point lands just under it (0.475 - 0.2)", () => {
+    // jump 0.1×0.25 + imports 0.4×0.15 + incidents 1×0.2 + reverts 0 + ci 1×0.15 + upstream 0.4×0.1 = 0.475
+    const all = [
+      f("jump", 0.1),
+      f("imports", 0.4),
+      f("incidents", 1),
+      f("reverts", 0),
+      f("ci", 1),
+      f("upstream", 0.4),
+    ];
+    expect(scoreFactors(all, true).score).toBe(0.28);
+  });
+
+  test("scoreBump applies the relief only when §2 found a fixed open finding", () => {
+    const input: DepsScoreInput = {
+      ...blank,
+      jump: "patch",
+      ci: { state: "success", runs: 1 },
+      history: { past: [past()], total: 1 },
+      fixes: {
+        status: "matched",
+        fixed: [
+          {
+            advisoryIds: ["CVE-1"],
+            severity: "high",
+            packageVersion: "1",
+            fixedVersion: "2",
+            repoUrn: null,
+          },
+        ],
+        notFixed: [],
+        notComparable: 0,
+      },
+    };
+    expect(scoreBump(input).fixRelief).toBe(true);
+    expect(
+      scoreBump({
+        ...input,
+        fixes: { status: "matched", fixed: [], notFixed: [], notComparable: 0 },
+      }).fixRelief,
+    ).toBe(false);
+  });
+
+  test("PR score: max of the known bump scores; unknown only when all are", () => {
+    expect(prScore([null, 0.3, null, 0.7, 0.1])).toBe(0.7);
+    expect(prScore([null, null])).toBeNull();
+    expect(prScore([])).toBeNull();
+    expect(prScore([0])).toBe(0);
+  });
+});
