@@ -20,6 +20,7 @@ import {
   stringInitializer,
 } from "./binding-sites.ts";
 import {
+  type Declaration,
   enclosingFns,
   type FnInfo,
   type ForOf,
@@ -279,19 +280,34 @@ export class AnalysisResolve extends AnalysisBase {
    * followed.
    */
   importedTable(f: File, imported: NamedImport): TableRef | string {
-    const spec = imported.spec ?? "";
-    const target = spec.startsWith(".") ? this.resolveModule(f, spec) : undefined;
-    if (target === undefined) return "is imported from a module the scan does not read";
-    const s = target.p.blank;
-    const sites = target.ix.bindings.filter((b) => b.name === imported.imported);
-    const only = sites.length === 1 ? sites[0] : undefined;
-    const d =
-      only === undefined ? undefined : target.ix.declarations.find((x) => x.nameAt === only.at);
-    const exported = d !== undefined && isExportedAt(s, d.at) && innermostOpener(s, d.at) < 0;
-    const open = exported ? arrayInitializer(s, d) : -1;
+    const r = this.importedDeclaration(f, imported);
+    if (r === undefined) return "is imported from a module the scan does not read";
+    const open = r.d === undefined ? -1 : arrayInitializer(r.host.p.blank, r.d);
     return open < 0
       ? "is not one constant array its module declares and exports"
-      : { host: target, open };
+      : { host: r.host, open };
+  }
+
+  /**
+   * The declaration a named import binds: its module (a relative specifier to a file the scan
+   * reads, else undefined) and, when that module binds the imported name exactly once, by declaring
+   * it with `export` at its top level, that declaration (else `d` is undefined). Shared by the
+   * table follower and the `mutates:` check's imported-config rule.
+   */
+  importedDeclaration(
+    f: File,
+    imported: NamedImport,
+  ): { readonly host: File; readonly d: Declaration | undefined } | undefined {
+    const spec = imported.spec ?? "";
+    const host = spec.startsWith(".") ? this.resolveModule(f, spec) : undefined;
+    if (host === undefined) return undefined;
+    const s = host.p.blank;
+    const sites = host.ix.bindings.filter((b) => b.name === imported.imported);
+    const only = sites.length === 1 ? sites[0] : undefined;
+    const d =
+      only === undefined ? undefined : host.ix.declarations.find((x) => x.nameAt === only.at);
+    const exported = d !== undefined && isExportedAt(s, d.at) && innermostOpener(s, d.at) < 0;
+    return { host, d: exported ? d : undefined };
   }
 
   literalSpan(f: File, a: number, b: number): string | null {

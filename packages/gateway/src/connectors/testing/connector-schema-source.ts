@@ -2,6 +2,7 @@
 // `@nimbus-dev/connectors` source as TEXT (it is never imported). Shared by
 // `connector-writes/manifest.sync.test.ts` (a template key must be a declared key) and
 // `connector-writes/c1-templates.test.ts` (a template's keys must EQUAL the declared set).
+import { posix } from "node:path";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import type { PackageSource } from "./connector-write-registrations.ts";
 
@@ -10,7 +11,7 @@ import type { PackageSource } from "./connector-write-registrations.ts";
  * `undefined` when `code` declares no such const.
  */
 export function constStatement(code: string, name: string): string | undefined {
-  const m = new RegExp(String.raw`\bconst\s+${name}\s*=`).exec(code);
+  const m = new RegExp(String.raw`\bconst\s+${name}\s*(?::[^=;]*)?=`).exec(code);
   if (m === null) return undefined;
   let depth = 0;
   for (let i = m.index; i < code.length; i++) {
@@ -80,18 +81,105 @@ function sharedEmailSchemaDeclaration(
     : undefined;
 }
 
+/** A const found by {@link constFollowed}: its statement, and the file (comment-free) holding it. */
+interface FollowedConst {
+  readonly statement: string;
+  readonly code: string;
+  readonly file: string | undefined;
+}
+
+/** The scanned source a relative specifier names from `from`, trying the extensions Bun would. */
+function resolveRelative(
+  sources: readonly PackageSource[],
+  from: string,
+  spec: string,
+): PackageSource | undefined {
+  if (!spec.startsWith(".")) return undefined;
+  const base = posix.normalize(posix.join(posix.dirname(from), spec));
+  const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
+  const byRel = new Map(sources.map((s) => [s.rel, s]));
+  return byRel.get(base) ?? byRel.get(`${stem}.ts`) ?? byRel.get(`${stem}/index.ts`);
+}
+
+/** A static `import [Default,] { ... } from "spec"` statement: its clause and specifier. */
+const NAMED_IMPORT =
+  /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}]*)\}\s*from\s*(["'])([^"']+)\2/g;
+
 /**
- * `call` plus the declaration of the local schema const it passes as an argument (`schema` or
+ * The const `name` that `code` (the file `file`) imports by name — the rule the write scan's
+ * imported-config follower uses: `name` is bound by exactly one named import, unaliased (no `as` on
+ * either side), from a relative specifier naming a file in `sources`, whose comment-free text
+ * declares `const name` exactly once, with `export`. A namespace or default import binds no
+ * `{ ... }` clause entry, so neither is followed.
+ */
+function importedConst(
+  sources: readonly PackageSource[],
+  code: string,
+  file: string,
+  name: string,
+): FollowedConst | undefined {
+  const bindings: Array<{ readonly aliased: boolean; readonly spec: string }> = [];
+  for (const m of code.matchAll(NAMED_IMPORT)) {
+    for (const raw of (m[1] ?? "").split(",")) {
+      const el = /^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(raw.trim());
+      const local = el?.[2] ?? el?.[1];
+      if (local === name) bindings.push({ aliased: el?.[2] !== undefined, spec: m[3] ?? "" });
+    }
+  }
+  const only = bindings.length === 1 ? bindings[0] : undefined;
+  if (only === undefined || only.aliased) return undefined;
+  const host = resolveRelative(sources, file, only.spec);
+  if (host === undefined) return undefined;
+  const hostCode = stripComments(host.text);
+  const declared = [
+    ...hostCode.matchAll(new RegExp(String.raw`(\bexport\s+)?\bconst\s+${name}\s*[:=]`, "g")),
+  ];
+  if (declared.length !== 1 || declared[0]?.[1] === undefined) return undefined;
+  const statement = constStatement(hostCode, name);
+  return statement === undefined ? undefined : { statement, code: hostCode, file: host.rel };
+}
+
+/** `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}). */
+function constFollowed(
+  sources: readonly PackageSource[],
+  code: string,
+  file: string | undefined,
+  name: string,
+): FollowedConst | undefined {
+  const local = constStatement(code, name);
+  if (local !== undefined) return { statement: local, code, file };
+  return file === undefined ? undefined : importedConst(sources, code, file, name);
+}
+
+/**
+ * The statement of the const `name` as `code` (the comment-free text of the package file `file`)
+ * sees it: its own `const name`, else the one exported by the sibling module it imports `name` from
+ * by name, unaliased. Used to read a write config passed by name (`triageConfig`).
+ */
+export function followedConstStatement(
+  sources: readonly PackageSource[],
+  code: string,
+  file: string,
+  name: string,
+): string | undefined {
+  return constFollowed(sources, code, file, name)?.statement;
+}
+
+/**
+ * `call` plus the declaration of the schema const it passes as an argument (`schema` or
  * `schema.extend({...})`) and that const's `.extend(` base chain, plus one shared-kit exception:
  * an argument `emailToolSchemas.<member>` is followed into `shared/imap-tool-kit.ts`
  * ({@link sharedEmailSchemaDeclaration}), where the mail draft and send tools declare their input.
- * Nothing else the call names is followed: a key that appears only in some other local const is
- * not the tool's input.
+ * The const is the registering file's own, or — when `file` (that file's package path) is given —
+ * one it imports by name from a sibling module ({@link importedConst}); the chain continues in the
+ * file the const was found in. Nothing else the call names is followed: a key that appears only in
+ * some other const is not the tool's input.
  */
 export function withSchemaArgumentDeclarations(
   sources: readonly PackageSource[],
   code: string,
   call: string,
+  file?: string,
 ): string {
   const parts = [call];
   const seen = new Set<string>();
@@ -99,12 +187,14 @@ export function withSchemaArgumentDeclarations(
     const shared = sharedEmailSchemaDeclaration(sources, arg);
     if (shared !== undefined) parts.push(shared);
     let name = SCHEMA_REF.exec(arg)?.[1];
+    let here: { readonly code: string; readonly file: string | undefined } = { code, file };
     while (name !== undefined && !seen.has(name) && seen.size < 20) {
       seen.add(name);
-      const statement = constStatement(code, name);
-      const schema = statement === undefined ? undefined : schemaConstBase(statement);
-      if (statement === undefined || schema === undefined) break;
-      parts.push(statement);
+      const found = constFollowed(sources, here.code, here.file, name);
+      const schema = found === undefined ? undefined : schemaConstBase(found.statement);
+      if (found === undefined || schema === undefined) break;
+      parts.push(found.statement);
+      here = found;
       name = schema.base;
     }
   }

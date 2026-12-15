@@ -1,6 +1,7 @@
 import { AnalysisResolve } from "./analysis-resolve.ts";
 import { ENDS_IN_FUNCTION_KEYWORD, escapeRe, type File } from "./analysis-state.ts";
-import { isSimplePattern } from "./file-index.ts";
+import { bindingsSeenAt } from "./binding-sites.ts";
+import { isSimplePattern, type NamedImport } from "./file-index.ts";
 import { CLOSE, matchForward, OPEN, skipWs, stringLiteralAt } from "./lexical.ts";
 import {
   DECLARATION_LEAD,
@@ -162,11 +163,15 @@ export class Analysis extends AnalysisResolve {
     return `registrar factory \`${factory}\`'s result is not bound to a name`;
   }
 
-  /** Every `mutates:` literal must sit in a recognised registration, a table one used, or a const one passed. */
+  /**
+   * Every `mutates:` literal must sit in a recognised registration, a table one used, or a const
+   * one passed: in its own file, or — {@link importedConstsPassed} — in a file that imports it.
+   */
   checkMutates(f: File): void {
     const s = f.p.blank;
     const spans = this.callSpans.get(f.p.rel) ?? [];
     const tables = this.tablesUsed.get(f.p.rel) ?? new Set<number>();
+    const imported = this.importedConstsPassed();
     const inSpan = (o: number): boolean => spans.some(([x, y]) => x < o && o < y);
     const inTable = (o: number): boolean =>
       [...tables].some((open) => open < o && o < matchForward(s, open));
@@ -175,9 +180,10 @@ export class Analysis extends AnalysisResolve {
         (d) =>
           d.initStart <= o &&
           o < d.initEnd &&
-          spans.some(([x, y]) =>
-            new RegExp(String.raw`(?<![\w$.])${escapeRe(d.name)}(?![\w$])`).test(s.slice(x, y)),
-          ),
+          (imported.has(`${f.p.rel}:${String(d.initStart)}`) ||
+            spans.some(([x, y]) =>
+              new RegExp(String.raw`(?<![\w$.])${escapeRe(d.name)}(?![\w$])`).test(s.slice(x, y)),
+            )),
       );
     for (const m of s.matchAll(/(?<![\w$.])mutates\s*:\s*/g)) {
       const o = m.index ?? 0;
@@ -186,6 +192,41 @@ export class Analysis extends AnalysisResolve {
         this.violation(f, o, "a `mutates:` write declaration no recognised registration consumes");
       }
     }
+  }
+
+  private passedImports: ReadonlySet<string> | undefined;
+
+  /**
+   * `<rel>:<initStart>` of every const another file passes inside a recognised registration
+   * through a named import (connectors 0.25.0's `import { triageConfig } from "./triage.ts"`). The
+   * import must be unaliased — no alias, namespace or default import — and resolve, as the table
+   * follower's does ({@link importedDeclaration}), to the ONE top-level `export const` its module
+   * binds under that name; the use in the call must see that import binding and no other.
+   */
+  importedConstsPassed(): ReadonlySet<string> {
+    if (this.passedImports !== undefined) return this.passedImports;
+    const out = new Set<string>();
+    for (const g of this.files) {
+      const spans = this.callSpans.get(g.p.rel) ?? [];
+      for (const i of g.ix.namedImports) {
+        if (i.local !== i.imported || !this.passesImport(g, i, spans)) continue;
+        const r = this.importedDeclaration(g, i);
+        if (r?.d?.isConst === true) out.add(`${r.host.p.rel}:${String(r.d.initStart)}`);
+      }
+    }
+    this.passedImports = out;
+    return out;
+  }
+
+  /** Whether a span in `g` names the import `i` where `i` is the only binding of it in sight. */
+  passesImport(g: File, i: NamedImport, spans: ReadonlyArray<readonly [number, number]>): boolean {
+    const re = new RegExp(String.raw`(?<![\w$.])${escapeRe(i.local)}(?![\w$])`, "g");
+    return spans.some(([x, y]) =>
+      [...g.p.blank.slice(x, y).matchAll(re)].some((m) => {
+        const seen = bindingsSeenAt(g.ix, i.local, x + (m.index ?? 0));
+        return seen.length === 1 && seen[0]?.at === i.at;
+      }),
+    );
   }
 
   // -- module shapes: how another file reaches an exported registrar --------------------------
