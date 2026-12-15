@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { resetLayeredConfigsForTests } from "./layered-config.ts";
+import { resetGithubTomlWarningsForTests } from "./nimbus-toml/github.ts";
 import {
   DEFAULT_NIMBUS_GITHUB_TOML,
   loadNimbusGithubFromConfigDir,
@@ -15,6 +16,7 @@ let warnings: string[];
 let restore: () => void;
 beforeEach(() => {
   warnings = [];
+  resetGithubTomlWarningsForTests();
   const spy = spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
     warnings.push(String(chunk));
     return true;
@@ -85,10 +87,28 @@ describe("[github] watch_repos", () => {
     expect(warnings[0]).toContain("other");
   });
 
-  test("a multi-line array that never closes is empty plus a warning", () => {
-    const out = parseNimbusGithubToml('[github]\nwatch_repos = [\n  "acme/pay",\n');
+  test("an unterminated array stops at the next key or header, warns, and leaves later keys parsed", () => {
+    const out = parseNimbusGithubToml(
+      '[github]\nwatch_repos = [\n  "acme/pay",\nfoo = 1\n[llm]\nx = 1\n',
+    );
     expect(out.watchRepos).toEqual([]);
+    expect(warnings).toHaveLength(2);
+    expect(warnings[0]).toContain("unterminated");
+    expect(warnings[1]).toContain("foo");
+    const atHeader = parseNimbusGithubToml(
+      '[github]\nwatch_repos = [\n  "acme/pay",\n[llm]\nx = 1\n',
+    );
+    expect(atHeader.watchRepos).toEqual([]);
+    expect(warnings.join("")).toContain("unterminated");
+  });
+
+  test("a config text warns once, and again only when the text changes", () => {
+    const text = '[github]\nwatch_repos = ["bad"]\n';
+    parseNimbusGithubToml(text);
+    parseNimbusGithubToml(text);
     expect(warnings).toHaveLength(1);
+    parseNimbusGithubToml('[github]\nwatch_repos = ["bad2"]\n');
+    expect(warnings).toHaveLength(2);
   });
 
   test("missing section or file gives the empty default", () => {

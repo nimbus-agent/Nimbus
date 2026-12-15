@@ -30,10 +30,33 @@ function shown(text: string): string {
   );
 }
 
-/** Reports on stderr, the channel the loader's other per-entry config problems use. Never throws. */
+/**
+ * Problems found in the config text being parsed. They are written to stderr (the channel the
+ * loader's other per-entry config problems use) once per distinct text, not on every load, because
+ * the sync reads this section every tick.
+ */
+let pending: string[] = [];
+let lastWarnedText: string | null = null;
+
 function warn(message: string): void {
-  process.stderr.write(`nimbus: ${message}\n`);
+  pending.push(message);
 }
+
+function flushWarnings(raw: string): void {
+  const messages = pending;
+  pending = [];
+  if (messages.length === 0 || raw === lastWarnedText) return;
+  lastWarnedText = raw;
+  for (const m of messages) process.stderr.write(`nimbus: ${m}\n`);
+}
+
+/** Test-only: forget which config text was last warned about. */
+export function resetGithubTomlWarningsForTests(): void {
+  lastWarnedText = null;
+  pending = [];
+}
+
+const KEY_LINE = /^[A-Za-z0-9_."'-]+\s*=/;
 
 /** `owner/repo` or `github:owner/repo` to the bare id, or null for anything else. */
 function normalizeWatchRepo(entry: string): string | null {
@@ -91,8 +114,15 @@ function parseNimbusTomlGithubSection(source: string): NimbusGithubToml {
     let valRaw = kv.valRaw;
     if (kv.key === "watch_repos") {
       while (valRaw.startsWith("[") && !valRaw.endsWith("]") && i + 1 < lines.length) {
+        const next = stripComment(lines[i + 1] ?? "").trim();
+        // An array left open runs into the next key or table header: stop there, leave that line to the scan.
+        if (isTableHeader(next) || KEY_LINE.test(next)) break;
         i++;
-        valRaw += ` ${stripComment(lines[i] ?? "").trim()}`;
+        valRaw += ` ${next}`;
+      }
+      if (valRaw.startsWith("[") && !valRaw.endsWith("]")) {
+        warn("[github] watch_repos is an unterminated array; ignored.");
+        continue;
       }
     }
     if (kv.key === "watch_repos") applyWatchRepos(valRaw.trim(), out);
@@ -104,7 +134,10 @@ function parseNimbusTomlGithubSection(source: string): NimbusGithubToml {
 }
 
 export function parseNimbusGithubToml(raw: string): NimbusGithubToml {
-  return parseNimbusTomlGithubSection(raw);
+  pending = [];
+  const out = parseNimbusTomlGithubSection(raw);
+  flushWarnings(raw);
+  return out;
 }
 
 export function loadNimbusGithubFromPath(tomlPath: string): NimbusGithubToml {
