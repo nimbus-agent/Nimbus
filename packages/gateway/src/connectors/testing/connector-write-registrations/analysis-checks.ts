@@ -20,6 +20,7 @@ import {
   NAMESPACE_REEXPORT,
   namedOutsideDeclaration,
 } from "./module-shapes.ts";
+import { isPropertyKeyAt } from "./named-imports.ts";
 import { CONNECTORS_PACKAGE } from "./package-sources.ts";
 
 export class Analysis extends AnalysisResolve {
@@ -181,9 +182,7 @@ export class Analysis extends AnalysisResolve {
           d.initStart <= o &&
           o < d.initEnd &&
           (imported.has(`${f.p.rel}:${String(d.initStart)}`) ||
-            spans.some(([x, y]) =>
-              new RegExp(String.raw`(?<![\w$.])${escapeRe(d.name)}(?![\w$])`).test(s.slice(x, y)),
-            )),
+            this.valueUsesIn(f, spans, d.name).length > 0),
       );
     for (const m of s.matchAll(/(?<![\w$.])mutates\s*:\s*/g)) {
       const o = m.index ?? 0;
@@ -218,14 +217,25 @@ export class Analysis extends AnalysisResolve {
     return out;
   }
 
-  /** Whether a span in `g` names the import `i` where `i` is the only binding of it in sight. */
+  /** Whether a span in `g` passes the import `i` where `i` is the only binding of it in sight. */
   passesImport(g: File, i: NamedImport, spans: ReadonlyArray<readonly [number, number]>): boolean {
-    const re = new RegExp(String.raw`(?<![\w$.])${escapeRe(i.local)}(?![\w$])`, "g");
-    return spans.some(([x, y]) =>
-      [...g.p.blank.slice(x, y).matchAll(re)].some((m) => {
-        const seen = bindingsSeenAt(g.ix, i.local, x + (m.index ?? 0));
-        return seen.length === 1 && seen[0]?.at === i.at;
-      }),
+    return this.valueUsesIn(g, spans, i.local).some((o) => {
+      const seen = bindingsSeenAt(g.ix, i.local, o);
+      return seen.length === 1 && seen[0]?.at === i.at;
+    });
+  }
+
+  /**
+   * Offsets in `f` where a span names `name` as a VALUE: never a member read (`.name`) or an
+   * object-literal key (`{ name: x }`), which passes nothing called `name`.
+   */
+  valueUsesIn(f: File, spans: ReadonlyArray<readonly [number, number]>, name: string): number[] {
+    const s = f.p.blank;
+    const re = new RegExp(String.raw`(?<![\w$.])${escapeRe(name)}(?![\w$])`, "g");
+    return spans.flatMap(([x, y]) =>
+      [...s.slice(x, y).matchAll(re)]
+        .map((m) => x + (m.index ?? 0))
+        .filter((o) => !isPropertyKeyAt(s, o, name.length)),
     );
   }
 

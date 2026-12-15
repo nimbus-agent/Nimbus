@@ -2,25 +2,33 @@
 // `@nimbus-dev/connectors` source as TEXT (it is never imported). Shared by
 // `connector-writes/manifest.sync.test.ts` (a template key must be a declared key) and
 // `connector-writes/c1-templates.test.ts` (a template's keys must EQUAL the declared set).
-import { posix } from "node:path";
 import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
-import type { PackageSource } from "./connector-write-registrations.ts";
+import {
+  constDeclarationAt,
+  importedConstSource,
+  type PackageSource,
+} from "./connector-write-registrations.ts";
 
 /**
  * The text of `const <name> = ...;` in `code`, ended at the first `;` outside brackets, or
- * `undefined` when `code` declares no such const.
+ * `undefined` when `code` declares no such const. The declaration is found the way the write scan
+ * finds one ({@link constDeclarationAt}): strings blanked, a type annotation skipped whole.
  */
 export function constStatement(code: string, name: string): string | undefined {
-  const m = new RegExp(String.raw`\bconst\s+${name}\s*(?::[^=;]*)?=`).exec(code);
-  if (m === null) return undefined;
+  const at = constDeclarationAt(code, name);
+  return at === undefined ? undefined : statementFrom(code, at);
+}
+
+/** The statement starting at `at` in `code`, ended at the first `;` outside brackets. */
+function statementFrom(code: string, at: number): string {
   let depth = 0;
-  for (let i = m.index; i < code.length; i++) {
+  for (let i = at; i < code.length; i++) {
     const ch = code[i];
     if (ch === "(" || ch === "[" || ch === "{") depth++;
     else if (ch === ")" || ch === "]" || ch === "}") depth--;
-    else if (ch === ";" && depth === 0) return code.slice(m.index, i + 1);
+    else if (ch === ";" && depth === 0) return code.slice(at, i + 1);
   }
-  return code.slice(m.index);
+  return code.slice(at);
 }
 
 /** The top-level arguments of a call's `( ... )` text, split outside strings and brackets. */
@@ -88,29 +96,12 @@ interface FollowedConst {
   readonly file: string | undefined;
 }
 
-/** The scanned source a relative specifier names from `from`, trying the extensions Bun would. */
-function resolveRelative(
-  sources: readonly PackageSource[],
-  from: string,
-  spec: string,
-): PackageSource | undefined {
-  if (!spec.startsWith(".")) return undefined;
-  const base = posix.normalize(posix.join(posix.dirname(from), spec));
-  const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
-  const byRel = new Map(sources.map((s) => [s.rel, s]));
-  return byRel.get(base) ?? byRel.get(`${stem}.ts`) ?? byRel.get(`${stem}/index.ts`);
-}
-
-/** A static `import [Default,] { ... } from "spec"` statement: its clause and specifier. */
-const NAMED_IMPORT =
-  /\bimport\s+(?:type\s+)?(?:[A-Za-z_$][\w$]*\s*,\s*)?\{([^}]*)\}\s*from\s*(["'])([^"']+)\2/g;
-
 /**
- * The const `name` that `code` (the file `file`) imports by name — the rule the write scan's
- * imported-config follower uses: `name` is bound by exactly one named import, unaliased (no `as` on
- * either side), from a relative specifier naming a file in `sources`, whose comment-free text
- * declares `const name` exactly once, with `export`. A namespace or default import binds no
- * `{ ... }` clause entry, so neither is followed.
+ * The const `name` that `code` (the file `file`) imports by name, by the write scan's own rule
+ * ({@link importedConstSource}): `name` is bound once in `code`, by an unaliased named import from a
+ * relative specifier naming a file in `sources`, whose module declares it once, at its top level,
+ * with `export const`. Imports are read with strings and comments blanked, so an import-like line
+ * inside a string is not one; a namespace or default import is never followed.
  */
 function importedConst(
   sources: readonly PackageSource[],
@@ -118,25 +109,10 @@ function importedConst(
   file: string,
   name: string,
 ): FollowedConst | undefined {
-  const bindings: Array<{ readonly aliased: boolean; readonly spec: string }> = [];
-  for (const m of code.matchAll(NAMED_IMPORT)) {
-    for (const raw of (m[1] ?? "").split(",")) {
-      const el = /^(?:type\s+)?([A-Za-z_$][\w$]*)(?:\s+as\s+([A-Za-z_$][\w$]*))?$/.exec(raw.trim());
-      const local = el?.[2] ?? el?.[1];
-      if (local === name) bindings.push({ aliased: el?.[2] !== undefined, spec: m[3] ?? "" });
-    }
-  }
-  const only = bindings.length === 1 ? bindings[0] : undefined;
-  if (only === undefined || only.aliased) return undefined;
-  const host = resolveRelative(sources, file, only.spec);
-  if (host === undefined) return undefined;
-  const hostCode = stripComments(host.text);
-  const declared = [
-    ...hostCode.matchAll(new RegExp(String.raw`(\bexport\s+)?\bconst\s+${name}\s*[:=]`, "g")),
-  ];
-  if (declared.length !== 1 || declared[0]?.[1] === undefined) return undefined;
-  const statement = constStatement(hostCode, name);
-  return statement === undefined ? undefined : { statement, code: hostCode, file: host.rel };
+  const host = importedConstSource(sources, file, code, name);
+  return host === undefined
+    ? undefined
+    : { statement: statementFrom(host.code, host.at), code: host.code, file: host.rel };
 }
 
 /** `const name` declared in `code` itself, else the one it imports by name ({@link importedConst}). */

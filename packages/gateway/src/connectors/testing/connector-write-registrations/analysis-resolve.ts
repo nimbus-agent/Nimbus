@@ -27,16 +27,8 @@ import {
   type NamedImport,
   type Range,
 } from "./file-index.ts";
-import {
-  IDENT_RE,
-  innermostOpener,
-  lineAt,
-  matchForward,
-  skipWs,
-  splitGroup,
-  stringLiteralAt,
-} from "./lexical.ts";
-import { isExportedAt } from "./module-shapes.ts";
+import { IDENT_RE, lineAt, matchForward, skipWs, splitGroup, stringLiteralAt } from "./lexical.ts";
+import { exportedTopLevelDeclaration } from "./named-imports.ts";
 import type { RegistrationTag } from "./package-sources.ts";
 
 export class AnalysisResolve extends AnalysisBase {
@@ -291,7 +283,8 @@ export class AnalysisResolve extends AnalysisBase {
   /**
    * The declaration a named import binds: its module (a relative specifier to a file the scan
    * reads, else undefined) and, when that module binds the imported name exactly once, by declaring
-   * it with `export` at its top level, that declaration (else `d` is undefined). Shared by the
+   * it with `export` at its top level, that declaration (else `d` is undefined;
+   * {@link exportedTopLevelDeclaration}, the rule the schema follower uses too). Shared by the
    * table follower and the `mutates:` check's imported-config rule.
    */
   importedDeclaration(
@@ -301,13 +294,7 @@ export class AnalysisResolve extends AnalysisBase {
     const spec = imported.spec ?? "";
     const host = spec.startsWith(".") ? this.resolveModule(f, spec) : undefined;
     if (host === undefined) return undefined;
-    const s = host.p.blank;
-    const sites = host.ix.bindings.filter((b) => b.name === imported.imported);
-    const only = sites.length === 1 ? sites[0] : undefined;
-    const d =
-      only === undefined ? undefined : host.ix.declarations.find((x) => x.nameAt === only.at);
-    const exported = d !== undefined && isExportedAt(s, d.at) && innermostOpener(s, d.at) < 0;
-    return { host, d: exported ? d : undefined };
+    return { host, d: exportedTopLevelDeclaration(host, imported.imported) };
   }
 
   literalSpan(f: File, a: number, b: number): string | null {

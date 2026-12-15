@@ -115,6 +115,28 @@ somethingElse(triageConfig);
 registerWriteTool("fx_finding_triage", { mutates: "fx.other", recoverable: true }, "d", schema, h);`,
     ],
   ];
+  test("a value in a ternary is passed; the same name as an object key is not", () => {
+    const ternary = scan(`import { triageConfig } from "./triage.ts";
+${REGISTRAR}
+registerWriteTool("fx_finding_triage", flag ? triageConfig : other, "d", schema, h);`);
+    expect(ternary.violations).toEqual([]);
+    const key = scan(`import { triageConfig } from "./triage.ts";
+${REGISTRAR}
+registerWriteTool("fx_finding_triage", { triageConfig: 1, mutates: "fx.k" }, "d", schema, h);`);
+    expect(unconsumedIn(key, TRIAGE)).toBe(1);
+  });
+
+  test("a same-file const named only as an object key is not passed either", () => {
+    const s = scan(`${REGISTRAR}
+const KEYCFG = { mutates: "fx.key.frobnicate", recoverable: true };
+registerWriteTool("fx_key", { KEYCFG: 1, mutates: "fx.key" }, "d", schema, h);`);
+    expect(unconsumedIn(s, TOOLS)).toBe(1);
+    const passed = scan(`${REGISTRAR}
+const KEYCFG = { mutates: "fx.key.frobnicate", recoverable: true };
+registerWriteTool("fx_key", KEYCFG, "d", schema, h);`);
+    expect(unconsumedIn(passed, TOOLS)).toBe(0);
+  });
+
   for (const [what, tools, triage] of refused) {
     test(`${what} still leaves the write config unconsumed`, () => {
       const s = scan(tools, triage);

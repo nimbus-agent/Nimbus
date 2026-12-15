@@ -86,6 +86,14 @@ describe("withSchemaArgumentDeclarations follows a schema imported by name", () 
       follow(`import { triageArgs } from "./triage.ts";`, "triageArgs", SCHEMA_MODULE, null),
     ).toEqual([]);
   });
+
+  test("an import-like line inside a string or a comment is not an import", () => {
+    const line = `import { triageArgs } from "./triage.ts";`;
+    expect(follow(`const doc = '${line}';`)).toEqual([]);
+    expect(follow(`const doc = \`\n${line}\n\`;`)).toEqual([]);
+    expect(follow(`// ${line}`)).toEqual([]);
+    expect(follow(`/* ${line} */`)).toEqual([]);
+  });
 });
 
 describe("followedConstStatement and a typed const", () => {
@@ -93,6 +101,26 @@ describe("followedConstStatement and a typed const", () => {
     expect(constStatement("const cfg: WriteToolConfig<A> = { mutates: 'x' };", "cfg")).toBe(
       "const cfg: WriteToolConfig<A> = { mutates: 'x' };",
     );
+  });
+
+  test("an arrow type or a nested generic in the annotation is skipped whole", () => {
+    const arrow = "const pick: (p: P) => Q = z.object({ id: z.string() });";
+    expect(constStatement(`${arrow}\nconst other = 1;`, "pick")).toBe(arrow);
+    const nested = "const cfg: Record<string, (p: P) => Promise<Q>> = { mutates: 'x' };";
+    expect(constStatement(nested, "cfg")).toBe(nested);
+    // An arrow type's `=>` is not the initializer's `=`: a const with no initializer is none.
+    expect(constStatement("declare const pick: (p: P) => Q;", "pick")).toBeUndefined();
+  });
+
+  test("an unannotated const wins over an earlier annotated one (what callers always read)", () => {
+    const code =
+      "function a() { const body: R = {}; }\nfunction b() { const body = z.object({ k: z.string() }); }";
+    expect(constStatement(code, "body")).toBe("const body = z.object({ k: z.string() });");
+  });
+
+  test("a `const` spelled inside a string is not a declaration", () => {
+    const real = "const a = z.object({ k: z.string() });";
+    expect(constStatement(`const doc = "const a = 1;";\n${real}`, "a")).toBe(real);
   });
 
   test("a local const first, else the const a named import binds", () => {
