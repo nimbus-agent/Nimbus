@@ -3,7 +3,7 @@ title: GitGuardian
 description: Index GitGuardian secret incidents (where a secret leaked, its severity and status) without ever storing the secret, and rank them in nimbus security.
 ---
 
-The GitGuardian connector indexes your workspace's secret incidents into the local SQLite index and projects each one into the security findings store, so `nimbus security <target>` ranks a leaked secret next to the other scanners' findings. It never stores, logs or shows a model the secret itself, a partial match of it or a hash of it. Authentication is a GitGuardian API key. It is read-only.
+The GitGuardian connector indexes your workspace's secret incidents into the local SQLite index and projects each one into the security findings store, so `nimbus security <target>` ranks a leaked secret next to the other scanners' findings. It never stores, logs or shows a model the secret itself, a partial match of it or a hash of it. Authentication is a GitGuardian API key. Its one write, a status change on one incident, runs only through `nimbus security triage` and only after you approve it ([below](#triage-one-write-behind-your-approval)).
 
 ---
 
@@ -26,7 +26,7 @@ In the findings store an incident is a `secret` finding. Its repository comes fr
 nimbus vault set gitguardian.api_key
 ```
 
-GitGuardian has no `nimbus connector auth` flow (it does not use OAuth); store the key with `vault set`, which asks for your approval. The key needs the `incidents:read` scope. It is sent as `Authorization: Token <key>`. The sync follows a redirect only to the same origin, at most three times.
+GitGuardian has no `nimbus connector auth` flow (it does not use OAuth); store the key with `vault set`, which asks for your approval. The key needs the `incidents:read` scope to index; triage also needs `incidents:write`. It is sent as `Authorization: Token <key>`. The sync follows a redirect only to the same origin, at most three times.
 
 **Region and self-hosted instances.** The default API base is `https://api.gitguardian.com/v1` (US). For the EU region or a self-hosted instance, set the optional base:
 
@@ -49,6 +49,18 @@ The MCP server, which the model's tools use, keeps its own allow-list: none of i
 | `gitguardian_get` | One incident by its integer id, without occurrences. |
 | `gitguardian_occurrence_list` | Where one incident was found: source, commit, file path, never the matched text. |
 | `gitguardian_search` | Substring search over the open incidents' names and detector names. |
+
+## Triage: one write, behind your approval
+
+`gitguardian_incident_set_status` (action type `gitguardian.incident.set_status`, connectors 0.25.0) resolves, ignores or reopens one incident. You reach it with `nimbus security triage gitguardian:<id> <verb>`:
+
+| Verb | Status | Needs |
+|---|---|---|
+| `suppress` | `IGNORED` | `--reason test_credential\|false_positive\|low_risk\|invalid` |
+| `resolve` | `RESOLVED` | `--revoked yes\|no` (whether the secret was revoked) |
+| `reopen` | `TRIGGERED` (GitGuardian picks `TRIGGERED` or `ASSIGNED`) | nothing |
+
+`review` is refused (GitGuardian has no such state). `--note <text>` (at most 10000 characters, never cut) is posted to the incident after the status change; if the note fails, the status change stands and the command says so. Before the prompt, the gateway reads the incident's current status, whether the secret was revoked and the ignore reason (`gitguardian_get`) and shows them; nothing is written until you approve at the terminal. No delegate approves it, and an outside agent is never offered it; the model is offered it only after `nimbus connector writes enable gitguardian` and your named approval. A triage is undone by another one (for example `reopen`), approved the same way. See [`nimbus security triage`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-security-triage).
 
 ## Stated bounds
 

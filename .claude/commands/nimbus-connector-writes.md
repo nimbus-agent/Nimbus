@@ -118,9 +118,11 @@ Used by the incident engine's remediation (see `nimbus-incident-engine`).
 4. Wave 4: a `before` reader or `bound` step AND `withConfirm`; otherwise `isModelOfferableRow` is false.
 5. Destinations/free text: put a new refusal in a sibling helper module (`model-write-refusals.ts` is locked at its baseline by `audit:file-size`; do not grow it), and extend the `*.sync.test.ts` scans instead of a door-specific check.
 6. Reversibility entry if it can be undone; otherwise declare irreversible with a reason.
-7. Never offered? add to `MODEL_NEVER_OFFERED_REASONS`. Federation never sees it (`isConnectorWriteOrPrepareToolId`, `federation/invoke-gate.ts`).
+7. Never offered? add to `MODEL_NEVER_OFFERED_REASONS` (the model door; also closes standing rules, I55) or `AGENT_DOOR_NEVER_OFFERED_REASONS` (the outside-agent door only, as for the four security triage rows: the model door and an owner's standing rule still reach them). Federation never sees it (`isConnectorWriteOrPrepareToolId`, `federation/invoke-gate.ts`).
 8. Tests: `rows.test.ts`, `manifest.sync.test.ts`, the family template test, `confirm-rows.test.ts`, `packages/gateway/src/security-invariants/i53-model-write-door.test.ts` (+ `i54-bound-write.test.ts` for bound).
 9. Docs in the same PR: `docs/cli-reference.md` (§ connector writes), `docs/SECURITY-INVARIANTS.md` counts, `docs/roadmap.md`, `CLAUDE.md`/`GEMINI.md`; agent-door effect: `nimbus-mcp-sink`.
+
+**Security triage (Phase 12 slice 5).** `connector-writes/security.ts` holds the four rows (`semgrep.finding.triage`, `sonarqube.issue.transition`, `sonarqube.hotspot.change_status`, `gitguardian.incident.set_status`), `SECURITY_TRIAGE_TARGETS` / `securityTriageTarget(service, type)` (indexed finding → row and input) and `connectorWriteRowByActionType`; `security-reversibility.ts` the inverses and the mirrored reason enums. The owner door is `security.triage` (`ipc/security-triage-rpc.ts`, `security/triage/{resolve-finding,triage-verbs}.ts`) through `buildSecurityTriageExecutor` (`engine/run-ask.ts`, late-bound by `platform/security-triage-executor-slot.ts`). AC4 end to end: `security-invariants/x-security-triage-ac4.test.ts`.
 
 ## Pitfalls
 
