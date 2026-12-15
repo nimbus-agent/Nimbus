@@ -11,8 +11,12 @@ import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-j
 
 const CURSOR_PREFIX = GITHUB_CURSOR_PREFIX;
 
-/** One watched repo's last completed dependency-bot PR run: `[owner/repo, epoch ms]`. */
-export type BotPrRun = readonly [repo: string, lastRunMs: number];
+/**
+ * One watched repo's dependency-bot PR state: `[owner/repo, lastRunMs, lastAttemptMs]`, epoch ms.
+ * `lastRunMs` is the last completed run (`null` before the first); `lastAttemptMs` the last try,
+ * completed or not. An older cursor's `[repo, lastRunMs]` pair decodes with the attempt at the run.
+ */
+export type BotPrRun = readonly [repo: string, lastRunMs: number | null, lastAttemptMs: number];
 
 /**
  * `snapAt`: epoch ms of the last "my open work" snapshot ATTEMPT (success or failure), or null.
@@ -45,15 +49,21 @@ export function encodeCursor({ reviewsAt, openPrs, botPrs, ...c }: GithubSyncCur
 const finiteOrNull = (v: unknown): number | null =>
   typeof v === "number" && Number.isFinite(v) ? v : null;
 
-/** `[string, finite number]` pairs; any other entry is dropped, and a non-array is `null`. */
+/**
+ * `[repo, run, attempt]` triples (`run` a finite number or `null`, `attempt` finite) and older
+ * `[repo, run]` pairs (attempt = run); any other entry is dropped, and a non-array is `null`.
+ */
 function decodeBotPrRuns(v: unknown): BotPrRun[] | null {
   if (!Array.isArray(v)) return null;
   const out: BotPrRun[] = [];
   for (const e of v) {
-    if (!Array.isArray(e) || e.length !== 2) continue;
-    const [repo, at] = e as [unknown, unknown];
-    const ms = finiteOrNull(at);
-    if (typeof repo === "string" && repo !== "" && ms !== null) out.push([repo, ms]);
+    if (!Array.isArray(e) || (e.length !== 2 && e.length !== 3)) continue;
+    const [repo, run, attemptRaw] = e as [unknown, unknown, unknown];
+    if (typeof repo !== "string" || repo === "") continue;
+    const runMs = finiteOrNull(run);
+    const attempt = e.length === 2 ? runMs : finiteOrNull(attemptRaw);
+    if (attempt === null || (runMs === null && run !== null)) continue;
+    out.push([repo, runMs, attempt]);
   }
   return out;
 }

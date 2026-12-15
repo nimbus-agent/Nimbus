@@ -9,8 +9,14 @@
  * advanced, so the tick's events etag and snapshot results are kept. A 401 is rethrown; anything else
  * is warned. Requests go only to the configured host's `restRoot`, through `fetchSameOriginOnly`.
  *
- * Bounds: a repo is due 60 minutes after its last completed run; at most 6 search requests (pages
- * included) and 10 detail requests per tick; at most 3 pages of 100 per search (more is `capped`).
+ * State per repo: `[repo, lastRunMs, lastAttemptMs]`. A completed run sets both; a run that cannot
+ * complete (a non-ok page, `incomplete_results`, any other failure of the repo) sets only the attempt,
+ * so a failing repo backs off like a good one and never holds the front of the queue. A rate limit or
+ * a limiter miss is not the repo's failure and changes neither time.
+ *
+ * Bounds: a repo is due 60 minutes after its last attempt; a new repo starts only while fewer than 6
+ * search requests were used this tick, and a started run finishes its own pages (at most 4 queries x
+ * 3 pages of 100; more is `capped`); at most 10 detail requests per tick.
  */
 import { itemPrimaryKey } from "../index/item-store.ts";
 import { RateLimitError, type SyncContext, UnauthenticatedError } from "../sync/types.ts";
@@ -48,6 +54,26 @@ export const BOT_PR_KEYS = [
   "head_sha",
   "head_sha_updated_at_ms",
 ] as const;
+const BOT_PR_KEY_SET: ReadonlySet<string> = new Set(BOT_PR_KEYS);
+
+/**
+ * `upsertPr`'s merge of its `extra`: narrowed to the bot keys (nothing else reaches a PR's metadata
+ * through it) and put under the built `meta` (never over a built key); then `carry` (the stored row's
+ * carry-forward); then a bot key written as `null` is dropped. The pass writes `null` for a key that no
+ * longer applies (a body that stopped parsing, a PR no longer maintenance), so the carry-forward does
+ * not refill a stale value.
+ */
+export function carryBotPrKeys(
+  extra: Readonly<Record<string, unknown>> | undefined,
+  meta: Record<string, unknown>,
+  carry: (m: Record<string, unknown>) => Record<string, unknown>,
+): Record<string, unknown> {
+  const bot = Object.entries(extra ?? {}).filter(([k]) => BOT_PR_KEY_SET.has(k));
+  const carried = carry({ ...Object.fromEntries(bot), ...meta });
+  return Object.fromEntries(
+    Object.entries(carried).filter(([k, v]) => !(v === null && BOT_PR_KEY_SET.has(k))),
+  );
+}
 
 const BOTS: readonly { readonly bot: BotName; readonly author: string }[] = [
   { bot: "dependabot", author: "author:app/dependabot" },
@@ -78,7 +104,7 @@ interface Run {
   readonly ctx: SyncContext;
   readonly input: BotPrPassInput;
   readonly nowMs: number;
-  readonly budget: { searches: number; details: number };
+  readonly used: { searches: number; details: number };
 }
 
 /** An open bot PR whose head SHA is missing or older than the hit. */
@@ -86,16 +112,20 @@ interface DetailNeed {
   readonly repoFull: string;
   readonly num: number;
   readonly bot: BotName;
+  readonly updatedMs: number | undefined;
 }
 
-/** `advanced`: the run completed; `failed`: this repo stays due, the next runs; `stop`: the pass ends. */
-type Outcome = "advanced" | "failed" | "stop";
+/**
+ * `failed`: the repo's own failure (attempt recorded); `stop`: a limiter miss (nothing recorded, the pass
+ * ends); otherwise the run completed with this `lastRunMs`, and `stop` says the pass ends after it.
+ */
+type Outcome = "failed" | "stop" | { readonly lastRunMs: number; readonly stop: boolean };
 
 /** Never throws a rate limit: see the module comment. Returns the new state, pruned to the watched set. */
 export async function runGithubBotPrPass(
   ctx: SyncContext,
   input: BotPrPassInput,
-): Promise<BotPrRun[] | null> {
+): Promise<BotPrRun[]> {
   const nowMs = input.nowMs ?? Date.now();
   let watched: readonly string[];
   try {
@@ -109,25 +139,27 @@ export async function runGithubBotPrPass(
     }
   } catch (err) {
     ctx.logger.warn({ service: SERVICE_ID, err: String(err) }, "bot-PR pass failed (non-fatal)");
-    return input.prev === null ? null : [...input.prev];
+    return [...(input.prev ?? [])];
   }
-  const lastByKey = new Map((input.prev ?? []).map(([r, at]) => [r.toLowerCase(), at]));
+  const prevByKey = new Map((input.prev ?? []).map((r) => [r[0].toLowerCase(), r]));
   const state = new Map<string, BotPrRun>();
   for (const repo of watched) {
-    const at = lastByKey.get(repo.toLowerCase());
-    if (at !== undefined) state.set(repo, [repo, at]);
+    const p = prevByKey.get(repo.toLowerCase());
+    if (p !== undefined) state.set(repo, [repo, p[1], p[2]]);
   }
-  const run: Run = {
-    ctx,
-    input,
-    nowMs,
-    budget: { searches: MAX_BOT_PR_SEARCHES_PER_TICK, details: MAX_BOT_PR_DETAILS_PER_TICK },
-  };
+  const run: Run = { ctx, input, nowMs, used: { searches: 0, details: 0 } };
   try {
     for (const repo of dueRepos(watched, state, nowMs)) {
-      const outcome = await runRepo(run, repo, state.get(repo)?.[1] ?? null);
+      if (run.used.searches >= MAX_BOT_PR_SEARCHES_PER_TICK) break;
+      const lastRunMs = state.get(repo)?.[1] ?? null;
+      const outcome = await runRepoRecordingFailure(run, repo, lastRunMs, state);
       if (outcome === "stop") break;
-      if (outcome === "advanced") state.set(repo, [repo, nowMs]);
+      if (outcome === "failed") {
+        state.set(repo, [repo, lastRunMs, nowMs]);
+        continue;
+      }
+      state.set(repo, [repo, outcome.lastRunMs, nowMs]);
+      if (outcome.stop) break;
     }
   } catch (err) {
     if (err instanceof UnauthenticatedError) throw err;
@@ -139,7 +171,26 @@ export async function runGithubBotPrPass(
   return [...state.values()];
 }
 
-/** Never run first, then oldest first (ties by name); a repo run less than 60 minutes ago is not due. */
+/**
+ * `runRepo`, with any failure other than a rate limit or a 401 recorded as the repo's attempt (the
+ * pass then ends: an unexpected error, a network failure most likely, would fail the next repo too).
+ */
+async function runRepoRecordingFailure(
+  run: Run,
+  repo: string,
+  lastRunMs: number | null,
+  state: Map<string, BotPrRun>,
+): Promise<Outcome> {
+  try {
+    return await runRepo(run, repo, lastRunMs);
+  } catch (err) {
+    if (err instanceof RateLimitError || err instanceof UnauthenticatedError) throw err;
+    state.set(repo, [repo, lastRunMs, run.nowMs]);
+    throw err;
+  }
+}
+
+/** Never tried first, then the oldest last attempt (ties by name); one tried within 60 minutes is not due. */
 function dueRepos(
   watched: readonly string[],
   state: ReadonlyMap<string, BotPrRun>,
@@ -147,7 +198,8 @@ function dueRepos(
 ): string[] {
   const due: { repo: string; at: number }[] = [];
   for (const repo of watched) {
-    const at = state.get(repo)?.[1];
+    const s = state.get(repo);
+    const at = s === undefined ? undefined : Math.max(s[1] ?? s[2], s[2]);
     if (at !== undefined && nowMs - at < BOT_PR_RUN_INTERVAL_MS) continue;
     due.push({ repo, at: at ?? Number.NEGATIVE_INFINITY });
   }
@@ -175,42 +227,38 @@ function queriesFor(
   });
 }
 
-/** One repo's run: every search (the run is started only when the budget holds them), then details. */
+/** One repo's run: every search and its pages (a started run finishes them), then the details. */
 async function runRepo(run: Run, repo: string, lastRun: number | null): Promise<Outcome> {
-  const queries = queriesFor(repo, lastRun, run.nowMs);
-  if (run.budget.searches < queries.length) return "stop";
   const needs: DetailNeed[] = [];
-  for (const { bot, q } of queries) {
+  for (const { bot, q } of queriesFor(repo, lastRun, run.nowMs)) {
     const outcome = await searchAllPages(run, repo, bot, q, needs);
-    if (outcome !== "advanced") return outcome;
+    if (outcome !== "ok") return outcome;
   }
   return fetchDetails(run, needs);
 }
 
-/** Takes one limiter token, or reports that the pass must end. */
+/** Takes one limiter token (the detail cap checked first), or reports that the pass must end. */
 async function acquire(run: Run, kind: "searches" | "details"): Promise<boolean> {
-  if (run.budget[kind] <= 0) return false;
+  if (kind === "details" && run.used.details >= MAX_BOT_PR_DETAILS_PER_TICK) return false;
   if (!(await run.ctx.rateLimiter.tryAcquire(SERVICE_ID))) return false;
-  run.budget[kind] -= 1;
+  run.used[kind] += 1;
   return true;
 }
 
-/** GET on the configured host; a 401 and a rate limit throw. `undefined` for a non-ok or unparseable body. */
-async function getJsonRecord(
-  run: Run,
-  url: string,
-  label: string,
-): Promise<Record<string, unknown> | undefined> {
+type JsonResult = { readonly rec: Record<string, unknown> | undefined; readonly status: number };
+
+/** GET on the configured host; a 401 and a rate limit throw. `rec` is undefined for a non-ok or bad body. */
+async function getJsonRecord(run: Run, url: string, label: string): Promise<JsonResult> {
   const res = await fetchSameOriginOnly(url, {
     headers: buildGithubEventHeaders(run.input.pat, null),
   });
   if (res.status === 401) throw new UnauthenticatedError(`GitHub ${label}: unauthorized (401)`);
   throwGithubRateLimitErrorIfApplicable(run.ctx, res, label);
-  if (!res.ok) return undefined;
+  if (!res.ok) return { rec: undefined, status: res.status };
   try {
-    return asRecord(JSON.parse(await res.text()) as unknown);
+    return { rec: asRecord(JSON.parse(await res.text()) as unknown), status: res.status };
   } catch {
-    return undefined;
+    return { rec: undefined, status: res.status };
   }
 }
 
@@ -220,16 +268,17 @@ async function searchAllPages(
   bot: BotName,
   q: string,
   needs: DetailNeed[],
-): Promise<Outcome> {
+): Promise<"ok" | "failed" | "stop"> {
   for (let page = 1; page <= MAX_BOT_PR_SEARCH_PAGES; page++) {
     if (!(await acquire(run, "searches"))) return "stop";
     const url = `${run.input.base.restRoot}/search/issues?q=${encodeURIComponent(q)}&sort=updated&order=desc&per_page=${String(SEARCH_PAGE_SIZE)}&page=${String(page)}`;
-    const rec = await getJsonRecord(run, url, "bot-PR search");
+    const { rec, status } = await getJsonRecord(run, url, "bot-PR search");
     const items = rec?.["items"];
     if (rec === undefined || !Array.isArray(items) || rec["incomplete_results"] === true) {
+      // One warning per repo per attempt (the run ends here); the status, never the request.
       run.ctx.logger.warn(
-        { service: SERVICE_ID, repo, bot, page },
-        "bot-PR search incomplete or failed; the repo stays due",
+        { service: SERVICE_ID, repo, bot, page, status },
+        "bot-PR search incomplete or failed; the repo is tried again in an hour",
       );
       return "failed";
     }
@@ -239,7 +288,7 @@ async function searchAllPages(
         if (need !== undefined) needs.push(need);
       }
     });
-    if (items.length < SEARCH_PAGE_SIZE) return "advanced";
+    if (items.length < SEARCH_PAGE_SIZE) return "ok";
     const total = numberField(rec, "total_count");
     if (
       page === MAX_BOT_PR_SEARCH_PAGES &&
@@ -251,7 +300,7 @@ async function searchAllPages(
       );
     }
   }
-  return "advanced";
+  return "ok";
 }
 
 function storedMetadata(ctx: SyncContext, repoFull: string, num: number): Record<string, unknown> {
@@ -274,7 +323,10 @@ function labelNames(raw: unknown): string[] {
   return out;
 }
 
-/** `bot_pr` always; `dependency_bumps` when one parses; `bot_pr_kind` for a maintenance PR. */
+/**
+ * `bot_pr` always; `dependency_bumps` when one parses; `bot_pr_kind` for a maintenance PR. A key that
+ * does not apply is `null`, which `upsertPr` drops instead of carrying the stored value forward.
+ */
 function botPrExtra(
   bot: BotName,
   pr: Record<string, unknown>,
@@ -289,8 +341,8 @@ function botPrExtra(
   });
   return {
     bot_pr: bot,
-    ...(parsed.bumps.length > 0 ? { dependency_bumps: parsed.bumps } : {}),
-    ...(parsed.kind === "maintenance" ? { bot_pr_kind: "maintenance" } : {}),
+    dependency_bumps: parsed.bumps.length > 0 ? parsed.bumps : null,
+    bot_pr_kind: parsed.kind === "maintenance" ? "maintenance" : null,
   };
 }
 
@@ -309,13 +361,8 @@ function writeHit(
   const repoUrl = stringField(hit, "repository_url");
   const repoFull = repoUrl === undefined ? undefined : repoFullFromRepositoryUrl(repoUrl);
   const num = numberField(hit, "number");
-  if (
-    repoFull?.toLowerCase() !== repo.toLowerCase() ||
-    repoFull === undefined ||
-    num === undefined
-  ) {
-    return undefined;
-  }
+  if (repoFull === undefined || num === undefined) return undefined;
+  if (repoFull.toLowerCase() !== repo.toLowerCase()) return undefined;
   const stored = storedMetadata(run.ctx, repoFull, num);
   // A search hit has no head ref: the stored `branch` (from an earlier detail or event) stands in.
   const extra = botPrExtra(bot, hit, stringField(stored, "branch"));
@@ -326,19 +373,26 @@ function writeHit(
   const stale =
     typeof stored["head_sha"] !== "string" ||
     (updatedMs !== undefined && (typeof shaAt !== "number" || updatedMs > shaAt));
-  return stale ? { repoFull, num, bot } : undefined;
+  return stale ? { repoFull, num, bot, updatedMs } : undefined;
 }
 
 /**
  * The detail fetch of this run's open bot PRs (U8): `head_sha` from `head.sha`. A failed fetch skips
- * that PR; running out of the per-tick budget or the limiter ends the pass with the repo still due,
- * so the PRs left over are fetched on a later tick.
+ * that PR. When the per-tick cap or the limiter leaves some unfetched, the run still completes, but
+ * its `lastRunMs` is the oldest left-over PR's `updated_at`, so the next run's `updated:>=` search
+ * returns them again (fetched ones are skipped by the stored head SHA). It does not hold the repo:
+ * the run counts as complete (the next is an hour later, like any other), it re-searches only the
+ * later-run window, never the first-run year, and every detail fetched leaves the set for good unless
+ * the PR changes again. A limiter miss also ends the pass.
  */
 async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Outcome> {
-  for (const n of needs) {
-    if (!(await acquire(run, "details"))) return "stop";
+  for (const [i, n] of needs.entries()) {
+    if (!(await acquire(run, "details"))) {
+      const limiterMiss = run.used.details < MAX_BOT_PR_DETAILS_PER_TICK;
+      return { lastRunMs: oldestUpdated(run.nowMs, needs.slice(i)), stop: limiterMiss };
+    }
     const url = pullDetailUrl(run.input.base.restRoot, n.repoFull, n.num);
-    const pr = await getJsonRecord(run, url, "bot-PR detail");
+    const { rec: pr } = await getJsonRecord(run, url, "bot-PR detail");
     if (pr === undefined || numberField(pr, "number") !== n.num) continue;
     const head = asRecord(pr["head"]);
     const sha = head === undefined ? undefined : stringField(head, "sha");
@@ -350,5 +404,12 @@ async function fetchDetails(run: Run, needs: readonly DetailNeed[]): Promise<Out
     };
     run.input.upsertPr(run.ctx, n.repoFull, pr, run.nowMs, undefined, extra);
   }
-  return "advanced";
+  return { lastRunMs: run.nowMs, stop: false };
+}
+
+/** The oldest `updated_at` of the PRs left without a detail fetch, or `nowMs` when none is known. */
+function oldestUpdated(nowMs: number, left: readonly DetailNeed[]): number {
+  let at = nowMs;
+  for (const n of left) if (n.updatedMs !== undefined && n.updatedMs < at) at = n.updatedMs;
+  return at;
 }

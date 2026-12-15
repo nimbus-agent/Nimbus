@@ -228,15 +228,18 @@ describe("the bot keys survive every other PR writer (G3)", () => {
     keep();
   });
 
-  test("an extra key never overwrites a canonical key", () => {
+  test("extra reaches metadata only with the bot keys, never over or beside a canonical key", () => {
     const { db, ctx } = setup();
     upsertPr(ctx, "o/r", pr(8, "x"), 1, undefined, {
       state: "merged",
       repo: "evil/x",
+      merged_at: 5,
+      anything: "else",
       bot_pr: "dependabot",
     });
     const m = meta(db, "github:o/r#8");
     expect([m["state"], m["repo"], m["bot_pr"]]).toEqual(["open", "o/r", "dependabot"]);
+    expect(["merged_at" in m, "anything" in m]).toEqual([false, false]);
   });
 
   test("fetchOne still uses the caller's URL, not the API's html_url", async () => {

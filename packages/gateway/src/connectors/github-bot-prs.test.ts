@@ -1,126 +1,33 @@
 /**
  * Phase 12 slice 6 (U3, U4, U5, U8): the dependency-bot PR pass, called directly with a fake GitHub
- * (global fetch) and real SQLite. The sync-level wiring (order, etag, GHES, carried keys) is in
- * `github-bot-prs.sync.test.ts`.
+ * (global fetch) and real SQLite. Back-off and the cursor are in `github-bot-prs.backoff.test.ts`; the
+ * sync-level wiring (order, etag, GHES, carried keys) in `github-bot-prs.sync.test.ts`.
  */
-import type { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
-import { type SyncContext, UnauthenticatedError } from "../sync/types.ts";
+import { UnauthenticatedError } from "../sync/types.ts";
+import type { BotPrRun } from "./github-bot-prs.ts";
 import {
-  boundTestCapabilities,
-  createMemoryIndexDb,
-  createStubVault,
-  silentSyncContextExtras,
-} from "./connector-sync-test-helpers.ts";
-import { GITHUB_DOTCOM_BASE } from "./github-api-base.ts";
-import { type BotPrRun, runGithubBotPrPass } from "./github-bot-prs.ts";
-import { upsertPr } from "./github-sync.ts";
-import { decodeCursor, encodeCursor } from "./github-sync-cursor.ts";
+  botHit,
+  details,
+  fullPage,
+  gh,
+  harness,
+  installFakeGithub,
+  iso,
+  MIN,
+  meta,
+  NOW,
+  q,
+  repoOf,
+  restoreFetch,
+  route,
+  search,
+  searches,
+} from "./testing/github-bot-prs-harness.ts";
 
-const MIN = 60_000;
-const NOW = Date.parse("2026-12-15T12:00:00.000Z");
-const SEARCH = "https://api.github.com/search/issues?";
-
-const realFetch = globalThis.fetch;
-let seen: string[] = [];
-let handler: (url: string) => Response;
-
-beforeEach(() => {
-  seen = [];
-  handler = (url) => (url.startsWith(SEARCH) ? search([]) : new Response("{}", { status: 404 }));
-  globalThis.fetch = ((input: unknown) => {
-    const url =
-      typeof input === "string" ? input : String((input as { url?: string }).url ?? input);
-    seen.push(url);
-    return Promise.resolve(handler(url));
-  }) as unknown as typeof fetch;
-});
-
-afterEach(() => {
-  globalThis.fetch = realFetch;
-});
-
-type Log = { level: string; obj: Record<string, unknown>; msg: string };
-
-function harness(repos: string[], opts: { dropped?: number; tokens?: number } = {}) {
-  const db = createMemoryIndexDb();
-  const logs: Log[] = [];
-  const log = (level: string) => (obj: unknown, msg?: string) =>
-    logs.push({ level, obj: obj as Record<string, unknown>, msg: msg ?? "" });
-  let tokens = opts.tokens ?? Number.POSITIVE_INFINITY;
-  const penalised: number[] = [];
-  const ctx = {
-    ...silentSyncContextExtras(),
-    ...boundTestCapabilities(db, createStubVault({}), "github"),
-    githubWatchedRepos: () => ({ repos, dropped: opts.dropped ?? 0 }),
-    rateLimiter: {
-      acquire: async () => undefined,
-      tryAcquire: async () => {
-        if (tokens <= 0) return false;
-        tokens -= 1;
-        return true;
-      },
-      penalise: (_p: string, ms: number) => penalised.push(ms),
-    },
-    logger: { info: log("info"), warn: log("warn"), error: log("error"), debug: log("debug") },
-  } as unknown as SyncContext;
-  const run = (prev: BotPrRun[] | null, nowMs = NOW) =>
-    runGithubBotPrPass(ctx, { pat: "pat", base: GITHUB_DOTCOM_BASE, prev, nowMs, upsertPr });
-  return { db, ctx, logs, penalised, run };
-}
-
-const searches = (): string[] => seen.filter((u) => u.startsWith(SEARCH));
-const q = (url: string): string => new URL(url).searchParams.get("q") ?? "";
-const details = (): string[] => seen.filter((u) => /\/repos\/[^/]+\/[^/]+\/pulls\/\d+$/.test(u));
-
-function search(items: Array<Record<string, unknown>>, extra: Record<string, unknown> = {}) {
-  return new Response(
-    JSON.stringify({ total_count: items.length, incomplete_results: false, items, ...extra }),
-    { status: 200 },
-  );
-}
-
-function botHit(repo: string, num: number, extra: Record<string, unknown> = {}) {
-  return {
-    number: num,
-    title: "Bump lodash from 4.17.20 to 4.17.21",
-    body: "Bumps [lodash](https://github.com/lodash/lodash) from 4.17.20 to 4.17.21.",
-    html_url: `https://github.com/${repo}/pull/${String(num)}`,
-    repository_url: `https://api.github.com/repos/${repo}`,
-    state: "open",
-    user: { login: "dependabot[bot]" },
-    labels: [{ name: "dependencies" }, { name: "javascript" }],
-    created_at: "2026-12-01T00:00:00Z",
-    updated_at: "2026-12-02T00:00:00Z",
-    pull_request: { url: "x", merged_at: null },
-    ...extra,
-  };
-}
-
-function meta(db: Database, id: string): Record<string, unknown> {
-  const row = db.query("SELECT metadata FROM item WHERE id = ?").get(id) as {
-    metadata: string;
-  } | null;
-  if (row === null) throw new Error(`no item ${id}`);
-  return JSON.parse(row.metadata) as Record<string, unknown>;
-}
-
-/** Routes a search by its bot and repo; everything else (detail) to `detail`. */
-function route(
-  bySearch: (repo: string, bot: "dependabot" | "renovate", query: string, page: number) => Response,
-  detail: (url: string) => Response = () => new Response("{}", { status: 404 }),
-): void {
-  handler = (url) => {
-    if (!url.startsWith(SEARCH)) return detail(url);
-    const query = q(url);
-    const repo = /repo:(\S+)/.exec(query)?.[1] ?? "";
-    const bot = query.includes("author:app/renovate") ? "renovate" : "dependabot";
-    return bySearch(repo, bot, query, Number(new URL(url).searchParams.get("page")));
-  };
-}
-
-const iso = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+beforeEach(installFakeGithub);
+afterEach(restoreFetch);
 
 describe("bot-PR pass: queries and cadence", () => {
   test("a first run issues the open and the year-of-closed search per bot, with the exact queries", async () => {
@@ -141,51 +48,45 @@ describe("bot-PR pass: queries and cadence", () => {
         "1",
       ]);
     }
-    expect(out).toEqual([["o/r", NOW]]);
+    expect(out).toEqual([["o/r", NOW, NOW]]);
   });
 
   test("a later run issues one updated:>= search per bot, ten minutes before the last run", async () => {
     const { run } = harness(["o/r"]);
     const last = NOW - 61 * MIN;
-    const out = await run([["o/r", last]]);
+    const out = await run([["o/r", last, last]]);
     expect(searches().map(q)).toEqual([
       `repo:o/r is:pr author:app/dependabot updated:>=${iso(last - 10 * MIN)}`,
       `repo:o/r is:pr author:app/renovate updated:>=${iso(last - 10 * MIN)}`,
     ]);
-    expect(out).toEqual([["o/r", NOW]]);
+    expect(out).toEqual([["o/r", NOW, NOW]]);
   });
 
   test("a repo run less than 60 minutes ago is not due", async () => {
     const { run } = harness(["o/r"]);
-    const out = await run([["o/r", NOW - 59 * MIN]]);
-    expect(seen).toEqual([]);
-    expect(out).toEqual([["o/r", NOW - 59 * MIN]]);
+    const out = await run([["o/r", NOW - 59 * MIN, NOW - 59 * MIN]]);
+    expect(gh.seen).toEqual([]);
+    expect(out).toEqual([["o/r", NOW - 59 * MIN, NOW - 59 * MIN]]);
   });
 
-  test("the 6-search cap: one first-run repo completes and a second stays due", async () => {
-    const { run } = harness(["a/one", "b/two"]);
+  test("a new repo starts only while fewer than 6 searches were used: two first runs, the third waits", async () => {
+    const { run } = harness(["a/one", "b/two", "c/three"]);
     const out = await run(null);
-    expect(searches().length).toBeLessThanOrEqual(6);
-    expect(searches().every((u) => q(u).startsWith("repo:a/one "))).toBe(true);
-    expect(out).toEqual([["a/one", NOW]]);
+    expect(searches()).toHaveLength(8);
+    expect([...new Set(searches().map(repoOf))]).toEqual(["a/one", "b/two"]);
+    expect(out).toEqual([
+      ["a/one", NOW, NOW],
+      ["b/two", NOW, NOW],
+    ]);
   });
 
-  test("the 6-search cap: the three oldest later-run repos complete and the newest stays due", async () => {
+  test("the three oldest later-run repos complete and the newest waits", async () => {
     const { run } = harness(["a/a", "b/b", "c/c", "d/d"]);
-    const prev: BotPrRun[] = [
-      ["a/a", NOW - 70 * MIN],
-      ["b/b", NOW - 200 * MIN],
-      ["c/c", NOW - 90 * MIN],
-      ["d/d", NOW - 300 * MIN],
-    ];
-    const out = await run(prev);
+    const at = (repo: string, m: number): BotPrRun => [repo, NOW - m * MIN, NOW - m * MIN];
+    const out = await run([at("a/a", 70), at("b/b", 200), at("c/c", 90), at("d/d", 300)]);
     expect(searches()).toHaveLength(6);
-    expect([...new Set(searches().map((u) => /repo:(\S+)/.exec(q(u))?.[1]))]).toEqual([
-      "d/d",
-      "b/b",
-      "c/c",
-    ]);
-    expect(new Map(out)).toEqual(
+    expect([...new Set(searches().map(repoOf))]).toEqual(["d/d", "b/b", "c/c"]);
+    expect(new Map(out.map(([r, l]) => [r, l]))).toEqual(
       new Map([
         ["a/a", NOW - 70 * MIN],
         ["b/b", NOW],
@@ -193,20 +94,6 @@ describe("bot-PR pass: queries and cadence", () => {
         ["d/d", NOW],
       ]),
     );
-  });
-
-  test("the state is pruned to the watched set and round-trips through the cursor", async () => {
-    const { run } = harness(["o/r"]);
-    const out = await run([
-      ["o/r", NOW - 5 * MIN],
-      ["gone/repo", NOW - 5 * MIN],
-    ]);
-    expect(out).toEqual([["o/r", NOW - 5 * MIN]]);
-    const base = { etag: "e", login: "octo", snapAt: null, reviewsAt: null, openPrs: null };
-    expect(decodeCursor(encodeCursor({ ...base, botPrs: out }))?.botPrs).toEqual(out);
-    // An older cursor without the field decodes, and an empty state is not written.
-    expect(decodeCursor(encodeCursor({ ...base, botPrs: null }))?.botPrs).toBeNull();
-    expect(encodeCursor({ ...base, botPrs: [] })).toBe(encodeCursor({ ...base, botPrs: null }));
   });
 
   test("more watched repos than the cap warns once with the dropped count", async () => {
@@ -219,52 +106,52 @@ describe("bot-PR pass: queries and cadence", () => {
 describe("bot-PR pass: paging, failures and limits", () => {
   test("a full page is followed to at most three pages, and more is logged as capped", async () => {
     const { run, logs } = harness(["o/r"]);
-    route((_repo, bot, _q, page) => {
-      if (bot === "renovate") return search([]);
-      const items = Array.from({ length: 100 }, (_, i) =>
-        botHit("o/r", (page - 1) * 100 + i + 1, { state: "closed" }),
-      );
-      return search(items, { total_count: 450 });
-    });
-    const out = await run([["o/r", NOW - 2 * 60 * MIN]]);
+    route((repo, bot, _q, page) => (bot === "renovate" ? search([]) : fullPage(repo, page, 450)));
+    const out = await run([["o/r", NOW - 120 * MIN, NOW - 120 * MIN]]);
     const pages = searches()
       .filter((u) => q(u).includes("dependabot"))
       .map((u) => new URL(u).searchParams.get("page"));
     expect(pages).toEqual(["1", "2", "3"]);
     expect(logs.some((l) => l.obj["capped"] === true && l.obj["repo"] === "o/r")).toBe(true);
-    expect(out).toEqual([["o/r", NOW]]);
+    expect(out).toEqual([["o/r", NOW, NOW]]);
   });
 
-  test("incomplete_results and a non-ok page each leave lastRun; the next repo still runs", async () => {
-    const { run } = harness(["a/a", "b/b", "c/c"]);
+  test("a first run needing 12 requests (4 queries x 3 pages) completes in one run", async () => {
+    const { run } = harness(["o/r"]);
+    route((repo, _bot, _q, page) => fullPage(repo, page, 300));
+    const out = await run(null);
+    expect(searches()).toHaveLength(12);
+    expect(out).toEqual([["o/r", NOW, NOW]]);
+  });
+
+  test("incomplete_results and a non-ok page record an attempt, leave lastRun, and the next repo runs", async () => {
+    const { run, logs } = harness(["a/a", "b/b", "c/c"]);
     route((repo) => {
       if (repo === "a/a") return search([], { incomplete_results: true });
       if (repo === "b/b") return new Response("boom", { status: 502 });
       return search([]);
     });
-    const prev: BotPrRun[] = [
-      ["a/a", NOW - 300 * MIN],
-      ["b/b", NOW - 200 * MIN],
-      ["c/c", NOW - 100 * MIN],
-    ];
-    const out = await run(prev);
-    expect(new Map(out)).toEqual(
-      new Map([
-        ["a/a", NOW - 300 * MIN],
-        ["b/b", NOW - 200 * MIN],
-        ["c/c", NOW],
-      ]),
-    );
+    const out = await run([
+      ["a/a", NOW - 300 * MIN, NOW - 300 * MIN],
+      ["b/b", NOW - 200 * MIN, NOW - 200 * MIN],
+      ["c/c", NOW - 100 * MIN, NOW - 100 * MIN],
+    ]);
+    expect(out).toEqual([
+      ["a/a", NOW - 300 * MIN, NOW],
+      ["b/b", NOW - 200 * MIN, NOW],
+      ["c/c", NOW, NOW],
+    ]);
+    expect(logs.filter((l) => l.level === "warn").map((l) => l.obj["status"])).toEqual([200, 502]);
   });
 
-  test("a tryAcquire miss ends the pass with the repo still due", async () => {
+  test("a tryAcquire miss ends the pass and records nothing", async () => {
     const { run } = harness(["o/r"], { tokens: 1 });
     const out = await run(null);
     expect(searches()).toHaveLength(1);
     expect(out).toEqual([]);
   });
 
-  test("a 403 rate limit aborts the loop but keeps repos completed before it", async () => {
+  test("a 403 rate limit aborts the loop, keeps repos completed before it, and changes neither time", async () => {
     const { run, penalised } = harness(["a/a", "b/b"]);
     route((repo) =>
       repo === "b/b"
@@ -272,29 +159,35 @@ describe("bot-PR pass: paging, failures and limits", () => {
         : search([]),
     );
     const out = await run([
-      ["a/a", NOW - 300 * MIN],
-      ["b/b", NOW - 200 * MIN],
+      ["a/a", NOW - 300 * MIN, NOW - 300 * MIN],
+      ["b/b", NOW - 200 * MIN, NOW - 200 * MIN],
     ]);
-    expect(new Map(out)).toEqual(
-      new Map([
-        ["a/a", NOW],
-        ["b/b", NOW - 200 * MIN],
-      ]),
-    );
+    expect(out).toEqual([
+      ["a/a", NOW, NOW],
+      ["b/b", NOW - 200 * MIN, NOW - 200 * MIN],
+    ]);
     expect(searches()).toHaveLength(3);
     expect(penalised).toHaveLength(1);
   });
 
-  test("a 401 is rethrown; an unexpected error is warned and the state returned", async () => {
+  test("a 401 is rethrown; an unexpected error records the attempt, warns and ends the pass", async () => {
     const a = harness(["o/r"]);
     route(() => new Response("{}", { status: 401 }));
     await expect(a.run(null)).rejects.toBeInstanceOf(UnauthenticatedError);
-    const b = harness(["o/r"]);
-    handler = () => {
+    const b = harness(["o/r", "p/q"]);
+    gh.seen = [];
+    gh.handler = () => {
       throw new TypeError("network down");
     };
-    const out = await b.run([["o/r", NOW - 90 * MIN]]);
-    expect(out).toEqual([["o/r", NOW - 90 * MIN]]);
+    const out = await b.run([
+      ["o/r", NOW - 90 * MIN, NOW - 90 * MIN],
+      ["p/q", NOW - 80 * MIN, NOW - 80 * MIN],
+    ]);
+    expect(out).toEqual([
+      ["o/r", NOW - 90 * MIN, NOW],
+      ["p/q", NOW - 80 * MIN, NOW - 80 * MIN],
+    ]);
+    expect(searches()).toHaveLength(1);
     expect(b.logs.some((l) => l.level === "warn" && String(l.obj["err"]).includes("network"))).toBe(
       true,
     );
@@ -323,14 +216,14 @@ describe("bot-PR pass: items and the detail fetch", () => {
     expect(dep["dependency_bumps"]).toEqual([
       expect.objectContaining({ package: "lodash", from: "4.17.20", to: "4.17.21" }),
     ]);
-    expect(dep["bot_pr_kind"]).toBeUndefined();
+    expect("bot_pr_kind" in dep).toBe(false);
     const onboarding = meta(db, "github:o/r#2");
     expect(onboarding["bot_pr"]).toBe("renovate");
     expect(onboarding["bot_pr_kind"]).toBe("maintenance");
-    expect(onboarding["dependency_bumps"]).toBeUndefined();
+    expect("dependency_bumps" in onboarding).toBe(false);
   });
 
-  test("a Search-API merged hit is stored merged with its merged_at", async () => {
+  test("a Search-API merged hit is stored merged; a closed one with merged_at null stays closed", async () => {
     const { db, run } = harness(["o/r"]);
     route((_r, bot, query) =>
       bot === "dependabot" && query.includes("is:closed")
@@ -339,13 +232,15 @@ describe("bot-PR pass: items and the detail fetch", () => {
               state: "closed",
               pull_request: { url: "x", merged_at: "2026-12-03T00:00:00Z" },
             }),
+            botHit("o/r", 5, { state: "closed" }),
           ])
         : search([]),
     );
     await run(null);
     const m = meta(db, "github:o/r#3");
-    expect(m["state"]).toBe("merged");
-    expect(m["merged_at"]).toBe(Date.parse("2026-12-03T00:00:00Z"));
+    expect([m["state"], m["merged_at"]]).toEqual(["merged", Date.parse("2026-12-03T00:00:00Z")]);
+    const c = meta(db, "github:o/r#5");
+    expect([c["state"], c["merged"], "merged_at" in c]).toEqual(["closed", false, false]);
   });
 
   test("an open PR is detail-fetched once, again only when updated_at advances, never when closed", async () => {
@@ -375,39 +270,43 @@ describe("bot-PR pass: items and the detail fetch", () => {
     expect(m["dependency_bumps"]).toEqual([expect.objectContaining({ ecosystem: "npm" })]);
 
     // A later run (the updated:>= search returns the same PR, unchanged): no detail fetch.
-    seen = [];
-    await run([["o/r", NOW]], NOW + 61 * MIN);
+    gh.seen = [];
+    await run([["o/r", NOW, NOW]], NOW + 61 * MIN);
     expect(details()).toEqual([]);
 
     updated = "2026-12-16T00:00:00Z";
-    seen = [];
-    await run([["o/r", NOW]], NOW + 61 * MIN);
+    gh.seen = [];
+    await run([["o/r", NOW, NOW]], NOW + 61 * MIN);
     expect(details()).toEqual(["https://api.github.com/repos/o/r/pulls/4"]);
     expect(meta(db, "github:o/r#4")["head_sha"]).toBe("sha-2026-12-16T00:00:00Z");
   });
 
-  test("at most 10 detail fetches per tick; the repo stays due until every open PR has one", async () => {
+  test("at most 10 detail fetches per tick; the run completes at the oldest left-over, which the next run re-finds", async () => {
     const { run } = harness(["o/r"]);
-    const open = Array.from({ length: 12 }, (_, i) => botHit("o/r", i + 1));
+    const open = Array.from({ length: 12 }, (_, i) =>
+      botHit("o/r", i + 1, { updated_at: new Date(NOW - (12 - i) * 3_600_000).toISOString() }),
+    );
     route(
       (_r, bot, query) =>
-        bot === "dependabot" && query.includes("is:open") ? search(open) : search([]),
+        bot === "dependabot" && !query.includes("is:closed") ? search(open) : search([]),
       (url) => {
         const num = Number(url.slice(url.lastIndexOf("/") + 1));
-        return new Response(
-          JSON.stringify({ ...botHit("o/r", num), head: { ref: "x", sha: `s${String(num)}` } }),
-          { status: 200 },
-        );
+        const hit = open[num - 1] ?? botHit("o/r", num);
+        return new Response(JSON.stringify({ ...hit, head: { ref: "x", sha: `s${String(num)}` } }));
       },
     );
-    expect(await run(null)).toEqual([]);
+    const first = await run(null);
     expect(details()).toHaveLength(10);
-    seen = [];
-    expect(await run(null)).toEqual([["o/r", NOW]]);
+    const oldestLeft = NOW - 2 * 3_600_000; // PR 11; PR 12 is newer
+    expect(first).toEqual([["o/r", oldestLeft, NOW]]);
+    gh.seen = [];
+    const second = await run(first, NOW + 61 * MIN);
+    expect(searches().map(q)[0]).toContain(`updated:>=${iso(oldestLeft - 10 * MIN)}`);
     expect(details()).toEqual([
       "https://api.github.com/repos/o/r/pulls/11",
       "https://api.github.com/repos/o/r/pulls/12",
     ]);
+    expect(second).toEqual([["o/r", NOW + 61 * MIN, NOW + 61 * MIN]]);
   });
 
   test("a hit from another repository is not written", async () => {

@@ -28,7 +28,7 @@ import {
 } from "./_lib/work-snapshot-run.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
 import { readGithubCredentialPair, type ValidGithubBase } from "./github-api-base.ts";
-import { BOT_PR_KEYS, runGithubBotPrPass } from "./github-bot-prs.ts";
+import { BOT_PR_KEYS, carryBotPrKeys, runGithubBotPrPass } from "./github-bot-prs.ts";
 import {
   githubIssueDepthMetadata,
   githubIssueExternalId,
@@ -288,7 +288,7 @@ function carryForwardPrKeys(
 /**
  * `carryForwardPrKeys`, then the one default: a PR whose `draft` flag is absent from the payload AND
  * from the stored row (never indexed before) is not a draft. An absent flag never overwrites a stored
- * `true`. `extra` (the bot-PR pass's keys) goes under `meta`: it never overwrites a built key.
+ * `true`. `extra`'s bot keys go under `meta`; one set to `null` is dropped, not carried (`carryBotPrKeys`).
  */
 function mergeForwardPrStats(
   itemMetadata: SyncContext["itemMetadata"],
@@ -296,8 +296,8 @@ function mergeForwardPrStats(
   externalId: string,
   extra?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const carried = carryForwardPrKeys(itemMetadata, { ...extra, ...meta }, externalId);
-  return carried["draft"] === undefined ? { ...carried, draft: false } : carried;
+  const c = carryBotPrKeys(extra, meta, (m) => carryForwardPrKeys(itemMetadata, m, externalId));
+  return c["draft"] === undefined ? { ...c, draft: false } : c;
 }
 
 export function upsertPr(
