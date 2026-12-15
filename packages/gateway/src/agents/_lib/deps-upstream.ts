@@ -22,9 +22,11 @@ import { mcpClientToolKey } from "../../connectors/lazy-mesh/tool-map.ts";
 import { DEPS_READ_ACTION_TYPE, DEPS_READ_TOOL_ID } from "../../engine/deps-read.ts";
 import type { ActionResult, PlannedAction } from "../../engine/types.ts";
 import { isValidRepoId } from "../../servicecatalog/repo-file-fetch.ts";
+import { DEPS_UPSTREAM_MAX_CALLS } from "./deps-types.ts";
 import { hardenedPlain, hardenedTitleLink, stripLineStructureChars } from "./render.ts";
 
-export const DEPS_UPSTREAM_MAX_CALLS = 5;
+// Defined beside the brief's types so the renderer's disclosures can name it without importing this module.
+export { DEPS_UPSTREAM_MAX_CALLS };
 export const DEPS_UPSTREAM_READ_MS = 8_000;
 export const DEPS_UPSTREAM_PER_PAGE = 10;
 const TITLE_MAX = 120;

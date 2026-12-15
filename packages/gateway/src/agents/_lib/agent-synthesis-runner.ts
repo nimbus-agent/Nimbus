@@ -35,7 +35,12 @@ export function briefKindForMethod(method: string): string {
  * `allow-remote` setting made for other briefs must not send it off the machine. The mode is only
  * ever narrowed here: `"off"` stays off.
  */
-export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set(["agents.security"]);
+export const LOCAL_ONLY_SYNTHESIS_METHODS: ReadonlySet<string> = new Set([
+  "agents.security",
+  // Owner ruling U0 (2026-12-15): the deps-update verdict is written by a local model only. Its brief names the
+  // owner's dependencies, the files that import them, open findings and incidents, so no remote model sees it.
+  "agents.depsUpdate",
+]);
 
 export type AgentSynthesisRunnerDeps = {
   /** `nimbus.toml`'s directory. `undefined` falls back to `DEFAULT_NIMBUS_AGENTS_TOML` (synthesis: "local"). */

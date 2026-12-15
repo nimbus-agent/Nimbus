@@ -10,12 +10,15 @@
  */
 import type { DepsUpstreamOutcome } from "./deps-upstream.ts";
 import type { BumpJump } from "./deps-version.ts";
+import type { GapNote } from "./findings.ts";
 
 /** Where untrusted text is capped as it enters this data (the renderer caps again for display). */
 export const DEPS_TEXT_CAPS = { package: 214, version: 128, title: 200, path: 300 } as const;
 
 /** Open bot PRs assessed per brief, after the `<pkg>` / `--service` filters (U6). */
 export const DEPS_PR_CAP = 25;
+/** Upstream issue searches per invocation, whatever the scope (U4); the reader enforces it. */
+export const DEPS_UPSTREAM_MAX_CALLS = 5;
 /** Bumps assessed per PR (U6). */
 export const DEPS_BUMP_CAP = 20;
 /** Importing files listed per bump (U7 §1); the total is still counted. */
@@ -329,3 +332,23 @@ export type DepsUpdateResult =
       readonly gaps: readonly DepsGap[];
     }
   | { readonly ok: false; readonly message: string };
+
+/** How section 6 was read this run: live searches, or none and why (`--offline`, a demo gateway, no reader). */
+export type DepsUpstreamMode = "live" | "offline" | "demo" | "unavailable";
+
+/**
+ * The `deps_update` brief (U9). `gaps` is the rendered form of {@link dataGaps} (each subject hardened once, when the
+ * brief is built), which the shared `## Gaps` renderer prints; `dataGaps` keeps the typed codes, raw, for `--json` and
+ * slice 8. Every other string is raw, hardened by the renderer.
+ */
+export type DepsUpdateBrief = {
+  kind: "deps_update";
+  agentVersion: 1;
+  generatedAt: number;
+  latencyMs: number;
+  gaps: GapNote[];
+  scope: DepsScopeSummary;
+  upstreamMode: DepsUpstreamMode;
+  prs: readonly DepsPrAssessment[];
+  dataGaps: readonly DepsGap[];
+};

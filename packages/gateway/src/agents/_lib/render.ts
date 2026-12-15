@@ -2,6 +2,14 @@ export type { RenderOpts } from "./render/_shared.ts";
 export { renderGaps } from "./render/_shared.ts";
 export { renderChangelog } from "./render/changelog.ts";
 export { renderDecisions } from "./render/decisions.ts";
+export { depsPlain } from "./render/deps-text.ts";
+export {
+  DEPS_PULL_REQUESTS_HEADING,
+  DEPS_VERDICT_FACTS_HEADING,
+  DEPS_VERDICT_HEADING,
+  depsUpdateReservedBlocks,
+  renderDepsUpdate,
+} from "./render/deps-update.ts";
 export { renderExcellence } from "./render/excellence.ts";
 export {
   renderCatchup,

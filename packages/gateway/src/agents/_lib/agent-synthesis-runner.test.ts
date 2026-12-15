@@ -4,7 +4,10 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildAgentSynthesisRunner } from "./agent-synthesis-runner.ts";
+import {
+  buildAgentSynthesisRunner,
+  LOCAL_ONLY_SYNTHESIS_METHODS,
+} from "./agent-synthesis-runner.ts";
 import type { SynthesisRouter } from "./synthesis-llm.ts";
 
 /**
@@ -138,6 +141,26 @@ describe("LOCAL_ONLY_SYNTHESIS_METHODS", () => {
     const excellence = await make("agents.excellence")?.run("p");
     expect(excellence).toMatchObject({ ok: true, remote: true });
     expect(calls).toEqual(["agents.excellence.synthesis"]);
+  });
+
+  test("U0: under allow-remote, agents.depsUpdate never reaches a remote provider; off stays off", async () => {
+    const before = calls.length;
+    const runner = buildAgentSynthesisRunner({
+      configDir: writeAgentsConfigDir("allow-remote"),
+      db: new Database(":memory:"),
+      router: remoteRouter,
+      method: "agents.depsUpdate",
+    });
+    expect(await runner?.run("p")).toEqual({ ok: false, reason: "no_eligible_provider" });
+    expect(calls.length).toBe(before);
+    expect(LOCAL_ONLY_SYNTHESIS_METHODS.has("agents.depsUpdate")).toBe(true);
+    const off = buildAgentSynthesisRunner({
+      configDir: writeAgentsConfigDir("off"),
+      db: new Database(":memory:"),
+      router: remoteRouter,
+      method: "agents.depsUpdate",
+    });
+    expect(off).toBeUndefined();
   });
 
   test("off stays off for agents.security", () => {
