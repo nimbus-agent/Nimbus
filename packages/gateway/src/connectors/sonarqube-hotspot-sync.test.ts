@@ -182,6 +182,22 @@ describe("sonarqube hotspot pass", () => {
     );
   });
 
+  test("a hotspot reply without `project` keeps the walked project, its link and its scm url", async () => {
+    const h = harness((project) => {
+      const { project: _drop, ...noProject } = hotspot(project, 1);
+      return { kind: "ok", bytes: 1, parsed: { hotspots: [noProject], paging: { total: 1 } } };
+    });
+    await h.pass.run(["a"], new Map([["a", "https://github.com/acme/a"]]));
+    const row = h.db.query("SELECT url, metadata FROM item WHERE service = 'sonarqube'").get() as {
+      url: string;
+      metadata: string;
+    };
+    const meta = JSON.parse(row.metadata) as Record<string, unknown>;
+    expect(meta["project_key"]).toBe("a");
+    expect(meta["scm_url"]).toBe("https://github.com/acme/a");
+    expect(row.url).toBe("https://sonarcloud.io/project/security_hotspots?id=a&hotspots=a-h1");
+  });
+
   test("a SonarQube Server base sends `project`", async () => {
     const h = harness((project) => okPage(project, 0, 1, 1), "https://sonar.internal.example");
     await h.pass.run(["a"], NO_SCM);

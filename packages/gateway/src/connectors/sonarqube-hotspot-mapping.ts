@@ -33,13 +33,22 @@ export function hotspotUrl(baseUrl: string, projectKey: string | null, hotspotKe
   return `${stripTrailingSlashes(baseUrl)}/project/security_hotspots?${params.toString()}`;
 }
 
+function nonEmpty(s: string | undefined): string | undefined {
+  return s === "" ? undefined : s;
+}
+
+export interface SonarHotspotMappingContext extends SonarMappingContext {
+  /** The project the pass asked for, used when a hotspot does not name its own `project`. */
+  readonly walkedProjectKey?: string;
+}
+
 /**
  * One `api/hotspots/search` item as a `security_hotspot` item. The metadata is an allow-list built
  * key by key: `assignee` and `author` (people) and every field not named here are never read.
  */
 export function mapSonarHotspotToItem(
   raw: unknown,
-  ctx: SonarMappingContext,
+  ctx: SonarHotspotMappingContext,
 ): SonarHotspotMappedRow | null {
   const row = asRecord(raw);
   if (row === undefined) {
@@ -51,8 +60,8 @@ export function mapSonarHotspotToItem(
   }
 
   const component = stringField(row, "component") ?? "";
-  const project = stringField(row, "project");
-  const projectKey = project === undefined || project === "" ? null : project;
+  const projectKey =
+    nonEmpty(stringField(row, "project")) ?? nonEmpty(ctx.walkedProjectKey) ?? null;
   const title = (stringField(row, "message") ?? key).slice(0, TITLE_MAX);
   const creationDate = stringField(row, "creationDate") ?? null;
   const updateDate = stringField(row, "updateDate") ?? null;

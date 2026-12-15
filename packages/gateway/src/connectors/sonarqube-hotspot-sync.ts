@@ -113,6 +113,7 @@ export function createHotspotPass(options: HotspotPassOptions): HotspotPass {
           organization: options.organization,
           syncedAt: options.now,
           scmUrlByProjectKey,
+          walkedProjectKey: projectKey,
         }),
       );
       if (hotspots.length < PAGE_SIZE || page * PAGE_SIZE >= extractTotal(outcome.parsed)) {

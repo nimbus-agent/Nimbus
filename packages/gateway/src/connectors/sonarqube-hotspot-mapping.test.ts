@@ -133,6 +133,21 @@ describe("sonarqube hotspot mapping", () => {
     );
   });
 
+  test("a hotspot without `project` takes the project the pass walked", () => {
+    const { project: _drop, ...noProject } = HOTSPOT;
+    const row = mapSonarHotspotToItem(noProject, { ...CTX, walkedProjectKey: "acme_web" });
+    expect(row?.metadata["project_key"]).toBe("acme_web");
+    expect(row?.metadata["scm_url"]).toBe("https://github.com/acme/web");
+    expect(row?.canonicalUrl).toBe(
+      "https://sonarcloud.io/project/security_hotspots?id=acme_web&hotspots=AYx-hot-1",
+    );
+  });
+
+  test("the hotspot's own `project` wins over the walked one", () => {
+    const row = mapSonarHotspotToItem(HOTSPOT, { ...CTX, walkedProjectKey: "elsewhere" });
+    expect(row?.metadata["project_key"]).toBe("acme_web");
+  });
+
   test("a project without an scm link has scm_url null", () => {
     expect(mapped({ ...HOTSPOT, project: "other" }).metadata["scm_url"]).toBeNull();
   });

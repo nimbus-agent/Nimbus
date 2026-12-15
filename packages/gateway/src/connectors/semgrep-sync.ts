@@ -136,8 +136,8 @@ function upsertSemgrepFindings(
   findings: readonly unknown[],
   now: number,
   seen: Map<string, number>,
-): number {
-  return upsertMapped(ctx, findings, (f) => {
+): void {
+  upsertMapped(ctx, findings, (f) => {
     const row = mapSemgrepFindingToItem(f, { deploymentSlug: slug, syncedAt: now });
     if (row === null) return null;
     // lane-census: scope=finding service=semgrep
@@ -150,6 +150,7 @@ function upsertSemgrepFindings(
 }
 
 interface FindingsWalk {
+  /** Distinct items written this cycle: a twin written and then replaced counts once. */
   readonly upserted: number;
   readonly bytes: number;
   /** The first page's failure, which fails the cycle; a later page's failure keeps what was read. */
@@ -163,21 +164,20 @@ async function walkFindings(
   now: number,
 ): Promise<FindingsWalk> {
   const seen = new Map<string, number>();
-  let upserted = 0;
   let bytes = 0;
   for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
     const outcome = await semgrepGet(ctx, token, buildFindingsPath(slug, page));
     bytes += outcome.bytes;
     if (outcome.kind !== "ok") {
-      return { upserted, bytes, firstPage: page === 0 ? outcome.kind : null };
+      return { upserted: seen.size, bytes, firstPage: page === 0 ? outcome.kind : null };
     }
     const findings = extractFindings(outcome.parsed);
-    upserted += upsertSemgrepFindings(ctx, slug, findings, now, seen);
+    upsertSemgrepFindings(ctx, slug, findings, now, seen);
     if (findings.length < PAGE_SIZE) {
       break;
     }
   }
-  return { upserted, bytes, firstPage: null };
+  return { upserted: seen.size, bytes, firstPage: null };
 }
 
 export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable {

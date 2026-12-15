@@ -73,6 +73,17 @@ describeWithFetchRestore("semgrep sync: twins under one syntactic id keep the mo
     expect(meta["finding_id"]).toBe(1);
   });
 
+  test("itemsUpserted counts a twin once, in either page order", async () => {
+    for (const pages of [
+      [pad([twin(1, "open")]), [twin(2, "fixed")]],
+      [pad([twin(2, "fixed")]), [twin(1, "open")]],
+    ]) {
+      serve(pages);
+      const r = await syncable().sync(ctxFor(), null);
+      expect(r.itemsUpserted).toBe(1);
+    }
+  });
+
   test("within one page, in either order", async () => {
     for (const order of [
       [twin(3, "ignored"), twin(4, "reviewing")],
