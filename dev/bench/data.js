@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797286265275,
+  "lastUpdate": 1797337447616,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "19cdfe7a81ad0fce55c0a4e7708f0a47147aa062",
-          "message": "fix(deps): @modelcontextprotocol/node 2.1.1 (GHSA-f897-62hf-6gxq) (#1804)\n\nClears GHSA-f897-62hf-6gxq (high, published 2026-10-27 19:02 UTC): the\nMCP TypeScript SDK's HTTP server transports did not limit request body\nsize or JSON-RPC batch length. It affects `@modelcontextprotocol/node`\nfrom 2.0.0 up to (not including) 2.1.0. Our lockfile resolved 2.0.0,\npulled in transitively through `@mastra/mcp@2.1.2`, which pins exactly\n`2.0.0`. Since the advisory was published, `Dependency audit`, a\nrequired check, has been red on every PR, including #1803.\n\n**Fix:** a root `overrides` entry, `\"@modelcontextprotocol/node\":\n\"2.1.1\"`, next to the existing client/core/server overrides (precedent\n#1624). 2.1.1 is patched and declares `peerDependencies: {\n\"@modelcontextprotocol/server\": \"^2.3.0\" }`, so it fits the 2.3.1 line\nalready pinned. 2.1.2 is the newest release, but it requires `server`\n^2.4.0, which would also move client, core and server.\n\n**Verification:**\n- `bun audit --audit-level high` with the accepted-advisory ignores:\nclean.\n- `bun run preflight:fast`: passes, including `audit:override-drift`.\n- Every test beside a file that imports `@mastra/mcp`, plus\n`packages/gateway/src/connectors`: 4249 pass, 0 fail.\n\n**Also carries one `.gitleaks.toml` entry (from #1803).** The PR\ngitleaks scan reads every branch, so #1803's baked trust-feed root key\nreds this PR's `Gitleaks secret scan`. That key is a public Ed25519 key,\nthe `rootKey` of the served `trust.json`. Meanwhile #1803 cannot go\ngreen until this advisory fix is on main. The anchored by-value\nallowlist entry for that key (entry 10, the same shape as entry 9 for\nthe official registry's keys) is cherry-picked here to break the\ndeadlock. #1803 carries the identical change, so it merges cleanly after\nthis.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-27T23:07:05Z",
-          "tree_id": "f1505106401edadf9106fc0f0315a34933df71dd",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/19cdfe7a81ad0fce55c0a4e7708f0a47147aa062"
-        },
-        "date": 1793143085619,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 288.68014425000473,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 287.9809954499957,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 282.41066735000425,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "7623cfa6b360219e3c2de8d32743e11169982b7b",
+          "message": "feat(gateway): clip a PDF by URL — POST /v1/clips/pdf (pdf scope, I65) (#2432)\n\n> **New dependency:** this PR adds **`unpdf` 3.1.0** (MIT, no transitive\ndependencies; bundles pdf.js under Apache-2.0) to `packages/gateway`,\npinned exactly. It is an owner-approved exception to the\nbulk-update-only dependency rule. `audit:js-licenses` and the advisory\naudit pass, and `bun.lock` changes only by the unpdf entry.\n\n## Summary\n\nAdds `POST /v1/clips/pdf`, the gateway side of PDF capture for the\nNimbus Companion browser extension. The extension is loopback-only and\ncan't read a browser's PDF viewer, so it sends the PDF's URL here. The\ngateway downloads the file, extracts its text in a sandbox, and stores\nit as a clip. Design:\n`docs/superpowers/specs/2026-12-14-clip-pdf-fetch-design.md`, including\nits Owner decisions section.\n\n- **Scope `pdf`.** New, and not in `LEGACY_SCOPES`, so the owner grants\nit with `nimbus clip scopes`. The route's presence is the capability\nsignal; there is no version floor. `WRITE_ROUTE_ALLOWLIST` goes from 14\nto 15.\n- **Reach.** Public `https` hosts on their default port. Private hosts\nonly if the owner lists them in `nimbus.toml` `[clips] pdf_hosts`. Local\naddresses (loopback, link-local, multicast, zone-scoped) are refused\neven for listed hosts. Redirects are followed by hand, at most 5. Every\nhop is checked again, and an unlisted start can never redirect onto a\nlisted private host. Requests send no cookies and no Authorization\nheader. If a proxy environment variable is set, the route refuses with\n503 `proxy_configured`.\n- **Ledger (I29).** New `clip_fetch` class. Each hop gets its own\n`authorized` or `blocked` row before it is sent, attributed to the\nverified token label, and an append failure sends nothing. A new static\nrule (D22 clip-fetch) confines the appender.\n- **Bounds.** 10 MiB per download (by header and by stream), 60 s across\nall hops, `%PDF-` magic required, and non-PDF media types refused before\nthe body is read. One PDF at a time gateway-wide (429 `busy` with\n`Retry-After: 5`, checked before the download budget is spent). 6\ndownloads per minute per token, behind a pre-auth bucket of 60/min.\n- **Extraction.** A self-spawned `__nimbus-pdf-extract` child under\n`SandboxRunner`: no network, no writes, a credential-free environment,\n20 s then SIGTERM then SIGKILL, a 512 KiB stdout cap, 500 pages, and a\n32,768-character budget. pdf.js runs with no system fonts, no font faces\nand no wasm. The child's output is treated as untrusted. The role runs\nonly from a compiled binary, so a dev tree or a host without a sandbox\nanswers 503 `extract_unavailable` (owner decision). D33(e) confines the\nsentinel.\n- **Storage.** Stored through `validateClipInput` (I32) as a\n`nimbus:web_clip` with the same identity as an article clip of that URL.\nMetadata records `format: \"pdf\"` and `pages`.\n- **Replies.** Each failure has its own error code. `auth_required`\n(502) lets the client say the PDF needs a sign-in (owner decision). No\nreply carries an upstream status. `host` appears only for the requested\nURL's own host, never a redirect target.\n- **Shared hardening (separate CHANGELOG line).** `isPrivateAddress` now\nuses one classifier (`util/ip-address.ts`) that closes the\nembedded-IPv4, zone-id and reserved-range gaps, and treats unparseable\ninput as local (fail-closed). This also tightens the share sink, share\nverification and cloud media downloads.\n- **New invariant I65**, with its test and its SECURITY-INVARIANTS\nsection. The I29, I30 and I32 prose and every status-drift count moved\nwith it.\n\n### Stated bounds (in the spec and I65)\n- DNS rebinding: addresses are checked, but the connection is not pinned\nto the checked IP. Unlisted https hops rely on TLS certificate\nvalidation, which is void if `NODE_TLS_REJECT_UNAUTHORIZED=0`. A listed\nhost's rebinding answer could reach a local-class address.\n- The extractor child has no hard memory cap. If it runs out of memory\nit dies, and the gateway survives.\n- Toolgen's `isForbiddenAddress` keeps its existing behaviour of\ntreating unparseable input as not forbidden. It only sees resolver\noutput. It now shares the hardened parser.\n\n### Deferred minors\n- Two exported `classifyAddress` functions with different contracts:\n`util/ip-address.ts` and `platform/sandbox/net-address-rules.ts`.\n- `pdf-extract-role.ts` line coverage is 87.18% against the 85% floor, a\nthin margin.\n- `badListReason` hard-codes 64 instead of importing the strict-list\nmaximum.\n\n## Test plan\n- [x] typecheck; typecheck:tests (0 new); lint; lint:markdown;\naudit:file-size, audit:invariants, audit:status-drift, audit:doc-refs,\naudit:links, jscpd\n- [x] `bun run preflight:fast` (after the final fixes); full `bun run\npreflight` on Task 8\n- [x] Focused suites: clips, config, egress, ipc/http-write-routes, I65,\nintegration (1881 pass); src/ipc (5416 pass)\n- [x] Real Windows AppContainer sandbox against a `compile-gateway.ts`\nbinary: the role and the runner both extract a one-page PDF\n- [x] A test with Bun's real `fetch` confirms `redirect: \"manual\"`\nreturns the 302 instead of following it\n- [ ] **Linux CI:** `test:ci` on Windows showed 18 failures outside this\nchange (install.ps1, `eval --record` helper exe, migration keyring, an\n@mastra/mcp test). I believe they are environmental, but I have not\ncompared them against base. CI decides.\n- [ ] The sandbox and binary smoke on Linux and macOS\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\nhttps://claude.ai/code/session_01JmSjrCYA2dGr7EuJYCYqnb\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added PDF clipping from URLs with a dedicated permission, download\nlimits, redirect and host restrictions, and bounded extraction.\n* PDF clips include format and page information, and approved hosts can\nbe configured.\n  * Download attempts are recorded, including blocked attempts.\n\n* **Bug Fixes**\n* Address checks now fail closed for unparseable and non-public\naddresses during safe fetches.\n* `nimbus prove` reports indeterminate coverage for windows spanning the\naddition of PDF-fetch tracking.\n\n* **Documentation**\n* Updated endpoint, permission, security, configuration, and CLI\nguidance for PDF clipping.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-15T12:12:44Z",
+          "tree_id": "ca2ce68d2d6c6685daa9bcffec059e9681ffa1bc",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/7623cfa6b360219e3c2de8d32743e11169982b7b"
+        },
+        "date": 1797337441014,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 268.81505354999973,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 273.3919608500011,
             "unit": "ms"
           }
         ]
