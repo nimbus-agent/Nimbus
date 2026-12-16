@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797447534784,
+  "lastUpdate": 1797448350293,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "43cb6a45c334d3864e9bf5c939106a169639740a",
-          "message": "feat(registry-format): eval suite format, deterministic scorer, evals/ in packages and a registry-signed quality field (#1817)\n\nPhase 9.5 project 5 (`nimbus eval`, Phase 9 Wave 5), PR 1 of 5: **the\neval format only.** Nothing runs evals yet. There is no migration and no\nnew invariant (I49/D38 land with the first eval spawn, in PR 2).\n\n## What changes\n\n`@nimbus-dev/registry-format` gains:\n\n- **Eval suites** (`eval-suite.ts`). An extension package may carry\n`evals/<name>.eval.json`. Each file is one suite, `{ \"format\": 1,\n\"name\", \"cases\": [{ \"name\", \"tool\", \"input\", \"expect\" }] }`. The schema\nis frozen: unknown keys are refused, including a stray `weight`.\n- Caps: 20 suite files, 200 cases in total and 200 per suite, 64 KiB per\ninput, 1 MiB per suite file (checked before the file is read), and JSON\ndepth 64.\n- A suite that fails to parse makes the whole eval an error. There is\nnever a partial score.\n- `loadEvalSuites` refuses a symlinked `evals/`, an `evals` that is not\na directory, symlinked suite files, wrong-case names such as\n`x.Eval.json`, and duplicate files.\n- **Three deterministic rubrics and an integer scorer**\n(`eval-score.ts`):\n  - `exact`: the text matches exactly.\n- `json-match`: a subset pattern. Extra keys are allowed, arrays match\nby length, scalars use strict equality, a `{\"$type\": …}` marker matches\nby type, and `$$type` escapes a literal `$type` key.\n- `one-of`: matches against a set of values. Without `path`, a string\nvalue matches the raw reply text, and any value also matches the reply\nparsed as JSON. With `path`, an RFC 6901 pointer selects the value.\n- The score is `floor(100 * passed / cases)` with `scorer: 1`. **There\nare no per-case weights.** With weights, an author could publish 84/100\nwhile failing 19 of 20 cases.\n- **`evals/**` joins the package file set**, so the suite sits inside\n`packageSha256` and can't change after a registry scores it. **A starter\npack may not carry `evals/`** (rule 13).\n- **An optional `quality` field on index version entries**, written by a\nregistry. It is carried **raw** by `parseRegistryIndex`. Cleaning up a\nmalformed one there would break the index signature for every client.\n`readVersionQuality` reports `scored`, `unscored` or `invalid` with a\nreason, and never throws. `parseEvalQuality` checks that `score` agrees\nwith `passed` and `cases`.\n\nThe registry action's `dist/` is rebuilt (Bun 1.4.3), since it bundles\n`registry-format`.\n\n## Compatibility\n\n- **Older gateways:** they install packages carrying `evals/`, because\ngateway extraction enforces no file set. The index parser already\ntolerates unknown keys and the signature covers the whole document, so\nthey verify an index that has `quality` and ignore the field.\n- **Older registry actions:** a registry on an older action pin refuses\n`evals/` packages under rule 13 until it updates. The action README says\nso.\n\n## Docs\n\nThe roadmap's Wave 5 rows are corrected against the code:\n\n- `meeting-prep`, `model-health` and `rag-health` don't exist. The\nbuilt-in agent suites and the brief cost footer move to a follow-up row\nthat lists the five real agents.\n- The SDK is at 2.1.0, not 1.1.0. The format lives in `registry-format`,\nand an optional `defineEvalSuite` comes later.\n- The score is signed by the registry into the index entry, not by the\nauthor into the manifest.\n- Scores must match exactly, not \"within rounding\".\n\nThe changelog, architecture.md, the CLI reference and the\nextension-author walkthrough are updated to show the new package file\nset.\n\n## Decisions I made (please check)\n\n- Suites are JSON (`*.eval.json`), not YAML: `registry-format` runs\nunder Node in the action and has no YAML parser.\n- There are no case weights in v1, as described above.\n- `one-of` without `path` matches both string values against the raw\ntext and any value against the parsed JSON, so a plain `true` reply\nmatches `\"true\"`. A reply nested deeper than 64 with no `path` fails as\n\"value not in set\", not \"reply too deep\". Only the reason differs.\n- I rejected three review suggestions as not worth it:\n- runtime validation of `EvalReply` inside `judgeCase`, because the type\nis built by our own runner in PR 2;\n- removing the desktop tile from a Phase 9.5 acceptance line, because\nproject 6 owns that line;\n- a guard for unknown rubrics in `scoreEval`, because its input is\ntyped.\n- I removed a D11 workaround (`${where}${\".path\"}`) by rewording the\nerror message, rather than evading the guard.\n\n## Verification\n\n- `bun test packages/registry-format/src`: 598 pass, 0 fail.\n- The new modules have 100% line coverage.\n- `typecheck`, `audit:action-dist` and `bun run preflight:fast` all\npass.\n- Reviews: one per task, a final whole-branch review by Claude and\nAntigravity, and one fix wave with a scoped re-review.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension packages can now include evaluation suites under `evals/`,\nwhich are included in package archives and validated during publishing.\n* Added deterministic evaluation formats with exact-text, JSON-pattern,\nand one-of matching, plus integer scoring and per-rubric results.\n* Registry version entries can carry optional evaluation-quality\ninformation.\n* **Restrictions**\n* Starter packs cannot include evaluation suites. Registries using older\naction releases may refuse packages that contain them.\n* **Documentation**\n* Updated publishing guidance, architecture notes, changelog, and\nroadmap to clarify what evaluation support is available and what remains\nplanned.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-29T16:17:57Z",
-          "tree_id": "ea2315a24ec336a810e371e8607c9643a5272dc7",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/43cb6a45c334d3864e9bf5c939106a169639740a"
-        },
-        "date": 1793291327211,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 278.6356966499998,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 278.8261307499997,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 264.2324509500031,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "dfc891f705af80cbd1e79504e2c628a993767f0d",
+          "message": "chore(nix): nimbus 12.10.0 (#2442)\n\nThe Nix flake now fetches v12.10.0: nix/release.json from the release's\nGPG-verified SHA256SUMS, built and run by scripts/ci/check-nix-flake.sh\nbefore this PR opened.\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-16T19:04:10Z",
+          "tree_id": "9f2e574fb32ec239949dc7ef2ff197ba71feed4e",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/dfc891f705af80cbd1e79504e2c628a993767f0d"
+        },
+        "date": 1797448343831,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 219.78396165000302,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 217.27306649999483,
             "unit": "ms"
           }
         ]
