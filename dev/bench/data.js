@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797363212149,
+  "lastUpdate": 1797445242989,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "a4ff6e12fbf4d53289256e4c5611369b43ee8489",
-          "message": "fix(extensions): dependency follow-ups — air-gap reuse, truthful refusals, findable orphans, complete connector commands (#1815)\n\nThese follow-ups close what #1810, #1811, #1813 and #1814 (Phase 9.5\nproject 4, extension dependencies and starter packs) left open. Each\nitem was re-checked against `main` at `f18d93184` before planning.\n\n## What changes for a user\n\n### Air gap\n\n- **Installed dependencies are reused.** A dependency already installed\nfrom the registry its declaration names is reused under\n`enforce_air_gap`. Reuse makes no network request: no index, manifest or\npackage fetch.\n- **Fetches are still refused.** Anything that would need a fetch is\nrefused with `ERR_REGISTRY_AIR_GAP`. Such refusals are no longer\nreported as \"offline\", in installs or in update planning.\n- **Wrong-registry copies are still refused.** An installed copy from a\ndifferent registry still gets `ERR_DEPENDENCY_SOURCE_MISMATCH`.\n\n### Refusals that say what happened\n\n- **A leftover directory** from an earlier failed install is named as\none, for a package or for one of its dependencies: `a directory from an\nearlier failed install is in the way at <dir>; remove it and retry`.\n- **A live install is never mistaken for a leftover.** A directory\ncounts as owned when any row has its id or its path.\n- **Same-version reinstall.** A local reinstall of an id that is already\ninstalled, and does not qualify for promotion, is refused before any\napproval prompt: `<id>@<version> is already installed; remove it first\n(nimbus extension remove <id>) to reinstall it`. Before, you were asked\nto approve and then refused with \"already installed at\".\n- **Incomplete rollbacks are reported.** When a rollback cannot finish,\nthe failure is logged as a warning and appended to the refusal, as\n`(rollback incomplete: …)`. Control, bidi and invisible characters are\nstripped from it. For updates and downgrades the same text is shown as\n`detail` on the result, and the CLI prints it.\n\n### Orphans are always findable\n\n- **The CLI and doctor.** A dependency-installed package that nothing\nneeds any more, for example one left by an interrupted update, is\nflagged with `orphaned: true` in `extension list`. `nimbus doctor` names\nit: `[warn] Extensions: <id> was installed only as a dependency and\nnothing needs it now; remove it with: nimbus extension remove <id>`.\nNothing is removed automatically.\n- **The desktop.** Removing an extension in the desktop now names the\norphans the gateway reports, with removal from the CLI. The notice\nclears on the next action and can be dismissed.\n\n### Connector fix commands work as typed\n\nThe connector-requirement fix lines are now complete commands for the 13\ntoken connectors whose auth needs more than `--token`:\n- jira, confluence, bitbucket, sentry, jenkins and grafana;\n- discord, datadog, kubernetes, aws, azure, gcp and iac.\n\nEach uses the CLI's own flag names and placeholders. A drift test walks\nthe gateway's PAT auth handlers and fails if one is added without a\ncomplete command.\n\n## Internals\n\n- **Shared modules.**\n- `FORMAT_INVISIBLE_RANGES` moved to `util/invisible-text.ts`, with a\nre-export at the `mcp-sink` path.\n- `FETCH_FAILURE_CODES` moved to a leaf module, so the pure solver no\nlonger imports registry I/O.\n\n  No security pin referenced either old path.\n- **Test hardening.**\n- The `nimbus-reg` temp-directory test uses its own injectable temp\nroot, so it no longer scans the global `tmpdir()`.\n- New tests prove control-character stripping on fix commands in\n`extension info`, the install output and doctor.\n  - The air-gap reuse tests count fetch calls, which must be zero.\n\n## Decisions made while building\n\n- **Air gap blocks requests, not reuse.** Reusing an installed copy\nmakes no request, so air gap allows it.\n- **Orphans are surfaced, never auto-removed.** Removal stays your\ndecision.\n- **Fix commands use the CLI's own placeholders**, so what is printed\nmatches what `nimbus connector auth` itself says.\n- **A dependency's leftover directory** keeps the error code\n`ERR_REGISTRY_INSTALL_REFUSED`, with the leftover wording, so an update\nfailure stays `update_conflicts`.\n\n## Review history\n\n- **The plan.** Antigravity reviewed it. That run read a stale checkout,\nso I applied only the two points that held up against `main`.\n- **Tasks 1 and 2** had per-task reviews with fix rounds.\n- **The whole branch.** A Claude reviewer found 1 Important and 4 Minor\nissues, the Important one being seven connectors missed from the\nfix-command list. Antigravity, kept to its file bundle this time, found\n6, 3 of them overlapping. One fix pass covered every item, each\nred-proved, followed by a scoped re-review.\n\n## Not in this PR\n\n- An older CLI paired with a newer gateway still reads a promotion as a\nfresh install. Nothing can be done gateway-side.\n\n## Verification\n\n- `bun run typecheck`, `typecheck:tests` (0 new), Biome and `bun run\npreflight:fast` pass, including the boundary checks.\n- `bun test packages/gateway/src packages/cli/src/commands`: 25505 pass,\n0 fail.\n- UI vitest: 1215/1215.\n- The extension and registry e2e files pass with the sandbox helper\nbuilt.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Extension listings and `nimbus doctor` now identify dependencies no\nlonger needed by installed extensions and provide removal guidance.\n* After removing an extension, the desktop shows a notice if dependency\npackages remain, with instructions for removing them.\n* Connector setup guidance now includes required authentication flags\nfor additional connectors.\n* **Bug Fixes**\n* In air-gap mode, installed dependencies from the declared registry are\nreused without network requests; packages that require fetching are\nrefused with a specific air-gap error.\n* Failed installs, updates, and downgrades provide more detail when\nrollback leaves files or packages behind.\n* **Documentation**\n* Updated the CLI, architecture, and changelog documentation to reflect\nthese behaviors.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-29T11:17:40Z",
-          "tree_id": "cb925c13ecbb44d1301c5c9250b94d14dfc7ba80",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/a4ff6e12fbf4d53289256e4c5611369b43ee8489"
-        },
-        "date": 1793273310431,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 305.7365000500029,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 305.4518803999945,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 195.92602869999683,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
+            "name": "nimbus-release-bot[bot]",
+            "username": "nimbus-release-bot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "725876498ed3431b74a468ca8c745d02be5f86be",
+          "message": "chore: release main (#2439)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>12.10.0</summary>\n\n##\n[12.10.0](https://github.com/nimbus-agent/Nimbus/compare/v12.9.0...v12.10.0)\n(2026-12-15)\n\n\n### Features\n\n* **github:** index dependency-bot PRs on your watched repos, and the\nimports in your code\n([#2437](https://github.com/nimbus-agent/Nimbus/issues/2437))\n([e84ffd9](https://github.com/nimbus-agent/Nimbus/commit/e84ffd9c6135d4a771d1899696334f099fe25fc8))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
+          "timestamp": "2026-12-16T20:14:57+02:00",
+          "tree_id": "d2de4f15f61ff4cedec8938024f181e9765edf01",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/725876498ed3431b74a468ca8c745d02be5f86be"
+        },
+        "date": 1797445238348,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 172.75671964999964,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 182.3989071500011,
             "unit": "ms"
           }
         ]
