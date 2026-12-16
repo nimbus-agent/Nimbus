@@ -30,7 +30,6 @@ import { SNAPSHOT_FETCH_TIMEOUT_MS } from "./_lib/work-snapshot-run.ts";
 import type { ValidGithubBase } from "./github-api-base.ts";
 import { type BotName, parseBotPr } from "./github-bot-pr-parse.ts";
 import {
-  BOT_PR_RUN_INTERVAL_MS,
   carriedState,
   dueRepos,
   FIRST_RUN_HISTORY_MS,
@@ -49,8 +48,8 @@ import { canonicalEpochMs } from "./pr-meta.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
+export { BOT_PR_RUN_INTERVAL_MS } from "./github-bot-prs-schedule.ts";
 export type { BotPrRun } from "./github-sync-cursor.ts";
-export { BOT_PR_RUN_INTERVAL_MS };
 
 const SERVICE_ID = "github";
 export const MAX_BOT_PR_SEARCHES_PER_TICK = 6;

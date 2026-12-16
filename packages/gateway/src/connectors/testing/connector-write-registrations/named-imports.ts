@@ -70,7 +70,7 @@ function cachedFileOf(sources: readonly PackageSource[], src: PackageSource): Fi
     INDEXED.set(sources, byPath);
   }
   const hit = byPath.get(src.rel);
-  if (hit !== undefined && hit.text === src.text) return hit.file;
+  if (hit?.text === src.text) return hit.file;
   const file = fileOf(src);
   byPath.set(src.rel, { text: src.text, file });
   return file;

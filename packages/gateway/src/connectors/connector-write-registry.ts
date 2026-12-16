@@ -92,9 +92,8 @@ export function connectorWriteRowByActionType(actionType: string): ConnectorWrit
   const rows = CONNECTOR_WRITE_ROWS.filter((r) => r.actionType === actionType);
   const only = rows[0];
   if (rows.length !== 1 || only === undefined) {
-    throw new Error(
-      `connector write: action type ${actionType} names ${rows.length === 0 ? "no row" : `${String(rows.length)} rows`}`,
-    );
+    const countLabel = rows.length === 0 ? "no row" : `${String(rows.length)} rows`;
+    throw new Error(`connector write: action type ${actionType} names ${countLabel}`);
   }
   return only;
 }

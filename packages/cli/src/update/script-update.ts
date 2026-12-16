@@ -129,6 +129,58 @@ export function scriptCommand(
   };
 }
 
+async function downloadAndVerifyScript(
+  deps: ScriptUpdateDeps,
+  tag: string,
+  scriptName: string,
+  work: string,
+): Promise<{ readonly sumsPath: string; readonly scriptPath: string } | undefined> {
+  const { log } = deps;
+  const sums = await downloadReleaseFile(deps.source, tag, "SHA256SUMS");
+  let sig: Uint8Array;
+  try {
+    sig = await downloadReleaseFile(deps.source, tag, "SHA256SUMS.sig");
+  } catch {
+    log(`${tag} has no SHA256SUMS.sig, so its install script cannot be verified here.`);
+    log(`Update by re-running ${scriptName} from the release page.`);
+    return undefined;
+  }
+  const sigText = new TextDecoder().decode(sig);
+  if (!verifySha256sumsSignature(tag, sums, sigText, deps.publicKey ?? UPDATER_PUBLIC_KEY_BASE64)) {
+    log(`The signature on ${tag}'s SHA256SUMS does not verify. Nothing was run.`);
+    return undefined;
+  }
+  const script = await downloadReleaseFile(deps.source, tag, scriptName);
+  const expected = checksumFor(new TextDecoder().decode(sums), scriptName);
+  if (sha256Hex(script) !== expected) {
+    log(`${scriptName} does not match ${tag}'s signed SHA256SUMS. Nothing was run.`);
+    return undefined;
+  }
+  const sumsPath = join(work, "SHA256SUMS");
+  const scriptPath = join(work, scriptName);
+  writeFileSync(sumsPath, sums);
+  writeFileSync(scriptPath, script);
+  log(`Verified ${scriptName} for ${tag} (Ed25519-signed SHA256SUMS).`);
+  return { sumsPath, scriptPath };
+}
+
+async function stopGatewayForUpdate(
+  deps: ScriptUpdateDeps,
+): Promise<{ readonly stopped: boolean; readonly pid: number | undefined }> {
+  const pid = await deps.gateway.runningPid();
+  if (pid === undefined) return { stopped: true, pid: undefined };
+  deps.log("Stopping the gateway…");
+  await deps.gateway.stop();
+  const sleep = deps.sleep ?? sleepMs;
+  const deadline = Date.now() + (deps.stopWaitMs ?? 20_000);
+  while (deps.gateway.isAlive(pid) && Date.now() < deadline) await sleep(250);
+  if (deps.gateway.isAlive(pid)) {
+    deps.log(`The gateway (pid ${pid}) did not stop; nothing was installed.`);
+    return { stopped: false, pid };
+  }
+  return { stopped: true, pid };
+}
+
 /** Resolves with the exit code `nimbus update` should end with. */
 export async function runScriptUpdate(deps: ScriptUpdateDeps): Promise<number> {
   const env = deps.env ?? process.env;
@@ -161,48 +213,13 @@ export async function runScriptUpdate(deps: ScriptUpdateDeps): Promise<number> {
   const work = mkdtempSync(join(tmpdir(), "nimbus-update-"));
   try {
     chmodSync(work, 0o700);
-    const sums = await downloadReleaseFile(deps.source, tag, "SHA256SUMS");
-    let sig: Uint8Array;
-    try {
-      sig = await downloadReleaseFile(deps.source, tag, "SHA256SUMS.sig");
-    } catch {
-      log(`${tag} has no SHA256SUMS.sig, so its install script cannot be verified here.`);
-      log(`Update by re-running ${scriptName} from the release page.`);
-      return 1;
-    }
-    const sigText = new TextDecoder().decode(sig);
-    if (
-      !verifySha256sumsSignature(tag, sums, sigText, deps.publicKey ?? UPDATER_PUBLIC_KEY_BASE64)
-    ) {
-      log(`The signature on ${tag}'s SHA256SUMS does not verify. Nothing was run.`);
-      return 1;
-    }
-    const script = await downloadReleaseFile(deps.source, tag, scriptName);
-    const expected = checksumFor(new TextDecoder().decode(sums), scriptName);
-    if (sha256Hex(script) !== expected) {
-      log(`${scriptName} does not match ${tag}'s signed SHA256SUMS. Nothing was run.`);
-      return 1;
-    }
-    const sumsPath = join(work, "SHA256SUMS");
-    const scriptPath = join(work, scriptName);
-    writeFileSync(sumsPath, sums);
-    writeFileSync(scriptPath, script);
-    log(`Verified ${scriptName} for ${tag} (Ed25519-signed SHA256SUMS).`);
+    const verified = await downloadAndVerifyScript(deps, tag, scriptName, work);
+    if (verified === undefined) return 1;
 
-    const pid = await deps.gateway.runningPid();
-    if (pid !== undefined) {
-      log("Stopping the gateway…");
-      await deps.gateway.stop();
-      const sleep = deps.sleep ?? sleepMs;
-      const deadline = Date.now() + (deps.stopWaitMs ?? 20_000);
-      while (deps.gateway.isAlive(pid) && Date.now() < deadline) await sleep(250);
-      if (deps.gateway.isAlive(pid)) {
-        log(`The gateway (pid ${pid}) did not stop; nothing was installed.`);
-        return 1;
-      }
-    }
+    const gw = await stopGatewayForUpdate(deps);
+    if (!gw.stopped) return 1;
 
-    const cmd = scriptCommand(deps.shape, scriptPath, latest, sumsPath, {
+    const cmd = scriptCommand(deps.shape, verified.scriptPath, latest, verified.sumsPath, {
       ...env,
       ...deps.scriptEnv,
     });
@@ -211,6 +228,7 @@ export async function runScriptUpdate(deps: ScriptUpdateDeps): Promise<number> {
       log(`${scriptName} exited with ${code}.`);
       return code;
     }
+    const pid = gw.pid;
     if (pid !== undefined) {
       const started = await deps.run(cli, ["start", "--no-wizard"], { ...env });
       if (started !== 0) {

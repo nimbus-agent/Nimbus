@@ -180,9 +180,10 @@ export function AuditPanel() {
           text: `Chain verified — ${result.verifiedRows} rows through id ${result.lastVerifiedId}.`,
         });
       } else {
+        const reasonSuffix = result.reason === undefined ? "" : `: ${result.reason}`;
         setToast({
           kind: "error",
-          text: `Chain BROKEN at id ${result.firstBreakAtId ?? "unknown"}${result.reason === undefined ? "" : `: ${result.reason}`}`,
+          text: `Chain BROKEN at id ${result.firstBreakAtId ?? "unknown"}${reasonSuffix}`,
         });
       }
     } catch (e) {

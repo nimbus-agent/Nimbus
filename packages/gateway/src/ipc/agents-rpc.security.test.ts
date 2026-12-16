@@ -108,7 +108,7 @@ describe("agents.security serves only the owner's cli and ui connections", () =>
     const db = freshDb();
     const { seen, out } = call({}, db, undefined, "ui");
     await out;
-    expect((await brief(seen)) !== undefined).toBe(true);
+    expect(await brief(seen)).toBeDefined();
     db.close();
   });
 });
