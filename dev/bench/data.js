@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797445242989,
+  "lastUpdate": 1797447534784,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "d861be05cf813d0bb0534bbf6f4fcac4848c4b1e",
-          "message": "chore: release main (#1808)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.9.0</summary>\n\n##\n[10.9.0](https://github.com/nimbus-agent/Nimbus/compare/v10.8.0...v10.9.0)\n(2026-10-29)\n\n\n### Features\n\n* **extensions:** an extension's connector requirements show their\nstatus in the install approval, info, list and doctor, and an attended\ninstall offers a walk through approvals and connecting\n([#1811](https://github.com/nimbus-agent/Nimbus/issues/1811))\n([01c46ed](https://github.com/nimbus-agent/Nimbus/commit/01c46edfb1f48248fe48a750b16443300cd50364))\n* **extensions:** an update that adds dependencies lists them in its\napproval and installs them from the right registry, all or nothing\n([#1814](https://github.com/nimbus-agent/Nimbus/issues/1814))\n([f18d931](https://github.com/nimbus-agent/Nimbus/commit/f18d931849a1dc1cf56b7dd47e71cca634d17eec))\n* **extensions:** registry installs fetch their dependencies from the\nright registry, in one approved plan\n([#1810](https://github.com/nimbus-agent/Nimbus/issues/1810))\n([ac07b02](https://github.com/nimbus-agent/Nimbus/commit/ac07b0260a73575c201c2cd25b731de23708a8ec))\n* **extensions:** starter packs install with their members, never run,\nkeep explicitly installed dependencies, and offer to remove the members\nonly they needed\n([#1813](https://github.com/nimbus-agent/Nimbus/issues/1813))\n([2f15dce](https://github.com/nimbus-agent/Nimbus/commit/2f15dce125af1e6f043653b8c10a88738f7af604))\n* **registry-format:** manifest format for cross-registry dependencies,\nconnector requirements and starter packs\n([#1806](https://github.com/nimbus-agent/Nimbus/issues/1806))\n([b3affbb](https://github.com/nimbus-agent/Nimbus/commit/b3affbb509f097f07224552618ccc054e08d17d8))\n\n\n### Bug Fixes\n\n* **deps:** re2js 2.9.1 (GHSA-gg6h-894w-4m9c); accept @hono/node-server\nGHSA-rmxm-3fg6-px4f (serveStatic never loaded)\n([#1812](https://github.com/nimbus-agent/Nimbus/issues/1812))\n([8b637ea](https://github.com/nimbus-agent/Nimbus/commit/8b637ea3cbf2f29717347e11fd485f5fda4530c2))\n* **extensions:** dependency follow-ups — air-gap reuse, truthful\nrefusals, findable orphans, complete connector commands\n([#1815](https://github.com/nimbus-agent/Nimbus/issues/1815))\n([a4ff6e1](https://github.com/nimbus-agent/Nimbus/commit/a4ff6e12fbf4d53289256e4c5611369b43ee8489))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-29T14:23:16+02:00",
-          "tree_id": "3924c533bfbf69b32a997f5d7bea86af5df6b460",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/d861be05cf813d0bb0534bbf6f4fcac4848c4b1e"
-        },
-        "date": 1793277165177,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 272.31743459999996,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 272.7214525499967,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 182.3989071500011,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "75c3588e9edad066e4f2a319d5922bac135b3a47",
+          "message": "chore(org): one owner bypass on every managed repo, and the org settings audit recorded (#2415)\n\nAn audit of the `nimbus-agent` org and its 13 active repositories,\napplied live on 2026-12-12. This PR records the parts that have\nchecked-in desired state.\n\n**Owner ruling: one bypass rule for every main-branch ruleset.** The org\nowners (`OrganizationAdmin`, `always`) and nobody else. Before this,\nNimbus, nimbus-vscode and nimbus-web-clipper had it; nimbus-client,\nnimbus-sdk, nimbus-mcp and create-nimbus-connector had none. Changes:\n- `.github/rulesets/general-branch.json` declares it for all seven\nmanaged repos.\n- `docs/structure-audit/bypass-actors-attestation.json` is re-attested\nfrom the owner's token (`audit:bypass-actors --attest`: OK, 7 repos;\n`audit:bypass-attestation`: OK).\n- `check-bypass-actors.test.ts` no longer pins nimbus-mcp's empty list;\nit asserts the uniform rule.\n\nnimbus-mcp-servers and nimbus-trust got the same bypass live. They sit\noutside this managed set, as before. Release-tag rulesets keep no\nbypass.\n\n**Applied live, recorded in CHANGELOG (no checked-in state):**\n- Secret scanning, push protection and validity checks enabled on\nnimbus-mcp-servers, nimbus-mcp and nimbus-trust.\n- Every repo's squash merge is now `PR_TITLE` + `PR_BODY`, so\n`Release-As:` goes in the PR description everywhere. nimbus-client's\ndocs said otherwise: nimbus-agent/nimbus-client#119.\n- nimbus-trust: squash-only, delete-on-merge, thread resolution, wiki\noff, and private vulnerability reporting on, with its row added to\n`docs/SECURITY.md`.\n- Removed nimbus-client's classic branch protection, which had drifted\nfrom its ruleset.\n- \"Allow update branch\" turned on in four satellites.\n- Archived awesome-nimbus removed from the CLA and Sonar secret scopes.\nThe credential registry records visibility only, which is unchanged.\n- Deleted the unused `copilot` environment.\n- Added homepages, topics and the org description. nimbus-vscode's old\nhomepage was a 404.\n\n`bun run preflight:fast` passed.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Configuration**\n* Updated branch-rule bypass settings so organization administrators\nhave always-on bypass access across the managed repositories.\n\n* **Documentation**\n* Added the `nimbus-trust` repository to the security reporting\ninformation.\n* Updated the infrastructure roadmap, audit attestation, and changelog\nto reflect current repository settings and configuration records. The\nchangelog notes that no action is required.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-16T18:45:50Z",
+          "tree_id": "100e11124d2191ce848a646aca0699dbd9630a60",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/75c3588e9edad066e4f2a319d5922bac135b3a47"
+        },
+        "date": 1797447528717,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 264.2779702499978,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 264.2324509500031,
             "unit": "ms"
           }
         ]
