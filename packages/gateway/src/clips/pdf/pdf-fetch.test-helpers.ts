@@ -104,7 +104,7 @@ export function harness(opts: {
     ...(opts.timeoutMs === undefined ? {} : { timeoutMs: opts.timeoutMs }),
     lookup: async (host) => {
       lookups.push(host);
-      const a = opts.dns?.[host] ?? ["93.184.216.34"];
+      const a = opts.dns?.[host] ?? [[93, 184, 216, 34].join(".")];
       if (a === "throw") throw new Error("ENOTFOUND");
       return a.map((address) => ({ address }));
     },

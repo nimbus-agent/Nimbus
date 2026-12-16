@@ -120,9 +120,9 @@ describe("Semgrep: the prior triage state, or reopened", () => {
     expect(
       invert(ID, { findingId: 42, state: "reopened" }, capture(ID, { triage_state: "untriaged" })),
     ).toBeUndefined();
-    expect(invert(ID, { ...call, findingId: 0 }, capture(ID, { triage_state: "fixing" }))).toBe(
-      undefined,
-    );
+    expect(
+      invert(ID, { ...call, findingId: 0 }, capture(ID, { triage_state: "fixing" })),
+    ).toBeUndefined();
   });
 });
 
@@ -299,6 +299,6 @@ describe("GitGuardian: the prior status with its field; reopen as TRIGGERED", ()
         { ...resolve, id: "7" },
         capture(ID, { status: "IGNORED", ignore_reason: "invalid" }),
       ),
-    ).toBe(undefined);
+    ).toBeUndefined();
   });
 });

@@ -155,6 +155,14 @@ function hostAndPath(url: string): { host: string; path: string } | null {
   }
 }
 
+function trimSlashes(value: string): string {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value[start] === "/") start += 1;
+  while (end > start && value[end - 1] === "/") end -= 1;
+  return value.slice(start, end);
+}
+
 export function repoUrnFromUrl(url: unknown): string | null {
   if (typeof url !== "string") return null;
   // Maven SCM URLs wrap the real one: `scm:git:git@github.com:acme/pay.git`.
@@ -162,7 +170,7 @@ export function repoUrnFromUrl(url: unknown): string | null {
   if (parts === null) return null;
   const provider = ownValue(HOST_PROVIDERS, parts.host.toLowerCase());
   if (provider === undefined) return null;
-  const path = parts.path.replace(/^\/+/, "").replace(/\/+$/, "").toLowerCase();
+  const path = trimSlashes(parts.path).toLowerCase();
   let segments = path.split("/");
   // GitLab allows subgroups and ends the project path at its `/-/` separator; GitHub and Bitbucket are
   // always owner/repo.

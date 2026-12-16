@@ -274,9 +274,50 @@ export type RunSecurityDeps = {
   runTriage?: typeof runSecurityTriageCommand;
 };
 
+const DEFAULT_RUN_SECURITY_DEPS: RunSecurityDeps = { runBrief: runSecurityBrief };
+
+function writeScanOutput(r: SecurityScanResult, json: boolean): void {
+  if (json) {
+    process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
+    return;
+  }
+  const noColor = process.env["NO_COLOR"] !== undefined && process.env["NO_COLOR"] !== "";
+  const tty = process.stdout.isTTY === true;
+  process.stdout.write(`${formatScanPretty(r, { tty, noColor })}\n`);
+}
+
+async function runSecurityScan(parsed: SecurityArgs): Promise<void> {
+  const paths = getCliPlatformPaths();
+  const state = await readGatewayState(paths);
+  if (state === undefined) {
+    process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
+    process.exit(1);
+  }
+  const client = new ProvingIpcClient(state.socketPath);
+  await client.connect();
+  let result: SecurityScanResult | undefined;
+  try {
+    const params: Record<string, unknown> = {};
+    if (parsed.service !== undefined) params["service"] = parsed.service;
+    if (parsed.extended) params["extended"] = true;
+    const r = await streamScan(client, params, parsed.json);
+    result = r;
+    writeScanOutput(r, parsed.json);
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    process.exit(2);
+  } finally {
+    await client.disconnect().catch(() => {});
+  }
+  // Outside the try so the CI exit code is never swallowed by the catch.
+  if (result === undefined) return;
+  const code = decideExitCode(result.findings_count, parsed.failOnFinding);
+  if (code !== 0) process.exit(code);
+}
+
 export async function runSecurity(
   args: string[],
-  deps: RunSecurityDeps = { runBrief: runSecurityBrief },
+  deps: RunSecurityDeps = DEFAULT_RUN_SECURITY_DEPS,
 ): Promise<void> {
   let parsed: SecurityArgs;
   try {
@@ -300,36 +341,5 @@ export async function runSecurity(
     return;
   }
 
-  const paths = getCliPlatformPaths();
-  const state = await readGatewayState(paths);
-  if (state === undefined) {
-    process.stderr.write(`${gatewayNotRunningMessage(paths.demo === true)}\n`);
-    process.exit(1);
-  }
-  const client = new ProvingIpcClient(state.socketPath);
-  await client.connect();
-  let result: SecurityScanResult | undefined;
-  try {
-    const params: Record<string, unknown> = {};
-    if (parsed.service !== undefined) params["service"] = parsed.service;
-    if (parsed.extended) params["extended"] = true;
-    const r = await streamScan(client, params, parsed.json);
-    result = r;
-    if (parsed.json) {
-      process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
-    } else {
-      const noColor = process.env["NO_COLOR"] !== undefined && process.env["NO_COLOR"] !== "";
-      const tty = process.stdout.isTTY === true;
-      process.stdout.write(`${formatScanPretty(r, { tty, noColor })}\n`);
-    }
-  } catch (err) {
-    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
-    process.exit(2);
-  } finally {
-    await client.disconnect().catch(() => {});
-  }
-  // Outside the try so the CI exit code is never swallowed by the catch.
-  if (result === undefined) return;
-  const code = decideExitCode(result.findings_count, parsed.failOnFinding);
-  if (code !== 0) process.exit(code);
+  await runSecurityScan(parsed);
 }

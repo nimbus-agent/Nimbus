@@ -100,16 +100,24 @@ function parseNimbusTomlGithubSection(source: string): NimbusGithubToml {
   const out: NimbusGithubToml = { watchRepos: [] };
   const lines = source.split(/\r?\n/);
   let inSection = false;
-  for (let i = 0; i < lines.length; i++) {
+  let i = 0;
+  while (i < lines.length) {
     const line = lines[i] ?? "";
     const trimmed = stripComment(line).trim();
-    if (trimmed === "" || hasUnterminatedString(line)) continue;
-    if (isTableHeader(trimmed)) {
-      inSection = trimmed === "[github]";
+    if (trimmed === "" || hasUnterminatedString(line)) {
+      i += 1;
       continue;
     }
-    if (!inSection) continue;
-    i = applySectionEntry(lines, i, trimmed, out);
+    if (isTableHeader(trimmed)) {
+      inSection = trimmed === "[github]";
+      i += 1;
+      continue;
+    }
+    if (!inSection) {
+      i += 1;
+      continue;
+    }
+    i = applySectionEntry(lines, i, trimmed, out) + 1;
   }
   return out;
 }

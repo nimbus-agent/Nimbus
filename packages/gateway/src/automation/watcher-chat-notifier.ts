@@ -144,7 +144,7 @@ class WatcherChatNotifierImpl implements WatcherChatNotifier {
   private poster: WatcherNoticePoster | undefined;
   private readonly lastPostedAt = new Map<string, number>();
   private hourly: number[] = [];
-  private failures: number[];
+  private failures: number[] = [];
   private readonly inflight = new Set<string>();
   private readonly suppressed = new Map<string, number>();
   private readonly held = new Map<string, Held>();
@@ -159,7 +159,6 @@ class WatcherChatNotifierImpl implements WatcherChatNotifier {
     this.destination = destination;
     this.clock = deps.now ?? Date.now;
     this.intervalMs = deps.config.minIntervalMinutes * 60_000;
-    this.failures = [];
   }
 
   notify(notice: WatcherNotice): void {

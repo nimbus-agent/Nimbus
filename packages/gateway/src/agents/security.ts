@@ -22,10 +22,7 @@ export type SecurityContext = {
   readonly now?: () => number;
 };
 
-export async function runSecurity(
-  input: SecurityInput,
-  ctx: SecurityContext,
-): Promise<SecurityBrief> {
+export function runSecurity(input: SecurityInput, ctx: SecurityContext): Promise<SecurityBrief> {
   const start = performance.now();
   const now = (ctx.now ?? Date.now)();
   const brief = buildSecurityBrief(ctx.db, input, {
@@ -33,7 +30,7 @@ export async function runSecurity(
     projectRepos: ctx.projectRepos,
     now,
   });
-  return { ...brief, latencyMs: Math.round(performance.now() - start) };
+  return Promise.resolve({ ...brief, latencyMs: Math.round(performance.now() - start) });
 }
 
 export function emitSecurityBrief(

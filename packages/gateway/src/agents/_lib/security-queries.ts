@@ -134,9 +134,11 @@ function plural(n: number, unit: string): string {
 
 /** `high · reported by Snyk + Trivy · open 64 days · known exploit · fix in 4.17.21` (hardened parts). */
 export function reasonLine(r: RankedGroup): string {
-  const parts: string[] = [r.group.severity];
-  parts.push(`reported by ${r.group.sources.map(sourceLabel).join(" + ")}`);
-  parts.push(`open ${plural(r.daysOpen, "day")}`);
+  const parts: string[] = [
+    r.group.severity,
+    `reported by ${r.group.sources.map(sourceLabel).join(" + ")}`,
+    `open ${plural(r.daysOpen, "day")}`,
+  ];
   if (r.exploit) parts.push("known exploit");
   if (r.fixedVersion !== null) parts.push(`fix in ${plain(r.fixedVersion)}`);
   return parts.join(" · ");

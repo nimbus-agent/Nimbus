@@ -179,7 +179,8 @@ function partialOf(actionType: string, result: unknown): string | undefined {
   } catch {
     return undefined;
   }
-  if (note === undefined || !note.startsWith("failed")) return undefined;
+  if (note === undefined) return undefined;
+  if (!note.startsWith("failed")) return undefined;
   // The connector writes `failed: <status>` or `failed: request`; anything else reads as `failed`.
   return /^failed: (\d{3}|request)$/.test(note) ? note : "failed";
 }

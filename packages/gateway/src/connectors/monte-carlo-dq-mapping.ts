@@ -48,7 +48,8 @@ export function checkedMonteCarloAlertUrl(url: string | null, incidentId: string
   if (u.protocol !== "https:" || u.host !== MONTE_CARLO_UI_HOST) return null;
   if (u.username !== "" || u.password !== "") return null;
   const id = ALERT_PATH.exec(u.pathname)?.[1];
-  if (id === undefined || id.toLowerCase() !== incidentId.toLowerCase()) return null;
+  if (id === undefined) return null;
+  if (id.toLowerCase() !== incidentId.toLowerCase()) return null;
   return monteCarloIncidentPageUrl(id);
 }
 

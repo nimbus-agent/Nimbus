@@ -18,7 +18,7 @@ describe("preferAsOomVictim", () => {
   test("with no platform given it asks this process's own", () => {
     const seen: string[] = [];
     preferAsOomVictim(undefined, (p) => seen.push(p));
-    expect(seen.length).toBe(process.platform === "linux" ? 1 : 0);
+    expect(seen).toHaveLength(process.platform === "linux" ? 1 : 0);
   });
 
   test("with no writer given a non-linux platform still writes nothing", () => {
