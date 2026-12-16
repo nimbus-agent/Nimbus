@@ -32,6 +32,7 @@ export const LOCAL_ONLY_SYNC_SERVICES: ReadonlySet<string> = new Set([
   "blame", // connectors/blame-index-sync.ts (git blame)
   "openapi", // connectors/openapi-indexer-sync.ts (a local API-spec FILE, not an HTTP call)
   "obsidian", // connectors/obsidian-sync.ts (a local vault)
+  "trivy", // connectors/trivy/trivy-syncable.ts (an offline scan; a DB download is its own `trivy.db.download` row)
 ]);
 
 /**

@@ -6,6 +6,7 @@ import { serviceOf } from "../../engine/service-of.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import { mcpClientToolKey } from "../lazy-mesh/tool-map.ts";
 import {
+  AGENT_DOOR_NEVER_OFFERED_REASONS,
   AGENT_DOOR_TYPE_TIEBREAK,
   type AgentApprovableContext,
   agentApprovableRows,
@@ -101,7 +102,7 @@ describe("agentDoorRow", () => {
 });
 
 describe("agentApprovableRows", () => {
-  test("for every service and wave the approvable set is the offerable set minus the unroutable rows", () => {
+  test("for every service and wave the approvable set is the offerable set minus the unroutable rows and the agent-never rows", () => {
     for (const service of modelWriteServices()) {
       for (const wave of WAVES) {
         const got = agentApprovableRows(service, wave, fullCtx(service))
@@ -110,6 +111,7 @@ describe("agentApprovableRows", () => {
           .sort();
         const want = offerableWritesEnabledBy(service, wave)
           .filter((r) => agentDoorRow(r.actionType) === r)
+          .filter((r) => !AGENT_DOOR_NEVER_OFFERED_REASONS.has(r.toolId))
           .map((r) => r.toolId)
           .sort();
         expect(got, `${service}@${String(wave)}`).toEqual(want);

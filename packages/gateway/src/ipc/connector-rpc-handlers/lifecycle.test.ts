@@ -117,7 +117,7 @@ describe("handleConnectorSync — gateway-side syncables", () => {
   // command `nimbus init` and the README both hand a first-time user — and left
   // `init` unable to print a real file:line. Caught only by running the funnel
   // against a real gateway; the unit tests injected a fake sync.
-  for (const id of ["filesystem", "blame", "openapi", "obsidian"]) {
+  for (const id of ["filesystem", "blame", "openapi", "obsidian", "trivy"]) {
     test(`${id} is accepted once registered, and reaches forceSync`, async () => {
       fixture.localIndex.ensureConnectorSchedulerRegistration(id, 600_000, 1_700_000_000_000);
       const { stub: scheduler, calls } = makeStubScheduler();

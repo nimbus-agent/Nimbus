@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { API_SCOPES, isApiScope, LEGACY_SCOPES } from "./api-scopes.ts";
 
 describe("api-scopes", () => {
-  test("the vocabulary is exactly the eight scopes, in declaration order", () => {
+  test("the vocabulary is exactly the ten scopes, in declaration order", () => {
     expect([...API_SCOPES]).toEqual([
       "clip",
       "briefs",
@@ -12,6 +12,8 @@ describe("api-scopes", () => {
       "egress",
       "data",
       "prereview",
+      "incidents",
+      "pdf",
     ]);
   });
 
@@ -28,10 +30,16 @@ describe("api-scopes", () => {
     // `data` reads the index's raw rows (items, people, audit), public until 2026-10-19: scoping
     // them would mean nothing if a token in the wild silently gained them.
     expect(LEGACY_SCOPES).not.toContain("data");
+    // `incidents` reads the incident record behind an alert page; same reasoning.
+    expect(LEGACY_SCOPES).not.toContain("incidents");
+    // `pdf` makes the gateway download from the internet; a token in the wild must not gain it.
+    expect(LEGACY_SCOPES).not.toContain("pdf");
   });
 
   test("isApiScope accepts known scopes and rejects everything else", () => {
     expect(isApiScope("agents")).toBe(true);
+    expect(isApiScope("incidents")).toBe(true);
+    expect(isApiScope("pdf")).toBe(true);
     expect(isApiScope("admin")).toBe(false);
     expect(isApiScope("")).toBe(false);
     expect(isApiScope(null)).toBe(false);

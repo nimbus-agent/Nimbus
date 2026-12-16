@@ -28,10 +28,10 @@ function meta(values: { dismissed?: string | null; completed?: string | null; it
   callMock.mockImplementation(async (m: string, p?: unknown) => {
     if (m === "db.getMeta") {
       const key = (p as { key: string }).key;
-      if (key === "role_pack_card_dismissed") return values.dismissed ?? null;
-      if (key === "onboarding_completed") return values.completed ?? null;
+      if (key === "role_pack_card_dismissed") return { value: values.dismissed ?? null };
+      if (key === "onboarding_completed") return { value: values.completed ?? null };
     }
-    if (m === "diag.snapshot") return { indexTotalItems: values.items ?? 0 };
+    if (m === "diag.snapshot") return { index: { totalItems: values.items ?? 0 } };
     if (m === "db.setMeta") return null;
     throw new Error(`unexpected ${m}`);
   });

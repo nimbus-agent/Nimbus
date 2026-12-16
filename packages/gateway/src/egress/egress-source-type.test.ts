@@ -44,7 +44,9 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
   //
   // `iac_cost` is the SIXTEENTH, an EGRESS class: the sandboxed Infracost child's price lookups for
   // a scrubbed Terraform plan (Phase 8 S5c), one row before each spawn.
-  test("is exactly these sixteen members, in this order", () => {
+  //
+  // `clip_fetch` is the SEVENTEENTH, an EGRESS class: a gateway-side PDF download for a web clip.
+  test("is exactly these seventeen members, in this order", () => {
     expect(EGRESS_SOURCE_TYPES).toEqual([
       "task",
       "prune",
@@ -62,6 +64,7 @@ describe("EGRESS_SOURCE_TYPES — frozen union", () => {
       "tool",
       "registry",
       "iac_cost",
+      "clip_fetch",
     ]);
   });
 
@@ -111,5 +114,12 @@ describe("iac_cost source type", () => {
   test("iac_cost is a source type and is NOT a marker", () => {
     expect(EGRESS_SOURCE_TYPES).toContain("iac_cost");
     expect(isMarkerSourceType("iac_cost")).toBe(false);
+  });
+});
+
+describe("clip_fetch source type", () => {
+  test("clip_fetch is a source type and is NOT a marker", () => {
+    expect(EGRESS_SOURCE_TYPES).toContain("clip_fetch");
+    expect(isMarkerSourceType("clip_fetch")).toBe(false);
   });
 });

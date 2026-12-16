@@ -131,6 +131,18 @@
  * Reusing an existing member was rejected for the EIGHTH time: `sync` is a connector sync run and
  * `task` implies the executor dispatched it, neither true of a one-shot child the approval path
  * starts; `session` must keep claiming `none` until its own appenders land.
+ *
+ * `clip_fetch` is the SEVENTEENTH member and an EGRESS class rather than a marker. It records one
+ * hop of a gateway-side PDF download made for a web clip ("clip a PDF by URL"): the gateway fetches
+ * a URL the CALLER chose, from a public host or an owner-listed one. The sole appender is
+ * `egress/clip-fetch-egress.ts`'s `recordClipFetchEgress`, called by `clips/pdf/pdf-fetch.ts`
+ * BEFORE each hop, including one it is about to refuse (a `blocked` row).
+ * Reusing an existing member was rejected for the NINTH time: `sync` is a connector sync run, and
+ * `/v1/items/fetch` is `sync` precisely because it reaches only configured connector hosts, whereas
+ * this reaches an arbitrary public host the caller chose; `task` implies the executor gated it;
+ * `session` must keep claiming `none` until its own appenders land. Not a marker: each row is a
+ * real outbound request. Its `COVERAGE_CLASSES` entry lands at `"none"` and is raised only in the
+ * commit that gives the appender its production caller.
  */
 export const EGRESS_SOURCE_TYPES = [
   "task", // gated connector action
@@ -149,6 +161,7 @@ export const EGRESS_SOURCE_TYPES = [
   "tool", // an outbound request a runtime-generated tool made through the broker
   "registry", // an outbound fetch of an extension registry index, manifest or package
   "iac_cost", // a sandboxed Infracost run pricing a scrubbed Terraform plan
+  "clip_fetch", // a gateway-side PDF download for a web clip, to a public or owner-listed host
 ] as const;
 
 export type EgressSourceType = (typeof EGRESS_SOURCE_TYPES)[number];

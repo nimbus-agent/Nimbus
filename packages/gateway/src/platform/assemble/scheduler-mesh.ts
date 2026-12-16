@@ -63,6 +63,7 @@ import { iacCostMeshOptions, userMcpCanConfineFrom } from "./iac-cost-boot.ts";
 import { registerFilesystemRootSyncables } from "./index-boot.ts";
 import { createSchedulerOwnershipRefresher } from "./ownership-boot.ts";
 import type { SchedulerWithMesh, SchedulerWithMeshOpts } from "./scheduler-mesh-opts.ts";
+import { registerTrivySyncable, trivyShutdownOf } from "./trivy-boot.ts";
 
 /**
  * Decisions (S1 Local Brain). Construction itself is gated on `[decisions].enabled` — unlike
@@ -403,7 +404,8 @@ export async function createSchedulerWithMesh(
   // Policy connector-allowlist (I22): a blocked connector must never SYNC, not just be hidden from
   // tool exposure. Filter at the single mesh/user-MCP registration seam so blocked syncables are
   // never registered with the scheduler. fs/openapi/obsidian syncables are not policy connectors and
-  // are registered directly on the real scheduler above.
+  // are registered directly on the real scheduler above. Trivy egresses to its registries, so it is
+  // one (registered below through this filter).
   const policyFilteredRegistrar: Pick<SyncScheduler, "register"> = {
     register: (connector, intervalOverrideMs) => {
       if (!isConnectorAllowed(connector.serviceId)) {
@@ -412,6 +414,17 @@ export async function createSchedulerWithMesh(
       syncScheduler.register(connector, intervalOverrideMs);
     },
   };
+  // Phase 12 slice 3: opt-in (`[trivy] enabled`), never in a demo root, and through the filter above.
+  const trivyRunner = syncEnabled
+    ? registerTrivySyncable({
+        syncScheduler: policyFilteredRegistrar,
+        localIndex,
+        paths,
+        sandboxRunner: opts.sandboxRunner,
+        db,
+        isConnectorAllowed,
+      })
+    : undefined;
   // Read per sync. Bound here, outside the `if` below, because i41-demo-root.test.ts pins how
   // far `syncScheduler.start()` may sit from the guard that wraps it.
   const briefingSnapshotIntervalMinutes = (): number =>
@@ -450,5 +463,6 @@ export async function createSchedulerWithMesh(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
+    trivyShutdown: trivyShutdownOf(trivyRunner),
   };
 }

@@ -207,6 +207,9 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/agents/glossary.ts` | `nimbus glossary [<term>]` — implicit-knowledge glossary; `glossary_term` + `glossary_pass_state` (V45/V46) |
 | `packages/gateway/src/agents/decisions.ts` | `nimbus decisions` — implicit ADR extractor; `decision_record`/`_evidence`/`_pass_state` (V47) |
 | `packages/gateway/src/agents/ownership.ts` | `nimbus owners [<path>]` — git-blame-derived ownership read surface; `person --owns--> file\|directory\|service` graph edges + `ownership_pass_state` (V51) |
+| `packages/gateway/src/agents/security.ts`, `agents/_lib/security-{types,queries,disclosures}.ts`, `agents/_lib/render/security.ts`, `ipc/agents-rpc/{handlers,params}-security.ts`, `packages/cli/src/commands/security-brief.ts` | `nimbus security <target>` (Phase 12 slice 2): scope resolution in the handler, ranked finding groups over `security/findings/`; local socket only (`EXTERNAL_EXCLUDED_AGENT_METHODS`, `FORBIDDEN_OVER_LAN`) |
+| `packages/gateway/src/connectors/connector-writes/security{,-reversibility}.ts`, `security/triage/{resolve-finding,triage-verbs}.ts`, `ipc/security-triage-rpc.ts` (routed in `ipc/server/dispatchers/core-rpcs.ts` `tryDispatchSecurityTriageRpc`), `platform/security-triage-executor-slot.ts`, `engine/run-ask.ts` `buildSecurityTriageExecutor`, `connectors/sonarqube-hotspot-{mapping,sync}.ts`, `packages/cli/src/commands/security-triage.ts` | Security triage (Phase 12 slice 5): four Wave 3 write rows, the finding resolver and verb table, the owner-only IPC door `security.triage` (cli/ui; off LAN, demo, Tauri, HTTP, MCP), the late-bound human-only executor, SonarQube hotspots indexed as `security_hotspot`, and `nimbus security triage`; AC4 in `security-invariants/x-security-triage-ac4.test.ts` |
+| `packages/gateway/src/connectors/gitguardian-incident-mapping.ts` (`mapGitguardianIncidentToItem`, `shapeOccurrence`), `connectors/gitguardian-{api,sync}.ts` (`createGitguardianSyncable`; registered in `platform/assemble-sync-registrations-security.ts`), `security/findings/projections.ts` (`gitguardian:secret_incident`), `connectors/lazy-mesh/{phase3-security-quality,security-manifests}.ts` | GitGuardian secret incidents (Phase 12 slice 4): the index guard, built field by field so no secret hash, match or share link is stored; the projector to a `secret` finding; the MCP spawn (fails closed on an unsafe `gitguardian.api_url`) and its manifest; acceptance criterion 3 end to end in `packages/gateway/test/integration/security/gitguardian-secret-drop.test.ts` |
 | `packages/gateway/src/agents/excellence.ts`, `agents/_lib/excellence-{types,queries,disclosures}.ts`, `agents/_lib/render/excellence.ts`, `ipc/agents-rpc/handlers-excellence.ts`, `packages/cli/src/commands/excellence.ts` | `nimbus excellence` (Phase 8 S6): the scope, the change / flags / incidents lanes in parallel, then DORA for the top 3; `requireExcellenceParams` in `ipc/agents-rpc/params-people.ts`; MCP `getServiceExcellence` in `packages/cli/src/mcp/agent-tools.ts` |
 | `packages/gateway/src/connectors/split-env-state.ts` | Phase 8 S2d: one Split environment definition reduced to `{ killed, single }`; `envKey`. The sync (`split-sync.ts` `readChanges`) builds `metadata.env_rollout` / `env_rollout_complete`, and `flags/stale-flags.ts` `judgeSplit` reads them |
 | `packages/gateway/src/flags/` | Phase 8 S2a: `stale-flags.ts` (the P8-6 stale rule, `selectFlagRows`), `flag-bindings.ts` (the `feature_flags` binding SQL shared with `nimbus cost why`); IPC in `ipc/flags-rpc.ts`, briefing section in `agents/_lib/briefing-flags-section.ts` |
@@ -215,6 +218,8 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/connectors/backstage-sync.ts`, `packages/gateway/src/ipc/connector-rpc-handlers/auth-backstage.ts`, `packages/gateway/src/servicecatalog/catalog-ref.ts`, `packages/gateway/src/connectors/safe-base-url.ts` | The read-only Backstage connector (Phase 8 S1c, gateway-only), its auth handler, `catalog_ref` parsing, the shared https-or-loopback base check |
 | `packages/gateway/src/servicecatalog/file-owner-lookup.ts`, `packages/gateway/src/engine/who-owns-tool.ts`, `packages/gateway/src/engine/agent-tool-guidance.ts` | "Who owns this file?" (Phase 8 S1d-2): CODEOWNERS answer + the service's owners, read by `nimbus owners` lane 3 and the `who_owns` ask tool; the ask agents' constant instruction text |
 | `packages/gateway/src/servicecatalog/{repo-file-store,repo-file-fetch,codeowners,catalog-info}.ts`, `connectors/{repo-file-fetchers,github-side-passes,github-rest-support}.ts`, `sync/repo-file-capabilities.ts` | Phase 8 S1b: CODEOWNERS / catalog-info.yaml fetched for bound repos (V111 `repo_file`, rule `repo-file-confined`) and their parsers |
+| `packages/gateway/src/connectors/{github-bot-prs,github-sync-cursor,github-bot-pr-parse,github-bot-pr-renovate,github-bot-pr-shared}.ts`, `packages/gateway/src/config/nimbus-toml/github.ts`, `packages/gateway/src/connectors/testing/github-bot-prs-harness.ts` | Phase 12 slice 6: the hourly Dependabot/Renovate PR pass over watched repos (`githubWatchedRepos()` in `sync/repo-file-capabilities.ts`: declared services + Backstage + `[github] watch_repos`, cap 50), its per-repo cursor state, the bot-PR parser, and the `[github]` loader |
+| `packages/gateway/src/connectors/{filesystem-v2-imports,filesystem-v2-code-files}.ts` | Phase 12 slice 6: `code_import` items (modules a JS/TS or Python file imports, pruned per completed root); the code-file walk and symbol extraction moved to `filesystem-v2-code-files.ts` |
 | `packages/gateway/src/servicecatalog/` | Phase 8 S1a: `declared-projection.ts` projects `nimbus.toml` services into `service` items + the `catalog` namespace on `service:<id>`; `catalog-refresh.ts` runs it at boot and after each sync |
 | `packages/gateway/src/agents/{premortem,negotiate,changelog,standup,oncall}.ts` | The five agents added after `ownership` — `nimbus pre-mortem`, `negotiate`, `changelog`, `standup`, `oncall`. `changelog` and `standup` keep a sibling `*-queries.ts`; `oncall`'s query module is `agents/_lib/oncall-queries.ts` (moved 2026-10-02 so `oncall-push/` can import it under D22(d)) |
 | `packages/gateway/src/index/oncall-now-query.ts`, `index/oncall-shift-types.ts`, `connectors/{oncall-shift-items,pagerduty-oncall,jsm-oncall}.ts`, `ipc/oncall-now-rpc.ts`, `engine/oncall-now-tool.ts`, `packages/cli/src/commands/oncall-now.ts` | On-call handoff brief (Phase 17, 2026-11-16): `index/oncall-handoff-query.ts`, `ipc/oncall-handoff-rpc.ts`, `packages/cli/src/commands/oncall-handoff.ts` (read-only, no agent emitter). On-call shifts (Phase 10 MB3, 2026-11-11): the `oncall_shift` item model, the two refresh steps inside the pagerduty and jira syncs, the read-time reader `queryOncallNow`, `oncall.now`, `nimbus oncall now` and the `oncall_now` agent tool. Architecture: `docs/architecture.md` § On-call shifts |
@@ -250,7 +255,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/gateway/src/ipc/agents-rpc.ts` | `dispatchAgentsRpc`, the handler map and the fleet/external tables; the validators and handlers are in `ipc/agents-rpc/` (`file-param.ts` holds I36's `requireFileParam`) |
 | `packages/gateway/src/ipc/llm-rpc.ts` | `dispatchLlmRpc` — `llm.listModels` / `llm.getStatus` |
 | `packages/gateway/src/ipc/voice-rpc.ts` | `dispatchVoiceRpc` — `voice.*` |
-| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate/rollback` |
+| `packages/gateway/src/ipc/updater-rpc.ts` | `dispatchUpdaterRpc` — `updater.getStatus/checkNow/applyUpdate/requestDesktopCheck` (the `updater.rollback` stub was removed in Phase 9 slice 4c-2a; the desktop app rolls back itself) |
 | `packages/gateway/src/ipc/http-server.ts` | Read-only local HTTP API (`localhost`, `SQLITE_OPEN_READONLY`): the ordered request pipeline |
 | `packages/gateway/src/ipc/http-server/` | The HTTP API's route families: `_shared.ts` (scoped-read gate, params), `metrics-reads`, `admin-reads`, `data-reads`, `resolve-reads`, `egress-reads`, `run-reads`, `clip-related`, `write-seams`, `options` |
 | `packages/gateway/src/ipc/http-routes.ts` | `HTTP_ROUTES` — source of truth for OpenAPI drift gate |
@@ -314,6 +319,12 @@ Everything else follows the standard triple. These break from it in a way worth 
 | File | Purpose |
 |---|---|
 | `packages/gateway/src/clips/*` | Gateway web-clip surface — `PairingWindowController` (I30) + `clip-token-store.ts`; ingest via `POST /v1/clips` (the browser extension itself is the standalone repo below) |
+| `packages/gateway/src/clips/pdf/` | Clip a PDF by URL (`POST /v1/clips/pdf`, I65): `pdf-fetch.ts` (the guarded download, the I65 site; one `clip_fetch` row per hop) with `pdf-hop.ts` (pure per-hop URL and address checks) and `pdf-body.ts` (content-type, 10 MiB and `%PDF-` gates); `clip-pdf-service.ts` (busy slot, proxy and confine refusals, fetch, extract, clip payload); `pdf-extract-runner.ts` (the sandboxed one-shot child) with `pdf-extract-role.ts` (the `__nimbus-pdf-extract` role, the only `unpdf` importer) and `pdf-extract-reply.ts` (the parent's guard over the child's stdout); `pdf-title.ts` (Info.Title vs file name); `__fixtures__/pdf-fixtures.ts` + `pdf-fetch.test-helpers.ts` (test PDFs and a fake fetcher) |
+| `packages/gateway/src/config/clips-toml.ts` | `[clips] pdf_hosts`: the owner's list of private hosts a PDF clip may reach; normalised per entry, bad entries dropped with a reason, read per request |
+| `packages/gateway/src/util/ip-address.ts` | The one address parser and classifier (`classifyAddress`: public / private / local; unparseable fails closed), shared by `safe-fetch.ts`'s `isPrivateAddress`, `toolgen-address-guard.ts` and the PDF fetcher |
+| `packages/gateway/src/platform/sandbox/bounded-collect.ts` | Drains a one-shot child under a wall clock and an output cap; shared by `iac-cost-runner.ts` and `clips/pdf/pdf-extract-runner.ts` |
+| `packages/gateway/src/platform/assemble/clip-pdf-boot.ts` | Builds the gateway's one PDF clip service and its extractor at boot (skipped in a demo root) |
+| `packages/gateway/src/egress/clip-fetch-egress.ts`, `scripts/structure-audit/invariants/{clip-fetch-egress,pdf-extract-role}.ts` | The `clip_fetch` class's sole appender; static D22 (clip-fetch) and D33(e) (`__nimbus-pdf-extract` confinement) |
 | _(standalone repo)_ | `@nimbus-dev/sdk` — [nimbus-agent/nimbus-sdk](https://github.com/nimbus-agent/nimbus-sdk) (npm, MIT) — extension-authoring contract; the connectors consume the published package |
 | _(standalone repo)_ | `@nimbus-dev/connectors` — [nimbus-agent/nimbus-mcp-servers](https://github.com/nimbus-agent/nimbus-mcp-servers) (npm, AGPL-3.0-only) — 100 first-party MCP connectors as ONE package; the gateway bundles 99 of them into its binary via `BUNDLED_CONNECTORS` (Readwise ships as a signed extension). Per-connector SYNC handlers stay here in `gateway/src/connectors/` |
 | _(standalone repo)_ | `@nimbus-dev/client` — [nimbus-agent/nimbus-client](https://github.com/nimbus-agent/nimbus-client) (npm, MIT) — `NimbusClient`, `MockClient`; `packages/cli` and the VS Code extension consume the published package |
@@ -344,6 +355,41 @@ Everything else follows the standard triple. These break from it in a way worth 
 | `packages/ui/src/hooks/useIpcSubscription.ts` | Typed Tauri event listener hook |
 | `packages/ui/src/hooks/useConfirm.tsx` | Inline confirm dialog hook with typed-name confirmation |
 | `packages/ui/src/store/slices/` | Per-domain Zustand slices (dashboard / hitl / settings / profile / telemetry / connectors / model / data) |
+| `packages/ui/src/ipc/connection-state.ts` | `onConnectionState` — listens for `gateway://connection-state`, then asks `gateway_connection_state` once for a late window |
+
+## Desktop shell and distribution (Phase 9)
+
+Design: `docs/architecture.md` § Desktop bundle and § Desktop supervisor and lifecycle. Rust files are under `packages/ui/src-tauri/src/`; each has `*_tests.rs` siblings.
+
+| File | Purpose |
+|---|---|
+| `supervisor.rs`, `supervisor_run.rs`, `supervisor_cli.rs`, `supervisor_helpers.rs` | The gateway supervisor (slice 2): start/stop through the bundled CLI by absolute path, restart backoff, failed state, `diag.getVersion` check |
+| `supervisor_update.rs` | `Event::UpdateStop` for self-update; `GatewayHealth::of` (`Own` / `Failing` / `Other`) for the rollback offer |
+| `window_life.rs`, `autostart.rs`, `tray.rs` | Hide-on-close, `stop_on_exit`, start-at-login (`--hidden`), tray status line and Quit |
+| `bridge_proof.rs`, `bridge_notifications.rs`, `ipc_proof.rs` | Bridge connect loop and the I62 key-file proof; `announce` + `gateway_connection_state`; `classify_notification`, `broadcast_global` |
+| `first_launch.rs`, `cli_link*.rs` | macOS first launch (slice 3d): place the bundle, classify and relink `~/.local/bin/nimbus{,-gateway}`, take over a headless install |
+| `first_launch_linux.rs`, `appimage_cli*.rs`, `appimage_link*.rs` | Linux AppImage (slice 3e): `--cli` runs the bundled CLI from a cache copy; `~/.local/bin` wrapper |
+| `desktop_update.rs`, `desktop_update_run.rs` | Self-update (slice 4a): `tauri-plugin-updater`, channel guard, `update-state.json` rollback record |
+| `desktop_rollback*.rs` | Rollback (slices 4c-2b, 4c-3): decide, move the index aside, restore the pre-migration backup, install N; `desktop_rollback_suggest.rs` offers it after two failures |
+| `profile_switch.rs` | Profile switch applied by the shell (slice 5b, B1 S4-F8) |
+| `data_import.rs` | `data_import_pick` / `data_import_run` — native-picker backup import (slice 5a, B1 S4-F6) |
+| `bench_marks.rs` | `bench_paint` — `[desktop] first-paint` / `hitl-popup-paint` markers under `NIMBUS_BENCH=1` (slice 5c-2) |
+| `sidecar.rs`, `gateway_endpoint.rs` | Bundled sidecar paths; the gateway's socket / pipe endpoint |
+| `packages/ui/src-tauri/nsis/` | `installer-hooks.nsh`, `nimbus-install-helper.ps1` (+ `-lib.ps1`) — Windows install over headless (slice 3b) |
+| `packages/ui/src-tauri/tauri.{windows,macos,linux}.conf.json` | Per-OS bundle configs (sidecars, resources, updater artifacts) |
+| `scripts/desktop/stage-desktop-sidecars.ts` | `bun run desktop:stage` (`--dev`, `--verify`) — stage gateway/CLI/sidecars into `src-tauri/binaries/` |
+| `scripts/desktop/linux-packaging.ts` | `/usr/local/bin` wrappers, channel markers, deb maintainer scripts / rpm scriptlets (slice 3c) |
+| `scripts/desktop/repack-appimage.sh` | Restore the Bun binaries linuxdeploy's `patchelf` broke, repack the AppImage |
+| `scripts/desktop/desktop-release-assets.ts`, `verify-updater-signature.ts`, `desktop-release-notes*.md` | Publish staging (`nimbus-desktop-*` names), updater `.sig` checks, release-note text |
+| `scripts/desktop/{windows,macos,linux}-upgrade-smoke.*` | Upgrade-over-headless smokes run by the `desktop-*-upgrade-smoke.yml` workflows |
+| `scripts/release/carry-desktop-manifest.ts`, `linux-repo-desktop.ts`, `desktop-channel-manifests.ts` | Carry `desktop-latest.json` forward; desktop deb/rpm into apt/dnf; Homebrew cask + winget manifests |
+| `scripts/sign/sign-macos-bun.sh`, `sign-macos-app.sh`, `sign-macos-desktop.sh`, `macos-bun.entitlements` | macOS Developer ID signing + notarization (slice 7a; inert without the `APPLE_*` secrets) |
+| `.github/workflows/release-desktop.yml` | Build the four desktop targets after each Release; `publish-desktop` attaches files + `desktop-latest.json` |
+| `.github/workflows/publish-desktop-channels.yml`, `desktop-macos-signing-check.yml` | Cask + winget publish (slice 7c-1); dispatch-only Apple-secrets check |
+| `packages/gateway/src/updater/desktop-migration-record.ts` | Writes `migration: { forVersion, fromSchema, backup, at }` into `update-state.json` for the rollback (slice 4c-2a) |
+| `packages/gateway/src/index/migrations/schema-refusal.ts` | `ERR_INDEX_SCHEMA_NEWER` — an older gateway refuses a newer index (slice 3a) |
+| `packages/cli/src/commands/desktop.ts` | `nimbus desktop` — find and start the installed app (slice 5c-1) |
+| `docs/release/manual-smoke-desktop.md` | The owner's desktop smoke checklist (slice 6) |
 
 ## Audit + Structure Audit
 
@@ -429,7 +475,7 @@ Everything else follows the standard triple. These break from it in a way worth 
 |---|---|
 | `docs/architecture.md` | Full subsystem design — read before modifying any subsystem |
 | `docs/roadmap.md` | Phases, acceptance criteria, delivered summary |
-| `docs/SECURITY-INVARIANTS.md` | I1–I64 rationale + anti-patterns + audit cross-references |
+| `docs/SECURITY-INVARIANTS.md` | I1–I65 rationale + anti-patterns + audit cross-references |
 | `docs/release/manual-smoke-headless.md` | Reusable manual smoke checklist; per-platform results matrix |
 | `docs/cli/use-in-ci.md` | CI integration examples (GitHub Actions, GitLab, Jenkins) using `nimbus query --json` |
 | `docs/templates/nimbus-pre-commit.sh` | Bash pre-commit template — `nimbus diag` reachability + incident/CI gates |

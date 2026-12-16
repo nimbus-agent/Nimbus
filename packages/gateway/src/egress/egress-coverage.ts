@@ -29,6 +29,7 @@ export type Granularity = (typeof GRANULARITIES)[number];
 export const COVERAGE_CLASSES = [
   "browser",
   "chatops",
+  "clip_fetch",
   "http",
   "iac_cost",
   "mcp",
@@ -45,7 +46,7 @@ export type CoverageClass = (typeof COVERAGE_CLASSES)[number];
 export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
 
 /**
- * What THIS binary is built to observe. SEVEN classes are non-`none`: `task` (the executor's
+ * What THIS binary is built to observe. ELEVEN classes are non-`none`: `task` (the executor's
  * gated-action append, `engine/executor.ts`); `mcp` and `http` — the two external transports an
  * agent brief can be served over, sharing ONE appender (`egress/agent-brief-egress.ts`, selected
  * per transport by the total `EGRESS_BEARING_CLIENT_KINDS` map); `sync` (a connector sync run, a
@@ -56,11 +57,17 @@ export type CoverageVector = Readonly<Record<CoverageClass, Granularity>>;
  * by four cooperating wrappers — `egress/model-egress.ts`'s `wrapLedgeredProvider`,
  * `egress/mastra-model-egress.ts`'s `wrapLedgeredMastraModel`, `egress/embedding-egress.ts`'s
  * `wrapLedgeredEmbedder`, and `egress/vlm-egress.ts`'s `wrapLedgeredVlm` — see the `model`
- * paragraph below for exactly what each covers); and
+ * paragraph below for exactly what each covers);
  * `chatops` (every outbound Slack/Teams post, appended by ONE decorator over the shared `post`
- * closure — see the `chatops` paragraph below); and `browser` (every request a computer-use browser
+ * closure — see the `chatops` paragraph below); `browser` (every request a computer-use browser
  * lane makes, appended by a decorator over the CDP-backed context — see the `browser` paragraph
- * below). `peer` and `session` stay `none`: neither has an appender at all. Raising either from
+ * below); `registry` (every remote extension-registry fetch — see its paragraph below); `tool` (a
+ * generated tool's brokered request, `toolgen/toolgen-client.ts`); `iac_cost` (one row per
+ * `infracost breakdown` run, `connectors/lazy-mesh/iac-cost-runner.ts`); and `clip_fetch` (one row
+ * per hop of a PDF web-clip download, appended by `egress/clip-fetch-egress.ts`'s
+ * `recordClipFetchEgress` from its one caller, `clips/pdf/pdf-fetch.ts`, BEFORE that hop's request,
+ * including a hop it refuses; D22 (clip-fetch) confines the appender to those two files). `peer`
+ * and `session` stay `none`: neither has an appender at all. Raising either from
  * `none` happens in the SAME commit as its production caller — which is exactly how `browser` was
  * raised, alongside `computer-use/cu-lanes/browser.ts`'s `openBrowserLane`.
  *
@@ -242,6 +249,10 @@ export const THIS_BINARY_COVERAGE: CoverageVector = {
   // `connectors/lazy-mesh/iac-cost-runner.ts`, into the Terraform approval. `per-run`: one row stands
   // for every pricing request (and the one run event) a single `infracost breakdown` makes.
   iac_cost: "per-run",
+  // RAISED from "none" in the same commit that gave `recordClipFetchEgress` its one caller,
+  // `clips/pdf/pdf-fetch.ts`, which appends a row before every hop of a PDF clip download.
+  // Per this file's own rule, never ahead of that landing.
+  clip_fetch: "per-call",
 };
 
 /**
@@ -262,6 +273,7 @@ export const ALL_NONE_COVERAGE: CoverageVector = {
   registry: "none",
   tool: "none",
   iac_cost: "none",
+  clip_fetch: "none",
 };
 
 /** Stable, key-sorted serialization. Stored in the HASHED `source_id`, so it must be canonical. */

@@ -10,6 +10,19 @@ import type { MediaModality } from "../multimodal/media-types.ts";
 import { type BlameRow, parseBlamePorcelain } from "../security/blame-store.ts";
 import { syncPassCursorSuccess } from "../sync/pass-cursor-sync-result.ts";
 import { type Syncable, type SyncContext, type SyncResult, syncNoopResult } from "../sync/types.ts";
+import {
+  extractExportedSymbols,
+  isExcluded,
+  listCodeFiles,
+  readDirectoryDirentsOrUndefined,
+} from "./filesystem-v2-code-files.ts";
+import {
+  createImportRun,
+  finishImportRun,
+  type ImportFsReaders,
+  type ImportRun,
+  syncFilesystemImportsForRoot,
+} from "./filesystem-v2-imports.ts";
 import { buildGitCommitMetadata } from "./git-commit-meta.ts";
 import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
 
@@ -27,6 +40,8 @@ type FsCursorV1 = {
    * re-indexes once and is then quiet.
    */
   codeMtimes: Record<string, CodeMtimeMap>;
+  /** The same shape for the `code_import` pass (slice 6, U10); absent in an older cursor. */
+  importMtimes: Record<string, CodeMtimeMap>;
 };
 
 function encodeCursor(c: FsCursorV1): string {
@@ -34,7 +49,7 @@ function encodeCursor(c: FsCursorV1): string {
 }
 
 function emptyCursor(): FsCursorV1 {
-  return { tips: {}, codeMtimes: {} };
+  return { tips: {}, codeMtimes: {}, importMtimes: {} };
 }
 
 /** Numbers only, and finite: a corrupt entry must re-index rather than skip. */
@@ -66,18 +81,11 @@ function decodeCursor(raw: string | null): FsCursorV1 {
       }
     }
   }
-  return { tips, codeMtimes: decodeCodeMtimes(rec["codeMtimes"]) };
-}
-
-function isExcluded(relPath: string, exclude: readonly string[]): boolean {
-  const norm = relPath.replaceAll("\\", "/");
-  const parts = norm.split("/");
-  for (const p of parts) {
-    if (exclude.includes(p)) {
-      return true;
-    }
-  }
-  return false;
+  return {
+    tips,
+    codeMtimes: decodeCodeMtimes(rec["codeMtimes"]),
+    importMtimes: decodeCodeMtimes(rec["importMtimes"]),
+  };
 }
 
 function isGitRepo(root: string): boolean {
@@ -488,67 +496,6 @@ async function syncFilesystemCodeSymbolsForRoot(
   return { upserted, bytes, mtimes };
 }
 
-const CODE_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"]);
-
-function readDirectoryDirentsOrUndefined(dir: string): Dirent[] | undefined {
-  try {
-    return readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return undefined;
-  }
-}
-
-function pushIfCodeExtensionFile(name: string, full: string, found: string[]): void {
-  const lower = name.toLowerCase();
-  const dot = lower.lastIndexOf(".");
-  const ext = dot >= 0 ? lower.slice(dot) : "";
-  if (CODE_EXT.has(ext)) {
-    found.push(full);
-  }
-}
-
-function walkCodeFilesRecursive(
-  root: string,
-  exclude: readonly string[],
-  maxFiles: number,
-  found: string[],
-  dir: string,
-  depth: number,
-): void {
-  if (found.length >= maxFiles || depth > 10) {
-    return;
-  }
-  const entries = readDirectoryDirentsOrUndefined(dir);
-  if (entries === undefined) {
-    return;
-  }
-  for (const ent of entries) {
-    if (found.length >= maxFiles) {
-      return;
-    }
-    const name = String(ent.name);
-    if (exclude.includes(name)) {
-      continue;
-    }
-    const full = join(dir, name);
-    const rel = relative(root, full);
-    if (isExcluded(rel, exclude)) {
-      continue;
-    }
-    if (ent.isDirectory()) {
-      walkCodeFilesRecursive(root, exclude, maxFiles, found, full, depth + 1);
-    } else if (ent.isFile()) {
-      pushIfCodeExtensionFile(name, full, found);
-    }
-  }
-}
-
-function listCodeFiles(root: string, exclude: readonly string[], maxFiles: number): string[] {
-  const found: string[] = [];
-  walkCodeFilesRecursive(root, exclude, maxFiles, found, root, 0);
-  return found;
-}
-
 export interface FoundMediaFile {
   readonly path: string;
   readonly modality: MediaModality;
@@ -837,71 +784,19 @@ export function excerptWithStartLine(
   return { text: text.length <= maxChars ? text : text.slice(0, maxChars), startLine };
 }
 
-function extractExportedSymbols(
-  source: string,
-  filePath: string,
-): { name: string; kind: string }[] {
-  const out: { name: string; kind: string }[] = [];
-  const max = Math.min(source.length, 256_000);
-  const slice = source.slice(0, max);
-  const exportFn = /export\s+async\s+function\s+(\w+)/g;
-  const exportFn2 = /export\s+function\s+(\w+)/g;
-  const exportConst = /export\s+const\s+(\w+)/g;
-  const exportClass = /export\s+class\s+(\w+)/g;
-  const exportType = /export\s+type\s+(\w+)/g;
-  // `export default ...` — every regex above requires `export` to be followed DIRECTLY by the
-  // declaration keyword, so the whole `default` family matched none of them and a module whose
-  // entire public surface is a default export indexed ZERO symbols (#1388). That is not an edge
-  // case: it is the ordinary shape of a small npm package, a React component and most config
-  // modules. Found by running the Gate 1 runbook against sindresorhus/is-plain-obj, whose
-  // `index.js` is exactly `export default function isPlainObject(value) {`.
-  //
-  // These cannot double-count against the five above: an intervening `default` (and, for the
-  // async form, an intervening `async`) means only one pattern can match any given site.
-  // An ANONYMOUS default (`export default { … }`, `export default () => …`) still yields
-  // nothing — there is no name to record, and inventing one from the filename is a separate
-  // design question, not a bug fix.
-  const exportDefaultAsyncFn = /export\s+default\s+async\s+function\s+(\w+)/g;
-  const exportDefaultFn = /export\s+default\s+function\s+(\w+)/g;
-  const exportDefaultClass = /export\s+default\s+class\s+(\w+)/g;
-  const add = (re: RegExp, kind: string): void => {
-    re.lastIndex = 0;
-    for (;;) {
-      const m = re.exec(slice);
-      if (m === null) {
-        break;
-      }
-      const n = m[1];
-      if (n !== undefined && n !== "") {
-        out.push({ name: n, kind });
-      }
-    }
-  };
-  add(exportFn, "function");
-  add(exportFn2, "function");
-  add(exportConst, "const");
-  add(exportClass, "class");
-  add(exportType, "type");
-  add(exportDefaultAsyncFn, "function");
-  add(exportDefaultFn, "function");
-  add(exportDefaultClass, "class");
-  if (out.length === 0 && filePath !== "") {
-    return [];
-  }
-  return out;
-}
-
 /** Run-wide state: the decoded cursor every root reads, and the next-cursor maps each root fills. */
 interface FilesystemRunState {
   readonly prev: FsCursorV1;
   readonly nextTips: Record<string, string>;
   readonly nextCodeMtimes: Record<string, CodeMtimeMap>;
+  readonly imports: ImportRun;
   readonly now: number;
 }
 
 /**
  * One configured root's share of a run, in a fixed order: git commits, package deps, code
- * symbols, then media. A root that is missing or not a directory contributes nothing.
+ * symbols, imports, then media. A root that is missing or not a directory contributes nothing,
+ * and is never walked, so its `code_import` items are never pruned (the prune is per walked root).
  */
 async function syncFilesystemRoot(
   ctx: SyncContext,
@@ -948,6 +843,14 @@ async function syncFilesystemRoot(
     upserted += c.upserted;
     bytes += c.bytes;
     run.nextCodeMtimes[rk] = c.mtimes;
+    const i = syncFilesystemImportsForRoot(
+      ctx,
+      run.imports,
+      { path: root, exclude: rootCfg.exclude, rk },
+      now,
+    );
+    upserted += i.upserted;
+    bytes += i.bytes;
   }
 
   if (rootCfg.mediaIndex) {
@@ -960,6 +863,8 @@ async function syncFilesystemRoot(
 
 export type FilesystemV2SyncableOptions = {
   roots: readonly NimbusFilesystemRootToml[];
+  /** The import pass's filesystem readers; tests inject failing ones. */
+  importReaders?: ImportFsReaders;
 };
 
 export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions): Syncable {
@@ -982,20 +887,25 @@ export function createFilesystemV2Syncable(options: FilesystemV2SyncableOptions)
       let upserted = 0;
       const now = Date.now();
       let bytes = 0;
-      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, now };
+      const imports = createImportRun(prev.importMtimes, options.importReaders);
+      const run: FilesystemRunState = { prev, nextTips, nextCodeMtimes, imports, now };
 
       for (const rootCfg of options.roots) {
         const r = await syncFilesystemRoot(ctx, rootCfg, run); // NOSONAR S9382: one root at a time - each root's pass spawns git subprocesses (`git log`, a `git blame` per changed file), so concurrent roots would multiply the spawns and interleave the index writes
         upserted += r.upserted;
         bytes += r.bytes;
       }
+      const itemsDeleted = finishImportRun(ctx, imports);
 
-      return syncPassCursorSuccess(
-        t0,
-        bytes,
-        encodeCursor({ tips: nextTips, codeMtimes: nextCodeMtimes }),
-        upserted,
-      );
+      return {
+        ...syncPassCursorSuccess(
+          t0,
+          bytes,
+          encodeCursor({ tips: nextTips, codeMtimes: nextCodeMtimes, importMtimes: imports.next }),
+          upserted,
+        ),
+        itemsDeleted,
+      };
     },
   };
 }

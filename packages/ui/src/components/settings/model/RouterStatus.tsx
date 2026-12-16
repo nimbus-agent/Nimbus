@@ -1,4 +1,4 @@
-import type { LlmTaskType, RouterStatusResult } from "../../../ipc/types";
+import type { LlmTaskType, RouterDecision, RouterStatusResult } from "../../../ipc/types";
 
 const TASK_ORDER: ReadonlyArray<LlmTaskType> = [
   "classification",
@@ -6,6 +6,38 @@ const TASK_ORDER: ReadonlyArray<LlmTaskType> = [
   "summarisation",
   "agent_step",
 ];
+
+function routeName(providerId: string, modelName: string): string {
+  return `${providerId}/${modelName || providerId}`;
+}
+
+/**
+ * One task's route. A preferred route that does not answer is shown as down, with the route that
+ * actually serves the task: the 2026-12-12 Windows smoke pass read `ollama/qwen3:14b prefer-local`
+ * for every task while Ollama was stopped and Gemini answered.
+ */
+function DecisionLine({ decision: d }: { readonly decision: RouterDecision }) {
+  const down = d.isAvailable === false;
+  return (
+    <div>
+      <div
+        className={down ? "font-medium line-through text-[var(--color-text-muted)]" : "font-medium"}
+      >
+        {routeName(d.providerId, d.modelName)}
+        <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)] no-underline">
+          {d.reason}
+        </span>
+      </div>
+      {down && (
+        <div className="text-xs text-[var(--color-danger-text)]">
+          {d.fallback === undefined
+            ? "Not reachable, and no other route is available."
+            : `Not reachable; using ${routeName(d.fallback.providerId, d.fallback.modelName)}.`}
+        </div>
+      )}
+    </div>
+  );
+}
 
 interface Props {
   readonly status: RouterStatusResult;
@@ -36,12 +68,7 @@ export function RouterStatus({ status }: Props) {
             {d === undefined ? (
               <div className="text-[var(--color-text-muted)]">no provider available</div>
             ) : (
-              <div className="font-medium">
-                {d.providerId}/{d.modelName || d.providerId}
-                <span className="ml-2 text-xs font-normal text-[var(--color-text-muted)]">
-                  {d.reason}
-                </span>
-              </div>
+              <DecisionLine decision={d} />
             )}
           </div>
         );

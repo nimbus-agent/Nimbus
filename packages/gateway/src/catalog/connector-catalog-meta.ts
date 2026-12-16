@@ -201,6 +201,7 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   sonarqube: m("SonarQube", "security", "A code quality and security analysis tool"),
   semgrep: m("Semgrep", "security", "A static analysis tool that finds bugs and security issues"),
   wiz: m("Wiz", "security", "A cloud security platform that finds risks across cloud accounts"),
+  gitguardian: m("GitGuardian", "security", "A service that finds secrets leaked in source code"),
   launchdarkly: m("LaunchDarkly", "feature-flags", "A feature flag and rollout management service"),
   flagsmith: m(
     "Flagsmith",
@@ -282,4 +283,9 @@ export const CONNECTOR_CATALOG_META = Object.freeze({
   filesystem: m("Local Files", "local", "Folders and files on this machine"),
   obsidian: m("Obsidian", "local", "A local Obsidian note vault on this machine"),
   openapi: m("OpenAPI Specs", "local", "OpenAPI specification files on this machine"),
+  trivy: m(
+    "Trivy",
+    "security",
+    "Vulnerability and misconfiguration findings from sandboxed Trivy scans of local repositories",
+  ),
 }) satisfies Readonly<Record<BuiltinConnectorId, ConnectorMeta>>;

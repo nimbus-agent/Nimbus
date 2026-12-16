@@ -16,8 +16,14 @@ import { captureOutput } from "../../test/helpers/cli-output.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 const profileMod = await import("./profile.ts");
-const { runProfile, runProfileCreate, runProfileDelete, runProfileList, runProfileSwitch } =
-  profileMod;
+const {
+  runProfile,
+  runProfileCreate,
+  runProfileDelete,
+  runProfileList,
+  runProfileSwitch,
+  runProfileSwitchCommand,
+} = profileMod;
 
 const out = captureOutput();
 
@@ -248,6 +254,59 @@ describe("runProfileDelete", () => {
   });
 });
 
+// 2026-12-12 Windows smoke pass: a switch from the CLI never reached the desktop app. The command
+// now tells a running gateway, whose `profile.switched` the app acts on.
+describe("runProfileSwitchCommand", () => {
+  let tmp: string;
+  beforeEach(() => {
+    out.reset();
+    tmp = makeTmpConfigDir();
+    writeFileSync(join(tmp, "nimbus.work.toml"), "", "utf8");
+  });
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it("writes the marker, then tells the running gateway the profile's name", async () => {
+    const told: string[] = [];
+    await runProfileSwitchCommand(tmp, ["work"], async (name) => {
+      // The marker is on disk before the gateway hears of it.
+      expect(readFileSync(join(tmp, ".nimbus-profile"), "utf8")).toBe("work\n");
+      told.push(name);
+      return "told";
+    });
+    expect(told).toEqual(["work"]);
+    expect(out.stdout).toContain("Told the running Gateway");
+  });
+
+  it("says the switch waits for the next start when no gateway runs", async () => {
+    await runProfileSwitchCommand(tmp, ["default"], async () => "not-running");
+    expect(existsSync(join(tmp, ".nimbus-profile"))).toBe(false);
+    expect(out.stdout).toContain("takes effect when the Gateway next starts");
+  });
+
+  it("keeps the switch on disk and says so when the gateway cannot be told", async () => {
+    await runProfileSwitchCommand(tmp, ["work"], async () => {
+      throw new Error("ERR_TIMEOUT");
+    });
+    expect(readFileSync(join(tmp, ".nimbus-profile"), "utf8")).toBe("work\n");
+    expect(out.stdout).toContain("Could not tell the running Gateway: ERR_TIMEOUT");
+    expect(out.stdout).toContain("takes effect when the Gateway next starts");
+  });
+
+  it("tells no gateway about a switch it refused", async () => {
+    let called = false;
+    const tell = async () => {
+      called = true;
+      return "told" as const;
+    };
+    await expect(runProfileSwitchCommand(tmp, ["ghost"], tell)).rejects.toThrow(
+      "Unknown profile file",
+    );
+    expect(called).toBe(false);
+  });
+});
+
 describe("runProfile (dispatcher)", () => {
   beforeEach(() => {
     out.reset();
@@ -256,24 +315,24 @@ describe("runProfile (dispatcher)", () => {
     clearFixture();
   });
 
-  it("prints help with no args", () => {
-    runProfile([]);
+  it("prints help with no args", async () => {
+    await runProfile([]);
     expect(out.stdout).toContain("nimbus profile");
   });
 
-  it("prints help on '--help' / '-h' / 'help'", () => {
-    runProfile(["help"]);
+  it("prints help on '--help' / '-h' / 'help'", async () => {
+    await runProfile(["help"]);
     expect(out.stdout).toContain("nimbus profile");
     out.reset();
-    runProfile(["--help"]);
+    await runProfile(["--help"]);
     expect(out.stdout).toContain("nimbus profile");
     out.reset();
-    runProfile(["-h"]);
+    await runProfile(["-h"]);
     expect(out.stdout).toContain("nimbus profile");
   });
 
-  it("rejects unknown subcommands", () => {
-    expect(() => runProfile(["bogus"])).toThrow("Unknown profile subcommand: bogus");
+  it("rejects unknown subcommands", async () => {
+    await expect(runProfile(["bogus"])).rejects.toThrow("Unknown profile subcommand: bogus");
   });
 });
 

@@ -42,15 +42,15 @@ describe("ConnectorsPanel", () => {
   it("fetches listStatus on mount and renders one row per connector with the current fields", async () => {
     stubListStatus([
       {
-        name: "github",
-        health: "healthy",
+        serviceId: "github",
+        healthState: "healthy",
         intervalMs: 120000,
         depth: "summary",
         enabled: true,
       },
       {
-        name: "slack",
-        health: "rate_limited",
+        serviceId: "slack",
+        healthState: "rate_limited",
         intervalMs: 300000,
         depth: "metadata_only",
         enabled: false,
@@ -71,8 +71,8 @@ describe("ConnectorsPanel", () => {
     try {
       stubListStatus([
         {
-          name: "github",
-          health: "healthy",
+          serviceId: "github",
+          healthState: "healthy",
           intervalMs: 120000,
           depth: "summary",
           enabled: true,
@@ -105,8 +105,8 @@ describe("ConnectorsPanel", () => {
     try {
       stubListStatus([
         {
-          name: "github",
-          health: "healthy",
+          serviceId: "github",
+          healthState: "healthy",
           intervalMs: 120000,
           depth: "summary",
           enabled: true,
@@ -132,8 +132,8 @@ describe("ConnectorsPanel", () => {
   it("changing the depth select fires setConfig with the new depth", async () => {
     stubListStatus([
       {
-        name: "github",
-        health: "healthy",
+        serviceId: "github",
+        healthState: "healthy",
         intervalMs: 120000,
         depth: "summary",
         enabled: true,
@@ -156,8 +156,8 @@ describe("ConnectorsPanel", () => {
   it("toggling the enabled checkbox fires setConfig with the flipped value", async () => {
     stubListStatus([
       {
-        name: "github",
-        health: "healthy",
+        serviceId: "github",
+        healthState: "healthy",
         intervalMs: 120000,
         depth: "summary",
         enabled: true,
@@ -202,7 +202,13 @@ describe("ConnectorsPanel", () => {
     vi.useFakeTimers();
     try {
       stubListStatus([
-        { name: "github", health: "healthy", intervalMs: 120000, depth: "summary", enabled: true },
+        {
+          serviceId: "github",
+          healthState: "healthy",
+          intervalMs: 120000,
+          depth: "summary",
+          enabled: true,
+        },
       ]);
       renderPanel();
       await screen.findByLabelText("github interval value");
@@ -222,11 +228,15 @@ describe("ConnectorsPanel", () => {
   });
 
   it("Retry button triggers a refetch when the initial fetch fails", async () => {
-    callMock
-      .mockRejectedValueOnce(new Error("network down"))
-      .mockResolvedValueOnce([
-        { name: "github", health: "healthy", intervalMs: 60000, depth: "summary", enabled: true },
-      ]);
+    callMock.mockRejectedValueOnce(new Error("network down")).mockResolvedValueOnce([
+      {
+        serviceId: "github",
+        healthState: "healthy",
+        intervalMs: 60000,
+        depth: "summary",
+        enabled: true,
+      },
+    ]);
     renderPanel();
     await screen.findByRole("button", { name: /retry/i });
     await userEvent.click(screen.getByRole("button", { name: /retry/i }));
@@ -239,8 +249,8 @@ describe("ConnectorsPanel", () => {
   it("rings the row whose service matches ?highlight=<name>", async () => {
     stubListStatus([
       {
-        name: "slack",
-        health: "rate_limited",
+        serviceId: "slack",
+        healthState: "rate_limited",
         intervalMs: 300000,
         depth: "metadata_only",
         enabled: true,
@@ -257,8 +267,8 @@ describe("ConnectorsPanel — connector.configChanged reconcile", () => {
   it("patches the matching row when a configChanged notification arrives", async () => {
     stubListStatus([
       {
-        name: "github",
-        health: "healthy",
+        serviceId: "github",
+        healthState: "healthy",
         intervalMs: 120000,
         depth: "summary",
         enabled: true,

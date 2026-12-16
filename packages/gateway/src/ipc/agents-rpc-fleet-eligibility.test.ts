@@ -13,6 +13,11 @@ describe("fleet eligibility", () => {
     expect(FLEET_ELIGIBILITY["agents.whyPeek"]).toBe("excluded_shape");
   });
 
+  test("security is deferred, and not resolvable as a fleet agent", () => {
+    expect(FLEET_ELIGIBILITY["agents.security"]).toBe("deferred");
+    expect(resolveFleetAgentMethod("security")).toBeNull();
+  });
+
   test("negotiate is deferred to PR 2, an explicit value rather than an absence", () => {
     expect(FLEET_ELIGIBILITY["agents.negotiate"]).toBe("deferred");
   });

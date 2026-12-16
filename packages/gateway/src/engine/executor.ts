@@ -79,14 +79,13 @@ import type {
 
 // The facade: what this path exported before the split (the prompt display and the type predicates
 // now live in `executor/`, importable only from here).
-export { usesPromptText } from "./executor/action-types.ts";
-export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
 export {
-  consentDisplayPayload,
-  formatConsentPrompt,
   isStandingRuleActionType,
   isUserMcpActionType,
-};
+  usesPromptText,
+} from "./executor/action-types.ts";
+export { redactPayloadForConsentDisplay } from "./executor/consent-display.ts";
+export { consentDisplayPayload, formatConsentPrompt };
 
 const executorLog = pino({
   name: "executor",
@@ -163,7 +162,7 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "outlook.draft.create",
   "discord.message.post",
   "confluence.page.append",
-  // Wave-3 writes from connectors 0.6.0 (9.7 C1) and 0.22.0: hand-written (I2), never derived from the rows.
+  // Wave-3 writes from connectors 0.6.0 (9.7 C1), 0.22.0 and 0.25.0: hand-written (I2), never derived from the rows.
   "github.branch.create",
   "github.pr.create",
   "github.pr.update",
@@ -176,6 +175,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   "unleash.feature.toggle",
   "split.flag.kill",
   "split.flag.restore",
+  "semgrep.finding.triage",
+  "sonarqube.issue.transition",
+  "sonarqube.hotspot.change_status",
+  "gitguardian.incident.set_status",
   "jira.ops.alert.acknowledge",
   "jira.ops.alert.close",
   // Wave 7 — files + cloud.
@@ -342,11 +345,10 @@ const HITL_REQUIRED_BACKING = new Set<string>([
   // currently inert: removing it changes no behaviour, and I40's guarantee does not rest on it.
   //
   // Kept because the design reserved the name: an executor-routed save would belong here (its pruned
-  // spec: `git log --diff-filter=D -- docs/superpowers/`). Note that the three
-  // sibling capability gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate`
-  // (I39) — are all deliberately ABSENT from this set for the same structural reason: they too
-  // prompt through their own brokers. Do not read this entry as "the save gate consults
-  // HITL_REQUIRED"; it does not.
+  // spec: `git log --diff-filter=D -- docs/superpowers/`). Note that the three sibling capability
+  // gates — `code.execute` (I33), `computer.action` (I35) and `tool.generate` (I39) — are all
+  // deliberately ABSENT from this set for the same structural reason: they too prompt through their
+  // own brokers. Do not read this entry as "the save gate consults HITL_REQUIRED"; it does not.
   "tool.save",
 ]);
 
@@ -1713,9 +1715,8 @@ export class ToolExecutor {
       record.hitlRejectReason = e.hitlAuditReason;
       return "rejected";
     } else if (e instanceof BeforeStateRefusedError || e instanceof PrepareRefusedError) {
-      // B2a / I54: a before-state guard or the prepare step refused the write while its prompt
-      // was being built. No prompt was shown; the write is audited rejected and ledgered blocked
-      // below, never dispatched.
+      // B2a / I54: a before-state guard or the prepare step refused the write while its prompt was
+      // being built. No prompt was shown; it is audited rejected and ledgered blocked, never dispatched.
       return refuseGate(record, e.reason);
     } else {
       throw e;
@@ -1825,9 +1826,8 @@ export class ToolExecutor {
   }
 
   async execute(planned: PlannedAction, opts?: ExecuteOptions): Promise<ActionResult> {
-    // One private copy for the whole run (checks, prepare, prompt, injection, dispatch): the
-    // caller's object can be mutated while a prompt is pending, and what is dispatched must be
-    // what was shown.
+    // One private copy for the whole run (checks, prepare, prompt, injection, dispatch): the caller's
+    // object can be mutated while a prompt is pending, and what is dispatched must be what was shown.
     const action = structuredClone(planned);
     const scope: GateScope = { bind: true };
     // True from the moment the write is handed to the dispatcher: after that, nothing is discarded.

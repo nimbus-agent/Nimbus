@@ -21,7 +21,11 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
   const connectors = useNimbusStore((s) => s.connectorsList) ?? [];
   const setDeleteFlow = useNimbusStore((s) => s.setDeleteFlow);
 
-  const configuredServices = connectors.map((c) => c.service);
+  // Only services the owner set up: `connector.listStatus` has a row for every known connector,
+  // and the 2026-12-12 Windows smoke pass found all ~120 listed, `not_configured` ones included.
+  const configuredServices = connectors
+    .filter((c) => c.health !== "not_configured")
+    .map((c) => c.service);
 
   useEffect(() => {
     if (configuredServices.length > 0 && service === "") {
@@ -101,7 +105,7 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
                 type="button"
                 disabled={service === ""}
                 onClick={onLoadPreflight}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
               >
                 Next
               </button>
@@ -130,6 +134,12 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
               <li>
                 Deletes <strong>{preflight.vaultKeyCount}</strong> vault keys
               </li>
+              {(preflight.blameLineCount ?? 0) > 0 && (
+                <li data-testid="preflight-blame-lines">
+                  Deletes <strong>{preflight.blameLineCount}</strong> blame lines (rebuilt on the
+                  next sync)
+                </li>
+              )}
             </ul>
             <div className="flex gap-2 justify-end">
               <button type="button" onClick={() => setStep("pick")}>
@@ -138,7 +148,7 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
               <button
                 type="button"
                 onClick={() => setStep("confirming")}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-danger)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white"
               >
                 Proceed
               </button>
@@ -168,7 +178,7 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
                 type="button"
                 disabled={typedName !== service}
                 onClick={() => onDelete()}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-danger)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white disabled:opacity-50"
               >
                 Delete
               </button>
@@ -189,7 +199,10 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
             <p className="text-sm">
               {result.deleted ? (
                 <>
-                  Deleted {result.preflight.itemsToDelete} items from <code>{service}</code>.
+                  Deleted {result.preflight.itemsToDelete} items
+                  {(result.preflight.blameLinesToDelete ?? 0) > 0 &&
+                    ` and ${String(result.preflight.blameLinesToDelete)} blame lines`}{" "}
+                  from <code>{service}</code>.
                 </>
               ) : (
                 <>Nothing was deleted (server returned `deleted: false`).</>
@@ -199,7 +212,7 @@ export function DeleteServiceDialog({ onClose }: DeleteServiceDialogProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Close
               </button>

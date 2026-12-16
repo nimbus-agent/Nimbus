@@ -190,9 +190,265 @@ jobs:
   # ── Unit tests + UI + coverage + Sonar ─────────────────────────────────────
   # The longest single job. Produces the merged coverage/lcov.info that the
   # per-file coverage floor and the per-area coverage scopes consume.
+  # ── Linux unit tests, split four ways ──────────────────────────────────────
+  #
+  # The Linux unit + coverage run used to be ONE job, and it was the PR gate's slowest: 650–850 s
+  # of test step over 24 PR runs on 2026-12-11, 629 s of it `packages/gateway`. It runs here as
+  # four parts on four runners: the gateway suite as `--shard=1/3` … `3/3` (Bun cuts the path-sorted
+  # file list into contiguous blocks; by file count the three blocks held 764 / 900 / 830 s of
+  # measured per-file time, so no timings table is needed), and `rest` (cli, registry-format, the
+  # GitHub Actions, `scripts/` and the UI's vitest). Each part combines its Istanbul maps into one
+  # JSON and uploads it; `unit-coverage` below merges the four into the same coverage/lcov.info
+  # the single job produced and runs every coverage gate and Sonar on it.
+  #
+  # Same process shape as before: each part still runs `bun test` from inside the package with
+  # `--parallel --no-isolate`. A gateway shard only sees a third of the files, so cross-file
+  # `mock.module` leakage, still possible within a worker, can no longer come from a file in
+  # another shard; the macOS/Windows legs remain the isolated ones.
+  #
+  # Linux only: the macOS/Windows push legs run their own uncovered whole-repo command in
+  # `unit-coverage`.
+  unit-shards:
+    name: Unit + Coverage (${{ matrix.id }}) — ${{ inputs.runner }}
+    if: inputs.run-tests && startsWith(inputs.runner, 'ubuntu')
+    runs-on: ${{ inputs.runner }}
+    # A part runs a third of what the single job ran under its 70-minute ceiling.
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      checks: write
+    strategy:
+      fail-fast: false
+      # `cross-platform-parity.test.ts` holds the gateway shards to exactly 1/N … N/N: a gap would
+      # silently drop files from the coverage run and from the PR gate.
+      matrix:
+        include:
+          - { part: gateway, shard: "1/3", id: gateway-1 }
+          - { part: gateway, shard: "2/3", id: gateway-2 }
+          - { part: gateway, shard: "3/3", id: gateway-3 }
+          - { part: rest, shard: "", id: rest }
+    steps:
+      - name: Harden Runner
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: audit
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun and install dependencies
+        uses: ./.github/actions/setup-nimbus-ci
+
+      - name: Install Terraform (iac sandbox probe)
+        if: matrix.part == 'gateway'
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.0
+          terraform_wrapper: false
+
+      - name: Linux — libsecret + D-Bus (vault / PAL tests)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo bash scripts/linux/install-vault-deps.sh
+
+      # This job's test command is NOT scoped to `src/`: the Linux path runs `bun test` from
+      # inside each package (see `run_pkg` below) and the macOS/Windows path runs
+      # `bun test packages/gateway packages/cli ...`. Both therefore also collect
+      # `packages/gateway/test/integration/`, which includes sandbox-wrapper-spawn.test.ts — a
+      # real end-to-end spawn through the `__nimbus-sandbox` role. That suite deliberately goes
+      # RED rather than skipping when its platform dependency is missing on CI (a skip and a pass
+      # are indistinguishable in a CI summary, which is exactly how the original Windows spawn
+      # defect survived a green three-OS matrix), so every job that collects the file needs the
+      # dependency — not just the `integration` job. Same shape as `install-vault-deps.sh`
+      # above, which is duplicated across the jobs that collect the vault tests for the same
+      # reason.
+      - name: Linux — bubblewrap (sandbox spawn test, also collected by this job)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: sudo bash scripts/linux/install-sandbox-deps.sh
+
+      # `--check-caps` proves the freshly built helper can create an AppContainer profile on this
+      # runner. It used to run only in the Windows leg of the `Coverage — Sandbox` job, which was
+      # deleted with the other coverage-gate jobs (they re-ran tests the suite below already runs).
+      # Bun writes JUnit XML here. Do not use `reports/` — it is gitignored and dorny/test-reporter's fast-glob skips ignored paths.
+      - name: Prepare test report directory
+        shell: bash
+        run: mkdir -p junit-reports coverage-part
+
+      - name: Unit tests (with coverage) — this part
+        shell: bash
+        # Branch coverage requires Istanbul source instrumentation: Bun's
+        # native `--coverage` emits no BRDA branch records (Bun #7100). Two
+        # [test] preloads do it instead — istanbul-register.ts babel-transforms
+        # first-party src on load (filling globalThis.__coverage__) and
+        # report-coverage.ts flushes a shard per global to coverage/.nyc-tmp/.
+        # We still run `bun test` from inside each package (so Bun resolves the
+        # right package.json), then `merge-coverage.ts --json` unions this part's
+        # shards into one map, and `unit-coverage` merges the four parts' maps into
+        # a single repo-root coverage/lcov.info with repo-root-relative SF paths.
+        #
+        # `--parallel --no-isolate`: files run across worker processes, and each worker keeps ONE
+        # global and module registry for every file it runs. Before it, this run (then one job, the
+        # critical path of every PR) ran serially: ~9.2 min of its ~14. Measured on ubuntu-24.04 (2026-10-16,
+        # runs 38965201727 / 38967055289), the same instrumented packages took 14.8 min with plain
+        # `--parallel` — which implies `--isolate`, so Istanbul re-instrumented every source module
+        # once per TEST FILE — and 4.7 min with `--no-isolate`, where it does so once per worker.
+        # `audit:coverage-floor` and `audit:coverage-scopes` (23 scopes) passed on that lcov.
+        # It also keeps this leg's process shape: files in one worker see each other's leftovers,
+        # as they did in the old one-process run, so cross-file `mock.module` leakage is still
+        # possible here (the macOS/Windows legs are the isolated ones). Dropping the e2e trees as
+        # well would save another ~40 s but fails the per-file floor: they carry coverage.
+        run: |
+          set -eo pipefail
+          rm -rf coverage
+          mkdir -p coverage/.nyc-tmp junit-reports
+
+          # `--shard=k/N` for a gateway part, nothing for the rest part.
+          run_pkg () {
+            local pkg="$1"
+            local shard_flag="${2:-}"
+            local safe_name="${pkg//\//-}"
+            # Skip packages with no test files — `bun test` exits 1 with
+            # "No tests found!" which would fail the step under
+            # `set -eo pipefail`. Every package this loop reaches has tests
+            # today; the guard is for a new packages/github-actions/* action
+            # landing before its first *.test.ts. (It was written for the
+            # scaffold-only connectors under packages/mcp-connectors, which
+            # left the repository in #1347.)
+            if [ -z "$(find "${pkg}" -path "${pkg}/node_modules" -prune -o \( -name '*.test.ts' -o -name '*.test.tsx' -o -name '*.spec.ts' -o -name '*.spec.tsx' \) -print -quit)" ]; then
+              echo "::notice::Skipping ${pkg} — no test files."
+              return 0
+            fi
+            echo "::group::Tests + coverage — ${pkg} ${shard_flag}"
+            (
+              cd "${pkg}"
+              bash "${GITHUB_WORKSPACE}/scripts/ci/run-with-optional-dbus.sh" \
+                bun test \
+                --timeout 60000 \
+                --parallel \
+                --no-isolate \
+                --preload "${GITHUB_WORKSPACE}/scripts/coverage/istanbul-register.ts" \
+                --preload "${GITHUB_WORKSPACE}/scripts/coverage/report-coverage.ts" \
+                ${shard_flag:+"${shard_flag}"} \
+                --reporter=junit \
+                --reporter-outfile="${GITHUB_WORKSPACE}/junit-reports/junit-unit-${safe_name}${PART_ID:+-${PART_ID}}.xml"
+            )
+            echo "::endgroup::"
+          }
+
+          if [ "${PART}" = "gateway" ]; then
+            run_pkg packages/gateway "--shard=${SHARD}"
+          else
+            for pkg in packages/cli packages/registry-format; do
+              run_pkg "${pkg}"
+            done
+
+            for pkg in packages/github-actions/*; do
+              if [ -f "${pkg}/package.json" ]; then
+                run_pkg "${pkg}"
+              fi
+            done
+
+            # `github-actions/shared` is the same case: a package.json-less relative-import
+            # folder (gha-io.ts) shared by the preflight-query + annotate-action actions,
+            # with its own *.test.ts. Run it explicitly so it is exercised in CI.
+            run_pkg "packages/github-actions/shared"
+          fi
+
+          # Union this part's per-worker istanbul maps (coverage/.nyc-tmp/*.json, written by the
+          # report-coverage preload) into ONE map for the artifact. `unit-coverage` merges the
+          # four parts' maps into coverage/lcov.info.
+          bun "${GITHUB_WORKSPACE}/scripts/coverage/merge-coverage.ts" --json "coverage-part/${PART_ID}.json"
+          if [ "${PART}" = "gateway" ]; then
+            exit 0
+          fi
+
+          # `scripts/` is not a workspace package (no package.json). Its tests
+          # ran without coverage attribution before this fix and still do —
+          # the structure-audit/regen-slo helpers covered there don't appear
+          # in any per-subsystem coverage gate, so omitting them from
+          # `coverage/lcov.info` matches the prior project-wide behaviour.
+          # `--parallel`, isolated: uninstrumented, so nothing to amortize, and it is the shape the
+          # macOS/Windows legs already run these same files in.
+          #
+          # Fenced off from workflow-command processing. Several of these tests drive a gate whose
+          # output IS workflow commands (the demo-tour judge, the credential-health report, the
+          # native-deps and connector-skew audits), and unfenced each fixture line became a real
+          # annotation: 22 per run, mostly red "failure" ones on a green job, and they spent the
+          # step's 10-error quota. A failing test here is still annotated, by the JUnit report step
+          # below, and the macOS/Windows legs run these same files with their own annotations.
+          fence="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
+          echo "::stop-commands::${fence}"
+          scripts_rc=0
+          bun test scripts \
+            --parallel \
+            --reporter=junit \
+            --reporter-outfile=junit-reports/junit-unit-scripts.xml || scripts_rc=$?
+          echo "::${fence}::"
+          exit "${scripts_rc}"
+        env:
+          CI: "true"
+          PART: ${{ matrix.part }}
+          SHARD: ${{ matrix.shard }}
+          PART_ID: ${{ matrix.id }}
+
+
+      - name: UI unit coverage (WS5 Sub-project A)
+        if: matrix.part == 'rest'
+        working-directory: packages/ui
+        run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
+        env:
+          CI: "true"
+
+      - name: Rewrite UI LCOV SF paths to repo-root-relative
+        # Vitest writes SF: paths relative to packages/ui/ (its own project root). Sonar resolves
+        # SF paths from the repo root, so without this rewrite every file under packages/ui/src/
+        # fails to match and shows 0% covered.
+        if: matrix.part == 'rest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sed -i 's|^SF:src/|SF:packages/ui/src/|' packages/ui/coverage/lcov.info
+          # Into the part's upload directory, so every part's artifact has the same flat shape.
+          cp packages/ui/coverage/lcov.info coverage-part/ui-lcov.info
+
+      # Only on success: `unit-coverage` runs only when every part passed, so a failed part's map
+      # would never be read. ONE directory per part: upload-artifact stores paths relative to the
+      # files' common root, so a part uploading files from two directories would nest differently
+      # from one uploading from one, and the merge below expects every file at the top.
+      - name: Upload this part's coverage
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unit-coverage-part-${{ matrix.id }}
+          path: coverage-part/
+          if-no-files-found: error
+          retention-days: 1
+
+      # Per part, so a failing test is annotated by the part that ran it, even though
+      # `unit-coverage` (which merges) does not run after a failure.
+      - name: JUnit test report
+        uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
+        if: always()
+        with:
+          token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
+          name: Unit + Coverage (${{ inputs.runner }}, ${{ matrix.id }})
+          path: junit-reports/junit-*.xml
+          reporter: java-junit
+          fail-on-error: false
+          fail-on-empty: false
+
+  # On Linux this job runs no tests: it merges the four `unit-shards` parts' coverage and runs the
+  # coverage gates, Codecov and Sonar on it. On macOS/Windows (push only) it runs the uncovered
+  # whole-repo suite itself, as before.
   unit-coverage:
     name: Unit + Coverage — ${{ inputs.runner }}
-    if: inputs.run-tests
+    needs: unit-shards
+    # `unit-shards` is skipped off Linux, which must not skip this job; on Linux it runs only when
+    # every part passed (a failed part already fails the workflow, and a merge of three parts would
+    # fail the floor for a reason that is not the real one).
+    if: inputs.run-tests && !cancelled() && (needs.unit-shards.result == 'success' || (needs.unit-shards.result == 'skipped' && !startsWith(inputs.runner, 'ubuntu')))
     runs-on: ${{ inputs.runner }}
     # The macOS/Windows test step caps each of its two attempts at 1500 s, so its worst case is
     # 2 × 1500 s + setup (≤ ~8 min on windows-2025) + the UI coverage and uploads after it
@@ -239,6 +495,7 @@ jobs:
       # action is pinned by commit SHA (v4.0.1, published 2026-05-12). `terraform_wrapper: false` so the
       # `terraform` on PATH is the real binary, not a Node shim: the sandbox runs it directly.
       - name: Install Terraform (iac sandbox probe)
+        if: runner.os != 'Linux'
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
           terraform_version: 1.17.0
@@ -255,30 +512,6 @@ jobs:
             ldd --version | head -1
           fi
 
-      - name: Linux — libsecret + D-Bus (vault / PAL tests)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: sudo bash scripts/linux/install-vault-deps.sh
-
-      # This job's test command is NOT scoped to `src/`: the Linux path runs `bun test` from
-      # inside each package (see `run_pkg` below) and the macOS/Windows path runs
-      # `bun test packages/gateway packages/cli ...`. Both therefore also collect
-      # `packages/gateway/test/integration/`, which includes sandbox-wrapper-spawn.test.ts — a
-      # real end-to-end spawn through the `__nimbus-sandbox` role. That suite deliberately goes
-      # RED rather than skipping when its platform dependency is missing on CI (a skip and a pass
-      # are indistinguishable in a CI summary, which is exactly how the original Windows spawn
-      # defect survived a green three-OS matrix), so every job that collects the file needs the
-      # dependency — not just the `integration` job. Same shape as `install-vault-deps.sh`
-      # above, which is duplicated across the jobs that collect the vault tests for the same
-      # reason.
-      - name: Linux — bubblewrap (sandbox spawn test, also collected by this job)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: sudo bash scripts/linux/install-sandbox-deps.sh
-
-      # `--check-caps` proves the freshly built helper can create an AppContainer profile on this
-      # runner. It used to run only in the Windows leg of the `Coverage — Sandbox` job, which was
-      # deleted with the other coverage-gate jobs (they re-ran tests the suite below already runs).
       - name: Build sandbox helper (Windows, sandbox spawn test)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -307,110 +540,6 @@ jobs:
       - name: Prepare test report directory
         shell: bash
         run: mkdir -p junit-reports
-
-      - name: Unit tests (with coverage) — Linux
-        if: runner.os == 'Linux'
-        shell: bash
-        # Branch coverage requires Istanbul source instrumentation: Bun's
-        # native `--coverage` emits no BRDA branch records (Bun #7100). Two
-        # [test] preloads do it instead — istanbul-register.ts babel-transforms
-        # first-party src on load (filling globalThis.__coverage__) and
-        # report-coverage.ts flushes a shard per global to coverage/.nyc-tmp/.
-        # We still run `bun test` from inside each package (so Bun resolves the
-        # right package.json), then merge-coverage.ts unions all shards into a
-        # single repo-root coverage/lcov.info with repo-root-relative SF paths.
-        #
-        # `--parallel --no-isolate`: files run across worker processes, and each worker keeps ONE
-        # global and module registry for every file it runs. That is the critical-path job of every
-        # PR, and it ran serially: ~9.2 min of its ~14. Measured on ubuntu-24.04 (2026-10-16,
-        # runs 38965201727 / 38967055289), the same instrumented packages took 14.8 min with plain
-        # `--parallel` — which implies `--isolate`, so Istanbul re-instrumented every source module
-        # once per TEST FILE — and 4.7 min with `--no-isolate`, where it does so once per worker.
-        # `audit:coverage-floor` and `audit:coverage-scopes` (23 scopes) passed on that lcov.
-        # It also keeps this leg's process shape: files in one worker see each other's leftovers,
-        # as they did in the old one-process run, so cross-file `mock.module` leakage is still
-        # possible here (the macOS/Windows legs are the isolated ones). Dropping the e2e trees as
-        # well would save another ~40 s but fails the per-file floor: they carry coverage.
-        run: |
-          set -eo pipefail
-          rm -rf coverage
-          mkdir -p coverage/.nyc-tmp junit-reports
-
-          run_pkg () {
-            local pkg="$1"
-            local safe_name="${pkg//\//-}"
-            # Skip packages with no test files — `bun test` exits 1 with
-            # "No tests found!" which would fail the step under
-            # `set -eo pipefail`. Every package this loop reaches has tests
-            # today; the guard is for a new packages/github-actions/* action
-            # landing before its first *.test.ts. (It was written for the
-            # scaffold-only connectors under packages/mcp-connectors, which
-            # left the repository in #1347.)
-            if [ -z "$(find "${pkg}" -path "${pkg}/node_modules" -prune -o \( -name '*.test.ts' -o -name '*.test.tsx' -o -name '*.spec.ts' -o -name '*.spec.tsx' \) -print -quit)" ]; then
-              echo "::notice::Skipping ${pkg} — no test files."
-              return 0
-            fi
-            echo "::group::Tests + coverage — ${pkg}"
-            (
-              cd "${pkg}"
-              bash "${GITHUB_WORKSPACE}/scripts/ci/run-with-optional-dbus.sh" \
-                bun test \
-                --timeout 60000 \
-                --parallel \
-                --no-isolate \
-                --preload "${GITHUB_WORKSPACE}/scripts/coverage/istanbul-register.ts" \
-                --preload "${GITHUB_WORKSPACE}/scripts/coverage/report-coverage.ts" \
-                --reporter=junit \
-                --reporter-outfile="${GITHUB_WORKSPACE}/junit-reports/junit-unit-${safe_name}.xml"
-            )
-            echo "::endgroup::"
-          }
-
-          for pkg in packages/gateway packages/cli packages/registry-format; do
-            run_pkg "${pkg}"
-          done
-
-          for pkg in packages/github-actions/*; do
-            if [ -f "${pkg}/package.json" ]; then
-              run_pkg "${pkg}"
-            fi
-          done
-
-          # `github-actions/shared` is the same case: a package.json-less relative-import
-          # folder (gha-io.ts) shared by the preflight-query + annotate-action actions,
-          # with its own *.test.ts. Run it explicitly so it is exercised in CI.
-          run_pkg "packages/github-actions/shared"
-
-          # Union the per-process istanbul shards (coverage/.nyc-tmp/*.json)
-          # written by the report-coverage preload into a single repo-root
-          # coverage/lcov.info carrying BRDA branch records.
-          bun "${GITHUB_WORKSPACE}/scripts/coverage/merge-coverage.ts"
-
-          # `scripts/` is not a workspace package (no package.json). Its tests
-          # ran without coverage attribution before this fix and still do —
-          # the structure-audit/regen-slo helpers covered there don't appear
-          # in any per-subsystem coverage gate, so omitting them from
-          # `coverage/lcov.info` matches the prior project-wide behaviour.
-          # `--parallel`, isolated: uninstrumented, so nothing to amortize, and it is the shape the
-          # macOS/Windows legs already run these same files in.
-          #
-          # Fenced off from workflow-command processing. Several of these tests drive a gate whose
-          # output IS workflow commands (the demo-tour judge, the credential-health report, the
-          # native-deps and connector-skew audits), and unfenced each fixture line became a real
-          # annotation: 22 per run, mostly red "failure" ones on a green job, and they spent the
-          # step's 10-error quota. A failing test here is still annotated, by the JUnit report step
-          # below, and the macOS/Windows legs run these same files with their own annotations.
-          fence="$(tr -d '-' < /proc/sys/kernel/random/uuid)"
-          echo "::stop-commands::${fence}"
-          scripts_rc=0
-          bun test scripts \
-            --parallel \
-            --reporter=junit \
-            --reporter-outfile=junit-reports/junit-unit-scripts.xml || scripts_rc=$?
-          echo "::${fence}::"
-          exit "${scripts_rc}"
-        env:
-          CI: "true"
 
       - name: Unit tests — macOS/Windows (one targeted retry)
         if: runner.os != 'Linux'
@@ -464,26 +593,40 @@ jobs:
           enableCrossOsArchive: true
 
       - name: UI unit coverage (WS5 Sub-project A)
-        # Run BEFORE the Sonar scan so packages/ui/coverage/lcov.info is on
-        # disk when Sonar reads sonar.javascript.lcov.reportPaths. Without
-        # this ordering every file under packages/ui/src/ shows as 0%
-        # covered in Sonar.
+        # macOS/Windows only: on Linux the `rest` part of `unit-shards` runs it (and rewrites its SF
+        # paths for Sonar), and the coverage is fetched with the parts below.
+        if: runner.os != 'Linux'
         working-directory: packages/ui
         run: bunx vitest run --coverage --coverage.thresholds.lines=80 --coverage.thresholds.branches=75
         env:
           CI: "true"
 
-      - name: Rewrite UI LCOV SF paths to repo-root-relative
-        # Vitest writes SF: paths relative to packages/ui/ (its own project
-        # root). Sonar resolves SF paths from the repo root, so without this
-        # rewrite every file under packages/ui/src/ fails to match and shows
-        # 0% covered. Linux-only because the Sonar scan only runs on Linux.
+      - name: Fetch the four parts' coverage (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unit-coverage-part-*
+          path: ${{ runner.temp }}/coverage-parts
+          merge-multiple: true
+
+      # All four named maps, or the merge is refused: a part whose upload went missing
+      # would otherwise lower the merged coverage and fail the floor for a reason that is not the
+      # real one, or, for a file only that part loads, drop it from the lcov unnoticed.
+      - name: Merge the parts into coverage/lcov.info (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          if [ -f packages/ui/coverage/lcov.info ]; then
-            sed -i 's|^SF:src/|SF:packages/ui/src/|' packages/ui/coverage/lcov.info
-          fi
+          set -euo pipefail
+          parts="${RUNNER_TEMP}/coverage-parts"
+          for id in gateway-1 gateway-2 gateway-3 rest; do
+            test -f "${parts}/${id}.json" || { echo "::error::coverage part ${id} is missing"; exit 1; }
+          done
+          test -f "${parts}/ui-lcov.info" || { echo "::error::the rest part's UI lcov is missing"; exit 1; }
+          rm -rf coverage
+          mkdir -p coverage/.nyc-tmp packages/ui/coverage
+          cp "${parts}"/gateway-1.json "${parts}"/gateway-2.json "${parts}"/gateway-3.json "${parts}"/rest.json coverage/.nyc-tmp/
+          cp "${parts}/ui-lcov.info" packages/ui/coverage/lcov.info
+          bun scripts/coverage/merge-coverage.ts
 
       - name: Coverage floor — per-file 85% line / 80% branch gate
         if: runner.os == 'Linux'
@@ -684,7 +827,8 @@ jobs:
 
       - name: JUnit test report
         uses: dorny/test-reporter@a43b3a5f7366b97d083190328d2c652e1a8b6aa2 # v3.0.0 (Node 24)
-        if: always()
+        # macOS/Windows: on Linux each `unit-shards` part reports its own.
+        if: always() && runner.os != 'Linux'
         with:
           token: ${{ secrets.NIMBUS_CHECKS_TOKEN || github.token }}
           name: Unit + Coverage (${{ inputs.runner }})

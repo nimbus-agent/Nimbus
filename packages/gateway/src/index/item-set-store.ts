@@ -23,10 +23,20 @@ export const REPLACE_ITEM_SET_TYPES: Readonly<Record<string, readonly string[]>>
   launchdarkly: ["segment", "experiment"],
   flagsmith: ["environment", "segment"],
   statsig: ["feature_flag", "experiment"],
+  // Phase 12 slice 3: a repository's findings, replaced per repository after its scan's report was read.
+  trivy: ["finding"],
+  // Phase 12 slice 6: code imports, replaced per root (`imp:<rootKey>:` prefix) only after a complete walk.
+  filesystem: ["code_import"],
 };
 
 /** A bug guard far above any run's keep set (Google: 20 calendars x 10 pages x 250 events). */
 export const REPLACE_ITEM_SET_MAX_KEEP = 20_000;
+
+/** One metadata key and the string values it is compared with. */
+export type ReplaceItemSetMetadataMatch = {
+  readonly key: string;
+  readonly values: readonly string[];
+};
 
 export type ReplaceItemSetOptions = {
   /**
@@ -36,19 +46,47 @@ export type ReplaceItemSetOptions = {
   readonly endBeforeMs?: number;
   /** A row is a candidate only when its `external_id` starts with this (a JS `startsWith`, never `LIKE`). */
   readonly externalIdPrefix?: string;
+  /** A row is a candidate only when its metadata `key` is a string that `values` lists. */
+  readonly metadataIn?: ReplaceItemSetMetadataMatch;
+  /**
+   * A row is a candidate only when its metadata `key` is not a string that `values` lists (an absent
+   * or non-string value counts as unlisted). A row whose metadata does not parse is never a candidate.
+   */
+  readonly metadataNotIn?: ReplaceItemSetMetadataMatch;
 };
 
 type CandidateRow = { id: string; external_id: string; metadata: string | null };
 
-function endMsOf(metadata: string | null): number | undefined {
+function metadataOf(metadata: string | null): Record<string, unknown> | undefined {
   if (metadata === null) return undefined;
   try {
     const parsed: unknown = JSON.parse(metadata);
     if (typeof parsed !== "object" || parsed === null) return undefined;
-    const end = (parsed as Record<string, unknown>)["end_ms"];
-    return typeof end === "number" && Number.isFinite(end) ? end : undefined;
+    return parsed as Record<string, unknown>;
   } catch {
     return undefined;
+  }
+}
+
+function endMsOf(meta: Record<string, unknown> | undefined): number | undefined {
+  // lane-census: scope=event service=google_calendar,outlook
+  const end = meta?.["end_ms"];
+  return typeof end === "number" && Number.isFinite(end) ? end : undefined;
+}
+
+/** Whether `meta[key]` is a string that `values` lists. */
+function listedIn(meta: Record<string, unknown>, match: ReplaceItemSetMetadataMatch): boolean {
+  const value = Object.hasOwn(meta, match.key) ? meta[match.key] : undefined;
+  return typeof value === "string" && match.values.includes(value);
+}
+
+function validateMetadataMatch(match: ReplaceItemSetMetadataMatch | undefined): void {
+  if (match === undefined) return;
+  if (match.key === "") throw new Error("replaceItemSet metadata key must not be empty.");
+  if (match.values.length > REPLACE_ITEM_SET_MAX_KEEP) {
+    throw new Error(
+      `replaceItemSet compares at most ${String(REPLACE_ITEM_SET_MAX_KEEP)} metadata values.`,
+    );
   }
 }
 
@@ -76,12 +114,43 @@ function validate(
   if (opts.externalIdPrefix !== undefined && opts.externalIdPrefix === "") {
     throw new Error("replaceItemSet externalIdPrefix must not be empty.");
   }
+  validateMetadataMatch(opts.metadataIn);
+  validateMetadataMatch(opts.metadataNotIn);
+}
+
+/** The metadata-reading narrowings; each one only ever removes a row from the candidates. */
+function metadataNarrowingKeeps(row: CandidateRow, opts: ReplaceItemSetOptions): boolean {
+  const meta = metadataOf(row.metadata);
+  if (opts.endBeforeMs !== undefined) {
+    const end = endMsOf(meta);
+    if (end === undefined || end >= opts.endBeforeMs) return false;
+  }
+  if (opts.metadataIn !== undefined && (meta === undefined || !listedIn(meta, opts.metadataIn))) {
+    return false;
+  }
+  if (opts.metadataNotIn !== undefined) {
+    return meta !== undefined && !listedIn(meta, opts.metadataNotIn);
+  }
+  return true;
+}
+
+function isCandidate(
+  row: CandidateRow,
+  keepSet: ReadonlySet<string>,
+  opts: ReplaceItemSetOptions,
+): boolean {
+  if (keepSet.has(row.external_id)) return false;
+  if (opts.externalIdPrefix !== undefined && !row.external_id.startsWith(opts.externalIdPrefix)) {
+    return false;
+  }
+  return metadataNarrowingKeeps(row, opts);
 }
 
 /**
  * Deletes the rows of (`service`, `type`) that are CANDIDATES and whose `external_id` is not in
  * `keep`; returns the deleted count. The candidate set is every row of the pair, narrowed by
- * `opts.externalIdPrefix` and `opts.endBeforeMs` (both narrow; they never widen). The service is the
+ * `opts.externalIdPrefix`, `opts.endBeforeMs`, `opts.metadataIn` and `opts.metadataNotIn` (all
+ * narrow; they never widen). The service is the
  * capability's closure, never a caller parameter. Each row goes through `deleteItemByPrimaryKey`,
  * the delete path of `deleteItem` (graph entities, then the row; FTS, embeddings and the V91
  * snapshot follow by trigger), inside ONE transaction: a failure leaves every row in place.
@@ -99,17 +168,7 @@ export function replaceItemSetRows(
   const rows = db
     .query("SELECT id, external_id, metadata FROM item WHERE service = ? AND type = ?")
     .all(service, type) as CandidateRow[];
-  const doomed = rows.filter((row) => {
-    if (keepSet.has(row.external_id)) return false;
-    if (opts.externalIdPrefix !== undefined && !row.external_id.startsWith(opts.externalIdPrefix)) {
-      return false;
-    }
-    if (opts.endBeforeMs !== undefined) {
-      const end = endMsOf(row.metadata);
-      return end !== undefined && end < opts.endBeforeMs;
-    }
-    return true;
-  });
+  const doomed = rows.filter((row) => isCandidate(row, keepSet, opts));
   if (doomed.length === 0) return 0;
   db.transaction(() => {
     for (const row of doomed) deleteItemByPrimaryKey(db, row.id);

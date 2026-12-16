@@ -33,9 +33,8 @@ function ctx(service: string, unregistered: string[]): ConnectorRpcHandlerContex
     localIndex: fixture.localIndex,
     openUrl: async () => {},
     syncScheduler: {
-      unregister: (id: string): void => {
-        unregistered.push(id);
-      },
+      unregister: (id: string): void => void unregistered.push(id),
+      syncableFor: (): undefined => undefined,
     } as unknown as ConnectorRpcHandlerContext["syncScheduler"],
     connectorMesh: undefined,
     notify: fixture.notify,

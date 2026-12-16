@@ -161,6 +161,12 @@ export interface Syncable {
    */
   preflight?(): string | null;
   /**
+   * OPTIONAL. Called by `connector remove` BEFORE it unregisters the service and deletes its items:
+   * stop a run in flight so its end-of-run write cannot bring the deleted items back (Trivy writes
+   * a whole pass in one batch at the end). Must not make later runs refuse: it is not a shutdown.
+   */
+  abortForRemoval?(): Promise<void>;
+  /**
    * Fetch and index ONE item by its web URL.
    *
    * OPTIONAL, and the optionality does real work: 62 connectors do not move, and a service that

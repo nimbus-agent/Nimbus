@@ -276,7 +276,8 @@ function prLeadTime(
   excludePrLabels: readonly string[],
 ): PrLeadTime {
   const meta = pr.metadata ? (JSON.parse(pr.metadata) as Record<string, unknown>) : null;
-  if (meta?.["merged"] !== true) {
+  // A merge seen only in a Search hit (no merge commit) is skipped, as when such a hit read unmerged.
+  if (meta?.["merged"] !== true || meta["merged_from_search"] === true) {
     return { leadTime: null, approximate: false, mergeTimeUnknown: false, labelsUnknown: false };
   }
   const labelsUnknown = excludePrLabels.length > 0 && !Array.isArray(meta["labels"]);
@@ -292,10 +293,9 @@ function prLeadTime(
   }
   const mergeShaRaw = meta["merge_commit_sha"];
   const mergeSha = typeof mergeShaRaw === "string" ? mergeShaRaw : null;
-  if (mergeSha === null) {
-    return { leadTime: null, approximate: true, mergeTimeUnknown: false, labelsUnknown };
-  }
-  const match = deployIdx.find((d) => d.headSha === mergeSha && d.modifiedAt >= mergedAt);
+  const match = deployIdx.find(
+    (d) => mergeSha !== null && d.headSha === mergeSha && d.modifiedAt >= mergedAt,
+  );
   if (match === undefined) {
     return { leadTime: null, approximate: true, mergeTimeUnknown: false, labelsUnknown };
   }
@@ -330,8 +330,8 @@ export function leadTimeForChanges(
       `SELECT id, modified_at, metadata FROM item
        WHERE service IN (${placeholders})
          AND type = 'pr'
-         AND modified_at >= ?
-         AND modified_at <= ?`,
+         AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END
+         AND modified_at BETWEEN ? AND ?`,
     )
     .all(...prServices, nowMs - sinceMs, nowMs) as PrRow[];
 

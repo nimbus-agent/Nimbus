@@ -115,6 +115,16 @@ describe("the entry shim", () => {
     ).toEqual([]);
   });
 
+  // The PDF role parses hostile bytes, so it is held to the handshake role's bar: nothing stateful,
+  // no egress/, never the gateway's boot module.
+  test("the pdf-extract role never reaches db/, vault/, ipc/, egress/ or gateway-main.ts", () => {
+    const graph = [...transitiveStaticGraph(resolve(SRC, "clips", "pdf", "pdf-extract-role.ts"))];
+    expect(graph.length).toBeGreaterThan(1);
+    expect(
+      graph.filter((f) => STATEFUL.test(f) || /[\\/](?:egress[\\/]|gateway-main\.ts$)/.test(f)),
+    ).toEqual([]);
+  });
+
   // Red-prove: without this, a walker that silently resolves nothing would make the assertion
   // above pass vacuously. The gateway role MUST reach the stateful modules.
   test("the walker really does traverse — the gateway role reaches db/vault/ipc", () => {

@@ -79,6 +79,26 @@ export function humanOnlyConsent(
   };
 }
 
+/**
+ * A consent channel that tells `onAsk` each time a prompt is put to the owner, before it is asked, and
+ * changes nothing else. Phase 12 slice 5: `security.triage` reports a write that ended without a prompt
+ * (a before-state guard refused it) as refused, not as declined.
+ */
+export function observeAsks(inner: ConsentCoordinator, onAsk: () => void): ConsentCoordinator {
+  return {
+    requestConsent(clientId, params) {
+      onAsk();
+      return inner.requestConsent(clientId, params);
+    },
+    requestConfirmedConsent(clientId, params) {
+      onAsk();
+      return inner.requestConfirmedConsent(clientId, params);
+    },
+    rejectAllPending: (message, reason) => inner.rejectAllPending(message, reason),
+    pendingCount: () => inner.pendingCount(),
+  };
+}
+
 /** The fixed reason when the post-answer re-check itself failed (it echoes nothing from the failure). */
 export const RECHECK_FAILED_REASON = "the write could not be re-checked after your answer";
 

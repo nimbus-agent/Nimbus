@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { runDataDelete } from "../commands/data-delete.ts";
 import { runDataExport } from "../commands/data-export.ts";
 import { DataImportVersionError, runDataImport } from "../commands/data-import.ts";
@@ -8,6 +9,7 @@ import { collectIndexMetrics } from "../db/metrics.ts";
 import type { ToolExecutor } from "../engine/executor.ts";
 import type { LocalIndex } from "../index/local-index.ts";
 import { CURRENT_SCHEMA_VERSION } from "../index/local-index.ts";
+import { countBlameLinesForService } from "../security/blame-store.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { UnreadableVaultLedger } from "../vault/unreadable-ledger.ts";
 import { dispatchByMethod, type RpcMissOrHit } from "./_lib/dispatch-by-method.ts";
@@ -23,6 +25,13 @@ export type DataRpcContext = {
   toolExecutor?: ToolExecutor;
   /** macOS Vault recovery: `data.export` names the keys it left out as unreadable (M7). */
   vaultLedger?: UnreadableVaultLedger;
+  /** The gateway's data folder: a backup's index is snapshotted and restored there. */
+  dataDir?: string;
+  /**
+   * Approvals waiting across every session. A staged index loads only at the next start, and a
+   * restart rejects a waiting approval, so `data.import` reports this for the caller to decide.
+   */
+  pendingApprovals?: () => number;
 };
 
 export class DataRpcError extends Error {
@@ -59,6 +68,8 @@ async function handleDataExport(
   const includeIndex = rec["includeIndex"] === true;
   if (typeof output !== "string" || output === "")
     throw new DataRpcError(-32602, "Missing param: output");
+  // A relative path would resolve against the gateway's own folder, not the caller's (v12.7.3).
+  if (!isAbsolute(output)) throw new DataRpcError(-32602, "output must be an absolute path");
   if (typeof passphrase !== "string" || passphrase === "")
     throw new DataRpcError(-32602, "Missing param: passphrase");
   const executor = ctx.toolExecutor;
@@ -86,6 +97,7 @@ async function handleDataExport(
     schemaVersion: ctx.schemaVersion ?? CURRENT_SCHEMA_VERSION,
     ...(ctx.kdfParams === undefined ? {} : { kdfParams: ctx.kdfParams }),
     ...(ledger === undefined ? {} : { isUnreadable: (key: string) => ledger.has(key) }),
+    ...(ctx.dataDir === undefined ? {} : { dataDir: ctx.dataDir }),
   });
   ctx.notify?.("data.exportCompleted", {
     path: result.outputPath,
@@ -104,6 +116,8 @@ async function handleDataImport(
   const recoverySeed = rec["recoverySeed"];
   if (typeof bundlePath !== "string" || bundlePath === "")
     throw new DataRpcError(-32602, "Missing param: bundlePath");
+  if (!isAbsolute(bundlePath))
+    throw new DataRpcError(-32602, "bundlePath must be an absolute path");
   ctx.notify?.("data.importProgress", { stage: "unpacking", bytesRead: 0, totalBytes: 0 });
   try {
     const result = await runDataImport({
@@ -112,9 +126,14 @@ async function handleDataImport(
       ...(typeof recoverySeed === "string" ? { recoverySeed } : {}),
       vault,
       index,
+      ...(ctx.dataDir === undefined ? {} : { dataDir: ctx.dataDir }),
     });
-    ctx.notify?.("data.importCompleted", { credentialsRestored: result.credentialsRestored });
-    return result;
+    ctx.notify?.("data.importCompleted", {
+      credentialsRestored: result.credentialsRestored,
+      indexRestorePending: result.indexRestorePending,
+    });
+    if (!result.indexRestorePending || ctx.pendingApprovals === undefined) return result;
+    return { ...result, pendingApprovals: ctx.pendingApprovals() };
   } catch (err) {
     if (err instanceof DataImportVersionError) {
       throw new DataRpcError(-32010, err.message, {
@@ -164,6 +183,8 @@ export type DeletePreflightResult = {
   itemCount: number;
   embeddingCount: number;
   vaultKeyCount: number;
+  /** `git_blame_line` rows a delete erases (only `blame` and `filesystem`; absent without an index). */
+  blameLineCount?: number;
 };
 
 function handleGetExportPreflight(ctx: DataRpcContext): ExportPreflightResult {
@@ -213,7 +234,9 @@ function handleGetDeletePreflight(params: unknown, ctx: DataRpcContext): DeleteP
   const embeddingCount = embRow?.c ?? 0;
   const serviceId = normalizeConnectorServiceId(service);
   const vaultKeyCount = serviceId === null ? 0 : CONNECTOR_VAULT_SECRET_KEYS[serviceId].length;
-  return { service, itemCount, embeddingCount, vaultKeyCount };
+  // The blame cache goes with `blame` and `filesystem` (the 12.7.3 dialog said "0 items" for 73k lines).
+  const blameLineCount = countBlameLinesForService(db, service);
+  return { service, itemCount, embeddingCount, vaultKeyCount, blameLineCount };
 }
 
 export async function dispatchDataRpc(

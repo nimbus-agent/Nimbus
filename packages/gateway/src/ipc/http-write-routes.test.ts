@@ -120,17 +120,13 @@ describe("dispatchWriteRoute", () => {
     expect(res.status).toBe(404);
   });
 
-  it("keeps the I13 allowlist at deployment + 3 SCIM + admin-policy + teams-events + 2 clip + 4 brief + 1 agent + 1 items-fetch route", () => {
-    // I13: the write surface is closed by enumeration, and this assertion is the review gate on
-    // widening it. `POST /v1/agents/{agent}` is the thirteenth: it invokes a read-only agent and
-    // returns a run id to poll. It is a WRITE by classification — not because it mutates the index
-    // (it does not), but because putting it here is what subjects it to the bearer gate, the
-    // per-route body cap and the per-token rate limiter. Reclassifying it as a read to skip the
-    // allowlist would be the exact evasion the allowlist exists to prevent. `POST /v1/items/fetch`
-    // is the fourteenth: it DOES cause an outbound provider request and an index write, so — unlike
-    // the agent route — it is a write for the ordinary reason too, and it is deliberately not
-    // modeled as a read (that reclassification is exactly how a write slips past the allowlist).
-    expect(WRITE_ROUTE_ALLOWLIST).toHaveLength(14);
+  it("keeps the I13 allowlist at deployment + 3 SCIM + admin-policy + teams-events + 2 clip + 4 brief + 1 agent + 1 items-fetch + 1 PDF clip route", () => {
+    // I13: the write surface is closed by enumeration; this assertion is the review gate on
+    // widening it. The agent route is a WRITE by classification (it puts the route behind the
+    // bearer gate, body cap and rate limiter); `POST /v1/items/fetch` and `POST /v1/clips/pdf`
+    // are writes for the ordinary reason too — an outbound request and an index write — and are
+    // deliberately not modeled as reads (that is how a write slips past the allowlist).
+    expect(WRITE_ROUTE_ALLOWLIST).toHaveLength(15);
     expect([...WRITE_ROUTE_ALLOWLIST]).toEqual([
       "POST /v1/deployments",
       "POST /scim/v2/Users",
@@ -146,13 +142,14 @@ describe("dispatchWriteRoute", () => {
       "POST /v1/briefs/{id}/save",
       "POST /v1/agents/{agent}",
       "POST /v1/items/fetch",
+      "POST /v1/clips/pdf",
     ]);
   });
 
   // `llm.use` (embedding-egress-and-task-routing Task 7) is a local socket/IPC method
   // (`ipc/llm-rpc.ts`), not an HTTP route — it must never gain a WRITE_ROUTE_ALLOWLIST entry.
   // The exact-enumeration test above already pins the array shut, but a match here would
-  // otherwise be silent since "llm" appears nowhere in the current 14 entries.
+  // otherwise be silent since "llm" appears nowhere in the current 15 entries.
   it("never exposes an llm.* mutation on the HTTP write surface", () => {
     expect(WRITE_ROUTE_ALLOWLIST.some((r) => r.toLowerCase().includes("llm"))).toBe(false);
   });

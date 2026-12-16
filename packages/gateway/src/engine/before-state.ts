@@ -4,12 +4,12 @@
  * reader, it first runs that reader's READS (one, or two when the reader declares `also`), so the
  * prompt shows the target's current state beside the new values. Each read:
  *
- *  - runs only on the executors that carry a runner (`engine/run-ask.ts` `buildModelWriteExecutor`
- *    and, since Phase 10 SA2, `buildWorkflowWriteExecutor`: the only two places a runner is built,
- *    static rule D40(b)), and only for an `origin: "model"` or `"agent"` action (`isOutsideOrigin`), or for any action when the
- *    runner was built with `readsEveryOrigin` (the workflow write step's, whose actions come from
- *    the owner's own stored steps and carry no origin), and only after the delegation check fell
- *    back to the owner's prompt;
+ *  - runs only on the executors that carry a runner (static rule D40(b): the carriers in `engine/run-ask.ts`, which
+ *    are the model and MCP act doors' `newDoorExecutor`, the workflow write step's, the incident remediation's and,
+ *    since Phase 12 slice 5, the security triage's), and only for an `origin: "model"` or `"agent"` action
+ *    (`isOutsideOrigin`), or for any action when the runner was built with `readsEveryOrigin` (the workflow write
+ *    step's, the remediation's and the triage's, whose actions are the owner's own and carry no origin), and only
+ *    after the delegation check fell back to the owner's prompt;
  *  - is a `<service>.before.read` `PlannedAction` through the SAME executor's `gate()` and then
  *    its dispatcher, so it gets its own audit row and its own I29 egress row like any connector
  *    read. `gate()` refuses such a type that would require HITL without asking anyone, so a read
@@ -186,10 +186,10 @@ export interface BeforeStateRunnerOptions {
    */
   readonly guardContext?: () => BeforeGuardContext;
   /**
-   * Read for an action of ANY origin, not only an outside one (`model` or `agent`). Set only by
-   * `buildWorkflowWriteExecutor`: every action that executor runs is a workflow write step the
-   * owner is about to approve, and the guard and the current state matter there as much as on the
-   * model door. Absent (the door runner): only a model- or agent-origin action is read.
+   * Read for an action of ANY origin, not only an outside one (`model` or `agent`). Set only by the
+   * owner's own executors (the workflow write step's, the incident remediation's, the security triage's):
+   * every action they run is one the owner is about to approve, and the guard and the current state
+   * matter there as much as on the model door. Absent (the door runner): only a model- or agent-origin action is read.
    */
   readonly readsEveryOrigin?: boolean;
   /**

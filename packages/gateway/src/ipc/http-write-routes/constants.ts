@@ -113,3 +113,22 @@ export const ITEMS_FETCH_DISABLED_HINT =
   "targeted fetch disabled — no fetch-on-miss surface is wired";
 
 export const ITEMS_FETCH_REJECT_ACTION = "items.fetch_rejected";
+
+export const CLIP_PDF_REJECT_ACTION = "clip.pdf_rejected";
+
+/**
+ * Downloads per verified token per rate-limiter window on `POST /v1/clips/pdf`, checked in-route
+ * under the key `pdf-dl:<token fingerprint>` before any address check or ledger row. The route's
+ * pre-auth body bucket (`"pdf"`, MAX_REQUESTS_PER_WINDOW_DEFAULT) bounds work before the token is
+ * checked; this bounds what one token can make the gateway download: 6 × the 10 MiB PDF cap =
+ * 60 MiB/min. The two keys are separate buckets, so one token's downloads never starve another's.
+ */
+export const MAX_PDF_DOWNLOADS_PER_WINDOW = 6;
+
+/**
+ * `Retry-After` on the `busy` 429 of `POST /v1/clips/pdf`. A small constant, as on the agents'
+ * busy 429 (`AGENT_BUSY_RETRY_AFTER_SECONDS`), not a computed wait: the one gateway-wide slot frees
+ * when the running PDF clip finishes, which is unknown. Longer than the agents' 1 s because a PDF
+ * clip holds the slot for a download and an extraction (seconds, up to 60 s + 20 s).
+ */
+export const PDF_BUSY_RETRY_AFTER_SECONDS = 5;

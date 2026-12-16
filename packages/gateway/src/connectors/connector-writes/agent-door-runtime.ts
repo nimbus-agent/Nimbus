@@ -19,8 +19,8 @@
 //   2. no row routes to the type: `unknown` (or `unroutable` when a row names it);
 //   3. the tool's approval is SUSPENDED: `suspended`;
 //   4. `agentOffered`: `proposable` with basis `approved` (and `boundInput` for a bound row);
-//   5. otherwise `denied` with a fixed class that says which condition failed (the seven mail
-//      sends are `agent_never_offered`).
+//   5. otherwise `denied` with a fixed class saying which condition failed (`agent_never_offered`
+//      for the mail sends and the security triages, which `verifyDefinition` refuses too).
 import type { Database } from "bun:sqlite";
 import { serviceOf } from "../../engine/service-of.ts";
 import type { UserMcpCallFacts } from "../../engine/types.ts";
@@ -47,6 +47,7 @@ import {
   agentDoorPolicyAllows,
   agentDoorRow,
   agentOffered,
+  isAgentNeverOffered,
 } from "./agent-door.ts";
 import { checkAgentToolDefinition, type DefinitionCheck } from "./agent-door-definition.ts";
 import { type DescribeScope, describeApprovedWrite } from "./agent-door-describe.ts";
@@ -60,7 +61,7 @@ import { getIacGrants } from "./iac-grants.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { getK8sGrants } from "./k8s-grants.ts";
 import { beforeReaderMissing, prepareToolMissing } from "./listed-support.ts";
-import { isModelOfferableRow, MODEL_NEVER_OFFERED_TOOL_IDS } from "./model-offerable.ts";
+import { isModelOfferableRow } from "./model-offerable.ts";
 import {
   CHATOPS_CHANNEL_REFUSAL,
   isChatopsDestinationRow,
@@ -71,8 +72,7 @@ import { scopeAvailable } from "./model-write-source.ts";
 import { scopeGatedReason } from "./scope-gated.ts";
 import type { ConnectorWriteRow } from "./types.ts";
 
-/** The most types `capture.status` advertises. */
-const ACCEPTED_TYPES_MAX = 200;
+const ACCEPTED_TYPES_MAX = 200; // the most types `capture.status` advertises
 
 /** What the door asks of the user-MCP policy; false when the accessor is absent or throws. */
 export interface UserMcpPolicyContext {
@@ -270,7 +270,7 @@ export function createAgentDoor(deps: AgentDoorDeps): AgentDoor {
 
   /** Why a row is refused: the first failing condition. */
   const deniedClassFor = (row: ConnectorWriteRow, facts: AgentOfferFacts): string => {
-    if (MODEL_NEVER_OFFERED_TOOL_IDS.has(row.toolId)) return AGENT_DENIED_CLASSES.neverOffered;
+    if (isAgentNeverOffered(row.toolId)) return AGENT_DENIED_CLASSES.neverOffered;
     if (!isModelOfferableRow(row)) return AGENT_DENIED_CLASSES.notOfferable;
     if (!agentDoorPolicyAllows(facts.enforced)) return AGENT_DENIED_CLASSES.policy;
     const e = facts.enablement;
@@ -398,7 +398,7 @@ export function createAgentDoor(deps: AgentDoorDeps): AgentDoor {
     const service = serviceOf(actionType);
     const approval =
       row === undefined ? undefined : getDoorApproval(deps.db, "agent", service, row.toolId);
-    if (row === undefined || approval === undefined) {
+    if (row === undefined || approval === undefined || isAgentNeverOffered(row.toolId)) {
       return refused("ERR_CAPTURE_ACTION_NOT_PROPOSABLE", DEFINITION_REFUSALS.notApproved);
     }
     if (approval.suspendedAt !== null) {

@@ -13,10 +13,8 @@ import {
   UnauthenticatedError,
 } from "../sync/types.ts";
 import { resolveGithubActorPersonId } from "./_lib/github/actor.ts";
-import { GITHUB_CURSOR_PREFIX, githubPrExternalId } from "./_lib/github/ids.ts";
+import { githubPrExternalId } from "./_lib/github/ids.ts";
 import {
-  decodeGithubOpenPrs,
-  encodeGithubOpenPrs,
   type GithubOpenPr,
   githubOpenPrsFromHits,
   runGithubReviewPass,
@@ -30,6 +28,7 @@ import {
 } from "./_lib/work-snapshot-run.ts";
 import { fetchOneMissForResponse } from "./fetch-miss-reason.ts";
 import { readGithubCredentialPair, type ValidGithubBase } from "./github-api-base.ts";
+import { BOT_PR_KEYS, carryBotPrKeys, runGithubBotPrPass } from "./github-bot-prs.ts";
 import {
   githubIssueDepthMetadata,
   githubIssueExternalId,
@@ -37,16 +36,16 @@ import {
 } from "./github-issue-meta.ts";
 import {
   buildGithubEventHeaders,
+  pullDetailUrl,
   throwGithubRateLimitErrorIfApplicable,
 } from "./github-rest-support.ts";
 import { runGithubSidePasses } from "./github-side-passes.ts";
-import { decodeNimbusJsonCursorObject, encodeNimbusJsonCursor } from "./nimbus-json-cursor.ts";
+import { decodeCursor, encodeCursor, type GithubSyncCursorV1 } from "./github-sync-cursor.ts";
 import { buildPrMetadata, canonicalEpochMs, normalizeGithubPrState } from "./pr-meta.ts";
 import { fetchSameOriginOnly } from "./same-origin-fetch.ts";
 import { asRecord, numberField, stringField } from "./unknown-record.ts";
 
 const SERVICE_ID = "github";
-const CURSOR_PREFIX = GITHUB_CURSOR_PREFIX;
 
 /** The resolved, VALID base of one sync/fetchOne call (the `ok: false` arm never reaches a request). */
 type GithubBase = ValidGithubBase;
@@ -73,10 +72,6 @@ async function readGithubPair(
   }
   if (pair.pat === null || pair.pat === "") return null;
   return { pat: pair.pat, base: pair.base };
-}
-
-export function pullDetailUrl(restRoot: string, repoFull: string, num: number): string {
-  return `${restRoot}/repos/${repoFull}/pulls/${String(num)}`;
 }
 
 function extractLabelNames(raw: unknown): string[] {
@@ -140,7 +135,13 @@ export function extractPrMetadataForIndex(
   pr: Record<string, unknown>,
   nowMs: number = Date.now(),
 ): Record<string, unknown> {
-  const merged = pr["merged"] === true;
+  // A Search API hit has no top-level `merged`/`merged_at`: its merge time is `pull_request.merged_at`.
+  const searchRef =
+    pr["merged"] === undefined && pr["merged_at"] === undefined
+      ? asRecord(pr["pull_request"])
+      : undefined;
+  const searchMergedAt = canonicalEpochMs(searchRef?.["merged_at"]);
+  const merged = pr["merged"] === true || searchMergedAt !== undefined;
   const rawState = stringField(pr, "state");
   const user = asRecord(pr["user"]);
   const login = user === undefined ? undefined : stringField(user, "login");
@@ -167,14 +168,16 @@ export function extractPrMetadataForIndex(
       out[key] = v;
     }
   }
-  if (merged) {
-    applyMergeCommitSha(out, pr);
-  }
+  if (merged) applyMergeCommitSha(out, pr);
+  // A merge known only from a Search hit carries no merge commit; DORA lead time skips such a row.
+  if (searchMergedAt !== undefined) out["merged_from_search"] = true;
   return buildPrMetadata(out, {
     state: normalizeGithubPrState({ state: rawState, merged }),
     stateRaw: rawState,
     openedAtMs: canonicalEpochMs(stringField(pr, "created_at")),
-    mergedAtMs: merged ? canonicalEpochMs(stringField(pr, "merged_at")) : undefined,
+    mergedAtMs: merged
+      ? (searchMergedAt ?? canonicalEpochMs(stringField(pr, "merged_at")))
+      : undefined,
     repo: repoFull,
     number: numberField(pr, "number"),
     branch: prHeadRef(pr),
@@ -183,47 +186,6 @@ export function extractPrMetadataForIndex(
 
 function eventsUrlFor(restRoot: string, login: string): string {
   return `${restRoot}/users/${encodeURIComponent(login)}/events?per_page=${String(GITHUB_EVENTS_PAGE_SIZE)}`;
-}
-
-/**
- * `snapAt`: epoch ms of the last "my open work" snapshot ATTEMPT (success or failure), or null.
- * `reviewsAt`: the review pass's own last attempt; `openPrs`: the newest `authored_open` pull requests
- * it works on (`_lib/github/review-pass.ts`), kept so it can run when the snapshot did not.
- */
-type GithubSyncCursorV1 = {
-  etag: string | null;
-  login: string | null;
-  snapAt: number | null;
-  reviewsAt: number | null;
-  openPrs: GithubOpenPr[] | null;
-};
-
-/** The review pass's fields are written only once they have a value, so an older cursor's shape is kept. */
-function encodeCursor({ reviewsAt, openPrs, ...c }: GithubSyncCursorV1): string {
-  return encodeNimbusJsonCursor(CURSOR_PREFIX, {
-    ...c,
-    ...(reviewsAt === null ? {} : { reviewsAt }),
-    ...(openPrs === null ? {} : { openPrs: encodeGithubOpenPrs(openPrs) }),
-  });
-}
-
-const finiteOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) ? v : null;
-
-function decodeCursor(raw: string | null): GithubSyncCursorV1 | null {
-  const rec = decodeNimbusJsonCursorObject(raw, CURSOR_PREFIX);
-  if (rec === null) {
-    return null;
-  }
-  const etag = rec["etag"];
-  const login = rec["login"];
-  return {
-    etag: typeof etag === "string" ? etag : null,
-    login: typeof login === "string" && login !== "" ? login : null,
-    snapAt: finiteOrNull(rec["snapAt"]),
-    reviewsAt: finiteOrNull(rec["reviewsAt"]),
-    openPrs: decodeGithubOpenPrs(rec["openPrs"]),
-  };
 }
 
 function modifiedMsFromGithubTimestamps(
@@ -249,8 +211,8 @@ function modifiedMsFromGithubTimestamps(
 
 const PR_STAT_KEYS = ["additions", "deletions", "changed_files", "commits"] as const;
 
-/** Contract keys an events-feed payload can lack; carried from the stored row like the stats. */
-const PR_CARRIED_CONTRACT_KEYS = ["opened_at_ms", "branch", "draft"] as const;
+/** Keys a payload can lack (contract keys; the bot-PR pass's keys), carried from the stored row like the stats. */
+const PR_CARRIED_CONTRACT_KEYS = ["opened_at_ms", "branch", "draft", ...BOT_PR_KEYS] as const;
 
 /**
  * I-2: `extractPrMetadataForIndex` only sets the four size-stat keys, and `opened_at_ms` (which
@@ -261,14 +223,14 @@ const PR_CARRIED_CONTRACT_KEYS = ["opened_at_ms", "branch", "draft"] as const;
  * events-path upsert for a PR that `enrichPrDetail` already filled in would otherwise silently
  * erase its stats — and `selectPrEnrichCandidates` would then re-queue that PR forever, since
  * `modified_at` also just advanced, pushing it to the front of the `modified_at DESC` candidate
- * list. Merge those five keys (the four size stats plus `opened_at_ms`) forward from the
+ * list. Merge the four size stats and every `PR_CARRIED_CONTRACT_KEYS` key forward from the
  * currently-indexed row whenever the incoming payload omits them.
  *
  * Accepted tradeoff: once merged forward, stats can go stale (an event bumps `modified_at`
  * without new commit/diff counts) until the next detail fetch refreshes them. That is strictly
  * better than losing the stats outright and re-enriching the same PR on every tick.
  *
- * Scope, deliberately: this merges forward the four `PR_STAT_KEYS`, `opened_at_ms` and `branch` only. `mergeable`,
+ * Scope, deliberately: this merges forward the four `PR_STAT_KEYS` and `PR_CARRIED_CONTRACT_KEYS` only. `mergeable`,
  * `mergeable_state`, and `mergeable_state_fetched_at_ms` are subject to the same wholesale
  * `metadata = excluded.metadata` replacement and are NOT merged forward here — left as-is
  * because no re-queue loop results: `shouldRefreshMergeableState` currently has no production
@@ -326,15 +288,16 @@ function carryForwardPrKeys(
 /**
  * `carryForwardPrKeys`, then the one default: a PR whose `draft` flag is absent from the payload AND
  * from the stored row (never indexed before) is not a draft. An absent flag never overwrites a stored
- * `true`.
+ * `true`. `extra`'s bot keys go under `meta`; one set to `null` is dropped, not carried (`carryBotPrKeys`).
  */
 function mergeForwardPrStats(
   itemMetadata: SyncContext["itemMetadata"],
   meta: Record<string, unknown>,
   externalId: string,
+  extra?: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const carried = carryForwardPrKeys(itemMetadata, meta, externalId);
-  return carried["draft"] === undefined ? { ...carried, draft: false } : carried;
+  const c = carryBotPrKeys(extra, meta, (m) => carryForwardPrKeys(itemMetadata, m, externalId));
+  return c["draft"] === undefined ? { ...c, draft: false } : c;
 }
 
 export function upsertPr(
@@ -357,6 +320,8 @@ export function upsertPr(
    * undefined there and its rows are byte-identical to before this fix.
    */
   webUrl?: string,
+  /** Extra metadata (the bot-PR pass's keys), merged under the built metadata: never a canonical key. */
+  extra?: Readonly<Record<string, unknown>>,
 ): void {
   const num = numberField(pr, "number");
   if (num === undefined) {
@@ -374,6 +339,7 @@ export function upsertPr(
     ctx.itemMetadata,
     extractPrMetadataForIndex(repoFull, pr, now),
     externalId,
+    extra,
   );
   ctx.upsertItem({
     service: SERVICE_ID,
@@ -571,7 +537,8 @@ function metadataHasStats(metadata: string): boolean {
  * `metadataHasStats`'s parse-failure fallback: a row whose metadata cannot be
  * parsed must remain a CANDIDATE (the `ELSE 1`), because malformed JSON must
  * never be treated as "has stats" — that would incorrectly skip a row that
- * cannot be proven enriched.
+ * cannot be proven enriched. A bot PR (`$.bot_pr`) is never a candidate: the bot-PR pass owns its
+ * detail fetch, and a year of them must not use this budget (same malformed-JSON guard).
  */
 // lane-census: scope=pr service=github
 export function selectPrEnrichCandidates(
@@ -591,6 +558,7 @@ export function selectPrEnrichCandidates(
                   ELSE 1
                 END
            )
+           AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END
          ORDER BY modified_at DESC LIMIT ?`,
     )
     .all(webOriginUrlLikePattern(webOrigin), limit * 3) as {
@@ -863,7 +831,10 @@ async function runGithubSnapshots(
   return { snapAt: now, ...(openPrs === undefined ? {} : { openPrs }) };
 }
 
-/** The snapshot searches, then the review pass on their (or the cursor's) open set: the cursor's tail. */
+/**
+ * The snapshot searches, then the review pass on their (or the cursor's) open set, then the bot-PR pass
+ * (after them, so the user's own searches always run first; it never throws a rate limit): the cursor's tail.
+ */
 async function runSnapshotsAndReviews(
   ctx: SyncContext,
   pat: string,
@@ -871,7 +842,7 @@ async function runSnapshotsAndReviews(
   prev: GithubSyncCursorV1 | null,
   intervalMs: number,
   timeoutMs?: number,
-): Promise<Pick<GithubSyncCursorV1, "snapAt" | "reviewsAt" | "openPrs">> {
+): Promise<Pick<GithubSyncCursorV1, "snapAt" | "reviewsAt" | "openPrs" | "botPrs">> {
   const snap = await runGithubSnapshots(
     ctx,
     pat,
@@ -888,7 +859,8 @@ async function runSnapshotsAndReviews(
     prevReviewsAt: prev?.reviewsAt ?? null,
     intervalMs,
   });
-  return { snapAt: snap.snapAt, ...pass };
+  const botPrs = await runGithubBotPrPass(ctx, { pat, base, prev: prev?.botPrs ?? null, upsertPr });
+  return { snapAt: snap.snapAt, ...pass, botPrs };
 }
 
 async function syncGithubUserEvents(

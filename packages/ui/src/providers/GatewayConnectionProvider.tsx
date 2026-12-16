@@ -1,6 +1,7 @@
 import { type PropsWithChildren, useEffect, useRef } from "react";
 import { type NavigateFunction, useNavigate } from "react-router";
 import { createIpcClient } from "../ipc/client";
+import { diagConnectorCount, diagItemCount, getMeta } from "../ipc/gateway-replies";
 import type { ConnectionState, DiagSnapshot } from "../ipc/types";
 import { useNimbusStore } from "../store";
 
@@ -18,10 +19,10 @@ function isFreshInstall(snap: DiagSnapshot, meta: string | null): boolean {
   if (meta != null) {
     return false;
   }
-  if (snap.connectorCount !== 0) {
+  if (diagConnectorCount(snap) !== 0) {
     return false;
   }
-  return snap.indexTotalItems === 0;
+  return diagItemCount(snap) === 0;
 }
 
 async function tryFirstConnectOnce(
@@ -35,9 +36,7 @@ async function tryFirstConnectOnce(
     if (args.isCancelled()) {
       return "cancelled";
     }
-    const meta = await args.client.call<string | null>("db.getMeta", {
-      key: "onboarding_completed",
-    });
+    const meta = await getMeta(args.client, "onboarding_completed");
     if (args.isCancelled()) {
       return "cancelled";
     }
@@ -71,7 +70,20 @@ async function runFirstConnect(args: RunFirstConnectArgs): Promise<void> {
   }
 }
 
-export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildren>) {
+interface GatewayConnectionProviderProps extends PropsWithChildren {
+  /**
+   * Whether the first `connected` event routes this window (`/` for a returning user,
+   * `/onboarding/welcome` for a fresh install). Only the main window does; the Quick Query and
+   * HITL popups pass `false`: the 2026-12-12 Windows smoke pass found the routing replacing their
+   * `/quick` and `/hitl-popup` with `/`, so both popups showed the whole app.
+   */
+  readonly routeOnFirstConnect?: boolean;
+}
+
+export function GatewayConnectionProvider({
+  children,
+  routeOnFirstConnect = true,
+}: Readonly<GatewayConnectionProviderProps>) {
   const navigate = useNavigate();
   const setConnectionState = useNimbusStore((s) => s.setConnectionState);
   const firstConnectHandled = useRef(false);
@@ -87,7 +99,7 @@ export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildr
       stopState = await client.onConnectionState((state: ConnectionState) => {
         if (cancelled) return;
         setConnectionState(state);
-        if (state === "connected") {
+        if (state === "connected" && routeOnFirstConnect) {
           void runFirstConnect({ client, navigate, firstConnectHandled, isCancelled });
         }
       });
@@ -107,7 +119,7 @@ export function GatewayConnectionProvider({ children }: Readonly<PropsWithChildr
       stopState?.();
       stopNotif?.();
     };
-  }, [navigate, setConnectionState]);
+  }, [navigate, setConnectionState, routeOnFirstConnect]);
 
   return <>{children}</>;
 }

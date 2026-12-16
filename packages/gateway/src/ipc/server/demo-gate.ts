@@ -39,6 +39,8 @@ const DEMO_REFUSED_METHODS: ReadonlySet<string> = new Set([
   // A targeted fetch makes a credentialed outbound call and writes a real item into the index;
   // `items.resolve` stays a read of the synthetic index.
   "items.fetch",
+  // A security triage changes a real finding in a real scanner (Phase 12 slice 5); the executor is never bound here either.
+  "security.triage",
 ]);
 
 /** The refusal for `method` on a demo-rooted gateway, or `undefined` when it may proceed. */

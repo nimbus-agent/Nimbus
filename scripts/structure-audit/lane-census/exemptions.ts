@@ -11,6 +11,7 @@
 
 import type { LaneExemption } from "./exemption-types.ts";
 import { AGENTS_LANE_EXEMPTIONS } from "./exemptions-agents.ts";
+import { BOT_PR_LANE_EXEMPTIONS } from "./exemptions-bot-pr.ts";
 
 export type { LaneExemption, LaneExemptionCategory } from "./exemption-types.ts";
 
@@ -86,6 +87,8 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
   },
   // ── agents/ ──────────────────────────────────────────────────────────────────────────────
   ...AGENTS_LANE_EXEMPTIONS,
+  // ── dependency-bot PRs (Phase 12 slice 6): every reader that skips them ──────────────────
+  ...BOT_PR_LANE_EXEMPTIONS,
   // ── connectors/ ──────────────────────────────────────────────────────────────────────────
   {
     file: "packages/gateway/src/connectors/great-expectations-sync.ts",
@@ -454,5 +457,13 @@ export const LANE_EXEMPTIONS: readonly LaneExemption[] = [
     reads: 1,
     reason:
       "Outlook writes is_read inside a conditional spread (typeof m.isRead === 'boolean' ? { is_read, meta_v } : {}) in outlook-sync.ts upsertMessage, which the census writer scan does not see. selectUnreadMail counts rows without it as 'predate read tracking' and the briefing says so.",
+  },
+  {
+    file: "packages/gateway/src/index/item-set-store.ts",
+    key: "end_ms",
+    category: "census-blind",
+    reads: 1,
+    reason:
+      "replaceItemSet's endBeforeMs narrowing (Google Calendar and Outlook event sweeps) reads end_ms, written by normalizedEventKeys in connectors/_lib/calendar-event-normalize.ts: the census writer scan does not follow a spread across files. The read moved out of an unannotated cast in Phase 12 slice 3, which made it visible to the census.",
   },
 ];

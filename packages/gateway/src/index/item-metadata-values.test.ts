@@ -44,6 +44,40 @@ describe("listDistinctMetadataValues", () => {
   });
 });
 
+/** Writes a row whose `metadata` is not JSON, as a damaged or hand-edited database could hold. */
+function seedMalformed(db: Database, service: string, externalId: string, url?: string): void {
+  seed(db, service, externalId, { repo: "placeholder" }, url);
+  db.run("UPDATE item SET metadata = ? WHERE service = ? AND external_id = ?", [
+    "{not json",
+    service,
+    externalId,
+  ]);
+}
+
+describe("a row whose metadata is not JSON", () => {
+  test("listDistinctMetadataValues skips it and still answers the well-formed rows", () => {
+    const db = openDb();
+    seed(db, "trivy", "a", { repo_path: "/r/one" });
+    seedMalformed(db, "trivy", "bad");
+    seed(db, "trivy", "b", { repo_path: "/r/two" });
+    expect(listDistinctMetadataValues(db, "trivy", "repo_path").sort()).toEqual([
+      "/r/one",
+      "/r/two",
+    ]);
+    db.close();
+  });
+
+  test("listDistinctMetadataValuesForOrigin skips it and still answers the well-formed rows", () => {
+    const db = openDb();
+    seed(db, "github", "a", { repo: "acme/api" }, "https://ghe.example.com/acme/api/pull/1");
+    seedMalformed(db, "github", "bad", "https://ghe.example.com/x/y/pull/2");
+    expect(
+      listDistinctMetadataValuesForOrigin(db, "github", "repo", "https://ghe.example.com"),
+    ).toEqual(["acme/api"]);
+    db.close();
+  });
+});
+
 describe("listDistinctMetadataValuesForOrigin", () => {
   test("keeps only rows on the origin, trims, dedupes, drops blank values", () => {
     const db = openDb();

@@ -224,7 +224,8 @@ pub fn current_phase(app: &AppHandle) -> Option<Phase> {
 /// can still leave its gateway up (a stated bound).
 pub fn stop_on_exit_blocking(app: &AppHandle) {
     lock_life(&LIFE).quitting = true;
-    let paths = match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
+    let paths = match resolve_paths(app).and_then(|p| check_present(&p, CliVerb::Stop).map(|()| p))
+    {
         Ok(p) => p,
         Err(e) => {
             log::warn!("supervisor: no stop on exit: {e}");
@@ -369,7 +370,7 @@ pub(crate) fn resolve_paths(app: &AppHandle) -> Result<BundledPaths, String> {
 
 /// Runs the bundled CLI; the caller holds the CLI lock.
 async fn run_cli(app: &AppHandle, verb: CliVerb, limit: Duration) -> CliRun {
-    match resolve_paths(app).and_then(|p| check_present(&p).map(|()| p)) {
+    match resolve_paths(app).and_then(|p| check_present(&p, verb).map(|()| p)) {
         Ok(paths) => run_child(cli_command(&paths, verb), limit).await,
         Err(e) => CliRun::failed(e),
     }

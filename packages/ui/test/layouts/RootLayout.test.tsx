@@ -1,3 +1,4 @@
+import { emit } from "@tauri-apps/api/event";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,6 +57,23 @@ describe("RootLayout", () => {
         </Routes>
       </MemoryRouter>,
     );
+
+  it("sends the tray the connector counts its tooltip names", async () => {
+    useNimbusStore.getState().recomputeAggregate([
+      { name: "gmail", health: "unauthenticated" },
+      { name: "drive", health: "error" },
+      { name: "slack", health: "rate_limited" },
+    ]);
+    renderWith();
+    await waitFor(() =>
+      expect(vi.mocked(emit)).toHaveBeenCalledWith("tray://state-changed", {
+        icon: "red",
+        badge: 0,
+        red: 2,
+        amber: 1,
+      }),
+    );
+  });
 
   it("does not render the offline banner when connected", async () => {
     renderWith();
@@ -218,6 +236,8 @@ describe("RootLayout", () => {
   it("isTrayRoute accepts only the settings pages", () => {
     expect(isTrayRoute("/settings")).toBe(true);
     expect(isTrayRoute("/settings/updates")).toBe(true);
+    // The tray Connectors submenu's "All connectors…" (src-tauri/src/tray.rs ALL_CONNECTORS_ROUTE).
+    expect(isTrayRoute("/settings/connectors")).toBe(true);
     for (const bad of [
       "/",
       "/settings/../x",

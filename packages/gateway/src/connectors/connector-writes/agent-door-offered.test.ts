@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { serviceOf } from "../../engine/service-of.ts";
 import { runIndexedSchemaMigrations } from "../../index/migrations/runner.ts";
 import {
+  AGENT_DOOR_NEVER_OFFERED_REASONS,
   type AgentOfferFacts,
   agentDoorPolicyAllows,
   agentDoorRow,
@@ -77,6 +78,7 @@ describe("agentOffered (the second door's predicate, D-1)", () => {
                     obsidianModelGrant,
                   };
                   const want =
+                    !AGENT_DOOR_NEVER_OFFERED_REASONS.has(row.toolId) &&
                     enabledAndOfferable(enablement, row) &&
                     approval !== undefined &&
                     approval.suspendedAt === null &&
@@ -99,12 +101,19 @@ describe("agentOffered (the second door's predicate, D-1)", () => {
     expect(compared).toBeGreaterThan(50_000);
   });
 
-  test("slack_message_post_dm is the only model-offerable row never offered to an agent (derived)", () => {
+  test("slack_message_post_dm and the four security triages are the model-offerable rows never offered to an agent (derived)", () => {
     const never = CONNECTOR_WRITE_ROWS.filter(
       (r) => isModelOfferableRow(r) && !agentOffered(r, factsFor(r)),
     ).map((r) => r.toolId);
-    expect(never).toEqual(["slack_message_post_dm"]);
-    expect(reachable.filter((r) => isModelOfferableRow(r))).toHaveLength(125);
+    expect(never).toEqual([
+      "slack_message_post_dm",
+      "semgrep_finding_triage",
+      "sonarqube_issue_transition",
+      "sonarqube_hotspot_review",
+      "gitguardian_incident_set_status",
+    ]);
+    // `reachable` filters by type routing only, and the four triage types route to their rows.
+    expect(reachable.filter((r) => isModelOfferableRow(r))).toHaveLength(129);
   });
 
   test("each conjunct alone flips an offered row to false", () => {
@@ -195,7 +204,9 @@ describe("agentOffered (the second door's predicate, D-1)", () => {
               r,
               factsFor(r, { enablement: { service, maxWave: wave } }),
             );
-            expect(offered, r.toolId).toBe(source.recheck(r));
+            // The one difference: the rows only the agent door never offers (T4, I58).
+            const agentNever = AGENT_DOOR_NEVER_OFFERED_REASONS.has(r.toolId);
+            expect(offered, r.toolId).toBe(source.recheck(r) && !agentNever);
           }
         }
       }

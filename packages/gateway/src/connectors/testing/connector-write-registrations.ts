@@ -79,9 +79,16 @@
  * The implementation lives in `./connector-write-registrations/`: `package-sources.ts` (the public
  * types and the package reader), `lexical.ts`, `file-index.ts`, `binding-sites.ts` and
  * `analysis-state.ts` (the text and census helpers), `analysis-base.ts`, `analysis-resolve.ts` and
- * `analysis-checks.ts` (the analysis, one class split across three by inheritance), `module-shapes.ts`
- * and `scan.ts` (the entry point). This file only re-exports the public surface.
+ * `analysis-checks.ts` (the analysis, one class split across three by inheritance), `module-shapes.ts`,
+ * `named-imports.ts` (the one rule for following a const across files by a named import, shared with
+ * `./connector-schema-source.ts`) and `scan.ts` (the entry point). This file only re-exports the
+ * public surface.
  */
+
+export {
+  constDeclarationAt,
+  importedConstSource,
+} from "./connector-write-registrations/named-imports.ts";
 export {
   CONNECTORS_PACKAGE,
   installedConnectorsPackageRoot,

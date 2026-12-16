@@ -44,7 +44,7 @@ export type ScopedRoute = {
 
 const RESOLVE_DISABLED = { json: { error: "resolve_disabled" } };
 const EGRESS_DISABLED = { json: { error: "egress_disabled" } };
-const DATA_DISABLED = { json: { error: "data_disabled" } };
+const CLIP_SURFACE_DISABLED = { json: { error: "data_disabled" } };
 const BRIEFS_DISABLED = {
   json: {
     error: "briefs_disabled",
@@ -137,7 +137,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     method: "GET",
     path: "/v1/items",
     scope: "data",
-    disabled: DATA_DISABLED,
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 200 },
   },
   {
@@ -145,7 +145,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     method: "GET",
     path: "/v1/items/github%3Aunknown",
     scope: "data",
-    disabled: DATA_DISABLED,
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 200 },
   },
   {
@@ -153,7 +153,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     method: "GET",
     path: "/v1/people",
     scope: "data",
-    disabled: DATA_DISABLED,
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 200 },
   },
   {
@@ -161,7 +161,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     method: "GET",
     path: "/v1/people/unknown",
     scope: "data",
-    disabled: DATA_DISABLED,
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 200 },
   },
   {
@@ -169,7 +169,7 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     method: "GET",
     path: "/v1/audit",
     scope: "data",
-    disabled: DATA_DISABLED,
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 200 },
   },
   {
@@ -184,8 +184,8 @@ export const SCOPED_ROUTES: readonly ScopedRoute[] = [
     routeKey: ROUTE_KEY_INCIDENTS_GET,
     method: "GET",
     path: "/v1/incidents",
-    scope: "data",
-    disabled: DATA_DISABLED,
+    scope: "incidents",
+    disabled: CLIP_SURFACE_DISABLED,
     admitted: { status: 400 },
   },
   {
