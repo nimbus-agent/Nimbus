@@ -12,10 +12,12 @@ use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::{json, Value};
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::gateway_bridge::BridgeState;
+use crate::hitl_inbox::HitlInbox;
+use crate::supervisor_run::{gateway_health, restart_own_gateway, GatewayHealth};
 
 const TOKEN_BYTES: usize = 32;
 
@@ -145,10 +147,31 @@ pub async fn data_import_pick(
     pick.store(path).map(Some)
 }
 
+/// What happens to a backup's index after the import staged it (`gatewayRestart` in the result).
+/// The gateway swaps the index in at its next start. This app restarts its own gateway at once,
+/// unless an approval is pending (a restart would reject it, as in the profile switch's rule of
+/// 2026-12-10) or the gateway is not this app's: then the owner restarts Nimbus. An approval sent
+/// to another session (a CLI's) never reaches this app's inbox, so the gateway's own count across
+/// every session (`pendingApprovals` in the import's result) must also be zero; an older gateway
+/// that does not report it counts as pending.
+fn restart_for_restore(
+    own: bool,
+    inbox_empty: bool,
+    gateway_pending: Option<u64>,
+    restart: impl FnOnce() -> bool,
+) -> &'static str {
+    if own && inbox_empty && gateway_pending == Some(0) && restart() {
+        "restarting"
+    } else {
+        "manual"
+    }
+}
+
 /// Imports the backup the token names, through the gateway's `data.import` (no timeout: progress
 /// arrives as `data.importProgress` notifications, as before).
 #[tauri::command]
 pub async fn data_import_run(
+    app: AppHandle,
     bridge: State<'_, BridgeState>,
     pick: State<'_, ImportPick>,
     token: String,
@@ -163,14 +186,79 @@ pub async fn data_import_run(
     if let Some(s) = recovery_seed {
         params["recoverySeed"] = Value::String(s);
     }
-    let result = crate::bridge_proof::call(&bridge, "data.import", params, None).await?;
+    let mut result = crate::bridge_proof::call(&bridge, "data.import", params, None).await?;
     pick.clear(&token);
+    if result.get("indexRestorePending") == Some(&Value::Bool(true)) {
+        let own = gateway_health(&app) == GatewayHealth::Own;
+        let inbox_empty = app.try_state::<HitlInbox>().is_none_or(|i| i.is_empty());
+        let gateway_pending = result.get("pendingApprovals").and_then(Value::as_u64);
+        result["gatewayRestart"] = Value::from(restart_for_restore(
+            own,
+            inbox_empty,
+            gateway_pending,
+            || restart_own_gateway(&app),
+        ));
+    }
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_staged_index_restarts_only_this_apps_gateway_with_no_approval_pending() {
+        let mut calls = 0;
+        assert_eq!(
+            restart_for_restore(true, true, Some(0), || {
+                calls += 1;
+                true
+            }),
+            "restarting"
+        );
+        assert_eq!(
+            restart_for_restore(true, false, Some(0), || {
+                calls += 1;
+                true
+            }),
+            "manual"
+        );
+        assert_eq!(
+            restart_for_restore(false, true, Some(0), || {
+                calls += 1;
+                true
+            }),
+            "manual"
+        );
+        assert_eq!(
+            calls, 1,
+            "never restarts over a pending approval or another gateway"
+        );
+        assert_eq!(restart_for_restore(true, true, Some(0), || false), "manual");
+    }
+
+    #[test]
+    fn an_approval_waiting_in_another_session_or_an_unreported_count_keeps_it_manual() {
+        let mut calls = 0;
+        assert_eq!(
+            restart_for_restore(true, true, Some(1), || {
+                calls += 1;
+                true
+            }),
+            "manual"
+        );
+        assert_eq!(
+            restart_for_restore(true, true, None, || {
+                calls += 1;
+                true
+            }),
+            "manual"
+        );
+        assert_eq!(
+            calls, 0,
+            "never restarts over a CLI session's pending approval"
+        );
+    }
 
     /// The path a token names, through `begin` (the guard ends the run at once).
     fn path_for(pick: &ImportPick, token: &str) -> Option<String> {

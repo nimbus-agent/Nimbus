@@ -305,6 +305,9 @@ const REAL_SERVICES = [
   "google_drive",
   "google_calendar",
   "obsidian",
+  "semgrep",
+  "sonarqube",
+  "gitguardian",
 ];
 
 function chatopsPolicy(channels: readonly string[]): EnforcedPolicy {
@@ -879,10 +882,7 @@ describe("B3r: remote content is refused on the real rows through the real door"
       undefined,
       { beforeState: createBeforeStateRunner({ guardContext: () => ({ kb: undefined }) }) },
     );
-    const egress = () =>
-      (db.query("SELECT method FROM egress_ledger").all() as Array<{ method: string }>).map(
-        (r) => r.method,
-      );
+    const egress = () => db.query("SELECT method FROM egress_ledger").values(); // asserted empty
     return { exec, prompts, dispatched, egress };
   }
 

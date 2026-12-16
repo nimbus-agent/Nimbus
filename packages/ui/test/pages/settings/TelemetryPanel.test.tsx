@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../../src/ipc/client");
 
 import { telemetryGetStatusMock, telemetrySetEnabledMock } from "../../../src/ipc/__mocks__/client";
-import { TelemetryPanel } from "../../../src/pages/settings/TelemetryPanel";
+import { formatCounter, TelemetryPanel } from "../../../src/pages/settings/TelemetryPanel";
 import { useNimbusStore } from "../../../src/store";
 
 const ENABLED_PAYLOAD = {
@@ -87,5 +87,17 @@ describe("TelemetryPanel", () => {
     await screen.findByRole("switch", { name: /telemetry/i });
     useNimbusStore.setState({ connectionState: "disconnected" });
     await waitFor(() => expect(screen.getByRole("switch", { name: /telemetry/i })).toBeDisabled());
+  });
+});
+
+// 2026-12-12 Windows smoke pass: the cards showed the gateway's unrounded latencies.
+describe("formatCounter", () => {
+  it("rounds to whole ms, keeping one decimal under 10 ms, and passes text through", () => {
+    expect(formatCounter(451.3612000000003)).toBe("451");
+    expect(formatCounter(3.04)).toBe("3");
+    expect(formatCounter(7.26)).toBe("7.3");
+    expect(formatCounter(0)).toBe("0");
+    expect(formatCounter(Number.NaN)).toBe("NaN");
+    expect(formatCounter("n/a")).toBe("n/a");
   });
 });

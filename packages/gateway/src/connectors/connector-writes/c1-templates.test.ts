@@ -102,7 +102,7 @@ function declaredWriteKeys(toolId: string): string[] {
     throw new Error(`${toolId}: not a registered write in the installed package`);
   const code = codeByFile.get(reg.file) ?? "";
   const call = code.slice(reg.span[0], reg.span[1] + 1);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call));
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, code, call, reg.file));
 }
 
 /** The input keys the installed package declares for the READ tool `toolId` (exactly one file registers it). */
@@ -110,12 +110,12 @@ function declaredReadKeys(toolId: string): string[] {
   const hits = sources.flatMap((s) => {
     const code = codeByFile.get(s.rel) ?? "";
     const call = registrationCallOf(code, toolId);
-    return call === undefined ? [] : [{ code, call }];
+    return call === undefined ? [] : [{ code, call, rel: s.rel }];
   });
   if (hits.length !== 1) throw new Error(`${toolId}: registered in ${String(hits.length)} files`);
   const [hit] = hits;
   if (hit === undefined) throw new Error(toolId);
-  return declaredInputKeys(withSchemaArgumentDeclarations(sources, hit.code, hit.call));
+  return declaredInputKeys(withSchemaArgumentDeclarations(sources, hit.code, hit.call, hit.rel));
 }
 
 const CLEAN: Readonly<Record<C1Row, Record<string, unknown>>> = {

@@ -1,6 +1,7 @@
 import { extensionProcessEnv } from "../../extensions/spawn-env.ts";
 import type { NimbusVault } from "../../vault/nimbus-vault.ts";
 import { readConnectorSecret } from "../connector-vault.ts";
+import { safeBase } from "../safe-base-url.ts";
 import { manifestForFirstParty } from "./first-party-manifests.ts";
 import { connectorSpawn } from "./keys.ts";
 import {
@@ -73,6 +74,41 @@ export async function phase3AddSemgrepMcp(
       }),
     },
     "semgrep",
+    sandboxCwd,
+  );
+}
+
+/**
+ * The key is required; `gitguardian.api_url` is optional (absent means the SaaS US API). A SET URL that is
+ * not a safe base FAILS CLOSED: no server is registered, because the connector would otherwise fall back
+ * to the SaaS host and send a self-hosted key there. Logger-free like its siblings; the sync's own warning
+ * names `gitguardian.api_url` for the owner.
+ */
+export async function phase3AddGitguardianMcp(
+  vault: NimbusVault,
+  servers: Record<string, ServerSpec>,
+  sandboxCwd: string,
+): Promise<void> {
+  const key = (await readConnectorSecret(vault, "gitguardian", "api_key"))?.trim() ?? "";
+  if (key === "") {
+    return;
+  }
+  const apiUrl = (await readConnectorSecret(vault, "gitguardian", "api_url"))?.trim() ?? "";
+  const base = apiUrl === "" ? null : safeBase(apiUrl);
+  if (apiUrl !== "" && base === null) {
+    return;
+  }
+  servers["gitguardian"] = wrapServerSpec(
+    {
+      ...connectorSpawn("gitguardian"),
+      env: extensionProcessEnv({
+        GITGUARDIAN_API_KEY: key,
+        ...(base === null ? {} : { GITGUARDIAN_API_URL: base.root }),
+      }),
+    },
+    base === null
+      ? manifestForFirstParty("gitguardian")
+      : manifestWithStoredUrls("gitguardian", [base.root]),
     sandboxCwd,
   );
 }

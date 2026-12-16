@@ -155,6 +155,10 @@ jobs:
         run: |
           set -euo pipefail
           brew tap nimbus-agent/tap
+          # Homebrew 6.0.0 refuses to load anything from a non-official tap until it is trusted
+          # (docs.brew.sh/Tap-Trust). A user's fully qualified `brew install --cask` trusts the
+          # cask itself; `brew audit` does not, so trust this one cask, never the whole tap.
+          brew trust --cask nimbus-agent/tap/nimbus-desktop
           brew audit --cask --strict nimbus-agent/tap/nimbus-desktop
           brew install --cask nimbus-agent/tap/nimbus-desktop
           got="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /Applications/Nimbus.app/Contents/Info.plist)"

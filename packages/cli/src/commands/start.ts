@@ -1,7 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { spinner } from "@clack/prompts";
 import type { IPCClient } from "../ipc-client/index.ts";
 import { readDemoSeedMarker } from "../lib/demo-banner.ts";
 import { findRefusalMessage, GatewayLogTailer, truncatePreview } from "../lib/gateway-log-tail.ts";
@@ -17,6 +16,7 @@ import {
   SOCKET_PROBE_TIMEOUT_MS,
 } from "../lib/socket-probe.ts";
 import { spawnGateway } from "../lib/spawn-gateway.ts";
+import { statusSpinner } from "../lib/status-spinner.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 const ONBOARDING_MARKER = ".nimbus-post-start-onboarding";
@@ -246,7 +246,7 @@ export async function runStart(args: string[]): Promise<void> {
     return;
   }
 
-  const s = spinner();
+  const s = statusSpinner();
   s.start("Starting Gateway");
 
   let pid: number | undefined;

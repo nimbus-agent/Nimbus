@@ -15,7 +15,7 @@ import type { ProfileSwitchNotice } from "../../../src/store/slices/profile";
  * `profile://switched` outcome RootLayout records in the store — and survives the restart.
  */
 
-const LIST = { profiles: [{ name: "default" }, { name: "work" }], active: "default" };
+const LIST = { profiles: [{ name: "work" }], active: null };
 
 function renderPanel() {
   return render(

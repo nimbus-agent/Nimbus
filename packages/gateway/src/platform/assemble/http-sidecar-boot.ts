@@ -319,6 +319,11 @@ export function buildTargetedFetchItem(deps: {
 /**
  * Builds the targeted-fetch and resolve-fetchable closures ONCE and assigns the same instances to
  * the HTTP sidecar options and the IPC server options, so the two surfaces cannot drift.
+ *
+ * Targeted fetch-on-miss (Task 11). Unconditional, like agents: reaching it requires the `fetch`
+ * scope, which no legacy token carries and `nimbus clip pair --scopes` must name. Also wires the
+ * `fetchable` predicate for `GET /v1/items/resolve` (the route still needs the `resolve` scope)
+ * and hands the SAME two closures to the IPC server's `items.*` methods.
  */
 export function wireTargetedFetch(deps: {
   db: Database;

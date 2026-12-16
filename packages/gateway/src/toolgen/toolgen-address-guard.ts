@@ -1,3 +1,10 @@
+import {
+  embeddedIpv4,
+  type Hextets,
+  parseIpv4,
+  parseIpv6,
+  zerosThrough,
+} from "../util/ip-address.ts";
 import { ToolgenError } from "./toolgen-types.ts";
 
 /**
@@ -25,115 +32,6 @@ export function assertAllowedScheme(url: URL): void {
       `refusing ${url.protocol} — generated tools may reach https only`,
     );
   }
-}
-
-function parseIpv4(ip: string): readonly number[] | null {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return null;
-  const nums = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : Number.NaN));
-  return nums.every((n) => Number.isInteger(n) && n >= 0 && n <= 255) ? nums : null;
-}
-
-/**
- * Parse an IPv6 address string into an array of 8 hextets (16-bit values).
- * Handles `::` compression, full 8-group form, and trailing dotted-quad for IPv4-mapped/compatible.
- * Returns null if the address is malformed.
- */
-type Hextets = readonly [number, number, number, number, number, number, number, number];
-
-/** A hextet group is 1-4 hex digits; `Number.parseInt` then cannot exceed 0xffff, but check anyway. */
-function isHextetGroup(g: string): boolean {
-  return /^[0-9a-f]{1,4}$/.test(g) && Number.parseInt(g, 16) <= 0xffff;
-}
-
-/**
- * Rewrite a trailing dotted-quad (IPv4-mapped `::ffff:1.2.3.4`, IPv4-compatible `::1.2.3.4`) into
- * the two hextets it encodes, so the rest of the parser sees one uniform colon-separated form.
- * Returns the address unchanged when there is no dotted-quad, or `null` when there is one and it
- * does not parse.
- */
-function expandIpv4Suffix(addr: string): string | null {
-  const groups = addr.split(":");
-  const lastGroup = groups.at(-1);
-  if (lastGroup?.includes(".") !== true) return addr;
-  const v4 = parseIpv4(lastGroup);
-  if (v4 === null) return null;
-  const [a, b, c, d] = v4 as [number, number, number, number];
-  groups[groups.length - 1] = ((a << 8) | b).toString(16);
-  groups.push(((c << 8) | d).toString(16));
-  return groups.join(":");
-}
-
-/** The `::`-compressed form: validate both sides, then pad the middle back out to 8 hextets. */
-function parseCompressed(addr: string): number[] | null {
-  const [before, after] = addr.split("::");
-  const beforeGroups = before ? before.split(":") : [];
-  const afterGroups = after ? after.split(":") : [];
-  for (const g of [...beforeGroups, ...afterGroups]) {
-    if (g && !isHextetGroup(g)) return null;
-  }
-  const beforeHex = beforeGroups.map((g) => Number.parseInt(g, 16));
-  const afterHex = afterGroups.map((g) => Number.parseInt(g, 16));
-  const totalGroups = beforeHex.length + afterHex.length;
-  // 8 or more groups leaves `::` standing for zero hextets, which is not what it means.
-  if (totalGroups >= 8) return null;
-  return [...beforeHex, ...new Array(8 - totalGroups).fill(0), ...afterHex];
-}
-
-/** The uncompressed form: exactly 8 groups, every one of them a valid hextet. */
-function parseFull(groups: readonly string[]): number[] | null {
-  if (groups.length !== 8) return null;
-  for (const g of groups) {
-    if (!isHextetGroup(g)) return null;
-  }
-  return groups.map((g) => Number.parseInt(g, 16));
-}
-
-/**
- * Parse an IPv6 address string into an array of 8 hextets (16-bit values).
- * Handles `::` compression, full 8-group form, and trailing dotted-quad for IPv4-mapped/compatible.
- * Returns null if the address is malformed.
- */
-function parseIpv6(ip: string): Hextets | null {
-  // Strip surrounding brackets, then fold any trailing dotted-quad into hextets.
-  const addr = expandIpv4Suffix(ip.toLowerCase().replace(/^\[|\]$/g, ""));
-  if (addr === null) return null;
-
-  // More than one `::` is ambiguous about how many zero hextets each stands for.
-  if ((addr.match(/::/g) ?? []).length > 1) return null;
-
-  const hextets = addr.includes("::") ? parseCompressed(addr) : parseFull(addr.split(":"));
-  if (hextets?.length !== 8) return null;
-  return hextets as unknown as Hextets;
-}
-
-/**
- * Addresses the broker refuses EVEN WHEN THE OWNER APPROVED THE HOST — the one place this design
- * overrides an owner approval, and deliberately.
- *
- * Spec § 4.3's whole argument is that the sandboxed tool cannot reach the Gateway's own IPC socket
- * or `127.0.0.1` HTTP API (the I13 write surface, the `agents` and `resolve` token scopes). A
- * broker that proxied it there would hand back exactly the reach the empty network set took away.
- * I33 names the same target for the same reason.
- *
- * Called on the RESOLVED address, never the hostname: a name that resolves to `127.0.0.1` defeats
- * a hostname check completely.
- */
-/** True when hextets `0 .. n-1` are all zero — the shared prefix test every special form below needs. */
-function zerosThrough(h: Hextets, n: number): boolean {
-  for (let i = 0; i < n; i++) {
-    if (h[i] !== 0) return false;
-  }
-  return true;
-}
-
-/** The dotted-quad an IPv6 form embeds in its low 32 bits. */
-function embeddedIpv4(h: Hextets): string {
-  const a = (h[6] >> 8) & 0xff;
-  const b = h[6] & 0xff;
-  const c = (h[7] >> 8) & 0xff;
-  const d = h[7] & 0xff;
-  return `${a}.${b}.${c}.${d}`;
 }
 
 function isForbiddenIpv4(v4: readonly number[]): boolean {
@@ -167,8 +65,8 @@ function isForbiddenIpv6(h: Hextets): boolean {
   // branch `64:ff9b::a9fe:a9fe` reaches the cloud metadata endpoint through a translating gateway
   // while every check upstream reports the destination as public.
   //
-  // `util/safe-fetch.ts` already saw through this shape (`extractNat64V4`); this is the same policy
-  // in the hextet form this file parses to. Stated bound, matching safe-fetch rather than widening
+  // `util/ip-address.ts`'s `classifyAddress` sees through this shape too; this is the same policy
+  // over the same shared hextet parser. Stated bound, matching safe-fetch rather than widening
   // past it: RFC 6052 also permits network-specific prefixes (/32 … /64), which are not recognised
   // here because they are not identifiable from the address alone.
   if (h[0] === 0x0064 && h[1] === 0xff9b && h[2] === 0 && h[3] === 0 && h[4] === 0 && h[5] === 0) {
@@ -178,6 +76,18 @@ function isForbiddenIpv6(h: Hextets): boolean {
   return false;
 }
 
+/**
+ * Addresses the broker refuses EVEN WHEN THE OWNER APPROVED THE HOST — the one place this design
+ * overrides an owner approval, and deliberately.
+ *
+ * Spec § 4.3's whole argument is that the sandboxed tool cannot reach the Gateway's own IPC socket
+ * or `127.0.0.1` HTTP API (the I13 write surface, the `agents` and `resolve` token scopes). A
+ * broker that proxied it there would hand back exactly the reach the empty network set took away.
+ * I33 names the same target for the same reason.
+ *
+ * Called on the RESOLVED address, never the hostname: a name that resolves to `127.0.0.1` defeats
+ * a hostname check completely.
+ */
 export function isForbiddenAddress(ip: string): boolean {
   const v4 = parseIpv4(ip);
   if (v4 !== null) return isForbiddenIpv4(v4);

@@ -39,6 +39,7 @@ export {
   checkToolgenModelDoorConfinement,
   checkWorkflowImportConfinement,
 } from "./invariants/briefing-incident-workflow-toolgen.ts";
+export { checkClipFetchAppenderConfinement } from "./invariants/clip-fetch-egress.ts";
 export { checkCostLineConfinement } from "./invariants/cost-line.ts";
 export {
   checkBoundCapabilities,
@@ -83,6 +84,7 @@ export {
   checkConfirmComparison,
   checkModelWriteDoor,
 } from "./invariants/model-write-door-bound-writes.ts";
+export { checkPdfExtractRoleConfinement } from "./invariants/pdf-extract-role.ts";
 export {
   checkChatopsReplySurfaceInvariant,
   checkChatopsUnwrappedPost,
@@ -132,6 +134,7 @@ export {
   checkToolgenVaultKeyConfinement,
 } from "./invariants/sqlite-listeners-egress-graph.ts";
 export { checkPackLayerWriters, checkStandingApprovals } from "./invariants/standing-and-packs.ts";
+export { checkTrivyAppenderConfinement } from "./invariants/trivy-egress.ts";
 export {
   checkCaptureTableConfinement,
   checkDoorApprovalConfinement,

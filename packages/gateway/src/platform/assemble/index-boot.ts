@@ -44,6 +44,7 @@ import {
 } from "../../index/migrations/schema-refusal.ts";
 import { mergeRoots } from "../../index/registered-roots-store.ts";
 import { SessionMemoryStore } from "../../memory/session-memory-store.ts";
+import { backfillSecurityFindings } from "../../security/findings/finding-backfill.ts";
 import { isConnectorConfigured, isJenkinsConfigured } from "../../sync/connector-configured.ts";
 import type { SyncScheduler } from "../../sync/scheduler.ts";
 import { recordDesktopMigration } from "../../updater/desktop-migration-record.ts";
@@ -53,6 +54,7 @@ import type { HostActivity } from "../host-activity.ts";
 import { ensureOwnerOnlyFile, tightenToOwnerOnly } from "../owner-only-mode.ts";
 import type { PlatformPaths } from "../paths.ts";
 import { ensureFullSqlite } from "../sqlite-runtime.ts";
+import { applyPendingIndexRestore } from "./index-restore.ts";
 
 function loadOpenapiConfig(configDir: string): OpenapiConfig {
   return loadTomlSectionFromConfig(configDir, "openapi", DEFAULT_OPENAPI_CONFIG, parseOpenapiToml);
@@ -67,11 +69,39 @@ function ownerOnlyIndexFiles(dbPath: string): void {
   tightenToOwnerOnly(`${dbPath}-shm`);
 }
 
+/**
+ * Phase 12: project scanner items indexed before V116 into the findings store. A whole-pass failure never
+ * blocks the boot and leaves the marker unset, so the next start resumes it; a row that fails is skipped
+ * and the pass still completes and sets the marker.
+ * `backfill` is injectable for the wiring test.
+ */
+export function runSecurityFindingsBackfill(
+  db: Database,
+  logger?: Pick<Logger, "error">,
+  backfill: (db: Database) => unknown = backfillSecurityFindings,
+): void {
+  try {
+    backfill(db);
+  } catch (err) {
+    logger?.error(
+      `security findings backfill failed: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 export function openGatewaySqlite(
   dataDir: string,
   sidecarStops: Array<() => void>,
+  logger?: Pick<Logger, "info" | "error">,
 ): { db: Database; dbPath: string } {
   const dbPath = join(dataDir, "nimbus.db");
+  // A backup import stages its index for this moment: nothing holds nimbus.db yet.
+  const restore = applyPendingIndexRestore(dataDir);
+  if (restore.kind === "applied") {
+    logger?.info(`index restored from a backup; the previous index is ${restore.previousIndex}`);
+  } else if (restore.kind === "kept-current") {
+    logger?.error(`index restore postponed to the next start: ${restore.reason}`);
+  }
   // Before the first `new Database(...)` in this process: on macOS `Database.setCustomSQLite`
   // only works while no database is open, and without it `loadExtension` — and therefore
   // sqlite-vec — cannot work at all. No-op off darwin. See platform/sqlite-runtime.ts.
@@ -119,6 +149,7 @@ export function openGatewaySqlite(
     db.close();
     throw err;
   }
+  runSecurityFindingsBackfill(db, logger);
   optimizeQueryPlanner(db);
   const stopLatency = startLatencyFlushScheduler(db);
   sidecarStops.push(() => stopLatency.stop());

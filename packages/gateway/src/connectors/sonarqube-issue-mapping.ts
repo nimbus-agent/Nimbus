@@ -21,6 +21,8 @@ export interface SonarMappingContext {
   readonly baseUrl: string;
   readonly organization: string;
   readonly syncedAt: number;
+  /** The `scm` project link per project key (`api/project_links/search`); a batch spans many projects. */
+  readonly scmUrlByProjectKey?: ReadonlyMap<string, string>;
 }
 
 export type SonarMappedRow = MappedRow<"sonarqube", "code_issue", string>;
@@ -39,7 +41,7 @@ export function issueUrl(baseUrl: string, organization: string, issueKey: string
   return `${base}/project/issues?issues=${encodeURIComponent(issueKey)}&open=${encodeURIComponent(issueKey)}`;
 }
 
-function parseIsoMs(value: unknown): number | null {
+export function parseIsoMs(value: unknown): number | null {
   if (typeof value !== "string" || value === "") {
     return null;
   }
@@ -47,7 +49,7 @@ function parseIsoMs(value: unknown): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-function extractFilePath(component: string): string | null {
+export function extractFilePath(component: string): string | null {
   const idx = component.indexOf(":");
   if (idx < 0 || idx === component.length - 1) {
     return null;
@@ -103,6 +105,8 @@ export function mapSonarIssueToItem(raw: unknown, ctx: SonarMappingContext): Son
     update_date: updateDate,
     canonical_url: canonicalUrl,
     organization: ctx.organization === "" ? null : ctx.organization,
+    resolution: stringField(row, "resolution") ?? null,
+    scm_url: ctx.scmUrlByProjectKey?.get(projectKey) ?? null,
   };
 
   return {

@@ -21,6 +21,7 @@ import {
   tryDispatchIdentityRpc,
   tryDispatchLlmRpc,
   tryDispatchSecurityRpc,
+  tryDispatchSecurityTriageRpc,
   tryDispatchTeamVaultRpc,
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,
@@ -87,7 +88,7 @@ import {
   tryDispatchTribalRpc,
 } from "./tribal-compute-rpcs.ts";
 
-/** First group of the phase-4 chain: llm → agents → voice → updater → audit → security → federation. */
+/** First group of the phase-4 chain: llm → agents → voice → updater → audit → security → security triage → federation. */
 async function dispatchPhase4CoreGroup(
   ctx: ServerCtx,
   method: string,
@@ -106,6 +107,8 @@ async function dispatchPhase4CoreGroup(
   if (auditOutcome !== phase4RpcSkipped) return auditOutcome;
   const securityOutcome = await tryDispatchSecurityRpc(ctx, method, params);
   if (securityOutcome !== phase4RpcSkipped) return securityOutcome;
+  const triageOutcome = await tryDispatchSecurityTriageRpc(ctx, method, params, clientId);
+  if (triageOutcome !== phase4RpcSkipped) return triageOutcome;
   return tryDispatchFederationRpc(ctx, method, params);
 }
 

@@ -14,6 +14,18 @@
   },
   "literalGaps": [
     {
+      "connector": "sonarqube",
+      "host": "sonarqube.us",
+      "kind": "not called",
+      "reason": "One of the SonarQube Cloud region hosts the hotspot triage compares the configured SONARQUBE_URL with (ACKNOWLEDGED is refused on Cloud), never fetched by name; a Cloud URL the owner stores is added at spawn (connectors 0.25.0, triage.ts)."
+    },
+    {
+      "connector": "sonarqube",
+      "host": "sonarqube.au",
+      "kind": "not called",
+      "reason": "One of the SonarQube Cloud region hosts the hotspot triage compares the configured SONARQUBE_URL with (ACKNOWLEDGED is refused on Cloud), never fetched by name; a Cloud URL the owner stores is added at spawn (connectors 0.25.0, triage.ts)."
+    },
+    {
       "connector": "kubernetes",
       "host": "ingress.networking.k8s.io",
       "kind": "not called",
@@ -380,6 +392,15 @@
       "decision": "API host declared. The redirect target <account>.blob.core.windows.net is a Linux wildcard (*.blob.core.windows.net, which covers every Azure storage account, accepted by the owner); macOS enforces only ports, so 443 reaches it there.",
       "covers": {
         "env": [],
+        "cli": [],
+        "dynamicUrls": []
+      }
+    },
+    "gitguardian": {
+      "reaches": "GITGUARDIAN_API_URL (the server reads it from its env; the spawn sets it from the vault key gitguardian.api_url), default api.gitguardian.com; the EU region api.eu1.gitguardian.com is in the static list.",
+      "decision": "phase3AddGitguardianMcp adds a safe stored URL's host, labelled the owner's, and registers no server at all for an unsafe one, so the key never falls back to the SaaS host.",
+      "covers": {
+        "env": ["GITGUARDIAN_API_URL"],
         "cli": [],
         "dynamicUrls": []
       }

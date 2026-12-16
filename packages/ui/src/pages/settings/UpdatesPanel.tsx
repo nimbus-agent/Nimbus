@@ -171,7 +171,7 @@ export function UpdatesPanel() {
                 onCheck().catch(() => undefined);
               }}
               disabled={busy}
-              className="px-3 py-1.5 text-sm rounded bg-[var(--color-accent)] text-white disabled:opacity-50"
+              className="px-3 py-1.5 text-sm rounded bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
             >
               {checking ? "Checking…" : "Check for updates"}
             </button>

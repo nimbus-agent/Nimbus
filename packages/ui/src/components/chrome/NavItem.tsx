@@ -21,7 +21,7 @@ function Indicator({
 }: Pick<NavItemProps, "badge" | "dot" | "dotLabel">): ReactNode {
   if (badge !== undefined && badge > 0) {
     return (
-      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[var(--color-accent)] text-white text-[10px]">
+      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1.5 rounded-full bg-[var(--color-accent)] text-[var(--color-accent-fg)] text-[10px]">
         {formatBadge(badge)}
       </span>
     );

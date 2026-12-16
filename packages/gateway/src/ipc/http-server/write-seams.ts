@@ -2,12 +2,13 @@ import type { Database } from "bun:sqlite";
 import type { ApiScope } from "../../clips/api-scopes.ts";
 import { ingestClip, validateClipInput } from "../../clips/clip-ingest.ts";
 import { addApiToken, generateClipToken, verifyApiToken } from "../../clips/clip-token-store.ts";
+import type { PdfClipRequest } from "../../clips/pdf/clip-pdf-service.ts";
 import { graphAnnotatedDeployment } from "../../deployment/graph-annotated.ts";
 import { NamespaceStore } from "../../federation/namespace-store.ts";
 import { IdentityStore } from "../../identity/identity-store.ts";
 import { buildServiceIdentityResolver } from "../../metrics/service-identity.ts";
 import type { HttpWriteRateLimiter } from "../http-rate-limit.ts";
-import type { dispatchWriteRoute } from "../http-write-routes.ts";
+import type { ClipPdfRouteOutcome, dispatchWriteRoute } from "../http-write-routes.ts";
 import { loadServiceConfigs } from "./_shared.ts";
 import type { ReadOnlyHttpServerOptions } from "./options.ts";
 
@@ -82,6 +83,29 @@ function buildFetchSeam(opts: ReadOnlyHttpServerOptions) {
   const fetchItem = opts.fetchItem;
   if (clipsVault === undefined || fetchItem === undefined) return undefined;
   return { verifyToken: (t: string) => verifyApiToken(clipsVault, t), fetchItem };
+}
+
+// PDF clip write seam — present only when BOTH clipsVault AND clipPdf (the gateway's ONE
+// ClipPdfService, whose busy slot is gateway-wide) are wired. `clip` runs the service, then puts
+// its payload through validateClipInput (I32) before ingest; the PDF facts travel beside the
+// payload in ingestClip's internal argument, never inside it.
+function buildClipPdfSeam(writeDb: Database, opts: ReadOnlyHttpServerOptions) {
+  const clipsVault = opts.clipsVault;
+  const service = opts.clipPdf;
+  const scheduleEmbedding = opts.scheduleEmbedding;
+  if (clipsVault === undefined || service === undefined) return undefined;
+  return {
+    verifyToken: (t: string) => verifyApiToken(clipsVault, t),
+    busy: () => service.isBusy(),
+    clip: async (req: PdfClipRequest, label: string): Promise<ClipPdfRouteOutcome> => {
+      const prepared = await service.acquire(req, label);
+      if (!prepared.ok) return prepared;
+      const input = validateClipInput(prepared.payload);
+      const { pdf } = prepared;
+      const stored = ingestClip(writeDb, input, scheduleEmbedding, { pdf });
+      return { ok: true, ...stored, pages: pdf.pages, truncated: pdf.truncated };
+    },
+  };
 }
 
 // Research-briefs write seam — present only when clipsVault, briefRuns, briefStartRun, AND
@@ -159,6 +183,7 @@ export async function resolveWriteRouteDeps(
   const briefs = buildBriefsSeam(opts);
   const agents = buildAgentsSeam(opts);
   const fetchSeam = buildFetchSeam(opts);
+  const clipPdf = buildClipPdfSeam(writeDb, opts);
   return {
     writeDb,
     expectedToken: await resolveExpectedToken(opts),
@@ -173,5 +198,6 @@ export async function resolveWriteRouteDeps(
     ...(briefs === undefined ? {} : { briefs }),
     ...(agents === undefined ? {} : { agents }),
     ...(fetchSeam === undefined ? {} : { fetch: fetchSeam }),
+    ...(clipPdf === undefined ? {} : { clipPdf }),
   };
 }

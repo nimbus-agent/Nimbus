@@ -20,7 +20,11 @@ import {
 } from "./enablement-store.ts";
 import { CONNECTOR_WRITE_ROWS } from "./index.ts";
 import { listedEntryDeclaresPreviewKeys } from "./listed-support.ts";
-import { isModelOfferableRow, MODEL_NEVER_OFFERED_REASONS } from "./model-offerable.ts";
+import {
+  isModelOfferableRow,
+  MODEL_NEVER_OFFERED_REASONS,
+  MODEL_NEVER_OFFERED_TOOL_IDS,
+} from "./model-offerable.ts";
 import { isConnectorWriteModelAccessEnabled } from "./model-write-capability.ts";
 import { enabledAndOfferable, scopeAvailable } from "./model-write-source.ts";
 import { scopeGatedReason } from "./scope-gated.ts";
@@ -34,6 +38,28 @@ import type { ConnectorWriteRow, ConnectorWriteWave } from "./types.ts";
 export const AGENT_DOOR_TYPE_TIEBREAK: Readonly<Record<string, string>> = Object.freeze({
   "slack.message.post": "slack_message_post",
 });
+
+const SECURITY_TRIAGE_REASON =
+  "a security triage changes what a scanner reports; it stays the owner's own call (Phase 12 spec §10)";
+
+/**
+ * The rows an outside agent is never offered, by tool id, with the fixed reason: the four security
+ * triage writes (Phase 12 slice 5, T4). Unlike `MODEL_NEVER_OFFERED_REASONS`, the model door still
+ * offers them (after the owner's enable and a named approval, I53). Consulted at the owner's listing
+ * and approve (`staticReason`), and first in `agentOffered` (the door's verdict and its definition
+ * check, I58).
+ */
+export const AGENT_DOOR_NEVER_OFFERED_REASONS: ReadonlyMap<string, string> = new Map([
+  ["semgrep_finding_triage", SECURITY_TRIAGE_REASON],
+  ["sonarqube_issue_transition", SECURITY_TRIAGE_REASON],
+  ["sonarqube_hotspot_review", SECURITY_TRIAGE_REASON],
+  ["gitguardian_incident_set_status", SECURITY_TRIAGE_REASON],
+]);
+
+/** Whether no outside agent may ever be offered `toolId`: the model's never-offered rows and the agent door's own. */
+export function isAgentNeverOffered(toolId: string): boolean {
+  return MODEL_NEVER_OFFERED_TOOL_IDS.has(toolId) || AGENT_DOOR_NEVER_OFFERED_REASONS.has(toolId);
+}
 
 /** The one row an agent's proposal of `actionType` runs, or `undefined` when none can be named. */
 export function agentDoorRow(
@@ -94,6 +120,8 @@ function staticReason(row: ConnectorWriteRow, ctx: AgentApprovableContext): stri
   if (Object.hasOwn(MODEL_NEVER_OFFERED_REASONS, row.toolId)) {
     return MODEL_NEVER_OFFERED_REASONS[row.toolId];
   }
+  const agentNever = AGENT_DOOR_NEVER_OFFERED_REASONS.get(row.toolId);
+  if (agentNever !== undefined) return agentNever;
   if (!isModelOfferableRow(row)) return NOT_OFFERABLE_REASON;
   const scope = scopeGatedReason(row.toolId, ctx.grantedScopes);
   if (scope !== undefined) return scope;
@@ -182,6 +210,8 @@ export interface AgentOfferFacts {
 /**
  * Whether an outside agent may be offered `row` now (spec § 7.3, D-AD-5, invariant I58), as an
  * ordered list of named steps, each of which alone refuses:
+ *  0. the row is not one the agent door never offers ({@link AGENT_DOOR_NEVER_OFFERED_REASONS}: the
+ *     security triage writes, which the model door still offers);
  *  1. the shared conditions (the service is enabled, the row's wave is at or below the shared wave,
  *     the row is offerable at all): the SAME function the model door uses;
  *  2. the action type routes to THIS row (so the Slack DM row is never reachable, OR-AD-10);
@@ -192,6 +222,7 @@ export interface AgentOfferFacts {
  *  7. the Obsidian append only while its model-door approval stands.
  */
 export function agentOffered(row: ConnectorWriteRow, facts: AgentOfferFacts): boolean {
+  if (AGENT_DOOR_NEVER_OFFERED_REASONS.has(row.toolId)) return false;
   if (!enabledAndOfferable(facts.enablement, row)) return false;
   if (agentDoorRow(row.actionType, facts.rows ?? CONNECTOR_WRITE_ROWS) !== row) return false;
   if (facts.approval?.suspendedAt !== null) return false;

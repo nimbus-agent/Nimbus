@@ -139,9 +139,10 @@ export const HTTP_ROUTE_AUTH: Readonly<Record<string, RouteAuth>> = Object.freez
   // the I13 write dispatcher and is not on WRITE_ROUTE_ALLOWLIST. Its own `prereview` scope, not
   // `agents`, because the brief quotes the owner's own past review text (see `clips/api-scopes.ts`).
   [ROUTE_KEY_PREREVIEW]: { kind: "clip", scope: "prereview" },
-  // The incident record behind an alert page (Phase 8 S3). `data`, because a record summarises index
-  // rows `data` already reaches (`GET /v1/items/<id>`); the IPC `incident.get` owner gate stays.
-  [ROUTE_KEY_INCIDENTS_GET]: { kind: "clip", scope: "data" },
+  // The incident record behind an alert page (Phase 8 S3). Its own `incidents` scope, not `data`:
+  // `data` also reaches every item body, `/v1/people` and `/v1/audit`, far more than one record
+  // needs (see `clips/api-scopes.ts`). The IPC `incident.get` owner gate stays.
+  [ROUTE_KEY_INCIDENTS_GET]: { kind: "clip", scope: "incidents" },
 
   // --- Writes. Keys are the `ROUTE_*` constant VALUES from http-write-routes.ts, verbatim.
   // Note `{id}`, not `:id` — copied from source, not guessed.
@@ -166,6 +167,8 @@ export const HTTP_ROUTE_AUTH: Readonly<Record<string, RouteAuth>> = Object.freez
   // Write. An outbound provider request under its own scope — a `resolve`-scoped token cannot
   // trigger one, which is the point of splitting the two scopes.
   "POST /v1/items/fetch": { kind: "clip", scope: "fetch" },
+  // Write. The gateway downloads the PDF the caller names (I65), so it sits under its own scope.
+  "POST /v1/clips/pdf": { kind: "clip", scope: "pdf" },
 });
 
 /**

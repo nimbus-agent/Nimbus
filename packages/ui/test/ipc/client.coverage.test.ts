@@ -185,15 +185,14 @@ describe("subscribe", () => {
 });
 
 describe("connectorListStatus", () => {
-  it("calls connector.listStatus and returns the array verbatim", async () => {
-    const rows = [{ name: "github", health: "healthy" }];
-    invokeMock.mockResolvedValueOnce(rows);
+  it("calls connector.listStatus and maps the gateway's SyncStatus rows", async () => {
+    invokeMock.mockResolvedValueOnce([{ serviceId: "github", healthState: "degraded" }]);
     const res = await createIpcClient().connectorListStatus();
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "connector.listStatus",
       params: {},
     });
-    expect(res).toEqual(rows);
+    expect(res).toEqual([{ name: "github", health: "degraded" }]);
   });
 
   it("rejects a non-array response", async () => {
@@ -266,11 +265,11 @@ describe("connectorSetConfig — partial patches", () => {
     await createIpcClient().connectorSetConfig("jira", patch);
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "connector.setConfig",
-      params: { service: "jira", ...patch },
+      params: { serviceId: "jira", ...patch },
     });
     const sent = invokeMock.mock.calls[0]?.[1]?.params as Record<string, unknown>;
     expect(Object.keys(sent).sort((a, b) => a.localeCompare(b))).toEqual(
-      ["service", ...Object.keys(patch)].sort((a, b) => a.localeCompare(b)),
+      ["serviceId", ...Object.keys(patch)].sort((a, b) => a.localeCompare(b)),
     );
   });
 });

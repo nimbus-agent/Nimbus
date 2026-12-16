@@ -1,6 +1,6 @@
 ---
 title: Built-in agents
-description: The twelve read-only agents that ship inside the Gateway — expert, impact, catchup, why, glossary, decisions, ownership, ghost, conflicts, huddle, janitor, and preflight.
+description: The built-in agents that ship inside the Gateway — expert, impact, catchup, why, glossary, decisions, ownership, ghost, conflicts, huddle, janitor, preflight, and security.
 ---
 
 import { CardGrid, LinkCard } from "@astrojs/starlight/components";
@@ -19,7 +19,7 @@ Three properties hold for every built-in agent:
 - **Local-first.** Every sub-agent reads from the local SQLite index. No live
   API call is made unless a connector explicitly resolves a missing reference.
 
-Twelve ship today:
+Nineteen ship today; this table lists thirteen of them (the others have their own sections or CLI reference entries):
 
 | Agent | Answers | Needs |
 |---|---|---|
@@ -35,6 +35,7 @@ Twelve ship today:
 | [`nimbus huddle`](#nimbus-huddle) | What did the team do yesterday? | Paired peers |
 | [`nimbus janitor`](#nimbus-janitor-resource-ref) | Is this cloud resource still in use? | Paired peers |
 | [`nimbus preflight`](#nimbus-preflight-ref---namespace-ns) | Will this change break a downstream owner? | Paired peers |
+| [`nimbus security`](#nimbus-security-target) | What is open and exploitable, and who owns it? | Local index (+ scanner connectors) |
 
 The five peer-backed agents return an honest gap note rather than a wrong
 answer when you have no paired peers — see
@@ -251,6 +252,36 @@ open incidents. Everything comes from the local index. Where a number cannot
 be measured, the brief says why instead of printing 0. The metrics read only
 the services you declare in `nimbus.toml`; a service known only from a catalog
 is listed with its owners.
+
+## `nimbus security [<target>]`
+
+Answers *what is open and exploitable, and who owns it?* — ranks the open
+findings your scanners reported (Snyk, Semgrep, SonarQube, Wiz, and Trivy when
+you switch it on with `[trivy] enabled = true`) by severity,
+known exploit, how many scanners agree, and age. The target is a service id,
+else a repository (`github:owner/name` or `owner/name`); `--service`,
+`--repo` and `--team` force one form, and with none of them the whole index
+is ranked. Each finding names the owners of the services that claim its
+repository and the fixed version when there is one. `scan`, `help` and
+`triage` are subcommands; reach a repository named like one with `--repo`.
+Note that `--service` takes a declared service id here, while
+`nimbus security scan --service` filters by connector.
+
+```bash
+nimbus security
+nimbus security payments --severity high --limit 10
+nimbus security --repo acme/payments --include-suppressed
+```
+
+A repository with no scanner finding in any state is listed as such: a scanner
+that found nothing looks the same as one that never ran, and the index cannot
+tell them apart. Findings with no known repository are counted for the whole
+index, never against a service; `[security.project_repos]` maps a scanner's
+project to a repository. The brief is available on the local socket only: it
+is not served over HTTP, ChatOps, MCP or LAN, goes to the session that asked,
+and is rewritten (when synthesis is on) by a local model only.
+
+**Notification:** `security.briefReady { sessionId, brief, findings }`.
 
 ## `nimbus owners [<path>]`
 

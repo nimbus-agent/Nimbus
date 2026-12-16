@@ -17,6 +17,7 @@ import type { SynthInput } from "./brief-kinds.ts";
 import { assertNeverBrief } from "./brief-kinds.ts";
 import { excellenceDisclosures } from "./excellence-disclosures.ts";
 import { normalizeSectionText, preambleBody, sectionBody } from "./markdown-sections.ts";
+import { securityDisclosures } from "./security-disclosures.ts";
 
 /**
  * All SEVEN nullable negotiate lanes (`negotiate-types.ts:103-109`). `null` means the lane
@@ -136,6 +137,8 @@ export function requiredPhrases(brief: SynthInput): readonly Disclosure[] {
   // Phase 8 S6: lanes that could not be computed, DORA gaps, unmeasured change halves and unsynced
   // flag providers, from the same builder the renderer calls.
   if (brief.kind === "excellence") return excellenceDisclosures(brief);
+  // A scanner that is not connected contributes no findings; the preamble line says so, from the same builder the renderer calls.
+  if (brief.kind === "security") return securityDisclosures(brief);
   if (brief.kind === "decisions") {
     return brief.entries.some((e) => e.extractionSource === "agent")
       ? [decisionsAgentDisclosure()]

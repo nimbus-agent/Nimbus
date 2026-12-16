@@ -5,6 +5,10 @@
 import { PR_FILES_PAGE_SIZE } from "../prfiles/pr-file-fetch.ts";
 import { RateLimitError, retryAfterDateFromHeader, type SyncContext } from "../sync/types.ts";
 
+export function pullDetailUrl(restRoot: string, repoFull: string, num: number): string {
+  return `${restRoot}/repos/${repoFull}/pulls/${String(num)}`;
+}
+
 export function pullFilesUrl(
   restRoot: string,
   repoFull: string,
@@ -26,6 +30,26 @@ export function buildGithubEventHeaders(pat: string, etag: string | null): Recor
     headers["If-None-Match"] = etag;
   }
   return headers;
+}
+
+/**
+ * For a caller that treats a plain 403 as its own failure (the bot-PR pass): a 403 is a rate limit when
+ * it has `x-ratelimit-remaining: 0` or `retry-after`, or its body (the first 4 KiB) says "rate limit"
+ * in any case ("secondary rate limit", "API rate limit exceeded"; GitHub's secondary limit can carry
+ * neither header). Then the limiter is penalised and `RateLimitError` thrown, as below; else it returns.
+ */
+export function throwIfGithub403IsRateLimit(
+  ctx: SyncContext,
+  res: Response,
+  body: string,
+  label: string,
+): void {
+  const retryAfter = res.headers.get("retry-after");
+  const byHeader = res.headers.get("x-ratelimit-remaining") === "0" || retryAfter !== null;
+  if (res.status !== 403 || !(byHeader || /rate limit/i.test(body.slice(0, 4096)))) return;
+  const retryAt = retryAfterDateFromHeader(retryAfter, 60);
+  ctx.rateLimiter.penalise("github", Math.max(1000, retryAt.getTime() - Date.now()));
+  throw new RateLimitError(retryAt, `GitHub ${label}: rate limited (403)`);
 }
 
 export function throwGithubRateLimitErrorIfApplicable(

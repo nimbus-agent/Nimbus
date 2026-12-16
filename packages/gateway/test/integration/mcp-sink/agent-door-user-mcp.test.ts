@@ -600,7 +600,7 @@ describe("approvals live and die with the registration", () => {
     vault: createMockVault(),
     localIndex: new LocalIndex(db),
     openUrl: async () => {},
-    syncScheduler: { unregister: () => {}, register: () => {} } as never,
+    syncScheduler: { unregister() {}, register() {}, syncableFor() {} } as never,
     connectorMesh: {
       removeUserMcpSandbox: async (id: string) => {
         removedSandboxes.push(id);

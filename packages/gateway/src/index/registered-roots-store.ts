@@ -54,16 +54,44 @@ export function addRegisteredRoot(configDir: string, canonicalPath: string): boo
   return true;
 }
 
-/** Load registered roots as blame-oriented `NimbusFilesystemRootToml` entries. */
-export function loadRegisteredRoots(configDir: string): NimbusFilesystemRootToml[] {
-  return readRegisteredPaths(configDir).map((path) => ({
+/**
+ * Like {@link loadRegisteredRoots}, but a file that is present yet unreadable, unparseable, not an
+ * array or holding a non-string reports `error` instead of reading as "no roots". An absent file is
+ * no roots and no error. For a caller that deletes on absence (the Trivy pass), where a corrupt file
+ * must not look like an emptied root list.
+ */
+export function loadRegisteredRootsChecked(configDir: string): {
+  readonly roots: NimbusFilesystemRootToml[];
+  readonly error?: string;
+} {
+  const path = rootsFilePath(configDir);
+  if (!existsSync(path)) return { roots: [] };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(path, "utf8")) as unknown;
+  } catch {
+    return { roots: [], error: `${REGISTERED_ROOTS_FILE} could not be read or parsed` };
+  }
+  if (!Array.isArray(parsed) || !parsed.every((x) => typeof x === "string")) {
+    return { roots: [], error: `${REGISTERED_ROOTS_FILE} is not a list of paths` };
+  }
+  return { roots: (parsed as string[]).map(registeredRoot) };
+}
+
+function registeredRoot(path: string): NimbusFilesystemRootToml {
+  return {
     path,
     gitAware: true,
     codeIndex: false,
     dependencyGraph: false,
     mediaIndex: false,
     exclude: [...DEFAULT_EXCLUDE],
-  }));
+  };
+}
+
+/** Load registered roots as blame-oriented `NimbusFilesystemRootToml` entries. */
+export function loadRegisteredRoots(configDir: string): NimbusFilesystemRootToml[] {
+  return readRegisteredPaths(configDir).map(registeredRoot);
 }
 
 function dedupeKey(p: string): string {

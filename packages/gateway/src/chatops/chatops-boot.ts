@@ -496,7 +496,7 @@ export async function buildChatopsBoot(deps: ChatopsBootDeps): Promise<ChatopsBo
 
     return new IntentRouter({
       knownActions,
-      // The eleven externally-exposed agents (`EXTERNAL_AGENT_NAMES`, derived — never hand-listed)
+      // The thirteen externally-exposed agents (`EXTERNAL_AGENT_NAMES`, derived — never hand-listed)
       // are permitted for every mapped identity; the executor/HITL gate governs writes, not this
       // set, and every agent here is read-only by construction (nimbus-agent-patterns).
       permittedAgents: new Set(EXTERNAL_AGENT_NAMES),

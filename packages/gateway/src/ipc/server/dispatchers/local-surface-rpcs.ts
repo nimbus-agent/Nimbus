@@ -317,6 +317,8 @@ export async function tryDispatchDataRpc(
       schemaVersion: CURRENT_SCHEMA_VERSION,
       ...(toolExecutor === undefined ? {} : { toolExecutor }),
       ...(ctx.options.vaultLedger === undefined ? {} : { vaultLedger: ctx.options.vaultLedger }),
+      ...(ctx.options.dataDir === undefined ? {} : { dataDir: ctx.options.dataDir }),
+      pendingApprovals: () => ctx.consentImpl.pendingCount(),
     });
     if (out.kind === "hit") return out.value;
   } catch (e) {

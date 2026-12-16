@@ -70,7 +70,9 @@ impl Drop for TempDir {
 fn missing_cli_is_an_error_naming_the_path() {
     let t = TempDir::new("missing-cli");
     let p = bundled_paths(&t.0, &t.0, Os::Linux);
-    let err = check_present(&p).expect_err("must fail");
+    let err = check_present(&p, CliVerb::Start).expect_err("must fail");
+    assert!(err.contains("bundled CLI not found at"), "{err}");
+    let err = check_present(&p, CliVerb::Stop).expect_err("stop needs the CLI too");
     assert!(err.contains("bundled CLI not found at"), "{err}");
     assert!(err.contains(&p.cli.display().to_string()), "{err}");
 }
@@ -80,10 +82,18 @@ fn missing_gateway_is_an_error_naming_the_path() {
     let t = TempDir::new("missing-gw");
     let p = bundled_paths(&t.0, &t.0, Os::Linux);
     std::fs::write(&p.cli, b"x").expect("io");
-    let err = check_present(&p).expect_err("must fail");
+    let err = check_present(&p, CliVerb::Start).expect_err("must fail");
     assert!(err.contains("bundled gateway not found at"), "{err}");
     std::fs::write(&p.gateway, b"x").expect("io");
-    assert!(check_present(&p).is_ok());
+    assert!(check_present(&p, CliVerb::Start).is_ok());
+}
+
+#[test]
+fn stop_needs_only_the_cli_so_a_missing_gateway_cannot_block_a_rollback() {
+    let t = TempDir::new("stop-no-gw");
+    let p = bundled_paths(&t.0, &t.0, Os::Linux);
+    std::fs::write(&p.cli, b"x").expect("io");
+    assert!(check_present(&p, CliVerb::Stop).is_ok());
 }
 
 #[test]

@@ -12,6 +12,33 @@ The GitHub connector is the canonical first-party connector. It indexes pull req
 - **Service id:** `github`
 - **Item types:** `pr`, `issue`
 
+## Dependency-bot PRs on watched repositories
+
+Besides your own pull requests, Nimbus indexes the pull requests that Dependabot and Renovate open on the
+repositories it watches, and stores what each one bumps. The watched repositories are the GitHub
+repositories of your declared services (`[ci.service.*]`, `[metrics.dora.*]`), the repositories of
+your Backstage components, and the list you add in `nimbus.toml`:
+
+```toml
+[github]
+watch_repos = ["acme/api", "github:acme/web"]
+```
+
+A bot PR is an ordinary `pr` item that also carries `bot_pr`, `bot_pr_kind` (`maintenance` for a Renovate
+onboarding or lock-file PR), `dependency_bumps` (bot, ecosystem, package, from, to, manifest path and the
+address of the bumped project, always `https://github.com/<owner>/<repo>`), `head_sha` and
+`head_sha_updated_at_ms`. A PR you are also involved in stays one item.
+
+Bot PRs are left out of DORA lead time, the PR merges series, the pre-mortem's repository-wide review
+baseline and the expert's "authored a PR" evidence, so those still measure your team's own work. Search,
+`nimbus ask`, item counts and everything else that reads PRs include them.
+
+- **At most 50 repositories**, all on the one GitHub host you connected (github.com or your Enterprise Server). An entry that is not an `owner/repo` is skipped with a warning.
+- **Hourly, and bounded.** Each repository is searched at most once an hour, and one that fails waits an hour. The first run reads open PRs and PRs closed in the last 365 days; later runs read what was updated since. At most 3 pages of 100 per search (the first run searches open and closed PRs separately, so up to 600 per bot per repository; later runs up to 300; a PR past the newest 300 of a search is not read again unless it changes), and at most 17 searches and 10 detail fetches per sync, all through the shared GitHub rate limiter. Bot PRs never use the budget your own PRs are enriched with. Each request must answer within 30 seconds; a repository whose request times out, or answers 403 for a reason other than a rate limit (for example SAML or an IP allowlist), waits an hour.
+- **Closed and merged bot PRs** are indexed from the search result only; one never fetched while open has no `head_sha` and no branch, so it cannot be linked to its CI runs.
+- **What is read.** At most 100 bumps per PR. Versions are kept as the bot wrote them (a leading `v` stays). `ecosystem` is empty when the bot does not say it or names one Nimbus does not map. A PR whose text does not parse keeps `bot_pr` and has no bumps. An unescaped `|` inside a Renovate table cell breaks that row.
+- **Merged PRs** that GitHub search returns (your own snapshot searches too) are now stored as merged. Search gives no merge commit, so DORA lead time skips such a PR, as before.
+
 ## Authenticate
 
 ```bash

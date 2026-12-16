@@ -13,7 +13,11 @@ import { asRecord, stringField } from "./unknown-record.ts";
 const SERVICE_ID = "semgrep";
 const CURSOR_PREFIX = "nimbus-semgrep1:";
 const SEMGREP_API = "https://semgrep.dev/api/v1";
-const PAGE_SIZE = 100;
+/**
+ * `GET /deployments/{slug}/findings` pages with `page` (from 0) and `page_size` (100..3000); its reply
+ * carries no cursor. 20 pages of 1000 is 20 000 findings per cycle, a stated bound.
+ */
+const PAGE_SIZE = 1000;
 const MAX_PAGES_PER_CYCLE = 20;
 type SemgrepCursorV1 = { pass: number };
 
@@ -60,12 +64,6 @@ function extractFindings(parsed: unknown): unknown[] {
   return Array.isArray(findings) ? findings : [];
 }
 
-function extractCursor(parsed: unknown): string | null {
-  const root = asRecord(parsed) ?? {};
-  const cursor = root["cursor"];
-  return typeof cursor === "string" && cursor !== "" ? cursor : null;
-}
-
 interface SemgrepCreds {
   readonly token: string;
   readonly deploymentSlug: string | null;
@@ -92,29 +90,94 @@ async function resolveDeploymentSlug(
   return { slug: firstDeploymentSlug(outcome.parsed), bytes: outcome.bytes, kind: "ok" };
 }
 
-function buildFindingsPath(slug: string, cursor: string | null): string {
+/**
+ * SAST findings in every status: no status filter, so a finding triaged anywhere (ignored, fixed,
+ * reopened) reaches the index on the next sync. SCA findings are not read (a stated bound).
+ */
+function buildFindingsPath(slug: string, page: number): string {
   const params = new URLSearchParams({
-    statuses: "open",
+    issue_type: "sast",
+    page: String(page),
     page_size: String(PAGE_SIZE),
   });
-  if (cursor !== null) {
-    params.set("cursor", cursor);
-  }
   return `/deployments/${encodeURIComponent(slug)}/findings?${params.toString()}`;
 }
 
+/**
+ * How open a finding is, lowest first: open, then in triage (reviewing, fixing, provisionally
+ * ignored), then ignored, then fixed or removed. An unknown or missing status sits with the in-triage
+ * states.
+ */
+const OPENNESS: Readonly<Record<string, number>> = {
+  open: 0,
+  reviewing: 1,
+  fixing: 1,
+  provisionally_ignored: 1,
+  ignored: 2,
+  fixed: 3,
+  removed: 3,
+};
+
+function opennessOf(status: unknown): number {
+  return typeof status === "string" && Object.hasOwn(OPENNESS, status)
+    ? (OPENNESS[status] ?? 1)
+    : 1;
+}
+
+/**
+ * Upserts one page, keeping per external id the most open finding seen this cycle. Real findings are
+ * keyed by `syntactic_id`, which a finding open on one ref and its fixed twin on another share; with
+ * no status filter both arrive, in whatever page order, and the fixed one must not overwrite the open
+ * one (nor its `finding_id`). `seen` carries the kept openness across the cycle's pages.
+ */
 function upsertSemgrepFindings(
   ctx: SyncContext,
   slug: string,
   findings: readonly unknown[],
   now: number,
-): number {
-  return upsertMapped(ctx, findings, (f) =>
-    mapSemgrepFindingToItem(f, {
-      deploymentSlug: slug,
-      syncedAt: now,
-    }),
-  );
+  seen: Map<string, number>,
+): void {
+  upsertMapped(ctx, findings, (f) => {
+    const row = mapSemgrepFindingToItem(f, { deploymentSlug: slug, syncedAt: now });
+    if (row === null) return null;
+    // lane-census: scope=finding service=semgrep
+    const openness = opennessOf(row.metadata["status"]);
+    const kept = seen.get(row.externalId);
+    if (kept !== undefined && kept < openness) return null;
+    seen.set(row.externalId, openness);
+    return row;
+  });
+}
+
+interface FindingsWalk {
+  /** Distinct items written this cycle: a twin written and then replaced counts once. */
+  readonly upserted: number;
+  readonly bytes: number;
+  /** The first page's failure, which fails the cycle; a later page's failure keeps what was read. */
+  readonly firstPage: "http_error" | "parse_error" | null;
+}
+
+async function walkFindings(
+  ctx: SyncContext,
+  token: string,
+  slug: string,
+  now: number,
+): Promise<FindingsWalk> {
+  const seen = new Map<string, number>();
+  let bytes = 0;
+  for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
+    const outcome = await semgrepGet(ctx, token, buildFindingsPath(slug, page));
+    bytes += outcome.bytes;
+    if (outcome.kind !== "ok") {
+      return { upserted: seen.size, bytes, firstPage: page === 0 ? outcome.kind : null };
+    }
+    const findings = extractFindings(outcome.parsed);
+    upsertSemgrepFindings(ctx, slug, findings, now, seen);
+    if (findings.length < PAGE_SIZE) {
+      break;
+    }
+  }
+  return { upserted: seen.size, bytes, firstPage: null };
 }
 
 export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable {
@@ -147,25 +210,15 @@ export function createSemgrepSyncable(options: SemgrepSyncableOptions): Syncable
         slug = resolved.slug;
       }
 
-      const now = Date.now();
-      let totalUpserted = 0;
-      let pageCursor: string | null = null;
-      for (let page = 0; page < MAX_PAGES_PER_CYCLE; page += 1) {
-        const outcome = await semgrepGet(ctx, creds.token, buildFindingsPath(slug, pageCursor));
-        totalBytes += outcome.bytes;
-        if (outcome.kind !== "ok") {
-          break;
-        }
-        const findings = extractFindings(outcome.parsed);
-        totalUpserted += upsertSemgrepFindings(ctx, slug, findings, now);
-        const next = extractCursor(outcome.parsed);
-        if (next === null || findings.length < PAGE_SIZE) {
-          break;
-        }
-        pageCursor = next;
+      const walk = await walkFindings(ctx, creds.token, slug, Date.now());
+      totalBytes += walk.bytes;
+      if (walk.firstPage === "http_error") {
+        return syncPassCursorHttpEmpty(t0, totalBytes, cursor, pass1Cursor());
       }
-
-      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), totalUpserted);
+      if (walk.firstPage === "parse_error") {
+        return syncPassCursorParseEmpty(t0, totalBytes, pass1Cursor());
+      }
+      return syncPassCursorSuccess(t0, totalBytes, pass1Cursor(), walk.upserted);
     },
   };
 }

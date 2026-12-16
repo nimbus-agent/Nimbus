@@ -6,6 +6,7 @@ import { stripComments } from "../../../../../scripts/structure-audit/lib.ts";
 import { CHATOPS_POST_TOOL_IDS } from "../../chatops/transport/connector-post.ts";
 import { TRIBAL_KB_WRITE_TOOL_IDS } from "../../tribal/tribal-write-gate.ts";
 import {
+  followedConstStatement,
   topLevelArgs,
   withSchemaArgumentDeclarations,
 } from "../testing/connector-schema-source.ts";
@@ -76,8 +77,16 @@ describe("connector write manifest", () => {
         problems.push(`${r.id}: no row`);
         continue;
       }
-      const call = (code.get(r.file) ?? "").slice(r.span[0], r.span[1] + 1);
-      const m = /\bmutates:\s*"([^"]*)"/.exec(call);
+      const fileCode = code.get(r.file) ?? "";
+      const call = fileCode.slice(r.span[0], r.span[1] + 1);
+      // A config passed by name (`triageConfig`, declared beside the call or imported by name from
+      // a sibling module, as connectors 0.25.0's triage tools do) carries the `mutates` instead.
+      const configName = /^[A-Za-z_$][\w$]*$/.exec(topLevelArgs(call)[1] ?? "")?.[0];
+      const config =
+        configName === undefined
+          ? undefined
+          : followedConstStatement(sources, fileCode, r.file, configName);
+      const m = /\bmutates:\s*"([^"]*)"/.exec(call) ?? /\bmutates:\s*"([^"]*)"/.exec(config ?? "");
       if (m?.[1] === undefined || m[1].includes("${")) continue;
       compared++;
       if (m[1] !== row.actionType) problems.push(`${r.id}: ${m[1]} != ${row.actionType}`);
@@ -116,7 +125,7 @@ describe("connector write manifest", () => {
       // one) declares its keys in that const's statement, outside the call: follow it alone.
       const declared = reg.tags.includes("forwarder")
         ? own
-        : withSchemaArgumentDeclarations(sources, fileCode, own);
+        : withSchemaArgumentDeclarations(sources, fileCode, own, reg.file);
       // The three Terraform applies pass `z.object(applyShape)`, a const local to the registering
       // function (D2): follow it too.
       const shape = /^iac_terraform_(apply|destroy|apply_refresh_only)$/.test(r.toolId)

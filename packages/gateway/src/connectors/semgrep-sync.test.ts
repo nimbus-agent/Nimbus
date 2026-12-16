@@ -20,12 +20,9 @@ function makeDeploymentsBody(deployments: unknown[]): string {
   return JSON.stringify({ deployments });
 }
 
-function makeFindingsBody(findings: unknown[], cursor?: string | null): string {
-  const body: Record<string, unknown> = { findings };
-  if (cursor !== undefined && cursor !== null) {
-    body["cursor"] = cursor;
-  }
-  return JSON.stringify(body);
+/** The findings API's reply: `{ findings }`, with no cursor (paging is `page`/`page_size`). */
+function makeFindingsBody(findings: unknown[]): string {
+  return JSON.stringify({ findings });
 }
 
 /** A minimal valid finding fixture. */
@@ -229,97 +226,6 @@ describeWithFetchRestore("semgrep-sync", () => {
       .prepare("SELECT external_id FROM item WHERE service = 'semgrep' LIMIT 1")
       .get() as { external_id: string } | undefined;
     expect(row?.external_id).toBe("syn-123");
-  });
-
-  // ── extractCursor: no cursor key → null → break ───────────────────────────
-  // Covers line 67 branch (cursor not string → null) → line 170 break
-  test("stops pagination when no cursor key in findings response", async () => {
-    const db = createMemoryIndexDb();
-
-    // Response has no "cursor" key; should break after first page
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ findings: [] }), { status: 200 }),
-      )) as unknown as typeof fetch;
-
-    const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-semgrep1:");
-  });
-
-  // ── extractCursor: empty-string cursor → null → break ────────────────────
-  // Covers line 67 branch (cursor === "" → null)
-  test("stops pagination when cursor is empty string", async () => {
-    const db = createMemoryIndexDb();
-
-    globalThis.fetch = (() =>
-      Promise.resolve(
-        new Response(JSON.stringify({ findings: [], cursor: "" }), { status: 200 }),
-      )) as unknown as typeof fetch;
-
-    const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
-    expect(r.itemsUpserted).toBe(0);
-    expect(r.cursor).toContain("nimbus-semgrep1:");
-  });
-
-  // ── Pagination: cursor present but findings.length < PAGE_SIZE → break ───
-  // Covers line 170 branch (findings.length < PAGE_SIZE → break without following cursor)
-  test("stops pagination when findings count is below PAGE_SIZE even if cursor exists", async () => {
-    const db = createMemoryIndexDb();
-    let callCount = 0;
-
-    globalThis.fetch = (() => {
-      callCount += 1;
-      return Promise.resolve(
-        new Response(
-          // 1 finding < PAGE_SIZE=100, cursor present — should still stop
-          JSON.stringify({ findings: [FULL_FINDING], cursor: "next-page-cursor" }),
-          { status: 200 },
-        ),
-      );
-    }) as unknown as typeof fetch;
-
-    const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
-    expect(callCount).toBe(1);
-    expect(r.itemsUpserted).toBe(1);
-    expect(r.cursor).toContain("nimbus-semgrep1:");
-  });
-
-  // ── Pagination: full page + cursor → advances pageCursor ─────────────────
-  // Covers line 173 (pageCursor = next) when findings.length === PAGE_SIZE
-  test("follows cursor to next page when findings fills PAGE_SIZE (100)", async () => {
-    const db = createMemoryIndexDb();
-    let callCount = 0;
-
-    // Build 100 distinct findings for page 1
-    const page1Findings = Array.from({ length: 100 }, (_, i) => ({
-      ...FULL_FINDING,
-      id: `finding-p1-${i}`,
-    }));
-
-    globalThis.fetch = (async (input: SyncTestFetchParams[0]): Promise<Response> => {
-      callCount += 1;
-      const u = urlFromFetchInput(input);
-      if (callCount === 1) {
-        expect(u).not.toContain("cursor=");
-        return new Response(JSON.stringify({ findings: page1Findings, cursor: "page2-cursor" }), {
-          status: 200,
-        });
-      }
-      // Second call must carry the cursor
-      expect(u).toContain("cursor=page2-cursor");
-      return new Response(makeFindingsBody([FULL_FINDING]), { status: 200 });
-    }) as typeof fetch;
-
-    const sync = makeSyncable();
-    const r = await sync.sync(syncTestContext(db, vaultWithSlug(), "semgrep"), null);
-    expect(callCount).toBe(2);
-    expect(r.itemsUpserted).toBe(101); // 100 + 1
-    expect(r.cursor).toContain("nimbus-semgrep1:");
-    expectServiceItemCount(db, "semgrep", 101);
   });
 
   // ── /deployments called when slug not in vault ────────────────────────────

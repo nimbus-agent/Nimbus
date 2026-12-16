@@ -64,6 +64,7 @@ import {
 } from "./phase3-observability.ts";
 import {
   phase3AddDependencytrackMcp,
+  phase3AddGitguardianMcp,
   phase3AddSemgrepMcp,
   phase3AddSnykMcp,
   phase3AddSonarqubeMcp,
@@ -111,6 +112,7 @@ export {
   phase3AddFlagsmithMcp,
   phase3AddFluxMcp,
   phase3AddGcpMcp,
+  phase3AddGitguardianMcp,
   phase3AddGrafanaMcp,
   phase3AddGreatExpectationsMcp,
   phase3AddGreenhouseMcp,
@@ -184,6 +186,7 @@ export async function buildPhase3Servers(
   await phase3AddSonarqubeMcp(vault, servers, sandboxCwd);
   await phase3AddSemgrepMcp(vault, servers, sandboxCwd);
   await phase3AddWizMcp(vault, servers, sandboxCwd);
+  await phase3AddGitguardianMcp(vault, servers, sandboxCwd);
   await phase3AddLaunchdarklyMcp(vault, servers, sandboxCwd);
   await phase3AddFlagsmithMcp(vault, servers, sandboxCwd);
   await phase3AddUnleashMcp(vault, servers, sandboxCwd);

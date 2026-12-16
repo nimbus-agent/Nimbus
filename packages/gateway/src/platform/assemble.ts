@@ -196,7 +196,7 @@ import {
   bootCaptureStore,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
-  pushStops,
+  pushSchedulerMeshStops,
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./assemble/boot-misc.ts";
@@ -208,6 +208,7 @@ import {
   settleOncallPushChatops,
   settleWatcherChatops,
 } from "./assemble/chatops-boot.ts";
+import { bootClipPdf } from "./assemble/clip-pdf-boot.ts";
 import { attachEpisodicMemory } from "./assemble/episodic-boot.ts";
 import { startExtensionObservation } from "./assemble/extension-observation.ts";
 import {
@@ -280,6 +281,7 @@ import { isProductionRuntime } from "./runtime-layout.ts";
 import { sandboxCwdFor } from "./sandbox/sandbox-cwd.ts";
 import { createSandboxRunner } from "./sandbox/sandbox-runner.ts";
 import { reapAppContainersAtBoot, revokeLegacyDataDirGrantsAtBoot } from "./sandbox/win32-reap.ts";
+import { createSecurityTriageExecutorSlot } from "./security-triage-executor-slot.ts";
 import type { PlatformServices } from "./types.ts";
 
 export async function assemblePlatformServices(
@@ -323,7 +325,7 @@ export async function assemblePlatformServices(
   // reaper right after on this same boot cleans the profile up, not a later restart.
   const sandboxRunner = await createSandboxRunner();
   const hostActivity = await createHostActivity();
-  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops);
+  const { db, dbPath } = openGatewaySqlite(paths.dataDir, sidecarStops, syncLogger);
   // I29: record what THIS binary is built to observe, before anything can emit egress. Without a
   // covering marker `proveWindow` says `indeterminate`, not a false zero. Safe here (ensureSchema
   // made V44). Non-fatal (`appendBootMarkerOrWarn`): a broken ledger degrades proofs, not boot.
@@ -499,8 +501,7 @@ export async function assemblePlatformServices(
     // A registered user-MCP server's STRIPPED definitions (AD5a); may start that one server.
     listUserMcpDefinitions: async (serviceId) =>
       agentDoorMesh.current?.listUserMcpToolDefinitions(serviceId),
-    // The owner's prompt names the reach when the OS cannot limit it host by host (as the
-    // registration prompt does).
+    // The owner's prompt names the reach when the OS cannot limit it host by host (as the registration prompt does).
     userMcpNetworkNote: (netHosts) => userMcpNetworkNote(sandboxRunner, netHosts),
     tribalKbConfig: () => tribalKbConfigOf(tribalCfg, tribalUnreadable),
     userMcpPolicy: actClassifyCtx,
@@ -639,8 +640,7 @@ export async function assemblePlatformServices(
   const gdprPurgeRetry = startGdprPurgeRetry(db, { anchorPrivkeyB64 });
   sidecarStops.push(() => gdprPurgeRetry.stop());
 
-  // Started after the policy gate so it reads the enforced policy (see
-  // `maybeStartAuditShipper`).
+  // Started after the policy gate so it reads the enforced policy (see `maybeStartAuditShipper`).
   maybeStartAuditShipper(db, policyGate.enforced().auditShipTo, sidecarStops);
 
   // Overnight agent fleet (S2). DEFAULT OFF twice over: `[fleet] enabled` is false by default and
@@ -692,6 +692,7 @@ export async function assemblePlatformServices(
     watcherChat,
     watcherPinnedChannel,
     policyFilteredRegistrar,
+    trivyShutdown,
   } = await createSchedulerWithMesh({
     paths,
     vault,
@@ -711,20 +712,15 @@ export async function assemblePlatformServices(
     continuityTable: migration.continuityTable,
     extensionObservationDir,
   });
-  // One `stop` per refresher that actually started. Three of the four are
-  // optional (their passes are config-gated), and the repeated
-  // `if (x !== undefined) push(...)` was a third of this function's
-  // cognitive-complexity score (Sonar S3776, 17 against a limit of 15) for no
-  // structural benefit.
   agentDoorMesh.current = connectorMesh;
-  pushStops(sidecarStops, [
+  pushSchedulerMeshStops(sidecarStops, {
     glossaryRefresher,
     decisionsRefresher,
     ownershipRefresher,
     premortemRefresher,
-    // The live `[oncall.push] enabled` reader's timer must not outlive shutdown.
     oncallPush,
-  ]);
+    trivyShutdown,
+  });
 
   // Trust layer (I48): when a statement newly blocks an installed extension, stop its client and
   // notify the owner once. Every recording path reaches this hook: the boot snapshot below, and the
@@ -981,11 +977,8 @@ export async function assemblePlatformServices(
     agentLatencyRecorder,
   });
 
-  // Targeted fetch-on-miss (Task 11). Unconditional, like agents: reaching it requires the
-  // `fetch` scope, which no legacy token carries and `nimbus clip pair --scopes` must name.
-  // Also wires the `fetchable` predicate for `GET /v1/items/resolve` (the route still needs the
-  // `resolve` scope) and hands the SAME two closures to the IPC server's `items.*` methods.
   wireTargetedFetch({ db, vault, syncScheduler, logger: syncLogger, httpSidecarOpts, ipcOpts });
+  bootClipPdf({ db, paths, sandboxRunner, httpSidecarOpts, sidecarStops, syncLogger });
 
   const identityBoot = bootIdentityIntoIpcOpts({
     configDir: paths.configDir,
@@ -1126,8 +1119,7 @@ export async function assemblePlatformServices(
   // federation off. The sink config is the config-pinned [share.http_sink] (the only host --http may
   // target; the bearer token is Vault-only). collectSession pre-resolves turns from the
   // session-memory store + tool calls (with their SECRET-redacted input params, V42) from
-  // tool_call_log. The share-gate applies the full PII redaction set on top before any share leaves
-  // the machine.
+  // tool_call_log. The share-gate applies the full PII redaction set on top before any share leaves the machine.
   // I33 (S2 slice 1): the sandboxed code-execution surface. DEFAULT OFF -- `enabled` is read from
   // `[code_execution]`, and `runExecution` refuses before consent when it is false, so wiring the
   // ctx unconditionally does not enable anything. The org-policy half is read LAZILY through
@@ -1407,13 +1399,15 @@ export async function assemblePlatformServices(
   ipcOpts.briefingRpcCtx = { runtime: briefing };
   // Incident records (Phase 10 IC3): incident.list / get / assemble. cli/ui connections only (checked per
   // call from the connection's declared kind); LAN-forbidden (I5), not Tauri-exposed (I7).
-  // IC5a: the remediation service. The executor factory is bound by `gateway-main.ts` (it owns the connector
-  // dispatcher and the egress sink); until then, and on a demo gateway (I41), remediate and undo refuse.
+  // IC5a: the remediation service. Its executor factory is bound by `gateway-main.ts`; unbound (a demo, I41), it refuses.
   let incidentExecutorFactory: MakeExecutor | undefined;
   const incidentExecutor: MakeExecutor = (o) => {
     if (incidentExecutorFactory === undefined) throw new Error("no remediation executor");
     return incidentExecutorFactory(o);
   };
+  // Phase 12 slice 5: the security triage executor, late-bound the same way by `gateway-main.ts` (never in a demo).
+  const securityTriage = createSecurityTriageExecutorSlot();
+  ipcOpts.securityTriage = securityTriage; // `security.triage`: cli/ui only; off LAN, Tauri, HTTP and MCP
   const remediation = createRemediation({
     db,
     makeExecutor: incidentExecutor,
@@ -1566,8 +1560,7 @@ export async function assemblePlatformServices(
   // model and `nimbus tool list` are OFFERED.
   //
   // Wrapped, not `...OrWarn`-style delegated: a Vault or filesystem failure here must not abort
-  // gateway boot over saved-tool visibility, matching the credential sweep and reconciliation pass
-  // immediately above.
+  // gateway boot over saved-tool visibility, matching the credential sweep and reconciliation pass immediately above.
   try {
     await loadSavedToolsIntoRegistry(
       {
@@ -1606,8 +1599,7 @@ export async function assemblePlatformServices(
     approvedHostsFor: (toolId) => toolgenRegistry.findArtifact(toolId)?.approvedHosts ?? [],
     // Mirrors `approvedHostsFor` immediately above: the SAME signed artifact (ephemeral or saved),
     // the same fail-closed `?? []` for an unknown/revoked toolId, so an unregistered tool is
-    // refused for both reasons at once rather than being treated as "no credential was ever
-    // promised".
+    // refused for both reasons at once rather than being treated as "no credential was ever promised".
     credentialHostsFor: (toolId) => toolgenRegistry.findArtifact(toolId)?.credentialHosts ?? [],
     // A bare pass-through, deliberately -- `redirect: "error"` is set by `toolgen-broker.ts`
     // itself on the `init` it builds, not here, so the guarantee travels with the broker's checks
@@ -1902,6 +1894,8 @@ export async function assemblePlatformServices(
     bindIncidentExecutor: (make: MakeExecutor): void => {
       incidentExecutorFactory = make;
     },
+    bindSecurityTriageExecutor: securityTriage.bind,
+    securityTriageExecutor: securityTriage.make,
     bindIacDriftRunner: (runner: IacDriftRunner): void => {
       iacDriftRunner = runner;
     },

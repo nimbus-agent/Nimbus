@@ -6,6 +6,7 @@
 // `applyReversibility` throws at load otherwise (the same fail-at-load discipline as `withBefore`). Each entry
 // has a proof test (`reversibility.test.ts`) that builds the inverse from a recorded reply.
 import { beforeReplyJson, boolAt, stringAt } from "./before-select.ts";
+import { SECURITY_REVERSIBILITY } from "./security-reversibility.ts";
 import type {
   BeforeCaptures,
   ConnectorWriteRow,
@@ -147,8 +148,9 @@ const irreversible = (reason: string): ReversibilityEntry => ({
 const NO_UNDO = "it cannot be undone through Nimbus";
 
 /**
- * The classification. Reversible: the nine rows whose before reader supplies what the inverse needs
- * (the Unleash toggle only conditionally, see `unleash-split-reversibility.ts`).
+ * The classification. Reversible: the thirteen rows whose before reader supplies what the inverse needs
+ * (the Unleash toggle only conditionally, see `unleash-split-reversibility.ts`; the four security
+ * triage rows are in `security-reversibility.ts`).
  * Irreversible: a write whose effect Nimbus cannot reverse (a resolve, a merge, a delete, a trigger, an
  * invoke). Every other row is `unknown` (no entry).
  */
@@ -308,6 +310,7 @@ export const REVERSIBILITY_TABLE: Readonly<Record<string, ReversibilityEntry>> =
   iac_terraform_init: irreversible(
     "no tool removes what an init wrote (.terraform/ and the lock file are removed by hand), and the provider and module code it fetched has already been downloaded",
   ),
+  ...SECURITY_REVERSIBILITY,
 });
 
 /** The problems of one REVERSIBLE entry: its row needs a before reader, its inverse a row, its keys a capture. */

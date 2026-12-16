@@ -1,3 +1,4 @@
+mod app_log;
 mod appimage_cli;
 mod appimage_link;
 mod appimage_link_exec;
@@ -97,13 +98,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
-            if cfg!(debug_assertions) {
-                app.handle().plugin(
-                    tauri_plugin_log::Builder::default()
-                        .level(log::LevelFilter::Info)
-                        .build(),
-                )?;
-            }
+            app.handle()
+                .plugin(app_log::plugin(cfg!(debug_assertions)))?;
             tray::init_tray(app.handle())?;
 
             use tauri::Emitter;

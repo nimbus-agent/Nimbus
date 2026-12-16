@@ -23,7 +23,7 @@ export function HitlStub(): ReactNode {
         {pending > 0 && (
           <button
             type="button"
-            className="mt-3 px-3 py-1 bg-[var(--color-accent)] text-white rounded"
+            className="mt-3 px-3 py-1 bg-[var(--color-accent)] text-[var(--color-accent-fg)] rounded"
             onClick={openPopup}
           >
             Open popup

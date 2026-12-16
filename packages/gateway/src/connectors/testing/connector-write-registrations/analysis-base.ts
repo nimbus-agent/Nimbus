@@ -1,8 +1,8 @@
-import { posix } from "node:path";
 import { escapeRe, type File, type RegistrarKind, type State } from "./analysis-state.ts";
 import { topLevelWords } from "./file-index.ts";
 import { IDENT, lineAt, skipWs, skipWsBack } from "./lexical.ts";
 import { isExportedAt } from "./module-shapes.ts";
+import { resolveSpecifier } from "./named-imports.ts";
 import type { ScanViolation, WriteToolRegistration } from "./package-sources.ts";
 
 export class AnalysisBase {
@@ -165,10 +165,6 @@ export class AnalysisBase {
 
   /** The scanned file a relative specifier names, trying the extensions Bun would. */
   resolveModule(from: File, spec: string): File | undefined {
-    const base = posix.normalize(posix.join(posix.dirname(from.p.rel), spec));
-    const stem = base.replace(/\.[cm]?[jt]sx?$/, "");
-    return (
-      this.byRel.get(base) ?? this.byRel.get(`${stem}.ts`) ?? this.byRel.get(`${stem}/index.ts`)
-    );
+    return resolveSpecifier(from.p.rel, spec, this.byRel);
   }
 }

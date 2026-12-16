@@ -426,10 +426,10 @@ function subPrAuthored(db: Database, input: string): SubAgentResult {
        FROM item   i
        JOIN person p ON p.id = i.author_id
        WHERE i.type = 'pr'
+         AND CASE WHEN json_valid(i.metadata) THEN json_extract(i.metadata, '$.bot_pr') IS NULL ELSE 1 END
          AND i.modified_at >= ?
          AND (i.title LIKE '%' || ? || '%' OR i.body_preview LIKE '%' || ? || '%')
-       ORDER BY i.modified_at DESC
-       LIMIT 50`,
+       ORDER BY i.modified_at DESC LIMIT 50`,
     )
     .all(ninetyDaysAgo, input, input) as ExpertLaneRow[];
 

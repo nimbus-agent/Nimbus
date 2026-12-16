@@ -7,6 +7,7 @@ import {
   runBriefSaveRoute,
   runBriefSourceRoute,
 } from "./http-write-routes/briefs.ts";
+import { runClipPdfRoute } from "./http-write-routes/clip-pdf.ts";
 import { runClipIngestRoute, runClipPairConfirmRoute } from "./http-write-routes/clips.ts";
 import { AGENT_INVOKE_RE, BRIEF_ITEM_RE, SCIM_ITEM_RE } from "./http-write-routes/constants.ts";
 import {
@@ -22,6 +23,7 @@ import {
   resolveBriefItemRoute,
   resolveClipIngestRoute,
   resolveClipPairConfirmRoute,
+  resolveClipPdfRoute,
   resolveDeploymentRoute,
   resolveItemsFetchRoute,
   resolvePolicyRoute,
@@ -42,12 +44,14 @@ import type { ResolvedRoute, WriteRouteContext } from "./http-write-routes/types
 // The allow-list lives in its own module (the I13 enumeration scanned by audit:status-drift);
 // this file is the gate: route match, the static bearer check, rate limit, body cap, then the
 // handler. `checkAuth` checks the static bearer (deployment, SCIM, policy) itself; the scoped and
-// protocol-specific routes (clips, briefs, agents, fetch, Teams, pairing) authenticate in-route,
-// after the rate limit and body cap.
+// protocol-specific routes (clips, PDF clips, briefs, agents, fetch, Teams, pairing) authenticate
+// in-route, after the rate limit and body cap.
 export { ROUTE_ITEMS_FETCH, WRITE_ROUTE_ALLOWLIST } from "./http-write-routes/allowlist.ts";
 export type {
   AgentsWriteSurface,
   BriefsWriteSurface,
+  ClipPdfRouteOutcome,
+  ClipPdfWriteSurface,
   ClipsWriteSurface,
   FetchWriteSurface,
   PolicyAuthorResult,
@@ -67,6 +71,7 @@ function resolveRoute(req: Request, url: URL, ctx: WriteRouteContext): ResolvedR
   if (path === "/v1/messaging/teams/events") return resolveTeamsEventsRoute(method, ctx);
   if (path === "/v1/clips") return resolveClipIngestRoute(method, ctx);
   if (path === "/v1/clips/pair/confirm") return resolveClipPairConfirmRoute(method, ctx);
+  if (path === "/v1/clips/pdf") return resolveClipPdfRoute(method, ctx);
   if (path === "/v1/briefs") return resolveBriefCreateRoute(method, ctx);
   if (path === "/v1/items/fetch") return resolveItemsFetchRoute(method, ctx);
   const agent = AGENT_INVOKE_RE.exec(path);
@@ -101,6 +106,9 @@ function checkAuth(req: Request, route: ResolvedRoute, ctx: WriteRouteContext): 
   // Targeted fetch verifies the labeled token in-route (clipIngest precedent) and gets its own
   // rate-limit bucket, so a fetch sweep cannot starve clipping/agent invocation and vice versa.
   if (route.kind === "itemsFetch") return { fingerprint: "fetch" };
+  // PDF clips verify the labeled token in-route; this pre-auth bucket bounds the body work done
+  // before that, and the route then applies its own per-token download limit.
+  if (route.kind === "clipPdf") return { fingerprint: "pdf" };
   if (route.kind === "briefSource") return { fingerprint: "brief-src" };
   if (route.kind === "briefCreate" || route.kind === "briefRun" || route.kind === "briefSave") {
     return { fingerprint: "brief" };
@@ -245,6 +253,8 @@ export async function dispatchWriteRoute(req: Request, ctx: WriteRouteContext): 
       return runAgentInvokeRoute(ctx, route, auth.fingerprint, limit, req, parsed);
     case "itemsFetch":
       return runItemsFetchRoute(ctx, route, auth.fingerprint, limit, req, parsed);
+    case "clipPdf":
+      return runClipPdfRoute(ctx, route, auth.fingerprint, limit, req, parsed);
     case "briefCreate":
       return runBriefCreateRoute(ctx, route, auth.fingerprint, limit, req, parsed);
     case "briefSource":

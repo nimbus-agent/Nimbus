@@ -5,6 +5,7 @@ import { PanelHeader } from "../../components/settings/PanelHeader";
 import { StaleChip } from "../../components/settings/StaleChip";
 import { useIpcQuery } from "../../hooks/useIpcQuery";
 import { createIpcClient } from "../../ipc/client";
+import { toConnectorStatuses } from "../../ipc/connector-status";
 import type {
   ConnectorConfigChangedPayload,
   ConnectorHealth,
@@ -239,11 +240,11 @@ export function ConnectorsPanel() {
     data: listStatusRows,
     error: fetchError,
     refetch,
-  } = useIpcQuery<ConnectorStatus[]>("connector.listStatus", 30_000);
+  } = useIpcQuery<unknown>("connector.listStatus", 30_000);
 
   useEffect(() => {
     if (listStatusRows === null) return;
-    setConnectorsList(listStatusRows.map(asPersistedRow));
+    setConnectorsList(toConnectorStatuses(listStatusRows).map(asPersistedRow));
   }, [listStatusRows, setConnectorsList]);
 
   const onNotification = useCallback(

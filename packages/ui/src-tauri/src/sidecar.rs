@@ -43,11 +43,15 @@ pub fn bundled_paths(exe_dir: &Path, resource_dir: &Path, os: Os) -> BundledPath
     }
 }
 
-pub fn check_present(p: &BundledPaths) -> Result<(), String> {
+/// The bundled files `verb` needs. `nimbus stop` needs only the CLI: it stops the process
+/// `gateway.json` names (or finds none), and never runs the gateway binary. Requiring the gateway
+/// there made a missing `nimbus-gateway` (a failed update, an antivirus quarantine) block the
+/// rollback offered to repair it, which stops the gateway first (found in the v12.7.4 smoke pass).
+pub fn check_present(p: &BundledPaths, verb: CliVerb) -> Result<(), String> {
     if !p.cli.is_file() {
         return Err(format!("bundled CLI not found at {}", p.cli.display()));
     }
-    if !p.gateway.is_file() {
+    if verb == CliVerb::Start && !p.gateway.is_file() {
         return Err(format!(
             "bundled gateway not found at {}",
             p.gateway.display()

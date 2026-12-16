@@ -344,7 +344,7 @@ Stop the running Gateway process.
 nimbus stop
 ```
 
-`nimbus stop` signals the pid in `gateway.json` only after checking that the pid is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is not signalled: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. The exit code is `0` in every case.
+`nimbus stop` signals the pid in `gateway.json` only after checking that the pid is alive and is a Nimbus gateway: its executable is `nimbus-gateway` (`.exe`), `bun` (a gateway run from source), or the base name of `NIMBUS_GATEWAY_EXECUTABLE` when that is set. It looks the pid up with `tasklist` on Windows, `/proc/<pid>/comm` on Linux and `ps` on macOS. A pid that has exited, or that now belongs to another program (the OS reuses pids after a crash or a reboot), is not signalled: `nimbus stop` says so and removes the stale state file. If the lookup itself fails, nothing is signalled and the state file is kept; end the pid yourself if the gateway is still running. After signalling a gateway it waits up to 10 s for that pid to exit (or to belong to another program) and only then removes the state file and prints `Gateway stopped`: the desktop app and its installer replace the gateway's files once a stop has finished. A gateway still running after 10 s keeps its state file, and `nimbus stop` says so and exits `1`. The exit code is `0` in every other case.
 
 ---
 
@@ -1114,7 +1114,7 @@ nimbus changelog --json
 | `--since <duration>` | Lookback window (default: `7d`); accepts `<n>d` / `<n>h`, etc. Capped at **90 days** by `agents.changelog` — a longer window parses locally and is then refused by the gateway. |
 | `--service <id>` | Restrict to one `[ci.service.<id>]` service (repos + PagerDuty ids + deploy pattern). Naming a service `nimbus.toml` does not define is not an error — every scoped query correctly matches nothing, and the brief says so in `## Gaps` rather than reading as a quiet week. Omitted: every service, using the shipped default deploy pattern `^[Dd]eploy`. |
 | `--format <markdown\|slack\|plain>` | A text transform over the brief's own Markdown (default `markdown`) — never a re-render from the typed findings, so a synthesized rewrite's prose survives the transform. |
-| `--json` | Print the typed findings instead of the brief. |
+| `--json` | Print the typed findings instead of the brief. Each finding line carries `groupKey` and `itemIds` (every member's item id). |
 
 **Output (Markdown):** `# Changelog`, a preamble stating the window and the scoped service (or "all services"), then `## Merged Pull Requests`, `## Deployments`, `## Incidents Opened`, `## Incidents Resolved` — each rendered even when empty (`_None in this window._`), because a missing heading and an empty one say different things — followed by the reserved `## Gaps` section, which is never empty: it always carries the unconditional dependency-updates/config-changes disclosure, and additionally names any merged pull request on a non-GitHub forge (a merged GitLab MR is listed once it carries `metadata.merged_at`, but one merged before the synced event window has none, and Bitbucket never records a merge time — the same substrate gap `nimbus stats` reports as `incomplete_merge_data`), and any `--service` bound to no repos and no PagerDuty ids.
 
@@ -2437,7 +2437,7 @@ nimbus deploy annotate \
 | `--job-id <id>` | CI job identifier within the run |
 | `--json` | Machine-readable JSON output |
 
-**HTTP write surface:** internally this routes through `POST /v1/deployments` on the local HTTP API — one of the fourteen routes on the compile-time `WRITE_ROUTE_ALLOWLIST` (invariant `I13`: allowlist + bearer auth + per-token rate limit + audit-on-rejection). Any write to a non-allowlisted route is rejected. For this route an 8 KiB body cap applies, and every rejection is recorded as a `deployment.annotation_rejected` audit row.
+**HTTP write surface:** internally this routes through `POST /v1/deployments` on the local HTTP API — one of the fifteen routes on the compile-time `WRITE_ROUTE_ALLOWLIST` (invariant `I13`: allowlist + bearer auth + per-token rate limit + audit-on-rejection). Any write to a non-allowlisted route is rejected. For this route an 8 KiB body cap applies, and every rejection is recorded as a `deployment.annotation_rejected` audit row.
 
 **Required vault key:**
 
@@ -2743,6 +2743,69 @@ never clamped. An org policy can switch the capability off with
 
 ## Security
 
+### `nimbus security <target>`
+
+The nineteenth built-in agent: the **open scanner findings** (Snyk, Semgrep, SonarQube issues and security hotspots, Wiz, Trivy when it is switched on ([below](#trivy-trivy)) and GitGuardian) of one service, repository, team or the whole index, ranked and read from the local index only.
+
+```bash
+nimbus security                        # the whole index
+nimbus security pay                    # a service id, else a repository
+nimbus security acme/pay --severity high --limit 10
+nimbus security --repo scan            # a repository named like a subcommand
+nimbus security --team @acme/payments --json
+```
+
+**Target.** A bare `<target>` is a declared or catalog service id first (exact, then a unique case-insensitive match), else a repository: `<forge>:<owner>/<repo>` (`github`, `gitlab` or `bitbucket`) or `owner/name`, which means `github:owner/name`. `--service`, `--repo` and `--team` force one form; give at most one of the target and those three. An unknown service or an unparseable repository is refused before the brief starts, and a name that is a connector (`snyk`) says so.
+
+**Options:**
+
+| Flag | Description |
+|---|---|
+| `--service <id>` | A declared service id. Unlike `nimbus security scan --service`, which filters the scan by **connector** id. |
+| `--repo <repo>` | A repository. The way to reach one named `scan`, `help` or `triage`. |
+| `--team <owner>` | The repositories of the services an owner owns. |
+| `--severity <level>` | The lowest severity listed: `critical`, `high`, `medium`, `low` or `info` (default). |
+| `--limit <n>` | Findings per section, 1 to 100 (default 20). |
+| `--include-suppressed` | Also rank suppressed findings. |
+| `--json` | Print the typed findings instead of the brief. |
+
+**Reserved words.** `scan` (the local secrets scan below), `help` and `triage` ([below](#nimbus-security-triage)) as the first word are subcommands. Help goes first: `nimbus security help` or `nimbus security --help`; after a target (`nimbus security pay --help`) it is refused, printing the usage on stderr and exiting 1.
+
+**Output (Markdown):** `# Security · <scope>`, `## Summary`, then `## Top findings` (each with its sources, age, exploit signal, fixed version, the owners of every service claiming the repository, and the item id of its first finding, which `nimbus security triage` takes), `## By service`, `## Fixable now`, `## Unattributed`, `## Coverage` and `## Gaps`.
+
+**Stated bounds.** A repository of the target with no scanner finding in any state (open, suppressed or resolved) is listed under `## Coverage` as "no scanner findings in any state": the index cannot tell a clean repository from one no scanner covers. Findings whose repository is unknown are never attributed to a service; the **index-wide** count of them is printed in `## Unattributed` whatever the target. **Local socket only:** the agent is not on HTTP, ChatOps, MCP or the desktop allowlist and is refused over LAN, because a ranked map of exploitable weaknesses is exfiltration-class. The brief goes to the calling session alone, and its `## Summary` rewrite, when synthesis is on, uses a local model even under `[agents] synthesis = "allow-remote"`. A CLI call writes no egress row (the desktop cannot call it). The gateway serves the brief only to a connection that declared `cli` or `ui`: an `mcp`, editor or undeclared socket client is refused.
+
+### `nimbus security triage`
+
+Triage one finding **in its scanner**: Semgrep, SonarQube (a `VULNERABILITY` issue or a security hotspot) or GitGuardian. The gateway reads the finding's current state from the vendor, shows it in the approval prompt, and sends the change only when you approve at that prompt.
+
+```bash
+nimbus security triage semgrep:123 suppress --reason false_positive --note "not reachable from input"
+nimbus security triage sonarqube:AYx-1 suppress --reason accepted
+nimbus security triage sonarqube:AYh-9 review --resolution safe
+nimbus security triage gitguardian:4711 resolve --revoked yes
+nimbus security triage semgrep:123 reopen         # undo: a second triage, approved the same way
+```
+
+**`<finding>`** is an item id from the brief (the last field of a `## Top findings` line, or `itemIds` in `--json`), the same id as `item:<id>`, or a `groupKey` from `--json`. An item id is found whatever the finding's status, so a suppressed or resolved finding can be reopened. A group key must name exactly one finding that can be triaged; otherwise the command is refused and lists the members' ids. The brief prints ids and keys without control or format characters; that printed form still names the finding, and when it fits more than one id or key the command is refused and lists them all. A Snyk, Wiz or Trivy finding, and a SonarQube `BUG` or `CODE_SMELL` issue, cannot be triaged.
+
+**Verbs.**
+
+| Scanner | `suppress` | `review` | `resolve` | `reopen` |
+|---|---|---|---|---|
+| Semgrep | `ignored`; `--reason` optional: `acceptable_risk`, `false_positive`, `no_time`, `no_triage_reason`, `duplicate` | `reviewing` | `fixing` | `reopened` |
+| SonarQube issue | `--reason false_positive` (false positive) or `--reason accepted` (accept); required | refused | refused | `reopen` |
+| SonarQube hotspot | reviewed, `SAFE` | reviewed, `--resolution safe\|fixed\|acknowledged` (required) | reviewed, `FIXED` | `TO_REVIEW` |
+| GitGuardian | ignored; `--reason` required: `test_credential`, `false_positive`, `low_risk`, `invalid` | refused | resolved; `--revoked yes\|no` required | `TRIGGERED` |
+
+A flag a verb does not take is refused, not ignored. `--note <text>` is posted to the scanner with the change (Semgrep's note, SonarQube's comment, GitGuardian's note) exactly as written. An empty note, or one longer than the scanner takes (Semgrep 3000, SonarQube 1000, GitGuardian 10000 characters), is refused; it is never cut. Every refusal happens before any request to the scanner. `--json` prints the gateway's reply: `{ outcome, finding, actionType, reason?, partial? }`, where `outcome` is `executed`, `rejected` or `refused`.
+
+**Approval.** The command needs an interactive terminal on stdin and stdout and checks before it connects (exit 2 without one). `--yes`, `-y` and `--script-consent-source` are usage errors (exit 2), and the gateway turns any answer that did not come from a person into a decline. No delegate can approve a triage. An owner's own [standing approval rule](#nimbus-approve) can still approve one of these writes inside an owner workflow, as for every other connector write; only the outside-agent door never offers them. Exit 0 when the change was sent, 1 when it was declined, refused or failed.
+
+**Output.** `Done: <action type> on <item id>.` A GitGuardian status change whose note failed to post prints `The status changed, but the note was not posted (failed: <status>).` (the status change is not undone). The brief shows the new status after the scanner's next sync; nothing in the local index is rewritten.
+
+**Stated bounds.** The before-state read is a request to the scanner before the prompt (with its own egress row); no write is sent before your yes. SonarQube hotspots are read and changed only with a **user token**: SonarQube Cloud refuses scoped organization tokens on `api/hotspots`, which it has deprecated since 16 June 2026, and SonarQube Server before 10.2 is not read for hotspots. `--resolution acknowledged` is refused on SonarQube Cloud (`sonarcloud.io`, `sonarqube.us`, `sonarqube.au`). A SonarQube issue already fixed or closed is refused before the prompt (`outcome: "refused"`, with no prompt shown), because no transition could put it back. A Semgrep finding indexed before this release carries no finding id: re-sync the Semgrep deployment first. A Semgrep finding open on several branches is one item; a triage changes the one finding the prompt names, and the brief shows the item open until every twin is triaged. a SonarQube Server too old to offer the issue `accept` transition refuses it (`suppress --reason accepted`, or the undo of a won't-fix issue); there the call fails with a tool error (`ERR_SECURITY_TRIAGE_FAILED`) and writes nothing. GitGuardian's triage needs an API key with the `incidents:write` scope. The gateway serves `security.triage` only to a connection that declared `cli` or `ui`; it is refused over LAN, on a demo gateway, and is not on the desktop allowlist, HTTP or the MCP server.
+
 ### `nimbus security scan`
 
 Local credential-hygiene scan over already-indexed content.
@@ -2791,6 +2854,185 @@ exfiltration-class), not on the HTTP API.
 **Exit codes.** `0` on completion (with or without findings); `1` on
 usage error or gateway-not-running; `2` on IPC failure / malformed
 response.
+
+### `nimbus.toml` `[security]` keys
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `extended_patterns` | `false` | Run the low-confidence pattern tier in `nimbus security scan`. |
+| `[[security.allowlist]]` | none | Each entry's `fingerprint` mutes one scan finding. |
+| `[security.project_repos]` | none | Maps a scanner project to its repo. |
+
+`[security.project_repos]` is read by `nimbus security <target>` on every call. It attributes a scanner
+project to a repo for findings whose scanner reports none, so those findings are ranked, counted and
+scoped under that repo instead of landing in `## Unattributed`:
+
+```toml
+[security.project_repos]
+"snyk:6f1c0b52-0000-4000-8000-000000000000" = "github:acme/payments"
+"semgrep:acme/payments" = "github:acme/payments"
+```
+
+The key is `<source>:<id>` with the id form each scanner gives: `snyk:<project id>`,
+`sonarqube:<project key>`, `semgrep:<repository name>`, `wiz:<first project id of the issue>` and
+`trivy:<repository path>` (the absolute path as discovered, for a checkout with no forge remote). The
+value is a `github`, `gitlab` or `bitbucket` repo URN, `<forge>:<owner>/<repo>`. An entry is refused,
+reported on stderr (the refused value printed with any control or invisible character escaped) and
+skipped, when its value has a provider other than those three, an owner but no repo, more than owner/repo on `github` or `bitbucket`, a `-` segment on `gitlab` (the `/-/` separator), a `.git` suffix, a
+trailing slash, an empty segment, whitespace, or a control or invisible format character; the rest of
+`[security]` still loads.
+
+### Trivy (`[trivy]`)
+
+A local, sandboxed [Trivy](https://trivy.dev) scan of the git repositories under your filesystem roots:
+dependency vulnerabilities (lockfiles and manifests) and IaC misconfigurations (Terraform and the other
+types Trivy's embedded checks cover). Its findings are indexed as `trivy` / `finding` items and appear in
+`nimbus security <target>` beside the cloud scanners'; a Trivy and a Snyk report of the same CVE in the
+same package and repository are one finding naming both. It needs no credential and no Vault key.
+
+**Off by default.** It runs a binary you installed, on a schedule, so nothing registers until you
+switch it on:
+
+```toml
+[trivy]
+enabled = true                 # default false
+# binary = "/opt/trivy/trivy"  # absolute path; default: `trivy` on PATH
+# offline = false              # true: never download the vulnerability database
+# timeout_seconds = 600        # one repository's scan, 30 to 3600
+```
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `enabled` | `false` | Register the `trivy` connector (never in a demo root). |
+| `binary` | `trivy` on `PATH` | An absolute path to the Trivy binary, as a `"..."` or a `'...'` (literal) TOML string. |
+| `offline` | `false` | Never download the vulnerability database; scan with the one in the cache. |
+| `timeout_seconds` | `600` | The bound on one repository's scan, a whole number from 30 to 3600. |
+
+A bad value (a relative or malformed `binary`, a timeout out of range, a non-boolean) falls back to the
+default and the reason is reported. **Org policy.** A signed `[policy.connectors] allow` list governs
+Trivy like any connector (it downloads from its registries): a list that does not name `trivy` keeps it
+unregistered, read at gateway start. The connector syncs every 24 hours (`nimbus connector set-interval trivy …`
+changes that) and `nimbus connector sync trivy` runs it now. `nimbus connector status trivy` shows why it
+cannot run: Trivy is disabled, the binary is not found, the sandbox cannot confine the scan, the sandbox
+cannot confine the download while `offline = false`, or (offline) the database is missing.
+
+**After fixing what status names.** A run that finds one of those reasons pauses the connector with it.
+Once you have fixed it (installed Trivy, placed a database), run `nimbus connector resume trivy`, and the
+next run checks again (it pauses again, with the new reason, if something is still missing). A gateway
+restart also lifts such a pause; a pause you made with `nimbus connector pause trivy` stays until you
+resume it. **Changing `enabled` needs a gateway restart:** the connector is registered at start, so
+`enabled = true` takes effect at the next start, and `enabled = false` while the gateway runs only pauses
+it ("Trivy is disabled") until then.
+
+**What is scanned.** The roots are your `[[filesystem.roots]]` plus the registered roots, read again at
+every pass. A root that holds `.git` is one repository and nothing below it is walked; otherwise the
+walk goes three levels down, never follows a symlink or junction, skips `node_modules`, `.git`,
+`vendor`, `dist`, `build` and the root's `exclude` names, does not descend into a repository, and lists
+at most 5,000 directories per root. The repositories found are sorted and capped at 50 per root and 200
+in all; a cap that cuts the list is reported as the pass's truncation. Each repository's forge comes
+from its `origin` remote, else its only remote (two remotes and no `origin` give none); git is confined
+to the repository. Only the derived `<forge>:<owner>/<repo>` (GitHub, GitLab, Bitbucket) is stored: the
+remote URL, which can carry a token, never is. A repository with no forge remote is listed under
+`## Unattributed`, or mapped with `[security.project_repos]` as `trivy:<path>`.
+
+**The database.** Trivy needs its vulnerability database (about 2 GB). The gateway keeps it in a cache
+beside the sandbox directory, never under the data directory: `%LOCALAPPDATA%\Nimbus\trivy-cache`
+(Windows), `~/Library/Caches/Nimbus/trivy-cache` (macOS), `${XDG_CACHE_HOME:-~/.cache}/nimbus/trivy-cache`
+(Linux), holding `db/metadata.json` and `db/trivy.db`. With `offline = false` it is downloaded only when
+due (missing, unreadable, or past its `NextUpdate`), from `mirror.gcr.io`, and when that download exits with an error,
+once more from `ghcr.io/aquasecurity/trivy-db:2`. Each attempt writes one egress row before it starts
+(`sync`, destination `trivy`, method `trivy.db.download`), so a retry is two rows; a database that is not
+due writes none, and the scan never touches the network. A download needs about 4 GB free on the cache's
+disk (measured where the cache really is, through a link), and is refused with the reason (no row) when
+there is less. The download is written beside the cache (in `trivy-runs`) and then moved into it, so the
+two must be on one volume: a `trivy-cache` linked to another disk is refused before the download, with the
+reason and no row. A failed download keeps the old database and the pass scans with it, logging that it
+is stale.
+
+**Offline.** Set `offline = true` and place a database: run Trivy once on a connected machine
+(`trivy fs --download-db-only --cache-dir <dir>`) and copy `<dir>/db` to the cache's `db/`, or run the
+connector once with `offline = false`. With no database the pass stops with "Trivy's vulnerability
+database is missing; set [trivy] offline = false once, or place one in <path>" and nothing runs. A
+database that contains a link or a hard-linked file is refused.
+
+**Sandbox, per OS.** Both children run with no write access but their own empty working directory. The
+scan has no network on every OS. The download's network is limited to the four registry hosts by host
+on Linux with the sandbox helper; macOS limits it by port only; Windows grants all or nothing. Where the
+sandbox cannot confine the download, set `offline = true` and place a database. The scan and the download
+read the Trivy binary through a grant on Linux and macOS; on Windows the binary gets no grant (as for the
+`iac` connector's CLIs: a grant under `C:\Program Files` fails in the sandbox helper, and the program
+starts without one). On Windows each scan grants read on the repository's whole tree (dependency folders
+such as `node_modules` included) and releases it when the scan ends, which can be slow on a large tree;
+a crash in between leaves that one run's grant behind (see [`sandbox.md`](./sandbox.md)).
+
+**Tested so far.** The connector has been run against a real Trivy (0.77.0) on Linux only. On Windows
+and macOS it is covered by tests with a stand-in for Trivy; the real binary has not yet been run there.
+
+**When findings are removed.** A repository's findings are replaced by its next clean report, so a fixed
+vulnerability disappears. A scan that fails, times out, writes a report over 64 MiB, a report that does
+not parse, one with malformed entries, or one over 5,000 findings removes nothing for that repository.
+Findings of a repository that is no longer found are removed only when the pass finished, the config
+and registered roots were read without error, at least one root resolved, no cap cut the list, every
+configured and registered root exists (an unmounted disk keeps its findings), and no directory failed
+to list; a root that exists but yields no repository (an empty mount point) keeps the findings under
+it.
+
+**Removing.** `nimbus connector remove trivy` first stops a pass that is running (its Trivy child is
+killed and the pass writes nothing), then removes every Trivy item and finding. It keeps the database
+cache (about 2 GB, in `trivy-cache`, above); delete that folder yourself if you do not want it. The
+connector is unregistered until the gateway restarts; at the next start it registers again while
+`enabled = true`, so set `enabled = false` to keep it off. Until then `nimbus connector status trivy` and
+`nimbus connector remove trivy` answer `Unknown connector: trivy`, because nothing is registered.
+
+**Stated bounds.** Built `.jar` files are not scanned; `pom.xml` and lockfiles are. OS
+packages have no package ecosystem, so they never merge with another scanner's report. Secrets,
+licenses, and Trivy's messages, descriptions and code excerpts are never read. A finding is open while
+the last scan reports it; Trivy has no suppressed state here. Trivy's container image, SBOM and license
+scans are not run.
+
+### GitHub watched repositories (`[github]`)
+
+The GitHub sync also looks for pull requests opened by Dependabot and Renovate on a set of watched
+repositories and stores what each one bumps (`bot_pr`, `dependency_bumps` and the other keys on the
+`github` / `pr` item). The set is the GitHub repositories of your declared services (`[ci.service.*]`
+and `[metrics.dora.*]`), the repositories of Backstage `Component` entities, and this list:
+
+```toml
+[github]
+watch_repos = [
+  "acme/api",             # owner/repo
+  "github:acme/web",      # or github:owner/repo
+]
+```
+
+A single-line or a multi-line array both work. An entry that is not a GitHub `owner/repo` is skipped
+with one warning on stderr per distinct config text; an unknown key under `[github]` is warned the
+same way. Entries are de-duplicated without regard to case, and at most 50 repositories are watched
+(the first 50 by name; the rest are skipped, with a warning on each sync). The list only names repositories: the
+requests go to the one GitHub host your Vault names (github.com, or the Enterprise Server set with
+`nimbus connector auth github --api-base`), never to another host. With no `[github]` section, only
+declared services and Backstage components are watched.
+
+**Stated bounds.** Each repository is searched at most once an hour, and one that fails backs off an
+hour. The first run reads open PRs and PRs closed in the last 365 days; later runs read PRs updated
+since the last run. At most 3 pages of 100 per search: the first run searches open and closed PRs separately, so up to 600 PRs per bot per repository, and later runs up to 300. A capped run still advances, so hits past the newest 300 of a search are not read again unless the PR changes; at most 17 searches
+and 10 detail fetches per sync tick, all through the shared GitHub rate limiter. Closed and merged PRs
+are not detail-fetched. A PR that lists more than 100 bumps keeps the first 100; `ecosystem` is `null`
+when the bot does not name one that Nimbus maps. A Renovate table cell with an unescaped `|` breaks
+that row. Nothing reads these keys yet.
+
+### Code imports (`code_index`)
+
+A `[[filesystem.roots]]` block with `code_index = true` (the default `nimbus init` writes) also indexes,
+beside the exported symbols, the modules each JS/TS and Python file imports: one `filesystem` /
+`code_import` item per file, with the package names it imports. **Stated bounds.** At most 200 files per
+root (in walk order; a file past the 200th is not indexed and leaves the index at the next complete prune), directories 10 levels deep, the first 256,000 characters of a file, and 200 modules per file. Relative imports, Node core modules, and schemed specifiers (`node:`,
+`bun:`, `npm:`, `jsr:`, `https:`) are dropped, as is any name that is not npm package syntax. Python
+import names are not distribution names (`import yaml` is stored as `yaml`, not `PyYAML`). Comments and
+strings are not parsed, so an import inside a comment can be counted. Only a root read completely in
+one sync tick is pruned: a root that is missing, unreadable, removed from config or switched to
+`code_index = false` keeps its `code_import` items until it is read again, and removing every root
+prunes nothing. The `code_symbol` items are still never pruned. Nothing reads these items yet.
 
 ---
 
@@ -4754,7 +4996,7 @@ nimbus profile list
 
 ### `nimbus profile switch <name>`
 
-Switch the active profile by writing the `.nimbus-profile` marker. Takes effect on the next Gateway restart, unless `NIMBUS_PROFILE` is set, which wins over the marker. The name must match `[a-z0-9_-]{1,32}`, case-insensitively.
+Switch the active profile by writing the `.nimbus-profile` marker; `default` removes it (the base `nimbus.toml`). When a Gateway is running, the command also tells it (`profile.switch`), so the desktop app hears of the switch and restarts its own Gateway with the profile; a Gateway started with `nimbus start` takes it on the next restart (`nimbus stop && nimbus start`). If the running Gateway cannot be told, the switch stays on disk and the command says so. `NIMBUS_PROFILE`, when set, wins over the marker. The name must match `[a-z0-9_-]{1,32}`, case-insensitively.
 
 ```bash
 nimbus profile switch work
@@ -5700,7 +5942,7 @@ nimbus serve --port 7474        # Default port: 7474
 
 **Endpoints:**
 
-The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id`, `/v1/audit` and `/v1/incidents` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
+The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:id`, `/v1/audit` — require a labelled client token with the `data` scope (since 2026-10-19; they were public before). Mint one with `nimbus clip pair --label <name> --scopes data` and confirm the pairing code, or add the scope to an existing token with `nimbus clip scopes <label> --set <scopes>,data`, then send `Authorization: Bearer <token>`. A missing or unknown token gets `401`, a token without `data` gets `403`. Every route also refuses a `Host` header that does not name loopback (invariant `I45`).
 
 | Endpoint | Description |
 |---|---|
@@ -5708,7 +5950,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `GET /v1/connectors` | List connectors and health states |
 | `GET /v1/health` | Gateway health summary |
 | `GET /v1/items` | List indexed items (supports `service`, `type`, `since`, `until`, `limit` query params; `data` scope) |
-| `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`data` scope) |
+| `GET /v1/incidents?url=<alert page URL>` | The assembled incident record behind an alert page: the URL goes through the same resolver ladder as `/v1/items/resolve`; `404` with `reason` when nothing is indexed, the item is not an incident trigger (`not_a_trigger`) or has no assembled record yet (`not_assembled`), `409` with `candidates` when the URL is ambiguous (`incidents` scope, not `data`) |
 | `GET /v1/items/:id` | Get a single item by ID (`data` scope) |
 | `GET /v1/metrics/dora` | DORA metrics for a service (supports `service`, `since` query params) |
 | `GET /v1/metrics/stats` | One DORA-family or related operational metric as a bucketed time series, over the same service config as `/v1/metrics/dora` at a different resolution (`service`, `metric`, `window_ms`, `bucket_ms`; all positive, at most 400 buckets). Its metric set is **wider** than that route's: the same four DORA metrics plus `pr-merges` and `incidents-opened`. Buckets are disjoint, so a line between points is meaningful; an unknown service is **refused** (a 400 naming the configured ids), as it is for `/v1/metrics/dora` and `/v1/preflight/deploy` |
@@ -5730,6 +5972,7 @@ The raw-row reads — `/v1/items`, `/v1/items/:id`, `/v1/people`, `/v1/people/:i
 | `POST /v1/briefs`, `POST /v1/briefs/{id}/sources`, `POST /v1/briefs/{id}/run`, `POST /v1/briefs/{id}/save` | Research-brief create / feed source / synthesize / save (labeled clipper token) |
 | `POST /v1/agents/{agent}` | Run a built-in agent and return its brief (labeled clipper token, `agents` scope) |
 | `POST /v1/items/fetch` | Targeted single-item fetch from a configured connector (labeled clipper token, `fetch` scope) |
+| `POST /v1/clips/pdf` | Clip a PDF by URL: the gateway downloads it, extracts its text in a sandboxed child and stores it as a web clip (labeled clipper token, `pdf` scope; 6 downloads/min per token; invariant `I65`) |
 
 All read endpoints are `localhost`-only and use `SQLITE_OPEN_READONLY`. Every write route carries bearer (or in-route) authentication, a per-route body cap, per-token rate limiting (60 req/min by default; `POST /v1/clips` tightens to 20), and audit-on-rejection. There is no authentication required for read endpoints because the socket is owner-only at the OS level.
 
@@ -7011,7 +7254,7 @@ nimbus people link person:abc123 person:def456
 Open a browser-extension pairing session and print the one-time code **plus the gateway URL** to enter in the extension's Options page. The code expires after 2 minutes. `--label` gives the paired device a human-readable name; if omitted the gateway assigns one.
 
 `--scopes` sets what the minted token is allowed to reach. It takes a comma-separated list drawn
-from eight names:
+from ten names:
 
 | Scope | Unlocks |
 |---|---|
@@ -7021,8 +7264,10 @@ from eight names:
 | `resolve` | The local reads: `GET /v1/items/resolve` (resolve-by-URL), `GET /v1/items/resolve-file` (resolve a forge file coordinate to a local checkout path), `GET /v1/items/resolve-ids` (resolve item ids back to their references), and `GET /v1/services/resolve` (resolve a repo URN to the configured service that claims it — the only one of the four that reads `nimbus.toml` rather than the index) |
 | `fetch` | The targeted fetch-on-miss write: `POST /v1/items/fetch` — makes an outbound request through a configured connector, so it is a separate scope from `resolve`'s purely local reads |
 | `egress` | The egress-ledger reads: `GET /v1/egress`, `GET /v1/egress/head`, `GET /v1/egress/verify`, `GET /v1/egress/prove` |
-| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, `GET /v1/audit`, and `GET /v1/incidents?url=` (the incident record behind an alert page, since Phase 8 S3) (public until 2026-10-19; never granted to an older token automatically) |
+| `data` | The index's raw rows: `GET /v1/items`, `GET /v1/items/:id`, `GET /v1/people`, `GET /v1/people/:id`, and `GET /v1/audit` (public until 2026-10-19; never granted to an older token automatically) |
 | `prereview` | `POST /v1/prereview`: the PR pre-review, which quotes your own past review text (Phase 8 S3; never granted to an older token automatically) |
+| `pdf` | `POST /v1/clips/pdf`: clip a PDF by URL. The gateway downloads the PDF itself (public `https` hosts, plus any private host you list under `[clips] pdf_hosts`), so it is a separate scope from `clip`; never granted to an older token automatically |
+| `incidents` | `GET /v1/incidents?url=`: the assembled incident record behind an alert page. A narrow scope of its own, so a client that reads alerts does not also reach every item body, person and audit row (it left `data` on 2026-12-13; never granted to an older token automatically) |
 
 If `--scopes` is omitted, the minted token is granted `clip,briefs` — the two surfaces that shipped
 before scopes existed. **A client paired before this change holds exactly `clip,briefs` and gains
@@ -7058,8 +7303,8 @@ as `pair --scopes` above and replaces the label's scope set entirely (it is not 
 
 This is how a client paired before scopes existed picks up `agents`/`resolve`/`fetch` once a route
 consumes them, or how you narrow an over-broad grant without disrupting the device's existing token.
-The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data` and `prereview`
-(`POST /v1/prereview`, since Phase 8 S3; never granted to a legacy token).
+The scopes are `clip`, `briefs`, `agents`, `resolve`, `fetch`, `egress`, `data`, `prereview`, `incidents` and `pdf`
+(`POST /v1/prereview`, `GET /v1/incidents` and `POST /v1/clips/pdf`; none is granted to a legacy token).
 
 ```bash
 nimbus clip scopes work-chrome --set clip,briefs,agents
@@ -7068,6 +7313,66 @@ nimbus clip scopes work-chrome --set clip,briefs,agents
 ```text
 Scopes for "work-chrome" are now: clip,briefs,agents
 ```
+
+To let a paired browser clip PDFs, add `pdf` to the set: `nimbus clip scopes work-chrome --set clip,briefs,pdf`.
+
+---
+
+### PDF clips (`POST /v1/clips/pdf`, `[clips] pdf_hosts`)
+
+A browser cannot hand the gateway the bytes of the PDF it is showing, so the extension sends the PDF's
+URL and the **gateway downloads it**, extracts its text in a sandboxed one-shot child (no network, no
+writes, 20 s, 500 pages, 512 KiB of output) and stores it as a web clip, the same item a page clip of
+that URL would be. The client needs the `pdf` scope (above). Every hop of the download appends one
+`clip_fetch` row to the egress ledger before the request is made (`nimbus egress`; invariant `I65`). The
+download sends no cookies or credentials, so a PDF behind a sign-in fails as `auth_required`.
+
+By default only public `https` hosts are reachable. To clip a PDF on a private-network host, list it:
+
+```toml
+[clips]
+pdf_hosts = ["docs.intranet.example", "wiki.corp.example:8443", "10.20.0.5", "[fd00::12]"]
+```
+
+- **Matching.** A listed host may be reached over `http` or `https` and may resolve to private
+  addresses, but never to loopback, unspecified, link-local, multicast or zone-scoped ones. An entry with
+  no port allows the scheme's default port; `host:8443` allows port 8443 only. A host you did not list
+  may only be reached on port 443 and must resolve to public addresses only. A redirect from a public
+  URL into a listed private host is refused.
+- **Normalisation.** Each entry is lower-cased, punycoded and stripped of one trailing dot; IPv6
+  brackets are removed for matching; an explicit port is kept as written.
+- **Rejected entries.** An entry with a path, query or fragment, userinfo, a wildcard, a bad port or an
+  empty host is dropped, and so is an IPv4 literal not written in dotted-decimal form, a public IP
+  literal (it needs no listing) and a local IP literal (it can never be listed). The rest of the list
+  is kept, and `nimbus config explain clips` says what was dropped.
+- **Limit.** At most 64 entries, on one line. A longer list, a multi-line array, or one that is not a
+  list of double-quoted strings is ignored whole, and the gateway log says why once per edit.
+  `pdf_hosts = []` is an empty list.
+- **When edits apply.** The list is read on every request, so an edit to `nimbus.toml` applies to the
+  next clip with no restart.
+- **Proxies.** A gateway started with `HTTP_PROXY`, `HTTPS_PROXY` or `ALL_PROXY` (or the lower-case
+  forms) set cannot clip PDFs (`503 proxy_configured`): a proxy resolves the name itself, so the
+  address check would prove nothing.
+
+Failures carry a stable `{ "error": … }` code. The gateway never returns an upstream status or detail.
+
+| Status | `error` | Meaning |
+|---|---|---|
+| 200 | none | Stored: `{ id, status, pages, truncated }` |
+| 400 | `invalid_request` (with `field`) / `invalid_body` | A field is missing or malformed / the body could not be read |
+| 401 / 403 | (shared) | Unrecognised token / a token without the `pdf` scope (the gap names `pdf`) |
+| 403 | `host_not_allowed` | The scheme, userinfo, port, host list or resolved address refused the URL; `host` is named for the requested URL (when it has one, unlike `file:` or `mailto:`), not for a redirect hop |
+| 413 | `too_large` | The PDF is over 10 MiB |
+| 422 | `not_pdf` | The response is not a PDF (content type or `%PDF-` header), for example a sign-in page |
+| 422 | `no_text` | The PDF has no text layer (a scan) |
+| 422 | `extract_failed` | Encrypted, corrupt, timed out, or the extractor's output was refused |
+| 429 | `rate_limited` | More than 6 downloads a minute on this token |
+| 429 | `busy` | Another PDF clip is running (one at a time across the gateway); `Retry-After: 5`, and it costs none of the token's 6 downloads |
+| 500 | `internal_error` | The ledger row could not be appended, so nothing was requested |
+| 502 | `auth_required` | The server answered 401 or 403 |
+| 502 | `fetch_failed` | DNS or TLS failure, a timeout, any other non-200 answer, or more than 5 redirects |
+| 503 | `proxy_configured` | A proxy variable is set in the gateway's environment |
+| 503 | `extract_unavailable` | The sandbox cannot confine the extractor on this machine |
 
 ---
 
@@ -7291,7 +7596,7 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 
 | Flag | Description |
 |---|---|
-| `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. |
+| `--output <path>` | Destination `.tar.gz`. Overwrites without prompting. A relative path is resolved against the current folder. |
 | `--passphrase <pw>` | Argon2id-derived key. Choose a long passphrase — there is no recovery if you lose both this and the recovery seed. |
 
 **Optional flags:**
@@ -7299,6 +7604,8 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 | Flag | Description |
 |---|---|
 | `--no-index` | Skip the SQLite index; export only credential references and audit log. Smaller bundle, faster restore. |
+
+The index travels as `index.db.enc`: a consistent copy, compressed and encrypted under the same key as the credentials, so the passphrase or the recovery seed opens it. A plaintext copy exists only during the export, in a private folder under the data folder, and is removed when it ends. A bundle written before 2026-12-12 holds no index, whatever its manifest says.
 
 A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr; sign in again (see `nimbus doctor`) and export again to include them. A gateway that does not report the field prints nothing, and the desktop app's export does not show this warning yet.
 
@@ -7308,7 +7615,7 @@ On first export, the Gateway generates a 12-word BIP39 recovery seed and prints 
 
 ### `nimbus data import <bundle>`
 
-Restore a previously exported bundle. The Gateway must be stopped before running this command; the index is replaced atomically.
+Restore a previously exported bundle into a running gateway. The credentials are restored at once. The bundle's index is decrypted and checked before any credential is written, then staged; it replaces the current index when the gateway next starts, and the current one is kept under `<data folder>/backups/nimbus-pre-restore-<time>.db`. The CLI says so and tells you to run `nimbus stop`, then `nimbus start`; the desktop app's import restarts its own gateway itself when no approval is pending. If any step fails, nothing is staged and each credential the import replaced is put back. A bundle with no index restores credentials only.
 
 ```bash
 nimbus data import ./nimbus-2026-04-30.tar.gz --passphrase "..."
@@ -7335,10 +7642,12 @@ nimbus data delete --service slack --yes         # Execute — required for non-
 | Flag | Description |
 |---|---|
 | `--service <name>` | Connector to purge (`github`, `slack`, `google_drive`, …) |
-| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, vault entry count) and exit |
+| `--dry-run` | Print the preflight (item count, item-history row count, incident records and pushed briefs that cite the service, for `blame` and `filesystem` the blame lines, vault entry count) and exit |
 | `--yes` | Required to execute the deletion (the CLI is non-interactive) |
 
 The preflight is always printed — even with `--yes` — so the deletion blast radius is recorded in the audit log before the destructive write.
+
+`git_blame_line` rows carry no service (a repository can be blamed by the `blame` connector, the filesystem roots and `nimbus why`), so deleting `blame` or `filesystem` erases the whole blame cache; the next sync rebuilds it.
 
 ---
 
@@ -7347,6 +7656,8 @@ The preflight is always printed — even with `--yes` — so the deletion blast 
 ### `nimbus bench`
 
 Run the perf harness against one or all measurement surfaces. Surfaces are pre-defined synthetic workloads (intent classification, sync throughput, query latency, etc.) that produce comparable numbers across runs and machines.
+
+The harness runs the gateway's TypeScript bench runner, so it needs a source checkout: from the repository root, `bun packages/cli/src/index.ts bench <flags>`. The released (compiled) `nimbus` does not carry the runner; there `nimbus bench` says so and exits 1. A run that launches the desktop app (`--surface S3`, `--surface S5` or `--all`) stops the gateway the app started, through `nimbus stop`, when no gateway was running before the bench; a gateway already running is left alone.
 
 ```bash
 nimbus bench --surface S2-a --runs 5 --reference     # Reference run — interactive protocol confirm
@@ -7379,6 +7690,12 @@ nimbus bench --all --gha --corpus medium             # Every registered surface
 | `--fixture-cache <p>` | Fixture cache directory override |
 
 The harness writes a structured `HistoryLine` per surface/run to `history.jsonl`. Surface implementations live under `packages/gateway/src/perf/surfaces/`; the bench runner is `packages/gateway/src/perf/bench-runner.ts`. The surface table and SLO thresholds live in [`docs/perf/slo.md`](./perf/slo.md) + [`docs/perf/baseline.md`](./perf/baseline.md).
+
+**Desktop surfaces S3 and S5** (Phase 9 slice 5c-2) measure a built desktop app, so they need `NIMBUS_BENCH_DESKTOP_APP` set to the app's executable; without it both are skipped as stubs, and the reason says what to set. The bench starts the app five times per run with `NIMBUS_BENCH=1`: S3 is the wall time from launch to the dashboard's `[desktop] first-paint` marker, S5 the HITL popup's own open-to-paint time over a synthetic request (`--bench-hitl-popup`). Quit any running Nimbus app first: a second launch hands over to the running one and exits, which the bench reports as a failure. Both are `gateClass: trend`, because no PR leg builds the app.
+
+```bash
+NIMBUS_BENCH_DESKTOP_APP="/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop" nimbus bench --surface S3 --gha
+```
 
 ---
 

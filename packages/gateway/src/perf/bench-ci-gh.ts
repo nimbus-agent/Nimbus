@@ -104,6 +104,8 @@ export class GhCli {
     workflow: string;
     branch: string;
     limit: number;
+    /** Only runs started by this event (`gh run list --event`), e.g. `schedule`. */
+    event?: string;
   }): Promise<{ databaseId: number; headSha: string }[]> {
     const r = await this.#run([
       "run",
@@ -112,6 +114,7 @@ export class GhCli {
       args.workflow,
       "--branch",
       args.branch,
+      ...(args.event === undefined ? [] : ["--event", args.event]),
       "--status",
       "success",
       "--limit",

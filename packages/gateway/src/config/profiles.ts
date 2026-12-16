@@ -67,7 +67,16 @@ export class ProfileManager {
     }
   }
 
+  /**
+   * Makes `name` the active profile. `default` (the base `nimbus.toml`) removes the marker, as
+   * `nimbus profile switch default` does; the desktop's Profiles panel offers it since the
+   * 2026-12-12 Windows smoke pass found no way back to the default profile from the app.
+   */
   switchTo(name: string): void {
+    if (name === "default") {
+      rmSync(join(this.configDir, PROFILE_MARKER), { force: true });
+      return;
+    }
     const dest = this.profileTomlPath(name);
     if (!existsSync(dest)) throw new Error(`Profile not found: ${name}`);
     writeFileSync(join(this.configDir, PROFILE_MARKER), `${name}\n`, "utf8");

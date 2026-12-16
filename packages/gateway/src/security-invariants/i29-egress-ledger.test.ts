@@ -262,7 +262,7 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
   });
 
   test("the coverage set is the whole table", () => {
-    expect(CONNECTOR_WRITE_ROWS).toHaveLength(144);
+    expect(CONNECTOR_WRITE_ROWS).toHaveLength(148);
     expect(writesUnderTest()).toHaveLength(CONNECTOR_WRITE_ROWS.length + 4);
   });
 
@@ -556,19 +556,18 @@ describe("I29 — egress-ledger completeness over the executor chokepoint", () =
     // `recordToolEgress` its production caller — `toolgen/toolgen-broker.ts`'s brokered-fetch
     // handler, wired onto the spawned tool's stdio protocol by `toolgen-client.ts`'s
     // `spawnGeneratedTool`. Per this file's own rule, never ahead of that landing (I39).
-    // `registry` (NINTH, `per-call`) and `iac_cost` (TENTH, `per-run`, Phase 8 S5c) were each RAISED in
-    // the commit that gave their appender its one production caller: `registry-fetch.ts` (D22(h)),
-    // `connectors/lazy-mesh/iac-cost-runner.ts` (D22 iac-cost).
+    // `registry` (NINTH, `per-call`), `iac_cost` (TENTH, `per-run`, Phase 8 S5c) and `clip_fetch`
+    // (ELEVENTH, `per-call`) were each RAISED in the commit that gave their appender its one
+    // production caller: `registry-fetch.ts` (D22(h)), `connectors/lazy-mesh/iac-cost-runner.ts`
+    // (D22 iac-cost), `clips/pdf/pdf-fetch.ts` (D22 clip-fetch).
     // `peer`/`session` stay `none` until THEIR appenders land — raising an entry without a landed
     // appender behind it is a review moment, not a test to re-bank. (An earlier version of this
-    // comment pointed to an `EgressCompleteness.tier` #1057 note in `egress/egress-verify.ts` for
-    // whoever landed the fifth class to read; that field existed and was removed in #1057 per
-    // `docs/CHANGELOG.md`'s 2026-08-11 entry ("the coverage vector is the only claim"), so the
-    // pointer was stale, not fictional, and there was nothing left there to settle or re-defer.)
+    // comment pointed to an `EgressCompleteness.tier` note removed in #1057.)
     const claimed = COVERAGE_CLASSES.filter((c) => THIS_BINARY_COVERAGE[c] !== "none");
     expect([...claimed].sort()).toEqual([
       "browser",
       "chatops",
+      "clip_fetch",
       "http",
       "iac_cost",
       "mcp",

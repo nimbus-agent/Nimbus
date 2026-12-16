@@ -219,10 +219,10 @@ function repoPrDurations(
          FROM item
         WHERE type = 'pr'
           AND json_valid(metadata)
+          AND CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.bot_pr') IS NULL ELSE 1 END
           AND ${prRepoExpr("item")} IN (${placeholders})
           AND json_extract(metadata, '$.opened_at_ms') IS NOT NULL
-          AND json_extract(metadata, '$.merged_at') IS NOT NULL
-          AND json_extract(metadata, '$.merged_at') BETWEEN ? AND ?`,
+          AND json_extract(metadata, '$.merged_at') IS NOT NULL AND json_extract(metadata, '$.merged_at') BETWEEN ? AND ?`,
     )
     .all(...services, windowFromMs, windowToMs) as Array<{
     opened_at_ms: number;

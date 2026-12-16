@@ -124,6 +124,60 @@ pub fn icon_choice(phase: Phase, renderer: TrayIconState, is_macos: bool) -> (Ic
     }
 }
 
+/// What the renderer last counted: connectors red (`error`/`unauthenticated`), connectors amber
+/// (`degraded`/`rate_limited`) and pending approvals.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct TrayCounts {
+    #[serde(default)]
+    pub red: u32,
+    #[serde(default)]
+    pub amber: u32,
+    #[serde(default, rename = "badge")]
+    pub pending: u32,
+}
+
+fn plural(n: u32, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// The tray tooltip: why the icon looks as it does. A red icon has two causes, a stopped gateway
+/// and a connector in error, and the tooltip names which. A stopped gateway says only that: the
+/// renderer's counts are stale once it stops.
+pub fn tooltip(phase: Phase, counts: TrayCounts) -> String {
+    let parts: Vec<String> = if phase == Phase::Failed {
+        vec!["gateway stopped".into()]
+    } else {
+        let mut p = Vec::new();
+        if counts.red > 0 {
+            p.push(plural(
+                counts.red,
+                "connector needs attention",
+                "connectors need attention",
+            ));
+        }
+        if counts.amber > 0 {
+            p.push(plural(
+                counts.amber,
+                "connector degraded",
+                "connectors degraded",
+            ));
+        }
+        if counts.pending > 0 {
+            p.push(plural(
+                counts.pending,
+                "approval pending",
+                "approvals pending",
+            ));
+        }
+        p
+    };
+    if parts.is_empty() {
+        "Nimbus".into()
+    } else {
+        format!("Nimbus — {}", parts.join(" · "))
+    }
+}
+
 #[cfg(test)]
 #[path = "window_life_tests.rs"]
 mod tests;

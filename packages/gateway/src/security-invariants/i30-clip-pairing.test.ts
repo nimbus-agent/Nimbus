@@ -5,9 +5,9 @@ import { CLIP_TOKENS_VAULT_KEY, verifyApiToken } from "../clips/clip-token-store
 import { PairingWindowController } from "../clips/pairing-window.ts";
 
 describe("I30 — web-clipper token minting is fail-closed behind an owner-opened pairing window", () => {
-  test("WRITE_ROUTE_ALLOWLIST is exactly the 14 sanctioned write routes (still includes the 2 clip routes)", async () => {
+  test("WRITE_ROUTE_ALLOWLIST is exactly the 15 sanctioned write routes (still includes the 2 clip routes)", async () => {
     const { WRITE_ROUTE_ALLOWLIST } = await import("../ipc/http-write-routes.ts");
-    expect(WRITE_ROUTE_ALLOWLIST).toHaveLength(14);
+    expect(WRITE_ROUTE_ALLOWLIST).toHaveLength(15);
     expect([...WRITE_ROUTE_ALLOWLIST]).toContain("POST /v1/clips");
     expect([...WRITE_ROUTE_ALLOWLIST]).toContain("POST /v1/clips/pair/confirm");
   });

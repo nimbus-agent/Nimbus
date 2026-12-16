@@ -97,6 +97,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
   const [errorCopy, setErrorCopy] = useState<string | null>(null);
   const [errorDeepLink, setErrorDeepLink] = useState<string | null>(null);
   const [credentialsRestored, setCredentialsRestored] = useState(0);
+  const [indexRestart, setIndexRestart] = useState<"restarting" | "manual" | null>(null);
   const [oauthEntriesFlagged, setOauthEntriesFlagged] = useState(0);
 
   const setImportFlow = useNimbusStore((s) => s.setImportFlow);
@@ -153,6 +154,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
           : {}),
       });
       setCredentialsRestored(res.credentialsRestored);
+      setIndexRestart(res.indexRestorePending === true ? (res.gatewayRestart ?? "manual") : null);
       setOauthEntriesFlagged(res.oauthEntriesFlagged);
       setImportFlow({ status: "idle" });
       setStep("done");
@@ -213,7 +215,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
               <button
                 type="button"
                 onClick={onPickFile}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Choose file…
               </button>
@@ -293,7 +295,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
                 type="button"
                 disabled={!authValid}
                 onClick={() => setStep("confirm")}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
               >
                 Next
               </button>
@@ -323,7 +325,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
                 type="button"
                 disabled={typedConfirm !== TYPED_CONFIRM_PHRASE}
                 onClick={() => runImport()}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-danger)] text-white disabled:opacity-50"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-danger-fill)] text-white disabled:opacity-50"
               >
                 Replace my data
               </button>
@@ -367,6 +369,16 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
                 re-authorization.
               </p>
             )}
+            {indexRestart === "restarting" && (
+              <p className="text-sm">The gateway is restarting to load the backup's index.</p>
+            )}
+            {indexRestart === "manual" && (
+              <p className="text-sm text-[var(--color-warn-fg)]">
+                The backup's index loads when the gateway next starts. Quit Nimbus from the tray and
+                open it again (or run <code>nimbus stop</code>, then <code>nimbus start</code>
+                ).
+              </p>
+            )}
             <p className="text-sm text-[var(--color-text-muted)]">Reloading in 3 seconds…</p>
           </>
         )}
@@ -382,7 +394,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
               <button
                 type="button"
                 onClick={() => setStep("auth")}
-                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
               >
                 Retry
               </button>
@@ -411,7 +423,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
                     // internal route); route errors go to the router's error boundary instead.
                     void navigate(errorDeepLink);
                   }}
-                  className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white"
+                  className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)]"
                 >
                   Go to Updates
                 </button>

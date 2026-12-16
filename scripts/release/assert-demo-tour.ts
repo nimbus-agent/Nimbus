@@ -128,10 +128,13 @@ export function checkDemoTour(rawStdout: string): string[] {
     for (const anchor of SECTION_ANCHORS[n] ?? []) {
       if (!has(body, anchor)) failures.push(`the ${name} brief is missing ${String(anchor)}`);
     }
-    const last = lastLevelTwoHeading(body);
     // A brief with no ## Gaps at all is already reported above as a missing anchor.
-    if (body.includes("## Gaps") && last !== "## Gaps") {
-      failures.push(`the ${name} brief does not CLOSE with ## Gaps; its last section is ${last}`);
+    if (!body.includes("## Gaps")) return;
+    const after = headingsAfterGaps(body);
+    if (!isAllowedGapsTail(after)) {
+      failures.push(
+        `the ${name} brief does not CLOSE with ## Gaps; its last section is ${after.at(-1) ?? "## Gaps"}`,
+      );
     }
   });
   return failures;
@@ -156,9 +159,33 @@ function checkPanel(out: string, panelAt: number, hintAt: number): string[] {
 }
 
 /** The final `## ` heading of a brief, or undefined when it has none (reported as a missing anchor). */
-function lastLevelTwoHeading(body: string): string | undefined {
-  const headings = body.split(/\r?\n/).filter((l) => l.startsWith("## "));
-  return headings.at(-1)?.trim();
+/**
+ * The sections a brief may print after `## Gaps`, in this order, each optional: the freshness
+ * block, which `agents/_lib/reserved-sections.ts` always puts last in a rendered brief, and the
+ * `## Proposed remediation` block that `oncall-push/push-runner.ts` appends to a PUSHED copy when
+ * the incident has an open proposal (IC5b). Anything else after `## Gaps` means the brief no
+ * longer closes with its gaps.
+ */
+const GAPS_TAIL: readonly string[] = ["## Data freshness", "## Proposed remediation"];
+
+/** The level-two headings after the brief's last `## Gaps`, trimmed. */
+function headingsAfterGaps(body: string): string[] {
+  const headings = body
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith("## "))
+    .map((l) => l.trim());
+  return headings.slice(headings.lastIndexOf("## Gaps") + 1);
+}
+
+/** True when `after` is an in-order subsequence of `GAPS_TAIL` with no repeats. */
+function isAllowedGapsTail(after: readonly string[]): boolean {
+  let next = 0;
+  for (const h of after) {
+    const i = GAPS_TAIL.indexOf(h, next);
+    if (i < 0) return false;
+    next = i + 1;
+  }
+  return true;
 }
 
 /** The closing block must come after the last tour header (the `[4/4]` panel), and the output must END with it. */

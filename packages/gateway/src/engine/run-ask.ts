@@ -44,8 +44,8 @@ import { recallBlockFor, recordEpisodicTurn } from "./run-ask/episodic.ts";
 import { describePlan, type ExplainPartial, recordExplainSafely } from "./run-ask/explain.ts";
 import { withClassifierFailoverNote } from "./run-ask/failover-note.ts";
 import { buildLocalIndexedContext } from "./run-ask/local-context.ts";
-import { runAskLog } from "./run-ask/log.ts";
 import { dispatchWithToolFallback } from "./run-ask/tool-fallback.ts";
+import { demoAwareAskError, isDemo, recordLatencySafely } from "./run-ask/turn-guards.ts";
 import {
   formatResultSummary,
   loadRecentConversationHistory,
@@ -186,16 +186,6 @@ export type RunAskParams = {
    */
   notifyGasLimit?: NotifyGasLimit;
 };
-
-/**
- * Whether this turn runs on a demo-rooted gateway (I41). DERIVED from the required `paths` — never a second flag a
- * caller could set differently, and never the env var — so every `runAsk` caller (the IPC handler and ChatOps alike)
- * is demo-aware without having to remember to be. In the demo, connector auth/sync are refused and the org is seeded
- * by `nimbus demo`, so the real-install empty-index and no-LLM guidance are both wrong there.
- */
-function isDemo(p: RunAskParams): boolean {
-  return p.paths.demo === true;
-}
 
 function canUseConversation(p: RunAskParams): boolean {
   return p.conversationalAgent !== undefined || p.llmRouter?.prefersLocal() === true;
@@ -431,10 +421,10 @@ function newExecutorOnChannel(
 /**
  * The connector-write door's executor: {@link buildAskExecutor}'s shape with NO delegation (I20),
  * so a model-requested write is only ever approved by the local owner — the first of two layers;
- * the second is the `origin: "model"` every door action carries. With the MCP act door's
- * ({@link buildAgentWriteExecutor}) and the workflow write executor's it is one of the only
- * executors that carry the before-state runner (spec § 5.4, D40(b)), so only a door's prompt reads
- * a write's current state. It is a one-line call of the shared door maker.
+ * the second is the `origin: "model"` every door action carries. It and the MCP act door's
+ * ({@link buildAgentWriteExecutor}), the workflow write, remediation and security triage executors
+ * are the only ones that carry the before-state runner (D40(b)'s four carriers), so only their
+ * prompts read a write's current state. It is a one-line call of the shared door maker.
  */
 export function buildModelWriteExecutor(p: ModelWriteExecutorParams): ToolExecutor {
   return newDoorExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId), p.localIndex);
@@ -519,6 +509,33 @@ function newDoorExecutor(
     },
     audit,
   );
+}
+
+/** What the owner's security triage builds its executor from (Phase 12 slice 5): consent already human-only. */
+export type SecurityTriageExecutorParams = ExecutorBuildParams &
+  Pick<RunAskParams, "beforeStateRows" | "getTribalKbConfig">;
+
+/**
+ * The owner's security triage executor (static D39(e), D40(b)): consent bound to the CLI client that asked, NO
+ * delegation (I20), the before-state runner reading for every origin (a triage carries none) so the prompt shows the
+ * prior state and a row's guard runs, NO capture observer (the captures are not stored), and NO standing rules or
+ * unattended flag (I55; it sits inside the census span). Called only from `gateway-main.ts`.
+ */
+export function buildSecurityTriageExecutor(p: SecurityTriageExecutorParams): ToolExecutor {
+  return newSecurityTriageExecutor(p, bindConsentChannel(p.consentCoordinator, p.clientId));
+}
+
+/** The ONE place the triage executor is made; a carrier of the before-state runner (static D40(b)). */
+function newSecurityTriageExecutor(
+  p: SecurityTriageExecutorParams,
+  consent: ConsentChannel,
+): ToolExecutor {
+  const beforeState = createBeforeStateRunner({
+    readsEveryOrigin: true,
+    ...(p.beforeStateRows === undefined ? {} : { rows: p.beforeStateRows }),
+    guardContext: () => ({ kb: p.getTribalKbConfig() }),
+  });
+  return newExecutorOnChannel(p, consent, undefined, { beforeState }, p.localIndex);
 }
 
 /** What a workflow run needs to build its write executor: the ask turn's shared executor arguments. */
@@ -791,35 +808,6 @@ async function runAskInner(p: RunAskParams, partial: ExplainPartial): Promise<Ru
     answer: () => answerConversationally(p, partial),
   });
   return withClassifierFailoverNote(p, classifierRoute, out);
-}
-
-/**
- * On a demo gateway, every `no_api_key` refusal — whichever route raised it (the classifier, the
- * conversational turn, or `--devil`'s own guard) — is re-raised as the demo variant of the no-LLM
- * guidance. Done HERE, at the one exit every ask client shares, rather than in any client: the
- * CLI's `ask`, the REPL, the TUI (`engine.askStream`) and `nimbus prove "<q>"` all reach `runAsk`,
- * and a per-client swap had already missed three of those four.
- */
-function demoAwareAskError(p: RunAskParams, e: unknown): unknown {
-  return isDemo(p) && e instanceof GatewayAgentUnavailableError ? e.asDemo() : e;
-}
-
-/**
- * Records this call's wall-clock duration for telemetry. Best-effort exactly like {@link recordExplainSafely}: a
- * recorder failure must never change what the caller receives or throws.
- */
-function recordLatencySafely(p: RunAskParams, startedAt: number): void {
-  if (p.agentLatencyRecorder === undefined) {
-    return;
-  }
-  try {
-    p.agentLatencyRecorder.record(Date.now() - startedAt);
-  } catch (e) {
-    runAskLog.warn(
-      { err: e },
-      "failed to record agent-invocation latency; the answer is unaffected",
-    );
-  }
 }
 
 export async function runAsk(p: RunAskParams): Promise<RunAskResult> {

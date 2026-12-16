@@ -128,6 +128,7 @@ export async function buildSchedulerHarness(o: HarnessOptions = {}): Promise<Sch
   });
   const cleanup = async (): Promise<void> => {
     setGatewayEventBroadcast(undefined);
+    await out.trivyShutdown?.runner.killAll();
     await out.syncScheduler.stop();
     for (const r of [
       out.glossaryRefresher,

@@ -9,6 +9,7 @@ export const SYNC_CAPABILITY_NAMES: readonly string[] = [
   "deleteItemById",
   "getSecret",
   "getSharedSecret",
+  "githubWatchedRepos",
   "itemExists",
   "itemMetadata",
   "listChildItems",

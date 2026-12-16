@@ -3,25 +3,38 @@ import { gatewayNotRunningMessage } from "../lib/gateway-not-running.ts";
 import { readGatewayState } from "../lib/gateway-process.ts";
 import { ProvingIpcClient } from "../lib/ipc-proof/proving-ipc-client.ts";
 import { getCliPlatformPaths } from "../paths.ts";
+import {
+  parseSecurityBriefArgs,
+  runSecurityBrief,
+  type SecurityBriefArgs,
+} from "./security-brief.ts";
+import { runSecurityTriageCommand } from "./security-triage.ts";
 
 export interface SecurityArgs {
-  readonly subcommand: "scan" | "help";
+  readonly subcommand: "scan" | "help" | "triage" | "brief";
   readonly json: boolean;
   readonly failOnFinding: boolean;
   readonly extended: boolean;
   readonly service?: string;
+  /** The `nimbus security <target>` brief form (any first word that is not a subcommand). */
+  readonly brief?: SecurityBriefArgs;
+  /** The words after `triage`, parsed by `security-triage.ts`. */
+  readonly triage?: readonly string[];
 }
+
+// `scan`, `help` and `triage` are reserved first words; a repository with one of those names is
+// reached with `--repo`.
 
 export function parseSecurityArgs(args: string[]): SecurityArgs {
   const sub = args[0];
-  if (sub === undefined) {
-    throw new Error("Usage: nimbus security <scan|help>");
-  }
+  const none = { json: false, failOnFinding: false, extended: false };
   if (sub === "help" || sub === "--help" || sub === "-h") {
-    return { subcommand: "help", json: false, failOnFinding: false, extended: false };
+    return { subcommand: "help", ...none };
   }
+  if (sub === "triage") return { subcommand: "triage", ...none, triage: args.slice(1) };
   if (sub !== "scan") {
-    throw new Error(`Unknown security subcommand: ${sub}. Try: nimbus security help`);
+    const brief = parseSecurityBriefArgs(args);
+    return { subcommand: "brief", json: brief.json, failOnFinding: false, extended: false, brief };
   }
   let json = false;
   let failOnFinding = false;
@@ -169,14 +182,28 @@ export function formatScanPretty(result: SecurityScanResult, options: RenderOpti
   return lines.join("\n");
 }
 
-function helpText(): string {
+export function helpText(): string {
   return [
-    "nimbus security — local credential-hygiene scan",
+    "nimbus security — ranked scanner findings, and a local credential-hygiene scan",
     "",
     "Usage:",
-    "  nimbus security scan [options]   Scan already-indexed content for likely secrets",
+    "  nimbus security [<target>] [options]   Ranked open findings of a service, repo or team",
+    "  nimbus security scan [options]         Scan already-indexed content for likely secrets",
+    "  nimbus security triage <finding> <verb> Triage one finding in its scanner, after your approval",
     "",
-    "Options:",
+    "<target> is a service id, else a repository (github:owner/name or owner/name).",
+    "A repository named scan, help or triage is reached with --repo.",
+    "",
+    "Brief options (nimbus security [<target>]):",
+    "  --service <id>        A declared service id (scan --service takes a connector id instead)",
+    "  --repo <repo>         A repository",
+    "  --team <owner>        The repositories of the services an owner owns",
+    "  --severity <level>    critical | high | medium | low | info (default: info)",
+    "  --limit <n>           Findings per section, 1..100 (default: 20)",
+    "  --include-suppressed  Also rank suppressed findings",
+    "  --json                Print the structured findings",
+    "",
+    "Scan options (nimbus security scan):",
     "  --json                Emit the raw JSON result",
     "  --service <name>      Scan only the named connector's items",
     "  --fail-on-finding     Exit 1 if a non-muted finding remains (for CI)",
@@ -184,8 +211,9 @@ function helpText(): string {
     "                        WARNING: --extended with --fail-on-finding in CI needs a",
     "                        well-maintained [security.allowlist] to avoid flaky builds.",
     "",
-    "Read-only. Never writes content. Connectors at metadata_only depth are skipped",
-    "and reported. The full secret value is never emitted in output, logs, or audit.",
+    "The brief and scan are read-only; scan skips (and reports) metadata_only connectors and never",
+    "emits a full secret value. triage writes one status to Semgrep, SonarQube or GitGuardian, only on",
+    "your yes at the prompt (see: nimbus security triage).",
   ].join("\n");
 }
 
@@ -240,7 +268,16 @@ function streamScan(
   });
 }
 
-export async function runSecurity(args: string[]): Promise<void> {
+/** Testability seam (no `mock.module`): the brief arm's runner. */
+export type RunSecurityDeps = {
+  runBrief: typeof runSecurityBrief;
+  runTriage?: typeof runSecurityTriageCommand;
+};
+
+export async function runSecurity(
+  args: string[],
+  deps: RunSecurityDeps = { runBrief: runSecurityBrief },
+): Promise<void> {
   let parsed: SecurityArgs;
   try {
     parsed = parseSecurityArgs(args);
@@ -251,6 +288,15 @@ export async function runSecurity(args: string[]): Promise<void> {
 
   if (parsed.subcommand === "help") {
     process.stdout.write(`${helpText()}\n`);
+    return;
+  }
+  if (parsed.subcommand === "triage") {
+    const code = await (deps.runTriage ?? runSecurityTriageCommand)(parsed.triage ?? []);
+    if (code !== 0) process.exit(code);
+    return;
+  }
+  if (parsed.subcommand === "brief") {
+    if (parsed.brief !== undefined) await deps.runBrief(parsed.brief);
     return;
   }
 

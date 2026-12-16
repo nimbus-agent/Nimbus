@@ -41,10 +41,10 @@ describe("clip CLI formatting", () => {
     expect(formatStatus([])).toMatch(/no clipper tokens/i);
   });
 
-  test("usage mentions pair, status, revoke", () => {
-    expect(CLIP_USAGE).toMatch(/pair/);
-    expect(CLIP_USAGE).toMatch(/status/);
-    expect(CLIP_USAGE).toMatch(/revoke/);
+  test("usage mentions pair, status, revoke, and the pdf scope with what it grants", () => {
+    for (const w of [/pair/, /status/, /revoke/, /^Scopes: .*\bpdf\b/m])
+      expect(CLIP_USAGE).toMatch(w);
+    expect(CLIP_USAGE).toContain("pdf: POST /v1/clips/pdf");
   });
 
   test("formatStatus formats multiple devices", () => {

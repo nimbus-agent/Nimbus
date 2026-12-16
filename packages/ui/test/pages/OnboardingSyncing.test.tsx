@@ -25,7 +25,11 @@ describe("Onboarding → Syncing", () => {
 
   it("polls diag.snapshot and renders counters", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 42, connectorCount: 1 };
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 42 },
+          connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+        };
       if (method === "db.setMeta") return null;
       throw new Error(`unexpected ${method}`);
     });
@@ -35,7 +39,11 @@ describe("Onboarding → Syncing", () => {
 
   it("Open Dashboard writes onboarding_completed and navigates", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 0, connectorCount: 0 };
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 0 },
+          connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+        };
       if (method === "db.setMeta") return null;
       throw new Error(`unexpected ${method}`);
     });
@@ -52,7 +60,11 @@ describe("Onboarding → Syncing", () => {
 
   it("hiding the window records completion once, even when the gateway refuses", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 1, connectorCount: 1 };
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 1 },
+          connectorHealth: Array.from({ length: 1 }, () => ({ serviceId: "svc" })),
+        };
       if (method === "db.setMeta") throw new Error("db busy");
       throw new Error(`unexpected ${method}`);
     });
@@ -80,7 +92,11 @@ describe("Onboarding → Syncing", () => {
 
   it("closing the step before opening the dashboard records completion", async () => {
     callMock.mockImplementation(async (method) => {
-      if (method === "diag.snapshot") return { indexTotalItems: 0, connectorCount: 0 };
+      if (method === "diag.snapshot")
+        return {
+          index: { totalItems: 0 },
+          connectorHealth: Array.from({ length: 0 }, () => ({ serviceId: "svc" })),
+        };
       if (method === "db.setMeta") return null;
       throw new Error(`unexpected ${method}`);
     });
