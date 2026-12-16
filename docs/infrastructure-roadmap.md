@@ -160,7 +160,8 @@ moves to P6).
   higher-privilege context (a scheduled org-owner credential, not the sweep's App
   token). The intended shape is recorded in `.github/rulesets/general-branch.json`:
   `OrganizationAdmin` on Nimbus/nimbus-vscode/nimbus-web-clipper, none on
-  nimbus-client/nimbus-sdk.
+  nimbus-client/nimbus-sdk. **Superseded 2026-12-12 (owner ruling):** every
+  managed repository declares `OrganizationAdmin` (`always`) and nothing else.
 - **First post-merge sweep run (2026-07-24)** — P1 merged (#818), so the
   net-new `workflow_dispatch` could finally fire. **`sha-pins`: green across all 8
   repos** — the propagation mechanism works end-to-end. **`ruleset-drift`:** the
