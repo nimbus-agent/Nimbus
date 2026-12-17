@@ -62,9 +62,8 @@ export function checksumFor(sums: string, name: string): string {
     if (m?.[2] === name && m[1] !== undefined) found.push(m[1]);
   }
   if (found.length !== 1) {
-    throw new Error(
-      `SHA256SUMS lists ${name} ${found.length === 0 ? "nowhere" : `${found.length} times`}`,
-    );
+    const countLabel = found.length === 0 ? "nowhere" : `${found.length} times`;
+    throw new Error(`SHA256SUMS lists ${name} ${countLabel}`);
   }
   return found[0] as string;
 }

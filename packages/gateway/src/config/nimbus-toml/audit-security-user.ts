@@ -80,7 +80,7 @@ const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket
 function shown(text: string): string {
   return text.replace(
     /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
-    (c) => `\\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
+    (c) => String.raw`\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
   );
 }
 

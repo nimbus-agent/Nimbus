@@ -51,13 +51,8 @@ export function parseSidecarPortEnv(raw: string | undefined): number | undefined
   return Number.isFinite(port) && port > 0 ? port : undefined;
 }
 
-/** Assemble the read-only HTTP server options, spreading only the seams the caller wired. */
-function buildReadOnlyHttpServerOpts(
-  configDir: string,
-  httpOpts: HttpSidecarOpts,
-): ReadOnlyHttpServerOptions {
+function buildAuthAndClipHttpOpts(httpOpts: HttpSidecarOpts): Partial<ReadOnlyHttpServerOptions> {
   return {
-    configDir,
     ...(httpOpts.resolveScimToken === undefined
       ? {}
       : { resolveScimToken: httpOpts.resolveScimToken }),
@@ -76,6 +71,11 @@ function buildReadOnlyHttpServerOpts(
     ...(httpOpts.scheduleEmbedding === undefined
       ? {}
       : { scheduleEmbedding: httpOpts.scheduleEmbedding }),
+  };
+}
+
+function buildBriefAndAgentHttpOpts(httpOpts: HttpSidecarOpts): Partial<ReadOnlyHttpServerOptions> {
+  return {
     ...(httpOpts.briefRuns === undefined ? {} : { briefRuns: httpOpts.briefRuns }),
     ...(httpOpts.briefStartRun === undefined ? {} : { briefStartRun: httpOpts.briefStartRun }),
     ...(httpOpts.briefSave === undefined ? {} : { briefSave: httpOpts.briefSave }),
@@ -86,6 +86,18 @@ function buildReadOnlyHttpServerOpts(
     ...(httpOpts.resolveFetchable === undefined
       ? {}
       : { resolveFetchable: httpOpts.resolveFetchable }),
+  };
+}
+
+/** Assemble the read-only HTTP server options, spreading only the seams the caller wired. */
+function buildReadOnlyHttpServerOpts(
+  configDir: string,
+  httpOpts: HttpSidecarOpts,
+): ReadOnlyHttpServerOptions {
+  return {
+    configDir,
+    ...buildAuthAndClipHttpOpts(httpOpts),
+    ...buildBriefAndAgentHttpOpts(httpOpts),
   };
 }
 

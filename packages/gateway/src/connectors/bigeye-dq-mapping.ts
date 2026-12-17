@@ -33,8 +33,12 @@ export function mapBigeyeIssueToItem(
   // The connector's issue list carries `status` (e.g. ISSUE_STATUS_NEW) and leaves slaStatus/anomaly
   // null, so the title falls back to it; slaStatus still wins when a reply carries one.
   const status = stringField(r, "status") ?? null;
-  const shownStatus =
-    slaStatus === null ? (status === null ? null : `status=${status}`) : `slaStatus=${slaStatus}`;
+  let shownStatus: string | null = null;
+  if (slaStatus !== null) {
+    shownStatus = `slaStatus=${slaStatus}`;
+  } else if (status !== null) {
+    shownStatus = `status=${status}`;
+  }
   const suffixStatus = slaStatus ?? status;
 
   const normalizedKey = monitoredTable === null ? null : normalizeDataModelKey(monitoredTable);

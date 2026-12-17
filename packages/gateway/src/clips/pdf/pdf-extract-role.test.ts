@@ -62,7 +62,7 @@ describe("extractPdfText", () => {
     );
     expect(r.stoppedEarly).toBe(true);
     expect(r.pagesRead).toBe(1);
-    expect(r.text.length).toBe(30);
+    expect(r.text).toHaveLength(30);
   });
 
   test("the /Info title is reported", async () => {

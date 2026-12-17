@@ -35,10 +35,7 @@ function titleFromUrl(url: string): string {
   } catch {
     return clampBody(url, TITLE_MAX);
   }
-  const segment = parsed.pathname
-    .split("/")
-    .filter((s) => s !== "")
-    .at(-1);
+  const segment = parsed.pathname.split("/").findLast((s) => s !== "");
   const decoded =
     segment === undefined
       ? ""

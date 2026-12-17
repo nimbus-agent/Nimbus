@@ -38,8 +38,9 @@ function reject(reason: string): { readonly reject: string } {
   return { reject: reason };
 }
 
-/** One `pdf_hosts` entry, normalised for exact matching, or the reason it is refused. */
-export function normalisePdfHostEntry(raw: string): PdfHostEntry | { readonly reject: string } {
+function parseHostAndPort(
+  raw: string,
+): { readonly hostPart: string; readonly port: number | undefined } | { readonly reject: string } {
   const text = raw.trim();
   if (text === "") return reject("empty host");
   // A backslash is a path separator to the URL parser, so `host\path` would list `host`.
@@ -52,13 +53,14 @@ export function normalisePdfHostEntry(raw: string): PdfHostEntry | { readonly re
   const portText = m[2];
   const port = portText === undefined ? undefined : Number(portText);
   if (port !== undefined && (port < 1 || port > 65535)) return reject("bad port");
-  let hostname: string;
-  try {
-    hostname = new URL(`https://${hostPart}`).hostname;
-  } catch {
-    return reject(hostPart.replace(/^\[|\]$/g, "").trim() === "" ? "empty host" : "bad port");
-  }
-  if (hostname.endsWith(".")) hostname = hostname.slice(0, -1);
+  return { hostPart, port };
+}
+
+function validateNormalisedHost(
+  hostPart: string,
+  rawHostname: string,
+): { readonly host: string } | { readonly reject: string } {
+  const hostname = rawHostname.endsWith(".") ? rawHostname.slice(0, -1) : rawHostname;
   if (hostname === "") return reject("empty host");
   const written = hostPart.endsWith(".") ? hostPart.slice(0, -1) : hostPart;
   // The URL parser turns `2130706433`, `0177.0.0.1`, `0x7f000001` and `127.1` into dotted form;
@@ -72,7 +74,26 @@ export function normalisePdfHostEntry(raw: string): PdfHostEntry | { readonly re
     if (cls === "public") return reject("public IP literal needs no listing");
     if (cls === "local") return reject("local IP literal can never be listed");
   }
-  return port === undefined ? { host } : { host, port };
+  return { host };
+}
+
+/** One `pdf_hosts` entry, normalised for exact matching, or the reason it is refused. */
+export function normalisePdfHostEntry(raw: string): PdfHostEntry | { readonly reject: string } {
+  const parsed = parseHostAndPort(raw);
+  if ("reject" in parsed) return parsed;
+  let hostname: string;
+  try {
+    hostname = new URL(`https://${parsed.hostPart}`).hostname;
+  } catch {
+    return reject(
+      parsed.hostPart.replace(/^\[|\]$/g, "").trim() === "" ? "empty host" : "bad port",
+    );
+  }
+  const checked = validateNormalisedHost(parsed.hostPart, hostname);
+  if ("reject" in checked) return checked;
+  return parsed.port === undefined
+    ? { host: checked.host }
+    : { host: checked.host, port: parsed.port };
 }
 
 /** Why `parseStrictStringList` refused the whole list, in the owner's terms. */
