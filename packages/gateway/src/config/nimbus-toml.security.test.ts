@@ -7,6 +7,7 @@ describe("parseNimbusSecurityToml", () => {
     expect(DEFAULT_NIMBUS_SECURITY_TOML).toEqual({
       extendedPatterns: false,
       allowlistFingerprints: [],
+      securityProjectRepos: {},
     });
   });
 

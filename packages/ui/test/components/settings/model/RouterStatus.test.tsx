@@ -33,4 +33,36 @@ describe("RouterStatus", () => {
     render(<RouterStatus status={{ decisions: {} }} />);
     expect(screen.getByText(/router has not been queried/i)).toBeInTheDocument();
   });
+
+  // 2026-12-12 Windows smoke pass: every task read `ollama/qwen3:14b prefer-local` while Ollama
+  // was stopped and Gemini answered.
+  it("marks an unreachable preferred route and names the route actually used", () => {
+    const status: RouterStatusResult = {
+      decisions: {
+        reasoning: {
+          providerId: "ollama",
+          modelName: "qwen3:14b",
+          reason: "prefer-local",
+          isAvailable: false,
+          fallback: { providerId: "gemini", modelName: "gemini-2.5-flash" },
+        },
+        classification: {
+          providerId: "ollama",
+          modelName: "qwen3:14b",
+          reason: "prefer-local",
+          isAvailable: false,
+        },
+        summarisation: {
+          providerId: "ollama",
+          modelName: "qwen3:14b",
+          reason: "prefer-local",
+          isAvailable: true,
+        },
+      },
+    };
+    render(<RouterStatus status={status} />);
+    expect(screen.getByText("Not reachable; using gemini/gemini-2.5-flash.")).toBeInTheDocument();
+    expect(screen.getByText("Not reachable, and no other route is available.")).toBeInTheDocument();
+    expect(screen.getAllByText(/Not reachable/)).toHaveLength(2);
+  });
 });

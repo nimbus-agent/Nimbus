@@ -2,6 +2,78 @@
 
 All notable changes to the `nimbus` core (headless Gateway + CLI binary + first-party MCP connectors) are documented in this file. release-please appends new entries between this header and the most recent version below when a release PR merges.
 
+## [12.10.0](https://github.com/nimbus-agent/Nimbus/compare/v12.9.0...v12.10.0) (2026-12-15)
+
+
+### Features
+
+* **github:** index dependency-bot PRs on your watched repos, and the imports in your code ([#2437](https://github.com/nimbus-agent/Nimbus/issues/2437)) ([e84ffd9](https://github.com/nimbus-agent/Nimbus/commit/e84ffd9c6135d4a771d1899696334f099fe25fc8))
+
+## [12.9.0](https://github.com/nimbus-agent/Nimbus/compare/v12.8.0...v12.9.0) (2026-12-15)
+
+
+### Features
+
+* **connectors:** Monte Carlo incident page URLs; Monte Carlo and Bigeye sync again (connectors 0.25.1) ([#2436](https://github.com/nimbus-agent/Nimbus/issues/2436)) ([24cb4e8](https://github.com/nimbus-agent/Nimbus/commit/24cb4e8c73206c5b0785b8f58eb9b2f1aad6973e))
+* **security:** triage a finding in its scanner, behind your approval (connectors 0.25.0) ([#2433](https://github.com/nimbus-agent/Nimbus/issues/2433)) ([c7fe295](https://github.com/nimbus-agent/Nimbus/commit/c7fe2958bca6350d712c3c6e3c2bdf5c23521305))
+
+## [12.8.0](https://github.com/nimbus-agent/Nimbus/compare/v12.7.4...v12.8.0) (2026-12-15)
+
+
+### Features
+
+* **gateway:** a narrow incidents clip scope for GET /v1/incidents ([#2426](https://github.com/nimbus-agent/Nimbus/issues/2426)) ([0103ec4](https://github.com/nimbus-agent/Nimbus/commit/0103ec4cf77d62bed9015b3c013702bc305fcb38))
+* **gateway:** clip a PDF by URL — POST /v1/clips/pdf (pdf scope, I65) ([#2432](https://github.com/nimbus-agent/Nimbus/issues/2432)) ([7623cfa](https://github.com/nimbus-agent/Nimbus/commit/7623cfa6b360219e3c2de8d32743e11169982b7b))
+* **security:** a normalized findings store (V116) ([#2425](https://github.com/nimbus-agent/Nimbus/issues/2425)) ([e5e1a45](https://github.com/nimbus-agent/Nimbus/commit/e5e1a4577b9822ad63efe089492d1897d25733f5))
+* **security:** GitGuardian secret incidents, indexed without the secret (connectors 0.24.0) ([#2431](https://github.com/nimbus-agent/Nimbus/issues/2431)) ([7929e76](https://github.com/nimbus-agent/Nimbus/commit/7929e7681e44cb397f2463a6695b5d4b3c32b53e))
+* **security:** nimbus security ranks a service's findings ([#2427](https://github.com/nimbus-agent/Nimbus/issues/2427)) ([72692b1](https://github.com/nimbus-agent/Nimbus/commit/72692b128cd00869fb0273862dab6e2dcaa14497))
+* **security:** sandboxed Trivy scans of local repositories ([#2430](https://github.com/nimbus-agent/Nimbus/issues/2430)) ([c5aa13b](https://github.com/nimbus-agent/Nimbus/commit/c5aa13bb7ff7e228addc52437fbaae2355d6ced6))
+
+
+### Bug Fixes
+
+* **desktop:** the rollback offered after a failed update runs when the gateway binary is missing ([#2422](https://github.com/nimbus-agent/Nimbus/issues/2422)) ([0cd1196](https://github.com/nimbus-agent/Nimbus/commit/0cd11962fbb7633150d967f57c159610b75f9454))
+
+## [12.7.4](https://github.com/nimbus-agent/Nimbus/compare/v12.7.3...v12.7.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* **data:** a backup holds the index, and import restores it ([#2420](https://github.com/nimbus-agent/Nimbus/issues/2420)) ([13b2e97](https://github.com/nimbus-agent/Nimbus/commit/13b2e97d367c03276ef2e4c600481d9c3c53e3b8))
+* **desktop:** the backup wizard's Save starts the export (the capability lacked fs:allow-exists) ([#2419](https://github.com/nimbus-agent/Nimbus/issues/2419)) ([f36366d](https://github.com/nimbus-agent/Nimbus/commit/f36366de78a7fe8901b12ebb4b0956506486c5f2))
+* **desktop:** the v12.7.3 re-check — Delete shows the blame lines it erases, the tray lists a paused connector needing attention, the first crash is logged as one exit ([#2417](https://github.com/nimbus-agent/Nimbus/issues/2417)) ([51176c5](https://github.com/nimbus-agent/Nimbus/commit/51176c53f88c1c19e45f87ed2abe7d97cccd295b))
+
+## [12.7.3](https://github.com/nimbus-agent/Nimbus/compare/v12.7.2...v12.7.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **desktop:** fixes from the Windows smoke pass on v12.7.2 (popups, sync times, profiles, Pull dialog, bench) ([#2412](https://github.com/nimbus-agent/Nimbus/issues/2412)) ([372bf3f](https://github.com/nimbus-agent/Nimbus/commit/372bf3f12c31b82ad955427a9c407d68855d9c3b))
+* **desktop:** the rest of the Windows smoke pass on v12.7.2 (health pill, app log, tray, telemetry, router, bench, Delete's approval timeout, blame erasure, installer stop) ([#2413](https://github.com/nimbus-agent/Nimbus/issues/2413)) ([1f4a457](https://github.com/nimbus-agent/Nimbus/commit/1f4a457527b3c78e72dfd8dad2228836562c7ddf))
+
+## [12.7.2](https://github.com/nimbus-agent/Nimbus/compare/v12.7.1...v12.7.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **desktop:** the released app writes its own log (the log plugin was registered only in a debug build) ([#2406](https://github.com/nimbus-agent/Nimbus/issues/2406)) ([6ba184e](https://github.com/nimbus-agent/Nimbus/commit/6ba184ebcc1a280d9f6cc1355ae202b914385e5f))
+* **desktop:** the tray tooltip says why the icon is red or amber (a stopped gateway, or which connectors need attention) ([#2409](https://github.com/nimbus-agent/Nimbus/issues/2409)) ([2c48706](https://github.com/nimbus-agent/Nimbus/commit/2c487064b52e72069ecf232abbb7482f0ad368b8))
+* **ui:** the desktop's primary and destructive buttons meet WCAG AA, and the backup passphrase step says what it requires ([#2407](https://github.com/nimbus-agent/Nimbus/issues/2407)) ([19a5e09](https://github.com/nimbus-agent/Nimbus/commit/19a5e098c55595e7af72e8b71561201c53c19eef))
+
+## [12.7.1](https://github.com/nimbus-agent/Nimbus/compare/v12.7.0...v12.7.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ci:** the released-install smoke allows Data freshness and the pushed proposal after a brief's ## Gaps ([#2392](https://github.com/nimbus-agent/Nimbus/issues/2392)) ([69846ee](https://github.com/nimbus-agent/Nimbus/commit/69846ee46eedd30e319b1ad53573a95329e251c8))
+* **desktop:** an update waits for the old gateway to exit; nimbus stop waits for the pid, the installer for its files ([#2399](https://github.com/nimbus-agent/Nimbus/issues/2399)) ([23dfe74](https://github.com/nimbus-agent/Nimbus/commit/23dfe74571824e27ebe35404bcf3cb66c7b70fc8))
+* **desktop:** the tray icon turns red when the gateway stops and amber when a connector degrades (the four tray icons were one placeholder) ([#2403](https://github.com/nimbus-agent/Nimbus/issues/2403)) ([aae0568](https://github.com/nimbus-agent/Nimbus/commit/aae0568f0bfa72b50bc954500b39ba8ee68187bc))
+* **release:** the desktop cask raises ::Cask::CaskError, so its refusal over the nimbus formula shows its own message ([#2401](https://github.com/nimbus-agent/Nimbus/issues/2401)) ([406c264](https://github.com/nimbus-agent/Nimbus/commit/406c264e525b742b7dc843dfbe34a901be3ba4b0))
+* **release:** the winget default-locale header says defaultLocale, and the cask check trusts the cask first (Homebrew 6 tap trust) ([#2397](https://github.com/nimbus-agent/Nimbus/issues/2397)) ([6ae1dba](https://github.com/nimbus-agent/Nimbus/commit/6ae1dbaa177c68417484d63f938edf7c2367f2f5))
+* **ui:** the desktop reads the gateway's real reply shapes (audit verify, connectors panel, first run, role-pack card) and the dashboard shows stale ([#2400](https://github.com/nimbus-agent/Nimbus/issues/2400)) ([d16045c](https://github.com/nimbus-agent/Nimbus/commit/d16045c609f969e8f84c5657c6425a67beedaa86))
+* **ui:** the desktop's audit CSV export carries each row's id ([#2404](https://github.com/nimbus-agent/Nimbus/issues/2404)) ([d8b7f94](https://github.com/nimbus-agent/Nimbus/commit/d8b7f94fa0b4ff909fa35d5c7f76edc299a8994b))
+* **ui:** the desktop's dialogs are readable (a &lt;dialog&gt; takes the app's text colour; dark colour scheme; undefined theme colours defined) ([#2402](https://github.com/nimbus-agent/Nimbus/issues/2402)) ([7a946ec](https://github.com/nimbus-agent/Nimbus/commit/7a946ecb87cc3aa030f1a2233e91a56c3ea3cbbf))
+
 ## [12.7.0](https://github.com/nimbus-agent/Nimbus/compare/v12.6.0...v12.7.0) (2026-12-11)
 
 

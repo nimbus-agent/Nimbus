@@ -86,6 +86,21 @@ describe("DeleteServiceDialog — picking", () => {
     expect(screen.getByRole("button", { name: "Next" })).not.toBeDisabled();
   });
 
+  // 2026-12-12 Windows smoke pass: the list held all ~120 known connectors.
+  it("lists only the services that are set up, never a not_configured one", () => {
+    useNimbusStore.setState({
+      connectorsList: [
+        { ...row("airflow"), health: "not_configured" },
+        row("github"),
+        { ...row("gmail"), health: "unauthenticated" },
+      ],
+    });
+    render(<DeleteServiceDialog onClose={() => {}} />);
+    const names = screen.getAllByRole("option").map((o) => o.textContent);
+    expect(names).toEqual(["github", "gmail"]);
+    expect(screen.getByRole("combobox", { name: "Service" })).toHaveValue("github");
+  });
+
   it("previews whichever service was picked", async () => {
     dataGetDeletePreflightMock.mockResolvedValue(preflightFor("filesystem"));
     render(<DeleteServiceDialog onClose={() => {}} />);
@@ -105,6 +120,33 @@ describe("DeleteServiceDialog — picking", () => {
     // The picker belongs to the first step only.
     expect(screen.queryByRole("heading", { name: "Delete service data" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: "Service" })).toBeNull();
+  });
+
+  // 12.7.3 Windows smoke pass: `blame` said "Deletes 0 items" and "Deleted 0 items" while 73,277
+  // blame lines went.
+  it("names the blame lines in the preview and the result, and hides the line when there are none", async () => {
+    dataGetDeletePreflightMock.mockResolvedValue({ ...preflightFor("github"), blameLineCount: 5 });
+    const done = deleteResult(true, 0);
+    dataDeleteMock.mockResolvedValue({
+      ...done,
+      preflight: { ...done.preflight, blameLinesToDelete: 5 },
+    });
+    render(<DeleteServiceDialog onClose={() => {}} />);
+    await toPreview();
+    expect(screen.getByTestId("preflight-blame-lines")).toHaveTextContent("Deletes 5 blame lines");
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+    fireEvent.change(screen.getByPlaceholderText("github"), { target: { value: "github" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    });
+    expect(screen.getByText(/Deleted 0 items and 5 blame lines from/)).toBeInTheDocument();
+  });
+
+  it("shows no blame line for a service without any", async () => {
+    dataGetDeletePreflightMock.mockResolvedValue({ ...preflightFor("github"), blameLineCount: 0 });
+    render(<DeleteServiceDialog onClose={() => {}} />);
+    await toPreview();
+    expect(screen.queryByTestId("preflight-blame-lines")).toBeNull();
   });
 
   it("shows a calculating hint while the preflight is loading", async () => {

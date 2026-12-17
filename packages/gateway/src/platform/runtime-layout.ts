@@ -14,6 +14,7 @@ export const ROLE_SENTINELS = {
   extension: "__nimbus-extension",
   eval: "__nimbus-eval",
   handshake: "__nimbus-handshake",
+  pdf: "__nimbus-pdf-extract",
 } as const;
 
 export type SelfRole = keyof typeof ROLE_SENTINELS;

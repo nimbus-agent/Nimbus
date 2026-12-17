@@ -54,6 +54,33 @@ describe("GhCli", () => {
     ]);
   });
 
+  test("runListRecentSuccesses: an event narrows the list with --event, before --status", async () => {
+    const { spawn, calls } = makeFakeRunner([{ exitCode: 0, stdout: "[]\n", stderr: "" }]);
+    const gh = new GhCli({ spawn });
+    await gh.runListRecentSuccesses({
+      workflow: "_perf.yml",
+      branch: "main",
+      limit: 5,
+      event: "schedule",
+    });
+    expect(calls[0]?.args).toEqual([
+      "run",
+      "list",
+      "--workflow",
+      "_perf.yml",
+      "--branch",
+      "main",
+      "--event",
+      "schedule",
+      "--status",
+      "success",
+      "--limit",
+      "5",
+      "--json",
+      "databaseId,headSha",
+    ]);
+  });
+
   test("runListRecentSuccesses: empty stdout → empty array (first run)", async () => {
     const { spawn } = makeFakeRunner([{ exitCode: 0, stdout: "\n", stderr: "" }]);
     const gh = new GhCli({ spawn });

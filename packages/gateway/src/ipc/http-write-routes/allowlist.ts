@@ -35,6 +35,12 @@ export const ROUTE_BRIEF_SAVE = "POST /v1/briefs/{id}/save";
 export const ROUTE_ITEMS_FETCH = "POST /v1/items/fetch";
 
 /**
+ * Clip a PDF by URL. A WRITE for the same reason as the targeted fetch: the gateway downloads the
+ * named file from the internet (I65) and stores its text in the local index.
+ */
+export const ROUTE_CLIPS_PDF = "POST /v1/clips/pdf";
+
+/**
  * The complete HTTP write surface (I13). Every entry flows through `dispatchWriteRoute` — bearer
  * auth, per-token rate-limit, body cap, and audit-on-rejection. `POST /v1/deployments` is the CI
  * deploy-annotation route; the three `/scim/v2/Users` routes are the SCIM provisioning surface
@@ -50,7 +56,9 @@ export const ROUTE_ITEMS_FETCH = "POST /v1/items/fetch";
  * (auth = the same labeled clipper token, under the `agents` scope). `POST /v1/items/fetch` is the
  * targeted fetch-on-miss route (auth = the same labeled clipper token, under its own `fetch` scope
  * — distinct from `resolve`'s read-only local-index lookup, since this one makes an outbound
- * request). No other HTTP method may write.
+ * request). `POST /v1/clips/pdf` clips a PDF by URL (auth = the same labeled clipper token, under its
+ * own `pdf` scope — the only clip route that makes the gateway reach the internet, I65). No other
+ * HTTP method may write.
  */
 export const WRITE_ROUTE_ALLOWLIST: readonly string[] = Object.freeze([
   ROUTE_DEPLOY,
@@ -67,4 +75,5 @@ export const WRITE_ROUTE_ALLOWLIST: readonly string[] = Object.freeze([
   ROUTE_BRIEF_SAVE,
   ROUTE_AGENT_INVOKE,
   ROUTE_ITEMS_FETCH,
+  ROUTE_CLIPS_PDF,
 ]);

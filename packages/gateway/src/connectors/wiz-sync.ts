@@ -16,6 +16,8 @@ const DEFAULT_API = "https://api.app.wiz.io/graphql";
 const DEFAULT_AUTH = "https://auth.app.wiz.io/oauth/token";
 const PAGE_SIZE = 100;
 const MAX_PAGES_PER_CYCLE = 20;
+// Resolved and rejected issues are fetched too, so an issue closed upstream stops being an open finding.
+const ISSUE_STATUSES = ["OPEN", "IN_PROGRESS", "RESOLVED", "REJECTED"];
 
 const ISSUES_QUERY = `
 query Issues($first: Int!, $after: String, $filterBy: IssueFilters) {
@@ -188,7 +190,7 @@ export function createWizSyncable(options: WizSyncableOptions): Syncable {
         const outcome = await wizGraphql(ctx, creds, authResult.token, {
           first: PAGE_SIZE,
           after: pageCursor,
-          filterBy: { status: ["OPEN"] },
+          filterBy: { status: ISSUE_STATUSES },
         });
         totalBytes += outcome.bytes;
         if (outcome.kind !== "ok") {

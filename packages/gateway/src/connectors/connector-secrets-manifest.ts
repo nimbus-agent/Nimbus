@@ -84,6 +84,7 @@ export const CONNECTOR_VAULT_SECRET_KEYS = {
   sonarqube: ["sonarqube.token", "sonarqube.url", "sonarqube.organization"],
   semgrep: ["semgrep.token", "semgrep.deployment_slug"],
   wiz: ["wiz.client_id", "wiz.client_secret", "wiz.api_url", "wiz.auth_url"],
+  gitguardian: ["gitguardian.api_key", "gitguardian.api_url"],
   launchdarkly: ["launchdarkly.token", "launchdarkly.base_url", "launchdarkly.project_key"],
   flagsmith: ["flagsmith.token", "flagsmith.api_base"],
   // Unleash is self-hosted: the instance URL is required (no default), beside the admin or personal
@@ -307,6 +308,8 @@ export const OPTIONAL_SECRET_KEYS: Partial<Record<ConnectorServiceId, readonly s
   snowflake: ["snowflake.user", "snowflake.private_key"],
   // Absent means `us` (Phase 8 S5a-4b).
   flexera: ["flexera.region"],
+  // Only the API key makes GitGuardian "configured"; an absent URL means the SaaS API (US region).
+  gitguardian: ["gitguardian.api_url"],
 };
 
 /** The manifest keys a credential for `service` must hold: the full list minus the optional keys. */

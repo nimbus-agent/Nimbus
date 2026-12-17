@@ -73,9 +73,12 @@ jobs:
       # `scripts/ci/release-only-diff.ts` AS IT IS ON THE BASE COMMIT. See the steps below.
       release-only: ${{ steps.release-only.outputs.release-only == 'true' }}
       embedding-native: ${{ steps.changes.outputs.embedding-native }}
-      # "true" when this run uploaded ONE Windows timings snapshot for both Windows shards of
-      # `pr-quality-cross-platform` to read. See the snapshot steps below.
+      # "true" when this run uploaded ONE timings snapshot for that OS's shards of
+      # `pr-quality-cross-platform` to read. See the snapshot steps below. The leg reads its own
+      # OS's flag as `outputs[format('{0}-timings', matrix.timings)]`, so the names must stay
+      # `<matrix.timings>-timings`.
       windows-timings: ${{ steps.windows-timings.outputs.present }}
+      macos-timings: ${{ steps.macos-timings.outputs.present }}
       # There is deliberately no per-package narrowing output here any more.
       # `pr-quality-cross-platform` used to emit a {os, pkg} matrix so a cli-only
       # PR could drop the two gateway legs; it now runs ONE leg per OS executing
@@ -143,8 +146,8 @@ jobs:
             echo "embedding-native=$(grep -qE '^(scripts/(onnx-binding-plugin\.ts|build-workers\.ts|verify-onnx-cleanroom\.sh)|packages/gateway/src/(workers|embedding)/|packages/gateway/package\.json$|bun\.lock|\.github/workflows/ci\.yml$)' <<<"$CHANGED" && echo true || echo false)" >> "$GITHUB_OUTPUT"
           fi
 
-      # ONE snapshot of the Windows per-file timings, taken here and handed to both Windows shards
-      # of `pr-quality-cross-platform` as an artifact. Each shard must split the suite with the SAME
+      # ONE snapshot of each OS's per-file timings (Windows, then macOS), taken here and handed to
+      # that OS's shards of `pr-quality-cross-platform` as an artifact. Each shard must split the suite with the SAME
       # table: `--shard=k/N` partitions by the timings it reads, so two shards reading different
       # tables need not partition the same file list, and a test file can drop out of the PR gate
       # with every check green. Restoring "newest by prefix" inside each shard could do exactly
@@ -183,6 +186,43 @@ jobs:
         shell: bash
         env:
           UPLOADED: ${{ steps.upload-windows-timings.outcome == 'success' }}
+        run: echo "present=${UPLOADED}" >> "$GITHUB_OUTPUT"
+
+      # The macOS snapshot, the same three steps. Both restores use the workspace path
+      # `ci-test-timings.json` (the path is part of the cache version, so it must match the push leg
+      # that saved the entry), so the Windows file is cleared first: a macOS cache miss must not
+      # leave the Windows table to be handed to the macOS shards.
+      - name: Clear the Windows snapshot from the workspace
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: rm -f ci-test-timings.json
+
+      - name: Snapshot macOS test timings (PR only)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ci-test-timings.json
+          key: test-timings-macOS-pr-${{ github.run_id }}
+          restore-keys: |
+            test-timings-macOS-
+          enableCrossOsArchive: true
+
+      - name: Hand the snapshot to the macOS shards
+        id: upload-macos-timings
+        if: github.event_name == 'pull_request' && hashFiles('ci-test-timings.json') != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-timings-snapshot-macos
+          path: ci-test-timings.json
+          retention-days: 1
+
+      - name: Record whether a macOS snapshot was handed over
+        id: macos-timings
+        shell: bash
+        env:
+          UPLOADED: ${{ steps.upload-macos-timings.outcome == 'success' }}
         run: echo "present=${UPLOADED}" >> "$GITHUB_OUTPUT"
 
       # ── Release PR fast path ────────────────────────────────────────────────────────────────
@@ -400,21 +440,26 @@ jobs:
     needs: filter
     strategy:
       fail-fast: false
-      # Windows runs as TWO shards of the same suite; macOS as one. Measured on #1654's run, the
-      # windows-2025 leg spent ~610 s of ~15 min in the test step against ~200 s for macOS, so the
-      # test step IS that leg's critical path and splitting it is the one change that halves it.
+      # Each OS runs as TWO shards of the same suite. Measured on #1654's run, the windows-2025 leg
+      # spent ~610 s of ~15 min in the test step against ~200 s for macOS, so Windows was split
+      # first. macOS stayed one job until 2026-12-11, by when its test step had grown to 670–930 s
+      # over 24 PR runs (Windows shards 385–580 s) and it was the PR gate's slowest job.
       # `bun test --shard=k/N` partitions the file list, so the shards together run exactly the
       # files the single command did — parity with the push leg is on the UNION of the shards,
-      # and `cross-platform-parity.test.ts` checks the shard set is complete. macOS stays `1/1`
-      # (no split), which still gets slowest-first ordering from the timings file below.
+      # and `cross-platform-parity.test.ts` checks the shard set is complete.
       #
-      # `label` is the check name and `id` names the artifact (an artifact name cannot hold `/`).
-      # The macOS label is the bare OS, so its check name is unchanged.
+      # The macOS split adds a job against the org's FIVE concurrent macOS runners; it landed with
+      # the push-to-main benches moving to Ubuntu only (`_perf.yml`), which freed far more macOS
+      # time than a second shard takes.
+      #
+      # `label` is the check name, `id` names the artifact (an artifact name cannot hold `/`), and
+      # `timings` names the OS's timings snapshot that `filter` uploaded.
       matrix:
         include:
-          - { os: macos-15, shard: "1/1", label: "macos-15", id: "macos-15" }
-          - { os: windows-2025, shard: "1/2", label: "windows-2025, 1/2", id: "windows-2025-shard-1" }
-          - { os: windows-2025, shard: "2/2", label: "windows-2025, 2/2", id: "windows-2025-shard-2" }
+          - { os: macos-15, shard: "1/2", label: "macos-15, 1/2", id: "macos-15-shard-1", timings: "macos" }
+          - { os: macos-15, shard: "2/2", label: "macos-15, 2/2", id: "macos-15-shard-2", timings: "macos" }
+          - { os: windows-2025, shard: "1/2", label: "windows-2025, 1/2", id: "windows-2025-shard-1", timings: "windows" }
+          - { os: windows-2025, shard: "2/2", label: "windows-2025, 2/2", id: "windows-2025-shard-2", timings: "windows" }
     runs-on: ${{ matrix.os }}
     # Backstop only — each test attempt has its own 25-min wall-clock cap (see the
     # unit-tests step), so a hang fails fast via retry rather than burning this
@@ -548,32 +593,16 @@ jobs:
       # PR-scoped entry would only ever serve that PR, the trap #1654 removed. With no timings at
       # all the shards still cover every file, balanced by count.
       #
-      # Windows takes the ONE snapshot `filter` uploaded, so both shards split with the same table
-      # (see the snapshot steps there). The download is NOT continue-on-error: if a snapshot
-      # exists and one shard cannot fetch it, that shard would split differently from its sibling,
-      # so it fails instead. macOS is a single `1/1` job with nothing to keep in step, so it
-      # restores the newest entry directly.
-      - name: Windows — fetch the shared timings snapshot
-        if: needs.filter.outputs.code-changed == 'true' && runner.os == 'Windows' && needs.filter.outputs.windows-timings == 'true'
+      # Each OS's shards take the ONE snapshot `filter` uploaded for that OS, so they split with the
+      # same table (see the snapshot steps there). The download is NOT continue-on-error: if a
+      # snapshot exists and one shard cannot fetch it, that shard would split differently from its
+      # sibling, so it fails instead.
+      - name: Fetch this OS's shared timings snapshot
+        if: needs.filter.outputs.code-changed == 'true' && needs.filter.outputs[format('{0}-timings', matrix.timings)] == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: test-timings-snapshot-windows
+          name: test-timings-snapshot-${{ matrix.timings }}
           path: ${{ runner.temp }}
-
-      - name: macOS — restore per-file test timings (from main)
-        if: needs.filter.outputs.code-changed == 'true' && runner.os == 'macOS'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ci-test-timings.json
-          key: test-timings-macOS-pr-${{ github.run_id }}
-          restore-keys: |
-            test-timings-macOS-
-          enableCrossOsArchive: true
-
-      - name: macOS — move the timings out of the checkout
-        if: needs.filter.outputs.code-changed == 'true' && runner.os == 'macOS'
-        shell: bash
-        run: if [ -f ci-test-timings.json ]; then mv ci-test-timings.json "${RUNNER_TEMP}/"; fi
 
       - name: Unit + integration tests (one targeted retry on slow runners)
         if: needs.filter.outputs.code-changed == 'true'

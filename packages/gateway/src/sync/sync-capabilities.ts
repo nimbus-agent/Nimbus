@@ -13,7 +13,11 @@ import {
   setChatReadMarkerRows,
 } from "../index/chat-read-marker-store.ts";
 import { listChildItems } from "../index/item-children.ts";
-import { type ReplaceItemSetOptions, replaceItemSetRows } from "../index/item-set-store.ts";
+import {
+  REPLACE_ITEM_SET_TYPES,
+  type ReplaceItemSetOptions,
+  replaceItemSetRows,
+} from "../index/item-set-store.ts";
 import {
   type BodyRow,
   countIndexedItems,
@@ -386,7 +390,11 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
       deps.configDir === undefined ? {} : { configDir: deps.configDir },
     ),
     // The repo-file capabilities (Phase 8 S1b, `repo-file-confined`): GitHub and GitLab only.
-    ...buildRepoFileSyncCapabilities(deps.db, serviceId),
+    ...buildRepoFileSyncCapabilities(
+      deps.db,
+      serviceId,
+      deps.configDir === undefined ? {} : { configDir: deps.configDir },
+    ),
     replaceItemSet: (type, keepExternalIds, opts) =>
       replaceItemSetRows(deps.db, serviceId, type, keepExternalIds, opts),
     setChatReadMarkers: (markers, opts) => {
@@ -421,7 +429,7 @@ export function buildSyncCapabilities<S extends ConnectorServiceId>(
  */
 export function buildLocalOnlySyncCapabilities(
   deps: SyncCapabilityDeps,
-  serviceId: "blame" | "filesystem" | "obsidian" | "openapi",
+  serviceId: "blame" | "filesystem" | "obsidian" | "openapi" | "trivy",
 ): SyncCapabilities {
   const noCredentials = (what: string): never => {
     throw new Error(
@@ -439,7 +447,10 @@ export function buildLocalOnlySyncCapabilities(
     replaceWorkSnapshot: () => noCredentials("replaceWorkSnapshot"),
     ...refusingCostSyncCapabilities(noCredentials),
     ...refusingRepoFileSyncCapabilities(noCredentials),
-    replaceItemSet: () => noCredentials("replaceItemSet"),
+    // A local-only syncable with its own `REPLACE_ITEM_SET_TYPES` entry (trivy) sweeps its OWN rows.
+    replaceItemSet: Object.hasOwn(REPLACE_ITEM_SET_TYPES, serviceId)
+      ? (type, keep, opts) => replaceItemSetRows(deps.db, serviceId, type, keep, opts)
+      : () => noCredentials("replaceItemSet"),
     setChatReadMarkers: () => noCredentials("setChatReadMarkers"),
   };
 }

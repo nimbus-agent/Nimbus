@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 
 import { PROFILE_NAME_RE, tryReadProfileMarker } from "../lib/active-profile.ts";
+import { GatewayNotRunningError, withGatewayIpc } from "../lib/with-gateway-ipc.ts";
 import { getCliPlatformPaths } from "../paths.ts";
 
 const PROFILE_MARKER = ".nimbus-profile";
@@ -40,7 +41,7 @@ function printProfileHelp(): void {
 Usage:
   nimbus profile create <name>   Copy nimbus.toml to nimbus.<name>.toml (or seed minimal file)
   nimbus profile list
-  nimbus profile switch <name>   Write ${PROFILE_MARKER} (picked up on nimbus start)
+  nimbus profile switch <name>   Write ${PROFILE_MARKER} and tell a running Gateway ("default" = nimbus.toml)
   nimbus profile delete <name> --yes
 `);
 }
@@ -98,15 +99,33 @@ export function runProfileList(configDir: string): void {
   }
 }
 
-export function runProfileSwitch(configDir: string, tail: string[]): void {
+/**
+ * Tells a running gateway about a switch already written to disk: `profile.switch` there emits
+ * `profile.switched`, on which the desktop app restarts its own gateway and updates its windows.
+ * `not-running` when no gateway is up.
+ */
+export type TellGateway = (name: string) => Promise<"told" | "not-running">;
+
+const tellRunningGateway: TellGateway = async (name) => {
+  try {
+    await withGatewayIpc((c) => c.call("profile.switch", { name }));
+    return "told";
+  } catch (err) {
+    if (err instanceof GatewayNotRunningError) return "not-running";
+    throw err;
+  }
+};
+
+/** Writes (or, for `default`, removes) the marker; returns the profile now active. */
+export function runProfileSwitch(configDir: string, tail: string[]): string {
   const name = tail[0]?.trim() ?? "";
   if (name === "") {
     throw new Error("Usage: nimbus profile switch <name>");
   }
   if (name === "default") {
     rmSync(join(configDir, PROFILE_MARKER), { force: true });
-    console.log("Switched to default profile (nimbus.toml). Restart the Gateway.");
-    return;
+    console.log("Switched to default profile (nimbus.toml).");
+    return name;
   }
   assertProfileName(name);
   const dest = join(configDir, `${PROFILE_PREFIX}${name}${PROFILE_SUFFIX}`);
@@ -114,9 +133,36 @@ export function runProfileSwitch(configDir: string, tail: string[]): void {
     throw new Error(`Unknown profile file: ${dest}`);
   }
   writeFileSync(join(configDir, PROFILE_MARKER), `${name}\n`, "utf8");
-  console.log(
-    `Active profile set to "${name}". Restart the Gateway (nimbus stop && nimbus start).`,
-  );
+  console.log(`Active profile set to "${name}".`);
+  return name;
+}
+
+/**
+ * `nimbus profile switch`: the marker on disk, then a word to the running gateway, if any. The
+ * 2026-12-12 Windows smoke pass switched from the CLI and the desktop app never heard of it; the
+ * app's own Switch already went through the gateway.
+ */
+export async function runProfileSwitchCommand(
+  configDir: string,
+  tail: string[],
+  tell: TellGateway = tellRunningGateway,
+): Promise<void> {
+  const name = runProfileSwitch(configDir, tail);
+  let outcome: "told" | "not-running" | "failed";
+  try {
+    outcome = await tell(name);
+  } catch (err) {
+    outcome = "failed";
+    console.log(`Could not tell the running Gateway: ${(err as Error).message}`);
+  }
+  if (outcome === "told") {
+    console.log(
+      "Told the running Gateway. The desktop app restarts its own Gateway with this profile; " +
+        "a Gateway started with `nimbus start` takes it after a restart (nimbus stop && nimbus start).",
+    );
+  } else {
+    console.log("It takes effect when the Gateway next starts (nimbus stop && nimbus start).");
+  }
 }
 
 export function runProfileDelete(configDir: string, tail: string[]): void {
@@ -136,7 +182,7 @@ export function runProfileDelete(configDir: string, tail: string[]): void {
   console.log(`Deleted profile ${name}`);
 }
 
-export function runProfile(args: string[]): void {
+export async function runProfile(args: string[]): Promise<void> {
   const sub = args[0];
   const tail = args.slice(1);
   if (sub === undefined || sub === "help" || sub === "--help" || sub === "-h") {
@@ -156,7 +202,7 @@ export function runProfile(args: string[]): void {
     return;
   }
   if (sub === "switch") {
-    runProfileSwitch(paths.configDir, tail);
+    await runProfileSwitchCommand(paths.configDir, tail);
     return;
   }
   if (sub === "delete") {

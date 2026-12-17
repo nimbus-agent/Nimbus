@@ -180,7 +180,7 @@ describe("the PR legs' shards add up to the whole suite", () => {
   // what this checks.
   const prLine = matchingLines(CI_YML, isPrLine)[0] ?? "";
 
-  type Leg = { readonly os?: unknown; readonly shard?: unknown };
+  type Leg = { readonly os?: unknown; readonly shard?: unknown; readonly timings?: unknown };
   type Step = {
     readonly name?: unknown;
     readonly uses?: unknown;
@@ -191,7 +191,11 @@ describe("the PR legs' shards add up to the whole suite", () => {
   const workflow = loadYaml(readFileSync(CI_YML, "utf8")) as {
     jobs?: Record<
       string,
-      { strategy?: { matrix?: { include?: readonly Leg[] } }; steps?: readonly Step[] }
+      {
+        strategy?: { matrix?: { include?: readonly Leg[] } };
+        outputs?: Record<string, unknown>;
+        steps?: readonly Step[];
+      }
     >;
   };
   const crossPlatform = workflow.jobs?.["pr-quality-cross-platform"];
@@ -224,25 +228,47 @@ describe("the PR legs' shards add up to the whole suite", () => {
     }
   });
 
-  test("the Windows shards read one shared timings snapshot, never their own restore", () => {
+  test("each OS's shards read one shared timings snapshot, never their own restore", () => {
     // `--shard=k/N` partitions by the timings it reads. If each shard restored "the newest" entry
     // itself, a push to `main` landing between the two restores would hand them different tables,
-    // and their partitions need not cover the suite. So no step in this job may restore Windows
-    // timings from the cache; they arrive as the one artifact `filter` uploaded.
-    const restoresWindowsTimings = steps.filter((st) => {
+    // and their partitions need not cover the suite. So no step in this job may restore timings
+    // from the cache; they arrive as the one artifact per OS that `filter` uploaded.
+    const restoresTimings = steps.filter((st) => {
       if (typeof st.uses !== "string" || !st.uses.startsWith("actions/cache")) return false;
-      return JSON.stringify(st.with ?? {}).includes("test-timings-Windows");
+      return JSON.stringify(st.with ?? {}).includes("test-timings-");
     });
-    expect(restoresWindowsTimings).toEqual([]);
+    expect(restoresTimings).toEqual([]);
 
     const fetch = steps.filter(
       (st) => typeof st.uses === "string" && st.uses.startsWith("actions/download-artifact"),
     );
     expect(fetch).toHaveLength(1);
-    expect(fetch[0]?.with?.["name"]).toBe("test-timings-snapshot-windows");
+    expect(String(fetch[0]?.with?.["name"])).toMatch(
+      /^test-timings-snapshot-\$\{\{ matrix\.timings \}\}$/,
+    );
     // Fail, never continue: a shard that silently ran without the snapshot its sibling used would
     // split the suite differently — the gap this exists to close.
     expect(fetch[0]?.["continue-on-error"]).toBeUndefined();
+
+    // Every shard of one OS names the same snapshot, and `filter` uploads exactly that artifact
+    // (and reports it under the output name the fetch step reads).
+    const timingsByOs = new Map<string, Set<string>>();
+    for (const leg of legs) {
+      expect(typeof leg.timings).toBe("string");
+      const set = timingsByOs.get(String(leg.os)) ?? new Set<string>();
+      set.add(String(leg.timings));
+      timingsByOs.set(String(leg.os), set);
+    }
+    const filter = workflow.jobs?.["filter"];
+    const uploaded = (filter?.steps ?? [])
+      .filter((st) => typeof st.uses === "string" && st.uses.startsWith("actions/upload-artifact"))
+      .map((st) => st.with?.["name"]);
+    for (const [os, names] of timingsByOs) {
+      expect({ os, names: names.size }).toEqual({ os, names: 1 });
+      const name = [...names][0] ?? "";
+      expect(uploaded).toContain(`test-timings-snapshot-${name}`);
+      expect(filter?.outputs?.[`${name}-timings`]).toBeDefined();
+    }
   });
 
   test("both OSes the PR gate promises are present", () => {

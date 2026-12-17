@@ -30,15 +30,25 @@ export function mapBigeyeIssueToItem(
   const monitoredTable = stringField(r, "monitoredTable") ?? null;
   const slaStatus = stringField(r, "slaStatus") ?? null;
   const anomaly = stringField(r, "anomaly") ?? null;
+  // The connector's issue list carries `status` (e.g. ISSUE_STATUS_NEW) and leaves slaStatus/anomaly
+  // null, so the title falls back to it; slaStatus still wins when a reply carries one.
+  const status = stringField(r, "status") ?? null;
+  let shownStatus: string | null = null;
+  if (slaStatus !== null) {
+    shownStatus = `slaStatus=${slaStatus}`;
+  } else if (status !== null) {
+    shownStatus = `status=${status}`;
+  }
+  const suffixStatus = slaStatus ?? status;
 
   const normalizedKey = monitoredTable === null ? null : normalizeDataModelKey(monitoredTable);
   const monitoredDataModelKeys: string[] = normalizedKey === null ? [] : [normalizedKey];
 
-  const slaStatusSuffix = slaStatus === null ? "" : ` [${slaStatus}]`;
-  const title = clampSyncTitle(`Bigeye issue ${issueId}${slaStatusSuffix}`);
+  const statusSuffix = suffixStatus === null ? "" : ` [${suffixStatus}]`;
+  const title = clampSyncTitle(`Bigeye issue ${issueId}${statusSuffix}`);
   const bodyPreview = clampSyncTitle(
     `Issue ${issueId}` +
-      (slaStatus === null ? "" : ` · slaStatus=${slaStatus}`) +
+      (shownStatus === null ? "" : ` · ${shownStatus}`) +
       (monitoredTable === null ? "" : ` · table=${monitoredTable}`),
   );
 

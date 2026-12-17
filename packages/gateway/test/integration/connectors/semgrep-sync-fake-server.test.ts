@@ -46,7 +46,8 @@ function startFakeSemgrep(): FakeSemgrep {
         return Response.json({
           findings: [
             {
-              id: "f-1001",
+              id: 1001,
+              syntactic_id: "f-1001",
               rule_name: "javascript.lang.security.audit.xss.direct-response-write",
               rule_message: "User input flows into HTTP response without escaping.",
               severity: "high",
@@ -61,7 +62,8 @@ function startFakeSemgrep(): FakeSemgrep {
               relevant_since: "2024-03-16T09:30:00.000Z",
             },
             {
-              id: "f-1002",
+              id: 1002,
+              syntactic_id: "f-1002",
               rule_name: "python.django.security.audit.sql-injection",
               rule_message: "Unsanitized SQL — possible injection.",
               severity: "critical",
@@ -158,6 +160,9 @@ describe("semgrep-sync against Bun.serve fake API", () => {
     expect(xss["rule_name"]).toBe("javascript.lang.security.audit.xss.direct-response-write");
     expect(xss["file_path"]).toBe("src/api/user.js");
     expect(xss["deployment_slug"]).toBe("acme-corp");
+    // The API's numeric id is the id a triage call takes; the item stays keyed by syntactic_id.
+    expect(xss["finding_id"]).toBe(1001);
+    expect(xss["issue_type"]).toBe("sast");
     const sqli = JSON.parse(rows[1]?.metadata ?? "{}") as Record<string, unknown>;
     expect(sqli["severity"]).toBe("critical");
   });
@@ -170,7 +175,7 @@ describe("semgrep-sync against Bun.serve fake API", () => {
     expect(deploymentCalls).toHaveLength(0);
   });
 
-  test("findings endpoint receives open-status + page_size filters", async () => {
+  test("findings endpoint receives the documented page, page_size and issue_type, no status filter", async () => {
     const syncable = createSemgrepSyncable({ ensureSemgrepMcpRunning: async () => {} });
     await syncable.sync(h.ctx, null);
     const findingsCalls = h.fake.requests.filter(
@@ -179,8 +184,12 @@ describe("semgrep-sync against Bun.serve fake API", () => {
     expect(findingsCalls.length).toBeGreaterThan(0);
     const call = findingsCalls[0];
     if (call === undefined) throw new Error("expected findings call");
-    expect(call.search.get("statuses")).toBe("open");
-    expect(call.search.get("page_size")).toBe("100");
+    expect(call.search.get("page")).toBe("0");
+    expect(call.search.get("page_size")).toBe("1000");
+    expect(call.search.get("issue_type")).toBe("sast");
+    expect(call.search.has("status")).toBe(false);
+    expect(call.search.has("statuses")).toBe(false);
+    expect(findingsCalls).toHaveLength(1);
   });
 
   test("noop when semgrep.token is unset", async () => {

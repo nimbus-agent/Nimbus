@@ -1,3 +1,4 @@
+import { normalizeAdvisoryId } from "../security/findings/normalize.ts";
 import { pickEnum, pickStringArray } from "./_lib/field-helpers.ts";
 import { asRecord, stringField } from "./unknown-record.ts";
 
@@ -8,6 +9,12 @@ export interface SnykMappingContext {
   readonly orgId: string;
   readonly projectId: string;
   readonly syncedAt: number;
+  /** From `/v1/org/<id>/projects`; absent when the project list did not carry them. */
+  readonly projectName?: string | null;
+  readonly projectOrigin?: string | null;
+  readonly remoteRepoUrl?: string | null;
+  /** The project's `type` (npm, maven, pip, ...). */
+  readonly ecosystem?: string | null;
 }
 
 export interface SnykMappedRow {
@@ -37,6 +44,26 @@ function firstString(arr: unknown): string | null {
     }
   }
   return null;
+}
+
+/** Every identifier value except CWE (a weakness class, not an advisory), normalized and de-duplicated. */
+function advisoryIds(identifiers: Record<string, unknown>, fallbackId: string): string[] {
+  const out: string[] = [];
+  for (const [kind, values] of Object.entries(identifiers)) {
+    if (kind.toUpperCase() === "CWE" || !Array.isArray(values)) {
+      continue;
+    }
+    for (const v of values) {
+      if (typeof v !== "string" || v.trim() === "") {
+        continue;
+      }
+      const id = normalizeAdvisoryId(v);
+      if (!out.includes(id)) {
+        out.push(id);
+      }
+    }
+  }
+  return out.length > 0 ? out : [normalizeAdvisoryId(fallbackId)];
 }
 
 function parseIsoMs(value: unknown): number | null {
@@ -94,6 +121,13 @@ export function mapSnykAggregatedIssueToItem(
     type: issueType,
     disclosed_at: disclosedAt,
     published_at: publishedAt,
+    advisory_ids: advisoryIds(identifiers, id),
+    ecosystem: ctx.ecosystem ?? null,
+    ignored: row["isIgnored"] === true,
+    exploit_maturity: stringField(issueData, "exploitMaturity") ?? null,
+    project_name: ctx.projectName ?? null,
+    project_origin: ctx.projectOrigin ?? null,
+    remote_repo_url: ctx.remoteRepoUrl ?? null,
   };
 
   return {

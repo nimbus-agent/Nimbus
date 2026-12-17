@@ -2,9 +2,16 @@
 // Merge per-process istanbul coverage shards (coverage/.nyc-tmp/*.json) into a
 // single coverage/lcov.info with repo-root-relative SF paths. Runs once after
 // all per-package `bun test` invocations (design spec §5.2.1).
+//
+// `--json <file>` instead unions the shards into ONE istanbul JSON map, absolute paths kept, and
+// writes no lcov. CI's Linux test shards run on separate runners (`_test-suite.yml`
+// `unit-shards`): each combines its per-worker maps this way, so its artifact carries every
+// source file's statement map once rather than once per worker, and the gate job drops the
+// combined maps back into coverage/.nyc-tmp/ for the plain merge. Absolute paths survive the trip
+// because every Ubuntu runner checks out to the same directory.
 import { Glob } from "bun";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import libCoverage, { type CoverageMapData, type FileCoverageData } from "istanbul-lib-coverage";
 import { createContext } from "istanbul-lib-report";
 import reports from "istanbul-reports";
@@ -19,7 +26,8 @@ function errnoCode(e: unknown): string | undefined {
   return undefined;
 }
 
-export function mergeShardsToLcov(repoRoot: string): number {
+// Union every shard under coverage/.nyc-tmp/ into one map, then delete the directory.
+function readShards(repoRoot: string): { merged: libCoverage.CoverageMap; shards: number } {
   const tmpDir = resolve(repoRoot, "coverage", ".nyc-tmp");
   const merged = libCoverage.createCoverageMap({});
   let shards = 0;
@@ -41,6 +49,23 @@ export function mergeShardsToLcov(repoRoot: string): number {
     // shards that would fail every later merge (code review I1; plan review #1).
     rmSync(tmpDir, { recursive: true, force: true });
   }
+  return { merged, shards };
+}
+
+/**
+ * Union the shards into ONE istanbul JSON map at `outFile` (absolute paths kept), with no lcov.
+ * Returns the number of shards read; writes nothing when there were none.
+ */
+export function combineShardsToJson(repoRoot: string, outFile: string): number {
+  const { merged, shards } = readShards(repoRoot);
+  if (shards === 0) return 0;
+  mkdirSync(dirname(outFile), { recursive: true });
+  writeFileSync(outFile, JSON.stringify(merged.toJSON()));
+  return shards;
+}
+
+export function mergeShardsToLcov(repoRoot: string): number {
+  const { merged, shards } = readShards(repoRoot);
   // Re-key absolute paths to repo-root-relative + forward slashes.
   const rel = libCoverage.createCoverageMap({});
   for (const absFile of merged.files()) {
@@ -66,6 +91,18 @@ export function mergeShardsToLcov(repoRoot: string): number {
 
 if (import.meta.main) {
   const repoRoot = resolve(import.meta.dir, "..", "..");
-  const shards = mergeShardsToLcov(repoRoot);
-  console.log(`merge-coverage: merged ${shards} shard(s) -> coverage/lcov.info`);
+  const jsonFlag = process.argv.indexOf("--json");
+  if (jsonFlag >= 0) {
+    const out = process.argv[jsonFlag + 1];
+    if (out === undefined || out.startsWith("--")) {
+      console.error("merge-coverage: --json needs an output file");
+      process.exit(2);
+    }
+    const target = resolve(out);
+    const shards = combineShardsToJson(repoRoot, target);
+    console.log(`merge-coverage: combined ${shards} shard(s) -> ${target}`);
+  } else {
+    const shards = mergeShardsToLcov(repoRoot);
+    console.log(`merge-coverage: merged ${shards} shard(s) -> coverage/lcov.info`);
+  }
 }

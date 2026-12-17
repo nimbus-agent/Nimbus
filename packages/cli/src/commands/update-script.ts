@@ -29,14 +29,16 @@ export interface ProductionReach {
   readonly out: { write(text: string): unknown };
 }
 
+const DEFAULT_PRODUCTION_REACH: ProductionReach = {
+  paths: getCliPlatformPaths,
+  readState: readGatewayState,
+  stopCli: runStop,
+  out: process.stdout,
+};
+
 /** The production wiring. `paths` stays lazy: resolving it can refuse (a bad demo root). */
 export function productionWiring(
-  reach: ProductionReach = {
-    paths: getCliPlatformPaths,
-    readState: readGatewayState,
-    stopCli: runStop,
-    out: process.stdout,
-  },
+  reach: ProductionReach = DEFAULT_PRODUCTION_REACH,
 ): ScriptUpdateWiring {
   return {
     recordedPid: async () => (await reach.readState(reach.paths()))?.pid,

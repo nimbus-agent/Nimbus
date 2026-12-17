@@ -14,7 +14,7 @@ description: >
 
 ## Migration Location
 
-Migrations are registered in a **single central runner** at `packages/gateway/src/index/migrations/runner.ts` via the `INDEXED_SCHEMA_STEPS` array. There is no directory of numbered migration files — each migration step is a function added to that array.
+Migrations are registered in a **single central runner** at `packages/gateway/src/index/migrations/runner.ts` via the `INDEXED_SCHEMA_STEPS` array. There is no directory of numbered migration files — each migration step is a function added to that array. A new plain-SQL step is appended as a `simpleStep(...)` to `packages/gateway/src/index/migrations/steps-v114-plus.ts` (`STEPS_V114_PLUS`, spread into `INDEXED_SCHEMA_STEPS`); a bespoke step function goes in the file its neighbours use.
 
 The SQL for each step lives in a sibling constant file following the naming pattern:
 
@@ -27,7 +27,7 @@ Examples:
 - `packages/gateway/src/index/vec-items-1536-v30-sql.ts` — V30 `vec_items_1536` virtual table
 - `packages/gateway/src/index/extension-dependency-v31-sql.ts` — V31 `extension_dependency` table
 
-The SQL constant is exported from the file and consumed by the migration step function in `runner.ts`.
+The SQL constant is exported from the file and consumed by a `simpleStep(...)` in `migrations/steps-v114-plus.ts` (V114 and later) or by the step function in `runner.ts` (earlier versions).
 
 **Version numbers are strictly sequential — never reuse or skip a number.** Template for a small table: **V64** — "on-call pushed briefs", `oncall-push-v64-sql.ts`: `pushed_brief` (keyed on `incident_id`, so the table itself is the dedup) and the singleton `oncall_push_state`. Recent predecessors: **V63** fleet subject enumeration (`fleet_brief` REBUILT rather than altered, to gain a `NOT NULL` `subject_key` without a placeholder default; sweep-cursor columns on `fleet_job_state`, subject counters on `fleet_run`), **V62** no table at all — two `vec_rowid` join indexes that fixed the quadratic vector-search plan, **V61** `generated_tool` (saved generated tools, existence only), **V60** `fleet_job_state` / `fleet_run` / `fleet_brief`, **V59** `media_grant`, the multimodal remote-model grants behind invariant `I37` / static `D27` (artifact-scoped, per-vendor remote-vision consent; `media-grant-store.ts` is its SOLE writer, `media-discovery.ts` holds one correlated `EXISTS` read, and `index/media-grant-v59-sql.ts` is the DDL — D27(b) confines the table name to exactly those three files), **V58** `media_pass_cursor` (the resumable multimodal understanding pass), **V57** `cu_session`/`cu_action` (the computer-use session + action stream, `I35`), **V56** `sync_state.configured` (never-set-up connectors — the signal `I29`'s `sync` class gates its append on), **V55** `pr_changed_file` + `pr_files_state`, **V54** `graph_entity.metadata` namespacing (no new table), **V53** the pre-mortem theme tables, **V52** the derived `item.resolve_key`, **V51** the ownership graph. **Derive the number from `INDEXED_SCHEMA_STEPS` in `migrations/runner.ts`, not from this sentence** — it sat at V55 through four migrations, and later at V59 through five more. [`docs/schema-reference.md`](../../docs/schema-reference.md) is the authoritative dated list.
 

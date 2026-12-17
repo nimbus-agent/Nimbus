@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import pino, { type Logger } from "pino";
 import { insertSession } from "../../computer-use/cu-store.ts";
+import { defaultTrivyConfig } from "../../config/trivy-toml.ts";
+import { createTrivyRunner } from "../../connectors/lazy-mesh/trivy-runner.ts";
 import { THIS_BINARY_COVERAGE } from "../../egress/egress-coverage.ts";
 import { REGRAPH_PENDING_IC2_KEY } from "../../graph/regraph-once.ts";
 import { openMigratedMemoryDb } from "../../index/migrated-db-template.ts";
@@ -15,10 +17,12 @@ import {
   bootCaptureStore,
   loadServiceConfigsOrDegrade,
   maybeStartAuditShipper,
+  pushSchedulerMeshStops,
   pushStops,
   reconcileOrphanedCuSessionsOrWarn,
   startPendingRegraph,
 } from "./boot-misc.ts";
+import { trivyShutdownOf } from "./trivy-boot.ts";
 
 let db: Database;
 let configDir: string;
@@ -172,6 +176,52 @@ describe("assignIfPresent / pushStops", () => {
     expect(stops).toHaveLength(2);
     for (const s of stops) s();
     expect(stopped).toEqual(["a", "b"]);
+  });
+});
+
+describe("pushSchedulerMeshStops", () => {
+  it("registers every present scheduler-mesh stop, the Trivy shutdown included, in order", () => {
+    const stopped: string[] = [];
+    const s = (name: string) => ({ stop: () => stopped.push(name) });
+    const stops: Array<() => void> = [];
+    pushSchedulerMeshStops(stops, {
+      glossaryRefresher: s("glossary"),
+      decisionsRefresher: undefined,
+      ownershipRefresher: s("ownership"),
+      premortemRefresher: undefined,
+      oncallPush: s("oncall"),
+      trivyShutdown: s("trivy"),
+    });
+    for (const stop of stops) stop();
+    expect(stopped).toEqual(["glossary", "ownership", "oncall", "trivy"]);
+  });
+
+  it("a real Trivy shutdown stop kills its runner (later calls refuse)", async () => {
+    const runner = createTrivyRunner({
+      db,
+      sandbox: {
+        platform: "linux",
+        spawn: () => {
+          throw new Error("not spawned");
+        },
+        isFullyActive: () => true,
+        degradedReason: () => null,
+        canConfine: () => null,
+      },
+      paths: { sandboxDir: join(configDir, "sandbox") },
+      config: () => ({ ...defaultTrivyConfig(), enabled: true }),
+    });
+    const stops: Array<() => void> = [];
+    pushSchedulerMeshStops(stops, {
+      glossaryRefresher: undefined,
+      decisionsRefresher: undefined,
+      ownershipRefresher: undefined,
+      premortemRefresher: undefined,
+      oncallPush: undefined,
+      trivyShutdown: trivyShutdownOf(runner),
+    });
+    for (const stop of stops) stop();
+    expect(await runner.scan(configDir)).toEqual({ ok: false, reason: "the gateway is stopping" });
   });
 });
 

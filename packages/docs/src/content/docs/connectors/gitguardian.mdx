@@ -1,0 +1,76 @@
+---
+title: GitGuardian
+description: Index GitGuardian secret incidents (where a secret leaked, its severity and status) without ever storing the secret, and rank them in nimbus security.
+---
+
+The GitGuardian connector indexes your workspace's secret incidents into the local SQLite index and projects each one into the security findings store, so `nimbus security <target>` ranks a leaked secret next to the other scanners' findings. It never stores, logs or shows a model the secret itself, a partial match of it or a hash of it. Authentication is a GitGuardian API key. Its one write, a status change on one incident, runs only behind your approval: through `nimbus security triage`, through the model in `nimbus ask` after you enable GitGuardian writes, or inside your own workflow under a standing approval rule you made; an outside agent is never offered it ([below](#triage-one-write-behind-your-approval)).
+
+---
+
+## What's indexed
+
+- **Service id:** `gitguardian`
+- **Item type:** `secret_incident` (a type of its own, so a GitGuardian incident is never read as a PagerDuty incident by on-call or the incident graph)
+
+The sync calls the GitGuardian REST API from the Gateway every 10 minutes. It walks `GET /incidents/secrets`, newest first and with no status filter, so a resolve or ignore in GitGuardian reaches the index. For each incident it reads where the secret was found from the incident's first occurrence (`GET /occurrences/secrets`): the source type, repository name and URL, file path, commit, occurrence link and date. An occurrence is fetched again only when the incident's occurrence count changes.
+
+Each incident keeps only these fields: its id, title (the incident name, else the detector's name), severity, status, validity, whether the secret was revoked, the occurrence count, regression, the detector's name, display name and family, the incident, resolve and ignore dates, the ignore reason, the occurrence fields above, and a link to the incident in the GitGuardian dashboard (only when it is on your region's dashboard host). Every value is built from a named field; a field GitGuardian adds later is not stored.
+
+**Never stored:** the secret, its matches, `secret_hash`, `hmsl_hash`, `secret_id`, the share link, the feedback list, the secret's presence, author and assignee details, tags and custom tags, destination tickets, public exposure, the risk score, and the detector's revocation credentials. The same holds for the occurrence: its matches, author and presence are never read.
+
+In the findings store an incident is a `secret` finding. Its repository comes from the occurrence's source URL; its project is `gitguardian:<repository full name>`, which `[security.project_repos]` can map to a repository. Secret findings are never merged with another scanner's. A finding marked "valid secret" is one GitGuardian reports as valid and not revoked; nothing is fetched to check it.
+
+## Authenticate
+
+```bash
+nimbus vault set gitguardian.api_key
+```
+
+GitGuardian has no `nimbus connector auth` flow (it does not use OAuth); store the key with `vault set`, which asks for your approval. The key needs the `incidents:read` scope to index; triage also needs `incidents:write`. It is sent as `Authorization: Token <key>`. The sync follows a redirect only to the same origin, at most three times.
+
+**Region and self-hosted instances.** The default API base is `https://api.gitguardian.com/v1` (US). For the EU region or a self-hosted instance, set the optional base:
+
+```bash
+nimbus vault set gitguardian.api_url
+```
+
+- EU: `https://api.eu1.gitguardian.com/v1`
+- Self-hosted: `https://<your host>/exposed/v1`
+
+The base must be `https`; plain `http` is accepted only for `localhost`, `127.0.0.1` or `[::1]`. A user name, password, `?` or `#` in it is refused. When the value is refused, every sync cycle does nothing and logs a warning naming `gitguardian.api_url` (never its value), and the MCP server is not started, so a self-hosted key is never sent to the SaaS host. A self-hosted host is added to the MCP server's sandbox when it starts; the US and EU API hosts are allowed by default.
+
+## Read tools (no HITL)
+
+The MCP server, which the model's tools use, keeps its own allow-list: none of its results carries a secret, a match, a hash or a share link.
+
+| Tool | Purpose |
+|---|---|
+| `gitguardian_list` | List secret incidents, filtered by one status, severity, validity, date range or ordering; returns a `next_cursor` for the next page. |
+| `gitguardian_get` | One incident by its integer id, without occurrences. |
+| `gitguardian_occurrence_list` | Where one incident was found: source, commit, file path, never the matched text. |
+| `gitguardian_search` | Substring search over the open incidents' names and detector names. |
+
+## Triage: one write, behind your approval
+
+`gitguardian_incident_set_status` (action type `gitguardian.incident.set_status`, connectors 0.25.0) resolves, ignores or reopens one incident. You reach it with `nimbus security triage gitguardian:<id> <verb>`:
+
+| Verb | Status | Needs |
+|---|---|---|
+| `suppress` | `IGNORED` | `--reason test_credential\|false_positive\|low_risk\|invalid` |
+| `resolve` | `RESOLVED` | `--revoked yes\|no` (whether the secret was revoked) |
+| `reopen` | `TRIGGERED` (GitGuardian picks `TRIGGERED` or `ASSIGNED`) | nothing |
+
+`review` is refused (GitGuardian has no such state). `--note <text>` (at most 10000 characters, never cut) is posted to the incident after the status change; if the note fails, the status change stands and the command says so. Before the prompt, the gateway reads the incident's current status, whether the secret was revoked and the ignore reason (`gitguardian_get`) and shows them; nothing is written until you approve at the terminal. No delegate approves it, and an outside agent is never offered it; the model is offered it only after `nimbus connector writes enable gitguardian` and your named approval. A triage is undone by another one (for example `reopen`), approved the same way. See [`nimbus security triage`](https://github.com/nimbus-agent/Nimbus/blob/main/docs/cli-reference.md#nimbus-security-triage).
+
+## Stated bounds
+
+- More than 50 new or changed incidents in one cycle get their repository over several cycles: each cycle makes at most 50 occurrence calls, and an incident past that keeps the repository it had.
+- A cycle reads at most 10 pages of 100 incidents; the walk continues from there in the next cycle.
+- If an occurrence lookup is refused with 401 or 403 (for example a key without access to occurrences), the cycle makes no more occurrence lookups and the remaining incidents keep the repository they had, but the walk through the incident list goes on. A 429 on an occurrence lookup also ends the walk after the current page, and the next cycle continues from that page.
+- If a resumed walk's first request is refused with 400, 404 or 410, the saved position is dropped and the next cycle starts from the top. Other errors keep it.
+- An incident deleted in GitGuardian stays indexed until the connector is removed (`nimbus connector remove gitguardian` deletes its items and their findings). GitGuardian resolves or ignores incidents rather than deleting them, and the sync sees every status.
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)

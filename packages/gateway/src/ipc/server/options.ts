@@ -27,6 +27,7 @@ import type { SessionMemoryStore } from "../../memory/session-memory-store.ts";
 import type { OwnershipRefresher } from "../../ownership/ownership-refresh.ts";
 import type { PackLayerStore } from "../../packs/pack-layer-store.ts";
 import type { SandboxRunner } from "../../platform/sandbox/sandbox-runner.ts";
+import type { SecurityTriageExecutorSlot } from "../../platform/security-triage-executor-slot.ts";
 import type { EnforcedPolicy } from "../../policy/policy-gate.ts";
 import type { PremortemRefresher } from "../../premortem/premortem-refresh.ts";
 import type { ShareFile } from "../../share/share-format.ts";
@@ -265,6 +266,9 @@ export type CreateIpcServerOptions = {
   // Incident records (Phase 10 IC3). Backs incident.list / get / assemble: served only to a `cli` or `ui`
   // connection; LAN-forbidden (I5), not Tauri-exposed (I7). The dispatcher skips when unset.
   incidentRpcCtx?: IncidentRpcCtx;
+  // Phase 12 slice 5: the owner's security triage executor (`security.triage`), late-bound by `gateway-main.ts` and never
+  // on a demo gateway (I41), where `ready()` stays false. cli/ui only (checked per call, I63); LAN-forbidden (I5), not Tauri (I7).
+  securityTriage?: Pick<SecurityTriageExecutorSlot, "make" | "ready">;
   // `nimbus incident investigate --live` (owner ruling 9): the live Sentry reader. Bound by `gateway-main.ts`; unset on a
   // demo gateway (I41). `cli` connections only (checked per call); LAN-forbidden (I5), not Tauri-exposed (I7).
   investigationLive?: LiveInvestigator;

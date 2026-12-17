@@ -34,6 +34,18 @@ describe("ProfileManager", () => {
     expect(profiles.find((p) => p.active)?.name).toBe("personal");
   });
 
+  test("switching to default clears the marker, as `nimbus profile switch default` does", () => {
+    const mgr = new ProfileManager(dir);
+    mgr.create("work");
+    mgr.switchTo("work");
+    expect(mgr.getActive()).toBe("work");
+    mgr.switchTo("default");
+    expect(mgr.getActive()).toBeUndefined();
+    expect(mgr.list()).toEqual([{ name: "work", active: false }]);
+    // Already on default: still a no-op success, never "Profile not found: default".
+    expect(() => mgr.switchTo("default")).not.toThrow();
+  });
+
   test("delete removes the profile file and clears active if needed", () => {
     const mgr = new ProfileManager(dir);
     mgr.create("work");

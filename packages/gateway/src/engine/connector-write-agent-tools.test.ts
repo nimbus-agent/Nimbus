@@ -1074,14 +1074,14 @@ describe("a bound row's prepare tool at offer time", () => {
   });
 });
 
-// AD3a-2a task 2: the "reader unlisted" and "prepare tool unlisted" helpers moved to
-// `connectors/connector-writes/listed-support.ts` and are shared with the agent door. The model
-// door's offered set over the REAL write table, with and without the readers and prepare tools in
-// each listing, must be exactly what it was before the move (digest taken on the pre-move code).
-const SNAP_FULL_COUNT = 126;
-const SNAP_FULL_DIGEST = "2c109a38f77fffdcd22d354af2f30010446ae764014abe7982eed095109f0ea8";
-const SNAP_BARE_COUNT = 84;
-const SNAP_BARE_DIGEST = "b05396c1d8f42280b616ca9776ef2334587e7e30017f5cdfd4cd4df6fb63046a";
+// AD3a-2a task 2: the "reader unlisted" and "prepare tool unlisted" helpers moved to `listed-support.ts`
+// (shared with the agent door). The model door's offered set over the REAL table, with and without the
+// readers and prepare tools listed, must be what it was before the move (pre-move digests 126 / 84;
+// connectors 0.25.0 added exactly the four security triage rows to both, checked against them).
+const SNAP_FULL_COUNT = 130;
+const SNAP_FULL_DIGEST = "5335255e5b69365a5ca83c12bce0d8f53cda4a90c7c7755045c73d173e2caea0";
+const SNAP_BARE_COUNT = 88;
+const SNAP_BARE_DIGEST = "74c6bdaf7aa62cf1be0515f7a39108873057b8ec789781b2f0755964a39e0be3";
 describe("the model door's offered set over the real table (listing-helper extraction snapshot)", () => {
   async function offered(withSupportTools: boolean): Promise<string[]> {
     const offerable = CONNECTOR_WRITE_ROWS.filter(isModelOfferableRow);

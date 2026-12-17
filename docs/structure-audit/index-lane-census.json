@@ -6,11 +6,11 @@
   ],
   "sqlLiteralScopeNote": "A raw scan of packages/gateway/src/**/*.ts (minus *.test.ts) with extractSqlLiterals finds 483 SQL-shaped literals. This artifact's file set additionally excludes *-sql.ts files (an existing, repo-wide iterateSourceFiles() convention, not specific to this gate), which drops exactly 4 literals in 4 files: index/entity-metadata-v54-sql.ts, index/fleet-subjects-v63-sql.ts, index/glossary-manual-v46-sql.ts, index/unified-item-v3-sql.ts. Three are schema DDL (their only SQL-shaped text is an internal FTS-sync SELECT inside a CREATE TRIGGER body); the fourth is a one-time graph_entity migration UPDATE, already out of scope by table. None is a live read predicate reachable at runtime, so this fully explains the 483-vs-479 gap with zero effect on reads/writes/unmatchedItemReads below.",
   "counts": {
-    "reads": 628,
-    "writes": 149,
-    "unmatchedItemReads": 83,
-    "totalAbsence": 29,
-    "partialCoverage": 54,
+    "reads": 644,
+    "writes": 158,
+    "unmatchedItemReads": 90,
+    "totalAbsence": 35,
+    "partialCoverage": 55,
     "ambiguousReadCount": 10,
     "parameterizedReads": 37,
     "nonItemReads": 12,
@@ -51,7 +51,14 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
-      "line": 30
+      "line": 41
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "catalog_entity",
+      "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
+      "line": 59
     },
     {
       "table": "item",
@@ -107,14 +114,14 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/service-view.ts",
-      "line": 118
+      "line": 119
     },
     {
       "table": "item",
       "kind": "type",
       "value": "catalog_entity",
       "file": "packages/gateway/src/servicecatalog/service-view.ts",
-      "line": 228
+      "line": 229
     },
     {
       "table": "item",
@@ -191,63 +198,63 @@
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 378
+      "line": 388
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "number",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 385
+      "line": 395
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-build.ts",
-      "line": 388
+      "line": 398
     },
     {
       "table": "item",
       "kind": "type",
       "value": "review",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 60
+      "line": 67
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 61
+      "line": 68
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 62
+      "line": 69
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 63
+      "line": 70
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "pr_number",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 72
+      "line": 79
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "state",
       "file": "packages/gateway/src/prreview/prreview-notes.ts",
-      "line": 73
+      "line": 80
     },
     {
       "table": "item",
@@ -818,6 +825,13 @@
     },
     {
       "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/metrics/dora.ts",
+      "line": 333
+    },
+    {
+      "table": "item",
       "kind": "type",
       "value": "incident",
       "file": "packages/gateway/src/metrics/dora.ts",
@@ -947,35 +961,42 @@
       "kind": "metadata-key",
       "value": "merged",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 279
+      "line": 280
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "merged_from_search",
+      "file": "packages/gateway/src/metrics/dora.ts",
+      "line": 280
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "labels",
-      "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 282
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
-      "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora.ts",
       "line": 283
     },
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "merged_at",
+      "file": "packages/gateway/src/metrics/dora.ts",
+      "line": 284
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 288
+      "line": 289
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 293
+      "line": 294
     },
     {
       "table": "item",
@@ -1043,9 +1064,9 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "merged_at",
+      "value": "bot_pr",
       "file": "packages/gateway/src/metrics/stats.ts",
-      "line": 174
+      "line": 173
     },
     {
       "table": "item",
@@ -1063,31 +1084,31 @@
     },
     {
       "table": "item",
-      "kind": "type",
-      "value": "web_clip",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 128
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "web_clip",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 134
-    },
-    {
-      "table": "item",
-      "kind": "type",
-      "value": "web_clip",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 141
-    },
-    {
-      "table": "item",
       "kind": "metadata-key",
-      "value": "tags",
+      "value": "merged_at",
+      "file": "packages/gateway/src/metrics/stats.ts",
+      "line": 177
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "web_clip",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 84
+      "line": 129
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "web_clip",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 135
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "web_clip",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 142
     },
     {
       "table": "item",
@@ -1099,23 +1120,23 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "mode",
+      "value": "tags",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 93
+      "line": 86
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "wordCount",
+      "value": "mode",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
       "line": 94
     },
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "sourceWordCount",
+      "value": "wordCount",
       "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 98
+      "line": 95
     },
     {
       "table": "item",
@@ -1134,9 +1155,23 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "sourceWordCount",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 101
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "environments",
       "file": "packages/gateway/src/ipc/flags-rpc.ts",
       "line": 116
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "pr",
+      "file": "packages/gateway/src/ipc/items-reviews.ts",
+      "line": 72
     },
     {
       "table": "item",
@@ -1175,10 +1210,38 @@
     },
     {
       "table": "item",
+      "kind": "type",
+      "value": "review",
+      "file": "packages/gateway/src/index/item-children.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "reviewer_state",
+      "file": "packages/gateway/src/index/item-children.ts",
+      "line": 76
+    },
+    {
+      "table": "item",
+      "kind": "type",
+      "value": "review_comment",
+      "file": "packages/gateway/src/index/item-children.ts",
+      "line": 96
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "end_ms",
+      "file": "packages/gateway/src/index/item-set-store.ts",
+      "line": 73
+    },
+    {
+      "table": "item",
       "kind": "metadata-key",
       "value": "bodyFetch",
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 370
+      "line": 410
     },
     {
       "table": "graph_relation",
@@ -2548,13 +2611,6 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "branch",
-      "file": "packages/gateway/src/connectors/bitbucket-sync.ts",
-      "line": 147
-    },
-    {
-      "table": "item",
-      "kind": "metadata-key",
       "value": "repo",
       "file": "packages/gateway/src/connectors/github-index-repos.ts",
       "line": 7
@@ -2578,14 +2634,21 @@
       "kind": "type",
       "value": "pr",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 668
+      "line": 552
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "additions",
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 673
+      "line": 557
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/connectors/github-sync.ts",
+      "line": 561
     },
     {
       "table": "item",
@@ -2646,16 +2709,51 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "status",
+      "file": "packages/gateway/src/connectors/semgrep-sync.ts",
+      "line": 144
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "author_login",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 231
+      "line": 213
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "author_name",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 232
+      "line": 214
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "branch",
+      "file": "packages/gateway/src/connectors/_lib/bitbucket/pr-upsert.ts",
+      "line": 82
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "finding_id",
+      "file": "packages/gateway/src/connectors/connector-writes/security.ts",
+      "line": 299
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "issue_type",
+      "file": "packages/gateway/src/connectors/connector-writes/security.ts",
+      "line": 305
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "type",
+      "file": "packages/gateway/src/connectors/connector-writes/security.ts",
+      "line": 337
     },
     {
       "table": "item",
@@ -2775,6 +2873,13 @@
       "value": "pr",
       "file": "packages/gateway/src/agents/expert.ts",
       "line": 428
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/expert.ts",
+      "line": 429
     },
     {
       "table": "graph_entity",
@@ -2982,16 +3087,23 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/premortem.ts",
+      "line": 222
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "opened_at_ms",
       "file": "packages/gateway/src/agents/premortem.ts",
-      "line": 223
+      "line": 224
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/premortem.ts",
-      "line": 224
+      "line": 225
     },
     {
       "table": "item",
@@ -4544,7 +4656,7 @@
         "repos"
       ],
       "file": "packages/gateway/src/connectors/backstage-sync.ts",
-      "line": 238
+      "line": 252
     },
     {
       "service": "bigeye",
@@ -4576,13 +4688,6 @@
       ],
       "file": "packages/gateway/src/connectors/bigquery-table-mapping.ts",
       "line": 164
-    },
-    {
-      "service": "bitbucket",
-      "itemType": "pr",
-      "metadataKeys": [],
-      "file": "packages/gateway/src/connectors/bitbucket-sync.ts",
-      "line": 205
     },
     {
       "service": "bitrise",
@@ -4905,10 +5010,21 @@
     },
     {
       "service": "filesystem",
+      "itemType": "code_import",
+      "metadataKeys": [
+        "repoRoot",
+        "file",
+        "modules"
+      ],
+      "file": "packages/gateway/src/connectors/filesystem-v2-imports.ts",
+      "line": 227
+    },
+    {
+      "service": "filesystem",
       "itemType": "git_commit",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 270
+      "line": 278
     },
     {
       "service": "filesystem",
@@ -4921,7 +5037,7 @@
         "repoRoot"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 311
+      "line": 319
     },
     {
       "service": "filesystem",
@@ -4934,7 +5050,7 @@
         "excerptStartLine"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 375
+      "line": 383
     },
     {
       "service": "filesystem",
@@ -4946,7 +5062,7 @@
         "mediaKind"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 714
+      "line": 661
     },
     {
       "service": "filesystem",
@@ -4958,7 +5074,7 @@
         "mediaKind"
       ],
       "file": "packages/gateway/src/connectors/filesystem-v2-sync.ts",
-      "line": 714
+      "line": 661
     },
     {
       "service": "firebase",
@@ -5037,6 +5153,36 @@
       "line": 78
     },
     {
+      "service": "gitguardian",
+      "itemType": "secret_incident",
+      "metadataKeys": [
+        "incident_id",
+        "severity",
+        "status",
+        "validity",
+        "secret_revoked",
+        "occurrences_count",
+        "regression",
+        "detector",
+        "detector_display_name",
+        "detector_family",
+        "date",
+        "resolved_at",
+        "ignored_at",
+        "ignore_reason",
+        "source_type",
+        "source_full_name",
+        "source_url",
+        "file_path",
+        "commit_sha",
+        "occurrence_url",
+        "occurrence_date",
+        "occurrence_synced_count"
+      ],
+      "file": "packages/gateway/src/connectors/gitguardian-incident-mapping.ts",
+      "line": 180
+    },
+    {
       "service": "github_actions",
       "itemType": "ci_run",
       "metadataKeys": [
@@ -5061,6 +5207,7 @@
         "mergeable",
         "mergeable_state",
         "mergeable_state_fetched_at_ms",
+        "merged_from_search",
         "merge_commit_sha",
         "additions",
         "deletions",
@@ -5068,19 +5215,7 @@
         "commits"
       ],
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 384
-    },
-    {
-      "service": "github",
-      "itemType": "review",
-      "metadataKeys": [
-        "repo",
-        "pr_number",
-        "review_id",
-        "state"
-      ],
-      "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 433
+      "line": 344
     },
     {
       "service": "github",
@@ -5092,7 +5227,7 @@
         "user"
       ],
       "file": "packages/gateway/src/connectors/github-sync.ts",
-      "line": 481
+      "line": 386
     },
     {
       "service": "google_calendar",
@@ -6002,6 +6137,8 @@
       "service": "semgrep",
       "itemType": "finding",
       "metadataKeys": [
+        "finding_id",
+        "issue_type",
         "severity",
         "confidence",
         "rule_name",
@@ -6022,7 +6159,7 @@
         "line_of_code_url"
       ],
       "file": "packages/gateway/src/connectors/semgrep-finding-mapping.ts",
-      "line": 108
+      "line": 170
     },
     {
       "service": "sentry",
@@ -6091,10 +6228,39 @@
         "project_url",
         "type",
         "disclosed_at",
-        "published_at"
+        "published_at",
+        "advisory_ids",
+        "ecosystem",
+        "ignored",
+        "exploit_maturity",
+        "project_name",
+        "project_origin",
+        "remote_repo_url"
       ],
       "file": "packages/gateway/src/connectors/snyk-issue-mapping.ts",
-      "line": 99
+      "line": 133
+    },
+    {
+      "service": "sonarqube",
+      "itemType": "security_hotspot",
+      "metadataKeys": [
+        "key",
+        "project_key",
+        "component",
+        "file_path",
+        "line",
+        "rule",
+        "security_category",
+        "vulnerability_probability",
+        "status",
+        "resolution",
+        "creation_date",
+        "update_date",
+        "canonical_url",
+        "scm_url"
+      ],
+      "file": "packages/gateway/src/connectors/sonarqube-hotspot-mapping.ts",
+      "line": 90
     },
     {
       "service": "sonarqube",
@@ -6116,10 +6282,12 @@
         "creation_date",
         "update_date",
         "canonical_url",
-        "organization"
+        "organization",
+        "resolution",
+        "scm_url"
       ],
       "file": "packages/gateway/src/connectors/sonarqube-issue-mapping.ts",
-      "line": 108
+      "line": 112
     },
     {
       "service": "split",
@@ -6404,7 +6572,7 @@
         "canonical_url"
       ],
       "file": "packages/gateway/src/connectors/wiz-issue-mapping.ts",
-      "line": 120
+      "line": 125
     },
     {
       "service": "workday",
@@ -6570,7 +6738,7 @@
       "itemType": "__UNRESOLVED__",
       "metadataKeys": [],
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 276
+      "line": 258
     },
     {
       "service": "gitlab",
@@ -6585,6 +6753,92 @@
       ],
       "file": "packages/gateway/src/connectors/_lib/gitlab/pipelines.ts",
       "line": 79
+    },
+    {
+      "service": "gitlab",
+      "itemType": "reviewer_state",
+      "metadataKeys": [
+        "repo",
+        "number",
+        "reviewer_id",
+        "state"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/gitlab/reviews.ts",
+      "line": 102
+    },
+    {
+      "service": "gitlab",
+      "itemType": "review_comment",
+      "metadataKeys": [
+        "repo",
+        "number",
+        "comment_id",
+        "kind"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/gitlab/reviews.ts",
+      "line": 165
+    },
+    {
+      "service": "github",
+      "itemType": "review",
+      "metadataKeys": [
+        "repo",
+        "pr_number",
+        "review_id",
+        "state"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/github/reviews.ts",
+      "line": 61
+    },
+    {
+      "service": "github",
+      "itemType": "review_comment",
+      "metadataKeys": [
+        "repo",
+        "number",
+        "comment_id",
+        "kind"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/github/reviews.ts",
+      "line": 150
+    },
+    {
+      "service": "bitbucket",
+      "itemType": "pr",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/_lib/bitbucket/pr-upsert.ts",
+      "line": 140
+    },
+    {
+      "service": "bitbucket",
+      "itemType": "reviewer_state",
+      "metadataKeys": [
+        "repo",
+        "number",
+        "reviewer_id",
+        "state"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/bitbucket/reviews.ts",
+      "line": 93
+    },
+    {
+      "service": "bitbucket",
+      "itemType": "review_comment",
+      "metadataKeys": [
+        "repo",
+        "number",
+        "comment_id",
+        "kind"
+      ],
+      "file": "packages/gateway/src/connectors/_lib/bitbucket/reviews.ts",
+      "line": 139
+    },
+    {
+      "service": "trivy",
+      "itemType": "__UNRESOLVED__",
+      "metadataKeys": [],
+      "file": "packages/gateway/src/connectors/trivy/trivy-pass.ts",
+      "line": 129
     },
     {
       "service": "__UNRESOLVED__",
@@ -6617,7 +6871,7 @@
         "clippedAt"
       ],
       "file": "packages/gateway/src/clips/clip-ingest.ts",
-      "line": 264
+      "line": 284
     },
     {
       "service": "github_actions",
@@ -6731,7 +6985,7 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/sync/repo-file-capabilities.ts",
-      "line": 30,
+      "line": 41,
       "matchState": "unmatched"
     },
     {
@@ -6747,7 +7001,7 @@
       "kind": "type",
       "value": "service",
       "file": "packages/gateway/src/servicecatalog/service-view.ts",
-      "line": 118,
+      "line": 119,
       "matchState": "unmatched"
     },
     {
@@ -6906,6 +7160,14 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/metrics/dora.ts",
+      "line": 333,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "project",
       "file": "packages/gateway/src/metrics/dora.ts",
       "line": 87,
@@ -6941,9 +7203,20 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "merged_from_search",
+      "file": "packages/gateway/src/metrics/dora.ts",
+      "line": 280,
+      "matchState": "partial",
+      "partialCoverage": [
+        "github"
+      ]
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 282,
+      "line": 283,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -6954,7 +7227,7 @@
       "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 283,
+      "line": 284,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -6966,7 +7239,7 @@
       "kind": "metadata-key",
       "value": "labels",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 288,
+      "line": 289,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -6977,7 +7250,7 @@
       "kind": "metadata-key",
       "value": "merge_commit_sha",
       "file": "packages/gateway/src/metrics/dora.ts",
-      "line": 293,
+      "line": 294,
       "matchState": "partial",
       "partialCoverage": [
         "github"
@@ -7014,9 +7287,9 @@
     {
       "table": "item",
       "kind": "metadata-key",
-      "value": "sourceWordCount",
-      "file": "packages/gateway/src/ipc/clip-rpc.ts",
-      "line": 98,
+      "value": "bot_pr",
+      "file": "packages/gateway/src/metrics/stats.ts",
+      "line": 173,
       "matchState": "unmatched"
     },
     {
@@ -7038,9 +7311,25 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "sourceWordCount",
+      "file": "packages/gateway/src/ipc/clip-rpc.ts",
+      "line": 101,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
+      "value": "end_ms",
+      "file": "packages/gateway/src/index/item-set-store.ts",
+      "line": 73,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "bodyFetch",
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 370,
+      "line": 410,
       "matchState": "partial",
       "partialCoverage": [
         "google_drive"
@@ -7242,6 +7531,14 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/connectors/github-sync.ts",
+      "line": 561,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "start_ms",
       "file": "packages/gateway/src/connectors/google-calendar-sync.ts",
       "line": 218,
@@ -7292,7 +7589,7 @@
       "kind": "metadata-key",
       "value": "author_login",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 231,
+      "line": 213,
       "matchState": "unmatched"
     },
     {
@@ -7300,7 +7597,7 @@
       "kind": "metadata-key",
       "value": "author_name",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 232,
+      "line": 214,
       "matchState": "unmatched"
     },
     {
@@ -7317,6 +7614,14 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/expert.ts",
+      "line": 429,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/premortem.ts",
       "line": 218,
@@ -7329,9 +7634,17 @@
     {
       "table": "item",
       "kind": "metadata-key",
+      "value": "bot_pr",
+      "file": "packages/gateway/src/agents/premortem.ts",
+      "line": 222,
+      "matchState": "unmatched"
+    },
+    {
+      "table": "item",
+      "kind": "metadata-key",
       "value": "merged_at",
       "file": "packages/gateway/src/agents/premortem.ts",
-      "line": 224,
+      "line": 225,
       "matchState": "partial",
       "partialCoverage": [
         "github",
@@ -7622,15 +7935,15 @@
     },
     {
       "file": "packages/gateway/src/index/item-set-store.ts",
-      "line": 100
+      "line": 169
     },
     {
       "file": "packages/gateway/src/index/item-store.ts",
-      "line": 390
+      "line": 430
     },
     {
       "file": "packages/gateway/src/index/local-index.ts",
-      "line": 858
+      "line": 816
     },
     {
       "file": "packages/gateway/src/index/oncall-handoff-query.ts",
@@ -7866,14 +8179,14 @@
       "kind": "metadata-key",
       "value": "author_login",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 231
+      "line": 213
     },
     {
       "table": "item",
       "kind": "metadata-key",
       "value": "author_name",
       "file": "packages/gateway/src/connectors/_lib/gitlab/events.ts",
-      "line": 232
+      "line": 214
     },
     {
       "table": "item",

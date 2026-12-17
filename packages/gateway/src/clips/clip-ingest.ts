@@ -49,6 +49,16 @@ export interface ClipResult {
   readonly status: "created" | "updated";
 }
 
+/**
+ * The gateway's own facts about a clip, passed beside the validated payload and never inside it,
+ * so no HTTP body can set them (I32). Only the PDF route (`./pdf/clip-pdf-service.ts`) sets
+ * `pdf`: `pages` is the document's page count, `truncated` is true when extraction stopped before
+ * the end or the text is over the clip body cap.
+ */
+export interface ClipIngestInternal {
+  readonly pdf?: { readonly pages: number; readonly truncated: boolean };
+}
+
 export class ClipValidationError extends Error {
   readonly field?: string;
   constructor(message: string, field?: string) {
@@ -220,6 +230,11 @@ interface BodyExtent {
   readonly sourceWords: number | undefined;
 }
 
+/** Whether `body` is longer than the stored web-clip body, so the store will cut it. */
+export function isOverClipCap(body: string): boolean {
+  return body.length > bodyCapForItemType(CLIP_SERVICE, CLIP_TYPE);
+}
+
 /**
  * Word counts that describe what is STORED, not what was submitted.
  *
@@ -242,7 +257,7 @@ interface BodyExtent {
  */
 function bodyExtent(body: string): BodyExtent {
   const cap = bodyCapForItemType(CLIP_SERVICE, CLIP_TYPE);
-  if (body.length <= cap) {
+  if (!isOverClipCap(body)) {
     return { storedWords: wordCount(body), sourceWords: undefined };
   }
   return { storedWords: wordCount(clampBody(body, cap)), sourceWords: wordCount(body) };
@@ -252,6 +267,7 @@ export function ingestClip(
   db: Database,
   input: ClipInput,
   scheduleEmbedding?: (id: string) => void,
+  internal?: ClipIngestInternal,
 ): ClipResult {
   // Always canonicalize — even a caller-supplied canonicalUrl — so re-clip dedup is consistent
   // regardless of what the extension sends (it might send a raw or partially-normalized URL).
@@ -261,12 +277,17 @@ export function ingestClip(
   // `get` returns null (never undefined) when no row matches — one read suffices.
   const existed = db.query("SELECT 1 FROM item WHERE id = ?").get(id) !== null;
   const extent = bodyExtent(input.body);
+  const pdf = internal?.pdf;
+  // A PDF whose extraction stopped early is truncated even when the text fits the cap;
+  // `sourceWordCount` stays the over-cap rule's (after an early stop it counts the extracted prefix).
+  const truncated = extent.sourceWords !== undefined || pdf?.truncated === true;
   upsertIndexedItem(db, {
     service: CLIP_SERVICE,
     type: CLIP_TYPE,
     externalId,
     title: input.title,
     body: input.body,
+    bodyTruncated: pdf?.truncated === true,
     url: input.url,
     canonicalUrl: canonical,
     modifiedAt: input.capturedAt,
@@ -275,9 +296,8 @@ export function ingestClip(
       tags: input.tags,
       mode: input.mode,
       wordCount: extent.storedWords,
-      ...(extent.sourceWords === undefined
-        ? {}
-        : { sourceWordCount: extent.sourceWords, truncated: true }),
+      ...(extent.sourceWords === undefined ? {} : { sourceWordCount: extent.sourceWords }),
+      ...(truncated ? { truncated: true } : {}),
       clippedAt: input.capturedAt,
       // `input.source` is the object `validateClipInput` BUILT, never the one the
       // caller sent — see `validateClipSource`. Nothing filters it here, so the
@@ -288,6 +308,8 @@ export function ingestClip(
       // so every metadata key is last-write-wins. `tags` already behave exactly this
       // way. This is inherited behaviour, documented rather than changed here.
       ...(input.source === undefined ? {} : { source: input.source }),
+      // Last-write-wins like every key above: a later page clip of the same URL drops these.
+      ...(pdf === undefined ? {} : { format: "pdf", pages: pdf.pages }),
     },
   });
   scheduleEmbedding?.(id);

@@ -168,6 +168,14 @@ The Gateway writes a structured JSON log file per calendar day. The file basenam
 
 The CLI also writes a per-day log (`cli-YYYY-MM-DD.log`) to the same directory.
 
+The desktop app keeps its own plain-text log, `Nimbus.log`: what the app did around the gateway (starting and restarting it, updates, rollbacks) and its errors. It rotates at 1 MB and keeps three older files. Releases before 12.7.2 wrote it only in development builds.
+
+| Platform | Desktop app log directory |
+|---|---|
+| Windows | `%LOCALAPPDATA%\dev.nimbus.desktop\logs\` |
+| macOS | `~/Library/Logs/dev.nimbus.desktop/` |
+| Linux | `~/.local/share/dev.nimbus.desktop/logs/` |
+
 Log lines are newline-delimited JSON (Pino format). To read them in a readable form:
 
 ```bash

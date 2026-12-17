@@ -1,5 +1,8 @@
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+/// The Quick Query window's title.
+pub const TITLE: &str = "Nimbus — Quick Query";
+
 pub fn spawn_or_focus(app: &AppHandle) -> tauri::Result<()> {
     if let Some(existing) = app.get_webview_window("quick-query") {
         let _ = existing.show();
@@ -11,6 +14,9 @@ pub fn spawn_or_focus(app: &AppHandle) -> tauri::Result<()> {
         "quick-query",
         WebviewUrl::App("index.html#/quick".into()),
     )
+    // Without a title the window is "Tauri App" to Alt+Tab and screen readers (2026-12-12
+    // Windows smoke pass); the HITL popup names itself the same way.
+    .title(TITLE)
     .inner_size(560.0, 220.0)
     .decorations(false)
     .transparent(true)
@@ -33,4 +39,12 @@ pub fn spawn_or_focus(app: &AppHandle) -> tauri::Result<()> {
         }
     });
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_window_names_itself_not_tauri_app() {
+        assert_eq!(super::TITLE, "Nimbus — Quick Query");
+    }
 }

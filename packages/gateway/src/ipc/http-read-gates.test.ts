@@ -21,7 +21,7 @@ import { readHttpServerCode } from "../../test/helpers/http-server-sources.ts";
 import type { AgentHttpInvoker } from "../agent-runs/agent-http-invoke.ts";
 import { AgentRunController } from "../agent-runs/agent-run-store.ts";
 import { BriefRunController } from "../briefs/brief-run-store.ts";
-import type { ApiScope } from "../clips/api-scopes.ts";
+import { API_SCOPES, type ApiScope } from "../clips/api-scopes.ts";
 import { applyWritablePragmas } from "../db/writable-pragmas.ts";
 import { materializeMigratedDb } from "../index/migrated-db-template.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
@@ -62,7 +62,7 @@ function seededVault(): NimbusVault {
     JSON.stringify({
       full: {
         token: FULL_TOKEN,
-        scopes: ["clip", "briefs", "agents", "resolve", "fetch", "egress", "data", "prereview"],
+        scopes: [...API_SCOPES],
       },
       narrow: { token: NARROW_TOKEN, scopes: ["fetch"] },
     }),

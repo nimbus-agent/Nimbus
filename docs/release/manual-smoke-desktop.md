@@ -65,7 +65,7 @@ A development build (`cd packages/ui && bunx tauri build`, or `bunx tauri dev`) 
 ### 1.4 Quick Query (global hotkey)
 
 - [ ] `Ctrl+Shift+N` (Windows/Linux) or `Cmd+Shift+N` (macOS) opens the popup.
-- [ ] Popup is frameless, ≈ 560×220, floats above other windows.
+- [ ] Popup is frameless, ≈ 560×220, floats above other windows; its taskbar/Alt+Tab title is "Nimbus — Quick Query" (it was "Tauri App" until the 2026-12-12 fixes).
 - [ ] Input auto-focused on open.
 - [ ] Typing a prompt + Enter streams tokens into the response area.
 - [ ] Model label appears bottom-right after stream completes.
@@ -99,6 +99,7 @@ CI runs the same flow on a disposable runner (`scripts/desktop/windows-upgrade-s
 - [ ] **`install.ps1` to desktop.** The same with an `install.ps1` install (no MSI): its four files are deleted from `bin\` (and `bin\` too if that left it empty), and the rest as above.
 - [ ] **A newer headless install is refused.** With a headless install newer than the desktop installer, run the installer interactively: it shows "A newer Nimbus (x) is installed. This installer is y; install Nimbus x or newer instead." and stops. Run it with `/S`: it exits non-zero (3) with no window. Either way nothing is removed (Tauri's WebView2 check has already run and `%LOCALAPPDATA%\Programs\Nimbus` may have been created; `%TEMP%\nimbus-desktop-install.log` records the refusal as `plan: Refuse:<x>`).
 - [ ] **The headless installers refuse to go over the desktop app.** With the desktop app installed, the MSI and `install.ps1` both refuse with "The Nimbus desktop app is installed and already includes the nimbus CLI. ..." and change nothing.
+- [ ] **The installer stops the gateway cleanly.** With the gateway running, run the desktop installer (with `/S` too): `%TEMP%\nimbus-desktop-install.log` shows `nimbus.exe stop (pid N) exited 0` and no `force-stopping nimbus-gateway`. (Until the 2026-12-12 fixes `nimbus stop` failed there with `ENOTCONN: socket is not connected, open` and the gateway was force-killed after 20 s.)
 - [ ] **Reinstall and uninstall.** Run the same desktop installer again: the user PATH still holds exactly one `%LOCALAPPDATA%\Programs\Nimbus` entry. Uninstall from Add/Remove Programs: the app and the gateway are stopped, that PATH entry is gone, and `%LOCALAPPDATA%\Nimbus` and `%APPDATA%\Nimbus` are untouched.
 
 ### 1.5d Linux: installing over a headless package (Phase 9 slice 3c)
@@ -142,13 +143,13 @@ CI runs the same flow on disposable runners (`scripts/desktop/macos-upgrade-smok
 The app restarts a gateway that stops on its own after 1 s, then 5 s; the third stop without 60 s of running in between leaves it stopped (`supervisor.rs`). CI kills the gateway once on macOS (`macos-upgrade-smoke.sh` step 3); these rows check the rest. Kill the gateway hard with Windows `taskkill /F /IM nimbus-gateway.exe`, or macOS/Linux `pkill -KILL -x nimbus-gateway`.
 
 - [ ] **One crash.** With the app running its gateway, kill the gateway: the banner shows "Starting Nimbus…" and the tray status line "Gateway starting…"; within about 10 s a new `nimbus-gateway` runs, the banner clears and the status line is "Gateway running (v…)" again. `nimbus status` in a terminal reaches it and your data is all there.
-- [ ] **Three crashes.** Let the gateway run for more than 60 s first (or click **Start Gateway**), so a kill from the row above no longer counts. Then kill it three times, each within 60 s of the restart before it: the banner shows "Nimbus could not start its gateway.", the log path and "The gateway stopped repeatedly.", with **Start Gateway**; the tray status line reads "Gateway stopped — open Nimbus for details" and the icon is red; nothing starts on its own. While it is stopped the Dashboard keeps its last values with the stale chip, and the Data panel's buttons are disabled (§3.7). **Start Gateway** starts it again.
+- [ ] **Three crashes.** Let the gateway run for more than 60 s first (or click **Start Gateway**), so a kill from the row above no longer counts. Then kill it three times, each within 60 s of the restart before it: the banner shows "Nimbus could not start its gateway.", the log path and "The gateway stopped repeatedly.", with **Start Gateway**; the tray status line reads "Gateway stopped — open Nimbus for details" and the icon is red; nothing starts on its own. While it is stopped the Dashboard keeps its last values with the stale chip, and the Data panel's buttons are disabled (§3.7). **Start Gateway** starts it again. The app's own log (`Nimbus.log` in the app's log folder; on Windows `%LOCALAPPDATA%\dev.nimbus.desktop\logs`) has a warning for each crash (`gateway failure N of 3 (it exited unexpectedly); restarting`) and an error for the third (`giving up until Start Gateway`).
 - [ ] **The count resets after 60 s.** **Start Gateway** resets the count by itself, so check this without it: kill the gateway twice within 60 s, let it run for more than 60 s, then kill it a third time: it restarts instead of stopping.
 - [ ] **The app crashes, not the gateway.** Kill the app hard (Windows `taskkill /F /IM nimbus-desktop.exe`; macOS/Linux `pkill -KILL -x nimbus-desktop`): the gateway keeps running (only a normal exit runs the bounded `nimbus stop`). Open the app again: it uses that gateway, and no second `nimbus-gateway` starts.
 
 ### 1.6 IPC method allowlist
 
-- [ ] DevTools console: `window.__nimbus.call("admin.reset")` (or any unlisted method) → `MethodNotAllowedError`; no Rust panic.
+- [ ] DevTools console: `window.__TAURI_INTERNALS__.invoke("rpc_call", { method: "admin.reset", params: {} })` (or any unlisted method) → rejected with `ERR_METHOD_NOT_ALLOWED`; no Rust panic. (The renderer has no `window.__nimbus`; the 2026-12-12 Windows pass found the old line unrunnable.)
 
 ### 1.7 macOS window chrome
 
@@ -174,14 +175,16 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Force a connector to `degraded` (revoke a credential) → tray icon turns amber within 30 s.
 - [ ] Force a connector to `unauthenticated` → tray icon turns red.
-- [ ] Tray menu shows a "Connectors ▸" submenu populated from `set_connectors_menu`.
+- [ ] The page header's pill names the same reason: `N connectors need attention` (red) or `N connectors degraded` (amber), never "unavailable".
+- [ ] Hover the tray icon: the tooltip names the reason (`Nimbus — N connectors need attention`, `… degraded`, `… approvals pending`, or plain `Nimbus`). With connectors already red, stop the gateway (§1.5g three crashes): the tooltip reads `Nimbus — gateway stopped`.
+- [ ] Tray menu shows a "Connectors ▸" submenu populated from `set_connectors_menu`: only the connectors you set up (no `not_configured` ones, and a disabled one only while it needs attention, so the menu's red entries match the tooltip's count), those needing attention first, at most 15, then **All connectors…**, which opens Settings → Connectors. (The 2026-12-12 Windows pass found all ~120 known connectors listed.)
 - [ ] Clicking a connector in the submenu opens Dashboard and flashes the matching tile for 1.5 s.
 
 ### 2.3 HITL popup
 
-- [ ] `nimbus ask "create a file called test.md"` (or any consent-gated action) → popup opens within 1 s.
+- [ ] A consent-gated action whose approval reaches the app → popup opens within 1 s. Record the trigger used. `nimbus ask "create a file called test.md"` raises none (`ask` has no file tool: the 2026-12-12 Windows pass), and a CLI command that is gated answers its own prompt in the terminal. To check the popup's page alone, quit the app and start it with `NIMBUS_BENCH=1` and `--bench-hitl-popup`: the shell opens the popup over one synthetic request that never reaches the gateway.
 - [ ] Popup window is frameless, 480×360, always-on-top, **not** in the taskbar.
-- [ ] Popup shows prompt + structured preview + Approve / Reject — its page, never a blank window. Until Phase 9 slice 5c-2 the window, opened at `index.html#/hitl-popup`, matched no route; the fix is unit-tested only, so this row is its first check in a real app.
+- [ ] Popup shows prompt + structured preview + Approve / Reject — its page alone, never a blank window and never the whole app. Until Phase 9 slice 5c-2 the window, opened at `index.html#/hitl-popup`, matched no route; until the 2026-12-12 fixes the first connect routed it (and Quick Query) to the dashboard, sidebar and all.
 - [ ] Approve → Gateway proceeds; audit row appears in Dashboard feed within 10 s; popup closes.
 - [ ] Trigger two consent requests rapidly → popup shows "+1 more pending"; after the first approve, the second becomes head.
 - [ ] Reject → action aborts; audit row shows `rejected`.
@@ -194,12 +197,12 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 3.1 Profiles panel
 
-- [ ] Lists all profiles; active profile is highlighted.
+- [ ] Lists all profiles, the **default** (`nimbus.toml`) first; active profile is highlighted. From a named profile, **Switch** on the default row goes back to it (no Delete there).
 - [ ] Create a new profile → appears in list immediately.
-- [ ] Switch to new profile → UI reflects the switch; sidebar shows new active profile.
+- [ ] Switch to new profile → UI reflects the switch; the page header's profile pill names the new active profile.
 - [ ] **The switch is applied by the app (Phase 9 slice 5b).** With the app running its own gateway and no approval pending, switching shows "Restarting the gateway with profile …", the gateway stops and starts again (tray and Settings → Gateway show it), and the notice changes to say the profile is in use. Every open window (main, Quick Query) gets the notice once; none reloads.
 - [ ] **Never over a pending approval.** Leave an approval open (for example `nimbus extension install <dir>` without answering), then switch: the notice says the gateway restarts once the pending approvals are answered, and nothing restarts. Answer the approval: the restart follows.
-- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) shows the same notices in the app.
+- [ ] **Not a gateway the app does not run.** With a gateway started by the CLI (`nimbus start`), switching from the app restarts nothing and the notice gives the manual restart (`nimbus stop && nimbus start`). A switch made from the CLI (`nimbus profile switch <name>`) tells the running gateway, so the app shows the same notices and restarts its own gateway; the CLI says it told the gateway.
 - [ ] Typed-name confirmation required before deleting.
 - [ ] Delete profile → removed from list; active profile unchanged if different.
 
@@ -207,7 +210,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Shows current status (enabled / disabled).
 - [ ] Toggle off → status reflects change; no further data is sent.
-- [ ] Toggle back on → counter cards and payload sample appear.
+- [ ] Toggle back on → counter cards and payload sample appear; the cards show whole milliseconds (one decimal under 10 ms), the payload sample the exact values.
 - [ ] Expanding the payload sample shows redacted-safe keys only.
 
 ### 3.3 Connectors panel
@@ -221,7 +224,7 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 ### 3.4 Model panel
 
-- [ ] Shows router decisions for each task type.
+- [ ] Shows router decisions for each task type. With Ollama stopped, a task whose route is Ollama shows it struck through with "Not reachable; using <the route that answers>" (the 2026-12-12 Windows pass read `ollama/… prefer-local` for every task while Gemini answered).
 - [ ] Per-task default picker updates the router decision.
 - [ ] Installed models list renders with correct provider badges.
 - [ ] Pull dialog opens; provider radio is filtered by `llm.getStatus`.
@@ -232,8 +235,8 @@ The app restarts a gateway that stops on its own after 1 s, then 5 s; the third 
 
 - [ ] Loads summary (counts by outcome and by service).
 - [ ] **Verify chain** runs and reports success on an unmodified audit log.
-- [ ] **Export CSV** opens a save dialog; resulting file has the 6-column header.
-- [ ] **Export JSON** produces valid JSON with `rowHash` and `prevHash` fields.
+- [ ] **Export CSV** opens a save dialog; resulting file has the 7-column header `id,timestamp,service,actor,action,outcome,rowHash`.
+- [ ] **Export JSON** produces valid JSON: each row has `id`, `tsIso`, `service`, `actor`, `action`, `outcome` and `rowHash` (no `prevHash`; **Verify** checks the chain).
 
 ### 3.5b Installing from the release (Phase 9 slice 4b-1)
 
@@ -298,6 +301,7 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 - [ ] Passphrase gate: short / weak passwords keep **Next** disabled; "reasonably-strong-example-phrase!" enables it.
 - [ ] Mismatched confirm keeps **Next** disabled.
 - [ ] Save dialog defaults to `nimbus-backup-YYYY-MM-DD.tar.gz`.
+- [ ] **Save** in that dialog starts the export ("Creating backup…"), and the file appears where you chose. (On 12.7.3 and earlier, Save did nothing: the capability lacked `fs:allow-exists`.)
 - [ ] Choosing an existing file shows the overwrite sub-step; **Cancel** returns to destination; **Overwrite** proceeds; export progress bar animates.
 - [ ] On first export: seed step shows mnemonic + warning; **Done** is gated on the checkbox.
 - [ ] **Copy** copies the seed to clipboard; a 30 s countdown appears; seed is cleared from clipboard after 30 s.
@@ -323,12 +327,15 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 ### 3.9 Data panel — Delete service data
 
 - [ ] **Delete service…** opens the DeleteServiceDialog.
-- [ ] Service dropdown lists all configured connectors.
+- [ ] Service dropdown lists only the connectors set up (not the ~120 known ones; fixed 2026-12-12).
 - [ ] Selecting a service fetches preflight counts (items, embeddings, vault keys).
 - [ ] Typed service-name confirmation gates **Delete** (case-sensitive).
 - [ ] Wrong name keeps **Delete** disabled.
-- [ ] **Delete** sends `data.delete` with `dryRun: false`.
+- [ ] **Delete** sends `data.delete` with `dryRun: false`, which raises a `data.delete` approval popup.
+- [ ] Take longer than 30 s to approve: the dialog keeps waiting, and after **Approve** shows the success step (until the 2026-12-12 fixes it said `ERR_TIMEOUT` at 30 s while the delete still ran).
+- [ ] For `blame` or `filesystem` the preview also says "Deletes N blame lines (rebuilt on the next sync)", and the success step "Deleted 0 items and N blame lines from blame" (the count was missing until after 12.7.3).
 - [ ] Success step shows the deleted item count and **Close**.
+- [ ] For `blame` (or `filesystem`), `nimbus data delete --service blame --dry-run` prints `Blame lines to delete: N`, and after the delete `SELECT COUNT(*) FROM git_blame_line` is 0 until the next sync.
 - [ ] After closing, the preflight data on the Export card refreshes.
 
 ### 3.10 Concurrency guard
@@ -342,7 +349,7 @@ Needs N and N+1 as in §3.6a, with the app updated to N+1 and its gateway made t
 ## 4. CLI and bench (Phase 9 slices 5c-1, 5c-2)
 
 - [ ] `nimbus desktop` in a new terminal opens the installed app; run again while it is open, it brings the running one forward (no second instance). With no app installed (for example a headless-only machine), it exits 1 with `No Nimbus desktop app is installed. Download it from https://github.com/nimbus-agent/Nimbus/releases (the nimbus-desktop-* assets).` and installs nothing. Through the AppImage's `~/.local/bin/nimbus` wrapper (§1.5f) it opens that AppImage.
-- [ ] On one machine per OS, with no Nimbus app running (**Quit Nimbus** first), set `NIMBUS_BENCH_DESKTOP_APP` to the installed app's executable (Windows `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe`, macOS `/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop`, Linux `/usr/bin/nimbus-desktop`) and run `nimbus bench --surface S3 --runs 1` and `nimbus bench --surface S5 --runs 1`: each reports five samples (no `skipped`; without `--runs 1` the default five runs give 25). Record the numbers inline; they gate nothing (both surfaces are `trend`).
+- [ ] On one machine per OS, with no Nimbus app running (**Quit Nimbus** first), set `NIMBUS_BENCH_DESKTOP_APP` to the installed app's executable (Windows `%LOCALAPPDATA%\Programs\Nimbus\nimbus-desktop.exe`, macOS `/Applications/Nimbus.app/Contents/MacOS/nimbus-desktop`, Linux `/usr/bin/nimbus-desktop`) and, from the root of a Nimbus source checkout (`bun install` done), run `bun packages/cli/src/index.ts bench --surface S3 --runs 1` and `bun packages/cli/src/index.ts bench --surface S5 --runs 1`: each reports five samples (no `skipped`; without `--runs 1` the default five runs give 25). Record the numbers inline; they gate nothing (both surfaces are `trend`). The released `nimbus bench` carries no bench runner and says so (exit 1). When no gateway ran before the bench, the bench stops the one the app started ("Stopping the gateway the desktop app started during the bench."); a gateway already running is left alone. Check with `nimbus status` (the 2026-12-12 Windows pass found one left running).
 
 ---
 
@@ -357,6 +364,8 @@ Fill this in as each platform completes. Legend: ✅ passed · 🚧 blocked (lin
 | macOS Intel | | 1.5e: | | | | | |
 | Ubuntu 24.04 | | 1.5d deb: · 1.5f: | | | | | |
 | Fedora | N/A | 1.5d rpm: | N/A | N/A | rpm rows: | N/A | N/A |
+
+*Phase 9 close (2026-12-13):* Windows 11 was run by hand on v12.6.0, v12.7.2 and v12.7.4 (results in [`docs/roadmap.md` § Phase 9](../roadmap.md#phase-9--desktop-distribution), the smoke-pass row); not run there: §1.1 on a clean user, §3.8, the §1.5b sign-out, and §3.6b's confirm on the release carrying the 2026-12-13 rollback fix. macOS and Ubuntu count as covered by the CI smokes (owner ruling 2026-12-11). The matrix stays for the next pass.
 
 §1.7 is macOS only. A platform is **done** when every cell in its row is ✅, ⚠ (with the caveat documented) or N/A. A 🚧 is a desktop defect: link the issue, do not flip it.
 

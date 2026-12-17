@@ -62,6 +62,17 @@ function readPullRequestNumber(env: Record<string, string | undefined>): number 
  */
 const BASELINE_RUN_COUNT = 5;
 
+/**
+ * Which `main` runs can hold a baseline for this runner. A push to `main` benches on Ubuntu only
+ * (`_perf.yml`: the macOS and Windows benches held the macOS runners PR legs queue for), so for
+ * macOS and Windows only the nightly `schedule` runs carry a `perf-<runner>-<sha>` artifact.
+ * Listing every event there would fill the five slots with Ubuntu-only push runs and leave the
+ * PR with no baseline at all.
+ */
+export function baselineEventFor(runner: RunnerKind): "schedule" | undefined {
+  return runner === "gha-macos" || runner === "gha-windows" ? "schedule" : undefined;
+}
+
 function errMsg(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -73,11 +84,13 @@ async function resolveBaseline(
   stderr: (s: string) => void,
 ): Promise<HistoryLine | null> {
   let runs: { databaseId: number; headSha: string }[];
+  const event = baselineEventFor(runner);
   try {
     runs = await gh.runListRecentSuccesses({
       workflow: "_perf.yml",
       branch: "main",
       limit: BASELINE_RUN_COUNT,
+      ...(event !== undefined && { event }),
     });
   } catch (err) {
     stderr(`bench-ci: gh run list failed: ${errMsg(err)}; treating as first-run`);

@@ -41,9 +41,17 @@ readonly TRANSIENT='429,500..=504'
 # immediately.
 readonly EXIT_LINK_FAILURES=2
 
+# How old a cached SUCCESS may be and still skip the request. 1h by default, so a local run
+# re-checks everything it did not check moments ago. CI's pull-request runs raise it to a day and
+# start from the cache the last `main` run saved (docs-quality.yml): a pull request then fetches
+# only links `main` has not confirmed in the last day, where it used to fetch every link in every
+# Markdown file (~6.5 min). Failures are never cached (see above), so a broken link is always
+# re-fetched, and `main`'s own run starts with no cache, so every link is still checked there.
+readonly MAX_CACHE_AGE="${LYCHEE_MAX_CACHE_AGE:-1h}"
+
 run_lychee() {
   lychee --no-progress --config lychee.toml \
-    --cache --max-cache-age 1h --cache-exclude-status "${TRANSIENT}" \
+    --cache --max-cache-age "${MAX_CACHE_AGE}" --cache-exclude-status "${TRANSIENT}" \
     "docs/**/*.md" "*.md"
 }
 

@@ -15,6 +15,7 @@ export type Provider =
   | "pagerduty"
   | "filesystem"
   | "blame"
+  | "trivy"
   | "kubernetes"
   | "aws"
   | "azure"
@@ -32,6 +33,7 @@ export type Provider =
   | "sonarqube"
   | "semgrep"
   | "wiz"
+  | "gitguardian"
   | "launchdarkly"
   | "flagsmith"
   | "unleash"
@@ -124,6 +126,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   pagerduty: { requestsPerMinute: 60, burstSize: 10 },
   filesystem: { requestsPerMinute: 120, burstSize: 20 },
   blame: { requestsPerMinute: 120, burstSize: 20 },
+  trivy: { requestsPerMinute: 120, burstSize: 20 },
   kubernetes: { requestsPerMinute: 60, burstSize: 10 },
   aws: { requestsPerMinute: 40, burstSize: 8 },
   azure: { requestsPerMinute: 40, burstSize: 8 },
@@ -141,6 +144,7 @@ export const DEFAULT_QUOTAS: Record<Provider, ProviderQuota> = {
   sonarqube: { requestsPerMinute: 60, burstSize: 10 },
   semgrep: { requestsPerMinute: 60, burstSize: 10 },
   wiz: { requestsPerMinute: 60, burstSize: 10 },
+  gitguardian: { requestsPerMinute: 60, burstSize: 10 },
   launchdarkly: { requestsPerMinute: 60, burstSize: 10 },
   flagsmith: { requestsPerMinute: 60, burstSize: 10 },
   unleash: { requestsPerMinute: 60, burstSize: 10 },

@@ -217,7 +217,7 @@ pub fn fallback_outcome(location: Option<Location>) -> FirstLaunch {
     }
 }
 
-/// Records `line` in `cli-link.log` (a release build has no other log) and falls back.
+/// Records `line` in the app log and in `cli-link.log`, and falls back.
 fn fallback(log_file: Option<&Path>, location: Option<Location>, line: &str) -> FirstLaunch {
     log::warn!("{line}");
     if let Some(file) = log_file {

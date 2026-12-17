@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { useRolePacks } from "../../hooks/useRolePacks";
 import { createIpcClient } from "../../ipc/client";
+import { diagItemCount, getMeta } from "../../ipc/gateway-replies";
 import type { DiagSnapshot } from "../../ipc/types";
 import { endsOnDecisions, packRows } from "../../onboarding/role-choices";
 import { useNimbusStore } from "../../store";
@@ -23,13 +24,13 @@ export function TryRolePackCard(): ReactNode {
     let live = true;
     const client = createIpcClient();
     void Promise.all([
-      client.call<string | null>("db.getMeta", { key: DISMISSED_KEY }),
-      client.call<string | null>("db.getMeta", { key: "onboarding_completed" }),
+      getMeta(client, DISMISSED_KEY),
+      getMeta(client, "onboarding_completed"),
       client.call<DiagSnapshot>("diag.snapshot"),
     ])
       .then(([dismissed, completed, snap]) => {
         if (!live) return;
-        const established = completed !== null || (snap?.indexTotalItems ?? 0) > 0;
+        const established = completed !== null || diagItemCount(snap) > 0;
         setEligible(dismissed === null && established);
       })
       .catch(() => undefined);

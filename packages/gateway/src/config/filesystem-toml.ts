@@ -135,21 +135,34 @@ export function parseNimbusTomlFilesystemRoots(source: string): NimbusFilesystem
 export function loadNimbusFilesystemRootsFromConfigDir(
   configDir: string,
 ): NimbusFilesystemRootToml[] {
+  return loadNimbusFilesystemRootsChecked(configDir).roots;
+}
+
+/**
+ * {@link loadNimbusFilesystemRootsFromConfigDir} with the reason it fell back to no roots, so a caller
+ * that deletes on absence (the Trivy pass) can tell "no roots configured" from "the config could
+ * not be read". The fallback is still reported to the section sink.
+ */
+export function loadNimbusFilesystemRootsChecked(configDir: string): {
+  readonly roots: NimbusFilesystemRootToml[];
+  readonly error?: string;
+} {
   // Roots replace whole per layer, so an unreadable profile file would otherwise index the BASE
   // file's roots in its place. Index nothing until every layer is readable.
   const readError = layerReadError(configDir);
   if (readError !== undefined) {
     sectionFallbackSink(configDir, "filesystem.roots")(readError);
-    return [];
+    return { roots: [], error: readError };
   }
   const raw = layeredConfigText(configDir);
   if (raw === null) {
-    return [];
+    return { roots: [] };
   }
   try {
-    return parseNimbusTomlFilesystemRoots(raw);
+    return { roots: parseNimbusTomlFilesystemRoots(raw) };
   } catch (err) {
-    sectionFallbackSink(configDir, "filesystem.roots")(fallbackMessage(err));
-    return [];
+    const message = fallbackMessage(err);
+    sectionFallbackSink(configDir, "filesystem.roots")(message);
+    return { roots: [], error: message };
   }
 }

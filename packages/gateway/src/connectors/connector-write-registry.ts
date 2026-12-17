@@ -83,6 +83,21 @@ export function connectorWriteByActionType(actionType: string): ConnectorWrite |
   return WRITE_BY_ACTION_TYPE.get(actionType);
 }
 
+/**
+ * The ONE row an action type names, whatever its transport (a `mesh` row included). Throws when the
+ * type names no row, or several (`slack.message.post` names the channel post and the DM): a caller
+ * that builds a write from a type must never pick one of several rows by accident.
+ */
+export function connectorWriteRowByActionType(actionType: string): ConnectorWriteRow {
+  const rows = CONNECTOR_WRITE_ROWS.filter((r) => r.actionType === actionType);
+  const only = rows[0];
+  if (rows.length !== 1 || only === undefined) {
+    const countLabel = rows.length === 0 ? "no row" : `${String(rows.length)} rows`;
+    throw new Error(`connector write: action type ${actionType} names ${countLabel}`);
+  }
+  return only;
+}
+
 /** The row for a BARE tool id, whatever its transport. */
 export function connectorWriteRowByToolId(toolId: string): ConnectorWriteRow | undefined {
   return ROW_BY_TOOL_ID.get(toolId);

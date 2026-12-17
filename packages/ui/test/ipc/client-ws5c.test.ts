@@ -119,7 +119,7 @@ describe("NimbusIpcClient — Connector setConfig wrapper", () => {
     });
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "connector.setConfig",
-      params: { service: "github", intervalMs: 120000, depth: "summary", enabled: true },
+      params: { serviceId: "github", intervalMs: 120000, depth: "summary", enabled: true },
     });
     expect(res).toEqual({
       service: "github",
@@ -139,7 +139,7 @@ describe("NimbusIpcClient — Connector setConfig wrapper", () => {
     await createIpcClient().connectorSetConfig("slack", { enabled: false });
     expect(invokeMock).toHaveBeenCalledWith("rpc_call", {
       method: "connector.setConfig",
-      params: { service: "slack", enabled: false },
+      params: { serviceId: "slack", enabled: false },
     });
   });
 });

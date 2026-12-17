@@ -7,15 +7,17 @@ use tauri::tray::{TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Listener, Manager};
 
 use crate::supervisor::{Phase, StateSnapshot};
-use crate::window_life::{icon_choice, status_line, tray_refresh, IconKind, TrayIconState};
+use crate::window_life::{
+    icon_choice, status_line, tooltip, tray_refresh, IconKind, TrayCounts, TrayIconState,
+};
 
 const TRAY_ID: &str = "nimbus-tray";
 
 #[derive(Deserialize)]
 struct TrayStateChange {
     icon: TrayIconState,
-    #[serde(default)]
-    badge: u32,
+    #[serde(flatten)]
+    counts: TrayCounts,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -24,11 +26,12 @@ pub struct ConnectorMenuEntry {
     pub health: String,
 }
 
-/// The two inputs of `icon_choice`, under one lock so the icon is never chosen from a phase
-/// and a renderer state read at different times.
+/// The inputs of `icon_choice` and `tooltip`, under one lock so the icon and its tooltip are
+/// never chosen from a phase and a renderer state read at different times.
 struct IconInputs {
     status: Option<StateSnapshot>,
     renderer: TrayIconState,
+    counts: TrayCounts,
 }
 
 /// Everything the tray is rebuilt from. The connectors (from the renderer), the supervisor's
@@ -47,6 +50,7 @@ impl TrayMenuState {
             inputs: Mutex::new(IconInputs {
                 status: None,
                 renderer: TrayIconState::Normal,
+                counts: TrayCounts::default(),
             }),
             available_update: Mutex::new(None),
         }
@@ -71,6 +75,10 @@ fn health_glyph(h: &str) -> &'static str {
     }
 }
 
+/// The Connectors submenu's last item: Settings → Connectors, which lists every connector.
+const ALL_CONNECTORS_ID: &str = "all-connectors";
+const ALL_CONNECTORS_ROUTE: &str = "/settings/connectors";
+
 fn handle_menu_event(app_handle: &AppHandle, id: &str) {
     match id {
         "open-dashboard" => focus_main(app_handle),
@@ -80,6 +88,10 @@ fn handle_menu_event(app_handle: &AppHandle, id: &str) {
         "settings" => {
             focus_main(app_handle);
             let _ = app_handle.emit("tray://navigate", "/settings");
+        }
+        ALL_CONNECTORS_ID => {
+            focus_main(app_handle);
+            let _ = app_handle.emit("tray://navigate", ALL_CONNECTORS_ROUTE);
         }
         "update" => {
             focus_main(app_handle);
@@ -119,6 +131,13 @@ fn build_menu(
         let item = MenuItemBuilder::with_id(id, label).build(app)?;
         connectors_sub = connectors_sub.item(&item);
     }
+    // The renderer sends only the connectors the owner set up, at most 15 (2026-12-12 Windows
+    // smoke pass: the submenu listed all ~120 known ones); the rest are a click away.
+    if !items.is_empty() {
+        connectors_sub = connectors_sub.separator();
+    }
+    let all = MenuItemBuilder::with_id(ALL_CONNECTORS_ID, "All connectors…").build(app)?;
+    connectors_sub = connectors_sub.item(&all);
     let connectors_submenu = connectors_sub.build()?;
 
     let mut menu = MenuBuilder::new(app).item(&status_item);
@@ -172,7 +191,7 @@ fn rebuild_menu_now(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Shows the icon `icon_choice` picks for the stored phase and renderer state. It runs on the
+/// Shows the icon `icon_choice` picks and the `tooltip` for the stored phase and renderer state. It runs on the
 /// main thread, where the tray calls run inline, so the lock is held from the read through
 /// `set_icon` without waiting on another thread, and applies run one at a time: the last one
 /// applied always reads the latest pair.
@@ -195,6 +214,7 @@ fn apply_icon(app: &AppHandle) {
             let _ = tray.set_icon(Some(image));
             let _ = tray.set_icon_as_template(as_template);
         }
+        let _ = tray.set_tooltip(Some(tooltip(phase, inputs.counts)));
     });
 }
 
@@ -272,7 +292,7 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
     // Windows: a left click opens the dashboard; the menu stays on the right click.
     #[cfg(windows)]
     let builder = builder.show_menu_on_left_click(false);
-    let tray = builder
+    builder
         .on_menu_event(|app_handle, event| handle_menu_event(app_handle, event.id().as_ref()))
         .on_tray_icon_event(|icon, event| {
             if opens_dashboard(&event) {
@@ -289,15 +309,10 @@ pub fn init_tray(app: &AppHandle) -> tauri::Result<()> {
         if let Some(state) = app_for_listener.try_state::<TrayMenuState>() {
             if let Ok(mut inputs) = state.inputs.lock() {
                 inputs.renderer = change.icon;
+                inputs.counts = change.counts;
             }
         }
         apply_icon(&app_for_listener);
-        let tooltip = if change.badge > 0 {
-            format!("Nimbus ({} pending)", change.badge)
-        } else {
-            "Nimbus".to_string()
-        };
-        let _ = tray.set_tooltip(Some(tooltip));
     });
 
     Ok(())

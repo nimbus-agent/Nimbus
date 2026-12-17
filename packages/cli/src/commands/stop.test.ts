@@ -55,18 +55,28 @@ describe("runStop dispatcher", () => {
 describe("runStop checks which process the recorded pid is before signalling", () => {
   type Kill = { pid: number; signal: string };
 
-  function harness(lookup: ProcessImageLookup | (() => Promise<ProcessImageLookup>)) {
+  /**
+   * `afterKill` is what the pid looks like once signalled: dead by default (the gateway exits),
+   * or a lookup that keeps answering for a gateway that does not exit.
+   */
+  function harness(
+    lookup: ProcessImageLookup | (() => Promise<ProcessImageLookup>),
+    afterKill: ProcessImageLookup = { status: "dead" },
+  ) {
     const kills: Kill[] = [];
     let removed = 0;
     const lookedUp: number[] = [];
     const deps: Partial<StopDeps> = {
       lookupProcessImage: async (pid) => {
         lookedUp.push(pid);
+        if (kills.length > 0) return afterKill;
         return typeof lookup === "function" ? lookup() : lookup;
       },
       kill: (pid, signal) => {
         kills.push({ pid, signal });
       },
+      sleep: async () => undefined,
+      exitWaitMs: 300,
       removeStateFile: async () => {
         removed += 1;
       },
@@ -88,11 +98,54 @@ describe("runStop checks which process the recorded pid is before signalling", (
     clearFixture();
   });
 
-  it("signals a live Nimbus gateway and removes the state file", async () => {
+  it("signals a live Nimbus gateway, waits for it to exit, then removes the state file", async () => {
     const h = harness({ status: "alive", image: "nimbus-gateway.exe" });
     await runStop([], h.deps);
-    expect(h.lookedUp).toEqual([2_147_483_640]);
+    expect(h.lookedUp).toEqual([2_147_483_640, 2_147_483_640]);
     expect(h.kills).toEqual([{ pid: 2_147_483_640, signal: "SIGTERM" }]);
+    expect(h.removed()).toBe(1);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it("keeps the state file and exits 1 when the gateway is still running after the wait", async () => {
+    const h = harness(
+      { status: "alive", image: "nimbus-gateway.exe" },
+      { status: "alive", image: "nimbus-gateway.exe" },
+    );
+    try {
+      await runStop([], h.deps);
+      expect(h.kills).toHaveLength(1);
+      expect(h.removed()).toBe(0);
+      expect(process.exitCode).toBe(1);
+      // 300 ms at 100 ms a round: three polls, then the final look.
+      expect(h.lookedUp).toHaveLength(1 + 3 + 1);
+    } finally {
+      process.exitCode = 0;
+    }
+  });
+
+  it("counts a pid that is now another program's as exited", async () => {
+    const h = harness(
+      { status: "alive", image: "nimbus-gateway.exe" },
+      { status: "alive", image: "chrome.exe" },
+    );
+    await runStop([], h.deps);
+    expect(h.removed()).toBe(1);
+    expect(process.exitCode ?? 0).toBe(0);
+  });
+
+  it("keeps waiting through a failed lookup after the signal", async () => {
+    let n = 0;
+    const h = harness({ status: "alive", image: "nimbus-gateway.exe" });
+    const base = h.deps.lookupProcessImage;
+    h.deps = {
+      ...h.deps,
+      lookupProcessImage: async (pid) => {
+        if (h.kills.length > 0 && n++ === 0) return { status: "unknown", detail: "busy" };
+        return base ? base(pid) : { status: "dead" };
+      },
+    };
+    await runStop([], h.deps);
     expect(h.removed()).toBe(1);
   });
 

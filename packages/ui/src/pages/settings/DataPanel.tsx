@@ -92,8 +92,8 @@ export function DataPanel() {
           {offline && lastExportPreflight ? <StaleChip /> : null}
         </div>
         <p className="text-sm text-[var(--color-text-muted)]">
-          Exports an encrypted <code>.tar.gz</code> containing your index, vault, and settings.
-          Requires a passphrase; also produces a recovery seed.
+          Exports an encrypted <code>.tar.gz</code> containing your index and your Vault's
+          credentials. Requires a passphrase; also produces a recovery seed.
         </p>
         <dl className="text-xs grid grid-cols-2 gap-1 max-w-md">
           <dt className="text-[var(--color-text-muted)]">Last export</dt>
@@ -108,7 +108,7 @@ export function DataPanel() {
           disabled={writeDisabled}
           onClick={() => setOpen("export")}
           title={disabledReason ?? undefined}
-          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Export backup…
         </button>
@@ -129,7 +129,7 @@ export function DataPanel() {
           disabled={writeDisabled}
           onClick={() => setOpen("import")}
           title={disabledReason ?? undefined}
-          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-white disabled:opacity-50"
+          className="px-3 py-1.5 rounded-md bg-[var(--color-accent)] text-[var(--color-accent-fg)] disabled:opacity-50"
         >
           Restore backup…
         </button>

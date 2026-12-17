@@ -4,6 +4,7 @@ import type { AgentHttpInvoker } from "../../agent-runs/agent-http-invoke.ts";
 import type { AgentRunController } from "../../agent-runs/agent-run-store.ts";
 import type { BriefRunController } from "../../briefs/brief-run-store.ts";
 import type { PairingWindowController } from "../../clips/pairing-window.ts";
+import type { ClipPdfService } from "../../clips/pdf/clip-pdf-service.ts";
 import type { StatusReaders } from "../../ipc/admin-status-rpc.ts";
 import { type ReadOnlyHttpServerOptions, startReadOnlyHttpServer } from "../../ipc/http-server.ts";
 import type { TeamsEventsSurface } from "../../ipc/http-write-routes.ts";
@@ -37,6 +38,8 @@ export interface HttpSidecarOpts {
   fetchItem?: (url: string, callerLabel?: string) => Promise<TargetedFetchOutcome>;
   // IMPORTANT 1 fix: threaded into ReadOnlyHttpServerOptions the same way.
   resolveFetchable?: () => Promise<(host: string) => boolean>;
+  // PDF clip by URL (I65): the gateway's ONE service, set by `bootClipPdf`.
+  clipPdf?: ClipPdfService;
 }
 
 /** Parse a sidecar port from a raw env value: a positive finite integer, else undefined. */
@@ -48,13 +51,8 @@ export function parseSidecarPortEnv(raw: string | undefined): number | undefined
   return Number.isFinite(port) && port > 0 ? port : undefined;
 }
 
-/** Assemble the read-only HTTP server options, spreading only the seams the caller wired. */
-function buildReadOnlyHttpServerOpts(
-  configDir: string,
-  httpOpts: HttpSidecarOpts,
-): ReadOnlyHttpServerOptions {
+function buildAuthAndClipHttpOpts(httpOpts: HttpSidecarOpts): Partial<ReadOnlyHttpServerOptions> {
   return {
-    configDir,
     ...(httpOpts.resolveScimToken === undefined
       ? {}
       : { resolveScimToken: httpOpts.resolveScimToken }),
@@ -73,15 +71,33 @@ function buildReadOnlyHttpServerOpts(
     ...(httpOpts.scheduleEmbedding === undefined
       ? {}
       : { scheduleEmbedding: httpOpts.scheduleEmbedding }),
+  };
+}
+
+function buildBriefAndAgentHttpOpts(httpOpts: HttpSidecarOpts): Partial<ReadOnlyHttpServerOptions> {
+  return {
     ...(httpOpts.briefRuns === undefined ? {} : { briefRuns: httpOpts.briefRuns }),
     ...(httpOpts.briefStartRun === undefined ? {} : { briefStartRun: httpOpts.briefStartRun }),
     ...(httpOpts.briefSave === undefined ? {} : { briefSave: httpOpts.briefSave }),
     ...(httpOpts.agentRuns === undefined ? {} : { agentRuns: httpOpts.agentRuns }),
     ...(httpOpts.agentInvoke === undefined ? {} : { agentInvoke: httpOpts.agentInvoke }),
     ...(httpOpts.fetchItem === undefined ? {} : { fetchItem: httpOpts.fetchItem }),
+    ...(httpOpts.clipPdf === undefined ? {} : { clipPdf: httpOpts.clipPdf }),
     ...(httpOpts.resolveFetchable === undefined
       ? {}
       : { resolveFetchable: httpOpts.resolveFetchable }),
+  };
+}
+
+/** Assemble the read-only HTTP server options, spreading only the seams the caller wired. */
+function buildReadOnlyHttpServerOpts(
+  configDir: string,
+  httpOpts: HttpSidecarOpts,
+): ReadOnlyHttpServerOptions {
+  return {
+    configDir,
+    ...buildAuthAndClipHttpOpts(httpOpts),
+    ...buildBriefAndAgentHttpOpts(httpOpts),
   };
 }
 

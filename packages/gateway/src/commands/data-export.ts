@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildManifest } from "../db/backup-manifest.ts";
-import { encryptVaultManifest, type KdfParams } from "../db/data-vault-crypto.ts";
+import { encryptVaultManifestWithKey, type KdfParams } from "../db/data-vault-crypto.ts";
+import { writeEncryptedIndexSnapshot } from "../db/index-snapshot.ts";
 import { ensureRecoverySeed } from "../db/recovery-seed.ts";
 import { packBundle } from "../db/tar-bundle.ts";
 import type { LocalIndex } from "../index/local-index.ts";
@@ -23,6 +24,11 @@ export type RunDataExportInput = {
    * Its `get` answers null; the key is left out and named in `skippedUnreadable`.
    */
   isUnreadable?: (key: string) => boolean;
+  /**
+   * The gateway's data folder: with `includeIndex`, the plaintext snapshot is made in an
+   * owner-only folder here before it is encrypted. Required with `includeIndex`.
+   */
+  dataDir?: string;
 };
 
 export type RunDataExportResult = {
@@ -51,6 +57,11 @@ async function collectVaultManifestPlaintext(
 }
 
 export async function runDataExport(input: RunDataExportInput): Promise<RunDataExportResult> {
+  // Until 2026-12-12 `includeIndex` only set the manifest's `index_included`: no backup held the
+  // index (the v12.7.3 smoke pass found a 12 KB "full" backup). Never claim it without the file.
+  if (input.includeIndex && input.dataDir === undefined) {
+    throw new Error("data export: including the index needs the gateway's data folder");
+  }
   const seed = await ensureRecoverySeed(input.vault);
   const stage = mkdtempSync(join(tmpdir(), "nimbus-export-stage-"));
 
@@ -68,7 +79,7 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
       input.vault,
       input.isUnreadable,
     );
-    const encrypted = encryptVaultManifest({
+    const { blob: encrypted, dek } = encryptVaultManifestWithKey({
       plaintext: vaultPlaintext,
       passphrase: input.passphrase,
       seed: seed.mnemonic,
@@ -97,6 +108,19 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
       "audit-chain.json": auditPath,
     };
 
+    let indexRows = 0;
+    if (input.includeIndex && input.dataDir !== undefined) {
+      const indexPath = join(stage, "index.db.enc");
+      ({ itemCount: indexRows } = await writeEncryptedIndexSnapshot({
+        db: input.index.rawDb,
+        dataDir: input.dataDir,
+        outPath: indexPath,
+        dek,
+        schemaVersion: input.schemaVersion,
+      }));
+      files["index.db.enc"] = indexPath;
+    }
+
     const parsedVault = JSON.parse(vaultPlaintext) as Array<unknown>;
     const manifest = await buildManifest({
       bundleDir: stage,
@@ -104,7 +128,7 @@ export async function runDataExport(input: RunDataExportInput): Promise<RunDataE
       schemaVersion: input.schemaVersion,
       platform: input.platform,
       contents: {
-        index_rows: 0,
+        index_rows: indexRows,
         vault_entries: parsedVault.length,
         watchers: 0,
         workflows: 0,

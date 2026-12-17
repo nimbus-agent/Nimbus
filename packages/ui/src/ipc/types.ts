@@ -1,8 +1,9 @@
 export type ConnectionState = "initializing" | "connecting" | "connected" | "disconnected";
 
+/** The slice of `diag.snapshot` the renderer reads; counts via `diagItemCount` / `diagConnectorCount`. */
 export interface DiagSnapshot {
-  readonly indexTotalItems: number;
-  readonly connectorCount: number;
+  readonly index?: { readonly totalItems?: number };
+  readonly connectorHealth?: ReadonlyArray<unknown>;
 }
 
 export type ConnectorHealth =
@@ -94,7 +95,7 @@ export interface HitlRequest {
 
 export interface ProfileSummary {
   readonly name: string;
-  readonly lastSwitchedAt?: string;
+  readonly active: boolean;
 }
 
 export interface ProfileListResult {
@@ -129,17 +130,7 @@ export interface TelemetryStatusEnabled extends TelemetryPreviewPayload {
 
 export type TelemetryStatus = TelemetryStatusDisabled | TelemetryStatusEnabled;
 
-export interface RouterDecision {
-  readonly providerId: "ollama" | "llamacpp" | "remote";
-  readonly modelName: string;
-  readonly reason: string;
-}
-
-export type LlmTaskType = "classification" | "reasoning" | "summarisation" | "agent_step";
-
-export interface RouterStatusResult {
-  readonly decisions: Readonly<Partial<Record<LlmTaskType, RouterDecision | undefined>>>;
-}
+export type { LlmTaskType, RouterDecision, RouterStatusResult } from "./llm-router-types";
 
 export interface LlmModelInfo {
   readonly provider: "ollama" | "llamacpp" | "remote";
@@ -202,20 +193,14 @@ export interface AuditSummary {
   readonly total: number;
 }
 
-export interface AuditVerifyOk {
-  readonly ok: true;
+/** The gateway's `audit.verify` reply (`db/audit-verify.ts`); `firstBreakAtId`/`reason` only when broken. */
+export interface AuditVerifyResult {
+  readonly ok: boolean;
+  readonly verifiedRows: number;
   readonly lastVerifiedId: number;
-  readonly totalChecked: number;
+  readonly firstBreakAtId?: number;
+  readonly reason?: string;
 }
-
-export interface AuditVerifyBroken {
-  readonly ok: false;
-  readonly brokenAtId: number;
-  readonly expectedHash: string;
-  readonly actualHash: string;
-}
-
-export type AuditVerifyResult = AuditVerifyOk | AuditVerifyBroken;
 
 export interface AuditExportRow {
   readonly id: number;
@@ -231,52 +216,15 @@ export interface DiagVersionResult {
   readonly version: string;
 }
 
-export interface ExportPreflightResult {
-  readonly lastExportAt: number | null;
-  readonly estimatedSizeBytes: number;
-  readonly itemCount: number;
-}
-
-export interface DeletePreflightResult {
-  readonly service: string;
-  readonly itemCount: number;
-  readonly embeddingCount: number;
-  readonly vaultKeyCount: number;
-}
-
-export interface DataExportResult {
-  readonly outputPath: string;
-  readonly recoverySeed: string;
-  readonly recoverySeedGenerated: boolean;
-  readonly itemsExported: number;
-}
-
-/** A backup the owner chose in the shell's native dialog: a token for it, and its file name. */
-export interface ImportPick {
-  readonly token: string;
-  readonly name: string;
-}
-
-export interface DataImportResult {
-  readonly credentialsRestored: number;
-  readonly oauthEntriesFlagged: number;
-}
-
-export interface DataDeletePreflight {
-  readonly service: string;
-  readonly itemsToDelete: number;
-  readonly itemHistoryRowsToDelete?: number;
-  readonly vecRowsToDelete: number;
-  readonly syncTokensToDelete: number;
-  readonly vaultEntriesToDelete: number;
-  readonly vaultKeys: readonly string[];
-  readonly peopleUnlinked: number;
-}
-
-export interface DataDeleteResult {
-  readonly preflight: DataDeletePreflight;
-  readonly deleted: boolean;
-}
+export type {
+  DataDeletePreflight,
+  DataDeleteResult,
+  DataExportResult,
+  DataImportResult,
+  DeletePreflightResult,
+  ExportPreflightResult,
+  ImportPick,
+} from "./data-types";
 
 export interface DataExportProgressPayload {
   readonly stage: string;
@@ -362,8 +310,6 @@ export interface ExtensionSummary {
   readonly id: string;
   readonly version: string;
   readonly enabled: number;
-  readonly installPath: string;
-  readonly manifestHash: string;
   /** Present (true) when the extension is installed only as a dependency that nothing needs now. */
   readonly orphaned?: true;
 }

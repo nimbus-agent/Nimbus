@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import os from "node:os";
 import pino from "pino";
 
@@ -17,7 +17,7 @@ import type { Syncable, SyncContext, SyncResult } from "../sync/types.ts";
 import type { NimbusVault } from "../vault/nimbus-vault.ts";
 import type { ConnectorServiceId } from "./connector-catalog.ts";
 
-export type LocalOnlySyncServiceId = "blame" | "filesystem" | "obsidian" | "openapi";
+export type LocalOnlySyncServiceId = "blame" | "filesystem" | "obsidian" | "openapi" | "trivy";
 // A Set, so membership is `has` rather than `includes` — which also removes the
 // `as LocalOnlySyncServiceId` the array form needed at the call site to narrow a
 // wider ConnectorServiceId, i.e. a cast that asserted the very thing being tested.
@@ -26,6 +26,7 @@ const LOCAL_ONLY_SYNC_SERVICE_IDS: ReadonlySet<string> = new Set<LocalOnlySyncSe
   "filesystem",
   "obsidian",
   "openapi",
+  "trivy",
 ]);
 
 export const EMPTY_NIMBUS_VAULT: NimbusVault = {
@@ -213,14 +214,75 @@ export function urlFromFetchInput(input: Parameters<typeof fetch>[0]): string {
   return input.url;
 }
 
-export function describeWithFetchRestore(name: string, fn: () => void): void {
+/**
+ * Answers matching requests itself and passes the rest to whatever fetch the test assigns. Caveat: the
+ * installed `fetch` is an accessor, so a test's `globalThis.fetch = ...` assignment replaces the inner
+ * fetch rather than the interceptor, and the restore in `describeWithFetchRestore` re-defines it as data.
+ */
+export type FetchIntercept = { readonly match: string; readonly respond: () => Response };
+
+/** SonarQube sync asks `api/project_links/search` once per project; most tests do not care. */
+export const EMPTY_SONAR_LINKS: FetchIntercept = {
+  match: "/api/project_links/search",
+  respond: () => Response.json({ links: [] }),
+};
+
+/** SonarQube sync also asks for resolved/closed vulnerabilities; most tests have none. */
+export const EMPTY_SONAR_RESOLVED: FetchIntercept = {
+  match: "statuses=RESOLVED",
+  respond: () => Response.json({ issues: [], paging: { total: 0, pageIndex: 1, pageSize: 100 } }),
+};
+
+/** SonarQube sync also walks each project's security hotspots; most tests have none. */
+export const EMPTY_SONAR_HOTSPOTS: FetchIntercept = {
+  match: "/api/hotspots/search",
+  respond: () => Response.json({ hotspots: [], paging: { total: 0, pageIndex: 1, pageSize: 100 } }),
+};
+
+function interceptFetch(intercepts: readonly FetchIntercept[]): void {
+  let inner = globalThis.fetch;
+  const wrapped = ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = urlFromFetchInput(input);
+    const hit = intercepts.find((i) => url.includes(i.match));
+    return hit === undefined ? inner(input, init) : Promise.resolve(hit.respond());
+  }) as typeof fetch;
+  Object.defineProperty(globalThis, "fetch", {
+    configurable: true,
+    get: () => wrapped,
+    set: (f: typeof fetch) => {
+      inner = f;
+    },
+  });
+}
+
+export function describeWithFetchRestore(
+  name: string,
+  fn: () => void,
+  intercepts?: readonly FetchIntercept[],
+): void {
   describe(name, () => {
     const origFetch = globalThis.fetch;
+    if (intercepts !== undefined) {
+      beforeEach(() => interceptFetch(intercepts));
+    }
     afterEach(() => {
-      globalThis.fetch = origFetch;
+      Object.defineProperty(globalThis, "fetch", {
+        configurable: true,
+        writable: true,
+        value: origFetch,
+      });
     });
     fn();
   });
+}
+
+/** `describeWithFetchRestore` for SonarQube sync tests: `project_links`, resolved-vulnerability and hotspot requests are answered empty. */
+export function describeSonarSyncWithFetchRestore(name: string, fn: () => void): void {
+  describeWithFetchRestore(name, fn, [
+    EMPTY_SONAR_LINKS,
+    EMPTY_SONAR_RESOLVED,
+    EMPTY_SONAR_HOTSPOTS,
+  ]);
 }
 
 /** One query parameter of a captured request URL; throws when no request was captured. */

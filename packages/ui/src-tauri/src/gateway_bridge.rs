@@ -230,14 +230,13 @@ const DEFAULT_RPC_TIMEOUT: Duration = Duration::from_secs(30);
 /// Allowlisted methods whose Gateway handler awaits the whole operation, so the
 /// 30s default above would abort work that is progressing normally.
 ///
-/// `workflow.run` belongs here for two reasons, not one: the handler resolves only
-/// when the run ends, AND a step can trip a HITL gate whose approval the user
-/// supplies mid-call — so the bound would double as the user's think time.
-///
-/// `migration.accept` is here for the second reason alone: it resolves only after
-/// the owner answers the `extension.migrate` prompt it raises (I46). `pack.install`
-/// likewise resolves only once the owner answers its `pack.install` prompt (I47).
+/// `workflow.run` belongs here for two reasons, not one: the handler resolves only when the run
+/// ends, AND a step can trip a HITL gate whose approval the user supplies mid-call — so the
+/// bound would double as the user's think time. `migration.accept` (I46), `pack.install` (I47)
+/// and `data.delete` are here for the second reason alone: each resolves only once the owner
+/// answers the prompt it raises (a timed-out delete still ran: 2026-12-12 smoke pass).
 pub const NO_TIMEOUT_METHODS: &[&str] = &[
+    "data.delete",
     "data.export",
     "identity.login",
     "llm.pullModel",
@@ -551,6 +550,7 @@ mod tests {
         assert!(!is_method_allowed("data.import"));
         assert!(!is_no_timeout_method("data.import"));
         assert!(is_method_allowed("data.delete"));
+        assert!(is_no_timeout_method("data.delete"));
     }
 
     #[test]
@@ -1069,7 +1069,7 @@ mod tests {
 
     #[test]
     fn no_timeout_methods_exact_size() {
-        assert_eq!(NO_TIMEOUT_METHODS.len(), 6);
+        assert_eq!(NO_TIMEOUT_METHODS.len(), 7);
     }
 
     #[test]

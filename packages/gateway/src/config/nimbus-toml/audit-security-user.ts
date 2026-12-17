@@ -1,3 +1,5 @@
+import { parseDoraRepoUrn } from "../../metrics/dora-config.ts";
+import { parseForgeRepoUrn } from "../../security/findings/normalize.ts";
 import {
   hasUnterminatedString,
   isTableHeader,
@@ -62,12 +64,69 @@ export function loadNimbusAuditFromConfigDir(configDir: string): NimbusAuditToml
 export type NimbusSecurityToml = {
   extendedPatterns: boolean;
   allowlistFingerprints: string[];
+  /** `"<source>:<id>"` -> normalized repo URN (`github:owner/repo`), from `[security.project_repos]`. */
+  securityProjectRepos: Readonly<Record<string, string>>;
 };
 
 export const DEFAULT_NIMBUS_SECURITY_TOML: NimbusSecurityToml = {
   extendedPatterns: false,
   allowlistFingerprints: [],
+  securityProjectRepos: {},
 };
+
+const REPO_FORGES: ReadonlySet<string> = new Set(["github", "gitlab", "bitbucket"]);
+
+/** A refused value printed back to the terminal: control and format characters shown as \\u{XXXX}, never raw. */
+function shown(text: string): string {
+  return text.replace(
+    /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (c) => String.raw`\u{${(c.codePointAt(0) ?? 0).toString(16)}}`,
+  );
+}
+
+function normalizeProjectRepoUrn(key: string, value: string): string {
+  let parsed: ReturnType<typeof parseDoraRepoUrn>;
+  try {
+    parsed = parseDoraRepoUrn(value);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    throw new TypeError(`[security.project_repos] "${shown(key)}": ${shown(why)}`);
+  }
+  if (!REPO_FORGES.has(parsed.provider)) {
+    throw new TypeError(
+      `[security.project_repos] "${shown(key)}": '${shown(value)}' is not a repo forge (github, gitlab or bitbucket)`,
+    );
+  }
+  // Findings carry the repo URN `repoUrnFromUrl` builds: no `.git` suffix, no trailing slash, no empty segment.
+  const urn = parseForgeRepoUrn(value);
+  if (urn === null) {
+    throw new TypeError(
+      `[security.project_repos] "${shown(key)}": '${shown(value)}' must be <forge>:<owner>/<repo>: an owner and a repo, with no .git suffix, trailing slash, empty segment, whitespace, or control or invisible format characters`,
+    );
+  }
+  return urn;
+}
+
+/**
+ * A bad entry is reported on stderr (the channel the loader's other per-entry config problems use)
+ * and skipped. It must not throw: `loadTomlSection`'s catch would revert the whole `[security]`
+ * section (allowlist, extended_patterns) to defaults.
+ */
+function parseSecurityProjectRepos(source: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  forEachSectionEntry(source, "[security.project_repos]", (keyRaw, valRaw) => {
+    // forEachSectionEntry does not unquote keys.
+    const key = parseString(keyRaw);
+    try {
+      out[key] = normalizeProjectRepoUrn(key, parseString(valRaw));
+    } catch (e) {
+      process.stderr.write(
+        `nimbus: ${e instanceof Error ? e.message : String(e)}; entry ignored.\n`,
+      );
+    }
+  });
+  return out;
+}
 
 function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityToml> {
   const out: Partial<NimbusSecurityToml> = {};
@@ -77,7 +136,15 @@ function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityT
       if (b !== undefined) out.extendedPatterns = b;
     }
   });
-  // [[security.allowlist]] is an array-of-tables; collect each entry's fingerprint.
+  const fps = parseAllowlistFingerprints(source);
+  if (fps.length > 0) out.allowlistFingerprints = fps;
+  const repos = parseSecurityProjectRepos(source);
+  if (Object.keys(repos).length > 0) out.securityProjectRepos = repos;
+  return out;
+}
+
+// [[security.allowlist]] is an array-of-tables; collect each entry's fingerprint.
+function parseAllowlistFingerprints(source: string): string[] {
   const fps: string[] = [];
   let inAllow = false;
   for (const line of source.split(/\r?\n/)) {
@@ -98,8 +165,7 @@ function parseNimbusTomlSecuritySection(source: string): Partial<NimbusSecurityT
       if (v.length > 0) fps.push(v);
     }
   }
-  if (fps.length > 0) out.allowlistFingerprints = fps;
-  return out;
+  return fps;
 }
 
 export function parseNimbusSecurityToml(

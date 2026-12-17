@@ -6,6 +6,11 @@ import { isEmbeddingExcludedType } from "../embedding/embedding-exclusions.ts";
 import { deleteCostLinesBySource } from "../finops/cost-line-store.ts";
 import { type ResolveServiceId, syncGraphFromIndexedItem } from "../graph/graph-populator.ts";
 import { deleteGraphEntitiesForItemKeys } from "../graph/relationship-graph.ts";
+import {
+  deleteSecurityFindingsForItems,
+  deleteSecurityFindingsForService,
+  syncSecurityFindingFromItem,
+} from "../security/findings/finding-store.ts";
 import { deleteRepoFilesForProvider } from "../servicecatalog/repo-file-store.ts";
 import type { SyncContext } from "../sync/types.ts";
 import { canonicalizeUrl } from "../util/url-canonical.ts";
@@ -194,6 +199,15 @@ export function upsertIndexedItem(
     },
     resolveServiceId,
   );
+  try {
+    syncSecurityFindingFromItem(db, { ...row, metadata: row.metadata ?? {} }, row.syncedAt);
+  } catch (err) {
+    // A findings failure must not abort the item upsert (and with it the sync batch): the failed write rolls
+    // back to the previous finding row, and the next sync that re-sends the item re-projects it.
+    process.stderr.write(
+      `nimbus: [security-findings] sync failed for ${id}: ${err instanceof Error ? err.message : String(err)}\n`,
+    );
+  }
 }
 
 export type BodyRow = Parameters<typeof upsertIndexedItem>[1];
@@ -328,6 +342,7 @@ function deleteOneItem(db: Database, primaryKey: string, nowMs: number): void {
   db.transaction(() => {
     if (row !== null) {
       deleteGraphEntitiesForItemKeys(db, [row.id]);
+      deleteSecurityFindingsForItems(db, [row.id]);
       // An upstream deletion of a tracked item is part of its history (Phase 10 IC1).
       recordItemDeleteHistory(db, row, nowMs);
     }
@@ -354,6 +369,7 @@ export function deleteAllItemsForService(db: Database, service: string): void {
         keys.map((k) => k.id),
       );
     }
+    deleteSecurityFindingsForService(db, service);
     dbRun(db, "DELETE FROM item WHERE service = ?", [service]);
     deleteItemHistoryForService(db, service);
     deleteSchemaHistoryForService(db, service);

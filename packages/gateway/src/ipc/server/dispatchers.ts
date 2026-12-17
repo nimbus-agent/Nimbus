@@ -12,6 +12,7 @@ export {
   tryDispatchIdentityRpc,
   tryDispatchLlmRpc,
   tryDispatchSecurityRpc,
+  tryDispatchSecurityTriageRpc,
   tryDispatchTeamVaultRpc,
   tryDispatchUpdaterRpc,
   tryDispatchVoiceRpc,

@@ -93,6 +93,38 @@ function Wait-NimbusWatchedExit {
   return @(Get-NimbusWatchedProcesses -WatchDirs $WatchDirs -Names $Names)
 }
 
+# The files of the install folder the installer replaces and the uninstaller deletes.
+function Get-NimbusInstalledFileNames {
+  return @("nimbus-desktop.exe", "nimbus.exe", "nimbus-gateway.exe", "nimbus-sandbox-helper.exe", "vec0.dll")
+}
+
+# True when $Path is missing or can be opened for writing with no sharing: no process (an exiting
+# gateway, a scanner) still holds it.
+function Test-NimbusFileWritable {
+  param([string]$Path)
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $true }
+  try {
+    $fs = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+    $fs.Dispose()
+    return $true
+  } catch { return $false }
+}
+
+# Waits up to $TimeoutSec until every file in $Paths is writable; returns the ones still held.
+# A process gone from the process list can still hold its image file for a moment (TerminateProcess
+# returns before the process is torn down), and NSIS then stops on "Error opening file for writing"
+# with some files already replaced.
+function Wait-NimbusFilesWritable {
+  param([string[]]$Paths, [int]$TimeoutSec)
+  $deadline = (Get-Date).AddSeconds($TimeoutSec)
+  do {
+    $held = @($Paths | Where-Object { $_ -and -not (Test-NimbusFileWritable $_) })
+    if ($held.Count -eq 0) { return @() }
+    Start-Sleep -Milliseconds 250
+  } while ((Get-Date) -lt $deadline)
+  return @($Paths | Where-Object { $_ -and -not (Test-NimbusFileWritable $_) })
+}
+
 # gateway.json's text, or $null when $Path is empty, missing or unreadable (locked by a writer,
 # or denied). Unreadable is logged and not fatal: the stop step then skips `nimbus stop` and
 # still waits for, and force-stops, what runs under the watched dirs.
@@ -105,8 +137,10 @@ function Read-NimbusGatewayState {
 # Ends the desktop app (it would restart its gateway), asks the gateway gateway.json names to stop
 # through the first CLI that exists (only when that PID is a live Nimbus process), waits, then
 # force-stops what is left under the watched dirs. Throws if anything there is still running.
+# Then waits until $FilesDir's Nimbus files can be written; one still held after $FileWaitSec is
+# logged, and NSIS's own "Error opening file for writing" prompt offers Retry.
 function Stop-NimbusProcesses {
-  param([string[]]$WatchDirs, [string[]]$CliCandidates, [string]$GatewayStatePath, [int]$GraceSec = 20, [int]$ForceSec = 10)
+  param([string[]]$WatchDirs, [string[]]$CliCandidates, [string]$GatewayStatePath, [string]$FilesDir, [int]$GraceSec = 20, [int]$ForceSec = 10, [int]$FileWaitSec = 30)
   $names = @("nimbus-desktop", "nimbus", "nimbus-gateway", "nimbus-sandbox-helper")
   foreach ($p in @(Get-NimbusWatchedProcesses -WatchDirs $WatchDirs -Names @("nimbus-desktop"))) {
     Write-NimbusLog "ending nimbus-desktop pid $($p.Id) ($($p.Path))"
@@ -144,6 +178,17 @@ function Stop-NimbusProcesses {
     $left = @(Wait-NimbusWatchedExit -WatchDirs $WatchDirs -Names $names -TimeoutSec $ForceSec)
   }
   Assert-NoNimbusSurvivors -Survivors $left
+
+  if ($FilesDir) {
+    $started = Get-Date
+    $held = @(Wait-NimbusFilesWritable -Paths @(Get-NimbusInstalledFileNames | ForEach-Object { Join-Path $FilesDir $_ }) -TimeoutSec $FileWaitSec)
+    $waited = [int]((Get-Date) - $started).TotalMilliseconds
+    if ($held.Count -gt 0) {
+      Write-NimbusLog "still held open after $FileWaitSec s: $($held -join ', ')"
+    } elseif ($waited -ge 500) {
+      Write-NimbusLog "the install folder's files were writable after $waited ms"
+    }
+  }
 }
 
 # The installed desktop app's version, as Tauri's installer recorded it (the key NimbusGuiInit
@@ -301,7 +346,7 @@ function Invoke-NimbusPreInstall {
   foreach ($step in $plan) {
     Write-NimbusLog "step: $step"
     switch ($step) {
-      "StopNimbus" { Stop-NimbusProcesses -WatchDirs @($InstDir, $binDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), $binCli) -GatewayStatePath $Paths.GatewayState }
+      "StopNimbus" { Stop-NimbusProcesses -WatchDirs @($InstDir, $binDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), $binCli) -GatewayStatePath $Paths.GatewayState -FilesDir $InstDir }
       "UninstallMsi" { foreach ($m in $msis) { Invoke-MsiUninstall -ProductCode $m.ProductCode -MsiLogPath $Paths.MsiLog } }
       "RemoveScriptFiles" { Remove-ScriptFiles -BinDir $binDir }
       "ClearStaleChannel" { Clear-StaleMsiChannel }
@@ -341,7 +386,7 @@ function Invoke-NimbusInstallHelper {
         $code = 0
       }
       "PreUninstall" {
-        Stop-NimbusProcesses -WatchDirs @($InstDir, $paths.BinDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), (Join-Path $paths.BinDir "nimbus.exe")) -GatewayStatePath $paths.GatewayState
+        Stop-NimbusProcesses -WatchDirs @($InstDir, $paths.BinDir) -CliCandidates @((Join-Path $InstDir "nimbus.exe"), (Join-Path $paths.BinDir "nimbus.exe")) -GatewayStatePath $paths.GatewayState -FilesDir $InstDir
         if (-not $IsUpdate) { Set-UserPath -KeyPath $paths.EnvKey -Edit (Remove-PathEntry (Get-UserPathRaw -KeyPath $paths.EnvKey) $InstDir) }
         $code = 0
       }
