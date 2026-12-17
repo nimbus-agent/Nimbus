@@ -1,0 +1,44 @@
+---
+title: BigQuery
+description: Index BigQuery datasets and tables as metadata only — schema field names and types, row counts and byte sizes, never row data.
+---
+
+The BigQuery connector indexes BigQuery datasets and tables into the local SQLite index and exposes read tools for listing datasets and tables, fetching one table's schema, and searching dataset and table names. It is metadata-only: it never fetches row, cell, or query-result data. Authentication reuses the shared GCP credentials (`gcp.credentials_json_path` and `gcp.project_id`); BigQuery has no Vault keys of its own and registers no write tools.
+
+---
+
+## What's indexed
+
+- **Service id:** `bigquery`
+- **Item types:** `table`
+
+The sync walks datasets, then each dataset's tables, every 10 minutes. It indexes metadata only: dataset and table names, schema field names and types, row counts, byte sizes, and timestamps. At most 100 datasets and 500 tables per dataset are indexed in a pass, and per-table schema detail is fetched for at most 50 tables per dataset; tables beyond that cap are emitted from the list-response metadata. Row and cell values are never indexed.
+
+---
+
+## Authenticate
+
+BigQuery has no `nimbus vault set` keys of its own. Configure the shared GCP connector, whose credentials BigQuery reuses:
+
+```bash
+nimbus connector auth gcp
+```
+
+That stores the service-account JSON key path and project id in the Vault as `gcp.credentials_json_path` and `gcp.project_id`. At runtime the connector mints a short-lived access token with `gcloud auth print-access-token` and calls the BigQuery REST metadata API (`bigquery.googleapis.com`) with it.
+
+---
+
+## Read tools (no HITL)
+
+| Tool | Purpose |
+|---|---|
+| `bigquery_list` | List datasets, or the tables in a dataset (`dataset` set). Metadata only; never returns row or cell data. |
+| `bigquery_get` | One table's schema and metadata: field names and types (`schema.fields`), `numRows`, `numBytes`, `creationTime`, and `lastModifiedTime`. No cell values. |
+| `bigquery_search` | Substring search over dataset and table names (case-insensitive). With `dataset` set, searches that dataset's table ids and friendly names. |
+
+---
+
+## See also
+
+- [Connectors overview](/connectors/overview/)
+- [HITL and safety](/user-guide/hitl-and-safety/)
