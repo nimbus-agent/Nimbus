@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797452695169,
+  "lastUpdate": 1797498335673,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "asafgolombek@gmail.com",
-            "name": "Asaf",
-            "username": "asafgolombek"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "0a1ce6a1befd5a9b1cbf835b6d3771338b50fa9c",
-          "message": "feat(eval): nimbus eval --extension evaluates an installed extension behind one owner approval (extension.eval) (#1821)\n\nPhase 9.5 project 5 (`nimbus eval`), PR 3 of 5: **evaluating an\ninstalled extension.**\n\n`nimbus eval --extension <id>` runs an installed extension's eval suites\nthrough the gateway, behind ONE local-owner approval of the new HITL\ntype `extension.eval`. The approval is never delegable. It uses the PR 2\nruntime, so the sandbox has no network and no credentials. Invariant I49\ngains its approval clause.\n\n## What changes\n\n- **`extension.eval` is a HITL type.** It is in the frozen set, never\ndelegable (the `extension.*` rule, with a regression guard in the I20\nblock), and denied as an MCP proposal.\n- The prompt lists each `\"id@version\" (N cases)` and the fixed line\n\"runs with no network and no credentials\".\n- Each line is escaped, because ids and versions come from installed\nmanifests. Control characters, DEL, line and paragraph separators, and\nbidi overrides cannot forge or reorder prompt lines.\n- **`readVerifiedExtensionForEval`** (in\n`extensions/verified-extension.ts`) uses the same check functions as the\nspawn verifier; the spawn path is byte-identical. It needs no run grant\nand grants none. It checks:\n  - the row is present and enabled, and is not a starter pack;\n  - strict hashes, and the live tree digest and version against the ROW;\n  - the I16 signature against the Vault-stored publisher key;\n  - that the entry is inside the install path;\n- every I48 block (installed subject and the Vault key's revocations),\nevaluated with NO acknowledgement, so any block refuses.\n- **`extensions/installed-eval.ts`** lives outside `extensions/eval/`,\nbecause D38 keeps that directory free of vault and db. It runs three\nphases, in order:\n1. `prepareAll` runs before consent: it verifies, loads the package and\ncounts cases. No extension code runs.\n  2. `askOwnerOnce` asks for one approval listing every id once.\n3. `evaluateEach` handles each id in its own error boundary: reload the\npackage, re-verify it (it must match what was verified before consent),\nthen run. A change made during the prompt is caught by the re-verify,\nand a later change by staging's digest check.\n\n  A denial runs nothing (`ERR_EXTENSION_EVAL_NOT_APPROVED`).\n- **IPC `extension.eval { ids }` (1–50).** It goes through the per-call,\ngate-only executor bound to the calling client. It is LAN-forbidden,\nrefused on a demo gateway, and absent from the Tauri allowlist. It also\nrefuses when `[extensions] runtime = false`, before any prompt. The IPC\noptions gain `sandboxDir`.\n- **`nimbus eval --extension <id> [--json]`.**\n- Consent is terminal-only, through the client helper now shared with\n`nimbus pack install`, so no scripted consent source can answer. `--yes`\nand non-TTY sessions are refused before connecting.\n- The gateway's answer is validated with the same checker as the\n`--package` document.\n- Third-party strings are stripped of control characters in prose\noutput.\n\n## Found and fixed during the build\n\n- **A crafted extension id could forge consent-prompt lines.** Manifest\nids and versions are now escaped.\n- **The post-consent order was a TOCTOU window.** As first planned\n(re-verify, then reload), a file changed between the two would have run.\nThe Antigravity plan review caught this, and the order is now reload,\nthen re-verify, then run.\n- **The CLI trusted the gateway's answer.** A malformed answer could\ncrash it; it is now validated.\n- **The denial e2e was flaky on Windows.** Its directory-mtime control\nis replaced by a watcher on the gateway's real stage root.\n\n## Also in this PR (PR 2 follow-ups)\n\n- `proc.unref()` for an abandoned role child.\n- A hard kill after the grace period on stdout overflow.\n- A best-effort stale-stage sweep that tolerates EPERM.\n- Two doc wordings corrected.\n\n## Decisions I made (please check)\n\n- **Disabled extensions and `runtime = false` both refuse evaluation.**\nAnother door should not execute what the owner switched off.\n`--package`, which runs without a gateway, does not read the switch;\nthis is stated as I49 bound (9).\n- **Concurrent evals of one extension share the `eval.<serviceId>`\nAppContainer profile.** I accepted this: the sandbox has no grants.\n- **A known window is deferred to PR 4 and stated in I49 bound (3).** A\nsame-user writer could swap a suite file between the two reads inside\none package load. That changes only the cases evaluated, never what is\ngranted. Closing it needs a parse-from-bytes API in `registry-format`,\nwhich PR 4 touches anyway.\n- **The I20 never-delegable test moved** from the I42 describe block,\nwhere it sat by mistake, to the I20 block, unchanged.\n\n## Known follow-ups (parked)\n\n- A runtime-disabled refusal under `--extension --json` reports code\n`ERR_EVAL_IPC`, with the real code only in the message.\n- The CLI's control-character stripper does not cover U+2028/2029 or\nbidi overrides; the gateway prompt does.\n- `--json` output can carry raw C1 characters. It is line-safe but not\nterminal-inert.\n- A whitespace-only `--extension` id is left to the gateway to refuse.\n\n## Verification\n\n- **Full serial local run** (`registry-format`, gateway `src` and\n`test`, CLI `src`, `scripts`): 32 977 pass, 11 fail. All 11 are the\nknown environmental failures:\n  - 5 `ps1` tests need `pwsh`;\n- 6 migration and Readwise e2e tests fail only beside `cli/src`. Run on\ntheir own, those files give 15 pass, 0 fail.\n- **Real-gateway e2e** (`eval-extension.e2e.test.ts`) ran on Windows\nunder the real sandbox:\n- An approved call scored 7 cases, 5 passed, 71, with exactly one prompt\nand no run grant created.\n- A denied call returned -32603 `ERR_EXTENSION_EVAL_NOT_APPROVED`, and\nno stage appeared.\n  - It passed 5 runs in a row.\n  - Linux (bwrap) and macOS will first run it in CI.\n- **Static checks:** `typecheck`, `typecheck:tests` (0 new),\n`audit:invariants`, `audit:status-drift`, `audit:doc-refs` and\n`preflight:fast` all pass.\n- **Reviews:**\n- Antigravity reviewed the spec delta and the plan; all 12 findings were\napplied.\n  - All 6 tasks were reviewed, and 3 needed fix rounds.\n- Claude and Antigravity ran final branch reviews. The resulting fix\nwave had 12 items plus the flaky-e2e fix, and a scoped re-review\nconfirmed all 13.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **New Features**\n* Added `nimbus eval --extension <id>` to evaluate installed extensions\nfrom an interactive terminal and view results as text or JSON.\n* Evaluations require one local-owner approval, run in a sandbox without\nnetwork access or credentials, and return results for each requested\nextension.\n* **Bug Fixes**\n* Improved cleanup when evaluation processes exceed output limits or\ntime out.\n* Stage cleanup now skips entries it cannot inspect instead of failing.\n* **Documentation**\n* Updated CLI, security, architecture, and changelog documentation for\ninstalled-extension evaluation and its restrictions.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
-          "timestamp": "2026-10-29T21:53:45Z",
-          "tree_id": "5acb11f9326166a8845427373889deb3734ee964",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/0a1ce6a1befd5a9b1cbf835b6d3771338b50fa9c"
-        },
-        "date": 1793311492618,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 282.02964419999773,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 277.9999981000008,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 273.5928809000041,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "27007551+TabarekAyad@users.noreply.github.com",
+            "name": "Tabarek Ayad Al-Mkhebir",
+            "username": "TabarekAyad"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "34aec07eae1213c9d6e3a43504f4705dfccb7d3b",
+          "message": "docs(connectors): add Metabase connector page (#2232)\n\n﻿## Summary\n\nAdds `packages/docs/src/content/docs/connectors/metabase.mdx` — the\nmissing connector page for Metabase. The connector exists in\n`nimbus-mcp-servers` with three read-only tools and two Vault keys but\nhad no corresponding docs page. The page follows the established\nconnector-page structure and documents `nimbus vault set` authentication\n(not `nimbus connector auth metabase`, which the issue notes does not\nwork for this connector).\n\n## Related Issue\n\nCloses #1272\n\n## Linked Discussion\n\nN/A — no linked Discussion thread for this issue.\n\n## Type of Change\n\n- [ ] Bug fix (non-breaking change that fixes an issue)\n- [ ] New feature (non-breaking change that adds functionality)\n- [ ] Breaking change (fix or feature that changes existing behaviour)\n- [ ] Refactor (no behaviour change)\n- [ ] Test improvement\n- [x] Documentation only\n- [ ] CI / tooling\n\n## Non-Negotiables Checklist\n\n- [x] `bun run typecheck` passes with zero errors — passes as part of\n`preflight:fast`\n- [x] `bun run lint` passes — N/A: no TypeScript or source files\nchanged; docs build (Astro typecheck) reports 0 errors, 0 warnings, 0\nhints\n- [x] All existing tests pass (`bun test`) — N/A: no source files\nchanged; `typecheck:tests` fails on `main` with `bunx not found in\nPATH`, pre-existing environment issue excluded from ship manifest\n- [x] New behaviour is covered by tests — N/A: docs-only change; gate is\n`bun run docs:build`\n- [x] No `any` types introduced — N/A: no TypeScript changed\n- [x] No credentials, tokens, or secret values appear in logs, IPC\nmessages, config, or test fixtures — N/A: the page documents Vault key\nnames only, no values\n- [x] Platform-specific code is behind the `PlatformServices`\nabstraction — N/A: no code changed\n- [x] The HITL consent gate has not been weakened, bypassed, or made\nconfigurable — N/A: no code changed\n- [x] If this PR touches `docs/README.md`, a screenshot is attached —\nN/A: `docs/README.md` not touched\n\n## Coverage (if you added or changed source files)\n\nN/A — only `packages/docs/src/content/docs/connectors/metabase.mdx`\nadded; no source files changed and no coverage floor applies to `.mdx`\nfiles.\n\n## Testing\n\nReproduction steps run before and after the fix on Windows 11 (Node\n24.19.0, Bun 1.4.5):\n\n**Before (pre-fix commit `16446203e`):**\n```\nTest-Path .\\packages\\docs\\src\\content\\docs\\connectors\\metabase.mdx\n# False — 33 connector pages, no metabase.mdx\n```\n\n**After (this branch, commit `97cf492b1`):**\n```\nTest-Path .\\packages\\docs\\src\\content\\docs\\connectors\\metabase.mdx\n# True — 34 connector pages, metabase.mdx present\n```\n\n**`bun run docs:build`:** 75 pages built, 0 errors, 0 warnings, all\ninternal links valid, `/connectors/metabase/index.html` generated. Exit\ncode 0.\n\n**`bun run preflight:fast`:** `build:console` and `typecheck` pass.\n`typecheck:tests` fails on `main` and on this branch with `bunx not\nfound in PATH` — pre-existing environment issue, not caused by this\nchange.\n\n## Screenshots / Output\n\nSee Testing section above.\n\n## Notes for Reviewers\n\nSource of truth for all claims on this page:\n- Tool names and descriptions:\n`nimbus-mcp-servers/connectors/metabase/src/tools.ts`\n- Connector id and `hitlRequired: []`:\n`nimbus-mcp-servers/connectors/metabase/nimbus.extension.json`\n- Item type: `nimbus-mcp-servers/connectors/metabase/README.md`\n- Vault keys:\n`packages/gateway/src/connectors/connector-secrets-manifest.ts`\n\nThe page documents `nimbus vault set` per the issue's direction (not\n`nimbus connector auth metabase`, which fails with an\n`oauthProfileForService` error for this connector). The `x-api-key`\nheader detail is sourced from `tools.ts`.\n\nI used AI assistance (Claude) to draft this description, the page\ncontent, and to verify the source files. I personally ran and verified\nthe reproduction steps and build output shown above.\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n- **Documentation**\n- Expanded the Metabase connector guide with details on dashboard and\nsaved-question metadata indexing, including up to 16,384 characters of\nSQL for native questions.\n- Documented sync endpoints and cadence, along with Vault-based URL and\nAPI-key setup and the `x-api-key` request header.\n- Added details about the three dashboard read tools, their limits and\nsearch behavior, and clarified that the connector has no write tools or\nauthentication flow.\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\n---------\n\nCo-authored-by: Claude Sonnet 4.6 <noreply@anthropic.com>\nCo-authored-by: Asaf <asafgolombek@gmail.com>",
+          "timestamp": "2026-12-17T08:58:41Z",
+          "tree_id": "ef42f7a86accd36b5c2727f8fe60324eeddb879c",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/34aec07eae1213c9d6e3a43504f4705dfccb7d3b"
+        },
+        "date": 1797498331361,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 188.48486834999895,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 190.62983190000142,
             "unit": "ms"
           }
         ]
