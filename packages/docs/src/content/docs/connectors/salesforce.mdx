@@ -1,0 +1,51 @@
+---
+title: Salesforce
+description: Index Salesforce opportunities and work with them through the Salesforce connector.
+---
+
+The Salesforce connector indexes opportunities from your Salesforce org into the local index and exposes read-only tools for listing, fetching, and searching indexed opportunities. It authenticates with OAuth against a Salesforce connected app, so access is scoped to the Salesforce user who authorizes it.
+
+## Authentication
+
+Salesforce uses OAuth with a connected app. Create a connected app in your Salesforce org (Setup → App Manager → New Connected App), enable OAuth settings, add `http://127.0.0.1:<port>/oauth/callback` as a callback URL — where `<port>` is the port you pass to the authorization command below — and enable the `api` and `refresh_token` scopes. Then provide the connected app's consumer key and secret to Nimbus:
+
+```bash
+export NIMBUS_OAUTH_SALESFORCE_CLIENT_ID="<consumer key>"
+export NIMBUS_OAUTH_SALESFORCE_CLIENT_SECRET="<consumer secret>"
+```
+
+Then authorize the connector, passing the same port you used in the callback URL:
+
+```bash
+nimbus connector auth salesforce --port <port>
+```
+
+After authorization, Nimbus stores the access token, refresh token, and your org's instance URL together under the `salesforce.oauth` key in the local vault. Because every Salesforce org lives on its own instance host, all API calls go to that stored instance URL rather than a shared endpoint. If the access token expires, Nimbus refreshes it automatically using the refresh token.
+
+## Indexed content
+
+The connector syncs **opportunities** into the local index. Each indexed item carries:
+
+- the opportunity name as its title;
+- a body preview containing only the opportunity name and stage;
+- the amount, close date, probability, type, and closed/won state retained as metadata.
+
+No link back to the record in your org is stored with the indexed item.
+
+Sync runs every 10 minutes and indexes the 200 most recently modified opportunities: the query's `LIMIT 200` caps the total result for the cycle, not each page, so the freshest pipeline changes are indexed first.
+
+## Tools
+
+| Tool | Description |
+| --- | --- |
+| `salesforce_list` | List indexed opportunities. |
+| `salesforce_get` | Fetch a single indexed opportunity by its Salesforce record ID. |
+| `salesforce_search` | Search indexed opportunities. |
+
+All three tools are read-only and operate on indexed opportunities: they never create, update, or delete Salesforce records, and there is no tool for running arbitrary SOQL queries.
+
+## Notes
+
+- Only opportunities are indexed, and the tools above only operate on those indexed opportunities; other objects (accounts, contacts, cases, …) are not reachable through this connector.
+- What Nimbus can see is bounded by the authorizing user's Salesforce permissions and sharing rules.
+- If sync stops with authentication errors, re-authorize the connector; a revoked refresh token requires a fresh authorization. If you rotated the consumer secret, update the gateway environment and restart the gateway before re-running `nimbus connector auth salesforce --port <port>` so it picks up the new secret.
