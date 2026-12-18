@@ -32,7 +32,7 @@ The connector syncs **opportunities** into the local index. Each indexed item ca
 
 No link back to the record in your org is stored with the indexed item.
 
-Sync runs every 10 minutes and pages through the most recently modified opportunities first (200 records per page, up to 20 pages — 4,000 records — per cycle), so the freshest pipeline changes are indexed first.
+Sync runs every 10 minutes and indexes the 200 most recently modified opportunities: the query's `LIMIT 200` caps the total result for the cycle, not each page, so the freshest pipeline changes are indexed first.
 
 ## Tools
 
@@ -48,4 +48,4 @@ All three tools are read-only and operate on indexed opportunities: they never c
 
 - Only opportunities are indexed, and the tools above only operate on those indexed opportunities; other objects (accounts, contacts, cases, …) are not reachable through this connector.
 - What Nimbus can see is bounded by the authorizing user's Salesforce permissions and sharing rules.
-- If sync stops with authentication errors, re-authorize the connector; a revoked refresh token requires a fresh authorization. If you rotated the consumer secret, restart the gateway before re-running `nimbus connector auth salesforce --port <port>` so it picks up the new secret.
+- If sync stops with authentication errors, re-authorize the connector; a revoked refresh token requires a fresh authorization. If you rotated the consumer secret, update the gateway environment and restart the gateway before re-running `nimbus connector auth salesforce --port <port>` so it picks up the new secret.
