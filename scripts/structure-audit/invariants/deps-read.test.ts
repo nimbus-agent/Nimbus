@@ -133,6 +133,9 @@ describe("D53 - the deps-update upstream read is confined", () => {
       'return o["depsRead"];',
       'return areturn["depsRead"];',
       'x = $return["depsRead"];',
+      'x = holder.return["depsRead"];',
+      'x = holder?.in["depsRead"];',
+      'x = a.new!["depsRead"];',
     ]) {
       expect(rules([...GOOD, file(`${SRC}ipc/x.ts`, code)]), code).toEqual([
         "deps-read-wiring-confined",
