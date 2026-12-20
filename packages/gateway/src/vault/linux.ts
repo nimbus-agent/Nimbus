@@ -101,6 +101,11 @@ function spawnSecretTool(
     (child as unknown as EventEmitter).on("close", (code: number | null) => {
       resolve({ code, stdout, stderr });
     });
+    // A secret-tool that exits before reading its stdin (a refused or failing store) makes the write fail with EPIPE.
+    // With no listener that error is thrown out of the stream and takes the process down; the exit code already says
+    // the call failed, so the stream error is ignored and `close` settles the promise. Its message never carries the
+    // secret, and nothing here logs it.
+    inStream.on("error", () => undefined);
     if (options.stdin !== undefined) {
       inStream.write(options.stdin, "utf8");
     }
