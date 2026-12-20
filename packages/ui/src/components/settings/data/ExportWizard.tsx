@@ -35,6 +35,34 @@ function todayYyyyMmDd(): string {
   return `${y}-${m}-${day}`;
 }
 
+/**
+ * macOS Vault recovery (#2348): the secrets the gateway left out because this build cannot read
+ * them, by key name only, with the remedy. The CLI prints the same warning after its export.
+ */
+function SkippedSecretsNotice({ keys }: { readonly keys: readonly string[] }) {
+  if (keys.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      data-testid="export-skipped-unreadable"
+      className="p-3 rounded border border-[var(--color-danger)] text-sm space-y-1"
+    >
+      <p className="font-semibold">
+        {keys.length === 1
+          ? "1 secret was left out of this backup"
+          : `${String(keys.length)} secrets were left out of this backup`}{" "}
+        because this build of Nimbus cannot read them:
+      </p>
+      <p>
+        <code>{keys.join(", ")}</code>
+      </p>
+      <p>
+        Run <code>nimbus doctor</code> for the command that replaces each one, then export again.
+      </p>
+    </div>
+  );
+}
+
 export function ExportWizard({ onClose }: ExportWizardProps) {
   const [step, setStep] = useState<Step>("scope");
   const [includeIndex, setIncludeIndex] = useState(true);
@@ -336,6 +364,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
             <p className="text-sm font-semibold text-[var(--color-danger)]">
               Nimbus cannot recover this seed for you if you lose it.
             </p>
+            <SkippedSecretsNotice keys={result.skippedUnreadable} />
             <pre
               data-testid="recovery-seed"
               className="p-3 bg-[var(--color-bg-subtle)] rounded text-sm whitespace-pre-wrap"
@@ -383,6 +412,7 @@ export function ExportWizard({ onClose }: ExportWizardProps) {
             <p className="text-sm">
               Your recovery seed hasn't changed — keep your saved copy somewhere safe.
             </p>
+            {result !== null && <SkippedSecretsNotice keys={result.skippedUnreadable} />}
             <div className="flex gap-2 justify-end">
               <button
                 type="button"
