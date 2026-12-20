@@ -69,20 +69,35 @@ describe("createDepsWatchRefresher (W8)", () => {
     expect(failing.runs[0]?.aborted).toBe(true);
   });
 
-  test("with no onError and the default debounce, a trigger is accepted and stop() clears it", () => {
-    const r = createDepsWatchRefresher({ demo: false, runPass: () => Promise.resolve(COUNTS) });
-    r.onSync("github");
+  test("with no onError and the default debounce, a trigger is accepted and stop() clears it", async () => {
+    let runs = 0;
+    const r = createDepsWatchRefresher({
+      demo: false,
+      runPass: () => {
+        runs += 1;
+        return Promise.resolve(COUNTS);
+      },
+    });
+    expect(() => r.onSync("github")).not.toThrow();
     r.stop();
+    await tick(20);
+    expect(runs).toBe(0);
   });
 
   test("a failed pass with no onError is swallowed", async () => {
+    let runs = 0;
     const r = createDepsWatchRefresher({
       demo: false,
       debounceMs: 5,
-      runPass: () => Promise.reject(new Error("boom")),
+      runPass: () => {
+        runs += 1;
+        return Promise.reject(new Error("boom"));
+      },
     });
     r.onSync("github");
-    await tick(20);
+    await waitFor(() => runs > 0);
+    await tick(10);
     r.stop();
+    expect(runs).toBe(1);
   });
 });

@@ -56,7 +56,6 @@ describe("AC6: deps-watch alerts on a risky bump from the index alone", () => {
     expect(counts).toEqual({ evaluated: 1, alerted: 1, deferred: 0, firstRun: true });
     expect(fetched).toBe(0);
     expect(egressRows(db)).toBe(before);
-    expect(egressRows(db)).toBe(0);
     const [alert] = listAlertedOpenDepsPrs(db, null);
     expect(alert?.itemId).toBe(itemPrimaryKey("github", "open"));
     expect(alert?.repo).toBe("acme/pay");

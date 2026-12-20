@@ -8,7 +8,9 @@
  * `connectors/`, `egress/`, `federation/` or `share/` (D53). It never merges, comments or labels anything.
  *
  * Stated bounds: a marked PR whose `to_key` is unchanged is never scored again, so an incident recorded after the
- * evaluation does not re-alert; `alerted` is decided at evaluation, so a later threshold change does not re-decide it.
+ * evaluation does not re-alert; `alerted` is decided at evaluation, so a later threshold change does not re-decide it;
+ * a first run aborted at shutdown is not resumed as a first run: its markers make the table non-empty, so the PRs it
+ * left are evaluated by later passes, at most {@link DEPS_WATCH_PASS_CAP} per pass, with `first_run = 0`.
  */
 import type { Database } from "bun:sqlite";
 
@@ -34,7 +36,7 @@ export interface DepsWatchPassOptions {
   readonly projectRepos: Readonly<Record<string, string>>;
   /** The pass's clock: each marker's `evaluated_at_ms` and the index read time. */
   readonly nowMs: number;
-  /** Checked between batches; an aborted pass writes nothing more. */
+  /** Checked before each batch and again before its markers are written: once aborted, the pass writes nothing more. */
   readonly signal?: AbortSignal;
 }
 
@@ -164,6 +166,9 @@ async function assessBatch(
   return result.ok ? result.prs : [];
 }
 
+/** Read through a call, so the second check after the `await` is not narrowed away by the first. */
+const aborted = (signal: AbortSignal | undefined): boolean => signal?.aborted === true;
+
 /**
  * One deps-watch pass (W2–W6). The first run (the marker table empty, PRs to evaluate) evaluates every selected PR
  * (only the open scan's 2000-row cap applies) and marks them `first_run`; every later pass evaluates at most
@@ -185,8 +190,10 @@ export async function runDepsWatchPass(
   let evaluated = 0;
   let alerted = 0;
   for (let i = 0; i < todo.length; i += DEPS_PR_CAP) {
-    if (opts.signal?.aborted === true) break;
+    if (aborted(opts.signal)) break;
     const prs = await assessBatch(readers, todo.slice(i, i + DEPS_PR_CAP), opts);
+    // An abort while the batch was assessed (shutdown): the database may be closing, so write nothing.
+    if (aborted(opts.signal)) break;
     const markers = depsWatchMarkers(prs, byId, opts, firstRun);
     upsertDepsWatchMarkers(db, markers);
     evaluated += markers.length;

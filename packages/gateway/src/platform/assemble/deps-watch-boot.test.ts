@@ -127,11 +127,14 @@ describe("createSchedulerDepsWatchRefresher (W8)", () => {
     expect(warned).toEqual(["deps-watch pass failed"]);
   });
 
-  test("the default debounce builds", () => {
-    const r = createSchedulerDepsWatchRefresher({ configDir: configDir() }, freshDb(), {
+  test("the default debounce builds; a stopped refresher never runs its pending pass", async () => {
+    const db = seedRisky();
+    const r = createSchedulerDepsWatchRefresher({ configDir: configDir() }, db, {
       warn: () => {},
     });
-    r.onSync("github");
+    expect(() => r.onSync("github")).not.toThrow();
     r.stop();
+    await tick(20);
+    expect(depsWatchMarkersEmpty(db)).toBe(true);
   });
 });

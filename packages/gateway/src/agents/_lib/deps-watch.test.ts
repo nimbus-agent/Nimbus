@@ -154,11 +154,12 @@ describe("W6 / W3: the first run and the per-pass cap", () => {
       deferred: 30,
       firstRun: true,
     });
+    // Read twice per batch (before it and before its write): aborted from the third read, after one batch is written.
     let reads = 0;
     const afterOneBatch = {
       get aborted() {
         reads += 1;
-        return reads > 1;
+        return reads > 2;
       },
     } as AbortSignal;
     expect(await pass(db, { signal: afterOneBatch })).toEqual({
@@ -173,6 +174,54 @@ describe("W6 / W3: the first run and the per-pass cap", () => {
       deferred: 0,
       firstRun: false,
     });
+  });
+});
+
+describe("an abort while a batch is assessed, and an aborted first run", () => {
+  test("an abort during assessment writes nothing for that batch", async () => {
+    const db = freshDb();
+    seedMany(db, "a", 3);
+    let reads = 0;
+    const duringAssessment = {
+      get aborted() {
+        reads += 1;
+        return reads > 1;
+      },
+    } as AbortSignal;
+    expect(await pass(db, { signal: duringAssessment })).toEqual({
+      evaluated: 0,
+      alerted: 0,
+      deferred: 3,
+      firstRun: true,
+    });
+    expect(markers(db, ["a0", "a1", "a2"]).size).toBe(0);
+  });
+
+  test("stated bound: an aborted first run is not resumed as a first run; the rest is capped at 100 per pass", async () => {
+    const db = freshDb();
+    seedMany(db, "a", 130);
+    let reads = 0;
+    const afterOneBatch = {
+      get aborted() {
+        reads += 1;
+        return reads > 2;
+      },
+    } as AbortSignal;
+    expect(await pass(db, { signal: afterOneBatch })).toEqual({
+      evaluated: 25,
+      alerted: 0,
+      deferred: 105,
+      firstRun: true,
+    });
+    expect(await pass(db, { nowMs: NOW + 1 })).toEqual({
+      evaluated: DEPS_WATCH_PASS_CAP,
+      alerted: 0,
+      deferred: 5,
+      firstRun: false,
+    });
+    expect(markers(db, ["a0"]).get(id("a0"))?.firstRun).toBe(true);
+    expect(markers(db, ["a25"]).get(id("a25"))?.firstRun).toBe(false);
+    expect(markers(db, ["a129"]).size).toBe(0);
   });
 });
 
