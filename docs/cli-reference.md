@@ -7607,7 +7607,7 @@ nimbus data export --output ./meta-only.tar.gz --passphrase "..." --no-index
 
 The index travels as `index.db.enc`: a consistent copy, compressed and encrypted under the same key as the credentials, so the passphrase or the recovery seed opens it. A plaintext copy exists only during the export, in a private folder under the data folder, and is removed when it ends. A bundle written before 2026-12-12 holds no index, whatever its manifest says.
 
-A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr; sign in again (see `nimbus doctor`) and export again to include them. A gateway that does not report the field prints nothing, and the desktop app's export does not show this warning yet.
+A secret this build cannot read (macOS, saved by a different Nimbus build) is left out of the bundle, and the CLI prints `warning: <n> secret(s) were left out of this export because this build cannot read them: <keys>.` on stderr, then `Run nimbus doctor for the command that replaces each one, then export again.` A gateway that does not report the field prints nothing. The desktop app's export (Settings → Data) shows the same names and remedy on its last step (since 2026-12-20, #2348).
 
 On first export, the Gateway generates a 12-word BIP39 recovery seed and prints it once. **Store it offline.** Subsequent exports reuse the same seed (it is bound to the Gateway, not to a single bundle), so either the passphrase *or* the seed can decrypt any bundle from this Gateway.
 
