@@ -1775,7 +1775,7 @@ Text from the index (a title, a sender) is stripped of control characters before
 | `[briefing] enabled` | `false` | |
 | `[briefing] schedule` | `"30 8 * * 1-5"` | a five-field cron expression that cannot fire more often than hourly |
 | `[briefing] tz` | the machine's zone | an IANA zone |
-| `[briefing] sections` | all eight | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor` |
+| `[briefing] sections` | all nine | a one-line array of `calendar`, `oncall`, `incidents`, `reviews`, `tickets`, `mail`, `chat`, `flags`, `deps`; the order is the order shown. `flags` (stale feature flags, Phase 8 S2a) is automatic: with no LaunchDarkly, Flagsmith, Split or Unleash connector it is left out of the brief, its gaps and `nimbus doctor`. `deps` (risky dependency-bot PRs, Phase 12 slice 8; see deps-watch under `nimbus deps`) is automatic too, on the GitHub connector |
 | `[briefing] retention_days` | `30` | 1 to 365 |
 | `[briefing] snapshot_interval_minutes` | `15` | 5 to 240 |
 | `[briefing.deadlines] enabled` | `false` | independent of `[briefing] enabled` |
@@ -2804,6 +2804,40 @@ nimbus deps update --offline --json    # no upstream search; the typed brief
 **The upstream search (invariant I66).** At most five calls per run, one per (repository, version), each a `github_issue_search` on the GitHub connector through a read-only executor that asks nobody, each written to the egress ledger before it is sent. A search runs only for a `source_repo_url` that is exactly `https://github.com/<owner>/<repo>`, is not one of your watched or indexed repositories, and only when your GitHub base is github.com (not GitHub Enterprise Server), for a plain version string. Only issue titles come back, shown as text with links rebuilt to `https://github.com/<owner>/<repo>/issues/<n>`; a search GitHub reports incomplete (it timed out) is a gap, and its count is not used. `--offline`, a demo gateway and a gateway without the reader make no call, and the brief says which.
 
 **Stated bounds.** Python import names are not distribution names (`PIL` is not matched to `pillow`), and other ecosystems, Go included, have no import data. Each ecosystem counts only its own sources (`.py` files for pip, the other code files for npm). An over-long version (over 128 characters) is shown cut, ending in `…`, and never compared. Revert matching is by exact title and sees only indexed PRs. The incident link is service-level, not file-level. A version the comparator cannot read (a range, a SHA, an unknown ecosystem) is listed in `## Gaps`, never counted as fixed or not fixed. **Local socket only:** not on HTTP, ChatOps, MCP or the desktop allowlist, refused over LAN, not a fleet job, and the brief goes to the calling session alone. The gateway serves it only to a connection that declared `cli` or `ui`.
+
+### `nimbus deps audit-history`
+
+Your own history with one package (Phase 12 slice 8): per repository, every version the index has seen, how long each was in place, and the incidents that followed it. A plain read of the local index (IPC `deps.auditHistory`); no model, no network.
+
+```bash
+nimbus deps audit-history lodash                 # every repository that used lodash
+nimbus deps audit-history lodash --service pay   # only a declared service's repositories
+nimbus deps audit-history lodash --json          # the typed result
+```
+
+| Flag | Description |
+|---|---|
+| `<pkg>` | The package (1–214 characters), matched per ecosystem as `nimbus deps update` does. |
+| `--service <id>` | Only that declared service's repositories; an unknown or case-ambiguous id is refused. |
+| `--json` | Print the typed result instead of the Markdown. |
+
+**Where versions come from.** Two sources, each labelled: **merged PR** (merged Dependabot and Renovate bump PRs: from → to and the merge time) and **local manifest** (a `package.json` dependency's `version`, recorded in `item_history` from this release on; the root is mapped to its repository, and a root linked to none is shown under its path). A version is in place from its arrival until the next arrival of the same source and manifest. A local entry that its root's latest sync did not write is shown as not seen at that sync, with the last sync that saw it: it was removed from the manifest, or the manifest was not read (unreadable or invalid JSON, a directory that could not be listed, the 80-manifest or depth-8 cap); the index cannot tell which. **Incidents** use the `deps update` rule: an incident on a service that owns the repository, opened within 7 days after the arrival; an undated incident record makes the count unknown. At most 50 versions per repository and 20 repositories; the rest are counted.
+
+**Stated bounds** (printed with every history): a span is time in the merged branch or in the local manifest, never deploy time (no deploy record per package exists); local history starts with this release; the local source is npm only, on the branch checked out at each sync, and a version arrives when a sync first saw it; a change made outside a dependency-bot PR is seen only through the local manifest; incidents are service-level.
+
+**Exposure.** `deps.auditHistory` is served only to a connection that declared an owner kind (`cli`, `ui`, `editor`; I63), refused over LAN, absent from the desktop renderer's allowlist, HTTP and MCP; a demo gateway serves it from the demo index.
+
+### deps-watch (the morning briefing's `deps` section)
+
+After each GitHub sync the gateway scores every **open dependency-bot PR it has not seen before** (or whose bumped versions changed, as when Renovate rebases) from the local index only: the `nimbus deps update` score without the upstream search, so that factor is unknown. It never makes a network call and never merges: static rule D53 keeps the deps-watch files off the network, the connectors and the chatops, egress, federation and share code. A PR whose score reaches `[deps] watch_threshold` (default `0.6`) appears in the next morning briefing's `deps` section: one row per PR with its link, score, the factors that drove the score, its owning teams (each owning service's catalogue owners; "no owning team" when there are none) and `nimbus deps update <package>` for the full brief. At most 10 PRs are listed, highest score first, then shown grouped by team; when more were alerted the section ends with "N more open bump PRs scored above the threshold". The section lists PRs evaluated since the last successful briefing (all still-open alerted PRs before the first one) and only while they are open; it is automatic (left out with no GitHub connector) and can be dropped with `[briefing] sections`. Routing to a team means the label in your briefing: the briefing never sends anything (D45).
+
+**Stated bounds.** Each PR is scored once per set of bumped versions: an incident recorded later does not re-alert, and a threshold change applies to PRs scored after it. A PR first indexed already merged or closed is never scored. The first pass on an install scores every open bump PR (only the 2000-PR scan cap applies); a pass after that scores at most 100, and the rest wait for the next sync; a first pass cut short by shutdown continues at 100 per pass. After a gap longer than the briefing-run retention, the section shows every still-open alerted PR again.
+
+`[deps]` in `nimbus.toml`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `watch_threshold` | `0.6` | The score (0–1) at or above which a newly seen bump PR is listed in the briefing. A value outside 0–1 or not a number falls back to the default and is reported. |
 
 ### `nimbus security triage`
 
