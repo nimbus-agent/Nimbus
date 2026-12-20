@@ -6,7 +6,10 @@ const enc = new TextEncoder();
 
 /** `(…)` string literal: backslash, parentheses escaped. */
 function pdfString(s: string): string {
-  return `(${s.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)")})`;
+  return `(${s
+    .replaceAll("\\", "\\\\")
+    .replaceAll("(", String.raw`\(`)
+    .replaceAll(")", String.raw`\)`)})`;
 }
 
 /**

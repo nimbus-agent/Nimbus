@@ -1,10 +1,12 @@
 {
-  "attested_at": "2026-07-30T07:39:28.479Z",
+  "attested_at": "2026-12-12T12:48:37.381Z",
   "attested_by": "asafgolombek",
   "grace_days": 90,
   "repos": [
     "Nimbus",
+    "create-nimbus-connector",
     "nimbus-client",
+    "nimbus-mcp",
     "nimbus-sdk",
     "nimbus-vscode",
     "nimbus-web-clipper"
@@ -17,8 +19,27 @@
         "bypass_mode": "always"
       }
     ],
-    "nimbus-client": [],
-    "nimbus-sdk": [],
+    "nimbus-client": [
+      {
+        "actor_id": null,
+        "actor_type": "OrganizationAdmin",
+        "bypass_mode": "always"
+      }
+    ],
+    "nimbus-sdk": [
+      {
+        "actor_id": null,
+        "actor_type": "OrganizationAdmin",
+        "bypass_mode": "always"
+      }
+    ],
+    "nimbus-mcp": [
+      {
+        "actor_id": null,
+        "actor_type": "OrganizationAdmin",
+        "bypass_mode": "always"
+      }
+    ],
     "nimbus-vscode": [
       {
         "actor_id": null,
@@ -27,6 +48,13 @@
       }
     ],
     "nimbus-web-clipper": [
+      {
+        "actor_id": null,
+        "actor_type": "OrganizationAdmin",
+        "bypass_mode": "always"
+      }
+    ],
+    "create-nimbus-connector": [
       {
         "actor_id": null,
         "actor_type": "OrganizationAdmin",

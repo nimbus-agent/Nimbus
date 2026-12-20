@@ -161,6 +161,73 @@ async function resolveAddresses(
   }
 }
 
+type HopAuth =
+  | { readonly ok: true; readonly listed: boolean }
+  | { readonly ok: false; readonly result: PdfFetchResult };
+
+async function authorizeHop(
+  hop: number,
+  url: URL,
+  startListed: boolean,
+  deps: PdfFetchDeps,
+  signal: AbortSignal,
+): Promise<HopAuth> {
+  const plan = planHop(url, deps.hosts, startListed);
+  if ("refuse" in plan) {
+    return {
+      ok: false,
+      result: refuse(deps, hop, url, unbracketHost(url.hostname), false, plan.refuse),
+    };
+  }
+  const addresses = await resolveAddresses(plan.host, deps, signal);
+  if (addresses.length === 0) {
+    return { ok: false, result: refuse(deps, hop, url, plan.host, plan.listed, "fetch_failed") };
+  }
+  if (checkAddresses(addresses, plan.listed) !== "ok") {
+    return {
+      ok: false,
+      result: refuse(deps, hop, url, plan.host, plan.listed, "host_not_allowed"),
+    };
+  }
+  appendRow(deps, plan.destination, hop, plan.listed, "authorized");
+  return { ok: true, listed: plan.listed };
+}
+
+type HopOutcome =
+  | { readonly kind: "redirect"; readonly nextUrl: URL }
+  | { readonly kind: "done"; readonly result: PdfFetchResult };
+
+async function handleHopResponse(
+  res: Response,
+  url: URL,
+  signal: AbortSignal,
+  maxBytes: number | undefined,
+): Promise<HopOutcome> {
+  const location = res.headers.get("location");
+  if (res.status >= 300 && res.status < 400 && location !== null) {
+    cancelBody(res);
+    // An empty Location resolves to the current URL; following it would only re-request it.
+    if (location.trim() === "") return { kind: "done", result: fail("fetch_failed") };
+    try {
+      return { kind: "redirect", nextUrl: new URL(location, url) };
+    } catch {
+      return { kind: "done", result: fail("fetch_failed") };
+    }
+  }
+  if (res.status !== 200) {
+    cancelBody(res);
+    return {
+      kind: "done",
+      result: fail(res.status === 401 || res.status === 403 ? "auth_required" : "fetch_failed"),
+    };
+  }
+  if (refusedMediaType(res.headers.get("content-type"))) {
+    cancelBody(res);
+    return { kind: "done", result: fail("not_pdf") };
+  }
+  return { kind: "done", result: await readPdfBody(res, signal, maxBytes) };
+}
+
 async function runHops(
   start: URL,
   deps: PdfFetchDeps,
@@ -175,45 +242,17 @@ async function runHops(
   let url = start;
   let startListed = true;
   for (let hop = 1; hop <= maxHops; hop += 1) {
-    const plan = planHop(url, deps.hosts, startListed);
-    if ("refuse" in plan) {
-      return refuse(deps, hop, url, unbracketHost(url.hostname), false, plan.refuse);
-    }
-    if (hop === 1) startListed = plan.listed;
-    const addresses = await resolveAddresses(plan.host, deps, signal);
-    if (addresses.length === 0) {
-      return refuse(deps, hop, url, plan.host, plan.listed, "fetch_failed");
-    }
-    if (checkAddresses(addresses, plan.listed) !== "ok") {
-      return refuse(deps, hop, url, plan.host, plan.listed, "host_not_allowed");
-    }
-    appendRow(deps, plan.destination, hop, plan.listed, "authorized");
+    const auth = await authorizeHop(hop, url, startListed, deps, signal);
+    if (!auth.ok) return auth.result;
+    if (hop === 1) startListed = auth.listed;
 
     const res = await untilAborted(
       deps.fetch(url, { method: "GET", redirect: "manual", headers, signal }),
       signal,
     );
-    const location = res.headers.get("location");
-    if (res.status >= 300 && res.status < 400 && location !== null) {
-      cancelBody(res);
-      // An empty Location resolves to the current URL; following it would only re-request it.
-      if (location.trim() === "") return fail("fetch_failed");
-      try {
-        url = new URL(location, url);
-      } catch {
-        return fail("fetch_failed");
-      }
-      continue;
-    }
-    if (res.status !== 200) {
-      cancelBody(res);
-      return fail(res.status === 401 || res.status === 403 ? "auth_required" : "fetch_failed");
-    }
-    if (refusedMediaType(res.headers.get("content-type"))) {
-      cancelBody(res);
-      return fail("not_pdf");
-    }
-    return await readPdfBody(res, signal, deps.maxBytes);
+    const outcome = await handleHopResponse(res, url, signal, deps.maxBytes);
+    if (outcome.kind === "done") return outcome.result;
+    url = outcome.nextUrl;
   }
   return fail("fetch_failed");
 }

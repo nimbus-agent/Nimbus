@@ -114,23 +114,32 @@ function hextetPairToIpv4(hi: number, lo: number): string {
   return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
 }
 
+function isLocalIpv4(a: number, b: number): boolean {
+  // local: 0/8, 127/8, 169.254/16 (incl. cloud metadata), 224/4 (multicast).
+  if (a === 0 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  return a >= 224 && a <= 239;
+}
+
+function isPrivateRfc1918OrReservedIpv4(a: number, b: number): boolean {
+  // private: 240/4 (reserved, includes 255.255.255.255), 10/8, 100.64/10 CGNAT, 172.16/12, 192.168/16, 198.18/15.
+  if (a >= 240 || a === 10) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  return a === 198 && (b === 18 || b === 19);
+}
+
+function isDocumentationIpv4(a: number, b: number, c: number): boolean {
+  if (a === 192 && b === 0 && (c === 0 || c === 2)) return true; // 192.0.0/24, 192.0.2/24
+  if (a === 198 && b === 51 && c === 100) return true; // 198.51.100/24
+  return a === 203 && b === 0 && c === 113; // 203.0.113/24
+}
+
 function classifyIpv4(v4: readonly number[]): AddressClass {
   const [a, b, c] = v4 as [number, number, number, number];
-  // local: 0/8, 127/8, 169.254/16 (incl. cloud metadata), 224/4 (multicast).
-  if (a === 0 || a === 127) return "local";
-  if (a === 169 && b === 254) return "local";
-  if (a >= 224 && a <= 239) return "local";
-
-  // private: 240/4 (reserved, includes 255.255.255.255).
-  if (a >= 240) return "private";
-  if (a === 10) return "private"; // 10/8
-  if (a === 100 && b >= 64 && b <= 127) return "private"; // 100.64/10 CGNAT
-  if (a === 172 && b >= 16 && b <= 31) return "private"; // 172.16/12
-  if (a === 192 && b === 0 && (c === 0 || c === 2)) return "private"; // 192.0.0/24, 192.0.2/24
-  if (a === 192 && b === 168) return "private"; // 192.168/16
-  if (a === 198 && (b === 18 || b === 19)) return "private"; // 198.18/15
-  if (a === 198 && b === 51 && c === 100) return "private"; // 198.51.100/24
-  if (a === 203 && b === 0 && c === 113) return "private"; // 203.0.113/24
+  if (isLocalIpv4(a, b)) return "local";
+  if (isPrivateRfc1918OrReservedIpv4(a, b) || isDocumentationIpv4(a, b, c)) return "private";
   return "public";
 }
 

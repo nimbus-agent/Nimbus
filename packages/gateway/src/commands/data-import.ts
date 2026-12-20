@@ -141,6 +141,23 @@ async function runDataImportNow(input: RunDataImportInput): Promise<RunDataImpor
   }
 }
 
+async function rollbackImport(
+  vault: RunDataImportInput["vault"],
+  staged: string | null,
+  previous: Array<{ key: string; value: string | null }>,
+): Promise<void> {
+  // A cleanup failure must neither skip the credential rollback nor replace the import's error.
+  try {
+    discardIndexRestore(staged);
+  } catch {
+    /* the gateway's next start finds a `.partial` file, which it never swaps in */
+  }
+  for (const { key, value } of previous.reverse()) {
+    const undo = value === null ? vault.delete(key) : vault.set(key, value);
+    await undo.catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates
+  }
+}
+
 async function importFromStage(
   input: RunDataImportInput,
   stage: string,
@@ -200,16 +217,7 @@ async function importFromStage(
     if (staged !== null && input.dataDir !== undefined) commitIndexRestore(staged, input.dataDir);
     // Watchers, workflows, extensions and profiles are not in a backup (their files are `[]`).
   } catch (err) {
-    // A cleanup failure must neither skip the credential rollback nor replace the import's error.
-    try {
-      discardIndexRestore(staged);
-    } catch {
-      /* the gateway's next start finds a `.partial` file, which it never swaps in */
-    }
-    for (const { key, value } of previous.reverse()) {
-      const undo = value === null ? input.vault.delete(key) : input.vault.set(key, value);
-      await undo.catch(() => {}); // NOSONAR S9382: the macOS vault's delete rewrites one shared key-index file (read-modify-write); concurrent deletes would lose index updates
-    }
+    await rollbackImport(input.vault, staged, previous);
     throw err;
   }
 

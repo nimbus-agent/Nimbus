@@ -54,7 +54,7 @@ describe("parseExtractReply", () => {
   test("text is cut to the budget, the title to 300", () => {
     const r = parse({ ...GOOD, text: "x".repeat(40_000), infoTitle: "t".repeat(400) });
     if (!r.ok) throw new Error("expected ok");
-    expect(r.text.length).toBe(BUDGET);
+    expect(r.text).toHaveLength(BUDGET);
     expect(r.infoTitle?.length).toBe(300);
   });
 

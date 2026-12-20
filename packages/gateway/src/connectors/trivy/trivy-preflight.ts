@@ -101,9 +101,12 @@ export function trivyDownloadUnconfinableReason(why: string): string {
 
 const HOLE = "\u0000";
 const escapeRegExp = (s: string): string => s.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+const ANY_CHARS_PATTERN = String.raw`[\s\S]+`;
 /** A whole-string matcher for one reason builder, its parameters standing for any non-empty text. */
-const reasonTemplate = (built: string): RegExp =>
-  new RegExp(`^${built.split(HOLE).map(escapeRegExp).join(String.raw`[\s\S]+`)}$`);
+const reasonTemplate = (built: string): RegExp => {
+  const body = built.split(HOLE).map(escapeRegExp).join(ANY_CHARS_PATTERN);
+  return new RegExp(`^${body}$`);
+};
 
 /**
  * Every reason {@link trivyPreflight} can return, as whole-string matchers built FROM the reason

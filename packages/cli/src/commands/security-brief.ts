@@ -132,9 +132,11 @@ export function fetchSecurityBrief(params: Record<string, unknown>) {
 /** Testability seam (no `mock.module`). */
 export type SecurityBriefDeps = { fetchBrief: typeof fetchSecurityBrief };
 
+const DEFAULT_SECURITY_BRIEF_DEPS: SecurityBriefDeps = { fetchBrief: fetchSecurityBrief };
+
 export async function runSecurityBrief(
   parsed: SecurityBriefArgs,
-  deps: SecurityBriefDeps = { fetchBrief: fetchSecurityBrief },
+  deps: SecurityBriefDeps = DEFAULT_SECURITY_BRIEF_DEPS,
 ): Promise<void> {
   const { brief, findings } = await deps.fetchBrief(securityBriefParams(parsed));
   writeBriefOutput(brief, findings, { json: parsed.json, format: "markdown" });

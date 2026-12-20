@@ -33,7 +33,7 @@ const MAX_CHUNK_BYTES = 16 * 1024 * 1024;
 const HEADER_LEN = MAGIC.length + 1 + 4 + 16 + 7 + 4;
 const TAG_LEN = 16;
 const HKDF_INFO = "nimbus-backup-index-v1";
-const MAX_CHUNKS = 0xffff_ffff;
+const MAX_CHUNKS = 0xff_ff_ff_ff;
 
 type Header = { chunkSize: number; salt: Buffer; prefix: Buffer; schemaVersion: number };
 

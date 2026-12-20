@@ -375,8 +375,7 @@ export function ImportWizard({ onClose }: ImportWizardProps) {
             {indexRestart === "manual" && (
               <p className="text-sm text-[var(--color-warn-fg)]">
                 The backup's index loads when the gateway next starts. Quit Nimbus from the tray and
-                open it again (or run <code>nimbus stop</code>, then <code>nimbus start</code>
-                ).
+                open it again (or run <code>nimbus stop</code>, then <code>nimbus start</code>).
               </p>
             )}
             <p className="text-sm text-[var(--color-text-muted)]">Reloading in 3 seconds…</p>

@@ -150,7 +150,7 @@ function processIo(): PdfExtractRoleIo {
 }
 
 function positiveInt(v: string | undefined): number | undefined {
-  if (v === undefined || !/^[1-9][0-9]{0,8}$/.test(v)) return undefined;
+  if (v === undefined || !/^[1-9]\d{0,8}$/.test(v)) return undefined;
   return Number(v);
 }
 

@@ -32,8 +32,8 @@ export const TRIAGE_YES_REFUSAL =
 export const TRIAGE_TTY_REFUSAL =
   "Triaging a finding needs an interactive terminal (TTY): the approval prompt is answered by you, at this terminal. Nothing was sent to the gateway.";
 
-const VERBS: readonly string[] = ["suppress", "review", "resolve", "reopen"];
-const RESOLUTIONS: readonly string[] = ["safe", "fixed", "acknowledged"];
+const VERBS: ReadonlySet<string> = new Set(["suppress", "review", "resolve", "reopen"]);
+const RESOLUTIONS: ReadonlySet<string> = new Set(["safe", "fixed", "acknowledged"]);
 
 export interface TriageArgs {
   readonly finding: string;
@@ -98,9 +98,9 @@ export function parseTriageArgs(argv: readonly string[]): TriageArgs | { error: 
   if (finding === undefined || verb === undefined)
     return { error: "a finding and a verb are required" };
   if (extra.length > 0) return { error: `unexpected argument ${extra[0] as string}` };
-  if (!VERBS.includes(verb)) return { error: `unknown verb ${verb}` };
+  if (!VERBS.has(verb)) return { error: `unknown verb ${verb}` };
   const resolution = s.values.get("--resolution");
-  if (resolution !== undefined && !RESOLUTIONS.includes(resolution)) {
+  if (resolution !== undefined && !RESOLUTIONS.has(resolution)) {
     return { error: "--resolution takes safe, fixed or acknowledged" };
   }
   const revoked = revokedOf(s.values.get("--revoked"));
