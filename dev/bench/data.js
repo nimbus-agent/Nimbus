@@ -1,42 +1,8 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1797772980737,
+  "lastUpdate": 1797775030602,
   "repoUrl": "https://github.com/nimbus-agent/Nimbus",
   "entries": {
     "Benchmark": [
-      {
-        "commit": {
-          "author": {
-            "email": "306811640+nimbus-release-bot[bot]@users.noreply.github.com",
-            "name": "nimbus-release-bot[bot]",
-            "username": "nimbus-release-bot[bot]"
-          },
-          "committer": {
-            "email": "noreply@github.com",
-            "name": "GitHub",
-            "username": "web-flow"
-          },
-          "distinct": true,
-          "id": "6471c9422f00659eb04faabb6593f79f71db3275",
-          "message": "chore: release main (#1825)\n\n:robot: I have created a release *beep* *boop*\n---\n\n\n<details><summary>10.11.0</summary>\n\n##\n[10.11.0](https://github.com/nimbus-agent/Nimbus/compare/v10.10.0...v10.11.0)\n(2026-10-30)\n\n\n### Features\n\n* **eval:** nimbus eval --installed compares every installed extension's\nlocal score with its registry's, behind one approval\n([#1824](https://github.com/nimbus-agent/Nimbus/issues/1824))\n([c5d0157](https://github.com/nimbus-agent/Nimbus/commit/c5d015721130beb46ea8c29f0135dbb5a3330c40))\n* **registry:** registry CI scores extension evals in a secret-free job\nand signs a quality score; search and info show it\n([#1822](https://github.com/nimbus-agent/Nimbus/issues/1822))\n([87ec34f](https://github.com/nimbus-agent/Nimbus/commit/87ec34f87a862071e9c16153d9222ecaa45e8b4c))\n</details>\n\n---\nThis PR was generated with [Release\nPlease](https://github.com/googleapis/release-please). See\n[documentation](https://github.com/googleapis/release-please#release-please).\n\nCo-authored-by: nimbus-release-bot[bot] <306811640+nimbus-release-bot[bot]@users.noreply.github.com>",
-          "timestamp": "2026-10-30T11:46:54+02:00",
-          "tree_id": "50023ab5cc1ce9a51c9bcd93ec3f47ab4d334a49",
-          "url": "https://github.com/nimbus-agent/Nimbus/commit/6471c9422f00659eb04faabb6593f79f71db3275"
-        },
-        "date": 1793353995489,
-        "tool": "customSmallerIsBetter",
-        "benches": [
-          {
-            "name": "S11-a p95",
-            "value": 176.97778945000428,
-            "unit": "ms"
-          },
-          {
-            "name": "S11-b p95",
-            "value": 179.31248319999432,
-            "unit": "ms"
-          }
-        ]
-      },
       {
         "commit": {
           "author": {
@@ -16999,6 +16965,40 @@ window.BENCHMARK_DATA = {
           {
             "name": "S11-b p95",
             "value": 187.73940559999792,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "asafgolombek@gmail.com",
+            "name": "Asaf",
+            "username": "asafgolombek"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f5f65888768a8be2275a1369ca589c24c6e2e7ef",
+          "message": "chore(release): record the regenerated VSCE_PAT expiry, 2027-12-20 (#2450)\n\n## Summary\n\n`VSCE_PAT` (nimbus-vscode's Marketplace publish token) was regenerated\non 2026-12-20, per the runbook in `docs/credential-hygiene.md`. The new\ntoken is org-scoped to `asafgolombek` with scope Marketplace → Manage,\nand expires 2027-12-20. This records the new expiry:\n\n- `hardDeadline` in `scripts/release/credential-registry-satellites.ts`\n(and its note)\n- the pinning test in `scripts/release/credential-registry.test.ts`\n- the runbook header in `docs/credential-hygiene.md`\n\n## Verification\n\n- `gh secret list -R nimbus-agent/nimbus-vscode` shows `VSCE_PAT`\nupdated 2026-12-20T13:32Z\n- nimbus-vscode `secret-health` run 50631756247: the live probe of\n`VSCE_PAT` returned `ok`. It still reported `expiry-overdue` only\nbecause of the old recorded date, which this PR and its nimbus-vscode\nmirror fix.\n- `bun test scripts/release/credential*`: 54 pass. `bun run\npreflight:fast`: passed.\n\nRefs #2266. The weekly secret-health run clears it once this lands. The\nmirror (`DECLARED_EXPIRY.VSCE_PAT`) is updated in a nimbus-vscode PR.\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n\n\n<!-- This is an auto-generated comment: release notes by coderabbit.ai\n-->\n\n<!-- coderabbit-ai-generated:v1 -->\n\n## Summary by CodeRabbit\n\n* **Documentation**\n* Updated credential lifecycle guidance and tracking records to reflect\nthe latest renewal and validity dates.\n* **Maintenance**\n* Updated validation coverage to match the revised credential schedule.\nThere are no changes to product functionality or user workflows.\n\n<!-- end of auto-generated comment: release notes by coderabbit.ai -->\n\nCo-authored-by: Claude Opus 5.5 <noreply@anthropic.com>",
+          "timestamp": "2026-12-20T13:49:02Z",
+          "tree_id": "5b56339d28c1994b90a2503837d11cba675c4cc8",
+          "url": "https://github.com/nimbus-agent/Nimbus/commit/f5f65888768a8be2275a1369ca589c24c6e2e7ef"
+        },
+        "date": 1797775024806,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "S11-a p95",
+            "value": 256.1640637500015,
+            "unit": "ms"
+          },
+          {
+            "name": "S11-b p95",
+            "value": 259.29692634999844,
             "unit": "ms"
           }
         ]
