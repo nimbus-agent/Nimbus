@@ -89,6 +89,15 @@ describe("runDeps", () => {
     expect(out).toEqual([`${DEPS_UPDATE_USAGE}\n`]);
   });
 
+  test("update hands every argument after it to the update run", async () => {
+    const seen: string[][] = [];
+    await runDeps(["update", "lodash", "--offline"], async (rest) => {
+      seen.push(rest);
+    });
+    expect(seen).toEqual([["lodash", "--offline"]]);
+    expect(out).toEqual([]);
+  });
+
   test("an unknown subcommand is refused", async () => {
     await expect(runDeps(["audit"])).rejects.toThrow("unknown deps subcommand 'audit'");
   });
