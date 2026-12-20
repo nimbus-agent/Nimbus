@@ -280,6 +280,26 @@ describe("§4 history: incidents within 7 days after the merge", () => {
   });
 });
 
+describe("§4 undated incidents", () => {
+  test("an undated incident record (kept or cut by the cap) makes no-incident unknown; a dated one still counts", () => {
+    for (const [found, value] of [
+      [false, null],
+      [true, 1],
+    ] as const) {
+      const db = freshDb();
+      service(db, "pay", ["github:acme/pay"]);
+      incident(db, "pay", null);
+      if (found) incident(db, "pay", NOW - 8 * DAY + 5);
+      pastBump(db, 1, { mergedAt: NOW - 8 * DAY });
+      const h = history(db);
+      expect(h.section.past[0]?.incidentsComplete).toBe(false);
+      expect(h.gaps.map((g) => g.code)).toContain("history_incidents_undated");
+      expect(h.gaps.map((g) => g.code)).not.toContain("history_incidents_partial");
+      expect(incidentsFactor(h)).toBe(value);
+    }
+  });
+});
+
 describe("§5 CI", () => {
   test("ciSummary: the latest run per workflow; failure > running > all success; else unknown", () => {
     const run = (workflow: string, conclusion: string, modifiedAt: number) => ({

@@ -28,7 +28,7 @@ function upstreamSource(ctx: AgentsRpcContext, offline: boolean): DepsUpstreamSo
     deps: {
       execute: (action) => handle.executor.execute(action),
       githubIsDotcom: handle.githubIsDotcom,
-      // Read once per call, so a repository indexed or watched since the brief started is refused too.
+      // The reader calls this for every request, so a repository indexed or watched since the brief started is refused too.
       ownRepos: () => listOwnGithubRepos(db, configDir),
     },
   };

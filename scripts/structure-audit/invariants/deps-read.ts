@@ -84,9 +84,12 @@ const NAME_RE = new RegExp(`\\b(${NAMES})\\b`, "g");
 // A literal element access (`ns["depsRead"]`) keeps its name inside a string, which the string-stripped scan blanks,
 // so it is matched on the comment-free text: an expression end (identifier, `)` or `]`), then any non-null
 // assertions (`!`) and an optional chain (`?.`), immediately before `[`; that `[` must survive string blanking (so one
-// inside a string, or an array literal, is not one).
+// inside a string, or an array literal, is not one). A keyword that takes an expression (`return ["depsRead"]`) ends
+// no expression, so the `[` after it opens an array literal.
+const EXPR_KEYWORDS =
+  "return|typeof|void|yield|await|case|in|of|delete|throw|new|else|do|instanceof|extends";
 const BRACKET_RE = new RegExp(
-  `(?<=[\\w$)\\]]\\s*(?:!\\s*)*(?:\\?\\.\\s*)?)\\[\\s*["'\`](${NAMES})["'\`]\\s*\\]`,
+  `(?<=[\\w$)\\]]\\s*(?:!\\s*)*(?:\\?\\.\\s*)?)(?<!(?:^|[^\\w$])(?:${EXPR_KEYWORDS})\\s*(?:!\\s*)*)\\[\\s*["'\`](${NAMES})["'\`]\\s*\\]`,
   "g",
 );
 const ALLOWED_CONNECTOR_IMPORT_RE =

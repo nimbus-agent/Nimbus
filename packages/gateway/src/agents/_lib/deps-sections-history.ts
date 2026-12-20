@@ -69,21 +69,29 @@ export function prCiSection(
   return ciSummary(readers.ciRunsByHeadSha(p.repo, p.headSha));
 }
 
-/** Incident records per service, read once per brief: newest first, the first 500 kept, and whether more exist. */
-export type IncidentCache = Map<string, DepsCapped<DepsIncidentRow>>;
+/**
+ * Incident records per service, read once per brief: newest first, the first 500 kept, whether more exist, and
+ * whether any record (kept or cut) has no open time.
+ */
+export type IncidentCache = Map<
+  string,
+  DepsCapped<DepsIncidentRow> & { readonly undated: boolean }
+>;
 
 function incidentsOf(
   readers: DepsReaders,
   svc: string,
   cache: IncidentCache,
   gaps: DepsGap[],
-): DepsCapped<DepsIncidentRow> {
+): DepsCapped<DepsIncidentRow> & { readonly undated: boolean } {
   const hit = cache.get(svc);
   if (hit !== undefined) return hit;
   const rows = readers.incidentRecords(svc);
   const truncated = rows.length > DEPS_INCIDENTS_PER_SERVICE;
   if (truncated) gaps.push(depsGap("history_incidents_truncated", svc));
-  const kept = { rows: rows.slice(0, DEPS_INCIDENTS_PER_SERVICE), truncated };
+  const undated = readers.undatedIncident(svc);
+  if (undated) gaps.push(depsGap("history_incidents_undated", svc));
+  const kept = { rows: rows.slice(0, DEPS_INCIDENTS_PER_SERVICE), truncated, undated };
   cache.set(svc, kept);
   return kept;
 }
@@ -127,10 +135,13 @@ function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastConte
   }
   const end = p.mergedAt + DEPS_INCIDENT_WINDOW_MS;
   const incidents: { service: string; title: string; openedAtMs: number }[] = [];
-  let complete = true;
+  let partial = false;
+  let undated = false;
   for (const svc of services) {
     const read = incidentsOf(ctx.readers, svc, ctx.incidents, ctx.gaps);
-    if (!coversFrom(read, p.mergedAt)) complete = false;
+    if (!coversFrom(read, p.mergedAt)) partial = true;
+    // An undated record may have opened inside the window: its absence from the list is not "none followed".
+    if (read.undated) undated = true;
     for (const r of read.rows) {
       const at = r.openedAtMs;
       if (at !== null && at >= p.mergedAt && at <= end) {
@@ -138,7 +149,8 @@ function pastIncidents(p: DepsPrRow, services: readonly string[], ctx: PastConte
       }
     }
   }
-  if (!complete) ctx.gaps.push(depsGap("history_incidents_partial", prSubject(p)));
+  if (partial) ctx.gaps.push(depsGap("history_incidents_partial", prSubject(p)));
+  const complete = !partial && !undated;
   // A window still open at read time can still gain an incident: an incident found so far counts, but none found
   // yet is not "none followed".
   if (end > ctx.readAtMs) {

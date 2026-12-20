@@ -299,6 +299,8 @@ export const DEPS_GAP_REASONS = {
     "more revert-titled PRs are indexed on this repository than one brief reads; reverts are not known",
   history_incidents_partial:
     "a past bump's 7-day window is older than the incident records read for its service; incidents after it are not known",
+  history_incidents_undated:
+    "a service has an incident record with no open time; whether it fell in a past bump's window is not known",
   history_window_open:
     "a past bump merged less than 7 days ago; incidents in the rest of its window are not known yet",
   upstream: "upstream issues not read",

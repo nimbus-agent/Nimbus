@@ -124,8 +124,20 @@ describe("D53 - the deps-update upstream read is confined", () => {
         ...GOOD,
         file(`${SRC}automation/x.ts`, `const help = 'Use o["depsRead"]';`),
         file(`${SRC}automation/y.ts`, 'const fields = ["depsRead"];'),
+        file(`${SRC}automation/z.ts`, 'function f() {\n  return ["depsRead"];\n}'),
+        file(`${SRC}automation/w.ts`, 'const t = typeof ["depsRead"];'),
+        file(`${SRC}automation/v.ts`, 'return !["depsRead"];'),
       ]),
     ).toEqual([]);
+    for (const code of [
+      'return o["depsRead"];',
+      'return areturn["depsRead"];',
+      'x = $return["depsRead"];',
+    ]) {
+      expect(rules([...GOOD, file(`${SRC}ipc/x.ts`, code)]), code).toEqual([
+        "deps-read-wiring-confined",
+      ]);
+    }
   });
 
   test("FAILS when the reader reaches chatops, egress, federation or share, another connector module, or the network", () => {

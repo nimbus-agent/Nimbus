@@ -83,6 +83,8 @@ export interface DepsReaders {
   readonly revertCandidates: (repo: string) => DepsCapped<DepsRevertCandidate>;
   /** Newest first, at most {@link DEPS_INCIDENTS_PER_SERVICE} + 1 (one more tells "more than 500"). */
   readonly incidentRecords: (service: string) => readonly DepsIncidentRow[];
+  /** Whether the service has an incident record with no open time (one the cap may have cut included). */
+  readonly undatedIncident: (service: string) => boolean;
   readonly hasAnyIncidentRecord: () => boolean;
   /** Newest first. */
   readonly ciRunsByHeadSha: (repo: string, headSha: string) => DepsCapped<DepsCiRun>;
@@ -381,6 +383,10 @@ export function sqlDepsReaders(
         title: cap(r.title, DEPS_TEXT_CAPS.title),
         openedAtMs: r.opened_at_ms,
       })),
+    undatedIncident: (service) =>
+      db
+        .query("SELECT 1 FROM incident_record WHERE service = ? AND opened_at_ms IS NULL LIMIT 1")
+        .get(service) !== null,
     hasAnyIncidentRecord: () => db.query("SELECT 1 FROM incident_record LIMIT 1").get() !== null,
     ciRunsByHeadSha: (repo, sha) => ciRuns(db, CI_BY_HEAD_SHA_SQL, repo, sha),
     ciRunsByBranch: (repo, branch) => ciRuns(db, CI_BY_BRANCH_SQL, repo, branch),

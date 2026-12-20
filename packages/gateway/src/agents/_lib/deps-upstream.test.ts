@@ -104,6 +104,28 @@ describe("re-validation: each refusal is a fixed reason and makes no call", () =
     expect(calls).toHaveLength(0);
   });
 
+  test("a repository that becomes the owner's during the run is refused for the searches after it", async () => {
+    const own = new Set<string>();
+    const base = fake({});
+    const deps: DepsUpstreamDeps = {
+      ...base.deps,
+      ownRepos: () => own,
+      execute: async (a) => {
+        own.add("github:acme/pay");
+        return base.deps.execute(a);
+      },
+    };
+    const out = await readUpstreamIssues(
+      [
+        { sourceRepoUrl: URL_OK, to: "4.17.21" },
+        { sourceRepoUrl: "https://github.com/acme/pay", to: "1.0.0" },
+      ],
+      live(deps),
+    );
+    expect(out.map(gapCode)).toEqual(["fetched", "own_repo"]);
+    expect(base.calls).toHaveLength(1);
+  });
+
   test("a GHES or unreadable GitHub base, or a throwing check: refused", async () => {
     for (const dotcom of [
       async () => false,

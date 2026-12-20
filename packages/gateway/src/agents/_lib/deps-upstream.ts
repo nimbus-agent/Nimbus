@@ -155,14 +155,14 @@ type Validated =
 
 async function validate(
   req: DepsUpstreamRequest,
-  own: ReadonlySet<string>,
+  own: () => ReadonlySet<string>,
   dotcom: () => Promise<boolean>,
 ): Promise<Validated> {
   if (req.sourceRepoUrl === null) return { ok: false, code: "no_source_repo" };
   const parsed = parseGithubSourceRepo(req.sourceRepoUrl);
   if (parsed === undefined) return { ok: false, code: "bad_source_repo" };
   const id = ownRepoKey(`${parsed.owner}/${parsed.repo}`);
-  if (own.has(id)) return { ok: false, code: "own_repo" };
+  if (own().has(id)) return { ok: false, code: "own_repo" };
   if (!(await dotcom())) return { ok: false, code: "not_dotcom" };
   if (!VERSION_RE.test(req.to)) return { ok: false, code: "bad_version" };
   return { ok: true, owner: parsed.owner, repo: parsed.repo, key: `${id}\n${req.to}` };
@@ -178,7 +178,8 @@ export async function readUpstreamIssues(
 ): Promise<DepsUpstreamOutcome[]> {
   if (run.mode !== "live") return requests.map(() => gap(run.mode));
   const { deps } = run;
-  const own = new Set([...deps.ownRepos()].map(ownRepoKey));
+  // Read again for every request: a repository indexed or watched while the run searches is refused too.
+  const own = (): ReadonlySet<string> => new Set([...deps.ownRepos()].map(ownRepoKey));
   let dotcomAnswer: Promise<boolean> | undefined;
   const dotcom = (): Promise<boolean> => {
     dotcomAnswer ??= deps.githubIsDotcom().catch(() => false);

@@ -33,6 +33,7 @@ export function memoDepsReaders(r: DepsReaders): DepsReaders {
     findingGroups: once(r.findingGroups),
     revertCandidates: memo(r.revertCandidates, (repo) => repo.toLowerCase()),
     incidentRecords: memo(r.incidentRecords, (svc) => svc),
+    undatedIncident: memo(r.undatedIncident, (svc) => svc),
     hasAnyIncidentRecord: once(r.hasAnyIncidentRecord),
     ciRunsByHeadSha: memo(r.ciRunsByHeadSha, (repo, sha) => `${repo.toLowerCase()}${NUL}${sha}`),
     ciRunsByBranch: memo(r.ciRunsByBranch, (repo, b) => `${repo.toLowerCase()}${NUL}${b}`),
